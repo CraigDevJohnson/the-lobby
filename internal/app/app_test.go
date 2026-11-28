@@ -347,20 +347,29 @@ func TestWishListsAreServedBehindTheirGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
-		path := wish.ListsPath
-		if method == http.MethodGet {
-			path = wish.FamilyPath
-		}
-		req := httptest.NewRequest(method, path, strings.NewReader(`{}`))
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, wish.FamilyPath},
+		{http.MethodPut, wish.ListsPath},
+		{http.MethodDelete, wish.ListsPath},
+		{http.MethodPost, wish.SharePath},
+		{http.MethodPost, wish.PurchasePath},
+	} {
+		req := httptest.NewRequest(route.method, route.path, strings.NewReader(`{}`))
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		var body struct{ Code string }
 		_ = json.Unmarshal(rec.Body.Bytes(), &body)
 		if rec.Code != http.StatusUnauthorized || body.Code != "signed_out" || rec.Header().Get("Cache-Control") != "no-store" {
-			t.Errorf("%s %s: %d %s", method, path, rec.Code, rec.Body.String())
+			t.Errorf("%s %s: %d %s", route.method, route.path, rec.Code, rec.Body.String())
 		}
+	}
+	req := httptest.NewRequest(http.MethodPost, wish.SharedPath, strings.NewReader(`{"token":"`+strings.Repeat("1", 64)+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `"code":"not_found"`) {
+		t.Errorf("guest shared lookup: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

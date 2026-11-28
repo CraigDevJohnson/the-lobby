@@ -83,7 +83,7 @@ func newSite(t *testing.T) *site {
 	sessions := &session.Manager{Store: st}
 	h := &web.Handler{Store: st, Sessions: sessions, Log: log}
 	wrap := &racing{Store: st}
-	tool := &Tool{Store: wrap, Check: h.CurrentMember, Log: log}
+	tool := &Tool{Store: wrap, Check: h.CurrentMember, SecureCookies: true, Log: log}
 	r := chi.NewRouter()
 	tool.Routes(r)
 	srv := httptest.NewServer(r)
@@ -544,6 +544,10 @@ func TestMalformedAndCrossSiteChangesAreRefused(t *testing.T) {
 		"a title too long":      one(`"title":"` + long(121) + `"`),
 		"notes too long":        one(`"title":"t","notes":"` + long(501) + `"`),
 		"a link too long":       one(`"title":"t","url":"` + link(2049) + `"`),
+		"occasion too long":     one(`"title":"t","occasion":"` + long(41) + `"`),
+		"multiline category":    one(`"title":"t","category":"Books\nGames"`),
+		"unknown priority":      one(`"title":"t","priority":"urgent"`),
+		"unknown budget":        one(`"title":"t","budget":"unlimited"`),
 		"a huge body":           body(strings.Repeat("x", maxBody), `[]`),
 	} {
 		if a := s.do(http.MethodPut, ListsPath, kid, b); a.status != http.StatusBadRequest || a.code() != "bad_request" {

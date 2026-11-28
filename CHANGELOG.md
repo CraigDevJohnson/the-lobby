@@ -2,6 +2,11 @@
 
 What has changed on the site, newest first. The site has no version numbers: every merge to `main` that changes more than this file deploys, so entries are grouped by the day they merged. Routine dependency updates are left out.
 
+## Unreleased
+
+- Share a wish list with a link and choose whether to include notes. Shoppers can mark wishes purchased without spoiling the surprise for the signed-in recipient (#146, #147).
+- Move wishes into your preferred order, add optional tags shoppers can filter and sort by, and use **Save and add another** to enter several wishes (#148, #149, #150).
+
 ## 2026-11-28
 
 - Add private family wish lists at `/wish`. Invited family Members can browse every list and edit their own. The Owner can manage lists for people who do not sign in (#143, ADR 0019).

@@ -8,6 +8,7 @@ import { LobbyAdmin } from "./lobby/Admin";
 import { Launcher } from "./minecraft/Launcher";
 import { Privacy } from "./Privacy";
 import { SignedOut } from "./SignedOut";
+import { SharedWishList } from "./wish/SharedWishList";
 import { WishLists } from "./wish/WishLists";
 import { LetsPlanSoccer } from "./soccer/LetsPlanSoccer";
 import "./styles.css";
@@ -25,6 +26,7 @@ const byAddress: Record<string, string> = {
   "/foundry/admin": "foundry-admin",
   "/lobby/admin": "lobby-admin",
   "/wish": "wish",
+  "/wish/shared": "wish-shared",
   "/signed-out": "signed-out",
   "/admin": "devices",
 };
@@ -48,6 +50,8 @@ const tree = (
       <LobbyAdmin />
     ) : page === "wish" ? (
       <WishLists />
+    ) : page === "wish-shared" ? (
+      <SharedWishList />
     ) : page === "signed-out" ? (
       <SignedOut />
     ) : page === "devices" ? (

@@ -54,6 +54,8 @@ const (
 	// Wish Lists' checking state, the same: the family's lists arrive only
 	// after the page's own call has passed the wish check.
 	wishPage = "wish.html"
+
+	sharedWishPage = "wish-shared.html"
 	// Where sign-out lands: the public welcome saying the Member is signed
 	// out, with a hidden frame that ends Cloudflare Access's sign-in too.
 	// Served only just after a sign-out; see signedOutCookie.
@@ -102,6 +104,12 @@ func (h *Handler) lobbyAdmin(w http.ResponseWriter, _ *http.Request) {
 
 func (h *Handler) wish(w http.ResponseWriter, _ *http.Request) {
 	h.page(w, wishPage)
+}
+
+func (h *Handler) sharedWish(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	h.page(w, sharedWishPage)
 }
 
 // signedOut is shown only just after a sign-out, and never to a browser that

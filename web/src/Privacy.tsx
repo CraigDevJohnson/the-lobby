@@ -65,18 +65,30 @@ const TOPICS: Topic[] = [
     id: "wish-lists",
     title: "Wish Lists",
     keep: (
-      <p>
-        The Lobby keeps the names shown on wish lists and each wish’s title, link, and notes. Members Craig gives
-        Wish Lists access can see the family’s lists. The Lobby opens a product link only when you choose it.
-      </p>
+      <>
+        <p>
+          The Lobby keeps the names shown on wish lists and each wish’s title, link, notes, and tags. Members Craig
+          gives Wish Lists access can see the family’s lists. The Lobby opens a product link only when you choose it.
+        </p>
+        <p>
+          Anyone with an active share link can see that list’s name, wishes, product links, tags, and whether a wish
+          was purchased. They can see notes if the editor includes them.
+        </p>
+        <p>
+          The Lobby keeps an identifier with each purchase mark so the shopper can undo it. For guests, a cookie
+          identifies the browser. The cookie lasts up to a year and renews when you use a share link. Shoppers see
+          the mark without the buyer’s identity. The recipient’s signed-in view hides purchase marks.
+        </p>
+      </>
     ),
     control: {
       title: "Changing or removing a list",
       body: (
         <p>
           You can edit or remove your personal list. Craig manages lists for people who don’t sign in. If Craig takes
-          away your Wish Lists access, the family can still see your list. Contact Craig if you want it removed.
+          away your Wish Lists access, your share link pauses and the family can still see your list. Contact Craig if you want it removed.
           Removing your membership deletes your personal list. Managed lists stay until Craig removes them.
+          List editors can revoke or replace a share link at any time.
         </p>
       ),
     },

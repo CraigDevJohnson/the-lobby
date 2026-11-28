@@ -1,0 +1,219 @@
+import { type ReactNode, useRef, useState } from "react";
+import type { Problem, Wish } from "./api";
+import { arrange, choices, inSavedOrder, savedOrder, tagNames, tags, type Browse, type Tag } from "./browse";
+
+export type Outcome = { ok: boolean; message: string };
+
+const purchaseProblems: Record<string, string> = {
+  already_purchased: "Someone already marked this wish purchased.",
+  not_buyer: "Only the shopper who marked this wish can undo it.",
+  not_shopper: "Purchase marks are hidden on your own list.",
+  not_found: "This wish is no longer on the list.",
+  conflict: "The list changed before we could save that. Try again.",
+};
+
+export function purchaseOutcome(wish: Wish, purchased: boolean, problem: Problem | null): Outcome {
+  if (problem) return { ok: false, message: purchaseProblems[problem.code] ?? "We couldn’t save that. Check the wish, then try again." };
+  return { ok: true, message: purchased ? `Marked ${wish.title} purchased.` : `${wish.title} is no longer marked purchased.` };
+}
+
+function WishTags({ wish }: { wish: Wish }) {
+  const shown = tags.flatMap((tag) => choices([wish], tag).map(({ label }) => ({ tag, label })));
+  if (shown.length === 0) return null;
+  return (
+    <ul className="wish-tags" aria-label="Tags">
+      {shown.map(({ tag, label }) => (
+        <li key={tag}>
+          {tag === "priority" ? `${label} priority` : <><span className="visually-hidden">{tagNames[tag]}: </span>{label}</>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PurchaseControl({ wish, pending, onPurchase }: { wish: Wish; pending: boolean; onPurchase: (purchased: boolean) => void }) {
+  if (!wish.purchase || wish.purchase === "taken") return null;
+  const label = wish.purchase === "yours" ? "Undo purchased" : "Mark purchased";
+  return (
+    <button
+      id={`purchase-${wish.id}`}
+      className="quiet-button"
+      type="button"
+      aria-disabled={pending || undefined}
+      onClick={() => onPurchase(wish.purchase === "available")}
+    >
+      {label}<span className="visually-hidden">: {wish.title}</span>
+    </button>
+  );
+}
+
+function BrowseControls({ wishes, shown, browse, onChange }: {
+  wishes: Wish[];
+  shown: number;
+  browse: Browse;
+  onChange: (browse: Browse) => void;
+}) {
+  const summary = useRef<HTMLElement>(null);
+  const available = tags.map((tag) => ({ tag, options: choices(wishes, tag) })).filter(({ options }) => options.length > 0);
+  if (available.length === 0) return null;
+
+  function filter(tag: Tag, value: string) {
+    const { [tag]: _, ...others } = browse.filters;
+    onChange({ ...browse, filters: value ? { ...others, [tag]: value } : others });
+  }
+
+  return (
+    <div className="wish-browse">
+      <details>
+        <summary ref={summary}>Filter and sort</summary>
+        <div className="wish-browse-fields">
+          <label>
+            Sort by
+            <select
+              value={browse.sort}
+              onChange={(event) => onChange({ ...browse, sort: tags.find((tag) => tag === event.target.value) ?? "saved" })}
+            >
+              <option value="saved">Saved order</option>
+              {available.map(({ tag }) => <option key={tag} value={tag}>{tagNames[tag]}</option>)}
+            </select>
+          </label>
+          {available.map(({ tag, options }) => (
+            <label key={tag}>
+              {tagNames[tag]}
+              <select value={browse.filters[tag] ?? ""} onChange={(event) => filter(tag, event.target.value)}>
+                <option value="">Any</option>
+                {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+      </details>
+      <div className="wish-actions">
+        <p role="status">{shown < wishes.length && `Showing ${shown} of ${wishes.length} wishes.`}</p>
+        {!inSavedOrder(browse) && (
+          <button className="quiet-button" type="button" onClick={() => { onChange(savedOrder); summary.current?.focus(); }}>
+            Clear filters and sort
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function WishItem({ wish, problem, children }: { wish: Wish; problem: string; children: ReactNode }) {
+  return (
+    <li className="wish-item">
+      <div className="wish-item-copy">
+        <h3>{wish.title}</h3>
+        {(wish.purchase === "yours" || wish.purchase === "taken") && <p className="wish-purchased">Purchased</p>}
+        <WishTags wish={wish} />
+        {wish.notes && <p>{wish.notes}</p>}
+        {wish.url && (
+          <a
+            id={`link-${wish.id}`}
+            href={wish.url}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`Open link for ${wish.title} in a new tab`}
+          >
+            {new URL(wish.url).hostname}
+          </a>
+        )}
+        {problem && <p className="wish-problem" role="alert">{problem}</p>}
+      </div>
+      <div className="wish-actions">{children}</div>
+    </li>
+  );
+}
+
+export type Editing = {
+  onMove: (wish: Wish, by: -1 | 1) => Promise<Outcome>;
+  onEdit: (wish: Wish) => void;
+  onRemove: (wish: Wish) => void;
+};
+
+// Null wishes show nothing and keep the reader's browsing choices for when
+// the list comes back.
+export function WishCollection({ wishes, busy = false, onPurchase, editing }: {
+  wishes: Wish[] | null;
+  busy?: boolean;
+  onPurchase?: (wish: Wish, purchased: boolean) => Promise<Outcome>;
+  editing?: Editing;
+}) {
+  const [browse, setBrowse] = useState(savedOrder);
+  const [pending, setPending] = useState("");
+  const [done, setDone] = useState("");
+  const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
+  if (!wishes) return null;
+
+  const { shown, applied } = arrange(wishes, browse);
+  const movable = editing && wishes.length > 1;
+
+  async function act(wish: Wish, send: () => Promise<Outcome>) {
+    if (pending || busy) return;
+    setPending(wish.id);
+    setDone("");
+    setFailed(null);
+    const outcome = await send();
+    setPending("");
+    if (outcome.ok) setDone(outcome.message);
+    else setFailed({ id: wish.id, message: outcome.message });
+  }
+
+  return (
+    <>
+      <p className="visually-hidden" role="status">{done}</p>
+      <BrowseControls wishes={wishes} shown={shown.length} browse={applied} onChange={setBrowse} />
+      {movable && !inSavedOrder(applied) && <p className="wish-hint">Clear filters and sort to change the saved order.</p>}
+      {failed && !shown.some((wish) => wish.id === failed.id) && <p className="wish-problem" role="alert">{failed.message}</p>}
+      {shown.length === 0 && wishes.length > 0 && <p className="wish-empty">No wishes match these filters.</p>}
+      {shown.length > 0 && (
+        <ul className="wish-items">
+          {shown.map((wish, index) => (
+            <WishItem key={wish.id} wish={wish} problem={failed?.id === wish.id ? failed.message : ""}>
+              {onPurchase && (
+                <PurchaseControl
+                  wish={wish}
+                  pending={pending === wish.id}
+                  onPurchase={(purchased) => void act(wish, () => onPurchase(wish, purchased))}
+                />
+              )}
+              {movable && inSavedOrder(applied) && (
+                <span className="wish-moves">
+                  <button
+                    className="quiet-button wish-move"
+                    type="button"
+                    aria-label={`Move ${wish.title} up`}
+                    aria-disabled={pending === wish.id || index === 0 || undefined}
+                    onClick={() => { if (index > 0) void act(wish, () => editing.onMove(wish, -1)); }}
+                  >
+                    <span aria-hidden="true">↑</span>
+                  </button>
+                  <button
+                    className="quiet-button wish-move"
+                    type="button"
+                    aria-label={`Move ${wish.title} down`}
+                    aria-disabled={pending === wish.id || index === shown.length - 1 || undefined}
+                    onClick={() => { if (index < shown.length - 1) void act(wish, () => editing.onMove(wish, 1)); }}
+                  >
+                    <span aria-hidden="true">↓</span>
+                  </button>
+                </span>
+              )}
+              {editing && (
+                <>
+                  <button className="quiet-button" type="button" aria-label={`Edit ${wish.title}`} onClick={() => editing.onEdit(wish)}>
+                    Edit
+                  </button>
+                  <button className="quiet-button" type="button" aria-label={`Remove ${wish.title}`} onClick={() => editing.onRemove(wish)}>
+                    Remove
+                  </button>
+                </>
+              )}
+            </WishItem>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

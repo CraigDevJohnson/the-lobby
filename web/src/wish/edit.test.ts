@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { ListInput, WishInput, WishList } from "./api.ts";
+import { moveWish, placeWish, rebase } from "./edit.ts";
+
+const a: WishInput = { id: "a".repeat(32), title: "A" };
+const b: WishInput = { id: "b".repeat(32), title: "B" };
+const c: WishInput = { id: "c".repeat(32), title: "C" };
+const list = (revision: number, ...wishes: WishInput[]): WishList => ({ id: "1".repeat(32), kind: "managed", name: "Robin", revision, editable: true, wishes });
+const titles = ({ wishes }: ListInput) => wishes.map((wish) => wish.title).join(" ");
+
+test("a wish moves one place and stops at the ends of the list", () => {
+  const saved = list(1, a, b, c);
+  assert.equal(titles(moveWish(saved, c.id, -1)), "A C B");
+  assert.equal(titles(moveWish(saved, a.id, 1)), "B A C");
+  assert.equal(titles(moveWish(saved, a.id, -1)), "A B C");
+  assert.equal(titles(moveWish(saved, c.id, 1)), "A B C");
+  assert.equal(titles(saved), "A B C");
+});
+
+test("an edited wish keeps its place and a new one goes last", () => {
+  assert.equal(titles(placeWish(list(1, a, b), { ...a, title: "A2" })), "A2 B");
+  assert.equal(titles(placeWish(list(1, a, b), c)), "A B C");
+});
+
+test("after a conflict an added wish lands on the saved list, keeping what the other editor saved", () => {
+  const next = rebase({ kind: "wish", list: list(1, a), wish: c, added: 1 }, [list(2, b, a)]);
+  assert.equal(next.kind, "retry");
+  assert.equal(next.edit.kind === "wish" && next.edit.added, 1);
+  const retried = placeWish(next.edit.list, { ...c, title: "Draft" });
+  assert.equal(retried.revision, 2);
+  assert.equal(titles(retried), "B A Draft");
+});
+
+test("retrying an add whose save did land changes that wish instead of adding it twice", () => {
+  const next = rebase({ kind: "wish", list: list(1, a), wish: c, added: 0 }, [list(2, a, c)]);
+  assert.equal(next.kind, "retry");
+  assert.equal(titles(placeWish(next.edit.list, { ...c, title: "Draft" })), "A Draft");
+});
+
+test("a draft survives its wish or its list being removed", () => {
+  const edit = { kind: "wish", list: list(1, a, b), wish: b, added: 0 } as const;
+  const noWish = rebase(edit, [list(2, a)]);
+  assert.equal(noWish.kind, "retry");
+  assert.equal(titles(placeWish(noWish.edit.list, { ...b, title: "Draft" })), "A Draft");
+  const noList = rebase(edit, []);
+  assert.equal(noList.kind, "retry");
+});
+
+test("a rename keeps the saved wishes", () => {
+  const next = rebase({ kind: "list", list: list(1, a) }, [list(2, b, a)]);
+  assert.equal(next.kind, "retry");
+  assert.equal(titles(next.edit.list), "B A");
+});
+
+test("a removal asks again on the saved list and is done once there is nothing left to remove", () => {
+  assert.equal(rebase({ kind: "remove-wish", list: list(1, a, b), wish: b }, [list(2, b)]).kind, "retry");
+  assert.equal(rebase({ kind: "remove-wish", list: list(1, a, b), wish: b }, [list(2, a)]).kind, "done");
+  assert.equal(rebase({ kind: "remove-list", list: list(1, a) }, [list(2, a)]).kind, "retry");
+  assert.equal(rebase({ kind: "remove-list", list: list(1, a) }, []).kind, "done");
+});
