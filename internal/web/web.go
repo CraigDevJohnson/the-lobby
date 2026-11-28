@@ -60,6 +60,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/foundry/admin", h.foundryAdmin)
 	r.Get("/lobby/admin", h.lobbyAdmin)
 	r.Get("/wish", h.wish)
+	r.Get("/wish/shared", h.sharedWish)
 	r.Get("/assets/*", h.assets)
 	r.Get("/favicon.svg", h.assets)
 	r.Get("/api/me", h.me)

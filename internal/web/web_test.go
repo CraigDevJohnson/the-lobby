@@ -41,6 +41,7 @@ var testUI = fstest.MapFS{
 	"foundry-admin.html":     {Data: []byte("foundry/admin")},
 	"lobby-admin.html":       {Data: []byte("lobby/admin")},
 	"wish.html":              {Data: []byte("wish")},
+	"wish-shared.html":       {Data: []byte("shared wish list")},
 	"signed-out.html":        {Data: []byte("signed out")},
 	"favicon.svg":            {Data: []byte("<svg/>")},
 	"assets/index-abc123.js": {Data: []byte("app")},
@@ -579,6 +580,17 @@ func TestToolPagesHoldNothingPrivate(t *testing.T) {
 				t.Fatalf("%s, cookies %v: %d %q", page, cookies, res.StatusCode, body)
 			}
 		}
+	}
+}
+
+func TestSharedWishListPageIsNotIndexedOrCached(t *testing.T) {
+	srv, _ := newServer(t, nil)
+	res, body := get(t, srv, "/wish/shared")
+	if res.StatusCode != http.StatusOK || body != "shared wish list" ||
+		res.Header.Get("Cache-Control") != "no-store" ||
+		res.Header.Get("X-Robots-Tag") != "noindex, nofollow" ||
+		res.Header.Get("Referrer-Policy") != "no-referrer" {
+		t.Fatalf("shared wish list page: %d %q with headers %v", res.StatusCode, body, res.Header)
 	}
 }
 

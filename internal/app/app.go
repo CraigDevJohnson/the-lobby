@@ -201,8 +201,8 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Site, error) {
 		{Tool: foundry.Grant, Configured: tabletop.Backend != "", Ping: tabletop.Ping},
 	}
 	owner.Routes(r)
-	// Wish Lists keeps the family's lists in this environment's own table
-	// too (ADR 0019), behind the wish grant.
+	// Wish Lists keeps the family's lists and their share settings in this
+	// environment's own table (ADR 0019).
 	newWish(h, st, log).Routes(r)
 	family, err := newDevices(ctx, cfg, log)
 	if err != nil {
@@ -244,11 +244,8 @@ func newMembers(cfg Config, h *web.Handler, st store.Store, launcher *minecraft.
 	return tool
 }
 
-// newWish is Wish Lists, whose every request checks the Sign-in session,
-// the membership's generation and its grants (web.Handler.CurrentMember),
-// and whose every write holds only for that membership.
 func newWish(h *web.Handler, st store.Store, log *slog.Logger) *wish.Tool {
-	return &wish.Tool{Store: st, Check: h.CurrentMember, Log: log}
+	return &wish.Tool{Store: st, Check: h.CurrentMember, SecureCookies: h.Env != "local", Log: log}
 }
 
 // smtpLogin reads the SMTP username and password the site sends email with

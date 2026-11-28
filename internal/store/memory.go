@@ -493,40 +493,77 @@ func (m *Memory) editing(by WishEditor) bool {
 	return ok && !m.removing[email] && mem.Generation == by.Generation && holds(mem.Tools, by.Need)
 }
 
-func (m *Memory) SaveWishList(_ context.Context, by WishEditor, l WishList) (WishList, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	key, err := wishKey(l.Kind, l.ID, by.Email, by.Generation)
+func (m *Memory) allowed(fences []wishFence) error {
+	for _, f := range fences {
+		if !m.editing(f.member) {
+			return f.refused
+		}
+	}
+	return nil
+}
+
+// shared is the key of the list whose public link has this token, or "".
+func (m *Memory) shared(token string) string {
+	for key, l := range m.wishes {
+		if token != "" && l.Share.Token == token {
+			return key
+		}
+	}
+	return ""
+}
+
+func (m *Memory) changeWish(c wishChange, err error) (WishList, error) {
 	if err != nil {
 		return WishList{}, err
 	}
-	if !m.editing(by) {
-		return WishList{}, ErrAccessChanged
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.allowed(c.fences); err != nil {
+		return WishList{}, err
 	}
-	live, ok := m.wishes[key]
-	if (l.Revision == 0 && ok) || (l.Revision != 0 && (!ok || live.ID != l.ID || live.Revision != l.Revision)) {
+	next, err := c.apply(m.wishes[c.key].clone())
+	if err != nil {
+		return WishList{}, err
+	}
+	if holder := m.shared(next.Share.Token); holder != "" && holder != c.key {
 		return WishList{}, ErrConflict
 	}
-	saved := l.saved(by)
-	m.wishes[key] = saved.clone()
-	return saved, nil
+	if next.ID == "" {
+		delete(m.wishes, c.key)
+	} else {
+		m.wishes[c.key] = next.clone()
+	}
+	return next, nil
+}
+
+func (m *Memory) SaveWishList(_ context.Context, by WishEditor, l WishList) (WishList, error) {
+	return m.changeWish(saveWish(by, l))
 }
 
 func (m *Memory) DeleteWishList(_ context.Context, by WishEditor, l WishList) error {
+	_, err := m.changeWish(deleteWish(by, l))
+	return err
+}
+
+func (m *Memory) SetWishShare(_ context.Context, by WishEditor, target WishList, share WishShare) (WishList, error) {
+	return m.changeWish(shareWish(by, target, share))
+}
+
+func (m *Memory) SetWishPurchase(_ context.Context, target WishList, token, wishID, buyer string, shopper *WishEditor, purchased bool) (WishList, error) {
+	return m.changeWish(purchaseWish(target, token, wishID, buyer, shopper, purchased))
+}
+
+func (m *Memory) GetSharedWishList(_ context.Context, token string) (WishList, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	key, err := wishKey(l.Kind, l.ID, by.Email, by.Generation)
-	if err != nil {
-		return err
+	l, ok := m.wishes[m.shared(token)]
+	if !ok {
+		return WishList{}, ErrNotFound
 	}
-	if !m.editing(by) {
-		return ErrAccessChanged
+	if err := m.allowed(l.recipient(true)); err != nil {
+		return WishList{}, err
 	}
-	if live, ok := m.wishes[key]; !ok || live.ID != l.ID || live.Revision != l.Revision {
-		return ErrConflict
-	}
-	delete(m.wishes, key)
-	return nil
+	return l.clone(), nil
 }
 
 // PutWishList seeds a wish list in tests, whatever is there and whoever owns it.

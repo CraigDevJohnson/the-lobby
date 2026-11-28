@@ -8,6 +8,7 @@ import { LobbyAdmin } from "./lobby/Admin";
 import { Launcher } from "./minecraft/Launcher";
 import { Privacy } from "./Privacy";
 import { SignedOut } from "./SignedOut";
+import { SharedWishList } from "./wish/SharedWishList";
 import { WishLists } from "./wish/WishLists";
 import { LetsPlanSoccer } from "./soccer/LetsPlanSoccer";
 
@@ -23,6 +24,7 @@ export type Page =
   | "foundry-admin"
   | "lobby-admin"
   | "wish"
+  | "wish-shared"
   | "signed-out"
   | "devices";
 
@@ -36,6 +38,7 @@ export const titles: Record<Page, string> = {
   "foundry-admin": "Foundry Admin · The Lobby",
   "lobby-admin": "Lobby Admin · The Lobby",
   wish: "Wish Lists · The Lobby",
+  "wish-shared": "Shared wish list · The Lobby",
   "signed-out": "Signed out · The Lobby",
   devices: "Family devices · The Lobby",
 };
@@ -59,6 +62,8 @@ export function render(page: Page): string {
         <LobbyAdmin />
       ) : page === "wish" ? (
         <WishLists />
+      ) : page === "wish-shared" ? (
+        <SharedWishList />
       ) : page === "signed-out" ? (
         <SignedOut />
       ) : page === "devices" ? (

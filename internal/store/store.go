@@ -10,9 +10,12 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -31,13 +34,22 @@ var ErrRemoving = fmt.Errorf("the member is being removed: %w", ErrNotFound)
 // ErrConflict is a Member write refused because the record is no longer what
 // the caller read: the address was added, removed or invited again since.
 // A wish list write answers it too, when the list is no longer at the
-// revision the editor read, or already exists for a create.
+// revision the caller read, or already exists for a create.
 var ErrConflict = errors.New("conflict")
 
-// ErrAccessChanged is a wish list write refused because the editor is no
-// longer the Member the request checked: removed, being removed, invited
-// again, or without a grant the change needs.
+// ErrAccessChanged is a wish list write refused because the editor or
+// shopper is no longer the Member the request checked: removed, being
+// removed, invited again, or without a grant the change needs. A shopper is
+// refused with it on their own personal list too.
 var ErrAccessChanged = errors.New("access changed")
+
+// ErrWishPurchased is a purchase mark refused because another buyer's mark
+// is on the wish.
+var ErrWishPurchased = errors.New("the wish is already purchased")
+
+// ErrWishNotBuyer is a purchase mark refused because the caller names no
+// buyer, or an undo refused because the mark is another buyer's.
+var ErrWishNotBuyer = errors.New("not the wish's buyer")
 
 type Member struct {
 	Email      string
@@ -121,6 +133,10 @@ type GameTime struct {
 	Field string `dynamodbav:"field"`
 }
 
+// WishGrant is Wish Lists' grant, which a personal list's public link needs
+// its recipient to hold.
+const WishGrant = "wish"
+
 // The kinds of wish list (ADR 0019).
 const (
 	WishPersonal = "personal"
@@ -130,29 +146,50 @@ const (
 // WishList is one of the family's wish lists, kept as one record. A personal
 // list belongs to the membership that made it, Owner and OwnerGeneration,
 // and each membership has at most one. A managed list belongs to the family
-// and has neither. Revision counts its saves from 1, and ID never changes.
+// and has neither. Revision counts its saves and share changes from 1, and
+// ID never changes.
+//
+// Purchases is the opaque key of each purchased wish's buyer, by wish ID.
+// PurchaseRevision counts changes to the marks apart from Revision, so a
+// mark never shows in what a recipient reads or refuses their save. Share,
+// Purchases and PurchaseRevision are the store's own: SaveWishList keeps
+// what is stored, whatever its argument holds.
 type WishList struct {
-	ID              string
-	Kind            string
-	Name            string
-	Revision        int64
-	Wishes          []Wish
-	Owner           string
-	OwnerGeneration string
+	ID               string
+	Kind             string
+	Name             string
+	Revision         int64
+	Wishes           []Wish
+	Owner            string
+	OwnerGeneration  string
+	Share            WishShare
+	Purchases        map[string]string
+	PurchaseRevision int64
 }
 
-// Wish is one gift idea on a wish list. URL and Notes may be empty.
+// WishShare is a list's public link. Sharing is off while Token is empty.
+type WishShare struct {
+	Token     string
+	ShowNotes bool
+}
+
+// Wish is one gift idea on a wish list. Everything but ID and Title may be
+// empty.
 type Wish struct {
-	ID    string `dynamodbav:"id"`
-	Title string `dynamodbav:"title"`
-	URL   string `dynamodbav:"url,omitempty"`
-	Notes string `dynamodbav:"notes,omitempty"`
+	ID       string `dynamodbav:"id"`
+	Title    string `dynamodbav:"title"`
+	URL      string `dynamodbav:"url,omitempty"`
+	Notes    string `dynamodbav:"notes,omitempty"`
+	Occasion string `dynamodbav:"occasion,omitempty"`
+	Priority string `dynamodbav:"priority,omitempty"`
+	Category string `dynamodbav:"category,omitempty"`
+	Budget   string `dynamodbav:"budget,omitempty"`
 }
 
-// WishEditor is the Member changing a wish list, as the request's access
-// check read them, and the grants the change needs. The write holds only
-// while their record is still that membership, is not being removed and
-// holds every grant in Need.
+// WishEditor is the Member changing a wish list, or shopping from it, as the
+// request's access check read them, and the grants the change needs. The
+// write holds only while their record is still that membership, is not being
+// removed and holds every grant in Need.
 type WishEditor struct {
 	Email      string
 	Generation string
@@ -177,14 +214,15 @@ type Store interface {
 	// the new invitation's Tools and Generation, or undoes a removal's mark.
 	ReplaceMember(ctx context.Context, m Member) error
 	// DeleteMember first marks the Member's record as being removed, which
-	// ends their access at once (GetMember). Then it stops their Member link,
-	// deletes their Let's Plan Soccer calendar, forgets their Google and
-	// iCloud access, deletes the personal wish list of the membership it
-	// marked, and deletes the record last, only while it is still the record
-	// it marked. If any of that fails, the marked record stays: the address
-	// can't be added again, and the removal can be tried again until it
-	// finishes. A removal that runs late, after the address was invited
-	// again, leaves the new membership's record and wish list alone.
+	// ends their access at once (GetMember), and their personal wish list's
+	// public link with it. Then it stops their Member link, deletes their
+	// Let's Plan Soccer calendar, forgets their Google and iCloud access,
+	// deletes the personal wish list of the membership it marked, and
+	// deletes the record last, only while it is still the record it marked.
+	// If any of that fails, the marked record stays: the address can't be
+	// added again, and the removal can be tried again until it finishes. A
+	// removal that runs late, after the address was invited again, leaves
+	// the new membership's record and wish list alone.
 	DeleteMember(ctx context.Context, email string) error
 	// ListMembers is every Member record, one being removed included, so the
 	// Owner still sees it and can remove it again.
@@ -255,11 +293,38 @@ type Store interface {
 	// A personal list is always by's own. The write holds only while by is
 	// still the Member checked, with every grant by.Need (else
 	// ErrAccessChanged), and the list still has l's ID and revision, or for
-	// a create there is no list there yet (else ErrConflict).
+	// a create there is no list there yet (else ErrConflict). It keeps the
+	// list's Share, the marks on the wishes l still has, and no others.
 	SaveWishList(ctx context.Context, by WishEditor, l WishList) (WishList, error)
-	// DeleteWishList deletes the list l names by Kind, ID and Revision, on
-	// the same conditions as SaveWishList.
+	// DeleteWishList deletes the list l names by Kind, ID and Revision, with
+	// its marks and its public link, on the same conditions as SaveWishList.
 	DeleteWishList(ctx context.Context, by WishEditor, l WishList) error
+	// GetSharedWishList is the list whose public link has this token. A
+	// token turned off or replaced answers ErrNotFound. So does a personal
+	// list's once its membership is removed or being removed, and while that
+	// Member doesn't hold WishGrant, since only they can turn the link off.
+	// The link and the marks stay stored, and work again with the grant. A
+	// managed list's link depends on no Member.
+	GetSharedWishList(ctx context.Context, token string) (WishList, error)
+	// SetWishShare turns target's public link on, off or to another token,
+	// or changes whether it shows notes, keeping every purchase mark. A
+	// personal list is always by's own. It answers ErrAccessChanged as
+	// SaveWishList does, ErrNotFound when the list is gone, and ErrConflict
+	// when it has another revision or the token is another list's. A list
+	// shared that way already is left as it is, whatever its revision.
+	SetWishShare(ctx context.Context, by WishEditor, target WishList, share WishShare) (WishList, error)
+	// SetWishPurchase marks one of target's wishes as bought by buyer, or
+	// undoes their mark, and leaves the list's Revision alone. A public
+	// caller gives the link's token, and a nil shopper for a guest. A
+	// private caller gives no token and must give a shopper. The write holds
+	// only while the shopper is still that Member with every grant, and is
+	// not the list's recipient (else ErrAccessChanged), while the list, the
+	// wish and the recipient's membership are still there and a public
+	// caller's link still works, as in GetSharedWishList (else ErrNotFound),
+	// and while the list has target's revision (else ErrConflict). A mark
+	// buyer already has, or an undo where there is none, is left as it is,
+	// whatever the revision.
+	SetWishPurchase(ctx context.Context, target WishList, token, wishID, buyer string, shopper *WishEditor, purchased bool) (WishList, error)
 }
 
 // wishKey is where a wish list's record is kept: a managed list by its ID,
@@ -313,9 +378,158 @@ func NewMember(email string, tools []string, addedAt time.Time) (Member, error) 
 	}, nil
 }
 
-// saved is l as a save by by writes it: at the next revision, a personal
-// list as by's own, a managed list as nobody's, and never with nil wishes.
-func (l WishList) saved(by WishEditor) WishList {
+// wishLinkKey is where a public link's lookup is kept. It holds the token's
+// digest, which can't be followed back to the link.
+func wishLinkKey(token string) string {
+	digest := sha256.Sum256([]byte(token))
+	return "wishlink#" + hex.EncodeToString(digest[:])
+}
+
+// A wishChange is one change to the list kept at key, for either store to
+// make whole: every fence holds as the list is written, and the list written
+// over is the one apply was given. apply gets its own copy, the zero
+// WishList when there is none there, and answers the zero WishList to delete
+// it, or the list as given to leave it alone.
+type wishChange struct {
+	key    string
+	fences []wishFence
+	apply  func(stored WishList) (WishList, error)
+}
+
+// wishFence is a membership a change needs, and what the change answers
+// without it.
+type wishFence struct {
+	member  WishEditor
+	refused error
+}
+
+// recipient is the fence a personal list's shoppers and public readers need:
+// the list shows only beside the membership that made it, and its public
+// link only while they also hold the grant to turn it off. A managed list
+// has none.
+func (l WishList) recipient(public bool) []wishFence {
+	if l.Kind != WishPersonal {
+		return nil
+	}
+	by := WishEditor{Email: l.Owner, Generation: l.OwnerGeneration}
+	if public {
+		by.Need = []string{WishGrant}
+	}
+	return []wishFence{{by, ErrNotFound}}
+}
+
+// changed reports whether next is anything other than l left alone.
+func (l WishList) changed(next WishList) bool {
+	return l.Revision != next.Revision || l.PurchaseRevision != next.PurchaseRevision
+}
+
+// wishEdit is a change by an editor: a personal list is always their own.
+func wishEdit(by WishEditor, l WishList, apply func(stored WishList) (WishList, error)) (wishChange, error) {
+	key, err := wishKey(l.Kind, l.ID, by.Email, by.Generation)
+	return wishChange{key, []wishFence{{by, ErrAccessChanged}}, apply}, err
+}
+
+func saveWish(by WishEditor, l WishList) (wishChange, error) {
+	return wishEdit(by, l, func(stored WishList) (WishList, error) {
+		switch {
+		case l.Revision == 0 && stored.ID != "",
+			l.Revision != 0 && (stored.ID != l.ID || stored.Revision != l.Revision):
+			return WishList{}, ErrConflict
+		}
+		return l.saved(by, stored), nil
+	})
+}
+
+func deleteWish(by WishEditor, l WishList) (wishChange, error) {
+	if l.Revision < 1 {
+		// No list is ever saved at revision 0.
+		return wishChange{}, ErrConflict
+	}
+	return wishEdit(by, l, func(stored WishList) (WishList, error) {
+		if stored.ID != l.ID || stored.Revision != l.Revision {
+			return WishList{}, ErrConflict
+		}
+		return WishList{}, nil
+	})
+}
+
+func shareWish(by WishEditor, target WishList, share WishShare) (wishChange, error) {
+	if share.Token == "" {
+		share = WishShare{}
+	}
+	return wishEdit(by, target, func(stored WishList) (WishList, error) {
+		switch {
+		case stored.ID == "" || stored.ID != target.ID:
+			return WishList{}, ErrNotFound
+		case stored.Share == share:
+			return stored, nil
+		case stored.Revision != target.Revision:
+			return WishList{}, ErrConflict
+		}
+		stored.Share = share
+		stored.Revision++
+		return stored, nil
+	})
+}
+
+func purchaseWish(target WishList, token, wishID, buyer string, shopper *WishEditor, purchased bool) (wishChange, error) {
+	key, err := wishKey(target.Kind, target.ID, target.Owner, target.OwnerGeneration)
+	if err != nil {
+		return wishChange{}, err
+	}
+	var fences []wishFence
+	switch {
+	case shopper == nil && token == "",
+		shopper != nil && target.Kind == WishPersonal && NormalizeEmail(shopper.Email) == NormalizeEmail(target.Owner):
+		return wishChange{}, ErrAccessChanged
+	case shopper != nil:
+		fences = append(fences, wishFence{*shopper, ErrAccessChanged})
+	}
+	return wishChange{key, append(fences, target.recipient(token != "")...), func(stored WishList) (WishList, error) {
+		if stored.ID != target.ID || token != "" && stored.Share.Token != token {
+			return WishList{}, ErrNotFound
+		}
+		next, err := stored.purchased(wishID, buyer, purchased)
+		switch {
+		case err != nil:
+			return WishList{}, err
+		case stored.changed(next) && stored.Revision != target.Revision:
+			return WishList{}, ErrConflict
+		}
+		return next, nil
+	}}, nil
+}
+
+// purchased is l with wishID's mark buyer's, or with their mark undone.
+func (l WishList) purchased(wishID, buyer string, purchased bool) (WishList, error) {
+	if !slices.ContainsFunc(l.Wishes, func(w Wish) bool { return w.ID == wishID }) {
+		return WishList{}, ErrNotFound
+	}
+	holder, marked := l.Purchases[wishID]
+	switch {
+	case purchased && buyer == "", !purchased && marked && holder != buyer:
+		return WishList{}, ErrWishNotBuyer
+	case purchased && marked && holder != buyer:
+		return WishList{}, ErrWishPurchased
+	case purchased == marked:
+		return l, nil
+	}
+	if purchased {
+		if l.Purchases == nil {
+			l.Purchases = map[string]string{}
+		}
+		l.Purchases[wishID] = buyer
+	} else {
+		delete(l.Purchases, wishID)
+	}
+	l.PurchaseRevision++
+	return l, nil
+}
+
+// saved is l as a save by by writes it over stored: at the next revision, a
+// personal list as by's own, a managed list as nobody's, never with nil
+// wishes, and with stored's link and its marks on the wishes l has.
+func (l WishList) saved(by WishEditor, stored WishList) WishList {
 	l.Revision++
 	l.Owner, l.OwnerGeneration = "", ""
 	if l.Kind == WishPersonal {
@@ -325,12 +539,16 @@ func (l WishList) saved(by WishEditor) WishList {
 	if l.Wishes == nil {
 		l.Wishes = []Wish{}
 	}
+	l.Share, l.Purchases, l.PurchaseRevision = stored.Share, stored.Purchases, stored.PurchaseRevision
+	maps.DeleteFunc(l.Purchases, func(id, _ string) bool {
+		return !slices.ContainsFunc(l.Wishes, func(w Wish) bool { return w.ID == id })
+	})
 	return l
 }
 
 // clone copies a wish list, so a caller changing what it was given or got
 // back cannot change what is stored, as with DynamoDB.
 func (l WishList) clone() WishList {
-	l.Wishes = slices.Clone(l.Wishes)
+	l.Wishes, l.Purchases = slices.Clone(l.Wishes), maps.Clone(l.Purchases)
 	return l
 }

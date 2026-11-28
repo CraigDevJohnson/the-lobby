@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,7 +23,8 @@ import (
 // icloud#<email>, separate from member#<email>, which `site member add`
 // writes whole. DeleteMember also removes the reverse lookup of any legacy
 // Member link. Each wish list is one item, wish#managed#<id> or
-// wish#personal#<generation>#<email> (wishKey).
+// wish#personal#<generation>#<email> (wishKey). A list with a public link
+// also has wishlink#<digest of the link's token>, its lookup.
 type Dynamo struct {
 	client *dynamodb.Client
 	table  string
@@ -333,7 +335,20 @@ func (d *Dynamo) DeleteMember(ctx context.Context, email string) error {
 	if !marked {
 		return nil
 	}
-	if err := d.del(ctx, personalWishKey(email, was.Generation)); err != nil {
+	// The mark refuses every change to the list, so the token read here is
+	// its last. The link's lookup goes before the list that names it, so a
+	// removal tried again still finds both.
+	key := personalWishKey(email, was.Generation)
+	l, err := d.getWish(ctx, key)
+	if err != nil {
+		return err
+	}
+	if l.Share.Token != "" {
+		if err := d.del(ctx, wishLinkKey(l.Share.Token)); err != nil {
+			return fmt.Errorf("delete wishlink: %w", err)
+		}
+	}
+	if err := d.del(ctx, key); err != nil {
 		return fmt.Errorf("delete wish: %w", err)
 	}
 	return d.deleteMarkedMember(ctx, email, was.Generation)
@@ -779,7 +794,8 @@ func IsNotFound(err error) bool { return errors.Is(err, ErrNotFound) }
 
 // wishItem is one wish list's item. Owner and OwnerGeneration are a
 // personal list's membership; a legacy membership's generation is "", and
-// is left out.
+// is left out. A list with no public link has no share_token, and one never
+// marked has no purchase_revision.
 type wishItem struct {
 	ID              string `dynamodbav:"id"`
 	Kind            string `dynamodbav:"kind"`
@@ -790,10 +806,16 @@ type wishItem struct {
 	Wishes          []Wish `dynamodbav:"wishes"`
 	Owner           string `dynamodbav:"owner,omitempty"`
 	OwnerGeneration string `dynamodbav:"owner_generation,omitempty"`
+
+	ShareToken       string            `dynamodbav:"share_token,omitempty"`
+	ShareNotes       bool              `dynamodbav:"share_notes,omitempty"`
+	Purchases        map[string]string `dynamodbav:"purchases,omitempty"`
+	PurchaseRevision int64             `dynamodbav:"purchase_revision,omitempty"`
 }
 
 func (it wishItem) list() WishList {
-	return WishList{ID: it.ListID, Kind: it.ListKind, Name: it.Name, Revision: it.Revision, Wishes: it.Wishes, Owner: it.Owner, OwnerGeneration: it.OwnerGeneration}
+	return WishList{ID: it.ListID, Kind: it.ListKind, Name: it.Name, Revision: it.Revision, Wishes: it.Wishes, Owner: it.Owner, OwnerGeneration: it.OwnerGeneration,
+		Share: WishShare{Token: it.ShareToken, ShowNotes: it.ShareNotes}, Purchases: it.Purchases, PurchaseRevision: it.PurchaseRevision}
 }
 
 // ListWishLists reads the Members with the lists in one strongly consistent
@@ -850,60 +872,233 @@ func (d *Dynamo) ListWishLists(ctx context.Context) ([]WishList, error) {
 	return out, nil
 }
 
+// wishLinkItem finds the list a public link's token was made for. The
+// list's own token says whether the link is still active.
+type wishLinkItem struct {
+	ID      string `dynamodbav:"id"`
+	Kind    string `dynamodbav:"kind"`
+	ListKey string `dynamodbav:"list_key"`
+	ListID  string `dynamodbav:"list_id"`
+}
+
+// getWish is the list kept at key, or the zero WishList for none.
+func (d *Dynamo) getWish(ctx context.Context, key string) (WishList, error) {
+	var it wishItem
+	if err := d.get(ctx, key, &it); err != nil && !errors.Is(err, ErrNotFound) {
+		return WishList{}, err
+	}
+	return it.list(), nil
+}
+
+// allowed reads each fence's Member, for an answer no transaction checked.
+func (d *Dynamo) allowed(ctx context.Context, fences []wishFence) error {
+	for _, f := range fences {
+		m, err := d.GetMember(ctx, f.member.Email)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			return f.refused
+		case err != nil:
+			return err
+		case m.Generation != f.member.Generation || !holds(m.Tools, f.member.Need):
+			return f.refused
+		}
+	}
+	return nil
+}
+
 func (d *Dynamo) SaveWishList(ctx context.Context, by WishEditor, l WishList) (WishList, error) {
-	key, err := wishKey(l.Kind, l.ID, by.Email, by.Generation)
-	if err != nil {
-		return WishList{}, err
-	}
-	saved := l.saved(by)
-	item, err := attributevalue.MarshalMap(wishItem{ID: key, Kind: "wish", ListID: saved.ID, ListKind: saved.Kind, Name: saved.Name, Revision: saved.Revision,
-		Wishes: saved.Wishes, Owner: saved.Owner, OwnerGeneration: saved.OwnerGeneration})
-	if err != nil {
-		return WishList{}, err
-	}
-	put := &types.Put{TableName: aws.String(d.table), Item: item}
-	put.ConditionExpression, put.ExpressionAttributeNames, put.ExpressionAttributeValues = wishCondition(l)
-	if err := d.writeAsEditor(ctx, by, "save wish", types.TransactWriteItem{Put: put}); err != nil {
-		return WishList{}, err
-	}
-	return saved, nil
+	c, err := saveWish(by, l)
+	return d.changeWish(ctx, "save wish", c, err)
 }
 
 func (d *Dynamo) DeleteWishList(ctx context.Context, by WishEditor, l WishList) error {
-	key, err := wishKey(l.Kind, l.ID, by.Email, by.Generation)
+	c, err := deleteWish(by, l)
+	_, err = d.changeWish(ctx, "delete wish", c, err)
+	return err
+}
+
+func (d *Dynamo) SetWishShare(ctx context.Context, by WishEditor, target WishList, share WishShare) (WishList, error) {
+	c, err := shareWish(by, target, share)
+	return d.changeWish(ctx, "share wish", c, err)
+}
+
+func (d *Dynamo) SetWishPurchase(ctx context.Context, target WishList, token, wishID, buyer string, shopper *WishEditor, purchased bool) (WishList, error) {
+	c, err := purchaseWish(target, token, wishID, buyer, shopper, purchased)
+	return d.changeWish(ctx, "purchase wish", c, err)
+}
+
+func (d *Dynamo) GetSharedWishList(ctx context.Context, token string) (WishList, error) {
+	if token == "" {
+		return WishList{}, ErrNotFound
+	}
+	var link wishLinkItem
+	if err := d.get(ctx, wishLinkKey(token), &link); err != nil {
+		return WishList{}, err
+	}
+	l, err := d.getWish(ctx, link.ListKey)
+	switch {
+	case err != nil:
+		return WishList{}, err
+	case l.ID != link.ListID || l.Share.Token != token:
+		return WishList{}, ErrNotFound
+	}
+	// After the list: a membership live now was live when the list was read,
+	// since a generation that ended never comes back.
+	if err := d.allowed(ctx, l.recipient(true)); err != nil {
+		return WishList{}, err
+	}
+	return l, nil
+}
+
+// wishAttempts is how many times a change is tried while other writes to
+// the same list or Members get in first.
+const wishAttempts = 5
+
+// changeWish reads the list, applies the change and writes the result in one
+// transaction. A purchase mark may move the list on between the read and the
+// write without changing the revision an editor read, so a refused list is
+// read and the change applied again: apply says whether it still can be.
+func (d *Dynamo) changeWish(ctx context.Context, operation string, c wishChange, err error) (WishList, error) {
 	if err != nil {
-		return err
+		return WishList{}, err
 	}
-	if l.Revision < 1 {
-		// No list is ever saved at revision 0.
-		return ErrConflict
-	}
-	del := &types.Delete{TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: key}}}
-	del.ConditionExpression, del.ExpressionAttributeNames, del.ExpressionAttributeValues = wishCondition(l)
-	return d.writeAsEditor(ctx, by, "delete wish", types.TransactWriteItem{Delete: del})
-}
-
-// wishCondition holds a write to the list the editor read: none at all for
-// a create, otherwise the same list at the same revision.
-func wishCondition(l WishList) (*string, map[string]string, map[string]types.AttributeValue) {
-	if l.Revision == 0 {
-		return aws.String("attribute_not_exists(#id)"), map[string]string{"#id": "id"}, nil
-	}
-	return aws.String("#list = :list AND #revision = :revision"), map[string]string{"#list": "list_id", "#revision": "revision"},
-		map[string]types.AttributeValue{
-			":list":     &types.AttributeValueMemberS{Value: l.ID},
-			":revision": &types.AttributeValueMemberN{Value: strconv.FormatInt(l.Revision, 10)},
+	for attempt := 1; ; attempt++ {
+		stored, err := d.getWish(ctx, c.key)
+		if err != nil {
+			return WishList{}, err
 		}
+		next, err := c.apply(stored)
+		if err != nil || !stored.changed(next) {
+			if denied := d.allowed(ctx, c.fences); denied != nil {
+				return WishList{}, denied
+			}
+			return next, err
+		}
+		err = d.writeWish(ctx, operation, c, stored, next)
+		if err == nil {
+			return next, nil
+		}
+		if attempt == wishAttempts || !errors.Is(err, ErrConflict) && !inFlight(err) {
+			return WishList{}, err
+		}
+		time.Sleep(time.Duration(attempt) * 20 * time.Millisecond)
+	}
 }
 
-// writeAsEditor applies a wish list write in one transaction with a
-// condition on the editor's Member item: still the membership the request
-// checked, not being removed, and holding every grant the change needs. As
-// in writeForMember, the condition rides on an Update that sets the item's
-// kind to what it is, since the site role cannot perform a ConditionCheck.
-// DynamoDB says why it cancelled for each action in order: the Member's
-// condition refused is ErrAccessChanged, and the list's is ErrConflict.
-func (d *Dynamo) writeAsEditor(ctx context.Context, by WishEditor, operation string, write types.TransactWriteItem) error {
+// inFlight reports whether a transaction was cancelled only because another
+// one was writing the same item.
+func inFlight(err error) bool {
+	var canceled *types.TransactionCanceledException
+	return errors.As(err, &canceled) && slices.ContainsFunc(canceled.CancellationReasons, func(r types.CancellationReason) bool {
+		return aws.ToString(r.Code) == "TransactionConflict"
+	})
+}
+
+// writeWish writes next over stored in one transaction, with a condition on
+// each fence's Member item and with the public link's lookup item, when the
+// token changes. DynamoDB says why it cancelled for each action in order:
+// a Member's condition refused is that fence's answer, before anything the
+// list's says, and the list's is ErrConflict.
+func (d *Dynamo) writeWish(ctx context.Context, operation string, c wishChange, stored, next WishList) error {
+	var actions []types.TransactWriteItem
+	var refused []error
+	add := func(action types.TransactWriteItem, why error) {
+		actions, refused = append(actions, action), append(refused, why)
+	}
+	for _, f := range c.fences {
+		add(d.fence(f.member), f.refused)
+	}
+
+	condition, names, values := wishCondition(stored)
+	if next.ID == "" {
+		add(types.TransactWriteItem{Delete: &types.Delete{TableName: aws.String(d.table), Key: itemKey(c.key),
+			ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, ErrConflict)
+	} else {
+		item, err := attributevalue.MarshalMap(wishItem{ID: c.key, Kind: "wish", ListID: next.ID, ListKind: next.Kind, Name: next.Name, Revision: next.Revision,
+			Wishes: next.Wishes, Owner: next.Owner, OwnerGeneration: next.OwnerGeneration,
+			ShareToken: next.Share.Token, ShareNotes: next.Share.ShowNotes, Purchases: next.Purchases, PurchaseRevision: next.PurchaseRevision})
+		if err != nil {
+			return err
+		}
+		condition += purchaseCondition(stored, names, values)
+		add(types.TransactWriteItem{Put: &types.Put{TableName: aws.String(d.table), Item: item,
+			ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, ErrConflict)
+	}
+
+	if stored.Share.Token != next.Share.Token {
+		if stored.Share.Token != "" {
+			add(types.TransactWriteItem{Delete: &types.Delete{TableName: aws.String(d.table), Key: itemKey(wishLinkKey(stored.Share.Token))}}, nil)
+		}
+		if next.Share.Token != "" {
+			item, err := attributevalue.MarshalMap(wishLinkItem{ID: wishLinkKey(next.Share.Token), Kind: "wishlink", ListKey: c.key, ListID: next.ID})
+			if err != nil {
+				return err
+			}
+			add(types.TransactWriteItem{Put: &types.Put{TableName: aws.String(d.table), Item: item,
+				ConditionExpression: aws.String("attribute_not_exists(#id)"), ExpressionAttributeNames: map[string]string{"#id": "id"}}}, ErrConflict)
+		}
+	}
+
+	_, err := d.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: actions})
+	var canceled *types.TransactionCanceledException
+	if errors.As(err, &canceled) {
+		for i, reason := range canceled.CancellationReasons {
+			if aws.ToString(reason.Code) == "ConditionalCheckFailed" && i < len(refused) && refused[i] != nil {
+				return refused[i]
+			}
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", operation, err)
+	}
+	return nil
+}
+
+// wishCondition holds a write to the list it was made from: none at all for
+// a create, otherwise the same list at the same revision and, when shared,
+// with the same link.
+func wishCondition(stored WishList) (string, map[string]string, map[string]types.AttributeValue) {
+	if stored.ID == "" {
+		return "attribute_not_exists(#id)", map[string]string{"#id": "id"}, nil
+	}
+	condition := "#list = :list AND #revision = :revision"
+	names := map[string]string{"#list": "list_id", "#revision": "revision"}
+	values := map[string]types.AttributeValue{
+		":list":     &types.AttributeValueMemberS{Value: stored.ID},
+		":revision": &types.AttributeValueMemberN{Value: strconv.FormatInt(stored.Revision, 10)},
+	}
+	if stored.Share.Token != "" {
+		condition += " AND #share = :share"
+		names["#share"] = "share_token"
+		values[":share"] = &types.AttributeValueMemberS{Value: stored.Share.Token}
+	}
+	return condition, names, values
+}
+
+// purchaseCondition holds a write of the list to the marks it was made from.
+// A delete needs no such hold, since it takes every mark with it.
+func purchaseCondition(stored WishList, names map[string]string, values map[string]types.AttributeValue) string {
+	if stored.ID == "" {
+		return ""
+	}
+	names["#purchases"] = "purchase_revision"
+	if stored.PurchaseRevision == 0 {
+		return " AND attribute_not_exists(#purchases)"
+	}
+	values[":purchases"] = &types.AttributeValueMemberN{Value: strconv.FormatInt(stored.PurchaseRevision, 10)}
+	return " AND #purchases = :purchases"
+}
+
+func itemKey(key string) map[string]types.AttributeValue {
+	return map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: key}}
+}
+
+// fence holds a wish list's transaction to a Member: still the membership
+// the request checked, not being removed, and holding every grant the change
+// needs. As in writeForMember, the condition rides on an Update that sets
+// the item's kind to what it is, since the site role cannot perform a
+// ConditionCheck.
+func (d *Dynamo) fence(by WishEditor) types.TransactWriteItem {
 	names := map[string]string{"#kind": "kind", "#generation": "generation", "#removing": "removing"}
 	values := map[string]types.AttributeValue{":member": &types.AttributeValueMemberS{Value: "member"}}
 	condition := "#generation = :generation AND attribute_not_exists(#removing)"
@@ -921,27 +1116,12 @@ func (d *Dynamo) writeAsEditor(ctx context.Context, by WishEditor, operation str
 		condition += " AND contains(#tools, " + v + ")"
 		values[v] = &types.AttributeValueMemberS{Value: g}
 	}
-	member := types.TransactWriteItem{Update: &types.Update{
+	return types.TransactWriteItem{Update: &types.Update{
 		TableName:                 aws.String(d.table),
-		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: memberKey(by.Email)}},
+		Key:                       itemKey(memberKey(by.Email)),
 		UpdateExpression:          aws.String("SET #kind = :member"),
 		ConditionExpression:       aws.String(condition),
 		ExpressionAttributeNames:  names,
 		ExpressionAttributeValues: values,
 	}}
-	_, err := d.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: []types.TransactWriteItem{member, write}})
-	var canceled *types.TransactionCanceledException
-	if errors.As(err, &canceled) {
-		reasons := canceled.CancellationReasons
-		switch {
-		case len(reasons) > 0 && aws.ToString(reasons[0].Code) == "ConditionalCheckFailed":
-			return ErrAccessChanged
-		case len(reasons) > 1 && aws.ToString(reasons[1].Code) == "ConditionalCheckFailed":
-			return ErrConflict
-		}
-	}
-	if err != nil {
-		return fmt.Errorf("%s: %w", operation, err)
-	}
-	return nil
 }

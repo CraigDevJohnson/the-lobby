@@ -2,14 +2,33 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ToolGlyph } from "../glyphs";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
-import { applyEdit, EditWishList, type Edit } from "./EditWishList";
-import { limit, loadFamily, newID, removeList, saveList, type Answer, type Family, type ListKind, type Problem } from "./api";
+import {
+  limit,
+  loadFamily,
+  newID,
+  removeList,
+  saveList,
+  setPurchase,
+  setShare,
+  type Answer,
+  type Family,
+  type ListKind,
+  type Problem,
+  type ShareAction,
+  type Wish,
+  type WishList,
+} from "./api";
+import { moveWish, rebase, type Edit } from "./edit";
+import { applyEdit, EditWishList } from "./EditWishList";
+import { ShareWishList } from "./ShareWishList";
+import { purchaseOutcome, WishCollection, type Outcome } from "./WishCollection";
 import "./wish.css";
 
 type View = { kind: "checking" } | Answer<Family>;
+type Panel = Edit | { kind: "share"; id: string };
 
 function accessLost(problem: Problem) {
-  return ["signed_out", "no_access", "access_unavailable"].includes(problem.code);
+  return problem.code === "signed_out" || problem.code === "no_access";
 }
 
 function WishProblem({ problem, reload }: { problem: Problem; reload: () => void }) {
@@ -77,22 +96,21 @@ export function WishLists() {
           </p>
         )}
         {view.kind === "problem" && <WishProblem problem={view} reload={reload} />}
-        {view.kind === "ok" && <FamilyLists initial={view.value} onAccessLost={setView} reload={reload} />}
+        {view.kind === "ok" && <FamilyLists initial={view.value} onAccessLost={setView} />}
       </main>
       <ToolFooter />
     </div>
   );
 }
 
-function FamilyLists({ initial, onAccessLost, reload }: {
+function FamilyLists({ initial, onAccessLost }: {
   initial: Family;
   onAccessLost: (problem: Problem) => void;
-  reload: () => void;
 }) {
   const [family, setFamily] = useState(initial);
   const [selected, setSelected] = useState("");
-  const [edit, setEdit] = useState<Edit | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [status, setStatus] = useState("");
   const opener = useRef<HTMLElement | null>(null);
@@ -100,19 +118,23 @@ function FamilyLists({ initial, onAccessLost, reload }: {
   const sorted = [...family.lists].sort((a, b) => a.name.localeCompare(b.name));
   const personal = sorted.find((list) => list.editable && list.kind === "personal");
   const list = sorted.find((entry) => entry.id === selected) ?? personal ?? sorted[0];
+  const edit = panel && panel.kind !== "share" ? panel : null;
+  const sharing = panel?.kind === "share" && list?.id === panel.id;
+  const open = edit !== null || sharing;
+  const editing = edit !== null;
 
   useEffect(() => {
     let checking: AbortController | undefined;
 
     function refreshOnReturn() {
-      if (saving || document.visibilityState !== "visible") return;
+      if (busy || document.visibilityState !== "visible") return;
       checking?.abort();
       const pending = new AbortController();
       checking = pending;
       void loadFamily(pending.signal).then((answer) => {
         if (pending.signal.aborted) return;
         if (answer.kind === "ok") setFamily(answer.value);
-        else onAccessLost(answer);
+        else if (!editing || accessLost(answer)) onAccessLost(answer);
       });
     }
 
@@ -121,13 +143,14 @@ function FamilyLists({ initial, onAccessLost, reload }: {
       document.removeEventListener("visibilitychange", refreshOnReturn);
       checking?.abort();
     };
-  }, [onAccessLost, saving]);
+  }, [busy, editing, onAccessLost]);
 
-  function begin(next: Edit) {
+  function begin(next: Panel) {
+    if (busy) return;
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setStatus("");
     setProblem(null);
-    setEdit(next);
+    setPanel(next);
   }
 
   function start(kind: ListKind) {
@@ -135,7 +158,7 @@ function FamilyLists({ initial, onAccessLost, reload }: {
   }
 
   function close(restoreFocus: boolean) {
-    setEdit(null);
+    setPanel(null);
     setProblem(null);
     requestAnimationFrame(() => {
       if (restoreFocus && opener.current?.isConnected) opener.current.focus();
@@ -143,26 +166,103 @@ function FamilyLists({ initial, onAccessLost, reload }: {
     });
   }
 
-  async function submit(data: FormData) {
-    if (!edit || saving) return;
-    setSaving(true);
+  function replace(saved: WishList) {
+    setFamily((current) => ({ ...current, lists: [...current.lists.filter((entry) => entry.id !== saved.id), saved] }));
+  }
+
+  async function refresh(): Promise<WishList[] | null> {
+    const answer = await loadFamily();
+    if (answer.kind === "ok") {
+      setFamily(answer.value);
+      return answer.value.lists;
+    }
+    if (accessLost(answer)) onAccessLost(answer);
+    return null;
+  }
+
+  async function change(send: () => Promise<Answer<WishList>>): Promise<Problem | null> {
+    setBusy(true);
+    const answer = await send();
+    if (answer.kind === "ok") replace(answer.value);
+    else if (accessLost(answer)) onAccessLost(answer);
+    else await refresh();
+    setBusy(false);
+    return answer.kind === "ok" ? null : answer;
+  }
+
+  async function purchase(target: WishList, wish: Wish, purchased: boolean): Promise<Outcome> {
+    return purchaseOutcome(wish, purchased, await change(() => setPurchase(target.id, wish.id, purchased)));
+  }
+
+  async function move(target: WishList, wish: Wish, by: -1 | 1): Promise<Outcome> {
+    const next = moveWish(target, wish.id, by);
+    const refused = await change(() => saveList(next));
+    if (!refused) {
+      const place = next.wishes.findIndex((item) => item.id === wish.id) + 1;
+      return { ok: true, message: `Moved ${wish.title} to ${place} of ${next.wishes.length}.` };
+    }
+    return {
+      ok: false,
+      message: refused.code === "conflict"
+        ? "This list changed, so the move wasn’t saved. Check the latest order, then try again."
+        : "We couldn’t save the order. Try again.",
+    };
+  }
+
+  async function recover(stale: Edit) {
+    const lists = await refresh();
+    if (!lists) {
+      setProblem({ kind: "problem", code: "conflict", message: "This list changed, and we couldn’t load the saved version. Your draft is still here. Try again." });
+      return;
+    }
+    const next = rebase(stale, lists);
+    if (next.kind === "done") {
+      setStatus(next.message);
+      close(false);
+      return;
+    }
+    setPanel(next.edit);
+    setProblem({ kind: "problem", code: "conflict", message: next.message });
+  }
+
+  async function submit(data: FormData, another: boolean) {
+    if (!edit || busy) return;
+    const next = edit.kind === "remove-list" ? null : applyEdit(edit, data);
+    if (next && next.wishes.length > limit.wishes) {
+      setProblem({ kind: "problem", code: "full", message: `This list already has ${limit.wishes} wishes. Copy anything you want to keep, then cancel and remove a wish.` });
+      return;
+    }
+    setBusy(true);
     setProblem(null);
-    const answer = await (edit.kind === "remove-list" ? removeList(edit.list) : saveList(applyEdit(edit, data)));
-    setSaving(false);
+    setStatus("");
+    const answer = await (next ? saveList(next) : removeList(edit.list));
 
     if (answer.kind === "problem") {
       if (accessLost(answer)) onAccessLost(answer);
+      else if (answer.code === "conflict") await recover(edit);
       else setProblem(answer);
+      setBusy(false);
       return;
     }
+    setBusy(false);
     const saved = answer.value;
     if (saved === true) {
       setFamily((current) => ({ ...current, lists: current.lists.filter((entry) => entry.id !== edit.list.id) }));
       setSelected("");
       setStatus("List removed.");
+      close(false);
+      return;
+    }
+    replace(saved);
+    setSelected(saved.id);
+    if (edit.kind === "wish" && another) {
+      const title = saved.wishes.find((wish) => wish.id === edit.wish.id)?.title ?? "Wish";
+      setStatus(`Saved “${title}”. This list has ${saved.wishes.length} of ${limit.wishes} wishes.`);
+      if (saved.wishes.length < limit.wishes) {
+        setPanel({ kind: "wish", list: saved, wish: { id: newID(), title: "" }, added: edit.added + 1 });
+        return;
+      }
     } else {
-      setFamily((current) => ({ ...current, lists: [...current.lists.filter((entry) => entry.id !== saved.id), saved] }));
-      setSelected(saved.id);
       setStatus(edit.kind === "remove-wish" ? "Wish removed." : edit.kind === "wish" ? "Wish saved." : "List saved.");
     }
     close(false);
@@ -182,7 +282,7 @@ function FamilyLists({ initial, onAccessLost, reload }: {
                   className="wish-person"
                   aria-pressed={entry.id === list?.id && !creating}
                   aria-controls="wish-detail"
-                  disabled={edit !== null}
+                  disabled={open}
                   onClick={() => { setSelected(entry.id); setStatus(""); }}
                 >
                   <span>{entry.name}</span>
@@ -193,84 +293,69 @@ function FamilyLists({ initial, onAccessLost, reload }: {
           </ul>
         )}
         <div className="wish-directory-actions">
-          {!personal && <button className="quiet-button" type="button" disabled={edit !== null} onClick={() => start("personal")}>Start your list</button>}
-          {family.canManage && <button className="quiet-button" type="button" disabled={edit !== null} onClick={() => start("managed")}>Add a managed list</button>}
+          {!personal && <button className="quiet-button" type="button" disabled={open} onClick={() => start("personal")}>Start your list</button>}
+          {family.canManage && <button className="quiet-button" type="button" disabled={open} onClick={() => start("managed")}>Add a managed list</button>}
         </div>
       </section>
       <section id="wish-detail" className="wish-panel wish-detail" aria-labelledby="wish-detail-heading">
         <div className="wish-detail-header">
           <h2 id="wish-detail-heading" ref={detailTitle} tabIndex={-1}>{list && !creating ? `${list.name}’s list` : "Wishes"}</h2>
-          {list?.editable && !edit && (
+          {list?.editable && !open && (
             <div className="wish-actions">
               {list.wishes.length < limit.wishes && (
                 <button
                   className="tactile tactile-small"
                   type="button"
-                  onClick={() => begin({ kind: "wish", list, wish: { id: newID(), title: "" } })}
+                  onClick={() => begin({ kind: "wish", list, wish: { id: newID(), title: "" }, added: 0 })}
                 >
                   Add a wish
                 </button>
               )}
+              <button className="quiet-button" type="button" onClick={() => begin({ kind: "share", id: list.id })}>
+                {list.share ? "Manage sharing" : "Share"}
+              </button>
               <button className="quiet-button" type="button" onClick={() => begin({ kind: "list", list })}>Rename</button>
             </div>
           )}
         </div>
+        <p className="wish-status" role="status">{status}</p>
         {edit && (
           <EditWishList
+            key={edit.kind === "wish" ? edit.wish.id : edit.kind}
             edit={edit}
-            saving={saving}
+            saving={busy}
             problem={problem}
-            onSubmit={(data) => void submit(data)}
+            onSubmit={(data, another) => void submit(data, another)}
             onCancel={() => close(true)}
-            onReload={reload}
           />
         )}
-        <p className="wish-status" role="status">{status}</p>
+        {list && sharing && (
+          <ShareWishList
+            list={list}
+            busy={busy}
+            onChange={(action: ShareAction, showNotes: boolean) => change(() => setShare(list, action, showNotes))}
+            onClose={() => close(true)}
+          />
+        )}
         {!list && !edit && <p className="wish-empty">No lists yet. Start your list to add a gift idea.</p>}
         {list && !creating && (
           <>
-            {list.wishes.length === 0 && !edit && <p className="wish-empty">This list has no wishes yet.</p>}
-            {list.editable && list.wishes.length >= limit.wishes && !edit && (
+            {list.wishes.length === 0 && !open && <p className="wish-empty">This list has no wishes yet.</p>}
+            {list.editable && list.wishes.length >= limit.wishes && !open && (
               <p className="wish-empty">This list has {limit.wishes} wishes. Remove a wish to add another.</p>
             )}
-            {list.wishes.length > 0 && (
-              <ul className="wish-items">
-                {list.wishes.map((wish) => (
-                  <li key={wish.id} className="wish-item">
-                    <div className="wish-item-copy">
-                      <h3>{wish.title}</h3>
-                      {wish.notes && <p>{wish.notes}</p>}
-                      {wish.url && (
-                        <a href={wish.url} target="_blank" rel="noreferrer" aria-label={`Open link for ${wish.title} in a new tab`}>
-                          {new URL(wish.url).hostname}
-                        </a>
-                      )}
-                    </div>
-                    {list.editable && !edit && (
-                      <div className="wish-actions">
-                        <button
-                          className="quiet-button"
-                          type="button"
-                          aria-label={`Edit ${wish.title}`}
-                          onClick={() => begin({ kind: "wish", list, wish })}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          className="quiet-button"
-                          type="button"
-                          aria-label={`Remove ${wish.title}`}
-                          onClick={() => begin({ kind: "remove-wish", list, wish })}
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {list.editable && !edit && (
+            <WishCollection
+              key={list.id}
+              wishes={list.wishes}
+              busy={busy}
+              onPurchase={open ? undefined : (wish, purchased) => purchase(list, wish, purchased)}
+              editing={list.editable && !open ? {
+                onMove: (wish, by) => move(list, wish, by),
+                onEdit: (wish) => begin({ kind: "wish", list, wish, added: 0 }),
+                onRemove: (wish) => begin({ kind: "remove-wish", list, wish }),
+              } : undefined}
+            />
+            {list.editable && !open && (
               <button className="quiet-button wish-remove-list" type="button" onClick={() => begin({ kind: "remove-list", list })}>Remove list</button>
             )}
           </>

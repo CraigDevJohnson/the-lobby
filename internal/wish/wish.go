@@ -1,20 +1,10 @@
-// Package wish is Wish Lists, the family's gift ideas at /wish, kept in the
-// site's own table behind the wish grant (ADR 0019).
-//
-//	GET    /api/wish        every list the family sees, and whether the
-//	                        asker may manage lists
-//	PUT    /api/wish/lists  {"id", "kind", "name", "revision", "wishes"}:
-//	                        create a list at revision 0, or save over the
-//	                        revision read. A new list's id is a draft seed.
-//	                        Edits use the saved id that the request returns.
-//	DELETE /api/wish/lists  {"id", "kind", "revision"}
+// Package wish serves the family's gift ideas at /wish and individual
+// lists their editors choose to share (ADR 0019).
 //
 // A Member with the grant reads every list and edits their own personal
 // list. The Owner's lobby-admin grant also edits the managed lists, for
-// people who do not sign in. Every request checks the Sign-in session, the
-// membership's generation and the grants again, and each write holds only
-// while that same membership still holds them (store.WishEditor). Nothing
-// here logs a Member's address or anything a list holds.
+// people who do not sign in. An active share link opens one list and lets
+// guests mark wishes as purchased.
 package wish
 
 import (
@@ -44,7 +34,7 @@ import (
 // Grant is Wish Lists' grant. ManageGrant, Lobby Admin's, also edits the
 // managed lists.
 const (
-	Grant       = "wish"
+	Grant       = store.WishGrant
 	ManageGrant = members.Grant
 )
 
@@ -62,6 +52,7 @@ const (
 	maxNotes  = 500
 	maxLink   = 2048
 	maxWishes = 50
+	maxTag    = 40
 	// maxRevision is the largest whole number the page reads exactly.
 	maxRevision = 1<<53 - 1
 	maxBody     = 400 << 10
@@ -69,7 +60,8 @@ const (
 
 // Tool serves Wish Lists' routes.
 type Tool struct {
-	Store store.Store
+	Store         store.Store
+	SecureCookies bool
 	// Check says who is asking: their Member record as the access check read
 	// it, ok false for a Visitor, or an error when access couldn't be
 	// checked (web.Handler.CurrentMember).
@@ -81,13 +73,27 @@ func (t *Tool) Routes(r chi.Router) {
 	r.Get(FamilyPath, t.family)
 	r.Put(ListsPath, t.save)
 	r.Delete(ListsPath, t.remove)
+	r.Post(SharePath, t.setShare)
+	r.Post(PurchasePath, t.purchase)
+	r.Post(SharedPath, t.shared)
+	r.Post(SharedPurchasePath, t.sharedPurchase)
 }
 
 type wishJSON struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	URL   string `json:"url,omitempty"`
-	Notes string `json:"notes,omitempty"`
+	ID       string        `json:"id"`
+	Title    string        `json:"title"`
+	URL      string        `json:"url,omitempty"`
+	Notes    string        `json:"notes,omitempty"`
+	Occasion string        `json:"occasion,omitempty"`
+	Priority string        `json:"priority,omitempty"`
+	Category string        `json:"category,omitempty"`
+	Budget   string        `json:"budget,omitempty"`
+	Purchase *purchaseJSON `json:"purchase,omitempty"`
+}
+
+type purchaseJSON struct {
+	Purchased bool `json:"purchased"`
+	CanUndo   bool `json:"can_undo"`
 }
 
 // listJSON is one list as the page shows it. It never carries the owner's
@@ -99,6 +105,7 @@ type listJSON struct {
 	Revision int64      `json:"revision"`
 	Wishes   []wishJSON `json:"wishes"`
 	Editable bool       `json:"editable"`
+	Share    *shareJSON `json:"share,omitempty"`
 }
 
 // GET /api/wish: every list, by name, with which the asker may edit.
@@ -133,15 +140,33 @@ func (t *Tool) family(w http.ResponseWriter, r *http.Request) {
 // shown is a list as m sees it: a personal list is editable only by the
 // membership that made it, and a managed list by whoever may manage lists.
 func shown(l store.WishList, m store.Member) listJSON {
-	editable := slices.Contains(m.Tools, ManageGrant)
-	if l.Kind == store.WishPersonal {
-		editable = l.Owner == store.NormalizeEmail(m.Email) && l.OwnerGeneration == m.Generation
+	isRecipient := recipient(l, m)
+	editable := isRecipient || l.Kind == store.WishManaged && slices.Contains(m.Tools, ManageGrant)
+	buyer := wishShopper{}
+	if !isRecipient {
+		buyer.key = memberBuyer(m)
 	}
-	out := listJSON{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: l.Revision, Wishes: make([]wishJSON, 0, len(l.Wishes)), Editable: editable}
-	for _, x := range l.Wishes {
-		out.Wishes = append(out.Wishes, wishJSON(x))
+	out := listJSON{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: l.Revision, Wishes: shownWishes(l, buyer, true), Editable: editable}
+	if editable && l.Share.Token != "" {
+		out.Share = &shareJSON{Token: l.Share.Token, ShowNotes: l.Share.ShowNotes}
 	}
 	return out
+}
+
+func shownWishes(l store.WishList, buyer wishShopper, showNotes bool) []wishJSON {
+	wishes := make([]wishJSON, 0, len(l.Wishes))
+	for _, x := range l.Wishes {
+		item := wishJSON{ID: x.ID, Title: x.Title, URL: x.URL, Occasion: x.Occasion, Priority: x.Priority, Category: x.Category, Budget: x.Budget}
+		if showNotes {
+			item.Notes = x.Notes
+		}
+		if buyer.key != "" {
+			mark := l.Purchases[x.ID]
+			item.Purchase = &purchaseJSON{Purchased: mark != "", CanUndo: buyer.owns(mark)}
+		}
+		wishes = append(wishes, item)
+	}
+	return wishes
 }
 
 // PUT /api/wish/lists: one list, saved whole. A personal list is always the
@@ -276,16 +301,23 @@ func (t *Tool) unavailable(w http.ResponseWriter, verb string, err error) {
 // Lobby's own pages as JSON, which another site's form can't send, and from
 // someone with the grant.
 func (t *Tool) change(w http.ResponseWriter, r *http.Request) (store.Member, bool) {
-	w.Header().Set("Cache-Control", "no-store")
-	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
-		writeError(w, http.StatusForbidden, "cross_site", "change wish lists from The Lobby")
-		return store.Member{}, false
-	}
-	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
-		writeError(w, http.StatusUnsupportedMediaType, "bad_request", "send JSON")
+	if !sameOriginJSON(w, r) {
 		return store.Member{}, false
 	}
 	return t.allow(w, r)
+}
+
+func sameOriginJSON(w http.ResponseWriter, r *http.Request) bool {
+	w.Header().Set("Cache-Control", "no-store")
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		writeError(w, http.StatusForbidden, "cross_site", "change wish lists from The Lobby")
+		return false
+	}
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "bad_request", "send JSON")
+		return false
+	}
+	return true
 }
 
 // allow answers the request itself unless the asker holds the grant.
@@ -330,7 +362,10 @@ func listFrom(id, k, name string, revision int64, wishes []wishJSON) (store.Wish
 	}
 	seen := map[string]bool{}
 	for _, x := range wishes {
-		wish := store.Wish{ID: x.ID, Title: strings.TrimSpace(x.Title), URL: strings.TrimSpace(x.URL), Notes: strings.TrimSpace(x.Notes)}
+		wish := store.Wish{
+			ID: x.ID, Title: strings.TrimSpace(x.Title), URL: strings.TrimSpace(x.URL), Notes: strings.TrimSpace(x.Notes),
+			Occasion: strings.TrimSpace(x.Occasion), Priority: x.Priority, Category: strings.TrimSpace(x.Category), Budget: x.Budget,
+		}
 		switch {
 		case !opaqueID(wish.ID) || seen[wish.ID]:
 			return store.WishList{}, "each wish needs its own id"
@@ -340,6 +375,13 @@ func listFrom(id, k, name string, revision int64, wishes []wishJSON) (store.Wish
 			return store.WishList{}, "a wish's notes hold at most " + strconv.Itoa(maxNotes) + " characters"
 		case wish.URL != "" && !webLink(wish.URL):
 			return store.WishList{}, "a wish's link must be a web address starting with http:// or https://"
+		case utf8.RuneCountInString(wish.Occasion) > maxTag || utf8.RuneCountInString(wish.Category) > maxTag ||
+			strings.ContainsFunc(wish.Occasion, unicode.IsControl) || strings.ContainsFunc(wish.Category, unicode.IsControl):
+			return store.WishList{}, "an occasion or category holds at most 40 characters on one line"
+		case !slices.Contains([]string{"", "high", "normal", "low"}, wish.Priority):
+			return store.WishList{}, "choose a priority from the list"
+		case !slices.Contains([]string{"", "under-25", "25-49", "50-99", "100-plus"}, wish.Budget):
+			return store.WishList{}, "choose a budget from the list"
 		}
 		seen[wish.ID] = true
 		l.Wishes = append(l.Wishes, wish)

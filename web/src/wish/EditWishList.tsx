@@ -1,15 +1,26 @@
 import { type FormEvent, useEffect, useId, useRef } from "react";
-import { limit, type ListInput, type Problem, type Wish, type WishList } from "./api";
-
-export type Edit =
-  | { kind: "list"; list: ListInput }
-  | { kind: "wish"; list: WishList; wish: Wish }
-  | { kind: "remove-list"; list: WishList }
-  | { kind: "remove-wish"; list: WishList; wish: Wish };
+import { budgets, isBudget, isPriority, limit, priorities, type ListInput, type Problem, type WishInput } from "./api";
+import { budgetNames, choices, priorityNames } from "./browse";
+import { has, placeWish, type Edit } from "./edit";
 
 function text(data: FormData, name: string): string {
   const value = data.get(name);
   return typeof value === "string" ? value.trim() : "";
+}
+
+function readWish(id: string, data: FormData): WishInput {
+  const priority = data.get("priority");
+  const budget = data.get("budget");
+  return {
+    id,
+    title: text(data, "title"),
+    url: text(data, "url"),
+    notes: text(data, "notes"),
+    occasion: text(data, "occasion"),
+    priority: isPriority(priority) ? priority : undefined,
+    category: text(data, "category"),
+    budget: isBudget(budget) ? budget : undefined,
+  };
 }
 
 export function applyEdit(edit: Exclude<Edit, { kind: "remove-list" }>, data: FormData): ListInput {
@@ -17,16 +28,8 @@ export function applyEdit(edit: Exclude<Edit, { kind: "remove-list" }>, data: Fo
   switch (edit.kind) {
     case "list":
       return { ...list, name: text(data, "name") };
-    case "wish": {
-      const wish = {
-        id: edit.wish.id,
-        title: text(data, "title"),
-        url: text(data, "url"),
-        notes: text(data, "notes"),
-      };
-      const exists = list.wishes.some((item) => item.id === wish.id);
-      return { ...list, wishes: exists ? list.wishes.map((item) => item.id === wish.id ? wish : item) : [...list.wishes, wish] };
-    }
+    case "wish":
+      return placeWish(list, readWish(edit.wish.id, data));
     case "remove-wish":
       return { ...list, wishes: list.wishes.filter((item) => item.id !== edit.wish.id) };
   }
@@ -46,26 +49,71 @@ function titleOf(edit: Edit): string {
   }
 }
 
-export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onReload }: {
+function Suggestions({ id, list, tag, common }: { id: string; list: ListInput; tag: "occasion" | "category"; common: string[] }) {
+  const used = choices(list.wishes, tag);
+  const values = new Set([...used.map((choice) => choice.label), ...common.filter((name) => !used.some((choice) => choice.value === name.toLowerCase()))]);
+  return <datalist id={id}>{[...values].map((value) => <option key={value} value={value} />)}</datalist>;
+}
+
+function TagFields({ list, wish }: { list: ListInput; wish: WishInput }) {
+  const id = useId();
+  return (
+    <fieldset className="wish-tag-fields">
+      <legend>Tags (optional)</legend>
+      <label>
+        Occasion
+        <input name="occasion" type="text" maxLength={limit.tag} list={`${id}-occasion`} autoComplete="off" defaultValue={wish.occasion} />
+      </label>
+      <Suggestions id={`${id}-occasion`} list={list} tag="occasion" common={["Birthday", "Holiday"]} />
+      <label>
+        Priority
+        <select name="priority" defaultValue={wish.priority ?? ""}>
+          <option value="">No priority</option>
+          {priorities.map((value) => <option key={value} value={value}>{priorityNames[value]}</option>)}
+        </select>
+      </label>
+      <label>
+        Category
+        <input name="category" type="text" maxLength={limit.tag} list={`${id}-category`} autoComplete="off" defaultValue={wish.category} />
+      </label>
+      <Suggestions id={`${id}-category`} list={list} tag="category" common={["Books", "Games", "Experiences"]} />
+      <label>
+        Budget
+        <select name="budget" defaultValue={wish.budget ?? ""}>
+          <option value="">No budget</option>
+          {budgets.map((value) => <option key={value} value={value}>{budgetNames[value]}</option>)}
+        </select>
+      </label>
+    </fieldset>
+  );
+}
+
+export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
   edit: Edit;
   saving: boolean;
   problem: Problem | null;
-  onSubmit: (form: FormData) => void;
+  onSubmit: (form: FormData, another: boolean) => void;
   onCancel: () => void;
-  onReload: () => void;
 }) {
   const heading = useId();
   const first = useRef<HTMLInputElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const alert = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     (first.current ?? cancel.current)?.focus();
   }, []);
+  useEffect(() => {
+    if (problem) alert.current?.focus();
+  }, [problem]);
   const removing = edit.kind === "remove-list" || edit.kind === "remove-wish";
-  const conflict = problem?.code === "conflict";
+  const adding = edit.kind === "wish" && edit.wish.title === "";
+  const roomForAnother = adding && edit.list.wishes.length + (has(edit.list, edit.wish.id) ? 0 : 1) < limit.wishes;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!saving && !conflict) onSubmit(new FormData(event.currentTarget));
+    if (saving) return;
+    const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
+    onSubmit(new FormData(event.currentTarget), submitter instanceof HTMLButtonElement && submitter.value === "another");
   }
 
   return (
@@ -85,31 +133,27 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRelo
               <input ref={first} name="title" type="text" required maxLength={limit.title} defaultValue={edit.wish.title} />
             </label>
             <label>
-              Link (optional)
+              Product link (optional)
               <input name="url" type="url" maxLength={limit.url} defaultValue={edit.wish.url} />
             </label>
             <label>
               Notes (optional)
               <textarea name="notes" rows={3} maxLength={limit.notes} defaultValue={edit.wish.notes} />
             </label>
+            <TagFields list={edit.list} wish={edit.wish} />
           </>
         )}
         {edit.kind === "remove-list" && <p>Remove the list for {edit.list.name} and all its wishes?</p>}
         {edit.kind === "remove-wish" && <p>Remove “{edit.wish.title}” from this list?</p>}
-        {problem && (
-          <p className="wish-problem" role="alert">
-            {conflict ? "This list changed. Reload the lists to see the saved version before editing again." : problem.message}
-          </p>
-        )}
+        {problem && <p ref={alert} className="wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
         <div className="wish-actions">
-          {conflict ? (
-            <button className="tactile tactile-small" type="button" onClick={onReload}>Reload lists</button>
-          ) : (
-            <button className="tactile tactile-small" type="submit">
-              {saving ? (removing ? "Removing…" : "Saving…") : removing ? "Remove" : "Save"}
-            </button>
-          )}
-          {!conflict && <button ref={cancel} className="quiet-button" type="button" onClick={onCancel}>Cancel</button>}
+          <button className="tactile tactile-small" type="submit">
+            {saving ? (removing ? "Removing…" : "Saving…") : removing ? "Remove" : "Save"}
+          </button>
+          {roomForAnother && <button className="quiet-button" type="submit" value="another">Save and add another</button>}
+          <button ref={cancel} className="quiet-button" type="button" onClick={onCancel}>
+            {edit.kind === "wish" && edit.added > 0 ? "Done adding" : "Cancel"}
+          </button>
         </div>
       </fieldset>
     </form>

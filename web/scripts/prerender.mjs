@@ -24,6 +24,7 @@ for (const [file, page, description] of [
   ["foundry-admin.html", "foundry-admin", "Start and stop Foundry."],
   ["lobby-admin.html", "lobby-admin", "Invite Members to The Lobby and choose the Tools each can open."],
   ["wish.html", "wish", "Private family wish lists for invited Members."],
+  ["wish-shared.html", "wish-shared", "A wish list shared with you."],
   ["signed-out.html", "signed-out", lobby],
   ["admin.html", "devices", "The family’s device profiles and how to install them."],
 ]) {

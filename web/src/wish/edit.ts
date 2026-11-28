@@ -1,0 +1,64 @@
+import type { ListInput, WishInput, WishList } from "./api";
+
+export type Edit =
+  | { kind: "list"; list: ListInput }
+  | { kind: "wish"; list: ListInput; wish: WishInput; added: number }
+  | { kind: "remove-list"; list: ListInput }
+  | { kind: "remove-wish"; list: ListInput; wish: WishInput };
+
+export type Rebase =
+  | { kind: "retry"; edit: Edit; message: string }
+  | { kind: "done"; message: string };
+
+export function has(list: ListInput, id: string): boolean {
+  return list.wishes.some((wish) => wish.id === id);
+}
+
+export function placeWish(list: ListInput, wish: WishInput): ListInput {
+  const wishes = has(list, wish.id)
+    ? list.wishes.map((item) => item.id === wish.id ? wish : item)
+    : [...list.wishes, wish];
+  return { ...list, wishes };
+}
+
+export function moveWish(list: ListInput, id: string, by: -1 | 1): ListInput {
+  const from = list.wishes.findIndex((wish) => wish.id === id);
+  const to = from + by;
+  if (from < 0 || to < 0 || to >= list.wishes.length) return list;
+  const wishes = [...list.wishes];
+  [wishes[from], wishes[to]] = [wishes[to], wishes[from]];
+  return { ...list, wishes };
+}
+
+// Carries an open edit onto the saved version of its list after a conflict,
+// so saving again keeps what the other editor changed.
+export function rebase(edit: Edit, lists: WishList[]): Rebase {
+  const saved = lists.find((list) => list.id === edit.list.id);
+  if (!saved) {
+    if (edit.kind === "remove-list") return { kind: "done", message: "That list was already removed." };
+    const message = edit.list.revision === 0
+      ? "This list already exists. Cancel to see it."
+      : "This list was removed. Copy anything you want to keep, then cancel.";
+    return { kind: "retry", edit, message };
+  }
+  switch (edit.kind) {
+    case "list":
+      return { kind: "retry", edit: { ...edit, list: saved }, message: "This list changed, and your new name isn’t saved yet. Save again to use it." };
+    case "wish": {
+      const before = has(edit.list, edit.wish.id);
+      const after = has(saved, edit.wish.id);
+      const message = before && !after
+        ? "This wish was removed from the list. Save again to add it back, or cancel."
+        : !before && after
+          ? "This wish is already on the list. Save again to use the details here, or cancel."
+          : "This list changed, and your draft isn’t saved yet. Check the latest list, then save again.";
+      return { kind: "retry", edit: { ...edit, list: saved }, message };
+    }
+    case "remove-wish":
+      return has(saved, edit.wish.id)
+        ? { kind: "retry", edit: { ...edit, list: saved }, message: "This list changed. Check the latest list, then remove the wish again." }
+        : { kind: "done", message: "That wish was already removed." };
+    case "remove-list":
+      return { kind: "retry", edit: { ...edit, list: saved }, message: "This list changed. Check the latest list, then remove it again." };
+  }
+}

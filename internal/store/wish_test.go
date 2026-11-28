@@ -210,12 +210,18 @@ func TestWishListsFollowTheMembershipThatMadeThem(t *testing.T) {
 // write, held to the revision read. A membership from before generations is
 // held to having none. Each action names only what its expressions use.
 func TestWishListWritesAreOneConditionalTransaction(t *testing.T) {
-	status, body := http.StatusOK, `{}`
+	status, body, stored := http.StatusOK, `{}`, `{}`
 	var ops []string
 	d, bodies := fakeTable(t, func(operation string) (int, string) {
 		ops = append(ops, operation)
+		if operation == "GetItem" {
+			return http.StatusOK, stored
+		}
 		return status, body
 	})
+	item := func(id, kind, revision string) string {
+		return `{"Item":{"list_id":{"S":"` + id + `"},"list_kind":{"S":"` + kind + `"},"name":{"S":"Stored"},"revision":{"N":"` + revision + `"},"wishes":{"L":[]}}}`
+	}
 	ctx := context.Background()
 	type action struct {
 		TableName                 string
@@ -274,7 +280,9 @@ func TestWishListWritesAreOneConditionalTransaction(t *testing.T) {
 		t.Errorf("the wishes sent %s", put.Item["wishes"])
 	}
 
-	// The Owner's change to a managed list, held to the revision read.
+	// The Owner's change to a managed list, held to the revision read, and
+	// to the marks that were there when it was.
+	stored = item(listB, "managed", "3")
 	saved, err = d.SaveWishList(ctx, editor("owner@example.com", "", "wish", "lobby-admin"), WishList{ID: listB, Kind: WishManaged, Name: "Baby", Revision: 3})
 	if err != nil || saved.Revision != 4 || saved.Owner != "" || saved.Wishes == nil {
 		t.Fatalf("save: %+v, %v", saved, err)
@@ -289,11 +297,12 @@ func TestWishListWritesAreOneConditionalTransaction(t *testing.T) {
 	put = write["Put"]
 	if str(put.Item["id"]) != "wish#managed#"+listB || str(put.Item["revision"]) != "N4" || put.Item["owner"] != nil || put.Item["owner_generation"] != nil ||
 		string(put.Item["wishes"]) != `{"L":[]}` ||
-		put.ConditionExpression != "#list = :list AND #revision = :revision" || put.ExpressionAttributeNames["#list"] != "list_id" || put.ExpressionAttributeNames["#revision"] != "revision" ||
+		put.ConditionExpression != "#list = :list AND #revision = :revision AND attribute_not_exists(#purchases)" || put.ExpressionAttributeNames["#purchases"] != "purchase_revision" || put.ExpressionAttributeNames["#list"] != "list_id" || put.ExpressionAttributeNames["#revision"] != "revision" ||
 		put.ExpressionAttributeValues[":list"]["S"] != listB || put.ExpressionAttributeValues[":revision"]["N"] != "3" {
 		t.Fatalf("the save sent %s", (*bodies)[len(*bodies)-1])
 	}
 
+	stored = item(listA, "personal", "2")
 	if err := d.DeleteWishList(ctx, editor("kid@example.com", "first", "wish"), WishList{ID: listA, Kind: WishPersonal, Revision: 2}); err != nil {
 		t.Fatal(err)
 	}
@@ -318,6 +327,7 @@ func TestWishListWritesAreOneConditionalTransaction(t *testing.T) {
 		return `{"__type":"com.amazonaws.dynamodb.v20120810#TransactionCanceledException","Message":"Transaction cancelled","CancellationReasons":[{"Code":"` + member + `"},{"Code":"` + list + `"}]}`
 	}
 	status = http.StatusBadRequest
+	stored = item(listA, "personal", "1")
 	for _, c := range []struct {
 		body string
 		want error
