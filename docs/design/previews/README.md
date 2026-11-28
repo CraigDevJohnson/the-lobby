@@ -53,3 +53,10 @@ Captured on 2026-11-27 from The Lobby's local Go server and built React page. Bo
 
 - [Desktop](wish-lists-desktop.png) shows the Owner managing a managed list at a 1320 × 860 viewport.
 - [Phone](wish-lists-phone.png) shows a Member's personal list at a 320 × 760 viewport.
+
+## Sharing and shopping in Wish Lists
+
+Captured on 2026-11-28 from the built Wish Lists pages served by the local Go server. The list, wishes, and shoppers are fictional.
+
+- [Desktop](wish-shopping-desktop.png) shows a signed-in shopper with the filters open at a 1320 × 860 viewport.
+- [Phone](wish-sharing-phone.png) shows the shared list as a signed-out guest at a 390 × 844 viewport.
