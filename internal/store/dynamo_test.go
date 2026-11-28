@@ -130,13 +130,14 @@ const markedMember = `{"Attributes":{"id":{"S":"member#player@example.com"},"kin
 // remains: it ends the Member's access, blocks adding the address again and
 // lets Remove be tried again.
 func TestDeleteMemberMarksTheMemberFirstAndDeletesThemLast(t *testing.T) {
-	const soccer = `{"Item":{"id":{"S":"soccer#player@example.com"},"kind":{"S":"soccer"},"email":{"S":"player@example.com"},"teams":{"L":[]},"secret":{"S":"s1"}}}`
+	// Each read answers the soccer item's attributes and the wish list's.
+	const both = `{"Item":{"id":{"S":"x"},"email":{"S":"player@example.com"},"teams":{"L":[]},"secret":{"S":"s1"},"list_id":{"S":"l1"},"share_token":{"S":"t1"}}}`
 	var ops []string
 	d, bodies := fakeTable(t, func(operation string) (int, string) {
 		ops = append(ops, operation)
 		switch operation {
 		case "GetItem":
-			return http.StatusOK, soccer
+			return http.StatusOK, both
 		case "UpdateItem":
 			return http.StatusOK, markedMember
 		}
@@ -152,6 +153,8 @@ func TestDeleteMemberMarksTheMemberFirstAndDeletesThemLast(t *testing.T) {
 		"DeleteItem soccer#player@example.com",
 		"DeleteItem google#player@example.com",
 		"DeleteItem icloud#player@example.com",
+		"GetItem wish#personal#first#player@example.com",
+		"DeleteItem " + wishLinkKey("t1"),
 		"DeleteItem wish#personal#first#player@example.com",
 		"DeleteItem member#player@example.com",
 	}
@@ -193,14 +196,14 @@ func TestDeleteMemberMarksTheMemberFirstAndDeletesThemLast(t *testing.T) {
 				case len(ops) == failAt+1:
 					return http.StatusInternalServerError, serverError
 				case operation == "GetItem":
-					return http.StatusOK, soccer
+					return http.StatusOK, both
 				case operation == "UpdateItem":
 					return http.StatusOK, markedMember
 				}
 				return http.StatusOK, `{}`
 			})
 			err := d.DeleteMember(context.Background(), "player@example.com")
-			if err == nil || strings.Contains(err.Error(), "player@") {
+			if err == nil || strings.Contains(err.Error(), "player@") || strings.Contains(err.Error(), wishLinkKey("t1")) {
 				t.Fatalf("a failed %s: %v", step, err)
 			}
 			if got := sentRequests(t, ops, *bodies); !slices.Equal(got, want[:failAt+1]) {
@@ -263,7 +266,7 @@ func TestDeleteMemberWithoutSoccerOrWithoutTheMember(t *testing.T) {
 			"DeleteItem icloud#player@example.com",
 		}
 		if c.wish != "" {
-			want = append(want, "DeleteItem "+c.wish, "DeleteItem member#player@example.com")
+			want = append(want, "GetItem "+c.wish, "DeleteItem "+c.wish, "DeleteItem member#player@example.com")
 		}
 		if got := sentRequests(t, ops, *bodies); !slices.Equal(got, want) {
 			t.Fatalf("%s: requests %v, want %v", name, got, want)
@@ -288,7 +291,7 @@ func TestALateRemovalLeavesTheNextInvitationAlone(t *testing.T) {
 		switch {
 		case operation == "UpdateItem":
 			return http.StatusOK, markedMember
-		case operation == "DeleteItem" && len(ops) == 6:
+		case operation == "DeleteItem" && len(ops) == 7:
 			return http.StatusBadRequest, `{"__type":"com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException","message":"The conditional request failed"}`
 		}
 		return http.StatusOK, `{}`
@@ -297,7 +300,7 @@ func TestALateRemovalLeavesTheNextInvitationAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := sentRequests(t, ops, *bodies)
-	if len(got) != 6 || got[4] != "DeleteItem wish#personal#first#player@example.com" || got[5] != "DeleteItem member#player@example.com" {
+	if len(got) != 7 || got[5] != "DeleteItem wish#personal#first#player@example.com" || got[6] != "DeleteItem member#player@example.com" {
 		t.Fatalf("requests %v", got)
 	}
 }
