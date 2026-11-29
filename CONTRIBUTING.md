@@ -14,7 +14,7 @@ The rest of this page is how changes get made here, by Craig or an agent working
 
 ## Conventions
 
-- **Titles**: one plain sentence in the imperative that says what changes, such as "Offer Start Foundry and Stop Foundry on the player page".
+- **Titles**: pull request titles and commit subjects use [Conventional Commits](https://www.conventionalcommits.org/): a type, an optional scope, then a short summary in the imperative that says what changes, such as `feat(foundry): offer Start Foundry and Stop Foundry on the player page`. The types are `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `ci` and `chore`.
 - **Words**: use the terms in [CONTEXT.md](CONTEXT.md), such as Member, Tool and The VIP Lobby, not their listed synonyms.
 - **Decisions**: a decision worth recording gets an ADR in [docs/adr/](docs/adr/).
 - **Docs**: update README.md and the docs a change touches in the same pull request.
