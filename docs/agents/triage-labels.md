@@ -2,7 +2,7 @@
 
 This repo maps each canonical role to the GitHub label with the same name. The labels are `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and `wontfix`.
 
-Read `~/Projects/workspace/docs/agents/triage-labels.md` for the shared role definitions.
+For the shared role definitions, read `docs/agents/triage-labels.md` in the Home checkout mapped as `workspace` in T3. If no Home checkout is mapped, use the configured Home checkout (normally `~/Projects/workspace`). In a standalone clone without Home, use the project guidance on this page.
 
 ## Priority labels
 
