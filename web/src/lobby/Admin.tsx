@@ -28,7 +28,7 @@ import {
   type Member,
   type Roster,
 } from "./members";
-import { SiteCard } from "./Site";
+import { SiteCard } from "./SiteCard";
 
 // Lobby Admin (.impeccable/surfaces/web-src-viplobby-tsx.md, "Lobby Admin, 2026-11-15"):
 // the Owner's screen for who can sign in and which Tools each Member can

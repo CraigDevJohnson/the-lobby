@@ -2,7 +2,7 @@
 version: 1
 slug: "route-minecraft"
 primary_target: "route:/minecraft"
-related_targets: ["web/src/minecraft/Launcher.tsx","web/src/minecraft/Join.tsx","route:/minecraft/admin","web/src/minecraft/Admin.tsx","web/src/minecraft/AdminTools.tsx","web/src/minecraft/BoardMotion.tsx","web/src/minecraft/WorldPlot.tsx","web/src/minecraft/logic.ts","web/src/minecraft/plot.ts"]
+related_targets: ["web/src/minecraft/Launcher.tsx","web/src/minecraft/Join.tsx","route:/minecraft/admin","web/src/minecraft/Admin.tsx","web/src/minecraft/AdminToolsPanel.tsx","web/src/minecraft/BoardMotion.tsx","web/src/minecraft/WorldPlot.tsx","web/src/minecraft/logic.ts","web/src/minecraft/plot.ts"]
 ---
 
 # Minecraft Launcher design brief
