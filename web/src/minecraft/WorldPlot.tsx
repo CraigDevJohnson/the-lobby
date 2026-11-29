@@ -9,7 +9,7 @@ import { PlotView } from "./plots/View";
 
 // A world's plot, at the head of its column in the board: the place drawn
 // for its id, or the server block on a plot of its own for a world the page
-// has no drawing for (docs/design/minecraft-brief.md, "Pocket Worlds").
+// has no drawing for (.impeccable/surfaces/route-minecraft.md, "Pocket Worlds").
 
 const PLOTS: Record<Art, Plot> = { camp, build, gate, block };
 

@@ -1,3 +1,10 @@
+---
+version: 1
+slug: "route"
+primary_target: "route:/"
+related_targets: ["web/src/Welcome.tsx"]
+---
+
 # The Lobby landing-page brief
 
 Status: confirmed by Craig on 2026-10-07, including the Local Co-op visual direction and The VIP Lobby name. This is a design brief, not an implementation plan or authorization to build.
@@ -20,7 +27,7 @@ The planned inventory is Let's Plan Soccer, Minecraft Launcher, Minecraft Admin,
 
 ## Selected direction
 
-**Local Co-op** borrows the approachable rhythm of a shared game's title screen. The selected [public welcome preview](../../.impeccable/mocks/decision/round3-coop.png) is the visual reference; its [prompt record](../../.impeccable/mocks/decision/round3-coop.png.json) preserves its provenance.
+**Local Co-op** borrows the approachable rhythm of a shared game's title screen. The selected [public welcome preview](../mocks/decision/round3-coop.png) is the visual reference; its [prompt record](../mocks/decision/round3-coop.png.json) preserves its provenance.
 
 - A seafoam field, deep navy text, a custard sign-in control, and coral details make one coherent scene.
 - Large, substantial rounded lettering gives the public greeting its focal point. A small original cartoon robot supports the welcome without becoming the product or a promised game feature.
@@ -33,7 +40,7 @@ The VIP Lobby keeps the colours, type character, and control treatment, while re
 
 ## Scope and boundaries
 
-This brief covers the public welcome and the structural transition to the Member entry page. The selected image depicts only the public state. The Grouped Cards composition and Member entry behavior are recorded in the separate [VIP Lobby brief](vip-lobby-brief.md), approved by Craig on 2026-10-08.
+This brief covers the public welcome and the structural transition to the Member entry page. The selected image depicts only the public state. The Grouped Cards composition and Member entry behavior are recorded in the separate [VIP Lobby brief](web-src-viplobby-tsx.md), approved by Craig on 2026-10-08.
 
 It does not design Tool interiors, Minecraft or Foundry administration, a new authentication provider, invitations management, or an access-request workflow. It does not authorize application code, deployment, production cutover, or new infrastructure. Existing calendar-link access and the `/soccer` address remain intact.
 
@@ -77,5 +84,5 @@ Development-only build contract, recorded 2026-10-08 for the code-led build of t
 - OWN-WORLD: Matte seafoam field with faint print grain, deep navy type and outlines, a custard Sign in face on a coral base, a low custard sun, layered seafoam foliage at the edges, and a navy ground wave carrying the footer. Rubik for lettering, Nunito Sans for reading text.
 - STORY: A Visitor learns this is a shared place for family and friends, sees that access is by invitation, and either signs in or takes the quiet public Let's Plan Soccer link.
 - FIRST VIEWPORT: Identity top left; "Welcome to" over a very large "The Lobby" centred; the purpose line; a wide tactile Sign in control; the invitation line; the small robot host to the lower right of the control; the footer links on the navy ground, all in view at 1280 to 1600 wide.
-- FORM: Local Co-op title menu, selected by Craig on 2026-10-07 from [round3-coop.png](../../.impeccable/mocks/decision/round3-coop.png) (`selectedForBrief` in its prompt record). The direction was pinned, so no concept roll ran and there is no seed key.
+- FORM: Local Co-op title menu, selected by Craig on 2026-10-07 from [round3-coop.png](../mocks/decision/round3-coop.png) (`selectedForBrief` in its prompt record). The direction was pinned, so no concept roll ran and there is no seed key.
 - FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

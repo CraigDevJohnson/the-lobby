@@ -1,6 +1,13 @@
+---
+version: 1
+slug: "route-wish"
+primary_target: "route:/wish"
+related_targets: ["web/src/wish/WishLists.tsx","route:/wish/shared","web/src/wish/SharedWishList.tsx","web/src/wish/EditWishList.tsx","web/src/wish/ShareWishList.tsx","web/src/wish/WishCollection.tsx"]
+---
+
 # Wish Lists design
 
-Wish Lists is a Tool at `/wish` for one invited family group. An editor can choose to share one list with anyone who has its link. The Tool uses [The Lobby's design system](../../DESIGN.md) and [existing sign-in and store](../adr/0019-family-wish-lists-in-the-site-table.md).
+Wish Lists is a Tool at `/wish` for one invited family group. An editor can choose to share one list with anyone who has its link. The Tool uses [The Lobby's design system](../../DESIGN.md) and [existing sign-in and store](../../docs/adr/0019-family-wish-lists-in-the-site-table.md).
 
 ## Browse and edit
 

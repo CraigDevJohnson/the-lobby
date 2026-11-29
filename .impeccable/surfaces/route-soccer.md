@@ -1,8 +1,15 @@
+---
+version: 1
+slug: "route-soccer"
+primary_target: "route:/soccer"
+related_targets: ["web/src/soccer/LetsPlanSoccer.tsx","web/src/soccer/Delivery.tsx"]
+---
+
 # Let's Plan Soccer design brief
 
 Status: confirmed design direction, 2026-10-09. Craig selected **Team builder** after confirming the full Visitor journey and download-versus-Session-link behavior. This is a brief and approved static mockup, not an implementation plan or permission to build, publish, connect a calendar, or deploy.
 
-Target: `/soccer`. Mode: Operate. Visual authority: [DESIGN.md](../../DESIGN.md), the established Local Co-op system. Product authority: [PRODUCT.md](../../PRODUCT.md), [baseline](../baseline.md), and [vocabulary](../../CONTEXT.md).
+Target: `/soccer`. Mode: Operate. Visual authority: [DESIGN.md](../../DESIGN.md), the established Local Co-op system. Product authority: [PRODUCT.md](../../PRODUCT.md), [baseline](../../docs/baseline.md), and [vocabulary](../../CONTEXT.md).
 
 ## Shared blocky world, 2026-10-15
 
@@ -18,7 +25,7 @@ The Tool exists because the league offers no calendar export. Include a quiet, v
 
 ## Selected direction and mockups
 
-Craig confirmed the full Visitor journey on one phone-first page: find and add Teams → review games → choose Apple, Google or Outlook → get a download or Session link, with Member features secondary. He selected **Team builder**, a single scrolling page that carries that sequence, in the local mockup review. Keep Team identity next to its games; make the calendar destination a choice near the handoff, rather than an obstacle before a Team has been found. The [approved mockup](../../.impeccable/mocks/decision/soccer-team-builder-v2.png) fixes that composition, with the qualifications below.
+Craig confirmed the full Visitor journey on one phone-first page: find and add Teams → review games → choose Apple, Google or Outlook → get a download or Session link, with Member features secondary. He selected **Team builder**, a single scrolling page that carries that sequence, in the local mockup review. Keep Team identity next to its games; make the calendar destination a choice near the handoff, rather than an obstacle before a Team has been found. The [approved mockup](../mocks/decision/soccer-team-builder-v2.png) fixes that composition, with the qualifications below.
 
 The first phone viewport contains the compact header, a modest **Let's Plan Soccer** heading, **Your team's games, in your calendar**, **Boise · No sign-in needed**, and a usable Team finder. Avoid a welcome hero that pushes the task below the fold. The focal moment is the review summary becoming a clear, calendar-specific next action.
 
@@ -26,11 +33,11 @@ Three composition proposals keep the same identity and product scope:
 
 | Proposal | What changes | Tradeoff | Mockup |
 | --- | --- | --- | --- |
-| Team builder — selected | Finder, selected Teams, game review grouped by Team, then delivery on one page; Apple shown | Easy to understand and revisit; long selections need compact summaries | [Phone mockup](../../.impeccable/mocks/decision/soccer-team-builder-v2.png) |
-| One section at a time | Completed sections become editable summaries; calendar setup is open; Google shown | Shorter view, but review requires reopening sections | [Phone mockup](../../.impeccable/mocks/decision/soccer-progressive-sections-v2.png) |
-| Combined agenda | Games from all selected Teams appear in date order; Outlook shown | Good for checking the combined week, less direct for inspecting one Team | [Phone mockup](../../.impeccable/mocks/decision/soccer-combined-agenda-v2.png) |
+| Team builder — selected | Finder, selected Teams, game review grouped by Team, then delivery on one page; Apple shown | Easy to understand and revisit; long selections need compact summaries | [Phone mockup](../mocks/decision/soccer-team-builder-v2.png) |
+| One section at a time | Completed sections become editable summaries; calendar setup is open; Google shown | Shorter view, but review requires reopening sections | [Phone mockup](../mocks/decision/soccer-progressive-sections-v2.png) |
+| Combined agenda | Games from all selected Teams appear in date order; Outlook shown | Good for checking the combined week, less direct for inspecting one Team | [Phone mockup](../mocks/decision/soccer-combined-agenda-v2.png) |
 
-The [review-page content](../../.impeccable/mocks/decision/soccer-options.json) and [composition record](../../.impeccable/mocks/decision/soccer-structure-round.json) preserve the alternatives. Each image has an adjacent `.png.json` file containing its exact built-in image-generation prompt and approval status, plus an embedded prompt. All names, divisions, IDs, dates, opponents, times, fields, and counts are fictional design fixtures, not live league data. The differing calendar selections demonstrate help states; every layout supports all three calendars.
+The [review-page content](../mocks/decision/soccer-options.json) and [composition record](../mocks/decision/soccer-structure-round.json) preserve the alternatives. Each image has an adjacent `.png.json` file containing its exact built-in image-generation prompt and approval status, plus an embedded prompt. All names, divisions, IDs, dates, opponents, times, fields, and counts are fictional design fixtures, not live league data. The differing calendar selections demonstrate help states; every layout supports all three calendars.
 
 The mockups establish composition, not literal production pixels. Follow DESIGN.md for exact colors, typography and component treatment. Correct generated details during a future build: keep a clearly selected calendar option; keep **Sign in** a quiet link; use flat fills and navy rules; remove decorative empty padding; and retain real phone-size text and targets instead of shrinking the images into a 390px screen. The **Sample teams and games** annotation is design evidence, not a production footer link. Add the affiliation note and the manual Apple fallback even where the compressed composition omits them. Selection and Session-link wording follows the confirmed policy below, not accidental implications of a generated image.
 
@@ -143,7 +150,7 @@ Visitors and signed-in people without the soccer grant get Session links and dow
 
 When a Member chooses Apple Calendar or Google Calendar, show the corresponding connected calendar first when available. Google connects through OAuth. Before requesting the Apple Account email and app-specific password, explain what the password permits and how to create or revoke it. Show the connected account, writable calendar picker, **Add N games** and Disconnect. Disconnect leaves games in the calendar.
 
-**Add new games every day** is opt-in for each provider. It uses all upcoming games for the Remembered teams. The Member can manage it when no games are selected. Saving a different destination while the switch is on redirects future updates. Explain that moving a tracked game can replace personal edits, that the Member receives an email about moves, and that a tracked game they delete stays deleted. An end-of-Session notice takes the Member to the Team picker when the league cannot identify a clear successor. [ADR 0018](../adr/0018-daily-google-calendar-and-remembered-teams.md)
+**Add new games every day** is opt-in for each provider. It uses all upcoming games for the Remembered teams. The Member can manage it when no games are selected. Saving a different destination while the switch is on redirects future updates. Explain that moving a tracked game can replace personal edits, that the Member receives an email about moves, and that a tracked game they delete stays deleted. An end-of-Session notice takes the Member to the Team picker when the league cannot identify a clear successor. [ADR 0018](../../docs/adr/0018-daily-google-calendar-and-remembered-teams.md)
 
 Do not imply that arbitrary Visitors can request access.
 

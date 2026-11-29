@@ -1,3 +1,10 @@
+---
+version: 1
+slug: "route-foundry"
+primary_target: "route:/foundry"
+related_targets: ["web/src/foundry/Foundry.tsx","route:/foundry/admin"]
+---
+
 # Foundry player-page brief
 
 Status: given by Craig on 2026-10-14 (his words below, as he wrote them). He asked to keep The Lobby's existing design and fixed the layout himself, so no layout options or new look were explored. This records design decisions; it does not authorize deployment or new grants. Server controls were kept off the page then; Craig added them on 2026-10-27 ("Start and stop" below).
