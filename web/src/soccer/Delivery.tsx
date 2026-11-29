@@ -23,7 +23,7 @@ const CALENDARS: { id: Calendar; name: string }[] = [
 
 // What must be true before starting, shown above the action. These are the
 // limits each calendar's own instructions state; none of it has been proved
-// on real devices for this site yet (docs/design/soccer-brief.md).
+// on real devices for this site yet (.impeccable/surfaces/route-soccer.md).
 const REQUIRES: Record<Calendar, { title: string; body: string } | null> = {
   apple: null,
   google: {

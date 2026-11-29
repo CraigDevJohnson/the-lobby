@@ -30,7 +30,7 @@ import {
 } from "./members";
 import { SiteCard } from "./Site";
 
-// Lobby Admin (docs/design/vip-lobby-brief.md, "Lobby Admin, 2026-11-15"):
+// Lobby Admin (.impeccable/surfaces/web-src-viplobby-tsx.md, "Lobby Admin, 2026-11-15"):
 // the Owner's screen for who can sign in and which Tools each Member can
 // open, for Members with the lobby-admin grant. It arrives as a checking
 // state with nothing private in it; the Members appear only once the site

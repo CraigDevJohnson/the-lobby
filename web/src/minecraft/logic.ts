@@ -129,7 +129,7 @@ export const canStop = (s: ServerState) => s === "ready";
 // Why the backend would not stop the server, or start or stop a world
 // (docs/minecraft-backend.md). Nothing changed when it says so. The page
 // never says how many are playing, even when the backend does: the Launcher
-// leaves player information out (docs/design/minecraft-brief.md).
+// leaves player information out (.impeccable/surfaces/route-minecraft.md).
 // unknown_world means the backend no longer has the world the page showed.
 export type Refusal =
   | { code: "players_online" }

@@ -1,8 +1,15 @@
+---
+version: 1
+slug: "route-minecraft"
+primary_target: "route:/minecraft"
+related_targets: ["web/src/minecraft/Launcher.tsx","web/src/minecraft/Join.tsx","route:/minecraft/admin","web/src/minecraft/Admin.tsx","web/src/minecraft/AdminTools.tsx","web/src/minecraft/BoardMotion.tsx","web/src/minecraft/WorldPlot.tsx","web/src/minecraft/logic.ts","web/src/minecraft/plot.ts"]
+---
+
 # Minecraft Launcher design brief
 
 Status: selected design direction, 2026-10-10. Craig chose **Status beside setup** after confirming **status, start, and join**, with **Java and Bedrock plus console help**. The selection confirms the layout; the proposed state behavior and unresolved operational details below remain design guidance. This is design work, not an implementation plan or permission to build, start a real server, publish, or deploy.
 
-Target: `/minecraft`. Mode: Operate. Visual authority: [DESIGN.md](../../DESIGN.md). Product authority: [PRODUCT.md](../../PRODUCT.md), [baseline](../baseline.md), [vocabulary](../../CONTEXT.md), and the confirmed answers above.
+Target: `/minecraft`. Mode: Operate. Visual authority: [DESIGN.md](../../DESIGN.md). Product authority: [PRODUCT.md](../../PRODUCT.md), [baseline](../../docs/baseline.md), [vocabulary](../../CONTEXT.md), and the confirmed answers above.
 
 ## Job and outcome
 
@@ -14,7 +21,7 @@ The proposed first view represents one configured server, named **Family server*
 
 ## What carries over from the examples
 
-Craig supplied `mc-pg1.png`, `mc-pg2.png` and `mc-pg3.png` from the primary checkout. Their [preserved references](references/minecraft/) carry these ideas:
+Craig supplied `mc-pg1.png`, `mc-pg2.png` and `mc-pg3.png` from the primary checkout. Their [preserved references](../../docs/design/references/minecraft/) carry these ideas:
 
 - **mc-pg1:** recognizable server identity, immediate readiness and a clear main action. Its four-server carousel, player list, technical metrics and administrative controls are examples, not confirmed launcher requirements.
 - **mc-pg2:** an understandable route from readiness to play. It depicts Foundry; its game-session button, seat count and backup claims do not establish Minecraft behavior.
@@ -24,7 +31,7 @@ The Lobby retains its compact Local Co-op shell: seafoam, navy lettering and out
 
 ## Selected layout and mockup
 
-**Status beside setup** is the selected layout: [static sketch](../../.impeccable/mocks/decision/minecraft-split-guide.html), [desktop preview](../../.impeccable/mocks/decision/minecraft-split-guide-desktop.png), and [phone preview](../../.impeccable/mocks/decision/minecraft-split-guide-mobile.png).
+**Status beside setup** is the selected layout: [static sketch](../mocks/decision/minecraft-split-guide.html), [desktop preview](../mocks/decision/minecraft-split-guide-desktop.png), and [phone preview](../mocks/decision/minecraft-split-guide-mobile.png).
 
 On desktop, a compact left column holds the server's name, current state, and Start server action. The larger right area holds the explicit device choice, connection details, and joining steps. Readiness remains visible while the Member prepares to connect. On a phone, the same content becomes a single sequence: readiness and Start first, then device choice and joining help. Preserve this arrangement and the established Local Co-op identity when building.
 
@@ -34,10 +41,10 @@ The other options remain as unselected exploration:
 
 | Option | Composition | Tradeoff |
 | --- | --- | --- |
-| [Ready to play](../../.impeccable/mocks/decision/minecraft-readiness-stage.html) | A broad server-readiness area above device-specific joining help. | Strongest emphasis on the required first action; occupies more vertical space. |
-| [Quick launch](../../.impeccable/mocks/decision/minecraft-launch-strip.html) | A compact readiness strip above a larger joining guide. | Fast for returning players; readiness has less emphasis. |
+| [Ready to play](../mocks/decision/minecraft-readiness-stage.html) | A broad server-readiness area above device-specific joining help. | Strongest emphasis on the required first action; occupies more vertical space. |
+| [Quick launch](../mocks/decision/minecraft-launch-strip.html) | A compact readiness strip above a larger joining guide. | Fast for returning players; readiness has less emphasis. |
 
-Rendered previews: Ready to play ([desktop](../../.impeccable/mocks/decision/minecraft-readiness-stage-desktop.png), [phone](../../.impeccable/mocks/decision/minecraft-readiness-stage-mobile.png)); Quick launch ([desktop](../../.impeccable/mocks/decision/minecraft-launch-strip-desktop.png), [phone](../../.impeccable/mocks/decision/minecraft-launch-strip-mobile.png)); Status beside setup ([desktop](../../.impeccable/mocks/decision/minecraft-split-guide-desktop.png), [phone](../../.impeccable/mocks/decision/minecraft-split-guide-mobile.png)). All six were inspected at 1440px desktop and 390px phone widths with loaded fonts and no horizontal overflow. They show static composition, not working controls, live status or completed accessibility testing.
+Rendered previews: Ready to play ([desktop](../mocks/decision/minecraft-readiness-stage-desktop.png), [phone](../mocks/decision/minecraft-readiness-stage-mobile.png)); Quick launch ([desktop](../mocks/decision/minecraft-launch-strip-desktop.png), [phone](../mocks/decision/minecraft-launch-strip-mobile.png)); Status beside setup ([desktop](../mocks/decision/minecraft-split-guide-desktop.png), [phone](../mocks/decision/minecraft-split-guide-mobile.png)). All six were inspected at 1440px desktop and 390px phone widths with loaded fonts and no horizontal overflow. They show static composition, not working controls, live status or completed accessibility testing.
 
 An independent review of the brief and all six captures passed at design-review scope with no required corrections. A single mechanical detector pass reported typography-size advisories: these exploratory sketches use some literal sizes outside the documented token ramp. Normalize the selected layout to existing typography tokens during implementation; this does not authorize changes to DESIGN.md. Brief links and JSON records were checked, and the three reference copies match their originals.
 
@@ -45,11 +52,11 @@ Hook follow-up: two cramped-padding warnings in Status beside setup were false p
 
 The selected layout keeps The Lobby identity, Back to Tools, secondary Sign out, and a quiet Privacy footer. The signature interaction is the existing tactile Start server button; the status area keeps its place as the server moves through starting to ready. Do not add decorative loading choreography or a fake progress percentage.
 
-**Restyle, 2026-10-13.** Craig found the built page too plain. A critique ([.impeccable/critique/2026-10-13T05-41-44Z__web-src-minecraft-launcher-tsx.md](../../.impeccable/critique/2026-10-13T05-41-44Z__web-src-minecraft-launcher-tsx.md)) offered three looks, each sketched live on made-up data, and he chose the Blocky look. The layout, states and behaviour above stay; the page gains the block motif recorded in DESIGN.md. The server card carries an original server block whose lamp lights at Ready, and the state in large lettering beside a block-shaped glyph. The device tabs show a glyph and where each plays, and the connection values sit in a framed slot whose Copy address takes the custard face once the server is ready. Step numbers sit on navy tiles, and the footer is a stepped navy ground where the host stands and waves once when the server turns ready while the page is open. Stop server moved under the server card, after the joining help on phones. The critique's usability fixes came with it: Check status again and Retry keep focus and answer even when nothing changed, the slow-start note is read out, the tab title leads with the state, and values wrap after their dots and colons instead of mid-name.
+**Restyle, 2026-10-13.** Craig found the built page too plain. A critique ([.impeccable/critique/2026-10-13T05-41-44Z__web-src-minecraft-launcher-tsx.md](../critique/2026-10-13T05-41-44Z__web-src-minecraft-launcher-tsx.md)) offered three looks, each sketched live on made-up data, and he chose the Blocky look. The layout, states and behaviour above stay; the page gains the block motif recorded in DESIGN.md. The server card carries an original server block whose lamp lights at Ready, and the state in large lettering beside a block-shaped glyph. The device tabs show a glyph and where each plays, and the connection values sit in a framed slot whose Copy address takes the custard face once the server is ready. Step numbers sit on navy tiles, and the footer is a stepped navy ground where the host stands and waves once when the server turns ready while the page is open. Stop server moved under the server card, after the joining help on phones. The critique's usability fixes came with it: Check status again and Retry keep focus and answer even when nothing changed, the slow-start note is read out, the tab title leads with the state, and values wrap after their dots and colons instead of mid-name.
 
 ## Worlds, 2026-11-10
 
-Status: decided by Craig on 2026-11-10 in the "Split Minecraft worlds with per-world mods" thread. He asked for separate worlds so each can have its own mods ("I want to have separate worlds so I can have different mods enabled for each"), chose one EC2 host per world over one host running one world at a time or containers, and chose to start every world fresh. The worlds are **Survival**, **Creative** and **Adventure**. Members with the `minecraft` grant start and stop each world; switching mods belongs to the `minecraft-admin` grant on `/minecraft/admin`, which a later section covers. This section supersedes the Job and outcome paragraph's one configured server and its "do not silently add a World switcher", and the server-count line in "Before building, settle". The backend contract is [docs/minecraft-backend.md](../minecraft-backend.md). It changes what the server column holds, not the page's look, access rules or deployment authority.
+Status: decided by Craig on 2026-11-10 in the "Split Minecraft worlds with per-world mods" thread. He asked for separate worlds so each can have its own mods ("I want to have separate worlds so I can have different mods enabled for each"), chose one EC2 host per world over one host running one world at a time or containers, and chose to start every world fresh. The worlds are **Survival**, **Creative** and **Adventure**. Members with the `minecraft` grant start and stop each world; switching mods belongs to the `minecraft-admin` grant on `/minecraft/admin`, which a later section covers. This section supersedes the Job and outcome paragraph's one configured server and its "do not silently add a World switcher", and the server-count line in "Before building, settle". The backend contract is [docs/minecraft-backend.md](../../docs/minecraft-backend.md). It changes what the server column holds, not the page's look, access rules or deployment authority.
 
 ### What the page shows
 
@@ -100,7 +107,7 @@ An independent review of the change (five reviewers, each finding then challenge
 
 ## Mods, 2026-11-10
 
-Status: decided by Craig on 2026-11-10 in the same thread ("I'd still like to proceed with a way to manage them, including a page to view, enable and disable mods"). Every world turns on GriefPrevention, so players can claim an area that others can't break, which he asked for on each world. Minecraft Admin at `/minecraft/admin` belongs to the `minecraft-admin` grant, and the Launcher's grant doesn't reach it. The backend contract is the Mods section of [docs/minecraft-backend.md](../minecraft-backend.md).
+Status: decided by Craig on 2026-11-10 in the same thread ("I'd still like to proceed with a way to manage them, including a page to view, enable and disable mods"). Every world turns on GriefPrevention, so players can claim an area that others can't break, which he asked for on each world. Minecraft Admin at `/minecraft/admin` belongs to the `minecraft-admin` grant, and the Launcher's grant doesn't reach it. The backend contract is the Mods section of [docs/minecraft-backend.md](../../docs/minecraft-backend.md).
 
 - **Job.** An admin sees which mods each world offers and which are on, and switches one on or off for that world. A switch applies at the world's next start, which the lead says once and each outcome says again.
 - **Layout.** The page title, a one-line lead, then a panel per world in the backend's order (card mint, 2px navy, 1rem corners, at most 52rem wide), its name as the heading. Each mod is a row divided by 1.5px navy rules: its name with the version beside it, what it does, how it behaves on Bedrock, whether it is on by default in that world, and its switch on the right (under the words on phones).

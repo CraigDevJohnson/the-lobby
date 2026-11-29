@@ -30,7 +30,7 @@ import {
 import { variants, type Variant } from "./plot";
 import { WorldPlot } from "./WorldPlot";
 
-// The Minecraft Launcher (docs/design/minecraft-brief.md, "The board", in
+// The Minecraft Launcher (.impeccable/surfaces/route-minecraft.md, "The board", in
 // the block motif of DESIGN.md): which worlds are up, start the one I want,
 // how do I connect on my device. Each world runs on its own server and gets
 // its own column in the board, holding its plot (the small drawn place that

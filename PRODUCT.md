@@ -56,7 +56,7 @@ These are agreed requirements, not a claim that all these capabilities are imple
 
 ### Family Wish Lists
 
-A Member with the `wish` grant can read all family wish lists and edit their own. The Owner also manages named lists for family members who do not sign in. Each person has one ongoing list for gift ideas, with optional links and notes. Grant removal ends access. Membership removal deletes the personal list. The [design brief](docs/design/wish-brief.md) records the full flow.
+A Member with the `wish` grant can read all family wish lists and edit their own. The Owner also manages named lists for family members who do not sign in. Each person has one ongoing list for gift ideas, with optional links and notes. Grant removal ends access. Membership removal deletes the personal list. The [design brief](.impeccable/surfaces/route-wish.md) records the full flow.
 
 ### Technical and release constraints
 
@@ -76,7 +76,7 @@ Calendar events are titled with the person's Team first, then its opponent, then
 
 ## Brand Commitments
 
-The name is The Lobby. The approved shared-place framing is "The Lobby centers the people using it," with "Meet me in The Lobby" as a spoken invitation. Copy should welcome the people using the Tools and explain what they can do. "Welcome to The Lobby" is the public page's framing. "The VIP Lobby" is the confirmed name for the signed-in experience, recorded in the [landing-page brief](docs/design/landing-page-brief.md) on 2026-10-07.
+The name is The Lobby. The approved shared-place framing is "The Lobby centers the people using it," with "Meet me in The Lobby" as a spoken invitation. Copy should welcome the people using the Tools and explain what they can do. "Welcome to The Lobby" is the public page's framing. "The VIP Lobby" is the confirmed name for the signed-in experience, recorded in the [landing-page brief](.impeccable/surfaces/route.md) on 2026-10-07.
 
 [CONTEXT.md](CONTEXT.md) owns the vocabulary: Landing page, Tool, Visitor, Member, Owner, Sign-in session, and Connected calendar. A Soccer Session is one run of league play and is distinct from a Sign-in session. Preserve the meanings and avoided terms documented there.
 

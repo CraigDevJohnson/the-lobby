@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Robot } from "./Robot";
 
-// The public privacy note (docs/design/privacy-brief.md). It is the same page
+// The public privacy note (.impeccable/surfaces/route-privacy.md). It is the same page
 // for Visitors and Members and is fully readable without JavaScript. It
 // describes what the site does today, checked against the code (issue #5).
 // Add to Google Calendar has its own topic (#52, ADR 0007), and so does Add

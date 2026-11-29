@@ -1,4 +1,4 @@
-// What a world's plot shows and when it moves (docs/design/minecraft-brief.md,
+// What a world's plot shows and when it moves (.impeccable/surfaces/route-minecraft.md,
 // "Pocket Worlds"). The drawing is a function of the state the card's words
 // show and of nothing else, so the picture never says more than the words do:
 // a plot is lit only while its world is ready, and it moves only when the
