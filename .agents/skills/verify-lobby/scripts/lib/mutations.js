@@ -1,0 +1,183 @@
+"use strict";
+
+// The guards `lobby-verify guards --mutate` breaks, one at a time, in a
+// scratch copy of the scripts: the file, the text as it stands there, what it
+// becomes, and the check that must then fail. The check's name begins with
+// the section that is run (lib/checks.js). The text must be in the file once.
+// No mutation can send anything off this computer. That holds in two places.
+// The stand-ins: the checks aim one only at this computer or at an address that
+// leads nowhere, and refuse anything else before it starts (harmless in
+// closed.js, which they take from the checkout and never from the copy that is
+// broken). A stand-in dials 127.0.0.1 whatever its target names, no mutation
+// breaks that and the check of a target together, and nothing is sent through
+// one that took a wrong target.
+// The site the checks start: whatever a broken stand-in answers it, it has no
+// settings for email, and a request it makes of another computer ends at a
+// server of the checks' own (site in checks.js, which no mutation breaks).
+
+const LOCAL = "lib/local.js";
+const ACCESS = "access-stand-in.js";
+const TABLE = "table-stand-in.js";
+const SOCCER = "soccer-stand-in.js";
+const MINECRAFT = "minecraft-stand-in.js";
+const FOUNDRY = "foundry-stand-in.js";
+const CLOSED = "lib/closed.js";
+const RUN = "lib/run.js";
+const EVIDENCE = "lib/evidence.js";
+
+const ALIKE = "store: both stores answer the same calls alike";
+
+// What the four stand-ins that share lib/local.js must each notice.
+const shared = ["table", "soccer", "minecraft", "foundry"].flatMap((name) => [
+  [LOCAL, "!own.includes(req.headers.host)", "false", `${name}: refuses a request made to another name`],
+  [LOCAL, "req.headers.origin !== undefined", "false", `${name}: refuses a request a page sent`],
+  [LOCAL, 'server.listen(port, "127.0.0.1")', 'server.listen(port, "0.0.0.0")', `${name}: listens on 127.0.0.1 only`],
+  [LOCAL, "const why = stranger(req, own)", 'if (req.url === "//") process.exit(1);\n      const why = stranger(req, own)', `${name}: an odd request does not end it`],
+]);
+
+const MUTATIONS = [
+  ...shared,
+
+  // ---- the Access stand-in
+  [ACCESS, 'url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || !url.port', "false", "access: will not start for a target off this computer"],
+  [ACCESS, '!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)', "false", "access: will not forward to a target that is not loopback"],
+  [LOCAL, 'server.listen(port, "127.0.0.1")', 'server.listen(port, "0.0.0.0")', "access: listens on 127.0.0.1 only"],
+  [ACCESS, 'http.request({ host: "127.0.0.1", ', "http.request({ host: to.hostname.replace(/[[\\]]/g, \"\"), ", "access: dials 127.0.0.1, whatever a target names"],
+  [ACCESS, 'if (!here && req.headers.host !== ASKING.slice("http://".length)) {', "if (false) {", "access: refuses a request made to another name"],
+  [ACCESS, "req.headers.origin !== undefined && req.headers.origin !== ASKING", "false", "access: refuses a sign-in sent from another page"],
+  [ACCESS, "const url = target(req);", 'if (req.url === "//") process.exit(1);\n  const url = target(req);', "access: an odd request does not end it"],
+  [ACCESS, "path: req.url, headers, agent: false", 'path: req.url.replace("//", "/"), headers, agent: false', "access: forwards // as it came"],
+  [ACCESS, "allows: (email) => admins.includes(email)", "allows: () => true", "access: /admin refuses an address off its list"],
+  [ACCESS, " || !invented(email)", "", "access: refuses an address that does not end in .test"],
+  [ACCESS, "/^[^@\\s\\p{C}]+@[a-z0-9.-]+\\.test$/u", "/^[^@]+@[^@]+\\.test$/u", "access: refuses an address that only seems to end in .test"],
+  [ACCESS, "if (!admins.every(invented))", "if (false)", "access: will not start with an /admin list that names a real domain"],
+  [ACCESS, " || !claims.aud.includes(app.aud)", "", "access: the /admin token does not open /signin"],
+  [ACCESS, " || !claims.aud.includes(app.aud)", "", "access: the sign-in token does not open /admin"],
+  [ACCESS, '  "cf-access-jwt-assertion",\n', "", "access: drops a token the client sent, and sends its own origin secret"],
+  [ACCESS, "ASKING = `http://localhost:${port}`;", "ASKING = ISSUER;", "access: asks who it is on another site than the site's own"],
+  [ACCESS, 'if (!here && asked === "POST login")', 'if (asked === "POST login")', "access: takes no sign-in at the site's own address"],
+  [ACCESS, "{ Location: `${ISSUER}/cdn-cgi/access/authorized?code=${code}`, ", "{ \"Set-Cookie\": `${COOKIE}=${mint(app, email)}; Path=/`, Location: `${ISSUER}/cdn-cgi/access/authorized?code=${code}`, ", "access: sets no cookie on the sign-in page's site"],
+  [ACCESS, "  codes.delete(code);\n", "", "access: a code works once"],
+  [ACCESS, "if (url.origin === ISSUER) return url.href;", "return url.href;", "access: a sign-in leads nowhere but the site"],
+  [ACCESS, "if (url.origin === ISSUER) return url.href;", "if (url.origin === ISSUER) return url.pathname + url.search;", "access: a sign-in leads nowhere but the site"],
+
+  // ---- the table stand-in
+  [TABLE, "if (!Object.hasOwn(OPERATIONS, operation)) throw notImplemented(`the operation ${operation}`);", "if (!Object.hasOwn(OPERATIONS, operation)) return answer(res, 200, {});", "table: refuses the operation Query"],
+  [TABLE, "if (!PARAMETERS[operation].includes(name))", "if (false)", "table: refuses the parameter Limit"],
+  [TABLE, "throw notImplemented(`the function ${token.text}()`)", "{ reader.expect(\",\"); reader.value(); test = () => true; }", "table: refuses begins_with()"],
+  [TABLE, 'if (operator.kind !== "symbol" || operator.text !== "=")', "if (false)", "table: refuses the comparison <>"],
+  [TABLE, 'if (typeOf(held) !== "L") throw notImplemented("contains() on anything but a list");', 'if (typeOf(held) !== "L") return true;', "table: refuses contains() on a string"],
+  [TABLE, "BARE.has(token.text)) return", "true) return", "table: refuses an attribute name without a placeholder"],
+  [TABLE, "if (names.length) throw", "if (false) throw", "table: refuses a placeholder nothing uses"],
+  [TABLE, 'if (wanted !== "NONE" && wanted !== "ALL_NEW")', "if (false)", "table: refuses ReturnValues ALL_OLD"],
+  [TABLE, 'throw new Refusal("com.amazon.coral.service#UnknownOperationException", "the table stand-in answers DynamoDB calls only");', "return answer(res, 200, {});", "table: refuses another AWS service's call"],
+  [TABLE, "Object.keys(given || {}).length === 0) throw", "false) throw", "table: refuses an empty map of names"],
+  [TABLE, "Object.keys(given || {}).length === 0) throw", "false) throw", "table: refuses an empty map of values"],
+  [TABLE, "if (bytes(key[KEY].S) > MAX_KEY)", "if (false)", "table: refuses a key over 2048 bytes"],
+  [TABLE, "if (sizeOf({ M: record }) > MAX_ITEM)", "if (false)", "table: refuses an item over 400 KB"],
+  [TABLE, "for (const value of Object.values(item)) checkValue(value);", "for (const value of Object.values(item)) typeOf(value);", "table: refuses a number that is not one"],
+  [TABLE, "for (const each of held) checkValue(each, depth + 1);", "", "table: refuses a number that is not one, inside a list"],
+  [TABLE, ".length > 38) {", ".length > 99) {", "table: refuses a number of 39 digits"],
+  [TABLE, "if (held.length === 0) throw", "if (false) throw", "table: refuses an empty set"],
+  [TABLE, "if (new Set(held).size !== held.length) throw", "if (false) throw", "table: refuses a set that holds a value twice"],
+  [TABLE, "      mayBeKept(record);\n", "", "table: refuses a Member whose address does not end in .test"],
+  [TABLE, "/^[^@\\s\\p{C}]+@[a-z0-9.-]+\\.test$/u", "/^[^@]+@[^@]+$/u", "table: refuses a Member whose key ends in a newline"],
+  [TABLE, "/^[^@\\s\\p{C}]+@[a-z0-9.-]+\\.test$/u", "/^[^@]+@[^@]+\\.test$/u", "table: refuses a Member whose key holds a line separator"],
+  [TABLE, 'if (/^member#/i.test(id) || (record.kind && record.kind.S === "member"))', "if (/^member#/.test(id))", "table: refuses a Member under another kind of key"],
+  [TABLE, "!record.email || record.email.S !== address", "false", "table: refuses a Member with no email"],
+  [TABLE, 'if (id.includes("@") && !ADDRESS.test(id.slice(id.lastIndexOf("#") + 1)))', "if (false)", "table: refuses a calendar whose key holds a real address"],
+  [TABLE, 'for (const name of ["email", "owner"])', "for (const name of [])", "table: refuses a session of a real address"],
+  [TABLE, "const records = actions.map((action) => [action.id, action.after()]);\n    for (const [id, record] of records) keep(id, record);", "for (const action of actions) keep(action.id, action.after());", "table: a refused transaction changes nothing"],
+  [TABLE, ".sort((a, b) => (order(a) < order(b) ? -1 : 1))", ".sort()", "table: a Scan answers in the order of the keys' SHA-1 digests"],
+  [TABLE, "if (from >= 0 && from + limit < ids.length) answer.LastEvaluatedKey", "if (false) answer.LastEvaluatedKey", "table: a Scan answers a few items a page, and says there are more"],
+  [TABLE, "const PAGE = 2;", "const PAGE = 100;", "table: a Scan answers a few items a page, and says there are more"],
+  [TABLE, "if (strong || !before.has(id)) return items.get(id);", "return items.get(id);", "table: a read that is not strong misses the last write"],
+  [TABLE, "const seen = read.map((id) => look(id, strong))", "const seen = read.map((id) => items.get(id))", "table: a Scan that is not strong misses the last write"],
+
+  // ---- what the store's code needs the table to do
+  [TABLE, "  if (!action.holds()) throw conditionFailed();\n", "", ALIKE],
+  [TABLE, 'action.holds() ? { Code: "None" }', 'true ? { Code: "None" }', ALIKE],
+  [TABLE, "{ CancellationReasons: reasons },", "{},", ALIKE],
+  [TABLE, "    if (reasons.some((reason) => reason.Code !== \"None\")) {", "    if (reasons.some((reason) => reason.Code !== \"None\")) {\n      for (const action of actions) if (action.holds()) keep(action.id, action.after());", ALIKE],
+  [TABLE, "    for (const [id, record] of records) keep(id, record);", "    for (const [id, record] of records.slice(0, 1)) keep(id, record);", ALIKE],
+  [TABLE, "test = (item) => name in item;", "test = () => true;", ALIKE],
+  [TABLE, "test = (item) => !(name in item);", "test = () => true;", ALIKE],
+  [TABLE, "test = (item) => contains(item[name], wanted);", "test = () => true;", ALIKE],
+  [TABLE, "return (item) => name in item && equal(item[name], wanted);", "return (item) => name in item;", ALIKE],
+  [TABLE, "left = (item) => a(item) || b(item);", "left = (item) => a(item);", ALIKE],
+  [TABLE, "left = (item) => a(item) && b(item);", "left = (item) => a(item);", ALIKE],
+  [TABLE, "return x.length === y.length && x.every((each, i) => equal(each, y[i]));", "return x.length === y.length;", ALIKE],
+  [TABLE, "if (type !== typeOf(b)) return false;", "if (type !== typeOf(b)) return true;", "table: a value of another type is not equal"],
+  [TABLE, 'if (change.word === "SET") next[change.name] = structuredClone(change.value);', 'if (change.word === "SET") next[change.name] ??= structuredClone(change.value);', ALIKE],
+  [TABLE, "else delete next[change.name];", "else next[change.name] = next[change.name];", ALIKE],
+  [TABLE, "{ N: String(sum) }", "{ N: held.N }", ALIKE],
+  [TABLE, 'if (kind === "Delete") return undefined;', 'if (kind === "Delete") return was;', ALIKE],
+  [TABLE, 'if (wanted === "ALL_NEW") return { Attributes: structuredClone(after) };', 'if (wanted === "ALL_NEW") return { Attributes: {} };', ALIKE],
+  [TABLE, "if (from >= 0 && from + limit < ids.length) answer.LastEvaluatedKey", "if (false) answer.LastEvaluatedKey", ALIKE],
+  [TABLE, "const found = seen.filter((item) => wanted(item));", "const found = seen;", ALIKE],
+  [TABLE, "    const item = look(keyOf(input.Key), input.ConsistentRead === true);", "    const item = look(keyOf(input.Key), false);", ALIKE],
+
+  // ---- the site's own checks
+  [ACCESS, "aud: [app.aud],", "aud: APPS.map((each) => each.aud),", "site: refuses a token with the wrong audience"],
+  [ACCESS, "aud: [app.aud],", "aud: APPS.map((each) => each.aud),", "site: /admin refuses the sign-in application's token"],
+  [ACCESS, "aud: [app.aud],", "aud: APPS.map((each) => each.aud),", "site: /admin/profiles/kids-ipad.mobileconfig refuses the sign-in application's token"],
+  [ACCESS, "aud: [app.aud],", "aud: APPS.map((each) => each.aud),", "site: /api/devices/profiles refuses the sign-in application's token"],
+  [TABLE, 'if (kind === "Delete") return undefined;', 'if (kind === "Delete") return was;', "site: refuses a session it has ended"],
+  [TABLE, 'if (kind === "Delete") return undefined;', 'if (kind === "Delete") return was;', "site: refuses a session the store does not know"],
+  [TABLE, 'throw new Refusal("com.amazon.coral.service#UnknownOperationException", "the table stand-in answers DynamoDB calls only");', "return answer(res, 200, {});", "site: a call to another AWS service goes to the table stand-in, which refuses it"],
+
+  // ---- the backends
+  [SOCCER, "const all = teams.length ? whole(teams.flat(), true) : { ids: [] };", "const all = whole(teams.flat(), true);", "soccer: no Remembered teams are an empty calendar"],
+  [SOCCER, "whole(teams.flat(), true)", "whole(teams.flat(), false)", "soccer: Team IDs the league no longer knows are an empty calendar"],
+  [SOCCER, "if (all.none && !fetchedByApps) return", "if (all.schedule.failed.length) return", "soccer: a Team ID that is gone does not take the others with it"],
+  [SOCCER, "whole(teams.flat(), true)", "whole(teams.map(([id]) => id), true)", "soccer: a followed Team keeps its earlier Session's games"],
+  [SOCCER, "if (all.unavailable) return", "if (false) return", "soccer: a Team the league fails for is no calendar"],
+  [SOCCER, "if (given.length > MAX_REMEMBERED) return", "if (false) return", "soccer: a feed of six Remembered teams is refused"],
+  [SOCCER, "if (!Object.hasOwn(fields, name) ||", "if (Object.hasOwn(fields, name) &&", "soccer: /calendar refuses a field the backend does not know"],
+  [SOCCER, "if (!Object.hasOwn(fields, name) ||", "if (Object.hasOwn(fields, name) &&", "soccer: /links refuses a field the backend does not know"],
+  [SOCCER, "if (!Object.hasOwn(fields, name) ||", "if (Object.hasOwn(fields, name) &&", "soccer: /feeds refuses a field the backend does not know"],
+  [SOCCER, "if (bad.length) return { refused: invalidIDs(bad) };", "", "soccer: /links refuses a Team ID of five digits"],
+  [SOCCER, "if (ids.length > MAX_TEAMS) return", "if (false) return", "soccer: /calendar refuses eleven Teams"],
+  [SOCCER, "if (all.none) return all.unavailable ? leagueDown() : notFound();", "", "soccer: /schedule of a Team nobody has is 404"],
+  [SOCCER, "if (!made) return", "if (false) return", "soccer: a link nobody made is refused"],
+  [MINECRAFT, 'const HEALTH = "/cdn-cgi/stand-in/health";', 'const HEALTH = "/healthz";', "minecraft: the Launcher has no health check"],
+  [MINECRAFT, 'if (sent.operation === "remove") for (const world of WORLDS)', "if (false) for (const world of WORLDS)", "minecraft: a player off the allowlist is no operator any more"],
+  [MINECRAFT, 'if (sent.operation === "add" && !listed)', "if (!listed)", "minecraft: an operator may be taken away without the allowlist"],
+  [MINECRAFT, 'if (operation !== "add" && operation !== "remove") return false;', "", "minecraft: an operation that is not add or remove is refused"],
+  [MINECRAFT, 'if (!sent || !ARCHIVE_NAME.test(sent.archive || ""))', "if (!sent)", "minecraft: a restore takes only an archive's name"],
+  [MINECRAFT, "if (sent.force) return", "if (false) return", "minecraft: a forced stop is for an operator"],
+  [FOUNDRY, 'if (phase === "pending") return [409, { code: "starting" }];', "", "foundry: a stop straight after a start is refused"],
+  [FOUNDRY, 'host: "pending", ...off', 'host: "running", ...off', "foundry: a start answers pending, and no start time yet"],
+  [FOUNDRY, "nobody_playing === true", "nobody_playing !== undefined", "foundry: a stop without the Member's word is refused"],
+  [FOUNDRY, "if (!member) return [200, status()];", "", "foundry: a check that names no Member moves nothing"],
+
+  // ---- the helper
+  [CLOSED, "if (!LOCAL.test(text)) return null;", "", "helper: refuses a backend off this computer"],
+  // What the check was before: the address as Node reads it, not as it is written.
+  [CLOSED, "if (!LOCAL.test(text)) return null;", 'try {\n    if (!/^http:$/.test(new URL(text).protocol) || !/^(127\\.0\\.0\\.1|localhost|\\[::1\\])$/.test(new URL(text).hostname)) return null;\n  } catch {\n    return null;\n  }', "helper: refuses an address that can be read in two ways"],
+  [CLOSED, "(192\\.0\\.2|198\\.51\\.100|203\\.0\\.113)\\.\\d{1,3}$/", "(192\\.0\\.2|198\\.51\\.100|203\\.0\\.113)\\.\\d{1,3}/", "helper: no check may aim a stand-in at a name that only begins with a reserved address"],
+  [CLOSED, "Boolean(localAddress(text)) || nowhere(text)", "true", "helper: no check may aim a stand-in at a real host"],
+  [LOCAL, 'if (error.code !== "EADDRNOTAVAIL" || tries-- <= 0) reject(error);', "if (tries-- <= 0) reject(error);", "helper: does not wait for another error"],
+  [LOCAL, 'if (error.code !== "EADDRNOTAVAIL" || tries-- <= 0) reject(error);', "if (true) reject(error);", "helper: waits when this computer has no port to give"],
+  [LOCAL, "tries-- <= 0", "tries-- <= -9", "helper: gives up when it never has one"],
+  ["lib/processes.js", 'answer(error.code !== "ECONNREFUSED")', "answer(false)", "helper: a port that could not be asked is not closed"],
+  [CLOSED, "/^[a-z0-9.-]+\\.test$/i.test(domain)", "true", "helper: refuses an address that does not end in .test"],
+  [CLOSED, "const out = [word.replace(/\\\\u0040/gi, \"@\")];", "const out = [word];", "helper: refuses an address that does not end in .test"],
+  [CLOSED, "for (let i = 0; i < 2; i++) {", "for (let i = 0; i < 0; i++) {", "helper: refuses an address that does not end in .test"],
+  [CLOSED, "/^AWS_ENDPOINT_URL/.test(name)", "false", "helper: finds each way out it is given"],
+  [CLOSED, '["SMTP_PARAMETERS", "INVITE_FROM", "GOOGLE_PARAMETERS"].includes(name)', "false", "helper: finds each way out it is given"],
+  [CLOSED, "const here = localAddress(value) === value;", "const here = /^http:/.test(value) && new URL(value).hostname === \"127.0.0.1\";", "helper: finds an address that is not written the one way"],
+  [CLOSED, 'env.NODE_USE_ENV_PROXY && env.NODE_USE_ENV_PROXY !== "0"', "false", "helper: will not run where its requests would go to a proxy"],
+  [RUN, "run.site.binary !== path.join(scratchOf(id), \"site\")", "false", "helper: refuses a record that names another program"],
+  [RUN, "run.scratch !== scratchOf(id) ||", "", "helper: refuses a record that names another folder"],
+  [RUN, "if (run.run !== id)", "if (false)", "helper: refuses a record of another run"],
+  [RUN, "if (!/^\\d{8}-\\d{6}-[0-9a-f]{4}$/.test(id))", "if (false)", "helper: refuses a run id that is a path"],
+  ["lib/browser.js", "return asked === path || (asked.startsWith(path) && (path.endsWith(\"/\") || asked[path.length] === \"/\"));", "return true;", "helper: sends no cookie anywhere else"],
+  [EVIDENCE, "const ok = there && enough;", "const ok = enough;", "helper: a file that is not there passes no check of its lines"],
+  [EVIDENCE, ": found.length === count;", ": found.length >= count;", "helper: a count that is not so does not pass"],
+  [EVIDENCE, " && last.every((each) => end.includes(each))", "", "helper: a last line that is another does not pass"],
+  [EVIDENCE, "ok: !there, did", "ok: true, did", "helper: a file that is there is not missing"],
+  [EVIDENCE, 'if (path.relative(folder, file).startsWith(".."))', "if (false)", "helper: reads no file outside the evidence"],
+];
+
+module.exports = { MUTATIONS };

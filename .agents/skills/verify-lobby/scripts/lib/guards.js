@@ -1,0 +1,99 @@
+"use strict";
+
+// `lobby-verify guards` checks what keeps a run closed off and true to what
+// it stands in for: which addresses and targets the stand-ins and the helper
+// refuse, what each stand-in answers, which tokens and sessions the site
+// refuses, and whether the site's store does on the table stand-in what it
+// does in memory (checks.js, storecheck/). It drives stand-ins and a site of
+// its own, started for the check and stopped after it, never the run's, and
+// always on a copy of the scripts in the run's scratch folder.
+//
+// With --mutate it then breaks the guards in mutations.js, one at a time, and
+// runs the section that should notice. A guard whose check still passes when
+// it is broken proves nothing, so that is a failure. So is one that broke the
+// whole section: every check fails then, whatever it is about.
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { ROOT, fail } = require("./run");
+const { check, SECTIONS } = require("./checks");
+const { MUTATIONS } = require("./mutations");
+
+const SCRIPTS = path.join(__dirname, "..");
+// How many broken guards are tried at once. Each starts some processes of its
+// own, and the computer has other things to do.
+const AT_ONCE = 2;
+
+// A copy of the scripts where they stand in a checkout, so that what they
+// work out from where they are stays inside the copy.
+function copyTo(folder) {
+  const copy = path.join(folder, "checkout", ".agents/skills/verify-lobby/scripts");
+  fs.cpSync(SCRIPTS, copy, { recursive: true });
+  return copy;
+}
+
+// The program that asks both of the site's stores the same things, built from
+// this checkout as the site is.
+function buildStoreCheck(run) {
+  const done = spawnSync("go", ["build", "-o", path.join(run.scratch, "storecheck"), "./.agents/skills/verify-lobby/scripts/storecheck"], {
+    cwd: ROOT,
+    env: { ...process.env, GOFLAGS: "", GOWORK: "off", GOENV: "off" },
+    encoding: "utf8",
+  });
+  if (done.status !== 0) fail(`storecheck does not build, so the store cannot be checked on the table stand-in:\n${done.stderr || done.error}`);
+}
+
+async function broken(run, root, index) {
+  const [file, from, to, name] = MUTATIONS[index];
+  const folder = path.join(root, `mutant-${index + 1}`);
+  const copy = copyTo(folder);
+  const source = fs.readFileSync(path.join(copy, file), "utf8");
+  const found = source.split(from).length - 1;
+  const section = name.split(":")[0];
+  const say = (caught, saw) => ({ caught, line: `${caught ? "CAUGHT" : "MISSED"}  mutant ${index + 1}: ${file}: ${name}: ${saw}` });
+  if (found !== 1) return say(false, `the text to break is there ${found} times, not once`);
+  if (!SECTIONS[section]) return say(false, `there is no section ${section}`);
+  fs.writeFileSync(path.join(copy, file), source.replace(from, () => to));
+  const results = await check(run, copy, path.join(folder, "work"), [section]);
+  fs.rmSync(folder, { recursive: true, force: true });
+  const result = results.find((each) => each.name === name);
+  if (!result) return say(false, `there is no such check${results.some((each) => !each.held) ? `; ${results.find((each) => !each.held).saw}` : ""}`);
+  // A break that leaves nothing working fails every check, and shows nothing about this one.
+  if (!results.some((each) => /: control,/.test(each.name) && each.held)) return say(false, `no control of the section held: ${result.saw}`);
+  return say(!result.held, result.held ? "the check still passed" : `saw ${result.saw || "that it did not hold"}`);
+}
+
+async function guards(run, mutate, report) {
+  const root = path.join(run.scratch, "guards");
+  fs.rmSync(root, { recursive: true, force: true });
+  buildStoreCheck(run);
+  const lines = [];
+  const say = (line) => {
+    lines.push(line);
+    report(line);
+  };
+  const base = await check(run, copyTo(path.join(root, "as-written")), path.join(root, "as-written", "work"));
+  for (const { name, held, saw } of base) say(`${held ? "PASS" : "FAIL"}  ${name}${held ? "" : `: ${saw}`}`);
+  let ok = base.every((each) => each.held);
+  let noticed = 0;
+  if (ok && mutate) {
+    const results = [];
+    let next = 0;
+    const worker = async () => {
+      while (next < MUTATIONS.length) {
+        const index = next++;
+        results[index] = await broken(run, root, index);
+        noticed += results[index].caught ? 1 : 0;
+        report(results[index].line);
+      }
+    };
+    await Promise.all(Array.from({ length: AT_ONCE }, worker));
+    lines.push(...results.map((each) => each.line));
+    ok = noticed === MUTATIONS.length;
+  }
+  say(`${base.filter((each) => each.held).length} of ${base.length} checks held${mutate ? `, and ${noticed} of ${MUTATIONS.length} broken guards were noticed` : ""}`);
+  return { ok, lines };
+}
+
+module.exports = { guards };

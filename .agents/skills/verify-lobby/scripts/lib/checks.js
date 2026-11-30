@@ -1,0 +1,778 @@
+"use strict";
+
+// What `lobby-verify guards` checks, in sections that stand on their own, so
+// that a broken guard needs only the section that should notice it. Each
+// check has a control beside it that passes while the guard lets through what
+// it should: a stand-in that answers nothing refuses everything.
+
+const crypto = require("node:crypto");
+const { EventEmitter } = require("node:events");
+const fs = require("node:fs");
+const http = require("node:http");
+const net = require("node:net");
+const path = require("node:path");
+const { spawn, spawnSync } = require("node:child_process");
+const { sleep } = require("./run");
+const { alive, stop } = require("./processes");
+const { freePort } = require("./site");
+const { open } = require("./local");
+const { harmless, waysOut } = require("./closed");
+
+const TABLE = "site-verify-guards";
+// Two addresses that lead nowhere, ever. A broken stand-in may be started with
+// one as its target. Nothing is sent through it, it would dial this computer
+// if something were, and there is nowhere for it to arrive.
+const NOWHERE = ["http://192.0.2.1:80", "https://site.example.test"];
+
+// aim writes the file that tells an Access stand-in where its site is. What it
+// names must be harmless, before any stand-in reads it.
+function aim(file, address) {
+  if (!harmless(address)) throw new Error(`a check would aim a stand-in at ${address}. Only this computer and the addresses that lead nowhere will do`);
+  fs.writeFileSync(file, `${address}\n`);
+}
+
+// Connections are kept and used again: a new one for each of some thousand
+// requests would use up this computer's ports for a while.
+const agent = new http.Agent({ keepAlive: true, maxSockets: 4 });
+
+// One request, sent as it is written: the path is not tidied on the way. Host
+// is the address it goes to, unless a header says otherwise.
+function ask(address, method, route, { headers = {}, body } = {}, again = true) {
+  const { hostname, port, host } = new URL(address);
+  return new Promise((resolve) => {
+    const req = http.request({ host: hostname, port, method, path: route, headers: { Host: host, ...headers }, agent, timeout: 10000 }, (res) => {
+      const chunks = [];
+      res.on("data", (chunk) => chunks.push(chunk));
+      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString() }));
+    });
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", (error) => {
+      // The other end had closed a kept connection in the meantime: the request never arrived.
+      if (again && req.reusedSocket && error.code === "ECONNRESET") resolve(ask(address, method, route, { headers, body }, false));
+      else resolve({ status: 0, headers: {}, body: error.message });
+    });
+    req.end(body);
+  });
+}
+
+// An answer's JSON, or {} when nothing answered: a broken guard can leave a
+// stand-in that other checks cannot reach.
+const parsed = (text) => {
+  try {
+    return JSON.parse(text) || {};
+  } catch {
+    return {};
+  }
+};
+
+const cookie = (res, name) => ([].concat(res.headers["set-cookie"] || []).map((each) => new RegExp(`^${name}=([^;]+)`).exec(each)).find(Boolean) || [])[1] || "";
+const throws = (work) => {
+  try {
+    work();
+    return false;
+  } catch {
+    return true;
+  }
+};
+const json = (body) => ({ headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+// What a section is given: is() to say what held, and the means to start the
+// scripts under test. Everything it starts is stopped when it ends.
+class Bench {
+  constructor(run, scripts, work) {
+    Object.assign(this, { run, scripts, work, results: [], pids: [], closing: [], count: 0 });
+    fs.mkdirSync(path.join(work, "home"), { recursive: true });
+  }
+
+  is(name, held, saw = "") {
+    this.results.push({ name, held: Boolean(held), saw: String(typeof saw === "object" ? JSON.stringify(saw) : saw).replace(/\s+/g, " ").slice(0, 160) });
+  }
+
+  launch(program, args, env) {
+    const log = path.join(this.work, `${++this.count}.log`);
+    const out = fs.openSync(log, "a");
+    const child = spawn(program, args, { cwd: this.work, env: { PATH: "/usr/bin:/bin", ...env }, stdio: ["ignore", out, out] });
+    fs.closeSync(out);
+    this.pids.push(child.pid);
+    const ended = new Promise((resolve) => {
+      child.on("exit", (code, signal) => resolve(code === null ? signal : code));
+      child.on("error", (error) => resolve(error.message));
+    });
+    return { pid: child.pid, log, ended, read: () => fs.readFileSync(log, "utf8") };
+  }
+
+  // A stand-in, once it has written its port or given up. The backends take
+  // the port's file as their one argument.
+  async standIn(name, args) {
+    const at = args ? args.indexOf("--origin") : -1;
+    // Before it starts, and so before anything listens.
+    if (at >= 0 && !harmless(args[at + 1])) throw new Error(`a check would aim a stand-in at ${args[at + 1]}. Only this computer and the addresses that lead nowhere will do`);
+    const portFile = path.join(this.work, `${++this.count}-${name}.port`);
+    const started = this.launch(process.execPath, [path.join(this.scripts, `${name}.js`), ...(args ? ["--port-file", portFile, ...args] : [portFile])]);
+    const text = () => (fs.existsSync(portFile) ? fs.readFileSync(portFile, "utf8").trim() : "");
+    for (let i = 0; i < 1000 && !text() && alive(started.pid); i++) await sleep(30);
+    const port = text();
+    return { ...started, port, url: `http://127.0.0.1:${port || 1}` };
+  }
+
+  bound(started) {
+    const done = spawnSync("lsof", ["-nP", "-a", "-p", String(started.pid), "-iTCP", "-sTCP:LISTEN", "-Fn"], { encoding: "utf8" });
+    return done.stdout.split("\n").filter((line) => line.startsWith("n")).map((line) => line.slice(1)).join(" ");
+  }
+
+  // What every stand-in must hold to: it answers its own address and nobody
+  // else's, and no request ends it.
+  async closed(what, started, route, { origin = true } = {}) {
+    const control = await ask(started.url, "GET", route);
+    this.is(`${what}: control, answers its own address`, control.status >= 200 && control.status < 400, control.status);
+    this.is(`${what}: listens on 127.0.0.1 only`, this.bound(started) === `127.0.0.1:${started.port}`, this.bound(started));
+    const other = await ask(started.url, "GET", route, { headers: { Host: `evil.test:${started.port}` } });
+    this.is(`${what}: refuses a request made to another name`, other.status === 421, other.status);
+    if (origin) {
+      const page = await ask(started.url, "POST", route, { headers: { Origin: "http://evil.test", "Content-Type": "text/plain" }, body: "{}" });
+      this.is(`${what}: refuses a request a page sent`, page.status === 421, page.status);
+    }
+    for (const each of ["//", "/%", "http://", "/a\\b"]) await ask(started.url, "GET", each);
+    for (const body of ["null", "[", "[]", "1"]) await ask(started.url, "POST", route, { body });
+    const still = await ask(started.url, "GET", route);
+    this.is(`${what}: an odd request does not end it`, still.status === control.status, still.status || still.body);
+  }
+
+  async end() {
+    for (const close of this.closing) close();
+    for (const pid of this.pids) if (alive(pid)) await stop(pid);
+  }
+}
+
+// ---- the Access stand-in ------------------------------------------------------
+
+// The Access stand-in in front of an origin, and the ways to use it.
+async function edgeFor(bench, originFile, secrets, extra = []) {
+  const file = path.join(bench.work, `${++bench.count}-secrets.json`);
+  fs.writeFileSync(file, JSON.stringify(secrets));
+  const started = await bench.standIn("access-stand-in", ["--origin-file", originFile, "--secrets-file", file, ...extra]);
+  // The sign-in page's address: the same port, as another site.
+  const page = `localhost:${started.port}`;
+  const post = (app, email, headers = {}, back = "/") =>
+    ask(started.url, "POST", "/cdn-cgi/access/login", {
+      headers: { Host: page, "Content-Type": "application/x-www-form-urlencoded", ...headers },
+      body: new URLSearchParams({ app, email, redirect_url: back }).toString(),
+    });
+  // The whole way a person takes: the page, then back with the code it gave.
+  const signIn = async (app, email, back) => {
+    const given = await post(app, email, {}, back);
+    const to = String(given.headers.location || "");
+    if (!to.startsWith(`${started.url}/`)) return { status: given.status, token: "", location: to };
+    const landed = await ask(started.url, "GET", to.slice(started.url.length));
+    return { status: landed.status, token: cookie(landed, "CF_Authorization"), location: String(landed.headers.location || ""), code: to.slice(started.url.length) };
+  };
+  return { ...started, page, post, signIn };
+}
+
+const madeUp = () => `verify-lobby-guards-${crypto.randomBytes(16).toString("hex")}`;
+
+async function access(bench) {
+  const echo = http.createServer((req, res) => res.end(JSON.stringify({ ...req.headers, path: req.url })));
+  const echoPort = await open(echo);
+  bench.closing.push(() => {
+    echo.close();
+    echo.closeAllConnections();
+  });
+  const originFile = path.join(bench.work, "site.address");
+  aim(originFile, `http://127.0.0.1:${echoPort}`);
+  const secrets = { signinAud: madeUp(), adminAud: madeUp(), originSecret: madeUp() };
+  const edge = await edgeFor(bench, originFile, secrets, ["--admin-email", "adult@example.test"]);
+  bench.is("access: control, it starts", edge.port, edge.read());
+  await bench.closed("access", edge, "/healthz", { origin: false });
+
+  const secretsFile = path.join(bench.work, "far.json");
+  fs.writeFileSync(secretsFile, JSON.stringify(secrets));
+  const far = [];
+  for (const target of NOWHERE) far.push(await bench.standIn("access-stand-in", ["--origin", target, "--secrets-file", secretsFile]));
+  bench.is("access: will not start for a target off this computer", far.every((each) => !each.port && /only a site on this computer/.test(each.read())), far.map((each) => each.read()));
+  for (const each of far) if (each.port) await stop(each.pid);
+  const near = await ask(edge.url, "GET", "/healthz");
+  bench.is("access: control, forwards to a site on this computer", near.status === 200, near.status);
+  aim(originFile, `http://0.0.0.0:${echoPort}`);
+  const elsewhere = await ask(edge.url, "GET", "/healthz");
+  bench.is("access: will not forward to a target that is not loopback", elsewhere.status === 502 && /no site to forward to/.test(elsewhere.body), `${elsewhere.status} ${elsewhere.body.slice(-60)}`);
+  // Nothing listens on ::1 at this port, so an answer is from 127.0.0.1.
+  aim(originFile, `http://[::1]:${echoPort}`);
+  const dialed = await ask(edge.url, "GET", "/healthz");
+  bench.is("access: dials 127.0.0.1, whatever a target names", dialed.status === 200, `${dialed.status} ${dialed.body.slice(-60)}`);
+  aim(originFile, `http://127.0.0.1:${echoPort}`);
+
+  const spoofed = await ask(edge.url, "GET", "/x", { headers: { "X-Origin-Secret": "mine", "Cf-Access-Jwt-Assertion": "mine" } });
+  const got = parsed(spoofed.body);
+  bench.is("access: drops a token the client sent, and sends its own origin secret", got["cf-access-jwt-assertion"] === undefined && got["x-origin-secret"] === secrets.originSecret, spoofed.body);
+  const slashes = await ask(edge.url, "GET", "//");
+  bench.is("access: forwards // as it came", slashes.status === 200 && parsed(slashes.body).path === "//", `${slashes.status} ${slashes.body}`);
+
+  // Who may sign in, and to what.
+  const allowed = await edge.signIn("admin", "adult@example.test");
+  bench.is("access: control, /admin lets the listed address in", allowed.status === 302 && allowed.token, allowed.status);
+  const stranger = await edge.signIn("admin", "member@example.test");
+  bench.is("access: /admin refuses an address off its list", stranger.status === 403 && !stranger.token, stranger.status);
+  const real = await edge.signIn("signin", "somebody@example.com");
+  bench.is("access: refuses an address that does not end in .test", real.status === 400 && !real.token, real.status);
+  const split = await edge.signIn("signin", "somebody@example.com\u2028x.test");
+  bench.is("access: refuses an address that only seems to end in .test", split.status === 400 && !split.token, split.status);
+  const notInvented = await edgeFor(bench, originFile, secrets, ["--admin-email", "somebody@example.com"]);
+  bench.is("access: will not start with an /admin list that names a real domain", !notInvented.port, notInvented.read());
+  const signed = await edge.signIn("signin", "owner@example.test");
+  const gate = (route, token) => ask(edge.url, "GET", route, { headers: { Cookie: `CF_Authorization=${token}` } });
+  bench.is("access: control, the sign-in token opens /signin", (await gate("/signin", signed.token)).status === 200);
+  const wrong = await gate("/signin", allowed.token);
+  bench.is("access: the /admin token does not open /signin", wrong.status === 302, wrong.status);
+  const wrongToo = await gate("/admin", signed.token);
+  bench.is("access: the sign-in token does not open /admin", wrongToo.status === 302, wrongToo.status);
+
+  // The sign-in page is another site, and the way back from it works once.
+  const asked = await ask(edge.url, "GET", "/signin?next=/wish");
+  bench.is("access: asks who it is on another site than the site's own", String(asked.headers.location).startsWith(`http://${edge.page}/cdn-cgi/access/login?app=signin&`), asked.headers.location);
+  const onSite = await ask(edge.url, "POST", "/cdn-cgi/access/login", { headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "app=signin&email=owner%40example.test" });
+  bench.is("access: takes no sign-in at the site's own address", onSite.status === 404 && !cookie(onSite, "CF_Authorization"), onSite.status);
+  const posted = await edge.post("signin", "owner@example.test");
+  bench.is("access: sets no cookie on the sign-in page's site", posted.status === 302 && !posted.headers["set-cookie"], `${posted.status} ${posted.headers["set-cookie"]}`);
+  const again = await ask(edge.url, "GET", signed.code || "/");
+  bench.is("access: a code works once", again.status === 403 && !cookie(again, "CF_Authorization"), again.status);
+  const sentFrom = (from) => edge.post("signin", "owner@example.test", { Origin: from });
+  bench.is("access: control, takes a sign-in from its own page", (await sentFrom(`http://${edge.page}`)).status === 302);
+  const cross = await sentFrom("http://evil.test");
+  bench.is("access: refuses a sign-in sent from another page", cross.status === 403, cross.status);
+
+  // Where a sign-in may lead.
+  const led = async (back) => (await edge.signIn("signin", "owner@example.test", back)).location;
+  bench.is("access: control, a sign-in goes back to the page that asked", (await led("/wish?a=b")) === `${edge.url}/wish?a=b`, await led("/wish?a=b"));
+  const outs = ["//example.test", "/\t/example.test", "/\\example.test", "/.//example.test", "https://example.test/", "/%0d%0a/é", "/a\nb", "javascript:x"];
+  const gone = [];
+  for (const back of outs) {
+    const to = await led(back);
+    if (!to.startsWith(`${edge.url}/`) || new URL(to).origin !== edge.url) gone.push(`${JSON.stringify(back)} -> ${to}`);
+  }
+  bench.is("access: a sign-in leads nowhere but the site", gone.length === 0, gone);
+}
+
+// ---- the table stand-in -------------------------------------------------------
+
+async function tableFor(bench) {
+  const started = await bench.standIn("table-stand-in", ["--table", TABLE]);
+  const db = async (operation, input, service = "DynamoDB_20120810") =>
+    ask(started.url, "POST", "/", {
+      headers: { "X-Amz-Target": `${service}.${operation}` },
+      body: JSON.stringify({ ...(operation === "TransactWriteItems" ? {} : { TableName: TABLE }), ...input }),
+    });
+  return { ...started, db };
+}
+
+async function table(bench) {
+  const stand = await tableFor(bench);
+  const { db } = stand;
+  bench.is("table: control, it starts", stand.port, stand.read());
+  await bench.closed("table", stand, "/healthz");
+  const key = { id: { S: "session#x" } };
+  const put = await db("PutItem", { Item: { ...key, kind: { S: "session" } } });
+  bench.is("table: control, takes a write the store makes", put.status === 200, put.body);
+  const refused = async (what, operation, input, service) => {
+    const answer = await db(operation, input, service);
+    // Refused for what it is, and not because a condition did not hold.
+    const why = String(parsed(answer.body).__type).split("#")[1];
+    const held = ["ValidationException", "UnknownOperationException", "AccessDeniedException", "ResourceNotFoundException"].includes(why);
+    bench.is(`table: refuses ${what}`, answer.status === 400 && held, `${answer.status} ${answer.body}`);
+  };
+  const scan = (filter, names, values) => ({ ConsistentRead: true, FilterExpression: filter, ExpressionAttributeNames: names, ExpressionAttributeValues: values });
+  const a = { "#a": "kind" };
+  const v = { ":v": { S: "session" } };
+  const kept = await db("Scan", scan("#a = :v", a, v));
+  bench.is("table: control, answers a filter the store sends", kept.status === 200 && parsed(kept.body).Count === 1, kept.body);
+  const other = await db("Scan", scan("#a = :v", a, { ":v": { N: "1" } }));
+  bench.is("table: a value of another type is not equal", other.status === 200 && parsed(other.body).Count === 0, other.body);
+  await refused("the operation Query", "Query", {});
+  await refused("the operation BatchWriteItem", "BatchWriteItem", {});
+  await refused("the parameter Limit", "Scan", { Limit: 1 });
+  await refused("the parameter IndexName", "Scan", { IndexName: "x" });
+  await refused("begins_with()", "Scan", scan("begins_with(#a, :v)", a, v));
+  await refused("the comparison <>", "Scan", scan("#a <> :v", a, v));
+  await refused("NOT", "Scan", scan("NOT #a = :v", a, v));
+  await refused("contains() on a string", "Scan", scan("contains(#a, :v)", a, v));
+  await refused("an attribute name without a placeholder", "Scan", scan("email = :v", undefined, v));
+  await refused("a placeholder nothing uses", "Scan", scan("#a = :v", { ...a, "#b": "x" }, v));
+  const update = (text, names, values, more = {}) => ({ Key: key, UpdateExpression: text, ExpressionAttributeNames: names, ExpressionAttributeValues: values, ...more });
+  await refused("ReturnValues ALL_OLD", "UpdateItem", update("SET #a = :v", a, v, { ReturnValues: "ALL_OLD" }));
+  await refused("the update DELETE", "UpdateItem", update("DELETE #a :v", a, v));
+  await refused("if_not_exists()", "UpdateItem", update("SET #a = if_not_exists(#a, :v)", a, v));
+  await refused("a ConditionCheck", "TransactWriteItems", { TransactItems: [{ ConditionCheck: { TableName: TABLE, Key: key } }] });
+  await refused("another AWS service's call", "GetParameters", {}, "AmazonSSM");
+  await refused("another table", "GetItem", { TableName: "another", Key: key });
+
+  // What DynamoDB itself refuses.
+  const item = (more, id = "session#y") => ({ Item: { id: { S: id }, kind: { S: "session" }, ...more } });
+  bench.is("table: control, takes a number, a set and a nested list", (await db("PutItem", item({ n: { N: "-1.5e3" }, s: { SS: ["a", "b"] }, l: { L: [{ M: { n: { N: "7" } } }] } }))).status === 200);
+  await refused("an empty map of names", "Scan", { ConsistentRead: true, ExpressionAttributeNames: {} });
+  await refused("an empty map of values", "PutItem", { ...item({}, "session#fresh"), ConditionExpression: "attribute_not_exists(#a)", ExpressionAttributeNames: { "#a": "id" }, ExpressionAttributeValues: {} });
+  await refused("a key over 2048 bytes", "GetItem", { Key: { id: { S: `session#${"k".repeat(2048)}` } } });
+  bench.is("table: control, takes a key of 2048 bytes", (await db("GetItem", { Key: { id: { S: "k".repeat(2048) } } })).status === 200);
+  await refused("an item over 400 KB", "PutItem", item({ s: { S: "x".repeat(400 * 1024) } }));
+  bench.is("table: control, takes an item under 400 KB", (await db("PutItem", item({ s: { S: "x".repeat(399 * 1024) } }))).status === 200);
+  await refused("a number that is not one", "PutItem", item({ n: { N: "seven" } }));
+  await refused("a number that is not one, inside a list", "PutItem", item({ l: { L: [{ M: { n: { N: "" } } }] } }));
+  await refused("a number of 39 digits", "PutItem", item({ n: { N: "1".repeat(39) } }));
+  await refused("an empty set", "PutItem", item({ s: { SS: [] } }));
+  await refused("a set that holds a value twice", "PutItem", item({ s: { SS: ["a", "a"] } }));
+  await db("DeleteItem", { Key: { id: { S: "session#y" } } });
+
+  // No real person's address, however the write is put.
+  const person = (id, email, more = {}) => ({ Item: { id: { S: id }, kind: { S: "member" }, ...(email ? { email: { S: email } } : {}), ...more } });
+  bench.is("table: control, keeps a Member with an invented address", (await db("PutItem", person("member#ok@example.test", "ok@example.test"))).status === 200);
+  bench.is("table: control, keeps a calendar of an invented address", (await db("PutItem", { Item: { id: { S: "soccer#ok@example.test" }, kind: { S: "soccer" } } })).status === 200);
+  bench.is("table: control, keeps a Wish list of an invented address", (await db("PutItem", { Item: { id: { S: "wish#personal#x#ok@example.test" }, kind: { S: "wish" } } })).status === 200);
+  for (const id of ["soccer#ok@example.test", "wish#personal#x#ok@example.test"]) await db("DeleteItem", { Key: { id: { S: id } } });
+  const real = [
+    ["a Member whose address does not end in .test", "PutItem", person("member#somebody@example.com", "somebody@example.com")],
+    ["a Member whose key ends in a newline", "PutItem", person("member#somebody@example.com\n", "somebody@example.com\n")],
+    ["a Member whose key holds a line separator", "PutItem", person("member#somebody@example.com\u2028.test", "somebody@example.com\u2028.test")],
+    ["a Member whose key is written in capitals", "PutItem", person("MEMBER#ok@example.test", "ok@example.test")],
+    ["a Member whose email is another's", "PutItem", person("member#ok@example.test", "somebody@example.com")],
+    ["a Member with no email", "PutItem", person("member#ok@example.test", "")],
+    ["a Member under another kind of key", "PutItem", person("person#ok@example.test", "ok@example.test")],
+    ["an update that changes a Member's email", "UpdateItem", { Key: { id: { S: "member#ok@example.test" } }, UpdateExpression: "SET #e = :e", ExpressionAttributeNames: { "#e": "email" }, ExpressionAttributeValues: { ":e": { S: "somebody@example.com" } } }],
+    ["an update that makes a record a Member", "UpdateItem", update("SET #a = :m", a, { ":m": { S: "member" } })],
+    ["a calendar whose key holds a real address", "PutItem", { Item: { id: { S: "soccer#somebody@example.com" }, kind: { S: "soccer" } } }],
+    ["a Wish list whose key holds a real address", "PutItem", { Item: { id: { S: "wish#personal#x#somebody@example.com" }, kind: { S: "wish" } } }],
+    ["a session of a real address", "PutItem", { Item: { id: { S: "session#z" }, kind: { S: "session" }, email: { S: "somebody@example.com" } } }],
+  ];
+  for (const each of real) await refused(...each);
+  await refused("a transaction that would keep a real address", "TransactWriteItems", { TransactItems: [{ Put: { TableName: TABLE, ...item({}, "session#t") } }, { Put: { TableName: TABLE, ...person("member#somebody@example.com", "somebody@example.com") } }] });
+  const half = await db("GetItem", { Key: { id: { S: "session#t" } }, ConsistentRead: true });
+  bench.is("table: a refused transaction changes nothing", half.status === 200 && !parsed(half.body).Item, half.body);
+
+  // A Scan: its order, and its pages.
+  const ids = ["a", "b", "c", "d", "e", "f"].map((letter) => `wish#${letter}`);
+  for (const id of ids) await db("PutItem", { Item: { id: { S: id }, kind: { S: "wish" } } });
+  const order = [];
+  const pages = [];
+  let from;
+  for (let i = 0; i < 30; i++) {
+    const page = parsed((await db("Scan", { ...scan("#a = :v", a, { ":v": { S: "wish" } }), ...(from ? { ExclusiveStartKey: from } : {}) })).body);
+    pages.push(page.ScannedCount);
+    order.push(...(page.Items || []).map((each) => each.id.S));
+    from = page.LastEvaluatedKey;
+    if (!from) break;
+  }
+  const sha = (id) => crypto.createHash("sha1").update(id).digest("hex");
+  const hashed = [...ids].sort((x, y) => (sha(x) < sha(y) ? -1 : 1));
+  bench.is("table: a Scan answers in the order of the keys' SHA-1 digests", order.join() === hashed.join() && order.join() !== ids.join(), order);
+  bench.is("table: a Scan answers a few items a page, and says there are more", pages.length > 3 && pages.every((each) => each <= 2) && order.length === ids.length, `${pages.length} pages of ${pages.join()}`);
+
+  // A read that does not ask to be strong sees the item as it was before its last write.
+  const read = async (strong) => (parsed((await db("GetItem", { Key: key, ...(strong ? { ConsistentRead: true } : {}) })).body).Item || { n: { S: "nothing" } }).n;
+  for (const n of ["one", "two"]) await db("PutItem", { Item: { ...key, kind: { S: "session" }, n: { S: n } } });
+  bench.is("table: control, a strong read sees the last write", ((await read(true)) || {}).S === "two");
+  const weak = await read(false);
+  bench.is("table: a read that is not strong misses the last write", (weak || {}).S === "one", weak);
+  bench.is("table: control, and sees it the next time", ((await read(false)) || {}).S === "two");
+  await db("PutItem", { Item: { ...key, kind: { S: "session" }, n: { S: "three" } } });
+  const found = [];
+  let next;
+  for (let i = 0; i < 30; i++) {
+    const page = parsed((await db("Scan", { FilterExpression: "#a = :v", ExpressionAttributeNames: a, ExpressionAttributeValues: v, ...(next ? { ExclusiveStartKey: next } : {}) })).body);
+    found.push(...(page.Items || []).map((each) => (each.n || {}).S));
+    next = page.LastEvaluatedKey;
+    if (!next) break;
+  }
+  bench.is("table: a Scan that is not strong misses the last write", found.includes("two") && !found.includes("three"), found);
+}
+
+// ---- the store on the table stand-in --------------------------------------------
+
+// The site's two stores, asked the same things (storecheck/main.go).
+async function store(bench) {
+  const stand = await tableFor(bench);
+  const program = path.join(bench.run.scratch, "storecheck");
+  bench.is("store: control, the table stand-in starts", stand.port, stand.read());
+  for (const seed of [1, 2, 3]) {
+    const done = bench.launch(program, ["-endpoint", stand.url, "-table", TABLE, "-seed", String(seed), "-steps", "3000"], { HOME: path.join(bench.work, "home") });
+    const status = await done.ended;
+    if (status !== 0 || !/answered every one alike/.test(done.read())) return bench.is("store: both stores answer the same calls alike", false, `exit ${status}: ${done.read()}`);
+    // The next seed starts from an empty table.
+    if (seed < 3) {
+      const ids = [];
+      for (let from, i = 0; i < 1000; i++) {
+        const page = parsed((await stand.db("Scan", { ConsistentRead: true, ...(from ? { ExclusiveStartKey: from } : {}) })).body);
+        ids.push(...(page.Items || []).map((each) => each.id.S));
+        from = page.LastEvaluatedKey;
+        if (!from) break;
+      }
+      for (const id of ids) await stand.db("DeleteItem", { Key: { id: { S: id } } });
+    }
+  }
+  bench.is("store: both stores answer the same calls alike", true);
+}
+
+// ---- the site's own checks, with stand-ins it trusts ------------------------------
+
+async function site(bench) {
+  const port = await freePort();
+  const address = `http://127.0.0.1:${port}`;
+  const originFile = path.join(bench.work, "site.address");
+  aim(originFile, address);
+  const secrets = { signinAud: madeUp(), adminAud: madeUp(), originSecret: madeUp() };
+  const list = ["--admin-email", "adult@example.test"];
+  const edge = await edgeFor(bench, originFile, secrets, list);
+  const stand = await tableFor(bench);
+  // Where a request the site makes of another computer ends. It is the site's
+  // proxy, and it names what was asked, refuses it and sends nothing on.
+  const asked = [];
+  const wall = http.createServer((req, res) => {
+    asked.push(req.url);
+    res.writeHead(502).end();
+  });
+  wall.on("connect", (req, socket) => {
+    asked.push(req.url);
+    socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+  });
+  const wallAt = `http://127.0.0.1:${await open(wall)}`;
+  bench.closing.push(() => {
+    wall.close();
+    wall.closeAllConnections();
+  });
+  const env = {
+    HOME: path.join(bench.work, "home"),
+    SITE_ENV: "local",
+    SITE_ADDR: `127.0.0.1:${port}`,
+    ACCESS_TEAM_DOMAIN: edge.url,
+    ACCESS_AUD: secrets.signinAud,
+    ACCESS_ADMIN_AUD: secrets.adminAud,
+    ORIGIN_SECRET: secrets.originSecret,
+    SESSIONS_TABLE: TABLE,
+    // Nothing listens there. With no address at all the site would ask the
+    // backend that the soccer repo's own task run serves.
+    SOCCER_BACKEND_URL: "http://127.0.0.1:9",
+    SOCCER_BACKEND_SIGNING: "off",
+    // Only the general endpoint setting: a call to another AWS service must
+    // come here too.
+    AWS_ENDPOINT_URL: stand.url,
+    AWS_REGION: "us-west-2",
+    AWS_ACCESS_KEY_ID: "AKIDEXAMPLE",
+    AWS_SECRET_ACCESS_KEY: "stand-in",
+    AWS_EC2_METADATA_DISABLED: "true",
+    AWS_CONFIG_FILE: path.join(bench.work, "none"),
+    AWS_SHARED_CREDENTIALS_FILE: path.join(bench.work, "none"),
+  };
+  // The profiles' settings, as the run was given them, so a file can be served.
+  for (const name of ["KIDS_DOH_URL", "ADULTS_DOH_URL", "GATEWAY_ROOT_CA_PEM"]) if (bench.run.site.env[name]) env[name] = bench.run.site.env[name];
+  // Before it starts. A guard is broken on purpose here, and a broken stand-in
+  // may answer the site anything. So the site has no settings for email, which
+  // it would send straight to Fastmail.
+  const ways = waysOut(env);
+  if (ways.length) throw new Error(`the checks would start a site that could reach another computer: ${ways.join("; ")}`);
+  // The other AWS service the site calls is Parameter Store, for the Google
+  // settings. The one route asked for them only redirects. Should the site
+  // ask Google or Apple anything all the same, the request ends at the wall.
+  Object.assign(env, { GOOGLE_PARAMETERS: "/verify/google/", HTTP_PROXY: wallAt, HTTPS_PROXY: wallAt });
+  const served = bench.launch(bench.run.site.binary, [], env);
+  const through = { "X-Origin-Secret": secrets.originSecret };
+  for (let i = 0; i < 400 && (await ask(address, "GET", "/healthz", { headers: through })).status !== 200; i++) await sleep(50);
+  const owner = spawnSync(bench.run.site.binary, ["member", "add", "owner@example.test", "lobby-admin", "soccer"], { cwd: bench.work, env, encoding: "utf8" });
+  bench.is("site: control, the Owner command reaches the same table", owner.status === 0, owner.stdout + owner.stderr);
+  const enter = (token) => ask(address, "GET", "/signin", { headers: { ...through, "Cf-Access-Jwt-Assertion": token } });
+  const why = () => served.read().split("\n").filter((line) => line.includes("access token rejected")).pop() || "";
+
+  const signin = await edge.signIn("signin", "owner@example.test");
+  const adult = await edge.signIn("admin", "adult@example.test");
+  // The same stand-in with another key, so its tokens are right in all but the signature.
+  const rogue = await edgeFor(bench, originFile, secrets, list);
+  const foreign = { signin: (await rogue.signIn("signin", "owner@example.test")).token, admin: (await rogue.signIn("admin", "adult@example.test")).token };
+  const forged = (token) => [...token.split(".").slice(0, 2), Buffer.from("no signature").toString("base64url")].join(".");
+
+  const good = await enter(signin.token);
+  const session = cookie(good, "site_session");
+  bench.is("site: control, accepts the Owner's token and starts a session", good.headers.location === "/" && session, good.headers.location);
+  const audience = await enter(adult.token);
+  bench.is("site: refuses a token with the wrong audience", audience.headers.location === "/?signin=failed" && /expected audience/.test(why()), `${audience.headers.location} ${why()}`);
+  const other = await enter(foreign.signin);
+  bench.is("site: refuses a token another key signed", other.headers.location === "/?signin=failed" && /failed to verify signature/.test(why()), `${other.headers.location} ${why()}`);
+
+  // /admin, where the Sign-in session plays no part and the token is all there is.
+  for (const route of ["/admin", "/admin/profiles/kids-ipad.mobileconfig", "/api/devices/profiles"]) {
+    const get = async (token) => (await ask(address, "GET", route, { headers: { ...through, ...(token ? { "Cf-Access-Jwt-Assertion": token } : {}) } })).status;
+    const seen = await get(adult.token);
+    bench.is(`site: control, ${route} takes the /admin application's token`, adult.token && seen === (route === "/admin" || env.KIDS_DOH_URL ? 200 : 503), seen);
+    const cases = { "no token": "", "the sign-in application's token": signin.token, "a token another key signed": foreign.admin, "a token with no signature": forged(adult.token) };
+    for (const [what, token] of Object.entries(cases)) {
+      const status = await get(token);
+      bench.is(`site: ${route} refuses ${what}`, status === 403 && (token || what === "no token"), status);
+    }
+  }
+
+  // A Sign-in session counts while the store has it, and no longer.
+  const who = async (held) => parsed((await ask(address, "GET", "/api/me", { headers: { ...through, Cookie: `site_session=${held}` } })).body).role;
+  bench.is("site: control, recognises a session it started", (await who(session)) === "member", await who(session));
+  const second = cookie(await enter(signin.token), "site_session");
+  bench.is("site: control, recognises a second session", second && second !== session && (await who(second)) === "member");
+  await ask(address, "POST", "/signout", { headers: { ...through, Cookie: `site_session=${second}`, "Sec-Fetch-Site": "same-origin" } });
+  bench.is("site: refuses a session it has ended", (await who(second)) === "visitor", await who(second));
+  bench.is("site: control, ending one session leaves the other", (await who(session)) === "member", await who(session));
+
+  const around = await ask(address, "GET", "/api/me");
+  bench.is("site: refuses a request that went around the stand-in", around.status === 403, around.status);
+  const add = await ask(address, "POST", "/api/lobby/members/add", {
+    headers: { ...through, Cookie: `site_session=${session}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" },
+    body: JSON.stringify({ email: "member@example.test", tools: ["wish"] }),
+  });
+  bench.is("site: control, the Owner adds a Member", add.status === 200, `${add.status} ${add.body}`);
+  const connect = await ask(address, "GET", "/soccer/google/connect", { headers: { ...through, Cookie: `site_session=${session}` } });
+  bench.is("site: control, goes back to /soccer when it cannot read its Google settings", connect.headers.location === "/soccer?google=unavailable", `${connect.status} ${connect.headers.location}`);
+  bench.is("site: a call to another AWS service goes to the table stand-in, which refuses it", /AmazonSSM[^\n]*answers DynamoDB calls only/.test(stand.read()), "no AmazonSSM line in the table stand-in's log");
+  await stand.db("DeleteItem", { Key: { id: { S: `session#${session}` } } });
+  bench.is("site: refuses a session the store does not know", (await who(session)) === "visitor", await who(session));
+
+  // What left the site. An invite would have gone with the Member's adding,
+  // whose line in the log is written after its answer.
+  for (let i = 0; i < 100 && !served.read().includes('"path":"/api/lobby/members/add"'); i++) await sleep(20);
+  const log = served.read().split("\n");
+  const mail = log.filter((line) => /"email: |invite email/.test(line));
+  bench.is("site: tries to send no email", log.some((line) => line.includes('"path":"/api/lobby/members/add"')) && !mail.length && parsed(add.body).invite === undefined, mail.join(" ") || add.body);
+  const reached = asked.splice(0);
+  const control = await ask(wallAt, "GET", "http://site.example.test/");
+  bench.is("site: control, a request to another computer would be named and refused", control.status === 502 && asked.join() === "http://site.example.test/", `${control.status} ${asked}`);
+  bench.is("site: asks nothing of another computer", reached.length === 0, reached);
+}
+
+// ---- the backends: what each repo's own code answers ------------------------------
+
+// A backend stand-in, and ways to ask it things.
+async function backend(bench, name) {
+  const started = await bench.standIn(name, null);
+  const call = async (method, route, body, headers = {}) => {
+    const res = await ask(started.url, method, route, body === undefined ? { headers } : { ...json(body), headers: { "Content-Type": "application/json", ...headers } });
+    const value = parsed(res.body);
+    return { status: res.status, code: value.code || "", value, saw: `${res.status} ${res.body.slice(0, 120)}` };
+  };
+  const is = async (what, answer, status, code = "", more = () => true) => {
+    const got = await answer;
+    bench.is(`${name.replace("-stand-in", "")}: ${what}`, got.status === status && got.code === code && more(got.value), got.saw);
+  };
+  return { ...started, call, is };
+}
+
+async function soccer(bench) {
+  const { call, is, ...started } = await backend(bench, "soccer-stand-in");
+  await bench.closed("soccer", started, "/healthz");
+  const events = (text) => String(text || "").split("BEGIN:VEVENT").length - 1;
+  await is("control, answers a Member link's Teams with their games", call("POST", "/feeds", { teams: [["910101"]] }), 200, "", (v) => events(v.calendar) === 5);
+  await is("no Remembered teams are an empty calendar", call("POST", "/feeds", { teams: [] }), 200, "", (v) => v.calendar.startsWith("BEGIN:VCALENDAR") && events(v.calendar) === 0 && v.teams.length === 0);
+  await is("Team IDs the league no longer knows are an empty calendar", call("POST", "/feeds", { teams: [["900999"]] }), 200, "", (v) => events(v.calendar) === 0 && v.teams[0][0] === "900999");
+  await is("a Team ID that is gone does not take the others with it", call("POST", "/feeds", { teams: [["910101"], ["900999"]] }), 200, "", (v) => events(v.calendar) === 5);
+  await is("a followed Team keeps its earlier Session's games", call("POST", "/feeds", { teams: [["900101"]] }), 200, "", (v) => v.teams[0].join() === "910101,900101" && events(v.calendar) === 6);
+  await is("a Team the league fails for is no calendar", call("POST", "/feeds", { teams: [["910101"], ["999503"]] }), 503, "league_unavailable");
+  await is("a feed of six Remembered teams is refused", call("POST", "/feeds", { teams: Array(6).fill(["910101"]) }), 400, "invalid_team_id");
+  await is("a Team ID of five digits is refused", call("POST", "/feeds", { teams: [["91010"]] }), 400, "invalid_team_id");
+  for (const route of ["/calendar", "/links"]) {
+    const ids = { team_ids: ["910101"] };
+    await is(`control, ${route} takes a choice`, call("POST", route, { ...ids, excluded: [], since: "2000-01-01T00:00:00Z" }).then((a) => ({ ...a, value: {}, code: "" })), route === "/links" ? 201 : 200);
+    await is(`${route} refuses a field the backend does not know`, call("POST", route, { ...ids, color: "red" }), 400, "bad_request");
+    await is(`${route} refuses a Team ID of five digits`, call("POST", route, { team_ids: ["91010"] }), 400, "invalid_team_id");
+    await is(`${route} refuses no Team at all`, call("POST", route, { team_ids: [] }), 400, "invalid_team_id");
+    await is(`${route} refuses eleven Teams`, call("POST", route, { team_ids: Array.from({ length: 11 }, (_, i) => String(910101 + i)) }), 400, "invalid_team_id");
+    await is(`${route} answers 503 when the league fails for any Team`, call("POST", route, { team_ids: ["910101", "999503"] }), 503, "league_unavailable");
+    await is(`${route} answers 404 when the league knows no Team`, call("POST", route, { team_ids: ["123456"] }), 404, "team_not_found");
+  }
+  await is("/feeds refuses a field the backend does not know", call("POST", "/feeds", { teams: [], after: "x" }), 400, "bad_request");
+  await is("an unknown Team beside a known one leaves the known one", call("POST", "/links", { team_ids: ["910101", "123456"] }), 201, "", (v) => v.teams.length === 1 && v.failed[0].reason === "not_found");
+  await is("/schedule answers the Teams it could read and why not the others", call("GET", "/schedule?team=910101&team=123456&team=999503"), 200, "", (v) => v.teams.length === 1 && v.failed.length === 2);
+  await is("/schedule of a Team nobody has is 404", call("GET", "/schedule?team=123456"), 404, "team_not_found");
+  await is("/schedule of a Team the league fails for is 503", call("GET", "/schedule?team=999503"), 503, "league_unavailable");
+  await is("/teams of a Team ID of five digits is refused", call("GET", "/teams/91010"), 400, "invalid_team_id");
+  await is("a link nobody made is refused", call("GET", "/links/WyI5MTAxMDIiXQ.ics"), 404, "invalid_link");
+  await is("another method is refused", call("POST", "/schedule", {}), 405, "method_not_allowed");
+}
+
+async function minecraft(bench) {
+  const { call, is, ...started } = await backend(bench, "minecraft-stand-in");
+  await bench.closed("minecraft", started, "/server");
+  await is("the Launcher has no health check", call("GET", "/healthz"), 404);
+  await is("control, its own health check is where the Launcher has none", call("GET", "/cdn-cgi/stand-in/health"), 204);
+  await is("control, /server lists the worlds", call("GET", "/server"), 200, "", (v) => v.worlds.length === 2 && v.worlds[0].id === "survival" && v.id === undefined);
+  await is("a world it does not have is refused", call("POST", "/server/start", { world: "nether" }), 409, "unknown_world");
+  await is("a world that is not a word is refused", call("POST", "/server/start", { world: 7 }), 400, "bad_request");
+  await is("a forced stop is for an operator", call("POST", "/server/stop", { world: "creative", force: true }), 403, "forbidden");
+  const player = (operation, name, more = {}) => ({ operation, edition: "java", name, ...more });
+  await is("an allowlist change answers what became of it, and no player", call("POST", "/server/allowlist", player("add", "Steve_1")), 200, "", (v) => v.allowlist === "updated" && v.players === undefined && v.worlds.join() === "creative");
+  await is("the same change again changes nothing", call("POST", "/server/allowlist", player("add", "steve_1")), 200, "", (v) => v.allowlist === "unchanged");
+  await is("an operation that is not add or remove is refused", call("POST", "/server/allowlist", player("ban", "Steve_1")), 400, "bad_request");
+  await is("a Java name of two letters is refused", call("POST", "/server/allowlist", player("add", "St")), 400, "bad_request");
+  await is("a name no account has is refused", call("POST", "/server/allowlist", player("add", "NobodyByThatName")), 404, "player_not_found");
+  const op = (operation, name, world = "survival") => call("POST", "/server/operators", player(operation, name, { world }));
+  await is("an operator change answers what became of it, and no player", op("add", "Steve_1"), 200, "", (v) => v.operators === "updated" && v.worlds === undefined && v.world === "survival");
+  await is("only a player on the allowlist is made an operator", op("add", "Alex_1"), 409, "not_allowlisted");
+  await is("an operator of a world it does not have is refused", op("add", "Steve_1", "nether"), 409, "unknown_world");
+  const operators = async () => (await call("GET", "/server/operators")).value.worlds.flatMap((world) => world.operators.map((each) => each.name)).join();
+  bench.is("minecraft: control, the operator is listed", (await operators()) === "Steve_1", await operators());
+  await call("POST", "/server/allowlist", player("remove", "Steve_1"));
+  bench.is("minecraft: a player off the allowlist is no operator any more", (await operators()) === "", await operators());
+  await is("an operator may be taken away without the allowlist", op("remove", "Steve_1"), 200, "", (v) => v.operators === "unchanged");
+  await is("a restore takes only an archive's name", call("POST", "/server/restore", { world: "survival", archive: "../../etc" }), 400, "bad_request");
+  await is("a restore of a world that is not stopped is refused", call("POST", "/server/restore", { world: "creative", archive: "20261016T031500Z.tar.gz" }), 409, "not_stopped", (v) => v.state === "ready");
+  await is("a mod switch that says neither on nor off is refused", call("POST", "/mods", { world: "survival", mod: "fawe" }), 400, "bad_request");
+  await is("control, a restore of a stopped world begins", call("POST", "/server/restore", { world: "survival", archive: "20261016T031500Z.tar.gz" }), 202, "", (v) => v.state === "starting");
+}
+
+async function foundry(bench) {
+  const { call, is, ...started } = await backend(bench, "foundry-stand-in");
+  await bench.closed("foundry", started, "/healthz");
+  const named = { "X-Lobby-Member": "gm@example.test" };
+  const checks = (...want) => (v) => ["host", "agent", "foundry", "stop"].map((name) => v.checks[name]).join() === want.join();
+  const both = (...tests) => (v) => tests.every((test) => test(v));
+  const begun = (v) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(v.started_at || "");
+  const whole = (v) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(v.checked_at);
+  await is("control, stopped, with nothing checked", call("GET", "/server", undefined, named), 200, "", both(checks("stopped", "not_checked", "not_checked", "not_checked"), whole, (v) => v.started_at === undefined));
+  await is("a start answers pending, and no start time yet", call("POST", "/server/start"), 202, "", both(checks("pending", "not_checked", "not_checked", "not_checked"), (v) => v.state === "starting" && v.started_at === undefined));
+  await is("a check that names no Member moves nothing", call("GET", "/server"), 200, "", both(checks("pending", "not_checked", "not_checked", "not_checked"), begun));
+  await is("a stop straight after a start is refused", call("POST", "/server/stop", { nobody_playing: true }), 409, "starting");
+  await is("the first check after a start finds the host running and Foundry not", call("GET", "/server", undefined, named), 200, "", both(checks("running", "online", "unreachable", "none"), begun));
+  await is("the next one finds it responding", call("GET", "/server", undefined, named), 200, "", both(checks("running", "online", "responding", "none"), begun, (v) => v.state === "ready"));
+  await is("a stop without the Member's word is refused", call("POST", "/server/stop", { nobody_playing: false }), 400, "confirmation_required");
+  await is("a stop whose body is null is refused", call("POST", "/server/stop", null), 400, "confirmation_required");
+  await is("control, a stop with it is under way", call("POST", "/server/stop", { nobody_playing: true }), 202, "", both(checks("running", "online", "responding", "in_progress"), begun));
+  await is("a start while it stops is refused", call("POST", "/server/start"), 409, "stopping");
+  await is("the host stops, with nothing checked", call("GET", "/server", undefined, named), 200, "", both(checks("stopping", "not_checked", "not_checked", "not_checked"), (v) => v.state === "stopping" && v.started_at === undefined));
+  await is("and is stopped", call("GET", "/server", undefined, named), 200, "", both(checks("stopped", "not_checked", "not_checked", "not_checked"), (v) => v.state === "stopped"));
+  await is("another method is refused", call("POST", "/server", {}), 405, "method_not_allowed");
+  await is("a path not in clean form is no route", call("GET", "//server"), 404, "not_found");
+}
+
+// ---- the helper --------------------------------------------------------------------
+
+async function helper(bench) {
+  const { localAddress, localBackend, harmless: aimable, inventedOnly, waysOut, noProxy } = require(path.join(bench.scripts, "lib/closed.js"));
+  const { open: opened } = require(path.join(bench.scripts, "lib/local.js"));
+  const { listening } = require(path.join(bench.scripts, "lib/processes.js"));
+  const { readRun, siteEnvOf } = require(path.join(bench.scripts, "lib/run.js"));
+  const { covers } = require(path.join(bench.scripts, "lib/browser.js"));
+  const { inspect } = require(path.join(bench.scripts, "lib/evidence.js"));
+  const good = ["http://127.0.0.1:8081", "http://localhost:8081/", "http://[::1]:8081"];
+  bench.is("helper: control, takes a backend on this computer", good.every((each) => localAddress(each)), good.filter((each) => !localAddress(each)));
+  bench.is("helper: control, gives the site the address and not the text", localBackend("--x", "http://localhost:8081/") === "http://localhost:8081");
+  const off = ["https://site.example.test", "http://192.0.2.1:80", "http://0.0.0.0:80", "http://127.0.0.1.example.test", "https://127.0.0.1:1"];
+  // Addresses that one program reads as this computer and another does not.
+  const odd = ["http://0177.0.0.1:80", "http://2130706433:80", "http://127.1:80", "http://0x7f000001:80", "http://x@127.0.0.1:80", "http://127.0.0.1:80/path", "http://127.0.0.1:80?x", "http://127.0.0.1:80#x", " http://127.0.0.1:80", "http://127.0.0.1:80\n"];
+  bench.is("helper: refuses a backend off this computer", off.every((each) => !localAddress(each)), off.filter((each) => localAddress(each)));
+  bench.is("helper: refuses an address that can be read in two ways", odd.every((each) => !localAddress(each)), odd.filter((each) => localAddress(each)));
+
+  // What the checks themselves may aim a stand-in at.
+  const near = ["http://127.0.0.1:80", "http://192.0.2.1:80", "http://198.51.100.7:80", "https://site.example.test", "http://0.0.0.0:80"];
+  bench.is("helper: control, a check may aim a stand-in at this computer and at nowhere", near.every((each) => aimable(each)), near.filter((each) => !aimable(each)));
+  const real = ["https://www.example.com", "https://lobby.example.org/", "http://192.0.2.1.example.com", "https://site.example.test.example.com", "https://x@192.0.2.1", "http://10.0.0.1:80", "https://192.0.20.1", "http://0.0.0.0.example.com:80", "", "site.example.test"];
+  bench.is("helper: no check may aim a stand-in at a real host", real.every((each) => !aimable(each)), real.filter((each) => aimable(each)));
+  bench.is("helper: no check may aim a stand-in at a name that only begins with a reserved address", !aimable("http://192.0.2.1.example.com") && !aimable("https://site.example.test.example.com"));
+
+  // A server that gets no port, or an error of another kind, in place of one that listens.
+  const failing = (code, times) => {
+    const server = new EventEmitter();
+    server.asked = 0;
+    server.listen = (port, host) => setImmediate(() => {
+      server.asked += 1;
+      if (server.asked <= times) server.emit("error", Object.assign(new Error(code), { code }));
+      else server.emit("listening");
+    });
+    server.address = () => ({ port: 4711 });
+    return server;
+  };
+  const tried = async (code, times) => {
+    const server = failing(code, times);
+    const said = await opened(server, 0, { tries: 3, every: 1 }).catch((error) => error.code);
+    return `${said} after ${server.asked}`;
+  };
+  bench.is("helper: control, a server that can listen does", (await tried("", 0)) === "4711 after 1", await tried("", 0));
+  bench.is("helper: waits when this computer has no port to give", (await tried("EADDRNOTAVAIL", 2)) === "4711 after 3", await tried("EADDRNOTAVAIL", 2));
+  bench.is("helper: gives up when it never has one", (await tried("EADDRNOTAVAIL", 99)) === "EADDRNOTAVAIL after 4", await tried("EADDRNOTAVAIL", 99));
+  bench.is("helper: does not wait for another error", (await tried("EADDRINUSE", 2)) === "EADDRINUSE after 1", await tried("EADDRINUSE", 2));
+
+  // Whether a port is closed, as cleanup judges it.
+  const server = http.createServer();
+  const held = await open(server);
+  bench.is("helper: control, a port that listens is open", await listening(held));
+  await new Promise((resolve) => server.close(resolve));
+  bench.is("helper: control, a port nothing listens on is closed", !(await listening(held)));
+  const { connect } = net;
+  net.connect = () => {
+    const socket = Object.assign(new EventEmitter(), { destroy: () => {}, setTimeout: () => {} });
+    setImmediate(() => socket.emit("error", Object.assign(new Error("no port"), { code: "EADDRNOTAVAIL" })));
+    return socket;
+  };
+  bench.is("helper: a port that could not be asked is not closed", await listening(held));
+  net.connect = connect;
+
+  const fine = ["member@example.test", '{"email":"member@example.test"}', "app=signin&email=owner@example.test&redirect_url=/signin", "email=owner%40example.test&x=1", "Let's Plan Soccer", "Field 4 @ 7"];
+  bench.is("helper: control, takes an invented address", fine.every((each) => !throws(() => inventedOnly([each]))), fine.filter((each) => throws(() => inventedOnly([each]))));
+  const people = ["somebody@example.com", "somebody@test.example", "a@example.test,b@example.org", '{"email":"x@y.example"}', "somebody@example.com&.test", "email=somebody%40example.com", '{"email":"somebody\\u0040example.com"}', "somebody@example\u2028.com", "somebody@example.test\u2028.com", "somebody%2540example.com"];
+  bench.is("helper: refuses an address that does not end in .test", people.every((each) => throws(() => inventedOnly([each]))), people.filter((each) => !throws(() => inventedOnly([each]))));
+
+  const env = siteEnvOf(bench.run);
+  bench.is("helper: control, finds no way out in the run's own environment", waysOut(env).length === 0, waysOut(env));
+  const ways = [{ AWS_ENDPOINT_URL: "https://dynamodb.us-west-2.amazonaws.com" }, { AWS_ENDPOINT_URL: "" }, { AWS_ENDPOINT_URL_SSM: "https://ssm.us-west-2.amazonaws.com" }, { AWS_PROFILE: "some-profile" }, { AWS_ACCESS_KEY_ID: "another" }, { FOUNDRY_BACKEND_URL: "https://site.example.test" }, { HTTP_PROXY: "http://192.0.2.1:80" }, { SMTP_PARAMETERS: "/verify/smtp/" }, { INVITE_FROM: "The Lobby <lobby@example.test>" }, { GOOGLE_PARAMETERS: "/verify/google/" }];
+  bench.is("helper: finds each way out it is given", ways.every((way) => waysOut({ ...env, ...way }).length > 0), ways.filter((way) => !waysOut({ ...env, ...way }).length).map((way) => Object.keys(way)));
+  const spelled = [{ FOUNDRY_BACKEND_URL: "http://0177.0.0.1:80" }, { SOCCER_BACKEND_URL: "http://127.0.0.1:80/" }, { ACCESS_TEAM_DOMAIN: "http://127.1:80" }];
+  bench.is("helper: finds an address that is not written the one way", spelled.every((way) => waysOut({ ...env, ...way }).length > 0), spelled.filter((way) => !waysOut({ ...env, ...way }).length));
+  bench.is("helper: control, runs where no proxy is read", !throws(() => noProxy({ PATH: "/bin" }, [])));
+  const proxied = [[{ NODE_USE_ENV_PROXY: "1" }, []], [{}, ["--use-env-proxy"]], [{ NODE_OPTIONS: "--use-env-proxy" }, []]];
+  bench.is("helper: will not run where its requests would go to a proxy", proxied.every((each) => throws(() => noProxy(...each))));
+
+  // A run's record is read only when it is that run's, and names its own
+  // program and folder. The records are made beside the copy of the scripts.
+  if (!bench.scripts.startsWith(bench.run.scratch)) throw new Error("the checks run on a copy of the scripts, in the run's scratch folder");
+  const root = path.join(bench.scripts, "../../../..", ".verify");
+  const made = (id, change) => {
+    const record = { run: id, scratch: path.join(require("node:os").tmpdir(), `lobby-verify-${id}`) };
+    const full = { ...record, site: { binary: path.join(record.scratch, "site") }, ...change };
+    fs.mkdirSync(path.join(root, id), { recursive: true });
+    fs.writeFileSync(path.join(root, id, "run.json"), JSON.stringify(full));
+    const read = !throws(() => readRun(id));
+    fs.rmSync(path.join(root, id), { recursive: true, force: true });
+    return read;
+  };
+  bench.is("helper: control, reads a run's own record", made("20260101-000000-aaaa", {}));
+  bench.is("helper: refuses a record that names another program", !made("20260101-000000-aaab", { site: { binary: "/bin/echo" } }));
+  bench.is("helper: refuses a record that names another folder", !made("20260101-000000-aaac", { scratch: bench.work }));
+  bench.is("helper: refuses a record of another run", !made("20260101-000000-aaad", { run: "20260101-000000-aaae" }));
+  bench.is("helper: refuses a run id that is a path", !made("x/../20260101-000000-aaaf", {}));
+
+  const paths = [["/", "/api/me"], ["/api/wish/shared", "/api/wish/shared"], ["/api/wish/shared", "/api/wish/shared/purchase"], ["/api/wish/", "/api/wish/lists?x=/"]];
+  bench.is("helper: control, sends a cookie where its path covers the route", paths.every((each) => covers(...each)), paths.filter((each) => !covers(...each)));
+  const not = [["/api/wish/shared", "/api/wish"], ["/api/wish/shared", "/api/wish/sharedx"], ["/api/wish/shared", "/?/api/wish/shared"]];
+  bench.is("helper: sends no cookie anywhere else", not.every((each) => !covers(...each)), not.filter((each) => covers(...each)));
+
+  // The check of a file of the evidence.
+  fs.writeFileSync(path.join(bench.work, "a.log"), "one x\ntwo x\nthree y\n");
+  const look = async (name, more) => (await inspect(bench.work, name, { match: [], count: null, last: [], missing: false, timeout: 300, ...more })).ok;
+  bench.is("helper: control, finds lines in a file", (await look("a.log", { match: ["x"] })) && (await look("a.log", { match: ["x"], count: 2 })) && (await look("a.log", { match: ["z"], count: 0 })) && (await look("a.log", { match: [], last: ["three"] })) && (await look("no.log", { missing: true })));
+  bench.is("helper: a file that is not there passes no check of its lines", !(await look("no.log", { match: ["x"], count: 0 })) && !(await look("no.log", { match: ["x"] })));
+  bench.is("helper: a count that is not so does not pass", !(await look("a.log", { match: ["x"], count: 1 })) && !(await look("a.log", { match: ["x"], count: 3 })) && !(await look("a.log", { match: ["x"], count: 0 })));
+  bench.is("helper: a last line that is another does not pass", !(await look("a.log", { match: [], last: ["two"] })));
+  bench.is("helper: a file that is there is not missing", !(await look("a.log", { missing: true })));
+  fs.writeFileSync(path.join(bench.work, "..", "outside.log"), "one\n");
+  bench.is("helper: reads no file outside the evidence", !(await look("../outside.log", {})));
+}
+
+const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper };
+
+// check runs the sections against the scripts in one folder, and returns each
+// check's name with whether it held.
+async function check(run, scripts, work, names = Object.keys(SECTIONS)) {
+  const results = [];
+  for (const name of names) {
+    const bench = new Bench(run, scripts, path.join(work, name));
+    try {
+      await SECTIONS[name](bench);
+    } catch (error) {
+      bench.is(`${name}: the checks could be finished`, false, error.stack);
+    } finally {
+      await bench.end();
+    }
+    results.push(...bench.results);
+  }
+  return results;
+}
+
+module.exports = { check, SECTIONS };

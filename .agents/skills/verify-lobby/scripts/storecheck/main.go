@@ -1,0 +1,623 @@
+// Command storecheck makes the same calls on the site's two stores and
+// compares every answer: the memory store, which the Go tests hold to the
+// Store interface, and the DynamoDB store, talking to the verify-lobby
+// skill's table stand-in. A difference means that the stand-in does not do
+// what a table does, or that the DynamoDB store does not do what the memory
+// store does.
+//
+// `lobby-verify guards` builds and runs it. It is no part of the site: its
+// folder begins with a dot, so `go build ./...` and `go test ./...` pass over
+// it. It makes one call at a time, so it shows nothing about two calls racing.
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"math/rand"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+
+	"github.com/CraigDevJohnson/the-lobby/internal/store"
+)
+
+var (
+	emails   = []string{"ada@example.test", "bea@example.test", "cal@example.test"}
+	grants   = []string{"wish", "soccer", "lobby-admin"}
+	listIDs  = []string{"11111111111111111111111111111111", "22222222222222222222222222222222"}
+	wishIDs  = []string{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cccccccccccccccccccccccccccccccc"}
+	tokens   = []string{"", "token-one", "token-two", "token-three"}
+	buyers   = []string{"", "buyer-one", "buyer-two"}
+	sessions = []string{"session-one", "session-two", "session-three"}
+	secrets  = []string{"secret-one", "secret-two"}
+	creds    = []string{"credential-one", "credential-two"}
+	connIDs  = []string{"", "connection-one", "connection-two", "connection-three"}
+	calIDs   = []string{"primary", "calendar-two", "calendar-three"}
+	teamIDs  = []string{"910101", "910102", "910201"}
+	base     = time.Now().UTC().Truncate(time.Second)
+	added    = time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+)
+
+// pair is the two stores and the source of every choice. Choices are made from
+// the memory store's state, so that calls are mostly ones that can succeed.
+type pair struct {
+	ctx         context.Context
+	r           *rand.Rand
+	memory      *store.Memory
+	dynamo      *store.Dynamo
+	client      *dynamodb.Client
+	table       string
+	step, limit int
+	found       int
+	last        []store.WishList
+	marked      map[string]bool
+}
+
+func main() {
+	endpoint := flag.String("endpoint", "", "the table stand-in's address")
+	table := flag.String("table", "", "the table's name")
+	seed := flag.Int64("seed", 1, "where the choices start")
+	steps := flag.Int("steps", 2000, "how many calls to make")
+	limit := flag.Int("limit", 3, "how many differences to report before stopping")
+	flag.Parse()
+
+	client := dynamodb.New(dynamodb.Options{
+		Region:           "us-west-2",
+		BaseEndpoint:     aws.String(*endpoint),
+		RetryMaxAttempts: 1,
+		Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
+			return aws.Credentials{AccessKeyID: "AKIDEXAMPLE", SecretAccessKey: "stand-in"}, nil
+		}),
+	})
+	p := &pair{
+		ctx: context.Background(), r: rand.New(rand.NewSource(*seed)), limit: *limit,
+		memory: store.NewMemory(), dynamo: store.NewDynamo(client, *table), client: client, table: *table,
+		marked: map[string]bool{},
+	}
+	for p.step = 1; p.step <= *steps && p.found < p.limit; p.step++ {
+		p.one()
+		if p.step%20 == 0 || p.step == *steps {
+			p.everything()
+		}
+	}
+	if p.found > 0 {
+		fmt.Printf("seed %d: the stores differ\n", *seed)
+		os.Exit(1)
+	}
+	fmt.Printf("seed %d: %d calls, and the stores answered every one alike\n", *seed, *steps)
+}
+
+func pick[T any](p *pair, from []T) T { return from[p.r.Intn(len(from))] }
+
+// often is true most of the time.
+func (p *pair) often() bool { return p.r.Intn(4) > 0 }
+
+// answer is what one store did: the error's kind, and the value when there is none.
+func answer(v any, err error) string {
+	if err != nil {
+		return class(err)
+	}
+	raw, _ := json.Marshal(v)
+	var out any
+	_ = json.Unmarshal(raw, &out)
+	raw, _ = json.Marshal(plain(out))
+	return "ok " + string(raw)
+}
+
+func class(err error) string {
+	for _, each := range []struct {
+		err  error
+		name string
+	}{
+		{store.ErrRemoving, "removing"}, {store.ErrNotFound, "not found"}, {store.ErrConflict, "conflict"},
+		{store.ErrAccessChanged, "access changed"}, {store.ErrWishPurchased, "purchased"}, {store.ErrWishNotBuyer, "not buyer"},
+	} {
+		if errors.Is(err, each.err) {
+			return each.name
+		}
+	}
+	return "error: " + err.Error()
+}
+
+// plain leaves out what one store writes as nothing and the other as empty.
+func plain(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for k, each := range v {
+			if each = plain(each); each != nil {
+				out[k] = each
+			}
+		}
+		if len(out) == 0 {
+			return nil
+		}
+		return out
+	case []any:
+		if len(v) == 0 {
+			return nil
+		}
+		out := make([]any, len(v))
+		for i, each := range v {
+			out[i] = plain(each)
+		}
+		return out
+	case string:
+		if t, err := time.Parse(time.RFC3339, v); err == nil {
+			return t.UTC().Format(time.RFC3339)
+		}
+		if v == "" {
+			return nil
+		}
+		return v
+	}
+	return v
+}
+
+// same makes one call on both stores and compares the answers.
+func (p *pair) same(what string, call func(store.Store) (any, error)) {
+	m, d := answer(call(p.memory)), answer(call(p.dynamo))
+	if m != d {
+		p.differ(what, m, d)
+	}
+}
+
+func (p *pair) differ(what, m, d string) {
+	p.found++
+	fmt.Printf("call %d, %s:\n  memory  %s\n  dynamo  %s\n", p.step, what, m, d)
+}
+
+func done(err error) (any, error) { return nil, err }
+
+// member is the record kept for this address, one being removed too, or one
+// that was never there.
+func (p *pair) member(email string) store.Member {
+	all, _ := p.memory.ListMembers(p.ctx)
+	for _, m := range all {
+		if m.Email == email {
+			return m
+		}
+	}
+	return store.Member{Email: email, Generation: "no-such-generation", AddedAt: added}
+}
+
+func (p *pair) tools() []string {
+	out := []string{}
+	for _, g := range grants {
+		if p.r.Intn(8) > 0 {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+func (p *pair) editor(email string, need ...string) store.WishEditor {
+	by := store.WishEditor{Email: email, Generation: p.member(email).Generation, Need: need}
+	if !p.often() {
+		by.Generation = "stale"
+	}
+	return by
+}
+
+// list is one of the lists there are, shown or not, or one that is not there.
+func (p *pair) list() store.WishList {
+	lists, _ := p.memory.ListWishLists(p.ctx)
+	if len(lists) > 0 || !p.often() {
+		p.last = append(p.last, lists...)
+		p.last = p.last[max(0, len(p.last)-6):]
+	}
+	if len(lists) > 0 && !p.often() {
+		// One the family saw a moment ago: it may be gone or hidden since.
+		lists = p.last
+	}
+	if len(lists) == 0 || !p.often() && !p.often() {
+		email := pick(p, emails)
+		return store.WishList{ID: pick(p, listIDs), Kind: pick(p, []string{store.WishPersonal, store.WishManaged}), Name: "A list", Revision: int64(p.r.Intn(2)),
+			Owner: email, OwnerGeneration: p.member(email).Generation}
+	}
+	l := pick(p, lists)
+	if !p.often() {
+		l.Revision += int64(p.r.Intn(3) - 1)
+	}
+	return l
+}
+
+func (p *pair) wishes() []store.Wish {
+	out := []store.Wish{}
+	for i, id := range wishIDs {
+		if p.often() {
+			w := store.Wish{ID: id, Title: fmt.Sprintf("Wish %d", i)}
+			if p.r.Intn(2) == 0 {
+				w.Notes, w.Budget = "a note", "25"
+			}
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func (p *pair) teams() []store.RememberedTeam {
+	out := []store.RememberedTeam{}
+	for _, id := range teamIDs {
+		if p.r.Intn(2) == 0 {
+			out = append(out, store.RememberedTeam{Name: "Team " + id, TeamIDs: []string{id, "900101"}[:1+p.r.Intn(2)]})
+		}
+	}
+	return out
+}
+
+func (p *pair) times() map[string]store.GameTime {
+	if p.r.Intn(2) == 0 {
+		return nil
+	}
+	return map[string]store.GameTime{"game-one": {Start: "20261121T191500", Field: "Field 3"}}
+}
+
+// google is the connection kept for this address, with one thing of it changed
+// as often as not, so that each condition is met alone; or one that was never there.
+func (p *pair) google(email string) store.Google {
+	g, err := p.memory.GetGoogle(p.ctx, email)
+	if err != nil {
+		return store.Google{Email: email, Account: "someone", Token: pick(p, creds), CalendarID: pick(p, calIDs), ConnectionID: pick(p, connIDs), Daily: p.r.Intn(2) == 0, Written: teamIDs[:p.r.Intn(3)], Times: p.times()}
+	}
+	switch p.r.Intn(10) {
+	case 0:
+		g.Token = pick(p, creds)
+	case 1:
+		g.CalendarID = pick(p, calIDs)
+	case 2, 6:
+		g.ConnectionID = pick(p, connIDs)
+	case 3:
+		g.Daily = !g.Daily
+	case 4:
+		g.DailyRevision += int64(p.r.Intn(3) - 1)
+	case 5:
+		g.DailyRevision = 0
+	}
+	return g
+}
+
+func (p *pair) icloud(email string) store.ICloud {
+	c, err := p.memory.GetICloud(p.ctx, email)
+	if err != nil {
+		return store.ICloud{Email: email, Account: "someone", Password: pick(p, creds), Home: "home", CalendarID: pick(p, calIDs), ConnectionID: pick(p, connIDs), Daily: p.r.Intn(2) == 0, Written: teamIDs[:p.r.Intn(3)], Times: p.times()}
+	}
+	switch p.r.Intn(10) {
+	case 0:
+		c.Password = pick(p, creds)
+	case 1:
+		c.CalendarID = pick(p, calIDs)
+	case 2, 4:
+		c.ConnectionID = pick(p, connIDs)
+	case 3:
+		c.Daily = !c.Daily
+	}
+	return c
+}
+
+// soccer is the calendar kept for this address, with one thing of it changed
+// as often as not.
+func (p *pair) soccer(email string) store.Soccer {
+	s, _ := p.memory.GetSoccer(p.ctx, email)
+	s.Email = email
+	switch p.r.Intn(6) {
+	case 0:
+		s.Teams = p.teams()
+	case 1:
+		s.Secret = ""
+	case 2:
+		s.Secret = pick(p, append([]string{"", email[:3] + "-" + secrets[0]}, secrets...))
+	}
+	return s
+}
+
+// put writes an item straight into the table, for a state the store itself
+// cannot make.
+func (p *pair) put(item map[string]any) {
+	av, err := attributevalue.MarshalMap(item)
+	if err == nil {
+		_, err = p.client.PutItem(p.ctx, &dynamodb.PutItemInput{TableName: aws.String(p.table), Item: av})
+	}
+	if err != nil {
+		p.differ("seeding", "ok", "error: "+err.Error())
+	}
+}
+
+// one makes one call, chosen at random, on both stores.
+func (p *pair) one() {
+	email := pick(p, emails)
+	// The wish lists' rules are most of the store's, and the connections' come
+	// next, so most calls go there. A Member who is not there, or is marked,
+	// can have none of it, so most calls are on one who is.
+	what := p.r.Intn(26)
+	switch p.r.Intn(6) {
+	case 0, 1:
+		what = 22 + p.r.Intn(4)
+	case 2:
+		what = 14 + p.r.Intn(8)
+	case 3:
+		what = 2 + p.r.Intn(12)
+	}
+	if who := p.member(email); (who.Generation == "no-such-generation" || p.marked[email]) && p.r.Intn(5) == 0 {
+		what = 0
+		if p.marked[email] {
+			what = 5
+		}
+	}
+	switch what {
+	case 0, 1:
+		m, _ := store.NewMember(email, p.tools(), added)
+		p.same("CreateMember", func(s store.Store) (any, error) { return done(s.CreateMember(p.ctx, m)) })
+	case 2, 3, 4:
+		m := p.member(email)
+		m.Tools = p.tools()
+		if !p.often() {
+			m.Generation = "stale"
+		}
+		p.same("ReplaceMember", func(s store.Store) (any, error) { return done(s.ReplaceMember(p.ctx, m)) })
+	case 5:
+		if p.r.Intn(3) == 0 || p.marked[email] {
+			delete(p.marked, email)
+			p.same("DeleteMember", func(s store.Store) (any, error) { return done(s.DeleteMember(p.ctx, email)) })
+		}
+	case 6:
+		p.mark(email)
+		p.marked[email] = true
+	case 7:
+		s := store.Session{ID: pick(p, sessions), Email: email, MemberGeneration: p.member(email).Generation, CreatedAt: base, ExpiresAt: base.Add(time.Duration(24+p.r.Intn(3)) * time.Hour)}
+		p.same("PutSession", func(st store.Store) (any, error) { return done(st.PutSession(p.ctx, s)) })
+	case 8:
+		id, from, to := pick(p, sessions), base.Add(time.Duration(24+p.r.Intn(3))*time.Hour), base.Add(time.Duration(27+p.r.Intn(3))*time.Hour)
+		p.same("RenewSession", func(s store.Store) (any, error) { return done(s.RenewSession(p.ctx, id, from, to)) })
+	case 9:
+		id := pick(p, sessions)
+		p.same("DeleteSession", func(s store.Store) (any, error) { return done(s.DeleteSession(p.ctx, id)) })
+	case 10, 11:
+		was, next := p.soccer(email), p.teams()
+		p.same("UpdateSoccerTeams", func(s store.Store) (any, error) { return done(s.UpdateSoccerTeams(p.ctx, was, next)) })
+	case 12:
+		p.seedLink(email)
+	case 13:
+		was := p.soccer(email)
+		p.same("RevokeSoccerLink", func(s store.Store) (any, error) { return done(s.RevokeSoccerLink(p.ctx, was)) })
+	case 14:
+		g := p.google(email)
+		if !p.often() {
+			g.ConnectionID, g.Token, g.Daily, g.DailyRevision = pick(p, connIDs), pick(p, creds), p.often(), int64(p.r.Intn(2))
+		}
+		p.same("PutGoogle", func(s store.Store) (any, error) { return done(s.PutGoogle(p.ctx, g)) })
+	case 15:
+		g, calendar, on := p.google(email), pick(p, calIDs), p.r.Intn(2) == 0
+		if p.r.Intn(2) == 0 {
+			p.same("UpdateGoogleCalendar", func(s store.Store) (any, error) { return done(s.UpdateGoogleCalendar(p.ctx, g, calendar)) })
+		} else {
+			p.same("UpdateGoogleDailySwitch", func(s store.Store) (any, error) { return done(s.UpdateGoogleDailySwitch(p.ctx, g, on, calendar)) })
+		}
+	case 16:
+		g := p.google(email)
+		// The connection as it is, but for its revision: one condition alone.
+		if kept, err := p.memory.GetGoogle(p.ctx, email); err == nil && p.r.Intn(3) == 0 {
+			g = kept
+			g.DailyRevision += int64(1 - 2*p.r.Intn(2))
+		}
+		g.Written, g.Times, g.Daily = teamIDs[:p.r.Intn(3)], p.times(), p.often()
+		p.same("UpdateGoogleDaily", func(s store.Store) (any, error) { return done(s.UpdateGoogleDaily(p.ctx, g)) })
+	case 17:
+		if p.r.Intn(2) == 0 {
+			return
+		}
+		g := p.google(email)
+		p.same("DeleteGoogleConnection", func(s store.Store) (any, error) { return done(s.DeleteGoogleConnection(p.ctx, g)) })
+	case 18:
+		c := p.icloud(email)
+		if p.r.Intn(2) == 0 {
+			c.ConnectionID, c.Password, c.Daily = pick(p, connIDs), pick(p, creds), p.often()
+		}
+		p.same("PutICloud", func(s store.Store) (any, error) { return done(s.PutICloud(p.ctx, c)) })
+	case 19:
+		c, calendar, on := p.icloud(email), pick(p, calIDs), p.r.Intn(2) == 0
+		if p.r.Intn(2) == 0 {
+			p.same("UpdateICloudCalendar", func(s store.Store) (any, error) { return done(s.UpdateICloudCalendar(p.ctx, c, calendar)) })
+		} else {
+			p.same("UpdateICloudDailySwitch", func(s store.Store) (any, error) { return done(s.UpdateICloudDailySwitch(p.ctx, c, on, calendar)) })
+		}
+	case 20:
+		c := p.icloud(email)
+		c.Written, c.Times, c.Daily = teamIDs[:p.r.Intn(3)], p.times(), p.often()
+		p.same("UpdateICloudDaily", func(s store.Store) (any, error) { return done(s.UpdateICloudDaily(p.ctx, c)) })
+	case 21:
+		if p.r.Intn(2) == 0 {
+			return
+		}
+		c := p.icloud(email)
+		if p.often() {
+			p.same("DeleteICloudConnection", func(s store.Store) (any, error) { return done(s.DeleteICloudConnection(p.ctx, c)) })
+		} else {
+			p.same("DeleteICloud", func(s store.Store) (any, error) { return done(s.DeleteICloud(p.ctx, email)) })
+		}
+	case 22:
+		if p.r.Intn(12) == 0 {
+			p.seedOldList(email)
+		}
+		l := p.list()
+		if p.r.Intn(12) == 0 {
+			p.seedStaleLink(l)
+		}
+		l.Wishes = p.wishes()
+		by := p.editor(email, p.need(l.Kind)...)
+		p.same("SaveWishList", func(s store.Store) (any, error) { return s.SaveWishList(p.ctx, by, l) })
+	case 23:
+		l, share := p.list(), store.WishShare{Token: pick(p, tokens), ShowNotes: p.r.Intn(2) == 0}
+		by := p.editor(p.ownerOf(l, email), p.need(l.Kind)...)
+		p.same("SetWishShare", func(s store.Store) (any, error) { return s.SetWishShare(p.ctx, by, l, share) })
+	case 24:
+		l, token, wish, buyer, on := p.list(), pick(p, tokens), pick(p, wishIDs), pick(p, buyers), p.often()
+		if p.often() {
+			token = l.Share.Token
+		}
+		var shopper *store.WishEditor
+		if token == "" || !p.often() {
+			by := p.editor(email, store.WishGrant)
+			shopper = &by
+		}
+		p.same("SetWishPurchase", func(s store.Store) (any, error) {
+			return s.SetWishPurchase(p.ctx, l, token, wish, buyer, shopper, on)
+		})
+	case 25:
+		if l := p.list(); p.r.Intn(3) == 0 {
+			by := p.editor(p.ownerOf(l, email), p.need(l.Kind)...)
+			p.same("DeleteWishList", func(s store.Store) (any, error) { return done(s.DeleteWishList(p.ctx, by, l)) })
+		}
+	}
+}
+
+func (p *pair) need(kind string) []string {
+	if kind == store.WishManaged {
+		return []string{store.WishGrant, "lobby-admin"}
+	}
+	return []string{store.WishGrant}
+}
+
+func (p *pair) ownerOf(l store.WishList, other string) string {
+	if l.Owner != "" && p.often() {
+		return l.Owner
+	}
+	return other
+}
+
+// mark leaves a Member as a removal that stopped part-way does: marked, and
+// with everything still there.
+func (p *pair) mark(email string) {
+	p.memory.FailCleanup(errors.New("stopped"))
+	_ = p.memory.DeleteMember(p.ctx, email)
+	p.memory.FailCleanup(nil)
+	_, err := p.client.UpdateItem(p.ctx, &dynamodb.UpdateItemInput{
+		TableName:                 aws.String(p.table),
+		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: "member#" + email}},
+		UpdateExpression:          aws.String("SET #removing = :yes"),
+		ConditionExpression:       aws.String("attribute_exists(#id)"),
+		ExpressionAttributeNames:  map[string]string{"#id": "id", "#removing": "removing"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{":yes": &types.AttributeValueMemberBOOL{Value: true}},
+	})
+	var missing *types.ConditionalCheckFailedException
+	if err != nil && !errors.As(err, &missing) {
+		p.differ("marking a Member", "ok", "error: "+err.Error())
+	}
+}
+
+// seedLink gives a Member an old Member link, which the store no longer makes.
+func (p *pair) seedLink(email string) {
+	if _, err := p.memory.GetMember(p.ctx, email); err != nil {
+		return
+	}
+	s, _ := p.memory.GetSoccer(p.ctx, email)
+	if len(s.Teams) == 0 && p.often() {
+		return
+	}
+	// One link, one Member, as when the site made them.
+	secret := email[:3] + "-" + pick(p, secrets)
+	if s.Secret != "" {
+		return
+	}
+	s.Email, s.Secret = email, secret
+	_ = p.memory.PutSoccer(p.ctx, s)
+	_ = p.memory.PutSoccerLink(p.ctx, secret, email)
+	teams := s.Teams
+	if teams == nil {
+		teams = []store.RememberedTeam{}
+	}
+	p.put(map[string]any{"id": "soccer#" + email, "kind": "soccer", "email": email, "teams": teams, "secret": secret})
+	p.put(map[string]any{"id": "soccerlink#" + secret, "kind": "soccerlink", "email": email})
+}
+
+// seedOldList leaves a wish list of an earlier invitation of the address,
+// which nobody may be shown. It is only written straight into both stores.
+func (p *pair) seedOldList(email string) {
+	l := store.WishList{ID: "33333333333333333333333333333333", Kind: store.WishPersonal, Name: "An old list", Revision: 1, Wishes: []store.Wish{}, Owner: email, OwnerGeneration: "earlier"}
+	_ = p.memory.PutWishList(p.ctx, l)
+	p.put(map[string]any{"id": "wish#personal#earlier#" + email, "kind": "wish", "list_id": l.ID, "list_kind": l.Kind, "name": l.Name,
+		"revision": l.Revision, "wishes": l.Wishes, "owner": email, "owner_generation": l.OwnerGeneration})
+}
+
+// staleToken is a Share link's that no list has.
+const staleToken = "token-stale"
+
+// seedStaleLink leaves the look-up of a Share link at a list whose link is
+// another, or that is not there. It is only written straight into the table:
+// the memory store keeps no look-ups. It must open nothing.
+func (p *pair) seedStaleLink(l store.WishList) {
+	key := "wish#managed#" + l.ID
+	if l.Kind == store.WishPersonal {
+		key = "wish#personal#" + l.OwnerGeneration + "#" + l.Owner
+	}
+	digest := sha256.Sum256([]byte(staleToken))
+	p.put(map[string]any{"id": "wishlink#" + hex.EncodeToString(digest[:]), "kind": "wishlink", "list_key": key, "list_id": l.ID})
+}
+
+// sorted is a list in an order of its own: the two stores answer in any.
+func sorted[T any](list []T, key func(T) string) []T {
+	list = slices.Clone(list)
+	slices.SortFunc(list, func(a, b T) int { return strings.Compare(key(a), key(b)) })
+	return list
+}
+
+// everything compares all that both stores hold. The lists of connections are
+// not read strongly, so a first read, which may be a moment behind, comes
+// before the one that counts.
+func (p *pair) everything() {
+	p.same("ListMembers", func(s store.Store) (any, error) {
+		all, err := s.ListMembers(p.ctx)
+		return sorted(all, func(m store.Member) string { return m.Email }), err
+	})
+	p.same("ListSessions", func(s store.Store) (any, error) {
+		all, err := s.ListSessions(p.ctx)
+		return sorted(all, func(x store.Session) string { return x.ID }), err
+	})
+	p.same("ListWishLists", func(s store.Store) (any, error) {
+		all, err := s.ListWishLists(p.ctx)
+		return sorted(all, func(l store.WishList) string { return l.Kind + l.ID + l.Owner }), err
+	})
+	p.same("ListGoogle", func(s store.Store) (any, error) {
+		_, _ = s.ListGoogle(p.ctx)
+		all, err := s.ListGoogle(p.ctx)
+		return sorted(all, func(g store.Google) string { return g.Email }), err
+	})
+	p.same("ListICloud", func(s store.Store) (any, error) {
+		_, _ = s.ListICloud(p.ctx)
+		all, err := s.ListICloud(p.ctx)
+		return sorted(all, func(c store.ICloud) string { return c.Email }), err
+	})
+	for _, email := range emails {
+		p.same("GetMember", func(s store.Store) (any, error) { return s.GetMember(p.ctx, email) })
+		p.same("GetSoccer", func(s store.Store) (any, error) { return s.GetSoccer(p.ctx, email) })
+		p.same("GetGoogle", func(s store.Store) (any, error) { return s.GetGoogle(p.ctx, email) })
+		p.same("GetICloud", func(s store.Store) (any, error) { return s.GetICloud(p.ctx, email) })
+		for _, secret := range secrets {
+			p.same("SoccerLink", func(s store.Store) (any, error) { return s.SoccerLink(p.ctx, email[:3]+"-"+secret) })
+		}
+	}
+	for _, id := range sessions {
+		p.same("GetSession", func(s store.Store) (any, error) { return s.GetSession(p.ctx, id) })
+	}
+	for _, token := range append(slices.Clone(tokens), staleToken) {
+		p.same("GetSharedWishList", func(s store.Store) (any, error) { return s.GetSharedWishList(p.ctx, token) })
+	}
+	if kind := reflect.TypeFor[store.Store]().NumMethod(); kind != storeMethods {
+		p.differ("the Store interface", fmt.Sprintf("%d methods", storeMethods), fmt.Sprintf("%d methods now: add the new ones to storecheck", kind))
+	}
+}
+
+// storeMethods is how many methods store.Store has that storecheck knows of.
+const storeMethods = 35

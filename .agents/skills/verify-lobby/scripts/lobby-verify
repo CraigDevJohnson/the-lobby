@@ -1,0 +1,952 @@
+#!/usr/bin/env node
+"use strict";
+
+// lobby-verify starts a local instance of The Lobby, checks it, drives it in a
+// headless browser and takes it down again. ../SKILL.md says when and how to
+// use each command. It needs Node 22 or later and no packages.
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { parseArgs } = require("node:util");
+
+const aria = require("./lib/aria");
+const { withPage, capture, browserCookies, forget, drop, answers } = require("./lib/browser");
+const { Stuck } = require("./lib/cdp");
+const { commandOf, startedBy, teardown } = require("./lib/processes");
+const { sourceState, build, provenance, startSoccer, startSite, request, addressOf, statusOf, answersAsOurs, servesScreens } = require("./lib/site");
+const { startSignIn, startBackends, ADULT } = require("./lib/signin");
+const { localBackend, inventedOnly, waysOut, noProxy } = require("./lib/closed");
+const { standIns, namedBackend } = require("./lib/stands");
+const { inspect } = require("./lib/evidence");
+const { addMemberLink } = require("./lib/fixture");
+const { guards } = require("./lib/guards");
+const {
+  ROOT,
+  VERIFY,
+  LATEST,
+  Problem,
+  fail,
+  sleep,
+  sha256,
+  rel,
+  slug,
+  onPath,
+  evidenceDir,
+  scratchOf,
+  saveRun,
+  siteEnvOf,
+  allRuns,
+  latestRunId,
+  currentRun,
+  liveRun,
+  pointLatestAt,
+  newRunId,
+  nextStep,
+  record,
+} = require("./lib/run");
+
+const USAGE = `usage: lobby-verify [--run ID] <command>
+
+  launch [--sign-in] [--no-profiles] [--no-soccer | --soccer-backend URL]
+         [--minecraft-backend URL] [--foundry-backend URL]
+                                                  build and start an instance, and a new run.
+                                                  --sign-in puts stand-ins for Cloudflare Access, the
+                                                  site's table and the Minecraft and Foundry backends
+                                                  beside it, so Members can sign in and use their Tools.
+                                                  A URL is a backend you already run on this computer,
+                                                  written as http://127.0.0.1:8081. Whatever it can reach,
+                                                  the run can change: name only one that holds no
+                                                  credentials. For Minecraft and Foundry it can also be
+                                                  the word none
+  doctor                                          is the instance worth driving? (changes nothing)
+  where                                           print the full path of the run's evidence folder
+  browser open <route>                            go to a page of the instance, such as /soccer
+  browser snapshot [--full-page]                  print and save the page as it is
+  browser click  --role R [--name N] [--text T] [--in PART] [--nth K] [--download]
+  browser fill   --role R [--name N] ... --value TEXT
+  browser select --role R [--name N] ... --option LABEL
+  browser fresh                                   become another person's browser: no cookies, no storage, a blank page
+  browser press  --key KEY                        Enter, Tab, Escape, Shift+Tab, a character ...
+  browser expect [--role R] [--name N] [--text T] [--in PART] [--state S] [--value V]
+                 [--value-contains PART] [--href ADDRESS] [--url ROUTE] [--title T]
+                 [--absent | --count N] [--timeout MS]
+  http METHOD <route> [--header 'Name: value'] [--data TEXT] [--save NAME]
+                      [--expect-status N] [--expect-header 'Name: value'] [--expect-body TEXT]
+                      [--as-browser]              send the cookies the run's browser holds
+                      [--direct]                  go around the Access stand-in, straight to the site
+  cli [--expect-exit N] [--expect-line REGEX]... [--expect-no-line REGEX]... -- site <arguments>
+                                                  run the site binary's Owner commands
+  file NAME [--match TEXT]... [--count N | --none] [--last TEXT]... [--missing]
+                                                  check a file of the run's evidence: a log, a download
+  fixture member-link EMAIL [TEAM_ID]             give a Member the old kind of Member link, which the site no longer makes
+  guards [--mutate]                               check what the run must refuse; --mutate breaks the guards it can and wants each noticed
+  cleanup [--all]                                 stop what the run started; keep the evidence.
+                                                  --all stops every run of this checkout, other agents' too
+
+Evidence goes to .verify/<run id>/ in the checkout. --run or LOBBY_VERIFY_RUN names a
+run, for every command but launch. Without one, commands go to .verify/latest: the
+newest run that is still up.`;
+
+function parse(args, options, allowPositionals = false) {
+  try {
+    return parseArgs({ args, options: { run: { type: "string" }, ...options }, allowPositionals, strict: true });
+  } catch (error) {
+    fail(`${error.message}\n\n${USAGE}`);
+  }
+}
+
+// A --timeout in milliseconds, or the default when none was given.
+function milliseconds(value, fallback) {
+  if (value === undefined) return fallback;
+  const ms = Number(value);
+  if (!(ms >= 0)) fail(`--timeout ${value} is not a number of milliseconds`);
+  return ms;
+}
+
+// ---- launch --------------------------------------------------------------
+
+// What each kind of Let's Plan Soccer backend is, in words.
+const SOCCER = {
+  "stand-in": "the skill's stand-in (invented Teams, no league behind it)",
+  given: "NAMED BACKEND, the one given with --soccer-backend",
+  none: "none, so Let's Plan Soccer says it is not answering",
+};
+
+// Which Let's Plan Soccer backend the launch was asked for.
+function soccerChoice(values) {
+  const url = values["soccer-backend"];
+  if (values["no-soccer"] && url !== undefined) fail("--no-soccer and --soccer-backend do not go together");
+  if (values["no-soccer"]) return "none";
+  if (url === undefined) return "stand-in";
+  return localBackend("--soccer-backend", url);
+}
+
+// Which Minecraft or Foundry backend the launch was asked for. A plain launch
+// has none unless one is named.
+function toolChoice(option, url, signIn) {
+  if (url === "none") return "none";
+  if (url === undefined) return signIn ? "stand-in" : "none";
+  return localBackend(option, url);
+}
+
+// A launch that fails never becomes the run that commands go to. cmdLaunch
+// says so, and names the run they still reach: a cleanup then would stop
+// that run, not the launch that failed.
+async function cmdLaunch(args) {
+  try {
+    return await launch(args);
+  } catch (error) {
+    console.error(`lobby-verify: ${error instanceof Problem ? error.message : error.stack}`);
+    let current = null;
+    try {
+      current = currentRun();
+    } catch {
+      // There is no run at all.
+    }
+    const still =
+      current && !current.cleanedAt
+        ? ` Commands still go to run ${current.run} at ${current.site.url}. Do not run cleanup for the launch that failed: it would stop run ${current.run}.`
+        : " No run is up for commands to go to.";
+    console.error(`\nThe launch failed and left nothing running.${still}`);
+    return 1;
+  }
+}
+
+async function launch(args) {
+  const options = {
+    "sign-in": { type: "boolean" },
+    "no-profiles": { type: "boolean" },
+    "no-soccer": { type: "boolean" },
+    "soccer-backend": { type: "string" },
+    "minecraft-backend": { type: "string" },
+    "foundry-backend": { type: "string" },
+  };
+  const { values } = parse(args, options);
+  const signIn = Boolean(values["sign-in"]);
+  const minecraft = toolChoice("--minecraft-backend", values["minecraft-backend"], signIn);
+  const foundry = toolChoice("--foundry-backend", values["foundry-backend"], signIn);
+  const profiles = !values["no-profiles"];
+  const soccer = soccerChoice(values);
+  for (const tool of ["git", "task", "go", "npm", ...(profiles ? ["openssl"] : [])]) {
+    if (onPath(tool)) continue;
+    fail(`${tool} is not on PATH, and the launch needs it${tool === "openssl" ? " for the stand-in certificate. Install it, or launch with --no-profiles" : ""}`);
+  }
+  const others = allRuns().filter((run) => !run.cleanedAt);
+  const source = sourceState();
+  const id = newRunId();
+  const scratch = scratchOf(id);
+  const run = {
+    run: id,
+    startedAt: new Date().toISOString(),
+    checkout: ROOT,
+    commit: source.commit,
+    changedFiles: source.files,
+    fingerprint: source.fingerprint,
+    options: { profiles, soccer, signIn, minecraft, foundry },
+    scratch,
+    site: { binary: path.join(scratch, "site") },
+    browser: null,
+    cleanedAt: null,
+  };
+  fs.mkdirSync(VERIFY, { recursive: true });
+  // Not recursive: two launches must never share a run id.
+  fs.mkdirSync(evidenceDir(run));
+  fs.mkdirSync(path.join(scratch, "home"), { recursive: true, mode: 0o700 });
+  saveRun(run);
+  console.log(`run ${id}`);
+  try {
+    build(run);
+    await startSoccer(run);
+    await startBackends(run);
+    await startSignIn(run);
+    await startSite(run);
+  } catch (error) {
+    // A launch that fails leaves nothing running and no scratch folder.
+    try {
+      await teardown(run);
+    } catch (second) {
+      console.error(`lobby-verify: ${second.message}. What this launch started is still running: clean it up with: lobby-verify --run ${id} cleanup`);
+      throw error;
+    }
+    run.failed = error.message.split("\n")[0];
+    run.cleanedAt = new Date().toISOString();
+    saveRun(run);
+    throw error;
+  }
+  fs.writeFileSync(path.join(evidenceDir(run), "stand-ins.txt"), `${standIns(run).join("\n")}\n`);
+  pointLatestAt(run);
+  record(run, nextStep(run), { ok: true, did: `launched ${addressOf(run)} from ${run.commit.slice(0, 7)}` });
+  const changed = run.changedFiles.length ? ` plus ${run.changedFiles.length} changed file(s)` : "";
+  console.log(`site: ${run.site.url} (pid ${run.site.pid}), built from ${run.commit.slice(0, 7)}${changed}`);
+  if (signIn) {
+    console.log(`address: ${addressOf(run)}, the stand-in for Cloudflare in front of the site. Pages and requests go there`);
+    console.log(`store: the table stand-in at ${run.table.url}, empty. Sign-in: on, through the Access stand-in. The site itself sends nothing to AWS or Cloudflare.`);
+    console.log("no Member exists yet. Add the Owner with the site's own command:");
+    console.log("  lobby-verify cli -- site member add owner@example.test soccer minecraft foundry wish minecraft-admin foundry-admin lobby-admin");
+    if (profiles) console.log(`the stand-in's list for /admin holds one address: ${ADULT}`);
+  } else {
+    console.log("store: memory, empty. Sign-in: disabled. Nothing is signed or sent to AWS.");
+  }
+  console.log(`family device profiles: ${profiles ? "configured with invented values" : "not configured (--no-profiles)"}`);
+  console.log(`soccer backend: ${SOCCER[run.soccer.kind]}${run.soccer.kind === "none" ? "" : ` at ${run.soccer.url}`}`);
+  for (const tool of ["minecraft", "foundry"]) {
+    if (run[tool].kind === "given") console.log(`${tool} backend: the one given with --${tool}-backend, at ${run[tool].url}`);
+    if (run[tool].kind === "stand-in") console.log(`${tool} backend: the skill's stand-in at ${run[tool].url}`);
+  }
+  for (const tool of ["soccer", "minecraft", "foundry"]) if (run[tool].kind === "given") console.log(`WARN ${namedBackend(tool, run[tool].url)}`);
+  console.log(`evidence: ${rel(evidenceDir(run))}/ (also ${rel(LATEST)}/)`);
+  for (const other of others) {
+    console.log(`still up: run ${other.run} at ${other.site.url}. Reach it with --run ${other.run}, or clean it up`);
+  }
+  // A run named with --run or LOBBY_VERIFY_RUN outranks .verify/latest, so
+  // commands would keep going to that run and never reach this new one.
+  const named = values.run || process.env.LOBBY_VERIFY_RUN;
+  if (named && named !== id) {
+    console.log(`note: --run or LOBBY_VERIFY_RUN names run ${named}, and commands still go there. To drive this new run, name it on each command: --run ${id}`);
+    console.log(`next: lobby-verify --run ${id} doctor`);
+  } else {
+    console.log("next: lobby-verify doctor");
+  }
+  return 0;
+}
+
+// ---- doctor --------------------------------------------------------------
+
+async function cmdDoctor(args) {
+  const { values } = parse(args, {});
+  const run = currentRun(values.run);
+  const checks = [];
+  const add = (name, ok, detail, warning = false) => checks.push({ name, ok, detail, warning });
+  if (run.cleanedAt) {
+    add("run", false, `${run.run} was cleaned up at ${run.cleanedAt}. Start a new one with: lobby-verify launch`);
+  } else {
+    // A run other than .verify/latest was named with --run or LOBBY_VERIFY_RUN. Say so: it is easy to forget.
+    const latest = latestRunId();
+    const namedNote = latest && latest !== run.run ? `. Named with --run or LOBBY_VERIFY_RUN; .verify/latest is run ${latest}` : "";
+    add("run", true, `${run.run}, evidence in ${rel(evidenceDir(run))}/${namedNote}`);
+    const command = commandOf(run.site.pid);
+    add("site process", startedBy(run, command), command ? `pid ${run.site.pid} runs ${command}` : `pid ${run.site.pid} is gone`);
+    const ours = await answersAsOurs(run);
+    add("port", ours.ok, ours.detail);
+    if (ours.ok) {
+      const screens = await servesScreens(run);
+      add("screens", screens.ok, screens.detail);
+
+      const me = (await request(run, "GET", "/api/me")).body.toString().trim();
+      const signin = await request(run, "GET", "/signin");
+      const answered = `/api/me says ${me}, and /signin answered ${signin.status} ${signin.headers.location || ""}`;
+      if (run.options.signIn) {
+        // Nobody is signed in to this helper, the stand-in asks who is
+        // signing in, and the site refuses what did not come through it.
+        const asks = signin.status === 302 && String(signin.headers.location || "").startsWith(`http://localhost:${new URL(run.access.url).port}/cdn-cgi/access/login?app=signin`);
+        const around = await request(run, "GET", "/healthz", { direct: true });
+        const on = me === '{"role":"visitor"}' && asks && around.status === 403;
+        add(
+          "sign-in",
+          on,
+          on
+            ? "on, as launched: /api/me says visitor without a session, /signin goes to the Access stand-in, and the site refuses a request that went around it"
+            : `${answered}, and a request around the stand-in answered ${around.status}`,
+        );
+        const table = await statusOf(`${run.table.url}/healthz`);
+        // Is this run's stand-in where the site keeps its store? A request
+        // with a made-up session makes the site look one up, and the look-up
+        // must show in this run's own table-stand-in.log.
+        const tableLog = path.join(evidenceDir(run), "table-stand-in.log");
+        const lookups = () => fs.readFileSync(tableLog, "utf8").split("\n").filter((line) => line.includes('"operation":"GetItem","kinds":"session"')).length;
+        const before = lookups();
+        await request(run, "GET", "/api/me", { headers: { Cookie: "site_session=doctor-made-this-up" } });
+        let seen = false;
+        for (let i = 0; i < 40 && !seen; i++) {
+          seen = lookups() > before;
+          if (!seen) await sleep(50);
+        }
+        add(
+          "table stand-in",
+          startedBy(run, commandOf(run.table.pid)) && table === 204 && seen,
+          `${run.table.url}/healthz answered ${table}, and ${seen ? "the site looked a session up there" : "the site did NOT look a session up there, so its store is somewhere else"}`,
+        );
+        const keys = await statusOf(`${run.access.url}/cdn-cgi/access/certs`);
+        add("Access stand-in", startedBy(run, commandOf(run.access.pid)) && keys === 200, `${run.access.url}/cdn-cgi/access/certs answered ${keys}`);
+      } else {
+        const disabled = me === '{"role":"visitor"}' && signin.status === 303 && signin.headers.location === "/?signin=unavailable";
+        add("sign-in", disabled, disabled ? "disabled, as launched: /api/me says visitor and /signin answers unavailable" : answered);
+      }
+
+      const profiles = await request(run, "GET", "/api/devices/profiles");
+      const state = run.options.profiles ? "configured with invented values" : "not configured";
+      // With sign-in on, the profiles sit behind the stand-in's /admin
+      // application, and this helper holds no Access token.
+      const guarded = Boolean(run.options.signIn && run.options.profiles);
+      const wanted = guarded ? 403 : run.options.profiles ? 200 : 503;
+      add(
+        "device profiles",
+        profiles.status === wanted,
+        `${state}${guarded ? ", behind the /admin application" : ""}, as launched: /api/devices/profiles answers ${profiles.status}${guarded ? " without an Access token" : ""}`,
+      );
+
+      if (run.soccer.kind === "none") {
+        const lookup = await request(run, "GET", "/api/soccer/divisions");
+        add("soccer backend", lookup.status === 503, `none, as launched: /api/soccer/divisions answers ${lookup.status}`);
+      } else {
+        // Asked directly, so the check makes no call to the league.
+        const health = await statusOf(`${run.soccer.url}/healthz`);
+        const started = run.soccer.kind !== "stand-in" || startedBy(run, commandOf(run.soccer.pid));
+        const up = started && (health === 204 || health === 200);
+        add("soccer backend", up, `${SOCCER[run.soccer.kind]} at ${run.soccer.url}: /healthz answered ${health}`, up && run.soccer.kind === "given");
+      }
+    }
+
+    for (const tool of ["minecraft", "foundry"]) {
+      if (run[tool].kind === "none") continue;
+      // Any answer will do from a backend the caller named: what it answers is its own.
+      const given = run[tool].kind === "given";
+      const health = await statusOf(`${run[tool].url}${!given && tool === "minecraft" ? "/cdn-cgi/stand-in/health" : "/healthz"}`);
+      const ok = given ? typeof health === "number" : startedBy(run, commandOf(run[tool].pid)) && health === 204;
+      add(`${tool} backend`, ok, `${given ? "NAMED BACKEND, the one given at launch" : "the skill's stand-in"}, at ${run[tool].url}: its health check answered ${health}`, ok && given);
+    }
+
+    const out = waysOut(siteEnvOf(run));
+    const given = ["soccer", "minecraft", "foundry"].filter((tool) => run[tool].kind === "given");
+    add(
+      "closed off",
+      out.length === 0,
+      out.length > 0
+        ? out.join("; ")
+        : `every AWS address and backend address the site was given is on this computer, its AWS keys are words, and it has no settings for email, Google or iCloud${
+            given.length ? `. What the NAMED BACKEND for ${given.join(" and ")} can reach is not closed off by this` : ""
+          }`,
+      out.length === 0 && given.length > 0,
+    );
+
+    const stamp = provenance(run);
+    const stamped = Boolean(stamp.revision && stamp.modified) && !stamp.tags;
+    add(
+      "binary",
+      stamped,
+      `go version -m: vcs.revision=${stamp.revision.slice(0, 7) || "none"}, vcs.modified=${stamp.modified || "none"}, ${stamp.tags ? `-tags=${stamp.tags}, which the deployed site is not built with` : "no -tags"}${
+        stamp.modified === "true" ? ". The checkout had changes, so this is not the commit's own binary" : ""
+      }`,
+      stamped && stamp.modified !== "false",
+    );
+
+    const now = sourceState();
+    const built = `${run.commit.slice(0, 7)}${run.changedFiles.length ? ` plus ${run.changedFiles.length} changed file(s)` : ""}`;
+    if (now.fingerprint === run.fingerprint) {
+      add("build", true, `built from ${built}, and the checkout has not changed since`);
+    } else {
+      const before = new Map(run.changedFiles);
+      const after = new Map(now.files);
+      const moved = [...new Set([...before.keys(), ...after.keys()])].filter((name) => before.get(name) !== after.get(name));
+      const what = now.commit !== run.commit ? `HEAD is now ${now.commit.slice(0, 7)}` : `changed: ${moved.slice(0, 5).join(", ")}${moved.length > 5 ? ", ..." : ""}`;
+      add("build", false, `built from ${built}, but the checkout has changed since (${what}). Clean up and launch again`);
+    }
+
+    if (!run.browser) {
+      add("browser", true, "not started yet. The first browser command starts it");
+    } else {
+      if (await answers(run)) add("browser", true, `pid ${run.browser.pid}, ${run.browser.product}, answers on its debugging port`);
+      // The site is still worth driving: the next browser command starts a new browser.
+      else add("browser", true, `pid ${run.browser.pid} is gone or not answering. The next browser command starts a new one, on a blank page`, true);
+    }
+  }
+  for (const check of checks) console.log(`${check.warning ? "WARN" : check.ok ? "PASS" : "FAIL"}  ${check.name.padEnd(18)}${check.detail}`);
+  if (!run.cleanedAt) for (const line of standIns(run)) console.log(`${line.startsWith("NAMED BACKEND") ? "WARN" : "STAND-IN"}  ${line}`);
+  const ok = checks.every((check) => check.ok);
+  console.log(ok ? "Worth driving: yes" : "Worth driving: no");
+  if (!run.cleanedAt) record(run, nextStep(run), { ok, did: `doctor: ${ok ? "worth driving" : "not worth driving"}`, checks });
+  return ok ? 0 : 1;
+}
+
+// ---- browser -------------------------------------------------------------
+
+const LOCATOR = {
+  role: { type: "string" },
+  name: { type: "string" },
+  text: { type: "string" },
+  in: { type: "string" },
+  nth: { type: "string" },
+  timeout: { type: "string" },
+};
+
+const VERBS = {
+  open: {},
+  snapshot: { "full-page": { type: "boolean" } },
+  click: { ...LOCATOR, download: { type: "boolean" } },
+  fill: { ...LOCATOR, value: { type: "string" } },
+  select: { ...LOCATOR, option: { type: "string" } },
+  fresh: {},
+  press: { key: { type: "string" } },
+  expect: {
+    ...LOCATOR,
+    state: { type: "string", multiple: true },
+    value: { type: "string" },
+    "value-contains": { type: "string" },
+    href: { type: "string" },
+    url: { type: "string" },
+    title: { type: "string" },
+    absent: { type: "boolean" },
+    count: { type: "string" },
+  },
+};
+
+function queryFrom(values) {
+  return { role: values.role, name: values.name, text: values.text, within: values.in };
+}
+
+function printState(state) {
+  console.log(`url: ${state.url}`);
+  console.log(`title: ${state.title}`);
+  console.log(state.snapshot);
+}
+
+// The requests the page made, without the screens' own files: those are the
+// same on every page. steps.jsonl keeps the full list.
+function printRequests(requests) {
+  const own = (line) => / GET \/(assets\/|favicon\.svg)/.test(line);
+  const shown = requests.filter((line) => !own(line));
+  const files = requests.length - shown.length;
+  if (requests.length) console.log(`requests: ${[...shown, ...(files ? [`and ${files} of the screens' files`] : [])].join(", ")}`);
+}
+
+// The one node an action is for. It waits a moment for the node to appear.
+async function target(page, values) {
+  if (!values.role) fail("say which element with --role, and --name or --text. The snapshot shows both");
+  const query = queryFrom(values);
+  const deadline = Date.now() + milliseconds(values.timeout, 3000);
+  let hits = [];
+  let trouble = "";
+  for (;;) {
+    try {
+      hits = aria.find(await page.tree(), query);
+      trouble = "";
+    } catch (error) {
+      trouble = error.message;
+    }
+    if (hits.length > 0 || Date.now() > deadline) break;
+    await sleep(150);
+  }
+  if (trouble) fail(trouble);
+  if (hits.length === 0) fail(`the page shows no ${aria.describe(query)}`);
+  if (values.nth !== undefined) {
+    const nth = Number(values.nth);
+    if (!(nth >= 1 && nth <= hits.length)) fail(`--nth ${values.nth} is outside the ${hits.length} that match ${aria.describe(query)}`);
+    return hits[nth - 1];
+  }
+  if (hits.length > 1) {
+    const list = hits.map((hit) => aria.label(hit)).join("; ");
+    fail(`${hits.length} nodes match ${aria.describe(query)}: ${list}. Narrow it with --name, --text or --in`);
+  }
+  return hits[0];
+}
+
+// act does one thing to the page and returns what it did, in words.
+async function act(run, page, verb, values, positionals) {
+  if (verb === "open") {
+    const route = positionals[0];
+    if (!route || !route.startsWith("/")) fail("browser open takes a route of this instance, such as /soccer");
+    await page.open(route);
+    return { did: `opened ${route}`, tag: slug(route) || "home" };
+  }
+  if (verb === "fresh") {
+    await forget(page);
+    return { did: "became a browser that has never been here", tag: "" };
+  }
+  if (verb === "snapshot") return { did: "looked at the page", tag: "" };
+  if (verb === "press") {
+    if (!values.key) fail("browser press needs --key");
+    await page.press(values.key);
+    return { did: `pressed ${values.key}`, tag: slug(values.key) };
+  }
+  const node = await target(page, values);
+  const what = node.name ? `${node.role} "${node.name}"` : node.role;
+  const tag = slug(`${node.role} ${node.name}`);
+  if (verb === "click" && values.download) {
+    const got = await page.clickForDownload(node, path.join(run.scratch, "downloads"));
+    const kept = path.join(evidenceDir(run), "downloads", path.basename(got.name));
+    fs.mkdirSync(path.dirname(kept), { recursive: true });
+    fs.copyFileSync(got.file, kept);
+    fs.rmSync(got.file);
+    const data = fs.readFileSync(kept);
+    const download = { file: rel(kept), name: got.name, from: got.from, bytes: data.length, sha256: sha256(data) };
+    return { did: `clicked ${what}, which downloaded ${got.name}`, tag, download };
+  }
+  if (verb === "click") {
+    const throughLabel = await page.click(node);
+    return { did: `clicked ${what}${throughLabel ? " through its label" : ""}`, tag };
+  }
+  if (verb === "fill") {
+    if (values.value === undefined) fail("browser fill needs --value");
+    await page.fill(node, values.value);
+    return { did: `filled ${what} with "${values.value}"`, tag };
+  }
+  if (values.option === undefined) fail("browser select needs --option");
+  await page.choose(node, values.option);
+  return { did: `chose "${values.option}" in ${what}`, tag };
+}
+
+// A browser that stopped answering is ended here, so that it does not hold up
+// the commands after this one. Whoever was signed in there is lost with it.
+async function dropStuck(run) {
+  if (!(await drop(run))) return;
+  console.log("The run's browser stopped answering, so it was stopped. The next browser command starts a new one, on a blank page. Do not go on with the recipe there: run lobby-verify cleanup, launch again, and start the recipe from its first step.");
+}
+
+async function cmdBrowser(args) {
+  const verb = args[0];
+  if (!VERBS[verb]) fail(`unknown browser command "${verb || ""}"\n\n${USAGE}`);
+  const { values, positionals } = parse(args.slice(1), VERBS[verb], verb === "open");
+  const run = liveRun(values.run);
+  const step = nextStep(run);
+  if (verb === "expect") return expect(run, step, values);
+  inventedOnly([values.value, values.key, ...positionals].filter(Boolean));
+  try {
+    return await withPage(run, async (page) => {
+      const { did, tag, download = null } = await act(run, page, verb, values, positionals);
+      const state = verb === "snapshot" ? await page.state() : await page.settle();
+      const files = await capture(run, page, `${step}-${verb}${tag ? `-${tag}` : ""}`, state, Boolean(values["full-page"]));
+      console.log(did);
+      printState(state);
+      printRequests(page.requests);
+      for (const line of page.console) console.log(`browser console: ${line}`);
+      for (const dialog of page.dialogs) console.log(`dialog dismissed: ${dialog}`);
+      if (download) console.log(`downloaded: ${download.file} (${download.bytes} bytes, sha256 ${download.sha256}) from ${download.from}`);
+      console.log(`saved: ${files.join(", ")}`);
+      record(run, step, { ok: true, did, url: state.url, title: state.title, requests: page.requests, console: page.console, download, files });
+      return 0;
+    });
+  } catch (error) {
+    // The step could not be done. Say why, and keep what the page looked like.
+    console.log(`could not ${verb}: ${error.message}`);
+    if (error instanceof Stuck) {
+      await dropStuck(run);
+      record(run, step, { ok: false, did: `could not ${verb}: ${error.message}`, files: [] });
+      return 1;
+    }
+    const files = await withPage(run, async (page) => {
+      const state = await page.state();
+      printState(state);
+      return capture(run, page, `${step}-${verb}-failed`, state);
+    }).catch(() => []);
+    if (files.length) console.log(`saved: ${files.join(", ")}`);
+    record(run, step, { ok: false, did: `could not ${verb}: ${error.message}`, files });
+    return 1;
+  }
+}
+
+// expect checks what the page shows, waiting up to --timeout for it. It
+// exits 0 when the page is as expected and 1 when it is not.
+async function expect(run, step, values) {
+  const query = queryFrom(values);
+  const located = Boolean(query.role || query.text !== undefined);
+  if (!located && values.url === undefined && values.title === undefined) {
+    fail("browser expect needs something to check: --role, --text, --url or --title");
+  }
+  // --value is the whole of what a field holds, and --value-contains a part of it.
+  const part = values["value-contains"];
+  if (values.nth !== undefined) fail("--nth picks the one element to act on. To check how many there are, expect takes --count");
+  if (values.count !== undefined && !/^[1-9]\d*$/.test(values.count)) fail(`--count ${values.count} is not a number of one or more. Use --absent for none`);
+  if (values.count !== undefined && values.absent) fail("--count and --absent do not go together");
+  const about = [values.absent, values.count, values.state, values.value, part, values.href, values.name, values.in];
+  if (!located && about.some((given) => given !== undefined)) {
+    fail("--name, --in, --state, --value, --value-contains, --href, --absent and --count describe an element. Add --role or --text");
+  }
+  const timeout = milliseconds(values.timeout, 5000);
+  // A page that was never opened shows nothing, so every "there is no such
+  // thing" would hold there. It is a page to check only for who asks for it.
+  const blank = values.url === "about:blank";
+
+  const wanted = [];
+  if (located) {
+    let words = aria.describe(query);
+    if (values.state) words += ` [${values.state.join("] [")}]`;
+    if (values.value !== undefined) words += ` with value "${values.value}"`;
+    if (part !== undefined) words += ` with a value containing "${part}"`;
+    if (values.href !== undefined) words += ` leading to ${values.href}`;
+    wanted.push(values.absent ? `no ${words}` : values.count ? `${values.count} of ${words}` : words);
+  }
+  if (values.url !== undefined) wanted.push(`address ${values.url}`);
+  if (values.title !== undefined) wanted.push(`title "${values.title}"`);
+  const did = `expected ${wanted.join(", ")}`;
+
+  return withPage(run, async (page) => {
+    const started = Date.now();
+    let state;
+    let misses;
+    let count = 0;
+    for (;;) {
+      state = await page.state();
+      misses = [];
+      if (state.url === "about:blank" && !blank) misses.push("no page is open, only about:blank, and a check there proves nothing. Open a page first");
+      if (state.url.startsWith("chrome-error:")) misses.push("the browser shows its own error page, and a check there proves nothing");
+      if (values.url !== undefined && state.url !== values.url) misses.push(`the address is ${state.url}`);
+      if (values.title !== undefined && !aria.same(state.title, values.title)) misses.push(`the title is "${state.title}"`);
+      if (located) {
+        try {
+          count = aria
+            .find(state.tree, query)
+            .filter((node) => (values.state || []).every((word) => aria.hasState(node, word)))
+            .filter((node) => values.value === undefined || aria.same(node.value || "", values.value))
+            .filter((node) => part === undefined || aria.plain(node.value || "").includes(aria.plain(part)))
+            .filter((node) => values.href === undefined || node.url === values.href).length;
+          if (values.absent && count > 0) misses.push(`the page shows ${count}`);
+          if (!values.absent && count === 0) misses.push("the page shows none");
+          else if (values.count && count !== Number(values.count)) misses.push(`the page shows ${count}`);
+        } catch (error) {
+          misses.push(error.message);
+        }
+      }
+      if (misses.length === 0 || Date.now() - started >= timeout) break;
+      await sleep(150);
+    }
+    const ok = misses.length === 0;
+    const waited = Date.now() - started;
+    const files = await capture(run, page, `${step}-expect-${ok ? "pass" : "fail"}`, state);
+    if (ok) {
+      console.log(`PASS ${did}${located && !values.absent ? ` (${count} found)` : ""} on ${state.url} after ${waited} ms`);
+    } else {
+      console.log(`FAIL ${did}: ${misses.join("; ")} after ${waited} ms`);
+      printState(state);
+    }
+    console.log(`saved: ${files.join(", ")}`);
+    record(run, step, { ok, did, misses, url: state.url, title: state.title, files });
+    return ok ? 0 : 1;
+  }).catch(async (error) => {
+    if (!(error instanceof Stuck)) throw error;
+    console.log(`FAIL ${did}: ${error.message}`);
+    await dropStuck(run);
+    record(run, step, { ok: false, did, misses: [error.message], files: [] });
+    return 1;
+  });
+}
+
+// ---- http and cli --------------------------------------------------------
+
+// Long output is cut on the screen. The saved file has all of it.
+function show(report) {
+  process.stdout.write(report.length > 4000 ? `${report.slice(0, 4000)}\n... (the rest is in the saved file)\n` : report);
+}
+
+async function cmdHttp(args) {
+  const options = {
+    header: { type: "string", multiple: true },
+    data: { type: "string" },
+    "expect-status": { type: "string" },
+    "expect-header": { type: "string", multiple: true },
+    "expect-body": { type: "string" },
+    save: { type: "string" },
+    "as-browser": { type: "boolean" },
+    direct: { type: "boolean" },
+  };
+  const { values, positionals } = parse(args, options, true);
+  const [method, route] = [String(positionals[0] || "").toUpperCase(), positionals[1]];
+  if (!method || !route || !route.startsWith("/")) fail("http takes a method and a route of this instance, such as: http GET /api/me");
+  const run = liveRun(values.run);
+  inventedOnly([route, values.data || "", ...(values.header || [])]);
+  const step = nextStep(run);
+  // Reads "Name: value" as a pair.
+  const pair = (option, line) => {
+    const at = line.indexOf(":");
+    if (at < 1) fail(`${option} "${line}" is not "Name: value"`);
+    return [line.slice(0, at).trim(), line.slice(at + 1).trim()];
+  };
+  const headers = Object.fromEntries((values.header || []).map((line) => pair("--header", line)));
+  if (values.data !== undefined) headers["Content-Length"] = String(Buffer.byteLength(values.data));
+  // --as-browser sends what the run's browser holds, so the answer is the
+  // site's view of the person signed in there. A cookie's value is a Sign-in
+  // session or an Access token: it is sent, and never printed or saved.
+  const sent = { ...headers };
+  if (values["as-browser"]) {
+    const held = await browserCookies(run, route);
+    if (held.length > 0) {
+      sent.Cookie = held.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
+      headers.Cookie = `(the browser's own: ${held.map((cookie) => cookie.name).join(", ")})`;
+    }
+  }
+  const res = await request(run, method, route, { headers: sent, body: values.data, direct: Boolean(values.direct) });
+  const kept = (name, value) =>
+    name === "set-cookie" ? [].concat(value).map((cookie) => cookie.replace(/^(site_session|CF_Authorization|wish_guest)=[^;]+/, "$1=(not kept)")) : value;
+
+  const lines = [`${method} ${route}${values.direct ? " (straight to the site, around the Access stand-in)" : ""}`];
+  lines.push(...Object.entries(headers).map(([name, value]) => `> ${name}: ${value}`));
+  if (values.data !== undefined) lines.push(`> ${values.data}`);
+  lines.push(`status: ${res.status}`, ...Object.entries(res.headers).map(([name, value]) => `< ${name}: ${kept(name, value)}`));
+  const isText = /^(text\/|application\/(json|xml|x-apple-aspen-config))/.test(String(res.headers["content-type"] || ""));
+  lines.push(`body (${res.body.length} bytes, sha256 ${sha256(res.body)}):`, isText ? res.body.toString() : "(not text)");
+  const report = `${lines.join("\n")}\n`;
+
+  const file = path.join(evidenceDir(run), `${step}-http-${slug(`${method} ${route}`)}.txt`);
+  fs.writeFileSync(file, report);
+  const files = [rel(file)];
+  if (values.save) {
+    const kept = path.join(evidenceDir(run), "http", path.basename(values.save));
+    fs.mkdirSync(path.dirname(kept), { recursive: true });
+    fs.writeFileSync(kept, res.body);
+    files.push(rel(kept));
+  }
+  show(report);
+  let ok = true;
+  if (values["expect-status"] !== undefined) {
+    const met = res.status === Number(values["expect-status"]);
+    console.log(`${met ? "PASS" : "FAIL"} expected status ${values["expect-status"]}, got ${res.status}`);
+    ok = ok && met;
+  }
+  for (const [name, value] of (values["expect-header"] || []).map((line) => pair("--expect-header", line))) {
+    const got = res.headers[name.toLowerCase()];
+    const met = String(got) === value;
+    console.log(`${met ? "PASS" : "FAIL"} expected header ${name}: ${value}${met ? "" : `, got ${got === undefined ? "none" : got}`}`);
+    ok = ok && met;
+  }
+  if (values["expect-body"] !== undefined) {
+    const met = res.body.toString().includes(values["expect-body"]);
+    console.log(`${met ? "PASS" : "FAIL"} expected the body to contain ${JSON.stringify(values["expect-body"])}`);
+    ok = ok && met;
+  }
+  console.log(`saved: ${files.join(", ")}`);
+  record(run, step, { ok, did: `${method} ${route} answered ${res.status}`, files });
+  return ok ? 0 : 1;
+}
+
+// cli runs the site binary with arguments, in the same closed environment as
+// the instance, in an empty folder. Files it writes there are kept as evidence.
+async function cmdCli(args) {
+  const options = { "expect-exit": { type: "string" }, "expect-line": { type: "string", multiple: true }, "expect-no-line": { type: "string", multiple: true } };
+  const { values, positionals } = parse(args, options, true);
+  const run = liveRun(values.run);
+  const words = positionals[0] === "site" ? positionals.slice(1) : positionals;
+  if (words.length === 0) fail("cli takes an Owner command after --, such as: cli -- site profile kids");
+  inventedOnly(words);
+  const step = nextStep(run);
+  const cwd = path.join(run.scratch, "cli", step);
+  fs.mkdirSync(cwd, { recursive: true });
+  const done = spawnSync(run.site.binary, words, { cwd, env: siteEnvOf(run), encoding: "utf8", timeout: 60000, maxBuffer: 16 << 20 });
+  const status = done.status === null ? `none (${done.signal || done.error})` : String(done.status);
+  const report = `${[`$ site ${words.join(" ")}`, `exit: ${status}`, "stdout:", done.stdout || "", "stderr:", done.stderr || ""].join("\n")}\n`;
+  const file = path.join(evidenceDir(run), `${step}-cli-${slug(words.join(" "))}.txt`);
+  fs.writeFileSync(file, report);
+  const files = [rel(file)];
+  for (const name of fs.readdirSync(cwd)) {
+    const kept = path.join(evidenceDir(run), "cli", name);
+    fs.mkdirSync(path.dirname(kept), { recursive: true });
+    fs.copyFileSync(path.join(cwd, name), kept);
+    files.push(rel(kept));
+  }
+  show(report);
+  // The command is expected to succeed, unless --expect-exit names the code it should refuse with.
+  const wanted = Number(values["expect-exit"] || 0);
+  let ok = done.status === wanted;
+  if (values["expect-exit"] !== undefined) console.log(`${ok ? "PASS" : "FAIL"} expected exit ${wanted}, got ${status}`);
+  // Lines of what the command printed. A command that failed printed no list.
+  const printed = (done.stdout || "").split("\n").filter(Boolean);
+  for (const [option, want] of [["expect-line", true], ["expect-no-line", false]]) {
+    for (const pattern of values[option] || []) {
+      const found = printed.filter((line) => new RegExp(pattern).test(line));
+      const met = done.status === wanted && found.length > 0 === want;
+      console.log(`${met ? "PASS" : "FAIL"} expected ${want ? "a" : "no"} line of the output to match ${pattern}, found ${found.length}`);
+      ok = ok && met;
+    }
+  }
+  console.log(`saved: ${files.join(", ")}`);
+  record(run, step, { ok, did: `site ${words.join(" ")} exited ${status}`, files });
+  return ok ? 0 : 1;
+}
+
+// file checks a file of the run's evidence, and says what it found. A check
+// that something is not there fails when the file itself is not there.
+async function cmdFile(args) {
+  const options = {
+    match: { type: "string", multiple: true },
+    count: { type: "string" },
+    none: { type: "boolean" },
+    last: { type: "string", multiple: true },
+    missing: { type: "boolean" },
+    timeout: { type: "string" },
+  };
+  const { values, positionals } = parse(args, options, true);
+  const name = positionals[0];
+  if (!name || positionals.length > 1) fail("file takes the name of one file of the run's evidence, such as: file site.log");
+  const asked = [values.count !== undefined, values.none, values.last, values.missing].filter(Boolean).length;
+  if (asked > 1) fail("--count, --none, --last and --missing are four checks. Ask for one");
+  if (values.count !== undefined && !/^\d+$/.test(values.count)) fail(`--count ${values.count} is not a number`);
+  const run = currentRun(values.run);
+  const step = run.cleanedAt ? "" : nextStep(run);
+  const { ok, did, saw, lines } = await inspect(evidenceDir(run), name, {
+    match: values.match || [],
+    count: values.none ? 0 : values.count === undefined ? null : Number(values.count),
+    last: values.last || [],
+    missing: Boolean(values.missing),
+    timeout: milliseconds(values.timeout, 3000),
+  });
+  console.log(`${ok ? "PASS" : "FAIL"} ${did}: ${saw}`);
+  for (const line of lines) console.log(`  ${line}`);
+  if (step) record(run, step, { ok, did, saw });
+  return ok ? 0 : 1;
+}
+
+// ---- fixture and guards --------------------------------------------------
+
+async function cmdFixture(args) {
+  const { values, positionals } = parse(args, {}, true);
+  const run = liveRun(values.run);
+  const [what, email, endedTeam] = positionals;
+  if (what !== "member-link" || !email || (endedTeam && !/^\d{6}$/.test(endedTeam))) fail("the one fixture is: fixture member-link EMAIL [TEAM_ID]");
+  if (!run.options.signIn) fail("a fixture needs a run launched with --sign-in");
+  inventedOnly([email]);
+  const step = nextStep(run);
+  const { route } = await addMemberLink(run, email.toLowerCase(), endedTeam);
+  console.log(`FIXTURE, not something the site did: ${email} now has a Member link of the kind the site made before 2026-11-25`);
+  console.log(`route: ${route}`);
+  record(run, step, { ok: true, did: `FIXTURE: wrote a Member link for ${email} straight into the table stand-in` });
+  return 0;
+}
+
+async function cmdGuards(args) {
+  const { values } = parse(args, { mutate: { type: "boolean" } });
+  const run = liveRun(values.run);
+  // storecheck is built from the checkout, and the site was built at launch.
+  // Were they not the same source, the store checked would not be the site's.
+  if (sourceState().fingerprint !== run.fingerprint) {
+    fail(`the checkout has changed since run ${run.run} was launched, so the guards would check another store than the run's site has. Clean up and launch again`);
+  }
+  const step = nextStep(run);
+  const { ok, lines } = await guards(run, Boolean(values.mutate), (line) => console.log(line));
+  const file = path.join(evidenceDir(run), `${step}-guards.txt`);
+  fs.writeFileSync(file, `${lines.join("\n")}\n`);
+  console.log(`saved: ${rel(file)}`);
+  record(run, step, { ok, did: `guards${values.mutate ? " --mutate" : ""}: ${lines[lines.length - 1]}`, files: [rel(file)] });
+  return ok ? 0 : 1;
+}
+
+// ---- where ---------------------------------------------------------------
+
+// where prints the evidence folder of the run that commands go to, as a full
+// path and nothing else, so a shell command can read a file from it whether
+// the run was named or is .verify/latest: "$(lobby-verify where)/site.log".
+// It works after cleanup too: the evidence is still there.
+function cmdWhere(args) {
+  const { values } = parse(args, {});
+  console.log(evidenceDir(currentRun(values.run)));
+  return 0;
+}
+
+// ---- cleanup -------------------------------------------------------------
+
+async function cmdCleanup(args) {
+  const { values } = parse(args, { all: { type: "boolean" } });
+  const runs = values.all ? allRuns().filter((run) => !run.cleanedAt) : [currentRun(values.run)];
+  if (runs.length === 0) console.log("nothing to clean up: every run in .verify/ is already cleaned");
+  let unfinished = 0;
+  for (const run of runs) {
+    console.log(`run ${run.run}${run.cleanedAt ? ` (already cleaned at ${run.cleanedAt}; checking again)` : ""}`);
+    const done = await teardown(run);
+    for (const line of done.lines) console.log(`  ${line}`);
+    // A run is cleaned up when nothing of it is left. Until then it is not
+    // marked so, and the next cleanup looks at its processes and ports again.
+    const whole = done.open === 0 && done.left === 0;
+    if (!whole) unfinished += 1;
+    else if (!run.cleanedAt) {
+      run.cleanedAt = new Date().toISOString();
+      saveRun(run);
+    }
+    const dir = evidenceDir(run);
+    const kept = fs.readdirSync(dir, { recursive: true }).filter((name) => fs.statSync(path.join(dir, name)).isFile());
+    console.log(`  evidence kept: ${rel(dir)}/ (${kept.length} files)`);
+  }
+  // .verify/latest goes back to the newest run still up, so commands that
+  // name no run reach it again. With none up it stays on the last run, where
+  // the evidence is.
+  const up = allRuns().filter((run) => !run.cleanedAt).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const latest = latestRunId();
+  if (up.length > 0 && !up.some((run) => run.run === latest)) {
+    const next = up[up.length - 1];
+    pointLatestAt(next);
+    console.log(`commands with no run named now go to run ${next.run} at ${next.site.url}, which is still up`);
+  }
+  // A port that still answers means something may have been left running.
+  if (unfinished > 0) {
+    console.log(`cleanup is not complete for ${unfinished} run(s). Read each WARNING line above, then run cleanup again: the run is not marked as cleaned up until every port of it is closed`);
+    return 1;
+  }
+  return 0;
+}
+
+// ---- main ----------------------------------------------------------------
+
+async function main() {
+  const major = Number(process.versions.node.split(".")[0]);
+  if (major < 22 || typeof WebSocket !== "function") fail(`this needs Node 22 or later, and this is ${process.version}`);
+  if (!fs.existsSync(path.join(ROOT, "cmd/site/main.go"))) fail(`${ROOT} is not a checkout of the-lobby`);
+  // A reader that stops reading, as head does, must not end a command half-way.
+  process.stdout.on("error", () => {});
+  noProxy(process.env, process.execArgv);
+  const args = process.argv.slice(2);
+  // --run may come before the command.
+  if (args[0] === "--run" && args[1]) process.env.LOBBY_VERIFY_RUN = args.splice(0, 2)[1];
+  const [command, ...rest] = args;
+  const commands = { launch: cmdLaunch, doctor: cmdDoctor, where: cmdWhere, browser: cmdBrowser, http: cmdHttp, cli: cmdCli, file: cmdFile, fixture: cmdFixture, guards: cmdGuards, cleanup: cmdCleanup };
+  if (!command || command === "help" || command === "--help" || command === "-h") {
+    console.log(USAGE);
+    return 0;
+  }
+  if (!commands[command]) fail(`unknown command "${command}"\n\n${USAGE}`);
+  // No command may hang. guards --mutate runs the checks once for each guard it breaks.
+  const limit = { launch: 10, guards: rest.includes("--mutate") ? 60 : 20, browser: 4 }[command] || 2;
+  setTimeout(() => {
+    console.error(`lobby-verify: ${command} gave up after ${limit} minutes`);
+    const giveUp = () => process.exit(1);
+    if (command === "browser") Promise.resolve().then(() => dropStuck(currentRun())).then(giveUp, giveUp);
+    else giveUp();
+  }, limit * 60000).unref();
+  return commands[command](rest);
+}
+
+main().then(
+  (code) => {
+    process.exitCode = code;
+  },
+  (error) => {
+    console.error(`lobby-verify: ${error instanceof Problem ? error.message : error.stack}`);
+    process.exitCode = 1;
+  },
+);

@@ -21,6 +21,9 @@ web/dist-ssr/
 # Impeccable's local screenshot rounds
 /.impeccable/review/
 
+# Evidence from the verify-lobby skill's runs (.agents/skills/verify-lobby)
+/.verify/
+
 # OpenTofu
 .terraform/
 *.tfstate

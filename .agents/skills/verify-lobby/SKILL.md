@@ -1,0 +1,275 @@
+---
+name: verify-lobby
+description: "Start The Lobby (the site behind craigdevjohnson.com) from this checkout on this computer, drive its pages in a headless browser the way a Visitor would, or a signed-in Member when launched with --sign-in, and keep evidence. Use it to prove that a change to the screens or the Go server works in the real site, to look at a page as it renders, or when asked to verify, run or screenshot the site locally."
+---
+
+# Verify The Lobby
+
+This skill builds the site from this checkout, runs it on this computer, drives its pages in a headless browser, and keeps evidence of what happened. Use it after a change to the screens (`web/`) or the Go server (`cmd/`, `internal/`) to show the change working in the real site, not only in tests.
+
+One helper does everything: `scripts/lobby-verify`, next to this file. From the root of the checkout, put it on `PATH` in each shell command that uses it:
+
+```sh
+export PATH="$PWD/.agents/skills/verify-lobby/scripts:$PATH"
+```
+
+Every command below is written as `lobby-verify ...`. A whole pass looks like this:
+
+```sh
+lobby-verify launch
+lobby-verify doctor
+lobby-verify browser open /
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser expect --role status --text "Sign-in isn't available right now"
+lobby-verify cleanup
+```
+
+Before driving, read [features/README.md](features/README.md). It maps the features a local run can reach, gives a recipe for each, and lists the features a local run cannot reach.
+
+## What a local run is
+
+- **Your working tree.** The site is built from this checkout as it stands, uncommitted changes included, with the screens built in, as `task run` builds them.
+- **A Visitor's site.** The store is memory and starts empty. Sign-in is disabled. No Member exists and none can be added: the `site member` commands act on a memory store of their own, which ends with the command. So everything behind a Sign-in session is out of reach: The VIP Lobby, Wish Lists, Lobby Admin, the Minecraft Launcher, Foundry and My calendar. A launch with `--sign-in` brings them into reach: see [Sign-in](#sign-in).
+- **Closed off.** The site gets an environment the helper writes from nothing, so no AWS profile, table name or backend address on this computer reaches it. Every AWS address in it is this computer, and the AWS keys are words. It has no settings for email, for Google or for iCloud. The browser can look up only this computer's own address. The site's program is built from this checkout alone: flags, a workspace and a settings file that would change what `go build` builds are left out. No command here reads or changes AWS, Cloudflare or the deployed site, with one exception that is yours to make: a backend you name at launch. The site does what a person presses on that backend, and what that program can reach, the run can change. See [Launch](#launch).
+- **Stand-ins.** The family device profiles get invented settings, and Let's Plan Soccer gets a stand-in backend with invented Teams. A proof made against a stand-in shows what the site and its screens do. It shows nothing about the real filter or the real soccer backend. The run's `stand-ins.txt` names each stand-in that answered, what it replaces, and what it proves nothing about. `doctor` prints it. Put those lines in your report.
+
+The deployed site is not this skill's subject. The Deploy workflow checks it with `.github/scripts/smoke.sh`.
+
+## Launch
+
+```sh
+lobby-verify launch
+```
+
+It builds the screens with `task ui:build`, builds the site with `go build ./cmd/site` into a scratch folder, and starts it on a free port. Then it waits until the site is usable: `/healthz` answers, the answer comes from the process this run started, and `/` serves the built Landing page. It prints the run id, the site's address and the evidence folder. The first launch in a fresh checkout also installs the screens' packages from the lockfile, which needs the network.
+
+A plain launch gives the site everything a local run can have:
+
+| Setting | A plain launch | Option |
+|---|---|---|
+| Family device profiles | Invented Gateway addresses and a throwaway certificate, so `/admin` serves both profiles | `--no-profiles` leaves them unset, as `task run` does |
+| Let's Plan Soccer backend | The skill's stand-in, `scripts/soccer-stand-in.js`, which never calls the league | `--no-soccer` gives the site no backend. `--soccer-backend http://127.0.0.1:8081` uses one you already run on this computer, such as the soccer repo's `task run`, which does call the league |
+| Sign-in | Disabled. The store is memory, and nobody can sign in | `--sign-in` puts stand-ins for Cloudflare, the site's table and the Minecraft and Foundry backends beside the site, so Members can exist, sign in and use their Tools. See [Sign-in](#sign-in) |
+| Minecraft and Foundry backends | None | With `--sign-in`, the skill's stand-ins, `scripts/minecraft-stand-in.js` and `scripts/foundry-stand-in.js`. `--minecraft-backend URL` and `--foundry-backend URL` name one you already run on this computer, such as the one the minecraft or foundry repo's own verification skill starts. The word `none` in place of a URL leaves it out, and the Tool's page says no server is set up |
+
+**A backend you name.** It must be on this computer, and be written as `http://127.0.0.1:8081` (`localhost` and `[::1]` will do for the number). Another way of writing the same address is refused, because the site may read it as an address somewhere else. Nothing here can tell what is behind it. A Launcher or a controller that holds real credentials, or a tunnel to a deployed one, would start, stop and restore the real servers when a recipe presses the buttons. So name only a program that holds no credentials and leads to no other computer, and run the Minecraft, Foundry and Tool access recipes only against the skill's stand-ins. `launch`, `doctor` and `stand-ins.txt` say `NAMED BACKEND` for each, and `doctor`'s `closed off` line is a `WARN` then. Put that line in your report.
+
+A launch that fails exits 1, stops what it started and removes its scratch folder. Its `build.log` and `site.log` stay in the evidence folder and say why. It never becomes the run that commands go to: they still reach the run they reached before, and the last line of the error names that run. Do not run `lobby-verify cleanup` for a launch that failed. It would stop that earlier run.
+
+## Sign-in
+
+```sh
+lobby-verify launch --sign-in
+lobby-verify cli -- site member add owner@example.test soccer minecraft foundry wish minecraft-admin foundry-admin lobby-admin
+lobby-verify browser open /
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "owner@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role heading --name "The VIP Lobby" --url /
+```
+
+The site is not changed for this and has no test sign-in. The launch gives the same binary stand-ins, through settings it already reads:
+
+| Stand-in | What it replaces | How the site is pointed at it | What it proves nothing about |
+|---|---|---|---|
+| `scripts/access-stand-in.js` | Cloudflare in front of the site, and Cloudflare Access on `/signin` and `/admin` | `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `ACCESS_ADMIN_AUD`, `ORIGIN_SECRET` | Cloudflare, its sign-in page, its emailed code, its policies, its own sign-in behind both applications, a change of its keys |
+| `scripts/table-stand-in.js` | The site's DynamoDB table | `SESSIONS_TABLE`, `AWS_ENDPOINT_URL`, `AWS_ENDPOINT_URL_DYNAMODB` | DynamoDB, AWS, the site role's permissions |
+| `scripts/minecraft-stand-in.js` | The minecraft repo's Launcher | `MINECRAFT_BACKEND_URL` | The Launcher, Crafty Controller, any game |
+| `scripts/foundry-stand-in.js` | The foundry repo's controller | `FOUNDRY_BACKEND_URL` | The controller, the Foundry host |
+
+What runs for real is the site: its check of the token, its Sign-in session, its DynamoDB code, and everything behind them.
+
+- **The Access stand-in** is the address pages and requests use, as Cloudflare is for the deployed site. It asks who the person is, with a page of its own that takes an address and no code, and passes the site a token the site checks against the stand-in's keys. The page is at `http://localhost`, another site than the run's own `http://127.0.0.1`, so the browser comes back to `/signin` from elsewhere, as it does from Cloudflare. It also ends the Access sign-in when a person signs out.
+- **The table stand-in** holds the table in memory, so the running instance and `lobby-verify cli` share one store. `site member add` makes the Owner exist, as `task member:add` does for a deployed environment. From there the Owner invites Members in Lobby Admin. It answers a Scan in a hash order and two items a page, and a read that does not ask to be strong misses the last write to an item once, as DynamoDB's may. It refuses the operations, parameters and expressions `internal/store/dynamo.go` does not send, and what DynamoDB refuses: an empty map of placeholders, a key or an item that is too large, a number that is not one, an empty set. It does not know every rule DynamoDB has. A change to the store that sends something new is refused here first, with the reason in `table-stand-in.log`. Add it to the stand-in with DynamoDB's own behavior.
+- **The backends' stand-ins** answer what the soccer, minecraft and foundry repos' own code answers: the routes, what is refused, the codes and the shapes. Each names at its top the files it was checked against and their commit. A change in one of those repos changes nothing here, so a stand-in goes out of date without a sound. After a change to `internal/soccer`, `internal/minecraft`, `internal/foundry`, `docs/minecraft-backend.md` or `docs/foundry-backend.md`, and before you rely on an answer that matters, compare the named files with that repo's newest (`git log <commit>.. -- <files>` there), change the stand-in, and write the new commit at its top.
+
+Rules for a run with sign-in:
+
+- **Sign in the way a person does.** Press Sign in, give the address on the stand-in's page, press Sign in there. `http`, with or without `--as-browser` or `--direct`, and a cookie of your own making are controls and second views. Neither is a sign-in.
+- **Only invented addresses.** Every address must end in `.test`. In every run the helper refuses to type, send or give the Owner command another, however it is encoded. With sign-in, the Access stand-in refuses to sign one in, and the table stand-in refuses to keep a record that holds one.
+- **Another person is another browser.** `lobby-verify browser fresh` forgets every cookie and all storage. It plants nothing. Use it to become a second Member, or a Visitor.
+- `launch` prints two addresses. The first is the site's own. Pages, `http` and `doctor` use the second, the stand-in's. `http --direct` goes around the stand-in, and the site refuses it.
+- `http --as-browser` sends the cookies the run's browser would send with that route, so the answer is the site's view of whoever is signed in there. The cookies are sent and never printed or saved.
+- `/admin` asks for an address first. The stand-in's list for it holds one: `adult@example.test`.
+- After a sign-out the site holds Sign in for a minute in that browser.
+- `lobby-verify fixture member-link EMAIL` writes an old Member link straight into the table stand-in, because the site no longer makes one. A fixture proves nothing about how its state came to be. Say in your report that you used it.
+
+`lobby-verify cli -- site member ...` writes this run's stand-in and nothing else. `task member:add` changes a deployed environment and needs Craig's go-ahead.
+
+What keeps it on this computer: each stand-in listens on 127.0.0.1 only, and answers only requests made to its own address, so a page open in your own browser cannot reach one through a name of its own. The Access stand-in will not start for a site that is not on this computer, and whatever a target names, what it dials is 127.0.0.1. It takes a sign-in only from its own page, and leads nowhere but the site. Its signing key is made in memory and never written, and every token names the stand-in's own address as its issuer, so no token from a run means anything to another run or to the deployed site. The run's origin secret and its two Access audiences begin with `verify-lobby-`, are kept in the scratch folder for you alone, are in no process's arguments, and are gone after cleanup: the evidence never holds them. To check all of this:
+
+```sh
+lobby-verify guards
+lobby-verify guards --mutate
+```
+
+`guards` starts stand-ins and a site of its own beside the run, on a copy of the scripts, and checks:
+
+- what the stand-ins must refuse: a target that is not this computer, a request made to another name or sent by a page, an address off the `/admin` list or not ending in `.test`, an AWS call to any other service, and what the table stand-in does not implement or DynamoDB refuses;
+- what they must answer as the real thing does: a read that is not strong, a Scan's pages, and each backend's codes and shapes;
+- what the **site** must refuse. A token with the wrong audience, another key's signature or none, at `/signin`, and on `/admin`, a profile's address and `/api/devices/profiles`. A Sign-in session it has ended, and one its store does not know. A request that went around the stand-in. A recipe can show few of these, because there the stand-in refuses first, or the browser no longer holds the cookie;
+- that the site it starts stays on this computer. It asks another AWS service, Parameter Store, for the Google settings, and the call must arrive at the table stand-in. Its proxy is a server of the checks' own, which names a request to another computer, refuses it and sends nothing on, and there must be none. Adding a Member must try to send no email;
+- that the **store** does on the table stand-in what it does in memory. `scripts/storecheck` makes the same 9000 calls, chosen at random from fixed seeds, on `internal/store`'s memory store and on its DynamoDB code, and compares every answer and, every 20 calls, all that both hold. It notices a condition, an update or a transaction that is wrong, in the store or in the stand-in. It makes one call at a time, so it shows nothing about two writes racing;
+- what the helper must refuse: a backend address written another way, a real address, a run record that is not the run's own, a proxy. It must also wait when this computer has no port to give, and not take a port it could not ask for a closed one.
+
+`--mutate` then breaks the guards listed in `scripts/lib/mutations.js`, one break in each scratch copy and two copies at a time, and fails unless the check that should notice does, while a control beside it still holds. A check with no mutation of its own is only run. A guard that is broken must have nowhere to lead, so the checks aim a stand-in only at this computer or at an address set aside for documentation, and refuse anything else before it starts. The site that `guards` starts has no settings for email, so nothing a broken stand-in answers can make it dial Fastmail. Its settings are held to doctor's `closed off` line before it starts, and only then are the Google settings' path and the checks' proxy added. Not covered: a site changed so that it dials another computer by itself, without any of those settings and through no proxy, as its email does. Nothing here prevents that, and `guards` notices it only when the site logs it as an email. Read such a change before you launch it. `--mutate` takes about a minute, and several on a busy computer. Run nothing heavy beside it. Run `guards` after a change to `internal/access`, `internal/app`, `internal/devices`, `internal/session`, `internal/origin` or `internal/store`, and `guards --mutate` after changing a stand-in or anything in `scripts/lib`. `guards` refuses to run when the checkout's source has changed since the launch, as doctor's `build` line does: the store it would build and the site it would ask would not be the same. When `storecheck` no longer builds, or says that the Store has new methods, the store has changed: add the new calls to `scripts/storecheck/main.go`.
+
+## Doctor
+
+```sh
+lobby-verify doctor
+```
+
+Run it after a launch, and again whenever something looks off. It changes nothing in the site. It exits 0 when the instance is worth driving and 1 when it is not, with one `PASS` or `FAIL` line for each of these:
+
+- **run**: the run has not been cleaned up. The line gives the run's id. It also says when the run was named with `--run` or `LOBBY_VERIFY_RUN` and is not the one `.verify/latest` names.
+- **site process**: the process this run started is still the one running.
+- **port**: the port is ours. Doctor asks `/healthz` with a one-time name and finds that request in this run's own `site.log`. Another program on the port fails this.
+- **screens**: the binary carries the built screens.
+- **sign-in**: disabled, as launched. `/api/me` answers `visitor`, and `/signin` sends the helper back to `/?signin=unavailable`. After `--sign-in` it reads on, as launched: `/api/me` answers `visitor` to the helper, which holds no session, `/signin` goes to the stand-in's sign-in page, and the site refuses a request that went around the stand-in.
+- **table stand-in** and **Access stand-in**, after `--sign-in`: each is the process this run started, and answers. A look-up the site makes shows in the table stand-in's own log, so the site's store is this run's.
+- **minecraft backend** and **foundry backend**, when the run has one: it answers. One you named is a `WARN`.
+- **closed off**: every AWS address and backend address in the site's environment is on this computer and written the one way every program reads alike, the AWS keys are the invented words, and no AWS profile, no proxy and no settings for email, Google or iCloud are named. It is a `WARN` when you named a backend: this line says nothing about what that program can reach.
+- **binary**: what `go version -m` says about the site binary, which the run also keeps as `go-version-m.txt`. It fails when the stamp is missing or the binary was built with `-tags`, which the deployed site is not. `vcs.modified=true` is a `WARN`: the checkout had changes, so the binary is not the commit's own. Put the line in your report.
+- **device profiles** and **soccer backend**: as launched.
+- **build**: the commit and every changed file under `cmd/`, `internal/`, `web/`, `go.mod`, `go.sum` and `Taskfile.yaml` are what they were at launch. Edit the site after launching and this fails: clean up and launch again.
+- **browser**: once started, it still answers. A dead browser is only a `WARN`: the next browser command starts a new one. A browser whose tab is stuck still answers here. The command that meets it waits a minute, says so, stops the browser and exits 1. The new browser that the next command starts is nobody's and on a blank page, so do not go on with the recipe in it: clean up, launch again, and start the recipe from its first step.
+
+A `STAND-IN` line follows for each stand-in in the run: what it replaces, and what it proves nothing about. A `WARN` line that begins `NAMED BACKEND` follows for each backend you named.
+
+These are all the requests doctor makes in a plain launch. It asks the site for `/healthz`, `/`, `/api/me`, `/signin` and `/api/devices/profiles`, and for `/api/soccer/divisions` when the run has no soccer backend. Each leaves a line in `site.log`, and the one for `/signin` also leaves the site's warning `sign-in attempted but Access is not configured`. It asks the soccer backend itself for `/healthz`, which with the stand-in leaves a line in `soccer-stand-in.log`, and it asks a started browser for its version. `launch` asks the site for `/healthz` and `/` while it waits. With `--sign-in` doctor also asks the site for `/healthz` around the stand-in and for `/api/me` with a made-up session, and each stand-in for its health. It follows no redirect.
+
+So `site.log` holds lines that no person caused. Tell them apart by the name at the end of each request line, its `"ua"`. The helper's own requests, from `launch`, `doctor` and `http`, carry `lobby-verify/` and the run id. The browser's carry the browser's own name, which starts with `Mozilla/`. A line with the helper's name shows what the helper asked. Only a line with the browser's name shows what was done in the page.
+
+## Drive
+
+The surface a person touches is the pages. The helper drives one tab of a headless Chromium. It finds an element by its role and name in the page's accessibility tree, the same handles a screen reader gets, and acts on it with real mouse and key events.
+
+```sh
+lobby-verify browser open /soccer
+lobby-verify browser fill --role textbox --name "Team name" --value "rovers"
+lobby-verify browser click --role button --name "Search"
+lobby-verify browser expect --role status --text "2 teams found"
+```
+
+Each browser command prints the page as it is afterwards, one node a line: `role "name" [state] -> address: text`. It also prints the requests the page made. Take roles, names and text from that snapshot, not from the source.
+
+| Command | What it does |
+|---|---|
+| `browser open <route>` | Goes to a route of this instance, such as `/wish`. It cannot open another site. |
+| `browser snapshot` | Prints and saves the page as it is. `--full-page` makes the screenshot as tall as the page. |
+| `browser click` | Clicks the element. With `--download` it waits for the file the click starts and saves it. |
+| `browser fill --value TEXT` | Clicks the field and types the text over what it holds. |
+| `browser select --option LABEL` | Chooses an option of a dropdown by its label. |
+| `browser fresh` | Becomes another person's browser: no cookies, no storage, a blank page. |
+| `browser press --key KEY` | Presses `Enter`, `Tab`, `Escape`, `Space`, an arrow key, one character, or one with a modifier, as in `Shift+Tab`. |
+| `browser expect` | Checks the page and exits 0 or 1. It waits up to `--timeout` milliseconds (5000 unless set) for the page to get there. |
+
+Naming an element, for `click`, `fill`, `select` and `expect`:
+
+- `--role` is the role as the snapshot prints it: `link`, `button`, `textbox`, `checkbox`, `radio`, `combobox`, `heading`, `status`, `alert`.
+- `--name` is the whole name. `--text` is any part of the name or of the text inside. Use `--text` for a long name or one with a date in it.
+- `--in banner` or `--in "region=Kids iPad"` keeps the search to one part of the page. `--nth 2` picks the second match to act on. It follows page order, so use it last. `expect` takes `--count N` in its place: exactly that many.
+- A straight quote matches the page's curly one, and `...` matches `…`. Capitals must match what the page shows: the Landing page prints its tagline as `LINK. PLAN. SCORE`.
+
+A step that cannot be done exits 1, says why, prints the page and saves it as `NNN-<command>-failed`. Read the snapshot it printed: the role or the name is usually not quite what was typed.
+
+`browser expect` can also check `--state` (`checked`, `unchecked`, `disabled`, `enabled`, `expanded`, `collapsed`, `pressed`, `selected`, `focused`, `invalid`, `busy`), the whole of what a field holds with `--value` or a part of it with `--value-contains`, the address a link leads to with `--href`, the page's `--url` and `--title`, and with `--absent` that no such element is shown. It fails on a blank page, where no page was opened and everything is absent, and on the browser's own error page. It prints the address it looked at. Use `--value-contains` for a value that holds this run's address, such as a Session link: the port differs in every run.
+
+Where the helper is not quite a person, so you can judge a proof:
+
+- `fill` puts the whole value in at once, as a paste does.
+- `select` sets the option on the dropdown and sends the events a choice sends. A headless browser has no list to click.
+- A field that the page draws through its label, such as the radio buttons under Get your calendar, is clicked on that label. The output says "through its label".
+- A Copy button never reaches this computer's clipboard: the page is refused it and shows what it shows when copying fails.
+- There is one tab. A link to another site cannot be followed. Check its address in the snapshot.
+- No command runs script in the page. A proof made by calling the page's code is not a user's path.
+
+Three more surfaces, for what a page cannot show:
+
+```sh
+lobby-verify http GET /api/me --expect-status 200 --expect-body '"role":"visitor"'
+lobby-verify cli -- site profile kids
+lobby-verify file site.log --match '"path":"/api/me"' --last '"status":200'
+```
+
+`http` sends one plain request to this run's instance and prints the status, the headers and the body. Use it for an API's answer, a redirect, or what a calendar app fetches. `--expect-status`, `--expect-header 'Name: value'` and `--expect-body` make it a check that exits 0 or 1, and `--save NAME` keeps the body as a file. `cli` runs the site binary's Owner commands in the same closed environment as the instance and keeps what they print and write. It exits 0 when the command does, or when the command exits with the code `--expect-exit` names. `--expect-line REGEX` and `--expect-no-line REGEX` check the lines it printed.
+
+`file` checks a file of the run's evidence: a log, a download, a saved body. It counts the lines that hold every `--match`, as plain text. There must be at least one, or as many as `--count` says, or none with `--none`. With `--last`, the last of them must hold those words too. With `--missing` there must be no such file. It prints what it found and the last lines, exits 0 or 1, and waits up to `--timeout` milliseconds (3000 unless set) for a line that is still to be written. A check that nothing is there fails when the file is not there: a log that was never written shows nothing.
+
+## Evidence
+
+Each run writes to `.verify/<run id>/` at the root of the checkout. `.verify/latest` links to the run that commands go to when none is named: the newest one still up, or the last one cleaned up when none is. Git ignores the folder. Never commit anything from it.
+
+To check what a file of the run holds, use `lobby-verify file`. To read one yourself, ask the helper where the folder is:
+
+```sh
+grep '"path":"/api/me"' "$(lobby-verify where)/site.log"
+```
+
+`lobby-verify where` prints the full path of the evidence folder of the run that commands go to, and nothing else. It follows `--run` and `LOBBY_VERIFY_RUN` as every command does, and it still works after cleanup, as `file` does. The recipes read every file in one of these two ways. A path through `.verify/latest/` is right only while no run is named.
+
+| File | What it holds |
+|---|---|
+| `run.json` | The run: commit, changed files, the settings the site was given without the run's secrets, addresses, process ids. |
+| `steps.jsonl` | One line for each command, in order: what it did, whether it passed, the requests the page made, the files it saved. |
+| `NNN-<command>.aria.txt`, `NNN-<command>.png` | The page after step `NNN`: its snapshot and a screenshot. |
+| `NNN-http-*.txt`, `NNN-cli-*.txt` | A request and its answer; an Owner command and its output. |
+| `downloads/`, `http/`, `cli/` | Files a click downloaded, bodies kept with `--save`, and files a command wrote, under the names the site gave them. A second file of the same name replaces the first. |
+| `site.log`, `soccer-stand-in.log`, `browser.log`, `build.log` | What each process logged. `site.log` has a line for every request, with the name of who asked. `soccer-stand-in.log` has every request the site forwarded, with its body. |
+| `stand-ins.txt`, `go-version-m.txt` | What stood in for what in this run, and the stamp in the site binary. |
+| `gateway-root.crt` | The throwaway certificate this launch gave the site as the Gateway root certificate. Not there after `--no-profiles`. |
+| `access-stand-in.log`, `table-stand-in.log`, `minecraft-stand-in.log`, `foundry-stand-in.log` | After `--sign-in`: each request the stand-in for Cloudflare saw and what it did with it, and each call the site made on its table, by the kind of record and the outcome. Neither of those two holds a token, a cookie or a whole key. The other two have every request the site forwarded, with the Member it named and the body. |
+
+What counts as proof:
+
+1. **The user's path.** Open the page, click and type. Do not call an API to do what the person would do in the page, and do not offer an `http` answer as proof of what a page shows.
+2. **The action and its result.** Run the check before the action and see it fail. Act. Run it again and see it pass. A check that already passes before the action proves nothing. The recipes write this control the other way round, with `--absent` for the page and with `--none` or `--missing` for a log or a file, so every command in a recipe exits 0 when the feature works. A check that something is absent needs one beside it that shows it could have been there: the same page, read the same way, where it is.
+3. **The side effect too.** Open the file that was downloaded. Find the forwarded request in the stand-in's log and the browser's own request in `site.log`. Ask again through a second view, such as `http` or `cli`. A second view that answers the same before the action, such as an `http` request to a route that keeps nothing, backs what the server says. It does not show that the action happened.
+4. **Every entry point.** A feature file lists each way in. Drive them all, or name the ones you skipped.
+5. **Nothing passed off.** A signed-out page is not proof of a signed-in feature, and a stand-in is not the real backend. Report an unreachable feature as not covered, with the reason.
+
+When you report, give the run id, the files that show the action and the result, doctor's `binary` line, the `STAND-IN` line of every stand-in that answered, and every `NAMED BACKEND` line.
+
+## Cleanup
+
+```sh
+lobby-verify cleanup
+```
+
+It stops the site, the browser and the stand-ins that this run started, and removes the run's scratch folder with the binary and the browser profile. It leaves `.verify/<run id>/` alone, so the evidence survives. It never stops a process by name: only the process ids the run recorded, each one only while its command line still points into the run's scratch folder, and the browser's own helper processes.
+
+Then it checks every port the run listened on, and prints a line for each: the site's, each stand-in's and the browser's. Each should read `closed`. If one still answers, or cannot be asked, cleanup prints a `WARNING` line with the port, leaves whatever holds it alone, and exits 1. Find out what it is with the `lsof` command the line gives. Stop it only if it is yours. A process of the run that will not end is a `WARNING` too. The run is marked as cleaned up only when nothing of it is left, so the next `cleanup` looks again.
+
+It finds the run's processes with `ps`. Where `ps` cannot run, as in a sandbox that forbids it, cleanup stops and removes nothing, says so, and exits 1. So does every other command that needs to know whether a process is the run's. Run it again where `ps` can run.
+
+Run it after every attempt at driving, failed ones included. The one exception is a launch that failed: it has already stopped what it started, and a cleanup would go to the run before it. Evidence stays until you delete it: `rm -r .verify/20261129-151336-2c6f` removes that one run's folder.
+
+`lobby-verify cleanup --all` cleans every run of this checkout that is still up, whoever launched it. Use it only when every run here is yours. If another agent may be working in this checkout, clean up your own runs by id: `lobby-verify --run 20261129-151336-2c6f cleanup`.
+
+## Two runs side by side
+
+Two runs can be up at once, from this checkout or from two. Each launch is a run of its own, with its own port, binary, memory store, stand-in, browser profile and evidence folder, so they share no state. Two things in one checkout are shared:
+
+- **The screens' build folder**, `internal/web/dist`. Launches take turns building, behind a lock at `.verify/build.lock`, and each binary carries its own copy of the screens, so a later build does not change a running instance. Do not run `task run`, `task ui:build` or `task lambda` in this checkout while a launch is building.
+- **`.verify/latest`**, which names the run that commands go to when you name none. Every launch from this checkout takes it, another agent's launch too. Cleaning that run up gives it back to the newest run still up.
+
+A command goes to the first of these that is set: the run named with `--run`, as in `lobby-verify --run 20261129-151336-2c6f doctor`, then the run named in `LOBBY_VERIFY_RUN`, then `.verify/latest`. `launch` is the exception. It always starts a new run, prints the new id on its first line, and lists the runs that are still up.
+
+Which to use:
+
+- **One run at a time, and nobody else launching from this checkout.** Name nothing. Commands follow `.verify/latest`.
+- **A short run inside a longer one.** Some recipes ask for one. Launch the second run, drive it, clean it up. `.verify/latest` goes to the second run and comes back to the first, so the recipes write these steps with no run named.
+- **Two runs driven in turn, or another agent that may launch from this checkout.** Name your run on every command, with `--run` or with `export LOBBY_VERIFY_RUN=20261129-151336-2c6f` at the start of each shell command. A named run outranks `.verify/latest`, so a run you launch later is not reached until you name that one instead. `launch` says so when it happens, and prints the name to use. In a recipe step that launches a run of its own, name the new run on every command of that step, its cleanup too. Left as written, those commands would drive your first run, and the step's cleanup would stop it. Each such step first checks that commands reach the new run, and says to stop when they do not.
+
+The helper talks only to the address in its own run record, and `doctor` proves that address is ours. It reads a record only for an id that looks like one, and only when the program and the scratch folder it names are that run's own, under this shell's `TMPDIR`. Do not point anything from this skill at an instance it did not start.
+
+## Helpers
+
+- `scripts/lobby-verify` is the one command. It is executable. `lobby-verify help` lists its commands and options.
+- `scripts/soccer-stand-in.js` is the stand-in soccer backend. `launch` starts it as `node scripts/soccer-stand-in.js <file to write its port to>`. Do not start it yourself. The Teams, games and Team IDs it knows are listed in [features/lets-plan-soccer.md](features/lets-plan-soccer.md). It serves a Session link only after the site has asked it to make that link in the same run. It does not answer `POST /events`, which the site asks for only with a Connected calendar.
+- `scripts/access-stand-in.js`, `scripts/table-stand-in.js`, `scripts/minecraft-stand-in.js` and `scripts/foundry-stand-in.js` are what `launch --sign-in` starts. Do not start them yourself. Each says at its top what it answers.
+- `scripts/lib/` holds the helper's parts: the run record, the site, sign-in, what keeps a run closed off, what the stand-ins share, the guard checks and the mutations that show they notice, the browser, the page, the snapshot, the checks of a file.
+- `scripts/storecheck/` is the Go program that `guards` builds to compare the site's two stores. Its folder is under one that begins with a dot, so `go build ./...`, `go vet ./...` and `task ci` pass over it. It has no dependency the site does not have.
+
+There are no packages to install or keep current. The helper needs Node 22 or later (`guards` also needs `lsof`), `git`, `task`, `go` and `npm`, and `openssl` unless you launch with `--no-profiles`. For the browser it takes the first of these it finds: the Playwright headless shell in `~/Library/Caches/ms-playwright` or `~/.cache/ms-playwright`, Playwright's Chromium there, then Google Chrome or Chromium on this computer. Set `LOBBY_VERIFY_BROWSER` to the path of another Chromium-family browser to use that one.
