@@ -1,0 +1,108 @@
+#!/usr/bin/env node
+"use strict";
+
+// A stand-in for Foundry's backend, for verification runs only. `lobby-verify
+// launch --sign-in` starts it; nothing else should. The real backend is the
+// foundry repo's controller, and nothing here shows anything about it.
+//
+// It answers what the controller answers, checked against internal/api/api.go,
+// internal/status/status.go and docs/status-api.md in the foundry repo at
+// 6e93745, 2026-10-31: the codes, and the checks, times and started_at of
+// each state. SKILL.md says when to compare again.
+//
+// It holds one invented server, stopped at first. A start or a stop is under
+// way until the next status check that names a Member; that check still says
+// starting or stopping, and the one after it says ready or stopped. Lobby
+// Admin's Site card asks only for the health check. A stop is refused while
+// the host is pending, which it is from a start to the first status check.
+// unresponsive, unknown and a failed stop never happen here.
+//
+// usage: foundry-stand-in.js <file to write the chosen port to>
+// Each request is logged to standard output as one line of JSON.
+
+const { serve, target, log } = require("./lib/local");
+
+const JOIN = "https://foundry.example.test/join";
+const MAX_CONFIRMATION = 1 << 10;
+const now = () => `${new Date().toISOString().slice(0, 19)}Z`;
+
+// Where the host is, and what the controller's checks say of it there. Only a
+// running host has its agent, its join page and its stops checked.
+const off = { agent: "not_checked", foundry: "not_checked", stop: "not_checked" };
+const PHASES = {
+  stopped: { state: "stopped", checks: { host: "stopped", ...off } },
+  pending: { state: "starting", checks: { host: "pending", ...off }, next: "booting" },
+  booting: { state: "starting", checks: { host: "running", agent: "online", foundry: "unreachable", stop: "none" }, next: "ready" },
+  ready: { state: "ready", checks: { host: "running", agent: "online", foundry: "responding", stop: "none" } },
+  draining: { state: "stopping", checks: { host: "running", agent: "online", foundry: "responding", stop: "in_progress" }, next: "halting" },
+  halting: { state: "stopping", checks: { host: "stopping", ...off }, next: "stopped" },
+};
+let phase = "stopped";
+let startedAt = "";
+
+function status(of = phase) {
+  const { state, checks } = PHASES[of];
+  const answer = { state, join_url: JOIN };
+  // EC2 gives a start time only while the host is pending or running.
+  if (startedAt && ["pending", "running"].includes(checks.host)) answer.started_at = startedAt;
+  return { ...answer, checked_at: now(), checks };
+}
+
+// The Member's word that nobody is playing: a JSON object of at most 1 KiB
+// whose nobody_playing is true, and nothing after it.
+function confirmed(body) {
+  if (Buffer.byteLength(body) > MAX_CONFIRMATION) return false;
+  try {
+    const sent = JSON.parse(body);
+    return sent !== null && typeof sent === "object" && sent.nobody_playing === true;
+  } catch {
+    return false;
+  }
+}
+
+const ROUTES = {
+  "GET /healthz": () => [204],
+  // A status check that names a Member moves a start or a stop on: the first
+  // one after a start finds the host running, and the one after it ready.
+  "GET /server": ({ member }) => {
+    if (!member) return [200, status()];
+    if (phase === "pending" || phase === "draining") phase = PHASES[phase].next;
+    const seen = status();
+    phase = PHASES[phase].next || phase;
+    return [200, seen];
+  },
+  "POST /server/start": () => {
+    if (PHASES[phase].state === "stopping") return [409, { code: "stopping" }];
+    if (phase !== "stopped") return [200, status()];
+    phase = "pending";
+    startedAt = "";
+    const answer = status();
+    startedAt = now();
+    return [202, answer];
+  },
+  "POST /server/stop": ({ body }) => {
+    if (!confirmed(body)) return [400, { code: "confirmation_required" }];
+    if (["stopped", "stopping"].includes(PHASES[phase].state)) return [200, status()];
+    if (phase === "pending") return [409, { code: "starting" }];
+    phase = "draining";
+    return [202, status()];
+  },
+};
+
+function answer(req, res, body) {
+  const url = target(req);
+  const pathname = url && !/\/\/|\/\.\.?(\/|$)/.test(req.url.split("?")[0]) ? url.pathname : "";
+  const member = req.headers["x-lobby-member"] || "";
+  const route = ROUTES[`${req.method} ${pathname}`];
+  const known = Object.keys(ROUTES).filter((each) => each.endsWith(` ${pathname}`));
+  const [code, value] = route ? route({ body, member }) : known.length ? [405, { code: "method_not_allowed" }] : [404, { code: "not_found" }];
+  res.writeHead(code, {
+    "Cache-Control": "no-store",
+    ...(value === undefined ? {} : { "Content-Type": "application/json" }),
+    ...(code === 405 ? { Allow: known.map((each) => each.split(" ")[0].replace("GET", "GET, HEAD")).join(", ") } : {}),
+  });
+  res.end(value === undefined ? "" : JSON.stringify(value));
+  log({ method: req.method, path: req.url, member, body, status: code, state: PHASES[phase].state });
+}
+
+serve({ portFile: process.argv[2], answer });
