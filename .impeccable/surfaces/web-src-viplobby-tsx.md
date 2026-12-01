@@ -1,8 +1,15 @@
+---
+version: 1
+slug: "web-src-viplobby-tsx"
+primary_target: "web/src/VipLobby.tsx"
+related_targets: ["route:/lobby/admin","web/src/lobby/Admin.tsx"]
+---
+
 # The VIP Lobby design brief
 
 Craig approved access, grouping, and state behavior on 2026-10-08. On 2026-11-11, Craig selected **Arcade Cabinet** from five overdrive variants, and the same day chose **Attract Mode** from three overdrive directions to bring it to life. The accepted layout is implemented in `web/src/VipLobby.tsx` and `web/src/styles.css`; its living cabinet adds `web/src/useCabinet.ts`, `web/src/CabinetArt.tsx` and `web/src/cabinet.ts`.
 
-Target: the signed-in state of `/`. Mode: Operate. This extends the confirmed [landing-page brief](landing-page-brief.md) and [product context](../../PRODUCT.md).
+Target: the signed-in state of `/`. Mode: Operate. This extends the confirmed [landing-page brief](route.md) and [product context](../../PRODUCT.md).
 
 ## Job and outcome
 
@@ -21,7 +28,7 @@ Craig confirmed both rules on 2026-10-08: Let's Plan Soccer always appears for e
 
 Public Let's Plan Soccer access does not grant its extra Member features. Remembered teams and Connected calendar still require the relevant grant. An admin grant does not automatically confer access to another Tool. Lobby Admin, added on 2026-11-15, is the Owner's access-management screen and appears only with its own `lobby-admin` grant.
 
-Only expose destinations that are ready to use. The [original Grouped Cards preview](../../.impeccable/mocks/decision/vip-round1-cards.png) assumes one Member can use all five planned Tools; it remains a historical grouping example, not the current visual reference or a claim that those Tools are implemented. Its [prompt record](../../.impeccable/mocks/decision/vip-round1-cards.png.json) preserves the reference image and generation provenance.
+Only expose destinations that are ready to use. The [original Grouped Cards preview](../mocks/decision/vip-round1-cards.png) assumes one Member can use all five planned Tools; it remains a historical grouping example, not the current visual reference or a claim that those Tools are implemented. Its [prompt record](../mocks/decision/vip-round1-cards.png.json) preserves the reference image and generation provenance.
 
 ## Selected layout
 

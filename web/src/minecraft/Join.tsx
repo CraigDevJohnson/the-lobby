@@ -12,7 +12,7 @@ import { DeviceGlyph } from "./art";
 import { useRise } from "./BoardMotion";
 import { javaAddress, segments, type World } from "./logic";
 
-// The joining help (docs/design/minecraft-brief.md): an explicit, reversible
+// The joining help (.impeccable/surfaces/route-minecraft.md): an explicit, reversible
 // device choice, each world's connection values for it, and the steps in
 // Minecraft. The Launcher shows the choice across the top of its board, each
 // world's values in that world's column, and the steps under the board.

@@ -15,7 +15,7 @@ The site behind craigdevjohnson.com: a Go server on AWS Lambda, behind Cloudflar
 - A step these docs describe as run from a computer, a laptop or Craig's Mac can also run in a cloud thread: an agent session in a cloud container, not on Craig's computer. The thread signs in with `aws sso login --sso-session identity-center --use-device-code` and posts the link and the code for Craig to approve on his phone (aws-setup's `aws-design.md` §5.2). Do not ask Craig to use his own computer for a step a cloud thread can do; [infra/README.md](infra/README.md#running-it-locally) says what it cannot do yet. The approval rule above is unchanged there. A thread pulls a root's private input files before it plans, never opens or prints one, and deletes them before it signs out ([infra/README.md](infra/README.md#private-input-files)).
 - Deploys run in GitHub Actions: a merge to `main` deploys dev, and production waits for Craig's approval ([docs/pipeline.md](docs/pipeline.md)).
 - The repository and its Actions logs are public. Keep email addresses, tokens, calendar links (Session links and Member links) and other personal details out of code, issues, pull requests and logs.
-- Screen design follows [PRODUCT.md](PRODUCT.md), [DESIGN.md](DESIGN.md), the briefs in [docs/design/](docs/design/) and the mockups in `.impeccable/`.
+- Screen design follows [PRODUCT.md](PRODUCT.md), [DESIGN.md](DESIGN.md), the [surface briefs](.impeccable/surfaces/) and the mockups in `.impeccable/`. Give Impeccable a source file or a target like `route:/minecraft`. For `/`, use `web/src/Welcome.tsx` for the public welcome or `web/src/VipLobby.tsx` for the signed-in lobby.
 
 ## Agent skills
 
@@ -30,3 +30,7 @@ Use the default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-
 ### Domain docs
 
 Use a single-context layout with root `CONTEXT.md` and `docs/adr/`. See [docs/agents/domain.md](docs/agents/domain.md).
+
+### Verifying a change in the running site
+
+Use the `verify-lobby` skill to show a change to the screens or the Go server working in the real site, or to look at a page as it renders. It builds this checkout, serves it on this computer, drives the pages in a headless browser, and keeps evidence under `.verify/`, which Git ignores. A plain launch is a Visitor's site with sign-in disabled. `lobby-verify launch --sign-in` adds local stand-ins for Cloudflare Access, the site's table and the Tools' backends, so invented Members (`.test` addresses only) can sign in and what needs a Sign-in session can be driven, with no change to the site. `lobby-verify guards` checks what the site itself must refuse there. It reaches no live system by itself, and it proves nothing about Cloudflare or AWS. Its `site member` commands write only the run's own stand-in. A backend named with `--soccer-backend`, `--minecraft-backend` or `--foundry-backend` is the exception: whatever that program can reach, the run can change, so name only one that holds no credentials. See [.agents/skills/verify-lobby/SKILL.md](.agents/skills/verify-lobby/SKILL.md). Project skills live in `.agents/skills/`, and `.claude/skills` is a link to that folder.

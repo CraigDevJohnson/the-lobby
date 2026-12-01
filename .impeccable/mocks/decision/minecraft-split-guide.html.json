@@ -11,6 +11,6 @@
   "surfaceMode": "operate",
   "buildPath": "code",
   "buildAuthorized": false,
-  "selectedForBrief": "docs/design/minecraft-brief.md",
+  "selectedForBrief": ".impeccable/surfaces/route-minecraft.md",
   "approvalScope": "Layout selection only. Confirmed job remains status, start and join, with Java, Bedrock and console help. No implementation authorized."
 }

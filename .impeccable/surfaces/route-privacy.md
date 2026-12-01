@@ -1,3 +1,10 @@
+---
+version: 1
+slug: "route-privacy"
+primary_target: "route:/privacy"
+related_targets: ["web/src/Privacy.tsx"]
+---
+
 # Privacy design brief
 
 Status: confirmed by Craig on 2026-10-08. The approved brief is a short public note covering the agreed first release, using **What we keep / What you control**. This records design decisions, not authorization to implement or publish.
@@ -19,7 +26,7 @@ Use the title **Privacy**, a short introduction, and roughly 350–550 words div
 - **Visiting and signing in:** Let's Plan Soccer is public. Membership stores an email address and Tool access; a sign-in cookie remembers the session for up to 90 days and renews during use. Signing out ends that session, not membership.
 - **Remembered teams and calendar links:** explain what is saved and why. Distinguish the public Session link from the private, replaceable Member link. Anyone who has a usable calendar link can fetch its contents without interactive sign-in; replacing a Member link gives the Member a way to withdraw that link.
 - **Connected Google calendars:** distinguish the permission requested from the behavior promised. The agreed permissions allow viewing the list of calendars to choose a destination and viewing and editing events across calendars; The Lobby must change only events it created in the selected calendar. Do not claim Google limits access to that calendar or those events.
-- **Connected iCloud calendars:** Apple has no consent screen, so the Member gives The Lobby an app-specific password ([ADR 0012](../adr/0012-icloud-calendar-through-caldav-and-an-app-specific-password.md)). Say that Apple doesn't limit it to calendars, what The Lobby uses it for, that it is kept encrypted, and that only the Member can end it at Apple; disconnecting deletes The Lobby's copy. With the daily update ([ADR 0015](../adr/0015-daily-icloud-update-runs-in-the-site.md)), say that it is off until the Member turns it on, that The Lobby then also uses the password once a day, with nobody there, to add new games and to move a game the league has moved ([ADR 0017](../adr/0017-daily-update-moves-a-moved-game-and-emails-the-member.md)), that it then emails the Member what changed and that turning the daily update off stops those emails, and that it keeps a list of the games it has added, with each game's time and field, so it never adds one twice and can tell when the league moves one. Where the page says The Lobby emails a new Member their invite, it names this second email.
+- **Connected iCloud calendars:** Apple has no consent screen, so the Member gives The Lobby an app-specific password ([ADR 0012](../../docs/adr/0012-icloud-calendar-through-caldav-and-an-app-specific-password.md)). Say that Apple doesn't limit it to calendars, what The Lobby uses it for, that it is kept encrypted, and that only the Member can end it at Apple; disconnecting deletes The Lobby's copy. With the daily update ([ADR 0015](../../docs/adr/0015-daily-icloud-update-runs-in-the-site.md)), say that it is off until the Member turns it on, that The Lobby then also uses the password once a day, with nobody there, to add new games and to move a game the league has moved ([ADR 0017](../../docs/adr/0017-daily-update-moves-a-moved-game-and-emails-the-member.md)), that it then emails the Member what changed and that turning the daily update off stops those emails, and that it keeps a list of the games it has added, with each game's time and field, so it never adds one twice and can tell when the league moves one. Where the page says The Lobby emails a new Member their invite, it names this second email.
 - **Choices and leaving:** explain replacing a Member link, disconnecting a calendar, and asking for membership removal. Disconnecting leaves the games already added (#52, Craig 2026-11-05) and revokes Google access; the agreed shared-project behavior also requires consent again at the next Google sign-in. Disconnecting also ends a connection made on the earlier site, which uses the same Google project. Removing a Member deletes their access record, Remembered teams and Google connection. Avoid claiming immediate deletion of every record everywhere.
 - **Running the site:** explain necessary service logs, output-button and calendar-client counts, and AWS/Cloudflare involvement. The baseline specifies log-based counts with no analytics service. Avoid equating that with no logging or no provider processing.
 
@@ -29,7 +36,7 @@ These are content requirements, not final publication copy. Avoid invented guara
 
 Inherit Local Co-op from [DESIGN.md](../../DESIGN.md): the seafoam frame, navy type and linework, Rubik headings, Nunito Sans prose, and a calm lighter seafoam reading surface. Keep the compact site identity. Use a small decorative robot only if it fits the quiet footer. Scenery stays on the welcome page.
 
-**What we keep / What you control** is the selected layout. The [approved preview](../../.impeccable/mocks/decision/privacy-round1-paired.png) and [prompt record](../../.impeccable/mocks/decision/privacy-round1-paired.png.json) preserve that choice. Preview wording is illustrative first-release copy and must not be copied without the checks below.
+**What we keep / What you control** is the selected layout. The [approved preview](../mocks/decision/privacy-round1-paired.png) and [prompt record](../mocks/decision/privacy-round1-paired.png.json) preserve that choice. Preview wording is illustrative first-release copy and must not be copied without the checks below.
 
 A compact masthead and return link lead into Privacy, its introduction, and a brief note that visiting Let's Plan Soccer needs no sign-in. Below, paired rows put **What we keep** beside **What you control**. Each row covers one topic: sign-in and membership, Remembered teams and calendar links, then Connected Google calendars. Keep the relevant choices directly beside the corresponding data use. Finish with a short full-width explanation of service providers and logs, and the confirmed contact method.
 
@@ -55,8 +62,8 @@ Source inspection found Member/session storage and service logging in this repos
 | --- | --- |
 | Member and session data | [Store types](../../internal/store/store.go), [session behavior](../../internal/session/session.go). Confirm final release behavior; membership records and sign-in sessions have different lifecycles. |
 | Logs and retention | [Request logger](../../internal/app/app.go) and [infrastructure variables](../../infra/modules/site/variables.tf). Verified 2026-10-16: the site and every Tool backend (Let's Plan Soccer, the Minecraft Launcher, Foundry) keep their log groups for 30 days in dev and production, read from their Deploy runs. Provider logging stays under Cloudflare's and AWS's own policies. |
-| Google permissions and disconnect | [ADR 0007](../adr/0007-connected-calendar-writes-into-member-chosen-calendar.md). Verify the implemented permission request, event boundaries, token handling, and disconnect effects before publishing promises. |
-| Remembered teams, links, and removal | [First-release baseline](../baseline.md). Verify the Tool backend, link replacement, exclusion of link secrets from logs, and deletion behavior. |
+| Google permissions and disconnect | [ADR 0007](../../docs/adr/0007-connected-calendar-writes-into-member-chosen-calendar.md). Verify the implemented permission request, event boundaries, token handling, and disconnect effects before publishing promises. |
+| Remembered teams, links, and removal | [First-release baseline](../../docs/baseline.md). Verify the Tool backend, link replacement, exclusion of link secrets from logs, and deletion behavior. |
 | Contact | Craig must choose a public contact method for privacy questions and membership-removal requests. Do not invent an address or imply a self-service deletion screen exists. |
 | Document date | Use a real publication or revision date when the note ships, not the preview generation date. |
 

@@ -25,6 +25,13 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the dev planner credential
+        env:
+          HAS_PLANNER_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_READ_ONLY != '' }}
+        run: bash .github/scripts/check-plan-token.sh
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -51,8 +58,7 @@ jobs:
       # public) and writes only resource names and totals to the job summary.
       # Pull requests only ever plan dev, with a read-only Cloudflare token;
       # production secrets live in the production environment, which only
-      # the approved deploy job can reach. Without the read-only token the
-      # plan is skipped, not failed, so CI stays green on a fresh fork.
+      # the approved deploy job can reach.
       - name: Plan dev
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_READ_ONLY }}
@@ -65,9 +71,4 @@ jobs:
           TF_VAR_kids_doh_url: ${{ secrets.KIDS_DOH_URL }}
           TF_VAR_adults_doh_url: ${{ secrets.ADULTS_DOH_URL }}
           TF_VAR_gateway_root_ca_pem: ${{ vars.GATEWAY_ROOT_CA_PEM }}
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::notice::CLOUDFLARE_API_TOKEN_READ_ONLY is not set; skipping the plan."
-            exit 0
-          fi
-          bash .github/scripts/tofu.sh plan dev
+        run: bash .github/scripts/tofu.sh plan dev

@@ -1,0 +1,197 @@
+#!/usr/bin/env node
+"use strict";
+
+// A stand-in for the Minecraft Launcher's backend, for verification runs
+// only. `lobby-verify launch --sign-in` starts it; nothing else should. The
+// real backend is the minecraft repo's Launcher, and nothing here shows
+// anything about it, Crafty Controller or any game.
+//
+// It answers what the Launcher answers, checked against lambda/launcher
+// (server.go, allowlist.go, operators.go, mods.go, archives.go, restore.go)
+// in the minecraft repo at e67e296, 2026-11-29: its routes, the bodies it
+// refuses, its codes and its shapes. The site's contract,
+// docs/minecraft-backend.md, leaves some of those out. SKILL.md says when to
+// compare again. The Launcher has no health check, so this stand-in's own is
+// at an address the Launcher could never have.
+//
+// It holds two invented worlds. Survival is stopped at first, and starts and
+// stops. Creative is ready and somebody is playing there, so it will not stop.
+// A start or a stop is under way until the next status check that names a
+// Member; that check still says starting or stopping, and the one after it
+// says ready or stopped. Lobby Admin's Site card names no Member, so it moves
+// nothing. A change to the allowlist or the operators takes no time here, and
+// no name is linked to another account.
+//
+// usage: minecraft-stand-in.js <file to write the chosen port to>
+// Each request is logged to standard output as one line of JSON.
+
+const { serve, target, log } = require("./lib/local");
+
+const HEALTH = "/cdn-cgi/stand-in/health";
+const WORLDS = [
+  { id: "survival", name: "Survival", state: "stopped", busy: false, operators: [] },
+  { id: "creative", name: "Creative", state: "ready", busy: true, operators: [] },
+];
+const MOD = {
+  id: "fawe",
+  name: "Stand-in Builder",
+  version: "1.0.0",
+  summary: "An invented mod.",
+  source: "https://modrinth.com/mod/stand-in-builder",
+  default: true,
+};
+const enabled = { survival: true, creative: true };
+const allowlist = [{ edition: "java", name: "VerifyPlayer" }];
+const ARCHIVE = { name: "20261016T031500Z.tar.gz", size: 123456789, modified: "2026-10-16T03:15:42Z" };
+// The one name no account has.
+const NOBODY = "nobodybythatname";
+
+const status = ({ id, name, state }) => {
+  const address = `${id}.mc.example.test`;
+  return { name, state, connection: { java: { address }, bedrock: { address, port: 19132 } } };
+};
+const mods = () => ({ worlds: WORLDS.map(({ id, name }) => ({ id, name, mods: [{ ...MOD, enabled: enabled[id] }] })) });
+const same = (a, b) => a.edition === b.edition && a.name.toLowerCase() === b.name.toLowerCase();
+const named = ({ edition, name }) => ({ edition, name });
+
+// The Launcher's own rules for a request: ValidateAllowlistRequest, and the
+// name an archive has.
+const ARCHIVE_NAME = /^[0-9]{8}T[0-9]{6}Z\.tar\.gz$/;
+function validPlayer({ operation, edition, name }) {
+  if (operation !== "add" && operation !== "remove") return false;
+  if (edition === "java") return /^[A-Za-z0-9_]{3,16}$/.test(name);
+  return edition === "bedrock" && typeof name === "string" && name !== "" && name === name.trim() && name.length <= 16 && /^[\p{L}\p{N} _]+$/u.test(name);
+}
+
+// change adds a player to a list or takes them off it, and says whether that changed anything.
+function change(players, sent) {
+  const at = players.findIndex((each) => same(each, sent));
+  if (sent.operation === "add" && at < 0) players.push(named(sent));
+  else if (sent.operation === "remove" && at >= 0) players.splice(at, 1);
+  else return false;
+  return true;
+}
+
+// A request's JSON body, read as the Launcher reads it: an object whose
+// fields, where it gives them, have these types. optional says no body will do.
+function read(body, types, optional) {
+  if (body.trim() === "") return optional ? {} : null;
+  try {
+    const sent = JSON.parse(body);
+    if (sent === null) return {};
+    if (typeof sent !== "object" || Array.isArray(sent)) return null;
+    for (const [name, type] of Object.entries(types)) {
+      if (sent[name] === null) delete sent[name];
+      if (sent[name] !== undefined && typeof sent[name] !== type) return null;
+    }
+    return sent;
+  } catch {
+    return null;
+  }
+}
+
+const PLAYER = { world: "string", operation: "string", edition: "string", name: "string" };
+
+// What each route answers, as [status, body].
+const worldOf = (id) => WORLDS.find((each) => each.id === id);
+const orFirst = (id) => worldOf(id || WORLDS[0].id);
+const refuse = (code, status = 409, more = {}) => [status, { code, ...more }];
+const BAD = refuse("bad_request", 400);
+const ROUTES = {
+  "GET /server": ({ query, member }) => {
+    const one = query.get("world");
+    if (one && !worldOf(one)) return refuse("unknown_world");
+    const seen = one ? status(worldOf(one)) : { ...status(WORLDS[0]), worlds: WORLDS.map((each) => ({ id: each.id, ...status(each) })) };
+    if (member) for (const each of WORLDS) each.state = { starting: "ready", stopping: "stopped" }[each.state] || each.state;
+    return [200, seen];
+  },
+  "POST /server/start": ({ body }) => {
+    const sent = read(body, { world: "string" }, true);
+    if (!sent) return BAD;
+    const world = orFirst(sent.world);
+    if (!world) return refuse("unknown_world");
+    if (world.state !== "stopped") return [200, status(world)];
+    world.state = "starting";
+    return [202, status(world)];
+  },
+  "POST /server/stop": ({ body }) => {
+    const sent = read(body, { world: "string", force: "boolean" }, true);
+    if (!sent) return BAD;
+    const world = orFirst(sent.world);
+    // Only an operator may force a stop, and the site is not one.
+    if (sent.force) return refuse("forbidden", 403);
+    if (!world) return refuse("unknown_world");
+    if (world.state === "starting") return refuse("starting");
+    if (world.state !== "ready") return [200, status(world)];
+    if (world.busy) return refuse("players_online", 409, { players: 1 });
+    world.state = "stopping";
+    return [202, status(world)];
+  },
+  "GET /mods": () => [200, mods()],
+  "POST /mods": ({ body }) => {
+    const sent = read(body, { world: "string", mod: "string", enabled: "boolean" });
+    if (!sent || sent.enabled === undefined) return BAD;
+    if (!worldOf(sent.world)) return refuse("unknown_world");
+    if (sent.mod !== MOD.id) return refuse("unknown_mod");
+    enabled[sent.world] = sent.enabled;
+    return [200, mods()];
+  },
+  "GET /server/allowlist": () => [200, { players: allowlist }],
+  "POST /server/allowlist": ({ body }) => {
+    const sent = read(body, PLAYER);
+    if (!sent || !validPlayer(sent)) return BAD;
+    const unknown = sent.name.toLowerCase() === NOBODY;
+    if (unknown && !(sent.operation === "remove" && sent.edition === "java")) return refuse("player_not_found", 404);
+    let changed = change(allowlist, sent);
+    // A player leaving the allowlist stops being an operator of every world.
+    if (sent.operation === "remove") for (const world of WORLDS) changed = change(world.operators, sent) || changed;
+    if (unknown && !changed) return refuse("player_not_found", 404);
+    const worlds = WORLDS.filter((world) => world.state === "ready").map((world) => world.id);
+    return [200, { edition: sent.edition, operation: sent.operation, allowlist: changed ? "updated" : "unchanged", worlds }];
+  },
+  "GET /server/archives": ({ query }) => {
+    const world = orFirst(query.get("world"));
+    return world ? [200, { world: world.id, archives: [ARCHIVE] }] : refuse("unknown_world");
+  },
+  "POST /server/restore": ({ body }) => {
+    const sent = read(body, { world: "string", archive: "string" });
+    if (!sent || !ARCHIVE_NAME.test(sent.archive || "")) return BAD;
+    const world = orFirst(sent.world);
+    if (!world) return refuse("unknown_world");
+    if (world.state !== "stopped") return refuse("not_stopped", 409, { state: world.state });
+    world.state = "starting";
+    return [202, status(world)];
+  },
+  "GET /server/operators": () => [200, { worlds: WORLDS.map(({ id, operators }) => ({ id, operators })) }],
+  "POST /server/operators": ({ body }) => {
+    const sent = read(body, PLAYER);
+    if (!sent || !validPlayer(sent)) return BAD;
+    const world = worldOf(sent.world);
+    if (!world) return refuse("unknown_world");
+    // Only making an operator needs the allowlist: one may always be taken away.
+    const listed = allowlist.find((each) => same(each, sent));
+    if (sent.operation === "add" && !listed) return refuse("not_allowlisted");
+    const changed = change(world.operators, { ...sent, name: listed ? listed.name : sent.name });
+    return [200, { world: world.id, operation: sent.operation, operators: changed ? "updated" : "unchanged" }];
+  },
+};
+
+function answer(req, res, body) {
+  const url = target(req);
+  const member = req.headers["x-lobby-member"] || "";
+  const pathname = url ? url.pathname : "";
+  const route = ROUTES[`${req.method} ${pathname}`];
+  let code;
+  let value;
+  if (req.method === "GET" && pathname === HEALTH) code = 204;
+  else if (route) [code, value] = route({ body, member, query: url.searchParams });
+  // Go's own answers, which are words and not JSON.
+  else [code, value] = Object.keys(ROUTES).some((each) => each.endsWith(` ${pathname}`)) ? [405, "Method Not Allowed\n"] : [404, "404 page not found\n"];
+  const text = value === undefined ? "" : typeof value === "string" ? value : JSON.stringify(value);
+  const type = typeof value === "string" ? "text/plain; charset=utf-8" : "application/json";
+  res.writeHead(code, value === undefined ? {} : { "Content-Type": type, "Cache-Control": "no-store" });
+  res.end(text);
+  log({ method: req.method, path: req.url, member, body, status: code });
+}
+
+serve({ portFile: process.argv[2], answer });

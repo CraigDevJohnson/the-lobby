@@ -10,7 +10,7 @@ import { NextSession } from "./NextSession";
 import { NO_PICKS, plural, reduce, type Chosen, type Problem, type TeamSummary } from "./logic";
 import { Dots, Icon } from "./parts";
 
-// The Let's Plan Soccer screen (docs/design/soccer-brief.md): find Boise
+// The Let's Plan Soccer screen (.impeccable/surfaces/route-soccer.md): find Boise
 // Teams, review their games, then take them to a calendar as a download or a
 // Session link. Visitors and Members see the same page, except that a Member
 // with Let's Plan Soccer access also gets My calendar: their Remembered teams

@@ -26,9 +26,9 @@ import {
   type ModsAnswer,
 } from "./mods";
 import { STILL_NO_ACCESS } from "./logic";
-import { AdminTools } from "./AdminTools";
+import { AdminTools } from "./AdminToolsPanel";
 
-// Minecraft Admin (docs/design/minecraft-brief.md, "Mods, 2026-11-10"): each
+// Minecraft Admin (.impeccable/surfaces/route-minecraft.md, "Mods, 2026-11-10"): each
 // world's mods, each switched on or off for that world from its next start.
 // It is for Members with the minecraft-admin grant, which doesn't include the
 // Launcher's. The page arrives as a checking state with nothing private in

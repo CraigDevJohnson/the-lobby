@@ -215,7 +215,7 @@ tasks:
       - bash infra/inputs_test.sh
 
   infra:pipeline:test:
-    desc: Test .github/scripts/tofu.sh offline, against a stand-in for the tofu command
+    desc: Test the PR credential check and the OpenTofu pipeline script offline
     cmds:
       - bash .github/scripts/tofu_test.sh
 

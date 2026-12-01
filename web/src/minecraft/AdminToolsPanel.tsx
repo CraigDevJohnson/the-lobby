@@ -20,7 +20,7 @@ import {
   type WorldOperators,
 } from "./adminTools";
 
-// Minecraft Admin's sections under the mods (docs/design/minecraft-brief.md,
+// Minecraft Admin's sections under the mods (.impeccable/surfaces/route-minecraft.md,
 // "Players, operators and backups, 2026-11-14"): the allowlist every world
 // shares, each world's operators, and each world's backups with a restore.
 // Each section reads its own list and says so when it can't. One change is

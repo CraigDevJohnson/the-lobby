@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests .github/scripts/tofu.sh offline (task infra:check runs it). The script
-# runs with a stand-in tofu on PATH that logs each call, prints a made-up plan
+# Tests the PR credential check and tofu.sh offline (task infra:check runs it).
+# A stand-in tofu on PATH logs each call, prints a made-up plan
 # and apply, and answers "show -json" with the plan the test chose, so nothing
 # here reaches AWS or Cloudflare. jq is the real one.
 set -euo pipefail
@@ -83,6 +83,13 @@ fail() {
   echo "tofu_test: $1" >&2
   exit 1
 }
+
+# GitHub supplies only the presence of the read-only token to this step.
+if out=$(HAS_PLANNER_TOKEN=false bash "$here/check-plan-token.sh" 2>&1); then
+  fail "plan credential check passed without the token"
+fi
+[[ $out == *CLOUDFLARE_API_TOKEN_READ_ONLY* ]] || fail "missing token was not identified"
+HAS_PLANNER_TOKEN=true bash "$here/check-plan-token.sh" || fail "present token was rejected"
 
 # plan_json ADDRESS=ACTIONS... writes the JSON that show will print: one
 # change per argument, with its actions separated by commas. A resource's

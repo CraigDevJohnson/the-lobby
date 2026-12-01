@@ -38,7 +38,7 @@ import {
 } from "./logic";
 import { StatusMark } from "./marks";
 
-// Foundry (docs/design/foundry-brief.md): invited players check whether
+// Foundry (.impeccable/surfaces/route-foundry.md): invited players check whether
 // Foundry is up, then open it and finish joining inside Foundry. Check
 // availability sits on the left and Join in Foundry on the right, stacked in
 // that order on phones. The page arrives with both sections in place and the
@@ -618,7 +618,7 @@ function CheckAvailability({
   );
 }
 
-// The one change the state allows (docs/design/foundry-brief.md, "Start and
+// The one change the state allows (.impeccable/surfaces/route-foundry.md, "Start and
 // stop"). Start Foundry takes the custard face while Foundry is confirmed
 // stopped, when Open Foundry has dropped to its quiet face, so one custard
 // control stays the rule. Stop Foundry is quiet and asks before it acts: the

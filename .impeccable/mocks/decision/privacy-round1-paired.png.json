@@ -8,7 +8,7 @@
   "approved": true,
   "approvalDate": "2026-10-08",
   "approvalScope": "Privacy design brief and paired reading layout confirmed; implementation and publication have not been requested.",
-  "selectedForBrief": "docs/design/privacy-brief.md",
+  "selectedForBrief": ".impeccable/surfaces/route-privacy.md",
   "briefConfirmed": true,
   "buildPath": "comp",
   "briefConfirmationDate": "2026-10-08"
