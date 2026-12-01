@@ -1,6 +1,11 @@
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
+description = "Synthetic base64 secrets in log and DynamoDB unit tests"
+condition = "AND"
 paths = ['''^internal/(app/log_test|store/dynamo_test)\.go$''']
-regexes = ['''c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3I''', '''bWVtYmVyLWxpbmstc2VjcmV0LW1lbWJlci1saW5rLXM''']
+regexes = [
+  '''c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3I''',
+  '''bWVtYmVyLWxpbmstc2VjcmV0LW1lbWJlci1saW5rLXM''',
+]
