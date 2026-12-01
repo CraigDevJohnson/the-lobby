@@ -113,16 +113,18 @@ type Google struct {
 // (ADR 0017). A game written before Times was kept has no entry until the
 // next run, and a Session-over notice never has one. ConnectionID changes
 // on every connection so work holding an older snapshot cannot change it.
+// DailyRevision starts at zero for records written before revisions were kept.
 type ICloud struct {
-	Email        string
-	Account      string
-	Password     string
-	Home         string
-	CalendarID   string
-	ConnectionID string
-	Daily        bool
-	Written      []string
-	Times        map[string]GameTime
+	Email         string
+	Account       string
+	Password      string
+	Home          string
+	CalendarID    string
+	ConnectionID  string
+	Daily         bool
+	Written       []string
+	Times         map[string]GameTime
+	DailyRevision int64
 }
 
 // GameTime is a game's start and field as the backend's calendar file gives
@@ -253,8 +255,10 @@ type Store interface {
 	UpdateGoogleCalendar(ctx context.Context, current Google, calendarID string) error
 	UpdateGoogleDailySwitch(ctx context.Context, current Google, on bool, calendarID string) error
 	ListGoogle(ctx context.Context) ([]Google, error)
-	// UpdateGoogleDaily saves Daily, Written and Times only when the same
-	// connection, calendar and DailyRevision are still enabled.
+	// UpdateGoogleDaily and UpdateICloudDaily save the switch and game history
+	// only while the same connection and destination are enabled at the
+	// revision the run read. Success advances that revision in the same write.
+	// A superseded run gets ErrNotFound and leaves the current history intact.
 	UpdateGoogleDaily(ctx context.Context, g Google) error
 	// DeleteGoogleConnection deletes only current, the connection the caller
 	// read: one Google refused, or the one an explicit disconnect read before
@@ -275,14 +279,6 @@ type Store interface {
 	DeleteICloud(ctx context.Context, email string) error
 	// ListICloud is every iCloud connection, for the daily update.
 	ListICloud(ctx context.Context) ([]ICloud, error)
-	// UpdateICloudDaily sets only Daily, Written and Times, and only while
-	// the Member's connection is still the one c was read from, with the
-	// daily update still on: its connection ID, password and calendar are
-	// still c's.
-	// Otherwise it changes nothing and answers ErrNotFound. So the daily
-	// update never brings back the password of a Member who disconnected,
-	// never writes an old list onto a new connection or calendar, and never
-	// turns back on a switch the Member turned off while it ran.
 	UpdateICloudDaily(ctx context.Context, c ICloud) error
 	// ListWishLists is every list the family sees: each managed list, and
 	// the personal list of each Member whose record is there, is not being

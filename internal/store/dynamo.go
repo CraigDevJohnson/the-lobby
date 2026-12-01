@@ -102,11 +102,13 @@ type icloudItem struct {
 	// Each written game's start and field, by UID (ADR 0017). An item
 	// written before these were kept has no times, which reads as a nil map
 	// beside its list.
-	Times map[string]GameTime `dynamodbav:"times"`
+	Times         map[string]GameTime `dynamodbav:"times"`
+	DailyRevision int64               `dynamodbav:"daily_revision,omitempty"`
 }
 
 func (it icloudItem) connection() ICloud {
-	return ICloud{Email: it.Email, Account: it.Account, Password: it.Password, Home: it.Home, CalendarID: it.CalendarID, ConnectionID: it.ConnectionID, Daily: it.Daily, Written: it.Written, Times: it.Times}
+	return ICloud{Email: it.Email, Account: it.Account, Password: it.Password, Home: it.Home, CalendarID: it.CalendarID, ConnectionID: it.ConnectionID,
+		Daily: it.Daily, Written: it.Written, Times: it.Times, DailyRevision: it.DailyRevision}
 }
 
 func icloudKey(email string) string { return "icloud#" + NormalizeEmail(email) }
@@ -616,7 +618,8 @@ func (d *Dynamo) GetICloud(ctx context.Context, email string) (ICloud, error) {
 
 func (d *Dynamo) PutICloud(ctx context.Context, c ICloud) error {
 	c.Email = NormalizeEmail(c.Email)
-	return d.putForMember(ctx, c.Email, "icloud", icloudItem{ID: icloudKey(c.Email), Kind: "icloud", Email: c.Email, Account: c.Account, Password: c.Password, Home: c.Home, CalendarID: c.CalendarID, ConnectionID: c.ConnectionID, Daily: c.Daily, Written: c.Written, Times: c.Times})
+	return d.putForMember(ctx, c.Email, "icloud", icloudItem{ID: icloudKey(c.Email), Kind: "icloud", Email: c.Email, Account: c.Account, Password: c.Password, Home: c.Home, CalendarID: c.CalendarID, ConnectionID: c.ConnectionID,
+		Daily: c.Daily, Written: c.Written, Times: c.Times, DailyRevision: c.DailyRevision})
 }
 
 func (d *Dynamo) UpdateICloudCalendar(ctx context.Context, current ICloud, calendarID string) error {
@@ -627,24 +630,8 @@ func (d *Dynamo) UpdateICloudDailySwitch(ctx context.Context, current ICloud, on
 	return d.updateCalendar(ctx, current.record(), calendarID, &on)
 }
 
-type calendarRecord struct {
-	key, connectionID, credentialName, credential string
-	calendarID                                    string
-	daily                                         bool
-	dailyRevision                                 *int64
-}
-
-func (g Google) record() calendarRecord {
-	return calendarRecord{key: googleKey(g.Email), connectionID: g.ConnectionID, credentialName: "token", credential: g.Token,
-		calendarID: g.CalendarID, daily: g.Daily, dailyRevision: &g.DailyRevision}
-}
-
-func (c ICloud) record() calendarRecord {
-	return calendarRecord{key: icloudKey(c.Email), connectionID: c.ConnectionID, credentialName: "password", credential: c.Password,
-		calendarID: c.CalendarID, daily: c.Daily}
-}
-
 func (d *Dynamo) updateCalendar(ctx context.Context, r calendarRecord, calendarID string, daily *bool) error {
+	next := r.nextSettings(calendarID, daily)
 	condition, names, values := connectionCondition(r.connectionID, r.credentialName, r.credential)
 	condition += " AND #calendar = :current_calendar"
 	names["#calendar"] = "calendar_id"
@@ -656,31 +643,23 @@ func (d *Dynamo) updateCalendar(ctx context.Context, r calendarRecord, calendarI
 	}
 	names["#daily"] = "daily"
 	values[":current_daily"] = &types.AttributeValueMemberBOOL{Value: r.daily}
-	// A one-time copy can use another calendar without redirecting the
-	// Member's automatic updates. Still check the live connection.
-	if daily == nil && r.daily {
-		calendarID = r.calendarID
-	}
 	var set []string
 	if daily != nil {
-		values[":daily"] = &types.AttributeValueMemberBOOL{Value: *daily}
+		values[":daily"] = &types.AttributeValueMemberBOOL{Value: next.daily}
 		set = append(set, "#daily = :daily")
-		if !*daily {
-			calendarID = r.calendarID
-		}
 	}
-	if daily == nil || r.calendarID != calendarID {
+	if daily == nil || r.calendarID != next.calendarID {
 		set = append(set, "#calendar = :calendar")
-		values[":calendar"] = &types.AttributeValueMemberS{Value: calendarID}
+		values[":calendar"] = &types.AttributeValueMemberS{Value: next.calendarID}
 	}
-	if r.calendarID != calendarID {
+	if r.calendarID != next.calendarID {
 		set = append(set, "#written = :written", "#times = :times")
 		names["#written"], names["#times"] = "written", "times"
 		values[":written"] = &types.AttributeValueMemberNULL{Value: true}
 		values[":times"] = &types.AttributeValueMemberNULL{Value: true}
 	}
 	update := "SET " + strings.Join(set, ", ")
-	if r.dailyRevision != nil && (r.calendarID != calendarID || (daily != nil && *daily != r.daily)) {
+	if next.dailyRevision != r.dailyRevision {
 		update += " ADD #revision :one"
 		names["#revision"] = "daily_revision"
 		values[":one"] = &types.AttributeValueMemberN{Value: "1"}
@@ -773,19 +752,15 @@ func (d *Dynamo) updateDaily(ctx context.Context, r calendarRecord, ids []string
 	values[":on"] = &types.AttributeValueMemberBOOL{Value: true}
 	values[":written"], values[":times"] = written, times
 	values[":calendar"] = &types.AttributeValueMemberS{Value: r.calendarID}
-	update := "SET #daily = :daily, #written = :written, #times = :times"
-	if r.dailyRevision != nil {
-		names["#revision"] = "daily_revision"
-		value := *r.dailyRevision
-		values[":revision"] = &types.AttributeValueMemberN{Value: strconv.FormatInt(value, 10)}
-		if value == 0 {
-			condition += " AND (attribute_not_exists(#revision) OR #revision = :revision)"
-		} else {
-			condition += " AND #revision = :revision"
-		}
-		update += " ADD #revision :one"
-		values[":one"] = &types.AttributeValueMemberN{Value: "1"}
+	names["#revision"] = "daily_revision"
+	values[":revision"] = &types.AttributeValueMemberN{Value: strconv.FormatInt(r.dailyRevision, 10)}
+	if r.dailyRevision == 0 {
+		condition += " AND (attribute_not_exists(#revision) OR #revision = :revision)"
+	} else {
+		condition += " AND #revision = :revision"
 	}
+	update := "SET #daily = :daily, #written = :written, #times = :times ADD #revision :one"
+	values[":one"] = &types.AttributeValueMemberN{Value: "1"}
 	return d.updateConnection(ctx, r.key, update, condition, names, values)
 }
 

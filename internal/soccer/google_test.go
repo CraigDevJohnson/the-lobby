@@ -38,7 +38,7 @@ type fakeGoogle struct {
 	limited     bool                         // Google answers writes with a rate limit
 	revoked     []string
 	calls       int
-	afterInsert func(id string)
+	onEventSave func()
 	onRevoke    func() // runs as Google revokes a token, when set
 }
 
@@ -139,9 +139,6 @@ func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			g.events[cal][ev.ID] = string(b)
-			if g.afterInsert != nil {
-				g.afterInsert(ev.ID)
-			}
 		} else if r.Method == http.MethodPut {
 			if r.Header.Get("If-Match") != `"event-version"` {
 				fail(http.StatusPreconditionFailed, `{}`)
@@ -151,6 +148,9 @@ func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			fail(http.StatusMethodNotAllowed, `{}`)
 			return
+		}
+		if g.onEventSave != nil {
+			g.onEventSave()
 		}
 		_, _ = w.Write(b)
 	default:

@@ -2,6 +2,7 @@ package soccer
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -143,12 +144,12 @@ func TestDailyGoogleCarriesManualNextSessionChoice(t *testing.T) {
 func TestDailyGoogleRetriesAfterProviderLimitAndHonorsSwitchOff(t *testing.T) {
 	m, g := googleDailySite(t)
 	googleGames(t, m, game{id: "123456"}, game{id: "456789"})
-	g.afterInsert = func(id string) { g.limited = true }
+	g.onEventSave = func() { g.limited = true }
 	c := runGoogle(t, m)
 	if !c.Daily || !slices.Equal(c.Written, uids("123456")) || len(g.events[familyCalendar]) != 1 {
 		t.Fatalf("after rate limit: history %v, calendar %v", c.Written, g.events)
 	}
-	g.afterInsert, g.limited = nil, false
+	g.onEventSave, g.limited = nil, false
 	c = runGoogle(t, m)
 	if !slices.Equal(c.Written, uids("123456", "456789")) || len(g.events[familyCalendar]) != 2 {
 		t.Fatalf("retry: history %v, calendar %v", c.Written, g.events)
@@ -170,6 +171,43 @@ func TestDailyGoogleRetriesAfterProviderLimitAndHonorsSwitchOff(t *testing.T) {
 	runGoogle(t, m)
 	if len(m.league.feeds) != feeds || g.calls != calls {
 		t.Fatal("disabled update called the backend or Google")
+	}
+}
+
+func TestDailyGoogleStopsAfterAnotherRunCheckpoints(t *testing.T) {
+	m, g := googleDailySite(t)
+	const first, second = "123456", "456789"
+	googleGames(t, m, game{id: first}, game{id: second})
+	winner := runGoogle(t, m)
+	firstMove, secondMove := game{id: first, field: "Field 1"}, game{id: second, field: "Field 2"}
+	googleGames(t, m, firstMove, secondMove)
+
+	// While Google is answering the first move, another run saves progress
+	// for a third game. The in-flight move can finish.
+	winner.Written = append(winner.Written, uid("789012"))
+	winner.Times[uid("789012")] = usualTime
+	g.onEventSave = func() {
+		g.onEventSave = nil
+		if err := m.store.UpdateGoogleDaily(t.Context(), winner); err != nil {
+			t.Errorf("save competing checkpoint: %v", err)
+		}
+	}
+	got := runGoogle(t, m)
+	if !strings.Contains(g.events[familyCalendar][first], "Field 1") || !strings.Contains(g.events[familyCalendar][second], usualField) {
+		t.Error("expected only the first move to reach Google")
+	}
+	if !slices.Equal(got.Written, winner.Written) || !maps.Equal(got.Times, winner.Times) || m.mail.tried != 0 {
+		t.Fatalf("saved games %v, times %v, emails attempted %d", got.Written, got.Times, m.mail.tried)
+	}
+
+	got = runGoogle(t, m)
+	if got.Times[uid(first)] != firstMove.at() || got.Times[uid(second)] != secondMove.at() ||
+		!strings.Contains(g.events[familyCalendar][second], secondMove.field) || len(m.mail.sent) != 1 {
+		t.Fatalf("next run saved times %v, sent %d emails", got.Times, len(m.mail.sent))
+	}
+	runGoogle(t, m)
+	if m.mail.tried != 1 {
+		t.Fatalf("an unchanged run repeated the email: %d attempts", m.mail.tried)
 	}
 }
 

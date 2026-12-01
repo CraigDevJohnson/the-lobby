@@ -33,7 +33,7 @@ func (t *Tool) DailyICloud(ctx context.Context) error {
 			upcoming: d.upcomingICloud,
 			current: func() (bool, error) {
 				live, err := t.Store.GetICloud(ctx, c.Email)
-				return sameICloud(c, live) && live.CalendarID == c.CalendarID && live.Daily, err
+				return c.DailyCurrent(live), err
 			},
 			open: func() (dailyWriter[icloud.Event], error) { return d.openICloud(c, key) },
 			save: func(ctx context.Context, h dailyHistory) error {
