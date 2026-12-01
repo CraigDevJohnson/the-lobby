@@ -2,6 +2,10 @@
 
 What has changed on the site, newest first. The site has no version numbers: every merge to `main` that changes more than this file deploys, so entries are grouped by the day they merged. Routine dependency updates are left out.
 
+## Unreleased
+
+- Keep the first saved result when iCloud daily updates overlap, as Google Calendar already does. An older run also stops after a Member pauses and resumes updates or switches calendars and back (ADR 0018).
+
 ## 2026-11-28
 
 - Share a wish list with a link and choose whether to include notes. Shoppers can mark wishes purchased without spoiling the surprise for the signed-in recipient (#146, #147, #151).

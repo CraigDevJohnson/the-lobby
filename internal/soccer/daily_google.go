@@ -32,7 +32,7 @@ func (t *Tool) DailyGoogle(ctx context.Context) error {
 			upcoming: d.upcomingGoogle,
 			current: func() (bool, error) {
 				live, err := t.Store.GetGoogle(ctx, c.Email)
-				return sameGoogle(c, live) && live.CalendarID == c.CalendarID && live.Daily && live.DailyRevision == c.DailyRevision, err
+				return c.DailyCurrent(live), err
 			},
 			open: func() (dailyWriter[google.Event], error) { return d.openGoogle(c, settings) },
 			save: func(ctx context.Context, h dailyHistory) error {

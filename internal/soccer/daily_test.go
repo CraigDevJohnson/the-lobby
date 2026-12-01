@@ -371,6 +371,44 @@ func TestDailyMovesNoGameOnceTheMemberDisconnects(t *testing.T) {
 	}
 }
 
+func TestDailyICloudStopsAfterAnotherRunCheckpoints(t *testing.T) {
+	m, f := newDailySite(t)
+	m.posts("101", "102")
+	winner := m.run(t)
+	secondMove := game{id: "102", field: "Field 2"}
+	m.lists(moved101, secondMove)
+	f.asked()
+
+	// While Apple is answering the first move, another run saves progress
+	// for a third game. The in-flight move can finish.
+	winner.Written = append(winner.Written, uid("103"))
+	winner.Times[uid("103")] = usualTime
+	f.onStore = func() {
+		f.onStore = nil
+		if err := m.store.UpdateICloudDaily(t.Context(), winner); err != nil {
+			t.Errorf("save competing checkpoint: %v", err)
+		}
+	}
+	got := m.run(t)
+	if !slices.Equal(f.puts, moves("101")) {
+		t.Errorf("expected only the first move to reach Apple, got %v", f.puts)
+	}
+	if !slices.Equal(got.Written, winner.Written) || !maps.Equal(got.Times, winner.Times) || m.mail.tried != 0 {
+		t.Fatalf("saved games %v, times %v, emails attempted %d", got.Written, got.Times, m.mail.tried)
+	}
+
+	f.asked()
+	got = m.run(t)
+	if !slices.Equal(f.puts, moves("101", "102")) || got.Times[uid("101")] != moved101.at() ||
+		got.Times[uid("102")] != secondMove.at() || len(m.mail.sent) != 1 {
+		t.Fatalf("next run sent %v, saved times %v, sent %d emails", f.puts, got.Times, len(m.mail.sent))
+	}
+	m.run(t)
+	if m.mail.tried != 1 {
+		t.Fatalf("an unchanged run repeated the email: %d attempts", m.mail.tried)
+	}
+}
+
 // A saved calendar Apple no longer lists is never written to. The Member is
 // skipped, and the kept switch stays on.
 func TestDailySkipsACalendarAppleNoLongerLists(t *testing.T) {

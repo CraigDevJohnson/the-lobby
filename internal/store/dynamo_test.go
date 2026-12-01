@@ -616,8 +616,9 @@ func TestCalendarConnectionMutationsAreConditionalAndNarrow(t *testing.T) {
 		t.Fatalf("iCloud calendar update sent %s", (*bodies)[1])
 	}
 	switchUpdate := read(2)
-	if switchUpdate.UpdateExpression != "SET #daily = :daily, #calendar = :calendar, #written = :written, #times = :times" ||
+	if switchUpdate.UpdateExpression != "SET #daily = :daily, #calendar = :calendar, #written = :written, #times = :times ADD #revision :one" ||
 		switchUpdate.ConditionExpression != "#connection = :connection AND #credential = :credential AND #calendar = :current_calendar AND #daily = :current_daily" ||
+		switchUpdate.ExpressionAttributeNames["#revision"] != "daily_revision" || switchUpdate.ExpressionAttributeValues[":one"]["N"] != "1" ||
 		switchUpdate.ExpressionAttributeValues[":current_daily"]["BOOL"] != true || switchUpdate.ExpressionAttributeValues[":daily"]["BOOL"] != true {
 		t.Fatalf("iCloud switch update sent %s", (*bodies)[2])
 	}
@@ -652,11 +653,8 @@ func TestCalendarConnectionMutationsAreConditionalAndNarrow(t *testing.T) {
 	}
 }
 
-// The daily iCloud update's save names only the switch, the list and each
-// game's time and field, and only for the connection it read, with the daily
-// update still on: DynamoDB refusing the condition (the Member disconnected,
-// connected again, picked another calendar or turned the switch off) is
-// ErrNotFound, and any other failure keeps the Member's address out.
+// A daily iCloud save advances the revision with the switch and progress
+// only while its connection, destination and revision still match.
 func TestUpdateICloudDailyIsConditional(t *testing.T) {
 	status, body := http.StatusOK, `{}`
 	d, bodies := fakeTable(t, func(string) (int, string) { return status, body })
@@ -676,14 +674,15 @@ func TestUpdateICloudDailyIsConditional(t *testing.T) {
 		t.Fatal(err)
 	}
 	names, values := sent.ExpressionAttributeNames, sent.ExpressionAttributeValues
+	const liveCalendar = "#connection = :connection AND #credential = :credential AND #calendar = :calendar AND #daily = :on"
 	if sent.Key["id"]["S"] != "icloud#player@example.com" ||
-		sent.UpdateExpression != "SET #daily = :daily, #written = :written, #times = :times" || names["#daily"] != "daily" || names["#written"] != "written" || names["#times"] != "times" ||
-		sent.ConditionExpression != "#connection = :connection AND #credential = :credential AND #calendar = :calendar AND #daily = :on" || values[":on"]["BOOL"] != true || names["#connection"] != "connection_id" || names["#credential"] != "password" || names["#calendar"] != "calendar_id" ||
+		sent.UpdateExpression != "SET #daily = :daily, #written = :written, #times = :times ADD #revision :one" || names["#daily"] != "daily" || names["#written"] != "written" || names["#times"] != "times" ||
+		sent.ConditionExpression != liveCalendar+" AND (attribute_not_exists(#revision) OR #revision = :revision)" ||
+		values[":on"]["BOOL"] != true || names["#connection"] != "connection_id" || names["#credential"] != "password" || names["#calendar"] != "calendar_id" ||
+		names["#revision"] != "daily_revision" || values[":revision"]["N"] != "0" || values[":one"]["N"] != "1" ||
 		values[":connection"]["S"] != "icloud-1" || values[":credential"]["S"] != "sealed" || values[":calendar"]["S"] != "family" || values[":daily"]["BOOL"] != true {
 		t.Fatalf("sent %s", (*bodies)[0])
 	}
-	// All three attributes are set: the list, and the map of each game's
-	// start and field by UID.
 	if written, _ := values[":written"]["L"].([]any); len(written) != 1 {
 		t.Errorf("written sent as %v", values[":written"])
 	}
@@ -694,6 +693,16 @@ func TestUpdateICloudDailyIsConditional(t *testing.T) {
 		if strings.Contains((*bodies)[0], never) {
 			t.Errorf("the update carries %s: %s", never, (*bodies)[0])
 		}
+	}
+	c.DailyRevision = 4
+	if err := d.UpdateICloudDaily(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte((*bodies)[1]), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if sent.ConditionExpression != liveCalendar+" AND #revision = :revision" || sent.ExpressionAttributeValues[":revision"]["N"] != "4" {
+		t.Fatalf("nonzero revision sent %s", (*bodies)[1])
 	}
 
 	status, body = http.StatusBadRequest, `{"__type":"com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException","message":"The conditional request failed"}`
@@ -711,8 +720,9 @@ func TestUpdateICloudDailyIsConditional(t *testing.T) {
 // including its immutable ID. Settings changes use the narrow methods above,
 // but PutICloud still has a complete representation of the record.
 func TestPutICloudCarriesTheSwitchAndTheList(t *testing.T) {
-	d, bodies := fakeTable(t, func(string) (int, string) { return http.StatusOK, `{}` })
-	c := ICloud{Email: "Player@example.com", Account: "player@icloud.example", Password: "sealed", Home: "home", CalendarID: "family", ConnectionID: "icloud-1", Daily: true,
+	response := `{}`
+	d, bodies := fakeTable(t, func(string) (int, string) { return http.StatusOK, response })
+	c := ICloud{Email: "Player@example.com", Account: "player@icloud.example", Password: "sealed", Home: "home", CalendarID: "family", ConnectionID: "icloud-1", Daily: true, DailyRevision: 4,
 		Written: []string{"game-101@soccer.example"}, Times: map[string]GameTime{"game-101@soccer.example": {Start: "20261121T191500", Field: "Field 3"}}}
 	if err := d.PutICloud(context.Background(), c); err != nil {
 		t.Fatal(err)
@@ -731,11 +741,20 @@ func TestPutICloudCarriesTheSwitchAndTheList(t *testing.T) {
 	}
 	item := sent.TransactItems[1].Put.Item
 	written, _ := item["written"]["L"].([]any)
-	if item["id"]["S"] != "icloud#player@example.com" || item["connection_id"]["S"] != "icloud-1" || item["daily"]["BOOL"] != true || len(written) != 1 {
+	if item["id"]["S"] != "icloud#player@example.com" || item["connection_id"]["S"] != "icloud-1" || item["daily"]["BOOL"] != true || item["daily_revision"]["N"] != "4" || len(written) != 1 {
 		t.Fatalf("sent %s", (*bodies)[0])
 	}
 	if got := sentTimes(item["times"]); len(got) != 1 || got["game-101@soccer.example"] != (GameTime{Start: "20261121T191500", Field: "Field 3"}) {
 		t.Fatalf("times sent as %v", item["times"])
+	}
+	encoded, err := json.Marshal(item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response = `{"Item":` + string(encoded) + "}"
+	loaded, err := d.GetICloud(context.Background(), c.Email)
+	if err != nil || loaded.DailyRevision != c.DailyRevision {
+		t.Fatalf("read revision %d, want %d: %v", loaded.DailyRevision, c.DailyRevision, err)
 	}
 }
 
@@ -797,7 +816,7 @@ func TestGetICloudReadsAnItemFromBeforeTheTimes(t *testing.T) {
 	for name, times := range map[string]string{"no times": ``, "times saved as NULL": `,"times":{"NULL":true}`} {
 		d, _ := fakeTable(t, func(string) (int, string) { return http.StatusOK, strings.Replace(item, "%s", times, 1) })
 		c, err := d.GetICloud(context.Background(), "player@example.com")
-		if err != nil || !c.Daily || len(c.Written) != 2 || c.Written[1] != "game-102@soccer.example" || c.Times != nil {
+		if err != nil || !c.Daily || c.DailyRevision != 0 || len(c.Written) != 2 || c.Written[1] != "game-102@soccer.example" || c.Times != nil {
 			t.Errorf("%s: %+v, %v", name, c, err)
 		}
 	}

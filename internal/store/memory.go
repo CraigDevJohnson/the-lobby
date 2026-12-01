@@ -147,9 +147,6 @@ func (m *Memory) UpdateGoogleCalendar(_ context.Context, current Google, calenda
 }
 
 func (m *Memory) UpdateGoogleDailySwitch(_ context.Context, current Google, on bool, calendarID string) error {
-	if !on {
-		calendarID = current.CalendarID
-	}
 	return m.updateGoogleSettings(current, calendarID, &on)
 }
 
@@ -158,21 +155,15 @@ func (m *Memory) updateGoogleSettings(current Google, calendarID string, daily *
 	defer m.mu.Unlock()
 	email := NormalizeEmail(current.Email)
 	live, ok := m.google[email]
-	if !ok || live.ConnectionID != current.ConnectionID || live.Token != current.Token || live.CalendarID != current.CalendarID || live.Daily != current.Daily {
+	was := live.record()
+	if !ok || !current.record().sameDestination(was) || current.Daily != live.Daily {
 		return ErrNotFound
 	}
-	if daily == nil && live.Daily {
-		calendarID = live.CalendarID
+	next := was.nextSettings(calendarID, daily)
+	if next.calendarID != live.CalendarID {
+		live.Written, live.Times = nil, nil
 	}
-	if live.CalendarID != calendarID || (daily != nil && live.Daily != *daily) {
-		live.DailyRevision++
-	}
-	if live.CalendarID != calendarID {
-		live.CalendarID, live.Written, live.Times = calendarID, nil, nil
-	}
-	if daily != nil {
-		live.Daily = *daily
-	}
+	live.CalendarID, live.Daily, live.DailyRevision = next.calendarID, next.daily, next.dailyRevision
 	m.google[email] = live
 	return nil
 }
@@ -193,7 +184,7 @@ func (m *Memory) UpdateGoogleDaily(_ context.Context, g Google) error {
 	defer m.mu.Unlock()
 	email := NormalizeEmail(g.Email)
 	live, ok := m.google[email]
-	if !ok || !live.Daily || live.ConnectionID != g.ConnectionID || live.Token != g.Token || live.CalendarID != g.CalendarID || live.DailyRevision != g.DailyRevision {
+	if !ok || !g.DailyCurrent(live) {
 		return ErrNotFound
 	}
 	live.Daily, live.Written, live.Times = g.Daily, slices.Clone(g.Written), maps.Clone(g.Times)
@@ -238,32 +229,27 @@ func (m *Memory) PutICloud(_ context.Context, c ICloud) error {
 }
 
 func (m *Memory) UpdateICloudCalendar(_ context.Context, current ICloud, calendarID string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	email := NormalizeEmail(current.Email)
-	live, ok := m.icloud[email]
-	if !ok || live.ConnectionID != current.ConnectionID || live.Password != current.Password || live.CalendarID != current.CalendarID || live.Daily != current.Daily {
-		return ErrNotFound
-	}
-	if !live.Daily && live.CalendarID != calendarID {
-		live.CalendarID, live.Written, live.Times = calendarID, nil, nil
-	}
-	m.icloud[email] = live
-	return nil
+	return m.updateICloudSettings(current, calendarID, nil)
 }
 
 func (m *Memory) UpdateICloudDailySwitch(_ context.Context, current ICloud, on bool, calendarID string) error {
+	return m.updateICloudSettings(current, calendarID, &on)
+}
+
+func (m *Memory) updateICloudSettings(current ICloud, calendarID string, daily *bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	email := NormalizeEmail(current.Email)
 	live, ok := m.icloud[email]
-	if !ok || live.ConnectionID != current.ConnectionID || live.Password != current.Password || live.CalendarID != current.CalendarID || live.Daily != current.Daily {
+	was := live.record()
+	if !ok || !current.record().sameDestination(was) || current.Daily != live.Daily {
 		return ErrNotFound
 	}
-	live.Daily = on
-	if on && live.CalendarID != calendarID {
-		live.CalendarID, live.Written, live.Times = calendarID, nil, nil
+	next := was.nextSettings(calendarID, daily)
+	if next.calendarID != live.CalendarID {
+		live.Written, live.Times = nil, nil
 	}
+	live.CalendarID, live.Daily, live.DailyRevision = next.calendarID, next.daily, next.dailyRevision
 	m.icloud[email] = live
 	return nil
 }
@@ -297,10 +283,11 @@ func (m *Memory) UpdateICloudDaily(_ context.Context, c ICloud) error {
 	defer m.mu.Unlock()
 	email := NormalizeEmail(c.Email)
 	was, ok := m.icloud[email]
-	if !ok || !was.Daily || was.ConnectionID != c.ConnectionID || was.Password != c.Password || was.CalendarID != c.CalendarID {
+	if !ok || !c.DailyCurrent(was) {
 		return ErrNotFound
 	}
 	was.Daily, was.Written, was.Times = c.Daily, append([]string(nil), c.Written...), maps.Clone(c.Times)
+	was.DailyRevision++
 	m.icloud[email] = was
 	return nil
 }
