@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+paths = ['''^internal/(app/log_test|store/dynamo_test)\.go$''']
+regexes = ['''c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3I''', '''bWVtYmVyLWxpbmstc2VjcmV0LW1lbWJlci1saW5rLXM''']
