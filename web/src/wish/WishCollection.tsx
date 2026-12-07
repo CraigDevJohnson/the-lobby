@@ -1,4 +1,5 @@
 import { type ReactNode, useId, useRef, useState } from "react";
+import { shortDate } from "../shortDate";
 import type { Problem, Purchase, PurchaseChange, Wish, WishInput } from "./api";
 import {
   arrange,
@@ -10,6 +11,8 @@ import {
   purchaseFilters,
   savedOrder,
   shownTags,
+  sortNames,
+  sorts,
   tagNames,
   tags,
   type Browse,
@@ -170,6 +173,7 @@ function BrowseControls({ wishes, shown, browse, onChange }: {
 }) {
   const summary = useRef<HTMLElement>(null);
   if (wishes.length === 0) return null;
+  const offered = sorts(wishes);
   const available = tags.map((tag) => ({ tag, options: choices(wishes, tag) })).filter(({ options }) => options.length > 0);
 
   function filter(tag: Tag, value: string) {
@@ -197,15 +201,14 @@ function BrowseControls({ wishes, shown, browse, onChange }: {
               </select>
             </label>
           )}
-          {available.length > 0 && (
+          {offered.length > 1 && (
             <label>
               Sort by
               <select
                 value={browse.sort}
-                onChange={(event) => onChange({ ...browse, sort: tags.find((tag) => tag === event.target.value) ?? "saved" })}
+                onChange={(event) => onChange({ ...browse, sort: offered.find((sort) => sort === event.target.value) ?? "saved" })}
               >
-                <option value="saved">Saved order</option>
-                {available.map(({ tag }) => <option key={tag} value={tag}>{tagNames[tag]}</option>)}
+                {offered.map((sort) => <option key={sort} value={sort}>{sortNames[sort]}</option>)}
               </select>
             </label>
           )}
@@ -244,6 +247,11 @@ export function WishItem({ wish, problem, headingLevel: Heading = "h3", children
         <Heading>{wish.title}</Heading>
         <PurchaseSummary wish={wish} />
         <WishTags wish={wish} />
+        {wish.addedAt && (
+          <p className="wish-added">
+            Added <time dateTime={wish.addedAt.toISOString()}>{shortDate(wish.addedAt, new Date())}</time>
+          </p>
+        )}
         {wish.notes && <p>{wish.notes}</p>}
         {wish.url && (
           <a

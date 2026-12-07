@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Wish } from "./api.ts";
-import { arrange, choices, hasPurchaseState, inSavedOrder, savedOrder, type Browse, type Tag } from "./browse.ts";
+import { arrange, choices, hasPurchaseState, inSavedOrder, savedOrder, sorts, type Browse, type Sort } from "./browse.ts";
 
 const wish = (title: string, tags: Partial<Wish> = {}): Wish => ({ id: title.padEnd(32, "0"), title, ...tags });
 const titles = (wishes: Wish[]) => wishes.map((item) => item.title).join(" ");
 const browse = (changes: Partial<Browse>): Browse => ({ ...savedOrder, ...changes });
-const sortBy = (wishes: Wish[], sort: Tag) => titles(arrange(wishes, browse({ sort })).shown);
+const sortBy = (wishes: Wish[], sort: Sort) => titles(arrange(wishes, browse({ sort })).shown);
+const day = (date: number) => new Date(2026, 11, date, 9, 30);
 
 test("the saved order is the default and an untagged wish stays in it", () => {
   const list = [wish("low", { priority: "low" }), wish("plain"), wish("high", { priority: "high" })];
@@ -49,6 +50,50 @@ test("wishes with the same tags keep the saved order, and sorting leaves the lis
   list.push(wish("first", { priority: "high" }));
   assert.equal(sortBy(list, "priority"), "first last b a untagged z y");
   assert.equal(titles(list), "last untagged b a z y first");
+});
+
+test("newest first puts newer wishes first and undated ones last, and a tie keeps the saved order whatever its tags", () => {
+  const list = [
+    wish("old", { addedAt: day(1) }),
+    wish("undated", { priority: "high" }),
+    wish("tie-low", { addedAt: day(5), priority: "low" }),
+    wish("new", { addedAt: day(9) }),
+    wish("tie-high", { addedAt: day(5), priority: "high" }),
+    wish("also-undated"),
+  ];
+  assert.equal(sortBy(list, "newest"), "new tie-low tie-high old undated also-undated");
+  assert.equal(titles(arrange(list, savedOrder).shown), "old undated tie-low new tie-high also-undated");
+  assert.equal(titles(list), "old undated tie-low new tie-high also-undated");
+});
+
+test("purchase status, search and tag filters combine with newest first", () => {
+  const open = { purchased: false, total: 0, yours: 0 };
+  const list = [
+    wish("red a", { addedAt: day(1), occasion: "Birthday", purchase: open }),
+    wish("red b", { addedAt: day(3), occasion: "Holiday", purchase: open }),
+    wish("red c", { occasion: "Birthday", purchase: open }),
+    wish("red d", { addedAt: day(2), occasion: "birthday", priority: "high", purchase: open }),
+    wish("red e", { addedAt: day(4), occasion: "Birthday", purchase: { purchased: true, total: 1, yours: 0 } }),
+    wish("blue f", { addedAt: day(5), occasion: "Birthday", purchase: open }),
+  ];
+  assert.equal(titles(arrange(list, browse({ sort: "newest", filters: { occasion: "birthday" } })).shown), "blue f red e red d red a red c");
+  assert.equal(titles(arrange(list, browse({ sort: "newest", filters: { occasion: "birthday", priority: "high" } })).shown), "red d");
+  assert.equal(titles(arrange(list, browse({ sort: "newest", purchase: "available", query: "red", filters: { occasion: "birthday" } })).shown), "red d red a red c");
+});
+
+test("a list offers newest first while a wish is dated, then each tag a wish carries", () => {
+  assert.deepEqual(sorts([wish("plain")]), ["saved"]);
+  assert.deepEqual(sorts([wish("plain"), wish("tagged", { category: "Books", priority: "low" })]), ["saved", "priority", "category"]);
+  assert.deepEqual(
+    sorts([wish("dated", { addedAt: day(1), budget: "25-49", occasion: "Birthday" }), wish("plain", { priority: "low", category: "Books" })]),
+    ["saved", "newest", "priority", "budget", "occasion", "category"],
+  );
+});
+
+test("newest first stops applying once no wish is dated", () => {
+  const { shown, applied } = arrange([wish("b", { priority: "low" }), wish("a")], browse({ sort: "newest", filters: { priority: "low" } }));
+  assert.equal(titles(shown), "b");
+  assert.deepEqual(applied, browse({ filters: { priority: "low" } }));
 });
 
 test("filters combine, and spelling differences in case count as one tag", () => {

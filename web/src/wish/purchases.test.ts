@@ -56,7 +56,7 @@ test("a managed list the reader edits still shows the reader's marks", () => {
   assert.deepEqual(summary(lists), ["Grandpa: tie"]);
 });
 
-test("a purchased wish keeps its title, link, notes, quantity, purchase counts, and every tag", () => {
+test("a purchased wish keeps its title, link, notes, quantity, purchase counts, every tag, and when it was added", () => {
   const marked = wish("socks", {
     url: "https://example.com/socks",
     notes: "Wool blend",
@@ -66,6 +66,7 @@ test("a purchased wish keeps its title, link, notes, quantity, purchase counts, 
     budget: "25-49",
     quantity: 3,
     purchase: mark(2, 3, true),
+    addedAt: new Date(Date.UTC(2026, 11, 7, 20, 38, 18)),
   });
   const [group] = yourPurchases([list("a", "Sam", [marked])]);
   assert.deepEqual(group?.wishes, [marked]);
