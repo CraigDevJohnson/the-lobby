@@ -6,6 +6,7 @@ const list: ListInput = {
   id: "11111111111111111111111111111111",
   kind: "personal",
   name: "Robin",
+  notes: "",
   revision: 1,
   wishes: [{ id: "22222222222222222222222222222222", title: "Watercolor set" }],
 };
@@ -33,7 +34,7 @@ test("saving trims tags and sends only what an editor can change", async (t) => 
   const shopped = {
     ...list,
     editable: true,
-    share: { token, showNotes: true },
+    share: { token, showNotes: true, showListNotes: false },
     wishes: [{ ...wish, occasion: " Birthday ", priority: "high" as const, category: " Books", budget: "25-49" as const, purchase: "yours" as const }],
   };
   await saveList(shopped);
@@ -69,6 +70,8 @@ test("an answer with an unreadable purchase mark or share link is refused", asyn
   for (const bad of [
     { ...list, editable: true, wishes: [{ ...wish, purchase: { purchased: true } }] },
     { ...list, editable: true, share: { token: "short", show_notes: false } },
+    { ...list, editable: true, share: { token, show_notes: false, show_list_notes: "yes" } },
+    { ...list, editable: true, notes: 7 },
   ]) {
     server(t, bad);
     const result = await setPurchase(list.id, wish.id, true);
@@ -77,17 +80,47 @@ test("an answer with an unreadable purchase mark or share link is refused", asyn
   }
 });
 
-test("share changes send the revision they were made against", async (t) => {
-  const sent = server(t, { ...list, revision: 8, editable: true, share: { token, show_notes: true } });
-  const result = await setShare({ ...list, revision: 7 }, "update", true);
+test("share changes send the revision they were made against and both notes settings", async (t) => {
+  const sent = server(t, { ...list, revision: 8, editable: true, share: { token, show_notes: true, show_list_notes: false } });
+  const result = await setShare({ ...list, revision: 7 }, "update", { showNotes: true, showListNotes: false });
   assert.deepEqual(sent, [{
     path: "/api/wish/share",
     method: "POST",
     credentials: "same-origin",
-    body: { id: list.id, kind: "personal", revision: 7, action: "update", show_notes: true },
+    body: { id: list.id, kind: "personal", revision: 7, action: "update", show_notes: true, show_list_notes: false },
   }]);
   assert.equal(result.kind, "ok");
-  assert.deepEqual(result.value.share, { token, showNotes: true });
+  assert.deepEqual(result.value.share, { token, showNotes: true, showListNotes: false });
+});
+
+test("list notes are sent with every save, trimmed, and as empty text to clear them", async (t) => {
+  const sent = server(t, { ...list, editable: true, revision: 2 });
+  await saveList({ ...list, notes: "  Shirt M\nShoes 7 \n" });
+  await saveList({ ...list, notes: "   " });
+  assert.deepEqual(sent.map(({ body }) => (body as { notes: unknown }).notes), ["Shirt M\nShoes 7", ""]);
+});
+
+test("list notes read back as text, and as none when an answer leaves them out", async (t) => {
+  const { wishes, ...rest } = list;
+  server(t, { lists: [{ ...rest, notes: undefined, editable: true, wishes }, { ...list, id: "3".repeat(32), notes: "Size 2T", editable: false }], can_manage: false });
+  const family = await loadFamily();
+  assert.equal(family.kind, "ok");
+  assert.deepEqual(family.value.lists.map((entry) => entry.notes), ["", "Size 2T"]);
+  t.mock.restoreAll();
+  server(t, { name: "Robin", notes: "Size 2T", wishes: [] });
+  const shared = await loadShared(token);
+  assert.equal(shared.kind === "ok" && shared.value.notes, "Size 2T");
+  t.mock.restoreAll();
+  server(t, { name: "Robin", wishes: [] });
+  const hidden = await loadShared(token);
+  assert.equal(hidden.kind === "ok" && hidden.value.notes, "");
+});
+
+test("a share link without a list notes setting keeps list notes hidden", async (t) => {
+  server(t, { ...list, editable: true, share: { token, show_notes: true } });
+  const result = await setPurchase(list.id, wish.id, true);
+  assert.equal(result.kind, "ok");
+  assert.deepEqual(result.value.share, { token, showNotes: true, showListNotes: false });
 });
 
 test("a shared list's token travels in the request body and never in its address", async (t) => {

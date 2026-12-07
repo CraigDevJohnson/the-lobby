@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import type { Problem, Wish } from "./api";
 import { arrange, choices, inSavedOrder, savedOrder, tagNames, tags, type Browse, type Tag } from "./browse";
 
@@ -15,6 +15,17 @@ const purchaseProblems: Record<string, string> = {
 export function purchaseOutcome(wish: Wish, purchased: boolean, problem: Problem | null): Outcome {
   if (problem) return { ok: false, message: purchaseProblems[problem.code] ?? "We couldn’t save that. Check the wish, then try again." };
   return { ok: true, message: purchased ? `Marked ${wish.title} purchased.` : `${wish.title} is no longer marked purchased.` };
+}
+
+export function ListNotes({ notes }: { notes: string }) {
+  const heading = useId();
+  if (!notes) return null;
+  return (
+    <section className="wish-list-notes" aria-labelledby={heading}>
+      <h3 id={heading}>List notes</h3>
+      <p>{notes}</p>
+    </section>
+  );
 }
 
 function WishTags({ wish }: { wish: Wish }) {

@@ -392,7 +392,7 @@ func TestRequestLogKeepsWishListsOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	cookie := rec.Result().Cookies()[0]
-	const list = `{"id":"0123456789abcdef0123456789abcdef","kind":"personal","name":"Private Name","revision":0,` +
+	const list = `{"id":"0123456789abcdef0123456789abcdef","kind":"personal","name":"Private Name","notes":"Private sizes","revision":0,` +
 		`"wishes":[{"id":"11111111111111111111111111111111","title":"Private Title","url":"https://private.example/x","notes":"Private notes"}]}`
 	var saved struct{ ID string }
 	for _, c := range []struct{ method, body string }{

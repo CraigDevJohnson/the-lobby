@@ -12,7 +12,7 @@ import { Robot } from "./Robot";
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-11-27", label: "27 November 2026" };
+const UPDATED = { iso: "2026-12-07", label: "7 December 2026" };
 
 type Topic = {
   id: string;
@@ -67,12 +67,14 @@ const TOPICS: Topic[] = [
     keep: (
       <>
         <p>
-          The Lobby keeps the names shown on wish lists and each wish’s title, link, notes, and tags. Members Craig
-          gives Wish Lists access can see the family’s lists. The Lobby opens a product link only when you choose it.
+          The Lobby keeps each list’s name and optional list notes, such as sizes or favorite colors. It also keeps
+          each wish’s title, link, notes, and tags. Members with Wish Lists access can read all of these details.
+          The Lobby opens a product link only when you choose it.
         </p>
         <p>
           Anyone with an active share link can see that list’s name, wishes, product links, tags, and whether a wish
-          was purchased. They can see notes if the editor includes them.
+          was purchased. The link hides list notes and individual wish notes by default. The editor chooses
+          separately whether to share each kind of note.
         </p>
         <p>
           The Lobby keeps an identifier with each purchase mark so the shopper can undo it. For guests, a cookie
