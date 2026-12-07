@@ -74,3 +74,11 @@ The local Go server served these captures of a signed-in editor's personal list.
 
 - [Desktop](wish-received-desktop.png) shows an active wish and the open Received section at 1280 × 900.
 - [Phone](wish-received-phone.png) shows the same controls in a 375-pixel-wide full-page capture.
+
+## Wish pictures
+
+The local Go server served these captures. The list and its wishes are fictional. The site found both pictures at the wishes' links to Wikipedia, and the browser loaded them from Wikimedia. Both paintings are in the public domain.
+
+- [Desktop](wish-pictures-desktop.png) shows a signed-in editor's list at 1280 × 900. Two wishes have pictures, and the wish without a link keeps the text-only row.
+- [Wish form](wish-pictures-form-desktop.png) shows the picture beside **Remove this picture** in the open wish form at 1280 × 900.
+- [Phone](wish-pictures-phone.png) shows the shared list as a signed-out guest in a 375-pixel-wide full-page capture.
