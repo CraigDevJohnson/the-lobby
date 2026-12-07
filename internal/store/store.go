@@ -149,7 +149,7 @@ const (
 // list belongs to the membership that made it, Owner and OwnerGeneration,
 // and each membership has at most one. A managed list belongs to the family
 // and has neither. Revision counts its saves and share changes from 1, and
-// ID never changes.
+// ID never changes. Notes holds optional sizes and gift preferences.
 //
 // Purchases is the opaque key of each purchased wish's buyer, by wish ID.
 // PurchaseRevision counts changes to the marks apart from Revision, so a
@@ -160,6 +160,7 @@ type WishList struct {
 	ID               string
 	Kind             string
 	Name             string
+	Notes            *string
 	Revision         int64
 	Wishes           []Wish
 	Owner            string
@@ -170,9 +171,12 @@ type WishList struct {
 }
 
 // WishShare is a list's public link. Sharing is off while Token is empty.
+// ShowNotes shows each wish's notes through it, and ShowListNotes the list
+// notes, each only when the editor turns it on.
 type WishShare struct {
-	Token     string
-	ShowNotes bool
+	Token         string
+	ShowNotes     bool
+	ShowListNotes bool
 }
 
 // Wish is one gift idea on a wish list. Everything but ID and Title may be
@@ -303,7 +307,7 @@ type Store interface {
 	// managed list's link depends on no Member.
 	GetSharedWishList(ctx context.Context, token string) (WishList, error)
 	// SetWishShare turns target's public link on, off or to another token,
-	// or changes whether it shows notes, keeping every purchase mark. A
+	// or changes which notes it shows, keeping every purchase mark. A
 	// personal list is always by's own. It answers ErrAccessChanged as
 	// SaveWishList does, ErrNotFound when the list is gone, and ErrConflict
 	// when it has another revision or the token is another list's. A list
@@ -531,6 +535,12 @@ func (l WishList) saved(by WishEditor, stored WishList) WishList {
 	if l.Kind == WishPersonal {
 		l.Owner, l.OwnerGeneration = NormalizeEmail(by.Email), by.Generation
 	}
+	if l.Notes == nil {
+		// Older editors omit list notes. Keep the notes at the revision being saved.
+		l.Notes = stored.Notes
+	} else if *l.Notes == "" {
+		l.Notes = nil
+	}
 	l.Wishes = slices.Clone(l.Wishes)
 	if l.Wishes == nil {
 		l.Wishes = []Wish{}
@@ -545,6 +555,9 @@ func (l WishList) saved(by WishEditor, stored WishList) WishList {
 // clone copies a wish list, so a caller changing what it was given or got
 // back cannot change what is stored, as with DynamoDB.
 func (l WishList) clone() WishList {
+	if l.Notes != nil {
+		l.Notes = new(*l.Notes)
+	}
 	l.Wishes, l.Purchases = slices.Clone(l.Wishes), maps.Clone(l.Purchases)
 	return l
 }

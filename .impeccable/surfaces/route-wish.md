@@ -13,6 +13,7 @@ Wish Lists is a Tool at `/wish` for one invited family group. An editor can choo
 
 - Choose a name to see that person's wishes. On a wide screen the family list picker sits beside the selected list. On a phone the picker sits above it.
 - Start a personal list by entering the name your family should see. You can rename it and add, edit, or remove wishes. Removing a list asks for confirmation.
+- Add optional list notes for sizes or gift preferences. Members with Wish Lists access see the notes above the wishes.
 - Add each wish with a title and optional link and notes. A wish link opens when you choose it. The site never fetches it for previews.
 - Paste text that includes a product link into **Wish title** or **Product link**. The browser fills in the link and uses the accompanying text for an empty title. You can edit both before saving.
 - Use **Save and add another** to save a new wish and start the next one on the same list. A failed save leaves the draft available.
@@ -23,7 +24,7 @@ The first view uses the compact Tool header, a Wish Lists heading, and the famil
 
 ## Sharing and shopping
 
-Sharing starts off. Turn it on to give anyone with the link the list name, wish titles, product links, tags, and purchase status. Turn on notes to include them. Replacing or revoking the link stops the old link from opening the list or changing purchase marks. Existing marks stay with their wishes.
+Sharing starts off. Turn it on to give anyone with the link the list name, wish titles, product links, tags, and purchase status. The editor can include list notes and individual wish notes independently. Both start off. Replacing or revoking the link stops the old link from opening the list or changing purchase marks. Existing marks stay with their wishes.
 
 Members and guests see the editor's saved order by default. Choose a tag to filter or sort. A tag sort puts the selected field first, then uses the remaining fields in Priority, Budget, Occasion, and Category order. Ties keep the saved order. **Clear filters and sort** returns to the saved list.
 

@@ -5,6 +5,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 ## Unreleased
 
 - Paste a shared product description into **Wish title** or **Product link** to fill in the link and any blank title before saving (#169).
+- Add list notes for sizes and gift preferences. Members with Wish Lists access can read them. Editors choose separately whether a share link includes list notes or individual wish notes (#165).
 - Keep the first saved result when iCloud daily updates overlap, as Google Calendar already does. An older run also stops after a Member pauses and resumes updates or switches calendars and back (ADR 0018).
 
 ## 2026-11-28
