@@ -782,6 +782,7 @@ type wishItem struct {
 	Notes           *string `dynamodbav:"notes,omitempty"`
 	Revision        int64   `dynamodbav:"revision"`
 	Wishes          []Wish  `dynamodbav:"wishes"`
+	Received        []Wish  `dynamodbav:"received,omitempty"`
 	Owner           string  `dynamodbav:"owner,omitempty"`
 	OwnerGeneration string  `dynamodbav:"owner_generation,omitempty"`
 
@@ -794,7 +795,7 @@ type wishItem struct {
 
 func (it wishItem) list() (WishList, error) {
 	purchases, err := purchasesFrom(it.Purchases)
-	return WishList{ID: it.ListID, Kind: it.ListKind, Name: it.Name, Notes: it.Notes, Revision: it.Revision, Wishes: it.Wishes, Owner: it.Owner, OwnerGeneration: it.OwnerGeneration,
+	return WishList{ID: it.ListID, Kind: it.ListKind, Name: it.Name, Notes: it.Notes, Revision: it.Revision, Wishes: it.Wishes, Received: it.Received, Owner: it.Owner, OwnerGeneration: it.OwnerGeneration,
 		Share: WishShare{Token: it.ShareToken, ShowNotes: it.ShareNotes, ShowListNotes: it.ShareListNotes}, Purchases: purchases, PurchaseRevision: it.PurchaseRevision}, err
 }
 
@@ -957,6 +958,11 @@ func (d *Dynamo) DeleteWishList(ctx context.Context, by WishEditor, l WishList) 
 	return err
 }
 
+func (d *Dynamo) ChangeReceivedWish(ctx context.Context, by WishEditor, target WishList, wishID string, action ReceivedAction) (WishList, error) {
+	c, err := receiveWish(by, target, wishID, action)
+	return d.changeWish(ctx, "receive wish", c, err)
+}
+
 func (d *Dynamo) SetWishShare(ctx context.Context, by WishEditor, target WishList, share WishShare) (WishList, error) {
 	c, err := shareWish(by, target, share)
 	return d.changeWish(ctx, "share wish", c, err)
@@ -1055,7 +1061,7 @@ func (d *Dynamo) writeWish(ctx context.Context, operation string, c wishChange, 
 			ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, ErrConflict)
 	} else {
 		item, err := attributevalue.MarshalMap(wishItem{ID: c.key, Kind: "wish", ListID: next.ID, ListKind: next.Kind, Name: next.Name, Notes: next.Notes, Revision: next.Revision,
-			Wishes: next.Wishes, Owner: next.Owner, OwnerGeneration: next.OwnerGeneration,
+			Wishes: next.Wishes, Received: next.Received, Owner: next.Owner, OwnerGeneration: next.OwnerGeneration,
 			ShareToken: next.Share.Token, ShareNotes: next.Share.ShowNotes, ShareListNotes: next.Share.ShowListNotes, Purchases: purchasesItem(next.Purchases), PurchaseRevision: next.PurchaseRevision})
 		if err != nil {
 			return err

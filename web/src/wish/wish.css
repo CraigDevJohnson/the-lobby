@@ -377,11 +377,13 @@
   accent-color: var(--navy);
 }
 
-.wish-browse {
+.wish-browse,
+.wish-received {
   margin-top: 1rem;
 }
 
-.wish-browse summary {
+.wish-browse summary,
+.wish-received summary {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
@@ -389,16 +391,19 @@
   cursor: pointer;
 }
 
-.wish-browse summary::before {
+.wish-browse summary::before,
+.wish-received summary::before {
   content: "+";
   width: 1.25rem;
 }
 
-.wish-browse details[open] summary::before {
+.wish-browse details[open] summary::before,
+.wish-received[open] summary::before {
   content: "−";
 }
 
-.wish-browse summary::-webkit-details-marker {
+.wish-browse summary::-webkit-details-marker,
+.wish-received summary::-webkit-details-marker {
   display: none;
 }
 

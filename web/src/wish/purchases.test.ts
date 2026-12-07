@@ -13,6 +13,7 @@ const list = (id: string, name: string, wishes: Wish[], extras: Partial<WishList
   revision: 1,
   editable: false,
   wishes,
+  received: [],
   ...extras,
 });
 const summary = (lists: WishList[]) =>

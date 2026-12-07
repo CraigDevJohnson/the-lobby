@@ -18,3 +18,9 @@ Each wish can request between one and ten units. A new wish saved without a quan
 Purchase writes advance a separate revision from list and share edits. Conditional writes protect against concurrent purchases, edits, and link changes. If an editor lowers the requested quantity below the total already purchased, the wish shows as purchased. Shoppers can still reduce or undo their own purchases. Removing a wish drops its purchases in the same write. Revoking a link leaves the purchases in place.
 
 The table keeps purchase marks as strings. Single-unit marks keep the original buyer key format. Other marks use a versioned string so a revert can still read the list and preserve purchases. The previous version shows a versioned mark as purchased, with no undo action. If it writes a list, that list's requested quantities revert to one.
+
+## Received wishes
+
+The list record holds up to 50 active wishes and 24 received wishes in separate ordered arrays. The limits leave room for list notes and purchase counts in one DynamoDB item. Regular saves preserve the received wishes. Only list editors can read the received wishes or move wishes between the arrays.
+
+Moving a wish to Received clears all of its purchases in the same conditional write and keeps its requested quantity. Restoring it appends the wish to the active array with every unit available. Public share links and family shoppers read only the active array.
