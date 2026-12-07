@@ -61,6 +61,13 @@ Captured on 2026-11-28 from the built Wish Lists pages served by the local Go se
 - [Desktop](wish-shopping-desktop.png) shows a signed-in shopper with the filters open at a 1320 × 860 viewport.
 - [Phone](wish-sharing-phone.png) shows the shared list as a signed-out guest at a 390 × 844 viewport.
 
+## List notes
+
+These screenshots show a fictional list on the local Go server.
+
+- [Desktop](wish-list-notes-desktop.png) shows the list notes above the first wish in a Member’s view at 1280 × 900.
+- [Phone](wish-list-notes-phone.png) shows an editor choosing to include list notes on a new share link while keeping individual wish notes hidden at 390 × 844.
+
 ## Received wishes
 
 The local Go server served these captures of a signed-in editor's personal list. Alex and both wishes are fictional.

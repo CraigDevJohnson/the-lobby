@@ -15,8 +15,10 @@ import {
   type Family,
   type ListKind,
   type Problem,
+  type PurchaseChange,
   type ReceivedAction,
   type ShareAction,
+  type ShareSettings,
   type Wish,
   type WishInput,
   type WishList,
@@ -24,7 +26,7 @@ import {
 import { hasReceivedWish, moveWish, rebase, receivedDraftMessage, type Edit } from "./edit";
 import { applyEdit, EditWishList } from "./EditWishList";
 import { ShareWishList } from "./ShareWishList";
-import { activeListFull, purchaseOutcome, ReceivedWishes, WishCollection, type Outcome } from "./WishCollection";
+import { activeListFull, ListNotes, purchaseOutcome, ReceivedWishes, WishCollection, type Outcome } from "./WishCollection";
 import "./wish.css";
 
 type View = { kind: "checking" } | Answer<Family>;
@@ -168,7 +170,7 @@ function FamilyLists({ initial, onAccessLost }: {
   }
 
   function start(kind: ListKind) {
-    begin({ kind: "list", list: { id: newID(), kind, name: "", revision: 0, wishes: [] } });
+    begin({ kind: "list", list: { id: newID(), kind, name: "", notes: "", revision: 0, wishes: [] } });
   }
 
   function close(restoreFocus: boolean) {
@@ -205,8 +207,8 @@ function FamilyLists({ initial, onAccessLost }: {
     return answer.kind === "ok" ? null : answer;
   }
 
-  async function purchase(target: WishList, wish: Wish, purchased: boolean): Promise<Outcome> {
-    return purchaseOutcome(wish, purchased, await change(() => setPurchase(target.id, wish.id, purchased)));
+  async function purchase(target: WishList, wish: Wish, asked: PurchaseChange): Promise<Outcome> {
+    return purchaseOutcome(wish, asked, await change(() => setPurchase(target.id, wish.id, asked)));
   }
 
   async function move(target: WishList, wish: Wish, by: -1 | 1): Promise<Outcome> {
@@ -295,6 +297,8 @@ function FamilyLists({ initial, onAccessLost }: {
         setPanel({ kind: "wish", list: saved, wish: { id: newID(), title: "" }, added: edit.added + 1 });
         return;
       }
+    } else if (edit.kind === "notes") {
+      setStatus("List notes saved.");
     } else {
       const removedWish = edit.kind === "remove-wish" || edit.kind === "remove-received";
       setStatus(removedWish ? "Wish removed." : edit.kind === "wish" ? "Wish saved." : "List saved.");
@@ -345,6 +349,9 @@ function FamilyLists({ initial, onAccessLost }: {
                   Add a wish
                 </button>
               )}
+              <button className="quiet-button" type="button" onClick={() => begin({ kind: "notes", list })}>
+                {list.notes ? "Edit list notes" : "Add list notes"}
+              </button>
               <button className="quiet-button" type="button" onClick={() => begin({ kind: "share", id: list.id })}>
                 {list.share ? "Manage sharing" : "Share"}
               </button>
@@ -368,13 +375,14 @@ function FamilyLists({ initial, onAccessLost }: {
           <ShareWishList
             list={list}
             busy={busy}
-            onChange={(action: ShareAction, showNotes: boolean) => change(() => setShare(list, action, showNotes))}
+            onChange={(action: ShareAction, settings: ShareSettings) => change(() => setShare(list, action, settings))}
             onClose={() => close(true)}
           />
         )}
         {!list && !edit && <p className="wish-empty">No lists yet. Start your list to add a gift idea.</p>}
         {list && !creating && (
           <>
+            <ListNotes notes={list.notes} />
             {list.wishes.length === 0 && !open && (
               <p className="wish-empty">{list.received.length > 0 ? "This list has no active wishes." : "This list has no wishes yet."}</p>
             )}
@@ -385,7 +393,7 @@ function FamilyLists({ initial, onAccessLost }: {
               key={list.id}
               wishes={list.wishes}
               busy={busy}
-              onPurchase={open ? undefined : (wish, purchased) => purchase(list, wish, purchased)}
+              onPurchase={open ? undefined : (wish, asked) => purchase(list, wish, asked)}
               editing={list.editable && !open ? {
                 onMove: (wish, by) => move(list, wish, by),
                 onEdit: (wish) => begin({ kind: "wish", list, wish, added: 0 }),

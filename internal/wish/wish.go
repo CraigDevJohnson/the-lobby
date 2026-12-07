@@ -48,12 +48,13 @@ const (
 // The limits on what a list holds, which the page holds to as well. Names,
 // titles and notes count characters, and a link counts bytes.
 const (
-	maxName   = 80
-	maxTitle  = 120
-	maxNotes  = 500
-	maxLink   = 2048
-	maxWishes = store.MaxWishes
-	maxTag    = 40
+	maxName     = 80
+	maxTitle    = 120
+	maxNotes    = 500
+	maxLink     = 2048
+	maxWishes   = store.MaxWishes
+	maxTag      = 40
+	maxQuantity = store.MaxWishQuantity
 	// maxRevision is the largest whole number the page reads exactly.
 	maxRevision = 1<<53 - 1
 	maxBody     = 400 << 10
@@ -90,12 +91,35 @@ type wishJSON struct {
 	Priority string        `json:"priority,omitempty"`
 	Category string        `json:"category,omitempty"`
 	Budget   string        `json:"budget,omitempty"`
+	Quantity quantity      `json:"quantity,omitempty"`
 	Purchase *purchaseJSON `json:"purchase,omitempty"`
 }
 
+// quantity leaves zero for an omitted field. A null asks for one, and
+// an invalid value reads as -1 so listFrom can refuse it.
+type quantity int
+
+func (q *quantity) UnmarshalJSON(b []byte) error {
+	var n int
+	switch {
+	case string(b) == "null":
+		*q = 1
+	case json.Unmarshal(b, &n) != nil || n < 1:
+		*q = -1
+	default:
+		*q = quantity(n)
+	}
+	return nil
+}
+
+// purchaseJSON is a wish's purchases as a shopper sees them: how many units
+// are bought in all, and how many of them are the shopper's. Purchased says
+// every unit asked for is bought, and CanUndo that some are the shopper's.
 type purchaseJSON struct {
 	Purchased bool `json:"purchased"`
 	CanUndo   bool `json:"can_undo"`
+	Total     int  `json:"total"`
+	Yours     int  `json:"yours"`
 }
 
 // listJSON is one list as the page shows it. It never carries the owner's
@@ -105,6 +129,7 @@ type listJSON struct {
 	ID       string     `json:"id"`
 	Kind     string     `json:"kind"`
 	Name     string     `json:"name"`
+	Notes    string     `json:"notes,omitempty"`
 	Revision int64      `json:"revision"`
 	Wishes   []wishJSON `json:"wishes"`
 	Received []wishJSON `json:"received,omitzero"`
@@ -150,26 +175,37 @@ func shown(l store.WishList, m store.Member) listJSON {
 	if !isRecipient {
 		buyer.key = memberBuyer(m)
 	}
-	out := listJSON{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: l.Revision, Wishes: shownWishes(l.Wishes, l.Purchases, buyer, true), Editable: editable}
+	out := listJSON{ID: l.ID, Kind: l.Kind, Name: l.Name, Notes: ptrOr(l.Notes, ""), Revision: l.Revision, Wishes: shownWishes(l.Wishes, l.Purchases, buyer, true), Editable: editable}
 	if editable {
 		out.Received = shownWishes(l.Received, nil, wishShopper{}, true)
 	}
 	if editable && l.Share.Token != "" {
-		out.Share = &shareJSON{Token: l.Share.Token, ShowNotes: l.Share.ShowNotes}
+		out.Share = &shareJSON{Token: l.Share.Token, ShowNotes: l.Share.ShowNotes, ShowListNotes: l.Share.ShowListNotes}
 	}
 	return out
 }
 
-func shownWishes(list []store.Wish, purchases map[string]string, buyer wishShopper, showNotes bool) []wishJSON {
+func shownWishes(list []store.Wish, purchases map[string]map[string]int, buyer wishShopper, showNotes bool) []wishJSON {
 	wishes := make([]wishJSON, 0, len(list))
+	mine := buyer.buyers()
 	for _, x := range list {
+		wanted := x.Wanted()
 		item := wishJSON{ID: x.ID, Title: x.Title, URL: x.URL, Occasion: x.Occasion, Priority: x.Priority, Category: x.Category, Budget: x.Budget}
+		if wanted > 1 {
+			item.Quantity = quantity(wanted)
+		}
 		if showNotes {
 			item.Notes = x.Notes
 		}
 		if buyer.key != "" {
-			mark := purchases[x.ID]
-			item.Purchase = &purchaseJSON{Purchased: mark != "", CanUndo: buyer.owns(mark)}
+			total, yours := 0, 0
+			for key, n := range purchases[x.ID] {
+				total += n
+				if slices.Contains(mine, key) {
+					yours += n
+				}
+			}
+			item.Purchase = &purchaseJSON{Purchased: total >= wanted, CanUndo: yours > 0, Total: total, Yours: yours}
 		}
 		wishes = append(wishes, item)
 	}
@@ -178,7 +214,8 @@ func shownWishes(list []store.Wish, purchases map[string]string, buyer wishShopp
 
 // PUT /api/wish/lists: one list, saved whole. A personal list is always the
 // asker's own, and each membership has one. A managed list needs
-// ManageGrant.
+// ManageGrant. A save without notes, from a page made before list notes,
+// preserves the saved list notes.
 func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 	m, ok := t.change(w, r)
 	if !ok {
@@ -188,6 +225,7 @@ func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 		ID       *string     `json:"id"`
 		Kind     *string     `json:"kind"`
 		Name     *string     `json:"name"`
+		Notes    *string     `json:"notes"`
 		Revision *int64      `json:"revision"`
 		Wishes   *[]wishJSON `json:"wishes"`
 	}
@@ -195,7 +233,7 @@ func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "send the list's id, kind, name, revision and wishes")
 		return
 	}
-	l, problem := listFrom(*body.ID, *body.Kind, *body.Name, *body.Revision, *body.Wishes)
+	l, problem := listFrom(*body.ID, *body.Kind, *body.Name, body.Notes, *body.Revision, *body.Wishes)
 	if problem != "" {
 		writeError(w, http.StatusBadRequest, "bad_request", problem)
 		return
@@ -397,8 +435,15 @@ func (t *Tool) allow(w http.ResponseWriter, r *http.Request) (store.Member, bool
 	return store.Member{}, false
 }
 
+func ptrOr[T any](p *T, fallback T) T {
+	if p == nil {
+		return fallback
+	}
+	return *p
+}
+
 // listFrom is the list a save asks for, trimmed, or what is wrong with it.
-func listFrom(id, k, name string, revision int64, wishes []wishJSON) (store.WishList, string) {
+func listFrom(id, k, name string, notes *string, revision int64, wishes []wishJSON) (store.WishList, string) {
 	switch {
 	case !opaqueID(id):
 		return store.WishList{}, "the list's id isn't valid"
@@ -413,11 +458,17 @@ func listFrom(id, k, name string, revision int64, wishes []wishJSON) (store.Wish
 	if l.Name == "" || utf8.RuneCountInString(l.Name) > maxName {
 		return store.WishList{}, "give the list a name of at most " + strconv.Itoa(maxName) + " characters"
 	}
+	if notes != nil {
+		l.Notes = new(strings.TrimSpace(*notes))
+		if utf8.RuneCountInString(*l.Notes) > maxNotes {
+			return store.WishList{}, "the list notes hold at most " + strconv.Itoa(maxNotes) + " characters"
+		}
+	}
 	seen := map[string]bool{}
 	for _, x := range wishes {
 		wish := store.Wish{
 			ID: x.ID, Title: strings.TrimSpace(x.Title), URL: strings.TrimSpace(x.URL), Notes: strings.TrimSpace(x.Notes),
-			Occasion: strings.TrimSpace(x.Occasion), Priority: x.Priority, Category: strings.TrimSpace(x.Category), Budget: x.Budget,
+			Occasion: strings.TrimSpace(x.Occasion), Priority: x.Priority, Category: strings.TrimSpace(x.Category), Budget: x.Budget, Quantity: int(x.Quantity),
 		}
 		switch {
 		case !opaqueID(wish.ID) || seen[wish.ID]:
@@ -435,6 +486,8 @@ func listFrom(id, k, name string, revision int64, wishes []wishJSON) (store.Wish
 			return store.WishList{}, "choose a priority from the list"
 		case !slices.Contains([]string{"", "under-25", "25-49", "50-99", "100-plus"}, wish.Budget):
 			return store.WishList{}, "choose a budget from the list"
+		case wish.Quantity < 0 || wish.Quantity > maxQuantity:
+			return store.WishList{}, "a wish's quantity is a whole number from 1 to " + strconv.Itoa(maxQuantity)
 		}
 		seen[wish.ID] = true
 		l.Wishes = append(l.Wishes, wish)

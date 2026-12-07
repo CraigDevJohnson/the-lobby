@@ -107,29 +107,35 @@ func TestReceivedWishesRoundTripThroughTheTable(t *testing.T) {
 // wishes and MaxReceived received, each with every field at the longest the
 // page allows (internal/wish: a 120-character title, a 2048-byte link,
 // 500-character notes and 40-character tags), every character four bytes,
-// and every wish marked.
+// and every active wish purchased by ten different buyers.
 func TestAFullListFitsInOneItem(t *testing.T) {
 	long := func(n int) string { return strings.Repeat("\U0001F381", n) }
 	wishes := func(from, n int) []Wish {
 		var out []Wish
 		for i := from; i < from+n; i++ {
 			out = append(out, Wish{ID: fmt.Sprintf("%032x", i), Title: long(120), URL: "https://" + strings.Repeat("a", 2048-len("https://")),
-				Notes: long(500), Occasion: long(40), Priority: "normal", Category: long(40), Budget: "100-plus"})
+				Notes: long(500), Occasion: long(40), Priority: "normal", Category: long(40), Budget: "100-plus", Quantity: MaxWishQuantity})
 		}
 		return out
 	}
-	owner := strings.Repeat("a", 64) + "@" + strings.Repeat("b", 189) + ".c"
-	it := wishItem{ID: personalWishKey(owner, strings.Repeat("g", 43)), Kind: "wish", ListID: listA, ListKind: WishPersonal, Name: long(80), Revision: 1<<53 - 1,
+	owner := strings.Repeat("a", 64) + "@" + strings.Repeat("b", 187) + ".c"
+	marks := make(map[string]map[string]int, MaxWishes)
+	it := wishItem{ID: personalWishKey(owner, strings.Repeat("g", 43)), Kind: "wish", ListID: listA, ListKind: WishPersonal, Name: long(80), Notes: new(long(500)), Revision: 1<<53 - 1,
 		Wishes: wishes(0, MaxWishes), Received: wishes(MaxWishes, MaxReceived), Owner: owner, OwnerGeneration: strings.Repeat("g", 43),
-		ShareToken: strings.Repeat("f", 64), ShareNotes: true, Purchases: map[string]string{}, PurchaseRevision: 1<<53 - 1}
+		ShareToken: strings.Repeat("f", 64), ShareNotes: true, ShareListNotes: true, PurchaseRevision: 1<<53 - 1}
 	for _, w := range it.Wishes {
-		it.Purchases[w.ID] = strings.Repeat("e", 64)
+		buyers := make(map[string]int, MaxWishQuantity)
+		for i := range MaxWishQuantity {
+			buyers[fmt.Sprintf("%064x", i)] = 1
+		}
+		marks[w.ID] = buyers
 	}
+	it.Purchases = purchasesItem(marks)
 	item, err := attributevalue.MarshalMap(it)
 	if err != nil {
 		t.Fatal(err)
 	}
-	size := 0
+	size := 100 // Include DynamoDB’s per-item storage overhead.
 	for name, v := range item {
 		size += len(name) + attributeSize(v)
 	}

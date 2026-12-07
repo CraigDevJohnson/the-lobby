@@ -2,6 +2,7 @@ import type { ListInput, WishInput, WishList } from "./api";
 
 export type Edit =
   | { kind: "list"; list: ListInput }
+  | { kind: "notes"; list: ListInput }
   | { kind: "wish"; list: ListInput; wish: WishInput; added: number }
   | { kind: "remove-list"; list: ListInput }
   | { kind: "remove-wish"; list: ListInput; wish: WishInput }
@@ -52,6 +53,14 @@ export function rebase(edit: Edit, lists: WishList[]): Rebase {
   switch (edit.kind) {
     case "list":
       return { kind: "retry", edit: { ...edit, list: saved }, message: "This list changed, and your new name isn’t saved yet. Save again to use it." };
+    case "notes":
+      return {
+        kind: "retry",
+        edit: { ...edit, list: saved },
+        message: saved.notes === edit.list.notes
+          ? "This list changed, and your list notes aren’t saved yet. Save again to use them."
+          : "These list notes changed since you started. Save again to replace them with yours, or cancel to see the saved notes.",
+      };
     case "wish": {
       if (hasReceivedWish(saved, edit.wish.id)) {
         return { kind: "retry", edit: { ...edit, list: saved }, message: receivedDraftMessage };

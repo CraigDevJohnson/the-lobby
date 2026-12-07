@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -44,20 +45,23 @@ func (s *site) listNamed(cookie *http.Cookie, name string) listJSON {
 func TestReceivedWishesAreTheEditorsAlone(t *testing.T) {
 	s := newSite(t)
 	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)
-	kite := wishJSON{ID: wish1, Title: "Secret Kite", URL: "https://shop.example/kite", Notes: "The red one", Occasion: "Birthday", Priority: "high", Category: "Toys", Budget: "25-49"}
-	l := requireList(t, s.save(kid, input{ID: listA, Kind: store.WishPersonal, Name: "Kid", Wishes: []wishJSON{kite, {ID: wish2, Title: "A book"}}}))
+	const notes = "Sizes on this list"
+	kite := wishJSON{ID: wish1, Title: "Secret Kite", URL: "https://shop.example/kite", Notes: "The red one", Occasion: "Birthday", Priority: "high", Category: "Toys", Budget: "25-49", Quantity: 4}
+	l := requireList(t, s.save(kid, input{ID: listA, Kind: store.WishPersonal, Name: "Kid", Notes: new(notes), Wishes: []wishJSON{kite, {ID: wish2, Title: "A book"}}}))
 	if l.Received == nil || len(l.Received) != 0 {
 		t.Fatalf("a new list's editor should get an empty Received: %+v", l)
 	}
-	l = requireList(t, s.share(kid, l, "enable", true))
+	l = requireList(t, s.shareNotes(kid, l, "enable", true, true))
 	token := requireShare(t, l)
-	if a := s.purchase(PurchasePath, "id", l.ID, wish1, sib, true); a.status != http.StatusOK {
-		t.Fatalf("mark: %d %s", a.status, a.body)
-	}
+	guest := requireGuest(t, s.shared(token, nil))
+	requireList(t, s.claim(PurchasePath, "id", l.ID, wish1, sib, 2))
+	requireShared(t, s.claim(SharedPurchasePath, "token", token, wish1, guest, 1))
+	requireList(t, s.purchase(PurchasePath, "id", l.ID, wish2, sib, true))
 
 	a := s.receive(kid, l, wish1, "receive")
 	got := requireList(t, a)
-	if got.Revision != l.Revision+1 || !slices.Equal(titles(got.Wishes), []string{"A book"}) || !slices.Equal(got.Received, []wishJSON{kite}) {
+	if got.Revision != l.Revision+1 || got.Notes != notes || got.Share == nil || *got.Share != *l.Share ||
+		!slices.Equal(titles(got.Wishes), []string{"A book"}) || !slices.Equal(got.Received, []wishJSON{kite}) {
 		t.Fatalf("receive: %s", a.body)
 	}
 	for _, private := range []string{`"purchase"`, `"purchased"`} {
@@ -73,7 +77,8 @@ func TestReceivedWishesAreTheEditorsAlone(t *testing.T) {
 		"the public link":             s.shared(token, nil),
 		"the recipient's public link": s.shared(token, kid),
 	} {
-		if view.status != http.StatusOK || strings.Contains(view.body, "Secret Kite") || strings.Contains(view.body, `"received"`) || !strings.Contains(view.body, "A book") {
+		if view.status != http.StatusOK || strings.Contains(view.body, "Secret Kite") || strings.Contains(view.body, "The red one") ||
+			strings.Contains(view.body, `"received"`) || !strings.Contains(view.body, "A book") || !strings.Contains(view.body, notes) {
 			t.Errorf("%s sees %d %s", who, view.status, view.body)
 		}
 	}
@@ -95,10 +100,12 @@ func TestReceivedWishesAreTheEditorsAlone(t *testing.T) {
 		t.Fatalf("restore: %+v", back)
 	}
 	shopped := s.listNamed(sib, "Kid")
-	if shopped.Received != nil || shopped.Wishes[1].Purchase == nil || shopped.Wishes[1].Purchase.Purchased {
+	if shopped.Received != nil || shopped.Wishes[1].Quantity != kite.Quantity || counted(t, shopped.Wishes[1]) != want(false, 0, 0) ||
+		counted(t, shopped.Wishes[0]) != want(true, 1, 1) {
 		t.Fatalf("a shopper sees the wish put back as %+v", shopped)
 	}
-	if got := requireShared(t, s.shared(token, nil)); !slices.Equal(titles(got.Wishes), []string{"A book", "Secret Kite"}) || got.Wishes[1].Purchase.Purchased {
+	if got := requireShared(t, s.shared(token, guest)); !slices.Equal(titles(got.Wishes), []string{"A book", "Secret Kite"}) ||
+		got.Wishes[1].Quantity != kite.Quantity || counted(t, got.Wishes[1]) != want(false, 0, 0) || counted(t, got.Wishes[0]) != want(true, 1, 0) {
 		t.Fatalf("the public link shows the wish put back as %+v", got)
 	}
 
@@ -195,7 +202,7 @@ func TestReceivedChangesThatCannotBeMade(t *testing.T) {
 	}
 }
 
-// Received holds 25 wishes and the list 50. A full destination is refused
+// Received and the active list each have a limit. A full destination is refused
 // with its own code and a message for the editor; a remove makes room.
 func TestReceivedAndTheListAreBounded(t *testing.T) {
 	s := newSite(t)
@@ -213,10 +220,10 @@ func TestReceivedAndTheListAreBounded(t *testing.T) {
 	}
 	l := s.listNamed(kid, "Kid")
 	active, received := l.Wishes[0].ID, l.Received[0].ID
-	if a := s.receive(kid, l, active, "receive"); a.status != http.StatusConflict || a.code() != "received_full" || !strings.Contains(a.body, "25") {
+	if a := s.receive(kid, l, active, "receive"); a.status != http.StatusConflict || a.code() != "received_full" || !strings.Contains(a.body, strconv.Itoa(store.MaxReceived)) {
 		t.Fatalf("receive into a full Received: %d %s", a.status, a.body)
 	}
-	if a := s.receive(kid, l, received, "restore"); a.status != http.StatusConflict || a.code() != "list_full" || !strings.Contains(a.body, "50") {
+	if a := s.receive(kid, l, received, "restore"); a.status != http.StatusConflict || a.code() != "list_full" || !strings.Contains(a.body, strconv.Itoa(store.MaxWishes)) {
 		t.Fatalf("restore into a full list: %d %s", a.status, a.body)
 	}
 	if f := s.listNamed(kid, "Kid"); f.Revision != 1 || len(f.Wishes) != store.MaxWishes || len(f.Received) != store.MaxReceived {

@@ -43,12 +43,12 @@ var ErrConflict = errors.New("conflict")
 // refused with it on their own personal list too.
 var ErrAccessChanged = errors.New("access changed")
 
-// ErrWishPurchased is a purchase mark refused because another buyer's mark
-// is on the wish.
+// ErrWishPurchased is a purchase refused because other buyers already hold
+// too many of the wish's units for the count asked.
 var ErrWishPurchased = errors.New("the wish is already purchased")
 
-// ErrWishNotBuyer is a purchase mark refused because the caller names no
-// buyer, or an undo refused because the mark is another buyer's.
+// ErrWishNotBuyer is a purchase refused because the caller names no buyer,
+// or an undo refused because every unit purchased is another buyer's.
 var ErrWishNotBuyer = errors.New("not the wish's buyer")
 
 // ErrReceivedFull is a wish received refused because the list's Received
@@ -158,7 +158,7 @@ const (
 // one DynamoDB item.
 const (
 	MaxWishes   = 50
-	MaxReceived = 25
+	MaxReceived = 24
 )
 
 // ReceivedAction is what an editor does with one wish and their list's
@@ -180,40 +180,51 @@ const (
 // list belongs to the membership that made it, Owner and OwnerGeneration,
 // and each membership has at most one. A managed list belongs to the family
 // and has neither. Revision starts at 1 and advances with list edits and
-// share changes. ID stays fixed.
+// share changes. ID stays fixed. Notes holds optional sizes and gift preferences.
 //
 // Received is the wishes the editors have marked as received, oldest first,
 // kept apart from Wishes for the editors alone: no shopper or public link
 // sees them, and none has a purchase mark. A wish ID is in Wishes or
 // Received, never both.
 //
-// Purchases is the opaque key of each purchased wish's buyer, by wish ID.
-// PurchaseRevision counts changes to the marks apart from Revision, so a
-// mark never shows in what a recipient reads or refuses their save. Share,
-// Received, Purchases and PurchaseRevision are the store's own: SaveWishList
+// Purchases is how many units of each wish each buyer holds, by wish ID and
+// then by the buyer's opaque key. Every count is at least one: a buyer who
+// holds none has no entry, and a wish nobody bought has none either.
+// PurchaseRevision counts changes to the purchases apart from Revision, so a
+// purchase never shows in what a recipient reads or refuses their save.
+// Share, Received, Purchases and PurchaseRevision are the store's own: SaveWishList
 // keeps what is stored, whatever its argument holds.
 type WishList struct {
 	ID               string
 	Kind             string
 	Name             string
+	Notes            *string
 	Revision         int64
 	Wishes           []Wish
 	Received         []Wish
 	Owner            string
 	OwnerGeneration  string
 	Share            WishShare
-	Purchases        map[string]string
+	Purchases        map[string]map[string]int
 	PurchaseRevision int64
 }
 
 // WishShare is a list's public link. Sharing is off while Token is empty.
+// ShowNotes shows each wish's notes through it, and ShowListNotes the list
+// notes, each only when the editor turns it on.
 type WishShare struct {
-	Token     string
-	ShowNotes bool
+	Token         string
+	ShowNotes     bool
+	ShowListNotes bool
 }
 
+// MaxWishQuantity is the most units a wish can ask for.
+const MaxWishQuantity = 10
+
 // Wish is one gift idea on a wish list. Everything but ID and Title may be
-// empty.
+// empty. Quantity is how many units the recipient asks for; a wish saved
+// before quantities has none, and asks for one (Wanted). A save that omits
+// Quantity keeps the existing wish's value.
 type Wish struct {
 	ID       string `dynamodbav:"id"`
 	Title    string `dynamodbav:"title"`
@@ -223,6 +234,23 @@ type Wish struct {
 	Priority string `dynamodbav:"priority,omitempty"`
 	Category string `dynamodbav:"category,omitempty"`
 	Budget   string `dynamodbav:"budget,omitempty"`
+	Quantity int    `dynamodbav:"quantity,omitempty"`
+}
+
+// Wanted is how many units of w the recipient asks for.
+func (w Wish) Wanted() int { return max(w.Quantity, 1) }
+
+// WishPurchase is a shopper's change to one wish's purchases. Buyers are the
+// shopper's opaque keys, at most a signed-in Member's and their browser's,
+// and what any of them holds is the shopper's own. Units is how many the
+// shopper holds afterwards, all under the first key that holds some already,
+// or the first key, and none to undo. AtLeast, a mark as made before
+// quantities, keeps what the shopper holds when that is more.
+type WishPurchase struct {
+	WishID  string
+	Buyers  []string
+	Units   int
+	AtLeast bool
 }
 
 // WishEditor is the Member changing a wish list, or shopping from it, as the
@@ -351,24 +379,26 @@ type Store interface {
 	// managed list's link depends on no Member.
 	GetSharedWishList(ctx context.Context, token string) (WishList, error)
 	// SetWishShare turns target's public link on, off or to another token,
-	// or changes whether it shows notes, keeping every purchase mark. A
+	// or changes which notes it shows, keeping every purchase mark. A
 	// personal list is always by's own. It answers ErrAccessChanged as
 	// SaveWishList does, ErrNotFound when the list is gone, and ErrConflict
 	// when it has another revision or the token is another list's. A list
 	// shared that way already is left as it is, whatever its revision.
 	SetWishShare(ctx context.Context, by WishEditor, target WishList, share WishShare) (WishList, error)
-	// SetWishPurchase marks one of target's wishes as bought by buyer, or
-	// undoes their mark, and leaves the list's Revision alone. A public
+	// SetWishPurchase sets how many units of one of target's wishes the
+	// buyer holds, as p says, and leaves the list's Revision alone. A public
 	// caller gives the link's token, and a nil shopper for a guest. A
 	// private caller gives no token and must give a shopper. The write holds
 	// only while the shopper is still that Member with every grant, and is
 	// not the list's recipient (else ErrAccessChanged), while the list, the
 	// wish and the recipient's membership are still there and a public
 	// caller's link still works, as in GetSharedWishList (else ErrNotFound),
-	// and while the list has target's revision (else ErrConflict). A mark
-	// buyer already has, or an undo where there is none, is left as it is,
-	// whatever the revision.
-	SetWishPurchase(ctx context.Context, target WishList, token, wishID, buyer string, shopper *WishEditor, purchased bool) (WishList, error)
+	// and while the list has target's revision (else ErrConflict). More
+	// units than the buyer holds need the other buyers' units and these to
+	// fit in the units the wish asks for now (else ErrWishPurchased). Fewer
+	// always fit. A count the buyer already holds is left as it is, whatever
+	// the revision.
+	SetWishPurchase(ctx context.Context, target WishList, token string, shopper *WishEditor, p WishPurchase) (WishList, error)
 }
 
 // wishKey is where a wish list's record is kept: a managed list by its ID,
@@ -566,7 +596,7 @@ func shareWish(by WishEditor, target WishList, share WishShare) (wishChange, err
 	})
 }
 
-func purchaseWish(target WishList, token, wishID, buyer string, shopper *WishEditor, purchased bool) (wishChange, error) {
+func purchaseWish(target WishList, token string, shopper *WishEditor, p WishPurchase) (wishChange, error) {
 	key, err := wishKey(target.Kind, target.ID, target.Owner, target.OwnerGeneration)
 	if err != nil {
 		return wishChange{}, err
@@ -583,7 +613,7 @@ func purchaseWish(target WishList, token, wishID, buyer string, shopper *WishEdi
 		if stored.ID != target.ID || token != "" && stored.Share.Token != token {
 			return WishList{}, ErrNotFound
 		}
-		next, err := stored.purchased(wishID, buyer, purchased)
+		next, err := stored.purchased(p)
 		switch {
 		case err != nil:
 			return WishList{}, err
@@ -594,27 +624,57 @@ func purchaseWish(target WishList, token, wishID, buyer string, shopper *WishEdi
 	}}, nil
 }
 
-// purchased is l with wishID's mark buyer's, or with their mark undone.
-func (l WishList) purchased(wishID, buyer string, purchased bool) (WishList, error) {
-	if !slices.ContainsFunc(l.Wishes, func(w Wish) bool { return w.ID == wishID }) {
-		return WishList{}, ErrNotFound
-	}
-	holder, marked := l.Purchases[wishID]
+func (l WishList) purchased(p WishPurchase) (WishList, error) {
+	i := slices.IndexFunc(l.Wishes, func(w Wish) bool { return w.ID == p.WishID })
 	switch {
-	case purchased && buyer == "", !purchased && marked && holder != buyer:
+	case i < 0:
+		return WishList{}, ErrNotFound
+	case len(p.Buyers) == 0 || slices.Contains(p.Buyers, ""):
 		return WishList{}, ErrWishNotBuyer
-	case purchased && marked && holder != buyer:
-		return WishList{}, ErrWishPurchased
-	case purchased == marked:
-		return l, nil
+	case p.Units < 0:
+		return WishList{}, fmt.Errorf("purchase of %d units", p.Units)
 	}
-	if purchased {
-		if l.Purchases == nil {
-			l.Purchases = map[string]string{}
+	marks := l.Purchases[p.WishID]
+	own, total := 0, 0
+	for b, n := range marks {
+		total += n
+		if slices.Contains(p.Buyers, b) {
+			own += n
 		}
-		l.Purchases[wishID] = buyer
+	}
+	holder := p.Buyers[0]
+	if i := slices.IndexFunc(p.Buyers, func(b string) bool { return marks[b] > 0 }); i >= 0 {
+		holder = p.Buyers[i]
+	}
+	units := p.Units
+	if p.AtLeast {
+		units = max(units, own)
+	}
+	switch {
+	case units == 0 && own == 0 && total > 0:
+		return WishList{}, ErrWishNotBuyer
+	case units == own:
+		return l, nil
+	case units > own && total-own+units > l.Wishes[i].Wanted():
+		return WishList{}, ErrWishPurchased
+	}
+	next := maps.Clone(marks)
+	for _, b := range p.Buyers {
+		delete(next, b)
+	}
+	if units > 0 {
+		if next == nil {
+			next = map[string]int{}
+		}
+		next[holder] = units
+	}
+	if len(next) == 0 {
+		delete(l.Purchases, p.WishID)
 	} else {
-		delete(l.Purchases, wishID)
+		if l.Purchases == nil {
+			l.Purchases = map[string]map[string]int{}
+		}
+		l.Purchases[p.WishID] = next
 	}
 	l.PurchaseRevision++
 	return l, nil
@@ -630,12 +690,26 @@ func (l WishList) saved(by WishEditor, stored WishList) WishList {
 	if l.Kind == WishPersonal {
 		l.Owner, l.OwnerGeneration = NormalizeEmail(by.Email), by.Generation
 	}
+	if l.Notes == nil {
+		// Older editors omit list notes. Keep the notes at the revision being saved.
+		l.Notes = stored.Notes
+	} else if *l.Notes == "" {
+		l.Notes = nil
+	}
 	l.Wishes = slices.Clone(l.Wishes)
 	if l.Wishes == nil {
 		l.Wishes = []Wish{}
 	}
+	for i, w := range l.Wishes {
+		if w.Quantity != 0 {
+			continue
+		}
+		if prev := slices.IndexFunc(stored.Wishes, func(old Wish) bool { return old.ID == w.ID }); prev >= 0 {
+			l.Wishes[i].Quantity = stored.Wishes[prev].Quantity
+		}
+	}
 	l.Share, l.Received, l.Purchases, l.PurchaseRevision = stored.Share, stored.Received, stored.Purchases, stored.PurchaseRevision
-	maps.DeleteFunc(l.Purchases, func(id, _ string) bool {
+	maps.DeleteFunc(l.Purchases, func(id string, _ map[string]int) bool {
 		return !slices.ContainsFunc(l.Wishes, func(w Wish) bool { return w.ID == id })
 	})
 	return l
@@ -644,6 +718,12 @@ func (l WishList) saved(by WishEditor, stored WishList) WishList {
 // clone copies a wish list, so a caller changing what it was given or got
 // back cannot change what is stored, as with DynamoDB.
 func (l WishList) clone() WishList {
+	if l.Notes != nil {
+		l.Notes = new(*l.Notes)
+	}
 	l.Wishes, l.Received, l.Purchases = slices.Clone(l.Wishes), slices.Clone(l.Received), maps.Clone(l.Purchases)
+	for id, marks := range l.Purchases {
+		l.Purchases[id] = maps.Clone(marks)
+	}
 	return l
 }

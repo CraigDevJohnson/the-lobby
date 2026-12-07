@@ -238,7 +238,7 @@ func (p *pair) wishes() []store.Wish {
 	out := []store.Wish{}
 	for i, id := range wishIDs {
 		if p.often() {
-			w := store.Wish{ID: id, Title: fmt.Sprintf("Wish %d", i)}
+			w := store.Wish{ID: id, Title: fmt.Sprintf("Wish %d", i), Quantity: p.r.Intn(4)}
 			if p.r.Intn(2) == 0 {
 				w.Notes, w.Budget = "a note", "25"
 			}
@@ -463,7 +463,11 @@ func (p *pair) one() {
 		by := p.editor(p.ownerOf(l, email), p.need(l.Kind)...)
 		p.same("SetWishShare", func(s store.Store) (any, error) { return s.SetWishShare(p.ctx, by, l, share) })
 	case 24:
-		l, token, wish, buyer, on := p.list(), pick(p, tokens), pick(p, wishIDs), pick(p, buyers), p.often()
+		l, token := p.list(), pick(p, tokens)
+		purchase := store.WishPurchase{WishID: pick(p, wishIDs), Buyers: []string{pick(p, buyers)}, Units: p.r.Intn(4), AtLeast: p.r.Intn(3) == 0}
+		if p.r.Intn(3) == 0 {
+			purchase.Buyers = append(purchase.Buyers, pick(p, buyers))
+		}
 		if p.often() {
 			token = l.Share.Token
 		}
@@ -473,7 +477,7 @@ func (p *pair) one() {
 			shopper = &by
 		}
 		p.same("SetWishPurchase", func(s store.Store) (any, error) {
-			return s.SetWishPurchase(p.ctx, l, token, wish, buyer, shopper, on)
+			return s.SetWishPurchase(p.ctx, l, token, shopper, purchase)
 		})
 	case 25:
 		if l := p.list(); p.r.Intn(3) == 0 {
