@@ -79,7 +79,7 @@ function shareToken(value: unknown): value is string {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }
 
-function webLink(value: unknown): value is string {
+export function webLink(value: unknown): value is string {
   if (typeof value !== "string" || !/^https?:\/\//i.test(value)) return false;
   try {
     const url = new URL(value);
