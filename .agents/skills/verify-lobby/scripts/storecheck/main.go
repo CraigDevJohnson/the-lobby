@@ -242,6 +242,9 @@ func (p *pair) wishes() []store.Wish {
 			if p.r.Intn(2) == 0 {
 				w.Notes, w.Budget = "a note", "25"
 			}
+			if p.r.Intn(2) == 0 {
+				w.URL, w.Image = "https://shop.example/"+id, "https://images.shop.example/"+id+".jpg"
+			}
 			out = append(out, w)
 		}
 	}
