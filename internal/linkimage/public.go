@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -13,27 +14,32 @@ import (
 // be made to, after the name has been looked up, so a name cannot give one
 // answer to a check and another to the connection.
 //
-// An address written out in addr is also judged before any socket is asked
-// for. Where the system has no IPv6, asking for the socket fails first, and
-// a link to a private IPv6 address would answer as unreachable.
+// An address written out in addr is also judged as written, before any
+// socket is asked for. The dialer unwraps an IPv4 address written inside an
+// IPv6 one, and would show the check only the IPv4 address. And where the
+// system has no IPv6, asking for the socket fails first, so a link to a
+// private IPv6 address would answer as unreachable.
 func dialPublic(ctx context.Context, network, addr string) (net.Conn, error) {
-	if to, err := netip.ParseAddrPort(addr); err == nil && !public(to.Addr()) {
+	if to, err := netip.ParseAddrPort(addr); err == nil && !reachable(to) {
 		return nil, ErrNotPublic
 	}
-	d := net.Dialer{Control: func(_, address string, _ syscall.RawConn) error {
-		to, err := netip.ParseAddrPort(address)
-		if err != nil || !public(to.Addr()) {
-			return ErrNotPublic
-		}
-		return nil
-	}}
+	d := net.Dialer{Control: admit}
 	return d.DialContext(ctx, network, addr)
 }
 
-// public reports whether a is a global unicast address on the public
-// internet.
-//
-// For IPv6 that is the one block set aside for global unicast, less the
+func admit(_, address string, _ syscall.RawConn) error {
+	to, err := netip.ParseAddrPort(address)
+	if err != nil || !reachable(to) {
+		return ErrNotPublic
+	}
+	return nil
+}
+
+func reachable(to netip.AddrPort) bool {
+	return public(to.Addr()) && (to.Port() == 80 || to.Port() == 443)
+}
+
+// For IPv6, public is the one block set aside for global unicast, less the
 // ranges in notPublic. Everything outside the block is refused without
 // being listed: loopback, unspecified, unique-local, link-local, multicast,
 // discard, and the IPv4-mapped, IPv4-compatible and NAT64 forms that carry
@@ -67,4 +73,56 @@ var notPublic = []netip.Prefix{
 	netip.MustParsePrefix("2001:db8::/32"),   // documentation
 	netip.MustParsePrefix("2002::/16"),       // 6to4
 	netip.MustParsePrefix("3fff::/20"),       // documentation
+}
+
+// privateNames are the names set aside for a machine or a network of one's
+// own: RFC 6761, RFC 6762, RFC 8375 and ICANN's reservation of internal.
+// Nothing under them is on the public internet.
+var privateNames = []string{"localhost", "local", "internal", "home.arpa"}
+
+// publicHost reports whether a browser would take host to the public
+// internet. No connection is made to a picture's host here, so its
+// spelling is all there is to judge: a public address, or a name that
+// could be public. A name with no dot, or under one of privateNames, is
+// not. Nor is one a browser settles by itself: it reads a name whose last
+// label is a number as an IPv4 address, and folds characters outside ASCII
+// into ones inside it.
+func publicHost(host string) bool {
+	if a, err := netip.ParseAddr(host); err == nil {
+		return public(a)
+	}
+	name := lower(strings.TrimSuffix(host, "."))
+	labels := strings.Split(name, ".")
+	for _, label := range labels {
+		if label == "" || strings.Trim(label, "abcdefghijklmnopqrstuvwxyz0123456789-_") != "" {
+			return false
+		}
+	}
+	if len(labels) < 2 || number(labels[len(labels)-1]) {
+		return false
+	}
+	return !slices.ContainsFunc(privateNames, func(private string) bool {
+		return name == private || strings.HasSuffix(name, "."+private)
+	})
+}
+
+// disguised reports whether host is a name that some readers take for an
+// IPv4 address: one whose last label is a number, such as 127.1,
+// 0x7f000001 or 0177.0.0.1. Browsers read those as addresses and so do some
+// resolvers, where this package would look a name up. An address written
+// the plain way is not disguised.
+func disguised(host string) bool {
+	if _, err := netip.ParseAddr(host); err == nil {
+		return false
+	}
+	host = strings.TrimSuffix(host, ".")
+	return number(host[strings.LastIndex(host, ".")+1:])
+}
+
+func number(label string) bool {
+	digits := "0123456789"
+	if hex, ok := strings.CutPrefix(lower(label), "0x"); ok {
+		label, digits = hex, "0123456789abcdef"
+	}
+	return strings.Trim(label, digits) == ""
 }

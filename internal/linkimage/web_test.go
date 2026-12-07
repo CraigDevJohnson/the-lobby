@@ -17,9 +17,6 @@ import (
 	"testing"
 )
 
-// web is the pretend internet a test stands up: invented names, each
-// answered by a listener on loopback. Its Finder reaches those names and,
-// for every other address, is held to dialPublic as the site's is.
 type web struct {
 	t      *testing.T
 	stands map[string]string
@@ -39,9 +36,8 @@ func (w *web) dial(ctx context.Context, network, addr string) (net.Conn, error) 
 	return dialPublic(ctx, network, addr)
 }
 
-// serve answers origin, such as "https://shop.example.com", with h, and
-// returns what was asked of it. An https origin needs example.com or a name
-// under it, which is what httptest's certificate covers.
+// An https origin needs example.com or a name under it, which is what
+// httptest's certificate covers.
 func (w *web) serve(origin string, h http.Handler) *asked {
 	w.t.Helper()
 	seen := &asked{}
@@ -60,7 +56,6 @@ func (w *web) serve(origin string, h http.Handler) *asked {
 	return seen
 }
 
-// stand makes origin lead to the listener at addr.
 func (w *web) stand(origin, addr string) {
 	w.t.Helper()
 	w.stands[hostPort(w.t, origin)] = addr
@@ -79,7 +74,6 @@ func hostPort(t *testing.T, origin string) string {
 	return net.JoinHostPort(u.Hostname(), port)
 }
 
-// asked is the requests one origin received.
 type asked struct {
 	mu       sync.Mutex
 	requests []*http.Request
@@ -97,12 +91,10 @@ func (a *asked) all() []*http.Request {
 	return append([]*http.Request(nil), a.requests...)
 }
 
-// bystander is a loopback listener that no lookup may reach. It tells each
-// connection how many came before it.
 type bystander struct {
-	addr string
-	port string
-	asks atomic.Uint32
+	addr     string
+	port     string
+	ownCalls atomic.Uint32
 }
 
 func newBystander(t *testing.T, network, on string) *bystander {
@@ -112,12 +104,12 @@ func newBystander(t *testing.T, network, on string) *bystander {
 		t.Skipf("no listener on %s: %v", on, err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	go count(ln)
+	go tellEachCallerHowManyCameBefore(ln)
 	_, port, _ := net.SplitHostPort(ln.Addr().String())
 	return &bystander{addr: ln.Addr().String(), port: port}
 }
 
-func count(ln net.Listener) {
+func tellEachCallerHowManyCameBefore(ln net.Listener) {
 	for earlier := uint32(0); ; earlier++ {
 		c, err := ln.Accept()
 		if err != nil {
@@ -128,10 +120,9 @@ func count(ln net.Listener) {
 	}
 }
 
-// untouched reports whether nothing but untouched itself has connected to
-// b. It connects once to ask. Connections are taken in the order they
-// arrive, so one a lookup made before this is counted.
-func (b *bystander) untouched(t *testing.T) bool {
+// A listener hands out connections in the order they arrived, so the answer
+// to this call counts every connection a lookup made before it.
+func (b *bystander) callersBefore(t *testing.T) uint32 {
 	t.Helper()
 	c, err := net.Dial("tcp", b.addr)
 	if err != nil {
@@ -142,12 +133,16 @@ func (b *bystander) untouched(t *testing.T) bool {
 	if err := binary.Read(c, binary.BigEndian, &earlier); err != nil {
 		t.Fatalf("ask the bystander: %v", err)
 	}
-	return earlier == b.asks.Add(1)-1
+	return earlier
 }
 
-// proxy is where the environment says requests should go, for every test.
-// Nothing may connect to it.
-var proxy *bystander
+func (b *bystander) untouched(t *testing.T) bool {
+	t.Helper()
+	ownEarlier := b.ownCalls.Add(1) - 1
+	return b.callersBefore(t) == ownEarlier
+}
+
+var environmentProxy *bystander
 
 func TestMain(m *testing.M) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -155,22 +150,20 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "no listener for the proxy:", err)
 		os.Exit(1)
 	}
-	go count(ln)
-	proxy = &bystander{addr: ln.Addr().String()}
+	go tellEachCallerHowManyCameBefore(ln)
+	environmentProxy = &bystander{addr: ln.Addr().String()}
 	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"} {
-		os.Setenv(name, "http://"+proxy.addr)
+		os.Setenv(name, "http://"+environmentProxy.addr)
 	}
 	os.Unsetenv("NO_PROXY")
 	os.Unsetenv("no_proxy")
 	os.Exit(m.Run())
 }
 
-// webPage is a web page with head in its head.
 func webPage(head string) http.Handler {
 	return document("<!doctype html><html><head><title>A chair</title>" + head + "</head><body><h1>A chair</h1></body></html>")
 }
 
-// document answers body as HTML.
 func document(body string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -182,8 +175,6 @@ func ogImage(address string) string {
 	return `<meta property="og:image" content="` + address + `">`
 }
 
-// find runs one lookup and fails the test unless it answers exactly want
-// and wantErr, the fixed value itself.
 func find(t *testing.T, f *Finder, link, want string, wantErr error) {
 	t.Helper()
 	got, err := f.Find(context.Background(), link)

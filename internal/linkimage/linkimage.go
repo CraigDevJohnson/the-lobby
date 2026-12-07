@@ -1,5 +1,5 @@
 // Package linkimage finds the picture a product page names for itself, so
-// a Wish with a Product link can show a thumbnail nobody uploaded.
+// a Wish with a Product link can show a picture nobody uploaded.
 //
 // The link is whatever a Member typed and the page is whatever the internet
 // answers, so both are treated as hostile. A Finder connects only to public
@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -27,29 +28,33 @@ var (
 	// ErrNotPublic: the link, or somewhere it redirected, is not an
 	// address on the public web.
 	ErrNotPublic = errors.New("linkimage: not a public web address")
-	// ErrUnreachable: no answer came within the bounds.
+	// ErrUnreachable: the connection failed, or the answer did not come
+	// within the bounds of time, redirects and bytes.
 	ErrUnreachable = errors.New("linkimage: no answer within the bounds")
-	// ErrRefused: the answer was not a web page.
+	// ErrRefused: the answer was not a page, by its status or its type.
 	ErrRefused = errors.New("linkimage: the answer was not a web page")
-	// ErrNoImage: the page names no picture that may be shown.
+	// ErrNoImage: the page was read, and no picture it names passes the
+	// rules for one.
 	ErrNoImage = errors.New("linkimage: the page names no usable picture")
 )
 
-// The bounds on one lookup. A page longer than maxPage is judged by its
-// first maxPage bytes, counted after decompression.
+// A page longer than maxPage is judged by its first maxPage bytes, counted
+// after decompression. maxWire is the most bytes read from one connection.
+// It holds a page of maxPage, its headers and the TLS around them with room
+// to spare, so it stops only an answer that spends more bytes on the wire
+// than it unpacks to.
 const (
 	patience     = 3 * time.Second
 	maxRedirects = 3
 	maxPage      = 512 << 10
 	maxHeaders   = 64 << 10
+	maxWire      = 1 << 20
 )
 
-const userAgent = "Mozilla/5.0 (compatible; TheLobby-LinkPreview/1.0)"
+const anonymousUserAgent = "Mozilla/5.0 (compatible; LinkPreview/1.0)"
 
 // Finder looks pictures up. One Finder serves any number of lookups at once.
 type Finder struct {
-	// transport is used bare, with no http.Client over it. It follows no
-	// redirect and keeps no cookie, so visit decides every hop.
 	transport *http.Transport
 	patience  time.Duration
 }
@@ -58,21 +63,38 @@ type Finder struct {
 // nothing else.
 func New() *Finder { return newFinder(dialPublic, nil) }
 
-// newFinder makes a Finder that connects through dial and trusts roots, or
-// the system's certificate authorities when roots is nil. Only New and this
-// package's tests call it. The tests pass a dial that stands invented names
-// at loopback listeners.
 func newFinder(dial func(ctx context.Context, network, addr string) (net.Conn, error), roots *x509.CertPool) *Finder {
 	return &Finder{
 		patience: patience,
-		// Proxy stays unset, so no proxy from the environment is used.
 		transport: &http.Transport{
-			DialContext:            dial,
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				conn, err := dial(ctx, network, addr)
+				if err != nil {
+					return nil, err
+				}
+				m := &metered{Conn: conn}
+				m.left.Store(maxWire)
+				return m, nil
+			},
 			TLSClientConfig:        &tls.Config{RootCAs: roots},
 			DisableKeepAlives:      true,
 			MaxResponseHeaderBytes: maxHeaders,
 		},
 	}
+}
+
+type metered struct {
+	net.Conn
+	left atomic.Int64
+}
+
+func (m *metered) Read(p []byte) (int, error) {
+	if m.left.Load() <= 0 {
+		return 0, ErrUnreachable
+	}
+	n, err := m.Conn.Read(p)
+	m.left.Add(-int64(n))
+	return n, err
 }
 
 // Find answers the https address of the picture the page at link names for
@@ -97,10 +119,6 @@ func (f *Finder) Find(ctx context.Context, link string) (string, error) {
 	}
 }
 
-// visit asks for one page. It answers the picture the page names, or the
-// address the page has moved to, or the reason there is neither. Every hop
-// of a lookup goes through here, so every hop is held to the same rules and
-// starts from a request that carries nothing from the hop before.
 func (f *Finder) visit(ctx context.Context, page *url.URL) (picture string, moved *url.URL, err error) {
 	if !followable(page) {
 		return "", nil, ErrNotPublic
@@ -109,7 +127,7 @@ func (f *Finder) visit(ctx context.Context, page *url.URL) (picture string, move
 	if err != nil {
 		return "", nil, ErrNotPublic
 	}
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", anonymousUserAgent)
 	req.Header.Set("Accept", "text/html, application/xhtml+xml")
 	resp, err := f.transport.RoundTrip(req)
 	if err != nil {
@@ -135,9 +153,11 @@ func (f *Finder) visit(ctx context.Context, page *url.URL) (picture string, move
 	return picture, nil, nil
 }
 
-// followable reports whether a lookup may ask for u: an http or https
-// address with a host, no user info, and the scheme's own port.
 func followable(u *url.URL) bool {
+	return webAddress(u) && !disguised(u.Hostname())
+}
+
+func webAddress(u *url.URL) bool {
 	port, web := map[string]string{"http": "80", "https": "443"}[u.Scheme]
 	return web && u.Hostname() != "" && u.User == nil && (u.Port() == "" || u.Port() == port)
 }
@@ -151,15 +171,23 @@ func redirect(status int) bool {
 	return false
 }
 
-// mediaType is a Content-Type or a script's type without its parameters, in
-// lower case.
 func mediaType(s string) string {
 	kind, _, _ := strings.Cut(s, ";")
-	return strings.ToLower(strings.TrimSpace(kind))
+	return lower(strings.TrimSpace(kind))
 }
 
-// reason reduces a failure to one of the fixed errors, so that nothing the
-// link or the far side said travels on to a log.
+// lower puts the ASCII capitals of s in lower case and leaves the rest
+// alone. strings.ToLower also turns a few characters outside ASCII into
+// letters inside it, and those would then pass for the letters.
+func lower(s string) string {
+	return strings.Map(func(r rune) rune {
+		if 'A' <= r && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, s)
+}
+
 func reason(err error) error {
 	for _, fixed := range []error{ErrNotPublic, ErrNoImage} {
 		if errors.Is(err, fixed) {

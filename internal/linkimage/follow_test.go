@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -50,10 +51,13 @@ func TestFindRefusesWhatIsNotAPlainWebLink(t *testing.T) {
 func TestFindFollowsALinkOnItsSchemesOwnPort(t *testing.T) {
 	w := newWeb(t)
 	w.serve("http://shop.test", webPage(ogImage(chair)))
+	w.serve("http://shop.test.", webPage(ogImage(chair)))
 	w.serve(shop, webPage(ogImage(chair)))
 	for _, link := range []string{
 		"http://shop.test/chair",
 		"http://shop.test:80/chair",
+		"http://shop.test:/chair",
+		"http://shop.test./chair",
 		"HTTP://shop.test/chair",
 		"https://shop.example.com/chair",
 		"https://shop.example.com:443/chair",
@@ -61,8 +65,6 @@ func TestFindFollowsALinkOnItsSchemesOwnPort(t *testing.T) {
 		find(t, w.finder(), link, chair, nil)
 	}
 }
-
-// TestPublic holds the full list of ranges.
 
 func TestFindRefusesAnAddressThatIsNotPublic(t *testing.T) {
 	links := []string{
@@ -99,6 +101,18 @@ func TestFindRefusesAnAddressThatIsNotPublic(t *testing.T) {
 	}
 }
 
+func TestFindRefusesANameThatReadsAsAnAddress(t *testing.T) {
+	hosts := []string{"127.1", "2130706433", "0x7f000001", "0X7F000001", "0177.0.0.1", "0x7f.0.0.1", "127.0.0.1.", "shop.test.7", "shop.0x"}
+	for _, host := range hosts {
+		w := newWeb(t)
+		seen := w.serve("http://"+host, webPage(ogImage(chair)))
+		find(t, w.finder(), "http://"+host+"/chair", "", ErrNotPublic)
+		if len(seen.all()) != 0 {
+			t.Errorf("a lookup asked %s for a page", host)
+		}
+	}
+}
+
 func TestFindLeavesALoopbackListenerAlone(t *testing.T) {
 	b := newBystander(t, "tcp4", "127.0.0.1:0")
 	for _, host := range []string{"127.0.0.1", "localhost", "[::ffff:127.0.0.1]"} {
@@ -115,6 +129,8 @@ func TestFindHoldsEveryRedirectToTheSameRules(t *testing.T) {
 	w := newWeb(t)
 	w.stand("http://backstage.test:8080", b.addr)
 	w.stand("https://backstage.test:8443", b.addr)
+	w.stand("http://2130706433", b.addr)
+	w.stand("http://0x7f.1", b.addr)
 	w.serve("http://shop.test", http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Location", r.URL.Query().Get("to"))
 		rw.WriteHeader(http.StatusFound)
@@ -124,6 +140,8 @@ func TestFindHoldsEveryRedirectToTheSameRules(t *testing.T) {
 		"http://localhost:" + b.port + "/",
 		"http://backstage.test:8080/",
 		"https://backstage.test:8443/",
+		"http://2130706433/",
+		"http://0x7f.1/",
 		"http://localhost/",
 		"http://127.0.0.1/",
 		"http://[::1]/",
@@ -167,38 +185,35 @@ func TestFindSendsABareGetOnEveryHop(t *testing.T) {
 	if len(hops) != 6 {
 		t.Fatalf("two lookups made %d requests, want 6", len(hops))
 	}
+	want := http.Header{
+		"User-Agent":      {"Mozilla/5.0 (compatible; LinkPreview/1.0)"},
+		"Accept":          {"text/html, application/xhtml+xml"},
+		"Accept-Encoding": {"gzip"},
+		"Connection":      {"close"},
+	}
 	for _, r := range hops {
-		if r.Method != http.MethodGet {
-			t.Errorf("%s: method %s, want GET", r.URL.Path, r.Method)
+		if r.Method != http.MethodGet || r.ContentLength != 0 {
+			t.Errorf("%s: %s with a body of %d bytes, want a GET with none", r.URL.Path, r.Method, r.ContentLength)
 		}
-		for _, name := range []string{"Cookie", "Authorization", "Proxy-Authorization", "Referer"} {
-			if _, sent := r.Header[name]; sent {
-				t.Errorf("%s: sent a %s header", r.URL.Path, name)
-			}
-		}
-		if got, want := r.Header.Get("User-Agent"), "Mozilla/5.0 (compatible; TheLobby-LinkPreview/1.0)"; got != want {
-			t.Errorf("%s: User-Agent %q, want %q", r.URL.Path, got, want)
+		if !reflect.DeepEqual(r.Header, want) {
+			t.Errorf("%s: sent the headers %v, want only %v", r.URL.Path, r.Header, want)
 		}
 	}
 }
 
-// TestMain points the environment's proxy settings at a listener.
 func TestFindUsesNoProxyFromTheEnvironment(t *testing.T) {
 	w := newWeb(t)
 	w.serve("http://shop.test", webPage(ogImage(chair)))
 	w.serve(shop, webPage(ogImage(chair)))
 	find(t, w.finder(), "http://shop.test/chair", chair, nil)
 	find(t, w.finder(), shop+"/chair", chair, nil)
-	if !proxy.untouched(t) {
+	if !environmentProxy.untouched(t) {
 		t.Error("a lookup connected to the environment's proxy")
 	}
 }
 
-// stall answers nothing for as long as it is asked.
 var stall = http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
 
-// trickle sends head at once, then a byte at a time for as long as it is
-// asked.
 func trickle(head string) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Content-Type", "text/html")
@@ -221,7 +236,6 @@ func TestFindGivesUpOnAPageThatStalls(t *testing.T) {
 	cases := map[string]http.Handler{
 		"no answer at all":              stall,
 		"a body that trickles":          trickle("<html><head>"),
-		"a trickle after the picture":   trickle("<html><head>" + ogImage(chair) + "</head>"),
 		"a redirect to a stalling page": http.RedirectHandler("http://slow.test/", http.StatusFound),
 	}
 	for name, h := range cases {
@@ -232,6 +246,49 @@ func TestFindGivesUpOnAPageThatStalls(t *testing.T) {
 			f := w.finder()
 			f.patience = 100 * time.Millisecond
 			find(t, f, "http://shop.test/chair", "", ErrUnreachable)
+		})
+	}
+}
+
+func TestFindAnswersAtTheFirstOpenGraphPicture(t *testing.T) {
+	w := newWeb(t)
+	w.serve("http://shop.test", trickle("<html><head>"+meta("name", "twitter:image", cdn("side"))+ogImage(chair)))
+	start := time.Now()
+	find(t, w.finder(), "http://shop.test/chair", chair, nil)
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("Find took %v: it waited for the rest of the page", took)
+	}
+}
+
+func cut(head string) http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		rw.Header().Set("Content-Type", "text/html")
+		rw.Header().Set("Content-Length", strconv.Itoa(len(head)+1))
+		io.WriteString(rw, head)
+	})
+}
+
+func TestFindKeepsThePictureOfAPageThatStops(t *testing.T) {
+	head := "<html><head>" + meta("name", "twitter:image", chair)
+	cases := []struct {
+		name    string
+		page    http.Handler
+		want    string
+		wantErr error
+	}{
+		{"a stall after the picture", trickle(head), chair, nil},
+		{"a stall inside the next tag", trickle(head + `<meta property="og:image" content="` + cdn("side")), chair, nil},
+		{"a connection cut after the picture", cut(head), chair, nil},
+		{"a connection cut inside the picture's tag", cut(`<html><head><meta name="twitter:image" content="` + chair), "", ErrUnreachable},
+		{"a connection cut before any picture", cut("<html><head>"), "", ErrUnreachable},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w := newWeb(t)
+			w.serve("http://shop.test", c.page)
+			f := w.finder()
+			f.patience = 100 * time.Millisecond
+			find(t, f, "http://shop.test/chair", c.want, c.wantErr)
 		})
 	}
 }
@@ -298,7 +355,6 @@ func TestFindFollowsEachKindOfRedirect(t *testing.T) {
 	}
 }
 
-// endless sends head, then padding for as long as it is asked.
 func endless(head string) http.Handler {
 	padding := strings.Repeat("<p>padding</p>\n", 4096)
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -312,7 +368,6 @@ func endless(head string) http.Handler {
 	})
 }
 
-// gzipped answers body as compressed HTML.
 func gzipped(body string) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
@@ -328,6 +383,7 @@ func gzipped(body string) http.Handler {
 }
 
 func TestFindReadsTheFirstHalfMegabyteOfAPage(t *testing.T) {
+	const maxPage = 512 << 10
 	tag := ogImage(chair)
 	spaces := func(n int) string { return strings.Repeat(" ", n) }
 	cases := []struct {
@@ -339,10 +395,57 @@ func TestFindReadsTheFirstHalfMegabyteOfAPage(t *testing.T) {
 		{"the picture ends on the last byte read", document(spaces(maxPage-len(tag)) + tag + spaces(maxPage)), chair, nil},
 		{"the picture is cut by one byte", document(spaces(maxPage-len(tag)+1) + tag), "", ErrNoImage},
 		{"the picture comes after the last byte read", document(spaces(maxPage) + tag), "", ErrNoImage},
+		{"a better picture comes after the last byte read", document(meta("name", "twitter:image", cdn("side")) + spaces(maxPage) + tag), cdn("side"), nil},
 		{"a page with no end, picture first", endless(tag), chair, nil},
 		{"a page with no end and no picture", endless(""), "", ErrNoImage},
 		{"compressed, picture ends on the last byte read", gzipped(spaces(maxPage-len(tag)) + tag + spaces(8*maxPage)), chair, nil},
 		{"compressed, picture after the last byte read", gzipped(spaces(maxPage) + tag), "", ErrNoImage},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w := newWeb(t)
+			w.serve("http://shop.test", c.page)
+			find(t, w.finder(), "http://shop.test/chair", c.want, c.wantErr)
+		})
+	}
+}
+
+func hollow(wire int, then string) http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		rw.Header().Set("Content-Type", "text/html")
+		rw.Header().Set("Content-Encoding", "gzip")
+		sent := &tally{to: rw}
+		z := gzip.NewWriter(sent)
+		for sent.bytes < wire {
+			if z.Flush() != nil {
+				return
+			}
+		}
+		io.WriteString(z, then)
+		z.Close()
+	})
+}
+
+type tally struct {
+	to    io.Writer
+	bytes int
+}
+
+func (c *tally) Write(p []byte) (int, error) {
+	n, err := c.to.Write(p)
+	c.bytes += n
+	return n, err
+}
+
+func TestFindCapsTheBytesOfOneAnswer(t *testing.T) {
+	cases := []struct {
+		name    string
+		page    http.Handler
+		want    string
+		wantErr error
+	}{
+		{"half a megabyte spent on nothing", hollow(512<<10, ogImage(chair)), chair, nil},
+		{"a megabyte spent on nothing", hollow(1<<20, ogImage(chair)), "", ErrUnreachable},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -359,8 +462,8 @@ func TestFindCapsTheResponseHeaders(t *testing.T) {
 		want    string
 		wantErr error
 	}{
-		{maxHeaders / 4, chair, nil},
-		{maxHeaders * 4, "", ErrUnreachable},
+		{48 << 10, chair, nil},
+		{96 << 10, "", ErrUnreachable},
 	}
 	for _, c := range cases {
 		w := newWeb(t)
@@ -408,6 +511,7 @@ func TestFindReadsOnlyAWebPageAnsweredOK(t *testing.T) {
 		{"a picture", 200, "image/png", ErrRefused},
 		{"a download", 200, "application/octet-stream", ErrRefused},
 		{"nearly HTML", 200, "text/htmlx", ErrRefused},
+		{"XHTML with a letter from outside ASCII", 200, "appl\u0130cation/xhtml+xml", ErrRefused},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

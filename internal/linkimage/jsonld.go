@@ -5,19 +5,19 @@ import (
 	"slices"
 )
 
-// productImages answers the images of each Schema.org Product in one
-// JSON-LD script, in the script's order. The Product may be the top-level
-// object, an item of a top-level list, or an item of either one's @graph.
-// A script that is not JSON names none.
+// Decoding builds every value in a script, at many times the script's own
+// size, and the scripts that describe a product are far shorter than this.
+const maxScript = 128 << 10
+
 func productImages(script []byte) []string {
 	var doc any
-	if err := json.Unmarshal(script, &doc); err != nil {
+	if len(script) > maxScript || json.Unmarshal(script, &doc) != nil {
 		return nil
 	}
 	var found []string
 	for _, top := range list(doc) {
 		for _, node := range append([]any{top}, list(object(top)["@graph"])...) {
-			if n := object(node); product(n["@type"]) {
+			if n := object(node); isProduct(n["@type"]) {
 				found = append(found, images(n["image"])...)
 			}
 		}
@@ -25,7 +25,6 @@ func productImages(script []byte) []string {
 	return found
 }
 
-// list reads a JSON-LD value that may be one item or a list of items.
 func list(v any) []any {
 	switch v := v.(type) {
 	case nil:
@@ -36,20 +35,17 @@ func list(v any) []any {
 	return []any{v}
 }
 
-// object reads v as a JSON object, which is empty when v is anything else.
 func object(v any) map[string]any {
 	o, _ := v.(map[string]any)
 	return o
 }
 
-func product(types any) bool {
+func isProduct(types any) bool {
 	return slices.ContainsFunc(list(types), func(t any) bool {
 		return t == "Product" || t == "https://schema.org/Product" || t == "http://schema.org/Product"
 	})
 }
 
-// images reads a Product's image: an address, an ImageObject that holds
-// one in url or contentUrl, or a list of either.
 func images(v any) []string {
 	var found []string
 	for _, item := range list(v) {

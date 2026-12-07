@@ -83,7 +83,53 @@ func TestPublic(t *testing.T) {
 	}
 }
 
-// A name is judged by the address it leads to, at the moment of connecting.
+func TestAdmitTakesOnlyPublicAddressesOnWebPorts(t *testing.T) {
+	cases := []struct {
+		address string
+		want    error
+	}{
+		{"8.8.8.8:80", nil},
+		{"8.8.8.8:443", nil},
+		{"[2606:4700:4700::1111]:80", nil},
+		{"[2606:4700:4700::1111]:443", nil},
+		{"8.8.8.8:0", ErrNotPublic},
+		{"8.8.8.8:22", ErrNotPublic},
+		{"8.8.8.8:8080", ErrNotPublic},
+		{"8.8.8.8:8443", ErrNotPublic},
+		{"[2606:4700:4700::1111]:25", ErrNotPublic},
+		{"127.0.0.1:80", ErrNotPublic},
+		{"10.0.0.8:443", ErrNotPublic},
+		{"169.254.169.254:80", ErrNotPublic},
+		{"[::1]:443", ErrNotPublic},
+		{"[::ffff:8.8.8.8]:443", ErrNotPublic},
+		{"[fe80::1%lo0]:80", ErrNotPublic},
+		{"8.8.8.8", ErrNotPublic},
+		{"shop.test:80", ErrNotPublic},
+		{"", ErrNotPublic},
+	}
+	for _, c := range cases {
+		if got := admit("tcp", c.address, nil); got != c.want {
+			t.Errorf("admit(%q) = %v, want %v", c.address, got, c.want)
+		}
+	}
+}
+
+// The dialer unwraps an IPv4 address written inside an IPv6 one, so admit
+// would see only a public IPv4 address.
+func TestDialPublicJudgesAnAddressAsWritten(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, addr := range []string{"[::ffff:8.8.8.8]:80", "[::ffff:93.184.216.34]:443"} {
+		conn, err := dialPublic(ctx, "tcp", addr)
+		if err == nil {
+			conn.Close()
+		}
+		if err != ErrNotPublic {
+			t.Errorf("dialPublic(%s) = %v, want ErrNotPublic", addr, err)
+		}
+	}
+}
+
 func TestDialPublicRefusesWhatLeadsToLoopback(t *testing.T) {
 	cases := []struct{ network, listen, host string }{
 		{"tcp4", "127.0.0.1:0", "127.0.0.1"},
