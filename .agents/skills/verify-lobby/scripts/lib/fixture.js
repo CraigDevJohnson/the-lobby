@@ -1,9 +1,8 @@
 "use strict";
 
-// A fixture is a state the site cannot make in a run: one it no longer makes,
-// or one that takes another day, as a wish added before today does. It is
-// written straight into the run's table stand-in, so it proves nothing about
-// how the state came to be. Only what the site then does with it counts.
+// A fixture is a state the site itself can no longer make. It is written
+// straight into the run's table stand-in, so it proves nothing about how the
+// state came to be. Only what the site then does with it counts.
 
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -46,8 +45,6 @@ async function addMemberLink(run, email, endedTeam) {
   return { route };
 }
 
-// WHEN for a wish's date: an RFC 3339 instant, as Unix seconds, or null for
-// the word none. The store keeps 0 for no date, so the instant must be later.
 function addedAt(when) {
   if (when === "none") return null;
   const parts = /^(\d{4})-(\d\d)-(\d\d)T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/i.exec(when);
@@ -58,9 +55,6 @@ function addedAt(when) {
   return seconds;
 }
 
-// Sets added_at on the wish titled title on a Member's own list (wishKey and
-// wishItem in internal/store/dynamo.go) to seconds, or removes it for null.
-// Nothing else in the item changes, its revision included.
 async function setWishAdded(run, email, title, seconds) {
   const { Item: member } = await call(run, "GetItem", { Key: { id: { S: `member#${email}` } }, ConsistentRead: true });
   if (!member) fail(`${email} is not a Member of this run`);

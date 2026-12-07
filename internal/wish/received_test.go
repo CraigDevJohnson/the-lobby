@@ -49,7 +49,6 @@ func TestReceivedWishesAreTheEditorsAlone(t *testing.T) {
 	const notes = "Sizes on this list"
 	kite := wishJSON{ID: wish1, Title: "Secret Kite", URL: "https://shop.example/kite", Notes: "The red one", Occasion: "Birthday", Priority: "high", Category: "Toys", Budget: "25-49", Quantity: 4}
 	l := requireList(t, s.save(kid, input{ID: listA, Kind: store.WishPersonal, Name: "Kid", Notes: new(notes), Wishes: []wishJSON{kite, {ID: wish2, Title: "A book"}}}))
-	// The editor reads the kite back with the time the site first saved it.
 	kite.AddedAt = openedAt
 	if l.Received == nil || len(l.Received) != 0 {
 		t.Fatalf("a new list's editor should get an empty Received: %+v", l)
@@ -132,10 +131,6 @@ func TestReceivedWishesAreTheEditorsAlone(t *testing.T) {
 	}
 }
 
-// A wish received and put back has the time it was first saved, for its
-// editor while it is received, and for the family and the link once it is
-// back, however late it comes back. While it is received, a save that gives
-// it again, as a new wish with a new time, is refused.
 func TestAReceivedWishKeepsWhenItWasAdded(t *testing.T) {
 	s := newSite(t)
 	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)

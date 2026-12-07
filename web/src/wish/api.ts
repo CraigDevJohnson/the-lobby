@@ -21,8 +21,6 @@ export type WishInput = {
 // How many of a wish shoppers have marked purchased in all, and how many of
 // those are the reader's. Purchased says every one asked for is marked.
 export type Purchase = { purchased: boolean; total: number; yours: number };
-// A wish without addedAt was saved before the site kept when each wish was
-// added.
 export type Wish = WishInput & { purchase?: Purchase; addedAt?: Date };
 // A purchase change is purchased, for a wish asking for one, or how many of
 // it the shopper bought, none to undo.

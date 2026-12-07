@@ -346,15 +346,10 @@ func TestSharedWishListNeedsTheTokenAndTheRecipient(t *testing.T) {
 	}
 }
 
-// datedItem is listItem with the kite asking for three and added at a time.
 func datedItem(buyer string) string {
 	return strings.Replace(listItem(2, "a", buyer), `"title":{"S":"Kite"}`, `"title":{"S":"Kite"},"quantity":{"N":"3"},"added_at":{"N":"1765139898"}`, 1)
 }
 
-// A wish's time is a number in the list's item beside its quantity, and a
-// wish without one has no added_at. A save keeps the time stored for each
-// wish the list has, and a purchase or a new link puts the wishes back as
-// they were read.
 func TestWishTimesAreKeptInTheListsItem(t *testing.T) {
 	ctx := context.Background()
 	var read map[string]json.RawMessage
@@ -395,8 +390,6 @@ func TestWishTimesAreKeptInTheListsItem(t *testing.T) {
 	}
 }
 
-// A wish received takes its time into the item's received, and put back it
-// takes the same time to the end of the wishes.
 func TestAReceivedWishKeepsItsTimeInTheListsItem(t *testing.T) {
 	ctx := context.Background()
 	kite := `{"M":{"id":{"S":"` + wish1 + `"},"title":{"S":"Kite"},"quantity":{"N":"3"},"added_at":{"N":"1765139898"}}}`

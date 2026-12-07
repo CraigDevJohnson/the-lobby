@@ -227,7 +227,7 @@ const MaxWishQuantity = 10
 // before quantities has none, and asks for one (Wanted). A save that omits
 // Quantity keeps the existing wish's value. AddedAt is when the wish was
 // first saved, in Unix seconds, and 0 for a wish saved before the site kept
-// it. Only the save that puts a wish on its list sets it (WishList.saved).
+// it. Only the save that puts a wish on its list sets it.
 // A wish received and put back keeps it, as it keeps every other field.
 type Wish struct {
 	ID       string `dynamodbav:"id"`
@@ -690,8 +690,7 @@ func (l WishList) purchased(p WishPurchase) (WishList, error) {
 // saved is l as a save by by writes it over stored: at the next revision, a
 // personal list as by's own, a managed list as nobody's, never with nil
 // wishes, and with stored's link, its Received wishes and its marks on the
-// wishes l has. A wish stored already has keeps stored's AddedAt, 0
-// included, and keeps stored's Quantity when l gives it none.
+// wishes l has.
 func (l WishList) saved(by WishEditor, stored WishList) WishList {
 	l.Revision++
 	l.Owner, l.OwnerGeneration = "", ""

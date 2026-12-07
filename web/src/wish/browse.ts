@@ -78,16 +78,11 @@ function searchFields(wish: Wish): string[] {
   return [wish.title, ...shownTags(wish).map(({ text }) => text), linkHost(wish.url), wish.notes ?? ""].map((field) => field.toLowerCase());
 }
 
-// Newer wishes first, and wishes saved before the site kept when each was
-// added after every dated one.
-function newer(a: Wish, b: Wish): number {
+function newestFirstUndatedLast(a: Wish, b: Wish): number {
   if (!a.addedAt || !b.addedAt) return Number(!a.addedAt) - Number(!b.addedAt);
   return b.addedAt.getTime() - a.addedAt.getTime();
 }
 
-// The sorts the wishes offer, in the order the page lists them: the saved
-// order always, newest first while a wish is dated and there is another to
-// put it before, and each tag while a wish carries it.
 export function sorts(wishes: Wish[]): Sort[] {
   const offered: Sort[] = ["saved"];
   if (wishes.length > 1 && wishes.some((wish) => wish.addedAt)) offered.push("newest");
@@ -118,7 +113,7 @@ export function arrange(wishes: Wish[], wanted: Browse): { shown: Wish[]; applie
   });
   const first = applied.sort;
   if (first === "newest") {
-    shown.sort(newer);
+    shown.sort(newestFirstUndatedLast);
   } else if (first !== "saved") {
     const precedence = [first, ...tags.filter((tag) => tag !== first)];
     shown.sort((a, b) => {

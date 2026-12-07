@@ -95,10 +95,6 @@ func TestWishListsSaveOverTheRevisionRead(t *testing.T) {
 	}
 }
 
-// A save keeps the time each wish the list already has was added, none
-// included, whatever it is given and whether or not it gives a quantity, and
-// takes the time given for a wish new to the list. A mark, a count, its undo
-// and a new link change no wish's time.
 func TestWishesKeepWhenTheyWereFirstSaved(t *testing.T) {
 	ctx := context.Background()
 	m := NewMemory()
@@ -136,9 +132,6 @@ func TestWishesKeepWhenTheyWereFirstSaved(t *testing.T) {
 	}
 }
 
-// A wish received and put back keeps the time it was added, and a wish
-// without one stays without. While it is received, a save that gives it
-// again as new, with a time of its own, is refused.
 func TestMemoryKeepsAReceivedWishsTime(t *testing.T) {
 	ctx := context.Background()
 	m := NewMemory()

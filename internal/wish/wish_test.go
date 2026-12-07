@@ -41,7 +41,6 @@ const (
 	wish2 = "22222222222222222222222222222222"
 )
 
-// openedAt is the site's clock when a test begins, as an answer gives it.
 const openedAt = "2026-12-07T20:38:18Z"
 
 type site struct {
@@ -51,8 +50,7 @@ type site struct {
 	sessions *session.Manager
 	log      *bytes.Buffer
 	wrap     *racing
-	// clock is the site's time in Unix seconds, which a test moves on.
-	clock atomic.Int64
+	clock    atomic.Int64
 }
 
 // racing lets a test change the table between the access check and the
@@ -105,8 +103,6 @@ func newSite(t *testing.T) *site {
 	return s
 }
 
-// at moves the site's clock to when, written as an answer gives it, and
-// answers when.
 func (s *site) at(when string) string {
 	s.t.Helper()
 	moment, err := time.Parse(time.RFC3339, when)
@@ -236,8 +232,6 @@ func listOf(a answer) listJSON {
 	return l
 }
 
-// added is when each wish in a's list, shared list or family says it was
-// added, by wish ID, leaving out a wish that says nothing.
 func added(t *testing.T, a answer) map[string]string {
 	t.Helper()
 	var body struct {
@@ -514,9 +508,6 @@ func TestStaleWritesAreConflicts(t *testing.T) {
 	}
 }
 
-// A wish keeps the time its list was first saved with it, through an edit, a
-// rename and a new order, whatever time the page sends. A wish added later
-// has its own, and one removed and added again starts afresh.
 func TestAWishKeepsWhenItWasFirstSaved(t *testing.T) {
 	s := newSite(t)
 	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)
@@ -559,9 +550,6 @@ func TestAWishKeepsWhenItWasFirstSaved(t *testing.T) {
 	}
 }
 
-// A wish saved before the site kept the time says nothing of it, to the
-// family or through the link, and still nothing once its list is saved
-// again. A wish that save adds has its time.
 func TestAWishSavedBeforeTimesWereKeptHasNone(t *testing.T) {
 	s := newSite(t)
 	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)

@@ -848,8 +848,6 @@ async function cmdFixture(args) {
   return 0;
 }
 
-// Every wish a run adds is dated today, so a wish added on another day, or
-// before the site kept the date, is a fixture.
 async function fixtureWishAdded(run, email, [title, when, ...extra]) {
   if (!email || !title || !when || extra.length > 0) fail(FIXTURES);
   if (!run.options.signIn) fail("a fixture needs a run launched with --sign-in");

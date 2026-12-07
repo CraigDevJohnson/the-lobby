@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { shortDate } from "./shortDate.ts";
 
-// The year as the reader's own locale writes it.
 const year = (d: Date) => d.toLocaleDateString(undefined, { year: "numeric" });
 
 test("a short date gives the year only when it isn't this year", () => {

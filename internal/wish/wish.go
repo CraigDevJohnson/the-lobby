@@ -456,10 +456,8 @@ func ptrOr[T any](p *T, fallback T) T {
 	return *p
 }
 
-// listFrom is the list a save asks for, trimmed, with every wish added at
-// added, or what is wrong with it. The store keeps that time only for a wish
-// new to the list.
-func listFrom(id, k, name string, notes *string, revision int64, wishes []wishJSON, added int64) (store.WishList, string) {
+// listFrom is the list a save asks for, trimmed, or what is wrong with it.
+func listFrom(id, k, name string, notes *string, revision int64, wishes []wishJSON, now int64) (store.WishList, string) {
 	switch {
 	case !opaqueID(id):
 		return store.WishList{}, "the list's id isn't valid"
@@ -485,7 +483,7 @@ func listFrom(id, k, name string, notes *string, revision int64, wishes []wishJS
 		wish := store.Wish{
 			ID: x.ID, Title: strings.TrimSpace(x.Title), URL: strings.TrimSpace(x.URL), Notes: strings.TrimSpace(x.Notes),
 			Occasion: strings.TrimSpace(x.Occasion), Priority: x.Priority, Category: strings.TrimSpace(x.Category), Budget: x.Budget, Quantity: int(x.Quantity),
-			AddedAt: added,
+			AddedAt: now,
 		}
 		switch {
 		case !opaqueID(wish.ID) || seen[wish.ID]:

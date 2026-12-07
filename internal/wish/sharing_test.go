@@ -234,8 +234,6 @@ func TestPurchaseMarksBelongToTheShopperAndSurviveShareChanges(t *testing.T) {
 	}
 }
 
-// Another Member and anyone with the link see when each wish was added,
-// whichever notes the link shows: list notes, wish notes, both or neither.
 func TestShoppersSeeWhenEachWishWasAdded(t *testing.T) {
 	s := newSite(t)
 	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)
@@ -262,9 +260,6 @@ func TestShoppersSeeWhenEachWishWasAdded(t *testing.T) {
 	}
 }
 
-// A shopper's mark and its undo on a wish for one, and a count, a new count
-// and its undo on a wish for three, a Member's or a guest's through the link,
-// change nothing the recipient reads, and no wish's time for anyone.
 func TestPurchasesChangeNothingTheRecipientReads(t *testing.T) {
 	s := newSite(t)
 	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)
