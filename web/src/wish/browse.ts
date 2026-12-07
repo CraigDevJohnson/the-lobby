@@ -86,11 +86,11 @@ function newer(a: Wish, b: Wish): number {
 }
 
 // The sorts the wishes offer, in the order the page lists them: the saved
-// order always, newest first while a wish is dated, and each tag while a
-// wish carries it.
+// order always, newest first while a wish is dated and there is another to
+// put it before, and each tag while a wish carries it.
 export function sorts(wishes: Wish[]): Sort[] {
   const offered: Sort[] = ["saved"];
-  if (wishes.some((wish) => wish.addedAt)) offered.push("newest");
+  if (wishes.length > 1 && wishes.some((wish) => wish.addedAt)) offered.push("newest");
   return [...offered, ...tags.filter((tag) => choices(wishes, tag).length > 0)];
 }
 

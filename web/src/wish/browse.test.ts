@@ -81,8 +81,10 @@ test("purchase status, search and tag filters combine with newest first", () => 
   assert.equal(titles(arrange(list, browse({ sort: "newest", purchase: "available", query: "red", filters: { occasion: "birthday" } })).shown), "red d red a red c");
 });
 
-test("a list offers newest first while a wish is dated, then each tag a wish carries", () => {
+test("a list offers newest first while one of several wishes is dated, then each tag a wish carries", () => {
   assert.deepEqual(sorts([wish("plain")]), ["saved"]);
+  assert.deepEqual(sorts([wish("alone", { addedAt: day(1) })]), ["saved"]);
+  assert.deepEqual(sorts([wish("alone", { addedAt: day(1), priority: "low" })]), ["saved", "priority"]);
   assert.deepEqual(sorts([wish("plain"), wish("tagged", { category: "Books", priority: "low" })]), ["saved", "priority", "category"]);
   assert.deepEqual(
     sorts([wish("dated", { addedAt: day(1), budget: "25-49", occasion: "Birthday" }), wish("plain", { priority: "low", category: "Books" })]),
