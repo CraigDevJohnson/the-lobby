@@ -395,3 +395,104 @@ func TestGuestRoutesRejectCrossSiteAndInvalidRequests(t *testing.T) {
 		}
 	}
 }
+
+// shareNotes changes sharing from a page that knows list notes, which sends
+// both notes settings. share sends only the wishes' notes, as a page made
+// before list notes does.
+func (s *site) shareNotes(cookie *http.Cookie, l listJSON, action string, showNotes, showListNotes bool) answer {
+	s.t.Helper()
+	return s.post(SharePath, cookie, map[string]any{
+		"id": l.ID, "kind": l.Kind, "revision": l.Revision, "action": action, "show_notes": showNotes, "show_list_notes": showListNotes,
+	})
+}
+
+func TestListNotesReachTheFamilyAndOnlyLinksThatIncludeThem(t *testing.T) {
+	s := newSite(t)
+	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)
+	const notes = "Shirt M\nShoes 7"
+	wishes := []wishJSON{{ID: wish1, Title: "A kite", Notes: "The red one"}, {ID: wish2, Title: "A book"}}
+	l := requireList(t, s.save(kid, input{ID: listA, Kind: store.WishPersonal, Name: "Kid", Notes: new("  " + notes + "\n"), Wishes: wishes}))
+	if l.Notes != notes {
+		t.Fatalf("saved list notes %q", l.Notes)
+	}
+	if f := s.family(sib); len(f.Lists) != 1 || f.Lists[0].Notes != notes {
+		t.Fatalf("the family reads %+v", f.Lists)
+	}
+	full := strings.Repeat("é", maxNotes)
+	if a := s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: "Kid", Revision: l.Revision, Notes: new(full + "é"), Wishes: wishes}); a.status != http.StatusBadRequest || a.code() != "bad_request" {
+		t.Fatalf("list notes over the limit: %d %s", a.status, a.body)
+	}
+	if got := requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: "Kid", Revision: l.Revision, Notes: new(full), Wishes: wishes})); got.Notes != full {
+		t.Fatal("list notes at the limit weren't kept")
+	}
+	l = requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: "Kid", Revision: l.Revision + 1, Notes: new(notes), Wishes: wishes}))
+
+	// A save without notes keeps the ones at the revision it read, and one
+	// from an earlier revision is a conflict that changes nothing.
+	legacy := input{ID: l.ID, Kind: l.Kind, Name: "Kid renamed", Revision: l.Revision, Wishes: wishes}
+	if l = requireList(t, s.save(kid, legacy)); l.Notes != notes || l.Name != "Kid renamed" {
+		t.Fatalf("a save without notes: %+v", l)
+	}
+	if a := s.save(kid, legacy); a.status != http.StatusConflict {
+		t.Fatalf("a stale save without notes: %d %s", a.status, a.body)
+	}
+	l = requireList(t, s.share(kid, l, "enable", true))
+	token := requireShare(t, l)
+	public := s.shared(token, nil)
+	if shared := requireShared(t, public); shared.Notes != "" || shared.Wishes[0].Notes != "The red one" || strings.Contains(public.body, "Shoes") || l.Share.ShowListNotes {
+		t.Fatalf("a link without list notes: %s", public.body)
+	}
+
+	// Each kind of notes is included apart from the other.
+	l = requireList(t, s.shareNotes(kid, l, "update", false, true))
+	if shared := requireShared(t, s.shared(token, nil)); !l.Share.ShowListNotes || l.Share.ShowNotes || shared.Notes != notes || shared.Wishes[0].Notes != "" {
+		t.Fatalf("a link with list notes only: %+v, %+v", l.Share, shared)
+	}
+
+	// A page from before list notes changing the wishes' notes, or replacing
+	// the link, keeps list notes included.
+	l = requireList(t, s.share(kid, l, "update", true))
+	l = requireList(t, s.share(kid, l, "replace", true))
+	token = requireShare(t, l)
+	if shared := requireShared(t, s.shared(token, nil)); !l.Share.ShowListNotes || !l.Share.ShowNotes || shared.Notes != notes || shared.Wishes[0].Notes != "The red one" {
+		t.Fatalf("after changes from an older page: %+v, %+v", l.Share, shared)
+	}
+
+	// Purchase marks, from the family or through the link, keep the notes.
+	if got := requireList(t, s.purchase(PurchasePath, "id", l.ID, wish1, sib, true)); got.Notes != notes {
+		t.Fatalf("the family's purchase answered %+v", got)
+	}
+	guest := requireGuest(t, s.shared(token, nil))
+	if got := requireShared(t, s.purchase(SharedPurchasePath, "token", token, wish2, guest, true)); got.Notes != notes {
+		t.Fatalf("the guest's purchase answered %+v", got)
+	}
+	if got := s.family(kid).Lists[0]; got.Notes != notes || got.Revision != l.Revision || !got.Share.ShowListNotes {
+		t.Fatalf("after the purchases: %+v", got)
+	}
+
+	// Clearing the notes leaves none to show anywhere, and a link turned off
+	// and on again starts with list notes hidden.
+	l = requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: "Kid", Revision: l.Revision, Notes: new(" "), Wishes: wishes}))
+	if l.Notes != "" || requireShared(t, s.shared(token, nil)).Notes != "" {
+		t.Fatalf("cleared notes: %+v", l)
+	}
+	l = requireList(t, s.share(kid, l, "revoke", false))
+	l = requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: "Kid", Revision: l.Revision, Notes: new(notes), Wishes: wishes}))
+	l = requireList(t, s.share(kid, l, "enable", true))
+	if l.Share.ShowListNotes || requireShared(t, s.shared(requireShare(t, l), nil)).Notes != "" {
+		t.Fatalf("a link turned on again: %+v", l.Share)
+	}
+}
+
+// The Owner keeps list notes on a managed list, which the family reads.
+func TestManagedListsHaveListNotes(t *testing.T) {
+	s := newSite(t)
+	owner, kid := s.signIn(ownerEmail), s.signIn(kidEmail)
+	l := requireList(t, s.save(owner, input{ID: listA, Kind: store.WishManaged, Name: "Elliott", Notes: new("Size 2T"), Wishes: []wishJSON{}}))
+	if got := s.family(kid).Lists; len(got) != 1 || got[0].Notes != "Size 2T" || got[0].Editable {
+		t.Fatalf("the family reads %+v", got)
+	}
+	if got := requireList(t, s.save(owner, input{ID: l.ID, Kind: l.Kind, Name: "Elliott", Revision: l.Revision, Wishes: []wishJSON{{ID: wish1, Title: "Blocks"}}})); got.Notes != "Size 2T" {
+		t.Fatalf("a save without notes: %+v", got)
+	}
+}

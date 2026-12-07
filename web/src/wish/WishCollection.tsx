@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import type { Problem, Purchase, PurchaseChange, Wish } from "./api";
 import { arrange, choices, inSavedOrder, savedOrder, tagNames, tags, type Browse, type Tag } from "./browse";
 
@@ -46,6 +46,17 @@ function PurchaseSummary({ wish }: { wish: Wish }) {
   if (quantity === 1) return null;
   if (!purchase) return <p>Quantity: {quantity}</p>;
   return <p>{purchase.total} of {quantity} purchased{purchase.yours > 0 && `, ${purchase.yours} by you`}</p>;
+}
+
+export function ListNotes({ notes }: { notes: string }) {
+  const heading = useId();
+  if (!notes) return null;
+  return (
+    <section className="wish-list-notes" aria-labelledby={heading}>
+      <h3 id={heading}>List notes</h3>
+      <p>{notes}</p>
+    </section>
+  );
 }
 
 function WishTags({ wish }: { wish: Wish }) {

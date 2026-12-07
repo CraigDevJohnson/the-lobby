@@ -774,26 +774,28 @@ func IsNotFound(err error) bool { return errors.Is(err, ErrNotFound) }
 // marked has no purchase_revision. Purchases holds each purchased wish's
 // purchases as one string (purchasesItem).
 type wishItem struct {
-	ID              string `dynamodbav:"id"`
-	Kind            string `dynamodbav:"kind"`
-	ListID          string `dynamodbav:"list_id"`
-	ListKind        string `dynamodbav:"list_kind"`
-	Name            string `dynamodbav:"name"`
-	Revision        int64  `dynamodbav:"revision"`
-	Wishes          []Wish `dynamodbav:"wishes"`
-	Owner           string `dynamodbav:"owner,omitempty"`
-	OwnerGeneration string `dynamodbav:"owner_generation,omitempty"`
+	ID              string  `dynamodbav:"id"`
+	Kind            string  `dynamodbav:"kind"`
+	ListID          string  `dynamodbav:"list_id"`
+	ListKind        string  `dynamodbav:"list_kind"`
+	Name            string  `dynamodbav:"name"`
+	Notes           *string `dynamodbav:"notes,omitempty"`
+	Revision        int64   `dynamodbav:"revision"`
+	Wishes          []Wish  `dynamodbav:"wishes"`
+	Owner           string  `dynamodbav:"owner,omitempty"`
+	OwnerGeneration string  `dynamodbav:"owner_generation,omitempty"`
 
 	ShareToken       string            `dynamodbav:"share_token,omitempty"`
 	ShareNotes       bool              `dynamodbav:"share_notes,omitempty"`
+	ShareListNotes   bool              `dynamodbav:"share_list_notes,omitempty"`
 	Purchases        map[string]string `dynamodbav:"purchases,omitempty"`
 	PurchaseRevision int64             `dynamodbav:"purchase_revision,omitempty"`
 }
 
 func (it wishItem) list() (WishList, error) {
 	purchases, err := purchasesFrom(it.Purchases)
-	return WishList{ID: it.ListID, Kind: it.ListKind, Name: it.Name, Revision: it.Revision, Wishes: it.Wishes, Owner: it.Owner, OwnerGeneration: it.OwnerGeneration,
-		Share: WishShare{Token: it.ShareToken, ShowNotes: it.ShareNotes}, Purchases: purchases, PurchaseRevision: it.PurchaseRevision}, err
+	return WishList{ID: it.ListID, Kind: it.ListKind, Name: it.Name, Notes: it.Notes, Revision: it.Revision, Wishes: it.Wishes, Owner: it.Owner, OwnerGeneration: it.OwnerGeneration,
+		Share: WishShare{Token: it.ShareToken, ShowNotes: it.ShareNotes, ShowListNotes: it.ShareListNotes}, Purchases: purchases, PurchaseRevision: it.PurchaseRevision}, err
 }
 
 // purchasesPrefix begins a wish's purchases in the table, unless they are
@@ -1052,9 +1054,9 @@ func (d *Dynamo) writeWish(ctx context.Context, operation string, c wishChange, 
 		add(types.TransactWriteItem{Delete: &types.Delete{TableName: aws.String(d.table), Key: itemKey(c.key),
 			ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, ErrConflict)
 	} else {
-		item, err := attributevalue.MarshalMap(wishItem{ID: c.key, Kind: "wish", ListID: next.ID, ListKind: next.Kind, Name: next.Name, Revision: next.Revision,
+		item, err := attributevalue.MarshalMap(wishItem{ID: c.key, Kind: "wish", ListID: next.ID, ListKind: next.Kind, Name: next.Name, Notes: next.Notes, Revision: next.Revision,
 			Wishes: next.Wishes, Owner: next.Owner, OwnerGeneration: next.OwnerGeneration,
-			ShareToken: next.Share.Token, ShareNotes: next.Share.ShowNotes, Purchases: purchasesItem(next.Purchases), PurchaseRevision: next.PurchaseRevision})
+			ShareToken: next.Share.Token, ShareNotes: next.Share.ShowNotes, ShareListNotes: next.Share.ShowListNotes, Purchases: purchasesItem(next.Purchases), PurchaseRevision: next.PurchaseRevision})
 		if err != nil {
 			return err
 		}

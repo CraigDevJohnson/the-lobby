@@ -62,7 +62,7 @@ func TestWishQuantitiesAreWholeNumbersFromOneToTen(t *testing.T) {
 	for _, c := range []struct {
 		q    string
 		want quantity
-	}{{`,"quantity":10`, 10}, {`,"quantity":null`, 0}, {`,"quantity":1`, 0}, {`,"quantity":2`, 2}, {"", 0}} {
+	}{{`,"quantity":10`, 10}, {`,"quantity":null`, 0}, {`,"quantity":2`, 2}, {"", 2}, {`,"quantity":1`, 0}} {
 		a := s.do(http.MethodPut, ListsPath, kid, body(l.Revision, l.ID, c.q))
 		l = requireList(t, a)
 		if l.Wishes[0].Quantity != c.want || c.want == 0 && strings.Contains(a.body, "quantity") {
@@ -212,7 +212,7 @@ func TestLoweringAQuantityBelowItsPurchases(t *testing.T) {
 	if read := s.family(kid).Lists[0]; read.Revision != l.Revision {
 		t.Fatalf("purchases moved the editor's revision from %d to %d", l.Revision, read.Revision)
 	}
-	lowered := input{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: l.Revision, Wishes: []wishJSON{{ID: wish1, Title: "Kites"}, {ID: wish2, Title: "A book"}}}
+	lowered := input{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: l.Revision, Wishes: []wishJSON{{ID: wish1, Title: "Kites", Quantity: 1}, {ID: wish2, Title: "A book"}}}
 	saved := requireList(t, s.save(kid, lowered))
 	stale := lowered
 	stale.Wishes = []wishJSON{{ID: wish1, Title: "Kites", Quantity: 5}, {ID: wish2, Title: "A book"}}

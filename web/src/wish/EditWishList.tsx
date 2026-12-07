@@ -29,6 +29,8 @@ export function applyEdit(edit: Exclude<Edit, { kind: "remove-list" }>, data: Fo
   switch (edit.kind) {
     case "list":
       return { ...list, name: text(data, "name") };
+    case "notes":
+      return { ...list, notes: text(data, "notes") };
     case "wish":
       return placeWish(list, readWish(edit.wish.id, data));
     case "remove-wish":
@@ -41,6 +43,8 @@ function titleOf(edit: Edit): string {
     case "list":
       if (edit.list.revision > 0) return "Rename list";
       return edit.list.kind === "personal" ? "Start your list" : "Add a managed list";
+    case "notes":
+      return edit.list.notes ? "Edit list notes" : "Add list notes";
     case "wish":
       return edit.wish.title ? "Edit wish" : "Add a wish";
     case "remove-list":
@@ -97,11 +101,13 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
   onCancel: () => void;
 }) {
   const heading = useId();
+  const notesHint = useId();
   const first = useRef<HTMLInputElement>(null);
+  const listNotes = useRef<HTMLTextAreaElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    (first.current ?? cancel.current)?.focus();
+    (first.current ?? listNotes.current ?? cancel.current)?.focus();
   }, []);
   useEffect(() => {
     if (problem) alert.current?.focus();
@@ -127,6 +133,28 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
             <input ref={first} name="name" type="text" required maxLength={limit.name} defaultValue={edit.list.name} />
           </label>
         )}
+        {edit.kind === "notes" && (
+          <>
+            <label>
+              List notes (optional)
+              <textarea
+                ref={listNotes}
+                name="notes"
+                rows={4}
+                onInput={({ currentTarget }) => {
+                  const tooLong = [...currentTarget.value.trim()].length > limit.notes;
+                  currentTarget.setCustomValidity(tooLong ? `Use at most ${limit.notes} characters for list notes.` : "");
+                }}
+                defaultValue={edit.list.notes}
+                aria-describedby={notesHint}
+              />
+            </label>
+            <p id={notesHint} className="wish-field-hint">
+              Add sizes or gift preferences in up to {limit.notes} characters. Family with Wish Lists access
+              can read them. A share link shows them only if you include them.
+            </p>
+          </>
+        )}
         {edit.kind === "wish" && (
           <>
             <label>
@@ -150,7 +178,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
               <input name="url" type="url" maxLength={limit.url} defaultValue={edit.wish.url} />
             </label>
             <label>
-              Notes (optional)
+              Wish notes (optional)
               <textarea name="notes" rows={3} maxLength={limit.notes} defaultValue={edit.wish.notes} />
             </label>
             <TagFields list={edit.list} wish={edit.wish} />

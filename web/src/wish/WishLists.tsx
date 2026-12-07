@@ -16,13 +16,14 @@ import {
   type Problem,
   type PurchaseChange,
   type ShareAction,
+  type ShareSettings,
   type Wish,
   type WishList,
 } from "./api";
 import { moveWish, rebase, type Edit } from "./edit";
 import { applyEdit, EditWishList } from "./EditWishList";
 import { ShareWishList } from "./ShareWishList";
-import { purchaseOutcome, WishCollection, type Outcome } from "./WishCollection";
+import { ListNotes, purchaseOutcome, WishCollection, type Outcome } from "./WishCollection";
 import "./wish.css";
 
 type View = { kind: "checking" } | Answer<Family>;
@@ -155,7 +156,7 @@ function FamilyLists({ initial, onAccessLost }: {
   }
 
   function start(kind: ListKind) {
-    begin({ kind: "list", list: { id: newID(), kind, name: "", revision: 0, wishes: [] } });
+    begin({ kind: "list", list: { id: newID(), kind, name: "", notes: "", revision: 0, wishes: [] } });
   }
 
   function close(restoreFocus: boolean) {
@@ -263,6 +264,8 @@ function FamilyLists({ initial, onAccessLost }: {
         setPanel({ kind: "wish", list: saved, wish: { id: newID(), title: "" }, added: edit.added + 1 });
         return;
       }
+    } else if (edit.kind === "notes") {
+      setStatus("List notes saved.");
     } else {
       setStatus(edit.kind === "remove-wish" ? "Wish removed." : edit.kind === "wish" ? "Wish saved." : "List saved.");
     }
@@ -312,6 +315,9 @@ function FamilyLists({ initial, onAccessLost }: {
                   Add a wish
                 </button>
               )}
+              <button className="quiet-button" type="button" onClick={() => begin({ kind: "notes", list })}>
+                {list.notes ? "Edit list notes" : "Add list notes"}
+              </button>
               <button className="quiet-button" type="button" onClick={() => begin({ kind: "share", id: list.id })}>
                 {list.share ? "Manage sharing" : "Share"}
               </button>
@@ -334,13 +340,14 @@ function FamilyLists({ initial, onAccessLost }: {
           <ShareWishList
             list={list}
             busy={busy}
-            onChange={(action: ShareAction, showNotes: boolean) => change(() => setShare(list, action, showNotes))}
+            onChange={(action: ShareAction, settings: ShareSettings) => change(() => setShare(list, action, settings))}
             onClose={() => close(true)}
           />
         )}
         {!list && !edit && <p className="wish-empty">No lists yet. Start your list to add a gift idea.</p>}
         {list && !creating && (
           <>
+            <ListNotes notes={list.notes} />
             {list.wishes.length === 0 && !open && <p className="wish-empty">This list has no wishes yet.</p>}
             {list.editable && list.wishes.length >= limit.wishes && !open && (
               <p className="wish-empty">This list has {limit.wishes} wishes. Remove a wish to add another.</p>

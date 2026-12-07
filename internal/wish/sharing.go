@@ -24,12 +24,14 @@ const (
 var secretPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 type shareJSON struct {
-	Token     string `json:"token"`
-	ShowNotes bool   `json:"show_notes"`
+	Token         string `json:"token"`
+	ShowNotes     bool   `json:"show_notes"`
+	ShowListNotes bool   `json:"show_list_notes"`
 }
 
 type sharedJSON struct {
 	Name   string     `json:"name"`
+	Notes  string     `json:"notes,omitempty"`
 	Wishes []wishJSON `json:"wishes"`
 }
 
@@ -77,12 +79,15 @@ func (t *Tool) setShare(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// A page made before list notes sends no show_list_notes, and its
+	// change keeps the link's setting, which a new link starts without.
 	var body struct {
-		ID        string `json:"id"`
-		Kind      string `json:"kind"`
-		Revision  int64  `json:"revision"`
-		Action    string `json:"action"`
-		ShowNotes bool   `json:"show_notes"`
+		ID            string `json:"id"`
+		Kind          string `json:"kind"`
+		Revision      int64  `json:"revision"`
+		Action        string `json:"action"`
+		ShowNotes     bool   `json:"show_notes"`
+		ShowListNotes *bool  `json:"show_list_notes"`
 	}
 	if !decode(w, r, &body) || !opaqueID(body.ID) || !kind(body.Kind) || body.Revision < 1 || body.Revision >= maxRevision {
 		writeError(w, http.StatusBadRequest, "bad_request", "send a saved list and a share action")
@@ -108,11 +113,12 @@ func (t *Tool) setShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	share := store.WishShare{}
+	listNotes := ptrOr(body.ShowListNotes, l.Share.ShowListNotes)
 	switch body.Action {
 	case "enable", "replace":
-		share = store.WishShare{Token: newSecret(), ShowNotes: body.ShowNotes}
+		share = store.WishShare{Token: newSecret(), ShowNotes: body.ShowNotes, ShowListNotes: listNotes}
 	case "update":
-		share = store.WishShare{Token: l.Share.Token, ShowNotes: body.ShowNotes}
+		share = store.WishShare{Token: l.Share.Token, ShowNotes: body.ShowNotes, ShowListNotes: listNotes}
 	case "revoke":
 	default:
 		writeError(w, http.StatusBadRequest, "bad_request", "choose a share action")
@@ -291,7 +297,11 @@ func (t *Tool) sharedMember(w http.ResponseWriter, r *http.Request) (store.Membe
 }
 
 func showShared(l store.WishList, buyer wishShopper) sharedJSON {
-	return sharedJSON{Name: l.Name, Wishes: shownWishes(l, buyer, l.Share.ShowNotes)}
+	out := sharedJSON{Name: l.Name, Wishes: shownWishes(l, buyer, l.Share.ShowNotes)}
+	if l.Share.ShowListNotes {
+		out.Notes = ptrOr(l.Notes, "")
+	}
+	return out
 }
 
 func recipient(l store.WishList, m store.Member) bool {

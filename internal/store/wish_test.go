@@ -39,7 +39,7 @@ func TestWishListsSaveOverTheRevisionRead(t *testing.T) {
 	_ = m.PutMember(ctx, Member{Email: "kid@example.com", Tools: []string{"wish"}, Generation: "first"})
 	kid := editor("Kid@example.com", "first", "wish")
 
-	saved, err := m.SaveWishList(ctx, kid, WishList{ID: listA, Kind: WishPersonal, Name: "Kid", Wishes: []Wish{{ID: wish1, Title: "Kite"}}, Owner: "someone@example.com"})
+	saved, err := m.SaveWishList(ctx, kid, WishList{ID: listA, Kind: WishPersonal, Name: "Kid", Notes: new("Size M"), Wishes: []Wish{{ID: wish1, Title: "Kite"}}, Owner: "someone@example.com"})
 	if err != nil || saved.Revision != 1 || saved.Owner != "kid@example.com" || saved.OwnerGeneration != "first" {
 		t.Fatalf("create: %+v, %v", saved, err)
 	}
@@ -75,12 +75,13 @@ func TestWishListsSaveOverTheRevisionRead(t *testing.T) {
 		t.Errorf("delete of another ID: %v, want ErrConflict", err)
 	}
 	lists, _ := m.ListWishLists(ctx)
-	if len(lists) != 1 || lists[0].Name != "Kid's" || lists[0].Revision != 2 {
+	if len(lists) != 1 || lists[0].Name != "Kid's" || lists[0].Revision != 2 || lists[0].Notes == nil {
 		t.Fatalf("after the refused writes: %+v", lists)
 	}
 	// What a caller is given back is a copy.
+	*lists[0].Notes = "Changed"
 	lists[0].Wishes = append(lists[0].Wishes, Wish{ID: wish1, Title: "Changed"})
-	if again, _ := m.ListWishLists(ctx); len(again[0].Wishes) != 0 {
+	if again, _ := m.ListWishLists(ctx); len(again[0].Wishes) != 0 || *again[0].Notes != "Size M" {
 		t.Fatalf("a caller changed what is stored: %+v", again)
 	}
 	if err := m.DeleteWishList(ctx, kid, WishList{ID: listA, Kind: WishPersonal, Revision: 2}); err != nil {
