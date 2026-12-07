@@ -24,9 +24,9 @@ The first view uses the compact Tool header, a Wish Lists heading, and the famil
 
 Sharing starts off. Turn it on to give anyone with the link the list name, wish titles, product links, tags, and purchase status. Turn on notes to include them. Replacing or revoking the link stops the old link from opening the list or changing purchase marks. Existing marks stay with their wishes.
 
-Members and guests see the editor's saved order by default. Choose a tag to filter or sort. A tag sort puts the selected field first, then uses the remaining fields in Priority, Budget, Occasion, and Category order. Ties keep the saved order. **Clear filters and sort** returns to the saved list.
+Members and guests see the editor's saved order by default. Open **Filter and sort** to search, filter, or sort the list. A search shows a wish when each word you type appears in its title, its tags, the site of its product link, or its notes when the list shows them. Choose a tag to filter or sort. A tag sort puts the selected field first, then uses the remaining fields in Priority, Budget, Occasion, and Category order. Ties keep the saved order. Editors can move wishes only while no search, filter, or tag sort is on. **Clear filters and sort** returns to the saved list.
 
-Shoppers can mark a wish purchased or undo their own mark. Guests undo a mark from the browser they used to make it. Shoppers see whether a wish was purchased. The recipient's signed-in view hides both the marks and the purchase controls. If the recipient opens their share link while signed out, they see the same list as other guests.
+Shoppers can mark a wish purchased or undo their own mark. Guests undo a mark from the browser they used to make it. Shoppers see whether a wish was purchased. They can also filter the list by purchase status. **Available** shows wishes without a purchase mark, **Purchased** shows every wish with one, and **Marked by you** shows the shopper's own marks. The recipient's signed-in view hides the marks, the purchase controls, and the purchase status filter. If the recipient opens their share link while signed out, they see the same list as other guests.
 
 ## Access and removal
 

@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Search any wish list, including one without tags. A search matches a wish's title, tags, product link site, and notes when the list shows them. Shoppers can also filter by purchase status to see wishes that are available, purchased, or marked by them (#163).
 - Keep the first saved result when iCloud daily updates overlap, as Google Calendar already does. An older run also stops after a Member pauses and resumes updates or switches calendars and back (ADR 0018).
 
 ## 2026-11-28
