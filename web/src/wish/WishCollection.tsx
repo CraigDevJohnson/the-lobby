@@ -235,8 +235,9 @@ function BrowseControls({ wishes, shown, browse, onChange }: {
   );
 }
 
-export function WishItem({ wish, problem, headingLevel: Heading = "h3", children }: {
+export function WishItem({ wish, added, problem, headingLevel: Heading = "h3", children }: {
   wish: Wish;
+  added?: Date;
   problem?: string;
   headingLevel?: "h3" | "h4";
   children?: ReactNode;
@@ -247,9 +248,9 @@ export function WishItem({ wish, problem, headingLevel: Heading = "h3", children
         <Heading>{wish.title}</Heading>
         <PurchaseSummary wish={wish} />
         <WishTags wish={wish} />
-        {wish.addedAt && (
+        {added && (
           <p className="wish-added">
-            Added <time dateTime={wish.addedAt.toISOString()}>{shortDate(wish.addedAt, new Date())}</time>
+            Added <time dateTime={added.toISOString()}>{shortDate(added, new Date())}</time>
           </p>
         )}
         {wish.notes && <p>{wish.notes}</p>}
@@ -353,7 +354,7 @@ export function WishCollection({ wishes, busy = false, onPurchase, editing }: {
       {shown.length > 0 && (
         <ul className="wish-items">
           {shown.map((wish, index) => (
-            <WishItem key={wish.id} wish={wish} problem={failed?.id === wish.id ? failed.message : ""}>
+            <WishItem key={wish.id} wish={wish} added={wish.addedAt} problem={failed?.id === wish.id ? failed.message : ""}>
               {onPurchase && (
                 <PurchaseControl
                   wish={wish}

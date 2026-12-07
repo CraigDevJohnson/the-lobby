@@ -33,7 +33,7 @@ For a quantity of one, shoppers use **Mark purchased** or **Undo purchased**. Fo
 
 Family shoppers and guests see active wishes only. **Received** shows the gift details to the editor and omits purchase information, including when a gift was marked purchased.
 
-Choose **Your purchases** below the names in the family picker to see every wish you marked purchased, grouped by list name. Each wish shows its title, product link, tags, the date it was added, notes, and claimed counts when quantity is more than one. Adjust a count or choose **Undo purchased** there, or choose **Open list** to see that person's full list. Your own personal list never appears in **Your purchases**. Until you mark a wish purchased, the view says that nothing is marked yet.
+Choose **Your purchases** below the names in the family picker to see every wish you marked purchased, grouped by list name. Each wish shows its title, product link, tags, notes, and claimed counts when quantity is more than one. Adjust a count or choose **Undo purchased** there, or choose **Open list** to see that person's full list. Your own personal list never appears in **Your purchases**. Until you mark a wish purchased, the view says that nothing is marked yet.
 
 ## Access and removal
 
