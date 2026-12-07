@@ -3,6 +3,7 @@ package wish
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -48,6 +49,8 @@ func TestReceivedWishesAreTheEditorsAlone(t *testing.T) {
 	const notes = "Sizes on this list"
 	kite := wishJSON{ID: wish1, Title: "Secret Kite", URL: "https://shop.example/kite", Notes: "The red one", Occasion: "Birthday", Priority: "high", Category: "Toys", Budget: "25-49", Quantity: 4}
 	l := requireList(t, s.save(kid, input{ID: listA, Kind: store.WishPersonal, Name: "Kid", Notes: new(notes), Wishes: []wishJSON{kite, {ID: wish2, Title: "A book"}}}))
+	// The editor reads the kite back with the time the site first saved it.
+	kite.AddedAt = openedAt
 	if l.Received == nil || len(l.Received) != 0 {
 		t.Fatalf("a new list's editor should get an empty Received: %+v", l)
 	}
@@ -125,6 +128,49 @@ func TestReceivedWishesAreTheEditorsAlone(t *testing.T) {
 	for _, private := range []string{"Secret", "shop.example", "@example.com", l.ID, wish1, token} {
 		if strings.Contains(logged, private) {
 			t.Errorf("the log carries %q", private)
+		}
+	}
+}
+
+// A wish received and put back has the time it was first saved, for its
+// editor while it is received, and for the family and the link once it is
+// back, however late it comes back. While it is received, a save that gives
+// it again, as a new wish with a new time, is refused.
+func TestAReceivedWishKeepsWhenItWasAdded(t *testing.T) {
+	s := newSite(t)
+	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)
+	l := requireList(t, s.save(kid, input{ID: listA, Kind: store.WishPersonal, Name: "Kid", Wishes: []wishJSON{{ID: wish1, Title: "Kite"}}}))
+	bookAt := s.at("2026-12-08T09:00:00Z")
+	l = requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: l.Revision, Wishes: append(l.Wishes, wishJSON{ID: wish2, Title: "A book"})}))
+	l = requireList(t, s.share(kid, l, "enable", false))
+	token := requireShare(t, l)
+
+	s.at("2026-12-20T12:00:00Z")
+	a := s.receive(kid, l, wish1, "receive")
+	got := requireList(t, a)
+	if len(got.Received) != 1 || got.Received[0].AddedAt != openedAt || !maps.Equal(added(t, a), map[string]string{wish2: bookAt}) {
+		t.Fatalf("receive: %s", a.body)
+	}
+	if f := s.listNamed(kid, "Kid"); len(f.Received) != 1 || f.Received[0].AddedAt != openedAt {
+		t.Fatalf("the editor's family view: %+v", f)
+	}
+	if a := s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: got.Revision, Wishes: []wishJSON{{ID: wish2, Title: "A book"}, {ID: wish1, Title: "Kite"}}}); a.status != http.StatusConflict {
+		t.Fatalf("a save giving the received wish as new: %d %s", a.status, a.body)
+	}
+
+	s.at("2026-12-24T18:00:00Z")
+	a = s.receive(kid, got, wish1, "restore")
+	want := map[string]string{wish1: openedAt, wish2: bookAt}
+	if got := added(t, a); !maps.Equal(got, want) {
+		t.Fatalf("restore answered %v, want %v", got, want)
+	}
+	for who, a := range map[string]answer{
+		"the editor":     s.do(http.MethodGet, FamilyPath, kid, ""),
+		"another Member": s.do(http.MethodGet, FamilyPath, sib, ""),
+		"a guest":        s.shared(token, nil),
+	} {
+		if got := added(t, a); !maps.Equal(got, want) {
+			t.Errorf("after the restore %s sees %v, want %v", who, got, want)
 		}
 	}
 }

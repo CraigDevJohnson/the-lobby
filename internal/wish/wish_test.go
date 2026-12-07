@@ -5,14 +5,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -38,6 +41,9 @@ const (
 	wish2 = "22222222222222222222222222222222"
 )
 
+// openedAt is the site's clock when a test begins, as an answer gives it.
+const openedAt = "2026-12-07T20:38:18Z"
+
 type site struct {
 	t        *testing.T
 	srv      *httptest.Server
@@ -45,6 +51,8 @@ type site struct {
 	sessions *session.Manager
 	log      *bytes.Buffer
 	wrap     *racing
+	// clock is the site's time in Unix seconds, which a test moves on.
+	clock atomic.Int64
 }
 
 // racing lets a test change the table between the access check and the
@@ -83,17 +91,30 @@ func newSite(t *testing.T) *site {
 	sessions := &session.Manager{Store: st}
 	h := &web.Handler{Store: st, Sessions: sessions, Log: log}
 	wrap := &racing{Store: st}
-	tool := &Tool{Store: wrap, Check: h.CurrentMember, SecureCookies: true, Log: log}
+	s := &site{t: t, store: st, sessions: sessions, log: &logged, wrap: wrap}
+	s.at(openedAt)
+	tool := &Tool{Store: wrap, Check: h.CurrentMember, SecureCookies: true, Log: log, Now: func() time.Time { return time.Unix(s.clock.Load(), 0) }}
 	r := chi.NewRouter()
 	tool.Routes(r)
-	srv := httptest.NewServer(r)
-	t.Cleanup(srv.Close)
-	s := &site{t: t, srv: srv, store: st, sessions: sessions, log: &logged, wrap: wrap}
+	s.srv = httptest.NewServer(r)
+	t.Cleanup(s.srv.Close)
 	s.member(kidEmail, "kid-1", Grant)
 	s.member(sibEmail, "sib-1", Grant)
 	s.member(ownerEmail, "owner-1", Grant, members.Grant)
 	s.member(plainEmail, "plain-1", "soccer")
 	return s
+}
+
+// at moves the site's clock to when, written as an answer gives it, and
+// answers when.
+func (s *site) at(when string) string {
+	s.t.Helper()
+	moment, err := time.Parse(time.RFC3339, when)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.clock.Store(moment.Unix())
+	return when
 }
 
 func (s *site) member(email, generation string, tools ...string) {
@@ -215,6 +236,30 @@ func listOf(a answer) listJSON {
 	return l
 }
 
+// added is when each wish in a's list, shared list or family says it was
+// added, by wish ID, leaving out a wish that says nothing.
+func added(t *testing.T, a answer) map[string]string {
+	t.Helper()
+	var body struct {
+		Wishes []map[string]any
+		Lists  []struct{ Wishes []map[string]any }
+	}
+	if a.status != http.StatusOK || json.Unmarshal([]byte(a.body), &body) != nil {
+		t.Fatalf("want wishes: %d %s", a.status, a.body)
+	}
+	wishes := body.Wishes
+	for _, l := range body.Lists {
+		wishes = append(wishes, l.Wishes...)
+	}
+	out := map[string]string{}
+	for _, w := range wishes {
+		if at, ok := w["added_at"]; ok {
+			out[fmt.Sprint(w["id"])] = fmt.Sprint(at)
+		}
+	}
+	return out
+}
+
 func names(f family) []string {
 	out := []string{}
 	for _, l := range f.Lists {
@@ -310,7 +355,7 @@ func TestMembersEditTheirOwnListAndTheOwnerTheManagedOnes(t *testing.T) {
 	}
 	kidList := listOf(a)
 	if l := kidList; !opaqueID(l.ID) || l.Kind != "personal" || l.Name != "Kid" || l.Revision != 1 || !l.Editable ||
-		!slices.Equal(l.Wishes, []wishJSON{{ID: wish1, Title: "Kite", URL: "https://example.com/kite"}, {ID: wish2, Title: "Book", Notes: "the blue one"}}) {
+		!slices.Equal(l.Wishes, []wishJSON{{ID: wish1, Title: "Kite", URL: "https://example.com/kite", AddedAt: openedAt}, {ID: wish2, Title: "Book", Notes: "the blue one", AddedAt: openedAt}}) {
 		t.Fatalf("created %s", a.body)
 	}
 	if strings.Contains(a.body, `"notes":""`) || strings.Contains(a.body, `"url":""`) {
@@ -466,6 +511,86 @@ func TestStaleWritesAreConflicts(t *testing.T) {
 	}
 	if f := s.family(kid); len(f.Lists) != 0 {
 		t.Fatalf("after the delete: %+v", f)
+	}
+}
+
+// A wish keeps the time its list was first saved with it, through an edit, a
+// rename and a new order, whatever time the page sends. A wish added later
+// has its own, and one removed and added again starts afresh.
+func TestAWishKeepsWhenItWasFirstSaved(t *testing.T) {
+	s := newSite(t)
+	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)
+	const forged = "2001-01-01T00:00:00Z"
+	kite := wishJSON{ID: wish1, Title: "Kite", AddedAt: forged}
+	book := wishJSON{ID: wish2, Title: "Book", AddedAt: forged}
+	created := s.save(kid, input{ID: listA, Kind: store.WishPersonal, Name: "Kid", Wishes: []wishJSON{kite}})
+	if got := added(t, created); !maps.Equal(got, map[string]string{wish1: openedAt}) {
+		t.Fatalf("created with %v", got)
+	}
+	l := listOf(created)
+	save := func(name string, wishes ...wishJSON) answer {
+		a := s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: name, Revision: l.Revision, Wishes: wishes})
+		l = requireList(t, a)
+		return a
+	}
+	const bookAt = "2026-12-09T10:30:00Z"
+	for _, c := range []struct {
+		what string
+		when string
+		save func() answer
+		want map[string]string
+	}{
+		{"an edit", "2026-12-08T09:00:00Z", func() answer {
+			return save("Kid", wishJSON{ID: wish1, Title: "A red kite", Notes: "red", AddedAt: forged})
+		}, map[string]string{wish1: openedAt}},
+		{"a rename", "2026-12-08T09:30:00Z", func() answer { return save("Kid's", kite) }, map[string]string{wish1: openedAt}},
+		{"a second wish", bookAt, func() answer { return save("Kid's", kite, book) }, map[string]string{wish1: openedAt, wish2: bookAt}},
+		{"a new order", "2026-12-10T12:00:00Z", func() answer { return save("Kid's", book, kite) }, map[string]string{wish1: openedAt, wish2: bookAt}},
+		{"a removal", "2026-12-11T12:00:00Z", func() answer { return save("Kid's", book) }, map[string]string{wish2: bookAt}},
+		{"the wish again", "2026-12-12T08:00:00Z", func() answer { return save("Kid's", book, kite) }, map[string]string{wish1: "2026-12-12T08:00:00Z", wish2: bookAt}},
+	} {
+		s.at(c.when)
+		if got := added(t, c.save()); !maps.Equal(got, c.want) {
+			t.Errorf("%s answered %v, want %v", c.what, got, c.want)
+		}
+		if got := added(t, s.do(http.MethodGet, FamilyPath, sib, "")); !maps.Equal(got, c.want) {
+			t.Errorf("after %s the family sees %v, want %v", c.what, got, c.want)
+		}
+	}
+}
+
+// A wish saved before the site kept the time says nothing of it, to the
+// family or through the link, and still nothing once its list is saved
+// again. A wish that save adds has its time.
+func TestAWishSavedBeforeTimesWereKeptHasNone(t *testing.T) {
+	s := newSite(t)
+	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)
+	token := strings.Repeat("ab", 32)
+	if err := s.store.PutWishList(context.Background(), store.WishList{ID: listA, Kind: store.WishPersonal, Name: "Kid", Revision: 1,
+		Owner: kidEmail, OwnerGeneration: "kid-1", Share: store.WishShare{Token: token}, Wishes: []store.Wish{{ID: wish1, Title: "Kite"}}}); err != nil {
+		t.Fatal(err)
+	}
+	read := func() map[string]answer {
+		return map[string]answer{
+			"the recipient":  s.do(http.MethodGet, FamilyPath, kid, ""),
+			"another Member": s.do(http.MethodGet, FamilyPath, sib, ""),
+			"a guest":        s.shared(token, nil),
+		}
+	}
+	for who, a := range read() {
+		if got := added(t, a); len(got) != 0 {
+			t.Errorf("%s sees %v", who, got)
+		}
+	}
+	saved := s.save(kid, input{ID: listA, Kind: store.WishPersonal, Name: "Kid", Revision: 1, Wishes: []wishJSON{{ID: wish1, Title: "A kite"}, {ID: wish2, Title: "A book"}}})
+	want := map[string]string{wish2: openedAt}
+	if got := added(t, saved); !maps.Equal(got, want) {
+		t.Errorf("the save answered %v, want %v", got, want)
+	}
+	for who, a := range read() {
+		if got := added(t, a); !maps.Equal(got, want) {
+			t.Errorf("after the save %s sees %v, want %v", who, got, want)
+		}
 	}
 }
 

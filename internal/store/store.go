@@ -192,8 +192,9 @@ const (
 // holds none has no entry, and a wish nobody bought has none either.
 // PurchaseRevision counts changes to the purchases apart from Revision, so a
 // purchase never shows in what a recipient reads or refuses their save.
-// Share, Received, Purchases and PurchaseRevision are the store's own: SaveWishList
-// keeps what is stored, whatever its argument holds.
+// Share, Received, Purchases, PurchaseRevision and the AddedAt of each wish
+// already on the list are the store's own: SaveWishList keeps what is
+// stored, whatever its argument holds.
 type WishList struct {
 	ID               string
 	Kind             string
@@ -224,7 +225,10 @@ const MaxWishQuantity = 10
 // Wish is one gift idea on a wish list. Everything but ID and Title may be
 // empty. Quantity is how many units the recipient asks for; a wish saved
 // before quantities has none, and asks for one (Wanted). A save that omits
-// Quantity keeps the existing wish's value.
+// Quantity keeps the existing wish's value. AddedAt is when the wish was
+// first saved, in Unix seconds, and 0 for a wish saved before the site kept
+// it. Only the save that puts a wish on its list sets it (WishList.saved).
+// A wish received and put back keeps it, as it keeps every other field.
 type Wish struct {
 	ID       string `dynamodbav:"id"`
 	Title    string `dynamodbav:"title"`
@@ -235,6 +239,7 @@ type Wish struct {
 	Category string `dynamodbav:"category,omitempty"`
 	Budget   string `dynamodbav:"budget,omitempty"`
 	Quantity int    `dynamodbav:"quantity,omitempty"`
+	AddedAt  int64  `dynamodbav:"added_at,omitempty"`
 }
 
 // Wanted is how many units of w the recipient asks for.
@@ -356,8 +361,10 @@ type Store interface {
 	// ErrAccessChanged), and the list still has l's ID and revision, or for
 	// a create there is no list there yet (else ErrConflict). It keeps the
 	// list's Share, its Received wishes, the marks on the wishes l still has,
-	// and no others. A received wish's ID among l's wishes is ErrConflict: a
-	// save never puts a received wish back or holds it twice.
+	// and no others. A wish the list already has keeps its stored AddedAt,
+	// and only a wish new to the list takes l's. A received wish's ID among
+	// l's wishes is ErrConflict: a save never puts a received wish back or
+	// holds it twice.
 	SaveWishList(ctx context.Context, by WishEditor, l WishList) (WishList, error)
 	// ChangeReceivedWish does action to target's wish wishID, and answers the
 	// list one revision on. It holds as SaveWishList does: a personal list is
@@ -683,7 +690,8 @@ func (l WishList) purchased(p WishPurchase) (WishList, error) {
 // saved is l as a save by by writes it over stored: at the next revision, a
 // personal list as by's own, a managed list as nobody's, never with nil
 // wishes, and with stored's link, its Received wishes and its marks on the
-// wishes l has.
+// wishes l has. A wish stored already has keeps stored's AddedAt, 0
+// included, and keeps stored's Quantity when l gives it none.
 func (l WishList) saved(by WishEditor, stored WishList) WishList {
 	l.Revision++
 	l.Owner, l.OwnerGeneration = "", ""
@@ -701,10 +709,12 @@ func (l WishList) saved(by WishEditor, stored WishList) WishList {
 		l.Wishes = []Wish{}
 	}
 	for i, w := range l.Wishes {
-		if w.Quantity != 0 {
+		prev := wishAt(stored.Wishes, w.ID)
+		if prev < 0 {
 			continue
 		}
-		if prev := slices.IndexFunc(stored.Wishes, func(old Wish) bool { return old.ID == w.ID }); prev >= 0 {
+		l.Wishes[i].AddedAt = stored.Wishes[prev].AddedAt
+		if w.Quantity == 0 {
 			l.Wishes[i].Quantity = stored.Wishes[prev].Quantity
 		}
 	}
