@@ -13,9 +13,9 @@ export const savedOrder: Browse = { sort: "saved", purchase: "any", query: "", f
 
 const purchaseShows: Record<PurchaseFilter, (purchase?: Purchase) => boolean> = {
   any: () => true,
-  available: (purchase) => purchase === "available",
-  purchased: (purchase) => purchase === "yours" || purchase === "taken",
-  yours: (purchase) => purchase === "yours",
+  available: (purchase) => purchase !== undefined && !purchase.purchased,
+  purchased: (purchase) => Boolean(purchase?.purchased),
+  yours: (purchase) => (purchase?.yours ?? 0) > 0,
 };
 
 // Each table lists its values in sort order.

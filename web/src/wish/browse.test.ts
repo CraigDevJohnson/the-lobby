@@ -75,7 +75,10 @@ test("a filter or a sort leaves the saved order", () => {
   assert.equal(inSavedOrder(browse({ sort: "priority" })), false);
 });
 
-const shopping = [wish("open", { purchase: "available" }), wish("mine", { purchase: "yours" }), wish("theirs", { purchase: "taken" })];
+const open = { purchased: false, total: 0, yours: 0 };
+const mine = { purchased: true, total: 1, yours: 1 };
+const theirs = { purchased: true, total: 1, yours: 0 };
+const shopping = [wish("open", { purchase: open }), wish("mine", { purchase: mine }), wish("theirs", { purchase: theirs })];
 const byPurchase = (wishes: Wish[], purchase: Browse["purchase"]) => arrange(wishes, browse({ purchase }));
 
 test("shoppers filter by purchase status", () => {
@@ -85,12 +88,24 @@ test("shoppers filter by purchase status", () => {
   assert.equal(titles(byPurchase(shopping, "yours").shown), "mine");
 });
 
+test("shoppers filter multi-quantity wishes by remaining units, fulfilled status, and their own marks", () => {
+  const partial = [
+    wish("part-mine", { quantity: 3, purchase: { purchased: false, total: 1, yours: 1 } }),
+    wish("part-theirs", { quantity: 3, purchase: { purchased: false, total: 1, yours: 0 } }),
+    wish("full-shared", { quantity: 3, purchase: { purchased: true, total: 3, yours: 2 } }),
+    wish("full-theirs", { quantity: 2, purchase: { purchased: true, total: 2, yours: 0 } }),
+  ];
+  assert.equal(titles(byPurchase(partial, "available").shown), "part-mine part-theirs");
+  assert.equal(titles(byPurchase(partial, "purchased").shown), "full-shared full-theirs");
+  assert.equal(titles(byPurchase(partial, "yours").shown), "part-mine full-shared");
+});
+
 test("a purchase filter keeps applying when no wish matches it", () => {
-  const allBought = byPurchase([wish("mine", { purchase: "yours" }), wish("theirs", { purchase: "taken" })], "available");
+  const allBought = byPurchase([wish("mine", { purchase: mine }), wish("theirs", { purchase: theirs })], "available");
   assert.equal(titles(allBought.shown), "");
   assert.equal(allBought.applied.purchase, "available");
   assert.equal(inSavedOrder(allBought.applied), false);
-  const noneMine = byPurchase([wish("open", { purchase: "available" }), wish("theirs", { purchase: "taken" })], "yours");
+  const noneMine = byPurchase([wish("open", { purchase: open }), wish("theirs", { purchase: theirs })], "yours");
   assert.equal(titles(noneMine.shown), "");
   assert.equal(noneMine.applied.purchase, "yours");
   assert.equal(inSavedOrder(noneMine.applied), false);
@@ -151,11 +166,11 @@ test("the search keeps the spaces typed so far, and spaces alone search nothing"
 
 test("purchase status, search, tag filters and a tag sort combine, and the saved order clears them", () => {
   const list = [
-    wish("red low", { priority: "low", occasion: "Birthday", purchase: "available" }),
-    wish("red fails-occasion", { priority: "high", occasion: "Holiday", purchase: "available" }),
-    wish("red fails-purchase", { priority: "high", occasion: "Birthday", purchase: "taken" }),
-    wish("fails-search", { priority: "high", occasion: "Birthday", purchase: "available" }),
-    wish("red high", { priority: "high", occasion: "Birthday", purchase: "available" }),
+    wish("red low", { priority: "low", occasion: "Birthday", purchase: open }),
+    wish("red fails-occasion", { priority: "high", occasion: "Holiday", purchase: open }),
+    wish("red fails-purchase", { priority: "high", occasion: "Birthday", purchase: theirs }),
+    wish("fails-search", { priority: "high", occasion: "Birthday", purchase: open }),
+    wish("red high", { priority: "high", occasion: "Birthday", purchase: open }),
   ];
   const wanted: Browse = { sort: "priority", purchase: "available", query: "red", filters: { occasion: "birthday" } };
   assert.equal(titles(arrange(list, wanted).shown), "red high red low");
@@ -165,7 +180,7 @@ test("purchase status, search, tag filters and a tag sort combine, and the saved
 });
 
 test("any search, filter or tag sort leaves the saved order even when every wish still shows", () => {
-  const list = [wish("Red lamp", { priority: "high", purchase: "available" }), wish("Red mug", { priority: "high", purchase: "available" })];
+  const list = [wish("Red lamp", { priority: "high", purchase: open }), wish("Red mug", { priority: "high", purchase: open })];
   const narrowed = [browse({ query: "red" }), browse({ purchase: "available" }), browse({ filters: { priority: "high" } }), browse({ sort: "priority" })];
   for (const wanted of narrowed) {
     const { shown, applied } = arrange(list, wanted);

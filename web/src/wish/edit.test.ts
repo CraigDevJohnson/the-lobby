@@ -6,7 +6,7 @@ import { moveWish, placeWish, rebase } from "./edit.ts";
 const a: WishInput = { id: "a".repeat(32), title: "A" };
 const b: WishInput = { id: "b".repeat(32), title: "B" };
 const c: WishInput = { id: "c".repeat(32), title: "C" };
-const list = (revision: number, ...wishes: WishInput[]): WishList => ({ id: "1".repeat(32), kind: "managed", name: "Robin", revision, editable: true, wishes });
+const list = (revision: number, ...wishes: WishInput[]): WishList => ({ id: "1".repeat(32), kind: "managed", name: "Robin", notes: "Size 2T", revision, editable: true, wishes });
 const titles = ({ wishes }: ListInput) => wishes.map((wish) => wish.title).join(" ");
 
 test("a wish moves one place and stops at the ends of the list", () => {
@@ -45,6 +45,24 @@ test("a draft survives its wish or its list being removed", () => {
   assert.equal(titles(placeWish(noWish.edit.list, { ...b, title: "Draft" })), "A Draft");
   const noList = rebase(edit, []);
   assert.equal(noList.kind, "retry");
+});
+
+test("moving, adding and changing wishes keep the list notes", () => {
+  const saved = list(1, a, b);
+  for (const next of [moveWish(saved, b.id, -1), placeWish(saved, c), placeWish(saved, { ...a, title: "A2" })]) {
+    assert.equal(next.notes, "Size 2T");
+  }
+});
+
+test("after a conflict list notes go onto the saved list and say whether the saved notes changed", () => {
+  const same = rebase({ kind: "notes", list: list(1, a) }, [list(2, b, a)]);
+  assert.equal(same.kind, "retry");
+  assert.equal(same.edit.kind === "notes" && titles(same.edit.list), "B A");
+  assert.match(same.message, /aren’t saved yet/);
+  const changed = rebase({ kind: "notes", list: list(1, a) }, [{ ...list(2, a), notes: "Size 3T" }]);
+  assert.equal(changed.kind === "retry" && changed.edit.list.revision, 2);
+  assert.match(changed.message, /changed since you started/);
+  assert.equal(rebase({ kind: "notes", list: list(1, a) }, []).kind, "retry");
 });
 
 test("a rename keeps the saved wishes", () => {

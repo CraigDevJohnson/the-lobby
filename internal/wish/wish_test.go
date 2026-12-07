@@ -198,10 +198,13 @@ func (s *site) del(cookie *http.Cookie, id, kind string, revision int64) answer 
 	return s.do(http.MethodDelete, ListsPath, cookie, `{"id":"`+id+`","kind":"`+kind+`","revision":`+strconv.FormatInt(revision, 10)+`}`)
 }
 
+// input is a save. Without Notes it is a save from a page made before list
+// notes.
 type input struct {
 	ID       string     `json:"id"`
 	Kind     string     `json:"kind"`
 	Name     string     `json:"name"`
+	Notes    *string    `json:"notes,omitempty"`
 	Revision int64      `json:"revision"`
 	Wishes   []wishJSON `json:"wishes"`
 }

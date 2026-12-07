@@ -536,8 +536,8 @@ func (m *Memory) SetWishShare(_ context.Context, by WishEditor, target WishList,
 	return m.changeWish(shareWish(by, target, share))
 }
 
-func (m *Memory) SetWishPurchase(_ context.Context, target WishList, token, wishID, buyer string, shopper *WishEditor, purchased bool) (WishList, error) {
-	return m.changeWish(purchaseWish(target, token, wishID, buyer, shopper, purchased))
+func (m *Memory) SetWishPurchase(_ context.Context, target WishList, token string, shopper *WishEditor, p WishPurchase) (WishList, error) {
+	return m.changeWish(purchaseWish(target, token, shopper, p))
 }
 
 func (m *Memory) GetSharedWishList(_ context.Context, token string) (WishList, error) {
