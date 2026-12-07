@@ -67,3 +67,10 @@ These screenshots show a fictional list on the local Go server.
 
 - [Desktop](wish-list-notes-desktop.png) shows the list notes above the first wish in a Member’s view at 1280 × 900.
 - [Phone](wish-list-notes-phone.png) shows an editor choosing to include list notes on a new share link while keeping individual wish notes hidden at 390 × 844.
+
+## Received wishes
+
+The local Go server served these captures of a signed-in editor's personal list. Alex and both wishes are fictional.
+
+- [Desktop](wish-received-desktop.png) shows an active wish and the open Received section at 1280 × 900.
+- [Phone](wish-received-phone.png) shows the same controls in a 375-pixel-wide full-page capture.

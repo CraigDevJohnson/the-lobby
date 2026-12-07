@@ -1,5 +1,5 @@
 import { type ReactNode, useId, useRef, useState } from "react";
-import type { Problem, Purchase, PurchaseChange, Wish } from "./api";
+import type { Problem, Purchase, PurchaseChange, Wish, WishInput } from "./api";
 import {
   arrange,
   choices,
@@ -17,6 +17,8 @@ import {
 } from "./browse";
 
 export type Outcome = { ok: boolean; message: string };
+
+export const activeListFull = "The active list is full. Make room before putting a wish back.";
 
 const purchaseProblems: Record<string, string> = {
   already_purchased: "Someone already marked this wish purchased.",
@@ -230,7 +232,7 @@ function BrowseControls({ wishes, shown, browse, onChange }: {
   );
 }
 
-function WishItem({ wish, problem, children }: { wish: Wish; problem: string; children: ReactNode }) {
+function WishItem({ wish, problem, children }: { wish: Wish; problem?: string; children?: ReactNode }) {
   return (
     <li className="wish-item">
       <div className="wish-item-copy">
@@ -251,7 +253,7 @@ function WishItem({ wish, problem, children }: { wish: Wish; problem: string; ch
         )}
         {problem && <p className="wish-problem" role="alert">{problem}</p>}
       </div>
-      <div className="wish-actions">{children}</div>
+      {children && <div className="wish-actions">{children}</div>}
     </li>
   );
 }
@@ -259,8 +261,45 @@ function WishItem({ wish, problem, children }: { wish: Wish; problem: string; ch
 export type Editing = {
   onMove: (wish: Wish, by: -1 | 1) => Promise<Outcome>;
   onEdit: (wish: Wish) => void;
+  onReceive: (wish: Wish) => void;
   onRemove: (wish: Wish) => void;
 };
+
+export function ReceivedWishes({ wishes, busy, editing }: {
+  wishes: WishInput[];
+  busy: boolean;
+  editing?: {
+    onRestore?: (wish: WishInput) => void;
+    onRemove: (wish: WishInput) => void;
+  };
+}) {
+  if (wishes.length === 0) return null;
+  const restore = editing?.onRestore;
+  return (
+    <details className="wish-received">
+      <summary>Received</summary>
+      {editing && !restore && <p className="wish-hint">{activeListFull}</p>}
+      <ul className="wish-items">
+        {wishes.map((wish) => (
+          <WishItem key={wish.id} wish={wish}>
+            {editing && (
+              <>
+                {restore && (
+                  <button className="quiet-button" type="button" aria-disabled={busy || undefined} aria-label={`Put back on list: ${wish.title}`} onClick={() => restore(wish)}>
+                    Put back on list
+                  </button>
+                )}
+                <button className="quiet-button" type="button" aria-disabled={busy || undefined} aria-label={`Remove ${wish.title} from Received`} onClick={() => editing.onRemove(wish)}>
+                  Remove
+                </button>
+              </>
+            )}
+          </WishItem>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 // Null wishes show nothing and keep the reader's browsing choices for when
 // the list comes back.
@@ -335,6 +374,9 @@ export function WishCollection({ wishes, busy = false, onPurchase, editing }: {
                 <>
                   <button className="quiet-button" type="button" aria-label={`Edit ${wish.title}`} onClick={() => editing.onEdit(wish)}>
                     Edit
+                  </button>
+                  <button className="quiet-button" type="button" aria-disabled={busy || undefined} aria-label={`Mark received: ${wish.title}`} onClick={() => editing.onReceive(wish)}>
+                    Mark received
                   </button>
                   <button className="quiet-button" type="button" aria-label={`Remove ${wish.title}`} onClick={() => editing.onRemove(wish)}>
                     Remove

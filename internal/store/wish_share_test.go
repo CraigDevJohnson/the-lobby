@@ -250,6 +250,9 @@ func TestWishChangesSeeWhatLandsFirst(t *testing.T) {
 		l.Wishes, l.Share, l.Purchases = wishes, WishShare{Token: "mine"}, map[string]map[string]int{wish2: {"mine": 1}}
 		return func(d *Dynamo) (WishList, error) { return d.SaveWishList(ctx, kid, l) }
 	}
+	receive := func(wishID string) func(d *Dynamo) (WishList, error) {
+		return func(d *Dynamo) (WishList, error) { return d.ChangeReceivedWish(ctx, kid, target, wishID, WishReceive) }
+	}
 	for name, c := range map[string]struct {
 		landed string
 		change func(*Dynamo) (WishList, error)
@@ -261,13 +264,17 @@ func TestWishChangesSeeWhatLandsFirst(t *testing.T) {
 		"a mark before a new link": {listItem(2, "a", "other"), func(d *Dynamo) (WishList, error) {
 			return d.SetWishShare(ctx, kid, target, WishShare{Token: "b"})
 		}, nil, `{"M":{"` + wish1 + `":{"S":"other"}}}`},
-		"a save before a save":        {listItem(3, "a", ""), save(target.Wishes), ErrConflict, ""},
-		"another's mark before one":   {listItem(2, "a", "other"), mark, ErrWishPurchased, ""},
-		"the same mark before one":    {listItem(2, "a", "buyer"), mark, nil, ""},
-		"a save before a mark":        {listItem(3, "a", ""), mark, ErrConflict, ""},
-		"a new link before a mark":    {listItem(3, "b", ""), mark, ErrNotFound, ""},
-		"no link before a mark":       {listItem(3, "", ""), mark, ErrNotFound, ""},
-		"the list gone before a mark": {"", mark, ErrNotFound, ""},
+		"a mark before its receive":       {listItem(2, "a", "other"), receive(wish1), nil, `{"M":{}}`},
+		"a mark before another's receive": {listItem(2, "a", "other"), receive(wish2), nil, `{"M":{"` + wish1 + `":{"S":"other"}}}`},
+		"a save before a receive":         {listItem(3, "a", ""), receive(wish1), ErrConflict, ""},
+		"a receive before its mark":       {receivedItem(3), mark, ErrNotFound, ""},
+		"a save before a save":            {listItem(3, "a", ""), save(target.Wishes), ErrConflict, ""},
+		"another's mark before one":       {listItem(2, "a", "other"), mark, ErrWishPurchased, ""},
+		"the same mark before one":        {listItem(2, "a", "buyer"), mark, nil, ""},
+		"a save before a mark":            {listItem(3, "a", ""), mark, ErrConflict, ""},
+		"a new link before a mark":        {listItem(3, "b", ""), mark, ErrNotFound, ""},
+		"no link before a mark":           {listItem(3, "", ""), mark, ErrNotFound, ""},
+		"the list gone before a mark":     {"", mark, ErrNotFound, ""},
 	} {
 		d, tab := newWishTable(t)
 		tab.writes = []func() string{func() string {

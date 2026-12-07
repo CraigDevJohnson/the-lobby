@@ -21,7 +21,6 @@ export type WishInput = {
 // How many of a wish shoppers have marked purchased in all, and how many of
 // those are the reader's. Purchased says every one asked for is marked.
 export type Purchase = { purchased: boolean; total: number; yours: number };
-// A wish without a purchase state is on the reader's own list.
 export type Wish = WishInput & { purchase?: Purchase };
 // A purchase change is purchased, for a wish asking for one, or how many of
 // it the shopper bought, none to undo.
@@ -37,8 +36,9 @@ type ListDetails = {
 export type ShareSettings = { showNotes: boolean; showListNotes: boolean };
 export type Share = ShareSettings & { token: string };
 export type ShareAction = "enable" | "update" | "replace" | "revoke";
+export type ReceivedAction = "receive" | "restore" | "remove";
 export type ListInput = ListDetails & { notes: string; wishes: WishInput[] };
-export type WishList = ListDetails & { notes: string; wishes: Wish[]; editable: boolean; share?: Share };
+export type WishList = ListDetails & { notes: string; wishes: Wish[]; received: WishInput[]; editable: boolean; share?: Share };
 export type SharedList = { name: string; notes: string; wishes: Wish[] };
 export type Family = { lists: WishList[]; canManage: boolean };
 export type Problem = { kind: "problem"; code: string; message: string };
@@ -120,15 +120,12 @@ function parsePurchase(value: unknown): Purchase | null {
   return { purchased, total, yours };
 }
 
-function parseWish(value: unknown): Wish | null {
-  if (!record(value)) return null;
+function parseWishInput(value: Record<string, unknown>): WishInput | null {
   const { id, title, url, notes, occasion, priority, category, budget } = value;
   if (!opaqueID(id) || typeof title !== "string") return null;
   if (!optionalText(notes) || !optionalText(occasion) || !optionalText(category)) return null;
   const quantity = value.quantity ?? 1;
   if (!count(quantity) || quantity < 1) return null;
-  const purchase = value.purchase === undefined ? undefined : parsePurchase(value.purchase);
-  if (purchase === null) return null;
   return {
     id,
     title,
@@ -139,13 +136,18 @@ function parseWish(value: unknown): Wish | null {
     category: category || undefined,
     budget: isBudget(budget) ? budget : undefined,
     quantity,
-    purchase,
   };
 }
 
-function parseWishes(value: unknown): Wish[] | null {
+function parseWish(value: Record<string, unknown>): Wish | null {
+  const item = parseWishInput(value);
+  const purchase = value.purchase === undefined ? undefined : parsePurchase(value.purchase);
+  return item && purchase !== null ? { ...item, purchase } : null;
+}
+
+function parseWishes<T extends WishInput>(value: unknown, parse: (value: Record<string, unknown>) => T | null): T[] | null {
   if (!Array.isArray(value)) return null;
-  const wishes = value.map(parseWish).filter((wish) => wish !== null);
+  const wishes = value.map((item: unknown) => record(item) ? parse(item) : null).filter((wish) => wish !== null);
   return wishes.length === value.length ? wishes : null;
 }
 
@@ -160,11 +162,12 @@ function parseList(value: unknown): WishList | null {
   if (!record(value)) return null;
   const { id, kind, name, notes, revision, editable } = value;
   if (!opaqueID(id) || (kind !== "personal" && kind !== "managed") || typeof name !== "string" || !optionalText(notes)) return null;
-  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) return null;
-  const wishes = parseWishes(value.wishes);
+  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1 || typeof editable !== "boolean") return null;
+  const wishes = parseWishes(value.wishes, parseWish);
+  const received = editable && value.received !== undefined ? parseWishes(value.received, parseWishInput) : [];
   const share = value.share === undefined ? undefined : parseShare(value.share);
-  if (typeof editable !== "boolean" || wishes === null || share === null) return null;
-  return { id, kind, name, notes: notes ?? "", revision, editable, wishes, share };
+  if (wishes === null || received === null || share === null) return null;
+  return { id, kind, name, notes: notes ?? "", revision, editable, wishes, received, share };
 }
 
 function parseFamily(value: unknown): Family | null {
@@ -176,7 +179,7 @@ function parseFamily(value: unknown): Family | null {
 
 function parseShared(value: unknown): SharedList | null {
   if (!record(value) || typeof value.name !== "string" || !optionalText(value.notes)) return null;
-  const wishes = parseWishes(value.wishes);
+  const wishes = parseWishes(value.wishes, parseWish);
   return wishes && { name: value.name, notes: value.notes ?? "", wishes };
 }
 
@@ -230,6 +233,10 @@ export function removeList({ id, kind, revision }: ListDetails) {
 
 export function setShare({ id, kind, revision }: ListDetails, action: ShareAction, { showNotes, showListNotes }: ShareSettings) {
   return request("/api/wish/share", json("POST", { id, kind, revision, action, show_notes: showNotes, show_list_notes: showListNotes }), parseList);
+}
+
+export function setReceived({ id, kind, revision }: ListDetails, wishID: string, action: ReceivedAction) {
+  return request("/api/wish/received", json("POST", { id, kind, revision, wish_id: wishID, action }), parseList);
 }
 
 export function setPurchase(listID: string, wishID: string, change: PurchaseChange) {

@@ -51,6 +51,14 @@ var ErrWishPurchased = errors.New("the wish is already purchased")
 // or an undo refused because every unit purchased is another buyer's.
 var ErrWishNotBuyer = errors.New("not the wish's buyer")
 
+// ErrReceivedFull is a wish received refused because the list's Received
+// archive already holds MaxReceived wishes.
+var ErrReceivedFull = errors.New("the received wishes are full")
+
+// ErrListFull is a received wish put back refused because the list already
+// holds MaxWishes wishes.
+var ErrListFull = errors.New("the wish list is full")
+
 type Member struct {
 	Email      string
 	Tools      []string
@@ -145,18 +153,46 @@ const (
 	WishManaged  = "managed"
 )
 
+// MaxWishes and MaxReceived are the most wishes a list and its Received
+// archive hold, so that a list with every field at its longest still fits in
+// one DynamoDB item.
+const (
+	MaxWishes   = 50
+	MaxReceived = 24
+)
+
+// ReceivedAction is what an editor does with one wish and their list's
+// Received archive.
+type ReceivedAction string
+
+const (
+	// WishReceive moves one of the list's wishes to the end of Received, and
+	// drops any purchase mark on it in the same write.
+	WishReceive ReceivedAction = "receive"
+	// WishRestore puts a received wish back at the end of the list's wishes,
+	// with no mark.
+	WishRestore ReceivedAction = "restore"
+	// WishRemove deletes a received wish for good.
+	WishRemove ReceivedAction = "remove"
+)
+
 // WishList is one of the family's wish lists, kept as one record. A personal
 // list belongs to the membership that made it, Owner and OwnerGeneration,
 // and each membership has at most one. A managed list belongs to the family
-// and has neither. Revision counts its saves and share changes from 1, and
-// ID never changes. Notes holds optional sizes and gift preferences.
+// and has neither. Revision starts at 1 and advances with list edits and
+// share changes. ID stays fixed. Notes holds optional sizes and gift preferences.
+//
+// Received is the wishes the editors have marked as received, oldest first,
+// kept apart from Wishes for the editors alone: no shopper or public link
+// sees them, and none has a purchase mark. A wish ID is in Wishes or
+// Received, never both.
 //
 // Purchases is how many units of each wish each buyer holds, by wish ID and
 // then by the buyer's opaque key. Every count is at least one: a buyer who
 // holds none has no entry, and a wish nobody bought has none either.
 // PurchaseRevision counts changes to the purchases apart from Revision, so a
 // purchase never shows in what a recipient reads or refuses their save.
-// Share, Purchases and PurchaseRevision are the store's own: SaveWishList
+// Share, Received, Purchases and PurchaseRevision are the store's own: SaveWishList
 // keeps what is stored, whatever its argument holds.
 type WishList struct {
 	ID               string
@@ -165,6 +201,7 @@ type WishList struct {
 	Notes            *string
 	Revision         int64
 	Wishes           []Wish
+	Received         []Wish
 	Owner            string
 	OwnerGeneration  string
 	Share            WishShare
@@ -180,6 +217,9 @@ type WishShare struct {
 	ShowNotes     bool
 	ShowListNotes bool
 }
+
+// MaxWishQuantity is the most units a wish can ask for.
+const MaxWishQuantity = 10
 
 // Wish is one gift idea on a wish list. Everything but ID and Title may be
 // empty. Quantity is how many units the recipient asks for; a wish saved
@@ -315,8 +355,19 @@ type Store interface {
 	// still the Member checked, with every grant by.Need (else
 	// ErrAccessChanged), and the list still has l's ID and revision, or for
 	// a create there is no list there yet (else ErrConflict). It keeps the
-	// list's Share, the marks on the wishes l still has, and no others.
+	// list's Share, its Received wishes, the marks on the wishes l still has,
+	// and no others. A received wish's ID among l's wishes is ErrConflict: a
+	// save never puts a received wish back or holds it twice.
 	SaveWishList(ctx context.Context, by WishEditor, l WishList) (WishList, error)
+	// ChangeReceivedWish does action to target's wish wishID, and answers the
+	// list one revision on. It holds as SaveWishList does: a personal list is
+	// always by's own, by must still be the Member checked (else
+	// ErrAccessChanged), and the list must still have target's ID and
+	// revision, with the wish among its wishes to receive it, or among its
+	// Received wishes to restore or remove it (else ErrConflict). A wish
+	// received when Received holds MaxReceived is ErrReceivedFull, and one
+	// restored when the list holds MaxWishes is ErrListFull.
+	ChangeReceivedWish(ctx context.Context, by WishEditor, target WishList, wishID string, action ReceivedAction) (WishList, error)
 	// DeleteWishList deletes the list l names by Kind, ID and Revision, with
 	// its marks and its public link, on the same conditions as SaveWishList.
 	DeleteWishList(ctx context.Context, by WishEditor, l WishList) error
@@ -456,11 +507,61 @@ func saveWish(by WishEditor, l WishList) (wishChange, error) {
 	return wishEdit(by, l, func(stored WishList) (WishList, error) {
 		switch {
 		case l.Revision == 0 && stored.ID != "",
-			l.Revision != 0 && (stored.ID != l.ID || stored.Revision != l.Revision):
+			l.Revision != 0 && (stored.ID != l.ID || stored.Revision != l.Revision),
+			slices.ContainsFunc(l.Wishes, func(w Wish) bool { return wishAt(stored.Received, w.ID) >= 0 }):
 			return WishList{}, ErrConflict
 		}
 		return l.saved(by, stored), nil
 	})
+}
+
+func receiveWish(by WishEditor, target WishList, wishID string, action ReceivedAction) (wishChange, error) {
+	return wishEdit(by, target, func(stored WishList) (WishList, error) {
+		if stored.ID != target.ID || stored.Revision != target.Revision {
+			return WishList{}, ErrConflict
+		}
+		return stored.received(wishID, action)
+	})
+}
+
+func (l WishList) received(wishID string, action ReceivedAction) (WishList, error) {
+	switch action {
+	case WishReceive:
+		i := wishAt(l.Wishes, wishID)
+		switch {
+		case i < 0:
+			return WishList{}, ErrConflict
+		case len(l.Received) >= MaxReceived:
+			return WishList{}, ErrReceivedFull
+		}
+		l.Received = append(slices.Clone(l.Received), l.Wishes[i])
+		l.Wishes = slices.Delete(slices.Clone(l.Wishes), i, i+1)
+	case WishRestore:
+		i := wishAt(l.Received, wishID)
+		switch {
+		case i < 0:
+			return WishList{}, ErrConflict
+		case len(l.Wishes) >= MaxWishes:
+			return WishList{}, ErrListFull
+		}
+		l.Wishes = append(slices.Clone(l.Wishes), l.Received[i])
+		l.Received = slices.Delete(slices.Clone(l.Received), i, i+1)
+	case WishRemove:
+		i := wishAt(l.Received, wishID)
+		if i < 0 {
+			return WishList{}, ErrConflict
+		}
+		l.Received = slices.Delete(slices.Clone(l.Received), i, i+1)
+	default:
+		return WishList{}, fmt.Errorf("received action %q", action)
+	}
+	delete(l.Purchases, wishID)
+	l.Revision++
+	return l, nil
+}
+
+func wishAt(wishes []Wish, id string) int {
+	return slices.IndexFunc(wishes, func(w Wish) bool { return w.ID == id })
 }
 
 func deleteWish(by WishEditor, l WishList) (wishChange, error) {
@@ -581,7 +682,8 @@ func (l WishList) purchased(p WishPurchase) (WishList, error) {
 
 // saved is l as a save by by writes it over stored: at the next revision, a
 // personal list as by's own, a managed list as nobody's, never with nil
-// wishes, and with stored's link and its marks on the wishes l has.
+// wishes, and with stored's link, its Received wishes and its marks on the
+// wishes l has.
 func (l WishList) saved(by WishEditor, stored WishList) WishList {
 	l.Revision++
 	l.Owner, l.OwnerGeneration = "", ""
@@ -606,7 +708,7 @@ func (l WishList) saved(by WishEditor, stored WishList) WishList {
 			l.Wishes[i].Quantity = stored.Wishes[prev].Quantity
 		}
 	}
-	l.Share, l.Purchases, l.PurchaseRevision = stored.Share, stored.Purchases, stored.PurchaseRevision
+	l.Share, l.Received, l.Purchases, l.PurchaseRevision = stored.Share, stored.Received, stored.Purchases, stored.PurchaseRevision
 	maps.DeleteFunc(l.Purchases, func(id string, _ map[string]int) bool {
 		return !slices.ContainsFunc(l.Wishes, func(w Wish) bool { return w.ID == id })
 	})
@@ -619,7 +721,7 @@ func (l WishList) clone() WishList {
 	if l.Notes != nil {
 		l.Notes = new(*l.Notes)
 	}
-	l.Wishes, l.Purchases = slices.Clone(l.Wishes), maps.Clone(l.Purchases)
+	l.Wishes, l.Received, l.Purchases = slices.Clone(l.Wishes), slices.Clone(l.Received), maps.Clone(l.Purchases)
 	for id, marks := range l.Purchases {
 		l.Purchases[id] = maps.Clone(marks)
 	}
