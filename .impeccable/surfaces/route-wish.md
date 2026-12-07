@@ -2,7 +2,7 @@
 version: 1
 slug: "route-wish"
 primary_target: "route:/wish"
-related_targets: ["web/src/wish/WishLists.tsx","route:/wish/shared","web/src/wish/SharedWishList.tsx","web/src/wish/EditWishList.tsx","web/src/wish/ShareWishList.tsx","web/src/wish/WishCollection.tsx"]
+related_targets: ["web/src/wish/WishLists.tsx","route:/wish/shared","web/src/wish/SharedWishList.tsx","web/src/wish/EditWishList.tsx","web/src/wish/ShareWishList.tsx","web/src/wish/WishCollection.tsx","web/src/wish/YourPurchases.tsx"]
 ---
 
 # Wish Lists design
@@ -29,6 +29,8 @@ Sharing starts off. Turn it on to give anyone with the link the list name, wish 
 Members and guests see the editor's saved order by default. Choose a tag to filter or sort. A tag sort puts the selected field first, then uses the remaining fields in Priority, Budget, Occasion, and Category order. Ties keep the saved order. **Clear filters and sort** returns to the saved list.
 
 For a quantity of one, shoppers use **Mark purchased** or **Undo purchased**. For a larger quantity, they can see how many of the requested units have been purchased and change their own count. They see **Purchased** when the count reaches the requested quantity. Guests change a purchase mark from the browser they used to make it. The recipient's signed-in view hides purchase counts and controls. If the recipient opens their share link while signed out, they see the same list as other guests.
+
+Choose **Your purchases** below the names in the family picker to see every wish you marked purchased, grouped by list name. Each wish shows its title, product link, tags, notes, and claimed counts when quantity is more than one. Adjust a count or choose **Undo purchased** there, or choose **Open list** to see that person's full list. Your own personal list never appears in **Your purchases**. Until you mark a wish purchased, the view says that nothing is marked yet.
 
 ## Access and removal
 
