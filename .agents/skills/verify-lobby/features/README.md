@@ -96,6 +96,7 @@ Not covered by any local run. The Go tests (`task test`) and the screens' logic 
 - The removal of an expired session by the table itself (TTL).
 - A Connected calendar in Google or iCloud, and the daily update. The site calls Google and Apple at their own addresses, and takes its settings from AWS.
 - How a Member link is made. The site no longer makes one, so a fixture does.
+- A wish's picture. The site asks the page at a wish's Product link for it and follows only a public address, so no stand-in can answer. The browser here cannot load a picture from another site. [wish-lists.md](./wish-lists.md) says why its wishes have no Product link.
 - The invite email and the email about a moved game. The site sends them through Fastmail with a login from AWS.
 - A Sign-in session's renewal after a day and its end after 90 days.
 - The real soccer, minecraft and foundry backends, the league, the games and the hosts. Nothing tells a stand-in that its backend has changed: [../SKILL.md](../SKILL.md#sign-in) says when to compare them.

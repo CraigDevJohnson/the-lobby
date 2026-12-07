@@ -104,6 +104,11 @@ A wish list the Owner creates and edits for a person who does not sign in.
 
 A gift idea on a wish list. It asks for one or more units and can include a product link, notes, and tags for Occasion, Priority, Category, and Budget.
 
+**Picture**
+
+The picture of a wish that the site found on the page at its product link. The site looks when the link is new or changed. The list editor can remove it.
+_Avoid_: Preview, thumbnail, image (in anything a Member reads)
+
 **Share link**
 
 An address the list editor can give to anyone who should be able to open that wish list and shop. The editor can revoke or replace it.

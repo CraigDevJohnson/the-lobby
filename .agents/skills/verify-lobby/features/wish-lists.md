@@ -59,5 +59,6 @@ Preconditions:
 - The paragraph about marking says `Other shoppers see Purchased without your name.` It is not in the list, so `--in list` keeps it from being taken for a mark.
 - The two refusals here are the site's. That the store holds a write to what was read, when two writes race, is not driven: the browser has one tab. `lobby-verify guards` asks the store and the table stand-in the same questions one after the other, which does not show a race either.
 - Rename, editing a wish, Remove list, Replace link, individual wish notes, tags, filters, a managed list and Purchase marks from `/wish` are reachable but not in this recipe.
+- No wish here has a Product link. When a wish is saved with a new or changed one, the site itself asks that page for a picture, through no proxy, so a link to a real page makes the run reach another computer. The site takes a picture only from a public address, so no stand-in on this computer can answer it, and the browser here cannot load a picture from another site. A wish's picture is not covered by a local run.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.
 - `--as-browser` sends the cookies the browser holds from its own sign-in. It is a second view only. The sign-in itself is always the press of Sign in.

@@ -24,3 +24,19 @@ The table keeps purchase marks as strings. Single-unit marks keep the original b
 The list record holds up to 50 active wishes and 24 received wishes in separate ordered arrays. The limits leave room for list notes and purchase counts in one DynamoDB item. Regular saves preserve the received wishes. Only list editors can read the received wishes or move wishes between the arrays.
 
 Moving a wish to Received clears all of its purchases in the same conditional write and keeps its requested quantity. Restoring it appends the wish to the active array with every unit available. Public share links and family shoppers read only the active array.
+
+## Product pictures
+
+A wish can carry one picture (#170). It is an `https` address that the site found on the page at the wish's product link, stored on the wish. The picture follows from the link, so only the site sets it. The page can ask to remove it and cannot supply one.
+
+The site looks when a save gives a wish a new or changed link, before it writes the list. Lambda does no dependable work after it answers, and a second write would need its own revision check. The lookup has 3 seconds and never fails the save. A save makes one lookup at most. The page changes one wish per save, and one lookup bounds what a save can make the site fetch. The site does not look again until the link changes. A wish saved before this change gets a picture the next time its link changes.
+
+A Member types the link, so the lookup treats the link and the page as hostile. `internal/linkimage` connects only to public addresses, and it judges the address it actually connects to, for the first request and for each redirect. It uses ports 80 and 443, follows at most 3 redirects, and sends no cookie, no credentials, and nothing about the Member or the list. It reads at most 512 KB of the page after decompression and at most 1 MB from any one connection, and it judges a page that is longer, or that stops part way, by what arrived. Its errors are fixed values, so the logs say why a lookup found nothing and never name the link.
+
+It keeps a picture's address only when that address is `https` on the standard port and its host could be on the public web. It refuses a private or local address in any spelling a browser reads as one, and it refuses `localhost`. It makes no connection to the picture's host, so it cannot tell where a public name leads inside a reader's own network.
+
+A wish's link and its picture's address together take at most 2,048 bytes, which is what a link alone may take. The site keeps no picture that does not fit beside its link, so the largest list still fits in one DynamoDB item with its received wishes. A picture moves with its wish into Received and back.
+
+Browsers load each picture from its own host, without a referrer. The site does not copy or proxy pictures. Doing that would make it store and serve other sites' files for a picture that the list reads fine without. The cost is that the host sees the internet address of whoever opens the list, and Privacy and the share panel say so.
+
+The previous version of the site does not know the picture field. If it writes a list, that list loses its pictures, and each one returns the next time its link changes. A page loaded before this change cannot remove a picture, because a save that says nothing about a picture keeps it.

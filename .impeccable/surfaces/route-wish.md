@@ -14,18 +14,19 @@ Wish Lists is a Tool at `/wish` for one invited family group. An editor can choo
 - Choose a name to see that person's wishes. On a wide screen the family list picker sits beside the selected list. On a phone the picker sits above it.
 - Start a personal list by entering the name your family should see. You can rename it and add, edit, or remove wishes. Removing a list asks for confirmation.
 - Add optional list notes for sizes or gift preferences. Members with Wish Lists access see the notes above the wishes.
-- Add each wish with a title and optional link and notes. Quantity defaults to one and can be set to any whole number up to ten. A wish link opens when you choose it. The site never fetches it for previews.
+- Add each wish with a title and optional link and notes. Quantity defaults to one and can be set to any whole number up to ten. A wish link opens when you choose it.
 - Paste text that includes a product link into **Wish title** or **Product link**. The browser fills in the link and uses the accompanying text for an empty title. You can edit both before saving.
+- When you save a wish with a new or changed link, the site looks on that page for a picture of the product. A picture it finds shows small beside the wish. A wish with no picture, or one whose picture does not load, keeps the text-only row. Tick **Remove this picture** in the wish form to drop one you do not want.
 - Use **Save and add another** to save a new wish and start the next one on the same list. A failed save leaves the draft available.
 - Move wishes up or down to change the saved order. Add an Occasion, Priority, Category, or Budget to help shoppers browse.
 - Choose **Mark received** to move an opened gift to **Received**, a section that starts closed and only list editors can open. Choose **Put back on list** to make it available again at the end of the active list. Choose **Remove** to delete it permanently.
 - The Owner can also create and edit managed lists for people who do not sign in. Another Member's personal list is read-only.
 
-The first view uses the compact Tool header, a Wish Lists heading, and the family picker. Tactile custard marks the main action, outlined controls handle secondary actions, and the shared stepped footer links to Privacy. The family picker keeps the names in view as you switch between lists. The layout avoids side-scrolling on phones. Controls use visible focus and descriptive labels. Save feedback and errors appear beside the action that produced them.
+The first view uses the compact Tool header, a Wish Lists heading, and the family picker. Tactile custard marks the main action, outlined controls handle secondary actions, and the shared stepped footer links to Privacy. The family picker keeps the names in view as you switch between lists. The layout avoids side-scrolling on phones. Controls use visible focus and descriptive labels. Save feedback and errors appear beside the action that produced them. A wish's picture is a small square with a navy outline. It has no text of its own, because the wish title beside it already names the wish.
 
 ## Sharing and shopping
 
-Sharing starts off. Turn it on to give anyone with the link the list name, wish titles, product links, tags, requested quantities, and purchase status. The editor can include list notes and individual wish notes independently. Both start off. Replacing or revoking the link stops the old link from opening the list or changing purchase marks. Existing marks stay with their wishes.
+Sharing starts off. Turn it on to give anyone with the link the list name, wish titles, product links, pictures, tags, requested quantities, and purchase status. The editor can include list notes and individual wish notes independently. Both start off. Each picture loads from the site that hosts it, so that site sees the internet address of whoever opens the list. The share panel says so before the editor turns sharing on. Replacing or revoking the link stops the old link from opening the list or changing purchase marks. Existing marks stay with their wishes.
 
 Members and guests see the editor's saved order by default. Open **Filter and sort** to search, filter, or sort the list. A search shows a wish when each word you type appears in its title, its tags, the site of its product link, or its notes when the list shows them. Choose a tag to filter or sort. A tag sort puts the selected field first, then uses the remaining fields in Priority, Budget, Occasion, and Category order. Ties keep the saved order. Editors can move wishes only while no search, filter, or tag sort is on. **Clear filters and sort** returns to the saved list.
 
@@ -33,7 +34,7 @@ For a quantity of one, shoppers use **Mark purchased** or **Undo purchased**. Fo
 
 Family shoppers and guests see active wishes only. **Received** shows the gift details to the editor and omits purchase information, including when a gift was marked purchased.
 
-Choose **Your purchases** below the names in the family picker to see every wish you marked purchased, grouped by list name. Each wish shows its title, product link, tags, notes, and claimed counts when quantity is more than one. Adjust a count or choose **Undo purchased** there, or choose **Open list** to see that person's full list. Your own personal list never appears in **Your purchases**. Until you mark a wish purchased, the view says that nothing is marked yet.
+Choose **Your purchases** below the names in the family picker to see every wish you marked purchased, grouped by list name. Each wish shows its title, picture, product link, tags, notes, and claimed counts when quantity is more than one. Adjust a count or choose **Undo purchased** there, or choose **Open list** to see that person's full list. Your own personal list never appears in **Your purchases**. Until you mark a wish purchased, the view says that nothing is marked yet.
 
 ## Access and removal
 
