@@ -45,6 +45,7 @@ type site struct {
 	sessions *session.Manager
 	log      *bytes.Buffer
 	wrap     *racing
+	tool     *Tool
 }
 
 // racing lets a test change the table between the access check and the
@@ -88,7 +89,7 @@ func newSite(t *testing.T) *site {
 	tool.Routes(r)
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
-	s := &site{t: t, srv: srv, store: st, sessions: sessions, log: &logged, wrap: wrap}
+	s := &site{t: t, srv: srv, store: st, sessions: sessions, log: &logged, wrap: wrap, tool: tool}
 	s.member(kidEmail, "kid-1", Grant)
 	s.member(sibEmail, "sib-1", Grant)
 	s.member(ownerEmail, "owner-1", Grant, members.Grant)
