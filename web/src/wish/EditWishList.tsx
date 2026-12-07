@@ -23,7 +23,7 @@ function readWish(id: string, data: FormData): WishInput {
   };
 }
 
-export function applyEdit(edit: Exclude<Edit, { kind: "remove-list" }>, data: FormData): ListInput {
+export function applyEdit(edit: Exclude<Edit, { kind: "remove-list" | "remove-received" }>, data: FormData): ListInput {
   const { list } = edit;
   switch (edit.kind) {
     case "list":
@@ -45,6 +45,7 @@ function titleOf(edit: Edit): string {
     case "remove-list":
       return "Remove list?";
     case "remove-wish":
+    case "remove-received":
       return "Remove wish?";
   }
 }
@@ -105,7 +106,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
   useEffect(() => {
     if (problem) alert.current?.focus();
   }, [problem]);
-  const removing = edit.kind === "remove-list" || edit.kind === "remove-wish";
+  const removing = edit.kind === "remove-list" || edit.kind === "remove-wish" || edit.kind === "remove-received";
   const adding = edit.kind === "wish" && edit.wish.title === "";
   const roomForAnother = adding && edit.list.wishes.length + (has(edit.list, edit.wish.id) ? 0 : 1) < limit.wishes;
 
@@ -145,6 +146,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
         )}
         {edit.kind === "remove-list" && <p>Remove the list for {edit.list.name} and all its wishes?</p>}
         {edit.kind === "remove-wish" && <p>Remove “{edit.wish.title}” from this list?</p>}
+        {edit.kind === "remove-received" && <p>Permanently remove “{edit.wish.title}” from Received?</p>}
         {problem && <p ref={alert} className="wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
         <div className="wish-actions">
           <button className="tactile tactile-small" type="submit">

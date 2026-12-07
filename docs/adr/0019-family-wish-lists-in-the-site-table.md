@@ -16,3 +16,9 @@ An editor can enable sharing for one list. The URL fragment holds a random token
 Each purchase mark occupies one entry in the list record, keyed by wish ID. The entry holds an opaque key derived from the purchasing Member's membership or the guest's browser cookie. The site sends shoppers the purchase state and whether they can undo it. It omits that information from the recipient's signed-in response.
 
 Purchase writes advance a separate revision from list and share edits. Conditional writes protect against concurrent marks, edits, and link changes. Removing a wish drops its mark in the same write. Revoking a link leaves the marks in place.
+
+## Received wishes
+
+The list record holds up to 50 active wishes and 25 received wishes in separate ordered arrays. Regular saves preserve the received wishes. Only list editors can read the received wishes or move wishes between the arrays.
+
+Moving a wish to Received drops its purchase mark in the same conditional write. Restoring it appends an available wish to the active array. Public Share links and family shoppers read only the active array.

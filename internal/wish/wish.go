@@ -40,8 +40,9 @@ const (
 
 // The routes.
 const (
-	FamilyPath = "/api/wish"
-	ListsPath  = "/api/wish/lists"
+	FamilyPath   = "/api/wish"
+	ListsPath    = "/api/wish/lists"
+	ReceivedPath = "/api/wish/received"
 )
 
 // The limits on what a list holds, which the page holds to as well. Names,
@@ -51,7 +52,7 @@ const (
 	maxTitle  = 120
 	maxNotes  = 500
 	maxLink   = 2048
-	maxWishes = 50
+	maxWishes = store.MaxWishes
 	maxTag    = 40
 	// maxRevision is the largest whole number the page reads exactly.
 	maxRevision = 1<<53 - 1
@@ -73,6 +74,7 @@ func (t *Tool) Routes(r chi.Router) {
 	r.Get(FamilyPath, t.family)
 	r.Put(ListsPath, t.save)
 	r.Delete(ListsPath, t.remove)
+	r.Post(ReceivedPath, t.received)
 	r.Post(SharePath, t.setShare)
 	r.Post(PurchasePath, t.purchase)
 	r.Post(SharedPath, t.shared)
@@ -97,13 +99,15 @@ type purchaseJSON struct {
 }
 
 // listJSON is one list as the page shows it. It never carries the owner's
-// address or generation: editable says what the page needs.
+// address or generation: editable says what the page needs. Only an editor
+// is sent the Received wishes, and never a purchase mark on them.
 type listJSON struct {
 	ID       string     `json:"id"`
 	Kind     string     `json:"kind"`
 	Name     string     `json:"name"`
 	Revision int64      `json:"revision"`
 	Wishes   []wishJSON `json:"wishes"`
+	Received []wishJSON `json:"received,omitzero"`
 	Editable bool       `json:"editable"`
 	Share    *shareJSON `json:"share,omitempty"`
 }
@@ -146,22 +150,25 @@ func shown(l store.WishList, m store.Member) listJSON {
 	if !isRecipient {
 		buyer.key = memberBuyer(m)
 	}
-	out := listJSON{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: l.Revision, Wishes: shownWishes(l, buyer, true), Editable: editable}
+	out := listJSON{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: l.Revision, Wishes: shownWishes(l.Wishes, l.Purchases, buyer, true), Editable: editable}
+	if editable {
+		out.Received = shownWishes(l.Received, nil, wishShopper{}, true)
+	}
 	if editable && l.Share.Token != "" {
 		out.Share = &shareJSON{Token: l.Share.Token, ShowNotes: l.Share.ShowNotes}
 	}
 	return out
 }
 
-func shownWishes(l store.WishList, buyer wishShopper, showNotes bool) []wishJSON {
-	wishes := make([]wishJSON, 0, len(l.Wishes))
-	for _, x := range l.Wishes {
+func shownWishes(list []store.Wish, purchases map[string]string, buyer wishShopper, showNotes bool) []wishJSON {
+	wishes := make([]wishJSON, 0, len(list))
+	for _, x := range list {
 		item := wishJSON{ID: x.ID, Title: x.Title, URL: x.URL, Occasion: x.Occasion, Priority: x.Priority, Category: x.Category, Budget: x.Budget}
 		if showNotes {
 			item.Notes = x.Notes
 		}
 		if buyer.key != "" {
-			mark := l.Purchases[x.ID]
+			mark := purchases[x.ID]
 			item.Purchase = &purchaseJSON{Purchased: mark != "", CanUndo: buyer.owns(mark)}
 		}
 		wishes = append(wishes, item)
@@ -247,6 +254,52 @@ func (t *Tool) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	t.Log.Info("wish lists: list deleted", "kind", *body.Kind)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// POST /api/wish/received: one wish moved to the list's Received wishes,
+// put back on the list, or removed from Received, at the revision read.
+// Like a save, a personal list is always the asker's own.
+func (t *Tool) received(w http.ResponseWriter, r *http.Request) {
+	m, ok := t.change(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		ID       string `json:"id"`
+		Kind     string `json:"kind"`
+		Revision int64  `json:"revision"`
+		WishID   string `json:"wish_id"`
+		Action   string `json:"action"`
+	}
+	if !decode(w, r, &body) || !opaqueID(body.ID) || !kind(body.Kind) || body.Revision < 1 || body.Revision >= maxRevision || !opaqueID(body.WishID) {
+		writeError(w, http.StatusBadRequest, "bad_request", "send a saved list, a wish and a received action")
+		return
+	}
+	action := store.ReceivedAction(body.Action)
+	switch action {
+	case store.WishReceive, store.WishRestore, store.WishRemove:
+	default:
+		writeError(w, http.StatusBadRequest, "bad_request", "choose receive, restore or remove")
+		return
+	}
+	by, ok := t.editor(w, m, body.Kind)
+	if !ok {
+		return
+	}
+	saved, err := t.Store.ChangeReceivedWish(r.Context(), by, store.WishList{ID: body.ID, Kind: body.Kind, Revision: body.Revision}, body.WishID, action)
+	switch {
+	case errors.Is(err, store.ErrReceivedFull):
+		writeError(w, http.StatusConflict, "received_full", "Received holds at most "+strconv.Itoa(store.MaxReceived)+" wishes. Make room before moving another wish.")
+		return
+	case errors.Is(err, store.ErrListFull):
+		writeError(w, http.StatusConflict, "list_full", "The active list holds at most "+strconv.Itoa(maxWishes)+" wishes. Make room before putting a wish back.")
+		return
+	case err != nil:
+		t.refused(w, r, by, "change received", err)
+		return
+	}
+	t.Log.Info("wish lists: received changed", "action", action, "kind", saved.Kind)
+	writeJSON(w, http.StatusOK, shown(saved, m))
 }
 
 // editor is m changing a list of this kind, with the grants that needs, or

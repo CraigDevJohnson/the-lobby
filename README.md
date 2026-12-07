@@ -30,6 +30,8 @@ Lobby Admin at `/lobby/admin` is the Owner's screen for Members, for anyone with
 
 The Wish Lists directory at `/wish` is private to Members with the `wish` grant. Each Member can edit their personal list. The Owner can manage lists for people who do not sign in. Editors can reorder and tag wishes, add several in a row, and share one list with a link. Shoppers can mark a wish purchased and undo their own mark. Purchase marks stay hidden when the recipient is signed in.
 
+Editors can move gifts they received into a private **Received** archive. They can remove a received wish permanently or put it back on the active list as available. Each list holds up to 50 active wishes and 25 received wishes.
+
 Give the `wish` grant through Lobby Admin. Taking away the grant ends the Member's access to the family directory and pauses their personal share link. Their list stays visible to the family. Restoring the grant resumes the link if sharing was on. Removing the Member deletes the personal list and ends its share link. See the [Wish Lists design](.impeccable/surfaces/route-wish.md) and [storage decision](docs/adr/0019-family-wish-lists-in-the-site-table.md).
 
 The family devices page at `/admin` serves the two configuration profiles for the family's devices, rendered by `internal/profile` from `KIDS_DOH_URL`, `ADULTS_DOH_URL` and `GATEWAY_ROOT_CA_PEM`, the outputs of `infra/zero-trust` (ADR 0009). It sits behind its own Cloudflare Access application for the two adults and never looks at the Sign-in session (ADR 0010). `site profile kids|adult` writes the same files on a computer. Until the settings are set, the page says the profiles are not configured yet.

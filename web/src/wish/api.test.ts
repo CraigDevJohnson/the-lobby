@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { loadFamily, loadShared, saveList, setPurchase, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput } from "./api.ts";
+import { loadFamily, loadShared, saveList, setPurchase, setReceived, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput } from "./api.ts";
 
 const list: ListInput = {
   id: "11111111111111111111111111111111",
@@ -34,6 +34,7 @@ test("saving trims tags and sends only what an editor can change", async (t) => 
     ...list,
     editable: true,
     share: { token, showNotes: true },
+    received: [{ id: "3".repeat(32), title: "Already received" }],
     wishes: [{ ...wish, occasion: " Birthday ", priority: "high" as const, category: " Books", budget: "25-49" as const, purchase: "yours" as const }],
   };
   await saveList(shopped);
@@ -88,6 +89,32 @@ test("share changes send the revision they were made against", async (t) => {
   }]);
   assert.equal(result.kind, "ok");
   assert.deepEqual(result.value.share, { token, showNotes: true });
+});
+
+test("receiving a wish uses the list revision and returns it without purchase information", async (t) => {
+  const sent = server(t, {
+    ...list, revision: 2, editable: true, wishes: [],
+    received: [{ ...wish, notes: "Keep this", purchase: { purchased: true, can_undo: true } }],
+  });
+  const result = await setReceived(list, wish.id, "receive");
+  assert.deepEqual(sent, [{
+    path: "/api/wish/received", method: "POST", credentials: "same-origin",
+    body: { id: list.id, kind: "personal", revision: 1, wish_id: wish.id, action: "receive" },
+  }]);
+  assert.equal(result.kind, "ok");
+  assert.deepEqual(result.value.wishes, []);
+  assert.equal(result.value.received[0].notes, "Keep this");
+  assert.equal("purchase" in result.value.received[0], false);
+});
+
+test("the family view only reads received wishes for editors", async (t) => {
+  server(t, { can_manage: false, lists: [
+    { ...list, editable: true },
+    { ...list, id: "3".repeat(32), editable: false, received: [wish] },
+  ] });
+  const result = await loadFamily();
+  assert.equal(result.kind, "ok");
+  assert.deepEqual(result.value.lists.map((item) => item.received), [[], []]);
 });
 
 test("a shared list's token travels in the request body and never in its address", async (t) => {

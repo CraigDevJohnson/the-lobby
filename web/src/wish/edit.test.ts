@@ -6,7 +6,7 @@ import { moveWish, placeWish, rebase } from "./edit.ts";
 const a: WishInput = { id: "a".repeat(32), title: "A" };
 const b: WishInput = { id: "b".repeat(32), title: "B" };
 const c: WishInput = { id: "c".repeat(32), title: "C" };
-const list = (revision: number, ...wishes: WishInput[]): WishList => ({ id: "1".repeat(32), kind: "managed", name: "Robin", revision, editable: true, wishes });
+const list = (revision: number, ...wishes: WishInput[]): WishList => ({ id: "1".repeat(32), kind: "managed", name: "Robin", revision, editable: true, wishes, received: [] });
 const titles = ({ wishes }: ListInput) => wishes.map((wish) => wish.title).join(" ");
 
 test("a wish moves one place and stops at the ends of the list", () => {
@@ -58,4 +58,28 @@ test("a removal asks again on the saved list and is done once there is nothing l
   assert.equal(rebase({ kind: "remove-wish", list: list(1, a, b), wish: b }, [list(2, a)]).kind, "done");
   assert.equal(rebase({ kind: "remove-list", list: list(1, a) }, [list(2, a)]).kind, "retry");
   assert.equal(rebase({ kind: "remove-list", list: list(1, a) }, []).kind, "done");
+});
+
+test("removing a received wish after a conflict only removes it from Received", () => {
+  const archived = { ...list(1, a), received: [b] };
+  const edit = { kind: "remove-received", list: archived, wish: b } as const;
+  const stillReceived = rebase(edit, [{ ...archived, revision: 2 }]);
+  assert.equal(stillReceived.kind, "retry");
+  assert.equal(stillReceived.edit.list.revision, 2);
+  assert.equal(rebase(edit, [list(2, a, b)]).kind, "done");
+});
+
+test("a wish moved to Received while an active removal was open requires a new confirmation", () => {
+  const edit = { kind: "remove-wish", list: list(1, a, b), wish: b } as const;
+  const next = rebase(edit, [{ ...list(2, a), received: [b] }]);
+  assert.equal(next.kind, "done");
+  assert.match(next.message, /moved to Received/);
+});
+
+test("an edit to a wish moved to Received keeps the draft and directs the editor to restore it", () => {
+  const edit = { kind: "wish", list: list(1, a, b), wish: b, added: 0 } as const;
+  const next = rebase(edit, [{ ...list(2, a), received: [b] }]);
+  assert.equal(next.kind, "retry");
+  assert.match(next.message, /moved to Received.*put the wish back/);
+  assert.equal(next.edit.kind === "wish" && next.edit.wish.id, b.id);
 });

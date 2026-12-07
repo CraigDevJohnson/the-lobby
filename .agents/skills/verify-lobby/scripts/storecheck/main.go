@@ -341,10 +341,10 @@ func (p *pair) one() {
 	// The wish lists' rules are most of the store's, and the connections' come
 	// next, so most calls go there. A Member who is not there, or is marked,
 	// can have none of it, so most calls are on one who is.
-	what := p.r.Intn(26)
+	what := p.r.Intn(27)
 	switch p.r.Intn(6) {
 	case 0, 1:
-		what = 22 + p.r.Intn(4)
+		what = 22 + p.r.Intn(5)
 	case 2:
 		what = 14 + p.r.Intn(8)
 	case 3:
@@ -480,6 +480,13 @@ func (p *pair) one() {
 			by := p.editor(p.ownerOf(l, email), p.need(l.Kind)...)
 			p.same("DeleteWishList", func(s store.Store) (any, error) { return done(s.DeleteWishList(p.ctx, by, l)) })
 		}
+	case 26:
+		l, id := p.list(), pick(p, wishIDs)
+		by := p.editor(p.ownerOf(l, email), p.need(l.Kind)...)
+		action := pick(p, []store.ReceivedAction{store.WishReceive, store.WishRestore, store.WishRemove})
+		p.same("ChangeReceivedWish", func(s store.Store) (any, error) {
+			return s.ChangeReceivedWish(p.ctx, by, l, id, action)
+		})
 	}
 }
 
@@ -620,4 +627,4 @@ func (p *pair) everything() {
 }
 
 // storeMethods is how many methods store.Store has that storecheck knows of.
-const storeMethods = 35
+const storeMethods = 36

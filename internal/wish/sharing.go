@@ -258,7 +258,7 @@ func (t *Tool) sharedMember(w http.ResponseWriter, r *http.Request) (store.Membe
 }
 
 func showShared(l store.WishList, buyer wishShopper) sharedJSON {
-	return sharedJSON{Name: l.Name, Wishes: shownWishes(l, buyer, l.Share.ShowNotes)}
+	return sharedJSON{Name: l.Name, Wishes: shownWishes(l.Wishes, l.Purchases, buyer, l.Share.ShowNotes)}
 }
 
 func recipient(l store.WishList, m store.Member) bool {

@@ -20,15 +20,16 @@ type Result = { ok: boolean; message: string };
 function WhoSees({ list, notes }: { list: WishList; notes: boolean }) {
   return (
     <>
-      <p>Anyone with the link can see:</p>
+      <p>The link shows these details for the active list.</p>
       <ul>
         <li>the name {list.name}</li>
-        <li>every wish’s title and product link</li>
-        <li>every tag (Occasion, Priority, Category, and Budget)</li>
+        <li>the active wishes’ titles and product links</li>
+        <li>tags (Occasion, Priority, Category, and Budget)</li>
         <li>which wishes are marked purchased, without who bought them</li>
-        {notes && <li>every wish’s notes</li>}
+        {notes && <li>notes on active wishes</li>}
       </ul>
       {!notes && <p>Notes stay hidden unless you include them.</p>}
+      <p>Received stays private to list editors.</p>
       <p>They can mark wishes purchased. They can’t edit this list or see other lists.</p>
       {list.kind === "personal" && (
         <p>Purchase marks stay hidden from you while you’re signed in. Opening the link signed out shows them.</p>
