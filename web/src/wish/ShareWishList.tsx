@@ -23,9 +23,9 @@ function WhoSees({ list, settings: { showNotes, showListNotes } }: { list: WishL
       <p>Anyone with the link can see:</p>
       <ul>
         <li>the name {list.name}</li>
-        <li>every wish’s title and product link</li>
+        <li>every wish’s title, quantity, and product link</li>
         <li>every tag (Occasion, Priority, Category, and Budget)</li>
-        <li>which wishes are marked purchased, without who bought them</li>
+        <li>how many of each wish are marked purchased, with no buyer names</li>
       </ul>
       <p>
         List notes are {showListNotes ? "visible" : "hidden"} on the link.

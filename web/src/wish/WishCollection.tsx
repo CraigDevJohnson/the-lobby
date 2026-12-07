@@ -1,5 +1,5 @@
 import { type ReactNode, useId, useRef, useState } from "react";
-import type { Problem, Wish } from "./api";
+import type { Problem, Purchase, PurchaseChange, Wish } from "./api";
 import { arrange, choices, inSavedOrder, savedOrder, tagNames, tags, type Browse, type Tag } from "./browse";
 
 export type Outcome = { ok: boolean; message: string };
@@ -12,9 +12,40 @@ const purchaseProblems: Record<string, string> = {
   conflict: "The list changed before we could save that. Try again.",
 };
 
-export function purchaseOutcome(wish: Wish, purchased: boolean, problem: Problem | null): Outcome {
-  if (problem) return { ok: false, message: purchaseProblems[problem.code] ?? "We couldn’t save that. Check the wish, then try again." };
-  return { ok: true, message: purchased ? `Marked ${wish.title} purchased.` : `${wish.title} is no longer marked purchased.` };
+const countProblems: Record<string, string> = {
+  already_purchased: "Other shoppers already marked some of these. Check how many are left, then try again.",
+  not_buyer: "Only the shoppers who marked these can undo them.",
+};
+
+export function purchaseOutcome(wish: Wish, change: PurchaseChange, problem: Problem | null): Outcome {
+  if (problem) {
+    const message = ((wish.quantity ?? 1) > 1 && countProblems[problem.code]) || purchaseProblems[problem.code];
+    return { ok: false, message: message ?? "We couldn’t save that. Check the wish, then try again." };
+  }
+  if ("purchased" in change) {
+    return { ok: true, message: change.purchased ? `Marked ${wish.title} purchased.` : `${wish.title} is no longer marked purchased.` };
+  }
+  return {
+    ok: true,
+    message: change.quantity > 0 ? `You marked ${change.quantity} of ${wish.title} purchased.` : `You no longer have ${wish.title} marked purchased.`,
+  };
+}
+
+function PurchaseSummary({ wish }: { wish: Wish }) {
+  const quantity = wish.quantity ?? 1;
+  const { purchase } = wish;
+  if (purchase?.purchased) {
+    return (
+      <>
+        <p className="wish-purchased">Purchased</p>
+        {quantity > 1 && <p>Quantity: {quantity}</p>}
+        {quantity > 1 && purchase.yours > 0 && <p>You marked {purchase.yours}.</p>}
+      </>
+    );
+  }
+  if (quantity === 1) return null;
+  if (!purchase) return <p>Quantity: {quantity}</p>;
+  return <p>{purchase.total} of {quantity} purchased{purchase.yours > 0 && `, ${purchase.yours} by you`}</p>;
 }
 
 export function ListNotes({ notes }: { notes: string }) {
@@ -42,19 +73,76 @@ function WishTags({ wish }: { wish: Wish }) {
   );
 }
 
-function PurchaseControl({ wish, pending, onPurchase }: { wish: Wish; pending: boolean; onPurchase: (purchased: boolean) => void }) {
-  if (!wish.purchase || wish.purchase === "taken") return null;
-  const label = wish.purchase === "yours" ? "Undo purchased" : "Mark purchased";
+function PurchaseControl({ wish, pending, onPurchase }: { wish: Wish; pending: boolean; onPurchase: (change: PurchaseChange) => void }) {
+  const { purchase } = wish;
+  const quantity = wish.quantity ?? 1;
+  if (!purchase) return null;
+  if (quantity === 1) {
+    if (purchase.purchased && purchase.yours === 0) return null;
+    return (
+      <button
+        id={`purchase-${wish.id}`}
+        className="quiet-button"
+        type="button"
+        aria-disabled={pending || undefined}
+        onClick={() => onPurchase({ purchased: purchase.yours === 0 })}
+      >
+        {purchase.yours > 0 ? "Undo purchased" : "Mark purchased"}<span className="visually-hidden">: {wish.title}</span>
+      </button>
+    );
+  }
+  return <PurchaseCount wish={wish} purchase={purchase} quantity={quantity} pending={pending} onPurchase={onPurchase} />;
+}
+
+function PurchaseCount({ wish, purchase, quantity, pending, onPurchase }: {
+  wish: Wish;
+  purchase: Purchase;
+  quantity: number;
+  pending: boolean;
+  onPurchase: (change: PurchaseChange) => void;
+}) {
+  const { yours } = purchase;
+  const most = yours + Math.max(0, quantity - purchase.total);
+  const [picked, setPicked] = useState({ yours, most, count: yours || 1 });
+  const count = picked.yours === yours && picked.most === most ? picked.count : yours || 1;
+  if (most === 0) return null;
   return (
-    <button
-      id={`purchase-${wish.id}`}
-      className="quiet-button"
-      type="button"
-      aria-disabled={pending || undefined}
-      onClick={() => onPurchase(wish.purchase === "available")}
-    >
-      {label}<span className="visually-hidden">: {wish.title}</span>
-    </button>
+    <>
+      {(yours === 0 || most > 1) && (
+        <>
+          <label className="wish-count">
+            <span>How many you bought<span className="visually-hidden"> of {wish.title}</span></span>
+            <select
+              id={`purchase-count-${wish.id}`}
+              value={count}
+              onChange={(event) => setPicked({ yours, most, count: Number(event.target.value) })}
+            >
+              {Array.from({ length: most }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <button
+            id={`purchase-${wish.id}`}
+            className="quiet-button"
+            type="button"
+            aria-disabled={pending || undefined}
+            onClick={() => onPurchase({ quantity: count })}
+          >
+            {yours === 0 ? "Mark purchased" : "Save count"}<span className="visually-hidden">: {wish.title}</span>
+          </button>
+        </>
+      )}
+      {yours > 0 && (
+        <button
+          id={`purchase-undo-${wish.id}`}
+          className="quiet-button"
+          type="button"
+          aria-disabled={pending || undefined}
+          onClick={() => onPurchase({ quantity: 0 })}
+        >
+          Undo purchased<span className="visually-hidden">: {wish.title}</span>
+        </button>
+      )}
+    </>
   );
 }
 
@@ -116,7 +204,7 @@ function WishItem({ wish, problem, children }: { wish: Wish; problem: string; ch
     <li className="wish-item">
       <div className="wish-item-copy">
         <h3>{wish.title}</h3>
-        {(wish.purchase === "yours" || wish.purchase === "taken") && <p className="wish-purchased">Purchased</p>}
+        <PurchaseSummary wish={wish} />
         <WishTags wish={wish} />
         {wish.notes && <p>{wish.notes}</p>}
         {wish.url && (
@@ -148,7 +236,7 @@ export type Editing = {
 export function WishCollection({ wishes, busy = false, onPurchase, editing }: {
   wishes: Wish[] | null;
   busy?: boolean;
-  onPurchase?: (wish: Wish, purchased: boolean) => Promise<Outcome>;
+  onPurchase?: (wish: Wish, change: PurchaseChange) => Promise<Outcome>;
   editing?: Editing;
 }) {
   const [browse, setBrowse] = useState(savedOrder);
@@ -186,7 +274,7 @@ export function WishCollection({ wishes, busy = false, onPurchase, editing }: {
                 <PurchaseControl
                   wish={wish}
                   pending={pending === wish.id}
-                  onPurchase={(purchased) => void act(wish, () => onPurchase(wish, purchased))}
+                  onPurchase={(change) => void act(wish, () => onPurchase(wish, change))}
                 />
               )}
               {movable && inSavedOrder(applied) && (

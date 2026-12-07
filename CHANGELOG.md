@@ -8,6 +8,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## 2026-12-07
 
+- Request up to ten of a wish. Shoppers can see how many have been purchased and adjust their own count. Purchase information stays hidden from the signed-in recipient (#164, #172).
 - Paste a shared product description into **Wish title** or **Product link** to fill in the link and any blank title before saving (#169, #171).
 - Add list notes for sizes and gift preferences. Members with Wish Lists access can read them. Editors choose separately whether a share link includes list notes or individual wish notes (#165, #173).
 

@@ -47,12 +47,13 @@ const (
 // The limits on what a list holds, which the page holds to as well. Names,
 // titles and notes count characters, and a link counts bytes.
 const (
-	maxName   = 80
-	maxTitle  = 120
-	maxNotes  = 500
-	maxLink   = 2048
-	maxWishes = 50
-	maxTag    = 40
+	maxName     = 80
+	maxTitle    = 120
+	maxNotes    = 500
+	maxLink     = 2048
+	maxWishes   = 50
+	maxTag      = 40
+	maxQuantity = 10
 	// maxRevision is the largest whole number the page reads exactly.
 	maxRevision = 1<<53 - 1
 	maxBody     = 400 << 10
@@ -88,12 +89,35 @@ type wishJSON struct {
 	Priority string        `json:"priority,omitempty"`
 	Category string        `json:"category,omitempty"`
 	Budget   string        `json:"budget,omitempty"`
+	Quantity quantity      `json:"quantity,omitempty"`
 	Purchase *purchaseJSON `json:"purchase,omitempty"`
 }
 
+// quantity leaves zero for an omitted field. A null asks for one, and
+// an invalid value reads as -1 so listFrom can refuse it.
+type quantity int
+
+func (q *quantity) UnmarshalJSON(b []byte) error {
+	var n int
+	switch {
+	case string(b) == "null":
+		*q = 1
+	case json.Unmarshal(b, &n) != nil || n < 1:
+		*q = -1
+	default:
+		*q = quantity(n)
+	}
+	return nil
+}
+
+// purchaseJSON is a wish's purchases as a shopper sees them: how many units
+// are bought in all, and how many of them are the shopper's. Purchased says
+// every unit asked for is bought, and CanUndo that some are the shopper's.
 type purchaseJSON struct {
 	Purchased bool `json:"purchased"`
 	CanUndo   bool `json:"can_undo"`
+	Total     int  `json:"total"`
+	Yours     int  `json:"yours"`
 }
 
 // listJSON is one list as the page shows it. It never carries the owner's
@@ -156,14 +180,25 @@ func shown(l store.WishList, m store.Member) listJSON {
 
 func shownWishes(l store.WishList, buyer wishShopper, showNotes bool) []wishJSON {
 	wishes := make([]wishJSON, 0, len(l.Wishes))
+	mine := buyer.buyers()
 	for _, x := range l.Wishes {
+		wanted := x.Wanted()
 		item := wishJSON{ID: x.ID, Title: x.Title, URL: x.URL, Occasion: x.Occasion, Priority: x.Priority, Category: x.Category, Budget: x.Budget}
+		if wanted > 1 {
+			item.Quantity = quantity(wanted)
+		}
 		if showNotes {
 			item.Notes = x.Notes
 		}
 		if buyer.key != "" {
-			mark := l.Purchases[x.ID]
-			item.Purchase = &purchaseJSON{Purchased: mark != "", CanUndo: buyer.owns(mark)}
+			total, yours := 0, 0
+			for key, n := range l.Purchases[x.ID] {
+				total += n
+				if slices.Contains(mine, key) {
+					yours += n
+				}
+			}
+			item.Purchase = &purchaseJSON{Purchased: total >= wanted, CanUndo: yours > 0, Total: total, Yours: yours}
 		}
 		wishes = append(wishes, item)
 	}
@@ -380,7 +415,7 @@ func listFrom(id, k, name string, notes *string, revision int64, wishes []wishJS
 	for _, x := range wishes {
 		wish := store.Wish{
 			ID: x.ID, Title: strings.TrimSpace(x.Title), URL: strings.TrimSpace(x.URL), Notes: strings.TrimSpace(x.Notes),
-			Occasion: strings.TrimSpace(x.Occasion), Priority: x.Priority, Category: strings.TrimSpace(x.Category), Budget: x.Budget,
+			Occasion: strings.TrimSpace(x.Occasion), Priority: x.Priority, Category: strings.TrimSpace(x.Category), Budget: x.Budget, Quantity: int(x.Quantity),
 		}
 		switch {
 		case !opaqueID(wish.ID) || seen[wish.ID]:
@@ -398,6 +433,8 @@ func listFrom(id, k, name string, notes *string, revision int64, wishes []wishJS
 			return store.WishList{}, "choose a priority from the list"
 		case !slices.Contains([]string{"", "under-25", "25-49", "50-99", "100-plus"}, wish.Budget):
 			return store.WishList{}, "choose a budget from the list"
+		case wish.Quantity < 0 || wish.Quantity > maxQuantity:
+			return store.WishList{}, "a wish's quantity is a whole number from 1 to " + strconv.Itoa(maxQuantity)
 		}
 		seen[wish.ID] = true
 		l.Wishes = append(l.Wishes, wish)
