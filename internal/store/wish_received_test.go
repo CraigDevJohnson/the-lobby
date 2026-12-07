@@ -105,15 +105,17 @@ func TestReceivedWishesRoundTripThroughTheTable(t *testing.T) {
 
 // The largest list fits in one DynamoDB item, at most 400 KB: MaxWishes
 // wishes and MaxReceived received, each with every field at the longest the
-// page allows (internal/wish: a 120-character title, a 2048-byte link,
-// 500-character notes and 40-character tags), every character four bytes,
-// and every active wish purchased by ten different buyers.
+// page allows (internal/wish: a 120-character title, a link and a picture's
+// address of 2048 bytes together, 500-character notes and 40-character
+// tags), every character four bytes, and every active wish purchased by ten
+// different buyers.
 func TestAFullListFitsInOneItem(t *testing.T) {
 	long := func(n int) string { return strings.Repeat("\U0001F381", n) }
 	wishes := func(from, n int) []Wish {
 		var out []Wish
 		for i := from; i < from+n; i++ {
-			out = append(out, Wish{ID: fmt.Sprintf("%032x", i), Title: long(120), URL: "https://" + strings.Repeat("a", 2048-len("https://")),
+			out = append(out, Wish{ID: fmt.Sprintf("%032x", i), Title: long(120),
+				URL: "https://" + strings.Repeat("a", 1024-len("https://")), Image: "https://" + strings.Repeat("b", 1024-len("https://")),
 				Notes: long(500), Occasion: long(40), Priority: "normal", Category: long(40), Budget: "100-plus", Quantity: MaxWishQuantity})
 		}
 		return out

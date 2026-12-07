@@ -98,8 +98,7 @@ type wishJSON struct {
 	Budget   string        `json:"budget,omitempty"`
 	Quantity quantity      `json:"quantity,omitempty"`
 	Purchase *purchaseJSON `json:"purchase,omitempty"`
-	// Image is the wish's picture, which only the site sets. The page sends
-	// RemoveImage to drop it.
+
 	Image       string `json:"image,omitempty"`
 	RemoveImage bool   `json:"remove_image,omitempty"`
 }
@@ -254,7 +253,8 @@ func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 	if l.Revision == 0 {
 		l.ID = createdListID(l, m)
 	}
-	if !t.setImages(w, r, &l, *body.Wishes) {
+	if err := t.setImages(r.Context(), &l, *body.Wishes); err != nil {
+		t.unavailable(w, "save", err)
 		return
 	}
 	saved, err := t.Store.SaveWishList(r.Context(), by, l)

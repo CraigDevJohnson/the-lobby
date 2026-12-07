@@ -15,8 +15,6 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 )
 
-// Invented shops: the finder knows a picture for each link here, and fails
-// for any other.
 const (
 	kiteLink  = "https://shop.example/kite"
 	kiteImage = "https://images.shop.example/kite.jpg"
@@ -27,8 +25,6 @@ const (
 
 var errNoPicture = errors.New("no picture on the page")
 
-// finder stands in for the lookup of a product page's picture, and keeps
-// each link it is asked about.
 type finder struct {
 	mu    sync.Mutex
 	asked []string
@@ -61,13 +57,11 @@ func newFindingSite(t *testing.T) (*site, *finder) {
 	return s, f
 }
 
-// started is the kid's personal list as the page makes it: created empty.
 func (s *site) started(kid *http.Cookie) listJSON {
 	s.t.Helper()
 	return requireList(s.t, s.save(kid, input{ID: listA, Kind: store.WishPersonal, Name: "Kid", Wishes: []wishJSON{}}))
 }
 
-// saveWishes saves l's wishes as these, at the revision l was read.
 func (s *site) saveWishes(cookie *http.Cookie, l listJSON, wishes ...wishJSON) listJSON {
 	s.t.Helper()
 	return requireList(s.t, s.save(cookie, input{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: l.Revision, Wishes: wishes}))
@@ -81,19 +75,6 @@ func pictures(wishes []wishJSON) []string {
 	return out
 }
 
-func listNamed(t *testing.T, f family, name string) listJSON {
-	t.Helper()
-	for _, l := range f.Lists {
-		if l.Name == name {
-			return l
-		}
-	}
-	t.Fatalf("no list named %q", name)
-	return listJSON{}
-}
-
-// A wish saved with a new link is looked up once, and its picture is in the
-// answer, the family's view, another Member's and the shared one.
 func TestANewLinkGetsAPictureEveryoneSees(t *testing.T) {
 	s, f := newFindingSite(t)
 	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)
@@ -102,7 +83,7 @@ func TestANewLinkGetsAPictureEveryoneSees(t *testing.T) {
 		t.Fatalf("asked %v, answered %+v", f.links(), l.Wishes)
 	}
 	for name, cookie := range map[string]*http.Cookie{"the kid": kid, "a sibling": sib} {
-		if got := listNamed(t, s.family(cookie), "Kid"); !slices.Equal(pictures(got.Wishes), []string{kiteImage}) {
+		if got := s.listNamed(cookie, "Kid"); !slices.Equal(pictures(got.Wishes), []string{kiteImage}) {
 			t.Errorf("%s sees %+v", name, got.Wishes)
 		}
 	}
@@ -112,9 +93,6 @@ func TestANewLinkGetsAPictureEveryoneSees(t *testing.T) {
 	}
 }
 
-// A picture stays while its wish's link does, through a reorder and a new
-// title. A changed link is looked up again, and a link that finds nothing,
-// or no link, leaves the wish with none.
 func TestAPictureLastsAsLongAsItsLink(t *testing.T) {
 	s, f := newFindingSite(t)
 	kid := s.signIn(kidEmail)
@@ -136,13 +114,11 @@ func TestAPictureLastsAsLongAsItsLink(t *testing.T) {
 	if !slices.Equal(f.links(), []string{kiteLink, bookLink, lostLink, kiteLink}) || !slices.Equal(pictures(l.Wishes), []string{""}) {
 		t.Fatalf("a link taken away: asked %v, answered %+v", f.links(), l.Wishes)
 	}
-	if got := listNamed(t, s.family(kid), "Kid"); !slices.Equal(pictures(got.Wishes), []string{""}) {
+	if got := s.listNamed(kid, "Kid"); !slices.Equal(pictures(got.Wishes), []string{""}) {
 		t.Errorf("read back %+v", got.Wishes)
 	}
 }
 
-// remove_image drops the picture with no lookup, and the wish stays without
-// one over later saves until its link changes.
 func TestTheEditorCanRemoveAPicture(t *testing.T) {
 	s, f := newFindingSite(t)
 	kid := s.signIn(kidEmail)
@@ -161,8 +137,6 @@ func TestTheEditorCanRemoveAPicture(t *testing.T) {
 	}
 }
 
-// Only the site sets a picture: an image the page sends is ignored, whether
-// the wish has a link or not.
 func TestThePageCannotSetAPicture(t *testing.T) {
 	s, f := newFindingSite(t)
 	kid := s.signIn(kidEmail)
@@ -173,13 +147,11 @@ func TestThePageCannotSetAPicture(t *testing.T) {
 	if !slices.Equal(f.links(), []string{kiteLink}) || !slices.Equal(pictures(l.Wishes), []string{"", kiteImage}) {
 		t.Fatalf("asked %v, answered %+v", f.links(), l.Wishes)
 	}
-	if got := listNamed(t, s.family(kid), "Kid"); !slices.Equal(pictures(got.Wishes), []string{"", kiteImage}) {
+	if got := s.listNamed(kid, "Kid"); !slices.Equal(pictures(got.Wishes), []string{"", kiteImage}) {
 		t.Errorf("stored %+v", got.Wishes)
 	}
 }
 
-// Two new links in one save are one lookup, for the first. The other wish
-// has no picture.
 func TestASaveMakesOneLookupAtMost(t *testing.T) {
 	s, f := newFindingSite(t)
 	kid := s.signIn(kidEmail)
@@ -189,8 +161,42 @@ func TestASaveMakesOneLookupAtMost(t *testing.T) {
 	}
 }
 
-// A save the store will refuse makes no lookup: one at a revision since
-// moved on or never seen, of a list that isn't there, or of another kind.
+func TestAPictureSharesItsLinksRoom(t *testing.T) {
+	s := newSite(t)
+	s.tool.FindImage = func(context.Context, string) (string, error) { return kiteImage, nil }
+	kid := s.signIn(kidEmail)
+	fits := kiteLink + "?" + strings.Repeat("a", 2048-len(kiteLink+"?")-len(kiteImage))
+	l := s.saveWishes(kid, s.started(kid), wishJSON{ID: wish1, Title: "Kite", URL: fits})
+	if !slices.Equal(pictures(l.Wishes), []string{kiteImage}) || strings.Contains(s.log.String(), "no room") {
+		t.Fatalf("a link and a picture of 2048 bytes together: %+v, logged %s", pictures(l.Wishes), s.log.String())
+	}
+	l = s.saveWishes(kid, l, wishJSON{ID: wish1, Title: "Kite", URL: fits + "a"})
+	if l.Wishes[0].URL != fits+"a" || l.Wishes[0].Image != "" {
+		t.Fatalf("a link and a picture of 2049 bytes together kept %q", l.Wishes[0].Image)
+	}
+	if want := `msg="wish lists: image lookup" found=false why="no room for the picture's address"`; !strings.Contains(s.log.String(), want) {
+		t.Errorf("the log has no %s: %s", want, s.log.String())
+	}
+}
+
+func TestAPictureGoesWithItsWishToReceivedAndBack(t *testing.T) {
+	s, f := newFindingSite(t)
+	kid := s.signIn(kidEmail)
+	l := s.saveWishes(kid, s.started(kid), wishJSON{ID: wish1, Title: "Kite", URL: kiteLink})
+	l = requireList(t, s.receive(kid, l, wish1, "receive"))
+	if len(l.Wishes) != 0 || !slices.Equal(pictures(l.Received), []string{kiteImage}) {
+		t.Fatalf("received: %+v", l)
+	}
+	l = requireList(t, s.receive(kid, l, wish1, "restore"))
+	if len(l.Received) != 0 || !slices.Equal(pictures(l.Wishes), []string{kiteImage}) {
+		t.Fatalf("put back: %+v", l)
+	}
+	l = s.saveWishes(kid, l, wishJSON{ID: wish1, Title: "Red kite", URL: kiteLink})
+	if !slices.Equal(pictures(l.Wishes), []string{kiteImage}) || !slices.Equal(f.links(), []string{kiteLink}) {
+		t.Fatalf("saved %+v, asked %v", l.Wishes, f.links())
+	}
+}
+
 func TestARefusedSaveMakesNoLookup(t *testing.T) {
 	s, f := newFindingSite(t)
 	kid, owner := s.signIn(kidEmail), s.signIn(ownerEmail)
@@ -215,8 +221,6 @@ func TestARefusedSaveMakesNoLookup(t *testing.T) {
 	}
 }
 
-// A lookup that finds nothing is no reason to refuse a save: the wish is
-// saved with no picture.
 func TestAFailedLookupStillSaves(t *testing.T) {
 	s, f := newFindingSite(t)
 	kid := s.signIn(kidEmail)
@@ -224,12 +228,11 @@ func TestAFailedLookupStillSaves(t *testing.T) {
 	if l := listOf(a); a.status != http.StatusOK || l.Revision != 2 || len(l.Wishes) != 1 || l.Wishes[0].URL != lostLink || l.Wishes[0].Image != "" {
 		t.Fatalf("%d %s", a.status, a.body)
 	}
-	if got := listNamed(t, s.family(kid), "Kid"); got.Revision != 2 || len(got.Wishes) != 1 || got.Wishes[0].Image != "" || !slices.Equal(f.links(), []string{lostLink}) {
+	if got := s.listNamed(kid, "Kid"); got.Revision != 2 || len(got.Wishes) != 1 || got.Wishes[0].Image != "" || !slices.Equal(f.links(), []string{lostLink}) {
 		t.Errorf("stored %+v, asked %v", got, f.links())
 	}
 }
 
-// A save whose stored list can't be read says so, and writes nothing.
 func TestASaveThatCannotReadTheListWritesNothing(t *testing.T) {
 	s, f := newFindingSite(t)
 	kid := s.signIn(kidEmail)
@@ -245,13 +248,11 @@ func TestASaveThatCannotReadTheListWritesNothing(t *testing.T) {
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"unavailable"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
-	if got := listNamed(t, s.family(kid), "Kid"); got.Revision != 1 || len(got.Wishes) != 0 || len(f.links()) != 0 {
+	if got := s.listNamed(kid, "Kid"); got.Revision != 1 || len(got.Wishes) != 0 || len(f.links()) != 0 {
 		t.Errorf("stored %+v, asked %v", got, f.links())
 	}
 }
 
-// With no way to look up pictures, saves still work and keep the pictures
-// already stored.
 func TestWithoutALookupPicturesAreKept(t *testing.T) {
 	s := newSite(t)
 	owner := s.signIn(ownerEmail)
@@ -259,7 +260,7 @@ func TestWithoutALookupPicturesAreKept(t *testing.T) {
 		Wishes: []store.Wish{{ID: wish1, Title: "Kite", URL: kiteLink, Image: kiteImage}}}); err != nil {
 		t.Fatal(err)
 	}
-	l := listNamed(t, s.family(owner), "Grandpa")
+	l := s.listNamed(owner, "Grandpa")
 	l = s.saveWishes(owner, l, wishJSON{ID: wish2, Title: "Book", URL: bookLink}, wishJSON{ID: wish1, Title: "Red kite", URL: kiteLink})
 	if l.Revision != 2 || !slices.Equal(pictures(l.Wishes), []string{"", kiteImage}) {
 		t.Fatalf("saved %+v", l)
@@ -269,8 +270,6 @@ func TestWithoutALookupPicturesAreKept(t *testing.T) {
 	}
 }
 
-// Each lookup logs whether it found a picture, and why not, and never the
-// link, its site or the picture's address.
 func TestTheLogKeepsLinksOutOfLookups(t *testing.T) {
 	s, _ := newFindingSite(t)
 	kid := s.signIn(kidEmail)
