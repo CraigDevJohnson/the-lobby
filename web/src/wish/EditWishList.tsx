@@ -1,7 +1,8 @@
-import { type FormEvent, useEffect, useId, useRef } from "react";
+import { type ClipboardEvent, type FormEvent, useEffect, useId, useRef } from "react";
 import { budgets, isBudget, isPriority, limit, priorities, type ListInput, type Problem, type WishInput } from "./api";
 import { budgetNames, choices, priorityNames } from "./browse";
 import { has, placeWish, type Edit } from "./edit";
+import { productFromPaste } from "./paste";
 
 function text(data: FormData, name: string): string {
   const value = data.get(name);
@@ -102,6 +103,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
   const heading = useId();
   const notesHint = useId();
   const first = useRef<HTMLInputElement>(null);
+  const link = useRef<HTMLInputElement>(null);
   const listNotes = useRef<HTMLTextAreaElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
@@ -120,6 +122,16 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
     if (saving) return;
     const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
     onSubmit(new FormData(event.currentTarget), submitter instanceof HTMLButtonElement && submitter.value === "another");
+  }
+
+  function pasteProduct(event: ClipboardEvent<HTMLInputElement>) {
+    const title = first.current;
+    const url = link.current;
+    const product = productFromPaste(event.clipboardData.getData("text/plain"));
+    if (!title || !url || !product) return;
+    event.preventDefault();
+    url.value = product.url;
+    if (!title.value.trim()) title.value = product.title;
   }
 
   return (
@@ -158,11 +170,11 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
           <>
             <label>
               Wish title
-              <input ref={first} name="title" type="text" required maxLength={limit.title} defaultValue={edit.wish.title} />
+              <input ref={first} name="title" type="text" required maxLength={limit.title} defaultValue={edit.wish.title} onPaste={pasteProduct} />
             </label>
             <label>
               Product link (optional)
-              <input name="url" type="url" maxLength={limit.url} defaultValue={edit.wish.url} />
+              <input ref={link} name="url" type="url" maxLength={limit.url} defaultValue={edit.wish.url} onPaste={pasteProduct} />
             </label>
             <label>
               Wish notes (optional)

@@ -15,6 +15,7 @@ Wish Lists is a Tool at `/wish` for one invited family group. An editor can choo
 - Start a personal list by entering the name your family should see. You can rename it and add, edit, or remove wishes. Removing a list asks for confirmation.
 - Add optional list notes for sizes or gift preferences. Members with Wish Lists access see the notes above the wishes.
 - Add each wish with a title and optional link and notes. A wish link opens when you choose it. The site never fetches it for previews.
+- Paste text that includes a product link into **Wish title** or **Product link**. The browser fills in the link and uses the accompanying text for an empty title. You can edit both before saving.
 - Use **Save and add another** to save a new wish and start the next one on the same list. A failed save leaves the draft available.
 - Move wishes up or down to change the saved order. Add an Occasion, Priority, Category, or Budget to help shoppers browse.
 - The Owner can also create and edit managed lists for people who do not sign in. Another Member's personal list is read-only.
