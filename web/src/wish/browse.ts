@@ -1,12 +1,22 @@
-import type { Budget, Priority, Wish } from "./api";
+import type { Budget, Priority, Purchase, Wish } from "./api";
 
 export type Tag = "priority" | "budget" | "occasion" | "category";
-export type Browse = { sort: Tag | "saved"; filters: Partial<Record<Tag, string>> };
+export type PurchaseFilter = "any" | "available" | "purchased" | "yours";
+export type Browse = { sort: Tag | "saved"; purchase: PurchaseFilter; query: string; filters: Partial<Record<Tag, string>> };
 export type Choice = { value: string; label: string };
 
 export const tags: readonly Tag[] = ["priority", "budget", "occasion", "category"];
 export const tagNames: Record<Tag, string> = { priority: "Priority", budget: "Budget", occasion: "Occasion", category: "Category" };
-export const savedOrder: Browse = { sort: "saved", filters: {} };
+export const purchaseFilters: readonly PurchaseFilter[] = ["any", "available", "purchased", "yours"];
+export const purchaseFilterNames: Record<PurchaseFilter, string> = { any: "Any", available: "Available", purchased: "Purchased", yours: "Marked by you" };
+export const savedOrder: Browse = { sort: "saved", purchase: "any", query: "", filters: {} };
+
+const purchaseShows: Record<PurchaseFilter, (purchase?: Purchase) => boolean> = {
+  any: () => true,
+  available: (purchase) => purchase !== undefined && !purchase.purchased,
+  purchased: (purchase) => Boolean(purchase?.purchased),
+  yours: (purchase) => (purchase?.yours ?? 0) > 0,
+};
 
 // Each table lists its values in sort order.
 export const priorityNames: Record<Priority, string> = { high: "High", normal: "Normal", low: "Low" };
@@ -47,16 +57,47 @@ export function choices(wishes: Wish[], tag: Tag): Choice[] {
   return [...found.values()].sort((a, b) => compare(tag, a, b));
 }
 
-// A refresh can take away the last wish with a tag. A choice that no wish
-// carries any more stops applying.
-export function arrange(wishes: Wish[], wanted: Browse): { shown: Wish[]; applied: Browse } {
+export function hasPurchaseState(wishes: readonly Wish[]): boolean {
+  return wishes.some((wish) => wish.purchase !== undefined);
+}
+
+export function linkHost(url: string | undefined): string {
+  return url ? new URL(url).hostname : "";
+}
+
+export function shownTags(wish: Wish): { tag: Tag; text: string }[] {
+  return tags.flatMap((tag) => {
+    const choice = choiceOf(wish, tag);
+    return choice ? [{ tag, text: tag === "priority" ? `${choice.label} priority` : choice.label }] : [];
+  });
+}
+
+function searchFields(wish: Wish): string[] {
+  return [wish.title, ...shownTags(wish).map(({ text }) => text), linkHost(wish.url), wish.notes ?? ""].map((field) => field.toLowerCase());
+}
+
+function stillApplies(wishes: Wish[], wanted: Browse): Browse {
+  if (wishes.length === 0) return savedOrder;
   const carried = (tag: Tag, value?: string) => choices(wishes, tag).some((choice) => value === undefined || choice.value === value);
   const filtered = tags.filter((tag) => wanted.filters[tag] !== undefined && carried(tag, wanted.filters[tag]));
-  const applied: Browse = {
+  return {
     sort: wanted.sort !== "saved" && carried(wanted.sort) ? wanted.sort : "saved",
+    purchase: hasPurchaseState(wishes) ? wanted.purchase : "any",
+    query: wanted.query,
     filters: Object.fromEntries(filtered.map((tag) => [tag, wanted.filters[tag]])),
   };
-  const shown = wishes.filter((wish) => filtered.every((tag) => choiceOf(wish, tag)?.value === applied.filters[tag]));
+}
+
+export function arrange(wishes: Wish[], wanted: Browse): { shown: Wish[]; applied: Browse } {
+  const applied = stillApplies(wishes, wanted);
+  const words = applied.query.toLowerCase().split(/\s+/).filter(Boolean);
+  const filtered = tags.filter((tag) => applied.filters[tag] !== undefined);
+  const shown = wishes.filter((wish) => {
+    const fields = searchFields(wish);
+    return purchaseShows[applied.purchase](wish.purchase)
+      && filtered.every((tag) => choiceOf(wish, tag)?.value === applied.filters[tag])
+      && words.every((word) => fields.some((field) => field.includes(word)));
+  });
   const first = applied.sort;
   if (first !== "saved") {
     const precedence = [first, ...tags.filter((tag) => tag !== first)];
@@ -71,6 +112,6 @@ export function arrange(wishes: Wish[], wanted: Browse): { shown: Wish[]; applie
   return { shown, applied };
 }
 
-export function inSavedOrder({ sort, filters }: Browse): boolean {
-  return sort === "saved" && Object.keys(filters).length === 0;
+export function inSavedOrder({ sort, purchase, query, filters }: Browse): boolean {
+  return sort === "saved" && purchase === "any" && query.trim() === "" && Object.keys(filters).length === 0;
 }

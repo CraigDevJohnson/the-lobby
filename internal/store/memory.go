@@ -532,6 +532,10 @@ func (m *Memory) DeleteWishList(_ context.Context, by WishEditor, l WishList) er
 	return err
 }
 
+func (m *Memory) ChangeReceivedWish(_ context.Context, by WishEditor, target WishList, wishID string, action ReceivedAction) (WishList, error) {
+	return m.changeWish(receiveWish(by, target, wishID, action))
+}
+
 func (m *Memory) SetWishShare(_ context.Context, by WishEditor, target WishList, share WishShare) (WishList, error) {
 	return m.changeWish(shareWish(by, target, share))
 }

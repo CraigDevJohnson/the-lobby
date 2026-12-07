@@ -9,25 +9,34 @@ import {
   removeList,
   saveList,
   setPurchase,
+  setReceived,
   setShare,
   type Answer,
   type Family,
   type ListKind,
   type Problem,
   type PurchaseChange,
+  type ReceivedAction,
   type ShareAction,
   type ShareSettings,
   type Wish,
+  type WishInput,
   type WishList,
 } from "./api";
-import { moveWish, rebase, type Edit } from "./edit";
+import { hasReceivedWish, moveWish, rebase, receivedDraftMessage, type Edit } from "./edit";
 import { applyEdit, EditWishList } from "./EditWishList";
 import { ShareWishList } from "./ShareWishList";
-import { ListNotes, purchaseOutcome, WishCollection, type Outcome } from "./WishCollection";
+import { activeListFull, ListNotes, purchaseOutcome, ReceivedWishes, WishCollection, type Outcome } from "./WishCollection";
 import "./wish.css";
 
 type View = { kind: "checking" } | Answer<Family>;
 type Panel = Edit | { kind: "share"; id: string };
+
+const receivedProblems: Record<string, string> = {
+  conflict: "This list changed. Check the latest list, then try again.",
+  received_full: "Received is full. Put back or remove a received wish to make room.",
+  list_full: activeListFull,
+};
 
 function accessLost(problem: Problem) {
   return problem.code === "signed_out" || problem.code === "no_access";
@@ -117,6 +126,7 @@ function FamilyLists({ initial, onAccessLost }: {
   const [status, setStatus] = useState("");
   const opener = useRef<HTMLElement | null>(null);
   const detailTitle = useRef<HTMLHeadingElement>(null);
+  const actionAlert = useRef<HTMLParagraphElement>(null);
   const sorted = [...family.lists].sort((a, b) => a.name.localeCompare(b.name));
   const personal = sorted.find((list) => list.editable && list.kind === "personal");
   const list = sorted.find((entry) => entry.id === selected) ?? personal ?? sorted[0];
@@ -124,6 +134,10 @@ function FamilyLists({ initial, onAccessLost }: {
   const sharing = panel?.kind === "share" && list?.id === panel.id;
   const open = edit !== null || sharing;
   const editing = edit !== null;
+
+  useEffect(() => {
+    if (!open && problem) actionAlert.current?.focus();
+  }, [open, problem]);
 
   useEffect(() => {
     let checking: AbortController | undefined;
@@ -184,6 +198,7 @@ function FamilyLists({ initial, onAccessLost }: {
 
   async function change(send: () => Promise<Answer<WishList>>): Promise<Problem | null> {
     setBusy(true);
+    setProblem(null);
     const answer = await send();
     if (answer.kind === "ok") replace(answer.value);
     else if (accessLost(answer)) onAccessLost(answer);
@@ -211,6 +226,18 @@ function FamilyLists({ initial, onAccessLost }: {
     };
   }
 
+  async function changeReceived(target: WishList, wish: WishInput, action: Exclude<ReceivedAction, "remove">) {
+    if (busy) return;
+    setStatus("");
+    const refused = await change(() => setReceived(target, wish.id, action));
+    if (refused) {
+      setProblem({ ...refused, message: receivedProblems[refused.code] ?? "We couldn’t move the wish. Try again." });
+      return;
+    }
+    setStatus(action === "receive" ? `Moved “${wish.title}” to Received.` : `Put “${wish.title}” back on the list.`);
+    detailTitle.current?.focus();
+  }
+
   async function recover(stale: Edit) {
     const lists = await refresh();
     if (!lists) {
@@ -229,15 +256,21 @@ function FamilyLists({ initial, onAccessLost }: {
 
   async function submit(data: FormData, another: boolean) {
     if (!edit || busy) return;
-    const next = edit.kind === "remove-list" ? null : applyEdit(edit, data);
+    if (edit.kind === "wish" && hasReceivedWish(list, edit.wish.id)) {
+      setProblem({ kind: "problem", code: "conflict", message: receivedDraftMessage });
+      return;
+    }
+    const next = edit.kind === "remove-list" || edit.kind === "remove-received" ? null : applyEdit(edit, data);
     if (next && next.wishes.length > limit.wishes) {
-      setProblem({ kind: "problem", code: "full", message: `This list already has ${limit.wishes} wishes. Copy anything you want to keep, then cancel and remove a wish.` });
+      setProblem({ kind: "problem", code: "full", message: `This list already has ${limit.wishes} active wishes. Copy anything you want to keep, then cancel to make room.` });
       return;
     }
     setBusy(true);
     setProblem(null);
     setStatus("");
-    const answer = await (next ? saveList(next) : removeList(edit.list));
+    const answer = await (edit.kind === "remove-received"
+      ? setReceived(edit.list, edit.wish.id, "remove")
+      : next ? saveList(next) : removeList(edit.list));
 
     if (answer.kind === "problem") {
       if (accessLost(answer)) onAccessLost(answer);
@@ -267,7 +300,8 @@ function FamilyLists({ initial, onAccessLost }: {
     } else if (edit.kind === "notes") {
       setStatus("List notes saved.");
     } else {
-      setStatus(edit.kind === "remove-wish" ? "Wish removed." : edit.kind === "wish" ? "Wish saved." : "List saved.");
+      const removedWish = edit.kind === "remove-wish" || edit.kind === "remove-received";
+      setStatus(removedWish ? "Wish removed." : edit.kind === "wish" ? "Wish saved." : "List saved.");
     }
     close(false);
   }
@@ -286,8 +320,8 @@ function FamilyLists({ initial, onAccessLost }: {
                   className="wish-person"
                   aria-pressed={entry.id === list?.id && !creating}
                   aria-controls="wish-detail"
-                  disabled={open}
-                  onClick={() => { setSelected(entry.id); setStatus(""); }}
+                  disabled={open || busy}
+                  onClick={() => { setSelected(entry.id); setStatus(""); setProblem(null); }}
                 >
                   <span>{entry.name}</span>
                   {entry.id === personal?.id && <small>Your list</small>}
@@ -326,6 +360,7 @@ function FamilyLists({ initial, onAccessLost }: {
           )}
         </div>
         <p className="wish-status" role="status">{status}</p>
+        {!open && problem && <p ref={actionAlert} className="wish-status wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
         {edit && (
           <EditWishList
             key={edit.kind === "wish" ? edit.wish.id : edit.kind}
@@ -348,9 +383,11 @@ function FamilyLists({ initial, onAccessLost }: {
         {list && !creating && (
           <>
             <ListNotes notes={list.notes} />
-            {list.wishes.length === 0 && !open && <p className="wish-empty">This list has no wishes yet.</p>}
+            {list.wishes.length === 0 && !open && (
+              <p className="wish-empty">{list.received.length > 0 ? "This list has no active wishes." : "This list has no wishes yet."}</p>
+            )}
             {list.editable && list.wishes.length >= limit.wishes && !open && (
-              <p className="wish-empty">This list has {limit.wishes} wishes. Remove a wish to add another.</p>
+              <p className="wish-empty">This list has {limit.wishes} active wishes. Mark one received or remove one to add another.</p>
             )}
             <WishCollection
               key={list.id}
@@ -360,9 +397,21 @@ function FamilyLists({ initial, onAccessLost }: {
               editing={list.editable && !open ? {
                 onMove: (wish, by) => move(list, wish, by),
                 onEdit: (wish) => begin({ kind: "wish", list, wish, added: 0 }),
+                onReceive: (wish) => void changeReceived(list, wish, "receive"),
                 onRemove: (wish) => begin({ kind: "remove-wish", list, wish }),
               } : undefined}
             />
+            {list.editable && (
+              <ReceivedWishes
+                key={`received-${list.id}`}
+                wishes={list.received}
+                busy={busy}
+                editing={open ? undefined : {
+                  onRestore: list.wishes.length < limit.wishes ? (wish) => void changeReceived(list, wish, "restore") : undefined,
+                  onRemove: (wish) => begin({ kind: "remove-received", list, wish }),
+                }}
+              />
+            )}
             {list.editable && !open && (
               <button className="quiet-button wish-remove-list" type="button" onClick={() => begin({ kind: "remove-list", list })}>Remove list</button>
             )}

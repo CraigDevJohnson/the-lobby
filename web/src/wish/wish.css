@@ -262,6 +262,7 @@
 .wish-editor input:not([type="checkbox"]),
 .wish-editor select,
 .wish-editor textarea,
+.wish-browse input,
 .wish-browse select,
 .wish-count select {
   width: 100%;
@@ -341,11 +342,13 @@
   accent-color: var(--navy);
 }
 
-.wish-browse {
+.wish-browse,
+.wish-received {
   margin-top: 1rem;
 }
 
-.wish-browse summary {
+.wish-browse summary,
+.wish-received summary {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
@@ -353,21 +356,24 @@
   cursor: pointer;
 }
 
-.wish-browse summary::before {
+.wish-browse summary::before,
+.wish-received summary::before {
   content: "+";
   width: 1.25rem;
 }
 
-.wish-browse details[open] summary::before {
+.wish-browse details[open] summary::before,
+.wish-received[open] summary::before {
   content: "−";
 }
 
-.wish-browse summary::-webkit-details-marker {
+.wish-browse summary::-webkit-details-marker,
+.wish-received summary::-webkit-details-marker {
   display: none;
 }
 
 .wish-browse-fields {
-  grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(10.5rem, 100%), 1fr));
   margin-bottom: 0.75rem;
 }
 
