@@ -98,6 +98,15 @@
   margin-top: 0.875rem;
 }
 
+.wish-directory-views {
+  margin-top: 0.875rem;
+}
+
+.wish-people + .wish-directory-views {
+  padding-top: 0.875rem;
+  border-top: 1.5px solid var(--navy);
+}
+
 .wish-person {
   display: flex;
   align-items: baseline;
@@ -163,7 +172,9 @@
 }
 
 .wish-item h3,
+.wish-item h4,
 .wish-editor h3 {
+  margin: 0;
   font-size: 1.175rem;
   line-height: 1.2;
 }
@@ -182,6 +193,7 @@
 }
 
 .wish-item .quiet-button,
+.wish-purchase-group-header .quiet-button,
 .wish-detail-header .quiet-button,
 .wish-directory-actions .quiet-button,
 .wish-remove-list {
@@ -233,6 +245,30 @@
 .wish-status,
 .wish-problem {
   font-weight: 700;
+}
+
+.wish-purchase-groups {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 1rem;
+}
+
+.wish-purchase-group + .wish-purchase-group {
+  padding-top: 1.25rem;
+  border-top: 1.5px solid var(--navy);
+}
+
+.wish-purchase-group-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.wish-purchase-group-header h3 {
+  font: 700 1.25rem/1.2 var(--font-display);
+  overflow-wrap: anywhere;
 }
 
 .wish-editor {

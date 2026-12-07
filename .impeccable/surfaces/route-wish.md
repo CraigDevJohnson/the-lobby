@@ -2,7 +2,7 @@
 version: 1
 slug: "route-wish"
 primary_target: "route:/wish"
-related_targets: ["web/src/wish/WishLists.tsx","route:/wish/shared","web/src/wish/SharedWishList.tsx","web/src/wish/EditWishList.tsx","web/src/wish/ShareWishList.tsx","web/src/wish/WishCollection.tsx"]
+related_targets: ["web/src/wish/WishLists.tsx","route:/wish/shared","web/src/wish/SharedWishList.tsx","web/src/wish/EditWishList.tsx","web/src/wish/ShareWishList.tsx","web/src/wish/WishCollection.tsx","web/src/wish/YourPurchases.tsx"]
 ---
 
 # Wish Lists design
@@ -32,6 +32,8 @@ Members and guests see the editor's saved order by default. Open **Filter and so
 For a quantity of one, shoppers use **Mark purchased** or **Undo purchased**. For a larger quantity, they can see how many of the requested units have been purchased and change their own count. They see **Purchased** when the count reaches the requested quantity. Guests change a purchase mark from the browser they used to make it. Shoppers can also filter the list by purchase status. **Available** shows wishes with units left to buy, **Purchased** shows wishes whose requested quantity is full, and **Marked by you** shows every wish where the shopper marked at least one unit. The recipient's signed-in view hides purchase counts, the purchase controls, and the purchase status filter. If the recipient opens their share link while signed out, they see the same list as other guests.
 
 Family shoppers and guests see active wishes only. **Received** shows the gift details to the editor and omits purchase information, including when a gift was marked purchased.
+
+Choose **Your purchases** below the names in the family picker to see every wish you marked purchased, grouped by list name. Each wish shows its title, product link, tags, notes, and claimed counts when quantity is more than one. Adjust a count or choose **Undo purchased** there, or choose **Open list** to see that person's full list. Your own personal list never appears in **Your purchases**. Until you mark a wish purchased, the view says that nothing is marked yet.
 
 ## Access and removal
 

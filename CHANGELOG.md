@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Show each Member the wishes they marked purchased, grouped by list with claimed counts, under **Your purchases** in Wish Lists. A Member can adjust or undo a mark there or open that person's full list (#166).
 - Search any wish list, including one without tags. A search matches a wish's title, tags, product link site, and notes when the list shows them. Shoppers can also filter by purchase status to see wishes that are available, purchased, or marked by them (#163).
 - Move opened gifts to an editor-only **Received** archive. Put a wish back on the list as available or remove it permanently (#168).
 - Request up to ten of a wish. Shoppers can see how many have been purchased and adjust their own count. Purchase information stays hidden from the signed-in recipient (#164).
