@@ -278,9 +278,9 @@ func TestGuestCanUndoAfterSigningInOnTheSameBrowser(t *testing.T) {
 	}
 }
 
-func (r *racing) SetWishPurchase(ctx context.Context, l store.WishList, token, wishID, buyer string, shopper *store.WishEditor, purchased bool) (store.WishList, error) {
+func (r *racing) SetWishPurchase(ctx context.Context, l store.WishList, token string, shopper *store.WishEditor, p store.WishPurchase) (store.WishList, error) {
 	r.first()
-	return r.Store.SetWishPurchase(ctx, l, token, wishID, buyer, shopper, purchased)
+	return r.Store.SetWishPurchase(ctx, l, token, shopper, p)
 }
 
 func (r *racing) SetWishShare(ctx context.Context, by store.WishEditor, l store.WishList, share store.WishShare) (store.WishList, error) {

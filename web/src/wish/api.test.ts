@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { loadFamily, loadShared, saveList, setPurchase, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput } from "./api.ts";
+import { loadFamily, loadShared, readQuantity, saveList, setPurchase, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput } from "./api.ts";
 
 const list: ListInput = {
   id: "11111111111111111111111111111111",
@@ -35,7 +35,7 @@ test("saving trims tags and sends only what an editor can change", async (t) => 
     ...list,
     editable: true,
     share: { token, showNotes: true, showListNotes: false },
-    wishes: [{ ...wish, occasion: " Birthday ", priority: "high" as const, category: " Books", budget: "25-49" as const, purchase: "yours" as const }],
+    wishes: [{ ...wish, occasion: " Birthday ", priority: "high" as const, category: " Books", budget: "25-49" as const, purchase: { purchased: true, total: 1, yours: 1 } }],
   };
   await saveList(shopped);
   assert.deepEqual(sent[0].body, {
@@ -53,31 +53,69 @@ test("a missing or unusable link leaves the wish available to read", async (t) =
   assert.equal(result.value.lists[0].wishes[0].url, undefined);
 });
 
-test("a purchase mark reads as available, the shopper's own, or someone else's, and a recipient gets none", async (t) => {
-  const purchases = [
-    { purchased: false, can_undo: false },
-    { purchased: true, can_undo: true },
-    { purchased: true, can_undo: false },
-    undefined,
+test("a wish's purchases read as the total and the shopper's own, and a recipient gets none", async (t) => {
+  const wishes = [
+    { quantity: undefined, purchase: { purchased: false, can_undo: false, total: 0, yours: 0 } },
+    { quantity: undefined, purchase: { purchased: true, can_undo: true, total: 1, yours: 1 } },
+    { quantity: 3, purchase: { purchased: false, can_undo: true, total: 2, yours: 1 } },
+    { quantity: 2, purchase: { purchased: true, can_undo: false, total: 3, yours: 0 } },
+    { quantity: 4, purchase: undefined },
+    { quantity: undefined, purchase: { purchased: true, can_undo: true } },
+    { quantity: undefined, purchase: { purchased: false, can_undo: false } },
   ];
-  server(t, { name: "Robin", wishes: purchases.map((purchase, i) => ({ id: String(i).repeat(32), title: "A wish", purchase })) });
+  server(t, { name: "Robin", wishes: wishes.map((item, i) => ({ id: String(i).repeat(32), title: "A wish", ...item })) });
   const result = await loadShared(token);
   assert.equal(result.kind, "ok");
-  assert.deepEqual(result.value.wishes.map((item) => item.purchase), ["available", "yours", "taken", undefined]);
+  assert.deepEqual(result.value.wishes.map(({ quantity, purchase }) => ({ quantity, purchase })), [
+    { quantity: 1, purchase: { purchased: false, total: 0, yours: 0 } },
+    { quantity: 1, purchase: { purchased: true, total: 1, yours: 1 } },
+    { quantity: 3, purchase: { purchased: false, total: 2, yours: 1 } },
+    { quantity: 2, purchase: { purchased: true, total: 3, yours: 0 } },
+    { quantity: 4, purchase: undefined },
+    { quantity: 1, purchase: { purchased: true, total: 1, yours: 1 } },
+    { quantity: 1, purchase: { purchased: false, total: 0, yours: 0 } },
+  ]);
 });
 
-test("an answer with an unreadable purchase mark or share link is refused", async (t) => {
+test("an answer with an unreadable quantity, purchase mark or share link is refused", async (t) => {
   for (const bad of [
-    { ...list, editable: true, wishes: [{ ...wish, purchase: { purchased: true } }] },
+    { ...list, editable: true, wishes: [{ ...wish, purchase: { purchased: true, can_undo: true, total: 1 } }] },
+    { ...list, editable: true, wishes: [{ ...wish, purchase: { purchased: false, can_undo: true } }] },
+    { ...list, editable: true, wishes: [{ ...wish, purchase: { purchased: true, can_undo: false, total: 1, yours: 1 } }] },
+    { ...list, editable: true, wishes: [{ ...wish, purchase: { purchased: false, can_undo: true, total: 1, yours: 2 } }] },
+    { ...list, editable: true, wishes: [{ ...wish, purchase: { purchased: false, can_undo: false, total: -1, yours: 0 } }] },
+    { ...list, editable: true, wishes: [{ ...wish, purchase: { purchased: true, can_undo: false, total: 11, yours: 0 } }] },
+    { ...list, editable: true, wishes: [{ ...wish, quantity: 0 }] },
+    { ...list, editable: true, wishes: [{ ...wish, quantity: 11 }] },
+    { ...list, editable: true, wishes: [{ ...wish, quantity: 1.5 }] },
+    { ...list, editable: true, wishes: [{ ...wish, quantity: "3" }] },
     { ...list, editable: true, share: { token: "short", show_notes: false } },
     { ...list, editable: true, share: { token, show_notes: false, show_list_notes: "yes" } },
     { ...list, editable: true, notes: 7 },
   ]) {
     server(t, bad);
-    const result = await setPurchase(list.id, wish.id, true);
+    const result = await setPurchase(list.id, wish.id, { purchased: true });
     assert.equal(result.kind === "problem" && result.code, "unavailable");
     t.mock.restoreAll();
   }
+});
+
+test("a quantity of one is sent when the editor chooses it", async (t) => {
+  const sent = server(t, { ...list, editable: true, revision: 2 });
+  await saveList({ ...list, wishes: [{ ...wish, quantity: 1 }, { id: "3".repeat(32), title: "Socks", quantity: 3 }] });
+  assert.deepEqual(sent[0].body, { ...list, wishes: [{ ...wish, quantity: 1 }, { id: "3".repeat(32), title: "Socks", quantity: 3 }] });
+});
+
+test("a purchase sends either purchased or the shopper's count", async (t) => {
+  const sent = server(t, { ...list, editable: true });
+  await setPurchase(list.id, wish.id, { purchased: true });
+  await setPurchase(list.id, wish.id, { quantity: 2 });
+  await setPurchase(list.id, wish.id, { quantity: 0 });
+  assert.deepEqual(sent.map(({ body }) => body), [
+    { id: list.id, wish_id: wish.id, purchased: true },
+    { id: list.id, wish_id: wish.id, quantity: 2 },
+    { id: list.id, wish_id: wish.id, quantity: 0 },
+  ]);
 });
 
 test("share changes send the revision they were made against and both notes settings", async (t) => {
@@ -118,7 +156,7 @@ test("list notes read back as text, and as none when an answer leaves them out",
 
 test("a share link without a list notes setting keeps list notes hidden", async (t) => {
   server(t, { ...list, editable: true, share: { token, show_notes: true } });
-  const result = await setPurchase(list.id, wish.id, true);
+  const result = await setPurchase(list.id, wish.id, { purchased: true });
   assert.equal(result.kind, "ok");
   assert.deepEqual(result.value.share, { token, showNotes: true, showListNotes: false });
 });
@@ -126,7 +164,7 @@ test("a share link without a list notes setting keeps list notes hidden", async 
 test("a shared list's token travels in the request body and never in its address", async (t) => {
   const sent = server(t, { name: "Robin", wishes: [] });
   await loadShared(token);
-  await setSharedPurchase(token, wish.id, false);
+  await setSharedPurchase(token, wish.id, { purchased: false });
   assert.deepEqual(sent, [
     { path: "/api/wish/shared", method: "POST", credentials: "same-origin", body: { token } },
     { path: "/api/wish/shared/purchase", method: "POST", credentials: "same-origin", body: { token, wish_id: wish.id, purchased: false } },
@@ -135,7 +173,7 @@ test("a shared list's token travels in the request body and never in its address
 
 test("a refusal keeps its code", async (t) => {
   server(t, { code: "already_purchased", message: "taken" }, 409);
-  const result = await setSharedPurchase(token, wish.id, true);
+  const result = await setSharedPurchase(token, wish.id, { purchased: true });
   assert.equal(result.kind === "problem" && result.code, "already_purchased");
 });
 
@@ -144,4 +182,9 @@ test("a share link keeps its token in the fragment and reads back from it", () =
   assert.equal(url.pathname + url.search, "/wish/shared");
   assert.equal(tokenFrom(url.hash), token);
   for (const hash of ["", "#", "#short", `#${token}0`, `#${token.toUpperCase()}`, `#token=${token}`]) assert.equal(tokenFrom(hash), null);
+});
+
+test("quantity defaults to one and accepts whole numbers from one to ten", () => {
+  for (const [entered, quantity] of [[null, 1], ["", 1], ["1", 1], ["10", 10], [" 3 ", 3], ["03", 3]] as const) assert.equal(readQuantity(entered), quantity);
+  for (const entered of ["0", "11", "1.5", "-2", "1e1", "three"]) assert.equal(readQuantity(entered), 0, entered);
 });

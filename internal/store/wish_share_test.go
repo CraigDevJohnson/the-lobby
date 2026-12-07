@@ -87,6 +87,16 @@ func listItem(revision int, token, buyer string) string {
 	return item + `}`
 }
 
+// mark and undo are a purchase as made before quantities: one unit, or
+// none.
+func mark(wishID, buyer string) WishPurchase {
+	return WishPurchase{WishID: wishID, Buyers: []string{buyer}, Units: 1, AtLeast: true}
+}
+
+func undo(wishID, buyer string) WishPurchase {
+	return WishPurchase{WishID: wishID, Buyers: []string{buyer}}
+}
+
 var placeholder = regexp.MustCompile(`[#:][a-z_0-9]+`)
 
 func (tab *wishTable) record(t *testing.T, body []byte) {
@@ -201,8 +211,8 @@ func TestWishPurchaseHoldsToEveryoneAndBothRevisions(t *testing.T) {
 	} {
 		d, tab := newWishTable(t)
 		tab.items[kidList] = listItem(2, "a", "other")
-		got, err := d.SetWishPurchase(ctx, c.target, c.token, wish2, "buyer", c.shopper, true)
-		if err != nil || got.Revision != 2 || got.Purchases[wish2] != "buyer" || string(tab.put["revision"]) != `{"N":"2"}` ||
+		got, err := d.SetWishPurchase(ctx, c.target, c.token, c.shopper, mark(wish2, "buyer"))
+		if err != nil || got.Revision != 2 || got.Purchases[wish2]["buyer"] != 1 || string(tab.put["revision"]) != `{"N":"2"}` ||
 			!strings.Contains(string(tab.put["purchases"]), `"`+wish2+`":{"S":"buyer"}`) || string(tab.put["share_token"]) != `{"S":"a"}` {
 			t.Errorf("%s: %+v, %v, put %s", name, got, err, tab.put)
 		}
@@ -213,7 +223,7 @@ func TestWishPurchaseHoldsToEveryoneAndBothRevisions(t *testing.T) {
 			codes := slices.Repeat([]string{"None"}, len(c.want))
 			codes[i] = "ConditionalCheckFailed"
 			tab.writes = append(tab.writes, func() string { return canceled(codes...) })
-			if _, err := d.SetWishPurchase(ctx, c.target, c.token, wish2, "buyer", c.shopper, true); !errors.Is(err, want) {
+			if _, err := d.SetWishPurchase(ctx, c.target, c.token, c.shopper, mark(wish2, "buyer")); !errors.Is(err, want) {
 				t.Errorf("%s: without action %d, %v, want %v", name, i, err, want)
 			}
 		}
@@ -221,7 +231,7 @@ func TestWishPurchaseHoldsToEveryoneAndBothRevisions(t *testing.T) {
 	d, tab := newWishTable(t)
 	own := editor("Kid@example.com", "another")
 	for name, shopper := range map[string]*WishEditor{"nobody": nil, "the recipient": &own} {
-		if _, err := d.SetWishPurchase(ctx, target, "", wish1, "buyer", shopper, true); !errors.Is(err, ErrAccessChanged) || len(tab.sent) != 0 {
+		if _, err := d.SetWishPurchase(ctx, target, "", shopper, mark(wish1, "buyer")); !errors.Is(err, ErrAccessChanged) || len(tab.sent) != 0 {
 			t.Errorf("%s: %v, sent %q", name, err, tab.sent)
 		}
 	}
@@ -233,11 +243,11 @@ func TestWishPurchaseHoldsToEveryoneAndBothRevisions(t *testing.T) {
 func TestWishChangesSeeWhatLandsFirst(t *testing.T) {
 	ctx := context.Background()
 	mark := func(d *Dynamo) (WishList, error) {
-		return d.SetWishPurchase(ctx, target, "a", wish1, "buyer", nil, true)
+		return d.SetWishPurchase(ctx, target, "a", nil, mark(wish1, "buyer"))
 	}
 	save := func(wishes []Wish) func(d *Dynamo) (WishList, error) {
 		l := target
-		l.Wishes, l.Share, l.Purchases = wishes, WishShare{Token: "mine"}, map[string]string{wish2: "mine"}
+		l.Wishes, l.Share, l.Purchases = wishes, WishShare{Token: "mine"}, map[string]map[string]int{wish2: {"mine": 1}}
 		return func(d *Dynamo) (WishList, error) { return d.SaveWishList(ctx, kid, l) }
 	}
 	for name, c := range map[string]struct {
@@ -280,7 +290,7 @@ func TestWishChangesRetryWhileAnotherIsUnderWay(t *testing.T) {
 	d, tab := newWishTable(t)
 	busy := func() string { return canceled("None", "TransactionConflict") }
 	mark := func() error {
-		_, err := d.SetWishPurchase(context.Background(), target, "a", wish1, "a-buyer", nil, true)
+		_, err := d.SetWishPurchase(context.Background(), target, "a", nil, mark(wish1, "a-buyer"))
 		return err
 	}
 	tab.writes = []func() string{busy}
@@ -335,14 +345,14 @@ func TestMemoryWishPurchasesAreCopiedAndIdempotent(t *testing.T) {
 	m := NewMemory()
 	_ = m.PutMember(ctx, Member{Email: "kid@example.com", Tools: []string{"wish"}, Generation: "first"})
 	seed := target
-	seed.Share, seed.Purchases = WishShare{Token: "a"}, map[string]string{wish1: "buyer"}
+	seed.Share, seed.Purchases = WishShare{Token: "a"}, map[string]map[string]int{wish1: {"buyer": 1}}
 	_ = m.PutWishList(ctx, seed)
 	stale := target
 	stale.Revision = 1
 	for what, change := range map[string]func() (WishList, error){
 		"the seed":    func() (WishList, error) { return seed, nil },
 		"the link":    func() (WishList, error) { return m.GetSharedWishList(ctx, "a") },
-		"a mark":      func() (WishList, error) { return m.SetWishPurchase(ctx, stale, "a", wish1, "buyer", nil, true) },
+		"a mark":      func() (WishList, error) { return m.SetWishPurchase(ctx, stale, "a", nil, mark(wish1, "buyer")) },
 		"a share":     func() (WishList, error) { return m.SetWishShare(ctx, kid, stale, WishShare{Token: "a"}) },
 		"the listing": func() (WishList, error) { l, err := m.ListWishLists(ctx); return l[0], err },
 	} {
@@ -350,17 +360,17 @@ func TestMemoryWishPurchasesAreCopiedAndIdempotent(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", what, err)
 		}
-		l.Purchases[wish1] = "changed"
+		l.Purchases[wish1]["buyer"] = 9
 	}
-	if l, err := m.SetWishPurchase(ctx, stale, "a", wish2, "buyer", nil, false); err != nil || l.Purchases[wish1] != "buyer" || l.PurchaseRevision != 0 || l.Revision != 2 {
+	if l, err := m.SetWishPurchase(ctx, stale, "a", nil, undo(wish2, "buyer")); err != nil || l.Purchases[wish1]["buyer"] != 1 || l.PurchaseRevision != 0 || l.Revision != 2 {
 		t.Fatalf("the list is %+v, %v", l, err)
 	}
 	// A new mark still needs the revision read, a buyer, and leaves the
 	// seed's map alone.
-	if _, err := m.SetWishPurchase(ctx, stale, "a", wish2, "buyer", nil, true); !errors.Is(err, ErrConflict) {
+	if _, err := m.SetWishPurchase(ctx, stale, "a", nil, mark(wish2, "buyer")); !errors.Is(err, ErrConflict) {
 		t.Errorf("a new mark from an old revision: %v", err)
 	}
-	if _, err := m.SetWishPurchase(ctx, target, "a", wish2, "", nil, true); !errors.Is(err, ErrWishNotBuyer) {
+	if _, err := m.SetWishPurchase(ctx, target, "a", nil, mark(wish2, "")); !errors.Is(err, ErrWishNotBuyer) {
 		t.Errorf("nobody's mark: %v", err)
 	}
 	if l, _ := m.GetSharedWishList(ctx, "a"); len(l.Purchases) != 1 {
@@ -400,7 +410,7 @@ func TestListNotesStayWithTheirItem(t *testing.T) {
 			return d.SetWishShare(ctx, kid, target, WishShare{Token: "a", ShowNotes: true})
 		}, `{"S":"Shoes 7"}`, ""},
 		"a purchase mark": {func(d *Dynamo) (WishList, error) {
-			return d.SetWishPurchase(ctx, target, "", wish1, "buyer", &sib, true)
+			return d.SetWishPurchase(ctx, target, "", &sib, mark(wish1, "buyer"))
 		}, `{"S":"Shoes 7"}`, `{"BOOL":true}`},
 	} {
 		d, tab := newWishTable(t)

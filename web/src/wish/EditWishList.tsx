@@ -1,5 +1,5 @@
 import { type ClipboardEvent, type FormEvent, useEffect, useId, useRef } from "react";
-import { budgets, isBudget, isPriority, limit, priorities, type ListInput, type Problem, type WishInput } from "./api";
+import { budgets, isBudget, isPriority, limit, priorities, readQuantity, type ListInput, type Problem, type WishInput } from "./api";
 import { budgetNames, choices, priorityNames } from "./browse";
 import { has, placeWish, type Edit } from "./edit";
 import { productFromPaste } from "./paste";
@@ -21,6 +21,7 @@ function readWish(id: string, data: FormData): WishInput {
     priority: isPriority(priority) ? priority : undefined,
     category: text(data, "category"),
     budget: isBudget(budget) ? budget : undefined,
+    quantity: readQuantity(data.get("quantity")),
   };
 }
 
@@ -171,6 +172,18 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
             <label>
               Wish title
               <input ref={first} name="title" type="text" required maxLength={limit.title} defaultValue={edit.wish.title} onPaste={pasteProduct} />
+            </label>
+            <label>
+              Quantity
+              <input
+                name="quantity"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={limit.quantity}
+                step={1}
+                defaultValue={edit.wish.quantity ?? 1}
+              />
             </label>
             <label>
               Product link (optional)

@@ -35,14 +35,43 @@ type sharedJSON struct {
 	Wishes []wishJSON `json:"wishes"`
 }
 
+// wishShopper is who is shopping: key is their buyer key, a Member's own
+// when they are signed in with the grant, and guestKey their browser's on a
+// shared list, which they own as well. Neither is set for the recipient.
 type wishShopper struct {
 	key      string
 	guestKey string
 	member   *store.WishEditor
 }
 
-func (s wishShopper) owns(mark string) bool {
-	return mark != "" && (mark == s.key || mark == s.guestKey)
+func (s wishShopper) buyers() []string {
+	if s.guestKey == "" || s.guestKey == s.key {
+		return []string{s.key}
+	}
+	return []string{s.key, s.guestKey}
+}
+
+// purchaseAsk is what a purchase request asks: purchased, as before
+// quantities, for at least one unit or none, or the quantity the shopper
+// holds afterwards. It names exactly one.
+type purchaseAsk struct {
+	Purchased *bool `json:"purchased"`
+	Quantity  *int  `json:"quantity"`
+}
+
+func (a purchaseAsk) purchase(wishID string) (store.WishPurchase, bool) {
+	p := store.WishPurchase{WishID: wishID}
+	switch {
+	case a.Purchased != nil && a.Quantity == nil:
+		if *a.Purchased {
+			p.Units, p.AtLeast = 1, true
+		}
+	case a.Purchased == nil && a.Quantity != nil && *a.Quantity >= 0 && *a.Quantity <= maxQuantity:
+		p.Units = *a.Quantity
+	default:
+		return p, false
+	}
+	return p, true
 }
 
 func (t *Tool) setShare(w http.ResponseWriter, r *http.Request) {
@@ -133,16 +162,18 @@ func (t *Tool) purchase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		ID        string `json:"id"`
-		WishID    string `json:"wish_id"`
-		Purchased *bool  `json:"purchased"`
+		ID     string `json:"id"`
+		WishID string `json:"wish_id"`
+		purchaseAsk
 	}
-	if !decode(w, r, &body) || !opaqueID(body.ID) || !opaqueID(body.WishID) || body.Purchased == nil {
+	valid := decode(w, r, &body) && opaqueID(body.ID) && opaqueID(body.WishID)
+	p, asked := body.purchase(body.WishID)
+	if !valid || !asked {
 		writeError(w, http.StatusBadRequest, "bad_request", "send the list, wish, and purchase action")
 		return
 	}
 	resolve := func() (store.WishList, error) { return t.familyList(r.Context(), body.ID) }
-	t.setPurchase(w, r, resolve, m, "", body.WishID, *body.Purchased)
+	t.setPurchase(w, r, resolve, m, "", p)
 }
 
 func (t *Tool) sharedPurchase(w http.ResponseWriter, r *http.Request) {
@@ -150,15 +181,16 @@ func (t *Tool) sharedPurchase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Token     string `json:"token"`
-		WishID    string `json:"wish_id"`
-		Purchased *bool  `json:"purchased"`
+		Token  string `json:"token"`
+		WishID string `json:"wish_id"`
+		purchaseAsk
 	}
 	if !decode(w, r, &body) || !secretPattern.MatchString(body.Token) {
 		t.wishReadError(w, store.ErrNotFound)
 		return
 	}
-	if !opaqueID(body.WishID) || body.Purchased == nil {
+	p, asked := body.purchase(body.WishID)
+	if !opaqueID(body.WishID) || !asked {
 		writeError(w, http.StatusBadRequest, "bad_request", "send the wish and purchase action")
 		return
 	}
@@ -167,10 +199,10 @@ func (t *Tool) sharedPurchase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resolve := func() (store.WishList, error) { return t.Store.GetSharedWishList(r.Context(), body.Token) }
-	t.setPurchase(w, r, resolve, m, body.Token, body.WishID, *body.Purchased)
+	t.setPurchase(w, r, resolve, m, body.Token, p)
 }
 
-func (t *Tool) setPurchase(w http.ResponseWriter, r *http.Request, resolve func() (store.WishList, error), m store.Member, token, wishID string, purchased bool) {
+func (t *Tool) setPurchase(w http.ResponseWriter, r *http.Request, resolve func() (store.WishList, error), m store.Member, token string, p store.WishPurchase) {
 	var buyer wishShopper
 	for range 3 {
 		l, err := resolve()
@@ -189,11 +221,8 @@ func (t *Tool) setPurchase(w http.ResponseWriter, r *http.Request, resolve func(
 				buyer = t.sharedBuyer(w, r, l, m)
 			}
 		}
-		key := buyer.key
-		if !purchased && buyer.guestKey != "" && l.Purchases[wishID] == buyer.guestKey {
-			key = buyer.guestKey
-		}
-		saved, err := t.Store.SetWishPurchase(r.Context(), l, token, wishID, key, buyer.member, purchased)
+		p.Buyers = buyer.buyers()
+		saved, err := t.Store.SetWishPurchase(r.Context(), l, token, buyer.member, p)
 		switch {
 		case err == nil:
 			if token == "" {
@@ -205,7 +234,11 @@ func (t *Tool) setPurchase(w http.ResponseWriter, r *http.Request, resolve func(
 		case errors.Is(err, store.ErrConflict):
 			continue
 		case errors.Is(err, store.ErrWishPurchased):
-			writeError(w, http.StatusConflict, "already_purchased", "someone already marked this wish purchased")
+			message := "someone already marked this wish purchased"
+			if i := slices.IndexFunc(l.Wishes, func(x store.Wish) bool { return x.ID == p.WishID }); i >= 0 && l.Wishes[i].Wanted() > 1 {
+				message = "other shoppers already marked some of this wish purchased; check how many are left"
+			}
+			writeError(w, http.StatusConflict, "already_purchased", message)
 		case errors.Is(err, store.ErrWishNotBuyer):
 			writeError(w, http.StatusForbidden, "not_buyer", "only the shopper who marked this wish can undo it")
 		case errors.Is(err, store.ErrNotFound):
