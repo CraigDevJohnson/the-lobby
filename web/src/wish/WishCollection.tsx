@@ -73,7 +73,7 @@ function WishTags({ wish }: { wish: Wish }) {
   );
 }
 
-function PurchaseControl({ wish, pending, onPurchase }: { wish: Wish; pending: boolean; onPurchase: (change: PurchaseChange) => void }) {
+export function PurchaseControl({ wish, pending, onPurchase }: { wish: Wish; pending: boolean; onPurchase: (change: PurchaseChange) => void }) {
   const { purchase } = wish;
   const quantity = wish.quantity ?? 1;
   if (!purchase) return null;
@@ -199,11 +199,16 @@ function BrowseControls({ wishes, shown, browse, onChange }: {
   );
 }
 
-function WishItem({ wish, problem, children }: { wish: Wish; problem: string; children: ReactNode }) {
+export function WishItem({ wish, problem, headingLevel: Heading = "h3", children }: {
+  wish: Wish;
+  problem: string;
+  headingLevel?: "h3" | "h4";
+  children: ReactNode;
+}) {
   return (
     <li className="wish-item">
       <div className="wish-item-copy">
-        <h3>{wish.title}</h3>
+        <Heading>{wish.title}</Heading>
         <PurchaseSummary wish={wish} />
         <WishTags wish={wish} />
         {wish.notes && <p>{wish.notes}</p>}

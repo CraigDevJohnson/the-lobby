@@ -22,12 +22,15 @@ import {
 } from "./api";
 import { moveWish, rebase, type Edit } from "./edit";
 import { applyEdit, EditWishList } from "./EditWishList";
+import { isOwnPersonalList, sortLists } from "./purchases";
 import { ShareWishList } from "./ShareWishList";
 import { ListNotes, purchaseOutcome, WishCollection, type Outcome } from "./WishCollection";
+import { YourPurchases } from "./YourPurchases";
 import "./wish.css";
 
 type View = { kind: "checking" } | Answer<Family>;
 type Panel = Edit | { kind: "share"; id: string };
+type Target = { kind: "default" } | { kind: "list"; id: string } | { kind: "purchases" };
 
 function accessLost(problem: Problem) {
   return problem.code === "signed_out" || problem.code === "no_access";
@@ -110,16 +113,19 @@ function FamilyLists({ initial, onAccessLost }: {
   onAccessLost: (problem: Problem) => void;
 }) {
   const [family, setFamily] = useState(initial);
-  const [selected, setSelected] = useState("");
+  const [target, setTarget] = useState<Target>({ kind: "default" });
   const [panel, setPanel] = useState<Panel | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [status, setStatus] = useState("");
   const opener = useRef<HTMLElement | null>(null);
   const detailTitle = useRef<HTMLHeadingElement>(null);
-  const sorted = [...family.lists].sort((a, b) => a.name.localeCompare(b.name));
-  const personal = sorted.find((list) => list.editable && list.kind === "personal");
-  const list = sorted.find((entry) => entry.id === selected) ?? personal ?? sorted[0];
+  const sorted = sortLists(family.lists);
+  const personal = sorted.find(isOwnPersonalList);
+  const viewingPurchases = target.kind === "purchases";
+  const list = viewingPurchases
+    ? undefined
+    : (target.kind === "list" ? sorted.find((entry) => entry.id === target.id) : undefined) ?? personal ?? sorted[0];
   const edit = panel && panel.kind !== "share" ? panel : null;
   const sharing = panel?.kind === "share" && list?.id === panel.id;
   const open = edit !== null || sharing;
@@ -250,13 +256,13 @@ function FamilyLists({ initial, onAccessLost }: {
     const saved = answer.value;
     if (saved === true) {
       setFamily((current) => ({ ...current, lists: current.lists.filter((entry) => entry.id !== edit.list.id) }));
-      setSelected("");
+      setTarget({ kind: "default" });
       setStatus("List removed.");
       close(false);
       return;
     }
     replace(saved);
-    setSelected(saved.id);
+    setTarget({ kind: "list", id: saved.id });
     if (edit.kind === "wish" && another) {
       const title = saved.wishes.find((wish) => wish.id === edit.wish.id)?.title ?? "Wish";
       setStatus(`Saved “${title}”. This list has ${saved.wishes.length} of ${limit.wishes} wishes.`);
@@ -287,7 +293,7 @@ function FamilyLists({ initial, onAccessLost }: {
                   aria-pressed={entry.id === list?.id && !creating}
                   aria-controls="wish-detail"
                   disabled={open}
-                  onClick={() => { setSelected(entry.id); setStatus(""); }}
+                  onClick={() => { setTarget({ kind: "list", id: entry.id }); setStatus(""); }}
                 >
                   <span>{entry.name}</span>
                   {entry.id === personal?.id && <small>Your list</small>}
@@ -296,6 +302,18 @@ function FamilyLists({ initial, onAccessLost }: {
             ))}
           </ul>
         )}
+        <div className="wish-directory-views">
+          <button
+            type="button"
+            className="wish-person"
+            aria-pressed={viewingPurchases && !creating}
+            aria-controls="wish-detail"
+            disabled={open}
+            onClick={() => { setTarget({ kind: "purchases" }); setStatus(""); }}
+          >
+            <span>Your purchases</span>
+          </button>
+        </div>
         <div className="wish-directory-actions">
           {!personal && <button className="quiet-button" type="button" disabled={open} onClick={() => start("personal")}>Start your list</button>}
           {family.canManage && <button className="quiet-button" type="button" disabled={open} onClick={() => start("managed")}>Add a managed list</button>}
@@ -303,7 +321,9 @@ function FamilyLists({ initial, onAccessLost }: {
       </section>
       <section id="wish-detail" className="wish-panel wish-detail" aria-labelledby="wish-detail-heading">
         <div className="wish-detail-header">
-          <h2 id="wish-detail-heading" ref={detailTitle} tabIndex={-1}>{list && !creating ? `${list.name}’s list` : "Wishes"}</h2>
+          <h2 id="wish-detail-heading" ref={detailTitle} tabIndex={-1}>
+            {creating ? "Wishes" : viewingPurchases ? "Your purchases" : list ? `${list.name}’s list` : "Wishes"}
+          </h2>
           {list?.editable && !open && (
             <div className="wish-actions">
               {list.wishes.length < limit.wishes && (
@@ -344,7 +364,23 @@ function FamilyLists({ initial, onAccessLost }: {
             onClose={() => close(true)}
           />
         )}
-        {!list && !edit && <p className="wish-empty">No lists yet. Start your list to add a gift idea.</p>}
+        {!viewingPurchases && !list && !edit && <p className="wish-empty">No lists yet. Start your list to add a gift idea.</p>}
+        {viewingPurchases && !creating && (
+          <YourPurchases
+            lists={sorted}
+            busy={busy}
+            onPurchase={(targetList, wish, asked) => purchase(targetList, wish, asked)}
+            onOpenList={(id) => {
+              setTarget({ kind: "list", id });
+              setStatus("");
+              requestAnimationFrame(() => { detailTitle.current?.focus(); });
+            }}
+            onDone={(message) => {
+              setStatus(message);
+              if (message) requestAnimationFrame(() => { if (document.activeElement === document.body) detailTitle.current?.focus(); });
+            }}
+          />
+        )}
         {list && !creating && (
           <>
             <ListNotes notes={list.notes} />
