@@ -367,3 +367,54 @@ func TestMemoryWishPurchasesAreCopiedAndIdempotent(t *testing.T) {
 		t.Errorf("a refused mark was kept: %v", l.Purchases)
 	}
 }
+
+// List notes live on the list's item. A save writes the notes the editor
+// sent, and a share change or a purchase mark writes the stored notes back.
+// An item saved before list notes reads as having none, and its link keeps
+// list notes hidden even where it shows the wishes' notes.
+func TestListNotesStayWithTheirItem(t *testing.T) {
+	ctx := context.Background()
+	d, tab := newWishTable(t)
+	tab.items[kidList] = strings.TrimSuffix(listItem(2, "a", ""), "}") + `,"share_notes":{"BOOL":true}}`
+	old, err := d.GetSharedWishList(ctx, "a")
+	if err != nil || old.Notes != nil || old.Share != (WishShare{Token: "a", ShowNotes: true}) {
+		t.Fatalf("a list from before list notes: %+v, %v", old, err)
+	}
+
+	noted := strings.TrimSuffix(listItem(2, "a", ""), "}") + `,"notes":{"S":"Shoes 7"},"share_list_notes":{"BOOL":true}}`
+	save := func(notes *string) func(*Dynamo) (WishList, error) {
+		return func(d *Dynamo) (WishList, error) {
+			l := target
+			l.Notes = notes
+			return d.SaveWishList(ctx, kid, l)
+		}
+	}
+	for name, c := range map[string]struct {
+		change           func(*Dynamo) (WishList, error)
+		notes, listNotes string
+	}{
+		"omitted": {save(nil), `{"S":"Shoes 7"}`, `{"BOOL":true}`},
+		"saved":   {save(new("Shoes 8")), `{"S":"Shoes 8"}`, `{"BOOL":true}`},
+		"cleared": {save(new("")), "", `{"BOOL":true}`},
+		"the link's settings": {func(d *Dynamo) (WishList, error) {
+			return d.SetWishShare(ctx, kid, target, WishShare{Token: "a", ShowNotes: true})
+		}, `{"S":"Shoes 7"}`, ""},
+		"a purchase mark": {func(d *Dynamo) (WishList, error) {
+			return d.SetWishPurchase(ctx, target, "", wish1, "buyer", &sib, true)
+		}, `{"S":"Shoes 7"}`, `{"BOOL":true}`},
+	} {
+		d, tab := newWishTable(t)
+		tab.items[kidList] = noted
+		got, err := c.change(d)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if string(tab.put["notes"]) != c.notes || string(tab.put["share_list_notes"]) != c.listNotes {
+			t.Errorf("%s: put notes %s and share_list_notes %s, want %s and %s", name, tab.put["notes"], tab.put["share_list_notes"], c.notes, c.listNotes)
+		}
+		if (got.Notes == nil) != (c.notes == "") || got.Share.ShowListNotes != (c.listNotes != "") {
+			t.Errorf("%s: answered %+v", name, got)
+		}
+	}
+}

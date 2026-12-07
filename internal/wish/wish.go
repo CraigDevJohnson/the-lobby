@@ -102,6 +102,7 @@ type listJSON struct {
 	ID       string     `json:"id"`
 	Kind     string     `json:"kind"`
 	Name     string     `json:"name"`
+	Notes    string     `json:"notes,omitempty"`
 	Revision int64      `json:"revision"`
 	Wishes   []wishJSON `json:"wishes"`
 	Editable bool       `json:"editable"`
@@ -146,9 +147,9 @@ func shown(l store.WishList, m store.Member) listJSON {
 	if !isRecipient {
 		buyer.key = memberBuyer(m)
 	}
-	out := listJSON{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: l.Revision, Wishes: shownWishes(l, buyer, true), Editable: editable}
+	out := listJSON{ID: l.ID, Kind: l.Kind, Name: l.Name, Notes: ptrOr(l.Notes, ""), Revision: l.Revision, Wishes: shownWishes(l, buyer, true), Editable: editable}
 	if editable && l.Share.Token != "" {
-		out.Share = &shareJSON{Token: l.Share.Token, ShowNotes: l.Share.ShowNotes}
+		out.Share = &shareJSON{Token: l.Share.Token, ShowNotes: l.Share.ShowNotes, ShowListNotes: l.Share.ShowListNotes}
 	}
 	return out
 }
@@ -171,7 +172,8 @@ func shownWishes(l store.WishList, buyer wishShopper, showNotes bool) []wishJSON
 
 // PUT /api/wish/lists: one list, saved whole. A personal list is always the
 // asker's own, and each membership has one. A managed list needs
-// ManageGrant.
+// ManageGrant. A save without notes, from a page made before list notes,
+// preserves the saved list notes.
 func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 	m, ok := t.change(w, r)
 	if !ok {
@@ -181,6 +183,7 @@ func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 		ID       *string     `json:"id"`
 		Kind     *string     `json:"kind"`
 		Name     *string     `json:"name"`
+		Notes    *string     `json:"notes"`
 		Revision *int64      `json:"revision"`
 		Wishes   *[]wishJSON `json:"wishes"`
 	}
@@ -188,7 +191,7 @@ func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "send the list's id, kind, name, revision and wishes")
 		return
 	}
-	l, problem := listFrom(*body.ID, *body.Kind, *body.Name, *body.Revision, *body.Wishes)
+	l, problem := listFrom(*body.ID, *body.Kind, *body.Name, body.Notes, *body.Revision, *body.Wishes)
 	if problem != "" {
 		writeError(w, http.StatusBadRequest, "bad_request", problem)
 		return
@@ -344,8 +347,15 @@ func (t *Tool) allow(w http.ResponseWriter, r *http.Request) (store.Member, bool
 	return store.Member{}, false
 }
 
+func ptrOr[T any](p *T, fallback T) T {
+	if p == nil {
+		return fallback
+	}
+	return *p
+}
+
 // listFrom is the list a save asks for, trimmed, or what is wrong with it.
-func listFrom(id, k, name string, revision int64, wishes []wishJSON) (store.WishList, string) {
+func listFrom(id, k, name string, notes *string, revision int64, wishes []wishJSON) (store.WishList, string) {
 	switch {
 	case !opaqueID(id):
 		return store.WishList{}, "the list's id isn't valid"
@@ -359,6 +369,12 @@ func listFrom(id, k, name string, revision int64, wishes []wishJSON) (store.Wish
 	l := store.WishList{ID: id, Kind: k, Name: strings.TrimSpace(name), Revision: revision, Wishes: make([]store.Wish, 0, len(wishes))}
 	if l.Name == "" || utf8.RuneCountInString(l.Name) > maxName {
 		return store.WishList{}, "give the list a name of at most " + strconv.Itoa(maxName) + " characters"
+	}
+	if notes != nil {
+		l.Notes = new(strings.TrimSpace(*notes))
+		if utf8.RuneCountInString(*l.Notes) > maxNotes {
+			return store.WishList{}, "the list notes hold at most " + strconv.Itoa(maxNotes) + " characters"
+		}
 	}
 	seen := map[string]bool{}
 	for _, x := range wishes {
