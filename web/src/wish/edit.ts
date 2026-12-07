@@ -5,7 +5,8 @@ export type Edit =
   | { kind: "notes"; list: ListInput }
   | { kind: "wish"; list: ListInput; wish: WishInput; added: number }
   | { kind: "remove-list"; list: ListInput }
-  | { kind: "remove-wish"; list: ListInput; wish: WishInput };
+  | { kind: "remove-wish"; list: ListInput; wish: WishInput }
+  | { kind: "remove-received"; list: ListInput; wish: WishInput };
 
 export type Rebase =
   | { kind: "retry"; edit: Edit; message: string }
@@ -14,6 +15,12 @@ export type Rebase =
 export function has(list: ListInput, id: string): boolean {
   return list.wishes.some((wish) => wish.id === id);
 }
+
+export function hasReceivedWish(list: WishList | undefined, id: string): boolean {
+  return list?.received.some((wish) => wish.id === id) ?? false;
+}
+
+export const receivedDraftMessage = "This wish moved to Received. Copy any changes you want to keep, then cancel and put the wish back on the list.";
 
 export function placeWish(list: ListInput, wish: WishInput): ListInput {
   const wishes = has(list, wish.id)
@@ -37,6 +44,7 @@ export function rebase(edit: Edit, lists: WishList[]): Rebase {
   const saved = lists.find((list) => list.id === edit.list.id);
   if (!saved) {
     if (edit.kind === "remove-list") return { kind: "done", message: "That list was already removed." };
+    if (edit.kind === "remove-received") return { kind: "done", message: "That wish is no longer in Received." };
     const message = edit.list.revision === 0
       ? "This list already exists. Cancel to see it."
       : "This list was removed. Copy anything you want to keep, then cancel.";
@@ -54,6 +62,9 @@ export function rebase(edit: Edit, lists: WishList[]): Rebase {
           : "These list notes changed since you started. Save again to replace them with yours, or cancel to see the saved notes.",
       };
     case "wish": {
+      if (hasReceivedWish(saved, edit.wish.id)) {
+        return { kind: "retry", edit: { ...edit, list: saved }, message: receivedDraftMessage };
+      }
       const before = has(edit.list, edit.wish.id);
       const after = has(saved, edit.wish.id);
       const message = before && !after
@@ -64,9 +75,16 @@ export function rebase(edit: Edit, lists: WishList[]): Rebase {
       return { kind: "retry", edit: { ...edit, list: saved }, message };
     }
     case "remove-wish":
+      if (hasReceivedWish(saved, edit.wish.id)) {
+        return { kind: "done", message: "This wish moved to Received. Open Received to remove it permanently." };
+      }
       return has(saved, edit.wish.id)
         ? { kind: "retry", edit: { ...edit, list: saved }, message: "This list changed. Check the latest list, then remove the wish again." }
         : { kind: "done", message: "That wish was already removed." };
+    case "remove-received":
+      return hasReceivedWish(saved, edit.wish.id)
+        ? { kind: "retry", edit: { ...edit, list: saved }, message: "This list changed. Check the latest list, then remove the wish again." }
+        : { kind: "done", message: "That wish is no longer in Received." };
     case "remove-list":
       return { kind: "retry", edit: { ...edit, list: saved }, message: "This list changed. Check the latest list, then remove it again." };
   }
