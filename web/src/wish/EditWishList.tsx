@@ -3,6 +3,7 @@ import { budgets, isBudget, isPriority, limit, priorities, readQuantity, type Li
 import { budgetNames, choices, priorityNames } from "./browse";
 import { has, placeWish, type Edit } from "./edit";
 import { productFromPaste } from "./paste";
+import { WishImage } from "./WishImage";
 
 function text(data: FormData, name: string): string {
   const value = data.get(name);
@@ -22,6 +23,7 @@ function readWish(id: string, data: FormData): WishInput {
     category: text(data, "category"),
     budget: isBudget(budget) ? budget : undefined,
     quantity: readQuantity(data.get("quantity")),
+    removeImage: data.has("remove-image"),
   };
 }
 
@@ -104,6 +106,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
 }) {
   const heading = useId();
   const notesHint = useId();
+  const linkHint = useId();
   const first = useRef<HTMLInputElement>(null);
   const link = useRef<HTMLInputElement>(null);
   const listNotes = useRef<HTMLTextAreaElement>(null);
@@ -188,8 +191,18 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
             </label>
             <label>
               Product link (optional)
-              <input ref={link} name="url" type="url" maxLength={limit.url} defaultValue={edit.wish.url} onPaste={pasteProduct} />
+              <input ref={link} name="url" type="url" maxLength={limit.url} defaultValue={edit.wish.url} onPaste={pasteProduct} aria-describedby={linkHint} />
             </label>
+            <p id={linkHint} className="wish-field-hint">When you save a link, The Lobby looks on that page for a picture of the wish.</p>
+            {edit.wish.image && (
+              <div className="wish-picture">
+                <WishImage key={edit.wish.image} src={edit.wish.image} />
+                <label className="wish-check">
+                  <input name="remove-image" type="checkbox" />
+                  Remove this picture
+                </label>
+              </div>
+            )}
             <label>
               Wish notes (optional)
               <textarea name="notes" rows={3} maxLength={limit.notes} defaultValue={edit.wish.notes} />

@@ -15,6 +15,7 @@ import {
   type Browse,
   type Tag,
 } from "./browse";
+import { WishImage } from "./WishImage";
 
 export type Outcome = { ok: boolean; message: string };
 
@@ -240,6 +241,7 @@ export function WishItem({ wish, problem, headingLevel: Heading = "h3", children
 }) {
   return (
     <li className="wish-item">
+      {wish.image && <WishImage key={wish.image} src={wish.image} />}
       <div className="wish-item-copy">
         <Heading>{wish.title}</Heading>
         <PurchaseSummary wish={wish} />
