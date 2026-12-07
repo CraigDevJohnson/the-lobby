@@ -262,6 +262,7 @@
 .wish-editor input:not([type="checkbox"]),
 .wish-editor select,
 .wish-editor textarea,
+.wish-browse input,
 .wish-browse select,
 .wish-count select {
   width: 100%;
@@ -372,7 +373,7 @@
 }
 
 .wish-browse-fields {
-  grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(10.5rem, 100%), 1fr));
   margin-bottom: 0.75rem;
 }
 
