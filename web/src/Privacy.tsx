@@ -68,12 +68,23 @@ const TOPICS: Topic[] = [
       <>
         <p>
           The Lobby keeps each list’s name and optional list notes, such as sizes or favorite colors. It also keeps
-          each wish’s title, link, notes, and tags. Members with Wish Lists access can read all of these details.
-          The Lobby opens a product link only when you choose it.
+          each wish’s title, link, notes, tags, and the address of its picture. Members with Wish Lists access can
+          read all of these details. Your browser opens a product link only when you choose it.
         </p>
         <p>
-          Anyone with an active share link can see that list’s name, wishes, product links, tags, and whether a wish
-          was purchased. The link hides list notes and individual wish notes by default. The editor chooses
+          When a list editor saves a wish with a new or changed product link, The Lobby asks that page for a picture of
+          the product. The request carries no cookie and nothing about you, the list, or the family, so the site at the
+          link learns only that The Lobby asked. The Lobby keeps the picture’s address, not the picture, and the editor
+          can remove it.
+        </p>
+        <p>
+          When you open a list, your browser loads each picture from the site that hosts it. That site sees your
+          internet address and how your browser describes itself, as it does for any picture on the web. It isn’t told
+          which page showed the picture.
+        </p>
+        <p>
+          Anyone with an active share link can see that list’s name, wishes, product links, pictures, tags, and whether
+          a wish was purchased. The link hides list notes and individual wish notes by default. The editor chooses
           separately whether to share each kind of note.
         </p>
         <p>
