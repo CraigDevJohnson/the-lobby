@@ -1,6 +1,20 @@
 import { type ReactNode, useId, useRef, useState } from "react";
 import type { Problem, Purchase, PurchaseChange, Wish, WishInput } from "./api";
-import { arrange, choices, inSavedOrder, savedOrder, tagNames, tags, type Browse, type Tag } from "./browse";
+import {
+  arrange,
+  choices,
+  hasPurchaseState,
+  inSavedOrder,
+  linkHost,
+  purchaseFilterNames,
+  purchaseFilters,
+  savedOrder,
+  shownTags,
+  tagNames,
+  tags,
+  type Browse,
+  type Tag,
+} from "./browse";
 
 export type Outcome = { ok: boolean; message: string };
 
@@ -62,13 +76,13 @@ export function ListNotes({ notes }: { notes: string }) {
 }
 
 function WishTags({ wish }: { wish: Wish }) {
-  const shown = tags.flatMap((tag) => choices([wish], tag).map(({ label }) => ({ tag, label })));
+  const shown = shownTags(wish);
   if (shown.length === 0) return null;
   return (
     <ul className="wish-tags" aria-label="Tags">
-      {shown.map(({ tag, label }) => (
+      {shown.map(({ tag, text }) => (
         <li key={tag}>
-          {tag === "priority" ? `${label} priority` : <><span className="visually-hidden">{tagNames[tag]}: </span>{label}</>}
+          {tag !== "priority" && <span className="visually-hidden">{tagNames[tag]}: </span>}{text}
         </li>
       ))}
     </ul>
@@ -155,8 +169,8 @@ function BrowseControls({ wishes, shown, browse, onChange }: {
   onChange: (browse: Browse) => void;
 }) {
   const summary = useRef<HTMLElement>(null);
+  if (wishes.length === 0) return null;
   const available = tags.map((tag) => ({ tag, options: choices(wishes, tag) })).filter(({ options }) => options.length > 0);
-  if (available.length === 0) return null;
 
   function filter(tag: Tag, value: string) {
     const { [tag]: _, ...others } = browse.filters;
@@ -169,15 +183,32 @@ function BrowseControls({ wishes, shown, browse, onChange }: {
         <summary ref={summary}>Filter and sort</summary>
         <div className="wish-browse-fields">
           <label>
-            Sort by
-            <select
-              value={browse.sort}
-              onChange={(event) => onChange({ ...browse, sort: tags.find((tag) => tag === event.target.value) ?? "saved" })}
-            >
-              <option value="saved">Saved order</option>
-              {available.map(({ tag }) => <option key={tag} value={tag}>{tagNames[tag]}</option>)}
-            </select>
+            Search
+            <input type="search" value={browse.query} autoComplete="off" onChange={(event) => onChange({ ...browse, query: event.target.value })} />
           </label>
+          {hasPurchaseState(wishes) && (
+            <label>
+              Purchase status
+              <select
+                value={browse.purchase}
+                onChange={(event) => onChange({ ...browse, purchase: purchaseFilters.find((item) => item === event.target.value) ?? "any" })}
+              >
+                {purchaseFilters.map((value) => <option key={value} value={value}>{purchaseFilterNames[value]}</option>)}
+              </select>
+            </label>
+          )}
+          {available.length > 0 && (
+            <label>
+              Sort by
+              <select
+                value={browse.sort}
+                onChange={(event) => onChange({ ...browse, sort: tags.find((tag) => tag === event.target.value) ?? "saved" })}
+              >
+                <option value="saved">Saved order</option>
+                {available.map(({ tag }) => <option key={tag} value={tag}>{tagNames[tag]}</option>)}
+              </select>
+            </label>
+          )}
           {available.map(({ tag, options }) => (
             <label key={tag}>
               {tagNames[tag]}
@@ -222,7 +253,7 @@ export function WishItem({ wish, problem, headingLevel: Heading = "h3", children
             rel="noreferrer"
             aria-label={`Open link for ${wish.title} in a new tab`}
           >
-            {new URL(wish.url).hostname}
+            {linkHost(wish.url)}
           </a>
         )}
         {problem && <p className="wish-problem" role="alert">{problem}</p>}
@@ -288,6 +319,7 @@ export function WishCollection({ wishes, busy = false, onPurchase, editing }: {
   const [done, setDone] = useState("");
   const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
   if (!wishes) return null;
+  if (wishes.length === 0 && !inSavedOrder(browse)) setBrowse(savedOrder);
 
   const { shown, applied } = arrange(wishes, browse);
   const movable = editing && wishes.length > 1;
