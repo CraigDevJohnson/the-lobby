@@ -16,7 +16,6 @@ export type WishInput = {
   budget?: Budget;
   // How many the recipient asks for. A wish without one asks for one.
   quantity?: number;
-  // The site finds a wish's picture. The page can only ask to remove it.
   readonly image?: string;
   removeImage?: boolean;
 };
