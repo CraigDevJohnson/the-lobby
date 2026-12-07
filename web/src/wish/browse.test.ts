@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Wish } from "./api.ts";
-import { arrange, choices, inSavedOrder, savedOrder, type Tag } from "./browse.ts";
+import { arrange, choices, hasPurchaseState, inSavedOrder, savedOrder, type Browse, type Tag } from "./browse.ts";
 
 const wish = (title: string, tags: Partial<Wish> = {}): Wish => ({ id: title.padEnd(32, "0"), title, ...tags });
 const titles = (wishes: Wish[]) => wishes.map((item) => item.title).join(" ");
-const sortBy = (wishes: Wish[], sort: Tag) => titles(arrange(wishes, { sort, filters: {} }).shown);
+const browse = (changes: Partial<Browse>): Browse => ({ ...savedOrder, ...changes });
+const sortBy = (wishes: Wish[], sort: Tag) => titles(arrange(wishes, browse({ sort })).shown);
 
 test("the saved order is the default and an untagged wish stays in it", () => {
   const list = [wish("low", { priority: "low" }), wish("plain"), wish("high", { priority: "high" })];
@@ -58,18 +59,123 @@ test("filters combine, and spelling differences in case count as one tag", () =>
     wish("four"),
   ];
   assert.deepEqual(choices(list, "occasion"), [{ value: "birthday", label: "Birthday" }, { value: "holiday", label: "Holiday" }]);
-  assert.equal(titles(arrange(list, { sort: "saved", filters: { occasion: "birthday" } }).shown), "one two");
-  assert.equal(titles(arrange(list, { sort: "saved", filters: { occasion: "birthday", priority: "high" } }).shown), "one");
-  assert.equal(titles(arrange(list, { sort: "saved", filters: { occasion: "holiday", priority: "low" } }).shown), "");
+  assert.equal(titles(arrange(list, browse({ filters: { occasion: "birthday" } })).shown), "one two");
+  assert.equal(titles(arrange(list, browse({ filters: { occasion: "birthday", priority: "high" } })).shown), "one");
+  assert.equal(titles(arrange(list, browse({ filters: { occasion: "holiday", priority: "low" } })).shown), "");
 });
 
 test("a choice stops applying once no wish carries its tag", () => {
-  const { shown, applied } = arrange([wish("b", { priority: "low" }), wish("a")], { sort: "budget", filters: { occasion: "birthday", priority: "high" } });
+  const { shown, applied } = arrange([wish("b", { priority: "low" }), wish("a")], browse({ sort: "budget", filters: { occasion: "birthday", priority: "high" } }));
   assert.equal(titles(shown), "b a");
   assert.ok(inSavedOrder(applied));
 });
 
 test("a filter or a sort leaves the saved order", () => {
-  assert.equal(inSavedOrder({ sort: "saved", filters: { priority: "high" } }), false);
-  assert.equal(inSavedOrder({ sort: "priority", filters: {} }), false);
+  assert.equal(inSavedOrder(browse({ filters: { priority: "high" } })), false);
+  assert.equal(inSavedOrder(browse({ sort: "priority" })), false);
+});
+
+const shopping = [wish("open", { purchase: "available" }), wish("mine", { purchase: "yours" }), wish("theirs", { purchase: "taken" })];
+const byPurchase = (wishes: Wish[], purchase: Browse["purchase"]) => arrange(wishes, browse({ purchase }));
+
+test("shoppers filter by purchase status", () => {
+  assert.equal(titles(byPurchase(shopping, "any").shown), "open mine theirs");
+  assert.equal(titles(byPurchase(shopping, "available").shown), "open");
+  assert.equal(titles(byPurchase(shopping, "purchased").shown), "mine theirs");
+  assert.equal(titles(byPurchase(shopping, "yours").shown), "mine");
+});
+
+test("a purchase filter keeps applying when no wish matches it", () => {
+  const allBought = byPurchase([wish("mine", { purchase: "yours" }), wish("theirs", { purchase: "taken" })], "available");
+  assert.equal(titles(allBought.shown), "");
+  assert.equal(allBought.applied.purchase, "available");
+  assert.equal(inSavedOrder(allBought.applied), false);
+  const noneMine = byPurchase([wish("open", { purchase: "available" }), wish("theirs", { purchase: "taken" })], "yours");
+  assert.equal(titles(noneMine.shown), "");
+  assert.equal(noneMine.applied.purchase, "yours");
+  assert.equal(inSavedOrder(noneMine.applied), false);
+});
+
+test("the recipient's own list has no purchase status, so a purchase filter drops and the other choices stay", () => {
+  const own = [wish("red lamp", { priority: "high" }), wish("red mug", { priority: "low" }), wish("blue lamp", { priority: "high" })];
+  assert.equal(hasPurchaseState(own), false);
+  assert.equal(hasPurchaseState(shopping), true);
+  const { shown, applied } = arrange(own, { sort: "priority", purchase: "yours", query: "red", filters: { priority: "high" } });
+  assert.equal(titles(shown), "red lamp");
+  assert.deepEqual(applied, { sort: "priority", purchase: "any", query: "red", filters: { priority: "high" } });
+});
+
+test("search matches the title, the tags as shown, the link's host, and notes", () => {
+  const list = [
+    wish("Bike helmet", { priority: "high", url: "https://shop.example/gear/item?color=red#reviews" }),
+    wish("Puzzle", { budget: "under-25", occasion: "Birthday", notes: "1000 pieces, no cats" }),
+    wish("Drone", { budget: "100-plus", category: "Outdoors" }),
+  ];
+  const search = (query: string) => titles(arrange(list, browse({ query })).shown);
+  assert.equal(search("BIKE"), "Bike helmet");
+  assert.equal(search("high priority"), "Bike helmet");
+  assert.equal(search("under $25"), "Puzzle");
+  assert.equal(search("$100 or more"), "Drone");
+  assert.equal(search("birthday"), "Puzzle");
+  assert.equal(search("outdoors"), "Drone");
+  assert.equal(search("shop.example"), "Bike helmet");
+  for (const elsewhere of ["https", "gear", "color", "reviews"]) assert.equal(search(elsewhere), "", elsewhere);
+  assert.equal(search("cats"), "Puzzle");
+  assert.equal(search("puzzle birthday cats"), "Puzzle");
+  assert.equal(search("bike birthday"), "");
+  assert.equal(titles(arrange([wish("Tea", { notes: "pot" })], browse({ query: "teapot" })).shown), "");
+});
+
+test("search skips notes that a share link leaves out", () => {
+  const withNotes = wish("Puzzle", { notes: "no cats" });
+  const withoutNotes = wish("Puzzle");
+  assert.equal(titles(arrange([withNotes], browse({ query: "cats" })).shown), "Puzzle");
+  assert.equal(titles(arrange([withoutNotes], browse({ query: "cats" })).shown), "");
+});
+
+test("search works on a list with no tags", () => {
+  const { shown, applied } = arrange([wish("Socks"), wish("Scarf"), wish("Mittens")], browse({ query: "sc" }));
+  assert.equal(titles(shown), "Scarf");
+  assert.equal(inSavedOrder(applied), false);
+});
+
+test("the search keeps the spaces typed so far, and spaces alone search nothing", () => {
+  const list = [wish("Red mug"), wish("Blue mug")];
+  const typing = arrange(list, browse({ query: "red " }));
+  assert.equal(typing.applied.query, "red ");
+  assert.equal(titles(typing.shown), "Red mug");
+  const blank = arrange(list, browse({ query: "   " }));
+  assert.equal(titles(blank.shown), "Red mug Blue mug");
+  assert.ok(inSavedOrder(blank.applied));
+});
+
+test("purchase status, search, tag filters and a tag sort combine, and the saved order clears them", () => {
+  const list = [
+    wish("red low", { priority: "low", occasion: "Birthday", purchase: "available" }),
+    wish("red fails-occasion", { priority: "high", occasion: "Holiday", purchase: "available" }),
+    wish("red fails-purchase", { priority: "high", occasion: "Birthday", purchase: "taken" }),
+    wish("fails-search", { priority: "high", occasion: "Birthday", purchase: "available" }),
+    wish("red high", { priority: "high", occasion: "Birthday", purchase: "available" }),
+  ];
+  const wanted: Browse = { sort: "priority", purchase: "available", query: "red", filters: { occasion: "birthday" } };
+  assert.equal(titles(arrange(list, wanted).shown), "red high red low");
+  const cleared = arrange(list, savedOrder);
+  assert.equal(titles(cleared.shown), "red low red fails-occasion red fails-purchase fails-search red high");
+  assert.ok(inSavedOrder(cleared.applied));
+});
+
+test("any search, filter or tag sort leaves the saved order even when every wish still shows", () => {
+  const list = [wish("Red lamp", { priority: "high", purchase: "available" }), wish("Red mug", { priority: "high", purchase: "available" })];
+  const narrowed = [browse({ query: "red" }), browse({ purchase: "available" }), browse({ filters: { priority: "high" } }), browse({ sort: "priority" })];
+  for (const wanted of narrowed) {
+    const { shown, applied } = arrange(list, wanted);
+    assert.equal(titles(shown), "Red lamp Red mug");
+    assert.equal(inSavedOrder(applied), false);
+  }
+});
+
+test("an empty list drops every choice", () => {
+  const { shown, applied } = arrange([], { sort: "priority", purchase: "yours", query: "red", filters: { priority: "high" } });
+  assert.equal(shown.length, 0);
+  assert.deepEqual(applied, savedOrder);
 });
