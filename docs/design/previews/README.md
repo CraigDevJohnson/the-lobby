@@ -60,3 +60,10 @@ Captured on 2026-11-28 from the built Wish Lists pages served by the local Go se
 
 - [Desktop](wish-shopping-desktop.png) shows a signed-in shopper with the filters open at a 1320 × 860 viewport.
 - [Phone](wish-sharing-phone.png) shows the shared list as a signed-out guest at a 390 × 844 viewport.
+
+## Received wishes
+
+The local Go server served these captures of a signed-in editor's personal list. Alex and both wishes are fictional.
+
+- [Desktop](wish-received-desktop.png) shows an active wish and the open Received section at 1280 × 900.
+- [Phone](wish-received-phone.png) shows the same controls in a 375-pixel-wide full-page capture.
