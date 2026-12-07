@@ -73,14 +73,14 @@ const TOPICS: Topic[] = [
         </p>
         <p>
           When a list editor saves a wish with a new or changed product link, The Lobby asks that page for a picture of
-          the product. The request carries no cookie and nothing about you, the list, or the family, so the site at the
-          link learns only that The Lobby asked. The Lobby keeps the picture’s address, not the picture, and the editor
-          can remove it.
+          the product. The request carries no cookie and nothing about you, the list, the family, or The Lobby, so the
+          site at the link learns only that a program asked for the page. The Lobby keeps the picture’s address, not
+          the picture, and the editor can remove it.
         </p>
         <p>
           When you open a list, your browser loads each picture from the site that hosts it. That site sees your
-          internet address and how your browser describes itself, as it does for any picture on the web. It isn’t told
-          which page showed the picture.
+          internet address and how your browser describes itself, and your browser may send it a cookie that site set
+          earlier, as with any picture on the web. It isn’t told which page showed the picture.
         </p>
         <p>
           Anyone with an active share link can see that list’s name, wishes, product links, pictures, tags, and whether
