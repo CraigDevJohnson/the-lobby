@@ -14,6 +14,7 @@ import {
   type Family,
   type ListKind,
   type Problem,
+  type PurchaseChange,
   type ShareAction,
   type Wish,
   type WishList,
@@ -190,8 +191,8 @@ function FamilyLists({ initial, onAccessLost }: {
     return answer.kind === "ok" ? null : answer;
   }
 
-  async function purchase(target: WishList, wish: Wish, purchased: boolean): Promise<Outcome> {
-    return purchaseOutcome(wish, purchased, await change(() => setPurchase(target.id, wish.id, purchased)));
+  async function purchase(target: WishList, wish: Wish, asked: PurchaseChange): Promise<Outcome> {
+    return purchaseOutcome(wish, asked, await change(() => setPurchase(target.id, wish.id, asked)));
   }
 
   async function move(target: WishList, wish: Wish, by: -1 | 1): Promise<Outcome> {
@@ -348,7 +349,7 @@ function FamilyLists({ initial, onAccessLost }: {
               key={list.id}
               wishes={list.wishes}
               busy={busy}
-              onPurchase={open ? undefined : (wish, purchased) => purchase(list, wish, purchased)}
+              onPurchase={open ? undefined : (wish, asked) => purchase(list, wish, asked)}
               editing={list.editable && !open ? {
                 onMove: (wish, by) => move(list, wish, by),
                 onEdit: (wish) => begin({ kind: "wish", list, wish, added: 0 }),

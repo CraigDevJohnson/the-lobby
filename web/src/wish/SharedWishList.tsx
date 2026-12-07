@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { flushSync } from "react-dom";
 import { ToolGlyph } from "../glyphs";
 import { ToolFooter } from "../ToolChrome";
-import { loadShared, setSharedPurchase, tokenFrom, type Answer, type Problem, type SharedList, type Wish } from "./api";
+import { loadShared, setSharedPurchase, tokenFrom, type Answer, type Problem, type PurchaseChange, type SharedList, type Wish } from "./api";
 import { purchaseOutcome, WishCollection, type Outcome } from "./WishCollection";
 import "./wish.css";
 
@@ -123,16 +123,16 @@ function OpenList({ token }: { token: string }) {
     window.scrollTo(0, back.top);
   }, [view]);
 
-  async function purchase(wish: Wish, purchased: boolean): Promise<Outcome> {
+  async function purchase(wish: Wish, change: PurchaseChange): Promise<Outcome> {
     const started = current.current;
-    const sending = setSharedPurchase(token, wish.id, purchased);
+    const sending = setSharedPurchase(token, wish.id, change);
     purchasing.current = sending;
     const answer = await sending;
     if (started === current.current) {
       if (answer.kind === "ok") setView(answer);
       else recheck();
     }
-    return purchaseOutcome(wish, purchased, answer.kind === "ok" ? null : answer);
+    return purchaseOutcome(wish, change, answer.kind === "ok" ? null : answer);
   }
 
   if (view.kind === "problem") return <SharedProblem problem={view} retry={recheck} />;
@@ -149,8 +149,8 @@ function OpenList({ token }: { token: string }) {
             {hidden && <p className="wish-hint">This is your list, so purchase marks are hidden.</p>}
             {list.wishes.length > 0 && !hidden && (
               <p className="wish-hint">
-                Mark a wish when you buy it so nobody else does. Other shoppers see Purchased without your name. You can
-                undo your own mark from this browser.
+                Mark what you buy so other shoppers know how many are left. They see the total without your name.
+                You can change your own purchases from this browser.
               </p>
             )}
           </>

@@ -236,7 +236,8 @@
 .wish-editor input:not([type="checkbox"]),
 .wish-editor select,
 .wish-editor textarea,
-.wish-browse select {
+.wish-browse select,
+.wish-count select {
   width: 100%;
   min-width: 0;
   min-height: 2.75rem;
@@ -250,7 +251,8 @@
 }
 
 .wish-editor select,
-.wish-browse select {
+.wish-browse select,
+.wish-count select {
   appearance: none;
   padding-right: 2.5rem;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23233552' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
@@ -351,6 +353,18 @@
 
 .wish-browse p:empty {
   display: none;
+}
+
+.wish-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+}
+
+.wish-count select {
+  width: auto;
+  min-width: 4.5rem;
 }
 
 .wish-item .wish-purchased {

@@ -102,7 +102,7 @@ A wish list the Owner creates and edits for a person who does not sign in.
 
 **Wish**
 
-A gift idea on a wish list. It can include a product link, notes, and tags for Occasion, Priority, Category, and Budget.
+A gift idea on a wish list. It asks for one or more units and can include a product link, notes, and tags for Occasion, Priority, Category, and Budget.
 
 **Share link**
 
@@ -110,4 +110,4 @@ An address the list editor can give to anyone who should be able to open that wi
 
 **Purchase mark**
 
-A shopper's record that they bought a wish. Other shoppers can see that it was purchased. The site hides the mark when the recipient is signed in.
+A shopper's record of how many units they bought for a wish. Other shoppers see how many units have been purchased in total. The site hides purchase counts when the recipient is signed in.

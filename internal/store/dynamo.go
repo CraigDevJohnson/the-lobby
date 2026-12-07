@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -770,7 +771,8 @@ func IsNotFound(err error) bool { return errors.Is(err, ErrNotFound) }
 // wishItem is one wish list's item. Owner and OwnerGeneration are a
 // personal list's membership; a legacy membership's generation is "", and
 // is left out. A list with no public link has no share_token, and one never
-// marked has no purchase_revision.
+// marked has no purchase_revision. Purchases holds each purchased wish's
+// purchases as one string (purchasesItem).
 type wishItem struct {
 	ID              string `dynamodbav:"id"`
 	Kind            string `dynamodbav:"kind"`
@@ -788,9 +790,66 @@ type wishItem struct {
 	PurchaseRevision int64             `dynamodbav:"purchase_revision,omitempty"`
 }
 
-func (it wishItem) list() WishList {
+func (it wishItem) list() (WishList, error) {
+	purchases, err := purchasesFrom(it.Purchases)
 	return WishList{ID: it.ListID, Kind: it.ListKind, Name: it.Name, Revision: it.Revision, Wishes: it.Wishes, Owner: it.Owner, OwnerGeneration: it.OwnerGeneration,
-		Share: WishShare{Token: it.ShareToken, ShowNotes: it.ShareNotes}, Purchases: it.Purchases, PurchaseRevision: it.PurchaseRevision}
+		Share: WishShare{Token: it.ShareToken, ShowNotes: it.ShareNotes}, Purchases: purchases, PurchaseRevision: it.PurchaseRevision}, err
+}
+
+// purchasesPrefix begins a wish's purchases in the table, unless they are
+// one unit held by one buyer: then they are that buyer's key alone, as every
+// purchase was before quantities. Otherwise the prefix is followed by the
+// units as JSON, by buyer. So the table still holds a string for each wish,
+// which the site from before quantities reads, and keeps, as a mark by
+// someone else. Buyer keys are hex digests, which never begin with it.
+const purchasesPrefix = "v2:"
+
+func purchasesItem(purchases map[string]map[string]int) map[string]string {
+	if purchases == nil {
+		return nil
+	}
+	out := make(map[string]string, len(purchases))
+	for id, marks := range purchases {
+		if buyer, ok := oneMark(marks); ok {
+			out[id] = buyer
+			continue
+		}
+		raw, _ := json.Marshal(marks) // a map of strings to numbers always encodes
+		out[id] = purchasesPrefix + string(raw)
+	}
+	return out
+}
+
+func oneMark(marks map[string]int) (string, bool) {
+	for buyer, n := range marks {
+		return buyer, len(marks) == 1 && n == 1 && !strings.HasPrefix(buyer, purchasesPrefix)
+	}
+	return "", false
+}
+
+func purchasesFrom(item map[string]string) (map[string]map[string]int, error) {
+	if len(item) == 0 {
+		return nil, nil
+	}
+	out := make(map[string]map[string]int, len(item))
+	for id, value := range item {
+		raw, counted := strings.CutPrefix(value, purchasesPrefix)
+		if !counted {
+			out[id] = map[string]int{value: 1}
+			continue
+		}
+		var marks map[string]int
+		if err := json.Unmarshal([]byte(raw), &marks); err != nil {
+			return nil, errors.New("a wish's purchases are unreadable")
+		}
+		for _, n := range marks {
+			if n < 1 {
+				return nil, errors.New("a wish's purchases are unreadable")
+			}
+		}
+		out[id] = marks
+	}
+	return out, nil
 }
 
 // ListWishLists reads the Members with the lists in one strongly consistent
@@ -830,7 +889,11 @@ func (d *Dynamo) ListWishLists(ctx context.Context) ([]WishList, error) {
 				if err := attributevalue.UnmarshalMap(raw, &it); err != nil {
 					return nil, fmt.Errorf("list wish: %w", err)
 				}
-				lists = append(lists, it.list())
+				l, err := it.list()
+				if err != nil {
+					return nil, fmt.Errorf("list wish: %w", err)
+				}
+				lists = append(lists, l)
 			}
 		}
 	}
@@ -862,7 +925,7 @@ func (d *Dynamo) getWish(ctx context.Context, key string) (WishList, error) {
 	if err := d.get(ctx, key, &it); err != nil && !errors.Is(err, ErrNotFound) {
 		return WishList{}, err
 	}
-	return it.list(), nil
+	return it.list()
 }
 
 // allowed reads each fence's Member, for an answer no transaction checked.
@@ -897,8 +960,8 @@ func (d *Dynamo) SetWishShare(ctx context.Context, by WishEditor, target WishLis
 	return d.changeWish(ctx, "share wish", c, err)
 }
 
-func (d *Dynamo) SetWishPurchase(ctx context.Context, target WishList, token, wishID, buyer string, shopper *WishEditor, purchased bool) (WishList, error) {
-	c, err := purchaseWish(target, token, wishID, buyer, shopper, purchased)
+func (d *Dynamo) SetWishPurchase(ctx context.Context, target WishList, token string, shopper *WishEditor, p WishPurchase) (WishList, error) {
+	c, err := purchaseWish(target, token, shopper, p)
 	return d.changeWish(ctx, "purchase wish", c, err)
 }
 
@@ -991,7 +1054,7 @@ func (d *Dynamo) writeWish(ctx context.Context, operation string, c wishChange, 
 	} else {
 		item, err := attributevalue.MarshalMap(wishItem{ID: c.key, Kind: "wish", ListID: next.ID, ListKind: next.Kind, Name: next.Name, Revision: next.Revision,
 			Wishes: next.Wishes, Owner: next.Owner, OwnerGeneration: next.OwnerGeneration,
-			ShareToken: next.Share.Token, ShareNotes: next.Share.ShowNotes, Purchases: next.Purchases, PurchaseRevision: next.PurchaseRevision})
+			ShareToken: next.Share.Token, ShareNotes: next.Share.ShowNotes, Purchases: purchasesItem(next.Purchases), PurchaseRevision: next.PurchaseRevision})
 		if err != nil {
 			return err
 		}

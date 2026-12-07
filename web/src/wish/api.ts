@@ -14,11 +14,18 @@ export type WishInput = {
   priority?: Priority;
   category?: string;
   budget?: Budget;
+  // How many the recipient asks for. A wish without one asks for one.
+  quantity?: number;
 };
 
-export type Purchase = "available" | "yours" | "taken";
+// How many of a wish shoppers have marked purchased in all, and how many of
+// those are the reader's. Purchased says every one asked for is marked.
+export type Purchase = { purchased: boolean; total: number; yours: number };
 // A wish without a purchase state is on the reader's own list.
 export type Wish = WishInput & { purchase?: Purchase };
+// A purchase change is purchased, for a wish asking for one, or how many of
+// it the shopper bought, none to undo.
+export type PurchaseChange = { purchased: boolean } | { quantity: number };
 
 type ListDetails = {
   id: string;
@@ -43,6 +50,7 @@ export const limit = {
   url: 2048,
   tag: 40,
   wishes: 50,
+  quantity: 10,
 };
 
 const unavailable: Problem = {
@@ -61,6 +69,13 @@ export function isPriority(value: unknown): value is Priority {
 
 export function isBudget(value: unknown): value is Budget {
   return budgets.some((budget) => budget === value);
+}
+
+// An empty Quantity uses one. Zero asks the site to return a validation error.
+export function readQuantity(value: unknown): number {
+  if (value === null || (typeof value === "string" && value.trim() === "")) return 1;
+  const quantity = typeof value === "string" && /^\s*\d+\s*$/.test(value) ? Number(value) : 0;
+  return quantity >= 1 && quantity <= limit.quantity ? quantity : 0;
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -89,10 +104,19 @@ function webLink(value: unknown): value is string {
   }
 }
 
+function count(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= limit.quantity;
+}
+
 function parsePurchase(value: unknown): Purchase | null {
   if (!record(value) || typeof value.purchased !== "boolean" || typeof value.can_undo !== "boolean") return null;
-  if (!value.purchased) return "available";
-  return value.can_undo ? "yours" : "taken";
+  const { purchased, can_undo, total, yours } = value;
+  if (total === undefined && yours === undefined) {
+    if (can_undo && !purchased) return null;
+    return { purchased, total: Number(purchased), yours: Number(can_undo) };
+  }
+  if (!count(total) || !count(yours) || can_undo !== (yours > 0) || yours > total) return null;
+  return { purchased, total, yours };
 }
 
 function parseWish(value: unknown): Wish | null {
@@ -100,6 +124,8 @@ function parseWish(value: unknown): Wish | null {
   const { id, title, url, notes, occasion, priority, category, budget } = value;
   if (!opaqueID(id) || typeof title !== "string") return null;
   if (!optionalText(notes) || !optionalText(occasion) || !optionalText(category)) return null;
+  const quantity = value.quantity ?? 1;
+  if (!count(quantity) || quantity < 1) return null;
   const purchase = value.purchase === undefined ? undefined : parsePurchase(value.purchase);
   if (purchase === null) return null;
   return {
@@ -111,6 +137,7 @@ function parseWish(value: unknown): Wish | null {
     priority: isPriority(priority) ? priority : undefined,
     category: category || undefined,
     budget: isBudget(budget) ? budget : undefined,
+    quantity,
     purchase,
   };
 }
@@ -189,6 +216,7 @@ export function saveList({ id, kind, name, revision, wishes }: ListInput) {
     priority: wish.priority,
     category: trimmed(wish.category),
     budget: wish.budget,
+    quantity: wish.quantity === 1 ? undefined : wish.quantity,
   }));
   return request("/api/wish/lists", json("PUT", { id, kind, name, revision, wishes: items }), parseList);
 }
@@ -201,16 +229,16 @@ export function setShare({ id, kind, revision }: ListDetails, action: ShareActio
   return request("/api/wish/share", json("POST", { id, kind, revision, action, show_notes: showNotes }), parseList);
 }
 
-export function setPurchase(listID: string, wishID: string, purchased: boolean) {
-  return request("/api/wish/purchase", json("POST", { id: listID, wish_id: wishID, purchased }), parseList);
+export function setPurchase(listID: string, wishID: string, change: PurchaseChange) {
+  return request("/api/wish/purchase", json("POST", { id: listID, wish_id: wishID, ...change }), parseList);
 }
 
 export function loadShared(token: string, signal?: AbortSignal) {
   return request("/api/wish/shared", { ...json("POST", { token }), signal }, parseShared);
 }
 
-export function setSharedPurchase(token: string, wishID: string, purchased: boolean) {
-  return request("/api/wish/shared/purchase", json("POST", { token, wish_id: wishID, purchased }), parseShared);
+export function setSharedPurchase(token: string, wishID: string, change: PurchaseChange) {
+  return request("/api/wish/shared/purchase", json("POST", { token, wish_id: wishID, ...change }), parseShared);
 }
 
 // The token stays in the fragment, which browsers leave out of requests.
