@@ -16,6 +16,9 @@ export type WishInput = {
   budget?: Budget;
   // How many the recipient asks for. A wish without one asks for one.
   quantity?: number;
+  // The site finds a wish's picture. The page can only ask to remove it.
+  readonly image?: string;
+  removeImage?: boolean;
 };
 
 // How many of a wish shoppers have marked purchased in all, and how many of
@@ -109,6 +112,10 @@ function count(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= limit.quantity;
 }
 
+function pictureLink(value: unknown): value is string {
+  return webLink(value) && new URL(value).protocol === "https:";
+}
+
 function parsePurchase(value: unknown): Purchase | null {
   if (!record(value) || typeof value.purchased !== "boolean" || typeof value.can_undo !== "boolean") return null;
   const { purchased, can_undo, total, yours } = value;
@@ -121,7 +128,7 @@ function parsePurchase(value: unknown): Purchase | null {
 }
 
 function parseWishInput(value: Record<string, unknown>): WishInput | null {
-  const { id, title, url, notes, occasion, priority, category, budget } = value;
+  const { id, title, url, notes, occasion, priority, category, budget, image } = value;
   if (!opaqueID(id) || typeof title !== "string") return null;
   if (!optionalText(notes) || !optionalText(occasion) || !optionalText(category)) return null;
   const quantity = value.quantity ?? 1;
@@ -136,6 +143,7 @@ function parseWishInput(value: Record<string, unknown>): WishInput | null {
     category: category || undefined,
     budget: isBudget(budget) ? budget : undefined,
     quantity,
+    image: pictureLink(image) ? image : undefined,
   };
 }
 
@@ -213,7 +221,7 @@ export function loadFamily(signal?: AbortSignal) {
 }
 
 export function saveList({ id, kind, name, notes, revision, wishes }: ListInput) {
-  const items = wishes.map((wish): WishInput => ({
+  const items = wishes.map((wish) => ({
     id: wish.id,
     title: wish.title.trim(),
     url: trimmed(wish.url),
@@ -223,6 +231,7 @@ export function saveList({ id, kind, name, notes, revision, wishes }: ListInput)
     category: trimmed(wish.category),
     budget: wish.budget,
     quantity: wish.quantity,
+    remove_image: wish.removeImage || undefined,
   }));
   return request("/api/wish/lists", json("PUT", { id, kind, name, notes: notes.trim(), revision, wishes: items }), parseList);
 }
