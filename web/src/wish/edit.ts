@@ -20,7 +20,7 @@ export function hasReceivedWish(list: WishList | undefined, id: string): boolean
   return list?.received.some((wish) => wish.id === id) ?? false;
 }
 
-export const receivedDraftMessage = "This wish moved to Received. Copy any changes you want to keep, then cancel and put the wish back on the list.";
+const receivedDraftMessage = "This wish moved to Received. Copy any changes you want to keep, then cancel and put the wish back on the list.";
 
 export function placeWish(list: ListInput, wish: WishInput): ListInput {
   const wishes = has(list, wish.id)

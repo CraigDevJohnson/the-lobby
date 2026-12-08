@@ -23,7 +23,7 @@ import {
   type WishInput,
   type WishList,
 } from "./api";
-import { hasReceivedWish, moveWish, rebase, receivedDraftMessage, type Edit } from "./edit";
+import { hasReceivedWish, moveWish, rebase, type Edit } from "./edit";
 import { applyEdit, EditWishList } from "./EditWishList";
 import { isOwnPersonalList, sortLists } from "./purchases";
 import { ShareWishList } from "./ShareWishList";
@@ -250,6 +250,10 @@ function FamilyLists({ initial, onAccessLost }: {
       setProblem({ kind: "problem", code: "conflict", message: "This list changed, and we couldn’t load the saved version. Your draft is still here. Try again." });
       return;
     }
+    settle(stale, lists);
+  }
+
+  function settle(stale: Edit, lists: WishList[]) {
     const next = rebase(stale, lists);
     if (next.kind === "done") {
       setStatus(next.message);
@@ -263,7 +267,7 @@ function FamilyLists({ initial, onAccessLost }: {
   async function submit(data: FormData, another: boolean) {
     if (!edit || busy) return;
     if (edit.kind === "wish" && hasReceivedWish(list, edit.wish.id)) {
-      setProblem({ kind: "problem", code: "conflict", message: receivedDraftMessage });
+      settle(edit, family.lists);
       return;
     }
     const next = edit.kind === "remove-list" || edit.kind === "remove-received" ? null : applyEdit(edit, data);
