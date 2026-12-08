@@ -15,31 +15,55 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
 type web struct {
 	t      *testing.T
-	stands map[string]string
+	stands map[string]reach
 	roots  *x509.CertPool
+	timed  bool
 }
+
+type reach func(ctx context.Context, network string) (net.Conn, error)
 
 func newWeb(t *testing.T) *web {
-	return &web{t: t, stands: map[string]string{}, roots: x509.NewCertPool()}
+	return &web{t: t, stands: map[string]reach{}, roots: x509.NewCertPool()}
 }
 
-func (w *web) finder() *Finder { return newFinder(w.dial, w.roots) }
+// timed runs a test of how long a lookup waits, on a clock of the test's own.
+// That clock moves only when every goroutine of the test waits on another, so
+// three seconds take no time, and how fast this computer runs decides
+// nothing. It cannot see a wait on a socket, so w serves its pages over pipes.
+func timed(t *testing.T, test func(t *testing.T, w *web)) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWeb(t)
+		w.timed = true
+		test(t, w)
+	})
+}
 
-// unhurried is a finder for a test that its patience must not decide.
-func (w *web) unhurried() *Finder {
-	f := w.finder()
+// finder reaches w's pages. In a timed test it waits as New does.
+func (w *web) finder() *Finder {
+	f := newFinder(w.dial, w.roots)
+	if w.timed {
+		return f
+	}
+	return patient(f)
+}
+
+// patient gives f a minute to wait where New gives it three seconds, so that
+// a slow run fails no test.
+func patient(f *Finder) *Finder {
 	f.patience = time.Minute
 	return f
 }
 
 func (w *web) dial(ctx context.Context, network, addr string) (net.Conn, error) {
-	if listener, ok := w.stands[addr]; ok {
-		return new(net.Dialer).DialContext(ctx, network, listener)
+	if stand, ok := w.stands[addr]; ok {
+		return stand(ctx, network)
 	}
 	return dialPublic(ctx, network, addr)
 }
@@ -49,10 +73,19 @@ func (w *web) dial(ctx context.Context, network, addr string) (net.Conn, error) 
 func (w *web) serve(origin string, h http.Handler) *asked {
 	w.t.Helper()
 	seen := &asked{}
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	page := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		seen.add(r)
 		h.ServeHTTP(rw, r)
-	}))
+	})
+	var srv *httptest.Server
+	if w.timed {
+		ln := newPipeListener()
+		srv = &httptest.Server{Listener: ln, Config: &http.Server{Handler: page}}
+		w.stands[hostPort(w.t, origin)] = ln.dial
+	} else {
+		srv = httptest.NewUnstartedServer(page)
+		w.stand(origin, srv.Listener.Addr().String())
+	}
 	if strings.HasPrefix(origin, "https:") {
 		srv.StartTLS()
 		w.roots.AddCert(srv.Certificate())
@@ -60,14 +93,60 @@ func (w *web) serve(origin string, h http.Handler) *asked {
 		srv.Start()
 	}
 	w.t.Cleanup(srv.Close)
-	w.stand(origin, srv.Listener.Addr().String())
 	return seen
 }
 
 func (w *web) stand(origin, addr string) {
 	w.t.Helper()
-	w.stands[hostPort(w.t, origin)] = addr
+	w.stands[hostPort(w.t, origin)] = func(ctx context.Context, network string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, network, addr)
+	}
 }
+
+// pipeListener is a listener with no socket. A dial makes a pipe and gives
+// the server its far end.
+type pipeListener struct {
+	dialled chan net.Conn
+	closed  chan struct{}
+	closing sync.Once
+}
+
+func newPipeListener() *pipeListener {
+	return &pipeListener{dialled: make(chan net.Conn), closed: make(chan struct{})}
+}
+
+func (l *pipeListener) dial(ctx context.Context, _ string) (net.Conn, error) {
+	near, far := net.Pipe()
+	select {
+	case l.dialled <- far:
+		return near, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (l *pipeListener) Accept() (net.Conn, error) {
+	select {
+	case conn := <-l.dialled:
+		return conn, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *pipeListener) Close() error {
+	l.closing.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *pipeListener) Addr() net.Addr { return pipeAddr{} }
+
+type pipeAddr struct{}
+
+func (pipeAddr) Network() string { return "pipe" }
+func (pipeAddr) String() string  { return "pipe" }
 
 func hostPort(t *testing.T, origin string) string {
 	t.Helper()
