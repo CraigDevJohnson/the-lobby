@@ -118,9 +118,9 @@ func pictureAddress(page *url.URL, candidate string) (string, bool) {
 
 // browserQuery percent-encodes the bytes of a query that a browser encodes
 // before it asks. A picture's address is then kept as a browser sends it,
-// with no quote, angle bracket or space for a careless reader to trip on,
-// and a lookup asks for a link as a browser would. The url package already
-// writes the rest of an address this way.
+// with no double quote, angle bracket or space for a careless reader to
+// trip on, and a lookup asks for a link as a browser would. The url package
+// already writes the rest of an address this way.
 func browserQuery(query string) string {
 	const hex = "0123456789ABCDEF"
 	var b strings.Builder

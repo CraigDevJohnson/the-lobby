@@ -211,7 +211,7 @@ func TestAPictureGoesWithItsWishToReceivedAndBack(t *testing.T) {
 	}
 }
 
-func TestARefusedSaveMakesNoLookup(t *testing.T) {
+func TestASaveThatDoesNotMatchTheStoredListMakesNoLookup(t *testing.T) {
 	s, f := newFindingSite(t)
 	kid, owner := s.signIn(kidEmail), s.signIn(ownerEmail)
 	l := s.started(kid)
