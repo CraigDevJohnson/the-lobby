@@ -262,7 +262,7 @@ func TestShoppersSeeWhenEachWishWasAdded(t *testing.T) {
 
 func TestPurchasesChangeNothingTheRecipientReads(t *testing.T) {
 	s := newSite(t)
-	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)
+	kid, sib, owner := s.signIn(kidEmail), s.signIn(sibEmail), s.signIn(ownerEmail)
 	l := requireList(t, s.save(kid, input{ID: listA, Kind: store.WishPersonal, Name: "Kid", Wishes: []wishJSON{{ID: wish1, Title: "Kites", Quantity: 3}, {ID: wish2, Title: "A book"}}}))
 	token := requireShare(t, requireList(t, s.share(kid, l, "enable", false)))
 	guest := requireGuest(t, s.shared(token, nil))
@@ -278,6 +278,7 @@ func TestPurchasesChangeNothingTheRecipientReads(t *testing.T) {
 	}{
 		{"a Member", PurchasePath, "id", l.ID, sib},
 		{"a guest", SharedPurchasePath, "token", token, guest},
+		{"a Member through the link", SharedPurchasePath, "token", token, owner},
 	} {
 		for _, c := range []struct {
 			what  string
