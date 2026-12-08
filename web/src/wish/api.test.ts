@@ -54,6 +54,34 @@ test("a missing or unusable link leaves the wish available to read", async (t) =
   assert.equal(result.value.lists[0].wishes[0].url, undefined);
 });
 
+test("a wish keeps its picture only when it is an https address with no user info", async (t) => {
+  const pictures = [
+    "https://images.shop.example/kite.jpg",
+    "http://images.shop.example/kite.jpg",
+    "https://someone:secret@images.shop.example/kite.jpg",
+    "javascript:alert(1)",
+    "//images.shop.example/kite.jpg",
+    "",
+    42,
+    undefined,
+  ];
+  server(t, { name: "Robin", wishes: pictures.map((image, i) => ({ id: String(i).repeat(32), title: "A wish", image })) });
+  const result = await loadShared(token);
+  assert.equal(result.kind, "ok");
+  assert.deepEqual(
+    result.value.wishes.map((item) => item.image),
+    ["https://images.shop.example/kite.jpg", undefined, undefined, undefined, undefined, undefined, undefined, undefined],
+  );
+});
+
+test("saving never sends a picture, and asks to remove one only when the editor did", async (t) => {
+  const sent = server(t, { ...list, editable: true, revision: 2 });
+  const image = "https://images.shop.example/kite.jpg";
+  const other = { id: "33333333333333333333333333333333", title: "Kite" };
+  await saveList({ ...list, wishes: [{ ...wish, image, removeImage: true }, { ...other, image, removeImage: false }] });
+  assert.deepEqual(sent[0].body, { ...list, wishes: [{ ...wish, remove_image: true }, other] });
+});
+
 test("when a wish was added reads as a date, for the family and through a link, and not for a received wish", async (t) => {
   const added = { ...wish, added_at: "2026-12-07T20:38:18Z" };
   const when = Date.UTC(2026, 11, 7, 20, 38, 18);

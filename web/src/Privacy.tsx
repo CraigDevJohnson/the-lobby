@@ -68,13 +68,25 @@ const TOPICS: Topic[] = [
       <>
         <p>
           The Lobby keeps each list’s name and optional list notes, such as sizes or favorite colors. It also keeps
-          each wish’s title, link, notes, tags, and when it was added. Members with Wish Lists access can read all of
-          these details. The Lobby opens a product link only when you choose it.
+          each wish’s title, link, notes, tags, when it was added, and the address of its picture. Members with Wish
+          Lists access can read all of these details. Your browser opens a product link only when you choose it.
         </p>
         <p>
-          Anyone with an active share link can see that list’s name, wishes, product links, tags, when each wish was
-          added, and whether a wish was purchased. The link hides list notes and individual wish notes by default.
-          The editor chooses separately whether to share each kind of note.
+          When a list editor saves a wish with a new or changed product link, The Lobby asks that page for a picture of
+          the product. The request carries no cookie, and The Lobby adds nothing about you, the list, or the family.
+          The site at the link sees the link as it was saved, with any tracking details a shop wrote into it, and
+          when a program asked for the page. The Lobby keeps the picture’s address, not the picture, and the editor
+          can remove it.
+        </p>
+        <p>
+          When you open a list, your browser loads each picture from the site that hosts it. That site sees your
+          internet address and how your browser describes itself, and your browser may send it a cookie that site set
+          earlier, as with any picture on the web. It isn’t told which page showed the picture.
+        </p>
+        <p>
+          Anyone with an active share link can see that list’s name, wishes, product links, pictures, tags, when each
+          wish was added, and whether a wish was purchased. The link hides list notes and individual wish notes by
+          default. The editor chooses separately whether to share each kind of note.
         </p>
         <p>
           The Lobby keeps an identifier with each purchase mark so the shopper can undo it. For guests, a cookie

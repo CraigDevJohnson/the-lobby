@@ -171,6 +171,26 @@
   overflow-wrap: anywhere;
 }
 
+.wish-thumb {
+  flex: none;
+  width: 4.5rem;
+  height: 4.5rem;
+  border: 1.5px solid var(--navy);
+  border-radius: 0.5rem;
+  object-fit: cover;
+}
+
+.wish-thumb + .wish-item-copy {
+  flex-basis: 7.5rem;
+}
+
+.wish-picture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.875rem;
+}
+
 .wish-item h3,
 .wish-item h4,
 .wish-editor h3 {

@@ -3,6 +3,7 @@ import { budgets, isBudget, isPriority, limit, priorities, readQuantity, type Li
 import { budgetNames, choices, priorityNames } from "./browse";
 import { has, placeWish, type Edit } from "./edit";
 import { productFromPaste } from "./paste";
+import { WishImage } from "./WishImage";
 
 function text(data: FormData, name: string): string {
   const value = data.get(name);
@@ -22,6 +23,7 @@ function readWish(id: string, data: FormData): WishInput {
     category: text(data, "category"),
     budget: isBudget(budget) ? budget : undefined,
     quantity: readQuantity(data.get("quantity")),
+    removeImage: data.has("remove-image"),
   };
 }
 
@@ -104,6 +106,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
 }) {
   const heading = useId();
   const notesHint = useId();
+  const linkHint = useId();
   const first = useRef<HTMLInputElement>(null);
   const link = useRef<HTMLInputElement>(null);
   const listNotes = useRef<HTMLTextAreaElement>(null);
@@ -188,8 +191,19 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
             </label>
             <label>
               Product link (optional)
-              <input ref={link} name="url" type="url" maxLength={limit.url} defaultValue={edit.wish.url} onPaste={pasteProduct} />
+              <input ref={link} name="url" type="url" maxLength={limit.url} defaultValue={edit.wish.url} onPaste={pasteProduct} aria-describedby={linkHint} />
             </label>
+            <p id={linkHint} className="wish-field-hint">When you add or change a link, The Lobby looks on that page for a picture.</p>
+            {edit.wish.image && (
+              // A tick is for the picture it was made beside, so another picture starts without one.
+              <div key={edit.wish.image} className="wish-picture">
+                <WishImage src={edit.wish.image} fallback={<span>The picture didn’t load.</span>} />
+                <label className="wish-check">
+                  <input name="remove-image" type="checkbox" />
+                  Remove this picture
+                </label>
+              </div>
+            )}
             <label>
               Wish notes (optional)
               <textarea name="notes" rows={3} maxLength={limit.notes} defaultValue={edit.wish.notes} />

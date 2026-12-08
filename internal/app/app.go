@@ -29,6 +29,7 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/google"
 	"github.com/CraigDevJohnson/the-lobby/internal/icloud"
 	"github.com/CraigDevJohnson/the-lobby/internal/invite"
+	"github.com/CraigDevJohnson/the-lobby/internal/linkimage"
 	"github.com/CraigDevJohnson/the-lobby/internal/members"
 	"github.com/CraigDevJohnson/the-lobby/internal/minecraft"
 	"github.com/CraigDevJohnson/the-lobby/internal/origin"
@@ -245,7 +246,13 @@ func newMembers(cfg Config, h *web.Handler, st store.Store, launcher *minecraft.
 }
 
 func newWish(h *web.Handler, st store.Store, log *slog.Logger) *wish.Tool {
-	return &wish.Tool{Store: st, Check: h.CurrentMember, SecureCookies: h.Env != "local", Log: log}
+	return &wish.Tool{
+		Store:         st,
+		Check:         h.CurrentMember,
+		SecureCookies: h.Env != "local",
+		Log:           log,
+		FindImage:     linkimage.New().Find,
+	}
 }
 
 // smtpLogin reads the SMTP username and password the site sends email with

@@ -50,6 +50,7 @@ type site struct {
 	sessions *session.Manager
 	log      *bytes.Buffer
 	wrap     *racing
+	tool     *Tool
 	clock    atomic.Int64
 }
 
@@ -94,6 +95,7 @@ func newSite(t *testing.T) *site {
 	tool := &Tool{Store: wrap, Check: h.CurrentMember, SecureCookies: true, Log: log, Now: func() time.Time { return time.Unix(s.clock.Load(), 0) }}
 	r := chi.NewRouter()
 	tool.Routes(r)
+	s.tool = tool
 	s.srv = httptest.NewServer(r)
 	t.Cleanup(s.srv.Close)
 	s.member(kidEmail, "kid-1", Grant)
