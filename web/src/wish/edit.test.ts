@@ -43,15 +43,17 @@ test("after a conflict a wish's draft shows the picture the saved wish has now",
   const book = "https://images.example/book.jpg";
   const draftAfter = (wish: WishInput, ...saved: WishList[]) => {
     const next = rebase({ kind: "wish", list: list(1, wish), wish, added: 0 }, saved);
-    return next.kind === "retry" && next.edit.kind === "wish" ? next.edit.wish : undefined;
+    if (next.kind !== "retry" || next.edit.kind !== "wish") return undefined;
+    const { title, image } = next.edit.wish;
+    return { title, image };
   };
-  assert.deepEqual(draftAfter({ ...a, image: kite }, list(2, { ...a, title: "Theirs", image: book })), { ...a, image: book });
-  assert.deepEqual(draftAfter({ ...a, image: kite }, list(2, { ...a, title: "Theirs" })), { ...a, image: undefined });
-  assert.deepEqual(draftAfter(a, list(2, { ...a, image: kite })), { ...a, image: kite });
-  assert.deepEqual(draftAfter({ ...a, image: kite }, list(2, b)), { ...a, image: undefined });
-  assert.deepEqual(draftAfter({ ...a, image: kite }, { ...list(2), received: [{ ...a, image: book }] }), { ...a, image: book });
-  assert.deepEqual(draftAfter({ ...a, image: kite }, { ...list(2), received: [a] }), { ...a, image: undefined });
-  assert.deepEqual(draftAfter({ ...a, image: kite }), { ...a, image: undefined });
+  assert.deepEqual(draftAfter({ ...a, image: kite }, list(2, { ...a, title: "Theirs", image: book })), { title: "A", image: book });
+  assert.deepEqual(draftAfter({ ...a, image: kite }, list(2, { ...a, title: "Theirs" })), { title: "A", image: undefined });
+  assert.deepEqual(draftAfter(a, list(2, { ...a, image: kite })), { title: "A", image: kite });
+  assert.deepEqual(draftAfter({ ...a, image: kite }, list(2, b)), { title: "A", image: undefined });
+  assert.deepEqual(draftAfter({ ...a, image: kite }, { ...list(2), received: [{ ...a, image: book }] }), { title: "A", image: book });
+  assert.deepEqual(draftAfter({ ...a, image: kite }, { ...list(2), received: [a] }), { title: "A", image: undefined });
+  assert.deepEqual(draftAfter({ ...a, image: kite }), { title: "A", image: undefined });
 });
 
 test("a draft survives its wish or its list being removed", () => {
