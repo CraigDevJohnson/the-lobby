@@ -60,13 +60,11 @@ locals {
 # for an address with a Member record, so adding a Member on Lobby Admin is
 # the whole invite (ADR 0013).
 resource "cloudflare_zero_trust_access_application" "signin" {
-  account_id = var.cloudflare_account_id
-  name       = "${local.name}-signin"
-  type       = "self_hosted"
-  domain     = "${var.hostname}/signin"
-  destinations = var.alternate_hostname == "" ? null : [
-    for host in [var.hostname, var.alternate_hostname] : { type = "public", uri = "${host}/signin" }
-  ]
+  account_id       = var.cloudflare_account_id
+  name             = "${local.name}-signin"
+  type             = "self_hosted"
+  domain           = "${var.hostname}/signin"
+  destinations     = [{ type = "public", uri = "${var.hostname}/signin" }]
   session_duration = "24h"
   allowed_idps     = [one(local.otp_identity_provider_ids)]
 
@@ -98,13 +96,11 @@ resource "cloudflare_zero_trust_access_application" "signin" {
 resource "cloudflare_zero_trust_access_application" "admin" {
   count = length(var.admin_emails) > 0 ? 1 : 0
 
-  account_id = var.cloudflare_account_id
-  name       = "${local.name}-admin"
-  type       = "self_hosted"
-  domain     = "${var.hostname}/admin"
-  destinations = var.alternate_hostname == "" ? null : [
-    for host in [var.hostname, var.alternate_hostname] : { type = "public", uri = "${host}/admin" }
-  ]
+  account_id       = var.cloudflare_account_id
+  name             = "${local.name}-admin"
+  type             = "self_hosted"
+  domain           = "${var.hostname}/admin"
+  destinations     = [{ type = "public", uri = "${var.hostname}/admin" }]
   session_duration = "24h"
   allowed_idps     = [one(local.otp_identity_provider_ids)]
 

@@ -14,8 +14,7 @@ locals {
   # environment's root serves, because the origin-secret header and the
   # calendar-link setting are added for exactly those hosts (cloudflare.tf)
   # and its deployer may write exactly their API Gateway custom domains
-  # (github_actions.tf). Production serves craigdevjohnson.com and
-  # next.craigdevjohnson.com from the same site (docs/baseline.md).
+  # (github_actions.tf).
   environments = {
     dev = {
       github_environment = "dev"
@@ -27,7 +26,7 @@ locals {
       github_environment = "production"
       name_prefix        = "site-prod"
       state_prefix       = "the-lobby/prod"
-      hostnames          = ["craigdevjohnson.com", "next.craigdevjohnson.com"]
+      hostnames          = ["craigdevjohnson.com"]
     }
   }
 

@@ -237,14 +237,12 @@ func (m *memberSite) add(t *testing.T, calendar string) (int, string) {
 
 func TestGoogleConnectUsesConfiguredCallbackHost(t *testing.T) {
 	m, _ := newGoogleSite(t)
-	m.tool.AlternateHostname = "next.example.com"
 
 	for _, tc := range []struct {
 		host     string
 		callback string
 	}{
 		{"lobby.example", "https://lobby.example/soccer/google/callback"},
-		{"next.example.com", "https://next.example.com/soccer/google/callback"},
 		{"other.example.com", "https://lobby.example/soccer/google/callback"},
 	} {
 		t.Run(tc.host, func(t *testing.T) {

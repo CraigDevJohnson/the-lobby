@@ -11,7 +11,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## 2026-12-08
 
-- The Lobby moves to craigdevjohnson.com. Existing next.craigdevjohnson.com links still work (#180).
+- The Lobby moves to craigdevjohnson.com and retires next.craigdevjohnson.com (#180, #182).
 
 ## 2026-12-07
 

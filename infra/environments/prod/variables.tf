@@ -14,16 +14,10 @@ variable "environment" {
   default = "prod"
 }
 
-# Keep these hostnames in sync with the production entry in infra/bootstrap.
+# Keep this hostname in sync with the production entry in infra/bootstrap.
 variable "hostname" {
   type    = string
   default = "craigdevjohnson.com"
-}
-
-variable "alternate_hostname" {
-  description = "The original production hostname, kept for existing links."
-  type        = string
-  default     = "next.craigdevjohnson.com"
 }
 
 variable "cloudflare_zone_name" {

@@ -7,7 +7,7 @@ OpenTofu for the site and for the family's Cloudflare Gateway. Five roots, one m
 | `bootstrap/` | The account-level pieces, applied from a laptop: the private S3 bucket that holds every root's state (its own included), the three roles GitHub Actions assumes, the $5 monthly budget, and the Cloudflare pieces every environment shares (the origin-secret header rules, the calendar-link settings, Bot Fight Mode and the One-time PIN identity provider; ADR 0008). |
 | `modules/site/` | Everything one environment of the site needs: the Lambda, API Gateway, the Sign-in sessions table, the Tool backends the site may call, the rule that starts [the daily iCloud update](#the-daily-icloud-update), and the Cloudflare DNS records and Access applications for its hostname: `/signin` for Members, and `/admin` for the family devices page (ADR 0010). |
 | `environments/dev/` | `dev.craigdevjohnson.com`. Calls the module, stores state in the bucket. |
-| `environments/prod/` | `craigdevjohnson.com` and `next.craigdevjohnson.com` share a production stack. The apex is the canonical address. The same module; its deployer role, boundary and state key come from `bootstrap`, so the two environments cannot drift apart. |
+| `environments/prod/` | `craigdevjohnson.com`. The same module; its deployer role, boundary and state key come from `bootstrap`, so the two environments cannot drift apart. |
 | `zero-trust/` | The family's Cloudflare Gateway configuration (ADR 0009): the Kids and Adults DNS locations and their policies, device enrollment, the Gateway root certificate, the Do Not Inspect policies, and the inspection and proxy switches. Account-wide and nothing of the site's; applied from a laptop like `bootstrap`. See [The family Gateway configuration](#the-family-gateway-configuration). |
 
 Cloudflare allows one zone ruleset per phase and one One-time PIN identity provider per account, so those cannot belong to an environment: `bootstrap` declares each once, with one rule per environment's hostname, and every root that applies it needs the Cloudflare token too (ADR 0008). The module only reads the One-time PIN provider, finding it by type, for the Access application's allowed login methods.
@@ -133,14 +133,6 @@ Answer `yes` when asked to copy the state. A `tofu plan` straight after should s
       ```sh
       gh workflow run deploy.yml --repo CraigDevJohnson/the-lobby --ref main
       ```
-
-   #### Taking over the production apex
-
-   Keep the production API, function and table that serve `next.craigdevjohnson.com`. Apply bootstrap before the apex passes traffic to the Lobby. Add the apex paths to the existing production Access applications so both hosts use the same audiences. Verify sign-in and origin health on `next` before switching traffic.
-
-   The portfolio's existing apex API Gateway domain and default mapping are in the same account and region. Reuse both. An administrator pauses portfolio releases and removes the apex domain and mapping from the portfolio's state. Keep the resources live. Read the existing default mapping before the switch. Pass its existing stage to API Gateway's `UpdateApiMapping` when changing the API ID. Import the domain and mapping into the Lobby production root. The AWS provider replaces a mapping when its API ID changes, so update it before applying a full production plan. Import the proxied apex CNAME and the existing DNS validation CNAME. The latter can validate a new Lobby certificate in the same account.
-
-   Keep the legacy API and stage available for rollback. Before sending traffic back, leave any Lobby production deployment waiting for approval so it cannot reapply the Lobby mapping. Restore the previous API ID on the same mapping. Restore state ownership and the previous apex rules and Access configuration before resuming portfolio releases. The portfolio's remaining resources stay available for its separate retirement.
 
    #### Moving the zone-wide Cloudflare pieces into bootstrap (once)
 

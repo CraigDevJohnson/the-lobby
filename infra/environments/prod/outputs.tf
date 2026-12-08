@@ -4,11 +4,6 @@ output "hostname" {
   value       = module.site.hostname
 }
 
-output "alternate_hostname" {
-  description = "The production compatibility address for links already in use."
-  value       = var.alternate_hostname
-}
-
 output "api_endpoint" {
   description = "API Gateway's own URL."
   value       = module.site.api_endpoint
