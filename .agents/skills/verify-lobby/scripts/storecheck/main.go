@@ -38,6 +38,7 @@ var (
 	grants   = []string{"wish", "soccer", "lobby-admin"}
 	listIDs  = []string{"11111111111111111111111111111111", "22222222222222222222222222222222"}
 	wishIDs  = []string{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cccccccccccccccccccccccccccccccc"}
+	addedAts = []int64{0, 1764590400, 1765139898}
 	tokens   = []string{"", "token-one", "token-two", "token-three"}
 	buyers   = []string{"", "buyer-one", "buyer-two"}
 	sessions = []string{"session-one", "session-two", "session-three"}
@@ -238,7 +239,7 @@ func (p *pair) wishes() []store.Wish {
 	out := []store.Wish{}
 	for i, id := range wishIDs {
 		if p.often() {
-			w := store.Wish{ID: id, Title: fmt.Sprintf("Wish %d", i), Quantity: p.r.Intn(4)}
+			w := store.Wish{ID: id, Title: fmt.Sprintf("Wish %d", i), Quantity: p.r.Intn(4), AddedAt: pick(p, addedAts)}
 			if p.r.Intn(2) == 0 {
 				w.Notes, w.Budget = "a note", "25"
 			}

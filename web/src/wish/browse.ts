@@ -2,11 +2,13 @@ import type { Budget, Priority, Purchase, Wish } from "./api";
 
 export type Tag = "priority" | "budget" | "occasion" | "category";
 export type PurchaseFilter = "any" | "available" | "purchased" | "yours";
-export type Browse = { sort: Tag | "saved"; purchase: PurchaseFilter; query: string; filters: Partial<Record<Tag, string>> };
+export type Sort = "saved" | "newest" | Tag;
+export type Browse = { sort: Sort; purchase: PurchaseFilter; query: string; filters: Partial<Record<Tag, string>> };
 export type Choice = { value: string; label: string };
 
 export const tags: readonly Tag[] = ["priority", "budget", "occasion", "category"];
 export const tagNames: Record<Tag, string> = { priority: "Priority", budget: "Budget", occasion: "Occasion", category: "Category" };
+export const sortNames: Record<Sort, string> = { saved: "Saved order", newest: "Newest first", ...tagNames };
 export const purchaseFilters: readonly PurchaseFilter[] = ["any", "available", "purchased", "yours"];
 export const purchaseFilterNames: Record<PurchaseFilter, string> = { any: "Any", available: "Available", purchased: "Purchased", yours: "Marked by you" };
 export const savedOrder: Browse = { sort: "saved", purchase: "any", query: "", filters: {} };
@@ -76,12 +78,23 @@ function searchFields(wish: Wish): string[] {
   return [wish.title, ...shownTags(wish).map(({ text }) => text), linkHost(wish.url), wish.notes ?? ""].map((field) => field.toLowerCase());
 }
 
+function newestFirstUndatedLast(a: Wish, b: Wish): number {
+  if (!a.addedAt || !b.addedAt) return Number(!a.addedAt) - Number(!b.addedAt);
+  return b.addedAt.getTime() - a.addedAt.getTime();
+}
+
+export function sorts(wishes: Wish[]): Sort[] {
+  const offered: Sort[] = ["saved"];
+  if (wishes.length > 1 && wishes.some((wish) => wish.addedAt)) offered.push("newest");
+  return [...offered, ...tags.filter((tag) => choices(wishes, tag).length > 0)];
+}
+
 function stillApplies(wishes: Wish[], wanted: Browse): Browse {
   if (wishes.length === 0) return savedOrder;
   const carried = (tag: Tag, value?: string) => choices(wishes, tag).some((choice) => value === undefined || choice.value === value);
   const filtered = tags.filter((tag) => wanted.filters[tag] !== undefined && carried(tag, wanted.filters[tag]));
   return {
-    sort: wanted.sort !== "saved" && carried(wanted.sort) ? wanted.sort : "saved",
+    sort: sorts(wishes).includes(wanted.sort) ? wanted.sort : "saved",
     purchase: hasPurchaseState(wishes) ? wanted.purchase : "any",
     query: wanted.query,
     filters: Object.fromEntries(filtered.map((tag) => [tag, wanted.filters[tag]])),
@@ -99,7 +112,9 @@ export function arrange(wishes: Wish[], wanted: Browse): { shown: Wish[]; applie
       && words.every((word) => fields.some((field) => field.includes(word)));
   });
   const first = applied.sort;
-  if (first !== "saved") {
+  if (first === "newest") {
+    shown.sort(newestFirstUndatedLast);
+  } else if (first !== "saved") {
     const precedence = [first, ...tags.filter((tag) => tag !== first)];
     shown.sort((a, b) => {
       for (const tag of precedence) {

@@ -14,6 +14,7 @@ import (
 
 const (
 	wish2    = "22222222222222222222222222222222"
+	wish3    = "33333333333333333333333333333333"
 	kidList  = "wish#personal#first#kid@example.com"
 	baby     = "wish#managed#" + listB
 	kidFence = "Update member#kid@example.com if generation = first AND attribute_not_exists(removing)"
@@ -342,6 +343,67 @@ func TestSharedWishListNeedsTheTokenAndTheRecipient(t *testing.T) {
 		if l, err := d.GetSharedWishList(context.Background(), "a"); !errors.Is(err, c.want) || (err != nil) != (l.ID == "") {
 			t.Errorf("%s: %+v, %v, want %v", name, l, err, c.want)
 		}
+	}
+}
+
+func datedItem(buyer string) string {
+	return strings.Replace(listItem(2, "a", buyer), `"title":{"S":"Kite"}`, `"title":{"S":"Kite"},"quantity":{"N":"3"},"added_at":{"N":"1765139898"}`, 1)
+}
+
+func TestWishTimesAreKeptInTheListsItem(t *testing.T) {
+	ctx := context.Background()
+	var read map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(datedItem("")), &read); err != nil {
+		t.Fatal(err)
+	}
+
+	d, tab := newWishTable(t)
+	tab.items[kidList] = datedItem("")
+	l := target
+	l.Wishes = []Wish{{ID: wish2, Title: "Book", Quantity: 2, AddedAt: 5}, {ID: wish3, Title: "Paint", AddedAt: 1765200000}, {ID: wish1, Title: "Kite", AddedAt: 5}}
+	if _, err := d.SaveWishList(ctx, kid, l); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"L":[{"M":{"id":{"S":"` + wish2 + `"},"title":{"S":"Book"},"quantity":{"N":"2"}}},{"M":{"id":{"S":"` + wish3 + `"},"title":{"S":"Paint"},"added_at":{"N":"1765200000"}}},` +
+		`{"M":{"id":{"S":"` + wish1 + `"},"title":{"S":"Kite"},"quantity":{"N":"3"},"added_at":{"N":"1765139898"}}}]}`
+	if !sameJSON(tab.put["wishes"], want) {
+		t.Errorf("the save put %s, want %s", tab.put["wishes"], want)
+	}
+
+	purchase := func(p WishPurchase) func(d *Dynamo) (WishList, error) {
+		return func(d *Dynamo) (WishList, error) { return d.SetWishPurchase(ctx, target, "a", nil, p) }
+	}
+	for name, c := range map[string]struct {
+		buyer  string
+		change func(d *Dynamo) (WishList, error)
+	}{
+		"a mark":     {"", purchase(mark(wish1, "buyer"))},
+		"a count":    {"", purchase(claim(wish1, 2, "buyer"))},
+		"an undo":    {"buyer", purchase(undo(wish1, "buyer"))},
+		"a new link": {"", func(d *Dynamo) (WishList, error) { return d.SetWishShare(ctx, kid, target, WishShare{Token: "b"}) }},
+	} {
+		d, tab := newWishTable(t)
+		tab.items[kidList] = datedItem(c.buyer)
+		if _, err := c.change(d); err != nil || !sameJSON(tab.put["wishes"], string(read["wishes"])) {
+			t.Errorf("%s: %v, put %s, want %s", name, err, tab.put["wishes"], read["wishes"])
+		}
+	}
+}
+
+func TestAReceivedWishKeepsItsTimeInTheListsItem(t *testing.T) {
+	ctx := context.Background()
+	kite := `{"M":{"id":{"S":"` + wish1 + `"},"title":{"S":"Kite"},"quantity":{"N":"3"},"added_at":{"N":"1765139898"}}}`
+	book := `{"M":{"id":{"S":"` + wish2 + `"},"title":{"S":"Book"}}}`
+	d, tab := newWishTable(t)
+	tab.items[kidList] = datedItem("")
+	received, err := d.ChangeReceivedWish(ctx, kid, WishList{ID: listA, Kind: WishPersonal, Revision: 2}, wish1, WishReceive)
+	if err != nil || !sameJSON(tab.put["received"], `{"L":[`+kite+`]}`) || !sameJSON(tab.put["wishes"], `{"L":[`+book+`]}`) {
+		t.Fatalf("the receive put wishes %s and received %s, %v", tab.put["wishes"], tab.put["received"], err)
+	}
+	written, _ := json.Marshal(tab.put)
+	tab.items[kidList] = string(written)
+	if _, err := d.ChangeReceivedWish(ctx, kid, received, wish1, WishRestore); err != nil || !sameJSON(tab.put["wishes"], `{"L":[`+book+`,`+kite+`]}`) {
+		t.Fatalf("the restore put wishes %s, %v", tab.put["wishes"], err)
 	}
 }
 

@@ -25,6 +25,10 @@ The list record holds up to 50 active wishes and 24 received wishes in separate 
 
 Moving a wish to Received clears all of its purchases in the same conditional write and keeps its requested quantity. Restoring it appends the wish to the active array with every unit available. Public share links and family shoppers read only the active array.
 
+## Added dates
+
+The site records when each wish was added. The server sets the time on the save that first puts a wish on its list, as Unix seconds in `added_at` on the wish's entry in the list record. Later saves keep the stored time by wish ID through edits and reordering, and no save takes a time from the request. Removing a wish and adding it again starts a new date. A wish received and put back keeps its date, because it moves between the arrays whole, and a save cannot add a received wish again as new. Purchase writes change only the purchases, so a shopper never changes a date the recipient sees. Wishes saved before the site recorded dates have no `added_at`. The page shows no date for them and sorts them after dated wishes. A date adds at most 15 bytes to a wish's entry, and the largest list, with every wish dated, still fits in one DynamoDB item. The previous version drops `added_at` from any list it writes, including on a purchase, so after a revert those wishes show no date.
+
 ## Product pictures
 
 A wish can carry one picture (#170). It is an `https` address that the site found on the page at the wish's product link, stored on the wish. The picture follows from the link, so only the site sets it. The page can ask to remove it and cannot supply one. Removing applies to the picture the wish has, so a save that also changes the link still looks at the new link.

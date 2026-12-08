@@ -25,6 +25,7 @@ function WhoSees({ list, settings: { showNotes, showListNotes } }: { list: WishL
         <li>the name {list.name}</li>
         <li>the active wishes’ titles, quantities, product links, and pictures</li>
         <li>tags (Occasion, Priority, Category, and Budget)</li>
+        <li>when each active wish was added</li>
         <li>how many of each active wish are marked purchased, with no buyer names</li>
       </ul>
       <p>Each picture loads from the site that hosts it. That site sees the internet address of whoever opens the list, and their browser may send it a cookie that site set earlier. It isn’t told which list.</p>

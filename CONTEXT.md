@@ -102,7 +102,7 @@ A wish list the Owner creates and edits for a person who does not sign in.
 
 **Wish**
 
-A gift idea on a wish list. It asks for one or more units and can include a product link, notes, and tags for Occasion, Priority, Category, and Budget.
+A gift idea on a wish list. It asks for one or more units and can include a product link, notes, and tags for Occasion, Priority, Category, and Budget. The site records when each wish was added.
 
 **Picture**
 

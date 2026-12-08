@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -74,6 +75,15 @@ type Tool struct {
 	// answers an https address, or an error that is safe to log. When it is
 	// nil the site makes no lookups and keeps the pictures it has.
 	FindImage func(ctx context.Context, link string) (string, error)
+	// Now is the clock; nil means time.Now.
+	Now func() time.Time
+}
+
+func (t *Tool) now() time.Time {
+	if t.Now != nil {
+		return t.Now()
+	}
+	return time.Now()
 }
 
 func (t *Tool) Routes(r chi.Router) {
@@ -97,6 +107,7 @@ type wishJSON struct {
 	Category string        `json:"category,omitempty"`
 	Budget   string        `json:"budget,omitempty"`
 	Quantity quantity      `json:"quantity,omitempty"`
+	AddedAt  string        `json:"added_at,omitempty"`
 	Purchase *purchaseJSON `json:"purchase,omitempty"`
 
 	Image       string `json:"image,omitempty"`
@@ -205,6 +216,9 @@ func shownWishes(list []store.Wish, purchases map[string]map[string]int, buyer w
 		if showNotes {
 			item.Notes = x.Notes
 		}
+		if x.AddedAt != 0 {
+			item.AddedAt = time.Unix(x.AddedAt, 0).UTC().Format(time.RFC3339)
+		}
 		if buyer.key != "" {
 			total, yours := 0, 0
 			for key, n := range purchases[x.ID] {
@@ -241,7 +255,7 @@ func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "send the list's id, kind, name, revision and wishes")
 		return
 	}
-	l, problem := listFrom(*body.ID, *body.Kind, *body.Name, body.Notes, *body.Revision, *body.Wishes)
+	l, problem := listFrom(*body.ID, *body.Kind, *body.Name, body.Notes, *body.Revision, *body.Wishes, t.now().Unix())
 	if problem != "" {
 		writeError(w, http.StatusBadRequest, "bad_request", problem)
 		return
@@ -455,7 +469,7 @@ func ptrOr[T any](p *T, fallback T) T {
 }
 
 // listFrom is the list a save asks for, trimmed, or what is wrong with it.
-func listFrom(id, k, name string, notes *string, revision int64, wishes []wishJSON) (store.WishList, string) {
+func listFrom(id, k, name string, notes *string, revision int64, wishes []wishJSON, now int64) (store.WishList, string) {
 	switch {
 	case !opaqueID(id):
 		return store.WishList{}, "the list's id isn't valid"
@@ -481,6 +495,7 @@ func listFrom(id, k, name string, notes *string, revision int64, wishes []wishJS
 		wish := store.Wish{
 			ID: x.ID, Title: strings.TrimSpace(x.Title), URL: strings.TrimSpace(x.URL), Notes: strings.TrimSpace(x.Notes),
 			Occasion: strings.TrimSpace(x.Occasion), Priority: x.Priority, Category: strings.TrimSpace(x.Category), Budget: x.Budget, Quantity: int(x.Quantity),
+			AddedAt: now,
 		}
 		switch {
 		case !opaqueID(wish.ID) || seen[wish.ID]:

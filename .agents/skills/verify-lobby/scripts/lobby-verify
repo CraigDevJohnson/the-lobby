@@ -19,7 +19,7 @@ const { startSignIn, startBackends, ADULT } = require("./lib/signin");
 const { localBackend, inventedOnly, waysOut, noProxy } = require("./lib/closed");
 const { standIns, namedBackend } = require("./lib/stands");
 const { inspect } = require("./lib/evidence");
-const { addMemberLink } = require("./lib/fixture");
+const { addMemberLink, addedAt, setWishAdded } = require("./lib/fixture");
 const { guards } = require("./lib/guards");
 const {
   ROOT,
@@ -80,6 +80,9 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
   file NAME [--match TEXT]... [--count N | --none] [--last TEXT]... [--missing]
                                                   check a file of the run's evidence: a log, a download
   fixture member-link EMAIL [TEAM_ID]             give a Member the old kind of Member link, which the site no longer makes
+  fixture wish-added EMAIL TITLE WHEN             set when the wish of that title on a Member's own list was added:
+                                                  WHEN is an RFC 3339 instant, or none for a wish saved before the
+                                                  site kept the date. A run dates every wish it adds today
   guards [--mutate]                               check what the run must refuse; --mutate breaks the guards it can and wants each noticed
   cleanup [--all]                                 stop what the run started; keep the evidence.
                                                   --all stops every run of this checkout, other agents' too
@@ -826,11 +829,15 @@ async function cmdFile(args) {
 
 // ---- fixture and guards --------------------------------------------------
 
+const FIXTURES = "the fixtures are: fixture member-link EMAIL [TEAM_ID], and fixture wish-added EMAIL TITLE WHEN";
+
 async function cmdFixture(args) {
   const { values, positionals } = parse(args, {}, true);
   const run = liveRun(values.run);
-  const [what, email, endedTeam] = positionals;
-  if (what !== "member-link" || !email || (endedTeam && !/^\d{6}$/.test(endedTeam))) fail("the one fixture is: fixture member-link EMAIL [TEAM_ID]");
+  const [what, email, ...rest] = positionals;
+  if (what === "wish-added") return fixtureWishAdded(run, email, rest);
+  const [endedTeam] = rest;
+  if (what !== "member-link" || !email || rest.length > 1 || (endedTeam && !/^\d{6}$/.test(endedTeam))) fail(FIXTURES);
   if (!run.options.signIn) fail("a fixture needs a run launched with --sign-in");
   inventedOnly([email]);
   const step = nextStep(run);
@@ -838,6 +845,19 @@ async function cmdFixture(args) {
   console.log(`FIXTURE, not something the site did: ${email} now has a Member link of the kind the site made before 2026-11-25`);
   console.log(`route: ${route}`);
   record(run, step, { ok: true, did: `FIXTURE: wrote a Member link for ${email} straight into the table stand-in` });
+  return 0;
+}
+
+async function fixtureWishAdded(run, email, [title, when, ...extra]) {
+  if (!email || !title || !when || extra.length > 0) fail(FIXTURES);
+  if (!run.options.signIn) fail("a fixture needs a run launched with --sign-in");
+  inventedOnly([email, title]);
+  const seconds = addedAt(when);
+  const step = nextStep(run);
+  await setWishAdded(run, email.toLowerCase(), title, seconds);
+  const date = seconds === null ? "no date, as a wish saved before the site kept one has" : `the date ${new Date(seconds * 1000).toISOString().replace(".000Z", "Z")}`;
+  console.log(`FIXTURE, not something the site did: "${title}" on ${email}'s list now has ${date}`);
+  record(run, step, { ok: true, did: `FIXTURE: wrote ${date} for "${title}" on ${email}'s list straight into the table stand-in` });
   return 0;
 }
 
