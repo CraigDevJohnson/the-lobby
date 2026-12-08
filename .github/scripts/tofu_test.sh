@@ -97,7 +97,7 @@ HAS_PLANNER_TOKEN=true bash "$here/check-plan-token.sh" || fail "present token w
 plan_json() {
   printf '%s\n' "$@" | jq -R 'split("=") | {
     address: .[0],
-    type: (.[0] | split(".") | .[-2]),
+    type: (.[0] | split("[")[0] | split(".") | .[-2]),
     change: {actions: (.[1] | split(",")), after: {value: "STUB-JSON-VALUE"}}
   }' | jq -s '{resource_changes: .}' >"$STUB_JSON"
 }
@@ -146,14 +146,14 @@ says '# module.site.aws_lambda_function.server will be updated in-place'
 says 'Apply complete! Resources: 0 added, 1 changed, 0 destroyed.'
 grep -Fq 'Apply complete!' "$GITHUB_STEP_SUMMARY" || fail "the job summary lacks the apply's totals"
 
-# apply refuses a plan that deletes the API or the domain, or replaces one in
-# either order, and says which and where the administrator's steps are.
-for change in "$api=delete,create" "$api=delete" "$domain=create,delete" "$domain=delete"; do
+# apply refuses a plan that creates, deletes or replaces the API or a domain.
+# It names the resource and points to the administrator's steps.
+for change in "$api=delete,create" "$api=delete" "$domain=create,delete" "$domain=delete" 'module.site.aws_apigatewayv2_domain_name.site["craigdevjohnson.com"]=create'; do
   plan_json "$route=update" "$change"
   run apply
   [ "$status" -ne 0 ] || fail "apply went ahead with $change"
   ! called apply || fail "apply ran tofu apply with $change"
-  says "::error::Nothing was applied to dev: the plan would delete or replace ${change%%=*}."
+  says "::error::Nothing was applied to dev: the plan would create, delete or replace ${change%%=*}."
   says 'infra/README.md'
 done
 
@@ -161,7 +161,7 @@ done
 plan_json "$domain=delete,create" "$api=delete,create"
 run apply
 ! called apply || fail "apply ran tofu apply with both replaced"
-says "delete or replace $api, $domain."
+says "create, delete or replace $api, $domain."
 
 # A saved plan that cannot be read is not applied: show failing, and show
 # printing something that is not a plan.

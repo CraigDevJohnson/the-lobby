@@ -10,23 +10,24 @@ locals {
   # zone-wide Cloudflare rules are built from this map, so they cannot drift
   # apart. name_prefix must equal local.name in modules/site
   # ("site-<environment>"); state_prefix must equal the directory part of
-  # that environment's backend key; hostname must equal the hostname that
-  # environment's root gives the module, because the origin-secret header
-  # is added for exactly that host (cloudflare.tf). Production is built at
-  # next.craigdevjohnson.com and takes craigdevjohnson.com at the switch
-  # (docs/baseline.md); both places change together then.
+  # that environment's backend key; hostnames must list every hostname that
+  # environment's root serves, because the origin-secret header and the
+  # calendar-link setting are added for exactly those hosts (cloudflare.tf)
+  # and its deployer may write exactly their API Gateway custom domains
+  # (github_actions.tf). Production serves craigdevjohnson.com and
+  # next.craigdevjohnson.com from the same site (docs/baseline.md).
   environments = {
     dev = {
       github_environment = "dev"
       name_prefix        = "site-dev"
       state_prefix       = "the-lobby/dev"
-      hostname           = "dev.craigdevjohnson.com"
+      hostnames          = ["dev.craigdevjohnson.com"]
     }
     prod = {
       github_environment = "production"
       name_prefix        = "site-prod"
       state_prefix       = "the-lobby/prod"
-      hostname           = "next.craigdevjohnson.com"
+      hostnames          = ["craigdevjohnson.com", "next.craigdevjohnson.com"]
     }
   }
 

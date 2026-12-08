@@ -3,6 +3,7 @@ module "site" {
 
   environment              = var.environment
   hostname                 = var.hostname
+  alternate_hostname       = var.alternate_hostname
   cloudflare_account_id    = var.cloudflare_account_id
   cloudflare_zone_name     = var.cloudflare_zone_name
   access_team_domain       = var.access_team_domain
@@ -25,4 +26,29 @@ module "site" {
   kids_doh_url        = var.kids_doh_url
   adults_doh_url      = var.adults_doh_url
   gateway_root_ca_pem = var.gateway_root_ca_pem
+}
+
+moved {
+  from = module.site.aws_acm_certificate.site
+  to   = module.site.aws_acm_certificate.site["next.craigdevjohnson.com"]
+}
+
+moved {
+  from = module.site.aws_acm_certificate_validation.site
+  to   = module.site.aws_acm_certificate_validation.site["next.craigdevjohnson.com"]
+}
+
+moved {
+  from = module.site.aws_apigatewayv2_domain_name.site
+  to   = module.site.aws_apigatewayv2_domain_name.site["next.craigdevjohnson.com"]
+}
+
+moved {
+  from = module.site.aws_apigatewayv2_api_mapping.site
+  to   = module.site.aws_apigatewayv2_api_mapping.site["next.craigdevjohnson.com"]
+}
+
+moved {
+  from = module.site.cloudflare_dns_record.site
+  to   = module.site.cloudflare_dns_record.site["next.craigdevjohnson.com"]
 }

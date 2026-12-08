@@ -77,7 +77,7 @@ Craig confirmed the Member link's build (#53). A Remembered team follows on to t
 
 ## Switching over
 
-- New dev takes over `dev.craigdevjohnson.com` straight away. Production is built at `next.craigdevjohnson.com` and takes the main name once everything works. `/soccer` stays, so existing links keep working.
+- Production serves `craigdevjohnson.com` and keeps `next.craigdevjohnson.com` on the same stack for links already in use. `/soccer` stays at the same path.
 - The old site is removed about two weeks after the switch, when Craig says so.
 - Target: as soon as possible. The old site serves until then.
 

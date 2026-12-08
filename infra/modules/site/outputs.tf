@@ -14,7 +14,7 @@ output "api_id" {
 
 output "custom_domain_target" {
   description = "The API Gateway domain that the Cloudflare CNAME points at."
-  value       = aws_apigatewayv2_domain_name.site.domain_name_configuration[0].target_domain_name
+  value       = aws_apigatewayv2_domain_name.site[var.hostname].domain_name_configuration[0].target_domain_name
 }
 
 output "access_aud" {

@@ -9,8 +9,8 @@
 # own errors still go to the log, because they are written to stderr.
 #
 # apply saves its plan to a second temporary file and applies exactly that
-# plan, unless the plan would delete or replace the environment's HTTP API or
-# its custom domain name. A deployer role may delete those two but cannot
+# plan, unless the plan would create, delete or replace the environment's HTTP API
+# or one of its custom domains. A deployer role may delete those two but cannot
 # create them (infra/bootstrap/github_actions.tf), and OpenTofu deletes
 # before it creates, so that apply would take the site offline and then fail.
 # It is refused before anything changes, and an administrator makes the change
@@ -66,12 +66,12 @@ if [ "$mode" = apply ] && [ "$status" -eq 0 ]; then
     [
       (.resource_changes // [])[]
       | select(.type == "aws_apigatewayv2_api" or .type == "aws_apigatewayv2_domain_name")
-      | select(any(.change.actions[]; . == "delete"))
+      | select(any(.change.actions[]; . == "create" or . == "delete"))
       | .address
     ] | unique | join(", ")' 2>/dev/null); then
     refused="the saved plan could not be read (tofu show or jq failed), so it was not checked"
   elif [ -n "$guarded" ]; then
-    refused="the plan would delete or replace $guarded. A deployer role cannot create an API or a custom domain, so an administrator makes this change: see \"Replacing or removing an API or its custom domain\" in infra/README.md"
+    refused="the plan would create, delete or replace $guarded. A deployer role cannot create an API or a custom domain, so an administrator makes this change: see \"Replacing or removing an API or its custom domain\" in infra/README.md"
   else
     tofu -chdir="$root" apply -input=false -no-color "$saved" >>"$out" || status=$?
   fi

@@ -68,7 +68,7 @@ variable "cloudflare_zone_name" {
 }
 
 variable "origin_secrets" {
-  description = "Per environment (dev, prod), the secret Cloudflare adds in the X-Origin-Secret header on requests to that environment's hostname. Each must equal the origin_secret that environment's own root gives its Lambda, or the site refuses every request (ADR 0005). Set in bootstrap.auto.tfvars (gitignored); generate each with: openssl rand -hex 32"
+  description = "Per environment (dev, prod), the secret Cloudflare adds in the X-Origin-Secret header on requests to that environment's hostnames. Each must equal the origin_secret that environment's own root gives its Lambda, or the site refuses every request (ADR 0005). Set in bootstrap.auto.tfvars (gitignored); generate each with: openssl rand -hex 32"
   type        = map(string)
   sensitive   = true
 

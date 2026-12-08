@@ -114,6 +114,54 @@ resource "aws_iam_role_policy_attachment" "deployer_read_only" {
   policy_arn = local.read_only_policy_arn
 }
 
+# API Gateway: API ARNs carry generated ids rather than names, so each id is
+# copied into bootstrap after an administrator creates or replaces the API.
+# Missing input resolves to an impossible id and fails closed. The API tree
+# covers integrations, routes, stages and deployments; each hostname's domain
+# tree covers its mappings. API Gateway authorizes a tag request at
+# /tags/<resource ARN>, so the tag resources below include the complete ARN
+# of the exact API, its children, or each exact domain. No deployer can
+# create or replace an API or custom domain: that requires an approved
+# administrator apply followed by this policy update when its recorded
+# identity changes, while ordinary writes to existing resources work. A
+# deployer can still delete its API and its domains, which it could not put
+# back, so .github/scripts/tofu.sh refuses to apply a plan that creates,
+# deletes, or replaces either (infra/README.md, "Replacing or removing an API or its
+# custom domain"). The deployer's allow and dev's deny of production both use
+# this one list.
+locals {
+  api_gateway_write_resources = {
+    for env, settings in local.environments : env => concat(
+      [
+        "arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids[env]}",
+        "arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids[env]}/*",
+      ],
+      flatten([
+        for hostname in settings.hostnames : [
+          "arn:aws:apigateway:${var.aws_region}::/domainnames/${hostname}",
+          "arn:aws:apigateway:${var.aws_region}::/domainnames/${hostname}/*",
+        ]
+      ]),
+      [
+        "arn:aws:apigateway:${var.aws_region}::/tags/arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids[env]}",
+        "arn:aws:apigateway:${var.aws_region}::/tags/arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids[env]}/*",
+      ],
+      [
+        for hostname in settings.hostnames :
+        "arn:aws:apigateway:${var.aws_region}::/tags/arn:aws:apigateway:${var.aws_region}::/domainnames/${hostname}"
+      ],
+      [
+        "arn:aws:apigateway:${var.aws_region}::/tags/${urlencode("arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids[env]}")}",
+        "arn:aws:apigateway:${var.aws_region}::/tags/${urlencode("arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids[env]}/")}*",
+      ],
+      [
+        for hostname in settings.hostnames :
+        "arn:aws:apigateway:${var.aws_region}::/tags/${urlencode("arn:aws:apigateway:${var.aws_region}::/domainnames/${hostname}")}"
+      ],
+    )
+  }
+}
+
 resource "aws_iam_role_policy" "deployer_apply" {
   for_each = local.environments
 
@@ -314,20 +362,6 @@ resource "aws_iam_role_policy" "deployer_apply" {
         }
       },
 
-      # API Gateway: API ARNs carry generated ids rather than names, so each
-      # id is copied into bootstrap after an administrator creates or replaces
-      # the API. Missing input resolves to an impossible id and fails closed.
-      # The API tree covers integrations, routes, stages and deployments; the
-      # domain tree covers mappings. API Gateway authorizes a tag request at
-      # /tags/<resource ARN>, so the tag resources below include the complete
-      # ARN of the exact API, its children, or the exact domain. No deployer can
-      # create or replace an API or custom domain: that requires an approved
-      # administrator apply followed by this policy update when its recorded
-      # identity changes, while ordinary writes to existing resources work.
-      # A deployer can still delete its API and its domain, which it could not
-      # put back, so .github/scripts/tofu.sh refuses to apply a plan that
-      # deletes or replaces either (infra/README.md, "Replacing or removing an
-      # API or its custom domain").
       {
         Sid    = "ApiGateway"
         Effect = "Allow"
@@ -337,28 +371,18 @@ resource "aws_iam_role_policy" "deployer_apply" {
           "apigateway:PATCH",
           "apigateway:DELETE",
         ]
-        Resource = [
-          "arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids[each.key]}",
-          "arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids[each.key]}/*",
-          "arn:aws:apigateway:${var.aws_region}::/domainnames/${each.value.hostname}",
-          "arn:aws:apigateway:${var.aws_region}::/domainnames/${each.value.hostname}/*",
-          "arn:aws:apigateway:${var.aws_region}::/tags/arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids[each.key]}",
-          "arn:aws:apigateway:${var.aws_region}::/tags/arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids[each.key]}/*",
-          "arn:aws:apigateway:${var.aws_region}::/tags/arn:aws:apigateway:${var.aws_region}::/domainnames/${each.value.hostname}",
-          "arn:aws:apigateway:${var.aws_region}::/tags/${urlencode("arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids[each.key]}")}",
-          "arn:aws:apigateway:${var.aws_region}::/tags/${urlencode("arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids[each.key]}/")}*",
-          "arn:aws:apigateway:${var.aws_region}::/tags/${urlencode("arn:aws:apigateway:${var.aws_region}::/domainnames/${each.value.hostname}")}",
-        ]
+        Resource = local.api_gateway_write_resources[each.key]
       },
     ]
   })
 }
 
 # The allow above already gives dev writes only to its recorded API id and
-# hostname. Keep an explicit deny for production's exact identities as a second
-# boundary: it wins over every current or future allow, covers all child
-# resources and tag requests, and depends on neither writable tags nor API-name
-# condition keys that apply to only some API Gateway actions.
+# hostname. Keep an explicit deny for production's exact identities, its API
+# and every production hostname's domain, as a second boundary: it wins over
+# every current or future allow, covers all child resources and tag requests,
+# and depends on neither writable tags nor API-name condition keys that apply
+# to only some API Gateway actions.
 resource "aws_iam_role_policy" "dev_cannot_change_production_api_gateway" {
   name = "deny-production-api-gateway"
   role = aws_iam_role.deployer["dev"].id
@@ -374,18 +398,7 @@ resource "aws_iam_role_policy" "dev_cannot_change_production_api_gateway" {
         "apigateway:PATCH",
         "apigateway:DELETE",
       ]
-      Resource = [
-        "arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids.prod}",
-        "arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids.prod}/*",
-        "arn:aws:apigateway:${var.aws_region}::/domainnames/${local.environments.prod.hostname}",
-        "arn:aws:apigateway:${var.aws_region}::/domainnames/${local.environments.prod.hostname}/*",
-        "arn:aws:apigateway:${var.aws_region}::/tags/arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids.prod}",
-        "arn:aws:apigateway:${var.aws_region}::/tags/arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids.prod}/*",
-        "arn:aws:apigateway:${var.aws_region}::/tags/arn:aws:apigateway:${var.aws_region}::/domainnames/${local.environments.prod.hostname}",
-        "arn:aws:apigateway:${var.aws_region}::/tags/${urlencode("arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids.prod}")}",
-        "arn:aws:apigateway:${var.aws_region}::/tags/${urlencode("arn:aws:apigateway:${var.aws_region}::/apis/${local.api_gateway_api_ids.prod}/")}*",
-        "arn:aws:apigateway:${var.aws_region}::/tags/${urlencode("arn:aws:apigateway:${var.aws_region}::/domainnames/${local.environments.prod.hostname}")}",
-      ]
+      Resource = local.api_gateway_write_resources.prod
     }]
   })
 }

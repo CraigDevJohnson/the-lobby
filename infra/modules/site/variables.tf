@@ -13,6 +13,12 @@ variable "hostname" {
   type        = string
 }
 
+variable "alternate_hostname" {
+  description = "Another hostname that serves the same site and uses the same Access applications."
+  type        = string
+  default     = ""
+}
+
 variable "cloudflare_account_id" {
   description = "Cloudflare account that owns the zone and the Zero Trust organisation."
   type        = string

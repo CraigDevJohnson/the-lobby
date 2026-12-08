@@ -1,8 +1,12 @@
-# The Deploy workflow's production job reads hostname: next.craigdevjohnson.com
-# until the switch, then craigdevjohnson.com (docs/pipeline.md).
+# The Deploy workflow reads this address for its production smoke test.
 output "hostname" {
   description = "The hostname this environment serves."
   value       = module.site.hostname
+}
+
+output "alternate_hostname" {
+  description = "The production compatibility address for links already in use."
+  value       = var.alternate_hostname
 }
 
 output "api_endpoint" {

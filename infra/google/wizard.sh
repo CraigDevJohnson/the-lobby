@@ -308,7 +308,7 @@ step "Copy the Client ID (it ends in .apps.googleusercontent.com)."
 ask PROD_CLIENT_ID "Paste the production Client ID:"
 write_env PROD_CLIENT_ID "$PROD_CLIENT_ID"
 step "Under Client secrets, click Add secret, then copy the new secret. Google shows it only once."
-note "Leave the old secret enabled: craigdevjohnson.com still runs the old site."
+note "Leave the portfolio secret enabled while the portfolio is available for rollback."
 ask_secret PROD_CLIENT_SECRET "Paste the new production client secret (hidden):"
 
 # ── 6 ─────────────────────────────────────────────────────────────────────
@@ -333,7 +333,7 @@ step "Google refuses to publish until Branding is complete. Fill any of these th
 note "    App name, User support email, Developer contact email"
 note "    Authorized domains: craigdevjohnson.com"
 note "    Application home page: https://craigdevjohnson.com"
-note "    Application privacy policy link: https://next.craigdevjohnson.com/privacy"
+note "    Application privacy policy link: https://craigdevjohnson.com/privacy"
 pause "Press Enter when Branding is saved."
 open_url "https://console.cloud.google.com/auth/audience?project=$PROD_PROJECT"
 step "Publishing status must say In production. If it says Testing, click Publish app, then Confirm."

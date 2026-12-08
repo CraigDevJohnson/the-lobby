@@ -14,10 +14,19 @@ data "cloudflare_zone" "site" {
   }
 }
 
+locals {
+  # Matches a request to any of the environment's hostnames and no other.
+  host_expressions = {
+    for env, settings in local.environments :
+    env => "http.host in {${join(" ", formatlist("\"%s\"", settings.hostnames))}}"
+  }
+}
+
 # Cloudflare adds a secret header on every request to each environment's
-# hostname. That environment's Go server refuses requests without it, so
+# hostnames. That environment's Go server refuses requests without it, so
 # nobody can reach API Gateway around Cloudflare (ADR 0005). Each
-# environment has its own secret, given to its Lambda by its own root.
+# environment has its own secret, given to its Lambda by its own root, and
+# one rule that adds it for all of that environment's hostnames.
 resource "cloudflare_ruleset" "origin_secret" {
   zone_id     = data.cloudflare_zone.site.id
   name        = "the-lobby-origin-secret"
@@ -28,8 +37,8 @@ resource "cloudflare_ruleset" "origin_secret" {
   rules = [
     for env in sort(keys(local.environments)) : {
       ref         = "origin_secret_${env}"
-      description = "Add X-Origin-Secret for ${local.environments[env].hostname} (${env})"
-      expression  = "(http.host eq \"${local.environments[env].hostname}\")"
+      description = "Add X-Origin-Secret for ${join(", ", local.environments[env].hostnames)} (${env})"
+      expression  = "(${local.host_expressions[env]})"
       action      = "rewrite"
       enabled     = true
       action_parameters = {
@@ -60,8 +69,8 @@ resource "cloudflare_ruleset" "calendar_links" {
   rules = [
     for env in sort(keys(local.environments)) : {
       ref         = "calendar_links_bic_off_${env}"
-      description = "Browser Integrity Check off for ${local.environments[env].hostname}${local.calendar_link_path}"
-      expression  = "(http.host eq \"${local.environments[env].hostname}\" and starts_with(http.request.uri.path, \"${local.calendar_link_path}\"))"
+      description = "Browser Integrity Check off for ${join(", ", formatlist("%s${local.calendar_link_path}", local.environments[env].hostnames))}"
+      expression  = "(${local.host_expressions[env]} and starts_with(http.request.uri.path, \"${local.calendar_link_path}\"))"
       action      = "set_config"
       enabled     = true
       action_parameters = {

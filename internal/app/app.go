@@ -76,6 +76,8 @@ type Config struct {
 	KidsDoHURL    string // KIDS_DOH_URL
 	AdultsDoHURL  string // ADULTS_DOH_URL
 	GatewayRootCA string // GATEWAY_ROOT_CA_PEM
+
+	AlternateHostname string // SITE_ALTERNATE_HOSTNAME
 }
 
 func ConfigFromEnv() Config {
@@ -104,6 +106,8 @@ func ConfigFromEnv() Config {
 		KidsDoHURL:       os.Getenv("KIDS_DOH_URL"),
 		AdultsDoHURL:     os.Getenv("ADULTS_DOH_URL"),
 		GatewayRootCA:    os.Getenv("GATEWAY_ROOT_CA_PEM"),
+
+		AlternateHostname: os.Getenv("SITE_ALTERNATE_HOSTNAME"),
 	}
 }
 
@@ -344,8 +348,9 @@ const localSoccerURL = "http://127.0.0.1:8081"
 // site sends no email, and then games still move.
 func newSoccer(ctx context.Context, cfg Config, h *web.Handler, st store.Store, send func(context.Context, invite.Email) error, log *slog.Logger) (*soccer.Tool, error) {
 	tool := &soccer.Tool{
-		Backend: strings.TrimSuffix(cfg.SoccerURL, "/"),
-		BaseURL: cfg.BaseURL,
+		Backend:           strings.TrimSuffix(cfg.SoccerURL, "/"),
+		BaseURL:           cfg.BaseURL,
+		AlternateHostname: cfg.AlternateHostname,
 		// Shorter than the request timeout, so a slow backend is answered
 		// as unavailable rather than cut off.
 		Client: &http.Client{Timeout: 7 * time.Second},

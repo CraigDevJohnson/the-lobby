@@ -63,7 +63,9 @@ resource "aws_lambda_permission" "http" {
 # the site's own hostname.
 
 resource "aws_acm_certificate" "site" {
-  domain_name       = var.hostname
+  for_each = local.hostnames
+
+  domain_name       = each.key
   validation_method = "DNS"
 
   lifecycle {
@@ -72,22 +74,28 @@ resource "aws_acm_certificate" "site" {
 }
 
 resource "aws_acm_certificate_validation" "site" {
-  certificate_arn         = aws_acm_certificate.site.arn
-  validation_record_fqdns = [for record in cloudflare_dns_record.acm_validation : record.name]
+  for_each = local.hostnames
+
+  certificate_arn         = aws_acm_certificate.site[each.key].arn
+  validation_record_fqdns = [cloudflare_dns_record.acm_validation[each.key].name]
 }
 
 resource "aws_apigatewayv2_domain_name" "site" {
-  domain_name = var.hostname
+  for_each = local.hostnames
+
+  domain_name = each.key
 
   domain_name_configuration {
-    certificate_arn = aws_acm_certificate_validation.site.certificate_arn
+    certificate_arn = aws_acm_certificate_validation.site[each.key].certificate_arn
     endpoint_type   = "REGIONAL"
     security_policy = "TLS_1_2"
   }
 }
 
 resource "aws_apigatewayv2_api_mapping" "site" {
+  for_each = local.hostnames
+
   api_id      = aws_apigatewayv2_api.http.id
-  domain_name = aws_apigatewayv2_domain_name.site.id
+  domain_name = aws_apigatewayv2_domain_name.site[each.key].id
   stage       = aws_apigatewayv2_stage.default.id
 }
