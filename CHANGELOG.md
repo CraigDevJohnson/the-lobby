@@ -5,14 +5,17 @@ What has changed on the site, newest first. The site has no version numbers: eve
 ## Unreleased
 
 - Show a picture beside a wish that has a product link. When an editor saves a new or changed link, the site looks on that page for a picture of the product, and the editor can remove one they do not want. Family lists and share links load each picture from the site that hosts it. Privacy and the share panel now say so (#170, ADR 0019).
-- Show when each wish was added, to the family and to anyone with a share link, and sort a list with **Newest first** under **Sort by**. Wishes saved before this change show no date and sort last (#167).
 - Show each Member the wishes they marked purchased, grouped by list with claimed counts, under **Your purchases** in Wish Lists. A Member can adjust or undo a mark there or open that person's full list (#166).
-- Search any wish list, including one without tags. A search matches a wish's title, tags, product link site, and notes when the list shows them. Shoppers can also filter by purchase status to see wishes that are available, purchased, or marked by them (#163).
 - Move opened gifts to an editor-only **Received** archive. Put a wish back on the list as available or remove it permanently (#168).
-- Request up to ten of a wish. Shoppers can see how many have been purchased and adjust their own count. Purchase information stays hidden from the signed-in recipient (#164).
-- Paste a shared product description into **Wish title** or **Product link** to fill in the link and any blank title before saving (#169).
-- Add list notes for sizes and gift preferences. Members with Wish Lists access can read them. Editors choose separately whether a share link includes list notes or individual wish notes (#165).
 - Keep the first saved result when iCloud daily updates overlap, as Google Calendar already does. An older run also stops after a Member pauses and resumes updates or switches calendars and back (ADR 0018).
+
+## 2026-12-07
+
+- Show when each wish was added, to the family and to anyone with a share link, and sort a list with **Newest first** under **Sort by**. Wishes saved before this change show no date and sort last (#167, #178).
+- Search any wish list, including one without tags. A search matches a wish's title, tags, product link site, and notes when the list shows them. Shoppers can also filter by purchase status to see wishes that are available, purchased, or marked by them (#163, #175).
+- Request up to ten of a wish. Shoppers can see how many have been purchased and adjust their own count. Purchase information stays hidden from the signed-in recipient (#164, #172).
+- Paste a shared product description into **Wish title** or **Product link** to fill in the link and any blank title before saving (#169, #171).
+- Add list notes for sizes and gift preferences. Members with Wish Lists access can read them. Editors choose separately whether a share link includes list notes or individual wish notes (#165, #173).
 
 ## 2026-11-28
 
