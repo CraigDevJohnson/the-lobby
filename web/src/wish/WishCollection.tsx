@@ -1,4 +1,5 @@
 import { type ReactNode, useId, useRef, useState } from "react";
+import { shortDate } from "../shortDate";
 import type { Problem, Purchase, PurchaseChange, Wish, WishInput } from "./api";
 import {
   arrange,
@@ -10,6 +11,8 @@ import {
   purchaseFilters,
   savedOrder,
   shownTags,
+  sortNames,
+  sorts,
   tagNames,
   tags,
   type Browse,
@@ -89,7 +92,7 @@ function WishTags({ wish }: { wish: Wish }) {
   );
 }
 
-function PurchaseControl({ wish, pending, onPurchase }: { wish: Wish; pending: boolean; onPurchase: (change: PurchaseChange) => void }) {
+export function PurchaseControl({ wish, pending, onPurchase }: { wish: Wish; pending: boolean; onPurchase: (change: PurchaseChange) => void }) {
   const { purchase } = wish;
   const quantity = wish.quantity ?? 1;
   if (!purchase) return null;
@@ -170,6 +173,7 @@ function BrowseControls({ wishes, shown, browse, onChange }: {
 }) {
   const summary = useRef<HTMLElement>(null);
   if (wishes.length === 0) return null;
+  const offered = sorts(wishes);
   const available = tags.map((tag) => ({ tag, options: choices(wishes, tag) })).filter(({ options }) => options.length > 0);
 
   function filter(tag: Tag, value: string) {
@@ -197,15 +201,14 @@ function BrowseControls({ wishes, shown, browse, onChange }: {
               </select>
             </label>
           )}
-          {available.length > 0 && (
+          {offered.length > 1 && (
             <label>
               Sort by
               <select
                 value={browse.sort}
-                onChange={(event) => onChange({ ...browse, sort: tags.find((tag) => tag === event.target.value) ?? "saved" })}
+                onChange={(event) => onChange({ ...browse, sort: offered.find((sort) => sort === event.target.value) ?? "saved" })}
               >
-                <option value="saved">Saved order</option>
-                {available.map(({ tag }) => <option key={tag} value={tag}>{tagNames[tag]}</option>)}
+                {offered.map((sort) => <option key={sort} value={sort}>{sortNames[sort]}</option>)}
               </select>
             </label>
           )}
@@ -232,13 +235,24 @@ function BrowseControls({ wishes, shown, browse, onChange }: {
   );
 }
 
-function WishItem({ wish, problem, children }: { wish: Wish; problem?: string; children?: ReactNode }) {
+export function WishItem({ wish, added, problem, headingLevel: Heading = "h3", children }: {
+  wish: Wish;
+  added?: Date;
+  problem?: string;
+  headingLevel?: "h3" | "h4";
+  children?: ReactNode;
+}) {
   return (
     <li className="wish-item">
       <div className="wish-item-copy">
-        <h3>{wish.title}</h3>
+        <Heading>{wish.title}</Heading>
         <PurchaseSummary wish={wish} />
         <WishTags wish={wish} />
+        {added && (
+          <p className="wish-added">
+            Added <time dateTime={added.toISOString()}>{shortDate(added, new Date())}</time>
+          </p>
+        )}
         {wish.notes && <p>{wish.notes}</p>}
         {wish.url && (
           <a
@@ -340,7 +354,7 @@ export function WishCollection({ wishes, busy = false, onPurchase, editing }: {
       {shown.length > 0 && (
         <ul className="wish-items">
           {shown.map((wish, index) => (
-            <WishItem key={wish.id} wish={wish} problem={failed?.id === wish.id ? failed.message : ""}>
+            <WishItem key={wish.id} wish={wish} added={wish.addedAt} problem={failed?.id === wish.id ? failed.message : ""}>
               {onPurchase && (
                 <PurchaseControl
                   wish={wish}

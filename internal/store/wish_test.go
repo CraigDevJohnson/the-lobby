@@ -95,6 +95,68 @@ func TestWishListsSaveOverTheRevisionRead(t *testing.T) {
 	}
 }
 
+func TestWishesKeepWhenTheyWereFirstSaved(t *testing.T) {
+	ctx := context.Background()
+	m := NewMemory()
+	_ = m.PutMember(ctx, Member{Email: "kid@example.com", Tools: []string{"wish"}, Generation: "first"})
+	_ = m.PutMember(ctx, Member{Email: "sib@example.com", Tools: []string{"wish"}})
+	_ = m.PutWishList(ctx, WishList{ID: listA, Kind: WishPersonal, Name: "Kid", Revision: 1, Owner: "kid@example.com", OwnerGeneration: "first",
+		Wishes: []Wish{{ID: wish1, Title: "Kite", Quantity: 3, AddedAt: 100}, {ID: wish2, Title: "Book", Quantity: 2}}})
+	saved, err := m.SaveWishList(ctx, kid, WishList{ID: listA, Kind: WishPersonal, Name: "Kid", Revision: 1,
+		Wishes: []Wish{{ID: wish2, Title: "Book", AddedAt: 900}, {ID: wish3, Title: "Paint", AddedAt: 900}, {ID: wish1, Title: "A kite", Quantity: 4, AddedAt: 900}}})
+	want := []Wish{{ID: wish2, Title: "Book", Quantity: 2}, {ID: wish3, Title: "Paint", AddedAt: 900}, {ID: wish1, Title: "A kite", Quantity: 4, AddedAt: 100}}
+	if err != nil || !slices.Equal(saved.Wishes, want) {
+		t.Fatalf("saved %+v, %v", saved.Wishes, err)
+	}
+	marked, err := m.SetWishPurchase(ctx, saved, "", &sib, mark(wish1, "buyer"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared, err := m.SetWishShare(ctx, kid, marked, WishShare{Token: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	counted, err := m.SetWishPurchase(ctx, shared, "a", nil, claim(wish1, 3, "buyer"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	undone, err := m.SetWishPurchase(ctx, counted, "a", nil, undo(wish1, "buyer"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lists, _ := m.ListWishLists(ctx)
+	for what, l := range map[string]WishList{"the mark": marked, "the link": shared, "the count": counted, "the undo": undone, "the listing": lists[0]} {
+		if !slices.Equal(l.Wishes, want) {
+			t.Errorf("%s has %+v, want %+v", what, l.Wishes, want)
+		}
+	}
+}
+
+func TestMemoryKeepsAReceivedWishsTime(t *testing.T) {
+	ctx := context.Background()
+	m := NewMemory()
+	_ = m.PutMember(ctx, Member{Email: "kid@example.com", Tools: []string{"wish"}, Generation: "first"})
+	l := WishList{ID: listA, Kind: WishPersonal, Name: "Kid", Revision: 1, Owner: "kid@example.com", OwnerGeneration: "first",
+		Wishes: []Wish{{ID: wish1, Title: "Kite", AddedAt: 100}, {ID: wish2, Title: "Book"}}}
+	_ = m.PutWishList(ctx, l)
+	received, err := m.ChangeReceivedWish(ctx, kid, l, wish1, WishReceive)
+	if err != nil || !slices.Equal(received.Received, []Wish{{ID: wish1, Title: "Kite", AddedAt: 100}}) {
+		t.Fatalf("receive: %+v, %v", received.Received, err)
+	}
+	again := WishList{ID: listA, Kind: WishPersonal, Name: "Kid", Revision: received.Revision, Wishes: []Wish{{ID: wish2, Title: "Book"}, {ID: wish1, Title: "Kite", AddedAt: 900}}}
+	if _, err := m.SaveWishList(ctx, kid, again); !errors.Is(err, ErrConflict) {
+		t.Fatalf("a save giving the received wish as new: %v", err)
+	}
+	back, err := m.ChangeReceivedWish(ctx, kid, received, wish1, WishRestore)
+	want := []Wish{{ID: wish2, Title: "Book"}, {ID: wish1, Title: "Kite", AddedAt: 100}}
+	if err != nil || !slices.Equal(back.Wishes, want) {
+		t.Fatalf("restore: %+v, %v", back.Wishes, err)
+	}
+	if lists, err := m.ListWishLists(ctx); err != nil || len(lists) != 1 || !slices.Equal(lists[0].Wishes, want) {
+		t.Fatalf("read after the restore: %+v, %v", lists, err)
+	}
+}
+
 // A write holds only while the editor is still the Member the request
 // checked, with every grant it needs: not removed, not being removed, not
 // invited again since, and not without a grant taken away since the check.

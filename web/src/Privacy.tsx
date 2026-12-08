@@ -68,13 +68,13 @@ const TOPICS: Topic[] = [
       <>
         <p>
           The Lobby keeps each list’s name and optional list notes, such as sizes or favorite colors. It also keeps
-          each wish’s title, link, notes, and tags. Members with Wish Lists access can read all of these details.
-          The Lobby opens a product link only when you choose it.
+          each wish’s title, link, notes, tags, and when it was added. Members with Wish Lists access can read all of
+          these details. The Lobby opens a product link only when you choose it.
         </p>
         <p>
-          Anyone with an active share link can see that list’s name, wishes, product links, tags, and whether a wish
-          was purchased. The link hides list notes and individual wish notes by default. The editor chooses
-          separately whether to share each kind of note.
+          Anyone with an active share link can see that list’s name, wishes, product links, tags, when each wish was
+          added, and whether a wish was purchased. The link hides list notes and individual wish notes by default.
+          The editor chooses separately whether to share each kind of note.
         </p>
         <p>
           The Lobby keeps an identifier with each purchase mark so the shopper can undo it. For guests, a cookie

@@ -6,8 +6,10 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -229,6 +231,87 @@ func TestPurchaseMarksBelongToTheShopperAndSurviveShareChanges(t *testing.T) {
 	requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: l.Revision, Wishes: append(l.Wishes, removed)}))
 	if got := requireShared(t, s.shared(token, nil)).Wishes[1].Purchase; got == nil || got.Purchased {
 		t.Fatal("a removed wish's purchase mark survived")
+	}
+}
+
+func TestShoppersSeeWhenEachWishWasAdded(t *testing.T) {
+	s := newSite(t)
+	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)
+	l := requireList(t, s.save(kid, input{ID: listA, Kind: store.WishPersonal, Name: "Kid", Notes: new("Shoes 7"), Wishes: []wishJSON{{ID: wish1, Title: "A kite", Notes: "The red one"}}}))
+	bookAt := s.at("2026-12-08T09:00:00Z")
+	l = requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: l.Revision, Wishes: append(l.Wishes, wishJSON{ID: wish2, Title: "A book"})}))
+	want := map[string]string{wish1: openedAt, wish2: bookAt}
+	l = requireList(t, s.share(kid, l, "enable", false))
+	token := requireShare(t, l)
+	for _, notes := range []struct{ list, wishes bool }{{false, false}, {true, false}, {false, true}, {true, true}} {
+		l = requireList(t, s.shareNotes(kid, l, "update", notes.wishes, notes.list))
+		if shared := requireShared(t, s.shared(token, nil)); (shared.Notes != "") != notes.list || (shared.Wishes[0].Notes != "") != notes.wishes {
+			t.Fatalf("with notes %+v the link shows %+v", notes, shared)
+		}
+		for who, a := range map[string]answer{
+			"another Member":             s.do(http.MethodGet, FamilyPath, sib, ""),
+			"a guest":                    s.shared(token, nil),
+			"another Member by the link": s.shared(token, sib),
+		} {
+			if got := added(t, a); !maps.Equal(got, want) {
+				t.Errorf("with notes %+v, %s sees %v, want %v", notes, who, got, want)
+			}
+		}
+	}
+}
+
+func TestPurchasesChangeNothingTheRecipientReads(t *testing.T) {
+	s := newSite(t)
+	kid, sib, owner := s.signIn(kidEmail), s.signIn(sibEmail), s.signIn(ownerEmail)
+	l := requireList(t, s.save(kid, input{ID: listA, Kind: store.WishPersonal, Name: "Kid", Wishes: []wishJSON{{ID: wish1, Title: "Kites", Quantity: 3}, {ID: wish2, Title: "A book"}}}))
+	token := requireShare(t, requireList(t, s.share(kid, l, "enable", false)))
+	guest := requireGuest(t, s.shared(token, nil))
+	recipient := s.do(http.MethodGet, FamilyPath, kid, "").body
+	want := map[string]string{wish1: openedAt, wish2: openedAt}
+	s.at("2026-12-24T18:00:00Z")
+	for _, by := range []struct {
+		who  string
+		path string
+		key  string
+		list string
+		as   *http.Cookie
+	}{
+		{"a Member", PurchasePath, "id", l.ID, sib},
+		{"a guest", SharedPurchasePath, "token", token, guest},
+		{"a Member through the link", SharedPurchasePath, "token", token, owner},
+	} {
+		for _, c := range []struct {
+			what  string
+			wish  string
+			ask   string
+			value any
+			total int
+		}{
+			{"mark", wish2, "purchased", true, 1},
+			{"undo", wish2, "purchased", false, 0},
+			{"count of some", wish1, "quantity", 1, 1},
+			{"new count", wish1, "quantity", 2, 2},
+			{"undo of a count", wish1, "quantity", 0, 0},
+		} {
+			what := by.who + "'s " + c.what
+			a := s.post(by.path, by.as, map[string]any{by.key: by.list, "wish_id": c.wish, c.ask: c.value})
+			if got := added(t, a); !maps.Equal(got, want) {
+				t.Errorf("%s answered %v, want %v", what, got, want)
+			}
+			var shopped struct{ Wishes []wishJSON }
+			_ = json.Unmarshal([]byte(a.body), &shopped)
+			if i := slices.IndexFunc(shopped.Wishes, func(w wishJSON) bool { return w.ID == c.wish }); i < 0 || counted(t, shopped.Wishes[i]).Total != c.total {
+				t.Fatalf("%s answered %s, want %d bought", what, a.body, c.total)
+			}
+			if body := s.do(http.MethodGet, FamilyPath, kid, "").body; body != recipient {
+				t.Errorf("after %s the recipient reads %s, before %s", what, body, recipient)
+			}
+			for who, a := range map[string]answer{"another Member": s.do(http.MethodGet, FamilyPath, sib, ""), "a guest": s.shared(token, guest)} {
+				if got := added(t, a); !maps.Equal(got, want) {
+					t.Errorf("after %s %s sees %v, want %v", what, who, got, want)
+				}
+			}
+		}
 	}
 }
 

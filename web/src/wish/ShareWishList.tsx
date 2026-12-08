@@ -25,6 +25,7 @@ function WhoSees({ list, settings: { showNotes, showListNotes } }: { list: WishL
         <li>the name {list.name}</li>
         <li>the active wishes’ titles, quantities, and product links</li>
         <li>tags (Occasion, Priority, Category, and Budget)</li>
+        <li>when each active wish was added</li>
         <li>how many of each active wish are marked purchased, with no buyer names</li>
       </ul>
       <p>

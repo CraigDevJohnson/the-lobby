@@ -21,7 +21,7 @@ export type WishInput = {
 // How many of a wish shoppers have marked purchased in all, and how many of
 // those are the reader's. Purchased says every one asked for is marked.
 export type Purchase = { purchased: boolean; total: number; yours: number };
-export type Wish = WishInput & { purchase?: Purchase };
+export type Wish = WishInput & { purchase?: Purchase; addedAt?: Date };
 // A purchase change is purchased, for a wish asking for one, or how many of
 // it the shopper bought, none to undo.
 export type PurchaseChange = { purchased: boolean } | { quantity: number };
@@ -109,6 +109,12 @@ function count(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= limit.quantity;
 }
 
+function parseDate(value: unknown): Date | undefined {
+  if (typeof value !== "string") return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
 function parsePurchase(value: unknown): Purchase | null {
   if (!record(value) || typeof value.purchased !== "boolean" || typeof value.can_undo !== "boolean") return null;
   const { purchased, can_undo, total, yours } = value;
@@ -142,7 +148,7 @@ function parseWishInput(value: Record<string, unknown>): WishInput | null {
 function parseWish(value: Record<string, unknown>): Wish | null {
   const item = parseWishInput(value);
   const purchase = value.purchase === undefined ? undefined : parsePurchase(value.purchase);
-  return item && purchase !== null ? { ...item, purchase } : null;
+  return item && purchase !== null ? { ...item, purchase, addedAt: parseDate(value.added_at) } : null;
 }
 
 function parseWishes<T extends WishInput>(value: unknown, parse: (value: Record<string, unknown>) => T | null): T[] | null {

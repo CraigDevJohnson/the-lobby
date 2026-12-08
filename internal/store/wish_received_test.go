@@ -107,14 +107,14 @@ func TestReceivedWishesRoundTripThroughTheTable(t *testing.T) {
 // wishes and MaxReceived received, each with every field at the longest the
 // page allows (internal/wish: a 120-character title, a 2048-byte link,
 // 500-character notes and 40-character tags), every character four bytes,
-// and every active wish purchased by ten different buyers.
+// every wish dated, and every active wish purchased by ten different buyers.
 func TestAFullListFitsInOneItem(t *testing.T) {
 	long := func(n int) string { return strings.Repeat("\U0001F381", n) }
 	wishes := func(from, n int) []Wish {
 		var out []Wish
 		for i := from; i < from+n; i++ {
 			out = append(out, Wish{ID: fmt.Sprintf("%032x", i), Title: long(120), URL: "https://" + strings.Repeat("a", 2048-len("https://")),
-				Notes: long(500), Occasion: long(40), Priority: "normal", Category: long(40), Budget: "100-plus", Quantity: MaxWishQuantity})
+				Notes: long(500), Occasion: long(40), Priority: "normal", Category: long(40), Budget: "100-plus", Quantity: MaxWishQuantity, AddedAt: 1765139898})
 		}
 		return out
 	}
@@ -146,14 +146,16 @@ func TestAFullListFitsInOneItem(t *testing.T) {
 }
 
 // attributeSize is a value's size as DynamoDB counts it: a string's UTF-8
-// bytes, at most 21 bytes for a number, 1 for a boolean or null, and for a
-// list or map 3 bytes, plus 1 byte and its name for each member.
+// bytes, a number's 1 byte per two significant digits and 1 more, 1 for a
+// boolean or null, and for a list or map 3 bytes, plus 1 byte and its name
+// for each member.
 func attributeSize(v types.AttributeValue) int {
 	switch v := v.(type) {
 	case *types.AttributeValueMemberS:
 		return len(v.Value)
 	case *types.AttributeValueMemberN:
-		return 21
+		digits := strings.Trim(strings.NewReplacer("-", "", ".", "").Replace(v.Value), "0")
+		return (len(digits)+1)/2 + 1
 	case *types.AttributeValueMemberBOOL, *types.AttributeValueMemberNULL:
 		return 1
 	case *types.AttributeValueMemberL:

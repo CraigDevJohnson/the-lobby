@@ -36,7 +36,7 @@ test("saving trims tags and sends only what an editor can change", async (t) => 
     editable: true,
     share: { token, showNotes: true, showListNotes: false },
     received: [{ id: "3".repeat(32), title: "Already received" }],
-    wishes: [{ ...wish, occasion: " Birthday ", priority: "high" as const, category: " Books", budget: "25-49" as const, purchase: { purchased: true, total: 1, yours: 1 } }],
+    wishes: [{ ...wish, occasion: " Birthday ", priority: "high" as const, category: " Books", budget: "25-49" as const, purchase: { purchased: true, total: 1, yours: 1 }, addedAt: new Date(Date.UTC(2026, 11, 7, 20, 38, 18)) }],
   };
   await saveList(shopped);
   assert.deepEqual(sent[0].body, {
@@ -52,6 +52,31 @@ test("a missing or unusable link leaves the wish available to read", async (t) =
   assert.equal(result.value.lists[0].wishes[0].title, "Watercolor set");
   assert.equal(result.value.lists[0].wishes[0].notes, "A small one");
   assert.equal(result.value.lists[0].wishes[0].url, undefined);
+});
+
+test("when a wish was added reads as a date, for the family and through a link, and not for a received wish", async (t) => {
+  const added = { ...wish, added_at: "2026-12-07T20:38:18Z" };
+  const when = Date.UTC(2026, 11, 7, 20, 38, 18);
+  server(t, { lists: [{ ...list, editable: true, wishes: [added], received: [{ ...added, id: "3".repeat(32) }] }], can_manage: false });
+  const family = await loadFamily();
+  assert.equal(family.kind === "ok" && family.value.lists[0].wishes[0].addedAt?.getTime(), when);
+  assert.equal(family.kind === "ok" && "addedAt" in family.value.lists[0].received[0], false);
+  t.mock.restoreAll();
+  server(t, { name: "Robin", wishes: [added] });
+  const shared = await loadShared(token);
+  assert.equal(shared.kind === "ok" && shared.value.wishes[0].addedAt?.getTime(), when);
+});
+
+test("a missing or unusable added date leaves the wish available to read, undated", async (t) => {
+  for (const addedAt of [undefined, null, "", "not a date", 1765139898]) {
+    server(t, { name: "Robin", wishes: [{ ...wish, quantity: 3, added_at: addedAt }] });
+    const result = await loadShared(token);
+    assert.equal(result.kind, "ok", String(addedAt));
+    assert.equal(result.kind === "ok" && result.value.wishes[0].title, "Watercolor set");
+    assert.equal(result.kind === "ok" && result.value.wishes[0].quantity, 3);
+    assert.equal(result.kind === "ok" && result.value.wishes[0].addedAt, undefined, String(addedAt));
+    t.mock.restoreAll();
+  }
 });
 
 test("a wish's purchases read as the total and the shopper's own, and a recipient gets none", async (t) => {
