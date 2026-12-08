@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -45,9 +46,11 @@ func timed(t *testing.T, test func(t *testing.T, w *web)) {
 	})
 }
 
-// finder reaches w's pages. In a timed test it waits as New does.
+// finder is the Finder New makes, reaching w's pages in place of the public
+// internet. In a timed test it waits as long as New's does.
 func (w *web) finder() *Finder {
-	f := newFinder(w.dial, w.roots)
+	f := New()
+	f.dial, f.roots = w.dial, w.roots
 	if w.timed {
 		return f
 	}
@@ -55,7 +58,10 @@ func (w *web) finder() *Finder {
 }
 
 // patient gives f a minute to wait where New gives it three seconds, so that
-// a slow run fails no test.
+// a slow run fails no test of a page. A test of a link that must be refused
+// uses New as it is. While the rule holds, such a lookup waits on nothing but
+// this computer's answer for the name localhost. Were the rule broken, each
+// address that never answers would hold its test for New's three seconds.
 func patient(f *Finder) *Finder {
 	f.patience = time.Minute
 	return f
@@ -268,4 +274,29 @@ func find(t *testing.T, f *Finder, link, want string, wantErr error) {
 	if got != want || err != wantErr {
 		t.Errorf("Find(%q) = %q, %v; want %q, %v", link, got, err, want, wantErr)
 	}
+}
+
+// refusedAtOnce checks that the Finder New makes refuses link and waits on
+// nothing to do so, on a clock of the test's own. The system cannot look a
+// name up on that clock, so link is one the rules refuse before any name is
+// looked up. A name that reaches a dial all the same waits there until the
+// lookup ends, and an address written out goes to New's own dial.
+func refusedAtOnce(t *testing.T, link string) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		f := New()
+		own := f.dial
+		f.dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if _, err := netip.ParseAddrPort(addr); err != nil {
+				<-ctx.Done()
+				return nil, ctx.Err()
+			}
+			return own(ctx, network, addr)
+		}
+		start := time.Now()
+		find(t, f, link, "", ErrNotPublic)
+		if took := time.Since(start); took != 0 {
+			t.Errorf("Find(%q) took %v to refuse, want 0s", link, took)
+		}
+	})
 }

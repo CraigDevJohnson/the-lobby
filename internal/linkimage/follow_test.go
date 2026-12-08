@@ -51,7 +51,7 @@ func TestFindRefusesWhatIsNotAPlainWebLink(t *testing.T) {
 		"https://shop.test/\x7f",
 	}
 	for _, link := range links {
-		find(t, patient(New()), link, "", ErrNotPublic)
+		t.Run(link, func(t *testing.T) { refusedAtOnce(t, link) })
 	}
 }
 
@@ -74,9 +74,11 @@ func TestFindFollowsALinkOnItsSchemesOwnPort(t *testing.T) {
 }
 
 func TestFindRefusesAnAddressThatIsNotPublic(t *testing.T) {
+	// The system is asked where localhost is, so these two wait on its answer.
+	for _, link := range []string{"http://localhost/", "https://localhost/"} {
+		find(t, New(), link, "", ErrNotPublic)
+	}
 	links := []string{
-		"http://localhost/",
-		"https://localhost/",
 		"http://127.0.0.1/",
 		"http://127.1.2.3/",
 		"http://0.0.0.0/",
@@ -104,7 +106,7 @@ func TestFindRefusesAnAddressThatIsNotPublic(t *testing.T) {
 		"http://[ff02::1]/",
 	}
 	for _, link := range links {
-		find(t, patient(New()), link, "", ErrNotPublic)
+		t.Run(link, func(t *testing.T) { refusedAtOnce(t, link) })
 	}
 }
 
@@ -141,8 +143,8 @@ func TestFindRefusesANameThatFoldsIntoAnAddress(t *testing.T) {
 func TestFindLeavesALoopbackListenerAlone(t *testing.T) {
 	b := newBystander(t, "tcp4", "127.0.0.1:0")
 	for _, host := range []string{"127.0.0.1", "localhost", "[::ffff:127.0.0.1]"} {
-		find(t, patient(New()), "http://"+host+":"+b.port+"/chair", "", ErrNotPublic)
-		find(t, patient(New()), "https://"+host+":"+b.port+"/chair", "", ErrNotPublic)
+		find(t, New(), "http://"+host+":"+b.port+"/chair", "", ErrNotPublic)
+		find(t, New(), "https://"+host+":"+b.port+"/chair", "", ErrNotPublic)
 	}
 	if !b.untouched(t) {
 		t.Error("a lookup connected to the loopback listener")
@@ -258,6 +260,17 @@ func TestFindAsksForAQueryAsABrowserWritesIt(t *testing.T) {
 	}
 }
 
+func TestFindTrustsNoCertificateItsRootsDoNotVouchFor(t *testing.T) {
+	w := newWeb(t)
+	seen := w.serve(shop, webPage(ogImage(chair)))
+	f := w.finder()
+	f.roots = x509.NewCertPool()
+	find(t, f, shop+"/chair", "", ErrUnreachable)
+	if len(seen.all()) != 0 {
+		t.Error("a lookup asked a page whose certificate its roots do not vouch for")
+	}
+}
+
 func TestFindUsesNoProxyFromTheEnvironment(t *testing.T) {
 	w := newWeb(t)
 	w.serve("http://shop.test", webPage(ogImage(chair)))
@@ -315,10 +328,37 @@ func TestFindAnswersAtTheFirstOpenGraphPicture(t *testing.T) {
 		w.serve("http://shop.test", trickle("<html><head>"+meta("name", "twitter:image", cdn("side"))+ogImage(chair)))
 		start := time.Now()
 		find(t, w.finder(), "http://shop.test/chair", chair, nil)
-		if took := time.Since(start); took >= time.Second {
-			t.Errorf("Find took %v: it waited for the rest of the page", took)
+		if took := time.Since(start); took != 0 {
+			t.Errorf("Find took %v, want 0s: it waited for more of the page", took)
 		}
 	})
+}
+
+func TestFindAnswersAsSoonAsThePageDoes(t *testing.T) {
+	cases := []struct {
+		name    string
+		page    http.Handler
+		want    string
+		wantErr error
+	}{
+		{"a whole page with a picture", webPage(meta("name", "twitter:image", chair)), chair, nil},
+		{"a whole page with no picture", webPage(""), "", ErrNoImage},
+		{"an answer that is not a page", http.NotFoundHandler(), "", ErrRefused},
+		{"a redirect to a page", http.RedirectHandler("http://next.test/chair", http.StatusFound), chair, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			timed(t, func(t *testing.T, w *web) {
+				w.serve("http://shop.test", c.page)
+				w.serve("http://next.test", webPage(ogImage(chair)))
+				start := time.Now()
+				find(t, w.finder(), "http://shop.test/chair", c.want, c.wantErr)
+				if took := time.Since(start); took != 0 {
+					t.Errorf("Find took %v, want 0s", took)
+				}
+			})
+		})
+	}
 }
 
 func cut(head string) http.Handler {
@@ -336,18 +376,23 @@ func TestFindKeepsThePictureOfAPageThatStops(t *testing.T) {
 		page    http.Handler
 		want    string
 		wantErr error
+		after   time.Duration
 	}{
-		{"a stall after the picture", trickle(head), chair, nil},
-		{"a stall inside the next tag", trickle(head + `<meta property="og:image" content="` + cdn("side")), chair, nil},
-		{"a connection cut after the picture", cut(head), chair, nil},
-		{"a connection cut inside the picture's tag", cut(`<html><head><meta name="twitter:image" content="` + chair), "", ErrUnreachable},
-		{"a connection cut before any picture", cut("<html><head>"), "", ErrUnreachable},
+		{"a stall after the picture", trickle(head), chair, nil, 3 * time.Second},
+		{"a stall inside the next tag", trickle(head + `<meta property="og:image" content="` + cdn("side")), chair, nil, 3 * time.Second},
+		{"a connection cut after the picture", cut(head), chair, nil, 0},
+		{"a connection cut inside the picture's tag", cut(`<html><head><meta name="twitter:image" content="` + chair), "", ErrUnreachable, 0},
+		{"a connection cut before any picture", cut("<html><head>"), "", ErrUnreachable, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			timed(t, func(t *testing.T, w *web) {
 				w.serve("http://shop.test", c.page)
+				start := time.Now()
 				find(t, w.finder(), "http://shop.test/chair", c.want, c.wantErr)
+				if took := time.Since(start); took != c.after {
+					t.Errorf("Find took %v, want %v", took, c.after)
+				}
 			})
 		})
 	}
@@ -386,12 +431,20 @@ func TestFindSpendsOnePatienceAcrossItsRedirects(t *testing.T) {
 			}
 			webPage(ogImage(chair)).ServeHTTP(rw, r)
 		}))
+		start := time.Now()
 		find(t, w.finder(), "http://shop.test/0", "", ErrUnreachable)
+		if took := time.Since(start); took != 3*time.Second {
+			t.Errorf("Find gave up after %v, want 3s", took)
+		}
 	})
 }
 
 func TestFindLeavesNothingOpenWhenItEnds(t *testing.T) {
 	for ending, givesUp := range map[string]bool{"its time runs out": false, "its caller gives up": true} {
+		after := 3 * time.Second
+		if givesUp {
+			after = 0
+		}
 		t.Run("a dial that never connects, and "+ending, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				ctx, cancel := context.WithCancel(context.Background())
@@ -410,8 +463,12 @@ func TestFindLeavesNothingOpenWhenItEnds(t *testing.T) {
 					}
 					return nil, net.ErrClosed
 				}, nil)
+				start := time.Now()
 				if got, err := f.Find(ctx, "http://shop.test/chair"); got != "" || err != ErrUnreachable {
 					t.Errorf("Find = %q, %v; want ErrUnreachable", got, err)
+				}
+				if took := time.Since(start); took != after {
+					t.Errorf("Find took %v, want %v", took, after)
 				}
 				synctest.Wait()
 				if !stopped {
@@ -439,11 +496,57 @@ func TestFindLeavesNothingOpenWhenItEnds(t *testing.T) {
 					}()
 					return near, nil
 				}, nil)
+				start := time.Now()
 				if got, err := f.Find(ctx, "https://slow.example.com/chair"); got != "" || err != ErrUnreachable {
 					t.Errorf("Find = %q, %v; want ErrUnreachable", got, err)
 				}
+				if took := time.Since(start); took != after {
+					t.Errorf("Find took %v, want %v", took, after)
+				}
 				synctest.Wait()
 				if !hungUp {
+					t.Error("the connection was still open after the lookup ended")
+				}
+			})
+		})
+
+		t.Run("a dial that connects too late, and "+ending, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				stopped, hungUp := false, false
+				testOver := make(chan struct{})
+				defer close(testOver)
+				f := newFinder(func(dial context.Context, _, _ string) (net.Conn, error) {
+					if givesUp {
+						cancel()
+					}
+					select {
+					case <-dial.Done():
+						stopped = true
+					case <-testOver:
+						return nil, net.ErrClosed
+					}
+					near, far := net.Pipe()
+					t.Cleanup(func() { far.Close() })
+					go func() {
+						io.Copy(io.Discard, far)
+						hungUp = true
+					}()
+					return near, nil
+				}, nil)
+				start := time.Now()
+				if got, err := f.Find(ctx, "https://slow.example.com/chair"); got != "" || err != ErrUnreachable {
+					t.Errorf("Find = %q, %v; want ErrUnreachable", got, err)
+				}
+				if took := time.Since(start); took != after {
+					t.Errorf("Find took %v, want %v", took, after)
+				}
+				synctest.Wait()
+				switch {
+				case !stopped:
+					t.Error("the dial was still waiting after the lookup ended")
+				case !hungUp:
 					t.Error("the connection was still open after the lookup ended")
 				}
 			})
