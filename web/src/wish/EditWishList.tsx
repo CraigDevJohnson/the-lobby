@@ -195,7 +195,8 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
             </label>
             <p id={linkHint} className="wish-field-hint">When you add or change a link, The Lobby looks on that page for a picture.</p>
             {edit.wish.image && (
-              <div className="wish-picture">
+              // A tick is for the picture it was made beside, so another picture starts without one.
+              <div key={edit.wish.image} className="wish-picture">
                 <WishImage src={edit.wish.image} fallback={<span>The picture didn’t load.</span>} />
                 <label className="wish-check">
                   <input name="remove-image" type="checkbox" />

@@ -48,7 +48,8 @@ export function rebase(edit: Edit, lists: WishList[]): Rebase {
     const message = edit.list.revision === 0
       ? "This list already exists. Cancel to see it."
       : "This list was removed. Copy anything you want to keep, then cancel.";
-    return { kind: "retry", edit, message };
+    const draft = edit.kind === "wish" ? { ...edit, wish: { ...edit.wish, image: undefined } } : edit;
+    return { kind: "retry", edit: draft, message };
   }
   switch (edit.kind) {
     case "list":
@@ -62,8 +63,10 @@ export function rebase(edit: Edit, lists: WishList[]): Rebase {
           : "These list notes changed since you started. Save again to replace them with yours, or cancel to see the saved notes.",
       };
     case "wish": {
+      const image = [...saved.wishes, ...saved.received].find((wish) => wish.id === edit.wish.id)?.image;
+      const draft = { ...edit, list: saved, wish: { ...edit.wish, image } };
       if (hasReceivedWish(saved, edit.wish.id)) {
-        return { kind: "retry", edit: { ...edit, list: saved }, message: receivedDraftMessage };
+        return { kind: "retry", edit: draft, message: receivedDraftMessage };
       }
       const before = has(edit.list, edit.wish.id);
       const after = has(saved, edit.wish.id);
@@ -72,8 +75,7 @@ export function rebase(edit: Edit, lists: WishList[]): Rebase {
         : !before && after
           ? "This wish is already on the list. Save again to use the details here, or cancel."
           : "This list changed, and your draft isn’t saved yet. Check the latest list, then save again.";
-      const image = saved.wishes.find((wish) => wish.id === edit.wish.id)?.image;
-      return { kind: "retry", edit: { ...edit, list: saved, wish: { ...edit.wish, image } }, message };
+      return { kind: "retry", edit: draft, message };
     }
     case "remove-wish":
       if (hasReceivedWish(saved, edit.wish.id)) {
