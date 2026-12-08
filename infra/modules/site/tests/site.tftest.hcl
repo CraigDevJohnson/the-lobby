@@ -750,37 +750,36 @@ run "the_daily_icloud_update_runs_once_a_day" {
   }
 }
 
-run "production_hosts_share_the_origin_and_access_apps" {
+run "production_routes_and_access_use_only_the_apex" {
   command = plan
 
   variables {
-    environment        = "prod"
-    hostname           = "craigdevjohnson.com"
-    alternate_hostname = "next.craigdevjohnson.com"
-    admin_emails       = ["adult@example.test"]
+    environment  = "prod"
+    hostname     = "craigdevjohnson.com"
+    admin_emails = ["adult@example.test"]
   }
 
   assert {
     condition = (
-      toset(keys(aws_apigatewayv2_api_mapping.site)) == toset(["craigdevjohnson.com", "next.craigdevjohnson.com"]) &&
-      toset(keys(cloudflare_dns_record.site)) == toset(["craigdevjohnson.com", "next.craigdevjohnson.com"])
+      toset(keys(aws_apigatewayv2_api_mapping.site)) == toset(["craigdevjohnson.com"]) &&
+      toset(keys(cloudflare_dns_record.site)) == toset(["craigdevjohnson.com"])
     )
-    error_message = "Both production hostnames must route to the same site's HTTP API."
+    error_message = "Only the production apex must route to the live HTTP API."
   }
 
   assert {
     condition = (
-      toset([for destination in cloudflare_zero_trust_access_application.signin.destinations : destination.uri]) == toset(["craigdevjohnson.com/signin", "next.craigdevjohnson.com/signin"]) &&
-      toset([for destination in cloudflare_zero_trust_access_application.admin[0].destinations : destination.uri]) == toset(["craigdevjohnson.com/admin", "next.craigdevjohnson.com/admin"])
+      toset([for destination in cloudflare_zero_trust_access_application.signin.destinations : destination.uri]) == toset(["craigdevjohnson.com/signin"]) &&
+      toset([for destination in cloudflare_zero_trust_access_application.admin[0].destinations : destination.uri]) == toset(["craigdevjohnson.com/admin"])
     )
-    error_message = "Both production hostnames must use the same path-scoped Access applications."
+    error_message = "The path-scoped Access applications must cover only the production apex."
   }
 
   assert {
     condition = (
       aws_lambda_function.server.environment[0].variables["SITE_BASE_URL"] == "https://craigdevjohnson.com" &&
-      aws_lambda_function.server.environment[0].variables["SITE_ALTERNATE_HOSTNAME"] == "next.craigdevjohnson.com"
+      !contains(keys(aws_lambda_function.server.environment[0].variables), "SITE_ALTERNATE_HOSTNAME")
     )
-    error_message = "The Lambda must use apex for new server-generated links and allow OAuth callbacks on next."
+    error_message = "The Lambda must use the apex as its only public address."
   }
 }
