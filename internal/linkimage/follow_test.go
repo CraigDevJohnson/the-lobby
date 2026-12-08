@@ -1,15 +1,20 @@
 package linkimage
 
 import (
+	"bufio"
 	"compress/gzip"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -360,15 +365,20 @@ func TestFindGivesUpWithinThreeSeconds(t *testing.T) {
 
 func TestFindGivesUpWhenItsCallerDoes(t *testing.T) {
 	w := newWeb(t)
-	w.serve("http://shop.test", stall)
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
+	seen := w.serve("http://shop.test", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		cancel()
+		<-r.Context().Done()
+	}))
 	start := time.Now()
 	if got, err := w.finder().Find(ctx, "http://shop.test/chair"); got != "" || err != ErrUnreachable {
 		t.Errorf("Find = %q, %v; want ErrUnreachable", got, err)
 	}
-	if took := time.Since(start); took > time.Second {
-		t.Errorf("Find took %v after its caller gave up", took)
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("Find took %v, and its caller gave up while the page was being asked", took)
+	}
+	if n := len(seen.all()); n != 1 {
+		t.Errorf("the page was asked %d times, want 1: the caller is to give up with a request out", n)
 	}
 }
 
@@ -387,48 +397,78 @@ func TestFindSpendsOnePatienceAcrossItsRedirects(t *testing.T) {
 	find(t, f, "http://shop.test/0", "", ErrUnreachable)
 }
 
-func TestFindEndsADialThatNeverConnects(t *testing.T) {
-	stopped := make(chan struct{})
-	f := newFinder(func(ctx context.Context, _, _ string) (net.Conn, error) {
-		<-ctx.Done()
-		close(stopped)
-		return nil, ctx.Err()
-	}, nil)
-	f.patience = 100 * time.Millisecond
-	find(t, f, "http://shop.test/chair", "", ErrUnreachable)
-	select {
-	case <-stopped:
-	case <-time.After(2 * time.Second):
-		t.Error("the dial was still waiting two seconds after the lookup gave up")
-	}
+func TestFindLeavesNothingOpenWhenItEnds(t *testing.T) {
+	t.Run("a dial that never connects", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		stopped := make(chan struct{})
+		f := newFinder(func(dial context.Context, _, _ string) (net.Conn, error) {
+			cancel()
+			<-dial.Done()
+			close(stopped)
+			return nil, dial.Err()
+		}, nil)
+		f.patience = time.Minute
+		if got, err := f.Find(ctx, "http://shop.test/chair"); got != "" || err != ErrUnreachable {
+			t.Errorf("Find = %q, %v; want ErrUnreachable", got, err)
+		}
+		select {
+		case <-stopped:
+		case <-time.After(2 * time.Second):
+			t.Error("the dial was still waiting two seconds after the lookup ended")
+		}
+	})
+	t.Run("a handshake that stalls", func(t *testing.T) {
+		ln, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Skipf("no listener: %v", err)
+		}
+		t.Cleanup(func() { ln.Close() })
+		ctx, cancel := context.WithCancel(context.Background())
+		hungUp := make(chan struct{})
+		go func() {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close()
+			cancel()
+			io.Copy(io.Discard, c)
+			close(hungUp)
+		}()
+
+		w := newWeb(t)
+		w.stand("https://slow.example.com", ln.Addr().String())
+		if got, err := w.unhurried().Find(ctx, "https://slow.example.com/chair"); got != "" || err != ErrUnreachable {
+			t.Errorf("Find = %q, %v; want ErrUnreachable", got, err)
+		}
+		select {
+		case <-hungUp:
+		case <-time.After(2 * time.Second):
+			t.Error("the connection was still open two seconds after the lookup ended")
+		}
+	})
 }
 
-func TestFindEndsAConnectionWhoseHandshakeStalls(t *testing.T) {
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Skipf("no listener: %v", err)
-	}
-	t.Cleanup(func() { ln.Close() })
-	hungUp := make(chan struct{})
-	go func() {
-		c, err := ln.Accept()
-		if err != nil {
-			return
-		}
-		defer c.Close()
-		io.Copy(io.Discard, c)
-		close(hungUp)
-	}()
+func TestFindLeavesOnTimeWhenThePeerStopsReading(t *testing.T) {
+	lent := httptest.NewTLSServer(nil)
+	lent.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(lent.Certificate())
+	peer := &tls.Config{Certificates: lent.TLS.Certificates}
 
-	w := newWeb(t)
-	w.stand("https://slow.example.com", ln.Addr().String())
-	f := w.finder()
-	f.patience = 100 * time.Millisecond
-	find(t, f, "https://slow.example.com/chair", "", ErrUnreachable)
-	select {
-	case <-hungUp:
-	case <-time.After(2 * time.Second):
-		t.Error("the connection was still open two seconds after the lookup gave up")
+	// A pipe holds nothing, so once the far side stops reading, a write to
+	// it waits. A full send buffer does the same.
+	f := newFinder(func(context.Context, string, string) (net.Conn, error) {
+		near, far := net.Pipe()
+		t.Cleanup(func() { far.Close() })
+		go http.ReadRequest(bufio.NewReader(tls.Server(far, peer)))
+		return near, nil
+	}, roots)
+	f.patience = 250 * time.Millisecond
+	start := time.Now()
+	find(t, f, "https://shop.example.com/chair", "", ErrUnreachable)
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("Find took %v: closing the connection waited on a peer that reads nothing", took)
 	}
 }
 
@@ -520,7 +560,7 @@ func TestFindReadsTheFirstHalfMegabyteOfAPage(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			w := newWeb(t)
 			w.serve("http://shop.test", c.page)
-			find(t, w.finder(), "http://shop.test/chair", c.want, c.wantErr)
+			find(t, w.unhurried(), "http://shop.test/chair", c.want, c.wantErr)
 		})
 	}
 }
@@ -566,9 +606,40 @@ func TestFindCapsTheBytesOfOneAnswer(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			w := newWeb(t)
 			w.serve("http://shop.test", c.page)
-			find(t, w.finder(), "http://shop.test/chair", c.want, c.wantErr)
+			find(t, w.unhurried(), "http://shop.test/chair", c.want, c.wantErr)
 		})
 	}
+}
+
+func TestFindReadsNoMoreThanItsCapFromOneConnection(t *testing.T) {
+	w := newWeb(t)
+	w.serve("http://shop.test", hollow(1<<20, ogImage(chair)))
+	var read atomic.Int64
+	f := newFinder(func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := w.dial(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		return &thousands{Conn: conn, read: &read}, nil
+	}, w.roots)
+	f.patience = time.Minute
+	find(t, f, "http://shop.test/chair", "", ErrUnreachable)
+	if got := read.Load(); got > maxWire {
+		t.Errorf("the lookup read %d bytes from one connection, which is %d over its cap", got, got-maxWire)
+	}
+}
+
+// thousands gives a connection's bytes a thousand at a time, so the read that
+// reaches a cap is offered more bytes than the cap has left.
+type thousands struct {
+	net.Conn
+	read *atomic.Int64
+}
+
+func (c *thousands) Read(p []byte) (int, error) {
+	n, err := io.ReadFull(c.Conn, p[:min(len(p), 1000)])
+	c.read.Add(int64(n))
+	return n, err
 }
 
 func TestFindCapsTheResponseHeaders(t *testing.T) {
@@ -586,7 +657,7 @@ func TestFindCapsTheResponseHeaders(t *testing.T) {
 			rw.Header().Set("X-Padding", strings.Repeat("x", c.bytes))
 			webPage(ogImage(chair)).ServeHTTP(rw, r)
 		}))
-		find(t, w.finder(), "http://shop.test/chair", c.want, c.wantErr)
+		find(t, w.unhurried(), "http://shop.test/chair", c.want, c.wantErr)
 	}
 }
 

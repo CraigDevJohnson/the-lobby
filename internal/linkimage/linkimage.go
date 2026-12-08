@@ -55,8 +55,9 @@ const anonymousUserAgent = "Mozilla/5.0 (compatible; LinkPreview/1.0)"
 
 // Finder looks pictures up. One Finder serves any number of lookups at once.
 type Finder struct {
-	transport *http.Transport
-	patience  time.Duration
+	dial     dialer
+	roots    *x509.CertPool
+	patience time.Duration
 }
 
 // New makes the Finder the site uses. It reaches the public internet and
@@ -66,43 +67,37 @@ func New() *Finder { return newFinder(dialPublic, nil) }
 type dialer func(ctx context.Context, network, addr string) (net.Conn, error)
 
 func newFinder(dial dialer, roots *x509.CertPool) *Finder {
-	f := &Finder{patience: patience}
-	f.transport = &http.Transport{
-		DialContext:            f.bounded(dial),
-		TLSClientConfig:        &tls.Config{RootCAs: roots},
-		DisableKeepAlives:      true,
-		MaxResponseHeaderBytes: maxHeaders,
-	}
-	return f
+	return &Finder{dial: dial, roots: roots, patience: patience}
 }
 
-// bounded holds each connection to the lookup's bounds. net/http dials under
-// a context of its own, which the end of a lookup does not cancel, and it
-// sets no limit on a TLS handshake. So the deadline goes on the dial and on
-// the connection, and a connect or a handshake that stalls ends there.
+// web is the transport of one lookup. net/http dials under a context of its
+// own, which the end of a lookup does not cancel. It sets no limit on a TLS
+// handshake, and crypto/tls gives a connection it closes five more seconds
+// to say so. So each dial runs under the lookup's context, and each
+// connection is closed when the lookup ends, which stops whatever still
+// waits on it.
 //
 // addr is the host as net/http dials it, after it has folded characters
 // outside ASCII into ones inside it. A name that reads as a number is
 // refused here for that reason.
-func (f *Finder) bounded(dial dialer) dialer {
-	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		if host, _, err := net.SplitHostPort(addr); err != nil || disguised(host) {
-			return nil, ErrNotPublic
-		}
-		end := time.Now().Add(f.patience)
-		ctx, cancel := context.WithDeadline(ctx, end)
-		defer cancel()
-		conn, err := dial(ctx, network, addr)
-		if err != nil {
-			return nil, err
-		}
-		if err := conn.SetDeadline(end); err != nil {
-			conn.Close()
-			return nil, err
-		}
-		m := &metered{Conn: conn}
-		m.left.Store(maxWire)
-		return m, nil
+func (f *Finder) web(lookup context.Context) *http.Transport {
+	return &http.Transport{
+		DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
+			if host, _, err := net.SplitHostPort(addr); err != nil || disguised(host) {
+				return nil, ErrNotPublic
+			}
+			conn, err := f.dial(lookup, network, addr)
+			if err != nil {
+				return nil, err
+			}
+			context.AfterFunc(lookup, func() { conn.Close() })
+			m := &metered{Conn: conn}
+			m.left.Store(maxWire)
+			return m, nil
+		},
+		TLSClientConfig:        &tls.Config{RootCAs: f.roots},
+		DisableKeepAlives:      true,
+		MaxResponseHeaderBytes: maxHeaders,
 	}
 }
 
@@ -112,8 +107,12 @@ type metered struct {
 }
 
 func (m *metered) Read(p []byte) (int, error) {
-	if m.left.Load() <= 0 {
+	left := m.left.Load()
+	if left <= 0 {
 		return 0, ErrUnreachable
+	}
+	if int64(len(p)) > left {
+		p = p[:left]
 	}
 	n, err := m.Conn.Read(p)
 	m.left.Add(-int64(n))
@@ -125,13 +124,14 @@ func (m *metered) Read(p []byte) (int, error) {
 func (f *Finder) Find(ctx context.Context, link string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, f.patience)
 	defer cancel()
+	web := f.web(ctx)
 
 	page, err := url.Parse(link)
 	if err != nil {
 		return "", ErrNotPublic
 	}
 	for redirects := 0; ; redirects++ {
-		picture, moved, err := f.visit(ctx, page)
+		picture, moved, err := visit(ctx, web, page)
 		if err != nil || moved == nil {
 			return picture, err
 		}
@@ -142,7 +142,7 @@ func (f *Finder) Find(ctx context.Context, link string) (string, error) {
 	}
 }
 
-func (f *Finder) visit(ctx context.Context, page *url.URL) (picture string, moved *url.URL, err error) {
+func visit(ctx context.Context, web *http.Transport, page *url.URL) (picture string, moved *url.URL, err error) {
 	if !webAddress(page) {
 		return "", nil, ErrNotPublic
 	}
@@ -154,7 +154,7 @@ func (f *Finder) visit(ctx context.Context, page *url.URL) (picture string, move
 	}
 	req.Header.Set("User-Agent", anonymousUserAgent)
 	req.Header.Set("Accept", "text/html, application/xhtml+xml")
-	resp, err := f.transport.RoundTrip(req)
+	resp, err := web.RoundTrip(req)
 	if err != nil {
 		return "", nil, reason(err)
 	}

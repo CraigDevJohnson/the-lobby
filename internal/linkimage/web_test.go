@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type web struct {
@@ -28,6 +29,13 @@ func newWeb(t *testing.T) *web {
 }
 
 func (w *web) finder() *Finder { return newFinder(w.dial, w.roots) }
+
+// unhurried is a finder for a test that its patience must not decide.
+func (w *web) unhurried() *Finder {
+	f := w.finder()
+	f.patience = time.Minute
+	return f
+}
 
 func (w *web) dial(ctx context.Context, network, addr string) (net.Conn, error) {
 	if listener, ok := w.stands[addr]; ok {
