@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Keep **Search** visible on family wish lists and show how many wishes match. Choosing a list slides its wishes into view. Wishes move into place as you search, filter, sort, or reorder them. Wish Lists respects the browser’s reduced-motion preference.
 - The Lobby moves to craigdevjohnson.com and retires next.craigdevjohnson.com.
 - Show the Google Calendar reconnect button when Google rejects the site's OAuth client during a refresh. Reconnecting with the same Google account keeps the chosen calendar.
 - Correct the Google Calendar disconnect description on the Privacy page after the OAuth client change.

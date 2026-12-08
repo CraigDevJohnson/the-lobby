@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ToolGlyph } from "../glyphs";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
@@ -25,6 +25,7 @@ import {
 } from "./api";
 import { hasReceivedWish, moveWish, rebase, type Edit } from "./edit";
 import { applyEdit, EditWishList } from "./EditWishList";
+import { useViewRise } from "./Moves";
 import { isOwnPersonalList, sortLists } from "./purchases";
 import { ShareWishList } from "./ShareWishList";
 import { activeListFull, ListNotes, purchaseOutcome, ReceivedWishes, WishCollection, type Outcome } from "./WishCollection";
@@ -61,6 +62,25 @@ function WishProblem({ problem, reload }: { problem: Problem; reload: () => void
       {signedOut && <a className="tactile tactile-small" href="/signin?next=/wish">Sign in</a>}
       {!signedOut && !denied && <button className="tactile tactile-small" type="button" onClick={reload}>Retry</button>}
     </section>
+  );
+}
+
+// PickerEntry is one entry in the family picker: a person's list, or Your
+// purchases. The chosen one fills navy, and a tick draws on in a slot every
+// entry keeps, so names never shift when the choice changes.
+function PickerEntry({ chosen, disabled, onChoose, children }: {
+  chosen: boolean;
+  disabled: boolean;
+  onChoose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" className="wish-person" aria-pressed={chosen} aria-controls="wish-detail" disabled={disabled} onClick={onChoose}>
+      <svg className="wish-person-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <path d="M7 16.5l6 6L25 10" pathLength={1} />
+      </svg>
+      <span className="wish-person-label">{children}</span>
+    </button>
   );
 }
 
@@ -130,6 +150,7 @@ function FamilyLists({ initial, onAccessLost }: {
   const opener = useRef<HTMLElement | null>(null);
   const detailTitle = useRef<HTMLHeadingElement>(null);
   const actionAlert = useRef<HTMLParagraphElement>(null);
+  const view = useRef<HTMLDivElement>(null);
   const sorted = sortLists(family.lists);
   const personal = sorted.find(isOwnPersonalList);
   const viewingPurchases = target.kind === "purchases";
@@ -140,6 +161,7 @@ function FamilyLists({ initial, onAccessLost }: {
   const sharing = panel?.kind === "share" && list?.id === panel.id;
   const open = edit !== null || sharing;
   const editing = edit !== null;
+  useViewRise(view, viewingPurchases ? "purchases" : list?.id ?? "none");
 
   useEffect(() => {
     if (!open && problem) actionAlert.current?.focus();
@@ -325,32 +347,26 @@ function FamilyLists({ initial, onAccessLost }: {
           <ul className="wish-people">
             {sorted.map((entry) => (
               <li key={entry.id}>
-                <button
-                  type="button"
-                  className="wish-person"
-                  aria-pressed={entry.id === list?.id && !creating}
-                  aria-controls="wish-detail"
+                <PickerEntry
+                  chosen={entry.id === list?.id && !creating}
                   disabled={open || busy}
-                  onClick={() => { setTarget({ kind: "list", id: entry.id }); setStatus(""); setProblem(null); }}
+                  onChoose={() => { setTarget({ kind: "list", id: entry.id }); setStatus(""); setProblem(null); }}
                 >
                   <span>{entry.name}</span>
                   {entry.id === personal?.id && <small>Your list</small>}
-                </button>
+                </PickerEntry>
               </li>
             ))}
           </ul>
         )}
         <div className="wish-directory-views">
-          <button
-            type="button"
-            className="wish-person"
-            aria-pressed={viewingPurchases && !creating}
-            aria-controls="wish-detail"
+          <PickerEntry
+            chosen={viewingPurchases && !creating}
             disabled={open || busy}
-            onClick={() => { setTarget({ kind: "purchases" }); setStatus(""); setProblem(null); }}
+            onChoose={() => { setTarget({ kind: "purchases" }); setStatus(""); setProblem(null); }}
           >
             <span>Your purchases</span>
-          </button>
+          </PickerEntry>
         </div>
         <div className="wish-directory-actions">
           {!personal && <button className="quiet-button" type="button" disabled={open} onClick={() => start("personal")}>Start your list</button>}
@@ -403,61 +419,64 @@ function FamilyLists({ initial, onAccessLost }: {
             onClose={() => close(true)}
           />
         )}
-        {!viewingPurchases && !list && !edit && <p className="wish-empty">No lists yet. Start your list to add a gift idea.</p>}
-        {viewingPurchases && !creating && (
-          <YourPurchases
-            lists={sorted}
-            busy={busy}
-            onPurchase={(targetList, wish, asked) => purchase(targetList, wish, asked)}
-            onOpenList={(id) => {
-              setTarget({ kind: "list", id });
-              setStatus("");
-              setProblem(null);
-              requestAnimationFrame(() => { detailTitle.current?.focus(); });
-            }}
-            onDone={(message) => {
-              setStatus(message);
-              if (message) requestAnimationFrame(() => { if (document.activeElement === document.body) detailTitle.current?.focus(); });
-            }}
-          />
-        )}
-        {list && !creating && (
-          <>
-            <ListNotes notes={list.notes} />
-            {list.wishes.length === 0 && !open && (
-              <p className="wish-empty">{list.received.length > 0 ? "This list has no active wishes." : "This list has no wishes yet."}</p>
-            )}
-            {list.editable && list.wishes.length >= limit.wishes && !open && (
-              <p className="wish-empty">This list has {limit.wishes} active wishes. Mark one received or remove one to add another.</p>
-            )}
-            <WishCollection
-              key={list.id}
-              wishes={list.wishes}
+        <div ref={view}>
+          {!viewingPurchases && !list && !edit && <p className="wish-empty">No lists yet. Start your list to add a gift idea.</p>}
+          {viewingPurchases && !creating && (
+            <YourPurchases
+              lists={sorted}
               busy={busy}
-              onPurchase={open ? undefined : (wish, asked) => purchase(list, wish, asked)}
-              editing={list.editable && !open ? {
-                onMove: (wish, by) => move(list, wish, by),
-                onEdit: (wish) => begin({ kind: "wish", list, wish, added: 0 }),
-                onReceive: (wish) => void changeReceived(list, wish, "receive"),
-                onRemove: (wish) => begin({ kind: "remove-wish", list, wish }),
-              } : undefined}
+              onPurchase={(targetList, wish, asked) => purchase(targetList, wish, asked)}
+              onOpenList={(id) => {
+                setTarget({ kind: "list", id });
+                setStatus("");
+                setProblem(null);
+                requestAnimationFrame(() => { detailTitle.current?.focus(); });
+              }}
+              onDone={(message) => {
+                setStatus(message);
+                if (message) requestAnimationFrame(() => { if (document.activeElement === document.body) detailTitle.current?.focus(); });
+              }}
             />
-            {list.editable && (
-              <ReceivedWishes
-                key={`received-${list.id}`}
-                wishes={list.received}
+          )}
+          {list && !creating && (
+            <>
+              <ListNotes notes={list.notes} />
+              {list.wishes.length === 0 && !open && (
+                <p className="wish-empty">{list.received.length > 0 ? "This list has no active wishes." : "This list has no wishes yet."}</p>
+              )}
+              {list.editable && list.wishes.length >= limit.wishes && !open && (
+                <p className="wish-empty">This list has {limit.wishes} active wishes. Mark one received or remove one to add another.</p>
+              )}
+              <WishCollection
+                key={list.id}
+                wishes={list.wishes}
                 busy={busy}
-                editing={open ? undefined : {
-                  onRestore: list.wishes.length < limit.wishes ? (wish) => void changeReceived(list, wish, "restore") : undefined,
-                  onRemove: (wish) => begin({ kind: "remove-received", list, wish }),
-                }}
+                board
+                onPurchase={open ? undefined : (wish, asked) => purchase(list, wish, asked)}
+                editing={list.editable && !open ? {
+                  onMove: (wish, by) => move(list, wish, by),
+                  onEdit: (wish) => begin({ kind: "wish", list, wish, added: 0 }),
+                  onReceive: (wish) => void changeReceived(list, wish, "receive"),
+                  onRemove: (wish) => begin({ kind: "remove-wish", list, wish }),
+                } : undefined}
               />
-            )}
-            {list.editable && !open && (
-              <button className="quiet-button wish-remove-list" type="button" onClick={() => begin({ kind: "remove-list", list })}>Remove list</button>
-            )}
-          </>
-        )}
+              {list.editable && (
+                <ReceivedWishes
+                  key={`received-${list.id}`}
+                  wishes={list.received}
+                  busy={busy}
+                  editing={open ? undefined : {
+                    onRestore: list.wishes.length < limit.wishes ? (wish) => void changeReceived(list, wish, "restore") : undefined,
+                    onRemove: (wish) => begin({ kind: "remove-received", list, wish }),
+                  }}
+                />
+              )}
+              {list.editable && !open && (
+                <button className="quiet-button wish-remove-list" type="button" onClick={() => begin({ kind: "remove-list", list })}>Remove list</button>
+              )}
+            </>
+          )}
+        </div>
       </section>
     </div>
   );

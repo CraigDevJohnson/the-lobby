@@ -89,3 +89,10 @@ The local Go server served these captures. The list and its wishes are fictional
 - [Desktop](wish-pictures-desktop.png) shows a signed-in editor's list at 1280 × 900. Two wishes have pictures, and the wish without a link keeps the text-only row.
 - [Wish form](wish-pictures-form-desktop.png) shows the picture beside **Remove this picture** in the open wish form at 1280 × 900.
 - [Phone](wish-pictures-phone.png) shows the shared list as a signed-out guest in a 375-pixel-wide full-page capture.
+
+## Live family board
+
+The local Go server served these full-page captures. The lists and wishes are fictional.
+
+- [Desktop](wish-family-board-desktop.png) shows the selected family list and its search field at 1280 × 900.
+- [Phone](wish-family-board-phone.png) shows the picker above the filtered list at 320 × 800.
