@@ -29,18 +29,18 @@ const (
 // fakeGoogle is the parts of Google the site calls: the token endpoint,
 // UserInfo, the calendar list, event writes and revoke.
 type fakeGoogle struct {
-	mu          sync.Mutex
-	scope       string                       // what a code grants
-	refresh     map[string]string            // refresh tokens Google still takes -> the client given each
-	outage      bool                         // Google's token endpoint is down
-	events      map[string]map[string]string // calendar ID -> event ID -> body
-	readOnly    map[string]bool              // calendars the account can only read
-	gone        bool                         // the Family calendar was deleted
-	limited     bool                         // Google answers writes with a rate limit
-	revoked     []string
-	calls       int
-	onEventSave func()
-	onRevoke    func() // runs as Google revokes a token, when set
+	mu             sync.Mutex
+	scope          string // what a code grants
+	clientForToken map[string]string
+	outage         bool
+	events         map[string]map[string]string // calendar ID -> event ID -> body
+	readOnly       map[string]bool              // calendars the account can only read
+	gone           bool                         // the Family calendar was deleted
+	limited        bool                         // Google answers writes with a rate limit
+	revoked        []string
+	calls          int
+	onEventSave    func()
+	onRevoke       func() // runs as Google revokes a token, when set
 }
 
 func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -71,16 +71,14 @@ func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				fail(http.StatusBadRequest, `{"error":"invalid_grant"}`)
 				return
 			}
-			g.refresh["refresh-1"] = r.Form.Get("client_id")
+			g.clientForToken["refresh-1"] = r.Form.Get("client_id")
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access-1", "refresh_token": "refresh-1", "token_type": "Bearer", "expires_in": 3600, "scope": g.scope})
 		case "refresh_token":
-			client, ok := g.refresh[r.Form.Get("refresh_token")]
+			client, ok := g.clientForToken[r.Form.Get("refresh_token")]
 			if !ok {
 				fail(http.StatusBadRequest, `{"error":"invalid_grant"}`)
 				return
 			}
-			// A token given to another client, as one kept from before the
-			// site's client was replaced.
 			if client != r.Form.Get("client_id") {
 				fail(http.StatusUnauthorized, `{"error":"unauthorized_client","error_description":"test-sensitive-response"}`)
 				return
@@ -90,7 +88,7 @@ func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/revoke":
 		_ = r.ParseForm()
 		g.revoked = append(g.revoked, r.Form.Get("token"))
-		delete(g.refresh, r.Form.Get("token"))
+		delete(g.clientForToken, r.Form.Get("token"))
 		if g.onRevoke != nil {
 			g.onRevoke()
 		}
@@ -176,10 +174,10 @@ func newGoogleSite(t *testing.T) (*memberSite, *fakeGoogle) {
 	t.Helper()
 	m := newMemberSite(t)
 	g := &fakeGoogle{
-		scope:    "openid email " + google.ScopeEvents + " " + google.ScopeCalendarList,
-		refresh:  map[string]string{},
-		events:   map[string]map[string]string{},
-		readOnly: map[string]bool{},
+		scope:          "openid email " + google.ScopeEvents + " " + google.ScopeCalendarList,
+		clientForToken: map[string]string{},
+		events:         map[string]map[string]string{},
+		readOnly:       map[string]bool{},
 	}
 	srv := httptest.NewServer(g)
 	t.Cleanup(srv.Close)
@@ -541,7 +539,7 @@ func TestGoogleWithoutTheCalendarList(t *testing.T) {
 func TestGoogleAccessEnded(t *testing.T) {
 	m, g := newGoogleSite(t)
 	connect(t, m, same)
-	delete(g.refresh, "refresh-1")
+	delete(g.clientForToken, "refresh-1")
 	if code, body := m.add(t, familyCalendar); code != http.StatusUnauthorized || errorCode(t, body) != "google_expired" {
 		t.Fatalf("add: %d %s", code, body)
 	}
@@ -553,11 +551,6 @@ func TestGoogleAccessEnded(t *testing.T) {
 	}
 }
 
-// After the site's Google client is replaced, Google refuses the refresh
-// token each Member connected with. The Member is asked to connect again,
-// and their connection, calendar and daily update stay until they do, or
-// until Google takes the token again. An outage at Google isn't a reason to
-// connect again.
 func TestGoogleClientReplaced(t *testing.T) {
 	ctx := context.Background()
 	m, g := googleDailySite(t)
@@ -583,13 +576,11 @@ func TestGoogleClientReplaced(t *testing.T) {
 		t.Fatalf("kept %+v, want %+v; Google holds %v", got, kept, g.events)
 	}
 
-	// Google takes the token again.
 	m.tool.GoogleSettings = original
 	if a := m.googleStatus(t); a["connected"] != true || a["calendar_id"] != familyCalendar || a["daily"] != true {
 		t.Fatalf("status once Google takes the token = %v", a)
 	}
 
-	// The Member connects again through the replacement client.
 	m.tool.GoogleSettings = replaced
 	if to := connect(t, m, same); to != "/soccer?google=connected" {
 		t.Fatalf("callback sent the Member to %q", to)

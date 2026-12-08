@@ -8,7 +8,7 @@ import type { Division, Game, NextSessionAnswer, TeamSummary } from "./logic";
 // "gone": the league has no Team with that Team ID.
 // "invalid": the request was not usable as sent.
 // "full": My calendar already holds as many Teams as it can.
-// "expired": the Member's Google or iCloud access has ended, or was never given.
+// "expired": the Member needs to connect Google or iCloud Calendar, again or for the first time.
 // "calendar": the chosen Google or iCloud calendar can't take events.
 // "denied": Apple didn't take the Apple Account address and password.
 export type FailureKind = "league" | "tool" | "gone" | "invalid" | "full" | "expired" | "calendar" | "denied";

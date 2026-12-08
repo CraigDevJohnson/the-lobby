@@ -55,6 +55,9 @@ var (
 	// ErrEvent means an insert collided with an event the site's private
 	// game marker does not identify, so it must not be replaced.
 	ErrEvent = errors.New("google: event isn't owned by the site")
+	// ErrClientRejected means Google returned HTTP 401 during a refresh.
+	// The OAuth client may have changed or have invalid credentials.
+	ErrClientRejected = errors.New("google: client refused for the refresh token")
 	// ErrBusy means Google asked the client to back off.
 	ErrBusy = errors.New("google: rate or usage limit")
 	// ErrScope means the Member didn't allow listing their calendars.
@@ -131,11 +134,12 @@ func (c *Client) Access(ctx context.Context, s Settings, refresh string) (string
 		}
 		if re.Response != nil {
 			status := re.Response.StatusCode
-			if status == http.StatusTooManyRequests || status == http.StatusForbidden && limited(re.Body) {
+			switch {
+			case status == http.StatusUnauthorized:
+				return "", ErrClientRejected
+			case status == http.StatusTooManyRequests || status == http.StatusForbidden && limited(re.Body):
 				return "", ErrBusy
 			}
-			// A client configuration error applies to the site. Keep the
-			// Member's connection and leave the OAuth response out of logs.
 			return "", fmt.Errorf("google: token refresh status %d", status)
 		}
 		return "", errors.New("google: token refresh failed")
