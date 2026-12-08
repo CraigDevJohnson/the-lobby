@@ -24,6 +24,15 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/wish"
 )
 
+func TestConfigFromEnvReadsAlternateHostname(t *testing.T) {
+	const next = "next.example.com"
+	t.Setenv("SITE_ALTERNATE_HOSTNAME", next)
+
+	if got := ConfigFromEnv().AlternateHostname; got != next {
+		t.Fatalf("alternate hostname = %q, want %q", got, next)
+	}
+}
+
 // A calendar link's token stays out of the request log whether or not the
 // request matched a route: a wrong method or a longer path is logged as the
 // route too.

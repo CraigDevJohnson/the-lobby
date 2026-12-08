@@ -106,6 +106,8 @@ func ConfigFromEnv() Config {
 		KidsDoHURL:       os.Getenv("KIDS_DOH_URL"),
 		AdultsDoHURL:     os.Getenv("ADULTS_DOH_URL"),
 		GatewayRootCA:    os.Getenv("GATEWAY_ROOT_CA_PEM"),
+
+		AlternateHostname: os.Getenv("SITE_ALTERNATE_HOSTNAME"),
 	}
 }
 
