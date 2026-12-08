@@ -66,7 +66,7 @@ Signed in, after `lobby-verify launch --sign-in`:
 - [Signing in](./signing-in.md) covers being turned away, the Owner command, the Sign-in session, coming back to a page, removal, signing out and the minute after it.
 - [Tool access for a Member](./tool-access.md) covers The VIP Lobby's Tools, the refusal of a Tool not given on its page and on every route of it, a Tool given and taken, and Tools with no server.
 - [Lobby Admin](./lobby-admin.md) covers the Members, an invite, a Tool given and taken, a removal, and the Site card.
-- [Wish Lists](./wish-lists.md) covers a Member's list, a save from a page that is behind, list notes and their optional visibility on a Share link, when each wish was added and sorting newest first, with dates from other days through a fixture, two active Share links, a shopper's Purchase marks and their undoing, what the owner does not see, and turning sharing off.
+- [Wish Lists](./wish-lists.md) covers a Member's list, a save from a page that is behind, list notes and their optional visibility on a Share link, when each wish was added and sorting newest first, with dates from other days through a fixture, a Member's Purchase mark from `/wish` and its undoing in Your purchases, two active Share links, a shopper's Purchase marks and their undoing, what the owner does not see, and turning sharing off.
 - [Let's Plan Soccer for a Member](./soccer-my-calendar.md) covers Remembered teams, who else sees them, and an old Member link through a fixture, with Teams, with a Team that is gone and with none.
 - [Minecraft Launcher and Minecraft Admin](./minecraft.md) covers a World's start and stop, mods, players, operators and a restore, against the stand-in.
 - [Foundry and Foundry Admin](./foundry.md) covers the status, start and stop, against the stand-in.
@@ -78,7 +78,7 @@ A plain launch is a Visitor's site: a signed-out page is not proof of anything b
 
 Reachable after `--sign-in`, with no recipe yet. Drive them as a person would, and say in the report that no recipe covers them:
 
-- Wish Lists: rename, editing a wish beyond its title, Remove list, individual wish notes, tags, filters and the sorts by a tag, Replace link, a managed list, Purchase marks made from `/wish`.
+- Wish Lists: rename, editing a wish beyond its title, Remove list, individual wish notes, tags, filters and the sorts by a tag, Replace link, a managed list, Purchase marks made from `/wish` beyond one mark and its undoing.
 - The Minecraft Launcher: the other states, Bedrock and console help, removing an operator.
 - Foundry: `unresponsive`, a failed stop, and the refusals of a start or stop.
 - Lobby Admin: Sign out everywhere, and adding a Minecraft player from it.

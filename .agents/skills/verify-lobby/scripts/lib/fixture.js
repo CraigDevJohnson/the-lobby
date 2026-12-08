@@ -1,6 +1,6 @@
 "use strict";
 
-// A fixture is a state the site itself can no longer make. It is written
+// A fixture is a state the site cannot make in a run. It is written
 // straight into the run's table stand-in, so it proves nothing about how the
 // state came to be. Only what the site then does with it counts.
 
