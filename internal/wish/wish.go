@@ -8,6 +8,7 @@
 package wish
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -70,6 +71,10 @@ type Tool struct {
 	// checked (web.Handler.CurrentMember).
 	Check func(w http.ResponseWriter, r *http.Request) (m store.Member, ok bool, err error)
 	Log   *slog.Logger
+	// FindImage looks for a picture of the product at a wish's link. It
+	// answers an https address, or an error that is safe to log. When it is
+	// nil the site makes no lookups and keeps the pictures it has.
+	FindImage func(ctx context.Context, link string) (string, error)
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -104,6 +109,9 @@ type wishJSON struct {
 	Quantity quantity      `json:"quantity,omitempty"`
 	AddedAt  string        `json:"added_at,omitempty"`
 	Purchase *purchaseJSON `json:"purchase,omitempty"`
+
+	Image       string `json:"image,omitempty"`
+	RemoveImage bool   `json:"remove_image,omitempty"`
 }
 
 // quantity leaves zero for an omitted field. A null asks for one, and
@@ -201,7 +209,7 @@ func shownWishes(list []store.Wish, purchases map[string]map[string]int, buyer w
 	mine := buyer.buyers()
 	for _, x := range list {
 		wanted := x.Wanted()
-		item := wishJSON{ID: x.ID, Title: x.Title, URL: x.URL, Occasion: x.Occasion, Priority: x.Priority, Category: x.Category, Budget: x.Budget}
+		item := wishJSON{ID: x.ID, Title: x.Title, URL: x.URL, Occasion: x.Occasion, Priority: x.Priority, Category: x.Category, Budget: x.Budget, Image: x.Image}
 		if wanted > 1 {
 			item.Quantity = quantity(wanted)
 		}
@@ -258,6 +266,10 @@ func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 	}
 	if l.Revision == 0 {
 		l.ID = createdListID(l, m)
+	}
+	if err := t.setImages(r.Context(), &l, *body.Wishes); err != nil {
+		t.unavailable(w, "save", err)
+		return
 	}
 	saved, err := t.Store.SaveWishList(r.Context(), by, l)
 	if err != nil {

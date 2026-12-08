@@ -15,6 +15,7 @@ import (
 
 	"github.com/CraigDevJohnson/the-lobby/internal/foundry"
 	"github.com/CraigDevJohnson/the-lobby/internal/invite"
+	"github.com/CraigDevJohnson/the-lobby/internal/linkimage"
 	"github.com/CraigDevJohnson/the-lobby/internal/minecraft"
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
 	"github.com/CraigDevJohnson/the-lobby/internal/soccer"
@@ -375,7 +376,10 @@ func TestWishListsAreServedBehindTheirGrant(t *testing.T) {
 
 // The request log records a wish list change as its method, route and
 // outcome: the list's name, wishes, links, ids and the Member's address are
-// in the body, which nothing logs.
+// in the body, which nothing logs. A save also looks for a picture at the
+// wish's link, and that lookup's line says only whether it found one and
+// why not. The link here is an address the lookup refuses without a
+// connection, so the test asks nothing of another computer.
 func TestRequestLogKeepsWishListsOut(t *testing.T) {
 	var logged bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logged, nil))
@@ -393,7 +397,7 @@ func TestRequestLogKeepsWishListsOut(t *testing.T) {
 	}
 	cookie := rec.Result().Cookies()[0]
 	const list = `{"id":"0123456789abcdef0123456789abcdef","kind":"personal","name":"Private Name","notes":"Private sizes","revision":0,` +
-		`"wishes":[{"id":"11111111111111111111111111111111","title":"Private Title","url":"https://private.example/x","notes":"Private notes"}]}`
+		`"wishes":[{"id":"11111111111111111111111111111111","title":"Private Title","url":"https://127.0.0.1/Private-page","notes":"Private notes"}]}`
 	var saved struct{ ID string }
 	for _, c := range []struct{ method, body string }{
 		{http.MethodPut, list},
@@ -423,12 +427,13 @@ func TestRequestLogKeepsWishListsOut(t *testing.T) {
 		t.Fatal("the list was not saved")
 	}
 	out := logged.String()
-	for _, want := range []string{"path=/api/wish/lists status=200", "path=/api/wish/lists status=409", "path=/api/wish status=200", "path=/api/wish/lists status=204"} {
+	lookup := `msg="wish lists: image lookup" found=false why="` + linkimage.ErrNotPublic.Error() + `"`
+	for _, want := range []string{"path=/api/wish/lists status=200", "path=/api/wish/lists status=409", "path=/api/wish status=200", "path=/api/wish/lists status=204", lookup} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the log lacks %q: %s", want, out)
 		}
 	}
-	for _, private := range []string{"Private", "private.example", "kid@", "0123456789abcdef", "1111111111", "kid-1", cookie.Value, saved.ID} {
+	for _, private := range []string{"Private", "127.0.0.1", "kid@", "0123456789abcdef", "1111111111", "kid-1", cookie.Value, saved.ID} {
 		if strings.Contains(out, private) {
 			t.Errorf("the log carries %q: %s", private, out)
 		}

@@ -240,6 +240,9 @@ type Wish struct {
 	Budget   string `dynamodbav:"budget,omitempty"`
 	Quantity int    `dynamodbav:"quantity,omitempty"`
 	AddedAt  int64  `dynamodbav:"added_at,omitempty"`
+	// Image is the https address of a picture the site found at URL, or ""
+	// for none. Only the site sets it.
+	Image string `dynamodbav:"image,omitempty"`
 }
 
 // Wanted is how many units of w the recipient asks for.
