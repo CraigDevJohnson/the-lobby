@@ -133,7 +133,7 @@ export function ConnectedCalendar({
         {status.expired && (
           <p className="soccer-blocked" role="alert">
             {google
-              ? "Your Google access has ended. Connect again to add games."
+              ? "Connect Google Calendar again to add games."
               : "Apple no longer takes the password The Lobby had, so it was deleted. Connect again to add games."}
           </p>
         )}

@@ -258,10 +258,9 @@ type googleAnswer struct {
 	DailyUnavailable bool              `json:"daily_unavailable,omitempty"`
 }
 
-// connection is the Member's Google access, opened, and a fresh access
-// token. ok false means the answer is written already; a nil error with ok
-// false never happens. expired means the connection was dropped.
-func (t *Tool) connection(ctx context.Context, w http.ResponseWriter, s google.Settings, email string) (g store.Google, access string, expired, ok bool) {
+// connection opens the Member's Google connection and refreshes its token.
+// When ok is false, it has already written the response.
+func (t *Tool) connection(ctx context.Context, w http.ResponseWriter, s google.Settings, email string) (g store.Google, access string, reconnect, ok bool) {
 	g, err := t.Store.GetGoogle(ctx, email)
 	if errors.Is(err, store.ErrNotFound) {
 		return g, "", false, true
@@ -282,6 +281,9 @@ func (t *Tool) connection(ctx context.Context, w http.ResponseWriter, s google.S
 			t.Log.Error("soccer: drop the Google connection", "err", err)
 		}
 		return store.Google{}, "", true, true
+	case errors.Is(err, google.ErrClientRejected):
+		t.Log.Warn("soccer: Google refused the site's client for a connection", "err", err)
+		return g, "", true, true
 	case err != nil:
 		t.googleFailed(w, err)
 		return g, "", false, false
@@ -306,12 +308,12 @@ func (t *Tool) googleStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, googleAnswer{})
 		return
 	}
-	g, access, expired, ok := t.connection(r.Context(), w, s, email)
+	g, access, reconnect, ok := t.connection(r.Context(), w, s, email)
 	if !ok {
 		return
 	}
 	if access == "" {
-		writeJSON(w, http.StatusOK, googleAnswer{Available: true, Expired: expired})
+		writeJSON(w, http.StatusOK, googleAnswer{Available: true, Expired: reconnect})
 		return
 	}
 	cals, err := t.googleCalendars(r.Context(), access)
@@ -381,13 +383,13 @@ func (t *Tool) googleAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	g, access, expired, ok := t.connection(ctx, w, s, email)
+	g, access, reconnect, ok := t.connection(ctx, w, s, email)
 	switch {
 	case !ok:
 		return
 	case access == "":
 		code := "google_not_connected"
-		if expired {
+		if reconnect {
 			code = "google_expired"
 		}
 		writeError(w, http.StatusUnauthorized, code, "connect Google Calendar first")
