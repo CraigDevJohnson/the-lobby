@@ -411,7 +411,7 @@ function Panel({
 }
 
 function Steps({ children }: { children: ReactNode }) {
-  return <ol className="mc-steps">{children}</ol>;
+  return <ol className="mc-steps" role="list">{children}</ol>;
 }
 
 type Copyable = {

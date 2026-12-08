@@ -1,20 +1,30 @@
 import { useRef, useState } from "react";
 import { addMyTeams, MAX_MINE, removeMyTeam, revokeMyLink, ToolError, type MyCalendar } from "./api";
 import { plural, type TeamSummary } from "./logic";
-import { Icon, LeagueDown, ToolDown } from "./parts";
+import { Dots, Icon, LeagueDown, ToolDown } from "./parts";
 
+export type MineState = "loading" | "ready" | "failed";
+
+// Requests on their way keep focus on the control that sent them: the
+// controls take aria-disabled rather than disabled, and their handlers check
+// working themselves.
 export function MyCalendarCard({
   mine,
+  state,
+  onRetry,
   selected,
   onChange,
   say,
 }: {
   mine: MyCalendar | null;
+  state: MineState;
+  onRetry: () => void;
   selected: TeamSummary[];
   onChange: (m: MyCalendar) => boolean;
   say: (text: string) => void;
 }) {
   const [working, setWorking] = useState<"add" | "remove" | "revoke" | null>(null);
+  const [forgetting, setForgetting] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<"add" | "full" | "league" | "gone" | "remove" | "revoke" | null>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -45,6 +55,7 @@ export function MyCalendarCard({
     if (working) return;
     setFailure(null);
     setWorking("remove");
+    setForgetting(id);
     try {
       if (onChange(await removeMyTeam(id))) {
         say(`${name} removed from your remembered teams.`);
@@ -56,6 +67,7 @@ export function MyCalendarCard({
       setFailure("remove");
     } finally {
       setWorking(null);
+      setForgetting(null);
     }
   }
 
@@ -82,9 +94,15 @@ export function MyCalendarCard({
         Remembered teams
       </h2>
       <p className="soccer-help">
-        Remember up to {MAX_MINE} teams for daily calendar updates. Each team follows its next Session when the league
+        Remember up to {MAX_MINE} Teams for daily calendar updates. Each Team follows its next Session when the league
         lists a clear match.
       </p>
+      {state === "loading" && (
+        <p className="soccer-status" role="status">
+          <Dots /> Loading remembered teams…
+        </p>
+      )}
+      {state === "failed" && <ToolDown what="Your remembered teams didn’t load." onRetry={onRetry} />}
       {mine?.teams.length ? (
         <ul ref={list} className="soccer-rows">
           {mine.teams.map((team) => (
@@ -100,7 +118,8 @@ export function MyCalendarCard({
                 type="button"
                 className="soccer-remove"
                 aria-label={`Forget ${team.name}`}
-                disabled={working !== null}
+                aria-disabled={working !== null || undefined}
+                data-busy={forgetting === team.team_ids[0] || undefined}
                 onClick={() => void remove(team.team_ids[0], team.name)}
               >
                 <Icon name="close" />
@@ -114,27 +133,28 @@ export function MyCalendarCard({
           type="button"
           className="quiet-button soccer-another"
           onClick={() => void remember()}
-          disabled={working !== null || over}
+          aria-disabled={working !== null || over || undefined}
+          data-busy={working === "add" || undefined}
         >
           <Icon name="plus" />
           {working === "add" ? "Remembering…" : `Remember ${plural(newTeams.length, "selected team")}`}
         </button>
       ) : (
-        selected.length === 0 && <p className="soccer-hint">Use Find a team to choose a team to remember.</p>
+        selected.length === 0 && <p className="soccer-hint">Use Find a team to choose a Team to remember.</p>
       )}
       {(over || failure === "full") && (
         <p className="soccer-blocked">
-          You can remember up to {MAX_MINE} teams. Remove a selected or remembered team to make room.
+          You can remember up to {MAX_MINE} Teams. Remove a selected or remembered Team to make room.
         </p>
       )}
-      {failure === "league" && <LeagueDown what="Your teams couldn’t be remembered." onRetry={() => void remember()} />}
+      {failure === "league" && <LeagueDown what="Your Teams couldn’t be remembered." onRetry={() => void remember()} />}
       {failure === "gone" && (
         <p className="soccer-blocked" role="alert">
-          The league no longer lists a selected team. Find its current Team ID and try again.
+          The league no longer lists a selected Team. Find its current Team ID and try again.
         </p>
       )}
-      {failure === "add" && <ToolDown what="Your teams couldn’t be remembered." onRetry={() => void remember()} />}
-      {failure === "remove" && <ToolDown what="That team wasn’t removed." />}
+      {failure === "add" && <ToolDown what="Your Teams couldn’t be remembered." onRetry={() => void remember()} />}
+      {failure === "remove" && <ToolDown what="That Team wasn’t removed." />}
       {mine?.url && (
         <div className="soccer-also">
           <p className="soccer-hint">If you still subscribe to your old Member link, using daily updates in the same calendar app can show games twice.</p>
@@ -151,15 +171,17 @@ export function MyCalendarCard({
                   autoFocus
                   aria-describedby="revoke-warning"
                   onClick={() => void revoke()}
-                  disabled={working !== null}
+                  aria-disabled={working !== null || undefined}
+                  data-busy={working === "revoke" || undefined}
                 >
                   Stop Member link
                 </button>
                 <button
                   type="button"
                   className="quiet-button"
-                  disabled={working !== null}
+                  aria-disabled={working !== null || undefined}
                   onClick={() => {
+                    if (working) return;
                     setConfirming(false);
                     requestAnimationFrame(() => revokeButton.current?.focus());
                   }}
@@ -173,8 +195,10 @@ export function MyCalendarCard({
               ref={revokeButton}
               type="button"
               className="quiet-button soccer-also-action"
-              disabled={working !== null}
-              onClick={() => setConfirming(true)}
+              aria-disabled={working !== null || undefined}
+              onClick={() => {
+                if (!working) setConfirming(true);
+              }}
             >
               Stop old Member link…
             </button>

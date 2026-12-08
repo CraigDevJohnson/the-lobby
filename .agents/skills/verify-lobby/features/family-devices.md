@@ -51,5 +51,5 @@ Preconditions:
 - The certificate checks read the first payload of the adult profile, `PayloadContent.0`. If `plutil` finds no value there, the site has ordered the payloads another way: look for the payload whose `PayloadType` is `com.apple.security.root`, and report the change.
 - A second download of the same name replaces the first file under `downloads/`. The Control step holds only before the run's first download.
 - A click on a download link without `--download` saves nothing.
-- With `--no-profiles` a download link is marked disabled but can still be clicked. It then shows the server's `not_configured` answer as a bare page. Open `/admin` again afterwards.
+- With `--no-profiles` a download link is marked disabled and clicking it keeps the browser on `/admin`. Opening the profile's address directly still answers with the server's `not_configured` page.
 - `site profile` writes into the folder it runs in. `lobby-verify cli` runs it in an empty scratch folder and keeps the file in the `cli/` folder of the run's evidence.

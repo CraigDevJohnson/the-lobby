@@ -59,8 +59,9 @@ function play(el: Element | null | undefined, keyframes: Keyframe[], options: Ke
 }
 
 // Each glyph's own move, drawn from what the Tool does: the calendar flips to
-// its next page, the block hops and turns, the F stamps like a press, and an
-// admin gear turns two teeth.
+// its next page, the block hops and turns, the F stamps like a press, the
+// gift's lid hops off and lands back on its box, and an admin gear turns two
+// teeth.
 const MOVES: Record<string, (svg: Element) => void> = {
   calendar(svg) {
     play(
@@ -117,6 +118,31 @@ const MOVES: Record<string, (svg: Element) => void> = {
         { transform: "translateY(0) scale(1)" },
       ],
       { duration: 560 },
+    );
+  },
+  gift(svg) {
+    // The lid lifts with a tip, drops back square, and the box squats a
+    // little as it lands.
+    play(
+      svg.querySelector(".glyph-lid"),
+      [
+        { transform: "translateY(0) rotate(0deg)", easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
+        { transform: "translateY(-4px) rotate(-9deg)", offset: 0.38, easing: "cubic-bezier(0.6, 0, 0.9, 0.5)" },
+        { transform: "translateY(0) rotate(0deg)", offset: 0.62, easing: "ease-out" },
+        { transform: "translateY(-0.75px) rotate(0deg)", offset: 0.78, easing: "ease-in" },
+        { transform: "translateY(0) rotate(0deg)" },
+      ],
+      { duration: 600 },
+    );
+    play(
+      svg.querySelector(".glyph-body"),
+      [
+        { transform: "scale(1, 1)" },
+        { transform: "scale(1, 1)", offset: 0.6, easing: "ease-out" },
+        { transform: "scale(1.06, 0.92)", offset: 0.72, easing: "ease-in-out" },
+        { transform: "scale(1, 1)" },
+      ],
+      { duration: 600 },
     );
   },
   gear(svg) {

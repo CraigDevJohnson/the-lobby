@@ -5,7 +5,7 @@ import { PitchCalendar } from "./art";
 import { Delivery } from "./Delivery";
 import { Finder } from "./Finder";
 import { Games } from "./Games";
-import { MyCalendarCard } from "./MyCalendar";
+import { MyCalendarCard, type MineState } from "./MyCalendar";
 import { NextSession } from "./NextSession";
 import { NO_PICKS, plural, reduce, type Chosen, type Problem, type TeamSummary } from "./logic";
 import { Dots, Icon } from "./parts";
@@ -54,12 +54,15 @@ export function LetsPlanSoccer() {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
-  // My calendar, once read. If it can't be read, the Teams list stays
-  // hidden; adding Teams still works and brings it back. A change made
-  // before the first read answers wins over that read, and a change that
-  // answers after the Member changed is dropped.
+  // My calendar, once read. If it can't be read, Remembered teams says so
+  // and offers Retry; adding Teams still works and brings it back. A change
+  // made before the first read answers wins over that read, and a change
+  // that answers after the Member changed is dropped.
   const [saved, setMine] = useState<{ owner: string; calendar: MyCalendar } | null>(null);
   const mine = saved?.owner === owner ? saved.calendar : null;
+  const [readFailed, setReadFailed] = useState<string | null>(null); // whose read failed
+  const [reads, setReads] = useState(0); // Retry reads it again
+  const mineState: MineState = mine ? "ready" : readFailed === owner ? "failed" : "loading";
   const changedMine = useRef(false);
   const ownerNow = useRef(owner);
   ownerNow.current = owner;
@@ -75,15 +78,19 @@ export function LetsPlanSoccer() {
   useEffect(() => {
     changedMine.current = false;
     setMine(null);
+    setReadFailed(null);
     if (!owner) return;
     const stop = new AbortController();
     getMyCalendar(stop.signal)
       .then((m) => {
         if (!stop.signal.aborted && !changedMine.current) setMine({ owner, calendar: m });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!stop.signal.aborted) setReadFailed(owner);
+      });
     return () => stop.abort();
-  }, [owner]);
+  }, [owner, reads]);
+  const readMineAgain = useCallback(() => setReads((n) => n + 1), []);
   const addMine = useCallback(
     async (team: TeamSummary, after: string) => {
       try {
@@ -214,7 +221,17 @@ export function LetsPlanSoccer() {
               mine={granted ? { held: new Set(mine?.teams.map((t) => t.team_ids[0])), onAdd: addMine } : undefined}
             />
 
-            {granted && <MyCalendarCard key={owner} mine={mine} selected={picks.teams} onChange={changeMine} say={setSaid} />}
+            {granted && (
+              <MyCalendarCard
+                key={owner}
+                mine={mine}
+                state={mineState}
+                onRetry={readMineAgain}
+                selected={picks.teams}
+                onChange={changeMine}
+                say={setSaid}
+              />
+            )}
 
             <div ref={findCard} className="soccer-anchor">
               <Finder added={added} onAdd={add} focusRef={finder} />
@@ -268,6 +285,7 @@ export function LetsPlanSoccer() {
               key={JSON.stringify([owner, googleBack])}
               picks={picks}
               myTeams={mine?.teams.length}
+              myTeamsFailed={mineState === "failed"}
               owner={owner}
               googleBack={googleBack}
             />

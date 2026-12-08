@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { changePlayer, EDITION, nameProblem, playerOutcome, type Edition, type Player } from "../minecraft/adminTools";
+import { register, useFocusNext } from "../minecraft/focusNext";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import { TOOLS } from "../tools";
@@ -66,15 +67,18 @@ const GRANTS = TOOLS.map((t) => ({ id: t.id, name: t.name }));
 const KNOWN = GRANTS.map((g) => g.id);
 const nameOf = (id: string) => GRANTS.find((g) => g.id === id)?.name ?? id;
 
-const STILL_NO_ACCESS = "Checked just now. We still can’t check your access.";
+const STILL_NO_ACCESS = "Checked just now. We still couldn’t check your access.";
 const STILL_UNAVAILABLE = "Checked just now. We still can’t load the Members.";
+const COPY_FAILED = "Copying didn’t work here. The invite is selected above, so you can copy it yourself.";
+
+const COPIED_MS = 4000;
 
 export function LobbyAdmin() {
   const [view, setView] = useState<View>({ kind: "checking" });
   const [pending, setPending] = useState<Pending | null>(null);
   // What the last change to the list did, and what the last add did.
   const [listSaid, setListSaid] = useState<React.ReactNode>("");
-  const [added, setAdded] = useState<{ text: string; player?: string; invite?: string } | null>(null);
+  const [added, setAdded] = useState<{ email: string; text: string; player?: string; invite?: string } | null>(null);
   // The address whose Remove is asking first.
   const [removing, setRemoving] = useState("");
   // The address just given Minecraft Launcher whose row asks for their
@@ -119,6 +123,25 @@ export function LobbyAdmin() {
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  // A page shown again, from another tab or from the browser's history,
+  // reads the Members again, unless a change is on its way.
+  const changing = useRef(false);
+  changing.current = pending !== null;
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === "visible" && !changing.current) void load();
+    };
+    const restored = (e: PageTransitionEvent) => {
+      if (e.persisted) again();
+    };
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("pageshow", restored);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("pageshow", restored);
+    };
   }, [load]);
 
   useEffect(() => {
@@ -218,6 +241,7 @@ export function LobbyAdmin() {
     const code = await change({ kind: "remove", email: m.email }, () => removeMember(m.email));
     if (code === "busy") return;
     setRemoving("");
+    if (code === "") setAdded((a) => (a?.email === m.email ? null : a));
     setListSaid(removeOutcome(m.email, code));
     // The row and its buttons are gone, so focus goes to what happened.
     requestAnimationFrame(() => listStatus.current?.focus());
@@ -251,6 +275,7 @@ export function LobbyAdmin() {
     });
     if (code === "busy") return false;
     setAdded({
+      email: typed,
       text: addOutcome(typed, code, emailed),
       player: joined || undefined,
       invite: code === "" ? inviteText(window.location.origin, typed) : undefined,
@@ -261,6 +286,9 @@ export function LobbyAdmin() {
   };
 
   const member = view.kind !== "checking" && view.kind !== "signed-out";
+  // The lead says what the page is for, to the Owner and to a Visitor about
+  // to sign in; a problem says what's wrong instead.
+  const showLead = view.kind === "checking" || view.kind === "roster" || view.kind === "signed-out";
 
   return (
     <div className="page lobby-admin">
@@ -284,7 +312,7 @@ export function LobbyAdmin() {
         <h1 ref={title} className="la-title" tabIndex={-1}>
           Lobby Admin
         </h1>
-        {(view.kind === "checking" || view.kind === "roster") && (
+        {showLead && (
           <p className="la-lead">Who can sign in to The Lobby, and which Tools each Member can open.</p>
         )}
 
@@ -339,6 +367,7 @@ export function LobbyAdmin() {
               className="tactile tactile-small"
               type="button"
               aria-disabled={view.retrying ? true : undefined}
+              data-busy={view.retrying || undefined}
               onClick={() => void retry()}
             >
               {view.retrying ? "Checking…" : "Retry"}
@@ -417,6 +446,38 @@ function Members({
   onNotNow: () => void;
 }) {
   const busy = pending !== null || undefined;
+  const question = useRef<HTMLSpanElement>(null);
+  const removeButtons = useRef(new Map<string, HTMLButtonElement>());
+  const launchers = useRef(new Map<string, HTMLInputElement>());
+  const focusNext = useFocusNext();
+
+  // Remove asks first, and the question takes focus; Keep, or Escape, puts
+  // it back on Remove.
+  const ask = (email: string) => {
+    if (pending) return;
+    onAskRemove(email);
+    focusNext(() => question.current);
+  };
+
+  const keep = (email: string) => {
+    if (pending) return;
+    onAskRemove("");
+    focusNext(() => removeButtons.current.get(email));
+  };
+
+  // Not now puts focus back on the Minecraft Launcher tick that asked.
+  const notNow = (email: string) => {
+    if (pending) return;
+    onNotNow();
+    focusNext(() => launchers.current.get(email));
+  };
+
+  const onEscape = (close: () => void) => (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || pending) return;
+    e.preventDefault();
+    close();
+  };
+
   return (
     <section className="mcx la-members" aria-labelledby="la-members-title">
       <h2 id="la-members-title" className="mcx-title">
@@ -429,17 +490,24 @@ function Members({
       {roster.members.length === 0 ? (
         <p className="mcx-quiet">Nobody is a Member yet.</p>
       ) : (
-        <ul className="mcx-list">
+        <ul className="mcx-list" role="list">
           {roster.members.map((m) => {
             const self = m.email === roster.you;
             const extra = otherGrants(m, KNOWN);
             const added = addedLine(m, now);
+            const leaving = pending?.kind === "remove" && pending.email === m.email;
+            const signingOut = pending?.kind === "sign-out" && pending.email === m.email;
             return (
               <li key={m.email} className="mcx-item la-member">
                 <div className="la-who">
                   <p className="mcx-name">
                     {m.email}
-                    {self && <span className="mcx-tag la-you">You</span>}
+                    {self && (
+                      <>
+                        {" "}
+                        <span className="mcx-tag la-you">You</span>
+                      </>
+                    )}
                   </p>
                   <p className="la-meta">
                     {added && `${added} · `}
@@ -459,10 +527,12 @@ function Members({
                       return (
                         <label key={g.id} className="la-tool" data-mine={mine || undefined}>
                           <input
+                            ref={g.id === MINECRAFT ? register(launchers.current, m.email) : undefined}
                             type="checkbox"
                             checked={on}
                             disabled={mine}
                             aria-disabled={(!mine && busy) || undefined}
+                            data-busy={asking || undefined}
                             aria-describedby={mine ? `la-own-${g.id}` : undefined}
                             onChange={() => {
                               if (!pending && !mine) onGrant(m, g.id, !on);
@@ -483,17 +553,30 @@ function Members({
 
                 <div className="la-acts" data-confirm={removing === m.email || offering === m.email || undefined}>
                   {removing === m.email ? (
-                    <span className="mcx-confirm">
-                      <span>Remove {m.email}? Their Tools, calendar link and saved teams go too.</span>
-                      <button className="quiet-button" type="button" aria-disabled={busy} onClick={() => onRemove(m)}>
-                        {pending?.kind === "remove" ? "Removing…" : "Yes, remove"}
+                    <span className="mcx-confirm" onKeyDown={onEscape(() => keep(m.email))}>
+                      <span ref={question} className="mcx-confirm-question" tabIndex={-1}>
+                        Remove {m.email}? Their Tools, calendar link and saved teams go too.
+                      </span>
+                      <button
+                        className="quiet-button"
+                        type="button"
+                        aria-disabled={busy}
+                        data-busy={leaving || undefined}
+                        onClick={() => !pending && onRemove(m)}
+                      >
+                        {leaving ? "Removing…" : "Yes, remove"}
                       </button>
-                      <button className="quiet-button" type="button" onClick={() => onAskRemove("")}>
+                      <button className="quiet-button" type="button" aria-disabled={busy} onClick={() => keep(m.email)}>
                         Keep
                       </button>
                     </span>
                   ) : offering === m.email ? (
-                    <AllowlistAsk pending={pending} onAdd={(p) => onAllowlist(m, p)} onNotNow={onNotNow} />
+                    <AllowlistAsk
+                      pending={pending}
+                      onAdd={(p) => onAllowlist(m, p)}
+                      onNotNow={() => notNow(m.email)}
+                      onKeyDown={onEscape(() => notNow(m.email))}
+                    />
                   ) : (
                     <>
                       {(self ? m.devices > 1 : m.devices > 0) && (
@@ -501,18 +584,21 @@ function Members({
                           className="quiet-button"
                           type="button"
                           aria-disabled={busy}
+                          data-busy={signingOut || undefined}
                           onClick={() => !pending && onSignOut(m, self)}
                         >
-                          {pending?.kind === "sign-out" && pending.email === m.email
-                            ? "Signing out…"
-                            : self
-                              ? "Sign out my other devices"
-                              : "Sign out everywhere"}
-                          {!self && <span className="visually-hidden"> {m.email}</span>}
+                          {signingOut ? "Signing out…" : self ? "Sign out my other devices" : "Sign out everywhere"}
+                          {!self && <span className="visually-hidden"> for {m.email}</span>}
                         </button>
                       )}
                       {!self && (
-                        <button className="quiet-button" type="button" onClick={() => onAskRemove(m.email)}>
+                        <button
+                          ref={register(removeButtons.current, m.email)}
+                          className="quiet-button"
+                          type="button"
+                          aria-disabled={busy}
+                          onClick={() => ask(m.email)}
+                        >
                           Remove<span className="visually-hidden"> {m.email}</span>
                         </button>
                       )}
@@ -532,21 +618,25 @@ function Members({
 }
 
 // The question a Member's row asks once they can open Minecraft Launcher:
-// their player, for the allowlist. Not now closes it and sends nothing.
+// their player, for the allowlist. Not now, or Escape, closes it and sends
+// nothing.
 function AllowlistAsk({
   pending,
   onAdd,
   onNotNow,
+  onKeyDown,
 }: {
   pending: Pending | null;
   onAdd: (p: Player) => void;
   onNotNow: () => void;
+  onKeyDown: (e: KeyboardEvent) => void;
 }) {
   const [edition, setEdition] = useState<Edition>("java");
   const [name, setName] = useState("");
   const [problem, setProblem] = useState("");
   const ask = useId();
   const busy = pending !== null || undefined;
+  const sending = pending?.kind === "allowlist";
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -560,7 +650,7 @@ function AllowlistAsk({
   };
 
   return (
-    <form className="la-ask" aria-labelledby={ask} onSubmit={submit} noValidate>
+    <form className="la-ask" aria-labelledby={ask} onSubmit={submit} onKeyDown={onKeyDown} noValidate>
       <p id={ask} className="la-ask-line">
         Add their player name to the allowlist?
       </p>
@@ -569,6 +659,7 @@ function AllowlistAsk({
         name={name}
         problem={problem}
         optional={false}
+        busy={sending}
         onEdition={(e) => {
           setEdition(e);
           setProblem("");
@@ -579,10 +670,10 @@ function AllowlistAsk({
         }}
       />
       <span className="mcx-confirm">
-        <button className="quiet-button" type="submit" aria-disabled={busy}>
-          {pending?.kind === "allowlist" ? "Adding…" : "Add to allowlist"}
+        <button className="quiet-button" type="submit" aria-disabled={busy} data-busy={sending || undefined}>
+          {sending ? "Adding…" : "Add to allowlist"}
         </button>
-        <button className="quiet-button" type="button" aria-disabled={busy} onClick={() => !pending && onNotNow()}>
+        <button className="quiet-button" type="button" aria-disabled={busy} onClick={onNotNow}>
           Not now
         </button>
       </span>
@@ -591,12 +682,14 @@ function AllowlistAsk({
 }
 
 // A player's edition and name, as Minecraft Admin's Players card asks for
-// them, with what is wrong with the name under it.
+// them, with what is wrong with the name under it. While busy, the request
+// that carries them is on its way, so they stay as sent.
 function PlayerFields({
   edition,
   name,
   problem,
   optional,
+  busy,
   onEdition,
   onName,
 }: {
@@ -604,6 +697,7 @@ function PlayerFields({
   name: string;
   problem: string;
   optional: boolean;
+  busy: boolean;
   onEdition: (e: Edition) => void;
   onName: (name: string) => void;
 }) {
@@ -614,7 +708,13 @@ function PlayerFields({
         <legend className="mca-find-label">Edition</legend>
         {(["java", "bedrock"] as const).map((e) => (
           <label key={e}>
-            <input type="radio" name={`${field}-edition`} checked={edition === e} onChange={() => onEdition(e)} />
+            <input
+              type="radio"
+              name={`${field}-edition`}
+              checked={edition === e}
+              aria-disabled={busy || undefined}
+              onChange={() => !busy && onEdition(e)}
+            />
             {EDITION[e]}
           </label>
         ))}
@@ -625,6 +725,7 @@ function PlayerFields({
           id={field}
           type="text"
           value={name}
+          readOnly={busy}
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
@@ -662,7 +763,8 @@ function Invite({
   const [edition, setEdition] = useState<Edition>("java");
   const [name, setName] = useState("");
   const [nameSaid, setNameSaid] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const inviteLine = useRef<HTMLParagraphElement>(null);
   const field = useId();
   const adding = pending?.kind === "add";
   // The player is asked for, and sent, only while Minecraft Launcher is
@@ -677,7 +779,7 @@ function Invite({
     const q = typed ? nameProblem(edition, typed) : "";
     setProblem("");
     setNameSaid("");
-    setCopied(false);
+    setCopied("idle");
     if (p || q) {
       // Cleared first, so pressing Add Member again says it again.
       requestAnimationFrame(() => {
@@ -694,12 +796,28 @@ function Invite({
     }
   };
 
+  useEffect(() => {
+    if (copied !== "copied") return;
+    const t = window.setTimeout(() => setCopied("idle"), COPIED_MS);
+    return () => window.clearTimeout(t);
+  }, [copied]);
+
+  // Where the clipboard can't be written, the invite is selected for the
+  // Owner to copy themselves, and the page says so.
   const copy = async (text: string) => {
+    setCopied("idle");
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
+      setCopied("copied");
     } catch {
-      setCopied(false);
+      setCopied("failed");
+      const line = inviteLine.current;
+      const selection = window.getSelection();
+      if (!line || !selection) return;
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      selection.removeAllRanges();
+      selection.addRange(range);
     }
   };
 
@@ -716,6 +834,7 @@ function Invite({
             id={field}
             type="email"
             value={email}
+            readOnly={adding}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
@@ -742,7 +861,12 @@ function Invite({
                 <input
                   type="checkbox"
                   checked={tools.includes(g.id)}
-                  onChange={(e) => setTools((t) => (e.target.checked ? [...t, g.id] : t.filter((x) => x !== g.id)))}
+                  aria-disabled={adding || undefined}
+                  onChange={(e) => {
+                    if (adding) return;
+                    const on = e.target.checked;
+                    setTools((t) => (on ? [...t, g.id] : t.filter((x) => x !== g.id)));
+                  }}
                 />
                 {g.name}
               </label>
@@ -757,6 +881,7 @@ function Invite({
               name={name}
               problem={nameSaid}
               optional
+              busy={adding}
               onEdition={(e) => {
                 setEdition(e);
                 setNameSaid("");
@@ -769,22 +894,31 @@ function Invite({
             />
           </fieldset>
         )}
-        <button className="tactile tactile-small" type="submit" aria-disabled={pending !== null || undefined}>
+        <button
+          className="tactile tactile-small"
+          type="submit"
+          aria-disabled={pending !== null || undefined}
+          data-busy={adding || undefined}
+        >
           {adding ? "Adding…" : "Add Member"}
         </button>
       </form>
-      <div className="mcx-said la-added" role="status">
-        {added && <p>{added.text}</p>}
+      {/* Only the outcomes are read out; the invite itself is read where it
+          stands, after "Send them this:". */}
+      <div className="la-added">
+        <p role="status">{added?.text}</p>
         {added?.invite && (
           <>
-            <p className="la-invite-text">{added.invite}</p>
+            <p ref={inviteLine} className="la-invite-text">
+              {added.invite}
+            </p>
             <button className="quiet-button" type="button" onClick={() => void copy(added.invite!)}>
-              {copied ? "Copied" : "Copy invite"}
+              {copied === "copied" ? "Copied" : "Copy invite"}
             </button>
           </>
         )}
-        {/* After the invite, so "Send them this:" leads straight to it. */}
-        {added?.player && <p>{added.player}</p>}
+        <p role="status">{copied === "failed" && added?.invite ? COPY_FAILED : ""}</p>
+        <p role="status">{added?.player}</p>
       </div>
     </section>
   );

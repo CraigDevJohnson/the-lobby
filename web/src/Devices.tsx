@@ -66,8 +66,7 @@ async function checkReadiness(): Promise<Readiness> {
 
 const STATUS: Record<Exclude<Readiness["kind"], "checking">, string> = {
   ready: "Both profiles are ready to install.",
-  "not-configured":
-    "The profiles aren’t configured yet: the family filter hasn’t been set up, or its details haven’t reached the site. The links below answer with an error until then.",
+  "not-configured": "The profiles aren’t configured yet. The downloads below are unavailable until then.",
   unknown: "Couldn’t check whether the profiles are ready. The links below still work if they are.",
 };
 
@@ -117,15 +116,18 @@ export function FamilyDevices() {
                     {p.name}
                   </h2>
                   <p className="devices-profile-summary">{p.summary}</p>
+                  {/* Unavailable links keep their address, so the page still
+                      reads the same without JavaScript; they only take no press. */}
                   <a
                     className="tactile tactile-small devices-download"
                     href={`/admin/profiles/${p.file}`}
                     aria-disabled={notConfigured || undefined}
+                    onClick={notConfigured ? (e) => e.preventDefault() : undefined}
                   >
                     Download {p.file}
                   </a>
                 </div>
-                <ol className="devices-steps">
+                <ol className="devices-steps" role="list">
                   {p.steps.map((step) => (
                     <li key={step}>{step}</li>
                   ))}
