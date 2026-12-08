@@ -18,6 +18,7 @@ import {
   type Browse,
   type Tag,
 } from "./browse";
+import { MovingRows } from "./Moves";
 import { WishImage } from "./WishImage";
 
 export type Outcome = { ok: boolean; message: string };
@@ -166,20 +167,88 @@ function PurchaseCount({ wish, purchase, quantity, pending, onPurchase }: {
   );
 }
 
-function BrowseControls({ wishes, shown, browse, onChange }: {
+function BrowseControls({ wishes, shown, browse, board, onChange }: {
   wishes: Wish[];
   shown: number;
   browse: Browse;
+  board: boolean;
   onChange: (browse: Browse) => void;
 }) {
   const summary = useRef<HTMLElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const searchID = useId();
   if (wishes.length === 0) return null;
   const offered = sorts(wishes);
   const available = tags.map((tag) => ({ tag, options: choices(wishes, tag) })).filter(({ options }) => options.length > 0);
+  const purchases = hasPurchaseState(wishes);
+  const count = shown < wishes.length ? `Showing ${shown} of ${wishes.length} wishes.` : "";
 
   function filter(tag: Tag, value: string) {
     const { [tag]: _, ...others } = browse.filters;
     onChange({ ...browse, filters: value ? { ...others, [tag]: value } : others });
+  }
+
+  const query = <input id={board ? searchID : undefined} ref={search} type="search" value={browse.query} autoComplete="off" onChange={(event) => onChange({ ...browse, query: event.target.value })} />;
+  const refinements = (
+    <>
+      {purchases && (
+        <label>
+          Purchase status
+          <select
+            value={browse.purchase}
+            onChange={(event) => onChange({ ...browse, purchase: purchaseFilters.find((item) => item === event.target.value) ?? "any" })}
+          >
+            {purchaseFilters.map((value) => <option key={value} value={value}>{purchaseFilterNames[value]}</option>)}
+          </select>
+        </label>
+      )}
+      {offered.length > 1 && (
+        <label>
+          Sort by
+          <select
+            value={browse.sort}
+            onChange={(event) => onChange({ ...browse, sort: offered.find((sort) => sort === event.target.value) ?? "saved" })}
+          >
+            {offered.map((sort) => <option key={sort} value={sort}>{sortNames[sort]}</option>)}
+          </select>
+        </label>
+      )}
+      {available.map(({ tag, options }) => (
+        <label key={tag}>
+          {tagNames[tag]}
+          <select value={browse.filters[tag] ?? ""} onChange={(event) => filter(tag, event.target.value)}>
+            <option value="">Any</option>
+            {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+      ))}
+    </>
+  );
+  const clear = !inSavedOrder(browse) && (
+    <button className="quiet-button" type="button" onClick={() => { onChange(savedOrder); (board ? search : summary).current?.focus(); }}>
+      Clear filters and sort
+    </button>
+  );
+
+  // The family board keeps Search in view, with the count of what it shows
+  // on the same line, and folds the rest away only when there is a rest.
+  if (board) {
+    return (
+      <div className="wish-browse">
+        <div className="wish-search">
+          <label htmlFor={searchID}>Search</label>
+          <p className="wish-browse-count" role="status">{count}</p>
+          {query}
+        </div>
+        {(purchases || offered.length > 1) && (
+          <details>
+            <summary>Filter and sort</summary>
+            <div className="wish-browse-fields">{refinements}</div>
+          </details>
+        )}
+        {clear && <div className="wish-actions">{clear}</div>}
+      </div>
+    );
   }
 
   return (
@@ -189,48 +258,14 @@ function BrowseControls({ wishes, shown, browse, onChange }: {
         <div className="wish-browse-fields">
           <label>
             Search
-            <input type="search" value={browse.query} autoComplete="off" onChange={(event) => onChange({ ...browse, query: event.target.value })} />
+            {query}
           </label>
-          {hasPurchaseState(wishes) && (
-            <label>
-              Purchase status
-              <select
-                value={browse.purchase}
-                onChange={(event) => onChange({ ...browse, purchase: purchaseFilters.find((item) => item === event.target.value) ?? "any" })}
-              >
-                {purchaseFilters.map((value) => <option key={value} value={value}>{purchaseFilterNames[value]}</option>)}
-              </select>
-            </label>
-          )}
-          {offered.length > 1 && (
-            <label>
-              Sort by
-              <select
-                value={browse.sort}
-                onChange={(event) => onChange({ ...browse, sort: offered.find((sort) => sort === event.target.value) ?? "saved" })}
-              >
-                {offered.map((sort) => <option key={sort} value={sort}>{sortNames[sort]}</option>)}
-              </select>
-            </label>
-          )}
-          {available.map(({ tag, options }) => (
-            <label key={tag}>
-              {tagNames[tag]}
-              <select value={browse.filters[tag] ?? ""} onChange={(event) => filter(tag, event.target.value)}>
-                <option value="">Any</option>
-                {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-          ))}
+          {refinements}
         </div>
       </details>
       <div className="wish-actions">
-        <p role="status">{shown < wishes.length && `Showing ${shown} of ${wishes.length} wishes.`}</p>
-        {!inSavedOrder(browse) && (
-          <button className="quiet-button" type="button" onClick={() => { onChange(savedOrder); summary.current?.focus(); }}>
-            Clear filters and sort
-          </button>
-        )}
+        <p role="status">{count}</p>
+        {clear}
       </div>
     </div>
   );
@@ -318,10 +353,13 @@ export function ReceivedWishes({ wishes, busy, editing }: {
 }
 
 // Null wishes show nothing and keep the reader's browsing choices for when
-// the list comes back.
-export function WishCollection({ wishes, busy = false, onPurchase, editing }: {
+// the list comes back. The family board opts into a Search kept in view and
+// rows that move as the search, filters, sort or saved order change; a share
+// link keeps everything under Filter and sort, and its rows stay still.
+export function WishCollection({ wishes, busy = false, board = false, onPurchase, editing }: {
   wishes: Wish[] | null;
   busy?: boolean;
+  board?: boolean;
   onPurchase?: (wish: Wish, change: PurchaseChange) => Promise<Outcome>;
   editing?: Editing;
 }) {
@@ -346,63 +384,62 @@ export function WishCollection({ wishes, busy = false, onPurchase, editing }: {
     else setFailed({ id: wish.id, message: outcome.message });
   }
 
+  const rows = shown.map((wish, index) => (
+    <WishItem key={wish.id} wish={wish} added={wish.addedAt} problem={failed?.id === wish.id ? failed.message : ""}>
+      {onPurchase && (
+        <PurchaseControl
+          wish={wish}
+          pending={pending === wish.id}
+          onPurchase={(change) => void act(wish, () => onPurchase(wish, change))}
+        />
+      )}
+      {movable && inSavedOrder(applied) && (
+        <span className="wish-moves">
+          <button
+            className="quiet-button wish-move"
+            type="button"
+            aria-label={`Move ${wish.title} up`}
+            aria-disabled={pending === wish.id || index === 0 || undefined}
+            onClick={() => { if (index > 0) void act(wish, () => editing.onMove(wish, -1)); }}
+          >
+            <span aria-hidden="true">↑</span>
+          </button>
+          <button
+            className="quiet-button wish-move"
+            type="button"
+            aria-label={`Move ${wish.title} down`}
+            aria-disabled={pending === wish.id || index === shown.length - 1 || undefined}
+            onClick={() => { if (index < shown.length - 1) void act(wish, () => editing.onMove(wish, 1)); }}
+          >
+            <span aria-hidden="true">↓</span>
+          </button>
+        </span>
+      )}
+      {editing && (
+        <>
+          <button className="quiet-button" type="button" aria-label={`Edit ${wish.title}`} onClick={() => editing.onEdit(wish)}>
+            Edit
+          </button>
+          <button className="quiet-button" type="button" aria-disabled={busy || undefined} aria-label={`Mark received: ${wish.title}`} onClick={() => editing.onReceive(wish)}>
+            Mark received
+          </button>
+          <button className="quiet-button" type="button" aria-label={`Remove ${wish.title}`} onClick={() => editing.onRemove(wish)}>
+            Remove
+          </button>
+        </>
+      )}
+    </WishItem>
+  ));
+
   return (
     <>
       <p className="visually-hidden" role="status">{done}</p>
-      <BrowseControls wishes={wishes} shown={shown.length} browse={applied} onChange={setBrowse} />
+      <BrowseControls wishes={wishes} shown={shown.length} browse={applied} board={board} onChange={setBrowse} />
       {movable && !inSavedOrder(applied) && <p className="wish-hint">Clear filters and sort to change the saved order.</p>}
       {failed && !shown.some((wish) => wish.id === failed.id) && <p className="wish-problem" role="alert">{failed.message}</p>}
       {shown.length === 0 && wishes.length > 0 && <p className="wish-empty">No wishes match these filters.</p>}
-      {shown.length > 0 && (
-        <ul className="wish-items">
-          {shown.map((wish, index) => (
-            <WishItem key={wish.id} wish={wish} added={wish.addedAt} problem={failed?.id === wish.id ? failed.message : ""}>
-              {onPurchase && (
-                <PurchaseControl
-                  wish={wish}
-                  pending={pending === wish.id}
-                  onPurchase={(change) => void act(wish, () => onPurchase(wish, change))}
-                />
-              )}
-              {movable && inSavedOrder(applied) && (
-                <span className="wish-moves">
-                  <button
-                    className="quiet-button wish-move"
-                    type="button"
-                    aria-label={`Move ${wish.title} up`}
-                    aria-disabled={pending === wish.id || index === 0 || undefined}
-                    onClick={() => { if (index > 0) void act(wish, () => editing.onMove(wish, -1)); }}
-                  >
-                    <span aria-hidden="true">↑</span>
-                  </button>
-                  <button
-                    className="quiet-button wish-move"
-                    type="button"
-                    aria-label={`Move ${wish.title} down`}
-                    aria-disabled={pending === wish.id || index === shown.length - 1 || undefined}
-                    onClick={() => { if (index < shown.length - 1) void act(wish, () => editing.onMove(wish, 1)); }}
-                  >
-                    <span aria-hidden="true">↓</span>
-                  </button>
-                </span>
-              )}
-              {editing && (
-                <>
-                  <button className="quiet-button" type="button" aria-label={`Edit ${wish.title}`} onClick={() => editing.onEdit(wish)}>
-                    Edit
-                  </button>
-                  <button className="quiet-button" type="button" aria-disabled={busy || undefined} aria-label={`Mark received: ${wish.title}`} onClick={() => editing.onReceive(wish)}>
-                    Mark received
-                  </button>
-                  <button className="quiet-button" type="button" aria-label={`Remove ${wish.title}`} onClick={() => editing.onRemove(wish)}>
-                    Remove
-                  </button>
-                </>
-              )}
-            </WishItem>
-          ))}
-        </ul>
-      )}
+      {board ? <MovingRows ids={shown.map((wish) => wish.id)}>{rows}</MovingRows>
+        : shown.length > 0 && <ul className="wish-items">{rows}</ul>}
     </>
   );
 }

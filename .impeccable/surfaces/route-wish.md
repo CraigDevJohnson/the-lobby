@@ -2,7 +2,7 @@
 version: 1
 slug: "route-wish"
 primary_target: "route:/wish"
-related_targets: ["web/src/wish/WishLists.tsx","route:/wish/shared","web/src/wish/SharedWishList.tsx","web/src/wish/EditWishList.tsx","web/src/wish/ShareWishList.tsx","web/src/wish/WishCollection.tsx","web/src/wish/YourPurchases.tsx"]
+related_targets: ["web/src/wish/WishLists.tsx","route:/wish/shared","web/src/wish/SharedWishList.tsx","web/src/wish/EditWishList.tsx","web/src/wish/ShareWishList.tsx","web/src/wish/WishCollection.tsx","web/src/wish/YourPurchases.tsx","web/src/wish/Moves.tsx"]
 ---
 
 # Wish Lists design
@@ -11,7 +11,7 @@ Wish Lists is a Tool at `/wish` for one invited family group. An editor can choo
 
 ## Browse and edit
 
-- Choose a name to see that person's wishes. On a wide screen the family list picker sits beside the selected list. On a phone the picker sits above it.
+- Choose a name to see that person's wishes. On a wide screen the family list picker sits beside the selected list. On a phone the picker sits above it. The chosen name fills navy with pale lettering, and a tick draws on in a slot every name keeps, so no name shifts when the choice changes. A press sinks the name at once.
 - Start a personal list by entering the name your family should see. You can rename it and add, edit, or remove wishes. Removing a list asks for confirmation.
 - Add optional list notes for sizes or gift preferences. Members with Wish Lists access see the notes above the wishes.
 - Add each wish with a title and optional link and notes. Quantity defaults to one and can be set to any whole number up to ten. A wish link opens when you choose it.
@@ -24,11 +24,13 @@ Wish Lists is a Tool at `/wish` for one invited family group. An editor can choo
 
 The first view uses the compact Tool header, a Wish Lists heading, and the family picker. Tactile custard marks the main action, outlined controls handle secondary actions, and the shared stepped footer links to Privacy. The family picker keeps the names in view as you switch between lists. The layout avoids side-scrolling on phones. Controls use visible focus and descriptive labels. Save feedback and errors appear beside the action that produced them. A wish's picture is a small square with a navy outline. It has no text of its own, because the wish title beside it already names the wish.
 
+The board moves only to answer the Member. Choosing another name, or Your purchases, lifts the new view into place, while its heading and save messages stay put. On a family list, wishes glide to their new places as a search, filter, sort or move changes the list, wishes that come back into view rise in, and wishes that leave go at once. Each move is a single short ease-out that a newer change takes over, and words and controls change at once, so nothing waits on a move. Nothing moves on arrival or at rest, and under reduced motion the board simply changes. Your purchases and share links keep their rows still.
+
 ## Sharing and shopping
 
 Sharing starts off. Turn it on to give anyone with the link the list name, wish titles, product links, pictures, tags, requested quantities, the date each wish was added, and purchase status. The editor can include list notes and individual wish notes independently. Both start off. Each picture loads from the site that hosts it. That site sees the internet address of whoever opens the list, and their browser may send it a cookie that site set earlier. The share panel says so before the editor turns sharing on. Replacing or revoking the link stops the old link from opening the list or changing purchase marks. Existing marks stay with their wishes.
 
-Members and guests see the editor's saved order by default. Open **Filter and sort** to search, filter, or sort the list. A search shows a wish when each word you type appears in its title, its tags, the site of its product link, or its notes when the list shows them. Choose a tag to filter or sort. A tag sort puts the selected field first, then uses the remaining fields in Priority, Budget, Occasion, and Category order. Ties keep the saved order. **Newest first** puts the most recently added wishes first. Wishes saved before the site recorded dates come after every dated wish, and wishes added in the same second keep the saved order. Editors can move wishes only while no search, filter, or sort is on. **Clear filters and sort** returns to the saved list.
+Members and guests see the editor's saved order by default. On a family list, Search sits above the wishes, and once a search or filter hides some, a count of the wishes shown sits beside its label. **Filter and sort** holds the purchase status, sort, and tag choices when the list offers any. On a share link, open **Filter and sort** to search, filter, or sort the list. A search shows a wish when each word you type appears in its title, its tags, the site of its product link, or its notes when the list shows them. Choose a tag to filter or sort. A tag sort puts the selected field first, then uses the remaining fields in Priority, Budget, Occasion, and Category order. Ties keep the saved order. **Newest first** puts the most recently added wishes first. Wishes saved before the site recorded dates come after every dated wish, and wishes added in the same second keep the saved order. Editors can move wishes only while no search, filter, or sort is on. **Clear filters and sort** returns to the saved list. On a family list it puts you back in Search.
 
 For a quantity of one, shoppers use **Mark purchased** or **Undo purchased**. For a larger quantity, they can see how many of the requested units have been purchased and change their own count. They see **Purchased** when the count reaches the requested quantity. Guests change a purchase mark from the browser they used to make it. Shoppers can also filter the list by purchase status. **Available** shows wishes with units left to buy, **Purchased** shows wishes whose requested quantity is full, and **Marked by you** shows every wish where the shopper marked at least one unit. The recipient's signed-in view hides purchase counts, the purchase controls, and the purchase status filter. If the recipient opens their share link while signed out, they see the same list as other guests.
 

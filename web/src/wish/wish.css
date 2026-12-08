@@ -109,31 +109,63 @@
 
 .wish-person {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.25rem 0.5rem;
+  align-items: center;
+  gap: 0.5rem;
   width: 100%;
   min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem 0.75rem 0.5rem 0.5rem;
   border: 2px solid var(--navy);
   border-radius: 0.625rem;
   background: var(--seafoam-light);
-  color: inherit;
+  color: var(--navy);
   cursor: pointer;
   font: 600 1rem/1.15 var(--font-display);
   text-align: left;
   overflow-wrap: anywhere;
+  transition: transform 60ms var(--ease-out);
 }
 
-.wish-person:hover,
-.wish-person[aria-pressed="true"] {
+.wish-person-label {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+.wish-person-mark {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+
+.wish-person:hover {
   background: var(--limb);
 }
 
+.wish-person:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
 .wish-person[aria-pressed="true"] {
-  box-shadow: inset 0.25rem 0 var(--navy);
-  padding-left: 0.875rem;
+  background: var(--navy);
+  color: var(--seafoam-light);
+}
+
+.wish-person[aria-pressed="true"] .wish-person-mark {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 240ms var(--ease-out);
 }
 
 .wish-person small {
@@ -156,6 +188,20 @@
 .wish-items {
   display: grid;
   gap: 0.625rem;
+}
+
+.wish-items[hidden] {
+  display: none;
+}
+
+.wish-items-moving {
+  /* Keep moving rows clear of adjacent controls and leave room for focus rings. */
+  clip-path: inset(-6px);
+}
+
+.wish-items-moving > :focus-within {
+  position: relative;
+  z-index: 1;
 }
 
 .wish-item {
@@ -443,6 +489,38 @@
   display: none;
 }
 
+/* Search on the family board: its label and the count of what it shows share
+   a line, so the count is always in the same place. The count stays in the
+   page while empty, so it is heard when it first changes. */
+.wish-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.wish-search input {
+  flex: 1 1 100%;
+}
+
+.wish-search > .wish-browse-count:empty {
+  display: block;
+}
+
+.wish-browse-count {
+  margin: 0;
+  font: 600 0.9375rem/1.25 var(--font-body);
+}
+
+.wish-search + details {
+  margin-top: 0.5rem;
+}
+
+.wish-search ~ .wish-actions {
+  margin-top: 0.75rem;
+}
+
 .wish-count {
   display: inline-flex;
   align-items: center;
@@ -512,16 +590,21 @@
   }
 
   .wish-people {
-    grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr));
     max-height: 10rem;
     overflow-y: auto;
-    padding: 0.25rem;
-    margin-inline: -0.25rem;
+    padding: 0.375rem;
+    margin-inline: -0.375rem;
   }
 
   .wish-person {
     height: 100%;
-    align-content: center;
+    gap: 0.375rem;
+  }
+
+  .wish-person-mark {
+    width: 0.875rem;
+    height: 0.875rem;
   }
 
   .wish-directory-actions {
