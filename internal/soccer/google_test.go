@@ -29,17 +29,18 @@ const (
 // fakeGoogle is the parts of Google the site calls: the token endpoint,
 // UserInfo, the calendar list, event writes and revoke.
 type fakeGoogle struct {
-	mu          sync.Mutex
-	scope       string                       // what a code grants
-	refresh     map[string]bool              // refresh tokens Google still takes
-	events      map[string]map[string]string // calendar ID -> event ID -> body
-	readOnly    map[string]bool              // calendars the account can only read
-	gone        bool                         // the Family calendar was deleted
-	limited     bool                         // Google answers writes with a rate limit
-	revoked     []string
-	calls       int
-	onEventSave func()
-	onRevoke    func() // runs as Google revokes a token, when set
+	mu             sync.Mutex
+	scope          string // what a code grants
+	clientForToken map[string]string
+	outage         bool
+	events         map[string]map[string]string // calendar ID -> event ID -> body
+	readOnly       map[string]bool              // calendars the account can only read
+	gone           bool                         // the Family calendar was deleted
+	limited        bool                         // Google answers writes with a rate limit
+	revoked        []string
+	calls          int
+	onEventSave    func()
+	onRevoke       func() // runs as Google revokes a token, when set
 }
 
 func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +57,10 @@ func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/token":
 		_ = r.ParseForm()
+		if g.outage {
+			fail(http.StatusServiceUnavailable, `{}`)
+			return
+		}
 		if r.Form.Get("client_secret") != "secret" {
 			fail(http.StatusUnauthorized, `{"error":"invalid_client"}`)
 			return
@@ -66,11 +71,16 @@ func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				fail(http.StatusBadRequest, `{"error":"invalid_grant"}`)
 				return
 			}
-			g.refresh["refresh-1"] = true
+			g.clientForToken["refresh-1"] = r.Form.Get("client_id")
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access-1", "refresh_token": "refresh-1", "token_type": "Bearer", "expires_in": 3600, "scope": g.scope})
 		case "refresh_token":
-			if !g.refresh[r.Form.Get("refresh_token")] {
+			client, ok := g.clientForToken[r.Form.Get("refresh_token")]
+			if !ok {
 				fail(http.StatusBadRequest, `{"error":"invalid_grant"}`)
+				return
+			}
+			if client != r.Form.Get("client_id") {
+				fail(http.StatusUnauthorized, `{"error":"unauthorized_client","error_description":"test-sensitive-response"}`)
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access-2", "token_type": "Bearer", "expires_in": 3600})
@@ -78,7 +88,7 @@ func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/revoke":
 		_ = r.ParseForm()
 		g.revoked = append(g.revoked, r.Form.Get("token"))
-		delete(g.refresh, r.Form.Get("token"))
+		delete(g.clientForToken, r.Form.Get("token"))
 		if g.onRevoke != nil {
 			g.onRevoke()
 		}
@@ -164,10 +174,10 @@ func newGoogleSite(t *testing.T) (*memberSite, *fakeGoogle) {
 	t.Helper()
 	m := newMemberSite(t)
 	g := &fakeGoogle{
-		scope:    "openid email " + google.ScopeEvents + " " + google.ScopeCalendarList,
-		refresh:  map[string]bool{},
-		events:   map[string]map[string]string{},
-		readOnly: map[string]bool{},
+		scope:          "openid email " + google.ScopeEvents + " " + google.ScopeCalendarList,
+		clientForToken: map[string]string{},
+		events:         map[string]map[string]string{},
+		readOnly:       map[string]bool{},
 	}
 	srv := httptest.NewServer(g)
 	t.Cleanup(srv.Close)
@@ -529,7 +539,7 @@ func TestGoogleWithoutTheCalendarList(t *testing.T) {
 func TestGoogleAccessEnded(t *testing.T) {
 	m, g := newGoogleSite(t)
 	connect(t, m, same)
-	delete(g.refresh, "refresh-1")
+	delete(g.clientForToken, "refresh-1")
 	if code, body := m.add(t, familyCalendar); code != http.StatusUnauthorized || errorCode(t, body) != "google_expired" {
 		t.Fatalf("add: %d %s", code, body)
 	}
@@ -538,6 +548,61 @@ func TestGoogleAccessEnded(t *testing.T) {
 	}
 	if code, body := m.add(t, familyCalendar); code != http.StatusUnauthorized || errorCode(t, body) != "google_not_connected" {
 		t.Fatalf("add again: %d %s", code, body)
+	}
+}
+
+func TestGoogleClientReplaced(t *testing.T) {
+	ctx := context.Background()
+	m, g := googleDailySite(t)
+	kept, err := m.store.GetGoogle(ctx, memberEmail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := m.tool.GoogleSettings
+	replaced := func(ctx context.Context) (google.Settings, error) {
+		s, err := original(ctx)
+		s.ClientID = "replacement"
+		return s, err
+	}
+	m.tool.GoogleSettings = replaced
+	if a := m.googleStatus(t); a["available"] != true || a["connected"] != false || a["expired"] != true {
+		t.Fatalf("status = %v", a)
+	}
+	if code, body := m.add(t, familyCalendar); code != http.StatusUnauthorized || errorCode(t, body) != "google_expired" {
+		t.Fatalf("add: %d %s", code, body)
+	}
+	googleGames(t, m, game{id: "123456"})
+	if got := runGoogle(t, m); !reflect.DeepEqual(got, kept) || len(g.events) != 0 {
+		t.Fatalf("kept %+v, want %+v; Google holds %v", got, kept, g.events)
+	}
+
+	m.tool.GoogleSettings = original
+	if a := m.googleStatus(t); a["connected"] != true || a["calendar_id"] != familyCalendar || a["daily"] != true {
+		t.Fatalf("status once Google takes the token = %v", a)
+	}
+
+	m.tool.GoogleSettings = replaced
+	if to := connect(t, m, same); to != "/soccer?google=connected" {
+		t.Fatalf("callback sent the Member to %q", to)
+	}
+	if a := m.googleStatus(t); a["connected"] != true || a["calendar_id"] != familyCalendar {
+		t.Fatalf("status after connecting again = %v", a)
+	}
+	if code, body := m.add(t, familyCalendar); code != http.StatusOK || body != `{"added":1,"failed":0,"updated":0}`+"\n" {
+		t.Fatalf("add after connecting again: %d %s", code, body)
+	}
+
+	g.outage = true
+	if res, body := m.call(t, http.MethodGet, "/api/soccer/google", ""); res.StatusCode != http.StatusServiceUnavailable || errorCode(t, body) != "google_unavailable" {
+		t.Fatalf("status while Google is down: %d %s", res.StatusCode, body)
+	}
+	if _, err := m.store.GetGoogle(ctx, memberEmail); err != nil {
+		t.Fatalf("the outage dropped the connection: %v", err)
+	}
+	for _, secret := range []string{"refresh-1", "access-2", googleAccount, "test-sensitive-response"} {
+		if strings.Contains(m.logs.String(), secret) {
+			t.Fatalf("logs hold %q:\n%s", secret, m.logs)
+		}
 	}
 }
 

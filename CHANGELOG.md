@@ -11,6 +11,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## 2026-12-08
 
+- Show the Google Calendar reconnect button when Google rejects the site's OAuth client during a refresh. Reconnecting with the same Google account keeps the chosen calendar (#184).
 - The Lobby moves to craigdevjohnson.com and retires next.craigdevjohnson.com (#180, #182).
 
 ## 2026-12-07

@@ -111,13 +111,15 @@ func TestDailyWritesToGoogle(t *testing.T) {
 
 func TestRefreshFailureKeepsClientErrorsSeparateFromMemberConsent(t *testing.T) {
 	for _, tc := range []struct {
-		status        int
-		code          string
-		expired, busy bool
+		status                  int
+		code                    string
+		expired, rejected, busy bool
 	}{
-		{400, "invalid_grant", true, false},
-		{401, "invalid_client", false, false},
-		{429, "rate_limit_exceeded", false, true},
+		{400, "invalid_grant", true, false, false},
+		{401, "invalid_client", false, true, false},
+		{401, "unauthorized_client", false, true, false},
+		{429, "rate_limit_exceeded", false, false, true},
+		{500, "internal_failure", false, false, false},
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
@@ -127,7 +129,8 @@ func TestRefreshFailureKeepsClientErrorsSeparateFromMemberConsent(t *testing.T) 
 		client := &Client{HTTP: srv.Client(), Endpoint: oauth2.Endpoint{TokenURL: srv.URL, AuthStyle: oauth2.AuthStyleInParams}}
 		_, err := client.Access(t.Context(), Settings{ClientID: "test", ClientSecret: "test"}, "test-refresh")
 		srv.Close()
-		if err == nil || errors.Is(err, ErrExpired) != tc.expired || errors.Is(err, ErrBusy) != tc.busy || strings.Contains(err.Error(), "test-sensitive-response") {
+		if err == nil || errors.Is(err, ErrExpired) != tc.expired || errors.Is(err, ErrClientRejected) != tc.rejected ||
+			errors.Is(err, ErrBusy) != tc.busy || strings.Contains(err.Error(), "test-sensitive-response") {
 			t.Fatalf("wrong refresh error classification for %s", tc.code)
 		}
 	}
