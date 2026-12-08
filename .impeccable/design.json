@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-29T03:40:31.926743+00:00",
+  "generatedAt": "2026-12-08T10:34:08.817846+00:00",
   "title": "Design System: The Lobby",
   "extensions": {
     "colorMeta": {
@@ -512,6 +512,10 @@
         "value": "45rem"
       },
       {
+        "name": "wish-directory-stack",
+        "value": "45rem"
+      },
+      {
         "name": "cabinet-glyph-small",
         "value": "40rem"
       },
@@ -660,6 +664,13 @@
       "description": "Minecraft Admin's Find a mod search, offered from six mods: a labelled field with a 2px navy outline, 0.75rem corners and a pale seafoam fill, which narrows the grid to the mods that match every word typed.",
       "html": "<div class=\"ds-search-stage\" role=\"search\"><label class=\"ds-search\"><span class=\"ds-search-label\">Find a mod</span><input type=\"search\" placeholder=\"Name or what it does\" autocomplete=\"off\" spellcheck=\"false\"></label></div>",
       "css": ":root{--seafoam:#74cebf;--seafoam-light:#e2f6f1;--card:#dcf4ee;--navy:#233552;--custard:#ffd983;--custard-hover:#ffe29c;--coral:#ff845c;--ease-out:cubic-bezier(0.16,1,0.3,1);--font-display:\"Rubik Variable\",\"Rubik\",ui-rounded,system-ui,sans-serif;--font-body:\"Nunito Sans Variable\",\"Nunito Sans\",system-ui,sans-serif;} .ds-search-stage{display:flex;padding:1.5rem;background:var(--seafoam);color:var(--navy);line-height:1.5;} .ds-search{display:grid;gap:0.375rem;flex:0 1 22rem;} .ds-search-label{font-family:var(--font-display);font-size:1.0625rem;font-weight:600;} .ds-search input{box-sizing:border-box;min-height:2.75rem;padding:0.5rem 0.875rem;border:2px solid var(--navy);border-radius:0.75rem;background:var(--seafoam-light);color:var(--navy);font:600 1.0625rem/1.2 var(--font-body);caret-color:var(--navy);} .ds-search input::placeholder{color:var(--navy);opacity:0.72;} .ds-search input:focus-visible{outline:3px solid var(--navy);outline-offset:3px;}"
+    },
+    {
+      "name": "Wish Tags",
+      "kind": "chip",
+      "description": "Informational tags for Priority, Budget, Occasion and Category. Limb chips with a navy outline wrap beneath the wish title.",
+      "html": "<ul class=\"ds-wish-tags\" aria-label=\"Tags\">\n  <li>High</li>\n  <li><span class=\"ds-wish-tag-label\">Budget: </span>Under $25</li>\n  <li><span class=\"ds-wish-tag-label\">Occasion: </span>Birthday</li>\n  <li><span class=\"ds-wish-tag-label\">Category: </span>Books</li>\n</ul>",
+      "css": ".ds-wish-tags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.375rem;\n  margin: 0.5rem 0 0;\n  padding: 0;\n  list-style: none;\n  color: var(--navy, #233552);\n  font: 400 1.0625rem/1.5 var(--font-body, \"Nunito Sans Variable\", \"Nunito Sans\", system-ui, sans-serif);\n}\n.ds-wish-tags li {\n  border: 1.5px solid var(--navy, #233552);\n  border-radius: 0.4rem;\n  background: var(--limb, #b9e7de);\n  padding: 0.0625rem 0.5rem;\n  font-size: 0.9375rem;\n  font-weight: 600;\n}\n.ds-wish-tag-label {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  margin: -1px;\n  padding: 0;\n  overflow: hidden;\n  clip-path: inset(50%);\n  white-space: nowrap;\n  border: 0;\n}"
     }
   ],
   "narrative": {
