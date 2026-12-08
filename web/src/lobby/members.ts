@@ -3,6 +3,7 @@
 // (internal/members). Every change answers the whole list as the site now
 // has it, so the page shows what was saved rather than what was asked.
 import type { Edition } from "../minecraft/adminTools";
+import { shortDate } from "../shortDate.ts";
 
 export type Member = {
   email: string;
@@ -65,13 +66,6 @@ export function parseRoster(raw: unknown): Roster | null {
 export const otherGrants = (m: Member, known: readonly string[]) => m.tools.filter((t) => !known.includes(t));
 
 const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-
-const shortDate = (d: Date, now: Date) =>
-  d.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  });
 
 // lastHereLine says when a Member was last here and on how many devices,
 // in whole days of the reader's own calendar.

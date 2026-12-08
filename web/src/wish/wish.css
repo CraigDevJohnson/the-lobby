@@ -444,6 +444,10 @@
   font-weight: 700;
 }
 
+.wish-added {
+  font: 600 0.8125rem/1.25 var(--font-body);
+}
+
 .wish-tags {
   display: flex;
   flex-wrap: wrap;

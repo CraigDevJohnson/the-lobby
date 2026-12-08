@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Show when each wish was added, to the family and to anyone with a share link, and sort a list with **Newest first** under **Sort by**. Wishes saved before this change show no date and sort last (#167).
 - Show each Member the wishes they marked purchased, grouped by list with claimed counts, under **Your purchases** in Wish Lists. A Member can adjust or undo a mark there or open that person's full list (#166).
 - Search any wish list, including one without tags. A search matches a wish's title, tags, product link site, and notes when the list shows them. Shoppers can also filter by purchase status to see wishes that are available, purchased, or marked by them (#163).
 - Move opened gifts to an editor-only **Received** archive. Put a wish back on the list as available or remove it permanently (#168).

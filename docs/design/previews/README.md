@@ -74,3 +74,10 @@ The local Go server served these captures of a signed-in editor's personal list.
 
 - [Desktop](wish-received-desktop.png) shows an active wish and the open Received section at 1280 × 900.
 - [Phone](wish-received-phone.png) shows the same controls in a 375-pixel-wide full-page capture.
+
+## Added dates
+
+Captured on 2026-12-07 from the built Wish Lists pages served by the local Go server. The lists, wishes and Members are fictional. Two of the dates, and the wish with none, were written by the verify-lobby skill's `wish-added` fixture, because every wish added in a local run is dated that day.
+
+- [Desktop](wish-added-desktop.png) shows another Member's view of a list at 1280 × 900, with Filter and sort open and Newest first chosen beside Search and Purchase status: three wishes added on different days, one of them in another year, and a wish with no date last.
+- [Phone](wish-added-phone.png) shows the same list as a signed-out guest on its share link at 390 × 844. Each dated wish shows its date under its title, after the Purchased mark on the wish another shopper bought.
