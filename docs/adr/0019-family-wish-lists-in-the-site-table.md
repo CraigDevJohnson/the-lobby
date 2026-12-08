@@ -27,7 +27,7 @@ Moving a wish to Received clears all of its purchases in the same conditional wr
 
 ## Product pictures
 
-A wish can carry one picture (#170). It is an `https` address that the site found on the page at the wish's product link, stored on the wish. The picture follows from the link, so only the site sets it. The page can ask to remove it and cannot supply one.
+A wish can carry one picture (#170). It is an `https` address that the site found on the page at the wish's product link, stored on the wish. The picture follows from the link, so only the site sets it. The page can ask to remove it and cannot supply one. Removing applies to the picture the wish has, so a save that also changes the link still looks at the new link.
 
 The site looks when a save gives a wish a new or changed link, before it writes the list. Lambda does no dependable work after it answers, and a second write would need its own revision check. The lookup has 3 seconds and never fails the save. A save makes one lookup at most. The page changes one wish per save, and one lookup bounds what a save can make the site fetch. The site does not look again until the link changes. A wish saved before this change gets a picture the next time its link changes.
 
