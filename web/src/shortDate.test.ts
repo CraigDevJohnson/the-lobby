@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { shortDate } from "./shortDate.ts";
 
-const year = (d: Date) => d.toLocaleDateString(undefined, { year: "numeric" });
+const year = (d: Date) =>
+  new Intl.DateTimeFormat(undefined, { year: "numeric" }).formatToParts(d).find((part) => part.type === "year")!.value;
 
 test("a short date gives the year only when it isn't this year", () => {
   const now = new Date(2026, 11, 7, 12, 0);
