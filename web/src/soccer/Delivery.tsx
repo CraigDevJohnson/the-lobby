@@ -128,11 +128,13 @@ type Outcome =
 export function Delivery({
   picks,
   myTeams,
+  myTeamsFailed,
   owner,
   googleBack,
 }: {
   picks: Picks;
   myTeams?: number;
+  myTeamsFailed?: boolean;
   owner?: string;
   googleBack?: string | null;
 }) {
@@ -289,7 +291,7 @@ export function Delivery({
   const blocked = failed
     ? `Games for ${failed.name} didn’t load. Retry or remove that Team first.`
     : pending ? `Waiting for games for ${pending.name}…`
-    : teams.length === 0 ? "Choose a team first." : undefined;
+    : teams.length === 0 ? "Choose a Team first." : undefined;
 
   // What happened, said right under the action that caused it.
   const result = (
@@ -336,7 +338,8 @@ export function Delivery({
   return (
     <section id="get-your-calendar" className="soccer-card soccer-deliver" aria-labelledby="deliver-title">
       <h2 id="deliver-title" className="soccer-card-title soccer-task-title">
-        <span className="tool-step" aria-hidden="true">3</span>
+        {/* Without chosen Teams there are no games to review, so this is the second step. */}
+        <span className="tool-step" aria-hidden="true">{teams.length > 0 ? 3 : 2}</span>
         <span>Get your calendar</span>
       </h2>
       <p className="soccer-help">{owner
@@ -477,7 +480,8 @@ export function Delivery({
             <p className="soccer-scope-who">{names}</p>
           </div>}
 
-          {!direct && (
+          {/* Steps for a link or file only once there are Teams to put in it. */}
+          {!direct && teams.length > 0 && (
             <>
               {REQUIRES[calendar] && (
                 <div className="soccer-requires">
@@ -494,8 +498,11 @@ export function Delivery({
               <p className="soccer-hint">{(method === "file" ? FILE_NOTES : LINK_NOTES)[calendar]}</p>
               {calendar === "google" && (
                 <p className="soccer-hint">
-                  On a computer now? <a href="https://calendar.google.com/">Open Google Calendar</a>, then follow the
-                  steps.
+                  On a computer now?{" "}
+                  <a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">
+                    Open Google Calendar<span className="visually-hidden"> (opens in a new tab)</span>
+                  </a>
+                  , then follow the steps.
                 </p>
               )}
             </>
@@ -505,7 +512,7 @@ export function Delivery({
             status ? (
               <ConnectedCalendar key={method} provider={method} status={status}
                 onStatus={method === "google" ? setGoogle : setICloud} picks={picks} count={count} myTeams={myTeams}
-                googleBack={googleBack} blocked={blocked} working={calendarAction} setWorking={setCalendarAction} />
+                myTeamsFailed={myTeamsFailed} googleBack={googleBack} blocked={blocked} working={calendarAction} setWorking={setCalendarAction} />
             ) : (
               <p className="soccer-status" role="status"><Dots /> Checking calendar access…</p>
             )
@@ -513,7 +520,13 @@ export function Delivery({
             <p className="soccer-blocked" role="status">{blocked}</p>
           ) : method !== "file" ? (
             <div className="soccer-act">
-              <button type="button" className="tactile soccer-action" onClick={copy} disabled={working !== null}>
+              <button
+                type="button"
+                className="tactile soccer-action"
+                onClick={copy}
+                aria-disabled={working !== null || undefined}
+                data-busy={working === "link" || undefined}
+              >
                 <Icon name="link" />
                 <span>
                   {working === "link" ? "Getting your link…" : "Copy Session link"}
@@ -547,7 +560,13 @@ export function Delivery({
 
               {calendar === "apple" && (
                 <div className="soccer-also">
-                  <button type="button" className="quiet-button soccer-also-action" onClick={openInApple} disabled={working !== null}>
+                  <button
+                    type="button"
+                    className="quiet-button soccer-also-action"
+                    onClick={openInApple}
+                    aria-disabled={working !== null || undefined}
+                    data-busy={working === "open" || undefined}
+                  >
                     <span>
                       {working === "open" ? "Getting your link…" : "Open in Apple Calendar"}
                     </span>
@@ -566,8 +585,8 @@ export function Delivery({
                 type="button"
                 className="tactile soccer-action"
                 onClick={download}
-                disabled={working !== null}
-                aria-disabled={count === 0 || undefined}
+                aria-disabled={working !== null || count === 0 || undefined}
+                data-busy={working === "file" || undefined}
                 aria-describedby={count === 0 ? "no-games" : undefined}
               >
                 <Icon name="download" />

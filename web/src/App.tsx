@@ -34,7 +34,7 @@ export function App({ initial }: { initial: Initial }) {
   // arriving late must not restore Tools a newer check has removed.
   const latestCheck = useRef(0);
 
-  const check = useCallback(async () => {
+  const check = useCallback(async (retried = false) => {
     const id = ++latestCheck.current;
     try {
       const me = await fetchMe();
@@ -49,14 +49,20 @@ export function App({ initial }: { initial: Initial }) {
       if (id !== latestCheck.current) return;
       // A failed check is never shown as an empty collection, and earlier
       // results are dropped rather than presented as still confirmed.
-      setView({ kind: "lobby", lobby: { kind: "failed", retrying: false } });
+      setView({ kind: "lobby", lobby: { kind: "failed", retrying: false, retried } });
     }
   }, []);
 
+  // Retry stays focusable while it checks (aria-disabled, not disabled), so
+  // a second press while one is on its way does nothing. Its "Checked just
+  // now" line goes while it checks and comes back if it fails again, so the
+  // alert around it is spoken again each time.
+  const retrying = view.kind === "lobby" && view.lobby.kind === "failed" && view.lobby.retrying;
   const retry = useCallback(() => {
+    if (retrying) return;
     setView({ kind: "lobby", lobby: { kind: "failed", retrying: true } });
-    void check();
-  }, [check]);
+    void check(true);
+  }, [retrying, check]);
 
   // First load: the welcome reads any sign-in outcome from the address; the
   // lobby asks the server who this is.

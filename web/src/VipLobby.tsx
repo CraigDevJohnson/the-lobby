@@ -6,7 +6,12 @@ import { SignOut } from "./SignOut";
 import type { Collection, ToolEntry } from "./tools";
 import { useCabinet } from "./useCabinet";
 
-export type LobbyState = { kind: "checking" } | { kind: "failed"; retrying: boolean } | { kind: "ready"; collection: Collection };
+// retried marks a failure that came back from Retry, so the page can say the
+// check ran again rather than look unchanged.
+export type LobbyState =
+  | { kind: "checking" }
+  | { kind: "failed"; retrying: boolean; retried?: boolean }
+  | { kind: "ready"; collection: Collection };
 
 export function VipLobby({ state, onRetry }: { state: LobbyState; onRetry?: () => void }) {
   const root = useRef<HTMLDivElement>(null);
@@ -51,9 +56,15 @@ export function VipLobby({ state, onRetry }: { state: LobbyState; onRetry?: () =
                 Your Tools will show once it works. <a href="/soccer">Let’s Plan Soccer</a> is open to everyone in
                 the meantime.
               </p>
-              <button className="tactile tactile-small" type="button" onClick={onRetry} disabled={state.retrying}>
+              <button
+                className="tactile tactile-small"
+                type="button"
+                onClick={onRetry}
+                aria-disabled={state.retrying || undefined}
+              >
                 {state.retrying ? "Checking…" : "Retry"}
               </button>
+              {state.retried && <p className="lobby-rechecked">Checked just now. We still couldn’t check your access.</p>}
             </div>
           )}
 

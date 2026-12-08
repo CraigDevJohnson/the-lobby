@@ -8,6 +8,7 @@ import {
   newID,
   removeList,
   saveList,
+  saveProblem,
   setPurchase,
   setReceived,
   setShare,
@@ -51,15 +52,19 @@ function WishProblem({ problem, reload }: { problem: Problem; reload: () => void
   useEffect(() => { heading.current?.focus(); }, []);
   const signedOut = problem.code === "signed_out";
   const denied = problem.code === "no_access";
+  const unchecked = problem.code === "access_unavailable";
   const title = signedOut ? "Sign in to use Wish Lists."
     : denied ? "You don’t have access to Wish Lists."
-    : problem.code === "access_unavailable" ? "We couldn’t check your access."
+    : unchecked ? "We couldn’t check your access."
     : "We couldn’t load the wish lists.";
 
   return (
     <section className="wish-panel wish-message" aria-labelledby="wish-problem-heading">
       <h2 id="wish-problem-heading" ref={heading} tabIndex={-1}>{title}</h2>
+      {signedOut && <p>Wish Lists are for signed-in Members.</p>}
+      {unchecked && <p>This doesn’t mean your access has changed.</p>}
       {signedOut && <a className="tactile tactile-small" href="/signin?next=/wish">Sign in</a>}
+      {denied && <a className="tactile tactile-small" href="/">Back to Tools</a>}
       {!signedOut && !denied && <button className="tactile tactile-small" type="button" onClick={reload}>Retry</button>}
     </section>
   );
@@ -113,11 +118,11 @@ export function WishLists() {
           <a className="identity identity-compact" href="/">The Lobby</a>
           <nav className="wish-header-nav" aria-label="Account and Tools">
             {(view.kind !== "problem" || view.code !== "signed_out") && <a className="page-back" href="/">Back to Tools</a>}
-            {(view.kind === "ok" || (view.kind === "problem" && view.code === "no_access")) && <SignOut />}
+            {view.kind !== "checking" && !(view.kind === "problem" && view.code === "signed_out") && <SignOut />}
           </nav>
         </div>
       </header>
-      <main className="wish-main" aria-busy={view.kind === "checking"}>
+      <main className="wish-main" aria-busy={view.kind === "checking" ? true : undefined}>
         <div className="wish-opening">
           <span className="wish-opening-icon"><ToolGlyph glyph="gift" /></span>
           <h1>Wish Lists</h1>
@@ -307,7 +312,7 @@ function FamilyLists({ initial, onAccessLost }: {
     if (answer.kind === "problem") {
       if (accessLost(answer)) onAccessLost(answer);
       else if (answer.code === "conflict") await recover(edit);
-      else setProblem(answer);
+      else setProblem(saveProblem(answer));
       setBusy(false);
       return;
     }

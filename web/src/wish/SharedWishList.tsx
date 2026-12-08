@@ -36,6 +36,8 @@ function SharedProblem({ problem, retry }: { problem: Problem; retry?: () => voi
 
 export function SharedWishList() {
   const [token, setToken] = useState<string | null>();
+  const [opening, setOpening] = useState(true);
+  const checking = token === undefined || (token !== null && opening);
   useEffect(() => {
     const read = () => setToken(tokenFrom(window.location.hash));
     read();
@@ -50,7 +52,7 @@ export function SharedWishList() {
           <a className="identity identity-compact" href="/">The Lobby</a>
         </div>
       </header>
-      <main className="wish-main">
+      <main className="wish-main" aria-busy={checking ? true : undefined}>
         <div className="wish-opening">
           <span className="wish-opening-icon"><ToolGlyph glyph="gift" /></span>
           <h1>Shared wish list</h1>
@@ -58,19 +60,21 @@ export function SharedWishList() {
         <noscript><p>Turn on JavaScript to open this list.</p></noscript>
         {token === undefined && <Checking />}
         {token === null && <SharedProblem problem={inactive} />}
-        {token && <OpenList key={token} token={token} />}
+        {token && <OpenList key={token} token={token} onChecking={setOpening} />}
       </main>
       <ToolFooter />
     </div>
   );
 }
 
-function OpenList({ token }: { token: string }) {
+function OpenList({ token, onChecking }: { token: string; onChecking: (checking: boolean) => void }) {
   const [view, setView] = useState<View>({ kind: "checking" });
   const [check, setCheck] = useState(0);
   const current = useRef(0);
   const purchasing = useRef<Promise<unknown>>(Promise.resolve());
   const place = useRef<{ focused: string; top: number } | null>(null);
+  const checking = view.kind === "checking";
+  useLayoutEffect(() => { onChecking(checking); }, [checking, onChecking]);
 
   // The list leaves the page before every check, so a link turned off or a
   // sign-in as its recipient never leaves purchase marks on screen.

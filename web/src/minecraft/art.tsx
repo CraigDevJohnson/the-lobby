@@ -55,7 +55,7 @@ export function DeviceGlyph({ device }: { device: "java" | "bedrock" | "console"
         {device === "bedrock" && (
           <>
             <rect x="3.5" y="4" width="17" height="23.5" rx="3" />
-            <rect x="16.5" y="11" width="12" height="18" rx="2.75" fill="var(--seafoam)" />
+            <rect x="16.5" y="11" width="12" height="18" rx="2.75" fill="var(--navy)" />
             <path d="M21 25.5h3" />
           </>
         )}

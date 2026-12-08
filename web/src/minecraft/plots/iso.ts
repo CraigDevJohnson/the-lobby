@@ -56,12 +56,5 @@ export const onRight =
   (u: number, v: number): Pt =>
     at(x + w, y + l * (1 - u), z + t * v);
 
-// centre is the middle of some points, for a part that turns or grows about
-// its own middle.
-export function centre(...pts: Pt[]): Pt {
-  const n = pts.length || 1;
-  return [round(pts.reduce((s, p) => s + p[0], 0) / n), round(pts.reduce((s, p) => s + p[1], 0) / n)];
-}
-
 // origin writes a point as a CSS transform-origin in the view's own units.
 export const origin = ([x, y]: Pt) => `${x}px ${y}px`;

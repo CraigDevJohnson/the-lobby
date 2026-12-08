@@ -120,7 +120,6 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
   const problemTitle = useRef<HTMLParagraphElement>(null);
   // Stop Foundry at rest, or the confirmation's stop: never both at once.
   const stopButton = useRef<HTMLButtonElement>(null);
-  const keepButton = useRef<HTMLButtonElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
   // Where focus goes when the Stop control changes shape, if anywhere.
   const focusNext = useRef<"question" | "stop" | null>(null);
@@ -332,19 +331,22 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     [apply, say],
   );
 
+  // A start or a stop waits for Check again's answer, so it acts on the
+  // state that answer shows.
   const start = useCallback(async () => {
-    if (request.kind === "asking") return;
+    if (request.kind === "asking" || refreshing) return;
     setRequest({ kind: "asking", of: "start" });
     say("Asking Foundry to start.");
     const id = ++latest.current;
     settle("start", await startServer(), id);
-  }, [request, settle, say]);
+  }, [request, refreshing, settle, say]);
 
   // Stop Foundry asks first; nothing is sent until the question is answered.
   const confirmStop = useCallback(() => {
+    if (refreshing) return;
     focusNext.current = "question";
     setRequest({ kind: "confirming" });
-  }, []);
+  }, [refreshing]);
 
   const keepRunning = useCallback(() => {
     focusNext.current = "stop";
@@ -352,12 +354,12 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
   }, []);
 
   const stop = useCallback(async () => {
-    if (request.kind === "asking") return;
+    if (request.kind === "asking" || refreshing) return;
     setRequest({ kind: "asking", of: "stop" });
     say("Asking Foundry to stop.");
     const id = ++latest.current;
     settle("stop", await stopServer(), id);
-  }, [request, settle, say]);
+  }, [request, refreshing, settle, say]);
 
   // Retry likewise keeps focus, and says and shows it when access still
   // can't be checked.
@@ -374,9 +376,10 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
   // Sign out is there from the start, so the header doesn't shift when the
   // first answer lands; only a signed-out answer takes it away.
   const member = view.kind !== "signed-out";
-  // The lead says what the page is for. A Member who can't use Foundry yet
-  // isn't told to open anything; the problem says what's wrong.
-  const showLead = view.kind === "checking" || view.kind === "foundry";
+  // The lead says what the page is for, to a Member and to a Visitor about
+  // to sign in. A Member who can't use Foundry yet isn't told to open
+  // anything; the problem says what's wrong.
+  const showLead = view.kind === "checking" || view.kind === "foundry" || view.kind === "signed-out";
 
   return (
     <div className="page foundry">
@@ -442,12 +445,13 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
           <Problem
             titleRef={problemTitle}
             title="We couldn’t check your access."
-            detail="This doesn’t mean your access has changed. Please try again in a moment."
+            detail="This doesn’t mean your access has changed."
           >
             <button
               className="tactile tactile-small"
               type="button"
               aria-disabled={view.retrying ? true : undefined}
+              data-busy={view.retrying || undefined}
               onClick={retryAccess}
             >
               {view.retrying ? "Checking…" : "Retry"}
@@ -486,7 +490,6 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
               onStop={stop}
               onKeep={keepRunning}
               stopRef={stopButton}
-              keepRef={keepButton}
               questionRef={question}
             />
             {admin ? <Players /> : <Join avail={avail} link={avail ? picture.link : null} />}
@@ -523,7 +526,6 @@ function CheckAvailability({
   onStop,
   onKeep,
   stopRef,
-  keepRef,
   questionRef,
 }: {
   admin: boolean;
@@ -541,7 +543,6 @@ function CheckAvailability({
   onStop: () => void;
   onKeep: () => void;
   stopRef: React.RefObject<HTMLButtonElement | null>;
-  keepRef: React.RefObject<HTMLButtonElement | null>;
   questionRef: React.RefObject<HTMLParagraphElement | null>;
 }) {
   const d = avail && describe(avail, hasLink, (at) => when(at, now));
@@ -595,12 +596,12 @@ function CheckAvailability({
           <ChangeControls
             offered={offered}
             request={request}
+            refreshing={refreshing}
             onStart={onStart}
             onConfirmStop={onConfirmStop}
             onStop={onStop}
             onKeep={onKeep}
             stopRef={stopRef}
-            keepRef={keepRef}
             questionRef={questionRef}
           />
         )}
@@ -608,6 +609,7 @@ function CheckAvailability({
           className="quiet-button fd-again"
           type="button"
           aria-disabled={asking || waiting ? true : undefined}
+          data-busy={asking || undefined}
           onClick={d && !waiting ? onRefresh : undefined}
         >
           {asking ? "Checking…" : "Check again"}
@@ -624,26 +626,28 @@ function CheckAvailability({
 // control stays the rule. Stop Foundry is quiet and asks before it acts: the
 // question and its two answers take the button's place, and a refusal
 // stands above the control as a notice. Pressing "Nobody is, stop" is the
-// Member's confirmation that nobody is playing, which the site sends.
+// Member's confirmation that nobody is playing, which the site sends. While
+// Check again asks, the change waits for its answer, but the question can
+// still be answered with Keep it running.
 function ChangeControls({
   offered,
   request,
+  refreshing,
   onStart,
   onConfirmStop,
   onStop,
   onKeep,
   stopRef,
-  keepRef,
   questionRef,
 }: {
   offered: Change;
   request: Request;
+  refreshing: boolean;
   onStart: () => void;
   onConfirmStop: () => void;
   onStop: () => void;
   onKeep: () => void;
   stopRef: React.RefObject<HTMLButtonElement | null>;
-  keepRef: React.RefObject<HTMLButtonElement | null>;
   questionRef: React.RefObject<HTMLParagraphElement | null>;
 }) {
   const starting = request.kind === "asking" && request.of === "start";
@@ -664,14 +668,21 @@ function ChangeControls({
         <button
           className="tactile fd-start"
           type="button"
-          aria-disabled={starting ? true : undefined}
-          onClick={starting ? undefined : onStart}
+          aria-disabled={starting || refreshing ? true : undefined}
+          data-busy={starting || undefined}
+          onClick={starting || refreshing ? undefined : onStart}
         >
           {starting ? "Starting…" : "Start Foundry"}
         </button>
       )}
       {offered === "stop" && !confirming && (
-        <button ref={stopRef} className="quiet-button fd-stop" type="button" onClick={onConfirmStop}>
+        <button
+          ref={stopRef}
+          className="quiet-button fd-stop"
+          type="button"
+          aria-disabled={refreshing || undefined}
+          onClick={refreshing ? undefined : onConfirmStop}
+        >
           Stop Foundry
         </button>
       )}
@@ -685,12 +696,13 @@ function ChangeControls({
               ref={stopRef}
               className="quiet-button fd-confirm-stop"
               type="button"
-              aria-disabled={stopping ? true : undefined}
-              onClick={stopping ? undefined : onStop}
+              aria-disabled={stopping || refreshing ? true : undefined}
+              data-busy={stopping || undefined}
+              onClick={stopping || refreshing ? undefined : onStop}
             >
               {stopping ? "Stopping…" : STOP_CONFIRM}
             </button>
-            <button ref={keepRef} className="quiet-button fd-keep" type="button" onClick={onKeep} disabled={stopping}>
+            <button className="quiet-button fd-keep" type="button" onClick={onKeep} disabled={stopping}>
               {STOP_KEEP}
             </button>
           </div>
@@ -724,7 +736,7 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
             Opens{" "}
             <span className="fd-host">
               {segments(address(link)).map((part, i) => (
-                <span key={i} className="fd-seg">
+                <span key={i} className="fd-seg" role="none">
                   {part}
                 </span>
               ))}

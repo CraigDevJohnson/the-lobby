@@ -78,9 +78,9 @@ export function NextSession({
       </h2>
       <p className="soccer-help">
         {mine && ids.some((id) => mine.held.has(id))
-          ? "Remember next Session’s Team to keep getting its games in your daily update. You can also choose teams for a new Session link."
+          ? "Remember next Session’s Team to keep getting its games in your daily update. You can also choose Teams for a new Session link."
           : mine
-            ? "Remember next Session’s Team for daily updates, or choose teams for a new Session link."
+            ? "Remember next Session’s Team for daily updates, or choose Teams for a new Session link."
             : "A Session link covers one Session. Add next Session’s Teams here, then get a new calendar below."}
       </p>
       {full && <p className="soccer-hint">You can combine up to {MAX_TEAMS} Teams. Remove one to add another.</p>}
@@ -246,8 +246,8 @@ function Choice({
         {failed && (
           <p className="soccer-blocked" role="alert">
             {failed === "full"
-              ? `You can remember up to ${MAX_MINE} teams. Forget one before adding this team.`
-              : "Your team wasn’t remembered. Please try again."}
+              ? `You can remember up to ${MAX_MINE} Teams. Forget one before adding this Team.`
+              : "Your Team wasn’t remembered. Please try again."}
           </p>
         )}
       </div>
@@ -255,7 +255,13 @@ function Choice({
         (mine.held.has(team.id) ? (
           <p className="soccer-added">Remembered</p>
         ) : (
-          <button type="button" className="quiet-button soccer-add" disabled={adding} onClick={() => void addToMine()}>
+          <button
+            type="button"
+            className="quiet-button soccer-add"
+            aria-disabled={adding || undefined}
+            data-busy={adding || undefined}
+            onClick={() => void addToMine()}
+          >
             {adding ? "Adding…" : "Remember this team"}
             <span className="visually-hidden">
               : {team.name}, Team ID {team.id}

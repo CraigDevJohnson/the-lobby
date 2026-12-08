@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type FormEvent, type Ref, type RefObject } from "react";
 import { divisionTeams, listDivisions, loadTeam, searchTeams, ToolError, type FailureKind, type TeamSchedule } from "./api";
 import { checkTeamID, divisionLabels, MAX_TEAMS, plural, type Division, type TeamSummary } from "./logic";
 import { Dots, LeagueDown, TeamDetails, ToolDown } from "./parts";
@@ -43,7 +43,10 @@ export function Finder({
   // Only the newest lookup may fill the list.
   const latest = useRef(0);
   const retry = useRef<() => void>(() => {});
+  // Set when focus should follow to the way's first control once it can
+  // take it: after switching ways, or after retrying the divisions.
   const switched = useRef(false);
+  const divisionsRetry = useRef<HTMLButtonElement>(null);
 
   const full = added.size >= MAX_TEAMS;
   const busy = results.kind === "loading";
@@ -62,6 +65,7 @@ export function Finder({
 
   function searchByName(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     const q = name.trim();
     if (q.length < 2) {
       setFieldError("Enter at least 2 letters of the Team name.");
@@ -77,6 +81,7 @@ export function Finder({
 
   function findByID(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     const check = checkTeamID(teamID);
     if (!check.ok) {
       setFieldError(check.message);
@@ -113,6 +118,12 @@ export function Finder({
     listDivisions().then(setDivisions, (err: unknown) => setDivisionsFailed(err instanceof ToolError ? err.kind : "tool"));
   }
 
+  // Retry leaves with its notice, so focus follows to the list once it loads.
+  function retryDivisions() {
+    switched.current = true;
+    loadDivisions();
+  }
+
   function change(next: Mode) {
     latest.current++;
     switched.current = true;
@@ -123,14 +134,25 @@ export function Finder({
     if (next === "division" && !divisions) loadDivisions();
   }
 
-  // After switching ways, focus follows to the control that replaced the old one.
+  // After switching ways, focus follows to the control that replaced the old
+  // one. The division list can't take focus until it has loaded, so focus
+  // waits for it, or goes to Retry if it doesn't load.
   useEffect(() => {
     if (!switched.current) return;
+    if (mode === "division" && !divisions) {
+      if (!divisionsFailed) return;
+      switched.current = false;
+      divisionsRetry.current?.focus();
+      return;
+    }
     switched.current = false;
     focusRef.current?.focus();
-  }, [mode, focusRef]);
+  }, [mode, divisions, divisionsFailed, focusRef]);
 
   const others = (Object.keys(MODES) as Mode[]).filter((m) => m !== mode);
+  // Custard only on the next thing to press: once a Team is chosen, that is
+  // the calendar, and the search goes quiet.
+  const action = added.size > 0 ? "quiet-button" : "tactile tactile-small";
   const labels = divisions ? divisionLabels(divisions) : [];
 
   return (
@@ -161,7 +183,7 @@ export function Finder({
               aria-invalid={fieldError ? true : undefined}
               aria-describedby={fieldError ? "find-error" : undefined}
             />
-            <button className="tactile tactile-small" type="submit" disabled={busy}>
+            <button className={action} type="submit" aria-disabled={busy || undefined} data-busy={busy || undefined}>
               Search
             </button>
           </div>
@@ -188,7 +210,7 @@ export function Finder({
               aria-invalid={fieldError ? true : undefined}
               aria-describedby={fieldError ? "find-error team-id-hint" : "team-id-hint"}
             />
-            <button className="tactile tactile-small" type="submit" disabled={busy}>
+            <button className={action} type="submit" aria-disabled={busy || undefined} data-busy={busy || undefined}>
               Find team
             </button>
           </div>
@@ -204,7 +226,7 @@ export function Finder({
             Division
           </label>
           {divisionsFailed ? (
-            <Problem why={divisionsFailed} onRetry={loadDivisions} />
+            <Problem why={divisionsFailed} onRetry={retryDivisions} retryRef={divisionsRetry} />
           ) : divisions === null ? (
             <p className="soccer-status" role="status">
               <Dots />
@@ -311,6 +333,10 @@ const NONE: Record<Mode, string> = {
   division: "No Teams are listed in this division yet.",
 };
 
-function Problem({ why, onRetry }: { why: FailureKind; onRetry: () => void }) {
-  return why === "league" ? <LeagueDown onRetry={onRetry} /> : <ToolDown onRetry={onRetry} />;
+function Problem({ why, onRetry, retryRef }: { why: FailureKind; onRetry: () => void; retryRef?: Ref<HTMLButtonElement> }) {
+  return why === "league" ? (
+    <LeagueDown onRetry={onRetry} retryRef={retryRef} />
+  ) : (
+    <ToolDown onRetry={onRetry} retryRef={retryRef} />
+  );
 }
