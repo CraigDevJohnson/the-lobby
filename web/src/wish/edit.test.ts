@@ -38,22 +38,26 @@ test("retrying an add whose save did land changes that wish instead of adding it
   assert.equal(titles(placeWish(next.edit.list, { ...c, title: "Draft" })), "A Draft");
 });
 
-test("after a conflict a wish's draft shows the picture the saved wish has now", () => {
+test("after a conflict a wish's draft keeps what was typed and shows the picture the saved wish has now", () => {
   const kite = "https://images.example/kite.jpg";
   const book = "https://images.example/book.jpg";
+  const mine: WishInput = { ...a, url: "https://shop.example/mine", notes: "Mine", occasion: "Birthday", priority: "high", category: "Games", budget: "25-49", quantity: 3 };
+  const theirs: WishInput = { ...a, title: "Theirs", url: "https://shop.example/theirs", notes: "Theirs", occasion: "Christmas", priority: "low", category: "Books", budget: "100-plus", quantity: 2 };
+  const other: WishInput = { ...b, image: "https://images.example/other.jpg" };
+  const elsewhere: WishList = { ...list(5, other), id: "2".repeat(32) };
   const draftAfter = (wish: WishInput, ...saved: WishList[]) => {
-    const next = rebase({ kind: "wish", list: list(1, wish), wish, added: 0 }, saved);
+    const next = rebase({ kind: "wish", list: list(1, wish), wish, added: 0 }, [elsewhere, ...saved]);
     if (next.kind !== "retry" || next.edit.kind !== "wish") return undefined;
-    const { title, image } = next.edit.wish;
-    return { title, image };
+    const { image, ...typed } = next.edit.wish;
+    return { typed, image };
   };
-  assert.deepEqual(draftAfter({ ...a, image: kite }, list(2, { ...a, title: "Theirs", image: book })), { title: "A", image: book });
-  assert.deepEqual(draftAfter({ ...a, image: kite }, list(2, { ...a, title: "Theirs" })), { title: "A", image: undefined });
-  assert.deepEqual(draftAfter(a, list(2, { ...a, image: kite })), { title: "A", image: kite });
-  assert.deepEqual(draftAfter({ ...a, image: kite }, list(2, b)), { title: "A", image: undefined });
-  assert.deepEqual(draftAfter({ ...a, image: kite }, { ...list(2), received: [{ ...a, image: book }] }), { title: "A", image: book });
-  assert.deepEqual(draftAfter({ ...a, image: kite }, { ...list(2), received: [a] }), { title: "A", image: undefined });
-  assert.deepEqual(draftAfter({ ...a, image: kite }), { title: "A", image: undefined });
+  assert.deepEqual(draftAfter({ ...mine, image: kite }, list(2, other, { ...theirs, image: book })), { typed: mine, image: book });
+  assert.deepEqual(draftAfter({ ...mine, image: kite }, list(2, other, theirs)), { typed: mine, image: undefined });
+  assert.deepEqual(draftAfter(mine, list(2, other, { ...theirs, image: kite })), { typed: mine, image: kite });
+  assert.deepEqual(draftAfter({ ...mine, image: kite }, list(2, other)), { typed: mine, image: undefined });
+  assert.deepEqual(draftAfter({ ...mine, image: kite }, { ...list(2, other), received: [{ ...theirs, image: book }] }), { typed: mine, image: book });
+  assert.deepEqual(draftAfter({ ...mine, image: kite }, { ...list(2, other), received: [theirs] }), { typed: mine, image: undefined });
+  assert.deepEqual(draftAfter({ ...mine, image: kite }), { typed: mine, image: undefined });
 });
 
 test("a draft survives its wish or its list being removed", () => {
