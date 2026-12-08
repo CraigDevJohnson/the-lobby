@@ -31,7 +31,8 @@ const (
 type fakeGoogle struct {
 	mu          sync.Mutex
 	scope       string                       // what a code grants
-	refresh     map[string]bool              // refresh tokens Google still takes
+	refresh     map[string]string            // refresh tokens Google still takes -> the client given each
+	outage      bool                         // Google's token endpoint is down
 	events      map[string]map[string]string // calendar ID -> event ID -> body
 	readOnly    map[string]bool              // calendars the account can only read
 	gone        bool                         // the Family calendar was deleted
@@ -56,6 +57,10 @@ func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/token":
 		_ = r.ParseForm()
+		if g.outage {
+			fail(http.StatusServiceUnavailable, `{}`)
+			return
+		}
 		if r.Form.Get("client_secret") != "secret" {
 			fail(http.StatusUnauthorized, `{"error":"invalid_client"}`)
 			return
@@ -66,11 +71,18 @@ func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				fail(http.StatusBadRequest, `{"error":"invalid_grant"}`)
 				return
 			}
-			g.refresh["refresh-1"] = true
+			g.refresh["refresh-1"] = r.Form.Get("client_id")
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access-1", "refresh_token": "refresh-1", "token_type": "Bearer", "expires_in": 3600, "scope": g.scope})
 		case "refresh_token":
-			if !g.refresh[r.Form.Get("refresh_token")] {
+			client, ok := g.refresh[r.Form.Get("refresh_token")]
+			if !ok {
 				fail(http.StatusBadRequest, `{"error":"invalid_grant"}`)
+				return
+			}
+			// A token given to another client, as one kept from before the
+			// site's client was replaced.
+			if client != r.Form.Get("client_id") {
+				fail(http.StatusUnauthorized, `{"error":"unauthorized_client","error_description":"test-sensitive-response"}`)
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access-2", "token_type": "Bearer", "expires_in": 3600})
@@ -165,7 +177,7 @@ func newGoogleSite(t *testing.T) (*memberSite, *fakeGoogle) {
 	m := newMemberSite(t)
 	g := &fakeGoogle{
 		scope:    "openid email " + google.ScopeEvents + " " + google.ScopeCalendarList,
-		refresh:  map[string]bool{},
+		refresh:  map[string]string{},
 		events:   map[string]map[string]string{},
 		readOnly: map[string]bool{},
 	}
@@ -538,6 +550,68 @@ func TestGoogleAccessEnded(t *testing.T) {
 	}
 	if code, body := m.add(t, familyCalendar); code != http.StatusUnauthorized || errorCode(t, body) != "google_not_connected" {
 		t.Fatalf("add again: %d %s", code, body)
+	}
+}
+
+// After the site's Google client is replaced, Google refuses the refresh
+// token each Member connected with. The Member is asked to connect again,
+// and their connection, calendar and daily update stay until they do, or
+// until Google takes the token again. An outage at Google isn't a reason to
+// connect again.
+func TestGoogleClientReplaced(t *testing.T) {
+	ctx := context.Background()
+	m, g := googleDailySite(t)
+	kept, err := m.store.GetGoogle(ctx, memberEmail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := m.tool.GoogleSettings
+	replaced := func(ctx context.Context) (google.Settings, error) {
+		s, err := original(ctx)
+		s.ClientID = "replacement"
+		return s, err
+	}
+	m.tool.GoogleSettings = replaced
+	if a := m.googleStatus(t); a["available"] != true || a["connected"] != false || a["expired"] != true {
+		t.Fatalf("status = %v", a)
+	}
+	if code, body := m.add(t, familyCalendar); code != http.StatusUnauthorized || errorCode(t, body) != "google_expired" {
+		t.Fatalf("add: %d %s", code, body)
+	}
+	googleGames(t, m, game{id: "123456"})
+	if got := runGoogle(t, m); !reflect.DeepEqual(got, kept) || len(g.events) != 0 {
+		t.Fatalf("kept %+v, want %+v; Google holds %v", got, kept, g.events)
+	}
+
+	// Google takes the token again.
+	m.tool.GoogleSettings = original
+	if a := m.googleStatus(t); a["connected"] != true || a["calendar_id"] != familyCalendar || a["daily"] != true {
+		t.Fatalf("status once Google takes the token = %v", a)
+	}
+
+	// The Member connects again through the replacement client.
+	m.tool.GoogleSettings = replaced
+	if to := connect(t, m, same); to != "/soccer?google=connected" {
+		t.Fatalf("callback sent the Member to %q", to)
+	}
+	if a := m.googleStatus(t); a["connected"] != true || a["calendar_id"] != familyCalendar {
+		t.Fatalf("status after connecting again = %v", a)
+	}
+	if code, body := m.add(t, familyCalendar); code != http.StatusOK || body != `{"added":1,"failed":0,"updated":0}`+"\n" {
+		t.Fatalf("add after connecting again: %d %s", code, body)
+	}
+
+	g.outage = true
+	if res, body := m.call(t, http.MethodGet, "/api/soccer/google", ""); res.StatusCode != http.StatusServiceUnavailable || errorCode(t, body) != "google_unavailable" {
+		t.Fatalf("status while Google is down: %d %s", res.StatusCode, body)
+	}
+	if _, err := m.store.GetGoogle(ctx, memberEmail); err != nil {
+		t.Fatalf("the outage dropped the connection: %v", err)
+	}
+	for _, secret := range []string{"refresh-1", "access-2", googleAccount, "test-sensitive-response"} {
+		if strings.Contains(m.logs.String(), secret) {
+			t.Fatalf("logs hold %q:\n%s", secret, m.logs)
+		}
 	}
 }
 
