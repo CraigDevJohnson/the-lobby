@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -113,6 +114,24 @@ func TestFindRefusesANameThatReadsAsAnAddress(t *testing.T) {
 	}
 }
 
+func TestFindRefusesANameThatFoldsIntoAnAddress(t *testing.T) {
+	dialledAs := map[string]string{
+		"１２７.１":      "127.1",
+		"０ｘ７ｆ０００００１": "0x7f000001",
+		"０１７７.０.０.１": "0177.0.0.1",
+		"127。1":      "127.1",
+		"127.0.0.1。": "127.0.0.1.",
+	}
+	for typed, dialled := range dialledAs {
+		w := newWeb(t)
+		seen := w.serve("http://"+dialled, webPage(ogImage(chair)))
+		find(t, w.finder(), "http://"+typed+"/chair", "", ErrNotPublic)
+		if len(seen.all()) != 0 {
+			t.Errorf("a lookup of %s asked %s for a page", typed, dialled)
+		}
+	}
+}
+
 func TestFindLeavesALoopbackListenerAlone(t *testing.T) {
 	b := newBystander(t, "tcp4", "127.0.0.1:0")
 	for _, host := range []string{"127.0.0.1", "localhost", "[::ffff:127.0.0.1]"} {
@@ -131,6 +150,7 @@ func TestFindHoldsEveryRedirectToTheSameRules(t *testing.T) {
 	w.stand("https://backstage.test:8443", b.addr)
 	w.stand("http://2130706433", b.addr)
 	w.stand("http://0x7f.1", b.addr)
+	w.stand("http://127.1", b.addr)
 	w.serve("http://shop.test", http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Location", r.URL.Query().Get("to"))
 		rw.WriteHeader(http.StatusFound)
@@ -142,6 +162,7 @@ func TestFindHoldsEveryRedirectToTheSameRules(t *testing.T) {
 		"https://backstage.test:8443/",
 		"http://2130706433/",
 		"http://0x7f.1/",
+		"http://１２７.１/",
 		"http://localhost/",
 		"http://127.0.0.1/",
 		"http://[::1]/",
@@ -197,6 +218,36 @@ func TestFindSendsABareGetOnEveryHop(t *testing.T) {
 		}
 		if !reflect.DeepEqual(r.Header, want) {
 			t.Errorf("%s: sent the headers %v, want only %v", r.URL.Path, r.Header, want)
+		}
+	}
+}
+
+func TestFindAsksForAQueryAsABrowserWritesIt(t *testing.T) {
+	asked := map[string]string{
+		"http://shop.test/chair?q=oak chair":            "q=oak%20chair",
+		"http://shop.test/chair?q=caf\u00e9":            "q=caf%C3%A9",
+		`http://shop.test/chair?q="oak"&size=<1>&x='y'`: "q=%22oak%22&size=%3C1%3E&x=%27y%27",
+		"http://shop.test/chair?q=oak%20chair&n=1":      "q=oak%20chair&n=1",
+		"http://shop.test/moved":                        "q=oak%20chair",
+	}
+	for link, want := range asked {
+		w := newWeb(t)
+		seen := w.serve("http://shop.test", http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/moved" {
+				rw.Header().Set("Location", "/chair?q=oak chair")
+				rw.WriteHeader(http.StatusFound)
+				return
+			}
+			webPage(ogImage(chair)).ServeHTTP(rw, r)
+		}))
+		find(t, w.finder(), link, chair, nil)
+		requests := seen.all()
+		if len(requests) == 0 {
+			t.Errorf("%s: no request reached the shop", link)
+			continue
+		}
+		if got := requests[len(requests)-1].URL.RawQuery; got != want {
+			t.Errorf("%s: asked with the query %q, want %q", link, got, want)
 		}
 	}
 }
@@ -312,8 +363,72 @@ func TestFindGivesUpWhenItsCallerDoes(t *testing.T) {
 	w.serve("http://shop.test", stall)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
+	start := time.Now()
 	if got, err := w.finder().Find(ctx, "http://shop.test/chair"); got != "" || err != ErrUnreachable {
 		t.Errorf("Find = %q, %v; want ErrUnreachable", got, err)
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("Find took %v after its caller gave up", took)
+	}
+}
+
+func TestFindSpendsOnePatienceAcrossItsRedirects(t *testing.T) {
+	w := newWeb(t)
+	w.serve("http://shop.test", http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		time.Sleep(120 * time.Millisecond)
+		if n, _ := strconv.Atoi(r.URL.Path[1:]); n < 3 {
+			http.Redirect(rw, r, "/"+strconv.Itoa(n+1), http.StatusFound)
+			return
+		}
+		webPage(ogImage(chair)).ServeHTTP(rw, r)
+	}))
+	f := w.finder()
+	f.patience = 200 * time.Millisecond
+	find(t, f, "http://shop.test/0", "", ErrUnreachable)
+}
+
+func TestFindEndsADialThatNeverConnects(t *testing.T) {
+	stopped := make(chan struct{})
+	f := newFinder(func(ctx context.Context, _, _ string) (net.Conn, error) {
+		<-ctx.Done()
+		close(stopped)
+		return nil, ctx.Err()
+	}, nil)
+	f.patience = 100 * time.Millisecond
+	find(t, f, "http://shop.test/chair", "", ErrUnreachable)
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Error("the dial was still waiting two seconds after the lookup gave up")
+	}
+}
+
+func TestFindEndsAConnectionWhoseHandshakeStalls(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Skipf("no listener: %v", err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	hungUp := make(chan struct{})
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		io.Copy(io.Discard, c)
+		close(hungUp)
+	}()
+
+	w := newWeb(t)
+	w.stand("https://slow.example.com", ln.Addr().String())
+	f := w.finder()
+	f.patience = 100 * time.Millisecond
+	find(t, f, "https://slow.example.com/chair", "", ErrUnreachable)
+	select {
+	case <-hungUp:
+	case <-time.After(2 * time.Second):
+		t.Error("the connection was still open two seconds after the lookup gave up")
 	}
 }
 

@@ -108,13 +108,19 @@ func pictureAddress(page *url.URL, candidate string) (string, bool) {
 	}
 	u.RawQuery = browserQuery(u.RawQuery)
 	address := u.String()
+	// The url package takes a host in a scheme-relative address that it
+	// refuses in a whole one, so an address is kept only if it reads back.
+	if _, err := url.Parse(address); err != nil {
+		return "", false
+	}
 	return address, len(address) <= maxAddress
 }
 
 // browserQuery percent-encodes the bytes of a query that a browser encodes
-// before it asks. The address kept is then the one a browser sends, and it
-// holds no quote, angle bracket or space for a careless reader to trip on.
-// The url package already writes the rest of an address this way.
+// before it asks. A picture's address is then kept as a browser sends it,
+// with no quote, angle bracket or space for a careless reader to trip on,
+// and a lookup asks for a link as a browser would. The url package already
+// writes the rest of an address this way.
 func browserQuery(query string) string {
 	const hex = "0123456789ABCDEF"
 	var b strings.Builder

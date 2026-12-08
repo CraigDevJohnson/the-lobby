@@ -63,23 +63,46 @@ type Finder struct {
 // nothing else.
 func New() *Finder { return newFinder(dialPublic, nil) }
 
-func newFinder(dial func(ctx context.Context, network, addr string) (net.Conn, error), roots *x509.CertPool) *Finder {
-	return &Finder{
-		patience: patience,
-		transport: &http.Transport{
-			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				conn, err := dial(ctx, network, addr)
-				if err != nil {
-					return nil, err
-				}
-				m := &metered{Conn: conn}
-				m.left.Store(maxWire)
-				return m, nil
-			},
-			TLSClientConfig:        &tls.Config{RootCAs: roots},
-			DisableKeepAlives:      true,
-			MaxResponseHeaderBytes: maxHeaders,
-		},
+type dialer func(ctx context.Context, network, addr string) (net.Conn, error)
+
+func newFinder(dial dialer, roots *x509.CertPool) *Finder {
+	f := &Finder{patience: patience}
+	f.transport = &http.Transport{
+		DialContext:            f.bounded(dial),
+		TLSClientConfig:        &tls.Config{RootCAs: roots},
+		DisableKeepAlives:      true,
+		MaxResponseHeaderBytes: maxHeaders,
+	}
+	return f
+}
+
+// bounded holds each connection to the lookup's bounds. net/http dials under
+// a context of its own, which the end of a lookup does not cancel, and it
+// sets no limit on a TLS handshake. So the deadline goes on the dial and on
+// the connection, and a connect or a handshake that stalls ends there.
+//
+// addr is the host as net/http dials it, after it has folded characters
+// outside ASCII into ones inside it. A name that reads as a number is
+// refused here for that reason.
+func (f *Finder) bounded(dial dialer) dialer {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if host, _, err := net.SplitHostPort(addr); err != nil || disguised(host) {
+			return nil, ErrNotPublic
+		}
+		end := time.Now().Add(f.patience)
+		ctx, cancel := context.WithDeadline(ctx, end)
+		defer cancel()
+		conn, err := dial(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		if err := conn.SetDeadline(end); err != nil {
+			conn.Close()
+			return nil, err
+		}
+		m := &metered{Conn: conn}
+		m.left.Store(maxWire)
+		return m, nil
 	}
 }
 
@@ -120,10 +143,12 @@ func (f *Finder) Find(ctx context.Context, link string) (string, error) {
 }
 
 func (f *Finder) visit(ctx context.Context, page *url.URL) (picture string, moved *url.URL, err error) {
-	if !followable(page) {
+	if !webAddress(page) {
 		return "", nil, ErrNotPublic
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, page.String(), nil)
+	asked := *page
+	asked.RawQuery = browserQuery(page.RawQuery)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asked.String(), nil)
 	if err != nil {
 		return "", nil, ErrNotPublic
 	}
@@ -151,10 +176,6 @@ func (f *Finder) visit(ctx context.Context, page *url.URL) (picture string, move
 		return "", nil, reason(err)
 	}
 	return picture, nil, nil
-}
-
-func followable(u *url.URL) bool {
-	return webAddress(u) && !disguised(u.Hostname())
 }
 
 func webAddress(u *url.URL) bool {
