@@ -67,7 +67,7 @@ func back(w http.ResponseWriter, r *http.Request, outcome string) {
 
 func (t *Tool) redirectURL(r *http.Request) string {
 	base := strings.TrimSuffix(t.BaseURL, "/")
-	if base == "" || (t.AlternateHostname != "" && r.Host == t.AlternateHostname) {
+	if base == "" {
 		base = "https://" + r.Host
 	}
 	return base + callbackPath

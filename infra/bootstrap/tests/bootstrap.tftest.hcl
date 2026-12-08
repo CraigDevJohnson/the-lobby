@@ -58,8 +58,8 @@ run "origin_secret_header_is_added_for_every_hostname" {
   }
 
   assert {
-    condition     = cloudflare_ruleset.origin_secret.rules[0].expression == "(http.host in {\"dev.craigdevjohnson.com\"})" && cloudflare_ruleset.origin_secret.rules[1].expression == "(http.host in {\"craigdevjohnson.com\" \"next.craigdevjohnson.com\"})"
-    error_message = "Dev's rule must add the header on requests to dev.craigdevjohnson.com only, and production's on requests to craigdevjohnson.com and next.craigdevjohnson.com only."
+    condition     = cloudflare_ruleset.origin_secret.rules[0].expression == "(http.host in {\"dev.craigdevjohnson.com\"})" && cloudflare_ruleset.origin_secret.rules[1].expression == "(http.host in {\"craigdevjohnson.com\"})"
+    error_message = "Dev's rule must add the header on requests to dev.craigdevjohnson.com only, and production's on requests to craigdevjohnson.com only."
   }
 
   assert {
@@ -90,8 +90,8 @@ run "browser_integrity_check_is_off_on_every_hostnames_calendar_links" {
   }
 
   assert {
-    condition     = cloudflare_ruleset.calendar_links.rules[0].expression == "(http.host in {\"dev.craigdevjohnson.com\"} and starts_with(http.request.uri.path, \"/soccer/link/\"))" && cloudflare_ruleset.calendar_links.rules[1].expression == "(http.host in {\"craigdevjohnson.com\" \"next.craigdevjohnson.com\"} and starts_with(http.request.uri.path, \"/soccer/link/\"))"
-    error_message = "Dev's rule must match only dev.craigdevjohnson.com/soccer/link/ addresses, and production's only those of craigdevjohnson.com and next.craigdevjohnson.com."
+    condition     = cloudflare_ruleset.calendar_links.rules[0].expression == "(http.host in {\"dev.craigdevjohnson.com\"} and starts_with(http.request.uri.path, \"/soccer/link/\"))" && cloudflare_ruleset.calendar_links.rules[1].expression == "(http.host in {\"craigdevjohnson.com\"} and starts_with(http.request.uri.path, \"/soccer/link/\"))"
+    error_message = "Dev's rule must match only dev.craigdevjohnson.com/soccer/link/ addresses, and production's only those of craigdevjohnson.com."
   }
 }
 
@@ -413,19 +413,15 @@ run "deployers_stay_inside_their_own_environment" {
         "arn:aws:apigateway:us-west-2::/apis/prd0000001/*",
         "arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com",
         "arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com/*",
-        "arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com",
-        "arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com/*",
         "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/prd0000001",
         "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/prd0000001/*",
         "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com",
-        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com",
         "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/prd0000001")}",
         "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/prd0000001/")}*",
         "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com")}",
-        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com")}",
       ]
     }
-    error_message = "The prod deployer must write only production's exact API tree, the domain trees of craigdevjohnson.com and next.craigdevjohnson.com and corresponding tag resources."
+    error_message = "The prod deployer must write only production's exact API tree, the domain tree of craigdevjohnson.com and corresponding tag resources."
   }
 
   # These assertions inspect the generated IAM document. They do not claim
@@ -442,16 +438,12 @@ run "deployers_stay_inside_their_own_environment" {
           "arn:aws:apigateway:us-west-2::/apis/prd0000001/*",
           "arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com",
           "arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com/*",
-          "arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com",
-          "arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com/*",
           "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/prd0000001",
           "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/prd0000001/*",
           "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com",
-          "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com",
           "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/prd0000001")}",
           "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/prd0000001/")}*",
           "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com")}",
-          "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com")}",
         ]
       }]
     )
@@ -501,16 +493,12 @@ run "missing_api_ids_fail_closed" {
         "arn:aws:apigateway:us-west-2::/apis/not-configured/*",
         "arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com",
         "arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com/*",
-        "arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com",
-        "arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com/*",
         "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/not-configured",
         "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/not-configured/*",
         "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com",
-        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com",
         "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/not-configured")}",
         "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/not-configured/")}*",
         "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com")}",
-        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com")}",
       ]
     )
     error_message = "An environment with no recorded API id must receive no write grant matching a generated API id."

@@ -147,7 +147,7 @@ resource "aws_lambda_function" "server" {
       GOOGLE_PARAMETERS  = local.google_parameters
       SMTP_PARAMETERS    = local.smtp_parameters
       INVITE_FROM        = local.invite_from
-    }, var.alternate_hostname == "" ? {} : { SITE_ALTERNATE_HOSTNAME = var.alternate_hostname }, local.backend_environment, local.join_environment, local.devices_environment)
+    }, local.backend_environment, local.join_environment, local.devices_environment)
   }
 
   depends_on = [

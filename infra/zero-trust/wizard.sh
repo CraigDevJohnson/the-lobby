@@ -626,7 +626,7 @@ if [[ "$MODE" == "first" ]]; then
     SKIPPED+=("the Deploy run that carries the settings: run this wizard again (it leaves what is done alone, and its last stage clears an older run waiting for production, which a run started by hand would wait behind):  $0")
   fi
   say "Checking the page is behind Access:"
-  for host in dev.craigdevjohnson.com craigdevjohnson.com next.craigdevjohnson.com; do
+  for host in dev.craigdevjohnson.com craigdevjohnson.com; do
     CODE="$(curl -s -o /dev/null -w '%{http_code}' -A family-devices-wizard "https://$host/admin" || true)"
     case "$CODE" in
       30*) ok "$host/admin answers $CODE to $(curl -s -o /dev/null -w '%{redirect_url}' -A family-devices-wizard "https://$host/admin" | cut -d? -f1)" ;;

@@ -191,7 +191,6 @@ ENV_FILE="$HOME/.the-lobby-google-wizard.env"
 PROFILE=workloads-admin
 REGION=us-west-2
 DEV_CALLBACK="https://dev.craigdevjohnson.com/soccer/google/callback"
-NEXT_CALLBACK="https://next.craigdevjohnson.com/soccer/google/callback"
 APEX_CALLBACK="https://craigdevjohnson.com/soccer/google/callback"
 NOTES=()
 
@@ -300,8 +299,7 @@ ask PROD_PROJECT "Paste the production project's ID:"
 write_env PROD_PROJECT "$PROD_PROJECT"
 open_url "https://console.cloud.google.com/auth/clients?project=$PROD_PROJECT"
 step "Click the Web application client the old site signs in with."
-step "Under Authorized redirect URIs, click Add URI for each of these (skip one that's already there):"
-note "    $NEXT_CALLBACK"
+step "Under Authorized redirect URIs, add the production callback if it is missing."
 note "    $APEX_CALLBACK"
 step "Click Save at the bottom."
 step "Copy the Client ID (it ends in .apps.googleusercontent.com)."
