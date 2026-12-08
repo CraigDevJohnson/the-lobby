@@ -15,18 +15,12 @@ data "cloudflare_zone" "site" {
 
 # DNS-only records that let ACM check we own the hostname.
 resource "cloudflare_dns_record" "acm_validation" {
-  for_each = {
-    for option in aws_acm_certificate.site.domain_validation_options : option.domain_name => {
-      name   = option.resource_record_name
-      type   = option.resource_record_type
-      record = option.resource_record_value
-    }
-  }
+  for_each = local.hostnames
 
   zone_id = data.cloudflare_zone.site.id
-  name    = trimsuffix(each.value.name, ".")
-  type    = each.value.type
-  content = trimsuffix(each.value.record, ".")
+  name    = trimsuffix(one(aws_acm_certificate.site[each.key].domain_validation_options).resource_record_name, ".")
+  type    = one(aws_acm_certificate.site[each.key].domain_validation_options).resource_record_type
+  content = trimsuffix(one(aws_acm_certificate.site[each.key].domain_validation_options).resource_record_value, ".")
   ttl     = 60
   proxied = false
   comment = "ACM validation for ${local.name}"
@@ -34,10 +28,12 @@ resource "cloudflare_dns_record" "acm_validation" {
 
 # The hostname itself: proxied through Cloudflare to the API Gateway domain.
 resource "cloudflare_dns_record" "site" {
+  for_each = local.hostnames
+
   zone_id = data.cloudflare_zone.site.id
-  name    = var.hostname
+  name    = each.key
   type    = "CNAME"
-  content = aws_apigatewayv2_domain_name.site.domain_name_configuration[0].target_domain_name
+  content = aws_apigatewayv2_domain_name.site[each.key].domain_name_configuration[0].target_domain_name
   ttl     = 1 # automatic; required for proxied records
   proxied = true
   comment = "${local.name}: API Gateway custom domain"
@@ -64,10 +60,13 @@ locals {
 # for an address with a Member record, so adding a Member on Lobby Admin is
 # the whole invite (ADR 0013).
 resource "cloudflare_zero_trust_access_application" "signin" {
-  account_id       = var.cloudflare_account_id
-  name             = "${local.name}-signin"
-  type             = "self_hosted"
-  domain           = "${var.hostname}/signin"
+  account_id = var.cloudflare_account_id
+  name       = "${local.name}-signin"
+  type       = "self_hosted"
+  domain     = "${var.hostname}/signin"
+  destinations = var.alternate_hostname == "" ? null : [
+    for host in [var.hostname, var.alternate_hostname] : { type = "public", uri = "${host}/signin" }
+  ]
   session_duration = "24h"
   allowed_idps     = [one(local.otp_identity_provider_ids)]
 
@@ -99,10 +98,13 @@ resource "cloudflare_zero_trust_access_application" "signin" {
 resource "cloudflare_zero_trust_access_application" "admin" {
   count = length(var.admin_emails) > 0 ? 1 : 0
 
-  account_id       = var.cloudflare_account_id
-  name             = "${local.name}-admin"
-  type             = "self_hosted"
-  domain           = "${var.hostname}/admin"
+  account_id = var.cloudflare_account_id
+  name       = "${local.name}-admin"
+  type       = "self_hosted"
+  domain     = "${var.hostname}/admin"
+  destinations = var.alternate_hostname == "" ? null : [
+    for host in [var.hostname, var.alternate_hostname] : { type = "public", uri = "${host}/admin" }
+  ]
   session_duration = "24h"
   allowed_idps     = [one(local.otp_identity_provider_ids)]
 

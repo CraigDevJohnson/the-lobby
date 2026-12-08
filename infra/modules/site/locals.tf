@@ -1,6 +1,7 @@
 locals {
-  name     = "site-${var.environment}"
-  base_url = "https://${var.hostname}"
+  name      = "site-${var.environment}"
+  base_url  = "https://${var.hostname}"
+  hostnames = toset(compact([var.hostname, var.alternate_hostname]))
 
   # Where Add to Google Calendar's SecureStrings live: client-id,
   # client-secret and token-key (#52).

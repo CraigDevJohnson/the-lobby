@@ -165,11 +165,13 @@ jobs:
           TF_VAR_gateway_root_ca_pem: ${{ vars.GATEWAY_ROOT_CA_PEM }}
         run: bash .github/scripts/tofu.sh apply prod
 
-      # The production root reports its own hostname (next.craigdevjohnson.com
-      # until the switch, then craigdevjohnson.com), so the test follows it.
       - name: Smoke test
         run: |
           host=$(tofu -chdir=infra/environments/prod output -raw hostname)
           api=$(tofu -chdir=infra/environments/prod output -raw api_endpoint)
           admin=$(tofu -chdir=infra/environments/prod output -raw access_admin_aud)
+          alternate_host=$(tofu -chdir=infra/environments/prod output -raw alternate_hostname)
           bash .github/scripts/smoke.sh "$host" "$api" "$admin"
+          if [ -n "$alternate_host" ]; then
+            bash .github/scripts/smoke.sh "$alternate_host" "$api" "$admin"
+          fi

@@ -353,7 +353,7 @@ run "hostname_is_a_proxied_cname" {
   command = plan
 
   assert {
-    condition     = cloudflare_dns_record.site.proxied == true && cloudflare_dns_record.site.type == "CNAME"
+    condition     = cloudflare_dns_record.site[var.hostname].proxied && cloudflare_dns_record.site[var.hostname].type == "CNAME"
     error_message = "The hostname must be a proxied CNAME."
   }
 
@@ -747,5 +747,40 @@ run "the_daily_icloud_update_runs_once_a_day" {
   assert {
     condition     = aws_lambda_permission.icloud_daily.principal == "events.amazonaws.com" && aws_lambda_permission.icloud_daily.qualifier == "live" && aws_lambda_permission.icloud_daily.source_arn == aws_cloudwatch_event_rule.icloud_daily.arn
     error_message = "EventBridge may invoke the live alias for this one rule and nothing else."
+  }
+}
+
+run "production_hosts_share_the_origin_and_access_apps" {
+  command = plan
+
+  variables {
+    environment        = "prod"
+    hostname           = "craigdevjohnson.com"
+    alternate_hostname = "next.craigdevjohnson.com"
+    admin_emails       = ["adult@example.test"]
+  }
+
+  assert {
+    condition = (
+      toset(keys(aws_apigatewayv2_api_mapping.site)) == toset(["craigdevjohnson.com", "next.craigdevjohnson.com"]) &&
+      toset(keys(cloudflare_dns_record.site)) == toset(["craigdevjohnson.com", "next.craigdevjohnson.com"])
+    )
+    error_message = "Both production hostnames must route to the same site's HTTP API."
+  }
+
+  assert {
+    condition = (
+      toset([for destination in cloudflare_zero_trust_access_application.signin.destinations : destination.uri]) == toset(["craigdevjohnson.com/signin", "next.craigdevjohnson.com/signin"]) &&
+      toset([for destination in cloudflare_zero_trust_access_application.admin[0].destinations : destination.uri]) == toset(["craigdevjohnson.com/admin", "next.craigdevjohnson.com/admin"])
+    )
+    error_message = "Both production hostnames must use the same path-scoped Access applications."
+  }
+
+  assert {
+    condition = (
+      aws_lambda_function.server.environment[0].variables["SITE_BASE_URL"] == "https://craigdevjohnson.com" &&
+      aws_lambda_function.server.environment[0].variables["SITE_ALTERNATE_HOSTNAME"] == "next.craigdevjohnson.com"
+    )
+    error_message = "The Lambda must use apex for new server-generated links and allow OAuth callbacks on next."
   }
 }

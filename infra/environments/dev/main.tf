@@ -26,3 +26,28 @@ module "site" {
   adults_doh_url      = var.adults_doh_url
   gateway_root_ca_pem = var.gateway_root_ca_pem
 }
+
+moved {
+  from = module.site.aws_acm_certificate.site
+  to   = module.site.aws_acm_certificate.site["dev.craigdevjohnson.com"]
+}
+
+moved {
+  from = module.site.aws_acm_certificate_validation.site
+  to   = module.site.aws_acm_certificate_validation.site["dev.craigdevjohnson.com"]
+}
+
+moved {
+  from = module.site.aws_apigatewayv2_domain_name.site
+  to   = module.site.aws_apigatewayv2_domain_name.site["dev.craigdevjohnson.com"]
+}
+
+moved {
+  from = module.site.aws_apigatewayv2_api_mapping.site
+  to   = module.site.aws_apigatewayv2_api_mapping.site["dev.craigdevjohnson.com"]
+}
+
+moved {
+  from = module.site.cloudflare_dns_record.site
+  to   = module.site.cloudflare_dns_record.site["dev.craigdevjohnson.com"]
+}

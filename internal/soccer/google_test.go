@@ -235,6 +235,40 @@ func (m *memberSite) add(t *testing.T, calendar string) (int, string) {
 	return res.StatusCode, body
 }
 
+func TestGoogleConnectUsesConfiguredCallbackHost(t *testing.T) {
+	m, _ := newGoogleSite(t)
+	m.tool.AlternateHostname = "next.example.com"
+
+	for _, tc := range []struct {
+		host     string
+		callback string
+	}{
+		{"lobby.example", "https://lobby.example/soccer/google/callback"},
+		{"next.example.com", "https://next.example.com/soccer/google/callback"},
+		{"other.example.com", "https://lobby.example/soccer/google/callback"},
+	} {
+		t.Run(tc.host, func(t *testing.T) {
+			req, err := http.NewRequest(http.MethodGet, m.url+"/soccer/google/connect", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Host = tc.host
+			res, err := noRedirects.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			to, err := res.Location()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := to.Query().Get("redirect_uri"); res.StatusCode != http.StatusFound || got != tc.callback {
+				t.Fatalf("connect answered %d with callback %q, want 302 with %q", res.StatusCode, got, tc.callback)
+			}
+		})
+	}
+}
+
 // A Member connects, adds their games, presses Add again once the league
 // posts another game, and disconnects. Only a sealed refresh token is kept,
 // and no token or Google address reaches the logs.

@@ -45,6 +45,9 @@ type Tool struct {
 	// on, and which the daily update's email names. Empty means the address
 	// the request came to.
 	BaseURL string
+	// AlternateHostname is an allowed host for OAuth callbacks. The state
+	// cookie stays on the hostname where the Member starts connecting.
+	AlternateHostname string
 	// Client sends requests to the backend; nil means a plain client. Its
 	// redirect policy is ignored: a redirect is never followed.
 	Client *http.Client

@@ -53,18 +53,26 @@ run "origin_secret_header_is_added_for_every_hostname" {
   }
 
   assert {
-    condition     = length(cloudflare_ruleset.origin_secret.rules) == 2
-    error_message = "There must be one origin-secret rule per environment (dev and prod)."
+    condition     = [for rule in cloudflare_ruleset.origin_secret.rules : rule.ref] == ["origin_secret_dev", "origin_secret_prod"]
+    error_message = "There must be one origin-secret rule per environment (dev and prod), keeping its existing ref."
   }
 
   assert {
-    condition     = cloudflare_ruleset.origin_secret.rules[0].expression == "(http.host eq \"dev.craigdevjohnson.com\")" && cloudflare_ruleset.origin_secret.rules[1].expression == "(http.host eq \"next.craigdevjohnson.com\")"
-    error_message = "Each rule must add the header on requests to its own environment's hostname only."
+    condition     = cloudflare_ruleset.origin_secret.rules[0].expression == "(http.host in {\"dev.craigdevjohnson.com\"})" && cloudflare_ruleset.origin_secret.rules[1].expression == "(http.host in {\"craigdevjohnson.com\" \"next.craigdevjohnson.com\"})"
+    error_message = "Dev's rule must add the header on requests to dev.craigdevjohnson.com only, and production's on requests to craigdevjohnson.com and next.craigdevjohnson.com only."
   }
 
   assert {
     condition     = alltrue([for rule in cloudflare_ruleset.origin_secret.rules : rule.action_parameters.headers["X-Origin-Secret"].operation == "set"])
     error_message = "Every rule must set X-Origin-Secret."
+  }
+
+  assert {
+    condition = nonsensitive(
+      cloudflare_ruleset.origin_secret.rules[0].action_parameters.headers["X-Origin-Secret"].value == var.origin_secrets.dev
+      && cloudflare_ruleset.origin_secret.rules[1].action_parameters.headers["X-Origin-Secret"].value == var.origin_secrets.prod
+    )
+    error_message = "Each environment's rule must add that environment's own origin secret, on every one of its hostnames."
   }
 }
 
@@ -77,13 +85,13 @@ run "browser_integrity_check_is_off_on_every_hostnames_calendar_links" {
   }
 
   assert {
-    condition     = length(cloudflare_ruleset.calendar_links.rules) == 2 && alltrue([for rule in cloudflare_ruleset.calendar_links.rules : rule.action == "set_config" && rule.action_parameters.bic == false])
-    error_message = "One rule per environment must turn Browser Integrity Check off (ADR 0005)."
+    condition     = [for rule in cloudflare_ruleset.calendar_links.rules : rule.ref] == ["calendar_links_bic_off_dev", "calendar_links_bic_off_prod"] && alltrue([for rule in cloudflare_ruleset.calendar_links.rules : rule.action == "set_config" && rule.action_parameters.bic == false])
+    error_message = "One rule per environment, keeping its existing ref, must turn Browser Integrity Check off (ADR 0005)."
   }
 
   assert {
-    condition     = cloudflare_ruleset.calendar_links.rules[1].expression == "(http.host eq \"next.craigdevjohnson.com\" and starts_with(http.request.uri.path, \"/soccer/link/\"))"
-    error_message = "Each rule must match only its hostname's /soccer/link/ addresses."
+    condition     = cloudflare_ruleset.calendar_links.rules[0].expression == "(http.host in {\"dev.craigdevjohnson.com\"} and starts_with(http.request.uri.path, \"/soccer/link/\"))" && cloudflare_ruleset.calendar_links.rules[1].expression == "(http.host in {\"craigdevjohnson.com\" \"next.craigdevjohnson.com\"} and starts_with(http.request.uri.path, \"/soccer/link/\"))"
+    error_message = "Dev's rule must match only dev.craigdevjohnson.com/soccer/link/ addresses, and production's only those of craigdevjohnson.com and next.craigdevjohnson.com."
   }
 }
 
@@ -369,30 +377,55 @@ run "deployers_stay_inside_their_own_environment" {
   }
 
   assert {
-    condition = alltrue([
-      for environment, settings in local.environments :
-      one([
-        for statement in jsondecode(aws_iam_role_policy.deployer_apply[environment].policy).Statement : statement
-        if statement.Sid == "ApiGateway"
-        ]) == {
-        Sid    = "ApiGateway"
-        Effect = "Allow"
-        Action = ["apigateway:POST", "apigateway:PUT", "apigateway:PATCH", "apigateway:DELETE"]
-        Resource = [
-          "arn:aws:apigateway:us-west-2::/apis/${var.api_gateway_api_ids[environment]}",
-          "arn:aws:apigateway:us-west-2::/apis/${var.api_gateway_api_ids[environment]}/*",
-          "arn:aws:apigateway:us-west-2::/domainnames/${settings.hostname}",
-          "arn:aws:apigateway:us-west-2::/domainnames/${settings.hostname}/*",
-          "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/${var.api_gateway_api_ids[environment]}",
-          "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/${var.api_gateway_api_ids[environment]}/*",
-          "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/${settings.hostname}",
-          "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/${var.api_gateway_api_ids[environment]}")}",
-          "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/${var.api_gateway_api_ids[environment]}/")}*",
-          "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/${settings.hostname}")}",
-        ]
-      }
-    ])
-    error_message = "Each deployer must write only its exact API tree, domain tree and corresponding tag resources."
+    condition = one([
+      for statement in jsondecode(aws_iam_role_policy.deployer_apply["dev"].policy).Statement : statement
+      if statement.Sid == "ApiGateway"
+      ]) == {
+      Sid    = "ApiGateway"
+      Effect = "Allow"
+      Action = ["apigateway:POST", "apigateway:PUT", "apigateway:PATCH", "apigateway:DELETE"]
+      Resource = [
+        "arn:aws:apigateway:us-west-2::/apis/dev0000001",
+        "arn:aws:apigateway:us-west-2::/apis/dev0000001/*",
+        "arn:aws:apigateway:us-west-2::/domainnames/dev.craigdevjohnson.com",
+        "arn:aws:apigateway:us-west-2::/domainnames/dev.craigdevjohnson.com/*",
+        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/dev0000001",
+        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/dev0000001/*",
+        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/dev.craigdevjohnson.com",
+        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/dev0000001")}",
+        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/dev0000001/")}*",
+        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/dev.craigdevjohnson.com")}",
+      ]
+    }
+    error_message = "The dev deployer must write only dev's exact API tree, dev.craigdevjohnson.com's domain tree and corresponding tag resources."
+  }
+
+  assert {
+    condition = one([
+      for statement in jsondecode(aws_iam_role_policy.deployer_apply["prod"].policy).Statement : statement
+      if statement.Sid == "ApiGateway"
+      ]) == {
+      Sid    = "ApiGateway"
+      Effect = "Allow"
+      Action = ["apigateway:POST", "apigateway:PUT", "apigateway:PATCH", "apigateway:DELETE"]
+      Resource = [
+        "arn:aws:apigateway:us-west-2::/apis/prd0000001",
+        "arn:aws:apigateway:us-west-2::/apis/prd0000001/*",
+        "arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com",
+        "arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com/*",
+        "arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com",
+        "arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com/*",
+        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/prd0000001",
+        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/prd0000001/*",
+        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com",
+        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com",
+        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/prd0000001")}",
+        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/prd0000001/")}*",
+        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com")}",
+        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com")}",
+      ]
+    }
+    error_message = "The prod deployer must write only production's exact API tree, the domain trees of craigdevjohnson.com and next.craigdevjohnson.com and corresponding tag resources."
   }
 
   # These assertions inspect the generated IAM document. They do not claim
@@ -407,18 +440,22 @@ run "deployers_stay_inside_their_own_environment" {
         Resource = [
           "arn:aws:apigateway:us-west-2::/apis/prd0000001",
           "arn:aws:apigateway:us-west-2::/apis/prd0000001/*",
+          "arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com",
+          "arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com/*",
           "arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com",
           "arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com/*",
           "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/prd0000001",
           "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/prd0000001/*",
+          "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com",
           "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com",
           "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/prd0000001")}",
           "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/prd0000001/")}*",
+          "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com")}",
           "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com")}",
         ]
       }]
     )
-    error_message = "The dev deployer must be explicitly denied the exact production API, domain and corresponding tag resources."
+    error_message = "The dev deployer must be explicitly denied the exact production API, both production domains and corresponding tag resources."
   }
 
   assert {
@@ -440,24 +477,42 @@ run "missing_api_ids_fail_closed" {
   }
 
   assert {
-    condition = alltrue([
-      for environment, settings in local.environments :
+    condition = (
       one([
-        for statement in jsondecode(aws_iam_role_policy.deployer_apply[environment].policy).Statement : statement
+        for statement in jsondecode(aws_iam_role_policy.deployer_apply["dev"].policy).Statement : statement
         if statement.Sid == "ApiGateway"
         ]).Resource == [
         "arn:aws:apigateway:us-west-2::/apis/not-configured",
         "arn:aws:apigateway:us-west-2::/apis/not-configured/*",
-        "arn:aws:apigateway:us-west-2::/domainnames/${settings.hostname}",
-        "arn:aws:apigateway:us-west-2::/domainnames/${settings.hostname}/*",
+        "arn:aws:apigateway:us-west-2::/domainnames/dev.craigdevjohnson.com",
+        "arn:aws:apigateway:us-west-2::/domainnames/dev.craigdevjohnson.com/*",
         "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/not-configured",
         "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/not-configured/*",
-        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/${settings.hostname}",
+        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/dev.craigdevjohnson.com",
         "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/not-configured")}",
         "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/not-configured/")}*",
-        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/${settings.hostname}")}",
+        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/dev.craigdevjohnson.com")}",
       ]
-    ])
+      && one([
+        for statement in jsondecode(aws_iam_role_policy.deployer_apply["prod"].policy).Statement : statement
+        if statement.Sid == "ApiGateway"
+        ]).Resource == [
+        "arn:aws:apigateway:us-west-2::/apis/not-configured",
+        "arn:aws:apigateway:us-west-2::/apis/not-configured/*",
+        "arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com",
+        "arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com/*",
+        "arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com",
+        "arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com/*",
+        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/not-configured",
+        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/apis/not-configured/*",
+        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com",
+        "arn:aws:apigateway:us-west-2::/tags/arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com",
+        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/not-configured")}",
+        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/apis/not-configured/")}*",
+        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/craigdevjohnson.com")}",
+        "arn:aws:apigateway:us-west-2::/tags/${urlencode("arn:aws:apigateway:us-west-2::/domainnames/next.craigdevjohnson.com")}",
+      ]
+    )
     error_message = "An environment with no recorded API id must receive no write grant matching a generated API id."
   }
 }

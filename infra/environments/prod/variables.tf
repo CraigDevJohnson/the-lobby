@@ -14,13 +14,16 @@ variable "environment" {
   default = "prod"
 }
 
-# Production is built at next.craigdevjohnson.com and takes
-# craigdevjohnson.com at the switch (docs/baseline.md). The hostname is also
-# in infra/bootstrap (locals.environments), where the origin-secret header
-# is added for it; change both together.
+# Keep these hostnames in sync with the production entry in infra/bootstrap.
 variable "hostname" {
   type    = string
-  default = "next.craigdevjohnson.com"
+  default = "craigdevjohnson.com"
+}
+
+variable "alternate_hostname" {
+  description = "The original production hostname, kept for existing links."
+  type        = string
+  default     = "next.craigdevjohnson.com"
 }
 
 variable "cloudflare_zone_name" {
