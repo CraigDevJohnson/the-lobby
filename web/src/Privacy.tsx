@@ -12,7 +12,7 @@ import { Robot } from "./Robot";
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-12-07", label: "7 December 2026" };
+const UPDATED = { iso: "2026-12-08", label: "8 December 2026" };
 
 type Topic = {
   id: string;
@@ -142,11 +142,11 @@ const TOPICS: Topic[] = [
     keep: (
       <>
         <p>
-          If Craig gives you Let’s Plan Soccer, The Lobby keeps the teams you remember with your address.
+          If Craig gives you Let’s Plan Soccer, The Lobby keeps the Teams you remember with your address.
         </p>
         <p>
           Let’s Plan Soccer checks those Team IDs with the league for a daily update or when a calendar app fetches an
-          existing Member link. When a team moves to its next Session, The Lobby keeps the new Team ID and the one before it.
+          existing Member link. When a Team moves to its next Session, The Lobby keeps the new Team ID and the one before it.
         </p>
       </>
     ),
@@ -155,10 +155,13 @@ const TOPICS: Topic[] = [
       body: (
         <>
           <p>
-            If you already have a Member link, anyone who has it can see those teams’ games without signing in.
+            If you already have a Member link, anyone who has it can see those Teams’ games without signing in.
             Choose Stop old Member link under Remembered teams to turn off that address.
           </p>
-          <p>Forgetting a team takes its games out of the link on the next fetch and stops future daily updates for that team. Games already copied stay in your connected calendar.</p>
+          <p>
+            Forgetting a Team takes its games out of the link on the next fetch and stops future daily updates for
+            that Team. Games already copied stay in your connected calendar.
+          </p>
         </>
       ),
     },
@@ -178,7 +181,8 @@ const TOPICS: Topic[] = [
         <p>
           The Lobby keeps, with your address, your Google account’s address, the calendar you picked, and Google’s
           access for The Lobby, encrypted with a key kept apart from it. For daily updates it keeps your switch setting,
-          event IDs and each tracked game’s time and field. The soccer backend sees only your teams and games.
+          event IDs and each tracked game’s time and field. Let’s Plan Soccer sees only your Teams and games, never
+          your Google account.
         </p>
       </>
     ),

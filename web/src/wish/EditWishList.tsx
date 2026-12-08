@@ -1,4 +1,4 @@
-import { type ClipboardEvent, type FormEvent, useEffect, useId, useRef } from "react";
+import { type ClipboardEvent, type FormEvent, type KeyboardEvent, useEffect, useId, useRef } from "react";
 import { budgets, isBudget, isPriority, limit, priorities, readQuantity, type ListInput, type Problem, type WishInput } from "./api";
 import { budgetNames, choices, priorityNames } from "./browse";
 import { has, placeWish, type Edit } from "./edit";
@@ -8,6 +8,17 @@ import { WishImage } from "./WishImage";
 function text(data: FormData, name: string): string {
   const value = data.get(name);
   return typeof value === "string" ? value.trim() : "";
+}
+
+// Required lets spaces through, and the site would refuse a blank name or title.
+const blankMessages: Record<string, string> = {
+  name: "Enter the name your family will see.",
+  title: "Enter a wish title.",
+};
+
+function checkBlank(input: HTMLInputElement) {
+  const blank = input.value !== "" && input.value.trim() === "";
+  input.setCustomValidity(blank ? blankMessages[input.name] ?? "" : "");
 }
 
 function readWish(id: string, data: FormData): WishInput {
@@ -137,16 +148,31 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
     event.preventDefault();
     url.value = product.url;
     if (!title.value.trim()) title.value = product.title;
+    checkBlank(title);
+  }
+
+  function cancelRemoval(event: KeyboardEvent<HTMLFormElement>) {
+    if (!removing || saving || event.key !== "Escape") return;
+    event.preventDefault();
+    onCancel();
   }
 
   return (
-    <form className="wish-editor" aria-labelledby={heading} onSubmit={submit}>
+    <form className="wish-editor" aria-labelledby={heading} onSubmit={submit} onKeyDown={cancelRemoval}>
       <h3 id={heading}>{titleOf(edit)}</h3>
       <fieldset disabled={saving}>
         {edit.kind === "list" && (
           <label>
             Name your family will see
-            <input ref={first} name="name" type="text" required maxLength={limit.name} defaultValue={edit.list.name} />
+            <input
+              ref={first}
+              name="name"
+              type="text"
+              required
+              maxLength={limit.name}
+              defaultValue={edit.list.name}
+              onInput={(event) => checkBlank(event.currentTarget)}
+            />
           </label>
         )}
         {edit.kind === "notes" && (
@@ -175,7 +201,16 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
           <>
             <label>
               Wish title
-              <input ref={first} name="title" type="text" required maxLength={limit.title} defaultValue={edit.wish.title} onPaste={pasteProduct} />
+              <input
+                ref={first}
+                name="title"
+                type="text"
+                required
+                maxLength={limit.title}
+                defaultValue={edit.wish.title}
+                onInput={(event) => checkBlank(event.currentTarget)}
+                onPaste={pasteProduct}
+              />
             </label>
             <label>
               Quantity

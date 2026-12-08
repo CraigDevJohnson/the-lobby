@@ -102,6 +102,25 @@ export function MinecraftAdmin() {
     void load();
   }, [load]);
 
+  // A page shown again, from another tab or from the browser's history,
+  // reads the mods again, unless a switch is on its way.
+  const switching = useRef(false);
+  switching.current = pending !== null;
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === "visible" && !switching.current) void load();
+    };
+    const restored = (e: PageTransitionEvent) => {
+      if (e.persisted) again();
+    };
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("pageshow", restored);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("pageshow", restored);
+    };
+  }, [load]);
+
   useEffect(() => {
     document.title = "Minecraft Admin · The Lobby";
   }, []);
@@ -301,6 +320,7 @@ export function MinecraftAdmin() {
               className="tactile tactile-small"
               type="button"
               aria-disabled={view.retrying ? true : undefined}
+              data-busy={view.retrying || undefined}
               onClick={retry}
             >
               {view.retrying ? "Checking…" : "Retry"}
@@ -318,6 +338,7 @@ export function MinecraftAdmin() {
                 className="tactile tactile-small"
                 type="button"
                 aria-disabled={reread === "checking" ? true : undefined}
+                data-busy={reread === "checking" || undefined}
                 onClick={() => void readAgain()}
               >
                 {reread === "checking" ? "Checking…" : "Retry"}

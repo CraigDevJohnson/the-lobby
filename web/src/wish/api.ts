@@ -59,8 +59,24 @@ export const limit = {
 const unavailable: Problem = {
   kind: "problem",
   code: "unavailable",
-  message: "We couldn't reach Wish Lists. Try again.",
+  message: "We couldn’t reach Wish Lists. Try again.",
 };
+
+const saveProblems: Record<string, string> = {
+  not_editable: "This list can’t be edited right now.",
+  unavailable: "Wish Lists aren’t available right now. Try again in a moment.",
+};
+
+// The site's own messages are lowercase fragments with straight apostrophes,
+// so a save problem is turned into a sentence before the editor sees it.
+export function saveProblem(problem: Problem): Problem {
+  const known = saveProblems[problem.code];
+  if (known) return { ...problem, message: known };
+  const text = problem.message.trim().replaceAll("'", "’");
+  if (!text) return { ...problem, message: "We couldn’t save that. Try again." };
+  const sentence = text[0].toUpperCase() + text.slice(1);
+  return { ...problem, message: /[.!?]$/.test(sentence) ? sentence : `${sentence}.` };
+}
 
 export function newID(): string {
   return crypto.randomUUID().replaceAll("-", "");

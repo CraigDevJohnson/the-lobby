@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { connectICloud, ToolError, type CalendarStatus } from "./api";
 import { Icon, ToolDown } from "./parts";
 
@@ -14,15 +14,34 @@ export function ICloudConnect({
   const [appleID, setAppleID] = useState("");
   const [password, setPassword] = useState("");
   const [failure, setFailure] = useState<"denied" | "tool" | null>(null);
+  // What is wrong with each field, checked here rather than by the browser,
+  // so the message sits under its field and is spoken with it.
+  const [idError, setIDError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const idField = useRef<HTMLInputElement>(null);
+  const passwordField = useRef<HTMLInputElement>(null);
   const denied = failure === "denied";
 
   async function connect(e: FormEvent) {
     e.preventDefault();
-    if (working || !appleID.trim() || !password.trim()) return;
-    onWorking(true);
+    if (working) return;
     setFailure(null);
+    const id = appleID.trim();
+    const idProblem = !id
+      ? "Enter your Apple Account email."
+      : EMAIL.test(id)
+        ? ""
+        : "Enter your Apple Account email, like name@icloud.com.";
+    const passwordProblem = password.trim() ? "" : "Enter the app-specific password you made at Apple.";
+    setIDError(idProblem);
+    setPasswordError(passwordProblem);
+    if (idProblem || passwordProblem) {
+      (idProblem ? idField : passwordField).current?.focus();
+      return;
+    }
+    onWorking(true);
     try {
-      const now = await connectICloud(appleID.trim(), password.trim());
+      const now = await connectICloud(id, password.trim());
       setPassword("");
       onStatus(now);
     } catch (err) {
@@ -33,7 +52,7 @@ export function ICloudConnect({
   }
 
   return (
-    <form className="soccer-act" onSubmit={(e) => void connect(e)}>
+    <form className="soccer-act" onSubmit={(e) => void connect(e)} noValidate>
       <div className="soccer-requires">
         <p className="soccer-requires-title">This needs an app-specific password</p>
         <p>
@@ -48,7 +67,7 @@ export function ICloudConnect({
         <li>
           Sign in at{" "}
           <a href="https://account.apple.com/" target="_blank" rel="noreferrer">
-            account.apple.com
+            account.apple.com<span className="visually-hidden"> (opens in a new tab)</span>
           </a>
           . Your account needs two-factor authentication.
         </li>
@@ -63,6 +82,7 @@ export function ICloudConnect({
           Apple Account email
         </label>
         <input
+          ref={idField}
           id="icloud-apple-id"
           className="soccer-input"
           type="email"
@@ -70,15 +90,23 @@ export function ICloudConnect({
           autoCapitalize="none"
           spellCheck={false}
           required
+          aria-invalid={idError ? true : undefined}
+          aria-describedby={idError ? "icloud-apple-id-error" : undefined}
           value={appleID}
           onChange={(e) => setAppleID(e.target.value)}
         />
+        {idError && (
+          <p id="icloud-apple-id-error" className="soccer-error" role="alert">
+            {idError}
+          </p>
+        )}
       </div>
       <div className="soccer-icloud-field">
         <label className="soccer-label" htmlFor="icloud-password">
           App-specific password
         </label>
         <input
+          ref={passwordField}
           id="icloud-password"
           className="soccer-input"
           type="password"
@@ -86,11 +114,16 @@ export function ICloudConnect({
           autoCapitalize="none"
           spellCheck={false}
           required
-          aria-invalid={denied || undefined}
-          aria-describedby={denied ? "icloud-denied" : undefined}
+          aria-invalid={passwordError || denied ? true : undefined}
+          aria-describedby={passwordError ? "icloud-password-error" : denied ? "icloud-denied" : undefined}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
+        {passwordError && (
+          <p id="icloud-password-error" className="soccer-error" role="alert">
+            {passwordError}
+          </p>
+        )}
       </div>
       {denied && (
         <p id="icloud-denied" className="soccer-blocked" role="alert">
@@ -98,7 +131,12 @@ export function ICloudConnect({
           Apple Account’s own.
         </p>
       )}
-      <button type="submit" className="tactile soccer-action soccer-icloud-connect" disabled={working}>
+      <button
+        type="submit"
+        className="tactile soccer-action soccer-icloud-connect"
+        aria-disabled={working || undefined}
+        data-busy={working || undefined}
+      >
         <span>{working ? "Checking with Apple…" : "Connect iCloud Calendar"}</span>
         <Icon name="arrow" />
       </button>
@@ -106,3 +144,7 @@ export function ICloudConnect({
     </form>
   );
 }
+
+// Something@something.something, with no spaces: enough to catch a slip
+// before Apple is asked. Apple decides whether the address is an account.
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

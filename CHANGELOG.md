@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Polish layout, responsive spacing, keyboard focus handling, and in-flight control states across all screens, including narrowing the Privacy page's columns for comfortable line lengths, clearing the robot mascot above the footer on Minecraft screens, bringing Wish Lists and Family devices onto the shared border and input styles, and hiding premature Let’s Plan Soccer calendar steps until a Team is selected.
 - Keep **Search** visible on family wish lists and show how many wishes match. Choosing a list slides its wishes into view. Wishes move into place as you search, filter, sort, or reorder them. Wish Lists respects the browser’s reduced-motion preference.
 - The Lobby moves to craigdevjohnson.com and retires next.craigdevjohnson.com.
 - Show the Google Calendar reconnect button when Google rejects the site's OAuth client during a refresh. Reconnecting with the same Google account keeps the chosen calendar.

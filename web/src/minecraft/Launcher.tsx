@@ -483,12 +483,13 @@ export function Launcher() {
           <ProblemPanel
             titleRef={problemTitle}
             title="We couldn’t check your access."
-            detail="This doesn’t mean your access has changed. Please try again in a moment."
+            detail="This doesn’t mean your access has changed."
           >
             <button
               className="tactile tactile-small"
               type="button"
               aria-disabled={view.retrying ? true : undefined}
+              data-busy={view.retrying || undefined}
               onClick={retryAccess}
             >
               {view.retrying ? "Checking…" : "Retry"}
@@ -530,6 +531,7 @@ export function Launcher() {
                       world={w}
                       request={requests[key] ?? IDLE}
                       refreshing={refreshing === key}
+                      anyRefreshing={refreshing !== null}
                       rechecked={rechecked === key}
                       say={say}
                       onStart={() => void start(w)}
@@ -590,6 +592,7 @@ function WorldCard({
   world,
   request,
   refreshing,
+  anyRefreshing,
   rechecked,
   say,
   onStart,
@@ -608,7 +611,10 @@ function WorldCard({
 }: {
   world: World;
   request: Request;
+  // This card's Check status again is on its way, or any card's is: one
+  // status check serves every card, so the others wait for it.
   refreshing: boolean;
+  anyRefreshing: boolean;
   rechecked: boolean;
   say: (text: string) => void;
   onStart: () => void;
@@ -704,6 +710,7 @@ function WorldCard({
             className="tactile mc-start"
             type="button"
             aria-disabled={starting ? true : undefined}
+            data-busy={starting || undefined}
             onClick={starting ? undefined : onStart}
           >
             {starting
@@ -735,6 +742,7 @@ function WorldCard({
                 className="quiet-button mc-confirm-stop"
                 type="button"
                 aria-disabled={stopping ? true : undefined}
+                data-busy={stopping || undefined}
                 onClick={stopping ? undefined : onStop}
               >
                 {stopping ? "Stopping…" : "Stop"}
@@ -751,8 +759,9 @@ function WorldCard({
             <button
               className="quiet-button mc-refresh"
               type="button"
-              aria-disabled={refreshing ? true : undefined}
-              onClick={onRefresh}
+              aria-disabled={anyRefreshing ? true : undefined}
+              data-busy={refreshing || undefined}
+              onClick={anyRefreshing ? undefined : onRefresh}
             >
               {refreshing ? "Checking status…" : "Check status again"}
             </button>

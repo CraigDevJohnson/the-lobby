@@ -14,6 +14,8 @@ function Picture({ src, fallback }: { src: string; fallback: ReactNode }) {
       className="wish-thumb"
       src={src}
       alt=""
+      width={72}
+      height={72}
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"

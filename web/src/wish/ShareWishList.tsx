@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { shareURL, type Problem, type ShareAction, type ShareSettings, type WishList } from "./api";
 
 const confirmations = {
@@ -15,7 +15,8 @@ const confirmations = {
 };
 
 type Confirming = keyof typeof confirmations;
-type Result = { ok: boolean; message: string };
+// A failed copy selects the link instead of moving to the alert.
+type Result = { ok: boolean; message: string; select?: boolean };
 
 function WhoSees({ list, settings: { showNotes, showListNotes } }: { list: WishList; settings: ShareSettings }) {
   return (
@@ -55,6 +56,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
   const title = useRef<HTMLHeadingElement>(null);
   const address = useRef<HTMLInputElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const failure = useRef<HTMLParagraphElement>(null);
   const [draft, setDraft] = useState(off);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -62,6 +64,15 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
   const settings: ShareSettings = share ?? draft;
   useEffect(() => { title.current?.focus(); }, []);
   useEffect(() => { if (confirming) cancel.current?.focus(); }, [confirming]);
+  useEffect(() => {
+    if (!result || result.ok) return;
+    if (result.select) {
+      address.current?.focus();
+      address.current?.select();
+    } else {
+      failure.current?.focus();
+    }
+  }, [result]);
 
   function settle() {
     setConfirming(null);
@@ -85,14 +96,24 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
       await navigator.clipboard.writeText(url);
       setResult({ ok: true, message: "Link copied." });
     } catch {
-      address.current?.focus();
-      address.current?.select();
-      setResult({ ok: false, message: "Copying didn’t work here. The link is selected so you can copy it yourself." });
+      setResult({ ok: false, message: "Copying didn’t work here. The link is selected so you can copy it yourself.", select: true });
     }
   }
 
+  function toggle(next: ShareSettings, done: string) {
+    if (busy) return;
+    if (!share) setDraft(next);
+    else void change("update", next, done);
+  }
+
+  function cancelConfirming(event: KeyboardEvent<HTMLElement>) {
+    if (!confirming || busy || event.key !== "Escape") return;
+    event.preventDefault();
+    settle();
+  }
+
   return (
-    <section className="wish-editor wish-share" aria-labelledby={heading}>
+    <section className="wish-editor wish-share" aria-labelledby={heading} onKeyDown={cancelConfirming}>
       <h3 id={heading} ref={title} tabIndex={-1}>{share ? "Sharing is on" : "Share this list"}</h3>
       {!share && <p>Sharing is off. Only family with Wish Lists access can see this list.</p>}
       <WhoSees list={list} settings={settings} />
@@ -103,8 +124,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
           aria-disabled={busy || undefined}
           onChange={(event) => {
             const next = { ...settings, showListNotes: event.target.checked };
-            if (!share) setDraft(next);
-            else void change("update", next, next.showListNotes ? "The link now shows list notes." : "The link now hides list notes.");
+            toggle(next, next.showListNotes ? "The link now shows list notes." : "The link now hides list notes.");
           }}
         />
         Include list notes
@@ -116,8 +136,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
           aria-disabled={busy || undefined}
           onChange={(event) => {
             const next = { ...settings, showNotes: event.target.checked };
-            if (!share) setDraft(next);
-            else void change("update", next, next.showNotes ? "The link now shows wish notes." : "The link now hides wish notes.");
+            toggle(next, next.showNotes ? "The link now shows wish notes." : "The link now hides wish notes.");
           }}
         />
         Include wish notes
@@ -140,7 +159,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
           <button
             className="tactile tactile-small"
             type="button"
-            disabled={busy}
+            aria-disabled={busy || undefined}
             onClick={() => void change(confirming, settings, confirmations[confirming].done)}
           >
             {confirmations[confirming].action}
@@ -161,7 +180,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
           <button
             className="tactile tactile-small"
             type="button"
-            disabled={busy}
+            aria-disabled={busy || undefined}
             onClick={() => void change("enable", draft, "Sharing is on. Copy the link to send it.")}
           >
             Turn on sharing
@@ -170,7 +189,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
         </div>
       )}
       <p className="wish-status" role="status">{result?.ok && result.message}</p>
-      <p className="wish-problem" role="alert">{result && !result.ok && result.message}</p>
+      <p ref={failure} className="wish-problem" role="alert" tabIndex={-1}>{result && !result.ok && result.message}</p>
     </section>
   );
 }

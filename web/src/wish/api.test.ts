@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { loadFamily, loadShared, readQuantity, saveList, setPurchase, setReceived, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput } from "./api.ts";
+import { loadFamily, loadShared, readQuantity, saveList, saveProblem, setPurchase, setReceived, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput, type Problem } from "./api.ts";
 
 const list: ListInput = {
   id: "11111111111111111111111111111111",
@@ -257,6 +257,25 @@ test("a refusal keeps its code", async (t) => {
   server(t, { code: "already_purchased", message: "taken" }, 409);
   const result = await setSharedPurchase(token, wish.id, { purchased: true });
   assert.equal(result.kind === "problem" && result.code, "already_purchased");
+});
+
+test("an unreachable site says so in a sentence", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  const result = await saveList(list);
+  assert.deepEqual(result, { kind: "problem", code: "unavailable", message: "We couldn’t reach Wish Lists. Try again." });
+});
+
+test("a save problem reads as a sentence", () => {
+  const said = (code: string, message: string) => saveProblem({ kind: "problem", code, message } satisfies Problem).message;
+  assert.equal(said("not_editable", "you can't change this list"), "This list can’t be edited right now.");
+  assert.equal(said("unavailable", "the change couldn't be made"), "Wish Lists aren’t available right now. Try again in a moment.");
+  assert.equal(said("bad_request", "give each wish a title of at most 120 characters"), "Give each wish a title of at most 120 characters.");
+  assert.equal(said("bad_request", "a wish's notes hold at most 500 characters"), "A wish’s notes hold at most 500 characters.");
+  assert.equal(said("full", "This list already has 50 active wishes."), "This list already has 50 active wishes.");
+  assert.equal(said("bad_request", "  "), "We couldn’t save that. Try again.");
+  assert.equal(saveProblem({ kind: "problem", code: "cross_site", message: "x" }).code, "cross_site");
 });
 
 test("a share link keeps its token in the fragment and reads back from it", () => {

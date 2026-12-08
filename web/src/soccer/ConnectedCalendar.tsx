@@ -30,6 +30,8 @@ type Outcome =
   | { kind: "added"; result: CalendarAdded; calendar: string }
   | { kind: "failed"; why: FailureKind; what: "add" | "daily" | "disconnect" };
 
+// A request on its way keeps focus on the control that sent it: the controls
+// take aria-disabled rather than disabled, and their handlers check working.
 export function ConnectedCalendar({
   provider,
   status,
@@ -37,6 +39,7 @@ export function ConnectedCalendar({
   picks,
   count,
   myTeams,
+  myTeamsFailed,
   googleBack,
   blocked,
   working,
@@ -47,7 +50,9 @@ export function ConnectedCalendar({
   onStatus: (s: CalendarStatus) => void;
   picks: Picks;
   count: number;
+  // How many Remembered teams the Member has, once they have been read.
   myTeams?: number;
+  myTeamsFailed?: boolean;
   googleBack?: string | null;
   blocked?: string;
   working: CalendarAction;
@@ -168,6 +173,9 @@ export function ConnectedCalendar({
   }
 
   const switchBlocked = !daily && !myTeams;
+  // Why the switch can't be turned on, when that is known. While the
+  // Remembered teams are still being read it just waits.
+  const teamsNote = !switchBlocked ? null : myTeams === 0 ? "none" : myTeamsFailed ? "failed" : null;
   return (
     <div className="soccer-act">
       <p className="soccer-hint">
@@ -185,7 +193,8 @@ export function ConnectedCalendar({
           <button
             type="button"
             className="quiet-button"
-            disabled={working !== null}
+            aria-disabled={working !== null || undefined}
+            data-busy={working === "daily" || undefined}
             onClick={() => void setDaily(false, "")}
           >
             Turn off paused daily update
@@ -201,8 +210,9 @@ export function ConnectedCalendar({
             id={`${provider}-calendar`}
             className="soccer-input soccer-select soccer-google-calendar"
             value={chosen.id}
-            disabled={working !== null}
+            aria-disabled={working !== null || undefined}
             onChange={(e) => {
+              if (working) return;
               if (daily) void setDaily(true, e.target.value);
               else {
                 onStatus({ ...status, calendar_id: e.target.value });
@@ -223,7 +233,8 @@ export function ConnectedCalendar({
                 type="button"
                 className="tactile soccer-action"
                 onClick={() => void add()}
-                disabled={working !== null || !!blocked || count === 0}
+                aria-disabled={working !== null || !!blocked || count === 0 || undefined}
+                data-busy={working === "add" || undefined}
               >
                 <Icon name="plus" />
                 <span>{working === "add" ? "Adding your games…" : `Add ${plural(count, "game")}`}</span>
@@ -242,7 +253,7 @@ export function ConnectedCalendar({
                   role="switch"
                   checked={daily}
                   aria-disabled={working !== null || switchBlocked || undefined}
-                  aria-describedby={switchBlocked ? "daily-about daily-teams" : "daily-about"}
+                  aria-describedby={teamsNote ? "daily-about daily-teams" : "daily-about"}
                   onChange={() => {
                     if (!working && !switchBlocked) void setDaily(!daily, chosen.id);
                   }}
@@ -263,14 +274,14 @@ export function ConnectedCalendar({
               moves a game, The Lobby updates it and emails you what changed. Teams carry over when the league lists a
               clear match for the next Session.
             </p>
-            {myTeams === 0 && (
+            {teamsNote === "none" && (
               <p id="daily-teams" className="soccer-blocked">
                 <a href="#remembered-teams">Remember a team</a> for the daily update.
               </p>
             )}
-            {myTeams === undefined && (
+            {teamsNote === "failed" && (
               <p id="daily-teams" className="soccer-blocked">
-                Your remembered teams haven’t loaded. Refresh the page to try again.
+                Your remembered teams haven’t loaded. <a href="#remembered-teams">Retry under Remembered teams</a>.
               </p>
             )}
             <p className="soccer-hint">
@@ -309,7 +320,8 @@ export function ConnectedCalendar({
           type="button"
           className="quiet-button soccer-also-action"
           onClick={() => void disconnect()}
-          disabled={working !== null}
+          aria-disabled={working !== null || undefined}
+          data-busy={working === "disconnect" || undefined}
         >
           {working === "disconnect" ? "Disconnecting…" : `Disconnect ${name}`}
         </button>

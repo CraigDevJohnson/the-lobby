@@ -5,8 +5,8 @@ import type { ToolEntry } from "./tools";
 // round joins. The admin glyphs are the ordinary glyph plus a small gear, so
 // Minecraft Launcher and Minecraft Admin stay distinct side by side.
 //
-// The named parts (glyph-body, glyph-page, glyph-rings, glyph-dot, glyph-gear)
-// are what The VIP Lobby's cabinet moves when a tile is picked
+// The named parts (glyph-body, glyph-lid, glyph-page, glyph-rings, glyph-dot,
+// glyph-gear) are what The VIP Lobby's cabinet moves when a tile is picked
 // (useCabinet.ts). An admin glyph only turns its gear; its body is still
 // wrapped inside the mask's group, so the gear's cut would stay put if the
 // body ever moved.
@@ -68,10 +68,17 @@ const Calendar = () => (
   </g>
 );
 
+// Drawn as the box and its lid (with the bow), so the lid can hop off the
+// box and land back on it.
 const Gift = () => (
   <g>
-    <path d="M6 14h20v13H6zM4.5 9h23v5h-23zM16 9v18" />
-    <path d="M16 9c-6 0-9-2-7-5 2-2 5 0 7 5 2-5 5-7 7-5 2 3-1 5-7 5z" />
+    <g className="glyph-body">
+      <path d="M6 14h20v13H6zM16 14v13" />
+    </g>
+    <g className="glyph-lid">
+      <path d="M4.5 9h23v5h-23zM16 9v5" />
+      <path d="M16 9c-6 0-9-2-7-5 2-2 5 0 7 5 2-5 5-7 7-5 2 3-1 5-7 5z" />
+    </g>
   </g>
 );
 

@@ -77,6 +77,7 @@ export function SiteCard() {
           className="quiet-button la-site-again"
           type="button"
           aria-disabled={checking || undefined}
+          data-busy={checking || undefined}
           onClick={() => void again()}
         >
           {checking ? "Checking…" : "Check again"}

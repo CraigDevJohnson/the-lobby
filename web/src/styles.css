@@ -108,6 +108,17 @@ a:hover {
   text-decoration: none;
 }
 
+/* Text links that stand alone in a header or footer get a full touch target. */
+.identity,
+.page-back,
+.welcome-footer a,
+.lobby-footer-inner a,
+.page-footer-inner a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
 /* ---------- The tactile control: custard face, navy outline, coral base.
    Pressing it sinks the face onto its base. ---------- */
 
@@ -138,7 +149,9 @@ a:hover {
     background-color 160ms var(--ease-out);
 }
 
-.tactile:hover {
+/* Only a control that takes the press rises and sinks. The guard sits in
+   :where() so every surface's own overrides keep winning as before. */
+.tactile:hover:where(:not(:disabled, [aria-disabled="true"])) {
   background: var(--custard-hover);
   transform: translateY(-2px);
   box-shadow:
@@ -146,7 +159,7 @@ a:hover {
     0 calc(var(--lift) + 10px) 18px -6px rgb(35 53 82 / 0.32);
 }
 
-.tactile:active {
+.tactile:active:where(:not(:disabled, [aria-disabled="true"])) {
   transform: translateY(calc(var(--lift) - 2px));
   box-shadow:
     0 2px 0 -1px var(--coral),
@@ -328,6 +341,7 @@ a:hover {
   border-radius: 1rem;
   background: var(--seafoam-light);
   font-weight: 600;
+  text-wrap: balance;
 }
 
 .welcome-action {
@@ -339,11 +353,15 @@ a:hover {
   margin-top: clamp(2rem, 4.5vh, 3rem);
 }
 
-/* The host stands on the ground wave, below and to the right of Sign in. */
+/* The host stands on the ground wave, below and to the right of Sign in,
+   and never past the page's right edge. */
 .welcome-robot {
   position: absolute;
   z-index: 1;
-  left: calc(50% + 18.5rem + clamp(1.5rem, 4vw, 4.5rem));
+  left: min(
+    calc(50% + 18.5rem + clamp(1.5rem, 4vw, 4.5rem)),
+    calc(100% - clamp(6.5rem, 9vw, 9.5rem) - 1rem)
+  );
   bottom: calc(100% - var(--ground-h) * 0.62);
   width: clamp(6.5rem, 9vw, 9.5rem);
   height: auto;
@@ -411,6 +429,15 @@ a:hover {
   color: var(--seafoam);
 }
 
+/* Once the footer line can wrap, the note may start a line of its own, where
+   a divider would lead nowhere. */
+@media (max-width: 46rem) {
+  .welcome-public-note {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
 /* ---------- The VIP Lobby ---------- */
 
 .lobby,
@@ -421,7 +448,6 @@ a:hover {
   min-height: 100svh;
 }
 
-.lobby-header,
 .page-header {
   border-bottom: 1.5px solid var(--navy);
 }
@@ -448,6 +474,21 @@ a:hover {
   font-size: 1.625rem;
 }
 
+/* Narrow headers: the name stays on one line, and the header's other link
+   drops beneath it rather than squeezing it. */
+@media (max-width: 45rem) {
+  .page-header-inner {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+    padding-block: 0.5rem;
+  }
+
+  .identity-compact {
+    font-size: 1.375rem;
+    white-space: nowrap;
+  }
+}
+
 .quiet-button {
   min-height: 2.75rem;
   padding: 0.4rem 1.25rem;
@@ -460,8 +501,13 @@ a:hover {
   transition: background-color 160ms var(--ease-out);
 }
 
-.quiet-button:hover {
+.quiet-button:hover:where(:not(:disabled, [aria-disabled="true"])) {
   background: rgb(226 246 241 / 0.55);
+}
+
+.quiet-button:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .lobby-main {
@@ -622,7 +668,6 @@ a:hover {
   font-weight: 600;
 }
 
-.lobby-footer,
 .page-footer {
   border-top: 1.5px solid var(--navy);
 }
@@ -692,9 +737,11 @@ a:hover {
   color: var(--seafoam);
 }
 
+/* The screen holds the selector (.cabinet-selector), drawn over its tiles. */
 .lobby-cabinet .lobby-collection {
   --collection-padding: clamp(1rem, 3.8vw, 2.5rem);
   --top-radius: clamp(1.3rem, 4vw, 3.5rem);
+  position: relative;
   padding: var(--collection-padding);
   padding-bottom: calc(var(--collection-padding) + 0.5rem);
   border: 4px solid var(--seafoam);
@@ -722,6 +769,8 @@ a:hover {
   gap: 0.875rem;
 }
 
+/* Tiles rise into place in reading order as the Member's Tools arrive
+   (cabinet-boot, with the living cabinet below). */
 .lobby-cabinet .tool-card {
   position: relative;
   align-items: center;
@@ -731,6 +780,8 @@ a:hover {
   border-radius: 0.875rem;
   background: var(--seafoam);
   transition: background-color 140ms var(--ease-out);
+  animation: cabinet-boot 420ms var(--ease-out) backwards;
+  animation-delay: calc(var(--n, 0) * 45ms);
 }
 
 .lobby-cabinet .tool-card-name {
@@ -753,6 +804,9 @@ a:hover {
   height: 3.75rem;
 }
 
+/* Open stays static, so its ::before can stretch over the whole tile; it
+   never takes a transform, which would shrink that hit area to the button.
+   The cabinet draws its own press, so there is no grey tap flash. */
 .lobby-cabinet .tool-card .tactile {
   --radius: 0.625rem;
   position: static;
@@ -761,6 +815,36 @@ a:hover {
   min-height: 3rem;
   border-radius: var(--radius);
   transform: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* With no lift on hover or focus, the coral base keeps its resting depth. */
+.lobby-cabinet .tool-card .tactile:is(:hover, :focus-visible) {
+  box-shadow:
+    0 var(--lift) 0 -1px var(--coral),
+    0 calc(var(--lift) + 6px) 14px -6px rgb(35 53 82 / 0.35);
+}
+
+/* The press sinks the face onto its base by trading margin, not by moving
+   it, so the tile and the hit area stay put. */
+.lobby-cabinet .tool-card .tactile:active {
+  margin-top: calc(var(--lift) - 1px);
+  margin-bottom: 1px;
+  box-shadow: 0 1px 0 var(--coral);
+}
+
+/* Retry on its way: the control stays sunk at full strength, as on the Tool
+   pages, so its label reads as clearly as it did a moment ago. */
+.lobby-cabinet .tactile[aria-disabled="true"] {
+  cursor: progress;
+  opacity: 1;
+  transform: translateY(calc(var(--lift) - 0.15rem));
+  background: var(--custard);
+  box-shadow: 0 0.15rem 0 -1px var(--coral);
+}
+
+.lobby-rechecked {
+  font-weight: 600;
 }
 
 .lobby-cabinet .tool-card .tactile::before {
@@ -794,15 +878,6 @@ a:hover {
 .lobby-cabinet:not([data-live]) .tool-card:has(.tactile:is(:hover, :focus-visible)),
 .lobby-cabinet .tool-card[data-picked] {
   background: var(--limb);
-}
-
-/* The cabinet draws its own press; no grey tap flash over it. */
-.lobby-cabinet .tool-card .tactile {
-  -webkit-tap-highlight-color: transparent;
-}
-
-.lobby-cabinet .tool-card .tactile:active {
-  box-shadow: 0 1px 0 var(--coral);
 }
 
 .lobby-cabinet .lobby-status,
@@ -971,13 +1046,9 @@ a:hover {
   }
 }
 
-/* Tiles rise into place in reading order as the Member's Tools arrive. They
-   are fully drawn from the first frame: the rise never hides the collection. */
-.lobby-cabinet .tool-card {
-  animation: cabinet-boot 420ms var(--ease-out) backwards;
-  animation-delay: calc(var(--n, 0) * 45ms);
-}
-
+/* The tiles' rise as the Member's Tools arrive (.lobby-cabinet .tool-card).
+   They are fully drawn from the first frame: the rise never hides the
+   collection. */
 @keyframes cabinet-boot {
   from {
     transform: translateY(0.75rem) scale(0.96);
@@ -990,6 +1061,7 @@ a:hover {
 }
 
 .tool-glyph .glyph-body,
+.tool-glyph .glyph-lid,
 .tool-glyph .glyph-page,
 .tool-glyph .glyph-rings,
 .tool-glyph .glyph-dot,
@@ -998,10 +1070,12 @@ a:hover {
   transform-origin: center;
 }
 
-/* The block and the F land on their feet; the calendar's page hangs from
-   its binding. */
+/* The block, the F and the gift's box land on their feet, and the gift's lid
+   lands on the box; the calendar's page hangs from its binding. */
 .tool-glyph[data-glyph="cube"] .glyph-body,
-.tool-glyph[data-glyph="foundry"] .glyph-body {
+.tool-glyph[data-glyph="foundry"] .glyph-body,
+.tool-glyph[data-glyph="gift"] .glyph-body,
+.tool-glyph .glyph-lid {
   transform-origin: 50% 100%;
 }
 
@@ -1014,10 +1088,6 @@ a:hover {
    script samples for its own move (--glide-tl and the rest), so it settles at
    most 4px past the tile however far it travels, even when a move cuts into
    the last one; the corners on the side it travels toward lead. */
-
-.lobby-cabinet .lobby-collection {
-  position: relative;
-}
 
 .cabinet-selector {
   --arm: 2.25rem;
@@ -1242,6 +1312,11 @@ a:hover {
 }
 
 @media (max-width: 40rem) {
+  .lobby-cabinet .tool-card .tool-glyph {
+    width: 3rem;
+    height: 3rem;
+  }
+
   .lobby-cabinet .cabinet-launch .tool-glyph {
     width: 6rem;
     height: 6rem;
@@ -1251,6 +1326,25 @@ a:hover {
 /* Phones set the tile's glyph beside its name, and so does the launch, a
    little larger, so each part grows out of its counterpart without crossing. */
 @media (max-width: 35rem) {
+  .lobby-cabinet .lobby-main {
+    padding-inline: clamp(0.75rem, 4vw, 1.25rem);
+  }
+
+  .lobby-cabinet .tool-card {
+    min-height: 0;
+  }
+
+  .lobby-cabinet .tool-card-name {
+    flex-direction: row;
+    gap: 0.75rem;
+    width: 100%;
+    text-align: left;
+  }
+
+  .lobby-cabinet .tool-card-name h3 {
+    max-width: none;
+  }
+
   .cabinet-launch-scene {
     grid-template-columns: auto auto;
     align-items: center;
@@ -1281,41 +1375,10 @@ a:hover {
   }
 }
 
-@media (max-width: 40rem) {
-  .lobby-cabinet .tool-card .tool-glyph {
-    width: 3rem;
-    height: 3rem;
-  }
-}
-
-@media (max-width: 35rem) {
-  .lobby-cabinet .lobby-main {
-    padding-inline: clamp(0.75rem, 4vw, 1.25rem);
-  }
-
-  .lobby-cabinet .tool-card {
-    min-height: 0;
-  }
-
-  .lobby-cabinet .tool-card-name {
-    flex-direction: row;
-    gap: 0.75rem;
-    width: 100%;
-    text-align: left;
-  }
-
-  .lobby-cabinet .tool-card-name h3 {
-    max-width: none;
-  }
-}
-
 /* ---------- Privacy: a lighter reading ground inside the seafoam frame,
    each thing kept paired with the choice that goes with it. ---------- */
 
-.page-back {
-  font-weight: 600;
-}
-
+.page-back,
 .page-footer-inner a {
   font-weight: 600;
 }
@@ -1349,7 +1412,6 @@ a:hover {
 }
 
 .privacy-visiting {
-  max-width: 70ch;
   margin-top: 1.5rem;
   font-weight: 600;
 }
@@ -1399,10 +1461,12 @@ a:hover {
   line-height: 1.2;
 }
 
+/* About 60 to 75 characters a line in Nunito Sans, at every width. */
+.privacy-visiting,
 .privacy-keep,
 .privacy-control,
 .privacy-running-body {
-  max-width: 62ch;
+  max-width: 58ch;
   text-wrap: pretty;
 }
 
@@ -1440,7 +1504,6 @@ a:hover {
 
 .privacy-running-body {
   grid-column: 2 / -1;
-  max-width: 70ch;
 }
 
 .privacy-updated {
@@ -1497,8 +1560,8 @@ a:hover {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
   gap: 1.25rem clamp(1.5rem, 3vw, 3rem);
   padding: 1.5rem clamp(1.25rem, 2.5vw, 2rem) 1.75rem;
-  border: 1.5px solid var(--navy);
-  border-radius: 1.25rem;
+  border: 2px solid var(--navy);
+  border-radius: 1rem;
   background: var(--card);
 }
 
@@ -1515,17 +1578,58 @@ a:hover {
   text-wrap: pretty;
 }
 
+/* The file name can be longer than a phone is wide; it wraps inside the
+   button rather than pushing past the card. */
 .devices-download {
+  min-width: min(7.5rem, 100%);
+  max-width: 100%;
   margin-top: 1.25rem;
+  line-height: 1.2;
+  text-align: center;
   overflow-wrap: anywhere;
 }
 
+/* Unavailable until the profiles are configured: it takes no press, and
+   says so rather than showing it is busy. */
+.devices .devices-download[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* Numbered in the house's navy step tiles. */
 .devices-steps {
   display: grid;
   gap: 0.75rem;
   max-width: 62ch;
-  padding-left: 1.4em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: device-step;
   text-wrap: pretty;
+}
+
+.devices-steps li {
+  position: relative;
+  min-height: 1.625rem;
+  padding-left: 2.5rem;
+  counter-increment: device-step;
+}
+
+.devices-steps li::before {
+  content: counter(device-step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 0.4rem;
+  background: var(--navy);
+  color: var(--seafoam-light);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 44rem) {
@@ -1546,20 +1650,13 @@ a:hover {
   padding: clamp(1.5rem, 4vh, 2.5rem) var(--gutter) clamp(2.5rem, 6vh, 4rem);
 }
 
-/* Text links that stand alone get a full touch target here. */
-.soccer .identity,
-.soccer .page-back,
-.soccer .page-footer-inner a,
+/* The jump to Get your calendar stands alone beside a heading, so its
+   touch target reaches past its line. */
 .soccer-jump {
   padding-block: 0.65rem;
 }
 
-.soccer-opening {
-  text-align: center;
-}
-
 .soccer-title {
-  font-size: clamp(1.875rem, 1.4rem + 2vw, 2.5rem);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
@@ -1574,7 +1671,6 @@ a:hover {
 }
 
 .soccer-context {
-  margin-top: 0.15rem;
   font-weight: 600;
 }
 
@@ -1582,7 +1678,7 @@ a:hover {
   display: grid;
   gap: 1.25rem;
   max-width: 42rem;
-  margin: 1.25rem auto 0;
+  margin-inline: auto;
 }
 
 .soccer-build {
@@ -1592,7 +1688,8 @@ a:hover {
 }
 
 .soccer-anchor,
-.soccer-deliver {
+.soccer-deliver,
+#remembered-teams {
   scroll-margin-top: 1rem;
 }
 
@@ -1659,12 +1756,9 @@ a:hover {
 
 /* Finder */
 
-.soccer-find {
-  margin-top: 1rem;
-}
-
 /* Side by side when there is room; otherwise the action drops below the
-   input and takes the full width. */
+   input and takes the full width. Once a Team is chosen, Search goes quiet:
+   the custard face moves on to the calendar. */
 .soccer-find-row {
   display: flex;
   flex-wrap: wrap;
@@ -1676,9 +1770,14 @@ a:hover {
   flex: 999 1 12rem;
 }
 
-.soccer-find-row .tactile {
+.soccer-find-row :is(.tactile, .quiet-button) {
   flex: 1 0 auto;
   min-height: 3rem;
+}
+
+/* A loading line or a problem between the label and the division list. */
+.soccer-find :is(.soccer-notice, .soccer-status) + .soccer-select {
+  margin-top: 0.75rem;
 }
 
 .soccer-input {
@@ -1697,8 +1796,9 @@ a:hover {
   border-width: 3.5px;
 }
 
-.soccer-input:disabled {
+.soccer-input:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .soccer-select {
@@ -1796,9 +1896,11 @@ a:hover {
   font-weight: 600;
 }
 
-.soccer .quiet-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+/* A request on its way: the control that sent it keeps its focus and full
+   strength, and waits; the others take no press until it answers. */
+.soccer :is(.quiet-button, .soccer-remove)[data-busy] {
+  opacity: 1;
+  cursor: progress;
 }
 
 /* Rows of Teams: matches in the finder, and the Teams chosen so far. */
@@ -1815,7 +1917,7 @@ a:hover {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.35rem 1rem;
+  gap: 0.5rem 1rem;
   padding-block: 0.7rem;
   border-bottom: 1.5px solid var(--navy);
 }
@@ -1884,8 +1986,13 @@ a:hover {
   transition: background-color 160ms var(--ease-out);
 }
 
-.soccer-remove:hover {
+.soccer-remove:hover:where(:not(:disabled, [aria-disabled="true"])) {
   background: rgb(226 246 241 / 0.9);
+}
+
+.soccer-remove:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .soccer-another {
@@ -1944,8 +2051,20 @@ a:hover {
   color: var(--seafoam-light);
 }
 
+@media (hover: hover) {
+  .soccer-view-option:not([aria-pressed="true"]):hover {
+    background: rgb(226 246 241 / 0.55);
+  }
+
+  .soccer-team-toggle:hover .soccer-team-name {
+    text-decoration: underline;
+    text-decoration-thickness: 0.09em;
+    text-underline-offset: 0.22em;
+  }
+}
+
 .soccer-view-option:focus-visible {
-  outline-offset: -6px;
+  outline-offset: -4px;
 }
 
 .soccer-view-option[aria-pressed="true"]:focus-visible {
@@ -2094,8 +2213,18 @@ a:hover {
   transition: background-color 160ms var(--ease-out);
 }
 
-.soccer-option:hover {
+.soccer-option:hover:not(:has(input:disabled)) {
   background: rgb(226 246 241 / 0.55);
+}
+
+/* While a calendar request is on its way, the choices wait for it. */
+.soccer-option:has(input:disabled) {
+  opacity: 0.6;
+}
+
+.soccer-option:has(input:disabled),
+.soccer-option input:disabled {
+  cursor: not-allowed;
 }
 
 /* The chosen option is filled and its outline doubles. */
@@ -2176,20 +2305,15 @@ a:hover {
   margin-top: 1rem;
 }
 
+/* Numbered in navy step tiles (ToolWorlds.css). */
 .soccer-steps {
   max-width: 60ch;
   margin: 1rem 0 0;
-  padding-left: 1.5rem;
   text-wrap: pretty;
 }
 
 .soccer-steps li + li {
   margin-top: 0.4rem;
-}
-
-.soccer-steps li::marker {
-  font-family: var(--font-display);
-  font-weight: 600;
 }
 
 .soccer-act {
@@ -2206,12 +2330,25 @@ a:hover {
   font-size: 1.25rem;
 }
 
-.soccer-action[aria-disabled="true"] {
+/* Nothing to send yet (no games checked, or a Team still loading): the
+   action dims and takes no press. */
+.soccer .soccer-action[aria-disabled="true"]:not([data-busy]) {
   opacity: 0.55;
   cursor: not-allowed;
   background: var(--custard);
   transform: none;
   box-shadow: 0 var(--lift) 0 -1px var(--coral);
+}
+
+/* A request on its way: the action keeps its focus and stays sunk at full
+   strength, so its label reads as clearly as it did a moment ago, as on the
+   Minecraft and Foundry pages. */
+.soccer .tactile[data-busy] {
+  cursor: progress;
+  opacity: 1;
+  transform: translateY(calc(var(--lift) - 0.15rem));
+  background: var(--custard);
+  box-shadow: 0 0.15rem 0 -1px var(--coral);
 }
 
 .soccer-linkbox {
@@ -2307,17 +2444,44 @@ a:hover {
    block-shaped marks and tiles, device glyphs and the stepped navy
    ground. ---------- */
 
-.mc-header-nav {
+/* The Tool pages' header links: Back to Tools beside Sign out. On a phone
+   the shared narrow header puts them under The Lobby, and they shrink to
+   fit there side by side. */
+.mc-header-nav,
+.fd-header-nav,
+.la-header-nav {
   display: flex;
   align-items: center;
   gap: 1.5rem;
 }
 
+@media (max-width: 45rem) {
+  .mc-header-nav,
+  .fd-header-nav,
+  .la-header-nav {
+    gap: 0.875rem;
+    white-space: nowrap;
+  }
+
+  :is(.mc-header-nav, .fd-header-nav, .la-header-nav) .page-back {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font-size: 0.9375rem;
+  }
+
+  :is(.mc-header-nav, .fd-header-nav, .la-header-nav) .quiet-button {
+    padding-inline: 0.8rem;
+    font-size: 0.9375rem;
+  }
+}
+
+/* The foot leaves the host's antenna clear of the last card. */
 .mc-main {
   width: 100%;
   max-width: var(--page-max);
   margin: 0 auto;
-  padding: clamp(2rem, 4.5vh, 3rem) var(--gutter) 1rem;
+  padding: clamp(2rem, 4.5vh, 3rem) var(--gutter) clamp(2.5rem, 6vh, 4rem);
 }
 
 .mc-title {
@@ -2625,9 +2789,11 @@ a:hover {
     0 calc(var(--lift) + 6px) 14px -6px rgb(35 53 82 / 0.35);
 }
 
-/* A request on its way: the control stays sunk at full strength, so its
-   label reads as clearly as it did a moment ago. */
-.minecraft .tactile[aria-disabled="true"] {
+/* On the Minecraft, Foundry and Lobby Admin pages, the control whose
+   request is on its way (data-busy) stays sunk at full strength, so its
+   label reads as clearly as it did a moment ago. A control waiting on
+   another request, or with nothing to send yet, takes no press. */
+:is(.minecraft, .foundry, .lobby-admin) .tactile[data-busy] {
   cursor: progress;
   opacity: 1;
   transform: translateY(calc(var(--lift) - 0.15rem));
@@ -2635,7 +2801,12 @@ a:hover {
   box-shadow: 0 0.15rem 0 -1px var(--coral);
 }
 
-.minecraft .quiet-button[aria-disabled="true"] {
+:is(.minecraft, .foundry, .lobby-admin) .tactile[aria-disabled="true"]:not([data-busy]) {
+  cursor: not-allowed;
+}
+
+:is(.minecraft, .foundry, .lobby-admin) .quiet-button[data-busy] {
+  opacity: 1;
   cursor: progress;
 }
 
@@ -2696,11 +2867,6 @@ a:hover {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 0.75rem 1rem;
-}
-
-.mc-keep:disabled {
-  cursor: default;
-  opacity: 0.7;
 }
 
 /* The joining steps, under the board: the steps beside what to check
@@ -2919,42 +3085,6 @@ a:hover {
 }
 
 .mc-value-text {
-  font-size: clamp(1.375rem, 1.1rem + 0.6vw, 1.75rem);
-}
-
-.mc-value-label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  margin-bottom: 0.125rem;
-  font-size: 0.9375rem;
-  font-weight: 700;
-}
-
-.mc-value-when {
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-/* Copy sits under its value, the column's full width. */
-.mc-value-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.5rem;
-  margin-top: 0.25rem;
-}
-
-/* Copy sits beside the value while there is room for both, and under it
-   when there isn't, so a value never squeezes into a narrow column. */
-@container (max-width: 30rem) {
-  .mc-value-row {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: start;
-  }
-}
-
-.mc-value-text {
   min-width: 0;
   font-family: var(--font-display);
   font-size: 1.375rem;
@@ -3108,8 +3238,11 @@ a:hover {
   max-width: 60ch;
 }
 
+/* A 44px target round the inline link-style button, without moving the
+   line it sits in. */
 .mc-text-button {
-  padding: 0;
+  margin-block: -0.65rem;
+  padding: 0.65rem 0;
   border: 0;
   background: none;
   color: inherit;
@@ -3123,6 +3256,13 @@ a:hover {
 
 .mc-text-button:hover {
   text-decoration-thickness: 0.14em;
+}
+
+/* That target hangs 0.65rem under the block's last line and its focus ring
+   6px further, so the block is cut that much lower while the steps settle.
+   It is the guide's last row at every width, with nothing under it. */
+.mc-guide[data-settling] > .mc-before {
+  clip-path: inset(-0.75rem -0.75rem calc(-0.65rem - 7px));
 }
 
 /* The ground: stepped navy blocks in whole block heights, the host on the
@@ -3314,6 +3454,7 @@ a:hover {
   max-width: 44rem;
   font-weight: 600;
   line-height: 1.45;
+  overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 
@@ -3376,6 +3517,11 @@ a:hover {
   gap: 0.5rem 0.75rem;
   font-weight: 600;
   line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mcx-confirm-question:focus-visible {
+  outline-offset: 4px;
 }
 
 .mcx-add,
@@ -3385,6 +3531,18 @@ a:hover {
   align-items: flex-end;
   gap: 0.875rem 1.25rem;
   margin-top: 1.25rem;
+}
+
+/* The name takes the room Add player leaves, so the edition, the name and
+   Add player share a row on a wide card, and the field stands as tall as
+   the button's face and base. */
+.mcx-add .mca-search {
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+
+.mcx-add .mca-search input {
+  min-height: 3rem;
 }
 
 .mcx-pick {
@@ -3420,16 +3578,21 @@ a:hover {
 .mcx-edition input {
   width: 1.25rem;
   height: 1.25rem;
+  margin: 0;
   accent-color: var(--navy);
 }
 
+/* The menu draws its own navy chevron, as Let's Plan Soccer's does. */
 .mcx-pick select {
+  appearance: none;
   min-height: 2.75rem;
   max-width: 100%;
-  padding: 0.5rem 0.875rem;
+  padding: 0.5rem 2.75rem 0.5rem 0.875rem;
   border: 2px solid var(--navy);
   border-radius: 0.75rem;
-  background: var(--seafoam-light);
+  background: var(--seafoam-light)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23233552' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 0.75rem center / 1.375rem;
   color: var(--navy);
   font: 600 1.0625rem/1.2 var(--font-body);
 }
@@ -3440,9 +3603,22 @@ a:hover {
   outline-offset: 3px;
 }
 
+/* A control waiting on another change, or with nothing to send yet, dims
+   and takes no press; the one whose change is on its way keeps its full
+   strength and says to wait. */
+.mcx [aria-disabled="true"],
+.mcx label:has(> input[aria-disabled="true"]) {
+  cursor: not-allowed;
+}
+
 .mcx [aria-disabled="true"] {
   opacity: 0.6;
-  cursor: default;
+}
+
+.mcx [data-busy],
+.mcx label:has(> input[data-busy]) {
+  opacity: 1;
+  cursor: progress;
 }
 
 .mcx-world {
@@ -3455,6 +3631,7 @@ a:hover {
   font-family: var(--font-display);
   font-size: 1.25rem;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .mcx-world > .quiet-button {
@@ -3469,10 +3646,15 @@ a:hover {
   font-weight: 600;
 }
 
+.mcx-unread > p:empty {
+  display: none;
+}
+
 .mcx-said {
   margin-top: 1rem;
   font-weight: 600;
   line-height: 1.4;
+  overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 
@@ -3480,17 +3662,29 @@ a:hover {
   display: none;
 }
 
+/* Lines and titles that take focus when what was pressed has gone show the
+   ring only to a keyboard. */
+:is(.la-title, .mcx-title, .mcx-said, .mcx-confirm-question):focus:not(:focus-visible) {
+  outline: none;
+}
+
+:is(.la-title, .mcx-title, .mcx-said):focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 6px;
+  border-radius: 0.25rem;
+}
+
+@media (max-width: 45rem) {
+  .mcx {
+    padding: 1.25rem;
+  }
+}
+
 /* ---------- Lobby Admin: the Owner's screen for the Members and their
    Tools. It is a Tool interior like Minecraft Admin and shares its cards
    (.mcx), rows, quiet buttons and search field, so the admin pages read as
    one family. A Member's row is their address over when they were last
    here, their Tools as checkboxes, and its quiet actions. ---------- */
-
-.la-header-nav {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-}
 
 .la-main {
   width: 100%;
@@ -3504,10 +3698,6 @@ a:hover {
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
-}
-
-.la-title:focus {
-  outline: none;
 }
 
 .la-lead {
@@ -3641,6 +3831,7 @@ a:hover {
   flex: none;
   width: 1.25rem;
   height: 1.25rem;
+  margin: 0;
   accent-color: var(--navy);
   cursor: inherit;
 }
@@ -3663,10 +3854,6 @@ a:hover {
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.4;
-}
-
-.la-members .mcx-said:focus {
-  outline: none;
 }
 
 /* Invite a Member: the address, the Tools, and Add Member, the page's one
@@ -3723,10 +3910,25 @@ a:hover {
   line-height: 1.4;
 }
 
+/* What the last add did, the invite to send and its Copy, and the player's
+   trip to the allowlist. Only the outcomes, and a Copy that failed, are
+   read out. */
 .la-added {
   display: grid;
   justify-items: start;
   gap: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.la-added:has(> :not(:empty)) {
+  margin-top: 1rem;
+}
+
+.la-added > p:empty {
+  display: none;
 }
 
 /* The invite to send, in the notice's shell. */
@@ -3748,55 +3950,15 @@ a:hover {
 .la-site dd {
   margin: 0;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .la-site-again {
   margin-top: 1rem;
 }
 
-/* A request on its way: Add Member stays sunk at full strength, as the
-   Minecraft pages' controls do, and the quiet buttons wait. */
-.lobby-admin .tactile[aria-disabled="true"] {
-  cursor: progress;
-  opacity: 1;
-  transform: translateY(calc(var(--lift) - 0.15rem));
-  background: var(--custard);
-  box-shadow: 0 0.15rem 0 -1px var(--coral);
-}
-
-.lobby-admin .quiet-button[aria-disabled="true"],
-.lobby-admin .la-tool input[aria-disabled="true"] {
-  cursor: progress;
-}
-
 @media (max-width: 40rem) {
-  .lobby-admin .page-header-inner {
-    flex-wrap: wrap;
-    padding-block: 0.75rem;
-  }
-
-  .lobby-admin .identity-compact {
-    font-size: 1.375rem;
-    white-space: nowrap;
-  }
-
-  .la-header-nav {
-    gap: 0.875rem;
-    white-space: nowrap;
-  }
-
-  .la-header-nav .page-back {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.75rem;
-    font-size: 0.9375rem;
-  }
-
-  .la-header-nav .quiet-button {
-    padding-inline: 0.8rem;
-    font-size: 0.9375rem;
-  }
-
   .la-member {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
@@ -3851,6 +4013,12 @@ a:hover {
 .mca-search input:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 3px;
+}
+
+/* A field the line under it says is wrong is drawn heavier, so it reads
+   apart without a second colour. */
+.mca-search input[aria-invalid="true"] {
+  border-width: 3.5px;
 }
 
 /* The count keeps its own row at every width, so a longer line never
@@ -4164,11 +4332,15 @@ a:hover {
   font-weight: 600;
 }
 
-/* While a switch is on its way none takes a press, and the pointer says to
-   wait. The others dim to 70%, where the navy On or Off still reads at
+/* While a switch is on its way none takes a press. The one on its way says
+   to wait; the others dim to 70%, where the navy On or Off still reads at
    4.5:1 on the card. */
 .mca-switch:has(input[aria-disabled="true"]) {
-  cursor: wait;
+  cursor: not-allowed;
+}
+
+.mca-switch[data-busy] {
+  cursor: progress;
 }
 
 .mca-switch:has(input[aria-disabled="true"]):not([data-busy]) {
@@ -4275,9 +4447,13 @@ a:hover {
   color: var(--navy);
   font: 600 0.9375rem/1.2 var(--font-body);
   text-decoration: underline;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 0.2em;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.22em;
   cursor: pointer;
+}
+
+.mca-grid[data-stacked] .mca-more:hover {
+  text-decoration-thickness: 0.14em;
 }
 
 .mca-grid[data-stacked] .mca-more::after {
@@ -4295,11 +4471,13 @@ a:hover {
 .mca-grid[data-stacked] .mca-cell-world {
   display: flex;
   align-items: center;
+  min-width: 0;
   min-height: 2.75rem;
   font-family: var(--font-display);
   font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .mca-grid[data-stacked] .mca-row > .mca-cell {
@@ -4441,36 +4619,18 @@ a:hover {
 /* A phone gets one sequence: the device choice, each world in turn with its
    state, action and address, then the joining steps. */
 @media (max-width: 45rem) {
-  .minecraft .page-header-inner {
-    flex-wrap: wrap;
-    padding-block: 0.75rem;
-  }
-
-  .minecraft .identity-compact {
-    font-size: 1.375rem;
-    white-space: nowrap;
-  }
-
-  .mc-header-nav {
-    gap: 0.875rem;
-    white-space: nowrap;
-  }
-
-  .mc-header-nav .page-back {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.75rem;
-    font-size: 0.9375rem;
-  }
-
-  .mc-header-nav .quiet-button {
-    padding-inline: 0.8rem;
-    font-size: 0.9375rem;
-  }
-
   .mc-workspace {
     gap: 1.75rem;
     margin-top: 1.75rem;
+  }
+
+  /* The three tabs keep their hints whole down to 320px. */
+  .mc-board-bar {
+    padding-inline: 1rem;
+  }
+
+  .mc-tabs {
+    gap: 0.5rem;
   }
 
   .mc-device {
@@ -4480,20 +4640,6 @@ a:hover {
 
   .mc-steps {
     gap: 0.9rem;
-  }
-
-  /* A 44px target round the inline link-style button, without moving the
-     line it sits in. */
-  .mc-text-button {
-    padding-block: 0.65rem;
-    margin-block: -0.65rem;
-  }
-
-  /* That target hangs 0.65rem under the block's last line and its focus
-     ring 6px further, so the block is cut that much lower while the steps
-     settle. It is the last row at this width, with nothing under it. */
-  .mc-guide[data-settling] > .mc-before {
-    clip-path: inset(-0.75rem -0.75rem calc(-0.65rem - 7px));
   }
 
   .tool-footer {
@@ -4520,12 +4666,6 @@ a:hover {
 /* ---------- Foundry: Check availability beside Join in Foundry, so the
    status stays in view next to the way in. Its tabletop illustration and
    shared Tool details are in ToolWorlds.css. ---------- */
-
-.fd-header-nav {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-}
 
 .fd-main {
   width: 100%;
@@ -4645,21 +4785,6 @@ a:hover {
   margin-top: 1.375rem;
 }
 
-.foundry .quiet-button[aria-disabled="true"] {
-  cursor: progress;
-}
-
-/* Retry or Start Foundry on its way: the control stays sunk at full strength,
-   so its label reads as clearly as it did a moment ago (as on the Minecraft
-   Launcher). */
-.foundry .tactile[aria-disabled="true"] {
-  cursor: progress;
-  opacity: 1;
-  transform: translateY(calc(var(--lift) - 0.15rem));
-  background: var(--custard);
-  box-shadow: 0 0.15rem 0 -1px var(--coral);
-}
-
 .fd-rechecked {
   margin-top: 0.75rem;
   font-weight: 600;
@@ -4718,11 +4843,6 @@ a:hover {
   gap: 0.75rem 1rem;
 }
 
-.fd-keep:disabled {
-  cursor: default;
-  opacity: 0.7;
-}
-
 .fd-change + .fd-again {
   margin-top: 1rem;
 }
@@ -4732,12 +4852,10 @@ a:hover {
 .fd-open-area {
   display: grid;
   justify-items: start;
-  gap: 0.625rem;
   margin-top: 1rem;
 }
 
 .fd-open {
-  min-width: 15rem;
   min-height: 3.375rem;
   padding: 0.5rem 1.75rem;
   font-size: 1.1875rem;
@@ -4776,9 +4894,10 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-/* Open Foundry's place, kept until the first answer says what goes there. */
+/* Open Foundry's place, kept until the first answer says what goes there,
+   as tall as the place Open Foundry and its address take when it comes. */
 .fd-open-pending {
-  min-height: 5.75rem;
+  min-height: 9.375rem;
 }
 
 .fd-caveat {
@@ -4811,19 +4930,8 @@ a:hover {
 
 .fd-steps {
   display: grid;
-  gap: 0.5rem;
   max-width: 60ch;
-  margin: 0.75rem 0 0;
-  padding-left: 1.75rem;
-}
-
-.fd-steps li {
-  padding-left: 0.25rem;
-}
-
-.fd-steps li::marker {
-  font-family: var(--font-display);
-  font-weight: 600;
+  margin: 0;
 }
 
 .fd-boundary {
@@ -4849,42 +4957,14 @@ a:hover {
 
 /* A phone gets one sequence: Check availability, then Join in Foundry. */
 @media (max-width: 45rem) {
-  .foundry .page-header-inner {
-    flex-wrap: wrap;
-    padding-block: 0.75rem;
-  }
-
-  .foundry .identity-compact {
-    font-size: 1.375rem;
-    white-space: nowrap;
-  }
-
-  .fd-header-nav {
-    gap: 0.875rem;
-    white-space: nowrap;
-  }
-
-  .fd-header-nav .page-back {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.75rem;
-    font-size: 0.9375rem;
-  }
-
-  .fd-header-nav .quiet-button {
-    padding-inline: 0.8rem;
-    font-size: 0.9375rem;
-  }
-
   .fd-workspace {
     grid-template-columns: minmax(0, 1fr);
     gap: 2.25rem;
     margin-top: 1.75rem;
   }
 
-  .fd-open {
-    width: 100%;
-    min-width: 0;
+  .fd-open-pending {
+    min-height: 8.875rem;
   }
 }
 
@@ -4898,12 +4978,6 @@ a:hover {
 }
 
 /* ---------- Narrower screens ---------- */
-
-@media (max-width: 64rem) {
-  .tool-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 
 @media (max-width: 52rem) {
   .welcome-sun {
@@ -4975,21 +5049,6 @@ a:hover {
 
   .privacy-running-body {
     grid-column: auto;
-  }
-}
-
-@media (max-width: 40rem) {
-  .tool-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tool-card {
-    min-height: 0;
-  }
-
-  .welcome-public-note {
-    padding-left: 0;
-    border-left: 0;
   }
 }
 

@@ -1,5 +1,5 @@
 // Small pieces the Let's Plan Soccer sections share.
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import type { TeamSummary } from "./logic";
 
 // The league's own site, for when its schedule service is not answering.
@@ -20,11 +20,12 @@ type Down = {
   what?: string;
   // What Retry retries, said only to screen readers, for a page with several.
   retryFor?: string;
+  retryRef?: Ref<HTMLButtonElement>;
 };
 
 // The league's schedule service is down: say so plainly, offer a retry and
 // the league's own site. Nothing is worked around or served from memory.
-export function LeagueDown({ onRetry, what = "Teams and games can’t be looked up until it’s back.", retryFor }: Down) {
+export function LeagueDown({ onRetry, what = "Teams and games can’t be looked up until it’s back.", retryFor, retryRef }: Down) {
   return (
     <div className="soccer-notice" role="alert">
       <p className="soccer-notice-title">The league’s schedule service isn’t answering.</p>
@@ -32,7 +33,7 @@ export function LeagueDown({ onRetry, what = "Teams and games can’t be looked 
         {what} You can check <a href={LEAGUE_SITE}>Let’s Play Soccer</a> in the meantime.
       </p>
       {onRetry && (
-        <button type="button" className="quiet-button" onClick={onRetry}>
+        <button ref={retryRef} type="button" className="quiet-button" onClick={onRetry}>
           Retry
           {retryFor && <span className="visually-hidden"> {retryFor}</span>}
         </button>
@@ -41,13 +42,13 @@ export function LeagueDown({ onRetry, what = "Teams and games can’t be looked 
   );
 }
 
-export function ToolDown({ onRetry, what = "Nothing you’ve chosen is lost.", retryFor }: Down) {
+export function ToolDown({ onRetry, what = "Nothing you’ve chosen is lost.", retryFor, retryRef }: Down) {
   return (
     <div className="soccer-notice" role="alert">
       <p className="soccer-notice-title">Let’s Plan Soccer isn’t answering right now.</p>
       <p>{what} Please try again in a moment.</p>
       {onRetry && (
-        <button type="button" className="quiet-button" onClick={onRetry}>
+        <button ref={retryRef} type="button" className="quiet-button" onClick={onRetry}>
           Retry
           {retryFor && <span className="visually-hidden"> {retryFor}</span>}
         </button>

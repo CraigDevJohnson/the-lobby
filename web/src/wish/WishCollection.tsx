@@ -264,7 +264,7 @@ function BrowseControls({ wishes, shown, browse, board, onChange }: {
         </div>
       </details>
       <div className="wish-actions">
-        <p role="status">{count}</p>
+        <p className="wish-browse-count" role="status">{count}</p>
         {clear}
       </div>
     </div>
@@ -292,14 +292,12 @@ export function WishItem({ wish, added, problem, headingLevel: Heading = "h3", c
         )}
         {wish.notes && <p>{wish.notes}</p>}
         {wish.url && (
-          <a
-            id={`link-${wish.id}`}
-            href={wish.url}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`Open link for ${wish.title} in a new tab`}
-          >
+          <a id={`link-${wish.id}`} href={wish.url} target="_blank" rel="noopener noreferrer">
             {linkHost(wish.url)}
+            <span className="visually-hidden"> (for {wish.title}, opens in a new tab)</span>
+            <svg className="wish-newtab" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <path d="M14 8H9a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5M19 6h7v7M26 6 15 17" />
+            </svg>
           </a>
         )}
         {problem && <p className="wish-problem" role="alert">{problem}</p>}
@@ -372,9 +370,11 @@ export function WishCollection({ wishes, busy = false, board = false, onPurchase
 
   const { shown, applied } = arrange(wishes, browse);
   const movable = editing && wishes.length > 1;
+  // One change at a time across every row, so a sibling row can't race it.
+  const locked = busy || pending !== "";
 
   async function act(wish: Wish, send: () => Promise<Outcome>) {
-    if (pending || busy) return;
+    if (locked) return;
     setPending(wish.id);
     setDone("");
     setFailed(null);
@@ -389,7 +389,7 @@ export function WishCollection({ wishes, busy = false, board = false, onPurchase
       {onPurchase && (
         <PurchaseControl
           wish={wish}
-          pending={pending === wish.id}
+          pending={locked}
           onPurchase={(change) => void act(wish, () => onPurchase(wish, change))}
         />
       )}
@@ -399,7 +399,7 @@ export function WishCollection({ wishes, busy = false, board = false, onPurchase
             className="quiet-button wish-move"
             type="button"
             aria-label={`Move ${wish.title} up`}
-            aria-disabled={pending === wish.id || index === 0 || undefined}
+            aria-disabled={locked || index === 0 || undefined}
             onClick={() => { if (index > 0) void act(wish, () => editing.onMove(wish, -1)); }}
           >
             <span aria-hidden="true">↑</span>
@@ -408,7 +408,7 @@ export function WishCollection({ wishes, busy = false, board = false, onPurchase
             className="quiet-button wish-move"
             type="button"
             aria-label={`Move ${wish.title} down`}
-            aria-disabled={pending === wish.id || index === shown.length - 1 || undefined}
+            aria-disabled={locked || index === shown.length - 1 || undefined}
             onClick={() => { if (index < shown.length - 1) void act(wish, () => editing.onMove(wish, 1)); }}
           >
             <span aria-hidden="true">↓</span>
@@ -417,13 +417,13 @@ export function WishCollection({ wishes, busy = false, board = false, onPurchase
       )}
       {editing && (
         <>
-          <button className="quiet-button" type="button" aria-label={`Edit ${wish.title}`} onClick={() => editing.onEdit(wish)}>
+          <button className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Edit ${wish.title}`} onClick={() => { if (!locked) editing.onEdit(wish); }}>
             Edit
           </button>
-          <button className="quiet-button" type="button" aria-disabled={busy || undefined} aria-label={`Mark received: ${wish.title}`} onClick={() => editing.onReceive(wish)}>
+          <button className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Mark received: ${wish.title}`} onClick={() => { if (!locked) editing.onReceive(wish); }}>
             Mark received
           </button>
-          <button className="quiet-button" type="button" aria-label={`Remove ${wish.title}`} onClick={() => editing.onRemove(wish)}>
+          <button className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Remove ${wish.title}`} onClick={() => { if (!locked) editing.onRemove(wish); }}>
             Remove
           </button>
         </>
