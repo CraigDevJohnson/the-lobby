@@ -193,10 +193,10 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
               Product link (optional)
               <input ref={link} name="url" type="url" maxLength={limit.url} defaultValue={edit.wish.url} onPaste={pasteProduct} aria-describedby={linkHint} />
             </label>
-            <p id={linkHint} className="wish-field-hint">When you save a link, The Lobby looks on that page for a picture of the wish.</p>
+            <p id={linkHint} className="wish-field-hint">When you add or change a link, The Lobby looks on that page for a picture.</p>
             {edit.wish.image && (
               <div className="wish-picture">
-                <WishImage src={edit.wish.image} />
+                <WishImage src={edit.wish.image} fallback={<span>The picture didn’t load.</span>} />
                 <label className="wish-check">
                   <input name="remove-image" type="checkbox" />
                   Remove this picture

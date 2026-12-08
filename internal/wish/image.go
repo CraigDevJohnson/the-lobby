@@ -61,13 +61,14 @@ func keepImages(saving []store.Wish, removed map[string]bool, stored []store.Wis
 	}
 	kept = slices.Clone(saving)
 	for i, x := range kept {
-		kept[i].Image = ""
 		switch {
-		case x.URL == "" || removed[x.ID]:
-		case x.URL == was[x.ID].URL:
+		case x.URL == "":
+		case x.URL != was[x.ID].URL:
+			if firstNewLink == nil {
+				firstNewLink = &kept[i]
+			}
+		case !removed[x.ID]:
 			kept[i].Image = was[x.ID].Image
-		case firstNewLink == nil:
-			firstNewLink = &kept[i]
 		}
 	}
 	return kept, firstNewLink

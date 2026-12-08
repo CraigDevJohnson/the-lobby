@@ -137,6 +137,20 @@ func TestTheEditorCanRemoveAPicture(t *testing.T) {
 	}
 }
 
+func TestRemovingAPictureLeavesANewLinkItsLookup(t *testing.T) {
+	s, f := newFindingSite(t)
+	kid := s.signIn(kidEmail)
+	l := s.saveWishes(kid, s.started(kid), wishJSON{ID: wish1, Title: "Kite", URL: kiteLink})
+	l = s.saveWishes(kid, l, wishJSON{ID: wish1, Title: "Book", URL: bookLink, RemoveImage: true})
+	if !slices.Equal(f.links(), []string{kiteLink, bookLink}) || !slices.Equal(pictures(l.Wishes), []string{bookImage}) {
+		t.Fatalf("removed with a changed link: asked %v, answered %+v", f.links(), l.Wishes)
+	}
+	l = s.saveWishes(kid, l, wishJSON{ID: wish1, Title: "Book", URL: lostLink, RemoveImage: true})
+	if !slices.Equal(f.links(), []string{kiteLink, bookLink, lostLink}) || !slices.Equal(pictures(l.Wishes), []string{""}) {
+		t.Fatalf("removed with a link that has no picture: asked %v, answered %+v", f.links(), l.Wishes)
+	}
+}
+
 func TestThePageCannotSetAPicture(t *testing.T) {
 	s, f := newFindingSite(t)
 	kid := s.signIn(kidEmail)

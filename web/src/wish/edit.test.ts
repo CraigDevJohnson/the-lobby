@@ -38,6 +38,19 @@ test("retrying an add whose save did land changes that wish instead of adding it
   assert.equal(titles(placeWish(next.edit.list, { ...c, title: "Draft" })), "A Draft");
 });
 
+test("after a conflict a wish's draft shows the picture the saved wish has now", () => {
+  const kite = "https://images.example/kite.jpg";
+  const book = "https://images.example/book.jpg";
+  const draftAfter = (wish: WishInput, saved: WishList) => {
+    const next = rebase({ kind: "wish", list: list(1, wish), wish, added: 0 }, [saved]);
+    return next.kind === "retry" && next.edit.kind === "wish" ? next.edit.wish : undefined;
+  };
+  assert.deepEqual(draftAfter({ ...a, image: kite }, list(2, { ...a, title: "Theirs", image: book })), { ...a, image: book });
+  assert.deepEqual(draftAfter({ ...a, image: kite }, list(2, { ...a, title: "Theirs" })), { ...a, image: undefined });
+  assert.deepEqual(draftAfter(a, list(2, { ...a, image: kite })), { ...a, image: kite });
+  assert.deepEqual(draftAfter({ ...a, image: kite }, list(2, b)), { ...a, image: undefined });
+});
+
 test("a draft survives its wish or its list being removed", () => {
   const edit = { kind: "wish", list: list(1, a, b), wish: b, added: 0 } as const;
   const noWish = rebase(edit, [list(2, a)]);

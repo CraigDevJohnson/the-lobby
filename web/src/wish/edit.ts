@@ -72,7 +72,8 @@ export function rebase(edit: Edit, lists: WishList[]): Rebase {
         : !before && after
           ? "This wish is already on the list. Save again to use the details here, or cancel."
           : "This list changed, and your draft isn’t saved yet. Check the latest list, then save again.";
-      return { kind: "retry", edit: { ...edit, list: saved }, message };
+      const image = saved.wishes.find((wish) => wish.id === edit.wish.id)?.image;
+      return { kind: "retry", edit: { ...edit, list: saved, wish: { ...edit.wish, image } }, message };
     }
     case "remove-wish":
       if (hasReceivedWish(saved, edit.wish.id)) {
