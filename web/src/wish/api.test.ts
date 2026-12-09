@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { loadFamily, loadShared, readQuantity, saveList, saveProblem, setPurchase, setReceived, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput, type Problem } from "./api.ts";
+import { loadFamily, loadShared, normalizeLinks, readQuantity, saveList, saveProblem, setPurchase, setReceived, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput, type Problem } from "./api.ts";
 
 const list: ListInput = {
   id: "11111111111111111111111111111111",
   kind: "personal",
   name: "Robin",
   notes: "",
+  links: [],
   revision: 1,
   wishes: [{ id: "22222222222222222222222222222222", title: "Watercolor set" }],
 };
@@ -206,6 +207,57 @@ test("list notes read back as text, and as none when an answer leaves them out",
   server(t, { name: "Robin", wishes: [] });
   const hidden = await loadShared(token);
   assert.equal(hidden.kind === "ok" && hidden.value.notes, "");
+});
+
+test("external wish lists are sent with every save, trimmed, without blanks or repeats", async (t) => {
+  const sent = server(t, { ...list, editable: true, revision: 2 });
+  await saveList({ ...list, links: [" https://www.amazon.com/hz/wishlist/ls/EXAMPLE123\n", "", "  ", "https://lists.shop.example/two", "https://www.amazon.com/hz/wishlist/ls/EXAMPLE123"] });
+  await saveList({ ...list, links: [] });
+  assert.deepEqual(sent.map(({ body }) => (body as { links: unknown }).links), [
+    ["https://www.amazon.com/hz/wishlist/ls/EXAMPLE123", "https://lists.shop.example/two"],
+    [],
+  ]);
+});
+
+test("normalizing links keeps the first of each in order", () => {
+  assert.deepEqual(normalizeLinks(["b ", "a", " b", "", "c"]), ["b", "a", "c"]);
+  assert.deepEqual(normalizeLinks([]), []);
+});
+
+test("external wish lists read back for the family and through a link, and as none when an answer leaves them out", async (t) => {
+  const links = ["https://www.amazon.com/hz/wishlist/ls/EXAMPLE123", "https://lists.shop.example/two"];
+  const { links: _, ...without } = list;
+  server(t, { lists: [{ ...without, editable: true }, { ...list, id: "3".repeat(32), links, editable: false }], can_manage: false });
+  const family = await loadFamily();
+  assert.equal(family.kind, "ok");
+  assert.deepEqual(family.value.lists.map((entry) => entry.links), [[], links]);
+  t.mock.restoreAll();
+  server(t, { name: "Robin", links, wishes: [] });
+  const shared = await loadShared(token);
+  assert.deepEqual(shared.kind === "ok" && shared.value.links, links);
+  t.mock.restoreAll();
+  server(t, { name: "Robin", wishes: [] });
+  const none = await loadShared(token);
+  assert.deepEqual(none.kind === "ok" && none.value.links, []);
+});
+
+test("an external wish list that isn't a web address is left out", async (t) => {
+  server(t, { name: "Robin", links: ["javascript:alert(1)", "https://someone:secret@shop.example/list", "www.amazon.com", "https://lists.shop.example/two"], wishes: [] });
+  const shared = await loadShared(token);
+  assert.deepEqual(shared.kind === "ok" && shared.value.links, ["https://lists.shop.example/two"]);
+});
+
+test("an answer whose external wish lists aren't a list of text is refused", async (t) => {
+  for (const links of ["https://lists.shop.example/two", [7], [null], { url: "https://lists.shop.example/two" }, null]) {
+    server(t, { lists: [{ ...list, editable: true, links }], can_manage: false });
+    const family = await loadFamily();
+    assert.equal(family.kind === "problem" && family.code, "unavailable", JSON.stringify(links));
+    t.mock.restoreAll();
+    server(t, { name: "Robin", links, wishes: [] });
+    const shared = await loadShared(token);
+    assert.equal(shared.kind === "problem" && shared.code, "unavailable", JSON.stringify(links));
+    t.mock.restoreAll();
+  }
 });
 
 test("a share link without a list notes setting keeps list notes hidden", async (t) => {

@@ -396,7 +396,7 @@ func TestRequestLogKeepsWishListsOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	cookie := rec.Result().Cookies()[0]
-	const list = `{"id":"0123456789abcdef0123456789abcdef","kind":"personal","name":"Private Name","notes":"Private sizes","revision":0,` +
+	const list = `{"id":"0123456789abcdef0123456789abcdef","kind":"personal","name":"Private Name","notes":"Private sizes","links":["https://lists.private.example/Private-list"],"revision":0,` +
 		`"wishes":[{"id":"11111111111111111111111111111111","title":"Private Title","url":"https://127.0.0.1/Private-page","notes":"Private notes"}]}`
 	var saved struct{ ID string }
 	for _, c := range []struct{ method, body string }{
@@ -433,7 +433,7 @@ func TestRequestLogKeepsWishListsOut(t *testing.T) {
 			t.Errorf("the log lacks %q: %s", want, out)
 		}
 	}
-	for _, private := range []string{"Private", "127.0.0.1", "kid@", "0123456789abcdef", "1111111111", "kid-1", cookie.Value, saved.ID} {
+	for _, private := range []string{"Private", "127.0.0.1", "private.example", "kid@", "0123456789abcdef", "1111111111", "kid-1", cookie.Value, saved.ID} {
 		if strings.Contains(out, private) {
 			t.Errorf("the log carries %q: %s", private, out)
 		}

@@ -224,6 +224,7 @@ type input struct {
 	Kind     string     `json:"kind"`
 	Name     string     `json:"name"`
 	Notes    *string    `json:"notes,omitempty"`
+	Links    *[]string  `json:"links,omitempty"`
 	Revision int64      `json:"revision"`
 	Wishes   []wishJSON `json:"wishes"`
 }
@@ -910,5 +911,97 @@ func TestTheLogKeepsListsOut(t *testing.T) {
 		if strings.Contains(logged, private) {
 			t.Errorf("the log carries %q: %s", private, logged)
 		}
+	}
+}
+
+const (
+	amazonList = "https://www.amazon.com/hz/wishlist/ls/EXAMPLE123"
+	storeList  = "https://lists.shop.example/two"
+)
+
+func TestExternalWishListLinksAreSavedWithTheList(t *testing.T) {
+	s, f := newFindingSite(t)
+	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)
+	if body := s.do(http.MethodGet, FamilyPath, sib, "").body; strings.Contains(body, `"links"`) {
+		t.Fatalf("no list yet: %s", body)
+	}
+	l := s.started(kid)
+	if body := s.do(http.MethodGet, FamilyPath, sib, "").body; strings.Contains(body, `"links"`) {
+		t.Fatalf("a list without links: %s", body)
+	}
+
+	sent := []string{"  " + amazonList + "\n", "", " ", storeList, amazonList}
+	l = requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: "Kid", Revision: l.Revision, Links: &sent, Wishes: []wishJSON{}}))
+	want := []string{amazonList, storeList}
+	if !slices.Equal(l.Links, want) {
+		t.Fatalf("saved links %q, want %q", l.Links, want)
+	}
+	if got := s.family(sib).Lists[0].Links; !slices.Equal(got, want) {
+		t.Fatalf("the family reads links %q", got)
+	}
+
+	l = requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: "Kid renamed", Revision: l.Revision, Wishes: []wishJSON{{ID: wish1, Title: "A kite", URL: kiteLink}}}))
+	if !slices.Equal(l.Links, want) || l.Name != "Kid renamed" {
+		t.Fatalf("a save without links: %+v", l)
+	}
+	if asked := f.links(); !slices.Equal(asked, []string{kiteLink}) {
+		t.Fatalf("looked up %q, want only the wish's link", asked)
+	}
+
+	l = requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: "Kid", Revision: l.Revision, Links: &[]string{}, Wishes: []wishJSON{{ID: wish1, Title: "A kite", URL: kiteLink}}}))
+	if l.Links != nil {
+		t.Fatalf("cleared links: %q", l.Links)
+	}
+	if body := s.do(http.MethodGet, FamilyPath, sib, "").body; strings.Contains(body, `"links"`) {
+		t.Fatalf("after clearing: %s", body)
+	}
+	if asked := f.links(); len(asked) != 1 {
+		t.Fatalf("looked up %q", asked)
+	}
+}
+
+func TestExternalWishListLinksAreHeldToTheirLimits(t *testing.T) {
+	s := newSite(t)
+	kid := s.signIn(kidEmail)
+	l := s.started(kid)
+	link := func(i, size int) string {
+		prefix := fmt.Sprintf("https://%d.example/", i)
+		return prefix + strings.Repeat("a", size-len(prefix))
+	}
+	many := make([]string, 10000)
+	for i := range many {
+		many[i] = link(i, 30)
+	}
+	for name, links := range map[string][]string{
+		"not a web address":  {"javascript:alert(1)"},
+		"no scheme":          {"www.amazon.com/hz/wishlist/ls/EXAMPLE123"},
+		"credentials":        {"https://user:pw@example.com/list"},
+		"five links":         {link(1, 30), link(2, 30), link(3, 30), link(4, 30), link(5, 30)},
+		"ten thousand links": many,
+		"over 1024 bytes":    {link(1, 512), link(2, 513)},
+		"one over 1024":      {link(1, 1025)},
+		"after a good link":  {amazonList, "ftp://example.com/list"},
+	} {
+		if a := s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: "Kid", Revision: l.Revision, Links: &links, Wishes: []wishJSON{}}); a.status != http.StatusBadRequest || a.code() != "bad_request" {
+			t.Errorf("%s: %d %s", name, a.status, a.body)
+		}
+	}
+	for name, body := range map[string]string{
+		"a number":  `[1]`,
+		"an object": `{"url":"` + amazonList + `"}`,
+		"a string":  `"` + amazonList + `"`,
+	} {
+		a := s.do(http.MethodPut, ListsPath, kid, `{"id":"`+l.ID+`","kind":"personal","name":"Kid","revision":`+strconv.FormatInt(l.Revision, 10)+`,"links":`+body+`,"wishes":[]}`)
+		if a.status != http.StatusBadRequest {
+			t.Errorf("links as %s: %d %s", name, a.status, a.body)
+		}
+	}
+	if got := s.family(kid).Lists[0]; got.Revision != l.Revision || got.Links != nil {
+		t.Fatalf("a refused save changed the list: %+v", got)
+	}
+
+	full := []string{link(1, 256), link(2, 256), link(3, 256), link(4, 256), link(1, 256)}
+	if got := requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: "Kid", Revision: l.Revision, Links: &full, Wishes: []wishJSON{}})); !slices.Equal(got.Links, full[:4]) {
+		t.Fatalf("four links of 1024 bytes, one repeated: %q", got.Links)
 	}
 }

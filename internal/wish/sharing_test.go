@@ -579,3 +579,32 @@ func TestManagedListsHaveListNotes(t *testing.T) {
 		t.Fatalf("a save without notes: %+v", got)
 	}
 }
+
+func TestShareLinksShowExternalWishLists(t *testing.T) {
+	s := newSite(t)
+	kid, sib := s.signIn(kidEmail), s.signIn(sibEmail)
+	wishes := []wishJSON{{ID: wish1, Title: "A kite"}}
+	l := requireList(t, s.save(kid, input{ID: listA, Kind: store.WishPersonal, Name: "Kid", Wishes: wishes}))
+	l = requireList(t, s.share(kid, l, "enable", false))
+	token := requireShare(t, l)
+	if a := s.shared(token, nil); strings.Contains(a.body, `"links"`) {
+		t.Fatalf("a link to a list without links: %s", a.body)
+	}
+
+	links := []string{amazonList, storeList}
+	l = requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: "Kid", Revision: l.Revision, Links: &links, Wishes: wishes}))
+	for name, cookie := range map[string]*http.Cookie{"a guest": nil, "a Member": sib} {
+		if got := requireShared(t, s.shared(token, cookie)); !slices.Equal(got.Links, links) {
+			t.Errorf("%s reads links %q", name, got.Links)
+		}
+	}
+	guest := requireGuest(t, s.shared(token, nil))
+	if got := requireShared(t, s.purchase(SharedPurchasePath, "token", token, wish1, guest, true)); !slices.Equal(got.Links, links) {
+		t.Fatalf("the guest's purchase answered links %q", got.Links)
+	}
+
+	l = requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: "Kid", Revision: l.Revision, Links: &[]string{}, Wishes: wishes}))
+	if a := s.shared(token, nil); strings.Contains(a.body, `"links"`) {
+		t.Fatalf("a link after the links were cleared: %s", a.body)
+	}
+}

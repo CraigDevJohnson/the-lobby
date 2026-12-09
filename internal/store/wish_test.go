@@ -467,3 +467,34 @@ func TestListWishListsShowsLiveMembershipsLists(t *testing.T) {
 		t.Fatalf("a failed scan: %v", err)
 	}
 }
+
+func TestMemoryKeepsExternalWishListLinks(t *testing.T) {
+	ctx := context.Background()
+	m := NewMemory()
+	_ = m.PutMember(ctx, Member{Email: "kid@example.com", Tools: []string{"wish"}, Generation: "first"})
+	links := []string{"https://www.amazon.com/hz/wishlist/ls/one", "https://lists.shop.example/two"}
+	sent := slices.Clone(links)
+	saved, err := m.SaveWishList(ctx, kid, WishList{ID: listA, Kind: WishPersonal, Name: "Kid", Links: &sent})
+	if err != nil || saved.Links == nil || !slices.Equal(*saved.Links, links) {
+		t.Fatalf("create: %+v, %v", saved, err)
+	}
+	sent[0] = "https://changed.example/sent"
+	(*saved.Links)[1] = "https://changed.example/answered"
+	lists, _ := m.ListWishLists(ctx)
+	if len(lists) != 1 || lists[0].Links == nil || !slices.Equal(*lists[0].Links, links) {
+		t.Fatalf("a caller changed what is stored: %+v", lists)
+	}
+	(*lists[0].Links)[0] = "https://changed.example/read"
+
+	kept, err := m.SaveWishList(ctx, kid, WishList{ID: listA, Kind: WishPersonal, Name: "Kid", Revision: 1})
+	if err != nil || kept.Links == nil || !slices.Equal(*kept.Links, links) {
+		t.Fatalf("a save without links: %+v, %v", kept, err)
+	}
+	cleared, err := m.SaveWishList(ctx, kid, WishList{ID: listA, Kind: WishPersonal, Name: "Kid", Revision: 2, Links: &[]string{}})
+	if err != nil || cleared.Links != nil {
+		t.Fatalf("a save with no links: %+v, %v", cleared, err)
+	}
+	if lists, _ := m.ListWishLists(ctx); len(lists) != 1 || lists[0].Links != nil {
+		t.Fatalf("after clearing: %+v", lists)
+	}
+}

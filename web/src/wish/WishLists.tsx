@@ -29,6 +29,7 @@ import { applyEdit, EditWishList } from "./EditWishList";
 import { useViewRise } from "./Moves";
 import { isOwnPersonalList, sortLists } from "./purchases";
 import { ShareWishList } from "./ShareWishList";
+import { ExternalWishLists } from "./StoreLogo";
 import { activeListFull, ListNotes, purchaseOutcome, ReceivedWishes, WishCollection, type Outcome } from "./WishCollection";
 import { YourPurchases } from "./YourPurchases";
 import "./wish.css";
@@ -203,7 +204,7 @@ function FamilyLists({ initial, onAccessLost }: {
   }
 
   function start(kind: ListKind) {
-    begin({ kind: "list", list: { id: newID(), kind, name: "", notes: "", revision: 0, wishes: [] } });
+    begin({ kind: "list", list: { id: newID(), kind, name: "", notes: "", links: [], revision: 0, wishes: [] } });
   }
 
   function close(restoreFocus: boolean) {
@@ -336,6 +337,8 @@ function FamilyLists({ initial, onAccessLost }: {
       }
     } else if (edit.kind === "notes") {
       setStatus("List notes saved.");
+    } else if (edit.kind === "links") {
+      setStatus(saved.links.length === 0 ? "External wish lists removed." : saved.links.length === 1 ? "External wish list saved." : "External wish lists saved.");
     } else {
       const removedWish = edit.kind === "remove-wish" || edit.kind === "remove-received";
       setStatus(removedWish ? "Wish removed." : edit.kind === "wish" ? "Wish saved." : "List saved.");
@@ -397,6 +400,9 @@ function FamilyLists({ initial, onAccessLost }: {
               <button className="quiet-button" type="button" onClick={() => begin({ kind: "notes", list })}>
                 {list.notes ? "Edit list notes" : "Add list notes"}
               </button>
+              <button className="quiet-button" type="button" onClick={() => begin({ kind: "links", list })}>
+                {list.links.length > 0 ? "Edit external lists" : "Add external list"}
+              </button>
               <button className="quiet-button" type="button" onClick={() => begin({ kind: "share", id: list.id })}>
                 {list.share ? "Manage sharing" : "Share"}
               </button>
@@ -445,8 +451,9 @@ function FamilyLists({ initial, onAccessLost }: {
           )}
           {list && !creating && (
             <>
+              <ExternalWishLists links={list.links} />
               <ListNotes notes={list.notes} />
-              {list.wishes.length === 0 && !open && (
+              {list.wishes.length === 0 && list.links.length === 0 && !open && (
                 <p className="wish-empty">{list.received.length > 0 ? "This list has no active wishes." : "This list has no wishes yet."}</p>
               )}
               {list.editable && list.wishes.length >= limit.wishes && !open && (

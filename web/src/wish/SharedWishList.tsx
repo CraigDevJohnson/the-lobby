@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { ToolGlyph } from "../glyphs";
 import { ToolFooter } from "../ToolChrome";
 import { loadShared, setSharedPurchase, tokenFrom, type Answer, type Problem, type PurchaseChange, type SharedList, type Wish } from "./api";
+import { ExternalWishLists } from "./StoreLogo";
 import { ListNotes, purchaseOutcome, WishCollection, type Outcome } from "./WishCollection";
 import "./wish.css";
 
@@ -149,8 +150,9 @@ function OpenList({ token, onChecking }: { token: string; onChecking: (checking:
         {list && (
           <>
             <h2 id="wish-shared-heading">{list.name}’s list</h2>
+            <ExternalWishLists links={list.links} />
             <ListNotes notes={list.notes} />
-            {list.wishes.length === 0 && <p className="wish-empty">This list has no wishes yet.</p>}
+            {list.wishes.length === 0 && list.links.length === 0 && <p className="wish-empty">This list has no wishes yet.</p>}
             {hidden && <p className="wish-hint">This is your list, so purchase marks are hidden.</p>}
             {list.wishes.length > 0 && !hidden && (
               <p className="wish-hint">

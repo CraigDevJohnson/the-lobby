@@ -109,6 +109,11 @@ A gift idea on a wish list. It asks for one or more units and can include a prod
 The picture of a wish that the site found on the page at its product link. The site looks when the link is new or changed. The list editor can remove it.
 _Avoid_: Preview, thumbnail, image (in anything a Member reads)
 
+**External wish list**
+
+The person's wish list at another store, such as an Amazon wish list, linked from their wish list. Viewers see it only as that store's logo, or as a globe and the address for a store the site does not know. The site never opens it.
+_Avoid_: Third-party list, store link
+
 **Share link**
 
 An address the list editor can give to anyone who should be able to open that wish list and shop. The editor can revoke or replace it.

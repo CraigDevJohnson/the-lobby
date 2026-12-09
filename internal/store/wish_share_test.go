@@ -497,3 +497,53 @@ func TestListNotesStayWithTheirItem(t *testing.T) {
 		}
 	}
 }
+
+func TestExternalWishListLinksStayWithTheirItem(t *testing.T) {
+	ctx := context.Background()
+	d, _ := newWishTable(t)
+	if old, err := d.GetSharedWishList(ctx, "a"); err != nil || old.Links != nil {
+		t.Fatalf("a list from before external wish lists: %+v, %v", old, err)
+	}
+
+	const stored = `{"L":[{"S":"https://www.amazon.com/hz/wishlist/ls/one"},{"S":"https://lists.shop.example/two"}]}`
+	linked := strings.TrimSuffix(listItem(2, "a", ""), "}") + `,"links":` + stored + `}`
+	save := func(links *[]string) func(*Dynamo) (WishList, error) {
+		return func(d *Dynamo) (WishList, error) {
+			l := target
+			l.Links = links
+			return d.SaveWishList(ctx, kid, l)
+		}
+	}
+	for name, c := range map[string]struct {
+		change func(*Dynamo) (WishList, error)
+		links  string
+		want   []string
+	}{
+		"omitted": {save(nil), stored, []string{"https://www.amazon.com/hz/wishlist/ls/one", "https://lists.shop.example/two"}},
+		"saved":   {save(&[]string{"https://lists.shop.example/three"}), `{"L":[{"S":"https://lists.shop.example/three"}]}`, []string{"https://lists.shop.example/three"}},
+		"cleared": {save(&[]string{}), "", nil},
+		"the link's settings": {func(d *Dynamo) (WishList, error) {
+			return d.SetWishShare(ctx, kid, target, WishShare{Token: "a", ShowNotes: true})
+		}, stored, []string{"https://www.amazon.com/hz/wishlist/ls/one", "https://lists.shop.example/two"}},
+		"a purchase mark": {func(d *Dynamo) (WishList, error) {
+			return d.SetWishPurchase(ctx, target, "", &sib, mark(wish1, "buyer"))
+		}, stored, []string{"https://www.amazon.com/hz/wishlist/ls/one", "https://lists.shop.example/two"}},
+		"a received wish": {func(d *Dynamo) (WishList, error) {
+			return d.ChangeReceivedWish(ctx, kid, target, wish1, WishReceive)
+		}, stored, []string{"https://www.amazon.com/hz/wishlist/ls/one", "https://lists.shop.example/two"}},
+	} {
+		d, tab := newWishTable(t)
+		tab.items[kidList] = linked
+		got, err := c.change(d)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if put := tab.put["links"]; c.links == "" && put != nil || c.links != "" && !sameJSON(put, c.links) {
+			t.Errorf("%s: put links %s, want %s", name, tab.put["links"], c.links)
+		}
+		if (got.Links == nil) != (c.want == nil) || got.Links != nil && !slices.Equal(*got.Links, c.want) {
+			t.Errorf("%s: answered links %v, want %q", name, got.Links, c.want)
+		}
+	}
+}

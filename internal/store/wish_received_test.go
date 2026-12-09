@@ -122,7 +122,15 @@ func TestAFullListFitsInOneItem(t *testing.T) {
 	}
 	owner := strings.Repeat("a", 64) + "@" + strings.Repeat("b", 187) + ".c"
 	marks := make(map[string]map[string]int, MaxWishes)
-	it := wishItem{ID: personalWishKey(owner, strings.Repeat("g", 43)), Kind: "wish", ListID: listA, ListKind: WishPersonal, Name: long(80), Notes: new(long(500)), Revision: 1<<53 - 1,
+	links := make([]string, MaxWishLinks)
+	for i := range links {
+		prefix := fmt.Sprintf("https://%d.example/", i)
+		links[i] = prefix + strings.Repeat("l", MaxWishLinksBytes/MaxWishLinks-len(prefix))
+	}
+	if n := len(strings.Join(links, "")); n != MaxWishLinksBytes {
+		t.Fatalf("the links hold %d bytes, want %d", n, MaxWishLinksBytes)
+	}
+	it := wishItem{ID: personalWishKey(owner, strings.Repeat("g", 43)), Kind: "wish", ListID: listA, ListKind: WishPersonal, Name: long(80), Notes: new(long(500)), Links: links, Revision: 1<<53 - 1,
 		Wishes: wishes(0, MaxWishes), Received: wishes(MaxWishes, MaxReceived), Owner: owner, OwnerGeneration: strings.Repeat("g", 43),
 		ShareToken: strings.Repeat("f", 64), ShareNotes: true, ShareListNotes: true, PurchaseRevision: 1<<53 - 1}
 	for _, w := range it.Wishes {

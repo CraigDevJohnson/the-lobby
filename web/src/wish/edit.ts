@@ -3,6 +3,7 @@ import type { ListInput, WishInput, WishList } from "./api";
 export type Edit =
   | { kind: "list"; list: ListInput }
   | { kind: "notes"; list: ListInput }
+  | { kind: "links"; list: ListInput }
   | { kind: "wish"; list: ListInput; wish: WishInput; added: number }
   | { kind: "remove-list"; list: ListInput }
   | { kind: "remove-wish"; list: ListInput; wish: WishInput }
@@ -38,6 +39,10 @@ export function moveWish(list: ListInput, id: string, by: -1 | 1): ListInput {
   return { ...list, wishes };
 }
 
+function sameLinks(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((link, i) => link === b[i]);
+}
+
 // Carries an open edit onto the saved version of its list after a conflict,
 // so saving again keeps what the other editor changed.
 export function rebase(edit: Edit, lists: WishList[]): Rebase {
@@ -61,6 +66,14 @@ export function rebase(edit: Edit, lists: WishList[]): Rebase {
         message: saved.notes === edit.list.notes
           ? "This list changed, and your list notes aren’t saved yet. Save again to use them."
           : "These list notes changed since you started. Save again to replace them with yours, or cancel to see the saved notes.",
+      };
+    case "links":
+      return {
+        kind: "retry",
+        edit: { ...edit, list: saved },
+        message: sameLinks(saved.links, edit.list.links)
+          ? "This list changed, and your external wish lists aren’t saved yet. Save again to use them."
+          : "These external wish lists changed since you started. Save again to replace them with yours, or cancel to see the saved ones.",
       };
     case "wish": {
       const image = [...saved.wishes, ...saved.received].find((wish) => wish.id === edit.wish.id)?.image;
