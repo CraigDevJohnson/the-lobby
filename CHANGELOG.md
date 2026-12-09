@@ -4,15 +4,18 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
-- Polish layout, responsive spacing, keyboard focus handling, and in-flight control states across all screens, including narrowing the Privacy page's columns for comfortable line lengths, clearing the robot mascot above the footer on Minecraft screens, bringing Wish Lists and Family devices onto the shared border and input styles, and hiding premature Let’s Plan Soccer calendar steps until a Team is selected.
-- Keep **Search** visible on family wish lists and show how many wishes match. Choosing a list slides its wishes into view. Wishes move into place as you search, filter, sort, or reorder them. Wish Lists respects the browser’s reduced-motion preference.
-- The Lobby moves to craigdevjohnson.com and retires next.craigdevjohnson.com.
-- Show the Google Calendar reconnect button when Google rejects the site's OAuth client during a refresh. Reconnecting with the same Google account keeps the chosen calendar.
-- Correct the Google Calendar disconnect description on the Privacy page after the OAuth client change.
 - Show a picture beside a wish that has a product link. When an editor saves a new or changed link, the site looks on that page for a picture of the product, and the editor can remove one they do not want. Family lists and share links load each picture from the site that hosts it. Privacy and the share panel now say so (#170, ADR 0019).
 - Show each Member the wishes they marked purchased, grouped by list with claimed counts, under **Your purchases** in Wish Lists. A Member can adjust or undo a mark there or open that person's full list (#166).
 - Move opened gifts to an editor-only **Received** archive. Put a wish back on the list as available or remove it permanently (#168).
 - Keep the first saved result when iCloud daily updates overlap, as Google Calendar already does. An older run also stops after a Member pauses and resumes updates or switches calendars and back (ADR 0018).
+
+## 2026-12-08
+
+- Polish layout, responsive spacing, keyboard focus handling, and in-flight control states across all screens, including narrowing the Privacy page's columns for comfortable line lengths, clearing the robot mascot above the footer on Minecraft screens, bringing Wish Lists and Family devices onto the shared border and input styles, and hiding premature Let’s Plan Soccer calendar steps until a Team is selected (#187).
+- Keep **Search** visible on family wish lists and show how many wishes match. Choosing a list slides its wishes into view. Wishes move into place as you search, filter, sort, or reorder them. Wish Lists respects the browser’s reduced-motion preference (#186).
+- Correct the Google Calendar disconnect description on the Privacy page after the OAuth client change (#185).
+- Show the Google Calendar reconnect button when Google rejects the site's OAuth client during a refresh. Reconnecting with the same Google account keeps the chosen calendar (#184).
+- The Lobby moves to craigdevjohnson.com and retires next.craigdevjohnson.com (#180, #182).
 
 ## 2026-12-07
 
