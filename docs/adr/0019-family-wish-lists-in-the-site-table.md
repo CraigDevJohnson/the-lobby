@@ -44,3 +44,13 @@ A wish's link and its picture's address together take at most 2,048 bytes, which
 Browsers load each picture from its own host, without a referrer. The site does not copy or proxy pictures. Doing that would make it store and serve other sites' files for a picture that the list reads fine without. The cost is that the host sees the internet address of whoever opens the list, and that reader's browser may send it a cookie the host set earlier. Privacy and the share panel say so.
 
 The previous version of the site does not know the picture field. If it writes a list, that list loses its pictures, and each one returns the next time its link changes. A page loaded before this change cannot remove a picture, because a save that says nothing about a picture keeps it.
+
+## External wish lists
+
+A list can link to up to four of the person's wish lists at other stores, such as an Amazon wish list, so the family does not copy those wishes onto the list. The links are in `links` on the list record and take at most 1,024 bytes together. With them, the largest list measures 409,432 bytes, under DynamoDB's 409,600-byte item limit (`TestAFullListFitsInOneItem`). The site trims each link, drops blanks and repeats, and refuses anything but an `http` or `https` web address. A save that leaves out `links` keeps the stored ones, so a page loaded before this change cannot clear them. An empty array clears them.
+
+The site never asks a linked page for anything. A store's list needs no picture, and a lookup would let a Member make the site fetch an address of their choice on every save. The page draws the logo of each store it knows and a globe with the address for any other store, so no logo loads from a store. A store's logo appears only on the domains that store uses, so a look-alike such as `amazon.xyz` shows its own address. The reader's browser opens a store's list only when the reader chooses its logo.
+
+Family reads and share links send the links when a list has some. A share link has no setting to leave them out. Like a product link, an external wish list only points shoppers somewhere to buy.
+
+The previous version of the site does not know `links`. If it writes a list, even to save a purchase mark, that list loses its external wish lists, and an editor has to add them again.
