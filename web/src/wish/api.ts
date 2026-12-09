@@ -39,9 +39,9 @@ export type ShareSettings = { showNotes: boolean; showListNotes: boolean };
 export type Share = ShareSettings & { token: string };
 export type ShareAction = "enable" | "update" | "replace" | "revoke";
 export type ReceivedAction = "receive" | "restore" | "remove";
-export type ListInput = ListDetails & { notes: string; wishes: WishInput[] };
-export type WishList = ListDetails & { notes: string; wishes: Wish[]; received: WishInput[]; editable: boolean; share?: Share };
-export type SharedList = { name: string; notes: string; wishes: Wish[] };
+export type ListInput = ListDetails & { notes: string; links: string[]; wishes: WishInput[] };
+export type WishList = ListDetails & { notes: string; links: string[]; wishes: Wish[]; received: WishInput[]; editable: boolean; share?: Share };
+export type SharedList = { name: string; notes: string; links: string[]; wishes: Wish[] };
 export type Family = { lists: WishList[]; canManage: boolean };
 export type Problem = { kind: "problem"; code: string; message: string };
 export type Answer<T> = { kind: "ok"; value: T } | Problem;
@@ -54,6 +54,8 @@ export const limit = {
   tag: 40,
   wishes: 50,
   quantity: 10,
+  links: 4,
+  linksBytes: 1024,
 };
 
 const unavailable: Problem = {
@@ -180,6 +182,16 @@ function parseWishes<T extends WishInput>(value: unknown, parse: (value: Record<
   return wishes.length === value.length ? wishes : null;
 }
 
+function parseLinks(value: unknown): string[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every((link) => typeof link === "string")) return null;
+  return value.filter(webLink);
+}
+
+export function normalizeLinks(links: readonly string[]): string[] {
+  return [...new Set(links.map((link) => link.trim()).filter(Boolean))];
+}
+
 function parseShare(value: unknown): Share | null {
   if (!record(value) || !shareToken(value.token) || typeof value.show_notes !== "boolean") return null;
   const { show_list_notes: listNotes = false } = value;
@@ -195,8 +207,9 @@ function parseList(value: unknown): WishList | null {
   const wishes = parseWishes(value.wishes, parseWish);
   const received = editable && value.received !== undefined ? parseWishes(value.received, parseWishInput) : [];
   const share = value.share === undefined ? undefined : parseShare(value.share);
-  if (wishes === null || received === null || share === null) return null;
-  return { id, kind, name, notes: notes ?? "", revision, editable, wishes, received, share };
+  const links = parseLinks(value.links);
+  if (wishes === null || received === null || share === null || links === null) return null;
+  return { id, kind, name, notes: notes ?? "", links, revision, editable, wishes, received, share };
 }
 
 function parseFamily(value: unknown): Family | null {
@@ -209,7 +222,8 @@ function parseFamily(value: unknown): Family | null {
 function parseShared(value: unknown): SharedList | null {
   if (!record(value) || typeof value.name !== "string" || !optionalText(value.notes)) return null;
   const wishes = parseWishes(value.wishes, parseWish);
-  return wishes && { name: value.name, notes: value.notes ?? "", wishes };
+  const links = parseLinks(value.links);
+  return wishes && links && { name: value.name, notes: value.notes ?? "", links, wishes };
 }
 
 async function request<T>(path: string, options: RequestInit, parse: (value: unknown) => T | null): Promise<Answer<T>> {
@@ -241,7 +255,7 @@ export function loadFamily(signal?: AbortSignal) {
   return request("/api/wish", { signal }, parseFamily);
 }
 
-export function saveList({ id, kind, name, notes, revision, wishes }: ListInput) {
+export function saveList({ id, kind, name, notes, links, revision, wishes }: ListInput) {
   const items = wishes.map((wish) => ({
     id: wish.id,
     title: wish.title.trim(),
@@ -254,7 +268,7 @@ export function saveList({ id, kind, name, notes, revision, wishes }: ListInput)
     quantity: wish.quantity,
     remove_image: wish.removeImage || undefined,
   }));
-  return request("/api/wish/lists", json("PUT", { id, kind, name, notes: notes.trim(), revision, wishes: items }), parseList);
+  return request("/api/wish/lists", json("PUT", { id, kind, name, notes: notes.trim(), links: normalizeLinks(links), revision, wishes: items }), parseList);
 }
 
 export function removeList({ id, kind, revision }: ListDetails) {

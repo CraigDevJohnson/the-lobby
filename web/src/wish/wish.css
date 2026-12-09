@@ -372,6 +372,182 @@
   font-size: 0.9375rem;
 }
 
+.wish-store-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wish-store-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.3125rem 0.875rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
+  background: var(--seafoam-light);
+  color: var(--navy);
+  text-decoration: none;
+  transition:
+    background-color 160ms var(--ease-out),
+    transform 60ms var(--ease-out);
+}
+
+.wish-store-link:active {
+  transform: scale(0.97);
+}
+
+.wish-store-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font: 700 1.0625rem/1 var(--font-display);
+  white-space: nowrap;
+}
+
+.wish-store-mark svg {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wish-store-mark .wish-store-solid {
+  fill: currentColor;
+  stroke: none;
+}
+
+.wish-store-mark .wish-store-text {
+  fill: currentColor;
+  stroke: none;
+  font-family: var(--font-display);
+}
+
+.wish-store-mark .wish-store-ring {
+  stroke-width: 4;
+}
+
+.wish-store-amazon svg {
+  width: auto;
+  height: 1.875rem;
+  stroke-width: 2.75;
+}
+
+.wish-store-amazon .wish-store-text {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.wish-store-walmart .wish-store-spark {
+  stroke-width: 3.25;
+}
+
+.wish-store-steam {
+  letter-spacing: 0.08em;
+}
+
+.wish-store-badge {
+  padding: 0.25rem 0.375rem;
+  border-radius: 0.4rem;
+  background: var(--navy);
+  color: var(--seafoam-light);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.wish-store-nintendo .wish-store-badge {
+  padding: 0.125rem 0.5rem;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.9375rem;
+}
+
+.wish-store-best-buy svg,
+.wish-store-ikea svg {
+  width: auto;
+  height: 1.75rem;
+  stroke-width: 1.75;
+}
+
+.wish-store-best-buy .wish-store-tag {
+  fill: var(--limb);
+}
+
+.wish-store-best-buy .wish-store-hole {
+  fill: var(--seafoam-light);
+}
+
+.wish-store-best-buy .wish-store-text {
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.wish-store-ikea .wish-store-oval {
+  fill: var(--seafoam-light);
+  stroke: none;
+}
+
+.wish-store-ikea .wish-store-text {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.wish-store-rei {
+  font-weight: 800;
+  font-style: italic;
+}
+
+.wish-store-apple svg {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+
+.wish-store-babylist {
+  font-size: 1.1875rem;
+  letter-spacing: -0.01em;
+}
+
+.wish-store-ebay {
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.07em;
+}
+
+.wish-store-label {
+  max-width: 14rem;
+  overflow: hidden;
+  font: 700 0.9375rem/1.2 var(--font-body);
+  text-overflow: ellipsis;
+}
+
+.wish-link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.5rem;
+}
+
+.wish-link-row label,
+.wish-link-row input:last-child {
+  grid-column: 1 / -1;
+}
+
+.wish-editor .wish-link-add {
+  justify-self: start;
+}
+
 .wish-hint {
   max-width: 60ch;
 }
@@ -693,7 +869,8 @@
 }
 
 @media (hover: hover) {
-  .wish-person:not(:disabled):not([aria-pressed="true"]):hover {
+  .wish-person:not(:disabled):not([aria-pressed="true"]):hover,
+  .wish-store-link:hover {
     background: var(--limb);
   }
 
@@ -705,7 +882,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wish-person:active:not(:disabled) {
+  .wish-person:active:not(:disabled),
+  .wish-store-link:active {
     transform: none;
   }
 }

@@ -12,7 +12,7 @@ import { Robot } from "./Robot";
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-12-08", label: "8 December 2026" };
+const UPDATED = { iso: "2026-12-09", label: "9 December 2026" };
 
 type Topic = {
   id: string;
@@ -70,6 +70,12 @@ const TOPICS: Topic[] = [
           The Lobby keeps each list’s name and optional list notes, such as sizes or favorite colors. It also keeps
           each wish’s title, link, notes, tags, when it was added, and the address of its picture. Members with Wish
           Lists access can read all of these details. Your browser opens a product link only when you choose it.
+        </p>
+        <p>
+          An editor can also add links to the person’s wish lists at other stores, such as an Amazon wish list. The
+          Lobby keeps them on the list. Members with Wish Lists access, and anyone with an active share link, see each
+          one as that store’s logo. Your browser opens a store’s list only when you choose its logo. The Lobby never
+          asks those pages for anything and loads no picture from them.
         </p>
         <p>
           When a list editor saves a wish with a new or changed product link, The Lobby asks that page for a picture of

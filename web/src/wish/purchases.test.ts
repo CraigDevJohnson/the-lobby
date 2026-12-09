@@ -10,6 +10,7 @@ const list = (id: string, name: string, wishes: Wish[], extras: Partial<WishList
   kind: "personal",
   name,
   notes: "",
+  links: [],
   revision: 1,
   editable: false,
   wishes,

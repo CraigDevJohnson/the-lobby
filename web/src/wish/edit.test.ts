@@ -3,10 +3,11 @@ import test from "node:test";
 import type { ListInput, WishInput, WishList } from "./api.ts";
 import { moveWish, placeWish, rebase } from "./edit.ts";
 
+const amazon = "https://www.amazon.com/hz/wishlist/ls/EXAMPLE123";
 const a: WishInput = { id: "a".repeat(32), title: "A" };
 const b: WishInput = { id: "b".repeat(32), title: "B" };
 const c: WishInput = { id: "c".repeat(32), title: "C" };
-const list = (revision: number, ...wishes: WishInput[]): WishList => ({ id: "1".repeat(32), kind: "managed", name: "Robin", notes: "Size 2T", revision, editable: true, wishes, received: [] });
+const list = (revision: number, ...wishes: WishInput[]): WishList => ({ id: "1".repeat(32), kind: "managed", name: "Robin", notes: "Size 2T", links: [amazon], revision, editable: true, wishes, received: [] });
 const titles = ({ wishes }: ListInput) => wishes.map((wish) => wish.title).join(" ");
 
 test("a wish moves one place and stops at the ends of the list", () => {
@@ -85,6 +86,29 @@ test("after a conflict list notes go onto the saved list and say whether the sav
   assert.equal(changed.kind === "retry" && changed.edit.list.revision, 2);
   assert.match(changed.message, /changed since you started/);
   assert.equal(rebase({ kind: "notes", list: list(1, a) }, []).kind, "retry");
+});
+
+test("moving, adding and changing wishes keep the external wish lists", () => {
+  const saved = list(1, a, b);
+  for (const next of [moveWish(saved, b.id, -1), placeWish(saved, c), placeWish(saved, { ...a, title: "A2" })]) {
+    assert.deepEqual(next.links, [amazon]);
+  }
+});
+
+test("after a conflict external wish lists go onto the saved list and say whether the saved ones changed", () => {
+  const same = rebase({ kind: "links", list: list(1, a) }, [list(2, b, a)]);
+  assert.equal(same.kind, "retry");
+  assert.equal(same.edit.kind === "links" && titles(same.edit.list), "B A");
+  assert.equal(same.edit.list.revision, 2);
+  assert.match(same.message, /external wish lists aren’t saved yet/);
+  const store = "https://lists.shop.example/two";
+  const changed = rebase({ kind: "links", list: list(1, a) }, [{ ...list(2, a), links: [amazon, store] }]);
+  assert.equal(changed.kind === "retry" && changed.edit.list.revision, 2);
+  assert.deepEqual(changed.kind === "retry" && changed.edit.list.links, [amazon, store]);
+  assert.match(changed.message, /changed since you started/);
+  const cleared = rebase({ kind: "links", list: list(1, a) }, [{ ...list(2, a), links: [] }]);
+  assert.match(cleared.message, /changed since you started/);
+  assert.equal(rebase({ kind: "links", list: list(1, a) }, []).kind, "retry");
 });
 
 test("a rename keeps the saved wishes", () => {

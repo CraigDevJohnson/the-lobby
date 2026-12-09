@@ -1,5 +1,5 @@
-import { type ClipboardEvent, type FormEvent, type KeyboardEvent, useEffect, useId, useRef } from "react";
-import { budgets, isBudget, isPriority, limit, priorities, readQuantity, type ListInput, type Problem, type WishInput } from "./api";
+import { type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { budgets, isBudget, isPriority, limit, newID, normalizeLinks, priorities, readQuantity, webLink, type ListInput, type Problem, type WishInput } from "./api";
 import { budgetNames, choices, priorityNames } from "./browse";
 import { has, placeWish, type Edit } from "./edit";
 import { productFromPaste } from "./paste";
@@ -19,6 +19,27 @@ const blankMessages: Record<string, string> = {
 function checkBlank(input: HTMLInputElement) {
   const blank = input.value !== "" && input.value.trim() === "";
   input.setCustomValidity(blank ? blankMessages[input.name] ?? "" : "");
+}
+
+const utf8 = new TextEncoder();
+
+function validateLinks(form: HTMLFormElement | null): boolean {
+  const inputs = form ? [...form.querySelectorAll<HTMLInputElement>('input[name="link"]')] : [];
+  let valid = true;
+  for (const input of inputs) {
+    const link = input.value.trim();
+    const message = link && !webLink(link) ? "Enter a web address starting with https:// or http://."
+      : utf8.encode(link).length > limit.linksBytes ? "Keep each external wish list link to 1,024 bytes or fewer."
+      : "";
+    input.setCustomValidity(message);
+    if (message) valid = false;
+  }
+  if (valid && utf8.encode(normalizeLinks(inputs.map((input) => input.value)).join("")).length > limit.linksBytes) {
+    const last = inputs.filter((input) => input.value.trim()).at(-1) ?? inputs[0];
+    last?.setCustomValidity("Your external wish list links can hold 1,024 bytes together. Shorten or remove one.");
+    return false;
+  }
+  return valid;
 }
 
 function readWish(id: string, data: FormData): WishInput {
@@ -45,6 +66,8 @@ export function applyEdit(edit: Exclude<Edit, { kind: "remove-list" | "remove-re
       return { ...list, name: text(data, "name") };
     case "notes":
       return { ...list, notes: text(data, "notes") };
+    case "links":
+      return { ...list, links: normalizeLinks(data.getAll("link").filter((value) => typeof value === "string")) };
     case "wish":
       return placeWish(list, readWish(edit.wish.id, data));
     case "remove-wish":
@@ -59,6 +82,8 @@ function titleOf(edit: Edit): string {
       return edit.list.kind === "personal" ? "Start your list" : "Add a managed list";
     case "notes":
       return edit.list.notes ? "Edit list notes" : "Add list notes";
+    case "links":
+      return edit.list.links.length > 0 ? "Edit external wish lists" : "Add external wish list";
     case "wish":
       return edit.wish.title ? "Edit wish" : "Add a wish";
     case "remove-list":
@@ -108,6 +133,99 @@ function TagFields({ list, wish }: { list: ListInput; wish: WishInput }) {
   );
 }
 
+type LinkRow = { key: string; defaultValue: string };
+type LinkFocus = { kind: "row"; key: string } | { kind: "add" };
+
+function ExternalListFields({ list, first, hint }: {
+  list: ListInput;
+  first: RefObject<HTMLInputElement | null>;
+  hint: string;
+}) {
+  const [rows, setRows] = useState<LinkRow[]>(() =>
+    (list.links.length > 0 ? list.links : [""]).map((defaultValue) => ({ key: newID(), defaultValue })));
+  const inputs = useRef(new Map<string, HTMLInputElement>());
+  const add = useRef<HTMLButtonElement>(null);
+  const focusNext = useRef<LinkFocus | null>(null);
+  const field = useId();
+  const removable = rows.length > 1 || list.links.length > 0;
+
+  useEffect(() => {
+    const next = focusNext.current;
+    focusNext.current = null;
+    if (next?.kind === "add") add.current?.focus();
+    else if (next) inputs.current.get(next.key)?.focus();
+    const form = add.current?.form ?? inputs.current.values().next().value?.form ?? null;
+    validateLinks(form);
+  }, [rows]);
+
+  function addRow() {
+    const row = { key: newID(), defaultValue: "" };
+    focusNext.current = { kind: "row", key: row.key };
+    setRows([...rows, row]);
+  }
+
+  function removeRow(index: number) {
+    const next = rows.filter((_, i) => i !== index);
+    focusNext.current = next.length === 0 ? { kind: "add" } : { kind: "row", key: next[Math.min(index, next.length - 1)].key };
+    setRows(next);
+  }
+
+  function pasteLink(event: ClipboardEvent<HTMLInputElement>) {
+    const product = productFromPaste(event.clipboardData.getData("text/plain"));
+    if (!product) return;
+    event.preventDefault();
+    event.currentTarget.value = product.url;
+    validateLinks(event.currentTarget.form);
+  }
+
+  return (
+    <>
+      {rows.map((row, index) => (
+        <div key={row.key} className="wish-link-row">
+          <label htmlFor={`${field}-${row.key}`}>
+            {rows.length > 1 ? `External wish list link ${index + 1}` : "External wish list link"}
+          </label>
+          <input
+            id={`${field}-${row.key}`}
+            ref={(node) => {
+              if (index === 0) first.current = node;
+              if (node) inputs.current.set(row.key, node);
+              else inputs.current.delete(row.key);
+            }}
+            name="link"
+            type="url"
+            maxLength={limit.linksBytes}
+            defaultValue={row.defaultValue}
+            aria-describedby={hint}
+            onPaste={pasteLink}
+            onInput={(event) => validateLinks(event.currentTarget.form)}
+          />
+          {removable && (
+            <button
+              className="quiet-button"
+              type="button"
+              aria-label={rows.length > 1 ? `Remove external wish list link ${index + 1}` : "Remove external wish list link"}
+              onClick={() => removeRow(index)}
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      ))}
+      <p id={hint} className="wish-field-hint">
+        Paste a link to an Amazon wish list or another store’s list so you don’t have to add those wishes twice.
+        Viewers see only the store’s logo linked to your list.
+      </p>
+      {rows.length === 0 && <p className="wish-field-hint">Save to remove external wish lists from this list, or add a link.</p>}
+      {rows.length < limit.links && (
+        <button ref={add} className="quiet-button wish-link-add" type="button" onClick={addRow}>
+          {rows.length === 0 ? "Add a link" : "Add another link"}
+        </button>
+      )}
+    </>
+  );
+}
+
 export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
   edit: Edit;
   saving: boolean;
@@ -118,6 +236,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
   const heading = useId();
   const notesHint = useId();
   const linkHint = useId();
+  const linksHint = useId();
   const first = useRef<HTMLInputElement>(null);
   const link = useRef<HTMLInputElement>(null);
   const listNotes = useRef<HTMLTextAreaElement>(null);
@@ -136,6 +255,10 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
+    if (edit.kind === "links" && !validateLinks(event.currentTarget)) {
+      event.currentTarget.reportValidity();
+      return;
+    }
     const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
     onSubmit(new FormData(event.currentTarget), submitter instanceof HTMLButtonElement && submitter.value === "another");
   }
@@ -197,6 +320,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
             </p>
           </>
         )}
+        {edit.kind === "links" && <ExternalListFields list={edit.list} first={first} hint={linksHint} />}
         {edit.kind === "wish" && (
           <>
             <label>
