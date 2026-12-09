@@ -460,6 +460,14 @@ func (p *pair) one() {
 			p.seedStaleLink(l)
 		}
 		l.Wishes = p.wishes()
+		switch p.r.Intn(3) {
+		case 0:
+			l.Links = nil
+		case 1:
+			l.Links = &[]string{}
+		default:
+			l.Links = new([]string{"https://www.amazon.com/hz/wishlist/ls/one", "https://lists.shop.example/two"}[:1+p.r.Intn(2)])
+		}
 		by := p.editor(email, p.need(l.Kind)...)
 		p.same("SaveWishList", func(s store.Store) (any, error) { return s.SaveWishList(p.ctx, by, l) })
 	case 23:

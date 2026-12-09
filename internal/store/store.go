@@ -154,11 +154,14 @@ const (
 )
 
 // MaxWishes and MaxReceived are the most wishes a list and its Received
-// archive hold, so that a list with every field at its longest still fits in
-// one DynamoDB item.
+// archive hold, and MaxWishLinks and MaxWishLinksBytes the most external wish
+// list links it holds and their UTF-8 bytes together, so that a list with
+// every field at its longest still fits in one DynamoDB item.
 const (
-	MaxWishes   = 50
-	MaxReceived = 24
+	MaxWishes         = 50
+	MaxReceived       = 24
+	MaxWishLinks      = 4
+	MaxWishLinksBytes = 1024
 )
 
 // ReceivedAction is what an editor does with one wish and their list's
@@ -181,6 +184,9 @@ const (
 // and each membership has at most one. A managed list belongs to the family
 // and has neither. Revision starts at 1 and advances with list edits and
 // share changes. ID stays fixed. Notes holds optional sizes and gift preferences.
+// Links holds the addresses of the person's wish lists at other stores. A
+// save with nil Links keeps the stored ones, and one with an empty slice
+// clears them, which stores nil.
 //
 // Received is the wishes the editors have marked as received, oldest first,
 // kept apart from Wishes for the editors alone: no shopper or public link
@@ -200,6 +206,7 @@ type WishList struct {
 	Kind             string
 	Name             string
 	Notes            *string
+	Links            *[]string
 	Revision         int64
 	Wishes           []Wish
 	Received         []Wish
@@ -706,6 +713,14 @@ func (l WishList) saved(by WishEditor, stored WishList) WishList {
 	} else if *l.Notes == "" {
 		l.Notes = nil
 	}
+	switch {
+	case l.Links == nil:
+		l.Links = stored.Links
+	case len(*l.Links) == 0:
+		l.Links = nil
+	default:
+		l.Links = new(slices.Clone(*l.Links))
+	}
 	l.Wishes = slices.Clone(l.Wishes)
 	if l.Wishes == nil {
 		l.Wishes = []Wish{}
@@ -732,6 +747,9 @@ func (l WishList) saved(by WishEditor, stored WishList) WishList {
 func (l WishList) clone() WishList {
 	if l.Notes != nil {
 		l.Notes = new(*l.Notes)
+	}
+	if l.Links != nil {
+		l.Links = new(slices.Clone(*l.Links))
 	}
 	l.Wishes, l.Received, l.Purchases = slices.Clone(l.Wishes), slices.Clone(l.Received), maps.Clone(l.Purchases)
 	for id, marks := range l.Purchases {

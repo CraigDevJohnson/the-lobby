@@ -62,6 +62,11 @@ const (
 	maxBody     = 400 << 10
 )
 
+const (
+	maxLinks      = store.MaxWishLinks
+	maxLinksBytes = store.MaxWishLinksBytes
+)
+
 // Tool serves Wish Lists' routes.
 type Tool struct {
 	Store         store.Store
@@ -149,6 +154,7 @@ type listJSON struct {
 	Kind     string     `json:"kind"`
 	Name     string     `json:"name"`
 	Notes    string     `json:"notes,omitempty"`
+	Links    []string   `json:"links,omitempty"`
 	Revision int64      `json:"revision"`
 	Wishes   []wishJSON `json:"wishes"`
 	Received []wishJSON `json:"received,omitzero"`
@@ -194,7 +200,7 @@ func shown(l store.WishList, m store.Member) listJSON {
 	if !isRecipient {
 		buyer.key = memberBuyer(m)
 	}
-	out := listJSON{ID: l.ID, Kind: l.Kind, Name: l.Name, Notes: ptrOr(l.Notes, ""), Revision: l.Revision, Wishes: shownWishes(l.Wishes, l.Purchases, buyer, true), Editable: editable}
+	out := listJSON{ID: l.ID, Kind: l.Kind, Name: l.Name, Notes: ptrOr(l.Notes, ""), Links: slices.Clone(ptrOr(l.Links, nil)), Revision: l.Revision, Wishes: shownWishes(l.Wishes, l.Purchases, buyer, true), Editable: editable}
 	if editable {
 		out.Received = shownWishes(l.Received, nil, wishShopper{}, true)
 	}
@@ -248,6 +254,7 @@ func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 		Kind     *string     `json:"kind"`
 		Name     *string     `json:"name"`
 		Notes    *string     `json:"notes"`
+		Links    *[]string   `json:"links"`
 		Revision *int64      `json:"revision"`
 		Wishes   *[]wishJSON `json:"wishes"`
 	}
@@ -255,7 +262,7 @@ func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "send the list's id, kind, name, revision and wishes")
 		return
 	}
-	l, problem := listFrom(*body.ID, *body.Kind, *body.Name, body.Notes, *body.Revision, *body.Wishes, t.now().Unix())
+	l, problem := listFrom(*body.ID, *body.Kind, *body.Name, body.Notes, body.Links, *body.Revision, *body.Wishes, t.now().Unix())
 	if problem != "" {
 		writeError(w, http.StatusBadRequest, "bad_request", problem)
 		return
@@ -469,7 +476,7 @@ func ptrOr[T any](p *T, fallback T) T {
 }
 
 // listFrom is the list a save asks for, trimmed, or what is wrong with it.
-func listFrom(id, k, name string, notes *string, revision int64, wishes []wishJSON, now int64) (store.WishList, string) {
+func listFrom(id, k, name string, notes *string, links *[]string, revision int64, wishes []wishJSON, now int64) (store.WishList, string) {
 	switch {
 	case !opaqueID(id):
 		return store.WishList{}, "the list's id isn't valid"
@@ -489,6 +496,13 @@ func listFrom(id, k, name string, notes *string, revision int64, wishes []wishJS
 		if utf8.RuneCountInString(*l.Notes) > maxNotes {
 			return store.WishList{}, "the list notes hold at most " + strconv.Itoa(maxNotes) + " characters"
 		}
+	}
+	if links != nil {
+		cleaned, problem := linksFrom(*links)
+		if problem != "" {
+			return store.WishList{}, problem
+		}
+		l.Links = &cleaned
 	}
 	seen := map[string]bool{}
 	for _, x := range wishes {
@@ -520,6 +534,27 @@ func listFrom(id, k, name string, notes *string, revision int64, wishes []wishJS
 		l.Wishes = append(l.Wishes, wish)
 	}
 	return l, ""
+}
+
+func linksFrom(links []string) ([]string, string) {
+	cleaned, size := []string{}, 0
+	for _, u := range links {
+		u = strings.TrimSpace(u)
+		if u == "" || slices.Contains(cleaned, u) {
+			continue
+		}
+		size += len(u)
+		switch {
+		case !webLink(u):
+			return nil, "an external wish list link must be a web address starting with http:// or https://"
+		case len(cleaned) == maxLinks:
+			return nil, "a list holds at most " + strconv.Itoa(maxLinks) + " external wish list links"
+		case size > maxLinksBytes:
+			return nil, "the external wish list links hold at most " + strconv.Itoa(maxLinksBytes) + " bytes together"
+		}
+		cleaned = append(cleaned, u)
+	}
+	return cleaned, ""
 }
 
 var idPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
