@@ -19,19 +19,19 @@ colors:
 typography:
   display:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "min(clamp(4.25rem, 1rem + 10.5vw, 10.5rem), 23vw)"
+    fontSize: "min(clamp(4.25rem, 1rem + 10.5vw, 10.5rem), 27.5vw)"
     fontWeight: 760
     lineHeight: 0.92
     letterSpacing: "-0.025em"
   display-lead:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "min(clamp(2.25rem, 1.4rem + 3vw, 4.25rem), 17vw)"
+    fontSize: "min(clamp(2.25rem, 1.4rem + 3vw, 4.25rem), 18.75vw)"
     fontWeight: 650
     lineHeight: 0.95
     letterSpacing: "-0.005em"
   headline:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(2.375rem, 6.2vw, 4.6rem)"
+    fontSize: "min(clamp(2.375rem, 6.2vw, 4.6rem), 19.75vw)"
     fontWeight: 760
     lineHeight: 1.05
     letterSpacing: "-0.02em"
@@ -42,7 +42,7 @@ typography:
     letterSpacing: "-0.01em"
   card-title:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(1.375rem, 1rem + 0.75vw, 1.75rem)"
+    fontSize: "min(clamp(1.375rem, 1rem + 0.75vw, 1.75rem), 11.5vw)"
     fontWeight: 700
     lineHeight: 1.1
     letterSpacing: "-0.015em"
@@ -63,7 +63,7 @@ typography:
     lineHeight: 1.5
   state:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 9vw)"
+    fontSize: "min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 11vw)"
     fontWeight: 700
     lineHeight: 1.05
     letterSpacing: "-0.02em"
@@ -219,6 +219,8 @@ A small, saturated toy palette: a seafoam family for field and surfaces, navy fo
 - **State** (Rubik 700, fluid 1.75 to 2.125rem, 1.05, balanced): a Minecraft world's state ("Ready to join"), the biggest words in its card, beside a 2.375rem status glyph. Foundry's status card uses the same lettering for its state ("Foundry is responding", or a stale state in the past tense, "Foundry was responding") beside a 2.375rem status mark.
 - **Value** (Rubik 600, 1.375rem, 1.15, tabular figures): a connection value to copy, at the foot of a Launcher world column. It wraps after its dots and colons, so a name stays whole; only a part too long for the line breaks inside it. It is copied exactly as sent.
 - **Hint** (Nunito Sans 600, 0.8125rem, 1.25, balanced): where a device tab plays ("Computer, phone, tablet"), under its label.
+
+A heading or state grows with the browser's text size until its longest word would no longer fit a 320px window at 200% text. There it stops, at a share of the screen's width chosen for that heading's own longest word (a world's state at 11vw for "maintenance", Foundry's at 12.75vw for "responding"), so no word breaks inside.
 
 ### Named Rules
 **The Heavy Menu Rule.** Headings run tight (negative tracking from -0.005em to -0.025em, line-height at or under 1.05) and balanced. Body text never goes tight.

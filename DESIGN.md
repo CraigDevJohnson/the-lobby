@@ -19,19 +19,19 @@ colors:
 typography:
   display:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "min(clamp(4.25rem, 1rem + 10.5vw, 10.5rem), 23vw)"
+    fontSize: "min(clamp(4.25rem, 1rem + 10.5vw, 10.5rem), 27.5vw)"
     fontWeight: 760
     lineHeight: 0.92
     letterSpacing: "-0.025em"
   display-lead:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "min(clamp(2.25rem, 1.4rem + 3vw, 4.25rem), 17vw)"
+    fontSize: "min(clamp(2.25rem, 1.4rem + 3vw, 4.25rem), 18.75vw)"
     fontWeight: 650
     lineHeight: 0.95
     letterSpacing: "-0.005em"
   headline:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(2.375rem, 6.2vw, 4.6rem)"
+    fontSize: "min(clamp(2.375rem, 6.2vw, 4.6rem), 19.75vw)"
     fontWeight: 760
     lineHeight: 1.05
     letterSpacing: "-0.02em"
@@ -42,7 +42,7 @@ typography:
     letterSpacing: "-0.01em"
   card-title:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(1.375rem, 1rem + 0.75vw, 1.75rem)"
+    fontSize: "min(clamp(1.375rem, 1rem + 0.75vw, 1.75rem), 11.5vw)"
     fontWeight: 700
     lineHeight: 1.1
     letterSpacing: "-0.015em"
@@ -63,7 +63,7 @@ typography:
     lineHeight: 1.5
   state:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 9vw)"
+    fontSize: "min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 11vw)"
     fontWeight: 700
     lineHeight: 1.05
     letterSpacing: "-0.02em"
