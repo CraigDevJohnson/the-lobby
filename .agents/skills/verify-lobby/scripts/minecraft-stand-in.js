@@ -25,9 +25,11 @@
 // A recipe can make the mods unreadable, as when the Launcher cannot read
 // them: POST /cdn-cgi/stand-in/mods-down, sent to this stand-in's own
 // address, makes GET /mods and POST /mods answer the Launcher's 502
-// mods_unconfirmed until POST /cdn-cgi/stand-in/mods-up. Like the health
-// check, both are at addresses the Launcher could never have, and the site
-// never forwards a request to them.
+// mods_unconfirmed until POST /cdn-cgi/stand-in/mods-up. In the same way
+// operators-down makes GET /server/operators answer the Launcher's 502
+// operators_unconfirmed until operators-up; a change to the operators still
+// goes through. Like the health check, these are at addresses the Launcher
+// could never have, and the site never forwards a request to them.
 //
 // usage: minecraft-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
@@ -35,9 +37,9 @@
 const { serve, target, log } = require("./lib/local");
 
 const HEALTH = "/cdn-cgi/stand-in/health";
-const MODS_DOWN = "/cdn-cgi/stand-in/mods-down";
-const MODS_UP = "/cdn-cgi/stand-in/mods-up";
-let modsDown = false;
+// What a recipe has made unreadable: "mods", "operators" or both.
+const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators)-(down|up)$/;
+const down = new Set();
 const WORLDS = [
   { id: "survival", name: "Survival", state: "stopped", busy: false, operators: [] },
   { id: "creative", name: "Creative", state: "ready", busy: true, operators: [] },
@@ -118,6 +120,7 @@ const refuse = (code, status = 409, more = {}) => [status, { code, ...more }];
 const BAD = refuse("bad_request", 400);
 // What the Launcher answers when it cannot read the mods.
 const UNREAD_MODS = [502, { code: "mods_unconfirmed" }];
+const UNREAD_OPERATORS = [502, { code: "operators_unconfirmed" }];
 const ROUTES = {
   "GET /server": ({ query, member }) => {
     const one = query.get("world");
@@ -148,9 +151,9 @@ const ROUTES = {
     world.state = "stopping";
     return [202, status(world)];
   },
-  "GET /mods": () => (modsDown ? UNREAD_MODS : [200, mods()]),
+  "GET /mods": () => (down.has("mods") ? UNREAD_MODS : [200, mods()]),
   "POST /mods": ({ body }) => {
-    if (modsDown) return UNREAD_MODS;
+    if (down.has("mods")) return UNREAD_MODS;
     const sent = read(body, { world: "string", mod: "string", enabled: "boolean" });
     if (!sent || sent.enabled === undefined) return BAD;
     if (!worldOf(sent.world)) return refuse("unknown_world");
@@ -185,7 +188,8 @@ const ROUTES = {
     world.state = "starting";
     return [202, status(world)];
   },
-  "GET /server/operators": () => [200, { worlds: WORLDS.map(({ id, operators }) => ({ id, operators })) }],
+  "GET /server/operators": () =>
+    down.has("operators") ? UNREAD_OPERATORS : [200, { worlds: WORLDS.map(({ id, operators }) => ({ id, operators })) }],
   "POST /server/operators": ({ body }) => {
     const sent = read(body, PLAYER);
     if (!sent || !validPlayer(sent)) return BAD;
@@ -204,11 +208,13 @@ function answer(req, res, body) {
   const member = req.headers["x-lobby-member"] || "";
   const pathname = url ? url.pathname : "";
   const route = ROUTES[`${req.method} ${pathname}`];
+  const outage = OUTAGE.exec(pathname);
   let code;
   let value;
   if (req.method === "GET" && pathname === HEALTH) code = 204;
-  else if (req.method === "POST" && (pathname === MODS_DOWN || pathname === MODS_UP)) {
-    modsDown = pathname === MODS_DOWN;
+  else if (req.method === "POST" && outage) {
+    if (outage[2] === "down") down.add(outage[1]);
+    else down.delete(outage[1]);
     code = 204;
   } else if (route) [code, value] = route({ body, member, query: url.searchParams });
   // Go's own answers, which are words and not JSON.
