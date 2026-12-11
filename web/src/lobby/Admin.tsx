@@ -27,6 +27,7 @@ import {
   type Answer,
   type InviteEmail,
   type Member,
+  type Pending,
   type Roster,
 } from "./members";
 import { SiteCard } from "./SiteCard";
@@ -51,17 +52,6 @@ type View =
   // read again.
   | { kind: "unavailable"; retrying: boolean; retried?: boolean; note?: string }
   | { kind: "roster"; roster: Roster };
-
-// The one change on its way, so every control waits for it, and which
-// control it came from.
-type Pending =
-  | { kind: "grant"; email: string; tool: string; granted: boolean }
-  | { kind: "remove"; email: string }
-  | { kind: "sign-out"; email: string }
-  // An add, with its player's trip to the allowlist when one was typed.
-  | { kind: "add" }
-  // A row's player on its way to the allowlist.
-  | { kind: "allowlist"; email: string };
 
 const GRANTS = TOOLS.map((t) => ({ id: t.id, name: t.name }));
 const KNOWN = GRANTS.map((g) => g.id);
@@ -191,7 +181,7 @@ export function LobbyAdmin() {
       const { answer: reread, shown } = await load();
       setPending(null);
       if (shown && reread.kind === "unavailable" && code === "unavailable") {
-        setView({ kind: "unavailable", retrying: false, note: unsureNote(p.kind === "add") });
+        setView({ kind: "unavailable", retrying: false, note: unsureNote(p) });
       }
       return code;
     },
@@ -248,7 +238,7 @@ export function LobbyAdmin() {
   };
 
   const signOut = async (m: Member, self: boolean) => {
-    const code = await change({ kind: "sign-out", email: m.email }, () => signOutMember(m.email));
+    const code = await change({ kind: "sign-out", email: m.email, self }, () => signOutMember(m.email));
     if (code === "busy") return;
     setListSaid(signOutOutcome(m.email, self, code));
     requestAnimationFrame(() => listStatus.current?.focus());
@@ -263,7 +253,7 @@ export function LobbyAdmin() {
     let joined = "";
     let refused = false;
     let emailed: InviteEmail | undefined;
-    const code = await change({ kind: "add" }, async () => {
+    const code = await change({ kind: "add", email: typed }, async () => {
       const answer = await addMember(typed, tools);
       if (answer.kind === "roster") emailed = answer.invite;
       if (answer.kind === "roster" && player) {

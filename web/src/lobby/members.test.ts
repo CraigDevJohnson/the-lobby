@@ -1,20 +1,31 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { TOOLS, type ToolEntry } from "../tools.ts";
 import {
   addOutcome,
+  checkedNote,
   emailProblem,
   grantOutcome,
+  invitedWithoutPlayer,
   inviteText,
   lastHereLine,
+  leavesPlayerOnAllowlist,
+  listedAs,
+  lobbyAdminLine,
   offersAllowlist,
   otherGrants,
   parseRoster,
+  placeFor,
   playerLabel,
   readAnswer,
   removeOutcome,
+  removeQuestion,
+  rowsOf,
   signOutOutcome,
+  toolGroups,
   unsureNote,
   type Member,
+  type Pending,
 } from "./members.ts";
 
 const member = (over: Partial<Member>): Member => ({
@@ -26,7 +37,7 @@ const member = (over: Partial<Member>): Member => ({
   ...over,
 });
 
-test("parseRoster keeps each readable Member once, A to Z", () => {
+test("parseRoster keeps each readable Member once, the asker first, the rest A to Z", () => {
   const got = parseRoster({
     you: "owner@example.com",
     members: [
@@ -34,6 +45,7 @@ test("parseRoster keeps each readable Member once, A to Z", () => {
       { email: "amy@example.com", tools: "soccer", last_here: "not a date" },
       { email: "zed@example.com", tools: [] },
       { email: "no-at-sign", tools: [] },
+      { email: "owner@example.com", tools: ["lobby-admin"] },
       null,
     ],
   });
@@ -42,11 +54,12 @@ test("parseRoster keeps each readable Member once, A to Z", () => {
   assert.deepEqual(
     got.members.map((m) => [m.email, m.tools, m.devices, m.lastHere?.toISOString() ?? null]),
     [
+      ["owner@example.com", ["lobby-admin"], 0, null],
       ["amy@example.com", [], 0, null],
       ["zed@example.com", ["soccer"], 2, "2026-11-14T10:00:00.000Z"],
     ],
   );
-  assert.equal(got.members[1].addedAt?.toISOString(), "2026-11-06T00:00:00.000Z");
+  assert.equal(got.members[2].addedAt?.toISOString(), "2026-11-06T00:00:00.000Z");
   assert.equal(parseRoster({ members: [] }), null);
   assert.equal(parseRoster({ you: "a@b.co" }), null);
   assert.equal(parseRoster(null), null);
@@ -90,7 +103,7 @@ test("addOutcome says whether the invite went by email", () => {
   assert.equal(addOutcome("new@example.com", "", "failed"), "new@example.com is added, but the email didn’t send. Send them this:");
   assert.equal(addOutcome("new@example.com", ""), "new@example.com is a Member. Send them this:");
   // A refused add says why, whatever the answer said about email.
-  assert.match(addOutcome("kid@example.com", "already_member", "sent"), /already a Member/);
+  assert.equal(addOutcome("kid@example.com", "already_member", "sent"), "kid@example.com is already a Member.");
 });
 
 test("lastHereLine counts whole days of the reader's calendar", () => {
@@ -163,9 +176,98 @@ test("each change says what happened, and what to do when it didn't", () => {
   );
 });
 
-test("the note for a change nobody could confirm doesn't claim the list was read", () => {
-  for (const adding of [true, false]) {
-    assert.match(unsureNote(adding), /^We couldn’t tell whether/);
-    assert.doesNotMatch(unsureNote(adding), /read again/);
+const KID = "kid@example.com";
+const CHANGES: Pending[] = [
+  { kind: "grant", email: KID, tool: "foundry", granted: true },
+  { kind: "grant", email: KID, tool: "foundry", granted: false },
+  { kind: "remove", email: KID },
+  { kind: "sign-out", email: KID, self: false },
+  { kind: "add", email: KID },
+  { kind: "allowlist", email: KID },
+];
+
+test("the note for a change nobody could confirm names it, and doesn't claim the list was read", () => {
+  for (const p of CHANGES) {
+    assert.match(unsureNote(p), /^We couldn’t tell whether /);
+    assert.doesNotMatch(unsureNote(p), /read again|shows what the site has/);
   }
+  assert.equal(unsureNote(CHANGES[0]), "We couldn’t tell whether kid@example.com can open Foundry now.");
+  assert.equal(unsureNote(CHANGES[1]), "We couldn’t tell whether kid@example.com can still open Foundry.");
+  assert.equal(unsureNote(CHANGES[2]), "We couldn’t tell whether kid@example.com was removed.");
+  assert.equal(unsureNote(CHANGES[3]), "We couldn’t tell whether kid@example.com was signed out everywhere.");
+  assert.equal(unsureNote(CHANGES[4]), "We couldn’t tell whether kid@example.com was added.");
+  assert.equal(
+    unsureNote({ kind: "sign-out", email: "owner@example.com", self: true }),
+    "We couldn’t tell whether your other devices were signed out.",
+  );
+  // Once the list is back, the same change, and that the list shows the outcome.
+  assert.equal(
+    checkedNote(CHANGES[2]),
+    "We couldn’t tell whether kid@example.com was removed. The list now shows what the site has.",
+  );
+});
+
+test("an outcome is said in its Member's row while the list shows one, and under the list once it doesn't", () => {
+  const roster = { you: "owner@example.com", members: [member({ email: "owner@example.com" }), member({ email: KID })] };
+  assert.deepEqual(placeFor(roster, KID), { kind: "row", email: KID });
+  assert.deepEqual(placeFor(roster, "gone@example.com"), { kind: "list" });
+  assert.deepEqual(placeFor(null, KID), { kind: "list" });
+});
+
+test("the boxes come from The VIP Lobby's Tools in its two sections, without Lobby Admin", () => {
+  const groups = toolGroups(TOOLS);
+  assert.deepEqual(
+    groups.map((g) => [g.title, g.tools.map((t) => t.name)]),
+    [
+      ["Your Tools", ["Let’s Plan Soccer", "Minecraft Launcher", "Foundry", "Wish Lists"]],
+      ["Admin Tools", ["Minecraft Admin", "Foundry Admin"]],
+    ],
+  );
+  // A Tool added to the list gets its box in its section; an empty section has no group.
+  const more: ToolEntry = { ...TOOLS[0], id: "chess", name: "Chess", section: "admin" };
+  assert.deepEqual(toolGroups([more]).map((g) => [g.title, g.tools.map((t) => t.id)]), [["Admin Tools", ["chess"]]]);
+});
+
+test("an address already listed is found as the site would read it", () => {
+  const roster = { you: "owner@example.com", members: [member({ email: "owner@example.com" }), member({ email: KID })] };
+  assert.equal(listedAs(roster, "  Kid@Example.COM "), KID);
+  assert.equal(listedAs(roster, "new@example.com"), null);
+});
+
+test("the list's rows change when a Member comes or goes, not when their Tools do", () => {
+  const before = { you: KID, members: [member({ email: KID })] };
+  assert.equal(rowsOf(before), rowsOf({ you: KID, members: [member({ email: KID, tools: ["wish"] })] }));
+  assert.notEqual(rowsOf(before), rowsOf({ you: KID, members: [member({ email: KID }), member({ email: "new@example.com" })] }));
+  assert.notEqual(rowsOf(before), rowsOf({ you: KID, members: [] }));
+});
+
+test("Remove asks first and names everything the removal deletes", () => {
+  const q = removeQuestion(KID);
+  assert.match(q, /^Remove kid@example\.com\? /);
+  for (const deleted of ["Tools", "personal wish list", "Google and iCloud calendar connections", "remembered teams", "Member link"]) {
+    assert.ok(q.includes(deleted), `${deleted} in: ${q}`);
+  }
+  assert.match(q, /can’t be undone/);
+});
+
+test("a removed or Launcher-less Member's player is said to stay on the allowlist", () => {
+  const player = member({ tools: ["minecraft", "wish"] });
+  assert.equal(leavesPlayerOnAllowlist(player, ""), true);
+  assert.equal(leavesPlayerOnAllowlist(member({ tools: ["wish"] }), ""), false);
+  // A removal that didn't go through left them as they were.
+  assert.equal(leavesPlayerOnAllowlist(player, "unavailable"), false);
+});
+
+test("an invite with Minecraft Launcher and no player reminds the asker who can add one", () => {
+  const p = { edition: "java" as const, name: "Steve" };
+  assert.equal(invitedWithoutPlayer(["minecraft"], undefined, true, ""), true);
+  assert.equal(invitedWithoutPlayer(["minecraft"], p, true, ""), false);
+  assert.equal(invitedWithoutPlayer(["wish"], undefined, true, ""), false);
+  assert.equal(invitedWithoutPlayer(["minecraft"], undefined, false, ""), false);
+  assert.equal(invitedWithoutPlayer(["minecraft"], undefined, true, "already_member"), false);
+});
+
+test("a Member who holds Lobby Admin is told where it's changed", () => {
+  assert.equal(lobbyAdminLine(false), "Holds Lobby Admin, which only the Owner command gives or takes.");
+  assert.equal(lobbyAdminLine(true), "You hold Lobby Admin, which only the Owner command gives or takes.");
 });

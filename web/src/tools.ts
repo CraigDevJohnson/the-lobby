@@ -7,6 +7,9 @@
 
 export type Section = "yours" | "admin";
 
+// Each section's title, in the order The VIP Lobby and Lobby Admin show them.
+export const SECTIONS: Record<Section, string> = { yours: "Your Tools", admin: "Admin Tools" };
+
 export type ToolEntry = {
   id: string; // the grant name used by `site member add <email> <tool ...>`
   name: string;

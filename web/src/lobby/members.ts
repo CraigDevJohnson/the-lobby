@@ -2,8 +2,9 @@
 // /api/lobby/members routes, which check the lobby-admin grant first
 // (internal/members). Every change answers the whole list as the site now
 // has it, so the page shows what was saved rather than what was asked.
-import type { Edition } from "../minecraft/adminTools";
+import type { Edition, Player } from "../minecraft/adminTools";
 import { shortDate } from "../shortDate.ts";
+import { SECTIONS, TOOLS, type Section, type ToolEntry } from "../tools.ts";
 
 export type Member = {
   email: string;
@@ -17,9 +18,50 @@ export type Member = {
 
 export type Roster = { you: string; members: Member[] };
 
+// The one change on its way. Every control waits for it, and when the site's
+// answer leaves it in doubt the page names it.
+export type Pending =
+  | { kind: "grant"; email: string; tool: string; granted: boolean }
+  | { kind: "remove"; email: string }
+  | { kind: "sign-out"; email: string; self: boolean }
+  // An add, with its player's trip to the allowlist when one was typed.
+  | { kind: "add"; email: string }
+  // A row's player on its way to the allowlist.
+  | { kind: "allowlist"; email: string };
+
+// Where the page says what a change did: in the Member's row, or under the
+// list once their row is gone.
+export type Place = { kind: "row"; email: string } | { kind: "list" };
+
+// placeFor is the one rule for that place: the row while the list shows one
+// for email, the list otherwise.
+export function placeFor(r: Roster | null, email: string): Place {
+  return r?.members.some((m) => m.email === email) ? { kind: "row", email } : { kind: "list" };
+}
+
+// rowsOf names the list's rows, so a line said about one list can tell when
+// a Member has come or gone since. Changes to their Tools don't count.
+export const rowsOf = (r: Roster) => r.members.map((m) => m.email).join("\n");
+
 // Lobby Admin's own grant. Only the Owner command gives or takes it, so the
 // page offers no box for it and the site refuses it (ADR 0013).
 export const OWN_GRANT = "lobby-admin";
+
+export const toolName = (id: string) => TOOLS.find((t) => t.id === id)?.name ?? id;
+
+export type ToolGroup = { title: string; tools: ToolEntry[] };
+
+// toolGroups is the page's boxes: The VIP Lobby's Tools in its sections and
+// order, all but Lobby Admin. A section with nothing to offer has no group.
+export function toolGroups(tools: readonly ToolEntry[]): ToolGroup[] {
+  return (Object.keys(SECTIONS) as Section[])
+    .map((section) => ({ title: SECTIONS[section], tools: tools.filter((t) => t.section === section && t.id !== OWN_GRANT) }))
+    .filter((g) => g.tools.length > 0);
+}
+
+// The line in the row of a Member who holds Lobby Admin, in place of a box.
+export const lobbyAdminLine = (self: boolean) =>
+  `${self ? "You hold" : "Holds"} Lobby Admin, which only the Owner command gives or takes.`;
 
 // The Tool whose players join through the Minecraft allowlist.
 export const MINECRAFT = "minecraft";
@@ -44,8 +86,9 @@ function date(raw: unknown): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-// parseRoster reads the site's list. A Member without a readable address is
-// left out; anything else unreadable makes the whole list null.
+// parseRoster reads the site's list, the asker first and everyone else A to
+// Z. A Member without a readable address is left out; anything else
+// unreadable makes the whole list null.
 export function parseRoster(raw: unknown): Roster | null {
   const r = (raw ?? {}) as { you?: unknown; members?: unknown };
   if (typeof r.you !== "string" || !Array.isArray(r.members)) return null;
@@ -58,8 +101,9 @@ export function parseRoster(raw: unknown): Roster | null {
     const devices = typeof e.devices === "number" && e.devices > 0 ? Math.floor(e.devices) : 0;
     members.push({ email: e.email, tools, addedAt: date(e.added_at), lastHere: date(e.last_here), devices });
   }
-  members.sort((a, b) => (a.email < b.email ? -1 : a.email > b.email ? 1 : 0));
-  return { you: r.you, members };
+  const you = r.you;
+  members.sort((a, b) => Number(b.email === you) - Number(a.email === you) || (a.email < b.email ? -1 : a.email > b.email ? 1 : 0));
+  return { you, members };
 }
 
 // Grants the page has no box for (known lists the ones it has), which the
@@ -95,6 +139,14 @@ export function emailProblem(raw: string): string {
   return "";
 }
 
+// listedAs finds a typed address on the list as the site would read it,
+// trimmed and in lower case, so an invite for a Member is answered before
+// the site is asked.
+export function listedAs(r: Roster, raw: string): string | null {
+  const email = raw.trim().toLowerCase();
+  return r.members.some((m) => m.email === email) ? email : null;
+}
+
 // The line to send a new Member, so they know where to go and which address
 // to sign in with.
 export function inviteText(origin: string, email: string): string {
@@ -102,9 +154,29 @@ export function inviteText(origin: string, email: string): string {
 }
 
 // What the page says when a change answered unclearly and the list couldn't
-// be read again either, so nothing on screen shows what the site has.
-export const unsureNote = (adding: boolean) =>
-  adding ? "We couldn’t tell whether they were added." : "We couldn’t tell whether that change was saved.";
+// be read again either, so nothing on screen shows what the site has. It
+// names the change, so a Retry later still says which one it was.
+export function unsureNote(p: Pending): string {
+  switch (p.kind) {
+    case "grant":
+      return p.granted
+        ? `We couldn’t tell whether ${p.email} can open ${toolName(p.tool)} now.`
+        : `We couldn’t tell whether ${p.email} can still open ${toolName(p.tool)}.`;
+    case "remove":
+      return `We couldn’t tell whether ${p.email} was removed.`;
+    case "sign-out":
+      return p.self
+        ? "We couldn’t tell whether your other devices were signed out."
+        : `We couldn’t tell whether ${p.email} was signed out everywhere.`;
+    case "add":
+      return `We couldn’t tell whether ${p.email} was added.`;
+    case "allowlist":
+      return `We couldn’t tell whether ${p.email}’s player is on the allowlist.`;
+  }
+}
+
+// What the page says once a Retry has read the list after such a change.
+export const checkedNote = (p: Pending) => `${unsureNote(p)} The list now shows what the site has.`;
 
 const COULD_NOT_TELL = "We couldn’t tell whether that change was saved. The list has been read again and shows what the site has.";
 
@@ -138,7 +210,7 @@ export function addOutcome(email: string, code: string, invite?: InviteEmail): s
       if (invite === "failed") return `${email} is added, but the email didn’t send. Send them this:`;
       return `${email} is a Member. Send them this:`;
     case "already_member":
-      return `${email} is already a Member. Change their Tools in the list above.`;
+      return `${email} is already a Member.`;
     case "invalid_email":
       return "That doesn’t look like an email address.";
     case "owner_command":
@@ -149,6 +221,25 @@ export function addOutcome(email: string, code: string, invite?: InviteEmail): s
       return `We couldn’t tell whether ${email} was added. The list has been read again and shows what the site has.`;
   }
 }
+
+// Remove's question, naming everything the removal deletes
+// (store.DeleteMember) as Privacy does.
+export const removeQuestion = (email: string) =>
+  `Remove ${email}? This deletes their Tools, personal wish list, Google and iCloud calendar connections, remembered teams and any Member link, and can’t be undone.`;
+
+// The site never knew a Member's player, so it can't take them off the
+// allowlist. These lines end by naming Minecraft Admin, where that is done,
+// which the page links for someone who can open it.
+export const ALLOWLIST_STAYS = "If their player is on the Minecraft allowlist, it stays there until it’s removed on";
+export const ALLOWLIST_NEEDED = "Their player isn’t on the Minecraft allowlist yet. Add it once you know it, on";
+
+// Whether a removal that went through should say ALLOWLIST_STAYS.
+export const leavesPlayerOnAllowlist = (m: Member, code: string) => code === "" && m.tools.includes(MINECRAFT);
+
+// Whether an invite should say ALLOWLIST_NEEDED: it went through, gave
+// Minecraft Launcher, came with no player, and the asker can add one.
+export const invitedWithoutPlayer = (tools: readonly string[], player: Player | undefined, allowlist: boolean, code: string) =>
+  code === "" && allowlist && tools.includes(MINECRAFT) && !player;
 
 export function removeOutcome(email: string, code: string): string {
   switch (code) {
