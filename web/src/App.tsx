@@ -44,7 +44,7 @@ export function App({ initial }: { initial: Initial }) {
   // arriving late must not restore Tools a newer check has removed.
   const latestCheck = useRef(0);
 
-  const check = useCallback(async (retries = 0) => {
+  const check = useCallback(async () => {
     const id = ++latestCheck.current;
     try {
       const me = await fetchMe();
@@ -58,8 +58,13 @@ export function App({ initial }: { initial: Initial }) {
     } catch {
       if (id !== latestCheck.current) return;
       // A failed check is never shown as an empty collection, and earlier
-      // results are dropped rather than presented as still confirmed.
-      setView({ kind: "lobby", lobby: { kind: "failed", retrying: false, retries } });
+      // results are dropped rather than presented as still confirmed. Every
+      // failure after the first counts, a check on coming back to the page
+      // too, so the advice a Retry earned stays through the same outage.
+      setView((was) => {
+        const before = was.kind === "lobby" && was.lobby.kind === "failed" ? was.lobby.retries + 1 : 0;
+        return { kind: "lobby", lobby: { kind: "failed", retrying: false, retries: before } };
+      });
     }
   }, []);
 
@@ -71,7 +76,7 @@ export function App({ initial }: { initial: Initial }) {
   const retry = useCallback(() => {
     if (!failed || failed.retrying) return;
     setView({ kind: "lobby", lobby: { ...failed, retrying: true } });
-    void check(failed.retries + 1);
+    void check();
   }, [failed, check]);
 
   // First load: the welcome reads any sign-in outcome from the address; the

@@ -28,7 +28,9 @@ export function neighbour(boxes: readonly Box[], from: number, dir: Direction): 
   const along = (b: Box) => sign * (sideways ? dx(b) : dy(b));
   const sameRow = (b: Box, c: Box) => b.top < c.top + c.height && c.top < b.top + b.height;
   const sameColumn = (b: Box, c: Box) => b.left < c.left + c.width && c.left < b.left + b.width;
-  const ahead = boxes.filter((b, i) => i !== from && along(b) > 1);
+  // A tile beside this one can sit a little lower while the row arrives, so
+  // up and down look only past the row.
+  const ahead = boxes.filter((b, i) => i !== from && along(b) > 1 && (sideways || !sameRow(b, a)));
   const row = sideways ? a : ahead.reduce<Box | undefined>((near, b) => (near && along(near) <= along(b) ? near : b), undefined);
   let best = -1;
   let bestScore = Infinity;

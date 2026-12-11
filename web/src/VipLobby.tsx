@@ -6,9 +6,9 @@ import { SignOut } from "./SignOut";
 import type { Collection, ToolEntry } from "./tools";
 import { useCabinet } from "./useCabinet";
 
-// retries counts the failures in a row that came back from Retry, so the
-// page can say the check ran again rather than look unchanged, and after the
-// second say what else to try.
+// retries counts the checks that failed again after the first failure, so
+// the page can say the check ran again rather than look unchanged, and after
+// the second say what else to try.
 export type LobbyState =
   | { kind: "checking" }
   | { kind: "failed"; retrying: boolean; retries: number }

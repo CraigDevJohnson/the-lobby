@@ -34,17 +34,17 @@ export type Collection = {
   yours: ToolEntry[];
   admin: ToolEntry[];
   // True when the Member holds no grant at all. A Let's Plan Soccer grant
-  // counts, though its Tool shows anyway, and so does a grant for a Tool
-  // that is not ready yet.
+  // counts, though its Tool shows anyway, and so does a grant with no ready
+  // Tool on this page.
   noGrants: boolean;
 };
 
-export function collectionFor(grants: readonly string[], tools: readonly ToolEntry[] = TOOLS): Collection {
+export function collectionFor(grants: readonly string[]): Collection {
   const granted = new Set(grants);
-  const visible = tools.filter((t) => t.ready && (t.id === ALWAYS_SHOWN || granted.has(t.id)));
+  const visible = TOOLS.filter((t) => t.ready && (t.id === ALWAYS_SHOWN || granted.has(t.id)));
   return {
     yours: visible.filter((t) => t.section === "yours"),
     admin: visible.filter((t) => t.section === "admin"),
-    noGrants: !tools.some((t) => granted.has(t.id)),
+    noGrants: granted.size === 0,
   };
 }
