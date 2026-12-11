@@ -9,18 +9,21 @@ import {
   lobbyAdminLine,
   otherGrants,
   OWN_GRANT,
+  removable,
   removeQuestion,
   type Member,
   type Pending,
   type Roster,
+  type Seen,
 } from "./members";
 import { Jump, PlayerFields, rowId, ToolBoxes } from "./parts";
 
 // What the last change did, about the Member with that address. It is said
 // in their row while the list has one, and under the list once it doesn't.
 // focus: it replaces what was pressed, so it takes focus instead of being
-// read out where it appears.
-export type Said = { email: string; text: ReactNode; focus: boolean } | null;
+// read out where it appears. seen: their row as the change left it, which
+// it holds for (stillSaid).
+export type Said = { email: string; text: ReactNode; focus: boolean; seen: Seen } | null;
 
 // What has been typed in the question for a Member's player, and what the
 // allowlist or the name's own rule said was wrong with it.
@@ -40,6 +43,7 @@ export function Members({
   said,
   listLine,
   rowLines,
+  question: questionRef,
   onGrant,
   onAsk,
   onRemove,
@@ -53,6 +57,8 @@ export function Members({
   said: Said;
   listLine: React.RefObject<HTMLParagraphElement | null>;
   rowLines: Map<string, HTMLParagraphElement>;
+  // The open question, so the page can tell whether focus is in it.
+  question: React.RefObject<HTMLDivElement | null>;
   onGrant: (m: Member, tool: string, granted: boolean) => void;
   onAsk: (a: Asking | null) => void;
   onRemove: (m: Member) => void;
@@ -66,25 +72,22 @@ export function Members({
   const focusNext = useFocusNext();
 
   // Remove asks first, and the question takes focus; Keep, or Escape, puts
-  // it back on Remove.
+  // it back on Remove. Not now puts it back on the Minecraft Launcher tick
+  // that asked. Where that control has gone, it goes to the row's address
+  // line (row i), which is there while the row is.
   const ask = (email: string) => {
     if (pending) return;
     onAsk({ kind: "remove", email });
     focusNext(() => removeQuestionLine.current);
   };
 
-  const keep = (email: string) => {
+  const putBack = (asked: Map<string, HTMLElement>, email: string, i: number) => {
     if (pending) return;
     onAsk(null);
-    focusNext(() => removeButtons.current.get(email));
+    focusNext(() => asked.get(email) ?? document.getElementById(rowId(i)));
   };
-
-  // Not now puts focus back on the Minecraft Launcher tick that asked.
-  const notNow = (email: string) => {
-    if (pending) return;
-    onAsk(null);
-    focusNext(() => launchers.current.get(email));
-  };
+  const keep = (email: string, i: number) => putBack(removeButtons.current, email, i);
+  const notNow = (email: string, i: number) => putBack(launchers.current, email, i);
 
   const onEscape = (close: () => void) => (e: KeyboardEvent) => {
     if (e.key !== "Escape" || pending) return;
@@ -116,9 +119,7 @@ export function Members({
             const granting = pending?.kind === "grant" && pending.email === m.email ? pending : null;
             const question = asking?.email === m.email ? asking : null;
             const canSignOut = self ? m.devices > 1 : m.devices > 0;
-            // Removing someone who holds Lobby Admin would take it from them,
-            // which only the Owner command does.
-            const canRemove = !self && !m.tools.includes(OWN_GRANT);
+            const canRemove = removable(roster, m.email);
             const here = said?.email === m.email ? said : null;
             // The row's plain actions come right after who it is, as they sit
             // beside it; the question one of them asks, and what the last
@@ -183,8 +184,8 @@ export function Members({
                 </div>
 
                 {question?.kind === "remove" && (
-                  <div className="la-asking">
-                    <span className="mcx-confirm" onKeyDown={onEscape(() => keep(m.email))}>
+                  <div ref={questionRef} className="la-asking">
+                    <span className="mcx-confirm" onKeyDown={onEscape(() => keep(m.email, i))}>
                       <span ref={removeQuestionLine} className="mcx-confirm-question" tabIndex={-1}>
                         {removeQuestion(m.email)}
                       </span>
@@ -197,21 +198,21 @@ export function Members({
                       >
                         {leaving ? "Removing…" : "Yes, remove"}
                       </button>
-                      <button className="quiet-button" type="button" aria-disabled={busy} onClick={() => keep(m.email)}>
+                      <button className="quiet-button" type="button" aria-disabled={busy} onClick={() => keep(m.email, i)}>
                         Keep
                       </button>
                     </span>
                   </div>
                 )}
                 {question?.kind === "allowlist" && (
-                  <div className="la-asking">
+                  <div ref={questionRef} className="la-asking">
                     <AllowlistAsk
                       draft={question}
                       pending={pending}
                       onDraft={(d) => onAsk({ ...question, ...d })}
                       onAdd={(p) => onAllowlist(m, p)}
-                      onNotNow={() => notNow(m.email)}
-                      onKeyDown={onEscape(() => notNow(m.email))}
+                      onNotNow={() => notNow(m.email, i)}
+                      onKeyDown={onEscape(() => notNow(m.email, i))}
                     />
                   </div>
                 )}

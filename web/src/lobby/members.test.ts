@@ -18,11 +18,14 @@ import {
   playerLabel,
   playerMayStay,
   readAnswer,
+  removable,
   removeOutcome,
   removeQuestion,
   rowsOf,
+  seenIn,
   signOutOutcome,
   staysInDoubt,
+  stillSaid,
   toolGroups,
   unsureNote,
   type Member,
@@ -287,4 +290,47 @@ test("a change the site didn't confirm is held until a list shows what it did, u
   assert.equal(staysInDoubt("unavailable", "denied"), false);
   // A refusal said the change wasn't made.
   for (const code of ["not_member", "owner_command", "self", "already_member"]) assert.equal(staysInDoubt(code, "unavailable"), false);
+});
+
+test("Remove is offered for a listed Member who isn't the asker and doesn't hold Lobby Admin", () => {
+  const roster = {
+    you: "owner@example.com",
+    members: [
+      member({ email: "owner@example.com", tools: ["lobby-admin"] }),
+      member({ email: KID, tools: ["wish"] }),
+      member({ email: "deputy@example.com", tools: ["wish", "lobby-admin"] }),
+    ],
+  };
+  assert.equal(removable(roster, KID), true);
+  assert.equal(removable(roster, "owner@example.com"), false);
+  // Only the Owner command removes a Lobby Admin, or finishes their removal.
+  assert.equal(removable(roster, "deputy@example.com"), false);
+  assert.equal(removable(roster, "gone@example.com"), false);
+});
+
+test("an outcome stays while the Member's row is as the change left it", () => {
+  const roster = (kid: Partial<Member> | null, other: Partial<Member> = {}) => ({
+    you: "owner@example.com",
+    members: [member({ email: "owner@example.com", ...other }), ...(kid ? [member({ email: KID, ...kid })] : [])],
+  });
+  const granted = { email: KID, text: "kid can open Foundry now.", seen: seenIn(roster({ tools: ["foundry"], devices: 1 }), KID) };
+  // The same list again, or one where only someone else changed, keeps it, as it is.
+  assert.equal(stillSaid(granted, roster({ tools: ["foundry"], devices: 1 })), granted);
+  assert.equal(stillSaid(granted, roster({ tools: ["foundry"], devices: 1 }, { tools: ["wish"], devices: 3 })), granted);
+  // Their Tools, or their devices, changed since: it no longer holds.
+  assert.equal(stillSaid(granted, roster({ tools: [], devices: 1 })), null);
+  assert.equal(stillSaid(granted, roster({ tools: ["foundry", "wish"], devices: 1 })), null);
+  assert.equal(stillSaid(granted, roster({ tools: ["foundry"], devices: 0 })), null);
+  assert.equal(stillSaid(granted, roster(null)), null);
+
+  // A removal's outcome is about a row that is gone, while it stays gone.
+  const removed = { email: KID, seen: seenIn(roster(null), KID) };
+  assert.equal(removed.seen, null);
+  assert.equal(stillSaid(removed, roster(null)), removed);
+  assert.equal(stillSaid(removed, roster({ tools: ["wish"] })), null);
+
+  // Tools are a set: the same ones in another order are the same row.
+  const both = { email: KID, seen: seenIn(roster({ tools: ["foundry", "wish"] }), KID) };
+  assert.equal(stillSaid(both, roster({ tools: ["wish", "foundry"] })), both);
+  assert.equal(stillSaid(null, roster(null)), null);
 });

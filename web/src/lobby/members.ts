@@ -140,6 +140,35 @@ export const normalEmail = (raw: string) => raw.trim().toLowerCase();
 // isListed says whether the list has a row for email, which is normalEmail's.
 export const isListed = (r: Roster, email: string) => r.members.some((m) => m.email === email);
 
+// removable says whether the page offers Remove for that row: someone else,
+// who doesn't hold Lobby Admin. Removing a Lobby Admin, or finishing that
+// removal, is the Owner command's alone, as the site's route says.
+export function removable(r: Roster, email: string): boolean {
+  const m = r.members.find((m) => m.email === email);
+  return !!m && m.email !== r.you && !m.tools.includes(OWN_GRANT);
+}
+
+// What a change's outcome says about a Member's row, as the list it answered
+// with had it: their Tools and devices, or null once they have no row.
+export type Seen = { tools: readonly string[]; devices: number } | null;
+
+export function seenIn(r: Roster, email: string): Seen {
+  const m = r.members.find((m) => m.email === email);
+  return m ? { tools: m.tools, devices: m.devices } : null;
+}
+
+const sameSeen = (a: Seen, b: Seen) =>
+  a === null || b === null
+    ? a === b
+    : a.devices === b.devices && a.tools.length === b.tools.length && a.tools.every((t) => b.tools.includes(t));
+
+// stillSaid keeps an outcome while a newer list still has that Member's row
+// as the change left it, so a read that finds nothing new leaves it where
+// the Owner is looking. Once their row has changed, it no longer says what
+// is there.
+export const stillSaid = <T extends { email: string; seen: Seen }>(said: T | null, r: Roster): T | null =>
+  said && sameSeen(said.seen, seenIn(r, said.email)) ? said : null;
+
 // The line to send a new Member, so they know where to go and which address
 // to sign in with.
 export function inviteText(origin: string, email: string): string {

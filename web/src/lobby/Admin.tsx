@@ -18,13 +18,16 @@ import {
   normalEmail,
   offersAllowlist,
   playerMayStay,
+  removable,
   removeMember,
   removeOutcome,
   rowsOf,
+  seenIn,
   setGrant,
   signOutMember,
   signOutOutcome,
   staysInDoubt,
+  stillSaid,
   toolName,
   unsureNote,
   type Answer,
@@ -35,7 +38,7 @@ import {
 } from "./members";
 import { Invite, type Added } from "./Invite";
 import { Members, NO_DRAFT, type Asking, type Said } from "./MemberList";
-import { OnMinecraftAdmin } from "./parts";
+import { OnMinecraftAdmin, rowOf } from "./parts";
 import { SiteCard } from "./SiteCard";
 
 // Lobby Admin (.impeccable/surfaces/web-src-viplobby-tsx.md, "Lobby Admin, 2026-11-15"):
@@ -59,20 +62,30 @@ type View =
 const STILL_NO_ACCESS = "Checked just now. We still couldn’t check your access.";
 const STILL_UNAVAILABLE = "Checked just now. We still can’t load the Members.";
 
+// useHeld keeps a value in state and in a ref, so an answer that arrives
+// before the next render reads what is on screen.
+function useHeld<T>(first: T) {
+  const [value, setValue] = useState(first);
+  const now = useRef(first);
+  const set = useCallback((v: T) => {
+    now.current = v;
+    setValue(v);
+  }, []);
+  return [value, now, set] as const;
+}
+
 export function LobbyAdmin() {
   const [view, setView] = useState<View>({ kind: "checking" });
   const [pending, setPending] = useState<Pending | null>(null);
-  const [said, setSaid] = useState<Said>(null);
+  const [said, saying, setSaid] = useHeld<Said>(null);
   const [added, setAdded] = useState<Added | null>(null);
   // The question one row asks: Remove's, or their player for the allowlist
   // with what has been typed. Opening one closes any other.
-  const [asking, setAsking] = useState<Asking | null>(null);
+  const [asking, askingNow, setAsking] = useHeld<Asking | null>(null);
   // A change the page couldn't confirm and couldn't read the list after
   // (staysInDoubt). The problem panels name it, reads that fail keep it,
-  // and the next list shown says what it was. doubted is the same, for the
-  // answers that arrive before the next render.
-  const [doubt, setDoubt] = useState<Pending | null>(null);
-  const doubted = useRef<Pending | null>(null);
+  // and the next list shown says what it was.
+  const [doubt, doubted, hold] = useHeld<Pending | null>(null);
   // Today, as of the newest list, so "last here" is said against the
   // reader's own calendar; nothing reads it before the first list.
   const [now, setNow] = useState(() => new Date(0));
@@ -90,12 +103,8 @@ export function LobbyAdmin() {
   const title = useRef<HTMLHeadingElement>(null);
   const listLine = useRef<HTMLParagraphElement>(null);
   const rowLines = useRef(new Map<string, HTMLParagraphElement>());
+  const question = useRef<HTMLDivElement>(null);
   const focusNext = useFocusNext();
-
-  const hold = useCallback((p: Pending | null) => {
-    doubted.current = p;
-    setDoubt(p);
-  }, []);
 
   // land moves focus once the render has landed. An outcome takes it when
   // it replaces what was pressed (focus), and under the list, where the row
@@ -118,24 +127,55 @@ export function LobbyAdmin() {
 
   // say puts what a change did in that Member's row, or under the list when
   // no row has their address (Members works out which). focus says it
-  // replaces what was pressed.
+  // replaces what was pressed. It holds while their row stays as the list
+  // the change answered with has it, which is the one on screen by now.
   const say = useCallback(
     (email: string, text: ReactNode, focus: boolean) => {
-      setSaid({ email, text, focus });
+      setSaid({ email, text, focus, seen: shown.current && seenIn(shown.current, email) });
       land({ email, focus });
     },
-    [land],
+    [land, setSaid],
+  );
+
+  // follow keeps what the page says and asks while a new list agrees with
+  // it: an outcome while that Member's row is as the change left it
+  // (stillSaid), Remove's question while the row can still be removed, and
+  // the player's while the row is there. What goes hands focus on first, so
+  // focus never falls to the page: to that Member's address line while the
+  // new list keeps their row, or else to the page's title.
+  const follow = useCallback(
+    (next: Roster) => {
+      const s = saying.current;
+      const kept = stillSaid(s, next);
+      const a = askingNow.current;
+      const open = a && (a.kind === "remove" ? removable(next, a.email) : isListed(next, a.email)) ? a : null;
+      const focused = document.activeElement;
+      const leaving =
+        s && !kept && (focused === rowLines.current.get(s.email) || focused === listLine.current)
+          ? s.email
+          : a && !open && question.current?.contains(focused)
+            ? a.email
+            : null;
+      if (leaving !== null) {
+        const row = shown.current && isListed(next, leaving) ? rowOf(shown.current, leaving) : undefined;
+        ((row && document.getElementById(row)) || title.current)?.focus();
+      }
+      setSaid(kept);
+      setAsking(open);
+    },
+    [askingNow, saying, setAsking, setSaid],
   );
 
   // show puts the newest answer on screen; an older one arriving late is
-  // dropped. A list ends what the last change said, which described the
-  // list before it, and what the last add said once a Member has come or
+  // dropped. A list keeps what the page says and asks as far as it agrees
+  // (follow), and ends what the last add said once a Member has come or
   // gone. A list after a change in doubt says what it was. Signed out or
   // without Lobby Admin, the page says nothing about the Members, so a
   // change in doubt is dropped.
   const show = useCallback(
     (answer: Answer, id: number) => {
       if (id !== latest.current) return false;
+      if (answer.kind === "roster") follow(answer.roster);
       land();
       switch (answer.kind) {
         case "roster": {
@@ -143,8 +183,6 @@ export function LobbyAdmin() {
           shown.current = answer.roster;
           setView({ kind: "roster", roster: answer.roster });
           setNow(new Date());
-          setSaid(null);
-          setAsking((a) => (a && isListed(answer.roster, a.email) ? a : null));
           if (!before || rowsOf(before) !== rowsOf(answer.roster)) setAdded(null);
           const d = doubted.current;
           if (d) {
@@ -165,7 +203,7 @@ export function LobbyAdmin() {
       }
       return true;
     },
-    [hold, land, say],
+    [follow, hold, land, say],
   );
 
   const load = useCallback(async () => {
@@ -218,16 +256,17 @@ export function LobbyAdmin() {
   // begin makes p the one change on its way, unless one already is. Every
   // control waits for it, no read starts until it is done, and a read
   // already on its way is dropped when it answers, so no list replaces the
-  // one the change is about. The question p answers stays open; any other
-  // closes.
+  // one the change is about. It ends what the last change said. The
+  // question p answers stays open; any other closes.
   const begin = (p: Pending) => {
     if (waiting.current) return false;
     waiting.current = true;
     latest.current++;
     setPending(p);
     if (p.kind === "add") setAdded(null);
-    else setSaid(null);
-    setAsking((a) => (a && a.email === p.email && a.kind === p.kind ? a : null));
+    setSaid(null);
+    const a = askingNow.current;
+    setAsking(a && a.email === p.email && a.kind === p.kind ? a : null);
     return true;
   };
 
@@ -292,7 +331,10 @@ export function LobbyAdmin() {
     if (code === "") {
       setAsking(null);
       say(m.email, text, true);
-    } else setAsking((a) => (a?.kind === "allowlist" && a.email === m.email ? { ...a, problem: text } : a));
+    } else {
+      const a = askingNow.current;
+      setAsking(a?.kind === "allowlist" && a.email === m.email ? { ...a, problem: text } : a);
+    }
   };
 
   const remove = async (m: Member) => {
@@ -457,6 +499,7 @@ export function LobbyAdmin() {
               said={said}
               listLine={listLine}
               rowLines={rowLines.current}
+              question={question}
               onGrant={(m, tool, granted) => void grant(m, tool, granted)}
               onAsk={setAsking}
               onRemove={(m) => void remove(m)}
@@ -470,7 +513,10 @@ export function LobbyAdmin() {
                 added={added}
                 allowlist={allowlist}
                 onAdd={add}
-                onTyped={() => setAdded(null)}
+                onTyped={() => {
+                  setAdded(null);
+                  setSaid(null);
+                }}
               />
               <SiteCard />
             </div>
