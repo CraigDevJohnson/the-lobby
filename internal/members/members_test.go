@@ -755,6 +755,46 @@ func TestARemovalNeverTakesALobbyAdminGivenMeanwhile(t *testing.T) {
 	}
 }
 
+// A removal whose mark couldn't be made changed nothing: the route answers
+// that the change couldn't be made, and the Member keeps their record and
+// their Sign-in sessions. Their access was never taken, so ending their
+// sessions would only sign them out, and here would sign out a Member who
+// holds Lobby Admin, whom the mark would have refused.
+func TestARemovalWhoseMarkFailedSignsNobodyOut(t *testing.T) {
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	ctx := context.Background()
+	const deputy = "deputy@example.com"
+	if err := s.store.PutMember(ctx, store.Member{Email: deputy, Tools: []string{"soccer", Grant}, Generation: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	deputyCookie := s.signIn(deputy)
+	kidCookie := s.signIn(kid)
+
+	s.store.FailMark(errors.New("the table is throttling"))
+	for _, who := range []struct {
+		email  string
+		cookie *http.Cookie
+	}{{deputy, deputyCookie}, {kid, kidCookie}} {
+		code, body := s.do(http.MethodPost, RemovePath, cookie, `{"email":"`+who.email+`"}`)
+		if code != http.StatusServiceUnavailable || body["code"] != "unavailable" {
+			t.Fatalf("removing %s when the mark fails: %d %v, want 503 unavailable", who.email, code, body)
+		}
+		if _, err := s.store.GetSession(ctx, who.cookie.Value); err != nil {
+			t.Errorf("%s's Sign-in session after a removal whose mark failed: %v", who.email, err)
+		}
+		if _, err := s.store.GetMember(ctx, who.email); err != nil {
+			t.Errorf("%s's record after a removal whose mark failed: %v, want as it was", who.email, err)
+		}
+	}
+	if err := Remove(ctx, s.store, kid); !errors.Is(err, store.ErrNotMarked) {
+		t.Errorf("the Owner command's removal when the mark fails: %v, want ErrNotMarked", err)
+	}
+	if _, err := s.store.GetSession(ctx, kidCookie.Value); err != nil {
+		t.Errorf("the Owner command's removal whose mark failed ended a session: %v", err)
+	}
+}
+
 // A removal that fails once the Member's record is marked answers that the
 // change couldn't be made, and leaves the Member on the list with no access:
 // their Sign-in sessions are ended and they can't start another. Until Remove

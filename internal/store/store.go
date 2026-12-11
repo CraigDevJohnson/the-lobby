@@ -31,6 +31,11 @@ var ErrNotFound = errors.New("not found")
 // remove the Member again and to refuse adding the address until that is done.
 var ErrRemoving = fmt.Errorf("the member is being removed: %w", ErrNotFound)
 
+// ErrNotMarked is DeleteMember's answer when its request to mark the record
+// failed, so the record isn't known to be marked and nothing was deleted:
+// the Member may still have access. It wraps the request's own failure.
+var ErrNotMarked = errors.New("the member's record was not marked")
+
 // ErrConflict is a Member write refused because the record is no longer what
 // the caller read: the address was added, removed or invited again since.
 // A wish list write answers it too, when the list is no longer at the
@@ -310,7 +315,8 @@ type Store interface {
 	// grants in unless is refused while the record holds one of them,
 	// whether or not it is marked already: the mark checks it at the moment
 	// it is set, nothing is marked or deleted, and the answer is
-	// ErrConflict.
+	// ErrConflict. When the mark's own request fails the answer is
+	// ErrNotMarked, and nothing after it is tried.
 	DeleteMember(ctx context.Context, email string, unless ...string) error
 	// ListMembers is every Member record, one being removed included, so the
 	// Owner still sees it and can remove it again.

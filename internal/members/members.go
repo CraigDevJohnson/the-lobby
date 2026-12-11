@@ -471,14 +471,16 @@ func (t *Tool) endSessions(ctx context.Context, email, keep string) (int, error)
 // the record before anything else, which ends their access at once, so when
 // it stops after the mark the Member is still listed, without access, and
 // running Remove again finishes the removal. The sessions are ended even
-// when DeleteMember fails. When ending them fails, any left behind grant
-// nothing: a session counts only while its Member's record is there, not
-// marked, and of the generation it began under (web.Handler). A Member who
-// holds a grant in unless is left as they are, sessions and all, and the
-// answer is store.ErrConflict.
+// when DeleteMember fails after the mark. When ending them fails, any left
+// behind grant nothing: a session counts only while its Member's record is
+// there, not marked, and of the generation it began under (web.Handler). A
+// Member who holds a grant in unless is left as they are, sessions and all,
+// and the answer is store.ErrConflict. So is a Member whose mark couldn't be
+// made, and the answer is store.ErrNotMarked: they still have access, so
+// ending their sessions would only sign them out.
 func Remove(ctx context.Context, st store.Store, email string, unless ...string) error {
 	err := st.DeleteMember(ctx, email, unless...)
-	if errors.Is(err, store.ErrConflict) {
+	if errors.Is(err, store.ErrConflict) || errors.Is(err, store.ErrNotMarked) {
 		return err
 	}
 	_, ended := endSessions(ctx, st, email, "")

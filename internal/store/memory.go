@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"sort"
@@ -14,6 +15,7 @@ type Memory struct {
 	mu       sync.Mutex
 	members  map[string]Member
 	removing map[string]bool // addresses whose record DeleteMember has marked
+	mark     error           // what DeleteMember's mark fails with (FailMark)
 	cleanup  error           // what DeleteMember answers once it has marked (FailCleanup)
 	sessions map[string]Session
 	soccer   map[string]Soccer
@@ -85,6 +87,9 @@ func (m *Memory) ReplaceMember(_ context.Context, read, mem Member) error {
 func (m *Memory) DeleteMember(_ context.Context, email string, unless ...string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.mark != nil {
+		return errors.Join(ErrNotMarked, m.mark)
+	}
 	email = NormalizeEmail(email)
 	if mem, ok := m.members[email]; ok {
 		if slices.ContainsFunc(unless, func(g string) bool { return slices.Contains(mem.Tools, g) }) {
@@ -107,6 +112,15 @@ func (m *Memory) DeleteMember(_ context.Context, email string, unless ...string)
 	delete(m.members, email)
 	delete(m.removing, email)
 	return nil
+}
+
+// FailMark makes DeleteMember fail with err before it marks anything, as
+// DynamoDB failing the mark's request does: the answer is ErrNotMarked. Nil
+// lets the mark through again. It is not part of Store.
+func (m *Memory) FailMark(err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.mark = err
 }
 
 // FailCleanup makes DeleteMember stop with err once it has marked the

@@ -206,6 +206,11 @@ func TestDeleteMemberMarksTheMemberFirstAndDeletesThemLast(t *testing.T) {
 			if err == nil || strings.Contains(err.Error(), "player@") || strings.Contains(err.Error(), wishLinkKey("t1")) {
 				t.Fatalf("a failed %s: %v", step, err)
 			}
+			// Only the mark's failure says the record isn't known to be
+			// marked: after it, the mark stands.
+			if errors.Is(err, ErrNotMarked) != (failAt == 0) {
+				t.Fatalf("a failed %s: %v, ErrNotMarked %t", step, err, errors.Is(err, ErrNotMarked))
+			}
 			if got := sentRequests(t, ops, *bodies); !slices.Equal(got, want[:failAt+1]) {
 				t.Fatalf("requests %v, want %v", got, want[:failAt+1])
 			}
