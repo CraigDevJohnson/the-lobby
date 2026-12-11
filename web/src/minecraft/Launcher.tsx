@@ -789,7 +789,9 @@ function WorldCard({
         {confirming && (
           <div className="mc-confirm" onKeyDown={onKey}>
             <p ref={questionRef} className="mc-confirm-question" tabIndex={-1}>
-              {name ? `Stop ${name}?` : "Stop the server?"} Everyone’s progress is saved first.
+              {name
+                ? `Stop ${name}? It stops only if nobody is playing in it.`
+                : "Stop the server? It stops only if nobody is playing on it."}
             </p>
             <div className="mc-confirm-actions">
               <button
@@ -800,7 +802,7 @@ function WorldCard({
                 data-busy={stopping || undefined}
                 onClick={stopping ? undefined : onStop}
               >
-                {stopping ? "Stopping…" : "Stop"}
+                {stopping ? "Stopping…" : name ? `Stop ${name}` : "Stop server"}
               </button>
               <button className="quiet-button mc-keep" type="button" onClick={onKeepPlaying} disabled={stopping}>
                 Keep playing
