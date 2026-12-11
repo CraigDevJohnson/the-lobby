@@ -1,18 +1,34 @@
+import type { ReactNode } from "react";
 import { Robot } from "./Robot";
 import { Ground, LeftFoliage, RightFoliage } from "./Scenery";
 
-export type SignInNotice = "not-invited" | "failed" | "unavailable";
+// A sign-in outcome the site sends a person back to the welcome with
+// (internal/web, signinProblem).
+export type SignInNotice = { kind: "not-invited" } | { kind: "failed" } | { kind: "unavailable" };
 
 // What the welcome may say above Sign in: a sign-in outcome, or that sign-out
 // finished (the signed-out page).
-export type WelcomeNotice = SignInNotice | "signed-out";
+export type WelcomeNotice = SignInNotice | { kind: "signed-out" };
 
-const NOTICES: Record<WelcomeNotice, string> = {
-  "not-invited": "That address hasn’t been invited to The Lobby. Try signing in with the address your invitation went to.",
-  failed: "Sign-in didn’t finish. Please try again.",
-  unavailable: "Sign-in isn’t available right now. Please try again later.",
-  "signed-out": "You’re signed out on this browser. You can sign in again in a minute.",
+type Kind = WelcomeNotice["kind"];
+
+// What each notice says, given that notice.
+const NOTICES: { [K in Kind]: (notice: Extract<WelcomeNotice, { kind: K }>) => ReactNode } = {
+  "not-invited": () =>
+    "That address hasn’t been invited to The Lobby. Sign in with the address your invitation went to. If you used Google, switch to the invited Google account, or ask Craig to invite this one.",
+  failed: () => "Sign-in didn’t finish. Please try again.",
+  unavailable: () => (
+    <>
+      Sign-in isn’t available right now. Please try again later. <a href="/soccer">Let’s Plan Soccer</a> still works
+      without signing in.
+    </>
+  ),
+  "signed-out": () => "You’re signed out on this browser. You can sign in again in a minute.",
 };
+
+function noticeText<K extends Kind>(notice: Extract<WelcomeNotice, { kind: K }>): ReactNode {
+  return NOTICES[notice.kind](notice);
+}
 
 export function Welcome({ notice }: { notice?: WelcomeNotice }) {
   return (
@@ -31,11 +47,13 @@ export function Welcome({ notice }: { notice?: WelcomeNotice }) {
         <h1 className="welcome-title">
           <span className="welcome-title-lead">Welcome to</span> <span className="welcome-title-name">The Lobby</span>
         </h1>
-        <p className="welcome-purpose">A shared place for family and friends.</p>
+        <p className="welcome-purpose">
+          A shared place for family and friends to check schedules, reach Tools, and get into games.
+        </p>
 
         {notice && (
           <p className="welcome-notice" role="status">
-            {NOTICES[notice]}
+            {noticeText(notice)}
           </p>
         )}
 
@@ -46,7 +64,9 @@ export function Welcome({ notice }: { notice?: WelcomeNotice }) {
               <path d="M4 12h15M13 5.5 19.5 12 13 18.5" />
             </svg>
           </a>
-          <p className="welcome-guidance">Access is by invitation.</p>
+          <p className="welcome-guidance">
+            Access is by invitation. Sign in with an emailed code or your invited Google account.
+          </p>
         </div>
       </main>
 
@@ -56,7 +76,7 @@ export function Welcome({ notice }: { notice?: WelcomeNotice }) {
         <div className="welcome-footer-bar">
           <p className="welcome-public">
             <a href="/soccer">Let’s Plan Soccer</a>
-            <span className="welcome-public-tagline">Link. Plan. Score</span>
+            <span>Your team’s games, in your calendar.</span>
             <span className="welcome-public-note">No sign-in needed</span>
           </p>
           <a href="/privacy">Privacy</a>

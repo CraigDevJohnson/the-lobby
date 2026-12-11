@@ -11,7 +11,7 @@ import { Welcome } from "./Welcome";
 export function SignedOut() {
   return (
     <>
-      <Welcome notice="signed-out" />
+      <Welcome notice={{ kind: "signed-out" }} />
       <iframe src={ACCESS_LOGOUT} title="Ending Cloudflare’s sign-in" hidden tabIndex={-1} />
     </>
   );

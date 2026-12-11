@@ -74,7 +74,7 @@ export function App({ initial }: { initial: Initial }) {
     const url = new URL(window.location.href);
     const notice = url.searchParams.get("signin");
     if (notice && NOTICES.includes(notice)) {
-      setView({ kind: "welcome", notice: notice as SignInNotice });
+      setView({ kind: "welcome", notice: { kind: notice as SignInNotice["kind"] } });
     }
     if (url.searchParams.has("signin")) {
       url.searchParams.delete("signin");

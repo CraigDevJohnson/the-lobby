@@ -8,7 +8,7 @@ const ssr = here("../dist-ssr/entry-server.js");
 const { render, titles } = await import(ssr);
 const template = await readFile(dist + "index.html", "utf8");
 
-const lobby = "The Lobby is a shared place for family and friends.";
+const lobby = "The Lobby is a shared place for family and friends to check schedules, reach Tools, and get into games.";
 for (const [file, page, description] of [
   ["index.html", "welcome", lobby],
   ["checking.html", "checking", lobby],
