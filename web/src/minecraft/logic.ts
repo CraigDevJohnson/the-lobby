@@ -312,12 +312,13 @@ export function lead(worlds: readonly World[] | null): Lead {
     return [LEADS[s.state]];
   }
   const up = worlds.filter((w) => w.state === "ready" && hasDetails(w.connection));
+  const starting = worlds.filter((w) => w.state === "starting");
   if (up.length)
     return [
       ...inProse(up.map((w) => ({ world: w.name, href: `#${cardId(w)}` }))),
       up.length === 1 ? " is up. Copy its address and join from Minecraft." : " are up. Copy an address and join from Minecraft.",
+      ...(starting.length ? [` ${names(starting)} ${starting.length === 1 ? "is" : "are"} starting.`] : []),
     ];
-  const starting = worlds.filter((w) => w.state === "starting");
   if (starting.length)
     return [`Get set up to join while ${names(starting)} ${starting.length === 1 ? "starts" : "start"}.`];
   if (worlds.every((w) => w.state === "unknown")) return ["Check the worlds’ status before starting one or joining."];
@@ -336,17 +337,19 @@ export const SLOW_START =
   "This is taking longer than usual. It’s still starting, and there’s nothing to press. If it isn’t ready in a few more minutes, let Craig know.";
 
 // pageTitle puts the state first, so a Member waiting in another tab sees it:
-// the one server's state, or with several worlds the ones that are up, else
+// the one server's state, or with several worlds the ones that are up and
 // the ones starting.
 export function pageTitle(worlds: readonly World[] | null): string {
   const page = "Minecraft Launcher · The Lobby";
   if (!worlds?.length) return page;
   if (worlds.length === 1 && !worlds[0].id) return `${LABELS[worlds[0].state]} · ${page}`;
   const up = worlds.filter((w) => w.state === "ready");
-  if (up.length) return `${names(up)} ${up.length === 1 ? "is" : "are"} ready · ${page}`;
   const starting = worlds.filter((w) => w.state === "starting");
-  if (starting.length) return `${names(starting)} starting · ${page}`;
-  return page;
+  const now = [
+    ...(up.length ? [`${names(up)} ${up.length === 1 ? "is" : "are"} ready`] : []),
+    ...(starting.length ? [`${names(starting)} starting`] : []),
+  ].join(", ");
+  return now ? `${now} · ${page}` : page;
 }
 
 // segments splits a connection value after each "." and ":", so on screen it

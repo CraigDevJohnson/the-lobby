@@ -266,9 +266,10 @@ test("one failed check doesn't slow the page while a world was on its way", () =
 
 test("with several worlds, the lead and the tab title name the ones that are up", () => {
   const worlds = parseWorlds(listed)!;
-  assert.equal(leadText(lead(worlds)), "Creative is up. Copy its address and join from Minecraft.");
-  assert.equal(pageTitle(worlds), "Creative is ready · Minecraft Launcher · The Lobby");
-  const twoUp = worlds.map((w) => (w.id === "survival" ? { ...w, state: "ready" as const } : w));
+  const oneUp = worlds.map((w) => (w.id === "adventure" ? { ...w, state: "stopped" as const } : w));
+  assert.equal(leadText(lead(oneUp)), "Creative is up. Copy its address and join from Minecraft.");
+  assert.equal(pageTitle(oneUp), "Creative is ready · Minecraft Launcher · The Lobby");
+  const twoUp = oneUp.map((w) => (w.id === "survival" ? { ...w, state: "ready" as const } : w));
   assert.equal(leadText(lead(twoUp)), "Survival and Creative are up. Copy an address and join from Minecraft.");
   assert.equal(pageTitle(twoUp), "Survival and Creative are ready · Minecraft Launcher · The Lobby");
   const noneUp = worlds.map((w) => (w.id === "creative" ? { ...w, state: "stopped" as const } : w));
@@ -300,7 +301,7 @@ test("a world starting beside a ready one is still named in the lead and the tab
 });
 
 test("the lead links each ready world's name to its card", () => {
-  const worlds = parseWorlds(listed)!;
+  const worlds = parseWorlds(listed)!.map((w) => (w.id === "adventure" ? { ...w, state: "stopped" as const } : w));
   assert.deepEqual(lead(worlds), [
     { world: "Creative", href: "#world-creative" },
     " is up. Copy its address and join from Minecraft.",
