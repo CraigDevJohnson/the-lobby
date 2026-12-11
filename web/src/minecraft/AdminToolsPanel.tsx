@@ -91,9 +91,10 @@ function Section({
 }
 
 // A list that couldn't be read, with a way to read it again. Retry stays in
-// place while it asks, and says so when the list still can't be read. Only
-// what went wrong is the alert, so Retry's own words are never read out as
-// a new one.
+// place while it asks, and says so when the list still can't be read. The
+// first failure is a status, so sections that fail together are read out in
+// turn; a Retry that still fails is the alert. Retry's own words sit outside
+// both, so they are never read out as news.
 function Unread({ what, retry }: { what: string; retry: () => Promise<boolean> }) {
   const [checking, setChecking] = useState(false);
   const [said, setSaid] = useState("");
@@ -107,7 +108,7 @@ function Unread({ what, retry }: { what: string; retry: () => Promise<boolean> }
   };
   return (
     <div className="mcx-unread">
-      <p role="alert">We can’t load {what} right now.</p>
+      <p role="status">We can’t load {what} right now.</p>
       <button
         className="quiet-button"
         type="button"
@@ -117,7 +118,7 @@ function Unread({ what, retry }: { what: string; retry: () => Promise<boolean> }
       >
         {checking ? "Checking…" : "Retry"}
       </button>
-      <p role="status">{said}</p>
+      <p role="alert">{said}</p>
     </div>
   );
 }

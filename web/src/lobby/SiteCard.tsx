@@ -16,6 +16,7 @@ export function SiteCard() {
   const [site, setSite] = useState<Site | null | undefined>(undefined);
   const [checking, setChecking] = useState(true);
   const [said, setSaid] = useState("");
+  const [stillUnchecked, setStillUnchecked] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -30,16 +31,19 @@ export function SiteCard() {
   }, []);
 
   // Check again keeps the last answer on screen while it asks, then says
-  // that it checked, so the same answer twice still reads as new.
+  // that it checked, so the same answer twice still reads as new. A check
+  // that fails again is the alert; the first failure is only a status.
   const again = useCallback(async () => {
     if (checking) return;
     const before = site;
     setChecking(true);
     setSaid("");
+    setStillUnchecked(false);
     const got = await getSite();
     setSite(got);
     setChecking(false);
-    setSaid(got ? "Checked just now." : before === null ? STILL_UNCHECKED : "");
+    setSaid(got ? "Checked just now." : "");
+    setStillUnchecked(!got && before === null);
   }, [checking, site]);
 
   return (
@@ -50,7 +54,7 @@ export function SiteCard() {
       <p className="mcx-lead">{siteLead(window.location.host, site?.environment ?? "")}</p>
       {site === undefined && <p className="mcx-quiet">Checking the site…</p>}
       {site === null && (
-        <p className="mcx-quiet" role="alert">
+        <p className="mcx-quiet" role="status">
           We couldn’t check the site just now.
         </p>
       )}
@@ -85,6 +89,9 @@ export function SiteCard() {
       )}
       <p className="mcx-said" role="status">
         {said}
+      </p>
+      <p className="mcx-said" role="alert">
+        {stillUnchecked && STILL_UNCHECKED}
       </p>
     </section>
   );
