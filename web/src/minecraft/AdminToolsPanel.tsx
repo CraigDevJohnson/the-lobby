@@ -167,7 +167,10 @@ function Players({
     setPending(operation === "add" ? "adding" : { removing: key(p) });
     setSaid("");
     const code = await changePlayer(operation, p);
-    await Promise.all([read(), operation === "remove" ? onRemoved() : null]);
+    // The operators are read again beside the players, but the outcome lands
+    // with the players list, in the commit that takes the row away.
+    if (operation === "remove") void onRemoved();
+    await read();
     setPending(null);
     setSaid(playerOutcome(operation, p, code));
     if (operation === "add") {
