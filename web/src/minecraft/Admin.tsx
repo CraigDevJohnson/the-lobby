@@ -6,6 +6,7 @@ import {
   afterMods,
   CHANGED,
   changedSince,
+  checkGrant,
   countLine,
   findMods,
   firstSeen,
@@ -13,6 +14,8 @@ import {
   launcherCue,
   LISTED,
   modGrid,
+  modsNotice,
+  needsGrantCheck,
   NEW_TAB,
   NO_MODS,
   NO_WORLDS,
@@ -97,11 +100,24 @@ export function MinecraftAdmin() {
     return true;
   }, []);
 
+  // Whether the grant is known, as the page last drew it.
+  const access = useRef(state.access);
+  access.current = state.access;
+
+  // load reads the mods. Until the grant is known, a mods answer that may
+  // not be the site's own, such as an error page from in front of it, is
+  // followed by one read that checks the grant, so the sections that don't
+  // need the mods still show when the site says the Member may see them.
   const load = useCallback(async () => {
     const id = ++latest.current;
-    const answer = await getMods();
+    let answer = await getMods();
+    if (needsGrantCheck(access.current, answer)) answer = await checkGrant();
     return { answer, shown: show(answer, id) };
   }, [show]);
+
+  // A section told it the Member is signed out or has lost the grant, so
+  // the page reads the mods again and its own panel takes over.
+  const lost = useCallback(() => void load(), [load]);
 
   useEffect(() => {
     void load();
@@ -324,11 +340,7 @@ export function MinecraftAdmin() {
               <Problem
                 className="mca-notice"
                 title="We can’t load the mods right now."
-                detail={`${
-                  mods?.kind === "unavailable" && mods.note
-                    ? `${mods.note} Retry to see what the server has.`
-                    : "Nothing has been switched."
-                } Players, Operators and Backups below don’t need the mods.`}
+                detail={modsNotice(mods)}
               >
                 {retryButton(false)}
                 {retry === "same" && <p className="mc-rechecked">{STILL_UNAVAILABLE}</p>}
@@ -364,7 +376,7 @@ export function MinecraftAdmin() {
         {/* The other sections need only the grant, so a failure to read the
             mods leaves them be. They list the worlds the mods last listed,
             and any the operators list adds. */}
-        {granted && <AdminTools worlds={known} />}
+        {granted && <AdminTools worlds={known} onLost={lost} />}
 
         <p className="visually-hidden" role="status">
           {said}

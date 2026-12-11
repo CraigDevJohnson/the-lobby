@@ -4,6 +4,7 @@ import {
   afterRead,
   current,
   listOf,
+  lostAccess,
   nameProblem,
   operatorLine,
   operatorOutcome,
@@ -279,4 +280,10 @@ test("a world's operator line says a refusal as answered, and whether the list w
   assert.match(read, /The list has been read again/);
   const unread = operatorLine(world, unsure, { list: [{ id: "survival", operators: [] }], failed: true, at: 1 });
   assert.match(unread, /The list couldn’t be read again just now/);
+});
+
+test("only signed out and no access are the page's to settle", () => {
+  assert.equal(lostAccess("signed_out"), true);
+  assert.equal(lostAccess("no_access"), true);
+  for (const code of ["unavailable", "access_unavailable", "player_not_found", "not_stopped", ""]) assert.equal(lostAccess(code), false);
 });

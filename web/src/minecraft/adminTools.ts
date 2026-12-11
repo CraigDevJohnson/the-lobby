@@ -269,6 +269,10 @@ export const showMore = (left: number) => `Show ${Math.min(BACKUPS_PAGE, left)} 
 // trouble without a reason the page knows is "unavailable".
 export type Answer = { ok: true; body: unknown } | { ok: false; code: string };
 
+// lostAccess: the site said the Member is signed out or no longer has the
+// grant, which is the page's to say, not a section's.
+export const lostAccess = (code: string) => code === "signed_out" || code === "no_access";
+
 async function ask(path: string, body?: unknown): Promise<Answer> {
   try {
     const res = await fetch(`/api/minecraft/admin/${path}`, {
@@ -280,7 +284,7 @@ async function ask(path: string, body?: unknown): Promise<Answer> {
     const answer: unknown = await res.json().catch(() => null);
     if (res.ok) return { ok: true, body: answer };
     const code = (answer as { code?: unknown } | null)?.code;
-    const known = (res.status === 404 || res.status === 409) && typeof code === "string";
+    const known = typeof code === "string" && (res.status === 404 || res.status === 409 || lostAccess(code));
     return { ok: false, code: known ? code : "unavailable" };
   } catch {
     return { ok: false, code: "unavailable" };
