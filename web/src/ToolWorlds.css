@@ -185,7 +185,7 @@
 
   .soccer-card-title,
   .fd-section-title {
-    font-size: 1.375rem;
+    font-size: min(1.375rem, 11vw);
   }
 
   .fd-tabletop {
