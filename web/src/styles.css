@@ -4571,8 +4571,8 @@ a:hover {
   }
 }
 
-/* The joining steps take one column under 52rem: the steps, then what to
-   check before joining. */
+/* The joining steps take one column under 52rem: what to check before
+   joining, then the steps. */
 @media (max-width: 52rem) {
   .mc-guide {
     grid-template-columns: minmax(0, 1fr);
@@ -4605,7 +4605,7 @@ a:hover {
 /* Stacked on a window wider than a phone, such as a laptop at 200% zoom,
    the plot stands beside the world's name and state, so a world's state is
    in view with its name rather than a plot's height under it. */
-@media (min-width: 40.01rem) and (max-width: 56rem) {
+@media (min-width: 40rem) and (max-width: 56rem) {
   .mc-server {
     grid-template-columns: auto minmax(0, 1fr);
     column-gap: 1.25rem;

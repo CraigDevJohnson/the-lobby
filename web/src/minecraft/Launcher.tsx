@@ -17,6 +17,7 @@ import { DeviceTabs, JoinSteps, useDevice, WorldValues, type Device } from "./Jo
 import {
   allUnconfirmed,
   announcement,
+  ANSWERED,
   canStart,
   canStop,
   cardId,
@@ -168,6 +169,8 @@ export function Launcher() {
   const stopButtons = useRef(new Map<string, HTMLButtonElement>());
   const questions = useRef(new Map<string, HTMLParagraphElement>());
   const problemTitle = useRef<HTMLParagraphElement>(null);
+  // The page is showing that the first status check got no answer.
+  const noAnswer = useRef(false);
   // What had focus as an answer was applied, whether it was in view, and
   // which card it was in.
   const hadFocus = useRef<{ el: Element; seen: boolean; key: string | null } | null>(null);
@@ -200,6 +203,7 @@ export function Launcher() {
     lastCheck.current = id;
     for (const key of Object.keys(lastFor.current)) lastFor.current[key] = id;
     current.current = null;
+    noAnswer.current = answer.kind === "unavailable";
     setView(
       answer.kind === "access-failed" || answer.kind === "unavailable"
         ? { kind: answer.kind, retrying: false }
@@ -229,12 +233,16 @@ export function Launcher() {
       const was = (w: World) => before?.find((b) => worldKey(b) === worldKey(w))?.state;
       if (worlds.some((w) => changed(worldKey(w)) && was(w) && was(w) !== "ready" && w.state === "ready"))
         setWaves((n) => n + 1);
+      // Worlds that take the place of "no answer" are always said, even
+      // when each is merely stopped, which a first arrival leaves unsaid.
+      const answered = noAnswer.current;
+      noAnswer.current = false;
       say(
         worlds
           .filter((w) => changed(worldKey(w)))
           .map((w) => announcement(was(w), w, named(w)))
           .filter(Boolean)
-          .join(" "),
+          .join(" ") || (answered ? ANSWERED : ""),
       );
     },
     [say],
@@ -470,8 +478,11 @@ export function Launcher() {
           Object.fromEntries(Object.entries(all).map(([k, r]) => [k, r.kind === "unsure" ? IDLE : r])),
         );
       if ((answer.kind === "worlds" || answer.kind === "unavailable") && state() === before) {
-        setRechecked(key);
-        say(key === BOARD ? RECHECKED_ALL : RECHECKED);
+        // A card's check that left no world confirmed is the board's now.
+        const now = current.current ?? [];
+        const board = key === BOARD || (now.length > 1 && now.every((w) => w.state === "unknown"));
+        setRechecked(board ? BOARD : key);
+        say(board ? RECHECKED_ALL : RECHECKED);
       }
     },
     [refreshing, check, say],

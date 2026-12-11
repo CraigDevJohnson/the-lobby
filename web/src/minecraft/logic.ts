@@ -336,6 +336,10 @@ export const RECHECKED_ALL = "Checked just now. We still can’t confirm the wor
 export const STILL_NO_ACCESS = "Checked just now. Still no answer about your access.";
 export const STILL_UNAVAILABLE = "Checked just now. Still no answer from the server.";
 
+// ANSWERED is what a screen reader hears when worlds take the place of that
+// problem and none of them has anything else to say.
+export const ANSWERED = "The server answered. Its status is on the page.";
+
 // SLOW_START is the note for a start that has run past SLOW_START_MS.
 export const SLOW_START = `This is taking longer than usual. It’s still starting, and there’s nothing to press. ${TELL_CRAIG("If it isn’t ready in a few more minutes")}`;
 

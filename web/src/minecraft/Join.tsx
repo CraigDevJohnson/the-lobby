@@ -111,6 +111,7 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
   }, [place]);
 
   const onKey = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const i = DEVICES.findIndex((d) => d.id === device);
     const to =
       e.key === "ArrowRight" || e.key === "ArrowDown"
