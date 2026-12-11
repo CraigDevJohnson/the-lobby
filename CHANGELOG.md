@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Keep every page inside the screen at 200% text size, at 200% zoom on a phone and in a 320-pixel window. Words, buttons and fields wrap or stack instead of running off the edge or being cut off. At a large text size, cards and buttons give their padding to the words (#194).
 - Link a wish list to the person's wish lists at other stores, such as an Amazon wish list, so those wishes are not added twice. The family and anyone with the share link see each one as that store's logo, or a globe for a store the site does not know, linked to the store's list. The site never asks those pages for anything. Privacy and the share panel now say so (#191, ADR 0019).
 - Show a picture beside a wish that has a product link. When an editor saves a new or changed link, the site looks on that page for a picture of the product, and the editor can remove one they do not want. Family lists and share links load each picture from the site that hosts it. Privacy and the share panel now say so (#170, ADR 0019).
 - Show each Member the wishes they marked purchased, grouped by list with claimed counts, under **Your purchases** in Wish Lists. A Member can adjust or undo a mark there or open that person's full list (#166).
