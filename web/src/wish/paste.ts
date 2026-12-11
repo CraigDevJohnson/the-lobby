@@ -1,4 +1,4 @@
-import { limit, webLink } from "./api.ts";
+import { addMissingScheme, limit, webLink } from "./api.ts";
 
 const brackets: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
 const wrappers: Record<string, string> = { ...brackets, "<": ">", '"': '"', "'": "'", "“": "”", "‘": "’" };
@@ -57,11 +57,13 @@ export type ProductFields = { title: string; url: string };
 
 // What a paste into the wish form's Wish title or Product link leaves in the
 // two fields, or null to paste as usual. Share text splits into its name and
-// its link. A bare link pasted into the title belongs in an empty Product link.
+// its link. A bare link pasted into the title belongs in an empty Product link,
+// read as share text's link is and as a link field takes it: without the
+// sentence's punctuation, and with https:// when it was typed without.
 export function pasteIntoWish(text: string, into: "title" | "url", fields: ProductFields): ProductFields | null {
   const product = productFromPaste(text);
   if (product) return { title: fields.title.trim() ? fields.title : product.title, url: product.url };
-  const link = text.trim();
+  const link = addMissingScheme(trimLink(text.trim()));
   if (into === "title" && !fields.url.trim() && /^https?:\/\/\S+$/i.test(link) && usableLink(link)) return { title: fields.title, url: link };
   return null;
 }

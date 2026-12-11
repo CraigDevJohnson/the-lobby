@@ -98,14 +98,35 @@ test("a bare link pasted into the title goes to an empty Product link and the ti
   assert.deepEqual(pasteIntoWish("  https://shop.example/kite\n", "title", { title: "A kite", url: " " }), { title: "A kite", url: "https://shop.example/kite" });
 });
 
+test("an address typed without its scheme, pasted into the title, goes to an empty Product link with https://", () => {
+  assert.deepEqual(pasteIntoWish("shop.example/thing", "title", empty), { title: "", url: "https://shop.example/thing" });
+  assert.deepEqual(pasteIntoWish(" www.shop.example:8443/kite?size=m \n", "title", { title: "A kite", url: "" }), {
+    title: "A kite", url: "https://www.shop.example:8443/kite?size=m",
+  });
+});
+
+test("sentence punctuation comes off a bare link pasted into the title, as it does in share text", () => {
+  for (const [text, url] of [
+    ["https://shop.example/kite.", "https://shop.example/kite"],
+    ["shop.example/kite.", "https://shop.example/kite"],
+    ["https://shop.example/search?q=Wow!", "https://shop.example/search?q=Wow"],
+    ["https://en.wikipedia.org/wiki/Train_(toy)).", "https://en.wikipedia.org/wiki/Train_(toy)"],
+    ["https://shop.example/a…", "https://shop.example/a"],
+  ]) {
+    assert.deepEqual(pasteIntoWish(text, "title", empty), { title: "", url }, text);
+  }
+});
+
 test("a bare link pastes as usual into the Product link, or into the title when a link is there already", () => {
-  assert.equal(pasteIntoWish("https://shop.example/kite", "url", empty), null);
-  assert.equal(pasteIntoWish("https://shop.example/kite", "title", { title: "", url: "https://shop.example/old" }), null);
+  for (const text of ["https://shop.example/kite", "shop.example/kite", "https://shop.example/kite."]) {
+    assert.equal(pasteIntoWish(text, "url", empty), null, text);
+    assert.equal(pasteIntoWish(text, "title", { title: "", url: "https://shop.example/old" }), null, text);
+  }
 });
 
 test("a title that is not a usable link pastes as usual", () => {
   const longest = "https://shop.example/" + "a".repeat(limit.url);
-  for (const text of ["A red kite", "shop.example/kite", "ftp://shop.example/kite", "https://user:pw@shop.example/x", longest, "https://shop.example\\@evil.example/"]) {
+  for (const text of ["A red kite", "A kite.", "kite", "v2.0", "shop example/kite", "ftp://shop.example/kite", "https://user:pw@shop.example/x", longest, "shop.example/" + "a".repeat(limit.url), "https://shop.example\\@evil.example/"]) {
     assert.equal(pasteIntoWish(text, "title", empty), null, text.slice(0, 40));
   }
 });
