@@ -3407,7 +3407,8 @@ a:hover {
   height: 1.625rem;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2.5;
+  /* 3.1 units of the 32-unit grid in a 26px box draw the family's 2.5px. */
+  stroke-width: 3.1;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -4227,7 +4228,10 @@ a:hover {
   vertical-align: -0.08em;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2.5;
+  /* At 0.85em of the 20px name the box is 17px: 4 units of the 32-unit grid
+     draw about 2.1px and keep the arrow's head clear of the box's corner,
+     where the family's full 2.5px (4.7 units) would clog it. */
+  stroke-width: 4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
