@@ -20,6 +20,11 @@ function trimLink(token: string): string {
   return token.slice(0, end);
 }
 
+// One the site would keep as a wish's Product link.
+function usableLink(url: string): boolean {
+  return !/[\\<>"\p{Cc}]/u.test(url) && webLink(url) && new TextEncoder().encode(url).length <= limit.url;
+}
+
 function fitTitle(title: string): string {
   if (title.length <= limit.title) return title;
   const space = title.lastIndexOf(" ", limit.title);
@@ -42,8 +47,21 @@ export function productFromPaste(text: string): { title: string; url: string } |
     before = before.slice(0, -1);
     url = unpunctuated.slice(0, -1);
   }
-  if (/[\\<>"\p{Cc}]/u.test(url) || !webLink(url) || new TextEncoder().encode(url).length > limit.url) return null;
+  if (!usableLink(url)) return null;
 
   const words = (before + " " + after).replace(/\s+/g, " ").trim();
   return { title: fitTitle(words.replace(amazonSharePrefix, "").replace(separators, "")), url };
+}
+
+export type ProductFields = { title: string; url: string };
+
+// What a paste into the wish form's Wish title or Product link leaves in the
+// two fields, or null to paste as usual. Share text splits into its name and
+// its link. A bare link pasted into the title belongs in an empty Product link.
+export function pasteIntoWish(text: string, into: "title" | "url", fields: ProductFields): ProductFields | null {
+  const product = productFromPaste(text);
+  if (product) return { title: fields.title.trim() ? fields.title : product.title, url: product.url };
+  const link = text.trim();
+  if (into === "title" && !fields.url.trim() && /^https?:\/\/\S+$/i.test(link) && usableLink(link)) return { title: fields.title, url: link };
+  return null;
 }

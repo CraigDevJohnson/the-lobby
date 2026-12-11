@@ -1,8 +1,8 @@
 import { type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
-import { budgets, isBudget, isPriority, limit, newID, normalizeLinks, priorities, readQuantity, webLink, type ListInput, type Problem, type WishInput } from "./api";
+import { addMissingScheme, budgets, isBudget, isPriority, limit, newID, normalizeLinks, priorities, readQuantity, webLink, type ListInput, type Problem, type WishInput } from "./api";
 import { budgetNames, choices, priorityNames } from "./browse";
 import { has, placeWish, type Edit } from "./edit";
-import { productFromPaste } from "./paste";
+import { pasteIntoWish, productFromPaste } from "./paste";
 import { WishImage } from "./WishImage";
 
 function text(data: FormData, name: string): string {
@@ -22,19 +22,39 @@ function checkBlank(input: HTMLInputElement) {
 }
 
 const utf8 = new TextEncoder();
+const notALink = "Enter a web address starting with https:// or http://.";
+
+// The scheme goes on when a link field is left and again on save, and
+// a link is judged as it will be saved, so shop.example/x never reads as wrong.
+function addScheme(input: HTMLInputElement) {
+  const link = addMissingScheme(input.value);
+  if (link !== input.value) input.value = link;
+}
+
+// The fields are text, not url, so a link without its scheme reaches the
+// save, which adds it, instead of being stopped by the browser.
+const linkField = { type: "text", inputMode: "url", autoCapitalize: "none", autoCorrect: "off", spellCheck: false } as const;
+
+function checkProductLink(input: HTMLInputElement): boolean {
+  const link = addMissingScheme(input.value).trim();
+  input.setCustomValidity(link && !webLink(link) ? notALink
+    : utf8.encode(link).length > limit.url ? "Keep the Product link to 2,048 bytes or fewer."
+    : "");
+  return input.validity.valid;
+}
 
 function validateLinks(form: HTMLFormElement | null): boolean {
   const inputs = form ? [...form.querySelectorAll<HTMLInputElement>('input[name="link"]')] : [];
   let valid = true;
   for (const input of inputs) {
-    const link = input.value.trim();
-    const message = link && !webLink(link) ? "Enter a web address starting with https:// or http://."
+    const link = addMissingScheme(input.value).trim();
+    const message = link && !webLink(link) ? notALink
       : utf8.encode(link).length > limit.linksBytes ? "Keep each external wish list link to 1,024 bytes or fewer."
       : "";
     input.setCustomValidity(message);
     if (message) valid = false;
   }
-  if (valid && utf8.encode(normalizeLinks(inputs.map((input) => input.value)).join("")).length > limit.linksBytes) {
+  if (valid && utf8.encode(normalizeLinks(inputs.map((input) => addMissingScheme(input.value))).join("")).length > limit.linksBytes) {
     const last = inputs.filter((input) => input.value.trim()).at(-1) ?? inputs[0];
     last?.setCustomValidity("Your external wish list links can hold 1,024 bytes together. Shorten or remove one.");
     return false;
@@ -100,36 +120,40 @@ function Suggestions({ id, list, tag, common }: { id: string; list: ListInput; t
   return <datalist id={id}>{[...values].map((value) => <option key={value} value={value} />)}</datalist>;
 }
 
+// Closed for a wish with no tags, so adding one stays short; open for one with tags.
 function TagFields({ list, wish }: { list: ListInput; wish: WishInput }) {
   const id = useId();
+  const [tagged] = useState(() => Boolean(wish.occasion?.trim() || wish.priority || wish.category?.trim() || wish.budget));
   return (
-    <fieldset className="wish-tag-fields">
-      <legend>Tags (optional)</legend>
-      <label>
-        Occasion
-        <input name="occasion" type="text" maxLength={limit.tag} list={`${id}-occasion`} autoComplete="off" defaultValue={wish.occasion} />
-      </label>
-      <Suggestions id={`${id}-occasion`} list={list} tag="occasion" common={["Birthday", "Holiday"]} />
-      <label>
-        Priority
-        <select name="priority" defaultValue={wish.priority ?? ""}>
-          <option value="">No priority</option>
-          {priorities.map((value) => <option key={value} value={value}>{priorityNames[value]}</option>)}
-        </select>
-      </label>
-      <label>
-        Category
-        <input name="category" type="text" maxLength={limit.tag} list={`${id}-category`} autoComplete="off" defaultValue={wish.category} />
-      </label>
-      <Suggestions id={`${id}-category`} list={list} tag="category" common={["Books", "Games", "Experiences"]} />
-      <label>
-        Budget
-        <select name="budget" defaultValue={wish.budget ?? ""}>
-          <option value="">No budget</option>
-          {budgets.map((value) => <option key={value} value={value}>{budgetNames[value]}</option>)}
-        </select>
-      </label>
-    </fieldset>
+    <details className="wish-tag-details" open={tagged}>
+      <summary>Tags (optional)</summary>
+      <fieldset className="wish-tag-fields" aria-label="Tags">
+        <label>
+          Occasion
+          <input name="occasion" type="text" maxLength={limit.tag} list={`${id}-occasion`} autoComplete="off" defaultValue={wish.occasion} />
+        </label>
+        <Suggestions id={`${id}-occasion`} list={list} tag="occasion" common={["Birthday", "Holiday"]} />
+        <label>
+          Priority
+          <select name="priority" defaultValue={wish.priority ?? ""}>
+            <option value="">No priority</option>
+            {priorities.map((value) => <option key={value} value={value}>{priorityNames[value]}</option>)}
+          </select>
+        </label>
+        <label>
+          Category
+          <input name="category" type="text" maxLength={limit.tag} list={`${id}-category`} autoComplete="off" defaultValue={wish.category} />
+        </label>
+        <Suggestions id={`${id}-category`} list={list} tag="category" common={["Books", "Games", "Experiences"]} />
+        <label>
+          Budget
+          <select name="budget" defaultValue={wish.budget ?? ""}>
+            <option value="">No budget</option>
+            {budgets.map((value) => <option key={value} value={value}>{budgetNames[value]}</option>)}
+          </select>
+        </label>
+      </fieldset>
+    </details>
   );
 }
 
@@ -193,12 +217,16 @@ function ExternalListFields({ list, first, hint }: {
               else inputs.current.delete(row.key);
             }}
             name="link"
-            type="url"
+            {...linkField}
             maxLength={limit.linksBytes}
             defaultValue={row.defaultValue}
             aria-describedby={hint}
             onPaste={pasteLink}
             onInput={(event) => validateLinks(event.currentTarget.form)}
+            onBlur={(event) => {
+              addScheme(event.currentTarget);
+              validateLinks(event.currentTarget.form);
+            }}
           />
           {removable && (
             <button
@@ -257,23 +285,29 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
-    if (edit.kind === "links" && !validateLinks(event.currentTarget)) {
-      event.currentTarget.reportValidity();
+    const form = event.currentTarget;
+    for (const input of form.querySelectorAll<HTMLInputElement>('input[name="url"], input[name="link"]')) addScheme(input);
+    const linksValid = edit.kind === "links" ? validateLinks(form) : !link.current || checkProductLink(link.current);
+    if (!linksValid) {
+      form.reportValidity();
       return;
     }
     const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
-    onSubmit(new FormData(event.currentTarget), submitter instanceof HTMLButtonElement && submitter.value === "another");
+    onSubmit(new FormData(form), submitter instanceof HTMLButtonElement && submitter.value === "another");
   }
 
   function pasteProduct(event: ClipboardEvent<HTMLInputElement>) {
     const title = first.current;
     const url = link.current;
-    const product = productFromPaste(event.clipboardData.getData("text/plain"));
-    if (!title || !url || !product) return;
+    if (!title || !url) return;
+    const into = event.currentTarget === url ? "url" : "title";
+    const fields = pasteIntoWish(event.clipboardData.getData("text/plain"), into, { title: title.value, url: url.value });
+    if (!fields) return;
     event.preventDefault();
-    url.value = product.url;
-    if (!title.value.trim()) title.value = product.title;
+    if (title.value !== fields.title) title.value = fields.title;
+    url.value = fields.url;
     checkBlank(title);
+    checkProductLink(url);
   }
 
   function cancelRemoval(event: KeyboardEvent<HTMLFormElement>) {
@@ -352,7 +386,20 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
             </label>
             <label>
               Product link (optional)
-              <input ref={link} name="url" type="url" maxLength={limit.url} defaultValue={edit.wish.url} onPaste={pasteProduct} aria-describedby={linkHint} />
+              <input
+                ref={link}
+                name="url"
+                {...linkField}
+                maxLength={limit.url}
+                defaultValue={edit.wish.url}
+                aria-describedby={linkHint}
+                onPaste={pasteProduct}
+                onInput={(event) => checkProductLink(event.currentTarget)}
+                onBlur={(event) => {
+                  addScheme(event.currentTarget);
+                  checkProductLink(event.currentTarget);
+                }}
+              />
             </label>
             <p id={linkHint} className="wish-field-hint">When you add or change a link, The Lobby looks on that page for a picture.</p>
             {edit.wish.image && (

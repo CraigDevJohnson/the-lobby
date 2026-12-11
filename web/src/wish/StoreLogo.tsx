@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { storeForLink, type KnownStoreId, type StoreBrand } from "./stores";
 
 const logos: Record<KnownStoreId, ReactNode> = {
@@ -115,26 +115,30 @@ function StoreLogo({ store }: { store: StoreBrand }) {
 }
 
 export function ExternalWishLists({ links }: { links: readonly string[] }) {
+  const heading = useId();
   if (links.length === 0) return null;
   return (
-    <ul className="wish-store-links" aria-label="External wish lists">
-      {links.map((url) => {
-        const store = storeForLink(url);
-        return (
-          <li key={url}>
-            <a
-              className="wish-store-link"
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`${store.name} wish list (opens in a new tab)`}
-              title={`${store.name} wish list`}
-            >
-              <StoreLogo store={store} />
-            </a>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <p id={heading} className="wish-store-heading">External wish lists</p>
+      <ul className="wish-store-links" aria-labelledby={heading}>
+        {links.map((url) => {
+          const store = storeForLink(url);
+          return (
+            <li key={url}>
+              <a
+                className="wish-store-link"
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${store.name} wish list (opens in a new tab)`}
+                title={`${store.name} wish list`}
+              >
+                <StoreLogo store={store} />
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

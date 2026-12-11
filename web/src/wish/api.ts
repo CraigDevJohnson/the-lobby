@@ -125,6 +125,17 @@ export function webLink(value: unknown): value is string {
   }
 }
 
+// A host with at least one dot and a top-level name that starts with a letter,
+// then an optional port and path: www.shop.example/x or shop.example/x.
+const schemeless = /^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+\p{L}[\p{L}\p{N}-]*(?::\d{1,5})?(?:[/?#]\S*)?$/u;
+
+// People type a store's address the way they read it. The site still refuses
+// any link that is not a web address, so this only adds the scheme it lacks.
+export function addMissingScheme(value: string): string {
+  const link = value.trim();
+  return schemeless.test(link) ? `https://${link}` : value;
+}
+
 function count(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= limit.quantity;
 }

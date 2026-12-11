@@ -470,6 +470,15 @@
   font-size: 0.9375rem;
 }
 
+.wish-store-heading {
+  margin-top: 1rem;
+  font: 600 1.0625rem/1.2 var(--font-display);
+}
+
+.wish-store-heading + .wish-store-links {
+  margin-top: 0.5rem;
+}
+
 .wish-store-links {
   display: flex;
   flex-wrap: wrap;
@@ -786,10 +795,8 @@
   margin: 0;
 }
 
-.wish-tag-fields legend {
-  padding: 0;
-  margin-bottom: 0.5rem;
-  font: 600 1.0625rem/1.2 var(--font-display);
+.wish-tag-details[open] > .wish-tag-fields {
+  margin-top: 0.5rem;
 }
 
 .wish-share {
@@ -882,7 +889,8 @@
 
 .wish-browse summary,
 .wish-received summary,
-.wish-share-about summary {
+.wish-share-about summary,
+.wish-tag-details summary {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
@@ -892,20 +900,23 @@
 
 .wish-browse summary::before,
 .wish-received summary::before,
-.wish-share-about summary::before {
+.wish-share-about summary::before,
+.wish-tag-details summary::before {
   content: "+";
   width: 1.25rem;
 }
 
 .wish-browse details[open] summary::before,
 .wish-received[open] summary::before,
-.wish-share-about[open] summary::before {
+.wish-share-about[open] summary::before,
+.wish-tag-details[open] summary::before {
   content: "−";
 }
 
 .wish-browse summary::-webkit-details-marker,
 .wish-received summary::-webkit-details-marker,
-.wish-share-about summary::-webkit-details-marker {
+.wish-share-about summary::-webkit-details-marker,
+.wish-tag-details summary::-webkit-details-marker {
   display: none;
 }
 
@@ -1025,7 +1036,7 @@
     background: var(--limb);
   }
 
-  :is(.wish-browse, .wish-received, .wish-share-about) summary:hover {
+  :is(.wish-browse, .wish-received, .wish-share-about, .wish-tag-details) summary:hover {
     text-decoration: underline;
     text-decoration-thickness: 0.09em;
     text-underline-offset: 0.22em;
