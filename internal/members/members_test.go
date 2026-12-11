@@ -663,6 +663,45 @@ func TestRemoveEndsTheMemberAndTheirSessions(t *testing.T) {
 	}
 }
 
+// Removing a Member who holds Lobby Admin would end their Lobby Admin with
+// their membership, so only the Owner command does it: the page's route
+// refuses, and their record and Sign-in sessions stay. The list already
+// shows the asker who holds it, so the refusal says nothing more.
+func TestRemovingALobbyAdminIsTheOwnerCommands(t *testing.T) {
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	ctx := context.Background()
+	const deputy = "deputy@example.com"
+	_ = s.store.PutMember(ctx, store.Member{Email: deputy, Tools: []string{"soccer", Grant}, Generation: "first"})
+	deputyCookie := s.signIn(deputy)
+
+	code, body := s.do(http.MethodPost, RemovePath, cookie, `{"email":"Deputy@example.com"}`)
+	if code != http.StatusForbidden || body["code"] != "owner_command" {
+		t.Fatalf("removing a Lobby Admin: %d %v, want 403 owner_command", code, body)
+	}
+	if m := s.member(deputy); !slices.Equal(m.Tools, []string{"soccer", Grant}) || m.Generation != "first" {
+		t.Errorf("their record after the refusal: %+v", m)
+	}
+	if _, err := s.store.GetSession(ctx, deputyCookie.Value); err != nil {
+		t.Errorf("their Sign-in session after the refusal: %v", err)
+	}
+	if strings.Contains(s.log.String(), "member removed") {
+		t.Errorf("a refused removal logged one:\n%s", s.log.String())
+	}
+
+	// A removal the Owner command began is finished here, Lobby Admin or
+	// not: the mark ended their access, and the page lists them still.
+	s.store.FailCleanup(errors.New("the table stopped answering"))
+	if err := Remove(ctx, s.store, deputy); err == nil {
+		t.Fatal("the test's removal finished")
+	}
+	s.store.FailCleanup(nil)
+	code, body = s.do(http.MethodPost, RemovePath, cookie, `{"email":"deputy@example.com"}`)
+	if code != http.StatusOK || listed(body, deputy) != nil {
+		t.Fatalf("finishing a Lobby Admin's removal: %d %v", code, body)
+	}
+}
+
 // A removal that fails once the Member's record is marked answers that the
 // change couldn't be made, and leaves the Member on the list with no access:
 // their Sign-in sessions are ended and they can't start another. Until Remove

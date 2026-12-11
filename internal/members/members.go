@@ -16,8 +16,8 @@
 // table now has it, so the page shows what was stored rather than what was
 // asked. An add also emails the new Member their invite where the site
 // sends email (ADR 0014), and its answer says whether it went. No route
-// gives or takes lobby-admin: only the Owner command does (ADR 0013).
-// Nothing here logs a Member's address.
+// gives or takes lobby-admin, or removes a Member who holds it: only the
+// Owner command does (ADR 0013). Nothing here logs a Member's address.
 package members
 
 import (
@@ -313,10 +313,13 @@ func (t *Tool) sendInvite(ctx context.Context, email string, tools []string) str
 
 // POST /api/lobby/members/remove: the Member record goes, with their Let's
 // Plan Soccer calendar, calendar access and personal wish list
-// (store.DeleteMember), and so do
-// their Sign-in sessions (Remove). A Member whose removal stopped after the
-// mark, before their record was deleted, is still on the list, without
-// access, and is removed here again. Nobody removes themselves here.
+// (store.DeleteMember), and so do their Sign-in sessions (Remove). A Member
+// whose removal stopped after the mark, before their record was deleted, is
+// still on the list, without access, and is removed here again. Nobody
+// removes themselves here, and nobody removes a Member who holds
+// lobby-admin, which would take it from them: only the Owner command does
+// (ADR 0013). The list shows the asker who holds it, so the refusal tells
+// them nothing more.
 func (t *Tool) remove(w http.ResponseWriter, r *http.Request) {
 	you, ok := t.change(w, r)
 	if !ok {
@@ -331,7 +334,18 @@ func (t *Tool) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if !t.exists(w, ctx, "remove", email) {
+	switch m, err := t.Store.GetMember(ctx, email); {
+	case err == nil && slices.Contains(m.Tools, Grant):
+		ownerCommand(w)
+		return
+	case err == nil, errors.Is(err, store.ErrRemoving):
+		// A removal already begun ended their access at its mark, whatever
+		// they held, and finishing it takes nothing more from them.
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_member", "that address isn't a Member")
+		return
+	default:
+		t.unavailable(w, "remove", err)
 		return
 	}
 	if err := Remove(ctx, t.Store, email); err != nil {
@@ -491,8 +505,7 @@ func endSessions(ctx context.Context, st store.Store, email, keep string) (int, 
 }
 
 // exists answers the request itself unless email has a Member record, one
-// being removed included: that Member is on the list too, and is removed
-// again from here.
+// being removed included: that Member is on the list too.
 func (t *Tool) exists(w http.ResponseWriter, ctx context.Context, verb, email string) bool {
 	_, err := t.Store.GetMember(ctx, email)
 	switch {
@@ -519,8 +532,9 @@ func (t *Tool) named(w http.ResponseWriter, r *http.Request) (string, bool) {
 }
 
 // ownerCommand refuses a change to lobby-admin, which only the Owner command
-// makes (ADR 0013). Routes call it before they read a record, so the answer
-// is the same whoever the change names and says nothing about them.
+// makes (ADR 0013): giving it, taking it, or removing a Member who holds it.
+// A grant or an add is refused before the named record is read, so the
+// answer is the same whoever it names.
 func ownerCommand(w http.ResponseWriter) {
 	writeError(w, http.StatusForbidden, "owner_command", "Lobby Admin is given and taken only with the Owner command")
 }
