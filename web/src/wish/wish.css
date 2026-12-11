@@ -979,3 +979,17 @@
     padding-inline: 0.625rem;
   }
 }
+
+/* A phone at a large text size: panels and wishes give their side padding
+   to the words, as the other Tools' cards do, and a store's globe sits over
+   its host name. */
+@media (max-width: 18rem) {
+  .wish-panel,
+  .wish-item {
+    padding-inline: 0.5rem;
+  }
+
+  .wish-store-website {
+    flex-direction: column;
+  }
+}
