@@ -82,11 +82,14 @@ func (m *Memory) ReplaceMember(_ context.Context, read, mem Member) error {
 	return nil
 }
 
-func (m *Memory) DeleteMember(_ context.Context, email string) error {
+func (m *Memory) DeleteMember(_ context.Context, email string, unless ...string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	email = NormalizeEmail(email)
-	if _, ok := m.members[email]; ok {
+	if mem, ok := m.members[email]; ok {
+		if slices.ContainsFunc(unless, func(g string) bool { return slices.Contains(mem.Tools, g) }) {
+			return ErrConflict
+		}
 		m.removing[email] = true
 	}
 	if m.cleanup != nil {

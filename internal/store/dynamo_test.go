@@ -279,6 +279,53 @@ func TestDeleteMemberWithoutSoccerOrWithoutTheMember(t *testing.T) {
 	}
 }
 
+// A removal that names a grant marks the item only while it doesn't hold
+// it, and asks for the item when the condition fails, to tell an item that
+// holds the grant from no item: the first is ErrConflict with nothing more
+// sent, the second is a removal of what is left, as without the grant.
+func TestDeleteMemberLeavesAnItemThatHoldsTheGrantItNames(t *testing.T) {
+	const holds = `{"__type":"com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException","message":"The conditional request failed",` +
+		`"Item":{"id":{"S":"member#player@example.com"},"kind":{"S":"member"},"email":{"S":"player@example.com"},"tools":{"L":[{"S":"lobby-admin"}]},"generation":{"S":"first"}}}`
+	const none = `{"__type":"com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException","message":"The conditional request failed"}`
+	for name, c := range map[string]struct {
+		answer string
+		want   error
+		sent   int
+	}{
+		"an item that holds it": {holds, ErrConflict, 1},
+		"no item":               {none, nil, 4},
+	} {
+		var ops []string
+		d, bodies := fakeTable(t, func(operation string) (int, string) {
+			ops = append(ops, operation)
+			if operation == "UpdateItem" {
+				return http.StatusBadRequest, c.answer
+			}
+			return http.StatusOK, `{}`
+		})
+		if err := d.DeleteMember(context.Background(), "Player@example.com", "lobby-admin"); !errors.Is(err, c.want) || (c.want == nil && err != nil) {
+			t.Fatalf("%s: %v, want %v", name, err, c.want)
+		}
+		if len(ops) != c.sent {
+			t.Fatalf("%s: requests %v, want %d", name, sentRequests(t, ops, *bodies), c.sent)
+		}
+		var mark struct {
+			ConditionExpression                 string
+			ExpressionAttributeNames            map[string]string
+			ExpressionAttributeValues           map[string]map[string]any
+			ReturnValuesOnConditionCheckFailure string
+		}
+		if err := json.Unmarshal([]byte((*bodies)[0]), &mark); err != nil {
+			t.Fatal(err)
+		}
+		if mark.ConditionExpression != "attribute_exists(#id) AND NOT contains(#tools, :unless0)" || mark.ExpressionAttributeNames["#tools"] != "tools" ||
+			len(mark.ExpressionAttributeNames) != 3 || mark.ExpressionAttributeValues[":unless0"]["S"] != "lobby-admin" || len(mark.ExpressionAttributeValues) != 2 ||
+			mark.ReturnValuesOnConditionCheckFailure != "ALL_OLD" {
+			t.Fatalf("%s: the mark sent %s", name, (*bodies)[0])
+		}
+	}
+}
+
 // A removal that runs late, after another removal finished and the address
 // was invited again, finds the new invitation where it expects its marked
 // Member: DynamoDB refuses the Member's delete, and that is success, since

@@ -693,16 +693,65 @@ func TestRemovingALobbyAdminIsTheOwnerCommands(t *testing.T) {
 		t.Errorf("a refused removal logged one:\n%s", s.log.String())
 	}
 
-	// A removal the Owner command began is finished here, Lobby Admin or
-	// not: the mark ended their access, and the page lists them still.
+	// A removal the Owner command began and that stopped part way is the
+	// Owner command's to finish too: the page lists them still, with no
+	// Remove, and the route refuses it the same way.
 	s.store.FailCleanup(errors.New("the table stopped answering"))
 	if err := Remove(ctx, s.store, deputy); err == nil {
 		t.Fatal("the test's removal finished")
 	}
 	s.store.FailCleanup(nil)
 	code, body = s.do(http.MethodPost, RemovePath, cookie, `{"email":"deputy@example.com"}`)
-	if code != http.StatusOK || listed(body, deputy) != nil {
-		t.Fatalf("finishing a Lobby Admin's removal: %d %v", code, body)
+	if code != http.StatusForbidden || body["code"] != "owner_command" {
+		t.Fatalf("finishing a Lobby Admin's removal on the page: %d %v, want 403 owner_command", code, body)
+	}
+	if _, err := s.store.GetMember(ctx, deputy); !errors.Is(err, store.ErrRemoving) {
+		t.Fatalf("after the refusal: %v, want still being removed", err)
+	}
+	if err := Remove(ctx, s.store, deputy); err != nil {
+		t.Fatalf("the Owner command finishing it: %v", err)
+	}
+	if _, err := s.store.GetMember(ctx, deputy); !errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrRemoving) {
+		t.Errorf("after the Owner command finished it: %v, want gone", err)
+	}
+}
+
+// The refusal holds at the instant of the removal's mark, not only at the
+// route's read: a Member the Owner command gives Lobby Admin between the two
+// is refused the same way, and their record, Sign-in sessions and calendar
+// are as they were.
+func TestARemovalNeverTakesALobbyAdminGivenMeanwhile(t *testing.T) {
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	kidCookie := s.signIn(kid)
+	ctx := context.Background()
+	_ = s.store.PutSoccer(ctx, store.Soccer{Email: kid, Secret: "s1"})
+	_ = s.store.PutSoccerLink(ctx, "s1", kid)
+	s.meanwhile(func() {
+		// What `site member add kid@example.com minecraft lobby-admin` does.
+		read := s.member(kid)
+		given := read
+		given.Tools = []string{"minecraft", Grant}
+		if err := s.store.ReplaceMember(ctx, read, given); err != nil {
+			t.Fatalf("the Owner command's write: %v", err)
+		}
+	})
+
+	code, body := s.do(http.MethodPost, RemovePath, cookie, `{"email":"kid@example.com"}`)
+	if code != http.StatusForbidden || body["code"] != "owner_command" {
+		t.Fatalf("removing a Member given Lobby Admin meanwhile: %d %v, want 403 owner_command", code, body)
+	}
+	if m := s.member(kid); !slices.Equal(m.Tools, []string{"minecraft", Grant}) {
+		t.Errorf("their record after the refusal: %+v", m)
+	}
+	if _, err := s.store.GetSession(ctx, kidCookie.Value); err != nil {
+		t.Errorf("their Sign-in session after the refusal: %v", err)
+	}
+	if email, err := s.store.SoccerLink(ctx, "s1"); err != nil || email != kid {
+		t.Errorf("their Member link after the refusal: %q, %v", email, err)
+	}
+	if strings.Contains(s.log.String(), "member removed") {
+		t.Errorf("a refused removal logged one:\n%s", s.log.String())
 	}
 }
 

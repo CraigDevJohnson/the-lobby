@@ -293,8 +293,9 @@ async function table(bench) {
   await refused("the parameter IndexName", "Scan", { IndexName: "x" });
   await refused("begins_with()", "Scan", scan("begins_with(#a, :v)", a, v));
   await refused("the comparison <>", "Scan", scan("#a <> :v", a, v));
-  await refused("NOT", "Scan", scan("NOT #a = :v", a, v));
   const count = async (filter, names, values) => parsed((await db("Scan", scan(filter, names, values))).body).Count;
+  const turned = [await count("NOT #a = :v", a, v), await count("NOT #a = :w", a, { ":w": { S: "other" } })];
+  bench.is("table: NOT turns a condition round", turned.join() === "0,1", turned);
   const typed = [await count("attribute_type(#a, :t)", a, { ":t": { S: "S" } }), await count("attribute_type(#a, :t)", a, { ":t": { S: "NULL" } })];
   bench.is("table: attribute_type() tells the types apart", typed.join() === "1,0", typed);
   await refused("attribute_type() of a type DynamoDB doesn't have", "Scan", scan("attribute_type(#a, :t)", a, { ":t": { S: "STRING" } }));
@@ -307,6 +308,15 @@ async function table(bench) {
   await refused("a placeholder nothing uses", "Scan", scan("#a = :v", { ...a, "#b": "x" }, v));
   const update = (text, names, values, more = {}) => ({ Key: key, UpdateExpression: text, ExpressionAttributeNames: names, ExpressionAttributeValues: values, ...more });
   await refused("ReturnValues ALL_OLD", "UpdateItem", update("SET #a = :v", a, v, { ReturnValues: "ALL_OLD" }));
+  const carried = await db("UpdateItem", update("SET #a = :v", a, v, { ConditionExpression: "attribute_not_exists(#a)", ReturnValuesOnConditionCheckFailure: "ALL_OLD" }));
+  const none = await db("UpdateItem", { ...update("SET #a = :v", a, v, { ConditionExpression: "attribute_exists(#a)", ReturnValuesOnConditionCheckFailure: "ALL_OLD" }), Key: { id: { S: "session#none" } } });
+  bench.is(
+    "table: an update its condition refuses carries the item, when asked and there is one",
+    carried.status === 400 && parsed(carried.body).Item?.id?.S === "session#x" && none.status === 400 && parsed(none.body).Item === undefined,
+    `${carried.body} ${none.body}`,
+  );
+  await refused("ReturnValuesOnConditionCheckFailure ALL_NEW", "UpdateItem", update("SET #a = :v", a, v, { ConditionExpression: "attribute_not_exists(#a)", ReturnValuesOnConditionCheckFailure: "ALL_NEW" }));
+  await refused("ReturnValuesOnConditionCheckFailure on a PutItem", "PutItem", { Item: { ...key, kind: { S: "session" } }, ConditionExpression: "attribute_not_exists(#a)", ExpressionAttributeNames: a, ReturnValuesOnConditionCheckFailure: "ALL_OLD" });
   await refused("the update DELETE", "UpdateItem", update("DELETE #a :v", a, v));
   await refused("if_not_exists()", "UpdateItem", update("SET #a = if_not_exists(#a, :v)", a, v));
   await refused("a ConditionCheck", "TransactWriteItems", { TransactItems: [{ ConditionCheck: { TableName: TABLE, Key: key } }] });

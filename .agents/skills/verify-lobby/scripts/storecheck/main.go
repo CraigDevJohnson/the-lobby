@@ -381,8 +381,15 @@ func (p *pair) one() {
 		p.same("ReplaceMember", func(s store.Store) (any, error) { return done(s.ReplaceMember(p.ctx, read, m)) })
 	case 5:
 		if p.r.Intn(3) == 0 || p.marked[email] {
-			delete(p.marked, email)
-			p.same("DeleteMember", func(s store.Store) (any, error) { return done(s.DeleteMember(p.ctx, email)) })
+			// Lobby Admin's page removes nobody who holds lobby-admin.
+			var unless []string
+			if p.r.Intn(2) == 0 {
+				unless = []string{"lobby-admin"}
+			}
+			if m := p.member(email); !slices.Contains(m.Tools, "lobby-admin") || unless == nil {
+				delete(p.marked, email)
+			}
+			p.same("DeleteMember", func(s store.Store) (any, error) { return done(s.DeleteMember(p.ctx, email, unless...)) })
 		}
 	case 6:
 		p.mark(email)

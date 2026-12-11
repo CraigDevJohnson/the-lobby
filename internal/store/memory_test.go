@@ -303,6 +303,54 @@ func TestUpdateICloudDailyOnlyOnTheSameConnection(t *testing.T) {
 	}
 }
 
+// A removal that names a grant leaves a Member who holds it alone, marked
+// for removal already or not: nothing is marked or deleted, and the answer is
+// ErrConflict. One who doesn't hold it is removed as by any removal.
+func TestDeleteMemberLeavesAMemberWhoHoldsTheGrantItNames(t *testing.T) {
+	ctx := context.Background()
+	m := NewMemory()
+	const deputy, kid = "deputy@example.com", "kid@example.com"
+	_ = m.PutMember(ctx, Member{Email: deputy, Tools: []string{"soccer", "lobby-admin"}, Generation: "first"})
+	_ = m.PutSoccer(ctx, Soccer{Email: deputy, Secret: "s1"})
+	_ = m.PutSoccerLink(ctx, "s1", deputy)
+	if err := m.DeleteMember(ctx, deputy, "lobby-admin"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("removing a Member who holds the grant: %v, want ErrConflict", err)
+	}
+	if got, err := m.GetMember(ctx, deputy); err != nil || !slices.Equal(got.Tools, []string{"soccer", "lobby-admin"}) {
+		t.Fatalf("their record after the refusal: %+v, %v", got, err)
+	}
+	if email, err := m.SoccerLink(ctx, "s1"); err != nil || email != deputy {
+		t.Fatalf("their Member link after the refusal: %q, %v", email, err)
+	}
+
+	m.FailCleanup(errors.New("stopped"))
+	_ = m.DeleteMember(ctx, deputy)
+	m.FailCleanup(nil)
+	if err := m.DeleteMember(ctx, deputy, "lobby-admin"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("finishing the removal of a Member who holds the grant: %v, want ErrConflict", err)
+	}
+	if _, err := m.GetMember(ctx, deputy); !errors.Is(err, ErrRemoving) {
+		t.Fatalf("after the refusal: %v, want still being removed", err)
+	}
+	if err := m.DeleteMember(ctx, deputy); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.GetMember(ctx, deputy); !errors.Is(err, ErrNotFound) || errors.Is(err, ErrRemoving) {
+		t.Fatalf("after a removal that names no grant: %v, want gone", err)
+	}
+
+	_ = m.PutMember(ctx, Member{Email: kid, Tools: []string{"wish"}, Generation: "first"})
+	if err := m.DeleteMember(ctx, kid, "lobby-admin"); err != nil {
+		t.Fatalf("removing a Member who doesn't hold the grant: %v", err)
+	}
+	if _, err := m.GetMember(ctx, kid); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("after their removal: %v, want gone", err)
+	}
+	if err := m.DeleteMember(ctx, "nobody@example.com", "lobby-admin"); err != nil {
+		t.Fatalf("removing an address with no record: %v", err)
+	}
+}
+
 // The memory store keeps a removal's mark as DynamoDB does. A removal that
 // fails once the Member is marked leaves them listed and without access:
 // GetMember answers ErrRemoving, which is an ErrNotFound, the address can't

@@ -306,8 +306,12 @@ type Store interface {
 	// If any of that fails, the marked record stays: the address can't be
 	// added again, and the removal can be tried again until it finishes. A
 	// removal that runs late, after the address was invited again, leaves
-	// the new membership's record and wish list alone.
-	DeleteMember(ctx context.Context, email string) error
+	// the new membership's record and wish list alone. A removal that names
+	// grants in unless is refused while the record holds one of them,
+	// whether or not it is marked already: the mark checks it at the moment
+	// it is set, nothing is marked or deleted, and the answer is
+	// ErrConflict.
+	DeleteMember(ctx context.Context, email string, unless ...string) error
 	// ListMembers is every Member record, one being removed included, so the
 	// Owner still sees it and can remove it again.
 	ListMembers(ctx context.Context) ([]Member, error)

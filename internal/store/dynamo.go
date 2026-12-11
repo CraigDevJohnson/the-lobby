@@ -301,7 +301,7 @@ func (d *Dynamo) putMember(ctx context.Context, m Member, condition string, name
 	return nil
 }
 
-func (d *Dynamo) DeleteMember(ctx context.Context, email string) error {
+func (d *Dynamo) DeleteMember(ctx context.Context, email string, unless ...string) error {
 	// The mark first: from here GetMember answers ErrRemoving, so the Member
 	// has no access, and no calendar item of theirs can be written
 	// (putForMember), whatever happens to the deletes below. An address with
@@ -310,19 +310,36 @@ func (d *Dynamo) DeleteMember(ctx context.Context, email string) error {
 	// The mark answers the item as marked, so the rest of the removal knows
 	// which membership it is removing even if the address is invited again
 	// while it runs.
+	condition := "attribute_exists(#id)"
+	names := map[string]string{"#id": "id", "#removing": "removing"}
+	values := map[string]types.AttributeValue{":removing": &types.AttributeValueMemberBOOL{Value: true}}
+	// A grant in unless refuses the mark while the item holds it. When the
+	// condition fails DynamoDB then answers the item, if there is one, which
+	// tells an item that holds the grant from no item.
+	var failed types.ReturnValuesOnConditionCheckFailure
+	for i, g := range unless {
+		v := fmt.Sprintf(":unless%d", i)
+		condition += " AND NOT contains(#tools, " + v + ")"
+		names["#tools"] = "tools"
+		values[v] = &types.AttributeValueMemberS{Value: g}
+		failed = types.ReturnValuesOnConditionCheckFailureAllOld
+	}
 	out, err := d.client.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:                 aws.String(d.table),
-		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: memberKey(email)}},
-		UpdateExpression:          aws.String("SET #removing = :removing"),
-		ConditionExpression:       aws.String("attribute_exists(#id)"),
-		ExpressionAttributeNames:  map[string]string{"#id": "id", "#removing": "removing"},
-		ExpressionAttributeValues: map[string]types.AttributeValue{":removing": &types.AttributeValueMemberBOOL{Value: true}},
-		ReturnValues:              types.ReturnValueAllNew,
+		TableName:                           aws.String(d.table),
+		Key:                                 map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: memberKey(email)}},
+		UpdateExpression:                    aws.String("SET #removing = :removing"),
+		ConditionExpression:                 aws.String(condition),
+		ExpressionAttributeNames:            names,
+		ExpressionAttributeValues:           values,
+		ReturnValues:                        types.ReturnValueAllNew,
+		ReturnValuesOnConditionCheckFailure: failed,
 	})
 	var missing *types.ConditionalCheckFailedException
 	marked := err == nil
 	var was memberItem
 	switch {
+	case errors.As(err, &missing) && missing.Item != nil:
+		return ErrConflict
 	case errors.As(err, &missing):
 	case err != nil:
 		return fmt.Errorf("mark member: %w", err)

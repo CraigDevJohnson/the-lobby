@@ -317,9 +317,11 @@ func (t *Tool) sendInvite(ctx context.Context, email string, tools []string) str
 // whose removal stopped after the mark, before their record was deleted, is
 // still on the list, without access, and is removed here again. Nobody
 // removes themselves here, and nobody removes a Member who holds
-// lobby-admin, which would take it from them: only the Owner command does
-// (ADR 0013). The list shows the asker who holds it, so the refusal tells
-// them nothing more.
+// lobby-admin, which would take it from them, nor finishes such a removal
+// the Owner command began: only the Owner command does (ADR 0013). The
+// removal's mark refuses them, so one given lobby-admin after the read here
+// is refused too, with nothing removed and no session ended. The list shows
+// the asker who holds it, so the refusal tells them nothing more.
 func (t *Tool) remove(w http.ResponseWriter, r *http.Request) {
 	you, ok := t.change(w, r)
 	if !ok {
@@ -334,21 +336,14 @@ func (t *Tool) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	switch m, err := t.Store.GetMember(ctx, email); {
-	case err == nil && slices.Contains(m.Tools, Grant):
-		ownerCommand(w)
-		return
-	case err == nil, errors.Is(err, store.ErrRemoving):
-		// A removal already begun ended their access at its mark, whatever
-		// they held, and finishing it takes nothing more from them.
-	case errors.Is(err, store.ErrNotFound):
-		writeError(w, http.StatusNotFound, "not_member", "that address isn't a Member")
-		return
-	default:
-		t.unavailable(w, "remove", err)
+	if !t.exists(w, ctx, "remove", email) {
 		return
 	}
-	if err := Remove(ctx, t.Store, email); err != nil {
+	switch err := Remove(ctx, t.Store, email, Grant); {
+	case errors.Is(err, store.ErrConflict):
+		ownerCommand(w)
+		return
+	case err != nil:
 		t.unavailable(w, "remove", err)
 		return
 	}
@@ -478,9 +473,14 @@ func (t *Tool) endSessions(ctx context.Context, email, keep string) (int, error)
 // running Remove again finishes the removal. The sessions are ended even
 // when DeleteMember fails. When ending them fails, any left behind grant
 // nothing: a session counts only while its Member's record is there, not
-// marked, and of the generation it began under (web.Handler).
-func Remove(ctx context.Context, st store.Store, email string) error {
-	err := st.DeleteMember(ctx, email)
+// marked, and of the generation it began under (web.Handler). A Member who
+// holds a grant in unless is left as they are, sessions and all, and the
+// answer is store.ErrConflict.
+func Remove(ctx context.Context, st store.Store, email string, unless ...string) error {
+	err := st.DeleteMember(ctx, email, unless...)
+	if errors.Is(err, store.ErrConflict) {
+		return err
+	}
 	_, ended := endSessions(ctx, st, email, "")
 	return errors.Join(err, ended)
 }
@@ -534,7 +534,7 @@ func (t *Tool) named(w http.ResponseWriter, r *http.Request) (string, bool) {
 // ownerCommand refuses a change to lobby-admin, which only the Owner command
 // makes (ADR 0013): giving it, taking it, or removing a Member who holds it.
 // A grant or an add is refused before the named record is read, so the
-// answer is the same whoever it names.
+// answer is the same whoever it names; a removal, at its mark.
 func ownerCommand(w http.ResponseWriter) {
 	writeError(w, http.StatusForbidden, "owner_command", "Lobby Admin is given and taken only with the Owner command")
 }
