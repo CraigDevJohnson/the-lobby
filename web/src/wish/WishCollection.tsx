@@ -127,33 +127,30 @@ function PurchaseCount({ wish, purchase, quantity, pending, onPurchase }: {
   const most = yours + Math.max(0, quantity - purchase.total);
   const [picked, setPicked] = useState({ yours, most, count: yours || 1 });
   const count = picked.yours === yours && picked.most === most ? picked.count : yours || 1;
+  // The button stays, and does nothing until the count changes, so a save
+  // leaves focus on it.
+  const unchanged = yours > 0 && count === yours;
   return (
     <>
-      {(yours === 0 || most > 1) && (
-        <>
-          <label className="wish-count">
-            <span>How many you bought<span className="visually-hidden"> of {wish.title}</span></span>
-            <select
-              id={`purchase-count-${wish.id}`}
-              value={count}
-              onChange={(event) => setPicked({ yours, most, count: Number(event.target.value) })}
-            >
-              {Array.from({ length: most }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </label>
-          {(yours === 0 || count !== yours) && (
-            <button
-              id={`purchase-${wish.id}`}
-              className="quiet-button"
-              type="button"
-              aria-disabled={pending || undefined}
-              onClick={() => onPurchase({ quantity: count })}
-            >
-              {yours === 0 ? "Mark purchased" : "Save count"}<span className="visually-hidden">: {wish.title}</span>
-            </button>
-          )}
-        </>
-      )}
+      <label className="wish-count">
+        <span>How many you bought<span className="visually-hidden"> of {wish.title}</span></span>
+        <select
+          id={`purchase-count-${wish.id}`}
+          value={count}
+          onChange={(event) => setPicked({ yours, most, count: Number(event.target.value) })}
+        >
+          {Array.from({ length: most }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      <button
+        id={`purchase-${wish.id}`}
+        className="quiet-button"
+        type="button"
+        aria-disabled={pending || unchanged || undefined}
+        onClick={() => { if (!unchanged) onPurchase({ quantity: count }); }}
+      >
+        {yours === 0 ? "Mark purchased" : "Save count"}<span className="visually-hidden">: {wish.title}</span>
+      </button>
       {yours > 0 && (
         <button
           id={`purchase-undo-${wish.id}`}
@@ -382,6 +379,11 @@ export function WishCollection({ wishes, busy = false, board = false, headingLev
     setPending("");
     if (outcome.ok) setDone(outcome.message);
     else setFailed({ id: wish.id, message: outcome.message });
+    // Undoing every unit you marked takes Undo purchased away, so focus goes
+    // to the wish's other purchase control.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) document.getElementById(`purchase-${wish.id}`)?.focus();
+    });
   }
 
   function actionsFor(wish: Wish, index: number): ReactNode {
