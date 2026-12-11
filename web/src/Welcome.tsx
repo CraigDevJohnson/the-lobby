@@ -26,7 +26,8 @@ const NOTICES: { [K in Kind]: (notice: Extract<WelcomeNotice, { kind: K }>) => R
     </>
   ),
   "signed-out": () => "You’re signed out on this browser. You can sign in again in a minute.",
-  "signed-out-held": () => "You’re signed out on this browser. Sign in will be ready again in under a minute.",
+  // The control's name stays on one line.
+  "signed-out-held": () => "You’re signed out on this browser. Sign\u00a0in will be ready again in under a minute.",
   "signed-out-ready": () => "You’re signed out on this browser. You can sign in again now.",
 };
 
