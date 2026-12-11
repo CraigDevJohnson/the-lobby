@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Say on the welcome page what The Lobby is for and how to sign in, and what Let’s Plan Soccer does. A person who signs in with an address that was not invited sees that address, masked, and how to sign in with the invited one. When sign-in is unavailable, the notice links to Let’s Plan Soccer. After signing out, Sign in shows as unavailable until it works again a minute later. On phones the footer keeps Let’s Plan Soccer’s lines together, and on a large screen the footer stays in view while a notice shows (#200).
 - Link a wish list to the person's wish lists at other stores, such as an Amazon wish list, so those wishes are not added twice. The family and anyone with the share link see each one as that store's logo, or a globe for a store the site does not know, linked to the store's list. The site never asks those pages for anything. Privacy and the share panel now say so (#191, ADR 0019).
 - Show a picture beside a wish that has a product link. When an editor saves a new or changed link, the site looks on that page for a picture of the product, and the editor can remove one they do not want. Family lists and share links load each picture from the site that hosts it. Privacy and the share panel now say so (#170, ADR 0019).
 - Show each Member the wishes they marked purchased, grouped by list with claimed counts, under **Your purchases** in Wish Lists. A Member can adjust or undo a mark there or open that person's full list (#166).
