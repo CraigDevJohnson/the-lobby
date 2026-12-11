@@ -21,7 +21,7 @@ import {
   getPlayers,
   madeAt,
   nameProblem,
-  operatorOutcome,
+  operatorLine,
   operatorWorlds,
   playerOutcome,
   removeQuestion,
@@ -39,6 +39,7 @@ import {
   type Edition,
   type Got,
   type Listing,
+  type OperatorChange,
   type Player,
   type World,
   type WorldOperators,
@@ -60,15 +61,18 @@ const key = (p: Player) => `${p.edition}:${p.name.toLowerCase()}`;
 
 // A reader keeps only its newest answer, so a read that started earlier but
 // landed later never puts an older list back, and a read that fails never
-// takes away a list already shown. read gives what it got.
+// takes away a list already shown. read gives what it got, and its number,
+// which the Listing's at names once that read gave the list.
+type Reading<T> = { got: Got<T>; id: number };
+
 function useReader<T>(get: () => Promise<Got<T>>) {
   const [listing, setListing] = useState<Listing<T>>(UNREAD);
   const started = useRef(0);
-  const read = useCallback(async () => {
+  const read = useCallback(async (): Promise<Reading<T>> => {
     const id = ++started.current;
     const got = await get();
     if (id === started.current) setListing((l) => afterRead(l, got, id));
-    return got;
+    return { got, id };
   }, [get]);
   return [listing, read] as const;
 }
@@ -120,8 +124,6 @@ export function AdminTools({ worlds: listed }: { worlds: World[] | null }) {
   // taken off every world's operators too.
   const [players, readPlayers] = useReader(getPlayers);
   const [operators, readOperators] = useReader(getOperators);
-  // What the last operator change in each world did, by world id.
-  const [operatorSaid, setOperatorSaid] = useState<Record<string, string>>({});
   // The worlds whose restore was accepted this visit. Every Restore of such
   // a world stays off until the page is reloaded, whatever else is drawn
   // again, so the lock is kept here rather than in a world's own card.
@@ -138,15 +140,6 @@ export function AdminTools({ worlds: listed }: { worlds: World[] | null }) {
 
   const worlds = useMemo(() => sectionWorlds(listed, operators.list), [listed, operators.list]);
 
-  // A player who leaves the allowlist stops being an operator in every
-  // world, so no world's last line about them still stands.
-  const removed = useCallback(async () => {
-    setOperatorSaid({});
-    return readOperators();
-  }, [readOperators]);
-  const sayOperator = useCallback((world: string, text: string) => {
-    setOperatorSaid((said) => ({ ...said, [world]: text }));
-  }, []);
   const accepted = useCallback((world: string) => {
     setRestored((r) => (r.has(world) ? r : new Set(r).add(world)));
   }, []);
@@ -158,7 +151,7 @@ export function AdminTools({ worlds: listed }: { worlds: World[] | null }) {
         read={readPlayers}
         worlds={worlds}
         operators={operators}
-        onRemoved={removed}
+        onRemoved={readOperators}
         changing={changing.current}
       />
       <Operators
@@ -166,8 +159,6 @@ export function AdminTools({ worlds: listed }: { worlds: World[] | null }) {
         players={players.list ?? []}
         listed={operators}
         read={readOperators}
-        said={operatorSaid}
-        onSaid={sayOperator}
         changing={changing.current}
       />
       <Backups worlds={worlds} operators={operators} readWorlds={readOperators} restored={restored} onRestored={accepted} />
@@ -259,10 +250,10 @@ function Players({
   changing,
 }: {
   players: Listing<Player[]>;
-  read: () => Promise<Got<Player[]>>;
+  read: () => Promise<Reading<Player[]>>;
   worlds: World[];
   operators: Listing<WorldOperators[]>;
-  onRemoved: () => Promise<Got<WorldOperators[]>>;
+  onRemoved: () => Promise<Reading<WorldOperators[]>>;
   changing: Changing;
 }) {
   const [edition, setEdition] = useState<Edition>("java");
@@ -293,7 +284,7 @@ function Players({
     setPending(operation === "add" ? "adding" : { removing: key(p) });
     setSaid("");
     const code = await changePlayer(operation, p);
-    const [got, after] = await Promise.all([read(), operation === "remove" ? onRemoved() : null]);
+    const [{ got }, after] = await Promise.all([read(), operation === "remove" ? onRemoved() : null]);
     setPending(null);
     if (operation === "add" && (code === "player_not_found" || code === "linked_account")) {
       setProblem(playerOutcome(operation, p, code));
@@ -301,7 +292,7 @@ function Players({
     }
     // What the operators now list says which of them went. If they can't
     // be read, the backend's rule stands: every one went.
-    const still = after?.ok ? (operatorWorlds(p, worlds, after.list) ?? []) : [];
+    const still = after?.got.ok ? (operatorWorlds(p, worlds, after.got.list) ?? []) : [];
     setSaid(playerOutcome(operation, p, code, got.ok ? "read" : "unread", before.filter((w) => !still.includes(w))));
     if (operation === "add") {
       if (code === "") setName("");
@@ -345,7 +336,7 @@ function Players({
   };
 
   const retry = async () => {
-    const got = await read();
+    const { got } = await read();
     if (got.ok) focusNext(() => title.current);
     return got.ok;
   };
@@ -468,19 +459,18 @@ function Operators({
   players,
   listed,
   read,
-  said,
-  onSaid,
   changing,
 }: {
   worlds: World[];
   players: Player[];
   listed: Listing<WorldOperators[]>;
-  read: () => Promise<Got<WorldOperators[]>>;
-  said: Record<string, string>;
-  onSaid: (world: string, text: string) => void;
+  read: () => Promise<Reading<WorldOperators[]>>;
   changing: Changing;
 }) {
   const [pending, setPending] = useState<OperatorPending>(null);
+  // The last change in each world, by world id. Its line is drawn from it
+  // and the operators as last read, never kept as words.
+  const [changes, setChanges] = useState<Record<string, OperatorChange | undefined>>({});
   const [picked, setPicked] = useState<Record<string, string>>({});
   const title = useRef<HTMLHeadingElement>(null);
   const saidLines = useRef(new Map<string, HTMLParagraphElement>());
@@ -492,12 +482,12 @@ function Operators({
     if (pending) return;
     const pressed = document.activeElement;
     setPending({ world: world.id, key: key(p), operation });
-    onSaid(world.id, "");
+    setChanges((c) => ({ ...c, [world.id]: undefined }));
     const code = await changeOperator(world.id, operation, p);
-    const got = await read();
+    const { id } = await read();
     setPending(null);
     setPicked((k) => ({ ...k, [world.id]: "" }));
-    onSaid(world.id, operatorOutcome(operation, p, world.name, code, got.ok));
+    setChanges((c) => ({ ...c, [world.id]: { player: p, operation, code, after: id } }));
     // A row or a menu that went took the pressed button with it, so focus
     // goes to what happened in that world, or to the section's title when
     // that world has gone too.
@@ -509,7 +499,7 @@ function Operators({
   };
 
   const retry = async () => {
-    const got = await read();
+    const { got } = await read();
     if (got.ok) focusNext(() => title.current);
     return got.ok;
   };
@@ -593,7 +583,7 @@ function Operators({
                 </div>
               )}
               <p ref={register(saidLines.current, w.id)} className="mcx-said" role="status" tabIndex={-1}>
-                {said[w.id] || (mine && slow ? SLOW_CHANGE : "")}
+                {operatorLine(w, changes[w.id], listed) || (mine && slow ? SLOW_CHANGE : "")}
               </p>
             </div>
           );
@@ -614,14 +604,14 @@ function Backups({
 }: {
   worlds: World[];
   operators: Listing<WorldOperators[]>;
-  readWorlds: () => Promise<Got<WorldOperators[]>>;
+  readWorlds: () => Promise<Reading<WorldOperators[]>>;
   restored: ReadonlySet<string>;
   onRestored: (world: string) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const focusNext = useFocusNext();
   const retry = async () => {
-    const got = await readWorlds();
+    const { got } = await readWorlds();
     if (got.ok) focusNext(() => title.current);
     return got.ok;
   };

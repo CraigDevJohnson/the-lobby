@@ -207,6 +207,28 @@ export function operatorOutcome(operation: "add" | "remove", p: Player, world: s
   }
 }
 
+// The last change asked of one world's operators: which player, which way,
+// the reason it didn't go through ("" when it did), and the number of the
+// read of the operators that followed its answer.
+export type OperatorChange = { player: Player; operation: "add" | "remove"; code: string; after: number };
+
+// operatorLine is what a world's status line says about its last change,
+// against the operators as the page last read them. A change that went
+// through is said while no list has been read since its answer, and after
+// that only while the newest list agrees with it, so a later change, made
+// here or in another tab, takes the line away. A change that didn't go
+// through is said as it was answered.
+export function operatorLine(world: World, change: OperatorChange | undefined, operators: Listing<WorldOperators[]>): string {
+  if (!change) return "";
+  const { player, operation, code, after } = change;
+  const reread = operators.at >= after;
+  if (code === "" && reread) {
+    const listed = operators.list?.find((w) => w.id === world.id)?.operators.some((o) => samePlayer(o, player)) ?? false;
+    if (listed !== (operation === "add")) return "";
+  }
+  return operatorOutcome(operation, player, world.name, code, reread);
+}
+
 // What a change to the allowlist or the operators says once it has been on
 // its way for a while. A running world answers only once it has taken the
 // change (docs/minecraft-backend.md).

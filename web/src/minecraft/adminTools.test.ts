@@ -5,6 +5,7 @@ import {
   current,
   listOf,
   nameProblem,
+  operatorLine,
   operatorOutcome,
   operatorWorlds,
   parseArchives,
@@ -237,4 +238,45 @@ test("an unconfirmed change says whether the list was read again", () => {
   // An answer that went through or was refused says the same either way.
   assert.equal(operatorOutcome("add", steve, "Survival", "", false), "Steve is an operator in Survival.");
   assert.equal(playerOutcome("add", steve, "player_not_found", "unread"), "No Java account is named Steve.");
+});
+
+test("a world's operator line holds only while the operators as last read agree with it", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  const world = { id: "survival", name: "Survival" };
+  const listing = (at: number, ops: (typeof steve)[], failed = false) => ({
+    list: [{ id: "survival", operators: ops }],
+    failed,
+    at,
+  });
+  const made = { player: steve, operation: "add" as const, code: "", after: 2 };
+  assert.equal(operatorLine(world, undefined, listing(1, [])), "");
+  // The read after the answer lists Steve: the line says so.
+  assert.equal(operatorLine(world, made, listing(2, [steve])), "Steve is an operator in Survival.");
+  // That read failed, so the list shown is from before the change: nothing
+  // read since can say otherwise, and the line stays.
+  assert.equal(operatorLine(world, made, listing(1, [], true)), "Steve is an operator in Survival.");
+  // Steve was taken off the allowlist in another tab, and a later read here
+  // no longer lists him: the line goes with him.
+  assert.equal(operatorLine(world, made, listing(5, [])), "");
+  // A late answer: the removal's read (1) came first, then the add answered
+  // and its own read (2) doesn't list Steve either, so no line comes back.
+  assert.equal(operatorLine(world, made, listing(2, [])), "");
+  // A removal holds while the list doesn't name him.
+  const taken = { player: steve, operation: "remove" as const, code: "", after: 3 };
+  assert.equal(operatorLine(world, taken, listing(3, [])), "Steve is no longer an operator in Survival.");
+  assert.equal(operatorLine(world, taken, listing(4, [steve])), "");
+  // A world the newest list no longer has: an add can't hold there.
+  assert.equal(operatorLine(world, made, { list: [], failed: false, at: 2 }), "");
+});
+
+test("a world's operator line says a refusal as answered, and whether the list was read again", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  const world = { id: "survival", name: "Survival" };
+  const refused = { player: steve, operation: "add" as const, code: "not_allowlisted", after: 2 };
+  assert.match(operatorLine(world, refused, { list: [], failed: false, at: 2 }), /isn’t on the allowlist/);
+  const unsure = { player: steve, operation: "add" as const, code: "unavailable", after: 2 };
+  const read = operatorLine(world, unsure, { list: [{ id: "survival", operators: [] }], failed: false, at: 2 });
+  assert.match(read, /The list has been read again/);
+  const unread = operatorLine(world, unsure, { list: [{ id: "survival", operators: [] }], failed: true, at: 1 });
+  assert.match(unread, /The list couldn’t be read again just now/);
 });
