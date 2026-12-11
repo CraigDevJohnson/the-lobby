@@ -3559,9 +3559,10 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-/* In a row the question and its answers share a line while there is room. */
+/* In a row the question and its answers share a line while there is room,
+   and the two answers stay together when they don't. */
 .mcx-confirm .confirm-answers {
-  display: contents;
+  gap: 0.5rem 0.75rem;
 }
 
 .mcx-add,

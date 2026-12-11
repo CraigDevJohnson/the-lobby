@@ -100,7 +100,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
   }
 
   function keep() {
-    if (busy) return;
+    if (sending) return;
     kept.current = confirming;
     setConfirming(null);
   }
@@ -187,7 +187,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
         <Confirm
           {...confirmations[confirming].ask}
           pending={sending}
-          held={busy && "both"}
+          held={busy && "confirm"}
           onKeep={keep}
           onConfirm={() => void change(confirming, settings, confirmations[confirming].done)}
           questionRef={question}

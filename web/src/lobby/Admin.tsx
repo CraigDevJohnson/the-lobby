@@ -66,11 +66,10 @@ type Pending =
   // A row's player on its way to the allowlist.
   | { kind: "allowlist"; email: string };
 
-// The one question the Members list is asking, and which row asks it: to
-// remove the Member, to sign them out, or for their Minecraft player once
-// they can open Minecraft Launcher. A new question takes the last one's
-// place.
-type Asking = { kind: "remove" | "sign-out" | "allowlist"; email: string };
+// The one question the Members list asks before it acts, and which row asks
+// it: to remove the Member or to sign them out. A new one takes the last
+// one's place.
+type Asking = { kind: "remove" | "sign-out"; email: string };
 
 const GRANTS = TOOLS.map((t) => ({ id: t.id, name: t.name }));
 const KNOWN = GRANTS.map((g) => g.id);
@@ -88,9 +87,11 @@ export function LobbyAdmin() {
   // What the last change to the list did, and what the last add did.
   const [listSaid, setListSaid] = useState<React.ReactNode>("");
   const [added, setAdded] = useState<{ email: string; text: string; player?: string; invite?: string } | null>(null);
-  // What the list is asking. A question about a player for the allowlist
-  // stays until it is answered or another change starts.
   const [asking, setAsking] = useState<Asking | null>(null);
+  // The address just given Minecraft Launcher whose row asks for their
+  // player, until it is answered or another change starts. It is its own
+  // question, so one on another row doesn't take a half-typed name with it.
+  const [offering, setOffering] = useState("");
   // Today, as of the newest list, so "last here" is said against the
   // reader's own calendar; nothing reads it before the first list.
   const [now, setNow] = useState(() => new Date(0));
@@ -179,7 +180,7 @@ export function LobbyAdmin() {
     async (p: Pending, send: () => Promise<Answer>) => {
       if (pending) return "busy";
       setPending(p);
-      setAsking((a) => (a?.kind === "allowlist" ? null : a));
+      setOffering("");
       if (p.kind === "add") setAdded(null);
       else setListSaid("");
       const id = ++latest.current;
@@ -215,7 +216,8 @@ export function LobbyAdmin() {
     if (code !== "" || tool !== MINECRAFT || !allowlist) setListSaid(said);
     else if (granted) {
       setListSaid(said);
-      setAsking({ kind: "allowlist", email: m.email });
+      setAsking((a) => (a?.email === m.email ? null : a));
+      setOffering(m.email);
     } else {
       // The site never knew their player, so it can't take them off.
       setListSaid(
@@ -236,7 +238,7 @@ export function LobbyAdmin() {
     setListSaid("");
     const code = await changePlayer("add", p);
     setPending(null);
-    setAsking(null);
+    setOffering("");
     setListSaid(playerOutcome("add", p, code, false));
     // The question and its buttons are gone, so focus goes to what happened.
     requestAnimationFrame(() => listStatus.current?.focus());
@@ -288,7 +290,7 @@ export function LobbyAdmin() {
       invite: code === "" ? inviteText(window.location.origin, typed) : undefined,
     });
     // A name the allowlist didn't take is asked for again in their row.
-    if (code === "" && refused) setAsking({ kind: "allowlist", email: typed });
+    if (code === "" && refused) setOffering(typed);
     return code === "";
   };
 
@@ -390,6 +392,7 @@ export function LobbyAdmin() {
               now={now}
               pending={pending}
               asking={asking}
+              offering={offering}
               said={listSaid}
               statusRef={listStatus}
               onGrant={(m, tool, granted) => void grant(m, tool, granted)}
@@ -397,6 +400,7 @@ export function LobbyAdmin() {
               onRemove={(m) => void remove(m)}
               onSignOut={(m, self) => void signOut(m, self)}
               onAllowlist={(m, p) => void putOnAllowlist(m, p)}
+              onNotNow={() => setOffering("")}
             />
             <Invite
               pending={pending}
@@ -424,6 +428,7 @@ function Members({
   now,
   pending,
   asking,
+  offering,
   said,
   statusRef,
   onGrant,
@@ -431,11 +436,13 @@ function Members({
   onRemove,
   onSignOut,
   onAllowlist,
+  onNotNow,
 }: {
   roster: Roster;
   now: Date;
   pending: Pending | null;
   asking: Asking | null;
+  offering: string;
   said: React.ReactNode;
   statusRef: React.RefObject<HTMLParagraphElement | null>;
   onGrant: (m: Member, tool: string, granted: boolean) => void;
@@ -443,6 +450,7 @@ function Members({
   onRemove: (m: Member) => void;
   onSignOut: (m: Member, self: boolean) => void;
   onAllowlist: (m: Member, p: Player) => void;
+  onNotNow: () => void;
 }) {
   const busy = pending !== null || undefined;
   const question = useRef<HTMLParagraphElement>(null);
@@ -469,7 +477,7 @@ function Members({
   // Not now puts focus back on the Minecraft Launcher tick that asked.
   const notNow = (email: string) => {
     if (pending) return;
-    onAsk(null);
+    onNotNow();
     focusNext(() => launchers.current.get(email));
   };
 
@@ -498,7 +506,10 @@ function Members({
             const added = addedLine(m, now);
             const leaving = pending?.kind === "remove" && pending.email === m.email;
             const signingOut = pending?.kind === "sign-out" && pending.email === m.email;
-            const asks = asking?.email === m.email ? asking : null;
+            // The sign-out question goes if a newer list shows nothing left to sign out.
+            const canSignOut = self ? m.devices > 1 : m.devices > 0;
+            const asks = asking?.email === m.email && (asking.kind === "remove" || canSignOut) ? asking : null;
+            const offered = offering === m.email;
             return (
               <li key={m.email} className="mcx-item la-member">
                 <div className="la-who">
@@ -553,7 +564,7 @@ function Members({
                   {extra.length > 0 && <p className="la-note">Also holds {extra.join(", ")}, which this page doesn’t offer.</p>}
                 </fieldset>
 
-                <div className="la-acts" data-confirm={asks ? true : undefined}>
+                <div className="la-acts" data-confirm={asks || offered ? true : undefined}>
                   {asks?.kind === "remove" ? (
                     <Confirm
                       className="mcx-confirm"
@@ -578,7 +589,7 @@ function Members({
                       onConfirm={() => onSignOut(m, self)}
                       questionRef={question}
                     />
-                  ) : asks ? (
+                  ) : offered ? (
                     <AllowlistAsk
                       pending={pending}
                       onAdd={(p) => onAllowlist(m, p)}
@@ -587,7 +598,7 @@ function Members({
                     />
                   ) : (
                     <>
-                      {(self ? m.devices > 1 : m.devices > 0) && (
+                      {canSignOut && (
                         <button
                           ref={register(askers.current, asker({ kind: "sign-out", email: m.email }))}
                           className="quiet-button"

@@ -11,15 +11,29 @@ import { recovery, type Instead } from "./denied";
 export function DeniedHelp({ instead }: { instead?: Instead }) {
   const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {
-    let showing = true;
-    fetchMe().then(
-      (answer) => {
-        if (showing) setMe(answer);
-      },
-      () => {},
-    );
+    // Only the newest read counts, and a failed one drops the last answer:
+    // the page checks access again when it is shown again, and by then
+    // another Member may have signed in on this browser.
+    let latest = 0;
+    const read = () => {
+      const id = ++latest;
+      fetchMe().then(
+        (answer) => {
+          if (id === latest) setMe(answer);
+        },
+        () => {
+          if (id === latest) setMe(null);
+        },
+      );
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") read();
+    };
+    read();
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
-      showing = false;
+      latest = -1;
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
   const { email, instead: offered } = recovery(me, instead);
