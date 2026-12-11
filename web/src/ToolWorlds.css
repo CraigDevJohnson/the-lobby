@@ -102,6 +102,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The steps inside Foundry are outlined, so they read apart from the page's
+   own numbered sections. */
+.fd-steps li::before {
+  border: 2px solid var(--navy);
+  background: none;
+  color: var(--navy);
+}
+
 .soccer-art-check {
   transform-origin: 60px 81px;
   animation: tool-stamp 200ms var(--ease-out) both;
@@ -132,6 +140,12 @@
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--card);
+}
+
+/* Until the first answer, Open Foundry's place keeps its size but draws
+   nothing, so an empty frame never reads as something missing. */
+.fd-open-pending {
+  visibility: hidden;
 }
 
 .fd-open {
@@ -188,9 +202,10 @@
     font-size: 1.375rem;
   }
 
+  /* Small enough that Open Foundry stays in the first phone viewport. */
   .fd-tabletop {
-    width: 10rem;
-    margin-bottom: 0.5rem;
+    width: 5.5rem;
+    margin-bottom: 0.25rem;
   }
 
   .fd-open-area {

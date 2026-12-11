@@ -4781,6 +4781,17 @@ a:hover {
   text-wrap: pretty;
 }
 
+/* A text link, not a button face: it goes to the page that starts Foundry
+   and starts nothing itself. It keeps a full touch target. */
+.fd-admin-link {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  font-weight: 600;
+}
+
 .fd-again {
   margin-top: 1.375rem;
 }
@@ -4847,8 +4858,9 @@ a:hover {
   margin-top: 1rem;
 }
 
-/* The way in. Open Foundry keeps one size whichever face it wears, so the
-   column never jumps as the status changes. */
+/* The way in. The custard Open Foundry fills the column; the quiet one is
+   only as wide as its words, so it never reads as the thing to press. Both
+   keep one height, so the column never jumps as the status changes. */
 .fd-open-area {
   display: grid;
   justify-items: start;
@@ -4867,6 +4879,7 @@ a:hover {
 }
 
 .fd-open.quiet-button {
+  width: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
