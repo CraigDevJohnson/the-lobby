@@ -17,6 +17,9 @@ export function SiteCard() {
   const [checking, setChecking] = useState(true);
   const [said, setSaid] = useState("");
   const [stillUnchecked, setStillUnchecked] = useState(false);
+  // Set when Check again found a working site unable to say, so its line is
+  // the alert. A first check that fails is only a status.
+  const [failedOnPress, setFailedOnPress] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -32,7 +35,7 @@ export function SiteCard() {
 
   // Check again keeps the last answer on screen while it asks, then says
   // that it checked, so the same answer twice still reads as new. A check
-  // that fails again is the alert; the first failure is only a status.
+  // the person pressed that fails is the alert.
   const again = useCallback(async () => {
     if (checking) return;
     const before = site;
@@ -44,6 +47,8 @@ export function SiteCard() {
     setChecking(false);
     setSaid(got ? "Checked just now." : "");
     setStillUnchecked(!got && before === null);
+    if (got) setFailedOnPress(false);
+    else if (before !== null) setFailedOnPress(true);
   }, [checking, site]);
 
   return (
@@ -54,7 +59,7 @@ export function SiteCard() {
       <p className="mcx-lead">{siteLead(window.location.host, site?.environment ?? "")}</p>
       {site === undefined && <p className="mcx-quiet">Checking the site…</p>}
       {site === null && (
-        <p className="mcx-quiet" role="status">
+        <p className="mcx-quiet" role={failedOnPress ? "alert" : "status"}>
           We couldn’t check the site just now.
         </p>
       )}
