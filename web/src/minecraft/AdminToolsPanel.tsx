@@ -24,6 +24,7 @@ import {
   nameProblem,
   operatorLine,
   operatorWorlds,
+  playerLine,
   playerOutcome,
   removeQuestion,
   restoreArchive,
@@ -44,6 +45,7 @@ import {
   type Lost,
   type OperatorChange,
   type Player,
+  type PlayerChange,
   type World,
   type WorldOperators,
 } from "./adminTools";
@@ -64,11 +66,12 @@ const key = (p: Player) => `${p.edition}:${p.name.toLowerCase()}`;
 
 // A reader keeps only its newest answer, so a read that started earlier but
 // landed later never puts an older list back, and a read that fails never
-// takes away a list already shown. read gives what it got, and its number,
-// which the Listing's at names once that read gave the list. onLost hears
+// takes away a list already shown. read gives what it got, its number,
+// which the Listing's at names once that read gave the list, and whether
+// the section shows its answer: false when a newer read had started. onLost hears
 // an answer that says the Member is signed out or has lost the grant. keep
 // changes the list kept, for what the page knows without reading it.
-type Reading<T> = { got: Got<T>; id: number };
+type Reading<T> = { got: Got<T>; id: number; applied: boolean };
 
 function useReader<T>(get: () => Promise<Got<T>>, onLost: (code: Lost) => void) {
   const [listing, setListing] = useState<Listing<T>>(UNREAD);
@@ -76,9 +79,10 @@ function useReader<T>(get: () => Promise<Got<T>>, onLost: (code: Lost) => void) 
   const read = useCallback(async (): Promise<Reading<T>> => {
     const id = ++started.current;
     const got = await get();
-    if (id === started.current) setListing((l) => afterRead(l, got, id));
+    const applied = id === started.current;
+    if (applied) setListing((l) => afterRead(l, got, id));
     if (!got.ok && lostAccess(got.code)) onLost(got.code);
-    return { got, id };
+    return { got, id, applied };
   }, [get, onLost]);
   return [listing, read, setListing] as const;
 }
@@ -226,9 +230,11 @@ function Section({
 // A list that couldn't be read, with a way to read it again. stale: a list
 // read earlier this visit is still shown, so this is one quiet line over it
 // rather than an alert in its place. Retry stays in place while it asks,
-// and says so when the list still can't be read. Only what went wrong is
-// the alert, so Retry's own words are never read out as a new one.
-function Unread({ what, stale, retry }: { what: string; stale?: boolean; retry: () => Promise<boolean> }) {
+// and says so when the list still can't be read. retry answers null when a
+// newer read overtook it, which settles the list instead, so it says
+// nothing. Only what went wrong is the alert, so Retry's own words are
+// never read out as a new one.
+function Unread({ what, stale, retry }: { what: string; stale?: boolean; retry: () => Promise<boolean | null> }) {
   const [checking, setChecking] = useState(false);
   const [said, setSaid] = useState("");
   const again = async () => {
@@ -237,7 +243,7 @@ function Unread({ what, stale, retry }: { what: string; stale?: boolean; retry: 
     setSaid("");
     const read = await retry();
     setChecking(false);
-    if (!read) setSaid(`Checked just now. We still can’t ${stale ? "read" : "load"} ${what}.`);
+    if (read === false) setSaid(`Checked just now. We still can’t ${stale ? "read" : "load"} ${what}.`);
   };
   return (
     <div className="mcx-unread" data-stale={stale || undefined}>
@@ -292,7 +298,9 @@ function Players({
   const [edition, setEdition] = useState<Edition>("java");
   const [name, setName] = useState("");
   const [pending, setPending] = useState<PlayersPending>(null);
-  const [said, setSaid] = useState("");
+  // The last change, whose line is drawn from it and the players as last
+  // read, never kept as words.
+  const [done, setDone] = useState<PlayerChange | null>(null);
   // What is wrong with the name typed, under its field: it breaks the
   // server's rules, or the server has no such player.
   const [problem, setProblem] = useState("");
@@ -316,13 +324,13 @@ function Players({
     // null when the operators couldn't be read.
     const before = operation === "remove" ? operatorWorlds(p, worlds, current(operators)) : [];
     setPending(operation === "add" ? "adding" : { removing: key(p) });
-    setSaid("");
+    setDone(null);
     const code = await changePlayer(operation, p);
     if (lostAccess(code)) {
       setPending(null);
       return onLost(code);
     }
-    const [{ got }, after] = await Promise.all([read(), operation === "remove" ? onRemoved(p, code === "") : null]);
+    const [{ id }, after] = await Promise.all([read(), operation === "remove" ? onRemoved(p, code === "") : null]);
     setPending(null);
     // The field's error was cleared when the add was sent, so the same
     // refusal again is a new alert.
@@ -333,7 +341,7 @@ function Players({
     // What the operators now list says which of them went. If they can't
     // be read, the backend's rule stands: every one went.
     const still = after?.got.ok ? (operatorWorlds(p, worlds, after.got.list) ?? []) : [];
-    setSaid(playerOutcome(operation, p, code, got.ok ? "read" : "unread", before && before.filter((w) => !still.includes(w))));
+    setDone({ player: p, operation, code, after: id, operatorIn: before && before.filter((w) => !still.includes(w)) });
     if (operation === "add") {
       if (code === "") setName("");
     } else {
@@ -354,7 +362,7 @@ function Players({
       setProblem("");
       return void change("add", { edition, name: typed });
     }
-    setSaid("");
+    setDone(null);
     // Cleared first, so pressing Add player again says it again.
     setProblem("");
     requestAnimationFrame(() => setProblem(wrong));
@@ -370,7 +378,7 @@ function Players({
   const ask = (k: string) => {
     if (pending) return;
     setAsking(k);
-    setSaid("");
+    setDone(null);
     focusNext(() => question.current);
   };
 
@@ -380,8 +388,10 @@ function Players({
     focusNext(() => removeButtons.current.get(k));
   };
 
+  // Focus moves only for an answer the section shows.
   const retry = async () => {
-    const { got } = await read();
+    const { got, applied } = await read();
+    if (!applied) return null;
     if (got.ok) focusNext(() => title.current);
     return got.ok;
   };
@@ -489,7 +499,7 @@ function Players({
         </form>
       )}
       <p ref={saidLine} className="mcx-said" role="status" tabIndex={-1}>
-        {said || (slow ? SLOW_CHANGE : "")}
+        {(done && playerLine(done, players)) || (slow ? SLOW_CHANGE : "")}
       </p>
     </Section>
   );
@@ -555,8 +565,10 @@ function Operators({
     });
   };
 
+  // Focus moves only for an answer the section shows.
   const retry = async () => {
-    const { got } = await read();
+    const { got, applied } = await read();
+    if (!applied) return null;
     if (got.ok) focusNext(() => title.current);
     return got.ok;
   };
@@ -669,8 +681,10 @@ function Backups({
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const focusNext = useFocusNext();
+  // Focus moves only for an answer the section shows.
   const retry = async () => {
-    const { got } = await readWorlds();
+    const { got, applied } = await readWorlds();
+    if (!applied) return null;
     if (got.ok) focusNext(() => title.current);
     return got.ok;
   };

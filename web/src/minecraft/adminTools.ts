@@ -209,6 +209,21 @@ export function playerOutcome(
   }
 }
 
+// The last change asked of the allowlist: which player, which way, the
+// reason it didn't go through ("" when it did), the number of the read of
+// the players that followed its answer, and for a removal the worlds where
+// the player was an operator until then, or null when that is unknown.
+export type PlayerChange = { player: Player; operation: "add" | "remove"; code: string; after: number; operatorIn: string[] | null };
+
+// playerLine is what Players' status line says about its last change,
+// against the players as the page last read them. A change it couldn't
+// confirm says the list was read again only while the list on screen is
+// from a read that started after its answer, whichever read that was.
+export function playerLine(change: PlayerChange, players: Listing<Player[]>): string {
+  const { player, operation, code, after, operatorIn } = change;
+  return playerOutcome(operation, player, code, players.at >= after ? "read" : "unread", operatorIn);
+}
+
 // What the page says after a change to a world's operators. reread: the
 // operators were read again after the answer.
 export function operatorOutcome(operation: "add" | "remove", p: Player, world: string, code: string, reread = true): string {

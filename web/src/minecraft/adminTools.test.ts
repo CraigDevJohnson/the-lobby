@@ -12,6 +12,7 @@ import {
   parseArchives,
   parseOperators,
   parsePlayers,
+  playerLine,
   playerOutcome,
   removeQuestion,
   restoreOutcome,
@@ -353,4 +354,30 @@ test("a removal that went through takes the player out of operators the page cou
   assert.equal(retireOperator({ ...fresh, at: 5, failed: true }, steve, 4).list, fresh.list);
   // Never read: nothing to take him out of.
   assert.equal(retireOperator(UNREAD, steve, 4), UNREAD);
+});
+
+test("an unconfirmed change says the list was read again only while the list on screen is from after it", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  const players = (at: number, failed: boolean) => ({ list: [steve], failed, at });
+  // Players was already out of date (from read 3). The change's own read (5)
+  // was overtaken by a Retry (6) that failed, and landed late, so the list
+  // on screen is still read 3's.
+  const unsure = { player: steve, operation: "add" as const, code: "unavailable", after: 5, operatorIn: [] };
+  const stale = playerLine(unsure, players(3, true));
+  assert.match(stale, /^We couldn’t confirm that Steve was added\. The list couldn’t be read again just now/);
+  assert.doesNotMatch(stale, /has been read again/);
+  // A list read after the change is on screen: it was read again, even when
+  // a later read failed and the section says it may be out of date.
+  assert.match(playerLine(unsure, players(5, false)), /The list has been read again and shows what the server has\./);
+  assert.match(playerLine(unsure, players(6, true)), /The list has been read again/);
+  // A change that went through says the same whatever the list.
+  const added = { ...unsure, code: "" };
+  assert.equal(playerLine(added, players(3, true)), playerLine(added, players(5, false)));
+  const removed = { player: steve, operation: "remove" as const, code: "", after: 5, operatorIn: ["Survival"] };
+  assert.equal(playerLine(removed, players(3, true)), "Steve is off the allowlist and is no longer an operator in Survival.");
+  // Operators decides the same way, from the list it shows.
+  const op = { player: steve, operation: "add" as const, code: "unavailable", after: 5 };
+  const ops = (at: number, failed: boolean) => ({ list: [{ id: "survival", operators: [] }], failed, at });
+  assert.match(operatorLine(survival, lastIn(survival, op), ops(3, true)), /The list couldn’t be read again just now/);
+  assert.match(operatorLine(survival, lastIn(survival, op), ops(6, true)), /The list has been read again/);
 });
