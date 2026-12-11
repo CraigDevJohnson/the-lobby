@@ -22,6 +22,7 @@ import {
   removeQuestion,
   rowsOf,
   signOutOutcome,
+  staysInDoubt,
   toolGroups,
   unsureNote,
   type Member,
@@ -272,4 +273,18 @@ test("Lobby Admin, and a Member who holds it, are changed only by the Owner comm
   assert.equal(removeOutcome(KID, "owner_command"), "kid@example.com holds Lobby Admin, so only the Owner command removes them.");
   assert.equal(grantOutcome(KID, "Lobby Admin", true, "owner_command"), "Lobby Admin is given and taken only with the Owner command.");
   assert.equal(addOutcome(KID, "owner_command"), "Lobby Admin is given only with the Owner command. Nobody was added.");
+});
+
+test("a change the site didn't confirm is held until a list shows what it did, unless the person can't see the Members any more", () => {
+  // The change's own answer left it unconfirmed, and the read after it
+  // showed no list: the Members, or access, couldn't be read.
+  assert.equal(staysInDoubt("unavailable", "unavailable"), true);
+  assert.equal(staysInDoubt("unavailable", "access-failed"), true);
+  // The list read after it shows what the site has.
+  assert.equal(staysInDoubt("unavailable", "roster"), false);
+  // Signed out, or without Lobby Admin now: the page says nothing about the Members.
+  assert.equal(staysInDoubt("unavailable", "signed-out"), false);
+  assert.equal(staysInDoubt("unavailable", "denied"), false);
+  // A refusal said the change wasn't made.
+  for (const code of ["not_member", "owner_command", "self", "already_member"]) assert.equal(staysInDoubt(code, "unavailable"), false);
 });

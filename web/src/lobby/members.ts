@@ -171,6 +171,14 @@ export function unsureNote(p: Pending): string {
 // What the page says once a Retry has read the list after such a change.
 export const checkedNote = (p: Pending) => `${unsureNote(p)} The list now shows what the site has.`;
 
+// staysInDoubt says whether a change is held, and named on the page until a
+// list comes back: its own answer (code) left it unconfirmed, and the read
+// after it (after) showed no list, because the Members or the person's
+// access couldn't be read. A read that finds them signed out, or without
+// Lobby Admin, ends what the page says about the Members, so it drops it.
+export const staysInDoubt = (code: string, after: Answer["kind"]) =>
+  code === "unavailable" && (after === "unavailable" || after === "access-failed");
+
 const COULD_NOT_TELL = "We couldn’t tell whether that change was saved. The list has been read again and shows what the site has.";
 
 // What the page says after a change. code is empty when it went through;

@@ -24,6 +24,7 @@ import {
   setGrant,
   signOutMember,
   signOutOutcome,
+  staysInDoubt,
   toolName,
   unsureNote,
   type Answer,
@@ -66,9 +67,10 @@ export function LobbyAdmin() {
   // The question one row asks: Remove's, or their player for the allowlist
   // with what has been typed. Opening one closes any other.
   const [asking, setAsking] = useState<Asking | null>(null);
-  // A change the page couldn't confirm and couldn't read the list after.
-  // Reads that fail keep it; the next list shown says what it was. doubted
-  // is the same, for the answers that arrive before the next render.
+  // A change the page couldn't confirm and couldn't read the list after
+  // (staysInDoubt). The problem panels name it, reads that fail keep it,
+  // and the next list shown says what it was. doubted is the same, for the
+  // answers that arrive before the next render.
   const [doubt, setDoubt] = useState<Pending | null>(null);
   const doubted = useRef<Pending | null>(null);
   // Today, as of the newest list, so "last here" is said against the
@@ -128,7 +130,9 @@ export function LobbyAdmin() {
   // show puts the newest answer on screen; an older one arriving late is
   // dropped. A list ends what the last change said, which described the
   // list before it, and what the last add said once a Member has come or
-  // gone. A list after a change in doubt says what it was.
+  // gone. A list after a change in doubt says what it was. Signed out or
+  // without Lobby Admin, the page says nothing about the Members, so a
+  // change in doubt is dropped.
   const show = useCallback(
     (answer: Answer, id: number) => {
       if (id !== latest.current) return false;
@@ -155,6 +159,7 @@ export function LobbyAdmin() {
           break;
         case "signed-out":
         case "denied":
+          hold(null);
           setView({ kind: answer.kind });
           break;
       }
@@ -233,8 +238,9 @@ export function LobbyAdmin() {
 
   // change sends one change and shows the list it answers with. A refusal
   // or an answer the page can't read is followed by a fresh read, so the
-  // page never shows something the table doesn't have; if that read fails
-  // too, the page holds the change in doubt.
+  // page never shows something the table doesn't have; when the change was
+  // left unconfirmed and that read shows no list either, the page holds the
+  // change in doubt.
   const change = async (p: Pending, send: () => Promise<Answer>) => {
     if (!begin(p)) return "busy";
     const id = latest.current;
@@ -247,7 +253,7 @@ export function LobbyAdmin() {
     const code = answer.kind === "refused" ? answer.code : "unavailable";
     const { answer: reread, on } = await load();
     end();
-    if (on && reread.kind === "unavailable" && code === "unavailable") hold(p);
+    if (on && staysInDoubt(code, reread.kind)) hold(p);
     return code;
   };
 
@@ -349,6 +355,8 @@ export function LobbyAdmin() {
   // The lead says what the page is for, to the Owner and to a Visitor about
   // to sign in; a problem says what's wrong instead.
   const showLead = view.kind === "checking" || view.kind === "roster" || view.kind === "signed-out";
+  // Both problem panels name a change in doubt.
+  const unsure = doubt ? `${unsureNote(doubt)} Retry to see what the site has.` : "";
 
   return (
     <div className="page lobby-admin">
@@ -417,10 +425,8 @@ export function LobbyAdmin() {
             title={view.kind === "access-failed" ? "We couldn’t check your access." : "We can’t load the Members right now."}
             detail={
               view.kind === "access-failed"
-                ? "This doesn’t mean your access has changed."
-                : doubt
-                  ? `${unsureNote(doubt)} Retry to see what the site has.`
-                  : "Nothing has been changed."
+                ? `This doesn’t mean your access has changed.${unsure ? ` ${unsure}` : ""}`
+                : unsure || "Nothing has been changed."
             }
           >
             <button
