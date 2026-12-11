@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import { getStatus, startWorld, stopWorld, type Problem, type StatusAnswer, type WorldAnswer } from "./api";
@@ -303,6 +312,11 @@ export function Launcher() {
   // When no world is confirmed, one Check status again serves the board,
   // rather than the same button in every column.
   const checkBoard = !!worlds && worlds.length > 1 && worlds.every((w) => w.state === "unknown");
+  // Side by side, the worlds stand in rows of up to three, evened out: four
+  // make two rows of two. The last world spans what its row has left.
+  const count = worlds?.length ?? 0;
+  const columns = Math.ceil(count / Math.ceil(count / 3)) || 1;
+  const columnsLeft = columns - ((count - 1) % columns);
   // A world the page has no drawing for is told apart by its flag, which
   // comes from its id and from the worlds listed before it.
   const ids = worlds?.map((w) => w.id ?? "").join(" ") ?? "";
@@ -603,7 +617,11 @@ export function Launcher() {
                   {rechecked !== null && refreshing === null && <p className="mc-rechecked">{RECHECKED_ALL}</p>}
                 </div>
               )}
-              <Settle className="mc-worlds" within=".mc-server">
+              <Settle
+                className="mc-worlds"
+                within=".mc-server"
+                style={{ "--mc-columns": columns } as CSSProperties}
+              >
                 {worlds.map((w, i) => {
                   const key = worldKey(w);
                   return (
@@ -629,6 +647,7 @@ export function Launcher() {
                       beat={beats}
                       variant={w.id ? flags.get(w.id) : undefined}
                       order={i}
+                      span={i === count - 1 ? columnsLeft : 1}
                     />
                   );
                 })}
@@ -691,6 +710,7 @@ function WorldCard({
   beat,
   variant,
   order,
+  span,
 }: {
   world: World;
   request: Request;
@@ -718,6 +738,8 @@ function WorldCard({
   beat: number;
   variant: Variant | undefined;
   order: number;
+  // How many of its row's columns the world takes, side by side.
+  span: number;
 }) {
   const name = named(world);
   const state = world.state;
@@ -764,7 +786,13 @@ function WorldCard({
   };
 
   return (
-    <section id={id} className="mc-server" data-world={worldKey(world)} aria-labelledby={`${id}-title`}>
+    <section
+      id={id}
+      className="mc-server"
+      data-world={worldKey(world)}
+      aria-labelledby={`${id}-title`}
+      style={span > 1 ? ({ "--mc-span": span } as CSSProperties) : undefined}
+    >
       <div className="mc-server-head">
         {/* The plot draws the state the words show: once Start is pressed it is
             already starting, as the label is. */}
