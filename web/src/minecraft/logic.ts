@@ -282,33 +282,46 @@ const LEADS: Record<ServerState, string> = {
   unknown: "Check the server’s status before starting it or joining.",
 };
 
+// inProse puts items in a sentence's list: a, "a and b", "a, b and c".
+function inProse<T>(items: readonly T[]): (T | string)[] {
+  return items.flatMap((x, i) => (i === 0 ? [x] : [i === items.length - 1 ? " and " : ", ", x]));
+}
+
 // names lists worlds in prose: "Creative", "Survival and Creative",
 // "Survival, Creative and Adventure".
-export function names(worlds: readonly { name: string }[]): string {
-  const n = worlds.map((w) => w.name);
-  return n.length < 2 ? (n[0] ?? "") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
-}
+export const names = (worlds: readonly { name: string }[]) => inProse(worlds.map((w) => w.name)).join("");
+
+// cardId is the id of a world's card on the page, which the lead links to.
+export const cardId = (w: World) => `world-${w.id ?? "server"}`;
+
+// The lead is words, with a ready world's name as a link to its card, which
+// on a phone can be far down the page.
+export type Lead = readonly (string | { world: string; href: string })[];
+export const leadText = (lead: Lead) => lead.map((p) => (typeof p === "string" ? p : p.world)).join("");
 
 // lead is the line under the page title: what to do now. Until the page has
 // a server to show, it says what the page is for. With several worlds it
 // names the ones that are up, or on their way up, and otherwise says how
 // the worlds work.
-export function lead(worlds: readonly World[] | null): string {
-  if (!worlds?.length) return LEADS.stopped;
+export function lead(worlds: readonly World[] | null): Lead {
+  if (!worlds?.length) return [LEADS.stopped];
   if (worlds.length === 1 && !worlds[0].id) {
     const s = worlds[0];
     if (s.state === "ready" && !hasDetails(s.connection))
-      return "The server is up, but there’s no address to join with yet.";
-    return LEADS[s.state];
+      return ["The server is up, but there’s no address to join with yet."];
+    return [LEADS[s.state]];
   }
   const up = worlds.filter((w) => w.state === "ready" && hasDetails(w.connection));
-  if (up.length === 1) return `${up[0].name} is up. Copy its address and join from Minecraft.`;
-  if (up.length > 1) return `${names(up)} are up. Copy an address and join from Minecraft.`;
+  if (up.length)
+    return [
+      ...inProse(up.map((w) => ({ world: w.name, href: `#${cardId(w)}` }))),
+      up.length === 1 ? " is up. Copy its address and join from Minecraft." : " are up. Copy an address and join from Minecraft.",
+    ];
   const starting = worlds.filter((w) => w.state === "starting");
   if (starting.length)
-    return `Get set up to join while ${names(starting)} ${starting.length === 1 ? "starts" : "start"}.`;
-  if (worlds.every((w) => w.state === "unknown")) return "Check the worlds’ status before starting one or joining.";
-  return "Each world runs on its own. Start the one you want, then join it from Minecraft.";
+    return [`Get set up to join while ${names(starting)} ${starting.length === 1 ? "starts" : "start"}.`];
+  if (worlds.every((w) => w.state === "unknown")) return ["Check the worlds’ status before starting one or joining."];
+  return ["Each world runs on its own. Start the one you want, then join it from Minecraft."];
 }
 
 // RECHECKED is what the page says when Check status again brings back the

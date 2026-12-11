@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import { getStatus, startWorld, stopWorld, type Problem, type StatusAnswer, type WorldAnswer } from "./api";
@@ -10,6 +10,7 @@ import {
   announcement,
   canStart,
   canStop,
+  cardId,
   describe,
   hasDetails,
   lead,
@@ -72,6 +73,18 @@ const inView = (el: Element) => {
   const r = el.getBoundingClientRect();
   return r.bottom > 0 && r.top < window.innerHeight;
 };
+
+// A ready world's name in the lead goes to its card: the card's top comes
+// into view and focus lands on its state, so what follows in the card (Copy
+// address) is next.
+function toCard(e: MouseEvent<HTMLAnchorElement>) {
+  const card = document.getElementById(e.currentTarget.hash.slice(1));
+  const line = card?.querySelector<HTMLElement>(".mc-state");
+  if (!card || !line) return;
+  e.preventDefault();
+  card.scrollIntoView({ block: "start" });
+  focusHere(line);
+}
 
 // The world a page element belongs to, read from its card.
 const cardOf = (el: Element | null) => el?.closest("[data-world]")?.getAttribute("data-world") ?? null;
@@ -444,7 +457,15 @@ export function Launcher() {
             paragraph once the worlds are in, so nothing moves as they arrive. */}
         {showLead && (
           <Settle key={worlds ? "worlds" : "arriving"} as="p" className="mc-lead" box>
-            {lead(worlds)}
+            {lead(worlds).map((part) =>
+              typeof part === "string" ? (
+                part
+              ) : (
+                <a key={part.href} href={part.href} onClick={toCard}>
+                  {part.world}
+                </a>
+              ),
+            )}
           </Settle>
         )}
 
@@ -664,7 +685,7 @@ function WorldCard({
   // At Ready the joining help says what to do, unless there is nothing to
   // join with yet.
   const showMessage = unsure !== null || state !== "ready" || !hasDetails(world.connection);
-  const id = `world-${world.id ?? "server"}`;
+  const id = cardId(world);
   // Start rises onto its base when the world can be started again while the
   // page is open, as Copy address does when it turns ready.
   const startButton = useRef<HTMLButtonElement>(null);
@@ -678,7 +699,7 @@ function WorldCard({
   };
 
   return (
-    <section className="mc-server" data-world={worldKey(world)} aria-labelledby={`${id}-title`}>
+    <section id={id} className="mc-server" data-world={worldKey(world)} aria-labelledby={`${id}-title`}>
       <div className="mc-server-head">
         {/* The plot draws the state the words show: once Start is pressed it is
             already starting, as the label is. */}
