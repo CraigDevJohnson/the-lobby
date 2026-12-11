@@ -126,7 +126,7 @@ test("announcements speak changes only", () => {
 
 test("lead says what to do now, and admits when there is no address to join with", () => {
   const conn = { java: { address: "mc.example.net" } };
-  assert.equal(leadText(lead(null)), "Start the server, then join from Minecraft.");
+  assert.equal(leadText(lead(null)), "Each world’s status, and how to join it from Minecraft.");
   assert.equal(leadText(lead([{ name: "s", state: "stopped", connection: conn }])), "Start the server, then join from Minecraft.");
   assert.equal(
     leadText(lead([{ name: "s", state: "ready", connection: conn }])),

@@ -428,8 +428,9 @@ export function Launcher() {
   }, [view, check, say]);
 
   const member = view.kind !== "checking" && view.kind !== "signed-out";
-  // The lead says what to do now. A Member who can't use the Launcher yet
-  // isn't told to start anything; the problem says what's wrong.
+  // The lead says what to do now. Until access is confirmed it only says
+  // what the page is for, and a Member who can't use the Launcher sees the
+  // problem in its place.
   const showLead = view.kind === "checking" || view.kind === "signed-out" || view.kind === "worlds";
 
   return (

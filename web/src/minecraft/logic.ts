@@ -300,11 +300,12 @@ export type Lead = readonly (string | { world: string; href: string })[];
 export const leadText = (lead: Lead) => lead.map((p) => (typeof p === "string" ? p : p.world)).join("");
 
 // lead is the line under the page title: what to do now. Until the page has
-// a server to show, it says what the page is for. With several worlds it
+// a server to show, which may be never for someone without access, it only
+// says what the page is for and asks nothing of them. With several worlds it
 // names the ones that are up, or on their way up, and otherwise says how
 // the worlds work.
 export function lead(worlds: readonly World[] | null): Lead {
-  if (!worlds?.length) return [LEADS.stopped];
+  if (!worlds?.length) return ["Each world’s status, and how to join it from Minecraft."];
   if (worlds.length === 1 && !worlds[0].id) {
     const s = worlds[0];
     if (s.state === "ready" && !hasDetails(s.connection))
