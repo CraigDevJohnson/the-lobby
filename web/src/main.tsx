@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
-import { App, type Initial } from "./App";
+import { App, signInNotice, type Initial } from "./App";
 import { FamilyDevices } from "./Devices";
 import { Foundry, FoundryAdmin } from "./foundry/Foundry";
 import { MinecraftAdmin } from "./minecraft/Admin";
@@ -57,7 +57,7 @@ const tree = (
     ) : page === "devices" ? (
       <FamilyDevices />
     ) : (
-      <App initial={initial} />
+      <App initial={initial} notice={signInNotice(window.location.search)} />
     )}
   </StrictMode>
 );

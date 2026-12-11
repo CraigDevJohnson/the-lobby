@@ -17,7 +17,16 @@ type View = { kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby:
 
 type Me = { role: "visitor" } | { role: "member"; email: string; tools?: string[] };
 
-const NOTICES: readonly string[] = ["not-invited", "failed", "unavailable"];
+// The sign-in outcomes the welcome explains. The server answers
+// /?signin=<outcome> with the welcome prerendered with its notice
+// (internal/web/ui.go), so the notice is there at first paint.
+export const SIGN_IN_NOTICES: readonly SignInNotice[] = ["not-invited", "failed", "unavailable"];
+
+// The sign-in outcome an address's query names, if the welcome explains it.
+export function signInNotice(search: string): SignInNotice | undefined {
+  const outcome = new URLSearchParams(search).get("signin");
+  return SIGN_IN_NOTICES.find((notice) => notice === outcome);
+}
 
 async function fetchMe(): Promise<Me> {
   const res = await fetch("/api/me", { credentials: "same-origin", headers: { Accept: "application/json" } });
@@ -25,9 +34,9 @@ async function fetchMe(): Promise<Me> {
   return (await res.json()) as Me;
 }
 
-export function App({ initial }: { initial: Initial }) {
+export function App({ initial, notice }: { initial: Initial; notice?: SignInNotice }) {
   const [view, setView] = useState<View>(
-    initial === "checking" ? { kind: "lobby", lobby: { kind: "checking" } } : { kind: "welcome" },
+    initial === "checking" ? { kind: "lobby", lobby: { kind: "checking" } } : { kind: "welcome", notice },
   );
 
   // Only the newest access check may update the screen: an older answer
@@ -64,18 +73,14 @@ export function App({ initial }: { initial: Initial }) {
     void check(true);
   }, [retrying, check]);
 
-  // First load: the welcome reads any sign-in outcome from the address; the
-  // lobby asks the server who this is.
+  // First load: the lobby asks the server who this is. The welcome arrives
+  // already showing any sign-in outcome, which then leaves the address.
   useEffect(() => {
     if (initial === "checking") {
       void check();
       return;
     }
     const url = new URL(window.location.href);
-    const notice = url.searchParams.get("signin");
-    if (notice && NOTICES.includes(notice)) {
-      setView({ kind: "welcome", notice: notice as SignInNotice });
-    }
     if (url.searchParams.has("signin")) {
       url.searchParams.delete("signin");
       window.history.replaceState(null, "", url.pathname + url.search + url.hash);

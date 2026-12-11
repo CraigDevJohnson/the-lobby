@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { renderToString } from "react-dom/server";
-import { App, titles as appTitles } from "./App";
+import { App, SIGN_IN_NOTICES, titles as appTitles } from "./App";
 import { FamilyDevices } from "./Devices";
 import { Foundry, FoundryAdmin } from "./foundry/Foundry";
 import { MinecraftAdmin } from "./minecraft/Admin";
@@ -11,6 +11,9 @@ import { SignedOut } from "./SignedOut";
 import { SharedWishList } from "./wish/SharedWishList";
 import { WishLists } from "./wish/WishLists";
 import { LetsPlanSoccer } from "./soccer/LetsPlanSoccer";
+import type { SignInNotice } from "./Welcome";
+
+export { SIGN_IN_NOTICES };
 
 // Each prerendered page, keyed by the value main.tsx reads from data-initial.
 export type Page =
@@ -43,7 +46,7 @@ export const titles: Record<Page, string> = {
   devices: "Family devices · The Lobby",
 };
 
-export function render(page: Page): string {
+export function render(page: Page, notice?: SignInNotice): string {
   return renderToString(
     <StrictMode>
       {page === "privacy" ? (
@@ -69,7 +72,7 @@ export function render(page: Page): string {
       ) : page === "devices" ? (
         <FamilyDevices />
       ) : (
-        <App initial={page} />
+        <App initial={page} notice={notice} />
       )}
     </StrictMode>,
   );

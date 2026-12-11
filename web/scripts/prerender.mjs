@@ -5,12 +5,15 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const dist = here("../../internal/web/dist/");
 const ssr = here("../dist-ssr/entry-server.js");
 
-const { render, titles } = await import(ssr);
+const { render, titles, SIGN_IN_NOTICES } = await import(ssr);
 const template = await readFile(dist + "index.html", "utf8");
 
 const lobby = "The Lobby is a shared place for family and friends.";
-for (const [file, page, description] of [
+for (const [file, page, description, notice] of [
   ["index.html", "welcome", lobby],
+  // The welcome holding each sign-in outcome's notice, which the server
+  // answers /?signin=<outcome> with (internal/web/ui.go).
+  ...SIGN_IN_NOTICES.map((outcome) => [`welcome-${outcome}.html`, "welcome", lobby, outcome]),
   ["checking.html", "checking", lobby],
   ["privacy.html", "privacy", "What The Lobby keeps, why, and what you control."],
   [
@@ -32,7 +35,7 @@ for (const [file, page, description] of [
     .replaceAll("<!--title-->", titles[page])
     .replaceAll("<!--description-->", description)
     .replace("<!--initial-->", page)
-    .replace("<!--app-->", render(page));
+    .replace("<!--app-->", render(page, notice));
   await writeFile(dist + file, html);
 }
 

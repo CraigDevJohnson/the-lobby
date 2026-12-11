@@ -23,6 +23,14 @@ func UI() fs.FS {
 	return sub
 }
 
+// The public welcome holding the notice for each sign-in outcome, rendered
+// at build time, so the notice is there at first paint.
+var welcomeWithNotice = map[string]string{
+	signinFailed:      "welcome-failed.html",
+	signinNotInvited:  "welcome-not-invited.html",
+	signinUnavailable: "welcome-unavailable.html",
+}
+
 const (
 	// The public welcome, rendered in full at build time.
 	welcomePage = "index.html"
@@ -66,6 +74,8 @@ func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
 	name := welcomePage
 	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
 		name = checkingPage
+	} else if page, ok := welcomeWithNotice[r.URL.Query().Get("signin")]; ok {
+		name = page
 	}
 	h.page(w, name)
 }
