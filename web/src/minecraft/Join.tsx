@@ -339,15 +339,20 @@ export function WorldValues({
             </p>
             {v.value ? (
               <div className="mc-value-row">
+                {/* The parts are seen and the whole value is read, as one
+                    piece. Copying by hand selects the parts, so it sits
+                    outside them and is never copied. */}
+                <span className="visually-hidden mc-value-whole">{v.value}</span>
                 <span
                   ref={(el) => {
                     if (el) texts.current.set(where, el);
                     else texts.current.delete(where);
                   }}
                   className="mc-value-text"
+                  aria-hidden="true"
                 >
                   {segments(v.value).map((part, j) => (
-                    <span key={j} className="mc-seg" role="none">
+                    <span key={j} className="mc-seg">
                       {part}
                     </span>
                   ))}

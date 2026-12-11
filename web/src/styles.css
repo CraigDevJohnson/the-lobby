@@ -3107,6 +3107,13 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
+/* The read copy of a value or an address stays out of a selection, so what
+   is copied by hand holds it once. */
+.mc-value-whole,
+.fd-host-whole {
+  user-select: none;
+}
+
 .mc-value-missing {
   margin-top: 0.35rem;
   font-family: var(--font-display);

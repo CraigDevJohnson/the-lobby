@@ -735,11 +735,16 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
           <p className="fd-address">
             Opens{" "}
             <span className="fd-host">
-              {segments(address(link)).map((part, i) => (
-                <span key={i} className="fd-seg" role="none">
-                  {part}
-                </span>
-              ))}
+              {/* The parts are seen and the whole address is read, as one
+                  piece. */}
+              <span className="visually-hidden fd-host-whole">{address(link)}</span>
+              <span aria-hidden="true">
+                {segments(address(link)).map((part, i) => (
+                  <span key={i} className="fd-seg">
+                    {part}
+                  </span>
+                ))}
+              </span>
             </span>
           </p>
           {note && <p className="fd-caveat">{note}</p>}
