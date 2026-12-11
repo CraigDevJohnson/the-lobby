@@ -78,8 +78,10 @@ export function LobbyAdmin() {
   const [rechecked, setRechecked] = useState("");
   // The newest read or change, whose answer is the only one shown.
   const latest = useRef(0);
-  // Whether a change is on its way, from the moment it starts.
-  const changing = useRef(false);
+  // Whether a change or a Retry is on its way, from the moment it starts.
+  // Nothing reads the Members meanwhile but what it reads itself, so no
+  // other answer takes the place of the one it waits for.
+  const waiting = useRef(false);
   // The list on screen, so a new one can tell whether a Member came or went.
   const shown = useRef<Roster | null>(null);
   const problemTitle = useRef<HTMLParagraphElement>(null);
@@ -172,10 +174,10 @@ export function LobbyAdmin() {
   }, [load]);
 
   // A page shown again, from another tab or from the browser's history,
-  // reads the Members again, unless a change is on its way.
+  // reads the Members again, unless a change or a Retry is on its way.
   useEffect(() => {
     const again = () => {
-      if (document.visibilityState === "visible" && !changing.current) void load();
+      if (document.visibilityState === "visible" && !waiting.current) void load();
     };
     const restored = (e: PageTransitionEvent) => {
       if (e.persisted) again();
@@ -195,11 +197,13 @@ export function LobbyAdmin() {
   // Retry says so, and keeps focus on it, when nothing changed. Otherwise
   // show and say move focus to what is there now.
   const retry = async () => {
-    if ((view.kind !== "access-failed" && view.kind !== "unavailable") || view.retrying) return;
+    if ((view.kind !== "access-failed" && view.kind !== "unavailable") || waiting.current) return;
     const kind = view.kind;
+    waiting.current = true;
     setView({ kind, retrying: true });
     setRechecked("");
     const { answer, on } = await load();
+    waiting.current = false;
     if (on && answer.kind === kind) {
       setView({ kind, retrying: false, retried: true });
       requestAnimationFrame(() => setRechecked(kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE));
@@ -212,8 +216,8 @@ export function LobbyAdmin() {
   // one the change is about. The question p answers stays open; any other
   // closes.
   const begin = (p: Pending) => {
-    if (changing.current) return false;
-    changing.current = true;
+    if (waiting.current) return false;
+    waiting.current = true;
     latest.current++;
     setPending(p);
     if (p.kind === "add") setAdded(null);
@@ -223,7 +227,7 @@ export function LobbyAdmin() {
   };
 
   const end = () => {
-    changing.current = false;
+    waiting.current = false;
     setPending(null);
   };
 
