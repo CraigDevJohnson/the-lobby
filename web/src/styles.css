@@ -5203,3 +5203,71 @@ a:hover {
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* A phone at a large text size, or zoomed in: under 18rem cards and buttons
+   give their padding to the words, and what sat side by side stacks. */
+@media (max-width: 18rem) {
+  .soccer-card,
+  .mcx,
+  .devices-profile {
+    padding-inline: 0.75rem;
+  }
+
+  .lobby-cabinet .lobby-collection {
+    --collection-padding: 0.5rem;
+  }
+
+  .lobby-cabinet .tool-card {
+    padding-inline: 0.5rem;
+  }
+
+  .lobby-cabinet .tool-card-name {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .tactile,
+  .quiet-button {
+    max-width: 100%;
+    padding-inline: 0.75rem;
+  }
+
+  .soccer-option {
+    gap: 0.5rem;
+    padding-inline: 0.5rem;
+  }
+
+  .devices-steps li {
+    padding-left: 0;
+    padding-top: 2.25rem;
+  }
+
+  .mca-grid[data-stacked] .mca-cell {
+    flex-wrap: wrap;
+  }
+
+  .mc-state,
+  .fd-state {
+    flex-direction: column;
+  }
+
+  .mc-copy {
+    white-space: normal;
+  }
+
+  .mc-tabs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mc-tab {
+    flex-direction: row;
+  }
+
+  .mc-tabs[data-marker] .mc-tab-marker {
+    display: none;
+  }
+
+  .mc-tabs[data-marker] .mc-tab[aria-selected="true"]::after {
+    background: var(--seafoam);
+  }
+}

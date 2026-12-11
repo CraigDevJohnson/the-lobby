@@ -197,3 +197,21 @@
     padding: 1.25rem;
   }
 }
+
+/* At a large text size the pitch drops under the introduction, and a
+   section's title runs on from its step number like a sentence. */
+@media (max-width: 18rem) {
+  .soccer-opening {
+    flex-wrap: wrap;
+  }
+
+  .soccer-task-title,
+  .fd-section-title {
+    display: block;
+  }
+
+  .soccer-task-title .tool-step,
+  .fd-section-title .tool-step {
+    margin-inline-end: 0.625rem;
+  }
+}
