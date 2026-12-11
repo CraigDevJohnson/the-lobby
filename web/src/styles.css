@@ -3664,11 +3664,11 @@ a:hover {
 
 /* Lines and titles that take focus when what was pressed has gone show the
    ring only to a keyboard. */
-:is(.la-title, .mcx-title, .mcx-said, .mcx-confirm-question):focus:not(:focus-visible) {
+:is(.la-title, .mcx-title, .mcx-said, .mcx-confirm-question, .la-who .mcx-name):focus:not(:focus-visible) {
   outline: none;
 }
 
-:is(.la-title, .mcx-title, .mcx-said):focus-visible {
+:is(.la-title, .mcx-title, .mcx-said, .la-who .mcx-name):focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 6px;
   border-radius: 0.25rem;
@@ -3732,8 +3732,10 @@ a:hover {
 }
 
 /* The Members card's rule under its lead, then one row per Member: the
-   address and its line beside the row's actions, the Tools across the full
-   width below. */
+   address and its line beside the row's actions, then across the row's
+   full width its Tools, the question an action asks, and what the last
+   change to the row did. The markup is in that order too, so keyboard
+   order follows the screen at every width. */
 .la-members .mcx-list {
   margin-top: 1.25rem;
 }
@@ -3741,9 +3743,6 @@ a:hover {
 .la-member {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "who acts"
-    "tools tools";
   align-items: start;
   gap: 0.75rem 1rem;
   padding-block: 1.125rem;
@@ -3754,29 +3753,22 @@ a:hover {
 }
 
 .la-who {
-  grid-area: who;
   min-width: 0;
 }
 
 .la-acts {
-  grid-area: acts;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.5rem 0.75rem;
 }
 
-.la-member .la-tools {
-  grid-area: tools;
+.la-member > :is(.la-tools, .la-asking, .la-said) {
+  grid-column: 1 / -1;
 }
 
-/* Remove's question, and the one asking for a player, take the row's full
-   width under the Tools, so the address keeps its room while they ask. */
-.la-acts[data-confirm] {
-  grid-area: auto;
-  grid-column: 1 / -1;
-  grid-row: 3;
-  justify-content: flex-start;
+.la-member > .la-said {
+  margin-top: 0;
 }
 
 .la-you {
@@ -3795,10 +3787,16 @@ a:hover {
   line-height: 1.4;
 }
 
-/* The Tools: three across where there is room, which puts Your Tools on
-   the first row and the Admin Tools under them, as The VIP Lobby orders
-   them. */
+/* The Tools, in The VIP Lobby's sections: Your Tools, then Admin Tools,
+   each its name over its boxes. */
 .la-tools {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.la-group,
+.la-player {
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -3839,14 +3837,6 @@ a:hover {
 .la-tool input:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 3px;
-}
-
-.la-tool[data-mine] {
-  cursor: default;
-}
-
-.la-tool input:disabled {
-  opacity: 0.6;
 }
 
 .la-note {
@@ -3893,10 +3883,6 @@ a:hover {
 
 .la-player-name {
   width: min(100%, 22rem);
-}
-
-.la-ask {
-  flex: 1 1 100%;
 }
 
 .la-ask-line {
@@ -3961,10 +3947,6 @@ a:hover {
 @media (max-width: 40rem) {
   .la-member {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "who"
-      "tools"
-      "acts";
   }
 
   .la-acts {

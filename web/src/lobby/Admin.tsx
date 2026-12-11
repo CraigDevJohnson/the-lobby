@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { changePlayer, EDITION, nameProblem, playerOutcome, type Edition, type Player } from "../minecraft/adminTools";
 import { register, useFocusNext } from "../minecraft/focusNext";
 import { SignOut } from "../SignOut";
@@ -8,26 +8,35 @@ import {
   addedLine,
   addMember,
   addOutcome,
+  ALLOWLIST_STAYS,
+  checkedNote,
   emailProblem,
   getRoster,
   grantOutcome,
   inviteText,
   lastHereLine,
+  leavesPlayerOnAllowlist,
+  lobbyAdminLine,
   MINECRAFT,
   offersAllowlist,
   otherGrants,
   OWN_GRANT,
+  placeFor,
   playerLabel,
   removeMember,
   removeOutcome,
+  removeQuestion,
   setGrant,
   signOutMember,
   signOutOutcome,
+  toolGroups,
+  toolName,
   unsureNote,
   type Answer,
   type InviteEmail,
   type Member,
   type Pending,
+  type Place,
   type Roster,
 } from "./members";
 import { SiteCard } from "./SiteCard";
@@ -48,14 +57,20 @@ type View =
   | { kind: "signed-out" }
   | { kind: "denied" }
   | { kind: "access-failed"; retrying: boolean; retried?: boolean }
-  // note: a change the page couldn't confirm, kept until the list can be
+  // doubt: a change the page couldn't confirm, kept until the list can be
   // read again.
-  | { kind: "unavailable"; retrying: boolean; retried?: boolean; note?: string }
+  | { kind: "unavailable"; retrying: boolean; retried?: boolean; doubt?: Pending }
   | { kind: "roster"; roster: Roster };
 
-const GRANTS = TOOLS.map((t) => ({ id: t.id, name: t.name }));
-const KNOWN = GRANTS.map((g) => g.id);
-const nameOf = (id: string) => GRANTS.find((g) => g.id === id)?.name ?? id;
+// What the last change to the list did, and where that is said.
+type Said = { at: Place; text: ReactNode } | null;
+
+const GROUPS = toolGroups(TOOLS);
+const KNOWN = TOOLS.map((t) => t.id);
+
+// A Member's row is named by its address line, whose id is its place in the
+// list, so no address goes into an id, a link or a log.
+const rowId = (i: number) => `la-member-${i}`;
 
 const STILL_NO_ACCESS = "Checked just now. We still couldn’t check your access.";
 const STILL_UNAVAILABLE = "Checked just now. We still can’t load the Members.";
@@ -67,7 +82,7 @@ export function LobbyAdmin() {
   const [view, setView] = useState<View>({ kind: "checking" });
   const [pending, setPending] = useState<Pending | null>(null);
   // What the last change to the list did, and what the last add did.
-  const [listSaid, setListSaid] = useState<React.ReactNode>("");
+  const [said, setSaid] = useState<Said>(null);
   const [added, setAdded] = useState<{ email: string; text: string; player?: string; invite?: string } | null>(null);
   // The address whose Remove is asking first.
   const [removing, setRemoving] = useState("");
@@ -78,19 +93,27 @@ export function LobbyAdmin() {
   // reader's own calendar; nothing reads it before the first list.
   const [now, setNow] = useState(() => new Date(0));
   const latest = useRef(0);
+  // The list on screen, as soon as it is shown, so an outcome said right
+  // after a change finds its place in the list that change answered with.
+  const shown = useRef<Roster | null>(null);
   const problemTitle = useRef<HTMLParagraphElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const listStatus = useRef<HTMLParagraphElement>(null);
+  const rowStatus = useRef(new Map<string, HTMLParagraphElement>());
+  const focusNext = useFocusNext();
   // Said aloud only: a Retry that came back with the same problem.
-  const [said, setSaid] = useState("");
+  const [rechecked, setRechecked] = useState("");
 
   // show puts the newest answer on screen; an older one arriving late is
-  // dropped. A refusal leaves the view as it is.
+  // dropped. A refusal leaves the view as it is. An outcome said in a row
+  // the new list no longer has moves under the list.
   const show = useCallback((answer: Answer, id: number) => {
     if (id !== latest.current) return false;
     switch (answer.kind) {
       case "roster":
+        shown.current = answer.roster;
         setView({ kind: "roster", roster: answer.roster });
+        setSaid((s) => s && (s.at.kind === "row" ? { ...s, at: placeFor(answer.roster, s.at.email) } : s));
         setNow(new Date());
         break;
       case "access-failed":
@@ -104,6 +127,21 @@ export function LobbyAdmin() {
     }
     return true;
   }, []);
+
+  // say puts what a change did in that Member's row, or under the list once
+  // the row is gone, and returns where.
+  const say = useCallback((email: string, text: ReactNode) => {
+    const at = placeFor(shown.current, email);
+    setSaid({ at, text });
+    return at;
+  }, []);
+
+  // focusSaid moves focus to the line that says what happened, once it is
+  // on screen.
+  const focusSaid = useCallback(
+    (at: Place) => focusNext(() => (at.kind === "row" ? rowStatus.current.get(at.email) : listStatus.current)),
+    [focusNext],
+  );
 
   const load = useCallback(async () => {
     const id = ++latest.current;
@@ -138,21 +176,23 @@ export function LobbyAdmin() {
     document.title = "Lobby Admin · The Lobby";
   }, []);
 
-  // Retry keeps focus where it is and says so when nothing changed; when
-  // the Members come back, focus goes to the page's first heading.
+  // Retry keeps focus where it is and says so when nothing changed. When
+  // the Members come back after a change in doubt, the page says, in that
+  // Member's row or under the list, that the list shows what the site has,
+  // and focus goes there; otherwise to the page's first heading.
   const retry = useCallback(async () => {
     if ((view.kind !== "access-failed" && view.kind !== "unavailable") || view.retrying) return;
     const kind = view.kind;
-    const note = view.kind === "unavailable" ? view.note : undefined;
-    setView({ kind, retrying: true, note });
-    setSaid("");
-    const { answer, shown } = await load();
-    if (shown && answer.kind === kind) {
-      setView({ kind, retrying: false, retried: true, note });
-      requestAnimationFrame(() => setSaid(kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE));
-    }
-    else if (shown) requestAnimationFrame(() => (problemTitle.current ?? title.current)?.focus());
-  }, [view, load]);
+    const doubt = view.kind === "unavailable" ? view.doubt : undefined;
+    setView({ kind, retrying: true, doubt });
+    setRechecked("");
+    const { answer, shown: on } = await load();
+    if (on && answer.kind === kind) {
+      setView({ kind, retrying: false, retried: true, doubt });
+      requestAnimationFrame(() => setRechecked(kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE));
+    } else if (on && answer.kind === "roster" && doubt) focusSaid(say(doubt.email, checkedNote(doubt)));
+    else if (on) requestAnimationFrame(() => (problemTitle.current ?? title.current)?.focus());
+  }, [view, load, say, focusSaid]);
 
   // change sends one change and shows the list it answers with. A refusal
   // or an answer the page can't read is followed by a fresh read, so the
@@ -164,7 +204,7 @@ export function LobbyAdmin() {
       setPending(p);
       setOffering("");
       if (p.kind === "add") setAdded(null);
-      else setListSaid("");
+      else setSaid(null);
       const id = ++latest.current;
       const answer = await send();
       if (answer.kind === "roster") {
@@ -178,10 +218,10 @@ export function LobbyAdmin() {
         return answer.kind;
       }
       const code = answer.kind === "refused" ? answer.code : "unavailable";
-      const { answer: reread, shown } = await load();
+      const { answer: reread, shown: on } = await load();
       setPending(null);
-      if (shown && reread.kind === "unavailable" && code === "unavailable") {
-        setView({ kind: "unavailable", retrying: false, note: unsureNote(p) });
+      if (on && reread.kind === "unavailable" && code === "unavailable") {
+        setView({ kind: "unavailable", retrying: false, doubt: p });
       }
       return code;
     },
@@ -194,19 +234,19 @@ export function LobbyAdmin() {
   const grant = async (m: Member, tool: string, granted: boolean) => {
     const code = await change({ kind: "grant", email: m.email, tool, granted }, () => setGrant(m.email, tool, granted));
     if (code === "busy") return;
-    const said = grantOutcome(m.email, nameOf(tool), granted, code);
-    if (code !== "" || tool !== MINECRAFT || !allowlist) setListSaid(said);
+    const text = grantOutcome(m.email, toolName(tool), granted, code);
+    if (code !== "" || tool !== MINECRAFT || !allowlist) say(m.email, text);
     else if (granted) {
-      setListSaid(said);
+      say(m.email, text);
       // The row asks one question at a time.
       setRemoving((r) => (r === m.email ? "" : r));
       setOffering(m.email);
     } else {
       // The site never knew their player, so it can't take them off.
-      setListSaid(
+      say(
+        m.email,
         <>
-          {said} If their player is on the allowlist, it stays there until you remove it on{" "}
-          <a href="/minecraft/admin">Minecraft Admin</a>.
+          {text} <OnMinecraftAdmin lead={ALLOWLIST_STAYS} linked />
         </>,
       );
     }
@@ -214,17 +254,21 @@ export function LobbyAdmin() {
 
   // putOnAllowlist sends a Member's player to the allowlist and keeps
   // nothing. It is the one change on its way until the answer, which the
-  // site waits up to 23 seconds for while a world is running.
+  // site waits up to 23 seconds for while a world is running. Once the
+  // player is on, the question closes and its row says so; otherwise the
+  // question stays, with what was typed, and answers with the problem.
   const putOnAllowlist = async (m: Member, p: Player) => {
-    if (pending) return;
+    if (pending) return "";
     setPending({ kind: "allowlist", email: m.email });
-    setListSaid("");
+    setSaid(null);
     const code = await changePlayer("add", p);
     setPending(null);
+    const text = playerOutcome("add", p, code, false);
+    if (code !== "") return text;
     setOffering("");
-    setListSaid(playerOutcome("add", p, code, false));
     // The question and its buttons are gone, so focus goes to what happened.
-    requestAnimationFrame(() => listStatus.current?.focus());
+    focusSaid(say(m.email, text));
+    return "";
   };
 
   const remove = async (m: Member) => {
@@ -232,16 +276,27 @@ export function LobbyAdmin() {
     if (code === "busy") return;
     setRemoving("");
     if (code === "") setAdded((a) => (a?.email === m.email ? null : a));
-    setListSaid(removeOutcome(m.email, code));
-    // The row and its buttons are gone, so focus goes to what happened.
-    requestAnimationFrame(() => listStatus.current?.focus());
+    const text = removeOutcome(m.email, code);
+    // The question and its buttons are gone, and the row with them once
+    // the removal went through, so focus goes to what happened.
+    focusSaid(
+      say(
+        m.email,
+        leavesPlayerOnAllowlist(m, code) ? (
+          <>
+            {text} <OnMinecraftAdmin lead={ALLOWLIST_STAYS} linked={allowlist} />
+          </>
+        ) : (
+          text
+        ),
+      ),
+    );
   };
 
   const signOut = async (m: Member, self: boolean) => {
     const code = await change({ kind: "sign-out", email: m.email, self }, () => signOutMember(m.email));
     if (code === "busy") return;
-    setListSaid(signOutOutcome(m.email, self, code));
-    requestAnimationFrame(() => listStatus.current?.focus());
+    focusSaid(say(m.email, signOutOutcome(m.email, self, code)));
   };
 
   // add adds a Member and then, only once they are one, sends their player
@@ -348,8 +403,8 @@ export function LobbyAdmin() {
             detail={
               view.kind === "access-failed"
                 ? "This doesn’t mean your access has changed."
-                : view.note
-                  ? `${view.note} Retry to see what the site has.`
+                : view.doubt
+                  ? `${unsureNote(view.doubt)} Retry to see what the site has.`
                   : "Nothing has been changed."
             }
           >
@@ -376,13 +431,14 @@ export function LobbyAdmin() {
               pending={pending}
               removing={removing}
               offering={offering}
-              said={listSaid}
-              statusRef={listStatus}
+              said={said}
+              listStatus={listStatus}
+              rowStatus={rowStatus.current}
               onGrant={(m, tool, granted) => void grant(m, tool, granted)}
               onAskRemove={setRemoving}
               onRemove={(m) => void remove(m)}
               onSignOut={(m, self) => void signOut(m, self)}
-              onAllowlist={(m, p) => void putOnAllowlist(m, p)}
+              onAllowlist={putOnAllowlist}
               onNotNow={() => setOffering("")}
             />
             <Invite
@@ -397,13 +453,72 @@ export function LobbyAdmin() {
         )}
 
         <p className="visually-hidden" role="status">
-          {said}
+          {rechecked}
         </p>
       </main>
 
       <ToolFooter />
     </div>
   );
+}
+
+// A line that ends by naming Minecraft Admin, where a player is taken off or
+// put on the allowlist, linked for someone who can open it.
+function OnMinecraftAdmin({ lead, linked }: { lead: string; linked: boolean }) {
+  return (
+    <>
+      {lead} {linked ? <a href="/minecraft/admin">Minecraft Admin</a> : "Minecraft Admin"}.
+    </>
+  );
+}
+
+// The Tools' boxes in The VIP Lobby's sections, for a Member's row (named by
+// who) or the invite. Lobby Admin has none: only the Owner command gives it.
+function ToolBoxes({
+  who,
+  checked,
+  busy,
+  sending,
+  onToggle,
+  launcher,
+}: {
+  who?: string;
+  checked: (tool: string) => boolean;
+  // Another change is on its way, so every box waits.
+  busy: boolean;
+  // The box whose change is on its way.
+  sending?: string;
+  onToggle: (tool: string, on: boolean) => void;
+  launcher?: (el: HTMLInputElement | null) => void;
+}) {
+  return GROUPS.map((g) => (
+    <fieldset key={g.title} className="la-group">
+      <legend className="la-tools-label">
+        {g.title}
+        {who && <span className="visually-hidden"> for {who}</span>}
+      </legend>
+      <div className="la-tool-grid">
+        {g.tools.map((t) => {
+          const on = checked(t.id);
+          return (
+            <label key={t.id} className="la-tool">
+              <input
+                ref={t.id === MINECRAFT ? launcher : undefined}
+                type="checkbox"
+                checked={on}
+                aria-disabled={busy || undefined}
+                data-busy={sending === t.id || undefined}
+                onChange={() => {
+                  if (!busy) onToggle(t.id, !on);
+                }}
+              />
+              {t.name}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  ));
 }
 
 function Members({
@@ -413,7 +528,8 @@ function Members({
   removing,
   offering,
   said,
-  statusRef,
+  listStatus,
+  rowStatus,
   onGrant,
   onAskRemove,
   onRemove,
@@ -426,13 +542,14 @@ function Members({
   pending: Pending | null;
   removing: string;
   offering: string;
-  said: React.ReactNode;
-  statusRef: React.RefObject<HTMLParagraphElement | null>;
+  said: Said;
+  listStatus: React.RefObject<HTMLParagraphElement | null>;
+  rowStatus: Map<string, HTMLParagraphElement>;
   onGrant: (m: Member, tool: string, granted: boolean) => void;
   onAskRemove: (email: string) => void;
   onRemove: (m: Member) => void;
   onSignOut: (m: Member, self: boolean) => void;
-  onAllowlist: (m: Member, p: Player) => void;
+  onAllowlist: (m: Member, p: Player) => Promise<string>;
   onNotNow: () => void;
 }) {
   const busy = pending !== null || undefined;
@@ -481,16 +598,22 @@ function Members({
         <p className="mcx-quiet">Nobody is a Member yet.</p>
       ) : (
         <ul className="mcx-list" role="list">
-          {roster.members.map((m) => {
+          {roster.members.map((m, i) => {
             const self = m.email === roster.you;
             const extra = otherGrants(m, KNOWN);
             const added = addedLine(m, now);
             const leaving = pending?.kind === "remove" && pending.email === m.email;
             const signingOut = pending?.kind === "sign-out" && pending.email === m.email;
+            const granting = pending?.kind === "grant" && pending.email === m.email ? pending : null;
+            const asking = removing === m.email || offering === m.email;
+            const canSignOut = self ? m.devices > 1 : m.devices > 0;
+            // The row's plain actions come right after who it is, as they sit
+            // beside it; the question one of them asks, and what the last
+            // change did, come after the Tools, where they show.
             return (
-              <li key={m.email} className="mcx-item la-member">
+              <li key={m.email} className="mcx-item la-member" aria-labelledby={rowId(i)}>
                 <div className="la-who">
-                  <p className="mcx-name">
+                  <p id={rowId(i)} className="mcx-name" tabIndex={-1}>
                     {m.email}
                     {self && (
                       <>
@@ -505,47 +628,52 @@ function Members({
                   </p>
                 </div>
 
-                <fieldset className="la-tools">
-                  <legend className="la-tools-label">
-                    Tools<span className="visually-hidden"> {m.email} can open</span>
-                  </legend>
-                  <div className="la-tool-grid">
-                    {GRANTS.map((g) => {
-                      const mine = self && g.id === OWN_GRANT;
-                      const asking = pending?.kind === "grant" && pending.email === m.email && pending.tool === g.id;
-                      const on = asking ? pending.granted : m.tools.includes(g.id);
-                      return (
-                        <label key={g.id} className="la-tool" data-mine={mine || undefined}>
-                          <input
-                            ref={g.id === MINECRAFT ? register(launchers.current, m.email) : undefined}
-                            type="checkbox"
-                            checked={on}
-                            disabled={mine}
-                            aria-disabled={(!mine && busy) || undefined}
-                            data-busy={asking || undefined}
-                            aria-describedby={mine ? `la-own-${g.id}` : undefined}
-                            onChange={() => {
-                              if (!pending && !mine) onGrant(m, g.id, !on);
-                            }}
-                          />
-                          {g.name}
-                        </label>
-                      );
-                    })}
+                {!asking && (canSignOut || !self) && (
+                  <div className="la-acts">
+                    {canSignOut && (
+                      <button
+                        className="quiet-button"
+                        type="button"
+                        aria-disabled={busy}
+                        data-busy={signingOut || undefined}
+                        onClick={() => !pending && onSignOut(m, self)}
+                      >
+                        {signingOut ? "Signing out…" : self ? "Sign out my other devices" : "Sign out everywhere"}
+                        {!self && <span className="visually-hidden"> for {m.email}</span>}
+                      </button>
+                    )}
+                    {!self && (
+                      <button
+                        ref={register(removeButtons.current, m.email)}
+                        className="quiet-button"
+                        type="button"
+                        aria-disabled={busy}
+                        onClick={() => ask(m.email)}
+                      >
+                        Remove<span className="visually-hidden"> {m.email}</span>
+                      </button>
+                    )}
                   </div>
-                  {self && (
-                    <p id={`la-own-${OWN_GRANT}`} className="la-note">
-                      Your own Lobby Admin stays on, so you can’t lock yourself out.
-                    </p>
-                  )}
-                  {extra.length > 0 && <p className="la-note">Also holds {extra.join(", ")}, which this page doesn’t offer.</p>}
-                </fieldset>
+                )}
 
-                <div className="la-acts" data-confirm={removing === m.email || offering === m.email || undefined}>
-                  {removing === m.email ? (
+                <div className="la-tools">
+                  <ToolBoxes
+                    who={m.email}
+                    checked={(tool) => (granting?.tool === tool ? granting.granted : m.tools.includes(tool))}
+                    busy={pending !== null}
+                    sending={granting?.tool}
+                    onToggle={(tool, on) => onGrant(m, tool, on)}
+                    launcher={register(launchers.current, m.email)}
+                  />
+                  {m.tools.includes(OWN_GRANT) && <p className="la-note">{lobbyAdminLine(self)}</p>}
+                  {extra.length > 0 && <p className="la-note">Also holds {extra.join(", ")}, which this page doesn’t offer.</p>}
+                </div>
+
+                {removing === m.email ? (
+                  <div className="la-asking">
                     <span className="mcx-confirm" onKeyDown={onEscape(() => keep(m.email))}>
                       <span ref={question} className="mcx-confirm-question" tabIndex={-1}>
-                        Remove {m.email}? Their Tools, calendar link and saved teams go too.
+                        {removeQuestion(m.email)}
                       </span>
                       <button
                         className="quiet-button"
@@ -560,56 +688,39 @@ function Members({
                         Keep
                       </button>
                     </span>
-                  ) : offering === m.email ? (
-                    <AllowlistAsk
-                      pending={pending}
-                      onAdd={(p) => onAllowlist(m, p)}
-                      onNotNow={() => notNow(m.email)}
-                      onKeyDown={onEscape(() => notNow(m.email))}
-                    />
-                  ) : (
-                    <>
-                      {(self ? m.devices > 1 : m.devices > 0) && (
-                        <button
-                          className="quiet-button"
-                          type="button"
-                          aria-disabled={busy}
-                          data-busy={signingOut || undefined}
-                          onClick={() => !pending && onSignOut(m, self)}
-                        >
-                          {signingOut ? "Signing out…" : self ? "Sign out my other devices" : "Sign out everywhere"}
-                          {!self && <span className="visually-hidden"> for {m.email}</span>}
-                        </button>
-                      )}
-                      {!self && (
-                        <button
-                          ref={register(removeButtons.current, m.email)}
-                          className="quiet-button"
-                          type="button"
-                          aria-disabled={busy}
-                          onClick={() => ask(m.email)}
-                        >
-                          Remove<span className="visually-hidden"> {m.email}</span>
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  offering === m.email && (
+                    <div className="la-asking">
+                      <AllowlistAsk
+                        pending={pending}
+                        onAdd={(p) => onAllowlist(m, p)}
+                        onNotNow={() => notNow(m.email)}
+                        onKeyDown={onEscape(() => notNow(m.email))}
+                      />
+                    </div>
+                  )
+                )}
+
+                <p ref={register(rowStatus, m.email)} className="mcx-said la-said" role="status" tabIndex={-1}>
+                  {said?.at.kind === "row" && said.at.email === m.email ? said.text : null}
+                </p>
               </li>
             );
           })}
         </ul>
       )}
-      <p ref={statusRef} className="mcx-said" role="status" tabIndex={-1}>
-        {said}
+      <p ref={listStatus} className="mcx-said" role="status" tabIndex={-1}>
+        {said?.at.kind === "list" ? said.text : null}
       </p>
     </section>
   );
 }
 
 // The question a Member's row asks once they can open Minecraft Launcher:
-// their player, for the allowlist. Not now, or Escape, closes it and sends
-// nothing.
+// their player, for the allowlist. It stays, with what was typed, until the
+// player is on the allowlist, Not now or Escape closes it, or another change
+// starts. What the allowlist refused is said under the name.
 function AllowlistAsk({
   pending,
   onAdd,
@@ -617,7 +728,8 @@ function AllowlistAsk({
   onKeyDown,
 }: {
   pending: Pending | null;
-  onAdd: (p: Player) => void;
+  // Sends the player; answers what went wrong, or nothing once they're on.
+  onAdd: (p: Player) => Promise<string>;
   onNotNow: () => void;
   onKeyDown: (e: KeyboardEvent) => void;
 }) {
@@ -628,7 +740,7 @@ function AllowlistAsk({
   const busy = pending !== null || undefined;
   const sending = pending?.kind === "allowlist";
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pending) return;
     const typed = name.trim();
@@ -636,11 +748,14 @@ function AllowlistAsk({
     setProblem("");
     // Cleared first, so pressing Add to allowlist again says it again.
     if (p) requestAnimationFrame(() => setProblem(p));
-    else onAdd({ edition, name: typed });
+    else {
+      const refused = await onAdd({ edition, name: typed });
+      if (refused) setProblem(refused);
+    }
   };
 
   return (
-    <form className="la-ask" aria-labelledby={ask} onSubmit={submit} onKeyDown={onKeyDown} noValidate>
+    <form className="la-ask" aria-labelledby={ask} onSubmit={(e) => void submit(e)} onKeyDown={onKeyDown} noValidate>
       <p id={ask} className="la-ask-line">
         Add their player name to the allowlist?
       </p>
@@ -843,28 +958,15 @@ function Invite({
             {problem}
           </p>
         )}
-        <fieldset className="la-tools">
-          <legend className="la-tools-label">Tools</legend>
-          <div className="la-tool-grid">
-            {GRANTS.map((g) => (
-              <label key={g.id} className="la-tool">
-                <input
-                  type="checkbox"
-                  checked={tools.includes(g.id)}
-                  aria-disabled={adding || undefined}
-                  onChange={(e) => {
-                    if (adding) return;
-                    const on = e.target.checked;
-                    setTools((t) => (on ? [...t, g.id] : t.filter((x) => x !== g.id)));
-                  }}
-                />
-                {g.name}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <div className="la-tools">
+          <ToolBoxes
+            checked={(tool) => tools.includes(tool)}
+            busy={adding}
+            onToggle={(tool, on) => setTools((t) => (on ? [...t, tool] : t.filter((x) => x !== tool)))}
+          />
+        </div>
         {asking && (
-          <fieldset className="la-tools la-player">
+          <fieldset className="la-player">
             <legend className="la-tools-label">Minecraft player</legend>
             <PlayerFields
               edition={edition}
