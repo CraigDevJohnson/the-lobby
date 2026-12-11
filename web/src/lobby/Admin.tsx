@@ -297,14 +297,14 @@ export function LobbyAdmin() {
           <a className="identity identity-compact" href="/">
             The Lobby
           </a>
-          <nav className="la-header-nav" aria-label="Account and Tools">
-            {view.kind !== "signed-out" && (
+          {view.kind !== "signed-out" && (
+            <nav className="la-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">
                 Back to Tools
               </a>
-            )}
-            {member && <SignOut />}
-          </nav>
+              {member && <SignOut />}
+            </nav>
+          )}
         </div>
       </header>
 

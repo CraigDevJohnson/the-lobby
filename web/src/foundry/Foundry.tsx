@@ -388,14 +388,14 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
           <a className="identity identity-compact" href="/">
             The Lobby
           </a>
-          <nav className="fd-header-nav" aria-label="Account and Tools">
-            {view.kind !== "signed-out" && (
+          {member && (
+            <nav className="fd-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">
                 Back to Tools
               </a>
-            )}
-            {member && <SignOut />}
-          </nav>
+              <SignOut />
+            </nav>
+          )}
         </div>
       </header>
 
