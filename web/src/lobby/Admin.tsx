@@ -125,6 +125,10 @@ export function LobbyAdmin() {
     [focusNext],
   );
 
+  // listed says whether the list on screen, the one a change answered with
+  // or read after it, has a row for email, where what it did is said.
+  const listed = (email: string) => !!shown.current && isListed(shown.current, email);
+
   // say puts what a change did in that Member's row, or under the list when
   // no row has their address (Members works out which). focus says it
   // replaces what was pressed. It holds while their row stays as the list
@@ -314,7 +318,7 @@ export function LobbyAdmin() {
     const p: Pending = { kind: "grant", email: m.email, tool, granted };
     const code = await change(p, () => setGrant(m.email, tool, granted));
     if (code === "busy") return;
-    say(m.email, outcome(grantOutcome(m.email, toolName(tool), granted, code), p, m, code), false);
+    say(m.email, outcome(grantOutcome(m.email, toolName(tool), granted, code, listed(m.email)), p, m, code), false);
     if (code === "" && granted && tool === MINECRAFT && allowlist) setAsking({ kind: "allowlist", email: m.email, ...NO_DRAFT });
   };
 
@@ -342,13 +346,13 @@ export function LobbyAdmin() {
     const code = await change(p, () => removeMember(m.email));
     if (code === "busy") return;
     setAsking(null);
-    say(m.email, outcome(removeOutcome(m.email, code), p, m, code), true);
+    say(m.email, outcome(removeOutcome(m.email, code, listed(m.email)), p, m, code), true);
   };
 
   const signOut = async (m: Member, self: boolean) => {
     const code = await change({ kind: "sign-out", email: m.email, self }, () => signOutMember(m.email));
     if (code === "busy") return;
-    say(m.email, signOutOutcome(m.email, self, code), true);
+    say(m.email, signOutOutcome(m.email, self, code, listed(m.email)), true);
   };
 
   // add adds a Member and then, only once they are one, sends their player

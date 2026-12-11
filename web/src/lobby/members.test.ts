@@ -161,12 +161,12 @@ test("otherGrants keeps the grants the page has no box for", () => {
 });
 
 test("each change says what happened, and what to do when it didn't", () => {
-  assert.equal(grantOutcome("kid@example.com", "Foundry", true, ""), "kid@example.com can open Foundry now.");
-  assert.equal(grantOutcome("kid@example.com", "Foundry", false, ""), "kid@example.com can’t open Foundry any more.");
-  assert.match(grantOutcome("kid@example.com", "Foundry", true, "unavailable"), /couldn’t tell/);
-  assert.equal(removeOutcome("kid@example.com", ""), "kid@example.com is no longer a Member and is signed out everywhere.");
-  assert.equal(signOutOutcome("owner@example.com", true, ""), "Your other devices are signed out.");
-  assert.match(signOutOutcome("kid@example.com", false, ""), /can sign in again/);
+  assert.equal(grantOutcome("kid@example.com", "Foundry", true, "", true), "kid@example.com can open Foundry now.");
+  assert.equal(grantOutcome("kid@example.com", "Foundry", false, "", true), "kid@example.com can’t open Foundry any more.");
+  assert.match(grantOutcome("kid@example.com", "Foundry", true, "unavailable", true), /couldn’t tell/);
+  assert.equal(removeOutcome("kid@example.com", "", false), "kid@example.com is no longer a Member and is signed out everywhere.");
+  assert.equal(signOutOutcome("owner@example.com", true, "", true), "Your other devices are signed out.");
+  assert.match(signOutOutcome("kid@example.com", false, "", true), /can sign in again/);
   assert.equal(
     inviteText("https://next.example", "new@example.com"),
     "You’re invited to The Lobby. Go to https://next.example, choose Sign in and enter new@example.com. You’ll get a code by email to finish signing in.",
@@ -273,8 +273,8 @@ test("an invite with Minecraft Launcher and no player reminds the asker who can 
 test("Lobby Admin, and a Member who holds it, are changed only by the Owner command, and the page says so", () => {
   assert.equal(lobbyAdminLine(false), "Holds Lobby Admin. Only the Owner command gives or takes it, or removes them.");
   assert.equal(lobbyAdminLine(true), "You hold Lobby Admin. Only the Owner command gives or takes it.");
-  assert.equal(removeOutcome(KID, "owner_command"), "kid@example.com holds Lobby Admin, so only the Owner command removes them.");
-  assert.equal(grantOutcome(KID, "Lobby Admin", true, "owner_command"), "Lobby Admin is given and taken only with the Owner command.");
+  assert.equal(removeOutcome(KID, "owner_command", true), "kid@example.com holds Lobby Admin, so only the Owner command removes them.");
+  assert.equal(grantOutcome(KID, "Lobby Admin", true, "owner_command", true), "Lobby Admin is given and taken only with the Owner command.");
   assert.equal(addOutcome(KID, "owner_command"), "Lobby Admin is given only with the Owner command. Nobody was added.");
 });
 
@@ -290,6 +290,26 @@ test("a change the site didn't confirm is held until a list shows what it did, u
   assert.equal(staysInDoubt("unavailable", "denied"), false);
   // A refusal said the change wasn't made.
   for (const code of ["not_member", "owner_command", "self", "already_member"]) assert.equal(staysInDoubt(code, "unavailable"), false);
+});
+
+test("a change refused because the Member is gone says so under the list, and something true in a row the list has for the address again", () => {
+  const owner = member({ email: "owner@example.com" });
+  const without = { you: owner.email, members: [owner] };
+  const again = { you: owner.email, members: [owner, member({ email: KID, tools: [] })] };
+  // No row has the address: said under the list, that they aren't a Member.
+  assert.equal(isListed(without, KID), false);
+  const gone = "kid@example.com isn’t a Member any more.";
+  assert.equal(grantOutcome(KID, "Foundry", true, "not_member", isListed(without, KID)), gone);
+  assert.equal(removeOutcome(KID, "not_member", isListed(without, KID)), gone);
+  assert.equal(signOutOutcome(KID, false, "not_member", isListed(without, KID)), gone);
+  // The list read after it has a row for the address: said in that row,
+  // which shows them as they are now, and not that they aren't a Member.
+  assert.equal(isListed(again, KID), true);
+  const instead =
+    "That change wasn’t made: kid@example.com was removed and invited again, or is being removed. The list shows them as they are now.";
+  assert.equal(grantOutcome(KID, "Foundry", true, "not_member", isListed(again, KID)), instead);
+  assert.equal(removeOutcome(KID, "not_member", isListed(again, KID)), instead);
+  assert.equal(signOutOutcome(KID, false, "not_member", isListed(again, KID)), instead);
 });
 
 test("Remove is offered for a listed Member who isn't the asker and doesn't hold Lobby Admin", () => {

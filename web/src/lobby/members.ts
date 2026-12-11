@@ -210,16 +210,26 @@ export const staysInDoubt = (code: string, after: Answer["kind"]) =>
 
 const COULD_NOT_TELL = "We couldn’t tell whether that change was saved. The list has been read again and shows what the site has.";
 
+// What a change the site refused as not_member says. listed says whether
+// the list on screen has a row for the address, which is where it is said.
+// Without one, under the list, the Member is gone. With one, that row is the
+// address invited again, or a Member still being removed, and shows them as
+// the site has them now.
+const notMember = (email: string, listed: boolean) =>
+  listed
+    ? `That change wasn’t made: ${email} was removed and invited again, or is being removed. The list shows them as they are now.`
+    : `${email} isn’t a Member any more.`;
+
 // What the page says after a change. code is empty when it went through;
-// tool is the Tool's name as the page shows it.
-export function grantOutcome(email: string, tool: string, granted: boolean, code: string): string {
+// tool is the Tool's name as the page shows it; listed is notMember's.
+export function grantOutcome(email: string, tool: string, granted: boolean, code: string, listed: boolean): string {
   switch (code) {
     case "":
       return granted ? `${email} can open ${tool} now.` : `${email} can’t open ${tool} any more.`;
     case "owner_command":
       return "Lobby Admin is given and taken only with the Owner command.";
     case "not_member":
-      return `${email} isn’t a Member any more.`;
+      return notMember(email, listed);
     case "unknown_tool":
       return `The site doesn’t offer ${tool} any more.`;
     default:
@@ -277,7 +287,7 @@ export function playerMayStay(p: Pending, m: Member, allowlist: boolean, code: s
 export const invitedWithoutPlayer = (tools: readonly string[], player: Player | undefined, allowlist: boolean, code: string) =>
   code === "" && allowlist && tools.includes(MINECRAFT) && !player;
 
-export function removeOutcome(email: string, code: string): string {
+export function removeOutcome(email: string, code: string, listed: boolean): string {
   switch (code) {
     case "":
       return `${email} is no longer a Member and is signed out everywhere.`;
@@ -286,18 +296,18 @@ export function removeOutcome(email: string, code: string): string {
     case "owner_command":
       return `${email} holds Lobby Admin, so only the Owner command removes them.`;
     case "not_member":
-      return `${email} isn’t a Member any more.`;
+      return notMember(email, listed);
     default:
       return COULD_NOT_TELL;
   }
 }
 
-export function signOutOutcome(email: string, self: boolean, code: string): string {
+export function signOutOutcome(email: string, self: boolean, code: string, listed: boolean): string {
   switch (code) {
     case "":
       return self ? "Your other devices are signed out." : `${email} is signed out everywhere. They can sign in again.`;
     case "not_member":
-      return `${email} isn’t a Member any more.`;
+      return notMember(email, listed);
     default:
       return COULD_NOT_TELL;
   }
