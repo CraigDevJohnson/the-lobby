@@ -38,16 +38,21 @@ export function VipLobby({ state, onRetry }: { state: LobbyState; onRetry?: () =
           <p className="lobby-lead">Choose a Tool.</p>
         </div>
         <div className="lobby-collection">
-          {state.kind === "checking" && (
-            <p className="lobby-status" role="status">
-              <span className="lobby-status-dots" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
-              Checking your access…
-            </p>
-          )}
+          {/* One status from checking to ready, so the Tools' arrival is
+              read out. Once they show, it is heard and not seen. */}
+          <p className={state.kind === "checking" ? "lobby-status" : "visually-hidden"} role="status">
+            {state.kind === "checking" && (
+              <>
+                <span className="lobby-status-dots" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                Checking your access…
+              </>
+            )}
+            {ready && "Your Tools are ready."}
+          </p>
 
           {state.kind === "failed" && (
             <div className="lobby-problem" role="alert">
