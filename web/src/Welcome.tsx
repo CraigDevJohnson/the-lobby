@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PAGES } from "./pages";
 import { Robot } from "./Robot";
 import { Ground, LeftFoliage, RightFoliage } from "./Scenery";
 
@@ -21,6 +22,7 @@ const NOTICES: Record<WelcomeNotice, string> = {
 export function WelcomePage() {
   const [notice, setNotice] = useState<SignInNotice>();
   useEffect(() => {
+    document.title = PAGES.welcome.title;
     const url = new URL(window.location.href);
     const outcome = url.searchParams.get("signin");
     if (outcome && SIGN_IN_NOTICES.includes(outcome)) {
