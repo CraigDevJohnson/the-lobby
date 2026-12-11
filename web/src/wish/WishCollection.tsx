@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, type RefObject, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { shortDate } from "../shortDate";
 import type { Purchase, PurchaseChange, Wish, WishInput } from "./api";
 import {
@@ -244,10 +244,11 @@ function BrowseControls({ wishes, shown, browse, search, onChange }: {
 }
 
 // Actions is left out when the wish has none, so no empty row of controls is drawn.
-export function WishItem({ wish, added, problem, headingLevel: Heading = "h3", actions }: {
+export function WishItem({ wish, added, problem, problemRef, headingLevel: Heading = "h3", actions }: {
   wish: Wish;
   added?: Date;
   problem?: string;
+  problemRef?: Ref<HTMLParagraphElement>;
   headingLevel?: HeadingLevel | "h4";
   actions?: ReactNode;
 }) {
@@ -273,7 +274,7 @@ export function WishItem({ wish, added, problem, headingLevel: Heading = "h3", a
             </svg>
           </a>
         )}
-        {problem && <p id={`problem-${wish.id}`} className="wish-problem" role="alert" tabIndex={-1}>{problem}</p>}
+        {problem && <p ref={problemRef} id={`problem-${wish.id}`} className="wish-problem" role="alert" tabIndex={-1}>{problem}</p>}
       </div>
       {actions && <div className="wish-actions">{actions}</div>}
     </li>
@@ -379,6 +380,14 @@ export function WishCollection({ wishes, busy = false, board = false, headingLev
   const [done, setDone] = useState("");
   const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
   const search = useRef<HTMLInputElement>(null);
+  // A refusal's message takes focus, as a form's does. It is drawn in its
+  // wish's row, or above the list while a search or filter hides that row, so
+  // when the list read again behind it moves it, focus it held goes with it.
+  const refusalFocus = useRef(false);
+  const refusal = useCallback((node: HTMLParagraphElement) => {
+    if (refusalFocus.current) node.focus();
+    return () => { refusalFocus.current = document.activeElement === node; };
+  }, []);
   if (wishes?.length === 0 && !inSavedOrder(browse)) setBrowse(savedOrder);
   const orderable = editing !== undefined && (wishes?.length ?? 0) > 1;
   if (reordering && !orderable) setReordering(false);
@@ -398,15 +407,16 @@ export function WishCollection({ wishes, busy = false, board = false, headingLev
     setFailed(null);
     const outcome = await send();
     setPending("");
-    if (outcome.ok) setDone(outcome.message);
-    else setFailed({ id: wish.id, message: outcome.message });
-    // A refusal's message takes focus, as a form's does, and keeps it while
-    // the list is read again behind it, which may take the control away.
+    if (!outcome.ok) {
+      refusalFocus.current = true;
+      setFailed({ id: wish.id, message: outcome.message });
+      return;
+    }
+    setDone(outcome.message);
     // Undoing every unit you marked takes Undo purchased away, so focus goes
     // to the wish's other purchase control.
     requestAnimationFrame(() => {
-      if (!outcome.ok) document.getElementById(`problem-${wish.id}`)?.focus();
-      else if (document.activeElement === document.body) document.getElementById(`purchase-${wish.id}`)?.focus();
+      if (document.activeElement === document.body) document.getElementById(`purchase-${wish.id}`)?.focus();
     });
   }
 
@@ -468,7 +478,15 @@ export function WishCollection({ wishes, busy = false, board = false, headingLev
   }
 
   const rows = shown.map((wish, index) => slot?.id === wish.id ? slotRow(slot) : (
-    <WishItem key={wish.id} wish={wish} added={wish.addedAt} problem={failed?.id === wish.id ? failed.message : ""} headingLevel={headingLevel} actions={actionsFor(wish, index)} />
+    <WishItem
+      key={wish.id}
+      wish={wish}
+      added={wish.addedAt}
+      problem={failed?.id === wish.id ? failed.message : ""}
+      problemRef={refusal}
+      headingLevel={headingLevel}
+      actions={actionsFor(wish, index)}
+    />
   ));
   // A wish a search hides, or one gone from the list since, keeps its editor at the top.
   const slotFirst = slot && !shown.some((wish) => wish.id === slot.id);
@@ -486,7 +504,9 @@ export function WishCollection({ wishes, busy = false, board = false, headingLev
           </button>
         </div>
       )}
-      {failed && !shown.some((wish) => wish.id === failed.id) && <p id={`problem-${failed.id}`} className="wish-problem" role="alert" tabIndex={-1}>{failed.message}</p>}
+      {failed && !shown.some((wish) => wish.id === failed.id) && (
+        <p ref={refusal} id={`problem-${failed.id}`} className="wish-problem" role="alert" tabIndex={-1}>{failed.message}</p>
+      )}
       {shown.length === 0 && wishes.length > 0 && <p className="wish-empty">No wishes match these filters.</p>}
       {board ? <MovingRows ids={[...(slotFirst ? [slot.id] : []), ...shown.map((wish) => wish.id)]}>{rows}</MovingRows>
         : rows.length > 0 && <ul className="wish-items">{rows}</ul>}
