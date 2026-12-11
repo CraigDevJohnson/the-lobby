@@ -88,7 +88,12 @@ a:hover {
   border-radius: 6px;
 }
 
-.visually-hidden {
+/* An empty live region stays in the page, out of sight, so its first
+   message is heard. */
+.visually-hidden,
+.mcx-unread > p:empty,
+.mcx-said:empty,
+.la-added > p:empty {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -3646,20 +3651,12 @@ a:hover {
   font-weight: 600;
 }
 
-.mcx-unread > p:empty {
-  display: none;
-}
-
 .mcx-said {
   margin-top: 1rem;
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
   text-wrap: pretty;
-}
-
-.mcx-said:empty {
-  display: none;
 }
 
 /* Lines and titles that take focus when what was pressed has gone show the
@@ -3925,10 +3922,6 @@ a:hover {
 
 .la-added:has(> :not(:empty)) {
   margin-top: 1rem;
-}
-
-.la-added > p:empty {
-  display: none;
 }
 
 /* The invite to send, in the notice's shell. */
