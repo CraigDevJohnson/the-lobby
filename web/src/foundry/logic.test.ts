@@ -104,6 +104,11 @@ test("anything the page can't read is an unavailable status, never an access ans
 const status = (state: string, extra: object = {}) =>
   readAnswer(200, { state, join_url: JOIN, checked_at: "2026-10-14T00:59:58Z", ...extra });
 
+const confirmed = (state: "stopped" | "starting" | "ready" | "stopping" | "unresponsive" | "gone", extra = {}): Availability => ({
+  kind: "confirmed",
+  reading: { state, checkedAt: T0, receivedAt: T0, ...extra },
+});
+
 function seen(...answers: [ReturnType<typeof readAnswer>, number][]): Picture | null {
   let p: Picture | null = EMPTY;
   for (const [a, at] of answers) p = take(p ?? EMPTY, a, at);
@@ -191,15 +196,16 @@ test("a confirmed state goes stale once nothing has confirmed it for a while", (
 
 test("with nothing confirmed, a failed check is an unavailable status", () => {
   const tried = availability(seen([readAnswer(503, { code: "tool_unavailable", join_url: JOIN }), T0])!, T0)!;
-  assert.deepEqual(tried, { kind: "unavailable", at: T0, checked: false });
+  assert.deepEqual(tried, { kind: "unavailable", at: T0 });
   assert.equal(describe(tried, true, clock).when, "Tried at 1:00 AM");
   assert.match(describe(tried, true, clock).message, /still try opening it/);
   assert.match(describe(tried, false, clock).message, /checking again/);
 
-  // The backend did look, and says when, but couldn't read the host.
+  // The backend did look, and says when, but couldn't read the host. That
+  // is still only a try: "Checked" beside "We can’t check" would say both.
   const checked = availability(seen([status("unknown"), T0])!, T0)!;
-  assert.deepEqual(checked, { kind: "unavailable", at: Date.parse("2026-10-14T00:59:58Z"), checked: true });
-  assert.equal(describe(checked, true, clock).when, "Checked at 12:59 AM");
+  assert.deepEqual(checked, { kind: "unavailable", at: Date.parse("2026-10-14T00:59:58Z") });
+  assert.equal(describe(checked, true, clock).when, "Tried at 12:59 AM");
 });
 
 test("the join link is kept for the visit and comes back with a failure", () => {
@@ -244,16 +250,41 @@ test("nothing is shown before the first answer about Foundry", () => {
 test("without a link, Join in Foundry says why", () => {
   const gone = availability(seen([readAnswer(404, { code: "no_server" }), T0])!, T0)!;
   assert.match(noLink(gone), /no Foundry server/);
-  assert.match(noLink({ kind: "unavailable", at: T0, checked: false }), /until a check gets through/);
+  const link = "We don’t have Foundry’s link yet. Check again in a moment.";
+  assert.equal(noLink({ kind: "unavailable", at: T0 }), link);
+  assert.equal(noLink({ kind: "stale", last: confirmed("stopped").reading, cause: "failed" }), link);
 });
 
 test("Open Foundry is the thing to press when responding or unconfirmed", () => {
   const ready = availability(seen([status("ready"), T0])!, T0)!;
   assert.equal(openIsPrimary(ready), true);
   assert.equal(caveat(ready), "");
-  const unavailable: Availability = { kind: "unavailable", at: T0, checked: false };
+  const unavailable: Availability = { kind: "unavailable", at: T0 };
   assert.equal(openIsPrimary(unavailable), true);
   assert.match(caveat(unavailable), /may not open/);
+});
+
+test("Open Foundry stays quiet on a stale state unless Foundry was last seen responding", () => {
+  const failed = (answer: ReturnType<typeof readAnswer>) =>
+    availability(seen([answer, T0 - 60_000], [readAnswer(503, { code: "tool_unavailable", join_url: JOIN }), T0])!, T0)!;
+  const aged = (answer: ReturnType<typeof readAnswer>) => availability(seen([answer, T0])!, T0 + STALE_MS + 1)!;
+  for (const [name, answer] of [
+    ["stopped", status("stopped")],
+    ["starting", status("starting")],
+    ["stopping", status("stopping")],
+    ["unresponsive", status("unresponsive")],
+    ["no server", readAnswer(404, { code: "no_server" })],
+  ] as const) {
+    for (const [cause, a] of [
+      ["failed", failed(answer)],
+      ["aged", aged(answer)],
+    ] as const) {
+      assert.equal(a.kind, "stale", `${name}, ${cause}`);
+      assert.equal(openIsPrimary(a), false, `${name}, ${cause}`);
+    }
+  }
+  assert.equal(openIsPrimary(failed(status("ready"))), true);
+  assert.equal(openIsPrimary(aged(status("ready"))), true);
 });
 
 test("the page speaks only when what it shows changes", () => {
@@ -270,8 +301,8 @@ test("the page speaks only when what it shows changes", () => {
   const aged = availability(seen([status("ready"), T0])!, later)!;
   const failed = availability(seen([status("ready"), T0], [readAnswer(503, {}), later])!, later)!;
   assert.match(announcement(aged, failed), /couldn’t check Foundry again/);
-  assert.equal(rechecked(ready), "Checked just now. The status is the same.");
-  assert.equal(rechecked(stale), "Tried again just now. Still no answer.");
+  assert.equal(rechecked(ready), "The status hasn’t changed.");
+  assert.equal(rechecked(stale), "Still no answer.");
 });
 
 test("a state that aged unseen is said as out of date, and the next answer as itself", () => {
@@ -297,19 +328,19 @@ test("a re-confirmed state keeps its key whatever its join link, so Check again 
   assert.equal(after.link, moved);
   const a = availability(after, T0 + 5_000);
   assert.equal(key(a), key(availability(before, T0)));
-  assert.equal(rechecked(a), "Checked just now. The status is the same.");
+  assert.equal(rechecked(a), "The status hasn’t changed.");
 });
 
 test("the page asks often only while Foundry is on its way up or down", () => {
   assert.equal(pollDelay(availability(seen([status("starting"), T0])!, T0)!), 10_000);
   assert.equal(pollDelay(availability(seen([status("stopping"), T0])!, T0)!), 10_000);
   assert.equal(pollDelay(availability(seen([status("ready"), T0])!, T0)!), 60_000);
-  assert.equal(pollDelay({ kind: "unavailable", at: T0, checked: false }), 60_000);
+  assert.equal(pollDelay({ kind: "unavailable", at: T0 }), 60_000);
 });
 
 test("the tab's title leads with the state", () => {
   assert.equal(pageTitle(availability(seen([status("ready"), T0])!, T0)), "Responding · Foundry · The Lobby");
-  assert.equal(pageTitle({ kind: "unavailable", at: T0, checked: false }), "Can’t check · Foundry · The Lobby");
+  assert.equal(pageTitle({ kind: "unavailable", at: T0 }), "Can’t check · Foundry · The Lobby");
 });
 
 test("when names the day once it isn't today", () => {
@@ -326,19 +357,14 @@ test("the address shows the host and port, wrapping only between its parts", () 
 
 // Starting and stopping.
 
-const confirmed = (state: "stopped" | "starting" | "ready" | "stopping" | "unresponsive" | "gone", extra = {}): Availability => ({
-  kind: "confirmed",
-  reading: { state, checkedAt: T0, receivedAt: T0, ...extra },
-});
-
 test("the card offers Start only while Foundry is confirmed stopped, and Stop only while its server is confirmed on", () => {
   assert.equal(control(confirmed("stopped")), "start");
   assert.equal(control(confirmed("ready")), "stop");
   assert.equal(control(confirmed("unresponsive")), "stop");
   for (const s of ["starting", "stopping", "gone"] as const) assert.equal(control(confirmed(s)), null, s);
   assert.equal(control(null), null);
-  assert.equal(control({ kind: "stale", last: confirmed("stopped").reading as never, cause: "old" }), null);
-  assert.equal(control({ kind: "unavailable", at: T0, checked: false }), null);
+  assert.equal(control({ kind: "stale", last: confirmed("stopped").reading, cause: "old" }), null);
+  assert.equal(control({ kind: "unavailable", at: T0 }), null);
 });
 
 test("a change's status comes back whether it began or there was nothing to do", () => {
@@ -391,10 +417,10 @@ test("a stop that failed is read from the backend's checks, said, and shown with
   assert.equal(parseStatus({ state: "ready", join_url: JOIN, checks: { stop: "succeeded" } })?.stopFailed, undefined);
   assert.equal(parseStatus({ state: "ready", join_url: JOIN })?.stopFailed, undefined);
 
-  const p = take(EMPTY, { kind: "status", status: status! }, T0)!;
+  const p = take(EMPTY, { kind: "status", status: status! }, T0, true)!;
   assert.equal(p.last?.stopFailed, true);
   const a = availability(p, T0)!;
-  const d = describe(a, true, clock);
+  const d = describe(a, true, clock, true);
   assert.equal(d.label, "Foundry is responding");
   assert.ok(d.message.endsWith(STOP_FAILED));
   // It still offers Stop, so the Member can try again.
@@ -403,21 +429,57 @@ test("a stop that failed is read from the backend's checks, said, and shown with
   assert.notEqual(key(a), key(confirmed("ready")));
   assert.match(announcement(confirmed("ready"), a), /didn’t finish/);
   // Once the backend reports it no longer, the plain state is back.
-  const q = take(p, { kind: "status", status: { state: "ready", joinUrl: JOIN } }, T0 + 1)!;
+  const q = take(p, { kind: "status", status: { state: "ready", joinUrl: JOIN } }, T0 + 1, true)!;
   assert.equal(q.last?.stopFailed, undefined);
-  assert.equal(describe(availability(q, T0 + 1)!, true, clock).message.includes(STOP_FAILED), false);
+  assert.equal(describe(availability(q, T0 + 1)!, true, clock, true).message.includes(STOP_FAILED), false);
 });
 
 test("a failed stop is only shown while the server is on", () => {
   // A host stopped some other way may still carry the record; "still on" would be untrue.
   for (const state of ["stopped", "starting", "stopping"] as const) {
     const status = parseStatus({ state, join_url: JOIN, checks: { stop: "failed" } })!;
-    const p = take(EMPTY, { kind: "status", status }, T0)!;
+    const p = take(EMPTY, { kind: "status", status }, T0, true)!;
     assert.equal(p.last?.stopFailed, undefined, state);
-    assert.equal(describe(availability(p, T0)!, true, clock).message.includes(STOP_FAILED), false, state);
+    assert.equal(describe(availability(p, T0)!, true, clock, true).message.includes(STOP_FAILED), false, state);
   }
   const status = parseStatus({ state: "unresponsive", join_url: JOIN, checks: { stop: "failed" } })!;
-  const p = take(EMPTY, { kind: "status", status }, T0)!;
+  const p = take(EMPTY, { kind: "status", status }, T0, true)!;
   assert.equal(p.last?.stopFailed, true);
   assert.equal(control(availability(p, T0)), "stop");
+});
+
+test("a failed stop is Foundry Admin's alone: the player page never shows or says it", () => {
+  // Players can't start or stop Foundry, so it is nothing they can act on.
+  for (const [state, said] of [
+    ["ready", "Foundry is responding."],
+    ["unresponsive", "Foundry isn’t answering."],
+  ] as const) {
+    const status = parseStatus({ state, join_url: JOIN, checks: { stop: "failed" } })!;
+    const p = take(EMPTY, { kind: "status", status }, T0)!;
+    assert.equal(p.last?.stopFailed, undefined, state);
+    const a = availability(p, T0)!;
+    assert.equal(describe(a, true, clock).message.includes(STOP_FAILED), false, state);
+    assert.equal(key(a), key(confirmed(state)), state);
+    assert.equal(announcement(null, a), said, state);
+  }
+});
+
+test("players are told who starts Foundry and how to reach him; Foundry Admin keeps its own words", () => {
+  assert.equal(
+    describe(confirmed("stopped"), true, clock).message,
+    "It isn’t running, so there’s no game to join yet. Craig starts it before a game, so message him if you’re expecting one.",
+  );
+  assert.equal(describe(confirmed("stopped"), true, clock, true).message, "It isn’t running, so there’s no game to join yet.");
+  assert.equal(
+    describe(confirmed("unresponsive"), true, clock).message,
+    "Its server is on, but Foundry’s join page isn’t answering. If this lasts, message Craig.",
+  );
+  assert.equal(
+    describe(confirmed("unresponsive"), true, clock, true).message,
+    "Its server is on, but Foundry’s join page isn’t answering. If this lasts, let Craig know.",
+  );
+  // Every other state means the same on both pages.
+  for (const state of ["ready", "starting", "stopping", "gone"] as const) {
+    assert.equal(describe(confirmed(state), true, clock).message, describe(confirmed(state), true, clock, true).message, state);
+  }
 });
