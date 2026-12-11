@@ -98,19 +98,15 @@ export const worldKey = (w: World) => w.id ?? "";
 
 // unconfirmed is what the page shows when the backend could not be asked:
 // the last status it gave, no longer vouched for.
-export function unconfirmed<S extends ServerStatus>(previous: S): S;
-export function unconfirmed(previous: null): ServerStatus;
-export function unconfirmed(previous: ServerStatus | null): ServerStatus {
-  if (!previous) return { name: UNNAMED, state: "unknown", connection: {} };
+export function unconfirmed<S extends ServerStatus>(previous: S): S {
   const lastKnown = previous.state === "unknown" ? previous.lastKnown : previous.state;
   return { ...previous, state: "unknown", ...(lastKnown ? { lastKnown } : {}) };
 }
 
-// allUnconfirmed is every world on the page, no longer vouched for, or the
-// one unnamed server when the page has shown none yet.
-export function allUnconfirmed(previous: readonly World[] | null): World[] {
-  return previous?.length ? previous.map((w) => unconfirmed(w)) : [unconfirmed(null)];
-}
+// allUnconfirmed is every world the page has shown, no longer vouched for.
+// Before it has shown any there is nothing to vouch for, and the page says
+// it can't confirm the server status instead of showing a world it made up.
+export const allUnconfirmed = (shown: readonly World[]) => shown.map((w) => unconfirmed(w));
 
 // javaAddress is what a Java player types: the address, with the port only
 // when the server uses one other than Java's own default.
@@ -330,8 +326,10 @@ export function lead(worlds: readonly World[] | null): Lead {
 // same unconfirmed answer, so pressing it is never met with silence.
 export const RECHECKED = "Checked just now. We still can’t confirm it.";
 
-// STILL_NO_ACCESS is what the page says when Retry still can't check access.
+// STILL_NO_ACCESS is what the page says when Retry still can't check access,
+// and STILL_UNAVAILABLE when Check again still gets no status.
 export const STILL_NO_ACCESS = "Checked just now. We still couldn’t check your access.";
+export const STILL_UNAVAILABLE = "Checked just now. Still no answer from the server.";
 
 // SLOW_START is the note for a start that has run past SLOW_START_MS.
 export const SLOW_START =

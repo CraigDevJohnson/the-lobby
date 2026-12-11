@@ -21,6 +21,7 @@ import {
   SLOW_START,
   SLOW_START_MS,
   STILL_NO_ACCESS,
+  STILL_UNAVAILABLE,
   unconfirmed,
   UNNAMED,
   worldKey,
@@ -41,13 +42,32 @@ import { WorldPlot } from "./WorldPlot";
 // private in it; the worlds, their status and addresses appear only once
 // the site has confirmed the Member's minecraft grant.
 
+// "unavailable" is a status check that got no answer before the page had any
+// world to show, so there is nothing to show as unconfirmed either.
 type View =
   | { kind: "checking" }
   | { kind: "signed-out" }
   | { kind: "denied" }
-  | { kind: "access-failed"; retrying: boolean; retried?: boolean }
+  | { kind: Retryable; retrying: boolean; retried?: boolean }
   | { kind: "not-configured" }
   | { kind: "worlds"; worlds: World[] };
+
+// The problems a Member can ask about again from the page, and what it says.
+type Retryable = "access-failed" | "unavailable";
+const RETRYABLE: Record<Retryable, { title: string; detail: string; retry: string; still: string }> = {
+  "access-failed": {
+    title: "We couldn’t check your access.",
+    detail: "This doesn’t mean your access has changed.",
+    retry: "Retry",
+    still: STILL_NO_ACCESS,
+  },
+  unavailable: {
+    title: "We can’t confirm the server status.",
+    detail: "The Minecraft server didn’t answer, so there’s nothing to start or join here yet. This page keeps checking.",
+    retry: "Check again",
+    still: STILL_UNAVAILABLE,
+  },
+};
 
 // What the page is doing about a world's Start or Stop, apart from what the
 // world says. "confirming": Stop was pressed and the card is asking whether
@@ -159,14 +179,19 @@ export function Launcher() {
       active && active !== document.body ? { el: active, seen: inView(active), key: cardOf(active) ?? key } : null;
   };
 
-  // Signed out, no access, or no server: nothing private stays on screen,
-  // and no answer still on its way can put it back.
-  const showProblem = (answer: Exclude<Problem, { kind: "unavailable" }>) => {
+  // Signed out, no access, no server, or no status before any world was
+  // shown: nothing private stays on screen, and no answer still on its way
+  // can put it back.
+  const showProblem = (answer: Problem) => {
     const id = ++seq.current;
     lastCheck.current = id;
     for (const key of Object.keys(lastFor.current)) lastFor.current[key] = id;
     current.current = null;
-    setView(answer.kind === "access-failed" ? { kind: "access-failed", retrying: false } : { kind: answer.kind });
+    setView(
+      answer.kind === "access-failed" || answer.kind === "unavailable"
+        ? { kind: answer.kind, retrying: false }
+        : { kind: answer.kind },
+    );
   };
 
   // show puts worlds on screen. A refusal was true when it was given; a
@@ -210,13 +235,15 @@ export function Launcher() {
       if (id !== lastCheck.current) return false;
       rememberFocus(null);
       setRechecked(null);
-      if (answer.kind !== "worlds" && answer.kind !== "unavailable") {
+      const before = current.current;
+      let fresh: World[];
+      if (answer.kind === "worlds") fresh = answer.worlds;
+      else if (answer.kind === "unavailable" && before) fresh = allUnconfirmed(before);
+      else {
         showProblem(answer);
         return true;
       }
-      const before = current.current;
       const newer = (key: string) => (lastFor.current[key] ?? 0) > id;
-      const fresh = answer.kind === "worlds" ? answer.worlds : allUnconfirmed(before);
       const worlds = fresh.map((w) => (newer(worldKey(w)) && before?.find((b) => worldKey(b) === worldKey(w))) || w);
       show(worlds, (key) => !newer(key));
       return true;
@@ -234,7 +261,9 @@ export function Launcher() {
       if (answer.kind !== "status" && answer.kind !== "unavailable") return showProblem(answer);
       const before = current.current ?? [];
       const prev = before.find((w) => worldKey(w) === key) ?? null;
-      const status = answer.kind === "status" ? answer.status : prev ? unconfirmed(prev) : unconfirmed(null);
+      const status = answer.kind === "status" ? answer.status : prev && unconfirmed(prev);
+      // No answer about a world the page no longer shows: nothing to show.
+      if (!status) return;
       // The answer is that one world's status. It keeps the world's id, and
       // its name when the answer gives none.
       const world: World = {
@@ -277,14 +306,20 @@ export function Launcher() {
   // again when it is shown. Polling never moves focus or the device choice.
   // It pauses while a Start, Stop or Check status again is on its way: a
   // check that crossed the request would be the newer call and replace the
-  // request's own answer, perhaps with the state from before it.
-  const busy = Object.values(requests).some((r) => r.kind === "asking") || refreshing !== null;
+  // request's own answer, perhaps with the state from before it. With no
+  // status at all yet it keeps asking too, rarely, and pauses for Check
+  // again. Each answer is a new view, so the next check counts from it.
+  const busy =
+    Object.values(requests).some((r) => r.kind === "asking") ||
+    refreshing !== null ||
+    (view.kind === "unavailable" && view.retrying);
   useEffect(() => {
-    if (!worlds || busy) return;
+    if ((view.kind !== "worlds" && view.kind !== "unavailable") || busy) return;
+    const delay = pollDelay(view.kind === "worlds" ? view.worlds : []);
     let timer = 0;
     const schedule = () => {
       window.clearTimeout(timer);
-      if (document.visibilityState === "visible") timer = window.setTimeout(() => void check(), pollDelay(worlds));
+      if (document.visibilityState === "visible") timer = window.setTimeout(() => void check(), delay);
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") void check();
@@ -296,7 +331,7 @@ export function Launcher() {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [worlds, busy, check]);
+  }, [view, busy, check]);
 
   useEffect(() => {
     const had = hadFocus.current;
@@ -415,15 +450,16 @@ export function Launcher() {
     [refreshing, check, say],
   );
 
-  // Retry likewise keeps focus, and says and shows it when access still
-  // can't be checked.
-  const retryAccess = useCallback(async () => {
-    if (view.kind === "access-failed" && view.retrying) return;
-    setView({ kind: "access-failed", retrying: true });
+  // Retry and Check again likewise keep focus, and say and show it when the
+  // problem is still there.
+  const retry = useCallback(async () => {
+    if ((view.kind !== "access-failed" && view.kind !== "unavailable") || view.retrying) return;
+    const { kind } = view;
+    setView({ kind, retrying: true });
     const { answer, shown } = await check();
-    if (shown && answer.kind === "access-failed") {
-      setView((v) => (v.kind === "access-failed" ? { ...v, retried: true } : v));
-      say(STILL_NO_ACCESS);
+    if (shown && answer.kind === kind) {
+      setView((v) => (v.kind === kind ? { ...v, retried: true } : v));
+      say(RETRYABLE[kind].still);
     }
   }, [view, check, say]);
 
@@ -501,22 +537,18 @@ export function Launcher() {
           </ProblemPanel>
         )}
 
-        {view.kind === "access-failed" && (
-          <ProblemPanel
-            titleRef={problemTitle}
-            title="We couldn’t check your access."
-            detail="This doesn’t mean your access has changed."
-          >
+        {(view.kind === "access-failed" || view.kind === "unavailable") && (
+          <ProblemPanel titleRef={problemTitle} title={RETRYABLE[view.kind].title} detail={RETRYABLE[view.kind].detail}>
             <button
               className="tactile tactile-small"
               type="button"
               aria-disabled={view.retrying ? true : undefined}
               data-busy={view.retrying || undefined}
-              onClick={retryAccess}
+              onClick={retry}
             >
-              {view.retrying ? "Checking…" : "Retry"}
+              {view.retrying ? "Checking…" : RETRYABLE[view.kind].retry}
             </button>
-            {view.retried && !view.retrying && <p className="mc-rechecked">{STILL_NO_ACCESS}</p>}
+            {view.retried && !view.retrying && <p className="mc-rechecked">{RETRYABLE[view.kind].still}</p>}
           </ProblemPanel>
         )}
 

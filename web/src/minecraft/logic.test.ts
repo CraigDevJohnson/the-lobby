@@ -74,7 +74,6 @@ test("unconfirmed keeps the last confirmed state, labelled as such", () => {
   assert.match(describe(u).message, /Last known: ready to join, not confirmed now/);
   // Twice in a row still points at the last confirmed state.
   assert.equal(unconfirmed(u).lastKnown, "ready");
-  assert.deepEqual(unconfirmed(null), { name: UNNAMED, state: "unknown", connection: {} });
 });
 
 test("javaAddress adds a port only when there is one", () => {
@@ -331,7 +330,6 @@ test("allUnconfirmed keeps every world and its last confirmed state", () => {
       ["adventure", "unknown", "starting"],
     ],
   );
-  assert.deepEqual(allUnconfirmed(null), [{ name: UNNAMED, state: "unknown", connection: {} }]);
 });
 
 test("names lists worlds in prose", () => {
