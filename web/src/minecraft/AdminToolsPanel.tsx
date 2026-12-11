@@ -122,17 +122,25 @@ type Changing = { players: boolean; operators: boolean };
 
 // worlds: the worlds the mods last listed this visit, or null when they
 // haven't been read. onLost: a read or a change was answered signed out or
-// no access, which the page takes at once.
-export function AdminTools({ worlds: listed, onLost }: { worlds: World[] | null; onLost: (code: Lost) => void }) {
+// no access, which the page takes at once. restored: the worlds whose
+// restore was accepted this visit, which the page keeps, so the lock
+// outlasts these sections being taken away and shown again.
+export function AdminTools({
+  worlds: listed,
+  onLost,
+  restored,
+  onRestored,
+}: {
+  worlds: World[] | null;
+  onLost: (code: Lost) => void;
+  restored: ReadonlySet<string>;
+  onRestored: (world: string) => void;
+}) {
   // The allowlist and the operators are read here: the operators section
   // offers the allowlist's players, and a player taken off the allowlist is
   // taken off every world's operators too.
   const [players, readPlayers] = useReader(getPlayers, onLost);
   const [operators, readOperators] = useReader(getOperators, onLost);
-  // The worlds whose restore was accepted this visit. Every Restore of such
-  // a world stays off until the page is reloaded, whatever else is drawn
-  // again, so the lock is kept here rather than in a world's own card.
-  const [restored, setRestored] = useState<ReadonlySet<string>>(() => new Set());
   const changing = useRef<Changing>({ players: false, operators: false });
   useEffect(() => {
     void readPlayers();
@@ -144,10 +152,6 @@ export function AdminTools({ worlds: listed, onLost }: { worlds: World[] | null;
   });
 
   const worlds = useMemo(() => sectionWorlds(listed, operators.list), [listed, operators.list]);
-
-  const accepted = useCallback((world: string) => {
-    setRestored((r) => (r.has(world) ? r : new Set(r).add(world)));
-  }, []);
 
   return (
     <>
@@ -173,7 +177,7 @@ export function AdminTools({ worlds: listed, onLost }: { worlds: World[] | null;
         operators={operators}
         readWorlds={readOperators}
         restored={restored}
-        onRestored={accepted}
+        onRestored={onRestored}
         onLost={onLost}
       />
     </>

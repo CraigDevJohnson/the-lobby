@@ -81,6 +81,14 @@ export function MinecraftAdmin() {
   // The Retry in view, on a panel in place of the page or in the Mods
   // section: on its way, or back with the same answer.
   const [retry, setRetry] = useState<"idle" | "checking" | "same">("idle");
+  // The worlds whose restore was accepted this visit. Every Restore of such
+  // a world stays off until the page is reloaded, whatever is drawn again,
+  // so the lock is kept here: the sections go while a panel takes the page
+  // and come back with nothing of their own.
+  const [restored, setRestored] = useState<ReadonlySet<string>>(() => new Set());
+  const accepted = useCallback((world: string) => {
+    setRestored((r) => (r.has(world) ? r : new Set(r).add(world)));
+  }, []);
   const latest = useRef(0);
   const problemTitle = useRef<HTMLParagraphElement>(null);
   const modsTitle = useRef<HTMLHeadingElement>(null);
@@ -390,7 +398,7 @@ export function MinecraftAdmin() {
         {/* The other sections need only the grant, so a failure to read the
             mods leaves them be. They list the worlds the mods last listed,
             and any the operators list adds. */}
-        {granted && <AdminTools worlds={known} onLost={lost} />}
+        {granted && <AdminTools worlds={known} onLost={lost} restored={restored} onRestored={accepted} />}
 
         <p className="visually-hidden" role="status">
           {said}
