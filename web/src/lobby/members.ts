@@ -208,6 +208,14 @@ export const checkedNote = (p: Pending) => `${unsureNote(p)} The list now shows 
 export const staysInDoubt = (code: string, after: Answer["kind"]) =>
   code === "unavailable" && (after === "unavailable" || after === "access-failed");
 
+// outcomeSaid says whether a change's own outcome is said once it is done:
+// not while it is held in doubt, which the problem panels name and the next
+// list says, and not once the change or the read after it (after) found the
+// person signed out or without Lobby Admin, when the page says nothing about
+// the Members.
+export const outcomeSaid = (code: string, after: Answer["kind"]) =>
+  !staysInDoubt(code, after) && after !== "signed-out" && after !== "denied";
+
 const COULD_NOT_TELL = "We couldn’t tell whether that change was saved. The list has been read again and shows what the site has.";
 
 // What a change the site refused as not_member says. listed says whether

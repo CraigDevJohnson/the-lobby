@@ -17,6 +17,7 @@ import {
   MINECRAFT,
   normalEmail,
   offersAllowlist,
+  outcomeSaid,
   playerMayStay,
   removable,
   removeMember,
@@ -175,7 +176,7 @@ export function LobbyAdmin() {
   // (follow), and ends what the last add said once a Member has come or
   // gone. A list after a change in doubt says what it was. Signed out or
   // without Lobby Admin, the page says nothing about the Members, so a
-  // change in doubt is dropped.
+  // change in doubt is dropped, and so is everything said about them.
   const show = useCallback(
     (answer: Answer, id: number) => {
       if (id !== latest.current) return false;
@@ -202,12 +203,14 @@ export function LobbyAdmin() {
         case "signed-out":
         case "denied":
           hold(null);
+          setSaid(null);
+          setAdded(null);
           setView({ kind: answer.kind });
           break;
       }
       return true;
     },
-    [follow, hold, land, say],
+    [follow, hold, land, say, setSaid],
   );
 
   const load = useCallback(async () => {
@@ -283,7 +286,9 @@ export function LobbyAdmin() {
   // or an answer the page can't read is followed by a fresh read, so the
   // page never shows something the table doesn't have; when the change was
   // left unconfirmed and that read shows no list either, the page holds the
-  // change in doubt.
+  // change in doubt. It answers what the caller says about the change: the
+  // code, "busy" when another change is on its way, or null when the page
+  // says nothing about it (outcomeSaid).
   const change = async (p: Pending, send: () => Promise<Answer>) => {
     if (!begin(p)) return "busy";
     const id = latest.current;
@@ -291,13 +296,14 @@ export function LobbyAdmin() {
     if (answer.kind !== "refused" && answer.kind !== "unavailable") {
       end();
       show(answer, id);
-      return answer.kind === "roster" ? "" : answer.kind;
+      const code = answer.kind === "roster" ? "" : answer.kind;
+      return outcomeSaid(code, answer.kind) ? code : null;
     }
     const code = answer.kind === "refused" ? answer.code : "unavailable";
     const { answer: reread, on } = await load();
     end();
     if (on && staysInDoubt(code, reread.kind)) hold(p);
-    return code;
+    return outcomeSaid(code, reread.kind) ? code : null;
   };
 
   const allowlist = view.kind === "roster" && offersAllowlist(view.roster);
@@ -317,7 +323,7 @@ export function LobbyAdmin() {
   const grant = async (m: Member, tool: string, granted: boolean) => {
     const p: Pending = { kind: "grant", email: m.email, tool, granted };
     const code = await change(p, () => setGrant(m.email, tool, granted));
-    if (code === "busy") return;
+    if (code === "busy" || code === null) return;
     say(m.email, outcome(grantOutcome(m.email, toolName(tool), granted, code, listed(m.email)), p, m, code), false);
     if (code === "" && granted && tool === MINECRAFT && allowlist) setAsking({ kind: "allowlist", email: m.email, ...NO_DRAFT });
   };
@@ -346,12 +352,13 @@ export function LobbyAdmin() {
     const code = await change(p, () => removeMember(m.email));
     if (code === "busy") return;
     setAsking(null);
+    if (code === null) return;
     say(m.email, outcome(removeOutcome(m.email, code, listed(m.email)), p, m, code), true);
   };
 
   const signOut = async (m: Member, self: boolean) => {
     const code = await change({ kind: "sign-out", email: m.email, self }, () => signOutMember(m.email));
-    if (code === "busy") return;
+    if (code === "busy" || code === null) return;
     say(m.email, signOutOutcome(m.email, self, code, listed(m.email)), true);
   };
 
@@ -382,7 +389,7 @@ export function LobbyAdmin() {
       }
       return answer;
     });
-    if (code === "busy") return false;
+    if (code === "busy" || code === null) return false;
     setAdded({
       text: addOutcome(email, code, emailed),
       listed: code === "already_member" ? email : undefined,

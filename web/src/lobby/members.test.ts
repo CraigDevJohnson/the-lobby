@@ -13,6 +13,7 @@ import {
   lobbyAdminLine,
   normalEmail,
   offersAllowlist,
+  outcomeSaid,
   otherGrants,
   parseRoster,
   playerLabel,
@@ -290,6 +291,24 @@ test("a change the site didn't confirm is held until a list shows what it did, u
   assert.equal(staysInDoubt("unavailable", "denied"), false);
   // A refusal said the change wasn't made.
   for (const code of ["not_member", "owner_command", "self", "already_member"]) assert.equal(staysInDoubt(code, "unavailable"), false);
+});
+
+test("a change says its own outcome only while the page shows the Members and the change isn't held in doubt", () => {
+  // The list it answered with, or read after it.
+  assert.equal(outcomeSaid("", "roster"), true);
+  assert.equal(outcomeSaid("unavailable", "roster"), true);
+  assert.equal(outcomeSaid("not_member", "roster"), true);
+  // Held in doubt: the problem panel names it, and the next list says what it was.
+  assert.equal(outcomeSaid("unavailable", "access-failed"), false);
+  assert.equal(outcomeSaid("unavailable", "unavailable"), false);
+  // A refusal is known whatever the read after it found.
+  assert.equal(outcomeSaid("not_member", "access-failed"), true);
+  // Signed out, or without Lobby Admin, from the change or the read after
+  // it: the page says nothing about the Members.
+  for (const code of ["", "unavailable", "not_member", "signed-out", "denied"]) {
+    assert.equal(outcomeSaid(code, "signed-out"), false);
+    assert.equal(outcomeSaid(code, "denied"), false);
+  }
 });
 
 test("a change refused because the Member is gone says so under the list, and something true in a row the list has for the address again", () => {
