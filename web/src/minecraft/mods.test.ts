@@ -20,6 +20,7 @@ import {
   parseMods,
   stackUnder,
   switched,
+  switchReply,
   unswitched,
 } from "./mods.ts";
 
@@ -272,33 +273,64 @@ test("stackUnder widens with the number of worlds and never drops under a phone'
   assert.equal(stackUnder(8), 9999);
 });
 
-test("modsReply confirms the grant only on a mods list or a code the site sends past its check", () => {
+test("modsReply confirms the grant only on a mods list or a status and code the site sends past its check", () => {
   const listed = { worlds: [{ id: "creative", name: "Creative", mods: [fawe] }] };
   assert.deepEqual(modsReply(200, listed), { kind: "mods", worlds: parseMods(listed) });
-  // The site's own answers, past its check of the grant.
+  // The site's own answer, past its check of the grant.
   assert.deepEqual(modsReply(503, { code: "tool_unavailable" }), { kind: "unavailable", confirmed: true });
-  assert.deepEqual(modsReply(400, { code: "bad_request" }), { kind: "unavailable", confirmed: true });
-  // Answers that may not be the site's: no JSON, no list, or a code it
-  // doesn't send past its check.
-  assert.deepEqual(modsReply(200, null), { kind: "unavailable", confirmed: false });
-  assert.deepEqual(modsReply(200, { nothing: true }), { kind: "unavailable", confirmed: false });
-  assert.deepEqual(modsReply(502, null), { kind: "unavailable", confirmed: false });
-  assert.deepEqual(modsReply(500, { message: "no code" }), { kind: "unavailable", confirmed: false });
-  assert.deepEqual(modsReply(502, { code: "mods_unconfirmed" }), { kind: "unavailable", confirmed: false });
-  assert.deepEqual(modsReply(403, { code: "cross_site" }), { kind: "unavailable", confirmed: false });
-  assert.deepEqual(modsReply(409, { code: "busy" }), { kind: "unavailable", confirmed: false });
-  // The grant check's own answers.
+  // The grant check's own answers, and what comes after it.
   assert.deepEqual(modsReply(401, { code: "signed_out" }), { kind: "signed-out" });
   assert.deepEqual(modsReply(403, { code: "no_access" }), { kind: "denied" });
   assert.deepEqual(modsReply(503, { code: "access_unavailable" }), { kind: "access-failed" });
   assert.deepEqual(modsReply(503, { code: "not_configured" }), { kind: "not-configured" });
   assert.deepEqual(modsReply(404, { code: "no_server" }), { kind: "not-configured" });
-  assert.deepEqual(modsReply(409, { code: "unknown_mod" }), { kind: "refused", code: "unknown_mod" });
+  // Answers that may not be the site's: no JSON, no list, a code it doesn't
+  // send for this read, or a known code with a status it never sends it with.
+  for (const [status, body] of [
+    [200, null],
+    [200, { nothing: true }],
+    [502, null],
+    [500, { message: "no code" }],
+    [502, { code: "mods_unconfirmed" }],
+    [403, { code: "cross_site" }],
+    [409, { code: "busy" }],
+    [400, { code: "bad_request" }],
+    [409, { code: "unknown_mod" }],
+    [502, { code: "tool_unavailable" }],
+    [200, { code: "tool_unavailable" }],
+    [503, { code: "no_access" }],
+    [200, { code: "signed_out" }],
+    [503, { code: "no_server" }],
+  ] as const) {
+    assert.deepEqual(modsReply(status, body), { kind: "unavailable", confirmed: false }, `${status} ${JSON.stringify(body)}`);
+  }
 });
 
-test("grantReply settles the grant from the players read, or leaves it unsettled", () => {
+test("switchReply adds a switch's own answers to the mods'", () => {
+  const listed = { worlds: [{ id: "creative", name: "Creative", mods: [fawe] }] };
+  assert.deepEqual(switchReply(200, listed), { kind: "mods", worlds: parseMods(listed) });
+  assert.deepEqual(switchReply(409, { code: "unknown_mod" }), { kind: "refused", code: "unknown_mod" });
+  assert.deepEqual(switchReply(409, { code: "unknown_world" }), { kind: "refused", code: "unknown_world" });
+  // The site reads a switch's body only past its check of the grant.
+  assert.deepEqual(switchReply(400, { code: "bad_request" }), { kind: "unavailable", confirmed: true });
+  assert.deepEqual(switchReply(403, { code: "no_access" }), { kind: "denied" });
+  assert.deepEqual(switchReply(503, { code: "tool_unavailable" }), { kind: "unavailable", confirmed: true });
+  // Its refusals come only with their own status; cross_site comes before the check.
+  for (const [status, body] of [
+    [503, { code: "unknown_mod" }],
+    [409, { code: "busy" }],
+    [503, { code: "bad_request" }],
+    [403, { code: "cross_site" }],
+    [502, null],
+  ] as const) {
+    assert.deepEqual(switchReply(status, body), { kind: "unavailable", confirmed: false }, `${status} ${JSON.stringify(body)}`);
+  }
+});
+
+test("grantReply settles the grant only on the players list or a status and code the site sends", () => {
   assert.deepEqual(grantReply(200, { players: [] }), { kind: "unavailable", confirmed: true });
-  // The site sends these only past its check, so the grant holds.
+  assert.deepEqual(grantReply(200, { players: [{ edition: "java", name: "Steve" }] }), { kind: "unavailable", confirmed: true });
+  // The site sends this only past its check, so the grant holds.
   assert.deepEqual(grantReply(503, { code: "tool_unavailable" }), { kind: "unavailable", confirmed: true });
   assert.deepEqual(grantReply(401, { code: "signed_out" }), { kind: "signed-out" });
   assert.deepEqual(grantReply(403, { code: "no_access" }), { kind: "denied" });
@@ -307,9 +339,19 @@ test("grantReply settles the grant from the players read, or leaves it unsettled
   assert.deepEqual(grantReply(404, { code: "no_server" }), { kind: "not-configured" });
   for (const [status, body] of [
     [200, null],
+    // JSON at 200 that isn't the players list, such as a page in front of the site.
+    [200, {}],
+    [200, { ok: true }],
+    [200, { players: "none" }],
+    [200, { code: "tool_unavailable" }],
     [502, null],
     [500, { message: "no code" }],
     [403, { code: "cross_site" }],
+    // Neither read that checks the grant sends bad_request.
+    [400, { code: "bad_request" }],
+    [502, { code: "tool_unavailable" }],
+    [503, { code: "signed_out" }],
+    [401, { code: "no_access" }],
   ] as const) {
     assert.deepEqual(grantReply(status, body), { kind: "unavailable", confirmed: false }, `${status} ${JSON.stringify(body)}`);
   }
