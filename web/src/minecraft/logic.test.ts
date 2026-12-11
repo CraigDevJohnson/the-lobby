@@ -250,6 +250,18 @@ test("the page asks often while any world is on its way somewhere", () => {
   assert.equal(pollDelay([{ ...worlds[0], state: "stopping" }]), 5_000);
 });
 
+test("one failed check doesn't slow the page while a world was on its way", () => {
+  const worlds = parseWorlds(listed)!;
+  // The failed check shows every world as unconfirmed at once.
+  const failed = allUnconfirmed(worlds);
+  assert.ok(failed.every((w) => w.state === "unknown"));
+  assert.equal(pollDelay(failed), 5_000);
+  assert.equal(pollDelay([unconfirmed({ ...worlds[0], state: "stopping" })]), 5_000);
+  // Nothing was on its way, so it asks rarely.
+  assert.equal(pollDelay(allUnconfirmed(worlds.filter((w) => w.state !== "starting"))), 30_000);
+  assert.equal(pollDelay([{ ...worlds[0], state: "unknown" }]), 30_000);
+});
+
 test("with several worlds, the lead and the tab title name the ones that are up", () => {
   const worlds = parseWorlds(listed)!;
   assert.equal(lead(worlds), "Creative is up. Copy its address and join from Minecraft.");
