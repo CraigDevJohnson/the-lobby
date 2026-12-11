@@ -42,7 +42,7 @@ export function App({ initial }: { initial: Initial }) {
     try {
       const me = await fetchMe();
       if (id !== latestCheck.current) return;
-      const refocus = document.activeElement === retryButton.current;
+      const refocus = retryButton.current !== null && document.activeElement === retryButton.current;
       if (me.role === "member") {
         setView({ kind: "lobby", lobby: { kind: "ready", collection: collectionFor(me.tools ?? []) }, refocus });
       } else {
