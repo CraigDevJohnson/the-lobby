@@ -1,5 +1,9 @@
 .wish-page {
   grid-template-columns: minmax(0, 1fr);
+  /* The site's gutter, and the boxes' padding below, stop growing with the
+     text size once they would take a phone's width from the words. At 100%
+     text on a screen 320px wide or more they are the sizes they always were. */
+  --gutter: clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem);
 }
 
 .wish-page .tactile-small {
@@ -94,6 +98,8 @@
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
+  /* A long name on a Share link breaks rather than widen a phone's page. */
+  overflow-wrap: anywhere;
 }
 
 .wish-opening-icon {
@@ -129,7 +135,7 @@
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--card);
-  padding: clamp(0.875rem, 2vw, 1.5rem);
+  padding: clamp(min(0.875rem, 4.5vw), 2vw, 1.5rem);
 }
 
 .wish-panel h2 {
@@ -263,12 +269,13 @@
    the whole picker in the page's flow. Wider, the picker is always open. */
 .wish-picker-toggle {
   display: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   width: 100%;
   min-height: 2.75rem;
   margin-top: 0.875rem;
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem min(0.75rem, 3.75vw);
   border: 2px solid var(--navy);
   border-radius: 0.625rem;
   background: var(--seafoam-light);
@@ -279,13 +286,16 @@
 }
 
 .wish-picker-choice {
-  flex: 1;
+  flex: 1 1 6rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
+/* With less room than the name's 6rem beside it, Change list and its
+   chevron move under the name, at the right. */
 .wish-picker-change {
   flex: none;
+  margin-left: auto;
   font: 700 0.8125rem/1.25 var(--font-body);
 }
 
@@ -340,7 +350,7 @@
   border: 2px solid var(--navy);
   border-radius: 0.75rem;
   background: var(--seafoam-light);
-  padding: 0.875rem;
+  padding: min(0.875rem, 4.5vw);
 }
 
 .wish-item-copy {
@@ -419,7 +429,7 @@
 .wish-purchase-group-header .quiet-button,
 .wish-detail-header .quiet-button,
 .wish-directory-actions .quiet-button {
-  padding-inline: 0.75rem;
+  padding-inline: min(0.75rem, 3.75vw);
   font-size: 0.9375rem;
 }
 
@@ -760,7 +770,7 @@
   border: 2px solid var(--navy);
   border-radius: 0.75rem;
   background: var(--seafoam-light);
-  padding: clamp(0.75rem, 2vw, 1.125rem);
+  padding: clamp(min(0.75rem, 3.75vw), 2vw, 1.125rem);
   overflow-wrap: anywhere;
 }
 
@@ -852,6 +862,7 @@
 
 .wish-share {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
 
@@ -876,6 +887,7 @@
 .wish-share .wish-share-link input {
   flex: 1 1 16rem;
   width: auto;
+  min-width: 0;
 }
 
 .wish-share-about {
@@ -950,6 +962,7 @@
 .wish-share-about summary,
 .wish-tag-details summary {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   min-height: 2.75rem;
   font: 600 1.0625rem/1 var(--font-display);
