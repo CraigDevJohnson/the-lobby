@@ -8,6 +8,7 @@ const ARCHIVE = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z\.tar\.gz$/;
 
 export type Edition = "java" | "bedrock";
 export type Player = { edition: Edition; name: string };
+export type World = { id: string; name: string };
 export type WorldOperators = { id: string; operators: Player[] };
 export type Archive = { name: string; size: number; made: Date };
 
@@ -46,6 +47,42 @@ export function parseOperators(raw: unknown): WorldOperators[] | null {
     worlds.push({ id: e.id, operators: players(e.operators) });
   }
   return worlds;
+}
+
+// sectionWorlds is the worlds Operators and Backups list: the mods' worlds,
+// in their order and by their names, then any world the operators answer
+// has that the mods didn't list, named by its id. With no mods' worlds it is
+// the operators answer's own order. mods is the last list the page read
+// this visit, or null; operators is null when unread, undefined until read.
+export function sectionWorlds(mods: World[] | null, operators: WorldOperators[] | null | undefined): World[] {
+  const worlds = [...(mods ?? [])];
+  for (const { id } of operators ?? []) if (!worlds.some((w) => w.id === id)) worlds.push({ id, name: id });
+  return worlds;
+}
+
+// operatorWorlds names the worlds where a player is an operator, in the
+// sections' order, or null when the operators couldn't be read.
+export function operatorWorlds(p: Player, worlds: World[], operators: WorldOperators[] | null | undefined): string[] | null {
+  if (!operators) return null;
+  return worlds
+    .filter((w) => operators.find((o) => o.id === w.id)?.operators.some((o) => samePlayer(o, p)))
+    .map((w) => w.name);
+}
+
+// listOf joins names as the page writes them: "A", "A and B", "A, B and C".
+export function listOf(names: string[]): string {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+// removeQuestion asks before a player leaves the allowlist. Leaving it ends
+// their operator status in every world, so the question names the worlds
+// where they are one, or says so plainly when the operators are unread.
+export function removeQuestion(p: Player, operatorIn: string[] | null): string {
+  const ask = `Remove ${p.name}?`;
+  if (operatorIn === null) return `${ask} If ${p.name} is an operator in any world, they stop being one.`;
+  if (operatorIn.length === 0) return ask;
+  return `${ask} ${p.name} is also an operator in ${listOf(operatorIn)}, and stops being one.`;
 }
 
 // parseArchives reads one world's archives, newest first. An archive's name
@@ -96,13 +133,22 @@ export const EDITION: Record<Edition, string> = { java: "Java", bedrock: "Bedroc
 
 // What the page says after a change to the allowlist. code is empty when it
 // went through. listed is false on a page that doesn't show the allowlist,
-// such as Lobby Admin, which can't say the list was read again.
-export function playerOutcome(operation: "add" | "remove", p: Player, code: string, listed = true): string {
+// such as Lobby Admin, which can't say the list was read again. operatorIn
+// names the worlds where a player taken off was an operator until then.
+export function playerOutcome(
+  operation: "add" | "remove",
+  p: Player,
+  code: string,
+  listed = true,
+  operatorIn: string[] = [],
+): string {
   switch (code) {
     case "":
-      return operation === "add"
-        ? `${p.name} is on the allowlist. A world that is starting takes the change at its next start.`
-        : `${p.name} is off the allowlist.`;
+      if (operation === "add")
+        return `${p.name} is on the allowlist and can join running and stopped worlds now. A world that is starting takes the change at its next start.`;
+      return operatorIn.length === 0
+        ? `${p.name} is off the allowlist.`
+        : `${p.name} is off the allowlist and is no longer an operator in ${listOf(operatorIn)}.`;
     case "player_not_found":
       return p.edition === "java" ? `No Java account is named ${p.name}.` : `No Bedrock player has the gamertag ${p.name}.`;
     case "linked_account":
@@ -126,11 +172,26 @@ export function operatorOutcome(operation: "add" | "remove", p: Player, world: s
   }
 }
 
-// What the page says after asking for a restore.
+// What a change to the allowlist or the operators says once it has been on
+// its way for a while. A running world answers only once it has taken the
+// change (docs/minecraft-backend.md).
+export const SLOW_CHANGE = "A running world can take up to half a minute to take the change. Nothing needs pressing.";
+
+// How long a change is on its way before SLOW_CHANGE shows, in ms.
+export const SLOW_AFTER = 3000;
+
+// The question before a restore. The page never knows which world is
+// running, so it says up front what a restore needs and what follows it.
+export function restoreQuestion(world: string): string {
+  return `Replace ${world} with this backup? This only works while ${world} is stopped. The world as it is now is replaced, and ${world} then starts by itself, which can take up to an hour.`;
+}
+
+// What the page says after asking for a restore. Once one is under way,
+// the world's other backups take no restore for the rest of the visit.
 export function restoreOutcome(world: string, code: string): string {
   switch (code) {
     case "":
-      return `Restoring ${world}. It starts once the backup is in place, which can take up to an hour.`;
+      return `A restore of ${world} is under way. ${world} starts by itself once the backup is in place, which can take up to an hour.`;
     case "not_stopped":
       return `${world} has to be stopped first. Stop it on the Launcher, which also saves a backup of how it is now.`;
     case "unknown_world":
@@ -139,6 +200,12 @@ export function restoreOutcome(world: string, code: string): string {
       return `We couldn’t tell whether the restore of ${world} started. Check the Launcher before trying again.`;
   }
 }
+
+// How many backups a world shows at first, and how many more at a time.
+export const BACKUPS_PAGE = 5;
+
+// The words on the control that shows more backups, left of them not shown.
+export const showMore = (left: number) => `Show ${Math.min(BACKUPS_PAGE, left)} more`;
 
 // One answer from the site: what it sent back, or the reason it gave. Any
 // trouble without a reason the page knows is "unavailable".
