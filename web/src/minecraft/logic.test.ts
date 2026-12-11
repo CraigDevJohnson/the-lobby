@@ -19,6 +19,7 @@ import {
   pollDelay,
   refusalMessage,
   segments,
+  STATES,
   unconfirmed,
   UNNAMED,
   worldKey,
@@ -137,6 +138,14 @@ test("lead says what to do now, and admits when there is no address to join with
   );
   assert.equal(hasDetails({}), false);
   assert.equal(hasDetails({ bedrock: { address: "mc.example.net", port: 19132 } }), true);
+});
+
+test("each state has a mark of its own, apart from the two on their way", () => {
+  const mark = (state: (typeof STATES)[number]) => describe({ name: "s", state, connection: {} }).mark;
+  assert.notEqual(mark("failed"), mark("maintenance"));
+  assert.equal(mark("starting"), mark("stopping"));
+  const others = STATES.filter((s) => s !== "stopping").map(mark);
+  assert.equal(new Set(others).size, others.length);
 });
 
 test("describe never points at details that aren't there", () => {
