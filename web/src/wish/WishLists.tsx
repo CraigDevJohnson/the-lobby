@@ -27,10 +27,10 @@ import {
 import { has, hasReceivedWish, moveWish, rebase, type Edit } from "./edit";
 import { applyEdit, EditWishList } from "./EditWishList";
 import { useViewRise } from "./Moves";
-import { isOwnPersonalList, sortLists } from "./purchases";
+import { isOwnPersonalList, purchaseOutcome, sortLists, type Outcome } from "./purchases";
 import { ShareWishList } from "./ShareWishList";
 import { ExternalWishLists } from "./StoreLogo";
-import { activeListFull, ListNotes, purchaseOutcome, ReceivedWishes, WishCollection, type Outcome } from "./WishCollection";
+import { activeListFull, ListNotes, ReceivedWishes, WishCollection } from "./WishCollection";
 import { YourPurchases } from "./YourPurchases";
 import "./wish.css";
 
@@ -47,6 +47,13 @@ const receivedProblems: Record<string, string> = {
 function accessLost(problem: Problem) {
   return problem.code === "signed_out" || problem.code === "no_access";
 }
+
+// Said in an open form whose save or check found the session gone, in place
+// of the page that asks to sign in, so the draft stays on screen.
+const draftAccessMessages: Record<string, string> = {
+  signed_out: "You’re signed out. Your draft is still here: sign in again in another tab, then save.",
+  no_access: "You no longer have access to Wish Lists. Your draft is still here: copy anything you want to keep.",
+};
 
 function WishProblem({ problem, reload }: { problem: Problem; reload: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -134,6 +141,20 @@ export function WishLists() {
 
   return (
     <div className="page wish-page">
+      {view.kind === "ok" && (
+        // Past the header and the family picker, to the list itself. Focus
+        // moves without a fragment in the address.
+        <a
+          className="wish-skip"
+          href="#wish-detail-heading"
+          onClick={(event) => {
+            event.preventDefault();
+            document.getElementById("wish-detail-heading")?.focus();
+          }}
+        >
+          Skip to the list
+        </a>
+      )}
       <header className="page-header">
         <div className="page-header-inner">
           <a className="identity identity-compact" href="/">The Lobby</a>
@@ -194,6 +215,7 @@ function FamilyLists({ initial, onAccessLost }: {
   const sharing = panel?.kind === "share" && list?.id === panel.id;
   const open = edit !== null || sharing;
   const editing = edit !== null;
+  const drafting = edit !== null && edit.kind !== "remove-list" && edit.kind !== "remove-wish" && edit.kind !== "remove-received";
   // Editing or removing a wish opens in that wish's place. Adding one, and
   // changes to the whole list, open at the top of the list.
   const inPlace = edit && (edit.kind === "remove-wish" || edit.kind === "remove-received" || (edit.kind === "wish" && edit.wish.title !== ""))
@@ -216,8 +238,14 @@ function FamilyLists({ initial, onAccessLost }: {
       checking = pending;
       void loadFamily(pending.signal).then((answer) => {
         if (pending.signal.aborted) return;
-        if (answer.kind === "ok") setFamily(answer.value);
-        else if (!editing || accessLost(answer)) onAccessLost(answer);
+        if (answer.kind === "ok") {
+          setFamily(answer.value);
+          setProblem((was) => was && accessLost(was) ? null : was);
+        } else if (drafting && accessLost(answer)) {
+          setProblem({ ...answer, message: draftAccessMessages[answer.code] });
+        } else if (!editing || accessLost(answer)) {
+          onAccessLost(answer);
+        }
       });
     }
 
@@ -226,7 +254,14 @@ function FamilyLists({ initial, onAccessLost }: {
       document.removeEventListener("visibilitychange", refreshOnReturn);
       checking?.abort();
     };
-  }, [busy, editing, onAccessLost]);
+  }, [busy, drafting, editing, onAccessLost]);
+
+  // A lost session keeps an open draft on screen, with what to do in its form.
+  // Without a draft the page asks the reader to sign in.
+  function loseAccess(problem: Problem) {
+    if (drafting) setProblem({ ...problem, message: draftAccessMessages[problem.code] });
+    else onAccessLost(problem);
+  }
 
   // On a phone the picker folds away behind its toggle once a choice is
   // made, so focus goes to the toggle, which now names the choice.
@@ -267,14 +302,11 @@ function FamilyLists({ initial, onAccessLost }: {
     setFamily((current) => ({ ...current, lists: [...current.lists.filter((entry) => entry.id !== saved.id), saved] }));
   }
 
-  async function refresh(): Promise<WishList[] | null> {
+  async function refresh(): Promise<Answer<Family>> {
     const answer = await loadFamily();
-    if (answer.kind === "ok") {
-      setFamily(answer.value);
-      return answer.value.lists;
-    }
-    if (accessLost(answer)) onAccessLost(answer);
-    return null;
+    if (answer.kind === "ok") setFamily(answer.value);
+    else if (accessLost(answer)) loseAccess(answer);
+    return answer;
   }
 
   async function change(send: () => Promise<Answer<WishList>>): Promise<Problem | null> {
@@ -320,12 +352,11 @@ function FamilyLists({ initial, onAccessLost }: {
   }
 
   async function recover(stale: Edit) {
-    const lists = await refresh();
-    if (!lists) {
+    const answer = await refresh();
+    if (answer.kind === "ok") settle(stale, answer.value.lists);
+    else if (!accessLost(answer)) {
       setProblem({ kind: "problem", code: "conflict", message: "This list changed, and we couldn’t load the saved version. Your draft is still here. Try again." });
-      return;
     }
-    settle(stale, lists);
   }
 
   function settle(stale: Edit, lists: WishList[]) {
@@ -358,7 +389,7 @@ function FamilyLists({ initial, onAccessLost }: {
       : next ? saveList(next) : removeList(edit.list));
 
     if (answer.kind === "problem") {
-      if (accessLost(answer)) onAccessLost(answer);
+      if (accessLost(answer)) loseAccess(answer);
       else if (answer.code === "conflict") await recover(edit);
       else setProblem(saveProblem(answer));
       setBusy(false);

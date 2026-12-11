@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { PurchaseChange, Wish, WishList } from "./api";
-import { canChangePurchase, yourPurchases } from "./purchases";
-import { PurchaseControl, WishItem, type Outcome } from "./WishCollection";
+import { canChangePurchase, yourPurchases, type Outcome } from "./purchases";
+import { PurchaseControl, WishItem } from "./WishCollection";
 
 export function YourPurchases({ lists, busy, onPurchase, onOpenList, onDone }: {
   lists: WishList[];

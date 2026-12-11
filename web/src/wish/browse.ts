@@ -63,6 +63,17 @@ export function hasPurchaseState(wishes: readonly Wish[]): boolean {
   return wishes.some((wish) => wish.purchase !== undefined);
 }
 
+// The line beside Search: how many wishes show, of how many when a search or
+// filter hides some, and where purchase marks show, how many of those are
+// still available, as the Available filter counts them.
+export function wishCount(wishes: readonly Wish[], shown: readonly Wish[]): string {
+  const count = shown.length < wishes.length ? `Showing ${shown.length} of ${wishes.length} wishes`
+    : wishes.length === 1 ? "1 wish"
+    : `${wishes.length} wishes`;
+  if (!hasPurchaseState(wishes)) return `${count}.`;
+  return `${count}, ${shown.filter((wish) => purchaseShows.available(wish.purchase)).length} still available.`;
+}
+
 export function linkHost(url: string | undefined): string {
   return url ? new URL(url).hostname : "";
 }

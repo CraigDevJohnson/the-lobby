@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Wish } from "./api.ts";
-import { arrange, choices, hasPurchaseState, inSavedOrder, savedOrder, sorts, type Browse, type Sort } from "./browse.ts";
+import { arrange, choices, hasPurchaseState, inSavedOrder, savedOrder, sorts, wishCount, type Browse, type Sort } from "./browse.ts";
 
 const wish = (title: string, tags: Partial<Wish> = {}): Wish => ({ id: title.padEnd(32, "0"), title, ...tags });
 const titles = (wishes: Wish[]) => wishes.map((item) => item.title).join(" ");
@@ -240,4 +240,15 @@ test("an empty list drops every choice", () => {
   const { shown, applied } = arrange([], { sort: "priority", purchase: "yours", query: "red", filters: { priority: "high" } });
   assert.equal(shown.length, 0);
   assert.deepEqual(applied, savedOrder);
+});
+
+test("the count says how many wishes show, and how many of them are left to buy where marks show", () => {
+  const plain = [wish("a"), wish("b"), wish("c")];
+  assert.equal(wishCount(plain, plain), "3 wishes.");
+  assert.equal(wishCount([wish("a")], [wish("a")]), "1 wish.");
+  assert.equal(wishCount(plain, plain.slice(0, 1)), "Showing 1 of 3 wishes.");
+  assert.equal(wishCount(shopping, shopping), "3 wishes, 1 still available.");
+  assert.equal(wishCount(shopping, shopping.slice(1)), "Showing 2 of 3 wishes, 0 still available.");
+  const some = [wish("kites", { quantity: 3, purchase: { purchased: false, total: 2, yours: 1 } }), ...shopping];
+  assert.equal(wishCount(some, some), "4 wishes, 2 still available.");
 });
