@@ -195,7 +195,7 @@ function FamilyLists({ initial, onAccessLost }: {
   const [problem, setProblem] = useState<Problem | null>(null);
   const [status, setStatus] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const pickerToggle = useRef<HTMLButtonElement>(null);
   // Where focus goes back to when a panel closes. An editor that took a
   // wish's place replaced the control that opened it, so it is found again by id.
@@ -213,6 +213,10 @@ function FamilyLists({ initial, onAccessLost }: {
     : (target.kind === "list" ? sorted.find((entry) => entry.id === target.id) : undefined) ?? personal ?? sorted[0];
   const edit = panel && panel.kind !== "share" ? panel : null;
   const sharing = panel?.kind === "share" && list?.id === panel.id;
+  // List settings are open for one list. Showing another, by whatever way,
+  // closes them, so a return to the first finds them closed too.
+  if (settingsFor !== null && settingsFor !== list?.id) setSettingsFor(null);
+  const settingsOpen = settingsFor === list?.id;
   const open = edit !== null || sharing;
   const editing = edit !== null;
   const drafting = edit !== null && edit.kind !== "remove-list" && edit.kind !== "remove-wish" && edit.kind !== "remove-received";
@@ -270,7 +274,6 @@ function FamilyLists({ initial, onAccessLost }: {
     setStatus("");
     setProblem(null);
     setPickerOpen(false);
-    setSettingsOpen(false);
     if (pickerToggle.current?.getClientRects().length) requestAnimationFrame(() => pickerToggle.current?.focus());
   }
 
@@ -525,7 +528,7 @@ function FamilyLists({ initial, onAccessLost }: {
                 type="button"
                 aria-expanded={settingsOpen}
                 aria-controls="wish-list-settings"
-                onClick={() => setSettingsOpen((was) => !was)}
+                onClick={() => setSettingsFor(settingsOpen ? null : list.id)}
               >
                 List settings
               </button>
