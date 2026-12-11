@@ -359,7 +359,7 @@ export function ReceivedWishes({ wishes, busy, editing }: {
                     Put back on list
                   </button>
                 )}
-                <button className="quiet-button" type="button" aria-disabled={busy || undefined} aria-label={`Remove ${wish.title} from Received`} onClick={() => editing.onRemove(wish)}>
+                <button id={`received-remove-${wish.id}`} className="quiet-button" type="button" aria-disabled={busy || undefined} aria-label={`Remove ${wish.title} from Received`} onClick={() => editing.onRemove(wish)}>
                   Remove
                 </button>
               </>
@@ -439,13 +439,13 @@ export function WishCollection({ wishes, busy = false, board = false, onPurchase
       )}
       {editing && (
         <>
-          <button className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Edit ${wish.title}`} onClick={() => { if (!locked) editing.onEdit(wish); }}>
+          <button id={`edit-${wish.id}`} className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Edit ${wish.title}`} onClick={() => { if (!locked) editing.onEdit(wish); }}>
             Edit
           </button>
           <button className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Mark received: ${wish.title}`} onClick={() => { if (!locked) editing.onReceive(wish); }}>
             Mark received
           </button>
-          <button className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Remove ${wish.title}`} onClick={() => { if (!locked) editing.onRemove(wish); }}>
+          <button id={`remove-${wish.id}`} className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Remove ${wish.title}`} onClick={() => { if (!locked) editing.onRemove(wish); }}>
             Remove
           </button>
         </>
