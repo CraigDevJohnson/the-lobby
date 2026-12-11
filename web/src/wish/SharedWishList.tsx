@@ -100,8 +100,9 @@ function OpenList({ token, onChecking, onName }: {
     drop();
     setCheck((id) => id + 1);
   }, [drop]);
-  // A return to the tab checks again behind the list, which stays in place,
-  // and purchases wait until the answer replaces it.
+  // A return to the tab, or a purchase the site refused, checks again behind
+  // the list, which stays in place, and purchases wait until the answer
+  // replaces it.
   const refresh = useCallback(() => {
     current.current += 1;
     setRefreshing(true);
@@ -156,7 +157,7 @@ function OpenList({ token, onChecking, onName }: {
     const answer = await sending;
     if (started === current.current) {
       if (answer.kind === "ok") setView(answer);
-      else recheck();
+      else refresh();
     }
     return purchaseOutcome(wish, change, answer.kind === "ok" ? null : answer);
   }
