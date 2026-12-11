@@ -280,17 +280,22 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
   const cancel = useRef<HTMLButtonElement>(null);
   const removeWish = useRef<HTMLButtonElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    (first.current ?? listNotes.current ?? cancel.current)?.focus();
-  }, []);
-  // A message takes focus. One that goes while it has it, as a lost sign-in's
-  // does once a check finds access again, leaves focus on the first field.
-  useEffect(() => {
-    if (problem) alert.current?.focus();
-    else if (document.activeElement === document.body) (first.current ?? listNotes.current ?? cancel.current)?.focus();
-  }, [problem]);
   const asking = edit.kind === "wish" && edit.removing === true;
   const removing = asking || edit.kind === "remove-list" || edit.kind === "remove-received";
+  // Where focus starts in the step shown: a draft's first field, or Cancel
+  // when the form asks about a removal, which can't be undone.
+  function focusStart() {
+    (removing ? cancel.current : first.current ?? listNotes.current ?? cancel.current)?.focus();
+  }
+  useEffect(() => {
+    focusStart();
+  }, []);
+  // A message takes focus. One that goes while it has it, as a lost sign-in's
+  // does once a check finds access again, leaves focus where the step starts.
+  useEffect(() => {
+    if (problem) alert.current?.focus();
+    else if (document.activeElement === document.body) focusStart();
+  }, [problem]);
   const adding = edit.kind === "wish" && edit.wish.title === "";
   const roomForAnother = adding && edit.list.wishes.length + (has(edit.list, edit.wish.id) ? 0 : 1) < limit.wishes;
 
