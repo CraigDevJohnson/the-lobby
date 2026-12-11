@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -116,6 +117,19 @@ func TestMemberWritesOnlyOverWhatWasRead(t *testing.T) {
 	_ = m.PutMember(ctx, Member{Email: old, Tools: after.Tools, Generation: "second"})
 	if err := m.ReplaceMember(ctx, after, after); !errors.Is(err, ErrConflict) {
 		t.Fatalf("a change to a Member from before generations, invited again: %v, want ErrConflict", err)
+	}
+
+	// No Tools is what was read, whether they were read as nil or as empty,
+	// as DynamoDB's item may hold none in either way.
+	const bare = "bare@example.com"
+	_ = m.PutMember(ctx, Member{Email: bare, Generation: "first"})
+	none := Member{Email: bare, Tools: []string{}, Generation: "first"}
+	given := Member{Email: bare, Tools: []string{"wish"}, Generation: "first"}
+	if err := m.ReplaceMember(ctx, none, given); err != nil {
+		t.Fatalf("a change to a Member with no Tools: %v", err)
+	}
+	if got, _ := m.GetMember(ctx, bare); !slices.Equal(got.Tools, []string{"wish"}) {
+		t.Fatalf("after a change to a Member with no Tools: %+v", got)
 	}
 }
 

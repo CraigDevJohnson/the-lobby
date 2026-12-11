@@ -19,8 +19,8 @@
 //   the site's role cannot perform one, ADR 0011)
 //
 //   conditions: attribute_exists(a), attribute_not_exists(a),
-//               contains(a, :v) on a list, a = :v, joined with AND, OR and
-//               brackets
+//               attribute_type(a, :type), contains(a, :v) on a list, a = :v,
+//               joined with AND, OR and brackets
 //   updates:    SET a = :v, REMOVE a, ADD a :number
 //   answers:    ReturnValues ALL_NEW on an UpdateItem, and nothing otherwise
 //
@@ -134,9 +134,11 @@ const conditionFailed = () => new Refusal("com.amazonaws.dynamodb.v20120810#Cond
 
 // ---- attribute values -------------------------------------------------------
 
+const TYPES = ["S", "N", "B", "BOOL", "NULL", "L", "M", "SS", "NS", "BS"];
+
 function typeOf(value) {
   const keys = value && typeof value === "object" ? Object.keys(value) : [];
-  if (keys.length !== 1 || !["S", "N", "B", "BOOL", "NULL", "L", "M", "SS", "NS", "BS"].includes(keys[0])) {
+  if (keys.length !== 1 || !TYPES.includes(keys[0])) {
     throw invalid("an attribute value must have exactly one supported type");
   }
   return keys[0];
@@ -404,6 +406,16 @@ function condition(text, placeholders) {
       let test;
       if (token.text === "attribute_exists") test = (item) => name in item;
       else if (token.text === "attribute_not_exists") test = (item) => !(name in item);
+      else if (token.text === "attribute_type") {
+        // DynamoDB takes the type as a string placeholder naming one of its
+        // types, and refuses any other.
+        reader.expect(",");
+        const type = reader.value();
+        if (typeOf(type) !== "S" || !TYPES.includes(type.S)) {
+          throw invalid(`Invalid ConditionExpression: Invalid attribute type name found; type: ${JSON.stringify(type)}, valid types: {${TYPES.join(",")}}`);
+        }
+        test = (item) => name in item && typeOf(item[name]) === type.S;
+      }
       else if (token.text === "contains") {
         reader.expect(",");
         const wanted = reader.value();

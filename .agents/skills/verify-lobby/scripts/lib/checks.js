@@ -294,7 +294,15 @@ async function table(bench) {
   await refused("begins_with()", "Scan", scan("begins_with(#a, :v)", a, v));
   await refused("the comparison <>", "Scan", scan("#a <> :v", a, v));
   await refused("NOT", "Scan", scan("NOT #a = :v", a, v));
+  const count = async (filter, names, values) => parsed((await db("Scan", scan(filter, names, values))).body).Count;
+  const typed = [await count("attribute_type(#a, :t)", a, { ":t": { S: "S" } }), await count("attribute_type(#a, :t)", a, { ":t": { S: "NULL" } })];
+  bench.is("table: attribute_type() tells the types apart", typed.join() === "1,0", typed);
+  await refused("attribute_type() of a type DynamoDB doesn't have", "Scan", scan("attribute_type(#a, :t)", a, { ":t": { S: "STRING" } }));
   await refused("contains() on a string", "Scan", scan("contains(#a, :v)", a, v));
+  await db("PutItem", { Item: { id: { S: "session#null" }, kind: { S: "session" }, l: { NULL: true } } });
+  const inNull = await db("Scan", scan("contains(#l, :v)", { "#l": "l" }, v));
+  bench.is("table: contains() finds nothing in a null", inNull.status === 200 && parsed(inNull.body).Count === 0, inNull.body);
+  await db("DeleteItem", { Key: { id: { S: "session#null" } } });
   await refused("an attribute name without a placeholder", "Scan", scan("email = :v", undefined, v));
   await refused("a placeholder nothing uses", "Scan", scan("#a = :v", { ...a, "#b": "x" }, v));
   const update = (text, names, values, more = {}) => ({ Key: key, UpdateExpression: text, ExpressionAttributeNames: names, ExpressionAttributeValues: values, ...more });

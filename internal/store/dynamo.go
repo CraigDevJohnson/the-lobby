@@ -238,7 +238,9 @@ func (d *Dynamo) CreateMember(ctx context.Context, m Member) error {
 // and over Tools changed since the read it would put back what the other
 // writer changed. An item written before generations has no such attribute,
 // and read from it has "", so there the condition is an item without one.
-// The Tools compare as a list, in order, as they were read.
+// The Tools compare as a list, in order, as they were read. No Tools read
+// from an item that holds them as an empty list, as null, as one written
+// before #206 with none does, or not at all: each is what was read.
 func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
 	tools, err := attributevalue.Marshal(nonNil(read.Tools))
 	if err != nil {
@@ -246,18 +248,23 @@ func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
 	}
 	names := map[string]string{"#generation": "generation", "#removing": "removing", "#tools": "tools"}
 	values := map[string]types.AttributeValue{":tools": tools}
-	condition := "#generation = :generation AND attribute_not_exists(#removing) AND #tools = :tools"
+	same := "#tools = :tools"
+	if len(read.Tools) == 0 {
+		same = "(attribute_not_exists(#tools) OR attribute_type(#tools, :null) OR #tools = :tools)"
+		values[":null"] = &types.AttributeValueMemberS{Value: "NULL"}
+	}
+	condition := "#generation = :generation AND attribute_not_exists(#removing) AND " + same
 	if read.Generation == "" {
 		names["#id"] = "id"
-		condition = "attribute_exists(#id) AND attribute_not_exists(#generation) AND attribute_not_exists(#removing) AND #tools = :tools"
+		condition = "attribute_exists(#id) AND attribute_not_exists(#generation) AND attribute_not_exists(#removing) AND " + same
 	} else {
 		values[":generation"] = &types.AttributeValueMemberS{Value: read.Generation}
 	}
 	return d.putMember(ctx, m, condition, names, values)
 }
 
-// nonNil is tools as a list, never null: a Member's item always holds its
-// Tools as a list, so ReplaceMember's condition can compare them.
+// nonNil is tools as a list, never null: the store writes a Member's Tools
+// as a list, so ReplaceMember's condition can compare them.
 func nonNil(tools []string) []string {
 	if tools == nil {
 		return []string{}

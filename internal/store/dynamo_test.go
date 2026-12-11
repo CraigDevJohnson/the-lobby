@@ -473,6 +473,11 @@ func TestRenewSessionIsConditional(t *testing.T) {
 	}
 }
 
+// noTools is ReplaceMember's condition on the Tools when none were read: an
+// item may hold none as an empty list, as null (written before #206 with no
+// Tools) or not at all, and each reads as none.
+const noTools = "(attribute_not_exists(#tools) OR attribute_type(#tools, :null) OR #tools = :tools)"
+
 // A Member's item is written only over what was read: a new Member where
 // the address has no item, and a change over an item that still has the
 // generation read, or still has none when it was written before generations,
@@ -524,8 +529,9 @@ func TestMemberWritesAreConditional(t *testing.T) {
 		t.Fatalf("a change sent %s", (*bodies)[len(*bodies)-1])
 	}
 
-	// A Member with no Tools holds them as an empty list, never null, so a
-	// change to them can be held to what was read.
+	// A Member with no Tools is written with an empty list, never null. One
+	// read with none may be held as an empty list, as null or not at all, as
+	// items written before #206 are: each is what was read.
 	before := m
 	before.Generation, before.Tools = "", nil
 	if err := d.ReplaceMember(ctx, before, before); err != nil {
@@ -533,11 +539,22 @@ func TestMemberWritesAreConditional(t *testing.T) {
 	}
 	sent := last()
 	if sent.Item["id"]["S"] != "member#player@example.com" ||
-		sent.ConditionExpression != "attribute_exists(#id) AND attribute_not_exists(#generation) AND attribute_not_exists(#removing) AND #tools = :tools" ||
+		sent.ConditionExpression != "attribute_exists(#id) AND attribute_not_exists(#generation) AND attribute_not_exists(#removing) AND "+noTools ||
 		len(sent.ExpressionAttributeNames) != 4 || sent.ExpressionAttributeNames["#id"] != "id" || sent.ExpressionAttributeNames["#generation"] != "generation" ||
-		sent.ExpressionAttributeNames["#removing"] != "removing" || len(sent.ExpressionAttributeValues) != 1 ||
-		fmt.Sprint(sent.ExpressionAttributeValues[":tools"]) != "map[L:[]]" || fmt.Sprint(sent.Item["tools"]) != "map[L:[]]" {
+		sent.ExpressionAttributeNames["#removing"] != "removing" || len(sent.ExpressionAttributeValues) != 2 ||
+		fmt.Sprint(sent.ExpressionAttributeValues[":tools"]) != "map[L:[]]" || fmt.Sprint(sent.ExpressionAttributeValues[":null"]) != "map[S:NULL]" ||
+		fmt.Sprint(sent.Item["tools"]) != "map[L:[]]" {
 		t.Fatalf("a change to a Member from before generations sent %s", (*bodies)[len(*bodies)-1])
+	}
+	none := m
+	none.Tools = []string{}
+	if err := d.ReplaceMember(ctx, none, m); err != nil {
+		t.Fatal(err)
+	}
+	if sent := last(); sent.ConditionExpression != "#generation = :generation AND attribute_not_exists(#removing) AND "+noTools ||
+		len(sent.ExpressionAttributeValues) != 3 || fmt.Sprint(sent.ExpressionAttributeValues[":null"]) != "map[S:NULL]" ||
+		fmt.Sprint(sent.ExpressionAttributeValues[":tools"]) != "map[L:[]]" || fmt.Sprint(sent.Item["tools"]["L"]) != "[map[S:soccer]]" {
+		t.Fatalf("a change to a Member read with no Tools sent %s", (*bodies)[len(*bodies)-1])
 	}
 	if _, has := sent.Item["generation"]; has {
 		t.Errorf("a Member from before generations was given one: %s", (*bodies)[len(*bodies)-1])

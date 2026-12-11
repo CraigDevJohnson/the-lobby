@@ -362,6 +362,10 @@ func (p *pair) one() {
 	}
 	switch what {
 	case 0, 1:
+		if what == 1 && p.r.Intn(3) == 0 {
+			p.seedNoTools(email)
+			break
+		}
 		m, _ := store.NewMember(email, p.tools(), added)
 		p.same("CreateMember", func(s store.Store) (any, error) { return done(s.CreateMember(p.ctx, m)) })
 	case 2, 3, 4:
@@ -542,6 +546,24 @@ func (p *pair) mark(email string) {
 	if err != nil && !errors.As(err, &missing) {
 		p.differ("marking a Member", "ok", "error: "+err.Error())
 	}
+}
+
+// seedNoTools makes a Member with no Tools the way an item written before #206
+// may hold them: as an empty list, as null, or not at all. The store writes
+// only the first.
+func (p *pair) seedNoTools(email string) {
+	if p.member(email).Generation != "no-such-generation" {
+		return
+	}
+	_ = p.memory.PutMember(p.ctx, store.Member{Email: email, AddedAt: added, Generation: "no-tools"})
+	item := map[string]any{"id": "member#" + email, "kind": "member", "email": email, "added_at": added.Format(time.RFC3339), "generation": "no-tools"}
+	switch p.r.Intn(3) {
+	case 0:
+		item["tools"] = []string{}
+	case 1:
+		item["tools"] = nil
+	}
+	p.put(item)
 }
 
 // seedLink gives a Member an old Member link, which the store no longer makes.
