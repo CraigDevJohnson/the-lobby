@@ -98,6 +98,9 @@ export function LobbyAdmin() {
   // Nothing reads the Members meanwhile but what it reads itself, so no
   // other answer takes the place of the one it waits for.
   const waiting = useRef(false);
+  // Whether the page was shown again while one was on its way, and nothing
+  // has read the Members since: they are read once it is done.
+  const missed = useRef(false);
   // The list on screen, so a new one can tell whether a Member came or went.
   const shown = useRef<Roster | null>(null);
   const problemTitle = useRef<HTMLParagraphElement>(null);
@@ -198,7 +201,8 @@ export function LobbyAdmin() {
         }
         case "access-failed":
         case "unavailable":
-          setView({ kind: answer.kind, retrying: false });
+          // The same problem again keeps what a Retry said about it.
+          setView((v) => ({ kind: answer.kind, retrying: false, retried: v.kind === answer.kind && "retried" in v && v.retried }));
           break;
         case "signed-out":
         case "denied":
@@ -215,6 +219,7 @@ export function LobbyAdmin() {
 
   const load = useCallback(async () => {
     const id = ++latest.current;
+    missed.current = false;
     const answer = await getRoster();
     return { answer, on: show(answer, id) };
   }, [show]);
@@ -224,10 +229,12 @@ export function LobbyAdmin() {
   }, [load]);
 
   // A page shown again, from another tab or from the browser's history,
-  // reads the Members again, unless a change or a Retry is on its way.
+  // reads the Members again, or once a change or a Retry on its way is done.
   useEffect(() => {
     const again = () => {
-      if (document.visibilityState === "visible" && !waiting.current) void load();
+      if (document.visibilityState !== "visible") return;
+      if (waiting.current) missed.current = true;
+      else void load();
     };
     const restored = (e: PageTransitionEvent) => {
       if (e.persisted) again();
@@ -253,7 +260,7 @@ export function LobbyAdmin() {
     setView({ kind, retrying: true });
     setRechecked("");
     const { answer, on } = await load();
-    waiting.current = false;
+    done();
     if (on && answer.kind === kind) {
       setView({ kind, retrying: false, retried: true });
       requestAnimationFrame(() => setRechecked(kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE));
@@ -277,9 +284,16 @@ export function LobbyAdmin() {
     return true;
   };
 
-  const end = () => {
+  // done ends the wait for a change or a Retry, and reads the Members if
+  // the page was shown again meanwhile (missed).
+  const done = () => {
     waiting.current = false;
+    if (missed.current) void load();
+  };
+
+  const end = () => {
     setPending(null);
+    done();
   };
 
   // change sends one change and shows the list it answers with. A refusal
@@ -294,8 +308,9 @@ export function LobbyAdmin() {
     const id = latest.current;
     const answer = await send();
     if (answer.kind !== "refused" && answer.kind !== "unavailable") {
-      end();
+      // Shown before end, since a read end starts is newer and would drop it.
       show(answer, id);
+      end();
       const code = answer.kind === "roster" ? "" : answer.kind;
       return outcomeSaid(code, answer.kind) ? code : null;
     }
