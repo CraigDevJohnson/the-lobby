@@ -15,11 +15,11 @@ export const titles: Record<Initial, string> = {
 
 type View = { kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby: LobbyState };
 
-type Me = { role: "visitor" } | { role: "member"; email: string; tools?: string[] };
+export type Me = { role: "visitor" } | { role: "member"; email: string; tools?: string[] };
 
 const NOTICES: readonly string[] = ["not-invited", "failed", "unavailable"];
 
-async function fetchMe(): Promise<Me> {
+export async function fetchMe(): Promise<Me> {
   const res = await fetch("/api/me", { credentials: "same-origin", headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error(`access check: ${res.status}`);
   return (await res.json()) as Me;

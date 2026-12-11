@@ -121,6 +121,15 @@ components:
     rounded: "{rounded.quiet}"
     padding: "0.4rem 1.25rem"
     height: "2.75rem"
+  button-ink:
+    backgroundColor: "{colors.navy}"
+    textColor: "{colors.seafoam-light}"
+    rounded: "{rounded.quiet}"
+    padding: "0.4rem 1.25rem"
+    height: "2.75rem"
+  button-ink-hover:
+    backgroundColor: "{colors.navy-soft}"
+    textColor: "{colors.seafoam-light}"
   card-tool:
     backgroundColor: "{colors.seafoam}"
     textColor: "{colors.navy}"

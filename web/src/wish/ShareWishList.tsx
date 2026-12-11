@@ -1,15 +1,25 @@
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Confirm } from "../Confirm";
 import { shareURL, type Problem, type ShareAction, type ShareSettings, type WishList } from "./api";
 
 const confirmations = {
   replace: {
-    question: "Replace the link? The current link stops working right away. Purchase marks stay.",
-    action: "Replace link",
+    ask: {
+      question: "Replace the link? The current link stops working right away. Purchase marks stay.",
+      keep: "Keep this link",
+      confirm: "Replace link",
+      waiting: "Replacing…",
+    },
     done: "Link replaced. Send the new one to anyone who should still have it.",
   },
   revoke: {
-    question: "Turn off sharing? The current link stops working right away. Purchase marks stay.",
-    action: "Turn off sharing",
+    ask: {
+      question:
+        "Turn off sharing? The current link stops working right away. The note choices reset, so sharing again starts with notes hidden. Purchase marks stay.",
+      keep: "Keep sharing on",
+      confirm: "Turn off sharing",
+      waiting: "Turning off…",
+    },
     done: "Sharing is off.",
   },
 };
@@ -60,6 +70,8 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
   const failure = useRef<HTMLParagraphElement>(null);
   const [draft, setDraft] = useState(off);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
+  // The question's own answer is on its way, not a note choice's.
+  const [sending, setSending] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const { share } = list;
   const settings: ShareSettings = share ?? draft;
@@ -83,7 +95,9 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
   async function change(action: ShareAction, next: ShareSettings, done: string) {
     if (busy) return;
     setResult(null);
+    setSending(action !== "update");
     const problem = await onChange(action, next);
+    setSending(false);
     if (action !== "update") settle();
     if (action === "revoke" && !problem) setDraft(off);
     if (!problem) setResult({ ok: true, message: done });
@@ -107,14 +121,8 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
     else void change("update", next, done);
   }
 
-  function cancelConfirming(event: KeyboardEvent<HTMLElement>) {
-    if (!confirming || busy || event.key !== "Escape") return;
-    event.preventDefault();
-    settle();
-  }
-
   return (
-    <section className="wish-editor wish-share" aria-labelledby={heading} onKeyDown={cancelConfirming}>
+    <section className="wish-editor wish-share" aria-labelledby={heading}>
       <h3 id={heading} ref={title} tabIndex={-1}>{share ? "Sharing is on" : "Share this list"}</h3>
       {!share && <p>Sharing is off. Only family with Wish Lists access can see this list.</p>}
       <WhoSees list={list} settings={settings} />
@@ -154,19 +162,15 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
           />
         </label>
       )}
-      {share && confirming && <p className="wish-problem">{confirmations[confirming].question}</p>}
       {share && confirming && (
-        <div className="wish-actions">
-          <button
-            className="tactile tactile-small"
-            type="button"
-            aria-disabled={busy || undefined}
-            onClick={() => void change(confirming, settings, confirmations[confirming].done)}
-          >
-            {confirmations[confirming].action}
-          </button>
-          <button ref={cancel} className="quiet-button" type="button" onClick={settle}>Cancel</button>
-        </div>
+        <Confirm
+          {...confirmations[confirming].ask}
+          pending={sending}
+          held={busy && "both"}
+          onKeep={settle}
+          onConfirm={() => void change(confirming, settings, confirmations[confirming].done)}
+          keepRef={cancel}
+        />
       )}
       {share && !confirming && (
         <div className="wish-actions">

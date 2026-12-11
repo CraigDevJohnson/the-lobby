@@ -4,6 +4,8 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Tell a Member who can't open a Tool which address they are signed in with and that Craig handles invitations. The page keeps one **Back to Tools**, in the header, and Foundry Admin offers **Go to Foundry** to a Member who has Foundry. Wish Lists says the lists are unchanged when it can't load them (#199).
+- Ask before every change that can't be taken back, the same way everywhere. The answer that keeps things as they are comes first and the irreversible one follows on a navy face, and Escape keeps things as they are. Removing a Minecraft operator and **Sign out everywhere** in Lobby Admin now ask first. Removing a wish or a list says it can't be undone, and **Turn off sharing** says the note choices reset (#199).
 - Link a wish list to the person's wish lists at other stores, such as an Amazon wish list, so those wishes are not added twice. The family and anyone with the share link see each one as that store's logo, or a globe for a store the site does not know, linked to the store's list. The site never asks those pages for anything. Privacy and the share panel now say so (#191, ADR 0019).
 - Show a picture beside a wish that has a product link. When an editor saves a new or changed link, the site looks on that page for a picture of the product, and the editor can remove one they do not want. Family lists and share links load each picture from the site that hosts it. Privacy and the share panel now say so (#170, ADR 0019).
 - Show each Member the wishes they marked purchased, grouped by list with claimed counts, under **Your purchases** in Wish Lists. A Member can adjust or undo a mark there or open that person's full list (#166).

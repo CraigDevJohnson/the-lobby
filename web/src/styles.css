@@ -510,6 +510,68 @@ a:hover {
   cursor: not-allowed;
 }
 
+/* Ink: the irreversible answer to a question. A navy face with a pale
+   label and no base, so it never looks like the safe answer beside it, and
+   never like the custard control. Forced colours would give both answers
+   the same face, so there this one opts out and inverts the button's own
+   pair of system colours. */
+.quiet-button.ink-button {
+  background: var(--navy);
+  color: var(--seafoam-light);
+}
+
+.quiet-button.ink-button:hover:where(:not(:disabled, [aria-disabled="true"])) {
+  background: var(--navy-soft);
+}
+
+@media (forced-colors: active) {
+  .quiet-button.ink-button,
+  .quiet-button.ink-button:hover {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    outline-color: ButtonText;
+    background: ButtonText;
+    color: ButtonFace;
+  }
+}
+
+/* A destructive control's question, in the control's place: the question
+   over its two answers, the safe one first. The answer on its way keeps
+   its full strength and says to wait. */
+.confirm {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.confirm-question {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.confirm-question:focus-visible {
+  outline-offset: 6px;
+}
+
+.confirm-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 1rem;
+}
+
+.confirm .quiet-button[data-busy][aria-disabled="true"] {
+  opacity: 1;
+  cursor: progress;
+}
+
+/* What a Denied panel says under its title. A long address wraps. */
+.denied-address {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 .lobby-main {
   width: 100%;
   max-width: var(--page-max);
@@ -2846,29 +2908,6 @@ a:hover {
   text-wrap: pretty;
 }
 
-.mc-confirm {
-  display: grid;
-  gap: 0.875rem;
-}
-
-.mc-confirm-question {
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.4;
-  text-wrap: pretty;
-}
-
-.mc-confirm-question:focus-visible {
-  outline-offset: 6px;
-}
-
-.mc-confirm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0.75rem 1rem;
-}
-
 /* The joining steps, under the board: the steps beside what to check
    before joining. */
 
@@ -3520,8 +3559,9 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-.mcx-confirm-question:focus-visible {
-  outline-offset: 4px;
+/* In a row the question and its answers share a line while there is room. */
+.mcx-confirm .confirm-answers {
+  display: contents;
 }
 
 .mcx-add,
@@ -3664,7 +3704,7 @@ a:hover {
 
 /* Lines and titles that take focus when what was pressed has gone show the
    ring only to a keyboard. */
-:is(.la-title, .mcx-title, .mcx-said, .mcx-confirm-question):focus:not(:focus-visible) {
+:is(.la-title, .mcx-title, .mcx-said, .confirm-question):focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -4818,29 +4858,6 @@ a:hover {
   font-weight: 600;
   line-height: 1.4;
   text-wrap: pretty;
-}
-
-.fd-confirm {
-  display: grid;
-  gap: 0.875rem;
-}
-
-.fd-confirm-question {
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.4;
-  text-wrap: pretty;
-}
-
-.fd-confirm-question:focus-visible {
-  outline-offset: 6px;
-}
-
-.fd-confirm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0.75rem 1rem;
 }
 
 .fd-change + .fd-again {
