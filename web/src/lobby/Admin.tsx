@@ -530,8 +530,7 @@ function Members({
                             ref={g.id === MINECRAFT ? register(launchers.current, m.email) : undefined}
                             type="checkbox"
                             checked={on}
-                            disabled={mine}
-                            aria-disabled={(!mine && busy) || undefined}
+                            aria-disabled={mine || busy || undefined}
                             data-busy={asking || undefined}
                             aria-describedby={mine ? `la-own-${g.id}` : undefined}
                             onChange={() => {

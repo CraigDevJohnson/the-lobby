@@ -180,6 +180,10 @@ a:hover {
 
 .tactile:focus-visible {
   outline: none;
+}
+
+/* A focused control that takes no press keeps its ring but does not rise. */
+.tactile:focus-visible:where(:not(:disabled, [aria-disabled="true"])) {
   background: var(--custard-hover);
   transform: translateY(-2px);
   box-shadow:
@@ -506,7 +510,7 @@ a:hover {
 }
 
 .quiet-button:is(:disabled, [aria-disabled="true"]) {
-  opacity: 0.6;
+  opacity: 0.7;
   cursor: not-allowed;
 }
 
@@ -2805,6 +2809,16 @@ a:hover {
   cursor: not-allowed;
 }
 
+/* In forced colours a control that takes no press reads as GrayText; one
+   whose request is on its way (data-busy) keeps full strength. */
+@media (forced-colors: active) {
+  .tactile:is(:disabled, [aria-disabled="true"]):not([data-busy]) {
+    opacity: 1;
+    color: GrayText;
+    border-color: GrayText;
+  }
+}
+
 :is(.minecraft, .foundry, .lobby-admin) .quiet-button[data-busy] {
   opacity: 1;
   cursor: progress;
@@ -3603,6 +3617,21 @@ a:hover {
   outline-offset: 3px;
 }
 
+/* The drawn navy chevron vanishes on a dark forced-colours canvas, so every
+   styled menu (here, Let's Plan Soccer's and the Wish List's) falls back to
+   the native arrow there. */
+@media (forced-colors: active) {
+  .soccer-select,
+  .mcx-pick select,
+  .wish-editor select,
+  .wish-browse select,
+  .wish-count select {
+    appearance: auto;
+    padding-right: 0.875rem;
+    background-image: none;
+  }
+}
+
 /* A control waiting on another change, or with nothing to send yet, dims
    and takes no press; the one whose change is on its way keeps its full
    strength and says to wait. */
@@ -3612,7 +3641,7 @@ a:hover {
 }
 
 .mcx [aria-disabled="true"] {
-  opacity: 0.6;
+  opacity: 0.7;
 }
 
 .mcx [data-busy],
@@ -3841,12 +3870,16 @@ a:hover {
   outline-offset: 3px;
 }
 
-.la-tool[data-mine] {
-  cursor: default;
+/* The Owner's own Lobby Admin is locked on (aria-disabled), drawn at full
+   navy so it reads as ticked. */
+.la-tool[data-mine] input {
+  opacity: 1;
 }
 
-.la-tool input:disabled {
-  opacity: 0.6;
+@media (forced-colors: active) {
+  .la-tool input[aria-disabled="true"]:not([data-busy]) {
+    accent-color: GrayText;
+  }
 }
 
 .la-note {
@@ -4347,6 +4380,50 @@ a:hover {
   opacity: 0.7;
 }
 
+/* Forced colours would paint track and knob both Canvas: draw them in
+   system colours instead (ink knob off, ink track on, GrayText when waiting). */
+@media (forced-colors: active) {
+  .mca-switch-track {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .mca-switch-knob {
+    background: CanvasText;
+  }
+
+  .mca-switch input:checked + .mca-switch-track {
+    background: CanvasText;
+  }
+
+  .mca-switch input:checked + .mca-switch-track .mca-switch-knob {
+    background: Canvas;
+  }
+
+  .mca-switch input:focus-visible + .mca-switch-track {
+    outline-color: Highlight;
+  }
+
+  .mca-switch:has(input[aria-disabled="true"]):not([data-busy]) {
+    opacity: 1;
+    color: GrayText;
+  }
+
+  .mca-switch:has(input[aria-disabled="true"]):not([data-busy]) .mca-switch-track {
+    border-color: GrayText;
+  }
+
+  .mca-switch:has(input[aria-disabled="true"]):not([data-busy]) .mca-switch-knob,
+  .mca-switch:has(input[aria-disabled="true"]:checked):not([data-busy]) .mca-switch-track {
+    background: GrayText;
+  }
+
+  .mca-switch:has(input[aria-disabled="true"]:checked):not([data-busy]) .mca-switch-knob {
+    background: Canvas;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mca-switch-track,
   .mca-switch-knob,
@@ -4765,6 +4842,14 @@ a:hover {
   }
 }
 
+/* In forced colours the mark draws in the text colour (currentColor); the
+   pulse on the filled disc takes the page colour so it stays visible. */
+@media (forced-colors: active) {
+  .fd-mark-pulse {
+    stroke: Canvas;
+  }
+}
+
 .fd-when {
   margin-top: 1rem;
   font-size: 1rem;
@@ -5166,6 +5251,50 @@ a:hover {
 
 .soccer-switch[data-busy]:has(input) {
   cursor: progress;
+}
+
+/* Forced colours, as for the Minecraft Admin switch: ink knob off, ink
+   track on, GrayText while it takes no press. */
+@media (forced-colors: active) {
+  .soccer-switch-track {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .soccer-switch-knob {
+    background: CanvasText;
+  }
+
+  .soccer-switch input:checked + .soccer-switch-track {
+    background: CanvasText;
+  }
+
+  .soccer-switch input:checked + .soccer-switch-track .soccer-switch-knob {
+    background: Canvas;
+  }
+
+  .soccer-switch input:focus-visible + .soccer-switch-track {
+    outline-color: Highlight;
+  }
+
+  .soccer-switch:has(input[aria-disabled="true"]):not([data-busy]) {
+    opacity: 1;
+    color: GrayText;
+  }
+
+  .soccer-switch:has(input[aria-disabled="true"]):not([data-busy]) .soccer-switch-track {
+    border-color: GrayText;
+  }
+
+  .soccer-switch:has(input[aria-disabled="true"]):not([data-busy]) .soccer-switch-knob,
+  .soccer-switch:has(input[aria-disabled="true"]:checked):not([data-busy]) .soccer-switch-track {
+    background: GrayText;
+  }
+
+  .soccer-switch:has(input[aria-disabled="true"]:checked):not([data-busy]) .soccer-switch-knob {
+    background: Canvas;
+  }
 }
 
 /* "Saving…" while the switch is on its way. It hangs under the track in the
