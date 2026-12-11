@@ -119,6 +119,11 @@
   gap: 1rem;
 }
 
+/* With access lost the family picker is gone and the draft takes the row. */
+.wish-directory[hidden] + .wish-detail {
+  grid-column: 1 / -1;
+}
+
 .wish-panel {
   min-width: 0;
   border: 2px solid var(--navy);

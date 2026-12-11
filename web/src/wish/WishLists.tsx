@@ -193,6 +193,11 @@ function FamilyLists({ initial, onAccessLost }: {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  // The site's answer that access is gone, kept while an open draft stays on
+  // screen. The page then shows the draft and nothing of the family's, until
+  // a later check finds access again or the draft closes and the page asks
+  // the reader to sign in.
+  const [lost, setLost] = useState<Problem | null>(null);
   const [status, setStatus] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
@@ -255,8 +260,10 @@ function FamilyLists({ initial, onAccessLost }: {
         if (pending.signal.aborted) return;
         if (answer.kind === "ok") {
           setFamily(answer.value);
+          setLost(null);
           setProblem((was) => was && accessLost(was) ? null : was);
         } else if (drafting && accessLost(answer)) {
+          setLost(answer);
           setProblem({ ...answer, message: draftAccessMessages[answer.code] });
         } else if (!editing || accessLost(answer)) {
           onAccessLost(answer);
@@ -274,8 +281,17 @@ function FamilyLists({ initial, onAccessLost }: {
   // A lost session keeps an open draft on screen, with what to do in its form.
   // Without a draft the page asks the reader to sign in.
   function loseAccess(problem: Problem) {
-    if (drafting) setProblem({ ...problem, message: draftAccessMessages[problem.code] });
-    else onAccessLost(problem);
+    if (!drafting) {
+      onAccessLost(problem);
+      return;
+    }
+    setLost(problem);
+    setProblem({ ...problem, message: draftAccessMessages[problem.code] });
+  }
+
+  function cancel() {
+    if (lost) onAccessLost(lost);
+    else close(true);
   }
 
   // On a phone the picker folds away behind its toggle once a choice is
@@ -313,8 +329,10 @@ function FamilyLists({ initial, onAccessLost }: {
 
   async function refresh(): Promise<Answer<Family>> {
     const answer = await loadFamily();
-    if (answer.kind === "ok") setFamily(answer.value);
-    else if (accessLost(answer)) loseAccess(answer);
+    if (answer.kind === "ok") {
+      setFamily(answer.value);
+      setLost(null);
+    } else if (accessLost(answer)) loseAccess(answer);
     return answer;
   }
 
@@ -409,6 +427,7 @@ function FamilyLists({ initial, onAccessLost }: {
       return;
     }
     setBusy(false);
+    setLost(null);
     const saved = answer.value;
     if (saved === true) {
       setFamily((current) => ({ ...current, lists: current.lists.filter((entry) => entry.id !== action.list.id) }));
@@ -445,14 +464,14 @@ function FamilyLists({ initial, onAccessLost }: {
       saving={busy}
       problem={problem}
       onSubmit={(data, intent) => void submit(data, intent)}
-      onCancel={() => close(true)}
-      onRemoveStep={edit.kind === "wish" && has(edit.list, edit.wish.id) ? () => setProblem(null) : undefined}
+      onCancel={cancel}
+      onRemoveStep={edit.kind === "wish" && has(edit.list, edit.wish.id) ? () => { if (!lost) setProblem(null); } : undefined}
     />
   );
   const slot = edit && "wish" in edit && spot !== "top" ? { id: edit.wish.id, node: editor } : undefined;
   return (
     <div className="wish-layout">
-      <section ref={directory} className="wish-panel wish-directory" aria-labelledby="wish-family-heading">
+      <section ref={directory} className="wish-panel wish-directory" aria-labelledby="wish-family-heading" hidden={lost !== null}>
         <h2 id="wish-family-heading">Family lists</h2>
         <button
           ref={pickerToggle}
@@ -507,7 +526,7 @@ function FamilyLists({ initial, onAccessLost }: {
       <section id="wish-detail" className="wish-panel wish-detail" aria-labelledby="wish-detail-heading">
         <div className="wish-detail-header">
           <h2 id="wish-detail-heading" ref={detailTitle} tabIndex={-1}>
-            {creating ? "Wishes" : viewingPurchases ? "Your purchases" : list ? `${list.name}’s list` : "Wishes"}
+            {lost ? "Your draft" : creating ? "Wishes" : viewingPurchases ? "Your purchases" : list ? `${list.name}’s list` : "Wishes"}
           </h2>
           {list?.editable && !open && (
             <div className="wish-actions">
@@ -547,7 +566,7 @@ function FamilyLists({ initial, onAccessLost }: {
             </div>
           )}
         </div>
-        <p className="wish-status" role="status">{status}</p>
+        <p className="wish-status" role="status">{!lost && status}</p>
         {!open && problem && <p ref={actionAlert} className="wish-status wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
         {spot === "top" && editor}
         {list && sharing && (
@@ -582,10 +601,11 @@ function FamilyLists({ initial, onAccessLost }: {
               }}
             />
           )}
+          {/* While access is lost the board keeps only the row of a draft opened there. */}
           {list && !creating && (
             <>
-              <ExternalWishLists links={list.links} />
-              <ListNotes notes={list.notes} />
+              {!lost && <ExternalWishLists links={list.links} />}
+              {!lost && <ListNotes notes={list.notes} />}
               {list.wishes.length === 0 && list.links.length === 0 && !open && (
                 <p className="wish-empty">{list.received.length > 0 ? "This list has no active wishes." : "This list has no wishes yet."}</p>
               )}
@@ -594,7 +614,7 @@ function FamilyLists({ initial, onAccessLost }: {
               )}
               <WishCollection
                 key={list.id}
-                wishes={list.wishes}
+                wishes={lost ? [] : list.wishes}
                 busy={busy}
                 board
                 onPurchase={open ? undefined : (wish, asked) => purchase(list, wish, asked)}
@@ -605,7 +625,7 @@ function FamilyLists({ initial, onAccessLost }: {
                 } : undefined}
                 slot={spot === "wishes" ? slot : undefined}
               />
-              {list.editable && (
+              {list.editable && !lost && (
                 <ReceivedWishes
                   key={`received-${list.id}`}
                   wishes={list.received}
