@@ -171,7 +171,7 @@ function OpenList({ token, onChecking, onName }: {
         {list && (
           <>
             <ExternalWishLists links={list.links} />
-            <ListNotes notes={list.notes} />
+            <ListNotes notes={list.notes} headingLevel="h2" />
             {list.wishes.length === 0 && list.links.length === 0 && <p className="wish-empty">This list has no wishes yet.</p>}
             {hidden && <p className="wish-hint">This is your list, so purchase marks are hidden.</p>}
             {list.wishes.length > 0 && !hidden && (
@@ -182,7 +182,7 @@ function OpenList({ token, onChecking, onName }: {
             )}
           </>
         )}
-        <WishCollection wishes={list?.wishes ?? null} busy={refreshing} onPurchase={purchase} />
+        <WishCollection wishes={list?.wishes ?? null} busy={refreshing} headingLevel="h2" onPurchase={purchase} />
       </section>
     </>
   );

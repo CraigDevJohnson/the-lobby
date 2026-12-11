@@ -365,13 +365,13 @@
   gap: 0.875rem;
 }
 
-.wish-item h3,
-.wish-item h4,
+.wish-item :is(h2, h3, h4),
 .wish-editor h3 {
   margin: 0;
   font-family: var(--font-display);
   font-size: 1.1875rem;
   font-weight: 700;
+  letter-spacing: normal;
   line-height: 1.2;
 }
 
@@ -465,10 +465,11 @@
   overflow-wrap: anywhere;
 }
 
-.wish-list-notes h3 {
+.wish-list-notes :is(h2, h3) {
   font-family: var(--font-display);
   font-size: 1.0625rem;
   font-weight: 700;
+  letter-spacing: normal;
   line-height: 1.2;
 }
 

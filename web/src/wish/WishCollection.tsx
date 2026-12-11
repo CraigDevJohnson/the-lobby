@@ -42,12 +42,16 @@ function PurchaseSummary({ wish }: { wish: Wish }) {
   return <p>{purchase.total} of {quantity} purchased{purchase.yours > 0 && `, ${purchase.yours} by you`}</p>;
 }
 
+// A share link's page has no heading between its own and the list's, so its
+// list notes and wishes are headed a level higher than on the family board.
+type HeadingLevel = "h2" | "h3";
+
 const notesLines = 4;
 
 // On a phone, notes longer than four lines are cut to four, with Show all to
 // read the rest, so they don't push the wishes out of the first view. They
 // are measured when their box changes size, and show whole until measured.
-export function ListNotes({ notes }: { notes: string }) {
+export function ListNotes({ notes, headingLevel: Heading = "h3" }: { notes: string; headingLevel?: HeadingLevel }) {
   const heading = useId();
   const id = useId();
   const words = useRef<HTMLParagraphElement>(null);
@@ -66,7 +70,7 @@ export function ListNotes({ notes }: { notes: string }) {
   if (!notes) return null;
   return (
     <section className="wish-list-notes" aria-labelledby={heading}>
-      <h3 id={heading}>List notes</h3>
+      <Heading id={heading}>List notes</Heading>
       <p ref={words} id={id} data-open={open || undefined}>{notes}</p>
       {long && (
         <button className="wish-notes-more" type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((was) => !was)}>
@@ -246,7 +250,7 @@ export function WishItem({ wish, added, problem, headingLevel: Heading = "h3", a
   wish: Wish;
   added?: Date;
   problem?: string;
-  headingLevel?: "h3" | "h4";
+  headingLevel?: HeadingLevel | "h4";
   actions?: ReactNode;
 }) {
   return (
@@ -344,10 +348,11 @@ export function ReceivedWishes({ wishes, busy, editing, slot }: {
 //
 // An editor reorders in a mode of its own, where each wish offers only its
 // moves. The mode is offered while the list is in its saved order.
-export function WishCollection({ wishes, busy = false, board = false, onPurchase, editing, slot }: {
+export function WishCollection({ wishes, busy = false, board = false, headingLevel, onPurchase, editing, slot }: {
   wishes: Wish[] | null;
   busy?: boolean;
   board?: boolean;
+  headingLevel?: HeadingLevel;
   onPurchase?: (wish: Wish, change: PurchaseChange) => Promise<Outcome>;
   editing?: Editing;
   slot?: Slot;
@@ -437,7 +442,7 @@ export function WishCollection({ wishes, busy = false, board = false, onPurchase
   }
 
   const rows = shown.map((wish, index) => slot?.id === wish.id ? slotRow(slot) : (
-    <WishItem key={wish.id} wish={wish} added={wish.addedAt} problem={failed?.id === wish.id ? failed.message : ""} actions={actionsFor(wish, index)} />
+    <WishItem key={wish.id} wish={wish} added={wish.addedAt} problem={failed?.id === wish.id ? failed.message : ""} headingLevel={headingLevel} actions={actionsFor(wish, index)} />
   ));
   // A wish a search hides, or one gone from the list since, keeps its editor at the top.
   const slotFirst = slot && !shown.some((wish) => wish.id === slot.id);
