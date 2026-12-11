@@ -3651,10 +3651,14 @@ a:hover {
   margin-top: 0.75rem;
 }
 
+/* An empty live region stays in the accessibility tree, so what it says
+   later is read out, and takes no room: the space between lines is a
+   margin only a line with words has, where a grid gap would also part the
+   empty ones. It stays in the flow, so the page keeps its place when the
+   words come. */
 .mcx-unread {
   display: grid;
   justify-items: start;
-  gap: 0.625rem;
   font-weight: 600;
 }
 
@@ -3662,11 +3666,8 @@ a:hover {
   margin-top: 1rem;
 }
 
-/* An empty live region stays in the accessibility tree, so what it says
-   later is read out, and takes no room: out of the flow, it adds no grid
-   gap and no margin. */
-.mcx-unread > p:empty {
-  position: absolute;
+.mcx-unread > :not(:empty) ~ :not(:empty) {
+  margin-top: 0.625rem;
 }
 
 .mcx-said {
@@ -3678,7 +3679,7 @@ a:hover {
 }
 
 .mcx-said:empty {
-  position: absolute;
+  margin-top: 0;
 }
 
 /* Lines and titles that take focus when what was pressed has gone show the
@@ -3935,7 +3936,6 @@ a:hover {
 .la-added {
   display: grid;
   justify-items: start;
-  gap: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -3946,8 +3946,8 @@ a:hover {
   margin-top: 1rem;
 }
 
-.la-added > p:empty {
-  position: absolute;
+.la-added > :not(:empty) ~ :not(:empty) {
+  margin-top: 0.75rem;
 }
 
 /* The invite to send, in the notice's shell. */
