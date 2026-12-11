@@ -27,7 +27,6 @@ export function MyCalendarCard({
   const [forgetting, setForgetting] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<"add" | "full" | "league" | "gone" | "remove" | "revoke" | null>(null);
-  const list = useRef<HTMLUListElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const revokeButton = useRef<HTMLButtonElement>(null);
   const held = new Set(mine?.teams.flatMap((team) => team.team_ids));
@@ -59,9 +58,7 @@ export function MyCalendarCard({
     try {
       if (onChange(await removeMyTeam(id))) {
         say(`${name} removed from your remembered teams.`);
-        requestAnimationFrame(() =>
-          (list.current?.querySelector<HTMLButtonElement>("button") ?? title.current)?.focus(),
-        );
+        requestAnimationFrame(() => title.current?.focus());
       }
     } catch {
       setFailure("remove");
@@ -104,7 +101,7 @@ export function MyCalendarCard({
       )}
       {state === "failed" && <ToolDown what="Your remembered teams didn’t load." onRetry={onRetry} />}
       {mine?.teams.length ? (
-        <ul ref={list} className="soccer-rows">
+        <ul className="soccer-rows">
           {mine.teams.map((team) => (
             <li key={team.team_ids[0]} className="soccer-row">
               <div className="soccer-row-text">

@@ -13,7 +13,9 @@ export const titles: Record<Initial, string> = {
   checking: "The VIP Lobby · The Lobby",
 };
 
-type View = { kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby: LobbyState };
+// refocus marks an answer that came while focus was on Retry, which the
+// answer takes away: focus goes on to the new view's heading.
+type View = ({ kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby: LobbyState }) & { refocus?: boolean };
 
 type Me = { role: "visitor" } | { role: "member"; email: string; tools?: string[] };
 
@@ -33,17 +35,19 @@ export function App({ initial }: { initial: Initial }) {
   // Only the newest access check may update the screen: an older answer
   // arriving late must not restore Tools a newer check has removed.
   const latestCheck = useRef(0);
+  const retryButton = useRef<HTMLButtonElement>(null);
 
   const check = useCallback(async (retried = false) => {
     const id = ++latestCheck.current;
     try {
       const me = await fetchMe();
       if (id !== latestCheck.current) return;
+      const refocus = document.activeElement === retryButton.current;
       if (me.role === "member") {
-        setView({ kind: "lobby", lobby: { kind: "ready", collection: collectionFor(me.tools ?? []) } });
+        setView({ kind: "lobby", lobby: { kind: "ready", collection: collectionFor(me.tools ?? []) }, refocus });
       } else {
         // Signed out or expired: no private content stays on screen.
-        setView({ kind: "welcome" });
+        setView({ kind: "welcome", refocus });
       }
     } catch {
       if (id !== latestCheck.current) return;
@@ -97,9 +101,14 @@ export function App({ initial }: { initial: Initial }) {
     document.title = titles[view.kind === "lobby" ? "checking" : "welcome"];
   }, [view.kind]);
 
+  // Runs once the view that took Retry away is in the page.
+  useEffect(() => {
+    if (view.refocus) document.getElementById(view.kind === "lobby" ? "your-tools" : "welcome-title")?.focus();
+  }, [view]);
+
   return view.kind === "welcome" ? (
     <Welcome notice={view.notice} />
   ) : (
-    <VipLobby state={view.lobby} onRetry={retry} />
+    <VipLobby state={view.lobby} onRetry={retry} retryRef={retryButton} />
   );
 }
