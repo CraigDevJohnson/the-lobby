@@ -19,13 +19,13 @@ colors:
 typography:
   display:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(4.25rem, 1rem + 10.5vw, 10.5rem)"
+    fontSize: "min(clamp(4.25rem, 1rem + 10.5vw, 10.5rem), 23vw)"
     fontWeight: 760
     lineHeight: 0.92
     letterSpacing: "-0.025em"
   display-lead:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(2.25rem, 1.4rem + 3vw, 4.25rem)"
+    fontSize: "min(clamp(2.25rem, 1.4rem + 3vw, 4.25rem), 17vw)"
     fontWeight: 650
     lineHeight: 0.95
     letterSpacing: "-0.005em"
@@ -63,7 +63,7 @@ typography:
     lineHeight: 1.5
   state:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem)"
+    fontSize: "min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 9vw)"
     fontWeight: 700
     lineHeight: 1.05
     letterSpacing: "-0.02em"
@@ -87,7 +87,7 @@ rounded:
   hero: "2rem"
   pill: "999px"
 spacing:
-  gutter: "clamp(1.25rem, 5vw, 5.5rem)"
+  gutter: "clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem)"
   page-max: "84rem"
   lobby-max: "67rem"
   card-gap: "0.875rem"
@@ -157,7 +157,7 @@ components:
 Name: The Lobby
 Colors: primary: custard #ffd983; secondary: coral #ff845c; tertiary: limb #b9e7de; neutral: seafoam #74cebf; primary: custard-hover #ffe29c; tertiary: leaf-deep #3a9887; tertiary: leaf-mid #4fae9d (+7 more in the sidecar)
 Fonts: Rubik Variable (display, display-lead, headline, title, card-title, action, state, value); Nunito Sans Variable (lead, body, hint)
-Spacing: gutter clamp(1.25rem, 5vw, 5.5rem), page-max 84rem, lobby-max 67rem, card-gap 0.875rem, card-pad clamp(0.875rem, 2vw, 1.5rem), section 2.5rem
+Spacing: gutter clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem), page-max 84rem, lobby-max 67rem, card-gap 0.875rem, card-pad clamp(0.875rem, 2vw, 1.5rem), section 2.5rem
 Radius: focus 6px, tile 0.4rem, quiet 0.75rem, control 0.875rem, card 1rem, hero 2rem, pill 999px
 North Star: "Local Co-op"
 Rules:

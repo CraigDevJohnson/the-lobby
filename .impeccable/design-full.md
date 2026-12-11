@@ -19,13 +19,13 @@ colors:
 typography:
   display:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(4.25rem, 1rem + 10.5vw, 10.5rem)"
+    fontSize: "min(clamp(4.25rem, 1rem + 10.5vw, 10.5rem), 23vw)"
     fontWeight: 760
     lineHeight: 0.92
     letterSpacing: "-0.025em"
   display-lead:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(2.25rem, 1.4rem + 3vw, 4.25rem)"
+    fontSize: "min(clamp(2.25rem, 1.4rem + 3vw, 4.25rem), 17vw)"
     fontWeight: 650
     lineHeight: 0.95
     letterSpacing: "-0.005em"
@@ -63,7 +63,7 @@ typography:
     lineHeight: 1.5
   state:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem)"
+    fontSize: "min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 9vw)"
     fontWeight: 700
     lineHeight: 1.05
     letterSpacing: "-0.02em"
@@ -87,7 +87,7 @@ rounded:
   hero: "2rem"
   pill: "999px"
 spacing:
-  gutter: "clamp(1.25rem, 5vw, 5.5rem)"
+  gutter: "clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem)"
   page-max: "84rem"
   lobby-max: "67rem"
   card-gap: "0.875rem"
@@ -227,7 +227,7 @@ A small, saturated toy palette: a seafoam family for field and surfaces, navy fo
 
 ## Layout
 
-The pages use a three-row grid (header, main, footer) filling at least the small viewport height. A fluid gutter (clamp(1.25rem, 5vw, 5.5rem)) sets the side margin everywhere.
+The pages use a three-row grid (header, main, footer) filling at least the small viewport height. A fluid gutter (clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem)) sets the side margin everywhere.
 
 The welcome is centred and single-column: identity top left, the stacked title, the purpose line, then the action block with the hero control capped at 37rem. Scenery is absolutely positioned behind the content (sun top left, foliage bottom corners), and the robot stands on the ground wave just right of the control. Under 52rem the sun moves to the top-right corner at 7.5rem, the foliage shrinks to about 85% opacity, and the robot tucks to the right edge.
 

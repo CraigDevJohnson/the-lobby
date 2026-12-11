@@ -17,9 +17,11 @@ const NOTICES: Record<WelcomeNotice, string> = {
 export function Welcome({ notice }: { notice?: WelcomeNotice }) {
   return (
     <div className="welcome">
-      <div className="welcome-sun" aria-hidden="true" />
-      <LeftFoliage className="welcome-leaves welcome-leaves-left" />
-      <RightFoliage className="welcome-leaves welcome-leaves-right" />
+      <div className="welcome-art" aria-hidden="true">
+        <div className="welcome-sun" />
+        <LeftFoliage className="welcome-leaves welcome-leaves-left" />
+        <RightFoliage className="welcome-leaves welcome-leaves-right" />
+      </div>
 
       <header className="welcome-header">
         <a className="identity" href="/">

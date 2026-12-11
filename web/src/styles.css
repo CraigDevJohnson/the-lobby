@@ -24,7 +24,7 @@
   --font-body: "Nunito Sans Variable", "Nunito Sans", system-ui, sans-serif;
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --gutter: clamp(1.25rem, 5vw, 5.5rem);
+  --gutter: clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem);
   --page-max: 84rem;
 
   color-scheme: light;
@@ -49,6 +49,7 @@ body {
   font-family: var(--font-body);
   font-size: 1.0625rem;
   line-height: 1.5;
+  overflow-wrap: break-word;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -244,10 +245,18 @@ a:hover {
   /* Lifted so the multiply grain averages back to the shared seafoam. */
   background: #79d7c5;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   min-height: 100vh;
   min-height: 100svh;
+}
+
+/* The sun and leaves run off the page's edges, and are cut there. */
+.welcome-art {
+  position: absolute;
+  inset: 0;
   overflow: hidden;
+  pointer-events: none;
 }
 
 /* A faint print grain over the open field. */
@@ -314,12 +323,12 @@ a:hover {
 
 .welcome-title-lead {
   font-weight: 650;
-  font-size: clamp(2.25rem, 1.4rem + 3vw, 4.25rem);
+  font-size: min(clamp(2.25rem, 1.4rem + 3vw, 4.25rem), 17vw);
   letter-spacing: -0.005em;
 }
 
 .welcome-title-name {
-  font-size: clamp(4.25rem, 1rem + 10.5vw, 10.5rem);
+  font-size: min(clamp(4.25rem, 1rem + 10.5vw, 10.5rem), 23vw);
   letter-spacing: -0.025em;
   line-height: 0.92;
   margin-top: 0.08em;
@@ -443,6 +452,7 @@ a:hover {
 .lobby,
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   min-height: 100vh;
   min-height: 100svh;
@@ -477,6 +487,7 @@ a:hover {
 /* Narrow headers: the name stays on one line, and the header's other link
    drops beneath it rather than squeezing it. */
 @media (max-width: 45rem) {
+  .lobby-header-inner,
   .page-header-inner {
     flex-wrap: wrap;
     row-gap: 0.5rem;
@@ -1526,7 +1537,7 @@ a:hover {
 }
 
 .devices-title {
-  font-size: clamp(2.5rem, 1.8rem + 2.4vw, 3.5rem);
+  font-size: min(clamp(2.5rem, 1.8rem + 2.4vw, 3.5rem), 16vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.02;
@@ -2445,8 +2456,8 @@ a:hover {
    ground. ---------- */
 
 /* The Tool pages' header links: Back to Tools beside Sign out. On a phone
-   the shared narrow header puts them under The Lobby, and they shrink to
-   fit there side by side. */
+   the shared narrow header puts them under The Lobby, side by side while
+   they fit. */
 .mc-header-nav,
 .fd-header-nav,
 .la-header-nav {
@@ -2459,8 +2470,8 @@ a:hover {
   .mc-header-nav,
   .fd-header-nav,
   .la-header-nav {
-    gap: 0.875rem;
-    white-space: nowrap;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.875rem;
   }
 
   :is(.mc-header-nav, .fd-header-nav, .la-header-nav) .page-back {
@@ -2485,7 +2496,7 @@ a:hover {
 }
 
 .mc-title {
-  font-size: clamp(2.25rem, 1.6rem + 2vw, 2.875rem);
+  font-size: min(clamp(2.25rem, 1.6rem + 2vw, 2.875rem), 16vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
@@ -2638,7 +2649,7 @@ a:hover {
   align-items: flex-start;
   gap: 0.75rem;
   font-family: var(--font-display);
-  font-size: clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem);
+  font-size: min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 9vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
@@ -4675,7 +4686,7 @@ a:hover {
 }
 
 .fd-title {
-  font-size: clamp(2.25rem, 1.6rem + 2vw, 2.875rem);
+  font-size: min(clamp(2.25rem, 1.6rem + 2vw, 2.875rem), 16vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
@@ -4728,7 +4739,7 @@ a:hover {
   align-items: flex-start;
   gap: 0.75rem;
   font-family: var(--font-display);
-  font-size: clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem);
+  font-size: min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 9vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
