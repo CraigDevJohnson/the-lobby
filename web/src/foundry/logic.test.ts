@@ -22,6 +22,7 @@ import {
   readChange,
   rechecked,
   refusalMessage,
+  refusalNotice,
   segments,
   STALE_MS,
   STOP_FAILED,
@@ -521,24 +522,40 @@ test("unavailable on Foundry Admin never points at an Open Foundry the page does
   assert.equal(describe(tried, true, clock).message, "That doesn’t mean it’s down. You can still try opening it.");
 });
 
-test("a refusal stays readable while the check it prompts shows the same state, and goes once the state moves on", () => {
-  const refused: Request = { kind: "refused", message: refusalMessage({ of: "start", code: "stopping" }) };
-  // Foundry finished shutting down before the check: the refusal still says why nothing changed.
-  assert.deepEqual(afterAnswer(refused, confirmed("stopped"), confirmed("stopped")), refused);
-  // The check shows Foundry shutting down: the state says it now, and Start Foundry is gone.
-  assert.deepEqual(afterAnswer(refused, confirmed("stopped"), confirmed("stopping")), { kind: "idle" });
+test("a refusal's notice follows what the check it prompts shows", () => {
   const failed = availability(seen([status("ready"), T0], [readAnswer(503, {}), T0])!, T0)!;
-  assert.deepEqual(afterAnswer(refused, confirmed("ready"), failed), { kind: "idle" });
+  // Foundry finished shutting down before the check: the notice never contradicts "Foundry is stopped".
+  assert.equal(
+    refusalNotice({ of: "start", code: "stopping" }, confirmed("stopped")),
+    "Foundry was still shutting down a moment ago. It has stopped now, so you can start it.",
+  );
+  assert.equal(
+    refusalNotice({ of: "stop", code: "starting" }, confirmed("ready")),
+    "Foundry’s server was still starting up a moment ago. It’s on now, so you can stop it.",
+  );
+  // An agent that isn't connected doesn't show in the status, so the refusal stands as said.
+  assert.equal(
+    refusalNotice({ of: "stop", code: "agent_offline" }, confirmed("unresponsive")),
+    refusalMessage({ of: "stop", code: "agent_offline" }),
+  );
+  // The check shows the state the refusal named, or none it can confirm: the card says it, and the control is gone.
+  assert.equal(refusalNotice({ of: "start", code: "stopping" }, confirmed("stopping")), "");
+  assert.equal(refusalNotice({ of: "stop", code: "starting" }, confirmed("starting")), "");
+  assert.equal(refusalNotice({ of: "stop", code: "agent_offline" }, failed), "");
+  assert.equal(refusalNotice({ of: "start", code: "stopping" }, null), "");
 });
 
-test("a change with no answer stays unsure until a check confirms a state", () => {
-  const unsure: Request = { kind: "unsure", of: "stop" };
+test("a refusal's notice goes with the next answer, and a change with no answer stays unsure until a check confirms a state", () => {
   const failed = availability(seen([status("ready"), T0], [readAnswer(503, {}), T0])!, T0)!;
-  assert.deepEqual(afterAnswer(unsure, confirmed("ready"), failed), unsure);
-  assert.deepEqual(afterAnswer(unsure, failed, confirmed("ready")), { kind: "idle" });
+  const refused: Request = { kind: "refused", message: refusalMessage({ of: "stop", code: "agent_offline" }) };
+  assert.deepEqual(afterAnswer(refused, confirmed("ready")), { kind: "idle" });
+  assert.deepEqual(afterAnswer(refused, failed), { kind: "idle" });
+  const unsure: Request = { kind: "unsure", of: "stop" };
+  assert.deepEqual(afterAnswer(unsure, failed), unsure);
+  assert.deepEqual(afterAnswer(unsure, confirmed("ready")), { kind: "idle" });
   // A question being asked, or a change on its way, is the Member's, not the answer's.
   for (const r of [{ kind: "confirming" }, { kind: "asking", of: "start" }] as Request[]) {
-    assert.deepEqual(afterAnswer(r, confirmed("ready"), confirmed("stopped")), r);
+    assert.deepEqual(afterAnswer(r, confirmed("stopped")), r);
   }
 });
 

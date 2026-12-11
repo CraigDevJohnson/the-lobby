@@ -545,16 +545,31 @@ export type Request =
 export const IDLE: Request = { kind: "idle" };
 
 // afterAnswer is what a request becomes when an answer about Foundry lands.
-// A refusal stands while the card shows what it showed when the refusal
-// came, so the check a refusal prompts leaves it readable when that check
-// confirms the same state; once the state moves on, the refusal is out of
-// date, and the control it stood above has usually gone with it. An unsure
-// change is settled by a confirmed state; an answer the backend couldn't
-// confirm leaves it unsure.
-export function afterAnswer(r: Request, before: Availability | null, after: Availability | null): Request {
-  if (r.kind === "refused") return key(before) === key(after) ? r : IDLE;
+// A refusal's notice was written from the check the refusal prompted, so
+// any newer answer outdates it. An unsure change is settled by a confirmed
+// state; an answer the backend couldn't confirm leaves it unsure.
+export function afterAnswer(r: Request, after: Availability | null): Request {
+  if (r.kind === "refused") return IDLE;
   if (r.kind === "unsure") return after?.kind === "confirmed" ? IDLE : r;
   return r;
+}
+
+// What the notice says once the reason for a refusal has passed: the check
+// the refusal prompted still offers the change, so it can be tried again.
+const PASSED: Record<"stopping" | "starting", string> = {
+  stopping: "Foundry was still shutting down a moment ago. It has stopped now, so you can start it.",
+  starting: "Foundry’s server was still starting up a moment ago. It’s on now, so you can stop it.",
+};
+
+// refusalNotice is the notice above the control after a refused change,
+// given what the check it prompted shows. "" when that check no longer
+// offers the change: the state on the card says why, and the control has
+// gone. A reason that names a state the check no longer shows has passed.
+// A host whose agent isn't connected looks no different in the status, so
+// that refusal stands as said.
+export function refusalNotice(r: Refusal, after: Availability | null): string {
+  if (control(after) !== r.of) return "";
+  return r.code === "agent_offline" ? refusalMessage(r) : PASSED[r.code];
 }
 
 // The stop's question. Pressing "Nobody is, stop" is the Member's word that

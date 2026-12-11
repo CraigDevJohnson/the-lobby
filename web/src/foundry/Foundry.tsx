@@ -22,6 +22,7 @@ import {
   pollDelay,
   rechecked,
   refusalMessage,
+  refusalNotice,
   segments,
   STALE_MS,
   STILL_NO_ACCESS,
@@ -130,7 +131,8 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
 
   // apply puts an answer on screen. Only the newest call may: an older answer
   // arriving late must not undo a newer one. `lead` is said before whatever
-  // the answer changed, in one announcement, so neither cuts the other off.
+  // the answer changed, in one announcement, so neither cuts the other off;
+  // it is said even when the answer is about access.
   const apply = useCallback(
     (answer: Answer, id: number, lead = "") => {
       if (id !== latest.current) return;
@@ -145,6 +147,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
         shown.current = null;
         setPicture(current.current);
         setView(problem(answer));
+        say(lead);
         return;
       }
       const before = shown.current;
@@ -154,7 +157,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
       setPicture(next);
       setNow(at);
       setView({ kind: "foundry" });
-      setRequest((r) => afterAnswer(r, before, after));
+      setRequest((r) => afterAnswer(r, after));
       say([lead, announcement(before, after, admin)].filter(Boolean).join(" "));
     },
     [admin, noteFocus, say],
@@ -162,10 +165,10 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
 
   // check also says whether its answer is the one on screen, as a newer call
   // may have overtaken it.
-  const check = useCallback(async (lead = "") => {
+  const check = useCallback(async () => {
     const id = ++latest.current;
     const answer = await getStatus(admin);
-    apply(answer, id, lead);
+    apply(answer, id);
     return { answer, shown: id === latest.current };
   }, [admin, apply]);
 
@@ -294,18 +297,39 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     say(text);
   }, [refreshing, request, check, say]);
 
-  // settle puts a change's answer on screen. A refusal changes nothing and
-  // is shown where the question was; it says Foundry is somewhere the card
-  // may not show yet, so the page checks again at once and says the refusal
-  // with whatever that check shows. No readable answer leaves the page
-  // unsure whether the request arrived, so it offers a check instead.
+  // settle puts a change's answer on screen. A refusal changes nothing, but
+  // it says Foundry is somewhere the card may not show yet, so the page
+  // checks at once, still asking, so nothing else is sent or checked until
+  // that answer lands. The notice is written from what the check shows and
+  // said with it. No readable answer leaves the page unsure whether the
+  // request arrived, so it offers a check instead.
   const settle = useCallback(
-    (of: Change, answer: ChangeAnswer, id: number) => {
+    async (of: Change, answer: ChangeAnswer, id: number) => {
       if (answer.kind === "refused") {
-        const message = refusalMessage(answer);
-        if (of === "stop") focusNext.current = "stop";
-        setRequest({ kind: "refused", message });
-        void check(message);
+        const checkId = ++latest.current;
+        const status = await getStatus(admin);
+        const reason = refusalMessage(answer);
+        // Nothing else asks while a change is on its way, so this check is
+        // the newest; were it not, the refusal is still said.
+        if (checkId !== latest.current) {
+          setRequest(IDLE);
+          say(reason);
+          return;
+        }
+        const at = Date.now();
+        const next = take(current.current, status, at);
+        const notice = refusalNotice(answer, next && availability(next, at));
+        // A reason that has passed is said as the notice says it; one whose
+        // control has gone is said as it was, before the state that took it.
+        apply(status, checkId, notice || reason);
+        // The question goes with a refused stop. While Stop Foundry is still
+        // offered, focus goes back to it; otherwise to the state line, as
+        // for any control an answer takes away.
+        if (of === "stop" && notice) {
+          focusNext.current = "stop";
+          hadFocus.current = null;
+        }
+        setRequest(notice ? { kind: "refused", message: notice } : IDLE);
         return;
       }
       const unsure = answer.kind === "unavailable";
@@ -315,7 +339,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
       // arrived; a screen reader hears the same, not a failed check.
       if (unsure && id === latest.current) say(unsureMessage(of));
     },
-    [apply, check, say],
+    [admin, apply, say],
   );
 
   // A start or a stop waits for Check again's answer, so it acts on the
@@ -326,7 +350,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     setRequest({ kind: "asking", of: "start" });
     say("Asking Foundry to start.");
     const id = ++latest.current;
-    settle("start", await startServer(), id);
+    await settle("start", await startServer(), id);
   }, [request, refreshing, settle, say]);
 
   // Stop Foundry asks first; nothing is sent until the question is answered.
@@ -348,7 +372,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     setRequest({ kind: "asking", of: "stop" });
     say("Asking Foundry to stop.");
     const id = ++latest.current;
-    settle("stop", await stopServer(), id);
+    await settle("stop", await stopServer(), id);
   }, [request, refreshing, settle, say]);
 
   // Retry likewise keeps focus, and says and shows it when access still
