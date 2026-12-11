@@ -384,8 +384,8 @@ func TestAChangeComesFromTheLobbyAsJSON(t *testing.T) {
 }
 
 // A grant goes on or off by itself: the Member's other Tools, any the page
-// has no box for, and the day they were added stay. Nobody takes their own
-// lobby-admin, and an address that isn't a Member is said so.
+// has no box for, and the day they were added stay, and an address that
+// isn't a Member is said so.
 func TestAGrantChangesOneToolAndKeepsTheRest(t *testing.T) {
 	s := newSite(t)
 	cookie := s.signIn(owner)
@@ -414,11 +414,7 @@ func TestAGrantChangesOneToolAndKeepsTheRest(t *testing.T) {
 		t.Errorf("a repeated change changed something: %v", m.Tools)
 	}
 
-	code, body = s.do(http.MethodPost, GrantPath, cookie, `{"email":"owner@example.com","tool":"lobby-admin","granted":false}`)
-	if code != http.StatusConflict || body["code"] != "self" || !slices.Contains(s.member(owner).Tools, Grant) {
-		t.Errorf("taking your own lobby-admin: %d %v", code, body)
-	}
-	// Your other Tools are yours to change.
+	// Your own Tools are yours to change.
 	if code, _ := s.do(http.MethodPost, GrantPath, cookie, `{"email":"owner@example.com","tool":"soccer","granted":false}`); code != http.StatusOK {
 		t.Errorf("taking your own soccer: %d", code)
 	}
@@ -432,6 +428,53 @@ func TestAGrantChangesOneToolAndKeepsTheRest(t *testing.T) {
 		if code/100 != 4 || body["code"] != c.code {
 			t.Errorf("%s: %d %v, want %s", c.body, code, body, c.code)
 		}
+	}
+}
+
+// Lobby Admin is given and taken only with the Owner command (ADR 0013).
+// The page's routes refuse every change to it, for anyone, before they read
+// a record, so the refusal is the same whoever is named, and a refused add
+// writes nothing.
+func TestLobbyAdminIsGivenAndTakenOnlyWithTheOwnerCommand(t *testing.T) {
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	ctx := context.Background()
+	const deputy = "deputy@example.com"
+	_ = s.store.PutMember(ctx, store.Member{Email: deputy, Tools: []string{"soccer", Grant}})
+
+	for _, c := range []struct{ name, path, body string }{
+		{"giving it to a Member", GrantPath, `{"email":"kid@example.com","tool":"lobby-admin","granted":true}`},
+		{"taking it from another Member", GrantPath, `{"email":"deputy@example.com","tool":"lobby-admin","granted":false}`},
+		{"taking your own", GrantPath, `{"email":"owner@example.com","tool":"lobby-admin","granted":false}`},
+		{"giving your own again", GrantPath, `{"email":"owner@example.com","tool":"lobby-admin","granted":true}`},
+		// Without the check first, these would be not_member and already_member.
+		{"giving it to someone who isn't a Member", GrantPath, `{"email":"nobody@example.com","tool":"lobby-admin","granted":true}`},
+		{"adding a Member with it", AddPath, `{"email":"new@example.com","tools":["soccer","lobby-admin"]}`},
+		{"adding an existing Member with it", AddPath, `{"email":"kid@example.com","tools":["lobby-admin"]}`},
+	} {
+		code, body := s.do(http.MethodPost, c.path, cookie, c.body)
+		if code != http.StatusForbidden || body["code"] != "owner_command" {
+			t.Errorf("%s: %d %v, want 403 owner_command", c.name, code, body)
+		}
+	}
+
+	for email, want := range map[string][]string{kid: {"minecraft"}, deputy: {"soccer", Grant}, owner: {"soccer", Grant}} {
+		if got := s.member(email).Tools; !slices.Equal(got, want) {
+			t.Errorf("%s holds %v after the refusals, want %v", email, got, want)
+		}
+	}
+	for _, email := range []string{"new@example.com", "nobody@example.com"} {
+		if _, err := s.store.GetMember(ctx, email); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("a refused change wrote a record for %s: %v", email, err)
+		}
+	}
+	if log := s.log.String(); strings.Contains(log, "grant changed") || strings.Contains(log, "member added") {
+		t.Errorf("a refused change logged a change:\n%s", log)
+	}
+
+	// Every other Tool is still the page's to give.
+	if code, body := s.do(http.MethodPost, GrantPath, cookie, `{"email":"deputy@example.com","tool":"foundry-admin","granted":true}`); code != http.StatusOK {
+		t.Errorf("giving foundry-admin: %d %v", code, body)
 	}
 }
 

@@ -61,6 +61,7 @@ test("readAnswer tells the list, a refusal and each problem apart", () => {
   assert.equal(readAnswer(503, { code: "unavailable" }).kind, "unavailable");
   assert.deepEqual(readAnswer(409, { code: "already_member" }), { kind: "refused", code: "already_member" });
   assert.deepEqual(readAnswer(409, { code: "self" }), { kind: "refused", code: "self" });
+  assert.deepEqual(readAnswer(403, { code: "owner_command" }), { kind: "refused", code: "owner_command" });
   assert.deepEqual(readAnswer(404, { code: "not_member" }), { kind: "refused", code: "not_member" });
   // A refusal the page can't explain, or another site's page, is trouble.
   assert.equal(readAnswer(403, { code: "cross_site" }).kind, "unavailable");
@@ -145,7 +146,11 @@ test("otherGrants keeps the grants the page has no box for", () => {
 test("each change says what happened, and what to do when it didn't", () => {
   assert.equal(grantOutcome("kid@example.com", "Foundry", true, ""), "kid@example.com can open Foundry now.");
   assert.equal(grantOutcome("kid@example.com", "Foundry", false, ""), "kid@example.com can’t open Foundry any more.");
-  assert.match(grantOutcome("owner@example.com", "Lobby Admin", false, "self"), /can’t take away your own Lobby Admin/);
+  assert.equal(
+    grantOutcome("owner@example.com", "Lobby Admin", false, "owner_command"),
+    "Lobby Admin is given and taken only with the Owner command.",
+  );
+  assert.equal(addOutcome("new@example.com", "owner_command"), "Lobby Admin is given only with the Owner command. Nobody was added.");
   assert.match(grantOutcome("kid@example.com", "Foundry", true, "unavailable"), /couldn’t tell/);
   assert.equal(addOutcome("new@example.com", ""), "new@example.com is a Member. Send them this:");
   assert.match(addOutcome("kid@example.com", "already_member"), /already a Member/);

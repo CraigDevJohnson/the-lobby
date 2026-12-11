@@ -17,7 +17,8 @@ export type Member = {
 
 export type Roster = { you: string; members: Member[] };
 
-// Lobby Admin's own grant, which nobody can take from themselves.
+// Lobby Admin's own grant. Only the Owner command gives or takes it, so the
+// page offers no box for it and the site refuses it (ADR 0013).
 export const OWN_GRANT = "lobby-admin";
 
 // The Tool whose players join through the Minecraft allowlist.
@@ -113,8 +114,8 @@ export function grantOutcome(email: string, tool: string, granted: boolean, code
   switch (code) {
     case "":
       return granted ? `${email} can open ${tool} now.` : `${email} can’t open ${tool} any more.`;
-    case "self":
-      return "You can’t take away your own Lobby Admin, so you can’t lock yourself out.";
+    case "owner_command":
+      return "Lobby Admin is given and taken only with the Owner command.";
     case "not_member":
       return `${email} isn’t a Member any more.`;
     case "unknown_tool":
@@ -140,6 +141,8 @@ export function addOutcome(email: string, code: string, invite?: InviteEmail): s
       return `${email} is already a Member. Change their Tools in the list above.`;
     case "invalid_email":
       return "That doesn’t look like an email address.";
+    case "owner_command":
+      return "Lobby Admin is given only with the Owner command. Nobody was added.";
     case "unknown_tool":
       return "One of those Tools isn’t offered any more. The list has been read again.";
     default:
@@ -183,7 +186,7 @@ export type Answer =
   | { kind: "unavailable" };
 
 // The reasons a change is refused that the page can explain.
-const REFUSALS = new Set(["already_member", "invalid_email", "unknown_tool", "not_member", "self"]);
+const REFUSALS = new Set(["already_member", "invalid_email", "unknown_tool", "not_member", "self", "owner_command"]);
 
 export function readAnswer(status: number, body: unknown): Answer {
   if (status === 200) {

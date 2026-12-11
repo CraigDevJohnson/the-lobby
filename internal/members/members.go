@@ -15,8 +15,9 @@
 // Every answer to a Members route that succeeds is the whole list as the
 // table now has it, so the page shows what was stored rather than what was
 // asked. An add also emails the new Member their invite where the site
-// sends email (ADR 0014), and its answer says whether it went. Nothing here
-// logs a Member's address.
+// sends email (ADR 0014), and its answer says whether it went. No route
+// gives or takes lobby-admin: only the Owner command does (ADR 0013).
+// Nothing here logs a Member's address.
 package members
 
 import (
@@ -39,7 +40,8 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 )
 
-// Grant is Lobby Admin's own grant. Only the Owner holds it.
+// Grant is Lobby Admin's own grant. Only the Owner command gives or takes
+// it; the page's routes refuse to (ownerCommand).
 const Grant = "lobby-admin"
 
 // Grants are the Tools a Member record may hold, in the order the page shows
@@ -252,6 +254,10 @@ func (t *Tool) add(w http.ResponseWriter, r *http.Request) {
 			tools = append(tools, g)
 		}
 	}
+	if slices.Contains(tools, Grant) {
+		ownerCommand(w)
+		return
+	}
 	ctx := r.Context()
 	switch _, err := t.Store.GetMember(ctx, email); {
 	case err == nil:
@@ -339,7 +345,8 @@ func (t *Tool) remove(w http.ResponseWriter, r *http.Request) {
 // POST /api/lobby/members/grant: one Tool on or off for one Member. The
 // record is read and written whole, so their other grants and the day they
 // were added stay as they were, and written only over the record that was
-// read (store.ReplaceMember). Nobody takes their own lobby-admin here.
+// read (store.ReplaceMember). Nobody gives or takes lobby-admin here, their
+// own included.
 func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 	you, ok := t.change(w, r)
 	if !ok {
@@ -360,8 +367,8 @@ func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "unknown_tool", "that isn't one of the site's Tools")
 		return
 	}
-	if email == you && tool == Grant && !*body.Granted {
-		writeError(w, http.StatusConflict, "self", "you can't take away your own Lobby Admin")
+	if tool == Grant {
+		ownerCommand(w)
 		return
 	}
 	ctx := r.Context()
@@ -489,6 +496,13 @@ func (t *Tool) named(w http.ResponseWriter, r *http.Request) (string, bool) {
 		return "", false
 	}
 	return store.NormalizeEmail(*body.Email), true
+}
+
+// ownerCommand refuses a change to lobby-admin, which only the Owner command
+// makes (ADR 0013). Routes call it before they read a record, so the answer
+// is the same whoever the change names and says nothing about them.
+func ownerCommand(w http.ResponseWriter) {
+	writeError(w, http.StatusForbidden, "owner_command", "Lobby Admin is given and taken only with the Owner command")
 }
 
 func (t *Tool) unavailable(w http.ResponseWriter, verb string, err error) {
