@@ -126,12 +126,13 @@ func (s *site) member(email, generation string, tools ...string) {
 // membership.
 func (s *site) grants(email string, tools ...string) {
 	s.t.Helper()
-	m, err := s.store.GetMember(context.Background(), email)
+	read, err := s.store.GetMember(context.Background(), email)
 	if err != nil {
 		s.t.Fatal(err)
 	}
+	m := read
 	m.Tools = tools
-	if err := s.store.ReplaceMember(context.Background(), m); err != nil {
+	if err := s.store.ReplaceMember(context.Background(), read, m); err != nil {
 		s.t.Fatal(err)
 	}
 }

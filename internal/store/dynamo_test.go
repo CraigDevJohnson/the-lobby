@@ -476,8 +476,9 @@ func TestRenewSessionIsConditional(t *testing.T) {
 // A Member's item is written only over what was read: a new Member where
 // the address has no item, and a change over an item that still has the
 // generation read, or still has none when it was written before generations,
-// and that no removal has marked. DynamoDB refusing the condition (the
-// address was added, removed or invited again since, or is being removed) is
+// still has the Tools read, as a list in the same order, and that no removal
+// has marked. DynamoDB refusing the condition (the address was added,
+// changed, removed or invited again since, or is being removed) is
 // ErrConflict, and any other failure keeps the Member's address out. Each
 // call names only what its condition uses, since DynamoDB refuses a name or
 // a value that no expression uses.
@@ -489,7 +490,7 @@ func TestMemberWritesAreConditional(t *testing.T) {
 		Item                      map[string]map[string]any
 		ConditionExpression       string
 		ExpressionAttributeNames  map[string]string
-		ExpressionAttributeValues map[string]map[string]string
+		ExpressionAttributeValues map[string]map[string]any
 	}
 	last := func() put {
 		t.Helper()
@@ -509,25 +510,33 @@ func TestMemberWritesAreConditional(t *testing.T) {
 		t.Fatalf("a new Member sent %s", (*bodies)[len(*bodies)-1])
 	}
 
-	if err := d.ReplaceMember(ctx, m); err != nil {
+	changed := m
+	changed.Tools = []string{"soccer", "foundry"}
+	if err := d.ReplaceMember(ctx, m, changed); err != nil {
 		t.Fatal(err)
 	}
 	if sent := last(); sent.Item["id"]["S"] != "member#player@example.com" || sent.Item["generation"]["S"] != "first" ||
-		sent.ConditionExpression != "#generation = :generation AND attribute_not_exists(#removing)" || len(sent.ExpressionAttributeNames) != 2 ||
-		sent.ExpressionAttributeNames["#generation"] != "generation" || sent.ExpressionAttributeNames["#removing"] != "removing" ||
-		len(sent.ExpressionAttributeValues) != 1 || sent.ExpressionAttributeValues[":generation"]["S"] != "first" {
+		fmt.Sprint(sent.Item["tools"]["L"]) != "[map[S:soccer] map[S:foundry]]" ||
+		sent.ConditionExpression != "#generation = :generation AND attribute_not_exists(#removing) AND #tools = :tools" || len(sent.ExpressionAttributeNames) != 3 ||
+		sent.ExpressionAttributeNames["#generation"] != "generation" || sent.ExpressionAttributeNames["#removing"] != "removing" || sent.ExpressionAttributeNames["#tools"] != "tools" ||
+		len(sent.ExpressionAttributeValues) != 2 || sent.ExpressionAttributeValues[":generation"]["S"] != "first" ||
+		fmt.Sprint(sent.ExpressionAttributeValues[":tools"]["L"]) != "[map[S:soccer]]" {
 		t.Fatalf("a change sent %s", (*bodies)[len(*bodies)-1])
 	}
 
+	// A Member with no Tools holds them as an empty list, never null, so a
+	// change to them can be held to what was read.
 	before := m
-	before.Generation = ""
-	if err := d.ReplaceMember(ctx, before); err != nil {
+	before.Generation, before.Tools = "", nil
+	if err := d.ReplaceMember(ctx, before, before); err != nil {
 		t.Fatal(err)
 	}
 	sent := last()
-	if sent.Item["id"]["S"] != "member#player@example.com" || sent.ConditionExpression != "attribute_exists(#id) AND attribute_not_exists(#generation) AND attribute_not_exists(#removing)" ||
-		len(sent.ExpressionAttributeNames) != 3 || sent.ExpressionAttributeNames["#id"] != "id" || sent.ExpressionAttributeNames["#generation"] != "generation" ||
-		sent.ExpressionAttributeNames["#removing"] != "removing" || len(sent.ExpressionAttributeValues) != 0 {
+	if sent.Item["id"]["S"] != "member#player@example.com" ||
+		sent.ConditionExpression != "attribute_exists(#id) AND attribute_not_exists(#generation) AND attribute_not_exists(#removing) AND #tools = :tools" ||
+		len(sent.ExpressionAttributeNames) != 4 || sent.ExpressionAttributeNames["#id"] != "id" || sent.ExpressionAttributeNames["#generation"] != "generation" ||
+		sent.ExpressionAttributeNames["#removing"] != "removing" || len(sent.ExpressionAttributeValues) != 1 ||
+		fmt.Sprint(sent.ExpressionAttributeValues[":tools"]) != "map[L:[]]" || fmt.Sprint(sent.Item["tools"]) != "map[L:[]]" {
 		t.Fatalf("a change to a Member from before generations sent %s", (*bodies)[len(*bodies)-1])
 	}
 	if _, has := sent.Item["generation"]; has {
@@ -544,14 +553,14 @@ func TestMemberWritesAreConditional(t *testing.T) {
 	if err := d.CreateMember(ctx, m); !errors.Is(err, ErrConflict) {
 		t.Errorf("a new Member, condition refused: %v, want ErrConflict", err)
 	}
-	if err := d.ReplaceMember(ctx, m); !errors.Is(err, ErrConflict) {
+	if err := d.ReplaceMember(ctx, m, changed); !errors.Is(err, ErrConflict) {
 		t.Errorf("a change, condition refused: %v, want ErrConflict", err)
 	}
-	if err := d.ReplaceMember(ctx, before); !errors.Is(err, ErrConflict) {
+	if err := d.ReplaceMember(ctx, before, before); !errors.Is(err, ErrConflict) {
 		t.Errorf("a change to a Member from before generations, condition refused: %v, want ErrConflict", err)
 	}
 	body = `{"__type":"com.amazonaws.dynamodb.v20120810#ResourceNotFoundException","message":"Requested resource not found"}`
-	for _, err := range []error{d.CreateMember(ctx, m), d.ReplaceMember(ctx, m)} {
+	for _, err := range []error{d.CreateMember(ctx, m), d.ReplaceMember(ctx, m, changed)} {
 		if err == nil || errors.Is(err, ErrConflict) || strings.Contains(err.Error(), "player@") || !strings.Contains(err.Error(), "member") {
 			t.Errorf("a failed write: %v", err)
 		}

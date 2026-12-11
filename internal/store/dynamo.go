@@ -232,18 +232,37 @@ func (d *Dynamo) CreateMember(ctx context.Context, m Member) error {
 	return d.putMember(ctx, m, "attribute_not_exists(#id)", map[string]string{"#id": "id"}, nil)
 }
 
-// ReplaceMember puts the item only over one that still has m's generation
-// and is not being removed: the put writes the item whole, without the mark,
-// so over a marked item it would undo the removal. An item written before
-// generations has no such attribute, and m read from it has "", so there the
-// condition is an item without one.
-func (d *Dynamo) ReplaceMember(ctx context.Context, m Member) error {
-	if m.Generation == "" {
-		return d.putMember(ctx, m, "attribute_exists(#id) AND attribute_not_exists(#generation) AND attribute_not_exists(#removing)",
-			map[string]string{"#id": "id", "#generation": "generation", "#removing": "removing"}, nil)
+// ReplaceMember puts the item only over one that still has read's
+// generation and Tools and is not being removed: the put writes the item
+// whole, without the mark, so over a marked item it would undo the removal,
+// and over Tools changed since the read it would put back what the other
+// writer changed. An item written before generations has no such attribute,
+// and read from it has "", so there the condition is an item without one.
+// The Tools compare as a list, in order, as they were read.
+func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
+	tools, err := attributevalue.Marshal(nonNil(read.Tools))
+	if err != nil {
+		return err
 	}
-	return d.putMember(ctx, m, "#generation = :generation AND attribute_not_exists(#removing)", map[string]string{"#generation": "generation", "#removing": "removing"},
-		map[string]types.AttributeValue{":generation": &types.AttributeValueMemberS{Value: m.Generation}})
+	names := map[string]string{"#generation": "generation", "#removing": "removing", "#tools": "tools"}
+	values := map[string]types.AttributeValue{":tools": tools}
+	condition := "#generation = :generation AND attribute_not_exists(#removing) AND #tools = :tools"
+	if read.Generation == "" {
+		names["#id"] = "id"
+		condition = "attribute_exists(#id) AND attribute_not_exists(#generation) AND attribute_not_exists(#removing) AND #tools = :tools"
+	} else {
+		values[":generation"] = &types.AttributeValueMemberS{Value: read.Generation}
+	}
+	return d.putMember(ctx, m, condition, names, values)
+}
+
+// nonNil is tools as a list, never null: a Member's item always holds its
+// Tools as a list, so ReplaceMember's condition can compare them.
+func nonNil(tools []string) []string {
+	if tools == nil {
+		return []string{}
+	}
+	return tools
 }
 
 // putMember writes a Member's item whole, and only while the item in the
@@ -254,7 +273,7 @@ func (d *Dynamo) putMember(ctx context.Context, m Member, condition string, name
 	if m.AddedAt.IsZero() {
 		m.AddedAt = time.Now().UTC()
 	}
-	item, err := attributevalue.MarshalMap(memberItem{ID: memberKey(m.Email), Kind: "member", Email: m.Email, Tools: m.Tools, AddedAt: m.AddedAt.Format(time.RFC3339), Generation: m.Generation})
+	item, err := attributevalue.MarshalMap(memberItem{ID: memberKey(m.Email), Kind: "member", Email: m.Email, Tools: nonNil(m.Tools), AddedAt: m.AddedAt.Format(time.RFC3339), Generation: m.Generation})
 	if err != nil {
 		return err
 	}

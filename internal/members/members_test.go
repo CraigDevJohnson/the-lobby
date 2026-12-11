@@ -34,6 +34,8 @@ type site struct {
 	sessions *session.Manager
 	handler  http.Handler
 	log      *bytes.Buffer
+	// later is the store meanwhile serves the routes over.
+	later *changedAfterRead
 }
 
 // newSite serves Lobby Admin's routes over a memory store, with the access
@@ -501,7 +503,8 @@ func (s *site) meanwhile(then func()) {
 	log := slog.New(slog.NewTextHandler(s.log, nil))
 	h := &web.Handler{Store: s.store, Sessions: s.sessions, Log: log}
 	r := chi.NewRouter()
-	(&Tool{Store: &changedAfterRead{Store: s.store, then: then}, Check: h.Member, Log: log}).Routes(r)
+	s.later = &changedAfterRead{Store: s.store, then: then}
+	(&Tool{Store: s.later, Check: h.Member, Log: log}).Routes(r)
 	s.handler = r
 }
 
@@ -553,6 +556,73 @@ func TestALateChangeNeverWritesOverAnotherInvitation(t *testing.T) {
 	}
 	if m := s.member("new@example.com"); m.Generation != "theirs" || !slices.Equal(m.Tools, []string{"soccer"}) {
 		t.Errorf("the add wrote over the other's record: %+v", m)
+	}
+}
+
+// A Tool saved on the page never undoes what the Owner command changed
+// between the page's read and its write. Giving or taking lobby-admin there
+// meanwhile stands, and the page's Tool is saved on top of it, as both asked.
+func TestAToolSaveKeepsAnOwnerCommandChangeMadeMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	const deputy = "deputy@example.com"
+	for _, c := range []struct {
+		name        string
+		held, owner []string
+		want        []string
+	}{
+		{"given meanwhile", []string{"minecraft"}, []string{"minecraft", Grant}, []string{"minecraft", "foundry", Grant}},
+		{"taken meanwhile", []string{"soccer", Grant}, []string{"soccer"}, []string{"soccer", "foundry"}},
+	} {
+		s := newSite(t)
+		cookie := s.signIn(owner)
+		_ = s.store.PutMember(ctx, store.Member{Email: deputy, Tools: c.held, Generation: "first"})
+		s.meanwhile(func() {
+			// What `site member add` does: read, then write over what it read.
+			read := s.member(deputy)
+			changed := read
+			changed.Tools = c.owner
+			if err := s.store.ReplaceMember(ctx, read, changed); err != nil {
+				t.Fatalf("%s: the Owner command's write: %v", c.name, err)
+			}
+		})
+		code, body := s.do(http.MethodPost, GrantPath, cookie, `{"email":"deputy@example.com","tool":"foundry","granted":true}`)
+		if code != http.StatusOK {
+			t.Fatalf("%s: grant: %d %v", c.name, code, body)
+		}
+		if got := s.member(deputy).Tools; !slices.Equal(got, c.want) {
+			t.Errorf("%s: stored %v, want %v", c.name, got, c.want)
+		}
+		if tools, _ := listed(body, deputy)["tools"].([]any); len(tools) != len(c.want) {
+			t.Errorf("%s: the answer's list has %v, want what the table has, %v", c.name, tools, c.want)
+		}
+	}
+}
+
+// A Tool save that loses to another writer twice in a row writes nothing and
+// says the change couldn't be made, so the page reads the list again.
+func TestAToolSaveThatKeepsLosingWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	writes := 0
+	var other func()
+	other = func() {
+		writes++
+		read := s.member(kid)
+		changed := read
+		changed.Tools = append(slices.Clone(read.Tools), []string{"wish", "soccer"}[writes-1])
+		_ = s.store.ReplaceMember(ctx, read, changed)
+		if writes < 2 {
+			s.later.then = other
+		}
+	}
+	s.meanwhile(other)
+	code, body := s.do(http.MethodPost, GrantPath, cookie, `{"email":"kid@example.com","tool":"foundry","granted":true}`)
+	if code != http.StatusServiceUnavailable || body["code"] != "unavailable" {
+		t.Fatalf("grant: %d %v", code, body)
+	}
+	if got := s.member(kid).Tools; !slices.Equal(got, []string{"minecraft", "wish", "soccer"}) {
+		t.Errorf("stored %v, want only the other writer's changes", got)
 	}
 }
 

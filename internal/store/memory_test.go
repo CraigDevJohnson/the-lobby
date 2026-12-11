@@ -50,7 +50,7 @@ func TestMemberRecordAndSoccerCalendar(t *testing.T) {
 
 // The memory store refuses the Member writes DynamoDB's conditions refuse: a
 // new Member where the address has a record, and a change to a record that
-// was removed or invited again since it was read.
+// was changed, removed or invited again since it was read.
 func TestMemberWritesOnlyOverWhatWasRead(t *testing.T) {
 	ctx := context.Background()
 	m := NewMemory()
@@ -65,23 +65,35 @@ func TestMemberWritesOnlyOverWhatWasRead(t *testing.T) {
 	if err != nil || read.Generation != "first" || len(read.Tools) != 1 || read.Tools[0] != "soccer" {
 		t.Fatalf("after the refused add: %+v, %v", read, err)
 	}
-	read.Tools = []string{"soccer", "foundry"}
-	if err := m.ReplaceMember(ctx, read); err != nil {
+	changed := read
+	changed.Tools = []string{"soccer", "foundry"}
+	if err := m.ReplaceMember(ctx, read, changed); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := m.GetMember(ctx, email); len(got.Tools) != 2 || got.Generation != "first" {
 		t.Fatalf("after a change: %+v", got)
 	}
+	// The same change again was read before the first: the Tools it read
+	// are gone, so it would put back what the first took away.
+	stale := changed
+	stale.Tools = []string{"soccer", "lobby-admin"}
+	if err := m.ReplaceMember(ctx, read, stale); !errors.Is(err, ErrConflict) {
+		t.Fatalf("a change over Tools changed since the read: %v, want ErrConflict", err)
+	}
+	if got, _ := m.GetMember(ctx, email); len(got.Tools) != 2 || got.Tools[1] != "foundry" {
+		t.Fatalf("the refused change wrote: %+v", got)
+	}
+	read, changed = changed, read
 
 	_ = m.DeleteMember(ctx, email)
-	if err := m.ReplaceMember(ctx, read); !errors.Is(err, ErrConflict) {
+	if err := m.ReplaceMember(ctx, read, changed); !errors.Is(err, ErrConflict) {
 		t.Fatalf("a change to a removed Member: %v, want ErrConflict", err)
 	}
 	if _, err := m.GetMember(ctx, email); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("the change brought the Member back: %v", err)
 	}
 	_ = m.CreateMember(ctx, Member{Email: email, Tools: []string{"minecraft"}, Generation: "second"})
-	if err := m.ReplaceMember(ctx, read); !errors.Is(err, ErrConflict) {
+	if err := m.ReplaceMember(ctx, read, changed); !errors.Is(err, ErrConflict) {
 		t.Fatalf("a change to a Member invited again: %v, want ErrConflict", err)
 	}
 	if got, _ := m.GetMember(ctx, email); got.Generation != "second" || len(got.Tools) != 1 || got.Tools[0] != "minecraft" {
@@ -93,15 +105,16 @@ func TestMemberWritesOnlyOverWhatWasRead(t *testing.T) {
 	const old = "old@example.com"
 	_ = m.PutMember(ctx, Member{Email: old, Tools: []string{"soccer"}})
 	before, _ := m.GetMember(ctx, old)
-	before.Tools = []string{"soccer", "foundry"}
-	if err := m.ReplaceMember(ctx, before); err != nil {
+	after := before
+	after.Tools = []string{"soccer", "foundry"}
+	if err := m.ReplaceMember(ctx, before, after); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := m.GetMember(ctx, old); len(got.Tools) != 2 || got.Generation != "" {
 		t.Fatalf("after a change to a Member from before generations: %+v", got)
 	}
-	_ = m.PutMember(ctx, Member{Email: old, Tools: []string{"minecraft"}, Generation: "second"})
-	if err := m.ReplaceMember(ctx, before); !errors.Is(err, ErrConflict) {
+	_ = m.PutMember(ctx, Member{Email: old, Tools: after.Tools, Generation: "second"})
+	if err := m.ReplaceMember(ctx, after, after); !errors.Is(err, ErrConflict) {
 		t.Fatalf("a change to a Member from before generations, invited again: %v, want ErrConflict", err)
 	}
 }
@@ -314,8 +327,9 @@ func TestARemovalThatFailsPartWayIsFinishedByRemovingAgain(t *testing.T) {
 	if err := m.CreateMember(ctx, Member{Email: email, Tools: []string{"minecraft"}, Generation: "second"}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("adding the address meanwhile: %v, want ErrConflict", err)
 	}
-	read.Tools = []string{"soccer", "foundry"}
-	if err := m.ReplaceMember(ctx, read); !errors.Is(err, ErrConflict) {
+	changed := read
+	changed.Tools = []string{"soccer", "foundry"}
+	if err := m.ReplaceMember(ctx, read, changed); !errors.Is(err, ErrConflict) {
 		t.Fatalf("a change to the Member meanwhile: %v, want ErrConflict", err)
 	}
 	if _, err := m.GetMember(ctx, email); !errors.Is(err, ErrRemoving) {

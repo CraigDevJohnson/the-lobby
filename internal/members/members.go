@@ -345,8 +345,11 @@ func (t *Tool) remove(w http.ResponseWriter, r *http.Request) {
 // POST /api/lobby/members/grant: one Tool on or off for one Member. The
 // record is read and written whole, so their other grants and the day they
 // were added stay as they were, and written only over the record that was
-// read (store.ReplaceMember). Nobody gives or takes lobby-admin here, their
-// own included.
+// read (store.ReplaceMember). When another writer, such as the Owner command
+// giving or taking lobby-admin, changed their Tools in between, the record is
+// read again and the one Tool changed on what it now holds, once: the two
+// changes touch different Tools, so both stand. Nobody gives or takes
+// lobby-admin here, their own included.
 func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 	you, ok := t.change(w, r)
 	if !ok {
@@ -372,7 +375,7 @@ func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	m, err := t.Store.GetMember(ctx, email)
+	read, err := t.Store.GetMember(ctx, email)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_member", "that address isn't a Member")
 		return
@@ -381,21 +384,38 @@ func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 		t.unavailable(w, "grant", err)
 		return
 	}
-	tools := slices.DeleteFunc(slices.Clone(m.Tools), func(g string) bool { return g == tool })
-	if *body.Granted {
-		tools = append(tools, tool)
-	}
-	m.Tools = ordered(tools)
-	switch err := t.Store.ReplaceMember(ctx, m); {
-	case errors.Is(err, store.ErrConflict):
-		// The Member read above was removed since, or removed and invited
-		// again. Either way the Member this change was for is gone, and
-		// writing it would bring them back or replace the new invitation.
-		writeError(w, http.StatusNotFound, "not_member", "that address isn't a Member")
-		return
-	case err != nil:
-		t.unavailable(w, "grant", err)
-		return
+	invitation := read.Generation
+	for tries := 1; ; tries++ {
+		m := read
+		m.Tools = slices.DeleteFunc(slices.Clone(read.Tools), func(g string) bool { return g == tool })
+		if *body.Granted {
+			m.Tools = append(m.Tools, tool)
+		}
+		m.Tools = ordered(m.Tools)
+		err := t.Store.ReplaceMember(ctx, read, m)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, store.ErrConflict) {
+			t.unavailable(w, "grant", err)
+			return
+		}
+		read, err = t.Store.GetMember(ctx, email)
+		switch {
+		case errors.Is(err, store.ErrNotFound), err == nil && read.Generation != invitation:
+			// The Member read above was removed since, or removed and
+			// invited again. Either way the Member this change was for is
+			// gone, and writing it would bring them back or replace the new
+			// invitation.
+			writeError(w, http.StatusNotFound, "not_member", "that address isn't a Member")
+			return
+		case err != nil:
+			t.unavailable(w, "grant", err)
+			return
+		case tries == 2:
+			t.unavailable(w, "grant", errors.New("their Tools changed again while this ran"))
+			return
+		}
 	}
 	t.Log.Info("lobby admin: grant changed", "tool", tool, "granted", *body.Granted)
 	t.answer(w, ctx, you, "")

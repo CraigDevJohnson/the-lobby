@@ -71,11 +71,11 @@ func (m *Memory) CreateMember(_ context.Context, mem Member) error {
 	return nil
 }
 
-func (m *Memory) ReplaceMember(_ context.Context, mem Member) error {
+func (m *Memory) ReplaceMember(_ context.Context, read, mem Member) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	mem.Email = NormalizeEmail(mem.Email)
-	if was, ok := m.members[mem.Email]; !ok || m.removing[mem.Email] || was.Generation != mem.Generation {
+	if was, ok := m.members[mem.Email]; !ok || m.removing[mem.Email] || was.Generation != read.Generation || !slices.Equal(was.Tools, read.Tools) {
 		return ErrConflict
 	}
 	m.members[mem.Email] = mem

@@ -365,12 +365,16 @@ func (p *pair) one() {
 		m, _ := store.NewMember(email, p.tools(), added)
 		p.same("CreateMember", func(s store.Store) (any, error) { return done(s.CreateMember(p.ctx, m)) })
 	case 2, 3, 4:
-		m := p.member(email)
-		m.Tools = p.tools()
-		if !p.often() {
-			m.Generation = "stale"
+		read := p.member(email)
+		switch p.r.Intn(8) {
+		case 0:
+			read.Generation = "stale"
+		case 1:
+			read.Tools = p.tools()
 		}
-		p.same("ReplaceMember", func(s store.Store) (any, error) { return done(s.ReplaceMember(p.ctx, m)) })
+		m := read
+		m.Tools = p.tools()
+		p.same("ReplaceMember", func(s store.Store) (any, error) { return done(s.ReplaceMember(p.ctx, read, m)) })
 	case 5:
 		if p.r.Intn(3) == 0 || p.marked[email] {
 			delete(p.marked, email)

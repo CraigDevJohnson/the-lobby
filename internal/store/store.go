@@ -288,13 +288,15 @@ type Store interface {
 	// has none, not even one being removed. Otherwise it changes nothing and
 	// answers ErrConflict.
 	CreateMember(ctx context.Context, m Member) error
-	// ReplaceMember writes m over the record it was read from, and only
-	// while that record still has m's Generation, which is none for a record
-	// made before generations, and is not being removed. A record removed or
-	// invited again since the read is left as it is, and the answer is
-	// ErrConflict: a late change never brings back a removed Member, replaces
-	// the new invitation's Tools and Generation, or undoes a removal's mark.
-	ReplaceMember(ctx context.Context, m Member) error
+	// ReplaceMember writes m over the record read came from, and only while
+	// that record is still read: the same Generation, which is none for a
+	// record made before generations, the same Tools in the same order, and
+	// not being removed. A record changed, removed or invited again since the
+	// read is left as it is, and the answer is ErrConflict: a late change
+	// never brings back a removed Member, replaces the new invitation's Tools
+	// and Generation, undoes a removal's mark, or puts back a grant that
+	// another writer gave or took meanwhile.
+	ReplaceMember(ctx context.Context, read, m Member) error
 	// DeleteMember first marks the Member's record as being removed, which
 	// ends their access at once (GetMember), and their personal wish list's
 	// public link with it. Then it stops their Member link, deletes their
