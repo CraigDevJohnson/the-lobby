@@ -173,7 +173,7 @@ export function refusalMessage(r: Refusal, world?: string): string {
 export type Description = {
   label: string; // the state in a few words, beside the status mark
   message: string; // what it means for joining
-  mark: "off" | "busy" | "on" | "problem" | "unknown";
+  mark: "off" | "busy" | "on" | "problem" | "closed" | "unknown";
 };
 
 const LABELS: Record<ServerState, string> = {
@@ -214,7 +214,7 @@ export function describe(s: ServerStatus, world?: string): Description {
       return {
         label: LABELS.maintenance,
         message: `${It} can’t be started right now. Please check back later.`,
-        mark: "problem",
+        mark: "closed",
       };
     case "failed":
       return {

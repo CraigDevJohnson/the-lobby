@@ -2683,7 +2683,7 @@ a:hover {
   stroke-dashoffset: 1;
 }
 
-.mc-glyph:is([data-mark="on"], [data-mark="off"], [data-mark="problem"]) .mc-glyph-hex {
+.mc-glyph:is([data-mark="on"], [data-mark="off"], [data-mark="problem"], [data-mark="closed"]) .mc-glyph-hex {
   stroke-dashoffset: 0;
 }
 
@@ -2721,6 +2721,10 @@ a:hover {
   stroke-width: 2.6;
 }
 
+.mc-glyph-bar path {
+  stroke-width: 2;
+}
+
 .mc-glyph circle {
   fill: var(--navy);
   stroke: none;
@@ -2730,6 +2734,7 @@ a:hover {
 .mc-glyph-moon,
 .mc-glyph-busy,
 .mc-glyph-bang,
+.mc-glyph-bar,
 .mc-glyph-ask {
   opacity: 0;
   transform: scale(0.6);
@@ -2739,6 +2744,7 @@ a:hover {
 .mc-glyph[data-mark="off"] .mc-glyph-moon,
 .mc-glyph[data-mark="busy"] .mc-glyph-busy,
 .mc-glyph[data-mark="problem"] .mc-glyph-bang,
+.mc-glyph[data-mark="closed"] .mc-glyph-bar,
 .mc-glyph[data-mark="unknown"] .mc-glyph-ask {
   opacity: 1;
   transform: none;
