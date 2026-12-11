@@ -2774,9 +2774,10 @@ a:hover {
   transform-origin: 16px 16px;
 }
 
-/* The turning arrow is the Launcher's only looping motion. */
+/* The arrow turns once as the mark arrives, then rests: a start can take
+   minutes, and nothing on the page loops while it waits. */
 .mc-glyph[data-mark="busy"] .mc-glyph-turn {
-  animation: mc-turn 1.4s linear infinite;
+  animation: mc-turn 1.2s var(--ease-out);
 }
 
 @keyframes mc-turn {
