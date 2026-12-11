@@ -5245,6 +5245,12 @@ a:hover {
     padding-inline: 0.5rem;
   }
 
+  .mcx-pick select {
+    padding: 0.5rem 2.25rem 0.5rem 0.625rem;
+    background-position: right 0.5rem center;
+    background-size: 1.25rem;
+  }
+
   .devices-download {
     font-size: 1.0625rem;
   }

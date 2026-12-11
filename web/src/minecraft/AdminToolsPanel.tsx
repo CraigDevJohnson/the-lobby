@@ -416,7 +416,7 @@ function Operators({
                       value={picked[w.id] ?? ""}
                       onChange={(e) => setPicked((k) => ({ ...k, [w.id]: e.target.value }))}
                     >
-                      <option value="">Choose a player</option>
+                      <option value="">Player</option>
                       {offer.map((p) => (
                         <option key={key(p)} value={key(p)}>
                           {p.name} ({EDITION[p.edition]})
