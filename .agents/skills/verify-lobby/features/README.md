@@ -64,10 +64,10 @@ Keep implementation details out of the map. Name only the person's paths, stable
 Signed in, after `lobby-verify launch --sign-in`:
 
 - [Signing in](./signing-in.md) covers being turned away, the Owner command, the Sign-in session, coming back to a page, removal, signing out and the minute after it.
-- [Tool access for a Member](./tool-access.md) covers The VIP Lobby's Tools, the refusal of a Tool not given on its page and on every route of it, a Tool given and taken, and Tools with no server.
+- [Tool access for a Member](./tool-access.md) covers The VIP Lobby's Tools, its Retry when access can't be checked, the refusal of a Tool not given on its page and on every route of it, a Tool given and taken, and Tools with no server.
 - [Lobby Admin](./lobby-admin.md) covers the Members, an invite, a Tool given and taken, a removal, and the Site card.
 - [Wish Lists](./wish-lists.md) covers a Member's list, a save from a page that is behind, list notes and their optional visibility on a Share link, when each wish was added and sorting newest first, with dates from other days through a fixture, a Member's Purchase mark from `/wish` and its undoing in Your purchases, two active Share links, a shopper's Purchase marks and their undoing, what the owner does not see, turning sharing off, and external wish lists shown as store logos to the editor, the family and a shopper.
-- [Let's Plan Soccer for a Member](./soccer-my-calendar.md) covers Remembered teams, who else sees them, and an old Member link through a fixture, with Teams, with a Team that is gone and with none.
+- [Let's Plan Soccer for a Member](./soccer-my-calendar.md) covers Remembered teams, who else sees them, an old Member link through a fixture, with Teams, with a Team that is gone and with none, and remembering next Session's Team.
 - [Minecraft Launcher and Minecraft Admin](./minecraft.md) covers a World's start and stop, mods, players, operators and a restore, against the stand-in.
 - [Foundry and Foundry Admin](./foundry.md) covers the status, start and stop, against the stand-in.
 - [Family devices behind Access](./family-devices-access.md) covers who the stand-in lets through to `/admin`, and which token the site takes there.
