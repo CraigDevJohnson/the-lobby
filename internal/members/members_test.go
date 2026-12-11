@@ -442,7 +442,9 @@ func TestLobbyAdminIsGivenAndTakenOnlyWithTheOwnerCommand(t *testing.T) {
 	cookie := s.signIn(owner)
 	ctx := context.Background()
 	const deputy = "deputy@example.com"
-	_ = s.store.PutMember(ctx, store.Member{Email: deputy, Tools: []string{"soccer", Grant}})
+	if err := s.store.PutMember(ctx, store.Member{Email: deputy, Tools: []string{"soccer", Grant}}); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, c := range []struct{ name, path, body string }{
 		{"giving it to a Member", GrantPath, `{"email":"kid@example.com","tool":"lobby-admin","granted":true}`},
@@ -672,7 +674,9 @@ func TestRemovingALobbyAdminIsTheOwnerCommands(t *testing.T) {
 	cookie := s.signIn(owner)
 	ctx := context.Background()
 	const deputy = "deputy@example.com"
-	_ = s.store.PutMember(ctx, store.Member{Email: deputy, Tools: []string{"soccer", Grant}, Generation: "first"})
+	if err := s.store.PutMember(ctx, store.Member{Email: deputy, Tools: []string{"soccer", Grant}, Generation: "first"}); err != nil {
+		t.Fatal(err)
+	}
 	deputyCookie := s.signIn(deputy)
 
 	code, body := s.do(http.MethodPost, RemovePath, cookie, `{"email":"Deputy@example.com"}`)
