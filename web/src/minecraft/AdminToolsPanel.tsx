@@ -98,6 +98,9 @@ function Section({
 function Unread({ failed, what, retry }: { failed: boolean; what: string; retry: () => Promise<boolean> }) {
   const [checking, setChecking] = useState(false);
   const [said, setSaid] = useState("");
+  // What a Retry said belongs to the failure it was pressed on. Once the
+  // list is read, by any path, a later failure starts as a status again.
+  if (!failed && said) setSaid("");
   const again = async () => {
     if (checking) return;
     setChecking(true);
