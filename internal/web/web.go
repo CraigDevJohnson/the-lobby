@@ -41,9 +41,14 @@ const sessionCookie = session.CookieName
 // session without a new code. While the mark lasts, /signed-out shows and
 // ends Access's sign-in, and /signin goes back there instead of signing in.
 // Without the mark, /signed-out has nothing to finish.
+//
+// The mark is HttpOnly, so the signed-out page gets signedOutHoldCookie, a
+// copy it can read, and holds Sign in while the browser keeps it
+// (web/src/SignedOut.tsx). The site never reads the copy: the mark is the hold.
 const (
-	signedOutCookie = "site_signed_out"
-	signedOutFor    = time.Minute
+	signedOutCookie     = "site_signed_out"
+	signedOutHoldCookie = "site_signed_out_hold"
+	signedOutFor        = time.Minute
 )
 
 func justSignedOut(r *http.Request) bool {
@@ -308,7 +313,7 @@ func (h *Handler) signout(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
+	mark := http.Cookie{
 		Name:     signedOutCookie,
 		Value:    "1",
 		Path:     "/",
@@ -316,6 +321,10 @@ func (h *Handler) signout(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true,
 		Secure:   h.Sessions.Secure,
 		SameSite: http.SameSiteLaxMode,
-	})
+	}
+	http.SetCookie(w, &mark)
+	hold := mark
+	hold.Name, hold.HttpOnly = signedOutHoldCookie, false
+	http.SetCookie(w, &hold)
 	http.Redirect(w, r, "/signed-out", http.StatusSeeOther)
 }

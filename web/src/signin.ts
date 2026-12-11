@@ -25,3 +25,15 @@ export function signInNotice(query: URLSearchParams): SignInNotice | undefined {
       return undefined;
   }
 }
+
+// The signed-out page's copy of the site's hold on Sign in (internal/web,
+// signedOutHoldCookie), which the browser drops when the hold ends.
+const HOLD_COOKIE = "site_signed_out_hold";
+
+// Whether a document.cookie string still holds that copy.
+export function signInHeld(cookie: string): boolean {
+  return cookie.split(";").some((pair) => {
+    const [name, ...value] = pair.split("=");
+    return name.trim() === HOLD_COOKIE && value.join("=").trim() !== "";
+  });
+}

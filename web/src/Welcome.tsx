@@ -1,11 +1,16 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { Robot } from "./Robot";
 import { Ground, LeftFoliage, RightFoliage } from "./Scenery";
 import type { SignInNotice } from "./signin";
 
 // What the welcome may say above Sign in: a sign-in outcome, or that sign-out
-// finished (the signed-out page).
-export type WelcomeNotice = SignInNotice | { kind: "signed-out" };
+// finished (the signed-out page), before the page has read whether Sign in is
+// held, while it is held, and once it is not.
+export type WelcomeNotice =
+  | SignInNotice
+  | { kind: "signed-out" }
+  | { kind: "signed-out-held" }
+  | { kind: "signed-out-ready" };
 
 type Kind = WelcomeNotice["kind"];
 
@@ -21,13 +26,19 @@ const NOTICES: { [K in Kind]: (notice: Extract<WelcomeNotice, { kind: K }>) => R
     </>
   ),
   "signed-out": () => "You’re signed out on this browser. You can sign in again in a minute.",
+  "signed-out-held": () => "You’re signed out on this browser. Sign in will be ready again in under a minute.",
+  "signed-out-ready": () => "You’re signed out on this browser. You can sign in again now.",
 };
 
 function noticeText<K extends Kind>(notice: Extract<WelcomeNotice, { kind: K }>): ReactNode {
   return NOTICES[notice.kind](notice);
 }
 
-export function Welcome({ notice }: { notice?: WelcomeNotice }) {
+const stay = (event: MouseEvent<HTMLAnchorElement>) => event.preventDefault();
+
+// held keeps Sign in on the page: still focusable and announced as
+// unavailable, but pressing it goes nowhere.
+export function Welcome({ notice, held = false }: { notice?: WelcomeNotice; held?: boolean }) {
   return (
     <div className="welcome">
       <div className="welcome-sun" aria-hidden="true" />
@@ -55,7 +66,12 @@ export function Welcome({ notice }: { notice?: WelcomeNotice }) {
         )}
 
         <div className="welcome-action">
-          <a className="tactile tactile-hero" href="/signin">
+          <a
+            className="tactile tactile-hero"
+            href="/signin"
+            aria-disabled={held || undefined}
+            onClick={held ? stay : undefined}
+          >
             <span>Sign in</span>
             <svg className="tactile-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M4 12h15M13 5.5 19.5 12 13 18.5" />

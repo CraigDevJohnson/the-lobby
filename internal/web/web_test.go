@@ -323,7 +323,7 @@ func TestSignoutLandsOnTheSignedOutPage(t *testing.T) {
 		t.Fatalf("sign-out: %d to %q, want 303 to /signed-out", res.StatusCode, res.Header.Get("Location"))
 	}
 	cleared := false
-	var mark *http.Cookie
+	var mark, hold *http.Cookie
 	for _, c := range res.Cookies() {
 		if c.Name == session.CookieName && c.MaxAge < 0 {
 			cleared = true
@@ -331,12 +331,20 @@ func TestSignoutLandsOnTheSignedOutPage(t *testing.T) {
 		if c.Name == signedOutCookie {
 			mark = c
 		}
+		if c.Name == signedOutHoldCookie {
+			hold = c
+		}
 	}
 	if !cleared {
 		t.Fatalf("session cookie not cleared: %v", res.Cookies())
 	}
-	if mark == nil || mark.MaxAge != 60 || !mark.HttpOnly || mark.SameSite != http.SameSiteLaxMode || mark.Path != "/" {
+	if mark == nil || mark.Value != "1" || mark.MaxAge != 60 || !mark.HttpOnly || mark.SameSite != http.SameSiteLaxMode || mark.Path != "/" {
 		t.Fatalf("signed-out mark: %+v", mark)
+	}
+	// The page's own copy lasts as long and goes where the mark goes, and the
+	// page can read it.
+	if hold == nil || hold.Value != "1" || hold.MaxAge != mark.MaxAge || hold.HttpOnly || hold.SameSite != mark.SameSite || hold.Path != mark.Path || hold.Secure != mark.Secure {
+		t.Fatalf("the signed-out page's copy of the hold: %+v, mark %+v", hold, mark)
 	}
 	for _, c := range signedIn {
 		if c.Name == session.CookieName {
@@ -469,9 +477,50 @@ func TestAFailedSignoutDoesNotClaimToHaveSignedOut(t *testing.T) {
 		t.Fatalf("failed sign-out: %d to %q, want 303 to /", res.StatusCode, res.Header.Get("Location"))
 	}
 	for _, c := range res.Cookies() {
-		if c.Name == signedOutCookie {
+		if c.Name == signedOutCookie || c.Name == signedOutHoldCookie {
 			t.Fatalf("a failed sign-out marked the browser as signed out: %+v", c)
 		}
+	}
+}
+
+// The signed-out page's copy of the hold is for the page alone. Without the
+// mark, a sign-in goes ahead and the signed-out page is not shown, whatever
+// the copy says.
+func TestTheHoldsCopyHoldsNothing(t *testing.T) {
+	srv, st := newServer(t, fakeAccess{emails: map[string]string{"good": "member@example.test"}})
+	_ = st.PutMember(context.Background(), store.Member{Email: "member@example.test", Tools: []string{"soccer"}})
+	client := srv.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	copyOnly := &http.Cookie{Name: signedOutHoldCookie, Value: "1"}
+
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/signin", nil)
+	req.Header.Set(access.Header, "good")
+	req.AddCookie(copyOnly)
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/" {
+		t.Fatalf("sign-in with only the copy: %d to %q, want 303 to /", res.StatusCode, res.Header.Get("Location"))
+	}
+	started := false
+	for _, c := range res.Cookies() {
+		started = started || (c.Name == session.CookieName && c.Value != "")
+	}
+	if !started {
+		t.Fatalf("sign-in with only the copy started no Sign-in session: %v", res.Cookies())
+	}
+
+	req, _ = http.NewRequest(http.MethodGet, srv.URL+"/signed-out", nil)
+	req.AddCookie(copyOnly)
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/" {
+		t.Fatalf("the signed-out page with only the copy: %d to %q, want 303 to /", res.StatusCode, res.Header.Get("Location"))
 	}
 }
 

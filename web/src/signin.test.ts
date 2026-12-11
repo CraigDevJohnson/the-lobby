@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { signInNotice } from "./signin.ts";
+import { signInHeld, signInNotice } from "./signin.ts";
 
 const notice = (query: string) => signInNotice(new URLSearchParams(query));
 const addressIn = (as: string) => notice(`signin=not-invited&as=${encodeURIComponent(as)}`);
@@ -51,4 +51,21 @@ test("a masked address is at most 64 characters", () => {
 
 test("as= counts only with not-invited", () => {
   assert.deepEqual(notice("signin=failed&as=j%E2%80%A6%40example.test"), { kind: "failed" });
+});
+
+test("Sign in is held while the cookie holds the site's copy of the hold", () => {
+  assert.equal(signInHeld("site_signed_out_hold=1"), true);
+  assert.equal(signInHeld("theme=dark; site_signed_out_hold=1; other=x"), true);
+  for (const cookie of [
+    "",
+    "theme=dark",
+    "site_signed_out_hold=",
+    "site_signed_out_hold",
+    "site_signed_out=1",
+    "site_signed_out_hold_x=1",
+    "x_site_signed_out_hold=1",
+    "other=site_signed_out_hold=1",
+  ]) {
+    assert.equal(signInHeld(cookie), false, cookie);
+  }
 });
