@@ -1615,7 +1615,9 @@ a:hover {
 }
 
 .devices-steps li::before {
+  /* The list already says which step this is, so the number is not read. */
   content: counter(device-step);
+  content: counter(device-step) / "";
   position: absolute;
   top: 0;
   left: 0;
@@ -1950,11 +1952,13 @@ a:hover {
   font-size: 0.9375rem;
 }
 
-/* The dot trails its item, so a wrapped line never starts with one. */
+/* The dot trails its item, so a wrapped line never starts with one. It
+   only separates what is seen, so it is not read. */
 .soccer-row-detail > span:not(:last-child)::after,
 .soccer-game-when > span:not(:last-child)::after,
 .soccer-game-detail > span:not(:last-child)::after {
   content: "·";
+  content: "·" / "";
   margin-left: 0.45rem;
   font-weight: 700;
 }
@@ -3186,7 +3190,9 @@ a:hover {
 
 /* Step numbers on small navy tiles, the block motif at its smallest. */
 .mc-steps li::before {
+  /* The list already says which step this is, so the number is not read. */
   content: counter(mc-step);
+  content: counter(mc-step) / "";
   display: grid;
   place-items: center;
   width: 1.625rem;
