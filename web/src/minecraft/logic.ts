@@ -329,6 +329,7 @@ export function lead(worlds: readonly World[] | null): Lead {
 // RECHECKED is what the page says when Check status again brings back the
 // same unconfirmed answer, so pressing it is never met with silence.
 export const RECHECKED = "Checked just now. We still can’t confirm it.";
+export const RECHECKED_ALL = "Checked just now. We still can’t confirm the worlds’ status.";
 
 // STILL_NO_ACCESS is what the page says when Retry still can't check access,
 // and STILL_UNAVAILABLE when Check again still gets no status.

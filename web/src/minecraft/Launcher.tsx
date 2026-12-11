@@ -17,6 +17,7 @@ import {
   pageTitle,
   pollDelay,
   RECHECKED,
+  RECHECKED_ALL,
   refusalMessage,
   SLOW_START,
   SLOW_START_MS,
@@ -84,6 +85,9 @@ type Request =
   | { kind: "unsure"; of: Action };
 
 const IDLE: Request = { kind: "idle" };
+
+// The key of the board's own Check status again, which no world's id can be.
+const BOARD = "*";
 
 // Focus moves the page makes don't scroll it, unless the control the Member
 // was using went while they looked at it and its replacement is out of view.
@@ -296,6 +300,9 @@ export function Launcher() {
   // A backend that lists no worlds has one server, which the page calls
   // "the server" and whose values it labels as the server's.
   const listsWorlds = !!worlds?.some((w) => w.id);
+  // When no world is confirmed, one Check status again serves the board,
+  // rather than the same button in every column.
+  const checkBoard = !!worlds && worlds.length > 1 && worlds.every((w) => w.state === "unknown");
   // A world the page has no drawing for is told apart by its flag, which
   // comes from its id and from the worlds listed before it.
   const ids = worlds?.map((w) => w.id ?? "").join(" ") ?? "";
@@ -431,7 +438,13 @@ export function Launcher() {
     async (key: string) => {
       if (refreshing !== null) return;
       setRefreshing(key);
-      const state = () => current.current?.find((w) => worldKey(w) === key)?.state;
+      // What the check is about: its card's world, or every world for the
+      // board's.
+      const state = () =>
+        (current.current ?? [])
+          .filter((w) => key === BOARD || worldKey(w) === key)
+          .map((w) => w.state)
+          .join(" ");
       const before = state();
       const { answer, shown } = await check();
       setRefreshing(null);
@@ -444,7 +457,7 @@ export function Launcher() {
         );
       if ((answer.kind === "worlds" || answer.kind === "unavailable") && state() === before) {
         setRechecked(key);
-        say(RECHECKED);
+        say(key === BOARD ? RECHECKED_ALL : RECHECKED);
       }
     },
     [refreshing, check, say],
@@ -576,6 +589,20 @@ export function Launcher() {
               <div className="mc-board-bar">
                 <DeviceTabs device={device} choose={choose} />
               </div>
+              {checkBoard && (
+                <div className="mc-board-check">
+                  <button
+                    className="quiet-button mc-refresh"
+                    type="button"
+                    aria-disabled={refreshing !== null ? true : undefined}
+                    data-busy={refreshing !== null || undefined}
+                    onClick={refreshing !== null ? undefined : () => void refresh(BOARD)}
+                  >
+                    {refreshing !== null ? "Checking status…" : "Check status again"}
+                  </button>
+                  {rechecked !== null && refreshing === null && <p className="mc-rechecked">{RECHECKED_ALL}</p>}
+                </div>
+              )}
               <Settle className="mc-worlds" within=".mc-server">
                 {worlds.map((w, i) => {
                   const key = worldKey(w);
@@ -587,6 +614,7 @@ export function Launcher() {
                       refreshing={refreshing === key}
                       anyRefreshing={refreshing !== null}
                       rechecked={rechecked === key}
+                      boardChecks={checkBoard}
                       say={say}
                       onStart={() => void start(w)}
                       onConfirmStop={() => confirmStop(key)}
@@ -648,6 +676,7 @@ function WorldCard({
   refreshing,
   anyRefreshing,
   rechecked,
+  boardChecks,
   say,
   onStart,
   onConfirmStop,
@@ -670,6 +699,8 @@ function WorldCard({
   refreshing: boolean;
   anyRefreshing: boolean;
   rechecked: boolean;
+  // The board's own Check status again stands in for this card's.
+  boardChecks: boolean;
   say: (text: string) => void;
   onStart: () => void;
   onConfirmStop: () => void;
@@ -811,7 +842,7 @@ function WorldCard({
           </div>
         )}
 
-        {(state === "unknown" || unsure) && (
+        {(state === "unknown" || unsure) && !boardChecks && (
           <>
             <button
               className="quiet-button mc-refresh"

@@ -2529,6 +2529,22 @@ a:hover {
   color: var(--seafoam-light);
 }
 
+/* When no world is confirmed, the board's one Check status again sits on
+   a strip of card above the worlds, ruled off by the board's navy. */
+.mc-board-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 2px;
+  padding: 1rem 1.5rem;
+  background: var(--card);
+}
+
+.mc-board-check > .mc-rechecked {
+  margin-top: 0;
+}
+
 /* One column per world, in the backend's order. Each column spans the
    board's four rows (name, state, action, values) as a subgrid, so the
    same row lines up across the worlds whatever each one holds. */
