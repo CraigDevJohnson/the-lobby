@@ -1,7 +1,8 @@
 import { type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { addMissingScheme, budgets, isBudget, isPriority, limit, newID, normalizeLinks, priorities, readQuantity, webLink, type ListInput, type Problem, type WishInput } from "./api";
 import { budgetNames, choices, priorityNames } from "./browse";
-import { has, placeWish, type Edit } from "./edit";
+import { has, placeWish, type Edit, type OpenEdit } from "./edit";
 import { pasteIntoWish, productFromPaste } from "./paste";
 import { WishImage } from "./WishImage";
 
@@ -95,7 +96,7 @@ export function applyEdit(edit: Exclude<Edit, { kind: "remove-list" | "remove-re
   }
 }
 
-function titleOf(edit: Edit): string {
+function titleOf(edit: OpenEdit): string {
   switch (edit.kind) {
     case "list":
       if (edit.list.revision > 0) return "Rename list";
@@ -108,7 +109,6 @@ function titleOf(edit: Edit): string {
       return edit.wish.title ? "Edit wish" : "Add a wish";
     case "remove-list":
       return "Remove list?";
-    case "remove-wish":
     case "remove-received":
       return "Remove wish?";
   }
@@ -254,14 +254,19 @@ function ExternalListFields({ list, first, hint }: {
   );
 }
 
-export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemove }: {
-  edit: Edit;
+// Save, Save and add another, or Remove when the form has asked to remove its wish.
+export type Intent = "save" | "another" | "remove";
+
+export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemoveStep }: {
+  edit: OpenEdit;
   saving: boolean;
   problem: Problem | null;
-  onSubmit: (form: FormData, another: boolean) => void;
+  onSubmit: (form: FormData, intent: Intent) => void;
   onCancel: () => void;
-  // Offered on a saved wish: moves this panel to asking whether to remove it.
-  onRemove?: () => void;
+  // Offered on a saved wish: the form asks whether to remove it as a step of
+  // its own, with the draft kept out of sight, and Cancel there comes back to
+  // the draft as it was left. Called on each move between the two.
+  onRemoveStep?: () => void;
 }) {
   const heading = useId();
   const notesHint = useId();
@@ -271,21 +276,33 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
   const link = useRef<HTMLInputElement>(null);
   const listNotes = useRef<HTMLTextAreaElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const removeWish = useRef<HTMLButtonElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     (first.current ?? listNotes.current ?? cancel.current)?.focus();
   }, []);
   useEffect(() => {
     if (problem) alert.current?.focus();
   }, [problem]);
-  const removing = edit.kind === "remove-list" || edit.kind === "remove-wish" || edit.kind === "remove-received";
+  const removing = asking || edit.kind === "remove-list" || edit.kind === "remove-received";
   const adding = edit.kind === "wish" && edit.wish.title === "";
   const roomForAnother = adding && edit.list.wishes.length + (has(edit.list, edit.wish.id) ? 0 : 1) < limit.wishes;
+
+  function ask(next: boolean) {
+    onRemoveStep?.();
+    flushSync(() => setAsking(next));
+    (next ? cancel : removeWish).current?.focus();
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
     const form = event.currentTarget;
+    if (asking) {
+      onSubmit(new FormData(form), "remove");
+      return;
+    }
     for (const input of form.querySelectorAll<HTMLInputElement>('input[name="url"], input[name="link"]')) addScheme(input);
     const linksValid = edit.kind === "links" ? validateLinks(form) : !link.current || checkProductLink(link.current);
     if (!linksValid) {
@@ -293,7 +310,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
       return;
     }
     const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
-    onSubmit(new FormData(form), submitter instanceof HTMLButtonElement && submitter.value === "another");
+    onSubmit(new FormData(form), submitter instanceof HTMLButtonElement && submitter.value === "another" ? "another" : "save");
   }
 
   function pasteProduct(event: ClipboardEvent<HTMLInputElement>) {
@@ -313,12 +330,13 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
   function cancelRemoval(event: KeyboardEvent<HTMLFormElement>) {
     if (!removing || saving || event.key !== "Escape") return;
     event.preventDefault();
-    onCancel();
+    if (asking) ask(false);
+    else onCancel();
   }
 
   return (
     <form className="wish-editor" aria-labelledby={heading} onSubmit={submit} onKeyDown={cancelRemoval}>
-      <h3 id={heading}>{titleOf(edit)}</h3>
+      <h3 id={heading}>{asking ? "Remove wish?" : titleOf(edit)}</h3>
       <fieldset disabled={saving}>
         {edit.kind === "list" && (
           <label>
@@ -358,7 +376,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
         )}
         {edit.kind === "links" && <ExternalListFields list={edit.list} first={first} hint={linksHint} />}
         {edit.kind === "wish" && (
-          <>
+          <div className="wish-editor-fields" hidden={asking}>
             <label>
               Wish title
               <input
@@ -417,24 +435,24 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
               <textarea name="notes" rows={3} maxLength={limit.notes} defaultValue={edit.wish.notes} />
             </label>
             <TagFields list={edit.list} wish={edit.wish} />
-          </>
+          </div>
         )}
         {edit.kind === "remove-list" && <p>Permanently remove the list for {edit.list.name} and all its wishes? This can’t be undone.</p>}
-        {edit.kind === "remove-wish" && <p>Permanently remove “{edit.wish.title}” from this list? This can’t be undone.</p>}
+        {edit.kind === "wish" && asking && <p>Permanently remove “{edit.wish.title}” from this list? This can’t be undone.</p>}
         {edit.kind === "remove-received" && <p>Permanently remove “{edit.wish.title}” from Received? This can’t be undone.</p>}
         {problem && <p ref={alert} className="wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
         <div className="wish-actions">
           {/* A removal is never the custard action: it can't be undone. */}
-          <button className={removing ? "quiet-button" : "tactile tactile-small"} type="submit">
+          <button className={removing ? "quiet-button" : "tactile tactile-small"} type="submit" formNoValidate={asking || undefined}>
             {saving ? (removing ? "Removing…" : "Saving…") : removing ? "Remove" : "Save"}
           </button>
-          {roomForAnother && <button className="quiet-button" type="submit" value="another">Save and add another</button>}
-          <button ref={cancel} className="quiet-button" type="button" onClick={onCancel}>
+          {roomForAnother && !asking && <button className="quiet-button" type="submit" value="another">Save and add another</button>}
+          <button ref={cancel} className="quiet-button" type="button" onClick={asking ? () => ask(false) : onCancel}>
             {edit.kind === "wish" && edit.added > 0 ? "Done adding" : "Cancel"}
           </button>
         </div>
-        {onRemove && (
-          <button className="quiet-button wish-remove-wish" type="button" onClick={onRemove}>Remove this wish</button>
+        {onRemoveStep && !asking && (
+          <button ref={removeWish} className="quiet-button wish-remove-wish" type="button" onClick={() => ask(true)}>Remove this wish</button>
         )}
       </fieldset>
     </form>

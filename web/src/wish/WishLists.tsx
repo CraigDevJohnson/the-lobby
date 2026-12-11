@@ -24,8 +24,8 @@ import {
   type WishInput,
   type WishList,
 } from "./api";
-import { editorSpot, has, hasReceivedWish, moveWish, rebase, type Edit } from "./edit";
-import { applyEdit, EditWishList } from "./EditWishList";
+import { editorSpot, has, hasReceivedWish, moveWish, rebase, type Edit, type OpenEdit } from "./edit";
+import { applyEdit, EditWishList, type Intent } from "./EditWishList";
 import { useViewRise } from "./Moves";
 import { isOwnPersonalList, purchaseOutcome, sortLists, type Outcome } from "./purchases";
 import { ShareWishList } from "./ShareWishList";
@@ -35,7 +35,7 @@ import { YourPurchases } from "./YourPurchases";
 import "./wish.css";
 
 type View = { kind: "checking" } | Answer<Family>;
-type Panel = Edit | { kind: "share"; id: string };
+type Panel = OpenEdit | { kind: "share"; id: string };
 type Target = { kind: "default" } | { kind: "list"; id: string } | { kind: "purchases" };
 
 const receivedProblems: Record<string, string> = {
@@ -219,7 +219,7 @@ function FamilyLists({ initial, onAccessLost }: {
   const settingsOpen = settingsFor === list?.id;
   const open = edit !== null || sharing;
   const editing = edit !== null;
-  const drafting = edit !== null && edit.kind !== "remove-list" && edit.kind !== "remove-wish" && edit.kind !== "remove-received";
+  const drafting = edit !== null && edit.kind !== "remove-list" && edit.kind !== "remove-received";
   const spot = edit ? editorSpot(edit, list) : "top";
   useViewRise(view, viewingPurchases ? "purchases" : list?.id ?? "none");
   useStickyWhileItFits(directory);
@@ -365,17 +365,21 @@ function FamilyLists({ initial, onAccessLost }: {
       close(false);
       return;
     }
-    setPanel(next.edit);
+    // A removal asked about in its wish's form goes back to that form, still asking.
+    const retry = next.edit;
+    if (retry.kind !== "remove-wish") setPanel(retry);
+    else if (edit?.kind === "wish") setPanel({ ...edit, list: retry.list });
     setProblem({ kind: "problem", code: "conflict", message: next.message });
   }
 
-  async function submit(data: FormData, another: boolean) {
+  async function submit(data: FormData, intent: Intent) {
     if (!edit || busy) return;
-    if (edit.kind === "wish" && hasReceivedWish(list, edit.wish.id)) {
-      settle(edit, family.lists);
+    const action: Edit = intent === "remove" && edit.kind === "wish" ? { kind: "remove-wish", list: edit.list, wish: edit.wish } : edit;
+    if (action.kind === "wish" && hasReceivedWish(list, action.wish.id)) {
+      settle(action, family.lists);
       return;
     }
-    const next = edit.kind === "remove-list" || edit.kind === "remove-received" ? null : applyEdit(edit, data);
+    const next = action.kind === "remove-list" || action.kind === "remove-received" ? null : applyEdit(action, data);
     if (next && next.wishes.length > limit.wishes) {
       setProblem({ kind: "problem", code: "full", message: `This list already has ${limit.wishes} active wishes. Copy anything you want to keep, then cancel to make room.` });
       return;
@@ -383,13 +387,13 @@ function FamilyLists({ initial, onAccessLost }: {
     setBusy(true);
     setProblem(null);
     setStatus("");
-    const answer = await (edit.kind === "remove-received"
-      ? setReceived(edit.list, edit.wish.id, "remove")
-      : next ? saveList(next) : removeList(edit.list));
+    const answer = await (action.kind === "remove-received"
+      ? setReceived(action.list, action.wish.id, "remove")
+      : next ? saveList(next) : removeList(action.list));
 
     if (answer.kind === "problem") {
       if (accessLost(answer)) loseAccess(answer);
-      else if (answer.code === "conflict") await recover(edit);
+      else if (answer.code === "conflict") await recover(action);
       else setProblem(saveProblem(answer));
       setBusy(false);
       return;
@@ -397,7 +401,7 @@ function FamilyLists({ initial, onAccessLost }: {
     setBusy(false);
     const saved = answer.value;
     if (saved === true) {
-      setFamily((current) => ({ ...current, lists: current.lists.filter((entry) => entry.id !== edit.list.id) }));
+      setFamily((current) => ({ ...current, lists: current.lists.filter((entry) => entry.id !== action.list.id) }));
       setTarget({ kind: "default" });
       setStatus("List removed.");
       close(false);
@@ -407,26 +411,26 @@ function FamilyLists({ initial, onAccessLost }: {
     setTarget({ kind: "list", id: saved.id });
     // An edit made in a wish's place hands focus back there, and a removal to
     // the wish that took its place, so the reader keeps their place in the list.
-    if (edit.kind === "remove-wish") {
-      const at = edit.list.wishes.findIndex((wish) => wish.id === edit.wish.id);
+    if (action.kind === "remove-wish") {
+      const at = action.list.wishes.findIndex((wish) => wish.id === action.wish.id);
       const neighbor = saved.wishes[Math.min(at, saved.wishes.length - 1)];
       opener.current = null;
       openerID.current = neighbor ? `edit-${neighbor.id}` : "";
     }
-    if (edit.kind === "wish" && another) {
-      const title = saved.wishes.find((wish) => wish.id === edit.wish.id)?.title ?? "Wish";
+    if (action.kind === "wish" && intent === "another") {
+      const title = saved.wishes.find((wish) => wish.id === action.wish.id)?.title ?? "Wish";
       setStatus(`Saved “${title}”. This list has ${saved.wishes.length} of ${limit.wishes} wishes.`);
       if (saved.wishes.length < limit.wishes) {
-        setPanel({ kind: "wish", list: saved, wish: { id: newID(), title: "" }, added: edit.added + 1 });
+        setPanel({ kind: "wish", list: saved, wish: { id: newID(), title: "" }, added: action.added + 1 });
         return;
       }
-    } else if (edit.kind === "notes") {
+    } else if (action.kind === "notes") {
       setStatus("List notes saved.");
-    } else if (edit.kind === "links") {
+    } else if (action.kind === "links") {
       setStatus(saved.links.length === 0 ? "External wish lists removed." : saved.links.length === 1 ? "External wish list saved." : "External wish lists saved.");
     } else {
-      const removedWish = edit.kind === "remove-wish" || edit.kind === "remove-received";
-      setStatus(removedWish ? "Wish removed." : edit.kind === "wish" ? "Wish saved." : "List saved.");
+      const removedWish = action.kind === "remove-wish" || action.kind === "remove-received";
+      setStatus(removedWish ? "Wish removed." : action.kind === "wish" ? "Wish saved." : "List saved.");
     }
     close(spot === "wishes");
   }
@@ -438,11 +442,9 @@ function FamilyLists({ initial, onAccessLost }: {
       edit={edit}
       saving={busy}
       problem={problem}
-      onSubmit={(data, another) => void submit(data, another)}
+      onSubmit={(data, intent) => void submit(data, intent)}
       onCancel={() => close(true)}
-      onRemove={edit.kind === "wish" && has(edit.list, edit.wish.id)
-        ? () => { setProblem(null); setPanel({ kind: "remove-wish", list: edit.list, wish: edit.wish }); }
-        : undefined}
+      onRemoveStep={edit.kind === "wish" && has(edit.list, edit.wish.id) ? () => setProblem(null) : undefined}
     />
   );
   const slot = edit && "wish" in edit && spot !== "top" ? { id: edit.wish.id, node: editor } : undefined;

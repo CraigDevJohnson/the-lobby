@@ -9,6 +9,10 @@ export type Edit =
   | { kind: "remove-wish"; list: ListInput; wish: WishInput }
   | { kind: "remove-received"; list: ListInput; wish: WishInput };
 
+// An editor the page shows. A wish's removal is never one of its own: the
+// wish's form asks about it as a step over the draft.
+export type OpenEdit = Exclude<Edit, { kind: "remove-wish" }>;
+
 export type Rebase =
   | { kind: "retry"; edit: Edit; message: string }
   | { kind: "done"; message: string };
@@ -31,13 +35,11 @@ const receivedDraftMessage = "This wish moved to Received. Copy any changes you 
 // sits at the top of the list.
 export type EditorSpot = "top" | "wishes" | "received";
 
-export function editorSpot(edit: Edit, shown: WishList | undefined): EditorSpot {
+export function editorSpot(edit: OpenEdit, shown: WishList | undefined): EditorSpot {
   if (shown?.id !== edit.list.id) return "top";
   switch (edit.kind) {
     case "wish":
       return edit.wish.title ? "wishes" : "top";
-    case "remove-wish":
-      return "wishes";
     case "remove-received":
       return hasReceivedWish(shown, edit.wish.id) ? "received" : "top";
     default:

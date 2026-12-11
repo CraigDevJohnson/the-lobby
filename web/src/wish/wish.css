@@ -773,6 +773,16 @@
   gap: 0.25rem;
 }
 
+/* A wish's fields, kept on the page while its form asks about removing it. */
+.wish-editor-fields {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.wish-editor-fields[hidden] {
+  display: none;
+}
+
 .wish-editor label:not(.wish-check),
 .wish-browse label,
 .wish-count > span {
