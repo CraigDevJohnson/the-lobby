@@ -282,8 +282,11 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
   useEffect(() => {
     (first.current ?? listNotes.current ?? cancel.current)?.focus();
   }, []);
+  // A message takes focus. One that goes while it has it, as a lost sign-in's
+  // does once a check finds access again, leaves focus on the first field.
   useEffect(() => {
     if (problem) alert.current?.focus();
+    else if (document.activeElement === document.body) (first.current ?? listNotes.current ?? cancel.current)?.focus();
   }, [problem]);
   const removing = asking || edit.kind === "remove-list" || edit.kind === "remove-received";
   const adding = edit.kind === "wish" && edit.wish.title === "";
