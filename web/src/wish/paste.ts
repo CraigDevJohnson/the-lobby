@@ -63,7 +63,11 @@ export type ProductFields = { title: string; url: string };
 export function pasteIntoWish(text: string, into: "title" | "url", fields: ProductFields): ProductFields | null {
   const product = productFromPaste(text);
   if (product) return { title: fields.title.trim() ? fields.title : product.title, url: product.url };
-  const link = addMissingScheme(trimLink(text.trim()));
-  if (into === "title" && !fields.url.trim() && /^https?:\/\/\S+$/i.test(link) && usableLink(link)) return { title: fields.title, url: link };
+  if (into !== "title" || fields.url.trim()) return null;
+  const typed = trimLink(text.trim());
+  // A name with a dot in it, such as Node.js, is a title. Without a scheme,
+  // only www. or a path says the words are an address.
+  const link = /^https?:\/\//i.test(typed) ? typed : /^www\.|\//i.test(typed) ? addMissingScheme(typed) : "";
+  if (/^https?:\/\/\S+$/i.test(link) && usableLink(link)) return { title: fields.title, url: link };
   return null;
 }

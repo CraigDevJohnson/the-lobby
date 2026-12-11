@@ -105,6 +105,13 @@ test("an address typed without its scheme, pasted into the title, goes to an emp
   });
 });
 
+test("a name with a dot in it, pasted into the title, stays a title", () => {
+  for (const text of ["Node.js", "LEGO.com", "A.B", "Dr. Seuss", "3.5mm cable"]) {
+    assert.equal(pasteIntoWish(text, "title", empty), null, text);
+  }
+  assert.deepEqual(pasteIntoWish("www.lego.example", "title", empty), { title: "", url: "https://www.lego.example" });
+});
+
 test("sentence punctuation comes off a bare link pasted into the title, as it does in share text", () => {
   for (const [text, url] of [
     ["https://shop.example/kite.", "https://shop.example/kite"],
