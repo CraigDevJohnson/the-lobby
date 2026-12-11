@@ -156,3 +156,12 @@ test("a long glide is close to settled well before it ends", () => {
   // Three quarters of the way through, within a pixel of the target.
   assert.ok(Math.abs(p[18] - 1) * 700 < 1, `off by ${(p[18] - 1) * 700}px`);
 });
+
+test("up and down ignore the row's own tiles while they are still rising into place", () => {
+  // Two rows of two, the first row's second tile 8px lower than the first, as
+  // the staggered arrival leaves it for a moment.
+  const rising = [box(0, 0), box(214, 8), box(0, 214), box(214, 214)];
+  assert.equal(neighbour(rising, 0, "down"), 2);
+  assert.equal(neighbour(rising, 1, "up"), -1);
+  assert.equal(neighbour(rising, 3, "up"), 1);
+});
