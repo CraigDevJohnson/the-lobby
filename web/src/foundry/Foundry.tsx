@@ -733,12 +733,13 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
             Open Foundry
           </a>
           <p className="fd-address">
-            Opens{" "}
-            <span className="fd-host">
-              {/* The parts are seen and the whole address is read, as one
-                  piece. */}
-              <span className="visually-hidden fd-host-whole">{address(link)}</span>
-              <span aria-hidden="true">
+            {/* The line is seen in parts and read whole, as one piece. The
+                read copy comes first, so the seen line stays one run for a
+                selection. */}
+            <span className="visually-hidden fd-address-whole">Opens {address(link)}</span>
+            <span aria-hidden="true">
+              Opens{" "}
+              <span className="fd-host">
                 {segments(address(link)).map((part, i) => (
                   <span key={i} className="fd-seg">
                     {part}
