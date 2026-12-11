@@ -1,9 +1,10 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { shortDate } from "../shortDate";
 import type { Purchase, PurchaseChange, Wish, WishInput } from "./api";
 import {
   arrange,
   choices,
+  focusAfterEdit,
   hasPurchaseState,
   inSavedOrder,
   linkHost,
@@ -168,13 +169,13 @@ function PurchaseCount({ wish, purchase, quantity, pending, onPurchase }: {
 
 // Search stays in view, with the count of what it shows on the same line,
 // and the rest folds away only when there is a rest.
-function BrowseControls({ wishes, shown, browse, onChange }: {
+function BrowseControls({ wishes, shown, browse, search, onChange }: {
   wishes: Wish[];
   shown: Wish[];
   browse: Browse;
+  search: RefObject<HTMLInputElement | null>;
   onChange: (browse: Browse) => void;
 }) {
-  const search = useRef<HTMLInputElement>(null);
   const searchID = useId();
   if (wishes.length === 0) return null;
   const offered = sorts(wishes);
@@ -292,6 +293,25 @@ function slotRow(slot: Slot) {
   return <li key={slot.id} className="wish-item-editor">{slot.node}</li>;
 }
 
+// The editor in a wish's place takes focus with it when it closes. Focus goes
+// back to that wish, or to the nearest one still shown, judged by what was
+// shown around it, so the reader keeps their place under a search or filter.
+// With none shown it goes to Search.
+function useFocusAfterEditor(slot: Slot | undefined, shown: Wish[], search: RefObject<HTMLInputElement | null>) {
+  const open = useRef<{ id: string; shown: Wish[] } | null>(null);
+  useLayoutEffect(() => {
+    if (slot) {
+      open.current = { id: slot.id, shown };
+      return;
+    }
+    const was = open.current;
+    open.current = null;
+    if (!was || (document.activeElement && document.activeElement !== document.body)) return;
+    const next = focusAfterEdit(was.id, was.shown, shown);
+    (next ? document.getElementById(`edit-${next}`) : search.current)?.focus();
+  });
+}
+
 export function ReceivedWishes({ wishes, busy, editing, slot }: {
   wishes: WishInput[];
   busy: boolean;
@@ -358,12 +378,14 @@ export function WishCollection({ wishes, busy = false, board = false, headingLev
   const [pending, setPending] = useState("");
   const [done, setDone] = useState("");
   const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
-  if (!wishes) return null;
-  if (wishes.length === 0 && !inSavedOrder(browse)) setBrowse(savedOrder);
-  const orderable = editing !== undefined && wishes.length > 1;
+  const search = useRef<HTMLInputElement>(null);
+  if (wishes?.length === 0 && !inSavedOrder(browse)) setBrowse(savedOrder);
+  const orderable = editing !== undefined && (wishes?.length ?? 0) > 1;
   if (reordering && !orderable) setReordering(false);
 
-  const { shown, applied } = arrange(wishes, browse);
+  const { shown, applied } = arrange(wishes ?? [], browse);
+  useFocusAfterEditor(slot, shown, search);
+  if (!wishes) return null;
   const movable = orderable && inSavedOrder(applied);
   const ordering = reordering && movable;
   // One change at a time across every row, so a sibling row can't race it.
@@ -452,7 +474,7 @@ export function WishCollection({ wishes, busy = false, board = false, headingLev
   return (
     <>
       <p className="visually-hidden" role="status">{done}</p>
-      {!ordering && <BrowseControls wishes={wishes} shown={shown} browse={applied} onChange={setBrowse} />}
+      {!ordering && <BrowseControls wishes={wishes} shown={shown} browse={applied} search={search} onChange={setBrowse} />}
       {orderable && !movable && <p className="wish-hint">Clear filters and sort to change the saved order.</p>}
       {movable && (
         <div className="wish-actions wish-reorder">

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Wish } from "./api.ts";
-import { arrange, choices, hasPurchaseState, inSavedOrder, savedOrder, sorts, wishCount, type Browse, type Sort } from "./browse.ts";
+import { arrange, choices, focusAfterEdit, hasPurchaseState, inSavedOrder, savedOrder, sorts, wishCount, type Browse, type Sort } from "./browse.ts";
 
 const wish = (title: string, tags: Partial<Wish> = {}): Wish => ({ id: title.padEnd(32, "0"), title, ...tags });
 const titles = (wishes: Wish[]) => wishes.map((item) => item.title).join(" ");
@@ -251,4 +251,39 @@ test("the count says how many wishes show, and how many of them are left to buy 
   assert.equal(wishCount(shopping, shopping.slice(1)), "Showing 2 of 3 wishes, 0 still available.");
   const some = [wish("kites", { quantity: 3, purchase: { purchased: false, total: 2, yours: 1 } }), ...shopping];
   assert.equal(wishCount(some, some), "4 wishes, 2 still available.");
+});
+
+const board = [wish("Field guide"), wish("Paint brushes"), wish("Garden gloves"), wish("Gift wrap")];
+const searched = (wishes: Wish[]) => arrange(wishes, browse({ query: "g" })).shown;
+const focused = (wishes: Wish[], id: string | null) => wishes.find((item) => item.id === id)?.title ?? null;
+
+test("focus goes back to a wish whose editor closes while it is still shown", () => {
+  const shown = searched(board);
+  assert.equal(focused(board, focusAfterEdit(board[2].id, shown, shown)), "Garden gloves");
+});
+
+test("after a removal under a search, focus goes to the next wish shown, or the one before when it was last", () => {
+  const before = searched(board);
+  assert.equal(titles(before), "Field guide Garden gloves Gift wrap");
+  assert.equal(focused(board, focusAfterEdit(board[0].id, before, searched(board.slice(1)))), "Garden gloves");
+  assert.equal(focused(board, focusAfterEdit(board[3].id, before, searched(board.slice(0, 3)))), "Garden gloves");
+});
+
+test("a rename that stops a wish matching the search sends focus to the next wish shown", () => {
+  const renamed = board.map((item) => item.title === "Garden gloves" ? { ...item, title: "Pruners" } : item);
+  assert.equal(focused(board, focusAfterEdit(board[2].id, searched(board), searched(renamed))), "Gift wrap");
+});
+
+test("a neighbour that has gone too is passed over", () => {
+  const before = searched(board);
+  assert.equal(focused(board, focusAfterEdit(board[2].id, before, searched([board[0], board[1]]))), "Field guide");
+});
+
+test("a wish a search hid while its editor was open gives focus to the first wish shown", () => {
+  const before = searched(board);
+  assert.equal(focused(board, focusAfterEdit(board[1].id, before, searched(board.slice(1)))), "Garden gloves");
+});
+
+test("no wish takes focus when none is shown", () => {
+  assert.equal(focusAfterEdit(board[0].id, searched(board), []), null);
 });

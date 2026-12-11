@@ -138,6 +138,17 @@ export function arrange(wishes: Wish[], wanted: Browse): { shown: Wish[]; applie
   return { shown, applied };
 }
 
+// The wish that takes focus when the editor in a wish's place closes: that
+// wish while it is still shown, or else the nearest wish that was shown after
+// it and still is, then the nearest before it. Null when none is shown.
+export function focusAfterEdit(id: string, before: readonly Wish[], after: readonly Wish[]): string | null {
+  const shown = new Set(after.map((wish) => wish.id));
+  if (shown.has(id)) return id;
+  const at = before.findIndex((wish) => wish.id === id);
+  const nearest = at < 0 ? before : [...before.slice(at + 1), ...before.slice(0, at).reverse()];
+  return nearest.find((wish) => shown.has(wish.id))?.id ?? null;
+}
+
 export function inSavedOrder({ sort, purchase, query, filters }: Browse): boolean {
   return sort === "saved" && purchase === "any" && query.trim() === "" && Object.keys(filters).length === 0;
 }

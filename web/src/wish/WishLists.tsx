@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ToolGlyph } from "../glyphs";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
@@ -201,6 +201,7 @@ function FamilyLists({ initial, onAccessLost }: {
   // wish's place replaced the control that opened it, so it is found again by id.
   const opener = useRef<HTMLElement | null>(null);
   const openerID = useRef("");
+  const closing = useRef<{ restoreFocus: boolean } | null>(null);
   const detailTitle = useRef<HTMLHeadingElement>(null);
   const actionAlert = useRef<HTMLParagraphElement>(null);
   const view = useRef<HTMLDivElement>(null);
@@ -227,6 +228,20 @@ function FamilyLists({ initial, onAccessLost }: {
   useEffect(() => {
     if (!open && problem) actionAlert.current?.focus();
   }, [open, problem]);
+
+  // Once a closed panel has left the page, focus it took with it goes back to
+  // what opened the panel, or to the list's heading. The board has already
+  // put focus on a wish if the panel stood in that wish's place.
+  useLayoutEffect(() => {
+    const was = closing.current;
+    if (panel || !was) return;
+    closing.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const back = !was.restoreFocus ? null
+      : opener.current?.isConnected ? opener.current
+      : openerID.current ? document.getElementById(openerID.current) : null;
+    (back ?? detailTitle.current)?.focus();
+  }, [panel]);
 
   useEffect(() => {
     let checking: AbortController | undefined;
@@ -287,14 +302,9 @@ function FamilyLists({ initial, onAccessLost }: {
   }
 
   function close(restoreFocus: boolean) {
+    closing.current = { restoreFocus };
     setPanel(null);
     setProblem(null);
-    requestAnimationFrame(() => {
-      const back = !restoreFocus ? null
-        : opener.current?.isConnected ? opener.current
-        : openerID.current ? document.getElementById(openerID.current) : null;
-      (back ?? detailTitle.current)?.focus();
-    });
   }
 
   function replace(saved: WishList) {
@@ -409,14 +419,6 @@ function FamilyLists({ initial, onAccessLost }: {
     }
     replace(saved);
     setTarget({ kind: "list", id: saved.id });
-    // An edit made in a wish's place hands focus back there, and a removal to
-    // the wish that took its place, so the reader keeps their place in the list.
-    if (action.kind === "remove-wish") {
-      const at = action.list.wishes.findIndex((wish) => wish.id === action.wish.id);
-      const neighbor = saved.wishes[Math.min(at, saved.wishes.length - 1)];
-      opener.current = null;
-      openerID.current = neighbor ? `edit-${neighbor.id}` : "";
-    }
     if (action.kind === "wish" && intent === "another") {
       const title = saved.wishes.find((wish) => wish.id === action.wish.id)?.title ?? "Wish";
       setStatus(`Saved “${title}”. This list has ${saved.wishes.length} of ${limit.wishes} wishes.`);
