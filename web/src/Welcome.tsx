@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Robot } from "./Robot";
 import { Ground, LeftFoliage, RightFoliage } from "./Scenery";
 import type { SignInNotice } from "./signin";
@@ -35,10 +35,9 @@ function noticeText<K extends Kind>(notice: Extract<WelcomeNotice, { kind: K }>)
   return NOTICES[notice.kind](notice);
 }
 
-const stay = (event: MouseEvent<HTMLAnchorElement>) => event.preventDefault();
-
-// held keeps Sign in on the page: still focusable and announced as
-// unavailable, but pressing it goes nowhere.
+// held keeps Sign in on the page: still focusable and announced as an
+// unavailable link, but with no address, so neither pressing it nor opening it
+// in a new tab goes anywhere.
 export function Welcome({ notice, held = false }: { notice?: WelcomeNotice; held?: boolean }) {
   return (
     <div className="welcome">
@@ -69,9 +68,7 @@ export function Welcome({ notice, held = false }: { notice?: WelcomeNotice; held
         <div className="welcome-action">
           <a
             className="tactile tactile-hero"
-            href="/signin"
-            aria-disabled={held || undefined}
-            onClick={held ? stay : undefined}
+            {...(held ? { role: "link", tabIndex: 0, "aria-disabled": true } : { href: "/signin" })}
           >
             <span>Sign in</span>
             <svg className="tactile-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -79,7 +76,7 @@ export function Welcome({ notice, held = false }: { notice?: WelcomeNotice; held
             </svg>
           </a>
           <p className="welcome-guidance">
-            Access is by invitation. Sign in with an emailed code or your invited Google account.
+            Access is by invitation. Sign&nbsp;in with an emailed code or your invited Google account.
           </p>
         </div>
       </main>

@@ -19,9 +19,9 @@ test("not-invited shows the masked address as the site writes it", () => {
     kind: "not-invited",
     address: "j…@example.test",
   });
-  assert.deepEqual(addressIn("7…@mail.my-school.example.test"), {
+  assert.deepEqual(addressIn("7…@my-school.example.test"), {
     kind: "not-invited",
-    address: "7…@mail.my-school.example.test",
+    address: "7…@my-school.example.test",
   });
 });
 
@@ -42,11 +42,11 @@ test("an as= in any other shape is never shown", () => {
   }
 });
 
-test("a masked address is at most 64 characters", () => {
-  const longest = `j…@${"a".repeat(56)}.test`;
-  assert.equal(longest.length, 64);
+test("a masked address is at most 29 characters", () => {
+  const longest = `j…@${"a".repeat(21)}.test`;
+  assert.equal(longest.length, 29);
   assert.deepEqual(addressIn(longest), { kind: "not-invited", address: longest });
-  assert.deepEqual(addressIn(`j…@${"a".repeat(57)}.test`), { kind: "not-invited", address: undefined });
+  assert.deepEqual(addressIn(`j…@${"a".repeat(22)}.test`), { kind: "not-invited", address: undefined });
 });
 
 test("as= counts only with not-invited", () => {

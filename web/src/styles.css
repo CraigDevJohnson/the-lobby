@@ -446,7 +446,7 @@ a:hover {
 /* Once the footer line can wrap, Let's Plan Soccer's link, its sentence and
    its note stack as one group, set apart from Privacy, and the note's divider
    would lead nowhere. */
-@media (max-width: 46rem) {
+@media (max-width: 50rem) {
   .welcome-footer-bar {
     row-gap: 1.25rem;
   }

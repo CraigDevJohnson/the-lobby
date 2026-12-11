@@ -5,7 +5,7 @@ export type SignInNotice = { kind: "not-invited"; address?: string } | { kind: "
 
 // The shape of internal/web's maskAddress, and its length at most.
 const MASKED_ADDRESS = /^[a-z0-9]…@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
-const MASKED_ADDRESS_MAX = 64;
+const MASKED_ADDRESS_MAX = 29;
 
 // The welcome's notice from the address's query: the outcome in signin=, and
 // with not-invited, the masked address in as=. Anyone can make a link with any

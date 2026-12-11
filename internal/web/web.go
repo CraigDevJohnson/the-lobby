@@ -191,11 +191,12 @@ func signinProblem(w http.ResponseWriter, r *http.Request, outcome string) {
 }
 
 // maskedDomain is the domain maskAddress will show: dot-separated labels of
-// ASCII letters, digits and hyphens, at most 61 characters, so a mask is at
-// most 64 (web/src/signin.ts reads the same shape).
+// ASCII letters, digits and hyphens, at most 26 characters, so a mask is at
+// most 29 and the welcome's notice keeps the footer in view on a laptop
+// (web/src/signin.ts reads the same shape). A longer address goes unnamed.
 var maskedDomain = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
 
-const maxMaskedDomain = 61
+const maxMaskedDomain = 26
 
 // maskAddress is the form of an address the welcome may show: the first
 // character of the local part, an ellipsis, @ and the whole domain, in lower

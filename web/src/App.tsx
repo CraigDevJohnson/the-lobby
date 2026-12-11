@@ -33,16 +33,23 @@ export function App({ initial }: { initial: Initial }) {
   // arriving late must not restore Tools a newer check has removed.
   const latestCheck = useRef(0);
 
+  // The sign-in outcome the address arrived with, kept for the first access
+  // check: a browser that still carries an ended Sign-in session starts as
+  // "checking", and is shown the welcome only once the server says Visitor.
+  const arrived = useRef<SignInNotice | undefined>(undefined);
+
   const check = useCallback(async (retried = false) => {
     const id = ++latestCheck.current;
     try {
       const me = await fetchMe();
       if (id !== latestCheck.current) return;
+      const notice = arrived.current;
+      arrived.current = undefined;
       if (me.role === "member") {
         setView({ kind: "lobby", lobby: { kind: "ready", collection: collectionFor(me.tools ?? []) } });
       } else {
         // Signed out or expired: no private content stays on screen.
-        setView({ kind: "welcome" });
+        setView({ kind: "welcome", notice });
       }
     } catch {
       if (id !== latestCheck.current) return;
@@ -63,22 +70,23 @@ export function App({ initial }: { initial: Initial }) {
     void check(true);
   }, [retrying, check]);
 
-  // First load: the welcome reads any sign-in outcome from the address; the
-  // lobby asks the server who this is.
+  // First load: any sign-in outcome is read from the address and taken off
+  // it; the welcome shows it, and the lobby asks the server who this is.
   useEffect(() => {
-    if (initial === "checking") {
-      void check();
-      return;
-    }
     const url = new URL(window.location.href);
     const notice = signInNotice(url.searchParams);
-    if (notice) {
-      setView({ kind: "welcome", notice });
-    }
-    if (url.searchParams.has("signin")) {
+    if (url.searchParams.has("signin") || url.searchParams.has("as")) {
       url.searchParams.delete("signin");
       url.searchParams.delete("as");
       window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+    if (initial === "checking") {
+      arrived.current = notice;
+      void check();
+      return;
+    }
+    if (notice) {
+      setView({ kind: "welcome", notice });
     }
   }, [initial, check]);
 
