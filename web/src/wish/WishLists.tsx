@@ -24,7 +24,7 @@ import {
   type WishInput,
   type WishList,
 } from "./api";
-import { hasReceivedWish, moveWish, rebase, type Edit } from "./edit";
+import { has, hasReceivedWish, moveWish, rebase, type Edit } from "./edit";
 import { applyEdit, EditWishList } from "./EditWishList";
 import { useViewRise } from "./Moves";
 import { isOwnPersonalList, sortLists } from "./purchases";
@@ -174,8 +174,12 @@ function FamilyLists({ initial, onAccessLost }: {
   const [problem, setProblem] = useState<Problem | null>(null);
   const [status, setStatus] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const pickerToggle = useRef<HTMLButtonElement>(null);
+  // Where focus goes back to when a panel closes. An editor that took a
+  // wish's place replaced the control that opened it, so it is found again by id.
   const opener = useRef<HTMLElement | null>(null);
+  const openerID = useRef("");
   const detailTitle = useRef<HTMLHeadingElement>(null);
   const actionAlert = useRef<HTMLParagraphElement>(null);
   const view = useRef<HTMLDivElement>(null);
@@ -190,6 +194,11 @@ function FamilyLists({ initial, onAccessLost }: {
   const sharing = panel?.kind === "share" && list?.id === panel.id;
   const open = edit !== null || sharing;
   const editing = edit !== null;
+  // Editing or removing a wish opens in that wish's place. Adding one, and
+  // changes to the whole list, open at the top of the list.
+  const inPlace = edit && (edit.kind === "remove-wish" || edit.kind === "remove-received" || (edit.kind === "wish" && edit.wish.title !== ""))
+    ? edit.wish.id
+    : null;
   useViewRise(view, viewingPurchases ? "purchases" : list?.id ?? "none");
   useStickyWhileItFits(directory);
 
@@ -226,12 +235,14 @@ function FamilyLists({ initial, onAccessLost }: {
     setStatus("");
     setProblem(null);
     setPickerOpen(false);
+    setSettingsOpen(false);
     if (pickerToggle.current?.getClientRects().length) requestAnimationFrame(() => pickerToggle.current?.focus());
   }
 
   function begin(next: Panel) {
     if (busy) return;
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    openerID.current = opener.current?.id ?? "";
     setStatus("");
     setProblem(null);
     setPanel(next);
@@ -245,8 +256,10 @@ function FamilyLists({ initial, onAccessLost }: {
     setPanel(null);
     setProblem(null);
     requestAnimationFrame(() => {
-      if (restoreFocus && opener.current?.isConnected) opener.current.focus();
-      else detailTitle.current?.focus();
+      const back = !restoreFocus ? null
+        : opener.current?.isConnected ? opener.current
+        : openerID.current ? document.getElementById(openerID.current) : null;
+      (back ?? detailTitle.current)?.focus();
     });
   }
 
@@ -362,6 +375,14 @@ function FamilyLists({ initial, onAccessLost }: {
     }
     replace(saved);
     setTarget({ kind: "list", id: saved.id });
+    // An edit made in a wish's place hands focus back there, and a removal to
+    // the wish that took its place, so the reader keeps their place in the list.
+    if (edit.kind === "remove-wish") {
+      const at = edit.list.wishes.findIndex((wish) => wish.id === edit.wish.id);
+      const neighbor = saved.wishes[Math.min(at, saved.wishes.length - 1)];
+      opener.current = null;
+      openerID.current = neighbor ? `edit-${neighbor.id}` : "";
+    }
     if (edit.kind === "wish" && another) {
       const title = saved.wishes.find((wish) => wish.id === edit.wish.id)?.title ?? "Wish";
       setStatus(`Saved “${title}”. This list has ${saved.wishes.length} of ${limit.wishes} wishes.`);
@@ -377,10 +398,24 @@ function FamilyLists({ initial, onAccessLost }: {
       const removedWish = edit.kind === "remove-wish" || edit.kind === "remove-received";
       setStatus(removedWish ? "Wish removed." : edit.kind === "wish" ? "Wish saved." : "List saved.");
     }
-    close(false);
+    close(inPlace !== null && edit.kind !== "remove-received");
   }
 
   const creating = edit?.kind === "list" && edit.list.revision === 0;
+  const editor = edit && (
+    <EditWishList
+      key={edit.kind === "wish" ? edit.wish.id : edit.kind}
+      edit={edit}
+      saving={busy}
+      problem={problem}
+      onSubmit={(data, another) => void submit(data, another)}
+      onCancel={() => close(true)}
+      onRemove={edit.kind === "wish" && has(edit.list, edit.wish.id)
+        ? () => { setProblem(null); setPanel({ kind: "remove-wish", list: edit.list, wish: edit.wish }); }
+        : undefined}
+    />
+  );
+  const slot = inPlace && editor ? { id: inPlace, node: editor } : undefined;
   return (
     <div className="wish-layout">
       <section ref={directory} className="wish-panel wish-directory" aria-labelledby="wish-family-heading">
@@ -431,7 +466,7 @@ function FamilyLists({ initial, onAccessLost }: {
           </div>
         </div>
         <div className="wish-directory-actions">
-          {!personal && <button className="quiet-button" type="button" disabled={open} onClick={() => start("personal")}>Start your list</button>}
+          {!personal && sorted.length > 0 && <button className="quiet-button" type="button" disabled={open} onClick={() => start("personal")}>Start your list</button>}
           {family.canManage && <button className="quiet-button" type="button" disabled={open} onClick={() => start("managed")}>Add a managed list</button>}
         </div>
       </section>
@@ -451,31 +486,36 @@ function FamilyLists({ initial, onAccessLost }: {
                   Add a wish
                 </button>
               )}
-              <button className="quiet-button" type="button" onClick={() => begin({ kind: "notes", list })}>
-                {list.notes ? "Edit list notes" : "Add list notes"}
-              </button>
-              <button className="quiet-button" type="button" onClick={() => begin({ kind: "links", list })}>
-                {list.links.length > 0 ? "Edit external lists" : "Add external list"}
-              </button>
               <button className="quiet-button" type="button" onClick={() => begin({ kind: "share", id: list.id })}>
                 {list.share ? "Manage sharing" : "Share"}
               </button>
-              <button className="quiet-button" type="button" onClick={() => begin({ kind: "list", list })}>Rename</button>
+              <button
+                className="quiet-button"
+                type="button"
+                aria-expanded={settingsOpen}
+                aria-controls="wish-list-settings"
+                onClick={() => setSettingsOpen((was) => !was)}
+              >
+                List settings
+              </button>
+            </div>
+          )}
+          {list?.editable && !open && (
+            <div id="wish-list-settings" className="wish-actions wish-list-settings" hidden={!settingsOpen}>
+              <button id="wish-settings-notes" className="quiet-button" type="button" onClick={() => begin({ kind: "notes", list })}>
+                {list.notes ? "Edit list notes" : "Add list notes"}
+              </button>
+              <button id="wish-settings-links" className="quiet-button" type="button" onClick={() => begin({ kind: "links", list })}>
+                {list.links.length > 0 ? "Edit external lists" : "Add external list"}
+              </button>
+              <button id="wish-settings-rename" className="quiet-button" type="button" onClick={() => begin({ kind: "list", list })}>Rename</button>
+              <button id="wish-settings-remove" className="quiet-button" type="button" onClick={() => begin({ kind: "remove-list", list })}>Remove list</button>
             </div>
           )}
         </div>
         <p className="wish-status" role="status">{status}</p>
         {!open && problem && <p ref={actionAlert} className="wish-status wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
-        {edit && (
-          <EditWishList
-            key={edit.kind === "wish" ? edit.wish.id : edit.kind}
-            edit={edit}
-            saving={busy}
-            problem={problem}
-            onSubmit={(data, another) => void submit(data, another)}
-            onCancel={() => close(true)}
-          />
-        )}
+        {!slot && editor}
         {list && sharing && (
           <ShareWishList
             list={list}
@@ -485,7 +525,12 @@ function FamilyLists({ initial, onAccessLost }: {
           />
         )}
         <div ref={view}>
-          {!viewingPurchases && !list && !edit && <p className="wish-empty">No lists yet. Start your list to add a gift idea.</p>}
+          {!viewingPurchases && !list && !edit && (
+            <div className="wish-start">
+              <p className="wish-empty">No lists yet. Start your list to add a gift idea.</p>
+              <button className="tactile tactile-small" type="button" onClick={() => start("personal")}>Start your list</button>
+            </div>
+          )}
           {viewingPurchases && !creating && (
             <YourPurchases
               lists={sorted}
@@ -523,8 +568,8 @@ function FamilyLists({ initial, onAccessLost }: {
                   onMove: (wish, by) => move(list, wish, by),
                   onEdit: (wish) => begin({ kind: "wish", list, wish, added: 0 }),
                   onReceive: (wish) => void changeReceived(list, wish, "receive"),
-                  onRemove: (wish) => begin({ kind: "remove-wish", list, wish }),
                 } : undefined}
+                slot={edit?.kind === "remove-received" ? undefined : slot}
               />
               {list.editable && (
                 <ReceivedWishes
@@ -535,10 +580,8 @@ function FamilyLists({ initial, onAccessLost }: {
                     onRestore: list.wishes.length < limit.wishes ? (wish) => void changeReceived(list, wish, "restore") : undefined,
                     onRemove: (wish) => begin({ kind: "remove-received", list, wish }),
                   }}
+                  slot={edit?.kind === "remove-received" ? slot : undefined}
                 />
-              )}
-              {list.editable && !open && (
-                <button className="quiet-button wish-remove-list" type="button" onClick={() => begin({ kind: "remove-list", list })}>Remove list</button>
               )}
             </>
           )}

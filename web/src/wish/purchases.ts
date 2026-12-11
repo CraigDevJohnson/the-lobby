@@ -6,6 +6,13 @@ export function isOwnPersonalList(list: WishList): boolean {
   return list.kind === "personal" && list.editable;
 }
 
+// Whether a shopper has a purchase to mark, change or undo on this wish: units
+// left to buy, or some of their own. Otherwise the wish offers no control.
+export function canChangePurchase({ purchase, quantity = 1 }: Wish): boolean {
+  if (!purchase) return false;
+  return purchase.yours > 0 || purchase.total < quantity;
+}
+
 export function sortLists(lists: readonly WishList[]): WishList[] {
   return [...lists].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }

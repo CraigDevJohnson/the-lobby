@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Purchase, Wish, WishList } from "./api.ts";
-import { yourPurchases } from "./purchases.ts";
+import { canChangePurchase, yourPurchases } from "./purchases.ts";
 
 const mark = (yours: number, total = yours, purchased = total >= 1): Purchase => ({ purchased, total, yours });
 const wish = (title: string, extras: Partial<Wish> = {}): Wish => ({ id: title.padEnd(32, "0"), title, ...extras });
@@ -80,4 +80,16 @@ test("no groups appear when the reader has marked nothing", () => {
   ];
   assert.deepEqual(yourPurchases(lists), []);
   assert.deepEqual(yourPurchases([]), []);
+});
+
+test("a shopper can change a purchase while units are left to buy or some are theirs", () => {
+  const can = (extras: Partial<Wish>) => canChangePurchase(wish("kite", extras));
+  assert.equal(can({}), false, "no purchase state: the recipient or nothing to shop");
+  assert.equal(can({ purchase: mark(0, 0, false) }), true, "nothing marked yet");
+  assert.equal(can({ purchase: mark(0, 1) }), false, "someone else bought the only one");
+  assert.equal(can({ purchase: mark(1) }), true, "yours to undo");
+  assert.equal(can({ quantity: 3, purchase: mark(0, 3) }), false, "others bought all three");
+  assert.equal(can({ quantity: 3, purchase: mark(0, 1, false) }), true, "two left");
+  assert.equal(can({ quantity: 3, purchase: mark(1, 3) }), true, "full, and one of them yours");
+  assert.equal(can({ quantity: 2, purchase: mark(0, 3) }), false, "quantity lowered below what others bought");
 });

@@ -226,12 +226,14 @@ function ExternalListFields({ list, first, hint }: {
   );
 }
 
-export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
+export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemove }: {
   edit: Edit;
   saving: boolean;
   problem: Problem | null;
   onSubmit: (form: FormData, another: boolean) => void;
   onCancel: () => void;
+  // Offered on a saved wish: moves this panel to asking whether to remove it.
+  onRemove?: () => void;
 }) {
   const heading = useId();
   const notesHint = useId();
@@ -370,12 +372,13 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
             <TagFields list={edit.list} wish={edit.wish} />
           </>
         )}
-        {edit.kind === "remove-list" && <p>Remove the list for {edit.list.name} and all its wishes?</p>}
-        {edit.kind === "remove-wish" && <p>Remove “{edit.wish.title}” from this list?</p>}
-        {edit.kind === "remove-received" && <p>Permanently remove “{edit.wish.title}” from Received?</p>}
+        {edit.kind === "remove-list" && <p>Permanently remove the list for {edit.list.name} and all its wishes? This can’t be undone.</p>}
+        {edit.kind === "remove-wish" && <p>Permanently remove “{edit.wish.title}” from this list? This can’t be undone.</p>}
+        {edit.kind === "remove-received" && <p>Permanently remove “{edit.wish.title}” from Received? This can’t be undone.</p>}
         {problem && <p ref={alert} className="wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
         <div className="wish-actions">
-          <button className="tactile tactile-small" type="submit">
+          {/* A removal is never the custard action: it can't be undone. */}
+          <button className={removing ? "quiet-button" : "tactile tactile-small"} type="submit">
             {saving ? (removing ? "Removing…" : "Saving…") : removing ? "Remove" : "Save"}
           </button>
           {roomForAnother && <button className="quiet-button" type="submit" value="another">Save and add another</button>}
@@ -383,6 +386,9 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
             {edit.kind === "wish" && edit.added > 0 ? "Done adding" : "Cancel"}
           </button>
         </div>
+        {onRemove && (
+          <button className="quiet-button wish-remove-wish" type="button" onClick={onRemove}>Remove this wish</button>
+        )}
       </fieldset>
     </form>
   );

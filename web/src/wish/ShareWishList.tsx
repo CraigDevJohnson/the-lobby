@@ -154,7 +154,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
         />
         Include wish notes
       </label>
-      {share && confirming && <p className="wish-problem">{confirmations[confirming].question}</p>}
+      {share && confirming && <p className="wish-question">{confirmations[confirming].question}</p>}
       {share && confirming && (
         <div className="wish-actions">
           <button

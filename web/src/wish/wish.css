@@ -378,13 +378,37 @@
 .wish-item .quiet-button,
 .wish-purchase-group-header .quiet-button,
 .wish-detail-header .quiet-button,
-.wish-directory-actions .quiet-button,
-.wish-remove-list {
+.wish-directory-actions .quiet-button {
   padding-inline: 0.75rem;
   font-size: 0.9375rem;
 }
 
-.wish-remove-list,
+.wish-list-settings {
+  flex-basis: 100%;
+}
+
+.wish-list-settings[hidden] {
+  display: none;
+}
+
+.wish-item-editor > .wish-editor {
+  margin-top: 0;
+}
+
+.wish-editor .wish-remove-wish {
+  margin-top: 1rem;
+}
+
+.wish-start {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+.wish-reorder {
+  margin-top: 0.75rem;
+}
+
 .wish-empty,
 .wish-hint,
 .wish-status {
@@ -631,8 +655,30 @@
 }
 
 .wish-status,
-.wish-problem {
+.wish-problem,
+.wish-question {
   font-weight: 700;
+}
+
+/* A glyph and a rule, not colour, mark a problem, so it survives forced colours. */
+.wish-problem:not(:empty) {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  border-left: 4px solid currentColor;
+  padding-left: 0.625rem;
+}
+
+.wish-problem:not(:empty)::before {
+  content: "!" / "";
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.375em;
+  height: 1.375em;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font: 800 0.8125em/1 var(--font-display);
 }
 
 .wish-purchase-groups {
