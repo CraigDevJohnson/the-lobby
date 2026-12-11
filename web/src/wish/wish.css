@@ -287,6 +287,7 @@
   font-size: 1.1875rem;
   font-weight: 700;
   line-height: 1.2;
+  text-wrap: balance;
 }
 
 .wish-item p {

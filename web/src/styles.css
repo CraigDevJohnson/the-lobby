@@ -339,6 +339,7 @@ a:hover {
   font-size: clamp(1.25rem, 0.95rem + 1vw, 1.75rem);
   font-weight: 600;
   line-height: 1.3;
+  text-wrap: balance;
 }
 
 .welcome-notice {
@@ -590,12 +591,14 @@ a:hover {
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--card);
+  text-wrap: pretty;
 }
 
 .lobby-problem-title {
   font-family: var(--font-display);
   font-size: 1.375rem;
   font-weight: 600;
+  text-wrap: balance;
 }
 
 .lobby-problem .tactile {
@@ -2282,6 +2285,7 @@ a:hover {
 
 .soccer-next {
   font-weight: 600;
+  text-wrap: pretty;
 }
 
 /* The one authored moment: the calendar's own next step arriving. */
@@ -2311,6 +2315,7 @@ a:hover {
 
 .soccer-requires {
   margin-top: 1rem;
+  text-wrap: pretty;
 }
 
 /* Numbered in navy step tiles (ToolWorlds.css). */
@@ -2842,6 +2847,7 @@ a:hover {
   margin-top: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
+  text-wrap: pretty;
 }
 
 .mc-note {
@@ -3664,6 +3670,7 @@ a:hover {
   font-size: 1.25rem;
   font-weight: 700;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .mcx-world > .quiet-button {
@@ -3756,6 +3763,7 @@ a:hover {
   margin-top: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
+  text-wrap: pretty;
 }
 
 .lobby-admin .mcx {
@@ -3824,6 +3832,7 @@ a:hover {
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.4;
+  text-wrap: balance;
 }
 
 /* The Tools: three across where there is room, which puts Your Tools on
@@ -4880,6 +4889,7 @@ a:hover {
   margin-top: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
+  text-wrap: pretty;
 }
 
 /* The one change the state allows, between the meaning line and Check
@@ -5044,6 +5054,7 @@ a:hover {
   padding-top: 1.1rem;
   border-top: 1.5px solid var(--navy);
   font-size: 1rem;
+  text-wrap: pretty;
 }
 
 @media (max-width: 64rem) {
