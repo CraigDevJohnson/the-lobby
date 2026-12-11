@@ -4751,6 +4751,23 @@ a:hover {
   outline-offset: 6px;
 }
 
+/* Until the first answer, the card keeps the room that answer takes in the
+   usual states, so Check again and what follows the card stay put when it
+   lands: a state of two lines, when it was checked and a meaning of two
+   lines, and on Foundry Admin Start Foundry. A state on one line, or Stop
+   Foundry in place of Start, leaves the card a line or so shorter. */
+.fd-state-checking {
+  min-height: 2.1em;
+}
+
+.fd-answer-pending {
+  min-height: 5.8rem;
+}
+
+.fd-answer-pending-admin {
+  min-height: 10.675rem;
+}
+
 .fd-mark {
   flex: none;
   width: 2.375rem;
