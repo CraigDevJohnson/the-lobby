@@ -2952,7 +2952,7 @@ a:hover {
   background: rgb(226 246 241 / 0.4);
 }
 
-.mc-tab[aria-selected="true"]::after {
+.mc-tab[aria-checked="true"]::after {
   background: var(--seafoam);
 }
 
@@ -2993,7 +2993,7 @@ a:hover {
 
 /* The chosen tab's own underline steps aside at once, with no fade under
    the marker that has taken its place. */
-.mc-tabs[data-marker] .mc-tab[aria-selected="true"]::after {
+.mc-tabs[data-marker] .mc-tab[aria-checked="true"]::after {
   background: none;
   transition: none;
 }
@@ -3031,7 +3031,7 @@ a:hover {
   font: 500 1.0625rem/1.2 var(--font-display);
 }
 
-.mc-tab[aria-selected="true"] .mc-tab-label {
+.mc-tab[aria-checked="true"] .mc-tab-label {
   font-weight: 700;
 }
 
@@ -3065,18 +3065,6 @@ a:hover {
 .mc-panel {
   grid-column: 1;
   padding-top: 1rem;
-}
-
-/* Console help's panel takes focus itself; its ring goes round the
-   words. */
-.mc-panel:focus-visible {
-  outline: none;
-}
-
-.mc-panel:focus-visible > .mc-console {
-  outline: 3px solid var(--navy);
-  outline-offset: 6px;
-  border-radius: 6px;
 }
 
 .mc-value {

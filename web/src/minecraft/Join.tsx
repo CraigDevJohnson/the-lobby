@@ -63,9 +63,11 @@ export function useDevice() {
 
 type Choose = (d: Device, focus?: boolean) => void;
 
-// The device tabs. Arrow keys move along them, as tabs do everywhere else.
-// One seafoam marker underlines the chosen tab and travels to the next
-// choice, its leading edge first; until the script has measured the tabs, the
+// The device choice: a radio group drawn as tabs, since choosing changes
+// what each world's column and the steps show rather than opening a panel
+// of its own. Arrow keys move the choice, as in any radio group. One
+// seafoam marker underlines the chosen tab and travels to the next choice,
+// its leading edge first; until the script has measured the tabs, the
 // chosen tab draws its own underline (styles.css).
 export function DeviceTabs({ device, choose }: { device: Device; choose: Choose }) {
   const list = useRef<HTMLDivElement>(null);
@@ -111,9 +113,9 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
   const onKey = (e: KeyboardEvent) => {
     const i = DEVICES.findIndex((d) => d.id === device);
     const to =
-      e.key === "ArrowRight"
+      e.key === "ArrowRight" || e.key === "ArrowDown"
         ? (i + 1) % DEVICES.length
-        : e.key === "ArrowLeft"
+        : e.key === "ArrowLeft" || e.key === "ArrowUp"
           ? (i - 1 + DEVICES.length) % DEVICES.length
           : e.key === "Home"
             ? 0
@@ -125,18 +127,17 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
     choose(DEVICES[to].id, true);
   };
   return (
-    <div ref={list} className="mc-tabs" role="tablist" aria-label="Where you play Minecraft" onKeyDown={onKey}>
+    <div ref={list} className="mc-tabs" role="radiogroup" aria-label="Where you play Minecraft" onKeyDown={onKey}>
       {DEVICES.map((d) => (
         <button
           key={d.id}
           id={`tab-${d.id}`}
           className="mc-tab"
           type="button"
-          role="tab"
+          role="radio"
           aria-label={d.label}
           aria-describedby={`hint-${d.id}`}
-          aria-selected={device === d.id}
-          aria-controls={`panel-${d.id}`}
+          aria-checked={device === d.id}
           tabIndex={device === d.id ? 0 : -1}
           onClick={() => choose(d.id)}
         >
@@ -163,7 +164,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
   return (
     <>
       <Panel id="java" shown={device}>
-        <p className="mc-guide-lead">
+        <p id="lead-java" className="mc-guide-lead">
           {anyReady
             ? "Open Minecraft Java Edition."
             : `When ${named ? "a world" : "the server"} is ready, open Minecraft Java Edition.`}
@@ -195,7 +196,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
       </Panel>
 
       <Panel id="bedrock" shown={device}>
-        <p className="mc-guide-lead">
+        <p id="lead-bedrock" className="mc-guide-lead">
           {anyReady
             ? "Open Minecraft on your computer, phone or tablet."
             : `When ${named ? "a world" : "the server"} is ready, open Minecraft on your computer, phone or tablet.`}
@@ -224,9 +225,9 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
         </Steps>
       </Panel>
 
-      <Panel id="console" shown={device} focusable>
+      <Panel id="console" shown={device}>
         <div className="mc-console">
-          <p className="mc-guide-lead">Playing on Xbox, PlayStation or Switch? Console setup needs extra help.</p>
+          <p id="lead-console" className="mc-guide-lead">Playing on Xbox, PlayStation or Switch? Console setup needs extra help.</p>
           <p>
             Consoles don’t have the <strong>Add Server</strong> option that Bedrock has on computers, phones and
             tablets, so the steps above don’t work there.
@@ -387,26 +388,11 @@ export function WorldValues({
   );
 }
 
-function Panel({
-  id,
-  shown,
-  focusable = false,
-  children,
-}: {
-  id: Device;
-  shown: Device;
-  focusable?: boolean;
-  children: ReactNode;
-}) {
+// The help for one device, shown while it is chosen, and named by its own
+// first line.
+function Panel({ id, shown, children }: { id: Device; shown: Device; children: ReactNode }) {
   return (
-    <div
-      id={`panel-${id}`}
-      className="mc-panel"
-      role="tabpanel"
-      aria-labelledby={`tab-${id}`}
-      tabIndex={focusable ? 0 : undefined}
-      hidden={id !== shown}
-    >
+    <div className="mc-panel" role="region" aria-labelledby={`lead-${id}`} hidden={id !== shown}>
       {children}
     </div>
   );
