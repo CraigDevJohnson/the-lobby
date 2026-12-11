@@ -268,10 +268,6 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   // and reads the lists. The check lasts as long as the board, not the panel
   // open when it began, and its answer meets whatever is on screen when it
   // lands: a problem other than access replaces the board only without a form.
-  // What the site was asked since the board loaded. An answer to a check
-  // that began before a later save or read is older than what is on screen.
-  const asked = useRef(0);
-  const returned = useEffectEvent(() => document.visibilityState === "visible" && !busy);
   const checked = useEffectEvent((answer: Answer<Family>) => {
     if (answer.kind === "ok") {
       setFamily(answer.value);
@@ -282,24 +278,39 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
       onProblem(answer);
     }
   });
-  useEffect(() => {
-    let checking: AbortController | undefined;
-
-    function refreshOnReturn() {
-      if (!returned()) return;
-      checking?.abort();
-      const pending = new AbortController();
-      checking = pending;
-      const began = ++asked.current;
-      void loadFamily(pending.signal).then((answer) => {
-        if (!pending.signal.aborted && began === asked.current) checked(answer);
-      });
+  // What the site was asked since the board loaded. Lists read before a later
+  // save or read are older than what is on screen, so they are read again,
+  // once nothing is being saved. That access is gone is never too old to say.
+  const asked = useRef(0);
+  const checking = useRef<AbortController | null>(null);
+  const owed = useRef(false);
+  const check = useEffectEvent(() => {
+    if (busy) {
+      owed.current = true;
+      return;
     }
-
+    owed.current = false;
+    checking.current?.abort();
+    const pending = new AbortController();
+    checking.current = pending;
+    const began = ++asked.current;
+    void loadFamily(pending.signal).then((answer) => {
+      if (pending.signal.aborted) return;
+      if (began === asked.current || (answer.kind === "problem" && accessLost(answer))) checked(answer);
+      else if (answer.kind === "ok") check();
+    });
+  });
+  useEffect(() => {
+    if (!busy && owed.current) check();
+  }, [busy]);
+  useEffect(() => {
+    function refreshOnReturn() {
+      if (document.visibilityState === "visible") check();
+    }
     document.addEventListener("visibilitychange", refreshOnReturn);
     return () => {
       document.removeEventListener("visibilitychange", refreshOnReturn);
-      checking?.abort();
+      checking.current?.abort();
     };
   }, []);
 
