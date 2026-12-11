@@ -16,11 +16,11 @@ export type LobbyState =
 export function VipLobby({
   state,
   onRetry,
-  retryRef,
+  problemRef,
 }: {
   state: LobbyState;
   onRetry?: () => void;
-  retryRef?: Ref<HTMLButtonElement>;
+  problemRef?: Ref<HTMLDivElement>;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const ready = state.kind === "ready";
@@ -58,14 +58,13 @@ export function VipLobby({
           )}
 
           {state.kind === "failed" && (
-            <div className="lobby-problem" role="alert">
+            <div ref={problemRef} className="lobby-problem" role="alert">
               <p className="lobby-problem-title">Your access couldn’t be checked just now.</p>
               <p>
                 Your Tools will show once it works. <a href="/soccer">Let’s Plan Soccer</a> is open to everyone in
                 the meantime.
               </p>
               <button
-                ref={retryRef}
                 className="tactile tactile-small"
                 type="button"
                 onClick={onRetry}

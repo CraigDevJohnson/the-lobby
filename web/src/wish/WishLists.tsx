@@ -396,7 +396,7 @@ function FamilyLists({ initial, onAccessLost }: {
             <div className="wish-actions">
               {list.wishes.length < limit.wishes && (
                 <button
-                  id="add-wish"
+                  id={`add-wish-${list.id}`}
                   className="tactile tactile-small"
                   type="button"
                   onClick={() => begin({ kind: "wish", list, wish: { id: newID(), title: "" }, added: 0 })}
@@ -404,16 +404,16 @@ function FamilyLists({ initial, onAccessLost }: {
                   Add a wish
                 </button>
               )}
-              <button id="notes" className="quiet-button" type="button" onClick={() => begin({ kind: "notes", list })}>
+              <button id={`notes-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "notes", list })}>
                 {list.notes ? "Edit list notes" : "Add list notes"}
               </button>
-              <button id="links" className="quiet-button" type="button" onClick={() => begin({ kind: "links", list })}>
+              <button id={`links-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "links", list })}>
                 {list.links.length > 0 ? "Edit external lists" : "Add external list"}
               </button>
-              <button id="share" className="quiet-button" type="button" onClick={() => begin({ kind: "share", id: list.id })}>
+              <button id={`share-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "share", id: list.id })}>
                 {list.share ? "Manage sharing" : "Share"}
               </button>
-              <button id="rename" className="quiet-button" type="button" onClick={() => begin({ kind: "list", list })}>Rename</button>
+              <button id={`rename-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "list", list })}>Rename</button>
             </div>
           )}
         </div>

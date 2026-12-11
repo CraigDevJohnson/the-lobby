@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { collectionFor } from "./tools";
 import { VipLobby, type LobbyState } from "./VipLobby";
 import { Welcome, type SignInNotice } from "./Welcome";
@@ -13,8 +13,8 @@ export const titles: Record<Initial, string> = {
   checking: "The VIP Lobby · The Lobby",
 };
 
-// refocus marks an answer that came while focus was on Retry, which the
-// answer takes away: focus goes on to the new view's heading.
+// refocus marks an answer that came while focus was in the problem block,
+// which the answer takes away: focus goes on to the new view's heading.
 type View = ({ kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby: LobbyState }) & { refocus?: boolean };
 
 type Me = { role: "visitor" } | { role: "member"; email: string; tools?: string[] };
@@ -35,14 +35,14 @@ export function App({ initial }: { initial: Initial }) {
   // Only the newest access check may update the screen: an older answer
   // arriving late must not restore Tools a newer check has removed.
   const latestCheck = useRef(0);
-  const retryButton = useRef<HTMLButtonElement>(null);
+  const problem = useRef<HTMLDivElement>(null);
 
   const check = useCallback(async (retried = false) => {
     const id = ++latestCheck.current;
     try {
       const me = await fetchMe();
       if (id !== latestCheck.current) return;
-      const refocus = retryButton.current !== null && document.activeElement === retryButton.current;
+      const refocus = problem.current?.contains(document.activeElement) === true;
       if (me.role === "member") {
         setView({ kind: "lobby", lobby: { kind: "ready", collection: collectionFor(me.tools ?? []) }, refocus });
       } else {
@@ -101,14 +101,14 @@ export function App({ initial }: { initial: Initial }) {
     document.title = titles[view.kind === "lobby" ? "checking" : "welcome"];
   }, [view.kind]);
 
-  // Runs once the view that took Retry away is in the page.
-  useEffect(() => {
+  // Runs in the commit that takes the problem block away.
+  useLayoutEffect(() => {
     if (view.refocus) document.getElementById(view.kind === "lobby" ? "your-tools" : "welcome-title")?.focus();
   }, [view]);
 
   return view.kind === "welcome" ? (
     <Welcome notice={view.notice} />
   ) : (
-    <VipLobby state={view.lobby} onRetry={retry} retryRef={retryButton} />
+    <VipLobby state={view.lobby} onRetry={retry} problemRef={problem} />
   );
 }

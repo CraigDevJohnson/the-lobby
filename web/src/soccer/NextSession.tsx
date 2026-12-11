@@ -235,7 +235,7 @@ function Choice({
     handOff.press("mine");
     setAdding(true);
     const why = await mine.onAdd(summary, mine.after);
-    if (why) handOff.press(null);
+    if (why) handOff.drop("mine");
     setFailed(why);
     setAdding(false);
   }
