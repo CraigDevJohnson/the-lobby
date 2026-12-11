@@ -121,10 +121,15 @@ export function FamilyDevices() {
                   <a
                     className="tactile tactile-small devices-download"
                     href={`/admin/profiles/${p.file}`}
+                    aria-label={`Download ${p.file}`}
                     aria-disabled={notConfigured || undefined}
                     onClick={notConfigured ? (e) => e.preventDefault() : undefined}
                   >
-                    Download {p.file}
+                    {/* A long name wraps after its dot. The label keeps it whole
+                        for screen readers, which read that break as a space. */}
+                    Download {p.file.slice(0, p.file.lastIndexOf(".") + 1)}
+                    <wbr />
+                    {p.file.slice(p.file.lastIndexOf(".") + 1)}
                   </a>
                 </div>
                 <ol className="devices-steps" role="list">

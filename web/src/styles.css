@@ -1589,8 +1589,8 @@ a:hover {
   text-wrap: pretty;
 }
 
-/* The file name can be longer than a phone is wide; it wraps inside the
-   button rather than pushing past the card. */
+/* The file name can be longer than a phone is wide; it wraps after its dot,
+   inside the button, rather than pushing past the card. */
 .devices-download {
   max-width: 100%;
   margin-top: 1.25rem;
@@ -5235,6 +5235,10 @@ a:hover {
   .soccer-option {
     gap: 0.5rem;
     padding-inline: 0.5rem;
+  }
+
+  .devices-download {
+    font-size: 1.0625rem;
   }
 
   .devices-steps li {
