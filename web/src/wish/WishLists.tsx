@@ -24,7 +24,7 @@ import {
   type WishInput,
   type WishList,
 } from "./api";
-import { has, hasReceivedWish, moveWish, rebase, type Edit } from "./edit";
+import { editorSpot, has, hasReceivedWish, moveWish, rebase, type Edit } from "./edit";
 import { applyEdit, EditWishList } from "./EditWishList";
 import { useViewRise } from "./Moves";
 import { isOwnPersonalList, purchaseOutcome, sortLists, type Outcome } from "./purchases";
@@ -220,11 +220,7 @@ function FamilyLists({ initial, onAccessLost }: {
   const open = edit !== null || sharing;
   const editing = edit !== null;
   const drafting = edit !== null && edit.kind !== "remove-list" && edit.kind !== "remove-wish" && edit.kind !== "remove-received";
-  // Editing or removing a wish opens in that wish's place. Adding one, and
-  // changes to the whole list, open at the top of the list.
-  const inPlace = edit && (edit.kind === "remove-wish" || edit.kind === "remove-received" || (edit.kind === "wish" && edit.wish.title !== ""))
-    ? edit.wish.id
-    : null;
+  const spot = edit ? editorSpot(edit, list) : "top";
   useViewRise(view, viewingPurchases ? "purchases" : list?.id ?? "none");
   useStickyWhileItFits(directory);
 
@@ -432,7 +428,7 @@ function FamilyLists({ initial, onAccessLost }: {
       const removedWish = edit.kind === "remove-wish" || edit.kind === "remove-received";
       setStatus(removedWish ? "Wish removed." : edit.kind === "wish" ? "Wish saved." : "List saved.");
     }
-    close(inPlace !== null && edit.kind !== "remove-received");
+    close(spot === "wishes");
   }
 
   const creating = edit?.kind === "list" && edit.list.revision === 0;
@@ -449,7 +445,7 @@ function FamilyLists({ initial, onAccessLost }: {
         : undefined}
     />
   );
-  const slot = inPlace && editor ? { id: inPlace, node: editor } : undefined;
+  const slot = edit && "wish" in edit && spot !== "top" ? { id: edit.wish.id, node: editor } : undefined;
   return (
     <div className="wish-layout">
       <section ref={directory} className="wish-panel wish-directory" aria-labelledby="wish-family-heading">
@@ -549,7 +545,7 @@ function FamilyLists({ initial, onAccessLost }: {
         </div>
         <p className="wish-status" role="status">{status}</p>
         {!open && problem && <p ref={actionAlert} className="wish-status wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
-        {!slot && editor}
+        {spot === "top" && editor}
         {list && sharing && (
           <ShareWishList
             list={list}
@@ -603,7 +599,7 @@ function FamilyLists({ initial, onAccessLost }: {
                   onEdit: (wish) => begin({ kind: "wish", list, wish, added: 0 }),
                   onReceive: (wish) => void changeReceived(list, wish, "receive"),
                 } : undefined}
-                slot={edit?.kind === "remove-received" ? undefined : slot}
+                slot={spot === "wishes" ? slot : undefined}
               />
               {list.editable && (
                 <ReceivedWishes
@@ -614,7 +610,7 @@ function FamilyLists({ initial, onAccessLost }: {
                     onRestore: list.wishes.length < limit.wishes ? (wish) => void changeReceived(list, wish, "restore") : undefined,
                     onRemove: (wish) => begin({ kind: "remove-received", list, wish }),
                   }}
-                  slot={edit?.kind === "remove-received" ? slot : undefined}
+                  slot={spot === "received" ? slot : undefined}
                 />
               )}
             </>

@@ -23,6 +23,28 @@ export function hasReceivedWish(list: WishList | undefined, id: string): boolean
 
 const receivedDraftMessage = "This wish moved to Received. Copy any changes you want to keep, then cancel and put the wish back on the list.";
 
+// Where an open editor sits in the list shown. A removal from Received takes
+// its wish's row while Received holds the wish. A wish's form stays among its
+// list's wishes while that list is shown: in the wish's row, or above the rows
+// when a search hides it or the wish has gone, so the form and what was typed
+// in it stay put. Anything else, and an editor whose list isn't the one shown,
+// sits at the top of the list.
+export type EditorSpot = "top" | "wishes" | "received";
+
+export function editorSpot(edit: Edit, shown: WishList | undefined): EditorSpot {
+  if (shown?.id !== edit.list.id) return "top";
+  switch (edit.kind) {
+    case "wish":
+      return edit.wish.title ? "wishes" : "top";
+    case "remove-wish":
+      return "wishes";
+    case "remove-received":
+      return hasReceivedWish(shown, edit.wish.id) ? "received" : "top";
+    default:
+      return "top";
+  }
+}
+
 export function placeWish(list: ListInput, wish: WishInput): ListInput {
   const wishes = has(list, wish.id)
     ? list.wishes.map((item) => item.id === wish.id ? wish : item)

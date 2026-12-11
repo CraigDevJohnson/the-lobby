@@ -308,7 +308,6 @@ export function ReceivedWishes({ wishes, busy, editing, slot }: {
       <summary>Received <span className="wish-summary-count">({wishes.length})</span></summary>
       {editing && !restore && <p className="wish-hint">{activeListFull}</p>}
       <ul className="wish-items">
-        {slot && !wishes.some((wish) => wish.id === slot.id) && slotRow(slot)}
         {wishes.map((wish) => slot?.id === wish.id ? slotRow(slot) : (
           <WishItem
             key={wish.id}

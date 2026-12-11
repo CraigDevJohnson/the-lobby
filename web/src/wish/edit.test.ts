@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ListInput, WishInput, WishList } from "./api.ts";
-import { moveWish, placeWish, rebase } from "./edit.ts";
+import { editorSpot, moveWish, placeWish, rebase } from "./edit.ts";
 
 const amazon = "https://www.amazon.com/hz/wishlist/ls/EXAMPLE123";
 const a: WishInput = { id: "a".repeat(32), title: "A" };
@@ -146,4 +146,33 @@ test("an edit to a wish moved to Received keeps the draft and directs the editor
   assert.equal(next.kind, "retry");
   assert.match(next.message, /moved to Received.*put the wish back/);
   assert.equal(next.edit.kind === "wish" && next.edit.wish.id, b.id);
+});
+
+test("an editor opened from a wish sits in its row while the list shown holds that wish", () => {
+  const shown = { ...list(1, a, b), received: [c] };
+  assert.equal(editorSpot({ kind: "wish", list: shown, wish: a, added: 0 }, shown), "wishes");
+  assert.equal(editorSpot({ kind: "remove-received", list: shown, wish: c }, shown), "received");
+});
+
+test("a wish's form stays with the wishes of the list shown when its wish has gone from them", () => {
+  const editing = list(1, a, b);
+  assert.equal(editorSpot({ kind: "wish", list: editing, wish: a, added: 0 }, list(2, b)), "wishes");
+  assert.equal(editorSpot({ kind: "wish", list: editing, wish: a, added: 0 }, { ...list(2, b), received: [a] }), "wishes");
+});
+
+test("a removal from Received moves to the top once Received no longer holds its wish", () => {
+  const editing = { ...list(1, a), received: [c] };
+  assert.equal(editorSpot({ kind: "remove-received", list: editing, wish: c }, list(2, a)), "top");
+  assert.equal(editorSpot({ kind: "remove-received", list: editing, wish: c }, list(2, a, c)), "top");
+});
+
+test("an editor whose list isn't the one shown, or that changes the whole list or adds a wish, sits at the top", () => {
+  const editing = list(1, a);
+  const other = { ...list(1, a), id: "2".repeat(32) };
+  assert.equal(editorSpot({ kind: "wish", list: editing, wish: a, added: 0 }, other), "top");
+  assert.equal(editorSpot({ kind: "wish", list: editing, wish: a, added: 0 }, undefined), "top");
+  assert.equal(editorSpot({ kind: "wish", list: editing, wish: { id: c.id, title: "" }, added: 0 }, editing), "top");
+  for (const kind of ["list", "notes", "links", "remove-list"] as const) {
+    assert.equal(editorSpot({ kind, list: editing }, editing), "top", kind);
+  }
 });
