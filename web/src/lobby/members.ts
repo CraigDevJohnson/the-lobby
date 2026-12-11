@@ -4,7 +4,7 @@
 // has it, so the page shows what was saved rather than what was asked.
 import type { Edition, Player } from "../minecraft/adminTools";
 import { shortDate } from "../shortDate.ts";
-import { SECTIONS, TOOLS, type Section, type ToolEntry } from "../tools.ts";
+import { SECTIONS, TOOLS, type ToolEntry } from "../tools.ts";
 
 export type Member = {
   email: string;
@@ -44,9 +44,10 @@ export type ToolGroup = { title: string; tools: ToolEntry[] };
 // toolGroups is the page's boxes: The VIP Lobby's Tools in its sections and
 // order, all but Lobby Admin. A section with nothing to offer has no group.
 export function toolGroups(tools: readonly ToolEntry[]): ToolGroup[] {
-  return (Object.keys(SECTIONS) as Section[])
-    .map((section) => ({ title: SECTIONS[section], tools: tools.filter((t) => t.section === section && t.id !== OWN_GRANT) }))
-    .filter((g) => g.tools.length > 0);
+  return SECTIONS.map(({ section, title }) => ({
+    title,
+    tools: tools.filter((t) => t.section === section && t.id !== OWN_GRANT),
+  })).filter((g) => g.tools.length > 0);
 }
 
 // The line in the row of a Member who holds Lobby Admin, in place of a box

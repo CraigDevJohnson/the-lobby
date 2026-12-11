@@ -3,8 +3,10 @@ import { ControlDeck, LaunchScreen, Marquee, Selector } from "./CabinetArt";
 import { ToolGlyph } from "./glyphs";
 import { Robot } from "./Robot";
 import { SignOut } from "./SignOut";
-import type { Collection, ToolEntry } from "./tools";
+import { SECTIONS, type Collection, type ToolEntry } from "./tools";
 import { useCabinet } from "./useCabinet";
+
+const [YOURS, ADMIN] = SECTIONS;
 
 // retried marks a failure that came back from Retry, so the page can say the
 // check ran again rather than look unchanged.
@@ -70,7 +72,7 @@ export function VipLobby({ state, onRetry }: { state: LobbyState; onRetry?: () =
 
           {state.kind === "ready" && (
             <>
-              <ToolSection id="your-tools" title="Your Tools" tools={state.collection.yours} first={0}>
+              <ToolSection id="your-tools" title={YOURS.title} tools={state.collection.yours} first={0}>
                 {state.collection.noPrivateGrants && (
                   <p className="lobby-note">
                     No private Tools are assigned to you. Let’s Plan Soccer is open to everyone.
@@ -80,7 +82,7 @@ export function VipLobby({ state, onRetry }: { state: LobbyState; onRetry?: () =
               {state.collection.admin.length > 0 && (
                 <ToolSection
                   id="admin-tools"
-                  title="Admin Tools"
+                  title={ADMIN.title}
                   tools={state.collection.admin}
                   first={state.collection.yours.length}
                 />

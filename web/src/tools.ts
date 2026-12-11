@@ -5,10 +5,13 @@
 // `ready` keeps a Tool out of The VIP Lobby until its destination exists:
 // a grant alone never shows a card that leads nowhere.
 
-export type Section = "yours" | "admin";
+// The sections, in the order The VIP Lobby and Lobby Admin show them.
+export const SECTIONS = [
+  { section: "yours", title: "Your Tools" },
+  { section: "admin", title: "Admin Tools" },
+] as const;
 
-// Each section's title, in the order The VIP Lobby and Lobby Admin show them.
-export const SECTIONS: Record<Section, string> = { yours: "Your Tools", admin: "Admin Tools" };
+export type Section = (typeof SECTIONS)[number]["section"];
 
 export type ToolEntry = {
   id: string; // the grant name used by `site member add <email> <tool ...>`
