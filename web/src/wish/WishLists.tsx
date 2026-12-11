@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ToolGlyph } from "../glyphs";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
@@ -90,6 +90,26 @@ function PickerEntry({ chosen, disabled, onChoose, children }: {
   );
 }
 
+// The directory follows the page down only while all of it fits in the
+// window, so no name is ever out of reach and it never scrolls on its own.
+function useStickyWhileItFits(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const check = () => {
+      const margin = 2 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      el.toggleAttribute("data-fits", el.offsetHeight + margin <= window.innerHeight);
+    };
+    const seen = new ResizeObserver(check);
+    seen.observe(el);
+    window.addEventListener("resize", check);
+    return () => {
+      seen.disconnect();
+      window.removeEventListener("resize", check);
+    };
+  }, [ref]);
+}
+
 export function WishLists() {
   const [view, setView] = useState<View>({ kind: "checking" });
   const [request, setRequest] = useState(0);
@@ -153,10 +173,13 @@ function FamilyLists({ initial, onAccessLost }: {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [status, setStatus] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerToggle = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const detailTitle = useRef<HTMLHeadingElement>(null);
   const actionAlert = useRef<HTMLParagraphElement>(null);
   const view = useRef<HTMLDivElement>(null);
+  const directory = useRef<HTMLElement>(null);
   const sorted = sortLists(family.lists);
   const personal = sorted.find(isOwnPersonalList);
   const viewingPurchases = target.kind === "purchases";
@@ -168,6 +191,7 @@ function FamilyLists({ initial, onAccessLost }: {
   const open = edit !== null || sharing;
   const editing = edit !== null;
   useViewRise(view, viewingPurchases ? "purchases" : list?.id ?? "none");
+  useStickyWhileItFits(directory);
 
   useEffect(() => {
     if (!open && problem) actionAlert.current?.focus();
@@ -194,6 +218,16 @@ function FamilyLists({ initial, onAccessLost }: {
       checking?.abort();
     };
   }, [busy, editing, onAccessLost]);
+
+  // On a phone the picker folds away behind its toggle once a choice is
+  // made, so focus goes to the toggle, which now names the choice.
+  function choose(next: Target) {
+    setTarget(next);
+    setStatus("");
+    setProblem(null);
+    setPickerOpen(false);
+    if (pickerToggle.current?.getClientRects().length) requestAnimationFrame(() => pickerToggle.current?.focus());
+  }
 
   function begin(next: Panel) {
     if (busy) return;
@@ -349,32 +383,52 @@ function FamilyLists({ initial, onAccessLost }: {
   const creating = edit?.kind === "list" && edit.list.revision === 0;
   return (
     <div className="wish-layout">
-      <section className="wish-panel wish-directory" aria-labelledby="wish-family-heading">
+      <section ref={directory} className="wish-panel wish-directory" aria-labelledby="wish-family-heading">
         <h2 id="wish-family-heading">Family lists</h2>
-        {sorted.length > 0 && (
-          <ul className="wish-people">
-            {sorted.map((entry) => (
-              <li key={entry.id}>
-                <PickerEntry
-                  chosen={entry.id === list?.id && !creating}
-                  disabled={open || busy}
-                  onChoose={() => { setTarget({ kind: "list", id: entry.id }); setStatus(""); setProblem(null); }}
-                >
-                  <span>{entry.name}</span>
-                  {entry.id === personal?.id && <small>Your list</small>}
-                </PickerEntry>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="wish-directory-views">
-          <PickerEntry
-            chosen={viewingPurchases && !creating}
-            disabled={open || busy}
-            onChoose={() => { setTarget({ kind: "purchases" }); setStatus(""); setProblem(null); }}
-          >
-            <span>Your purchases</span>
-          </PickerEntry>
+        <button
+          ref={pickerToggle}
+          type="button"
+          className="wish-picker-toggle"
+          aria-expanded={pickerOpen}
+          aria-controls="wish-picker"
+          onClick={() => setPickerOpen((was) => !was)}
+        >
+          <span className="wish-picker-choice">{viewingPurchases ? "Your purchases" : list?.name ?? "No lists yet"}</span>
+          <span className="wish-picker-change">Change list</span>
+          <svg className="wish-picker-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M6 9.5l6 6 6-6" />
+          </svg>
+        </button>
+        <div id="wish-picker" className="wish-picker" data-open={pickerOpen || undefined}>
+          {sorted.some((entry) => entry.kind === "managed") && (
+            <p className="wish-picker-note">A managed list is kept for someone who doesn’t sign in.</p>
+          )}
+          {sorted.length > 0 && (
+            <ul className="wish-people">
+              {sorted.map((entry) => (
+                <li key={entry.id}>
+                  <PickerEntry
+                    chosen={entry.id === list?.id && !creating}
+                    disabled={open || busy}
+                    onChoose={() => choose({ kind: "list", id: entry.id })}
+                  >
+                    <span>{entry.name}</span>
+                    {entry.id === personal?.id && <small>Your list</small>}
+                    {entry.kind === "managed" && <small>Managed list</small>}
+                  </PickerEntry>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="wish-directory-views">
+            <PickerEntry
+              chosen={viewingPurchases && !creating}
+              disabled={open || busy}
+              onChoose={() => choose({ kind: "purchases" })}
+            >
+              <span>Your purchases</span>
+            </PickerEntry>
+          </div>
         </div>
         <div className="wish-directory-actions">
           {!personal && <button className="quiet-button" type="button" disabled={open} onClick={() => start("personal")}>Start your list</button>}

@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { shortDate } from "../shortDate";
 import type { Problem, Purchase, PurchaseChange, Wish, WishInput } from "./api";
 import {
@@ -69,13 +69,37 @@ function PurchaseSummary({ wish }: { wish: Wish }) {
   return <p>{purchase.total} of {quantity} purchased{purchase.yours > 0 && `, ${purchase.yours} by you`}</p>;
 }
 
+const notesLines = 4;
+
+// On a phone, notes longer than four lines are cut to four, with Show all to
+// read the rest, so they don't push the wishes out of the first view. They
+// are measured when their box changes size, and show whole until measured.
 export function ListNotes({ notes }: { notes: string }) {
   const heading = useId();
+  const id = useId();
+  const words = useRef<HTMLParagraphElement>(null);
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const el = words.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    // scrollHeight is the whole text's height whether or not it is cut.
+    const seen = new ResizeObserver(() => {
+      setLong(el.scrollHeight > notesLines * parseFloat(getComputedStyle(el).lineHeight) + 1);
+    });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [notes]);
   if (!notes) return null;
   return (
     <section className="wish-list-notes" aria-labelledby={heading}>
       <h3 id={heading}>List notes</h3>
-      <p>{notes}</p>
+      <p ref={words} id={id} data-open={open || undefined}>{notes}</p>
+      {long && (
+        <button className="wish-notes-more" type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((was) => !was)}>
+          {open ? "Show less" : "Show all"}<span className="visually-hidden"> list notes</span>
+        </button>
+      )}
     </section>
   );
 }
