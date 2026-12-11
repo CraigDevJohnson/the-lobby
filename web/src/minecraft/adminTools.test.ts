@@ -301,15 +301,23 @@ test("a removal with the operators unread says the player stops being an operato
   assert.doesNotMatch(playerOutcome("remove", steve, "unavailable", "read", null), /operator/);
 });
 
-test("an unconfirmed allowlist change covers a world that is starting, on every page", () => {
+test("an unconfirmed allowlist change says what a starting world does only if the change was saved, on every page", () => {
   const steve = { edition: "java" as const, name: "Steve" };
   for (const reread of ["read", "unread", "elsewhere"] as const) {
-    assert.match(playerOutcome("add", steve, "unavailable", reread), /a world that is starting takes the change at its next start\.$/, reread);
+    for (const operation of ["add", "remove"] as const) {
+      const said = playerOutcome(operation, steve, "unavailable", reread);
+      assert.match(said, / If the change was saved, a running world can take a minute or two to catch up, and a world that is starting takes it at its next start\.$/, reread);
+      // Nothing promises a starting world takes a change that may never have arrived.
+      assert.doesNotMatch(said, /(^|\. )A world that is starting takes|(^|\. )A running world/, reread);
+    }
   }
+  // Lobby Admin, which has no allowlist on it.
   assert.equal(
     playerOutcome("add", steve, "unavailable", "elsewhere"),
-    "We couldn’t confirm that Steve was added. Players on Minecraft Admin shows what the server has. A running world can take a minute or two to catch up, and a world that is starting takes the change at its next start.",
+    "We couldn’t confirm that Steve was added. Players on Minecraft Admin shows what the server has. If the change was saved, a running world can take a minute or two to catch up, and a world that is starting takes it at its next start.",
   );
+  // An add that went through still says it plainly.
+  assert.match(playerOutcome("add", steve, "", "elsewhere"), /A world that is starting takes the change at its next start\.$/);
 });
 
 test("a world whose id is an Object.prototype name gets a line only from its own change", () => {

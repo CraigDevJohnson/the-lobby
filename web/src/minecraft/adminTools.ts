@@ -204,8 +204,10 @@ export function playerOutcome(
       return `${p.name} is linked to a Java account. Add that Java account’s name instead.`;
     // The backend keeps the change before any world takes it, and answers
     // an error when a world is starting, which takes it at its next start.
+    // The page can't tell whether the change reached the backend at all, so
+    // what follows from it is said only if it was saved.
     default:
-      return `We couldn’t confirm that ${p.name} was ${operation === "add" ? "added" : "removed"}. ${REREAD[reread]} A running world can take a minute or two to catch up, and a world that is starting takes the change at its next start.`;
+      return `We couldn’t confirm that ${p.name} was ${operation === "add" ? "added" : "removed"}. ${REREAD[reread]} If the change was saved, a running world can take a minute or two to catch up, and a world that is starting takes it at its next start.`;
   }
 }
 
