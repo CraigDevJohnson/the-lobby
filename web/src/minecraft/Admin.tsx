@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import {
@@ -27,6 +27,7 @@ import {
 } from "./mods";
 import { STILL_NO_ACCESS } from "./logic";
 import { AdminTools } from "./AdminToolsPanel";
+import { useMedia } from "./useMedia";
 
 // Minecraft Admin (.impeccable/surfaces/route-minecraft.md, "Mods, 2026-11-10"): each
 // world's mods, each switched on or off for that world from its next start.
@@ -703,20 +704,7 @@ function Summary({ name, text }: { name: string; text: string }) {
 // Whether the window is too narrow for a column per world, which depends on
 // how many worlds there are.
 function useStacked(worlds: number) {
-  const query = `(max-width: ${stackUnder(worlds)}rem)`;
-  const watch = useCallback(
-    (changed: () => void) => {
-      const media = window.matchMedia(query);
-      media.addEventListener("change", changed);
-      return () => media.removeEventListener("change", changed);
-    },
-    [query],
-  );
-  return useSyncExternalStore(
-    watch,
-    () => window.matchMedia(query).matches,
-    () => false,
-  );
+  return useMedia(`(max-width: ${stackUnder(worlds)}rem)`);
 }
 
 // The glyph on a mod's link: an arrow leaving a box, in the Tool glyphs'

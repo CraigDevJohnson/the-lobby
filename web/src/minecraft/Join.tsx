@@ -11,6 +11,7 @@ import {
 import { DeviceGlyph } from "./art";
 import { useRise } from "./BoardMotion";
 import { javaAddress, segments, tabStep, type World } from "./logic";
+import { useMedia } from "./useMedia";
 
 // The joining help (.impeccable/surfaces/route-minecraft.md): an explicit, reversible
 // device choice, each world's connection values for it, and the steps in
@@ -63,8 +64,9 @@ export function useDevice() {
 
 type Choose = (d: Device, focus?: boolean) => void;
 
-// The device tabs. Arrow keys move along them, as tabs do everywhere else,
-// Up and Down too where a narrow board stacks them.
+// The device tabs. Arrow keys move along them, as tabs do everywhere else:
+// Right and Left in the bar, Down and Up where a large text size stacks them
+// (styles.css, under 18rem).
 // One seafoam marker underlines the chosen tab and travels to the next
 // choice, its leading edge first; until the script has measured the tabs, the
 // chosen tab draws its own underline (styles.css).
@@ -109,14 +111,22 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
     return () => watch.disconnect();
   }, [place]);
 
+  const stacked = useMedia("(max-width: 18rem)");
   const onKey = (e: KeyboardEvent) => {
-    const to = tabStep(e.key, DEVICES.findIndex((d) => d.id === device), DEVICES.length);
+    const to = tabStep(e.key, DEVICES.findIndex((d) => d.id === device), DEVICES.length, stacked);
     if (to < 0) return;
     e.preventDefault();
     choose(DEVICES[to].id, true);
   };
   return (
-    <div ref={list} className="mc-tabs" role="tablist" aria-label="Where you play Minecraft" onKeyDown={onKey}>
+    <div
+      ref={list}
+      className="mc-tabs"
+      role="tablist"
+      aria-label="Where you play Minecraft"
+      aria-orientation={stacked ? "vertical" : "horizontal"}
+      onKeyDown={onKey}
+    >
       {DEVICES.map((d) => (
         <button
           key={d.id}

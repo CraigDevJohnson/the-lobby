@@ -342,16 +342,15 @@ export function segments(value: string): string[] {
 }
 
 // tabStep is the tab a key moves to from tab `from` of `count`: the next or
-// previous one, wrapping round, for Right and Down or Left and Up, so the
-// keys work whether the tabs sit in a row or stack; the first for Home and
-// the last for End. -1 for any other key.
-export function tabStep(key: string, from: number, count: number): number {
+// previous one, wrapping round, for Right and Left in a row of tabs or Down
+// and Up in a stack; the first for Home and the last for End. -1 for any
+// other key, which the tabs leave to the page.
+export function tabStep(key: string, from: number, count: number, stacked: boolean): number {
+  const [next, previous] = stacked ? ["ArrowDown", "ArrowUp"] : ["ArrowRight", "ArrowLeft"];
   switch (key) {
-    case "ArrowRight":
-    case "ArrowDown":
+    case next:
       return (from + 1) % count;
-    case "ArrowLeft":
-    case "ArrowUp":
+    case previous:
       return (from - 1 + count) % count;
     case "Home":
       return 0;

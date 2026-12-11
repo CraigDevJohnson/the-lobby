@@ -287,14 +287,18 @@ test("names lists worlds in prose", () => {
   assert.equal(names([{ name: "Survival" }, { name: "Creative" }, { name: "Adventure" }]), "Survival, Creative and Adventure");
 });
 
-test("tabStep moves along the tabs in a row or a stack, wrapping round", () => {
-  assert.equal(tabStep("ArrowRight", 0, 3), 1);
-  assert.equal(tabStep("ArrowDown", 0, 3), 1);
-  assert.equal(tabStep("ArrowDown", 2, 3), 0);
-  assert.equal(tabStep("ArrowLeft", 1, 3), 0);
-  assert.equal(tabStep("ArrowUp", 1, 3), 0);
-  assert.equal(tabStep("ArrowUp", 0, 3), 2);
-  assert.equal(tabStep("Home", 2, 3), 0);
-  assert.equal(tabStep("End", 0, 3), 2);
-  assert.equal(tabStep("Enter", 1, 3), -1);
+test("tabStep moves along a row with Right and Left and a stack with Down and Up, wrapping round", () => {
+  assert.equal(tabStep("ArrowRight", 0, 3, false), 1);
+  assert.equal(tabStep("ArrowRight", 2, 3, false), 0);
+  assert.equal(tabStep("ArrowLeft", 0, 3, false), 2);
+  assert.equal(tabStep("ArrowDown", 0, 3, false), -1);
+  assert.equal(tabStep("ArrowUp", 1, 3, false), -1);
+  assert.equal(tabStep("ArrowDown", 0, 3, true), 1);
+  assert.equal(tabStep("ArrowDown", 2, 3, true), 0);
+  assert.equal(tabStep("ArrowUp", 0, 3, true), 2);
+  assert.equal(tabStep("ArrowRight", 0, 3, true), -1);
+  assert.equal(tabStep("ArrowLeft", 1, 3, true), -1);
+  assert.equal(tabStep("Home", 2, 3, true), 0);
+  assert.equal(tabStep("End", 0, 3, false), 2);
+  assert.equal(tabStep("Enter", 1, 3, false), -1);
 });
