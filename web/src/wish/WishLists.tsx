@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ToolGlyph } from "../glyphs";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
@@ -24,7 +24,7 @@ import {
   type WishInput,
   type WishList,
 } from "./api";
-import { editorSpot, has, hasReceivedWish, moveWish, rebase, type Edit, type OpenEdit } from "./edit";
+import { editorSpot, has, hasReceivedWish, isDraft, moveWish, rebase, type Edit, type OpenEdit } from "./edit";
 import { applyEdit, EditWishList, type Intent } from "./EditWishList";
 import { useViewRise } from "./Moves";
 import { isOwnPersonalList, purchaseOutcome, sortLists, type Outcome } from "./purchases";
@@ -34,7 +34,10 @@ import { activeListFull, ListNotes, ReceivedWishes, WishCollection } from "./Wis
 import { YourPurchases } from "./YourPurchases";
 import "./wish.css";
 
-type View = { kind: "checking" } | Answer<Family>;
+// What the page shows: the check of access, the family's lists, or why they
+// can't show. lost is the site's answer that access is gone, kept while an
+// open draft stays on the board, which then shows the draft alone.
+type View = { kind: "checking" } | { kind: "ok"; value: Family; lost?: Problem } | Problem;
 type Panel = OpenEdit | { kind: "share"; id: string };
 type Target = { kind: "default" } | { kind: "list"; id: string } | { kind: "purchases" };
 
@@ -48,7 +51,7 @@ function accessLost(problem: Problem) {
   return problem.code === "signed_out" || problem.code === "no_access";
 }
 
-// Said in an open form whose save or check found the session gone, in place
+// Said in an open draft whose save or check found the session gone, in place
 // of the page that asks to sign in, so the draft stays on screen.
 const draftAccessMessages: Record<string, string> = {
   signed_out: "You’re signed out. Your draft is still here: sign in again in another tab, then save.",
@@ -138,10 +141,16 @@ export function WishLists() {
     window.addEventListener("pageshow", restore);
     return () => window.removeEventListener("pageshow", restore);
   }, [reload]);
+  const onLost = useCallback((lost: Problem | null) => {
+    setView((was) => was.kind === "ok" && (was.lost ?? null) !== lost ? { ...was, lost: lost ?? undefined } : was);
+  }, []);
+  // The header follows the problem shown, and an open draft's once access is lost.
+  const problem = view.kind === "problem" ? view : view.kind === "ok" ? view.lost : undefined;
+  const signedOut = problem?.code === "signed_out";
 
   return (
     <div className="page wish-page">
-      {view.kind === "ok" && (
+      {view.kind === "ok" && !view.lost && (
         // Past the header and the family picker, to the list itself. Focus
         // moves without a fragment in the address.
         <a
@@ -159,8 +168,8 @@ export function WishLists() {
         <div className="page-header-inner">
           <a className="identity identity-compact" href="/">The Lobby</a>
           <nav className="wish-header-nav" aria-label="Account and Tools">
-            {(view.kind !== "problem" || view.code !== "signed_out") && <a className="page-back" href="/">Back to Tools</a>}
-            {view.kind !== "checking" && !(view.kind === "problem" && view.code === "signed_out") && <SignOut />}
+            {!signedOut && <a className="page-back" href="/">Back to Tools</a>}
+            {view.kind !== "checking" && !signedOut && <SignOut />}
           </nav>
         </div>
       </header>
@@ -177,27 +186,27 @@ export function WishLists() {
           </p>
         )}
         {view.kind === "problem" && <WishProblem problem={view} reload={reload} />}
-        {view.kind === "ok" && <FamilyLists initial={view.value} onAccessLost={setView} />}
+        {view.kind === "ok" && <FamilyLists initial={view.value} lost={view.lost ?? null} onLost={onLost} onProblem={setView} />}
       </main>
       <ToolFooter />
     </div>
   );
 }
 
-function FamilyLists({ initial, onAccessLost }: {
+function FamilyLists({ initial, lost, onLost, onProblem }: {
   initial: Family;
-  onAccessLost: (problem: Problem) => void;
+  // The site's answer that access is gone. The board then shows an open draft
+  // and nothing of the family's, until a later check finds access again.
+  lost: Problem | null;
+  onLost: (lost: Problem | null) => void;
+  // Replaces the board with the page that says why it can't show.
+  onProblem: (problem: Problem) => void;
 }) {
   const [family, setFamily] = useState(initial);
   const [target, setTarget] = useState<Target>({ kind: "default" });
   const [panel, setPanel] = useState<Panel | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
-  // The site's answer that access is gone, kept while an open draft stays on
-  // screen. The page then shows the draft and nothing of the family's, until
-  // a later check finds access again or the draft closes and the page asks
-  // the reader to sign in.
-  const [lost, setLost] = useState<Problem | null>(null);
   const [status, setStatus] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
@@ -225,7 +234,7 @@ function FamilyLists({ initial, onAccessLost }: {
   const settingsOpen = settingsFor === list?.id;
   const open = edit !== null || sharing;
   const editing = edit !== null;
-  const drafting = edit !== null && edit.kind !== "remove-list" && edit.kind !== "remove-received";
+  const drafting = edit !== null && isDraft(edit);
   const spot = edit ? editorSpot(edit, list) : "top";
   useViewRise(view, viewingPurchases ? "purchases" : list?.id ?? "none");
   useStickyWhileItFits(directory);
@@ -233,6 +242,13 @@ function FamilyLists({ initial, onAccessLost }: {
   useEffect(() => {
     if (!open && problem) actionAlert.current?.focus();
   }, [open, problem]);
+
+  // After access is lost, nothing but a real draft shows. Without one, as when
+  // the draft closes or none was open, the page asks the reader to sign in or
+  // says access is gone, before anything else is drawn.
+  useLayoutEffect(() => {
+    if (lost && !drafting) onProblem(lost);
+  }, [lost, drafting, onProblem]);
 
   // Once a closed panel has left the page, focus it took with it goes back to
   // what opened the panel, or to the list's heading. The board has already
@@ -260,13 +276,11 @@ function FamilyLists({ initial, onAccessLost }: {
         if (pending.signal.aborted) return;
         if (answer.kind === "ok") {
           setFamily(answer.value);
-          setLost(null);
-          setProblem((was) => was && accessLost(was) ? null : was);
-        } else if (drafting && accessLost(answer)) {
-          setLost(answer);
-          setProblem({ ...answer, message: draftAccessMessages[answer.code] });
-        } else if (!editing || accessLost(answer)) {
-          onAccessLost(answer);
+          onLost(null);
+        } else if (accessLost(answer)) {
+          onLost(answer);
+        } else if (!editing) {
+          onProblem(answer);
         }
       });
     }
@@ -276,23 +290,7 @@ function FamilyLists({ initial, onAccessLost }: {
       document.removeEventListener("visibilitychange", refreshOnReturn);
       checking?.abort();
     };
-  }, [busy, drafting, editing, onAccessLost]);
-
-  // A lost session keeps an open draft on screen, with what to do in its form.
-  // Without a draft the page asks the reader to sign in.
-  function loseAccess(problem: Problem) {
-    if (!drafting) {
-      onAccessLost(problem);
-      return;
-    }
-    setLost(problem);
-    setProblem({ ...problem, message: draftAccessMessages[problem.code] });
-  }
-
-  function cancel() {
-    if (lost) onAccessLost(lost);
-    else close(true);
-  }
+  }, [busy, editing, onLost, onProblem]);
 
   // On a phone the picker folds away behind its toggle once a choice is
   // made, so focus goes to the toggle, which now names the choice.
@@ -331,8 +329,8 @@ function FamilyLists({ initial, onAccessLost }: {
     const answer = await loadFamily();
     if (answer.kind === "ok") {
       setFamily(answer.value);
-      setLost(null);
-    } else if (accessLost(answer)) loseAccess(answer);
+      onLost(null);
+    } else if (accessLost(answer)) onLost(answer);
     return answer;
   }
 
@@ -341,7 +339,7 @@ function FamilyLists({ initial, onAccessLost }: {
     setProblem(null);
     const answer = await send();
     if (answer.kind === "ok") replace(answer.value);
-    else if (accessLost(answer)) onAccessLost(answer);
+    else if (accessLost(answer)) onLost(answer);
     else await refresh();
     setBusy(false);
     return answer.kind === "ok" ? null : answer;
@@ -402,7 +400,7 @@ function FamilyLists({ initial, onAccessLost }: {
 
   async function submit(data: FormData, intent: Intent) {
     if (!edit || busy) return;
-    const action: Edit = intent === "remove" && edit.kind === "wish" ? { kind: "remove-wish", list: edit.list, wish: edit.wish } : edit;
+    const action: Edit = edit.kind === "wish" && edit.removing ? { kind: "remove-wish", list: edit.list, wish: edit.wish } : edit;
     if (action.kind === "wish" && hasReceivedWish(list, action.wish.id)) {
       settle(action, family.lists);
       return;
@@ -420,14 +418,14 @@ function FamilyLists({ initial, onAccessLost }: {
       : next ? saveList(next) : removeList(action.list));
 
     if (answer.kind === "problem") {
-      if (accessLost(answer)) loseAccess(answer);
+      if (accessLost(answer)) onLost(answer);
       else if (answer.code === "conflict") await recover(action);
       else setProblem(saveProblem(answer));
       setBusy(false);
       return;
     }
     setBusy(false);
-    setLost(null);
+    onLost(null);
     const saved = answer.value;
     if (saved === true) {
       setFamily((current) => ({ ...current, lists: current.lists.filter((entry) => entry.id !== action.list.id) }));
@@ -457,15 +455,21 @@ function FamilyLists({ initial, onAccessLost }: {
   }
 
   const creating = edit?.kind === "list" && edit.list.revision === 0;
+  const lostMessage = useMemo(() => lost && { ...lost, message: draftAccessMessages[lost.code] }, [lost]);
+  // A saved wish's form can ask about removing it, but not while access is
+  // lost: the removal couldn't be made, and the draft is all the page shows.
   const editor = edit && (
     <EditWishList
       key={edit.kind === "wish" ? edit.wish.id : edit.kind}
       edit={edit}
       saving={busy}
-      problem={problem}
+      problem={lostMessage ?? problem}
       onSubmit={(data, intent) => void submit(data, intent)}
-      onCancel={cancel}
-      onRemoveStep={edit.kind === "wish" && has(edit.list, edit.wish.id) ? () => { if (!lost) setProblem(null); } : undefined}
+      onCancel={() => close(true)}
+      onRemoveStep={edit.kind === "wish" && has(edit.list, edit.wish.id) && !lost ? (removing) => {
+        setPanel({ ...edit, removing });
+        setProblem(null);
+      } : undefined}
     />
   );
   const slot = edit && "wish" in edit && spot !== "top" ? { id: edit.wish.id, node: editor } : undefined;

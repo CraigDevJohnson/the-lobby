@@ -1,10 +1,12 @@
 import type { ListInput, WishInput, WishList } from "./api";
 
+// removing marks a saved wish's form that is asking whether to remove the
+// wish, as a step over the draft, which stays in the form out of sight.
 export type Edit =
   | { kind: "list"; list: ListInput }
   | { kind: "notes"; list: ListInput }
   | { kind: "links"; list: ListInput }
-  | { kind: "wish"; list: ListInput; wish: WishInput; added: number }
+  | { kind: "wish"; list: ListInput; wish: WishInput; added: number; removing?: boolean }
   | { kind: "remove-list"; list: ListInput }
   | { kind: "remove-wish"; list: ListInput; wish: WishInput }
   | { kind: "remove-received"; list: ListInput; wish: WishInput };
@@ -12,6 +14,20 @@ export type Edit =
 // An editor the page shows. A wish's removal is never one of its own: the
 // wish's form asks about it as a step over the draft.
 export type OpenEdit = Exclude<Edit, { kind: "remove-wish" }>;
+
+// A draft is an open form with fields the Member could have typed in. A
+// removal the page asks about is not one, however the form came to ask.
+export function isDraft(edit: OpenEdit): boolean {
+  switch (edit.kind) {
+    case "wish":
+      return !edit.removing;
+    case "remove-list":
+    case "remove-received":
+      return false;
+    default:
+      return true;
+  }
+}
 
 export type Rebase =
   | { kind: "retry"; edit: Edit; message: string }

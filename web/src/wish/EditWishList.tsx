@@ -254,8 +254,9 @@ function ExternalListFields({ list, first, hint }: {
   );
 }
 
-// Save, Save and add another, or Remove when the form has asked to remove its wish.
-export type Intent = "save" | "another" | "remove";
+// Save, or Save and add another. On a form asking about its wish's removal,
+// the one submit is Remove, and the page reads that from the edit.
+export type Intent = "save" | "another";
 
 export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemoveStep }: {
   edit: OpenEdit;
@@ -265,8 +266,9 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
   onCancel: () => void;
   // Offered on a saved wish: the form asks whether to remove it as a step of
   // its own, with the draft kept out of sight, and Cancel there comes back to
-  // the draft as it was left. Called on each move between the two.
-  onRemoveStep?: () => void;
+  // the draft as it was left. Called with the step to show on each move
+  // between the two, which the page keeps in the edit as removing.
+  onRemoveStep?: (removing: boolean) => void;
 }) {
   const heading = useId();
   const notesHint = useId();
@@ -278,7 +280,6 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
   const cancel = useRef<HTMLButtonElement>(null);
   const removeWish = useRef<HTMLButtonElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
-  const [asking, setAsking] = useState(false);
   useEffect(() => {
     (first.current ?? listNotes.current ?? cancel.current)?.focus();
   }, []);
@@ -288,13 +289,13 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
     if (problem) alert.current?.focus();
     else if (document.activeElement === document.body) (first.current ?? listNotes.current ?? cancel.current)?.focus();
   }, [problem]);
+  const asking = edit.kind === "wish" && edit.removing === true;
   const removing = asking || edit.kind === "remove-list" || edit.kind === "remove-received";
   const adding = edit.kind === "wish" && edit.wish.title === "";
   const roomForAnother = adding && edit.list.wishes.length + (has(edit.list, edit.wish.id) ? 0 : 1) < limit.wishes;
 
   function ask(next: boolean) {
-    onRemoveStep?.();
-    flushSync(() => setAsking(next));
+    flushSync(() => onRemoveStep?.(next));
     (next ? cancel : removeWish).current?.focus();
   }
 
@@ -303,7 +304,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
     if (saving) return;
     const form = event.currentTarget;
     if (asking) {
-      onSubmit(new FormData(form), "remove");
+      onSubmit(new FormData(form), "save");
       return;
     }
     for (const input of form.querySelectorAll<HTMLInputElement>('input[name="url"], input[name="link"]')) addScheme(input);
