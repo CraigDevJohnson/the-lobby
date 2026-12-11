@@ -149,3 +149,40 @@ Status: asked for by Craig on 2026-11-14: "Build out a foundry admin page to kee
 - **Foundry Admin.** The same status card, titled **Start and stop**, with everything "Start and stop" above describes: the controls, the stop's question, refusals, the unsure state and focus. Beside it, **For players** links to the Foundry page with one line saying players see the status and open Foundry from there. The page has no join link of its own.
 - **Foundry.** The player page is as first built: Check availability and Join in Foundry, with no controls. Its lead reads **See whether Foundry is up, then open it to join your game.**
 - **The site.** A start or stop needs `foundry-admin`; `foundry` alone is refused. Foundry Admin reads the status through `/api/foundry/admin/server`, which needs `foundry-admin` too (`docs/foundry-backend.md`). The backend is unchanged.
+
+## Foundry Admin's own words, 2026-12-11
+
+Status: shipped for [the-lobby #208](https://github.com/CraigDevJohnson/the-lobby/issues/208). Foundry Admin had shown the player page's words, showed a failed stop as a healthy Responding, and pointed at an Open Foundry it does not have. For Foundry Admin only, this replaces the meaning lines in States, decision 3's failed-stop line, the Unavailable line, the refusal notice in "Refusals and no answer" and the For players block in "Foundry Admin, 2026-11-14". The player page's words and behaviour are unchanged.
+
+### What each state means on Foundry Admin
+
+The label, mark and tab title are the player page's, except for a failed stop. The meaning line speaks to the Member who starts and stops Foundry:
+
+| State | Meaning line |
+| --- | --- |
+| Stopped | Players can't open it until you start it. |
+| Starting | It's on its way up. This page checks again every few seconds. |
+| Shutting down | It's on its way down. This page checks again every few seconds. |
+| Responding | Its join page is answering, so players can open it. Stop Foundry once everyone is done. |
+| Not answering | Its server is on, but Foundry's join page isn't answering. Stop Foundry, then start it again. |
+| No server | There's no host to start or stop, as happens during a rebuild. Check again once the rebuild is done. |
+| Unavailable, link known | That doesn't mean it's down. Players can still try opening it from Foundry's page. |
+| Unavailable, no link | That doesn't mean it's down. Try checking again in a moment. |
+
+### A failed stop
+
+When the backend reports a failed stop (`checks.stop` is `failed`) while the server is on, Foundry Admin shows it as a state of its own: **Foundry's stop failed** beside the problem mark, the tabletop's lamp unlit, the tab titled **Stop failed · Foundry Admin · The Lobby**, and the meaning line **A stop sent earlier didn't finish, so Foundry's server is still on. Craig has been alerted. Press Stop Foundry to try again.** Stop Foundry is offered. A screen reader hears **Foundry's stop failed. Press Stop Foundry to try again.** Gone stale, it reads **Foundry's stop had failed**. The player page still shows Responding or Not answering with the stop's sentence added.
+
+### Refusals
+
+A refused start or stop checks the status at once, so the state on the card is the backend's. The refusal stays while that check, or a later one, shows the state the card showed when it was refused, and goes once the state moves on, when the control under it has usually gone too. It is said together with what that check shows, in one announcement, such as **Foundry's server is still starting up. Try stopping it again in a minute. Foundry is starting.** It sits inside the card, so it is set off from the meaning line by a 1.5px navy rule rather than framed as a notice. Focus is as before: a refused stop returns it to Stop Foundry, and when the control goes it moves to the state line.
+
+### The rest of the card and page
+
+- Start Foundry, Stop Foundry and its question clear Check again's "Checked just now" line.
+- Until the first answer the state line says **Checking Foundry…**, and Check again rests as itself, unavailable; only a press reads **Checking…**.
+- The time has seconds ("Checked at 7:42:05 PM"), so two checks a few seconds apart read apart. The player page keeps the minute.
+- Under 45rem the tabletop is left out and the space above the card and the controls is tighter. At 320×568, Start Foundry's label is in the first screen, with the foot of its face just below it.
+- For players is its heading and one line: **Players see this status on Foundry's page and open Foundry from there. They can't start or stop it.**, with "Foundry's page" linking to `/foundry`. No framed control.
+
+Not done here: an "On since" time and a quiet Open Foundry link on Foundry Admin, which #208 left to consider; the stop question's grouping and disabled answers, tracked in #199.
