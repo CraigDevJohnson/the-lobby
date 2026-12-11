@@ -219,7 +219,9 @@ export function MinecraftAdmin() {
     [pending, show, load, say],
   );
 
-  const member = view.kind !== "checking" && view.kind !== "signed-out";
+  // Sign out is there from the start, so the header doesn't shift when the
+  // first answer lands; only a signed-out answer takes it away.
+  const member = view.kind !== "signed-out";
   // A list with nothing to put in the grid gets a panel that says which
   // thing is missing, instead of an empty card.
   const empty =

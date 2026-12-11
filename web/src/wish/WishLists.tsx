@@ -112,14 +112,18 @@ export function WishLists() {
     return () => window.removeEventListener("pageshow", restore);
   }, [reload]);
 
+  // Sign out is there from the start, so the header doesn't shift when the
+  // first answer lands; only a signed-out answer takes it away.
+  const member = view.kind !== "problem" || view.code !== "signed_out";
+
   return (
     <div className="page wish-page">
       <header className="page-header">
         <div className="page-header-inner">
           <a className="identity identity-compact" href="/">The Lobby</a>
           <nav className="wish-header-nav" aria-label="Account and Tools">
-            {(view.kind !== "problem" || view.code !== "signed_out") && <a className="page-back" href="/">Back to Tools</a>}
-            {view.kind !== "checking" && !(view.kind === "problem" && view.code === "signed_out") && <SignOut />}
+            {member && <a className="page-back" href="/">Back to Tools</a>}
+            {member && <SignOut />}
           </nav>
         </div>
       </header>

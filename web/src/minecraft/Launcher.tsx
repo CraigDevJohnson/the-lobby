@@ -414,7 +414,9 @@ export function Launcher() {
     }
   }, [view, check, say]);
 
-  const member = view.kind !== "checking" && view.kind !== "signed-out";
+  // Sign out is there from the start, so the header doesn't shift when the
+  // first answer lands; only a signed-out answer takes it away.
+  const member = view.kind !== "signed-out";
   // The lead says what to do now. A Member who can't use the Launcher yet
   // isn't told to start anything; the problem says what's wrong.
   const showLead = view.kind === "checking" || view.kind === "signed-out" || view.kind === "worlds";

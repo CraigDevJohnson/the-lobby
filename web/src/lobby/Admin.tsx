@@ -285,7 +285,9 @@ export function LobbyAdmin() {
     return code === "";
   };
 
-  const member = view.kind !== "checking" && view.kind !== "signed-out";
+  // Sign out is there from the start, so the header doesn't shift when the
+  // first answer lands; only a signed-out answer takes it away.
+  const member = view.kind !== "signed-out";
   // The lead says what the page is for, to the Owner and to a Visitor about
   // to sign in; a problem says what's wrong instead.
   const showLead = view.kind === "checking" || view.kind === "roster" || view.kind === "signed-out";
