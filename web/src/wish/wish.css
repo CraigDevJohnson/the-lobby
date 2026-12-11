@@ -326,8 +326,7 @@
 .wish-item .quiet-button,
 .wish-purchase-group-header .quiet-button,
 .wish-detail-header .quiet-button,
-.wish-directory-actions .quiet-button,
-.wish-remove-list {
+.wish-directory-actions .quiet-button {
   padding-inline: 0.75rem;
   font-size: 0.9375rem;
 }
