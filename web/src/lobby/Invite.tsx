@@ -40,8 +40,6 @@ export function Invite({
   // The player is asked for, and sent, only while Minecraft Launcher is
   // ticked.
   const asking = allowlist && tools.includes(MINECRAFT);
-  // The row of the Member an add found already listed, in the list on
-  // screen now.
   const row = added?.listed ? rowOf(roster, added.listed) : undefined;
 
   const submit = async (e: React.FormEvent) => {

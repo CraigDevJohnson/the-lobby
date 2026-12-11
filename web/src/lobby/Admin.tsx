@@ -247,11 +247,8 @@ export function LobbyAdmin() {
     return code;
   };
 
-  // Only someone who can change the allowlist is offered it.
   const allowlist = view.kind === "roster" && offersAllowlist(view.roster);
 
-  // What a change did, and the line about their player when playerMayStay
-  // says so.
   const outcome = (text: string, p: Pending, m: Member, code: string): ReactNode =>
     playerMayStay(p, m, allowlist, code) ? (
       <>
@@ -323,9 +320,9 @@ export function LobbyAdmin() {
       const answer = await addMember(email, tools);
       if (answer.kind === "roster") emailed = answer.invite;
       if (answer.kind === "roster" && player) {
-        const said = await changePlayer("add", player);
-        refused = said !== "";
-        joined = playerOutcome("add", player, said, false);
+        const listed = await changePlayer("add", player);
+        refused = listed !== "";
+        joined = playerOutcome("add", player, listed, false);
       }
       return answer;
     });

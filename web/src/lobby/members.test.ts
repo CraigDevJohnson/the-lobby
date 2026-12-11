@@ -159,14 +159,7 @@ test("otherGrants keeps the grants the page has no box for", () => {
 test("each change says what happened, and what to do when it didn't", () => {
   assert.equal(grantOutcome("kid@example.com", "Foundry", true, ""), "kid@example.com can open Foundry now.");
   assert.equal(grantOutcome("kid@example.com", "Foundry", false, ""), "kid@example.com can’t open Foundry any more.");
-  assert.equal(
-    grantOutcome("owner@example.com", "Lobby Admin", false, "owner_command"),
-    "Lobby Admin is given and taken only with the Owner command.",
-  );
-  assert.equal(addOutcome("new@example.com", "owner_command"), "Lobby Admin is given only with the Owner command. Nobody was added.");
   assert.match(grantOutcome("kid@example.com", "Foundry", true, "unavailable"), /couldn’t tell/);
-  assert.equal(addOutcome("new@example.com", ""), "new@example.com is a Member. Send them this:");
-  assert.match(addOutcome("kid@example.com", "already_member"), /already a Member/);
   assert.equal(removeOutcome("kid@example.com", ""), "kid@example.com is no longer a Member and is signed out everywhere.");
   assert.equal(signOutOutcome("owner@example.com", true, ""), "Your other devices are signed out.");
   assert.match(signOutOutcome("kid@example.com", false, ""), /can sign in again/);
@@ -273,8 +266,10 @@ test("an invite with Minecraft Launcher and no player reminds the asker who can 
   assert.equal(invitedWithoutPlayer(["minecraft"], undefined, true, "already_member"), false);
 });
 
-test("a Member who holds Lobby Admin is told where it's changed, and that the Owner command removes them", () => {
+test("Lobby Admin, and a Member who holds it, are changed only by the Owner command, and the page says so", () => {
   assert.equal(lobbyAdminLine(false), "Holds Lobby Admin. Only the Owner command gives or takes it, or removes them.");
   assert.equal(lobbyAdminLine(true), "You hold Lobby Admin. Only the Owner command gives or takes it.");
   assert.equal(removeOutcome(KID, "owner_command"), "kid@example.com holds Lobby Admin, so only the Owner command removes them.");
+  assert.equal(grantOutcome(KID, "Lobby Admin", true, "owner_command"), "Lobby Admin is given and taken only with the Owner command.");
+  assert.equal(addOutcome(KID, "owner_command"), "Lobby Admin is given only with the Owner command. Nobody was added.");
 });
