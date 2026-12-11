@@ -8,14 +8,17 @@ import {
   addedLine,
   addMember,
   addOutcome,
+  ALLOWLIST_NEEDED,
   ALLOWLIST_STAYS,
   checkedNote,
   emailProblem,
   getRoster,
   grantOutcome,
+  invitedWithoutPlayer,
   inviteText,
   lastHereLine,
   leavesPlayerOnAllowlist,
+  listedAs,
   lobbyAdminLine,
   MINECRAFT,
   offersAllowlist,
@@ -26,6 +29,7 @@ import {
   removeMember,
   removeOutcome,
   removeQuestion,
+  rowsOf,
   setGrant,
   signOutMember,
   signOutOutcome,
@@ -65,12 +69,21 @@ type View =
 // What the last change to the list did, and where that is said.
 type Said = { at: Place; text: ReactNode } | null;
 
+// What the last add did, said against the list's rows at the time (rows),
+// with the row of a Member it found already listed (row), the line to send
+// a new Member (invite) and their player's trip to the allowlist (player).
+type Added = { email: string; rows: string; text: string; row?: string; player?: ReactNode; invite?: string };
+
 const GROUPS = toolGroups(TOOLS);
 const KNOWN = TOOLS.map((t) => t.id);
 
 // A Member's row is named by its address line, whose id is its place in the
 // list, so no address goes into an id, a link or a log.
 const rowId = (i: number) => `la-member-${i}`;
+const rowOf = (r: Roster, email: string) => {
+  const i = r.members.findIndex((m) => m.email === email);
+  return i < 0 ? undefined : rowId(i);
+};
 
 const STILL_NO_ACCESS = "Checked just now. We still couldn’t check your access.";
 const STILL_UNAVAILABLE = "Checked just now. We still can’t load the Members.";
@@ -83,7 +96,7 @@ export function LobbyAdmin() {
   const [pending, setPending] = useState<Pending | null>(null);
   // What the last change to the list did, and what the last add did.
   const [said, setSaid] = useState<Said>(null);
-  const [added, setAdded] = useState<{ email: string; text: string; player?: string; invite?: string } | null>(null);
+  const [added, setAdded] = useState<Added | null>(null);
   // The address whose Remove is asking first.
   const [removing, setRemoving] = useState("");
   // The address just given Minecraft Launcher whose row asks for their
@@ -106,16 +119,21 @@ export function LobbyAdmin() {
 
   // show puts the newest answer on screen; an older one arriving late is
   // dropped. A refusal leaves the view as it is. An outcome said in a row
-  // the new list no longer has moves under the list.
+  // the new list no longer has moves under the list, and what an add said
+  // goes once a Member has come or gone, so it never describes a list that
+  // isn't on screen.
   const show = useCallback((answer: Answer, id: number) => {
     if (id !== latest.current) return false;
     switch (answer.kind) {
-      case "roster":
+      case "roster": {
+        const rows = rowsOf(answer.roster);
         shown.current = answer.roster;
         setView({ kind: "roster", roster: answer.roster });
         setSaid((s) => s && (s.at.kind === "row" ? { ...s, at: placeFor(answer.roster, s.at.email) } : s));
+        setAdded((a) => (a?.rows === rows ? a : null));
         setNow(new Date());
         break;
+      }
       case "access-failed":
       case "unavailable":
         setView({ kind: answer.kind, retrying: false });
@@ -275,7 +293,6 @@ export function LobbyAdmin() {
     const code = await change({ kind: "remove", email: m.email }, () => removeMember(m.email));
     if (code === "busy") return;
     setRemoving("");
-    if (code === "") setAdded((a) => (a?.email === m.email ? null : a));
     const text = removeOutcome(m.email, code);
     // The question and its buttons are gone, and the row with them once
     // the removal went through, so focus goes to what happened.
@@ -302,9 +319,19 @@ export function LobbyAdmin() {
   // add adds a Member and then, only once they are one, sends their player
   // to the allowlist, so both are the one change and Add Member waits for
   // them together. The site emails the new Member their invite where it
-  // can; the line to copy is shown whatever it says about that.
+  // can; the line to copy is shown whatever it says about that. An address
+  // already listed is answered here, with a link to its row, and the site
+  // isn't asked.
   const add = async (email: string, tools: string[], player?: Player) => {
     const typed = email.trim().toLowerCase();
+    const before = shown.current;
+    if (before && listedAs(before, typed)) {
+      const said = { email: typed, rows: rowsOf(before), text: addOutcome(typed, "already_member"), row: rowOf(before, typed) };
+      // Cleared first, so pressing Add Member again says it again.
+      setAdded(null);
+      requestAnimationFrame(() => setAdded(said));
+      return false;
+    }
     let joined = "";
     let refused = false;
     let emailed: InviteEmail | undefined;
@@ -319,10 +346,17 @@ export function LobbyAdmin() {
       return answer;
     });
     if (code === "busy") return false;
+    const after = shown.current;
     setAdded({
       email: typed,
+      rows: after ? rowsOf(after) : "",
       text: addOutcome(typed, code, emailed),
-      player: joined || undefined,
+      row: code === "already_member" && after ? rowOf(after, typed) : undefined,
+      player:
+        joined ||
+        (invitedWithoutPlayer(tools, player, allowlist, code) ? (
+          <OnMinecraftAdmin lead={ALLOWLIST_NEEDED} linked />
+        ) : undefined),
       invite: code === "" ? inviteText(window.location.origin, typed) : undefined,
     });
     // A name the allowlist didn't take is asked for again in their row.
@@ -462,6 +496,24 @@ export function LobbyAdmin() {
   );
 }
 
+// An in-page link that moves focus, not only the view, to what it names, and
+// leaves the page's address as it was.
+function Jump({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <a
+      href={`#${to}`}
+      onClick={(e) => {
+        const target = document.getElementById(to);
+        if (!target) return;
+        e.preventDefault();
+        target.focus();
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
 // A line that ends by naming Minecraft Admin, where a player is taken off or
 // put on the allowlist, linked for someone who can open it.
 function OnMinecraftAdmin({ lead, linked }: { lead: string; linked: boolean }) {
@@ -593,6 +645,9 @@ function Members({
       <p className="mcx-lead">
         Everyone who can sign in to {window.location.host}, which keeps its own list. A change counts from the
         Member’s next page.
+      </p>
+      <p className="la-jump">
+        <Jump to="la-invite-title">Invite a Member</Jump>
       </p>
       {roster.members.length === 0 ? (
         <p className="mcx-quiet">Nobody is a Member yet.</p>
@@ -857,7 +912,7 @@ function Invite({
   onTyped,
 }: {
   pending: Pending | null;
-  added: { text: string; player?: string; invite?: string } | null;
+  added: Added | null;
   allowlist: boolean;
   onAdd: (email: string, tools: string[], player?: Player) => Promise<boolean>;
   onTyped: () => void;
@@ -928,7 +983,7 @@ function Invite({
 
   return (
     <section className="mcx la-invite" aria-labelledby="la-invite-title">
-      <h2 id="la-invite-title" className="mcx-title">
+      <h2 id="la-invite-title" className="mcx-title" tabIndex={-1}>
         Invite a Member
       </h2>
       <p className="mcx-lead">Their email address is how they sign in. Tick the Tools they can open; you can change them later.</p>
@@ -998,7 +1053,15 @@ function Invite({
       {/* Only the outcomes are read out; the invite itself is read where it
           stands, after "Send them this:". */}
       <div className="la-added">
-        <p role="status">{added?.text}</p>
+        <p role="status">
+          {added?.text}
+          {added?.row && (
+            <>
+              {" "}
+              <Jump to={added.row}>Go to their row</Jump>
+            </>
+          )}
+        </p>
         {added?.invite && (
           <>
             <p ref={inviteLine} className="la-invite-text">

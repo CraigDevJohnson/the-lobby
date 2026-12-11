@@ -3740,6 +3740,12 @@ a:hover {
   margin-top: 1.25rem;
 }
 
+/* A way past the list to Invite a Member, for a long list on a phone. */
+.la-jump {
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+
 .la-member {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
