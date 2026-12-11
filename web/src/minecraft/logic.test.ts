@@ -280,6 +280,25 @@ test("with several worlds, the lead and the tab title name the ones that are up"
   assert.equal(leadText(lead(allUnconfirmed(worlds))), "Check the worlds’ status before starting one or joining.");
 });
 
+test("a world starting beside a ready one is still named in the lead and the tab title", () => {
+  // Survival stopped, Creative ready, Adventure starting.
+  const worlds = parseWorlds(listed)!;
+  assert.equal(pageTitle(worlds), "Creative is ready, Adventure starting · Minecraft Launcher · The Lobby");
+  assert.equal(
+    leadText(lead(worlds)),
+    "Creative is up. Copy its address and join from Minecraft. Adventure is starting.",
+  );
+  const twoStarting = worlds.map((w) => (w.id === "survival" ? { ...w, state: "starting" as const } : w));
+  assert.equal(
+    pageTitle(twoStarting),
+    "Creative is ready, Survival and Adventure starting · Minecraft Launcher · The Lobby",
+  );
+  assert.equal(
+    leadText(lead(twoStarting)),
+    "Creative is up. Copy its address and join from Minecraft. Survival and Adventure are starting.",
+  );
+});
+
 test("the lead links each ready world's name to its card", () => {
   const worlds = parseWorlds(listed)!;
   assert.deepEqual(lead(worlds), [
