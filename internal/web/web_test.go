@@ -31,20 +31,23 @@ func (f fakeAccess) Verify(_ context.Context, tok string) (access.Identity, erro
 }
 
 var testUI = fstest.MapFS{
-	"index.html":             {Data: []byte("welcome")},
-	"checking.html":          {Data: []byte("checking")},
-	"privacy.html":           {Data: []byte("privacy")},
-	"soccer.html":            {Data: []byte("soccer")},
-	"minecraft.html":         {Data: []byte("minecraft")},
-	"minecraft-admin.html":   {Data: []byte("minecraft/admin")},
-	"foundry.html":           {Data: []byte("foundry")},
-	"foundry-admin.html":     {Data: []byte("foundry/admin")},
-	"lobby-admin.html":       {Data: []byte("lobby/admin")},
-	"wish.html":              {Data: []byte("wish")},
-	"wish-shared.html":       {Data: []byte("shared wish list")},
-	"signed-out.html":        {Data: []byte("signed out")},
-	"favicon.svg":            {Data: []byte("<svg/>")},
-	"assets/index-abc123.js": {Data: []byte("app")},
+	"index.html":               {Data: []byte("welcome")},
+	"welcome-failed.html":      {Data: []byte("welcome failed")},
+	"welcome-not-invited.html": {Data: []byte("welcome not-invited")},
+	"welcome-unavailable.html": {Data: []byte("welcome unavailable")},
+	"checking.html":            {Data: []byte("checking")},
+	"privacy.html":             {Data: []byte("privacy")},
+	"soccer.html":              {Data: []byte("soccer")},
+	"minecraft.html":           {Data: []byte("minecraft")},
+	"minecraft-admin.html":     {Data: []byte("minecraft/admin")},
+	"foundry.html":             {Data: []byte("foundry")},
+	"foundry-admin.html":       {Data: []byte("foundry/admin")},
+	"lobby-admin.html":         {Data: []byte("lobby/admin")},
+	"wish.html":                {Data: []byte("wish")},
+	"wish-shared.html":         {Data: []byte("shared wish list")},
+	"signed-out.html":          {Data: []byte("signed out")},
+	"favicon.svg":              {Data: []byte("<svg/>")},
+	"assets/index-abc123.js":   {Data: []byte("app")},
 }
 
 // signinOutcome asserts a redirect to the public welcome with the outcome it explains.
@@ -496,6 +499,32 @@ func get(t *testing.T, srv *httptest.Server, path string, cookies ...*http.Cooki
 	var b strings.Builder
 	_, _ = io.Copy(&b, res.Body)
 	return res, b.String()
+}
+
+// A sign-in outcome gets the welcome prerendered with its explanation, so
+// the explanation is there at first paint instead of pushing Sign in down
+// once the page has loaded (#197). Any other value gets the plain welcome,
+// and a Sign-in session cookie still gets The VIP Lobby's checking state.
+func TestIndexServesWelcomeForSigninOutcome(t *testing.T) {
+	srv, _ := newServer(t, nil)
+
+	for _, outcome := range []string{"failed", "not-invited", "unavailable"} {
+		res, body := get(t, srv, "/?signin="+outcome)
+		if res.StatusCode != http.StatusOK || body != "welcome "+outcome {
+			t.Fatalf("?signin=%s: %d %q", outcome, res.StatusCode, body)
+		}
+		if cc := res.Header.Get("Cache-Control"); cc != "no-store" {
+			t.Fatalf("?signin=%s cache-control %q", outcome, cc)
+		}
+	}
+
+	if _, body := get(t, srv, "/?signin=elsewhere"); body != "welcome" {
+		t.Fatalf("unknown outcome: %q", body)
+	}
+
+	if _, body := get(t, srv, "/?signin=failed", &http.Cookie{Name: session.CookieName, Value: "anything"}); body != "checking" {
+		t.Fatalf("outcome with cookie: %q", body)
+	}
 }
 
 // The public welcome is served to Visitors; a request carrying a Sign-in
