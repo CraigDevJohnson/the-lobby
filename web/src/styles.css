@@ -2665,6 +2665,19 @@ a:hover {
   text-wrap: balance;
 }
 
+/* The words drop under the glyph only when their longest word can't sit
+   beside it. */
+.mc-state,
+.fd-state {
+  flex-wrap: wrap;
+}
+
+.mc-state-words,
+.fd-state-words {
+  flex: 1 1 min-content;
+  min-width: 0;
+}
+
 .mc-state:focus-visible {
   outline-offset: 6px;
 }
