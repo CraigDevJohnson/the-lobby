@@ -11,6 +11,7 @@ import {
   findMods,
   grantReply,
   launcherCue,
+  lostAnswer,
   modGrid,
   modsNotice,
   modsReply,
@@ -342,6 +343,19 @@ test("a mods failure never takes away the grant once the site has shown it", () 
   assert.equal(adminScene(afterMods(listed, { kind: "signed-out" })), "signed-out");
   assert.equal(adminScene(afterMods(listed, { kind: "denied" })), "denied");
   assert.equal(adminScene(afterMods(listed, { kind: "not-configured" })), "not-configured");
+});
+
+test("a section answered signed out or no access takes the page at once, whatever the mods last said", () => {
+  const worlds = [{ id: "creative", name: "Creative", mods: [fawe] }];
+  const listed = afterMods(START, { kind: "mods", worlds });
+  assert.equal(adminScene(afterMods(listed, lostAnswer("no_access"))), "denied");
+  assert.equal(adminScene(afterMods(listed, lostAnswer("signed_out"))), "signed-out");
+  // The grant was shown, then the mods went behind an error page, which
+  // settles nothing: the section's own answer still takes the page.
+  const behindPage = afterMods(listed, modsReply(502, null));
+  assert.equal(adminScene(behindPage), "mods-unavailable");
+  assert.equal(adminScene(afterMods(behindPage, lostAnswer("no_access"))), "denied");
+  assert.equal(adminScene(afterMods(behindPage, lostAnswer("signed_out"))), "signed-out");
 });
 
 test("before the grant is known, only an answer the site gave settles it", () => {

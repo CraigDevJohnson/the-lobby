@@ -4,6 +4,7 @@
 // at that world's next start. Nothing here guesses: an entry the page can't
 // read is left out rather than shown with made-up values.
 import type { Problem } from "./api";
+import type { Lost } from "./adminTools";
 
 // The ids the site proxy accepts for a world or a mod. Written out here, as
 // in logic.ts, so the tests can load this file on its own.
@@ -289,6 +290,11 @@ export function afterMods(state: AdminState, answer: ModsAnswer): AdminState {
       return { ...state, access: answer.kind };
   }
 }
+
+// lostAnswer is a section's answer that the Member is signed out or has
+// lost the grant, as the mods answer of that kind, so the page takes it the
+// same way and at once.
+export const lostAnswer = (code: Lost): ModsAnswer => (code === "signed_out" ? { kind: "signed-out" } : { kind: "denied" });
 
 // What the page shows for its state. The first five replace the page with a
 // panel; "unreachable" is the mods not read before the grant was settled.

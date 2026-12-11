@@ -13,6 +13,7 @@ import {
   getMods,
   launcherCue,
   LISTED,
+  lostAnswer,
   modGrid,
   modsNotice,
   needsGrantCheck,
@@ -35,6 +36,8 @@ import {
 } from "./mods";
 import { STILL_NO_ACCESS } from "./logic";
 import { AdminTools, useShownAgain } from "./AdminToolsPanel";
+import type { Lost } from "./adminTools";
+import { useFocusNext } from "./focusNext";
 
 // Minecraft Admin (.impeccable/surfaces/route-minecraft.md, "Mods, 2026-11-10"): each
 // world's mods, each switched on or off for that world from its next start,
@@ -115,9 +118,20 @@ export function MinecraftAdmin() {
     return { answer, shown: show(answer, id) };
   }, [show]);
 
-  // A section told it the Member is signed out or has lost the grant, so
-  // the page reads the mods again and its own panel takes over.
-  const lost = useCallback(() => void load(), [load]);
+  // A section was answered signed out or no access. That is the site's own
+  // answer about the grant, so the page takes it at once, as it would from
+  // the mods: its panel replaces the sections and takes focus, and a mods
+  // read still on its way is dropped.
+  const focusNext = useFocusNext();
+  const lost = useCallback(
+    (code: Lost) => {
+      ++latest.current;
+      setState((s) => afterMods(s, lostAnswer(code)));
+      setRetry("idle");
+      focusNext(() => problemTitle.current);
+    },
+    [focusNext],
+  );
 
   useEffect(() => {
     void load();

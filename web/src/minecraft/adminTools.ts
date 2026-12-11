@@ -275,7 +275,8 @@ export type Answer = { ok: true; body: unknown } | { ok: false; code: string };
 
 // lostAccess: the site said the Member is signed out or no longer has the
 // grant, which is the page's to say, not a section's.
-export const lostAccess = (code: string) => code === "signed_out" || code === "no_access";
+export type Lost = "signed_out" | "no_access";
+export const lostAccess = (code: string): code is Lost => code === "signed_out" || code === "no_access";
 
 async function ask(path: string, body?: unknown): Promise<Answer> {
   try {

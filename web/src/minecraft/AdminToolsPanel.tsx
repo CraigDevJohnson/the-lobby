@@ -40,6 +40,7 @@ import {
   type Edition,
   type Got,
   type Listing,
+  type Lost,
   type OperatorChange,
   type Player,
   type World,
@@ -67,14 +68,14 @@ const key = (p: Player) => `${p.edition}:${p.name.toLowerCase()}`;
 // an answer that says the Member is signed out or has lost the grant.
 type Reading<T> = { got: Got<T>; id: number };
 
-function useReader<T>(get: () => Promise<Got<T>>, onLost: () => void) {
+function useReader<T>(get: () => Promise<Got<T>>, onLost: (code: Lost) => void) {
   const [listing, setListing] = useState<Listing<T>>(UNREAD);
   const started = useRef(0);
   const read = useCallback(async (): Promise<Reading<T>> => {
     const id = ++started.current;
     const got = await get();
     if (id === started.current) setListing((l) => afterRead(l, got, id));
-    if (!got.ok && lostAccess(got.code)) onLost();
+    if (!got.ok && lostAccess(got.code)) onLost(got.code);
     return { got, id };
   }, [get, onLost]);
   return [listing, read] as const;
@@ -121,8 +122,8 @@ type Changing = { players: boolean; operators: boolean };
 
 // worlds: the worlds the mods last listed this visit, or null when they
 // haven't been read. onLost: a read or a change was answered signed out or
-// no access, which the page settles by reading the mods again.
-export function AdminTools({ worlds: listed, onLost }: { worlds: World[] | null; onLost: () => void }) {
+// no access, which the page takes at once.
+export function AdminTools({ worlds: listed, onLost }: { worlds: World[] | null; onLost: (code: Lost) => void }) {
   // The allowlist and the operators are read here: the operators section
   // offers the allowlist's players, and a player taken off the allowlist is
   // taken off every world's operators too.
@@ -268,7 +269,7 @@ function Players({
   worlds: World[];
   operators: Listing<WorldOperators[]>;
   onRemoved: () => Promise<Reading<WorldOperators[]>>;
-  onLost: () => void;
+  onLost: (code: Lost) => void;
   changing: Changing;
 }) {
   const [edition, setEdition] = useState<Edition>("java");
@@ -302,7 +303,7 @@ function Players({
     const code = await changePlayer(operation, p);
     if (lostAccess(code)) {
       setPending(null);
-      return onLost();
+      return onLost(code);
     }
     const [{ got }, after] = await Promise.all([read(), operation === "remove" ? onRemoved() : null]);
     setPending(null);
@@ -493,7 +494,7 @@ function Operators({
   players: Player[];
   listed: Listing<WorldOperators[]>;
   read: () => Promise<Reading<WorldOperators[]>>;
-  onLost: () => void;
+  onLost: (code: Lost) => void;
   changing: Changing;
 }) {
   const [pending, setPending] = useState<OperatorPending>(null);
@@ -515,7 +516,7 @@ function Operators({
     const code = await changeOperator(world.id, operation, p);
     if (lostAccess(code)) {
       setPending(null);
-      return onLost();
+      return onLost(code);
     }
     const { id } = await read();
     setPending(null);
@@ -641,7 +642,7 @@ function Backups({
   readWorlds: () => Promise<Reading<WorldOperators[]>>;
   restored: ReadonlySet<string>;
   onRestored: (world: string) => void;
-  onLost: () => void;
+  onLost: (code: Lost) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const focusNext = useFocusNext();
@@ -679,7 +680,7 @@ function WorldBackups({
   world: World;
   locked: boolean;
   onRestored: (world: string) => void;
-  onLost: () => void;
+  onLost: (code: Lost) => void;
 }) {
   // "closed": not asked for yet, so a visit that never opens it asks nothing.
   const [archives, setArchives] = useState<Archive[] | null | "closed" | "loading">("closed");
@@ -702,7 +703,7 @@ function WorldBackups({
   // there are none, or Retry.
   const read = async () => {
     const got = await getArchives(world.id);
-    if (!got.ok && lostAccess(got.code)) onLost();
+    if (!got.ok && lostAccess(got.code)) onLost(got.code);
     setArchives(got.ok ? got.list : null);
     focusNext(() => box.current?.querySelector<HTMLElement>(".mcx-list button, .mcx-quiet, .mcx-unread button"));
     return got.ok;
@@ -742,7 +743,7 @@ function WorldBackups({
     setSaid("");
     const code = await restoreArchive(world.id, a.name);
     setRestoring("");
-    if (lostAccess(code)) return onLost();
+    if (lostAccess(code)) return onLost(code);
     setAsking("");
     if (code === "") onRestored(world.id);
     else setSaid(restoreOutcome(world.name, code));
