@@ -15,6 +15,18 @@ const threeOverOne = [box(0, 0), box(214, 0), box(428, 0), box(0, 300, 628)];
 // A tablet's two columns: Foundry alone on the second row, then both Admin Tools.
 const tablet = [box(0, 0, 300), box(314, 0, 300), box(0, 214, 300), box(0, 500, 300), box(314, 500, 300)];
 
+// All seven Tools in three columns, as measured at 1440x900 (#201): Wish
+// Lists alone on the second row, then the three Admin Tools.
+const laptop = [
+  box(0, 0, 271, 270),
+  box(285, 0, 271, 270),
+  box(569, 0, 271, 270),
+  box(0, 284, 271, 218),
+  box(0, 599, 271, 218),
+  box(285, 599, 271, 218),
+  box(569, 599, 271, 218),
+];
+
 test("left and right stay in the row and stop at its ends", () => {
   assert.equal(neighbour(desktop, 0, "right"), 1);
   assert.equal(neighbour(desktop, 1, "right"), 2);
@@ -44,9 +56,16 @@ test("a tablet's lone second-row tile stays in its row", () => {
   assert.equal(neighbour(tablet, 0, "down"), 2);
   assert.equal(neighbour(tablet, 2, "up"), 0);
   assert.equal(neighbour(tablet, 2, "down"), 3);
-  // Nothing shares the right column on the second row, so down from the
-  // right column goes on to the Admin tile in that column.
-  assert.equal(neighbour(tablet, 1, "down"), 4);
+  // Down from the right column stops at the lone tile on the next row
+  // rather than skipping it.
+  assert.equal(neighbour(tablet, 1, "down"), 2);
+});
+
+test("up and down take the next row, even when it holds one tile", () => {
+  for (const i of [0, 1, 2]) assert.equal(neighbour(laptop, i, "down"), 3);
+  assert.equal(neighbour(laptop, 3, "down"), 4);
+  for (const i of [4, 5, 6]) assert.equal(neighbour(laptop, i, "up"), 3);
+  assert.equal(neighbour(laptop, 3, "up"), 0);
 });
 
 test("down moves into Admin Tools under the same column", () => {
