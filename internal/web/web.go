@@ -13,6 +13,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -183,6 +185,33 @@ func signinProblem(w http.ResponseWriter, r *http.Request, outcome string) {
 	http.Redirect(w, r, "/?signin="+outcome, http.StatusSeeOther)
 }
 
+// maskedDomain is the domain maskAddress will show: dot-separated labels of
+// ASCII letters, digits and hyphens, at most 61 characters, so a mask is at
+// most 64 (web/src/signin.ts reads the same shape).
+var maskedDomain = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
+
+const maxMaskedDomain = 61
+
+// maskAddress is the form of an address the welcome may show: the first
+// character of the local part, an ellipsis, @ and the whole domain, in lower
+// case, such as j…@example.test. ok is false for an address it cannot mask
+// safely: not exactly one @, a local part that does not start with an ASCII
+// letter or digit, or a domain of any other characters.
+func maskAddress(email string) (string, bool) {
+	local, domain, found := strings.Cut(email, "@")
+	if !found || local == "" || strings.Contains(domain, "@") {
+		return "", false
+	}
+	first := local[0]
+	if !('a' <= first && first <= 'z' || 'A' <= first && first <= 'Z' || '0' <= first && first <= '9') {
+		return "", false
+	}
+	if len(domain) > maxMaskedDomain || !maskedDomain.MatchString(domain) {
+		return "", false
+	}
+	return strings.ToLower(string(first) + "…@" + domain), true
+}
+
 // signin runs only behind Cloudflare Access. Access has already proved who
 // the person is; the site checks the token, requires a Member record, then
 // starts its own Sign-in session.
@@ -214,7 +243,13 @@ func (h *Handler) signin(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.Store.GetMember(r.Context(), id.Email); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			h.Log.Info("sign-in by non-member", "email", id.Email)
-			signinProblem(w, r, signinNotInvited)
+			// The welcome names the address in its masked form, so the
+			// person can see which account they signed in with.
+			q := url.Values{"signin": {signinNotInvited}}
+			if masked, ok := maskAddress(id.Email); ok {
+				q.Set("as", masked)
+			}
+			http.Redirect(w, r, "/?"+q.Encode(), http.StatusSeeOther)
 			return
 		}
 		h.Log.Error("member lookup", "err", err)

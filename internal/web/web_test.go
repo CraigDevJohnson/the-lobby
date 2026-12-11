@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -693,5 +694,64 @@ func TestMeReportsAccessCheckFailure(t *testing.T) {
 	}
 	if strings.Contains(body, "visitor") {
 		t.Fatalf("failure reported as a role: %q", body)
+	}
+}
+
+func TestMaskAddress(t *testing.T) {
+	for _, tc := range []struct {
+		email, want string
+		ok          bool
+	}{
+		{"jane@example.test", "j…@example.test", true},
+		{"J@Example.TEST", "j…@example.test", true},
+		{"7th.team@mail.example.test", "7…@mail.example.test", true},
+		{"jane@my-school.example.test", "j…@my-school.example.test", true},
+		{"jane@" + strings.Repeat("a", 56) + ".test", "j…@" + strings.Repeat("a", 56) + ".test", true},
+		{"jane@" + strings.Repeat("a", 57) + ".test", "", false},
+		{"", "", false},
+		{"no-at-sign", "", false},
+		{"@example.test", "", false},
+		{"jane@", "", false},
+		{"jane@localhost", "", false},
+		{"a@b@example.test", "", false},
+		{"<script>@example.test", "", false},
+		{"_jane@example.test", "", false},
+		{"émile@example.test", "", false},
+		{"Kelvin@example.test", "", false},
+		{"jane@exa<mple.test", "", false},
+		{"jane@exa mple.test", "", false},
+		{"jane@exKample.test", "", false},
+		{"jane@example.test\n", "", false},
+		{"jane@.example.test", "", false},
+		{"jane@example..test", "", false},
+	} {
+		got, ok := maskAddress(tc.email)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("maskAddress(%q) = %q, %v, want %q, %v", tc.email, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+// An address with no Member record goes back to the welcome with its masked
+// form beside the outcome, so the person can see which account they used.
+// One the site cannot mask goes back without it.
+func TestNotInvitedCarriesTheMaskedAddress(t *testing.T) {
+	srv, _ := newServer(t, fakeAccess{emails: map[string]string{"stranger": "Stranger@Example.test", "odd": "<b>@example.test"}})
+	client := srv.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	for tok, want := range map[string][]string{"stranger": {"s…@example.test"}, "odd": nil} {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/signin", nil)
+		req.Header.Set(access.Header, tok)
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		signinOutcome(t, res, "not-invited")
+		loc, _ := url.Parse(res.Header.Get("Location"))
+		if got := loc.Query()["as"]; !slices.Equal(got, want) {
+			t.Fatalf("%s: redirect to %q carries as=%q, want %q", tok, res.Header.Get("Location"), got, want)
+		}
 	}
 }

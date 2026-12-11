@@ -1,10 +1,7 @@
 import type { ReactNode } from "react";
 import { Robot } from "./Robot";
 import { Ground, LeftFoliage, RightFoliage } from "./Scenery";
-
-// A sign-in outcome the site sends a person back to the welcome with
-// (internal/web, signinProblem).
-export type SignInNotice = { kind: "not-invited" } | { kind: "failed" } | { kind: "unavailable" };
+import type { SignInNotice } from "./signin";
 
 // What the welcome may say above Sign in: a sign-in outcome, or that sign-out
 // finished (the signed-out page).
@@ -14,8 +11,8 @@ type Kind = WelcomeNotice["kind"];
 
 // What each notice says, given that notice.
 const NOTICES: { [K in Kind]: (notice: Extract<WelcomeNotice, { kind: K }>) => ReactNode } = {
-  "not-invited": () =>
-    "That address hasn’t been invited to The Lobby. Sign in with the address your invitation went to. If you used Google, switch to the invited Google account, or ask Craig to invite this one.",
+  "not-invited": ({ address }) =>
+    `${address ?? "That address"} hasn’t been invited to The Lobby. Sign in with the address your invitation went to. If you used Google, switch to the invited Google account, or ask Craig to invite this one.`,
   failed: () => "Sign-in didn’t finish. Please try again.",
   unavailable: () => (
     <>

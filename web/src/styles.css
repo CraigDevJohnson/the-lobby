@@ -342,6 +342,8 @@ a:hover {
   background: var(--seafoam-light);
   font-weight: 600;
   text-wrap: balance;
+  /* A long masked address breaks rather than widening the page. */
+  overflow-wrap: anywhere;
 }
 
 .welcome-action {

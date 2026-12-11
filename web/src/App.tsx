@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { collectionFor } from "./tools";
 import { VipLobby, type LobbyState } from "./VipLobby";
-import { Welcome, type SignInNotice } from "./Welcome";
+import { signInNotice, type SignInNotice } from "./signin";
+import { Welcome } from "./Welcome";
 
 // The server picks the first state (ADR 0003): the public welcome, or
 // "checking" when the request carried a Sign-in session cookie. Only the
@@ -16,8 +17,6 @@ export const titles: Record<Initial, string> = {
 type View = { kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby: LobbyState };
 
 type Me = { role: "visitor" } | { role: "member"; email: string; tools?: string[] };
-
-const NOTICES: readonly string[] = ["not-invited", "failed", "unavailable"];
 
 async function fetchMe(): Promise<Me> {
   const res = await fetch("/api/me", { credentials: "same-origin", headers: { Accept: "application/json" } });
@@ -72,12 +71,13 @@ export function App({ initial }: { initial: Initial }) {
       return;
     }
     const url = new URL(window.location.href);
-    const notice = url.searchParams.get("signin");
-    if (notice && NOTICES.includes(notice)) {
-      setView({ kind: "welcome", notice: { kind: notice as SignInNotice["kind"] } });
+    const notice = signInNotice(url.searchParams);
+    if (notice) {
+      setView({ kind: "welcome", notice });
     }
     if (url.searchParams.has("signin")) {
       url.searchParams.delete("signin");
+      url.searchParams.delete("as");
       window.history.replaceState(null, "", url.pathname + url.search + url.hash);
     }
   }, [initial, check]);
