@@ -19,8 +19,18 @@ type Me = { role: "visitor" } | { role: "member"; email: string; tools?: string[
 
 const NOTICES: readonly string[] = ["not-invited", "failed", "unavailable"];
 
+// A check that hangs fails after this, so the page offers Retry instead of
+// checking for ever. /api/me is two reads of the site's table: 10 s leaves
+// room for a cold start and the AWS SDK's retries, well short of the
+// Lambda's own 30 s limit.
+const CHECK_TIMEOUT_MS = 10_000;
+
 async function fetchMe(): Promise<Me> {
-  const res = await fetch("/api/me", { credentials: "same-origin", headers: { Accept: "application/json" } });
+  const res = await fetch("/api/me", {
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`access check: ${res.status}`);
   return (await res.json()) as Me;
 }
@@ -34,7 +44,7 @@ export function App({ initial }: { initial: Initial }) {
   // arriving late must not restore Tools a newer check has removed.
   const latestCheck = useRef(0);
 
-  const check = useCallback(async (retried = false) => {
+  const check = useCallback(async (retries = 0) => {
     const id = ++latestCheck.current;
     try {
       const me = await fetchMe();
@@ -49,7 +59,7 @@ export function App({ initial }: { initial: Initial }) {
       if (id !== latestCheck.current) return;
       // A failed check is never shown as an empty collection, and earlier
       // results are dropped rather than presented as still confirmed.
-      setView({ kind: "lobby", lobby: { kind: "failed", retrying: false, retried } });
+      setView({ kind: "lobby", lobby: { kind: "failed", retrying: false, retries } });
     }
   }, []);
 
@@ -57,12 +67,12 @@ export function App({ initial }: { initial: Initial }) {
   // a second press while one is on its way does nothing. Its "Checked just
   // now" line goes while it checks and comes back if it fails again, so the
   // alert around it is spoken again each time.
-  const retrying = view.kind === "lobby" && view.lobby.kind === "failed" && view.lobby.retrying;
+  const failed = view.kind === "lobby" && view.lobby.kind === "failed" ? view.lobby : null;
   const retry = useCallback(() => {
-    if (retrying) return;
-    setView({ kind: "lobby", lobby: { kind: "failed", retrying: true } });
-    void check(true);
-  }, [retrying, check]);
+    if (!failed || failed.retrying) return;
+    setView({ kind: "lobby", lobby: { ...failed, retrying: true } });
+    void check(failed.retries + 1);
+  }, [failed, check]);
 
   // First load: the welcome reads any sign-in outcome from the address; the
   // lobby asks the server who this is.

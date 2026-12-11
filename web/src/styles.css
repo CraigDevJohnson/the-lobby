@@ -733,6 +733,7 @@ a:hover {
 }
 
 .lobby-cabinet .lobby-lead {
+  min-height: 1.5em;
   margin-top: 0.75rem;
   color: var(--seafoam);
 }
