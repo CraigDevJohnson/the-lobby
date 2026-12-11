@@ -456,9 +456,12 @@ export function LobbyAdmin() {
             )}
           </Problem>
         )}
+        {/* The Site card stays under these problems, so the Owner can tell
+            whether the trouble is the site or a Tool. */}
+        {(view.kind === "access-failed" || view.kind === "unavailable") && <SiteCard />}
 
         {view.kind === "roster" && (
-          <>
+          <div className="la-board">
             <Members
               roster={view.roster}
               now={now}
@@ -475,15 +478,17 @@ export function LobbyAdmin() {
               onAllowlist={putOnAllowlist}
               onNotNow={() => setOffering("")}
             />
-            <Invite
-              pending={pending}
-              added={added}
-              allowlist={allowlist}
-              onAdd={add}
-              onTyped={() => setAdded(null)}
-            />
-            <SiteCard />
-          </>
+            <div className="la-side">
+              <Invite
+                pending={pending}
+                added={added}
+                allowlist={allowlist}
+                onAdd={add}
+                onTyped={() => setAdded(null)}
+              />
+              <SiteCard />
+            </div>
+          </div>
         )}
 
         <p className="visually-hidden" role="status">
@@ -643,8 +648,7 @@ function Members({
         Members
       </h2>
       <p className="mcx-lead">
-        Everyone who can sign in to {window.location.host}, which keeps its own list. A change counts from the
-        Member’s next page.
+        Everyone who can sign in here, you first and then A to Z. A change takes effect the next time they open a page.
       </p>
       <p className="la-jump">
         <Jump to="la-invite-title">Invite a Member</Jump>

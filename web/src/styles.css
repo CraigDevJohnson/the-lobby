@@ -3731,6 +3731,28 @@ a:hover {
   max-width: 48rem;
 }
 
+/* Above 75rem the Members take the wide column, with Invite a Member and
+   Site beside them in a 24rem one, so a wide screen isn't left blank beside
+   a single column. The markup's order (Members, Invite, Site) is the reading
+   and keyboard order in both layouts, as on Foundry. */
+@media (min-width: 75rem) {
+  .la-board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24rem;
+    align-items: start;
+    column-gap: 2rem;
+  }
+
+  .la-board .mcx {
+    max-width: none;
+  }
+
+  /* Invite a Member is in view beside the list. */
+  .la-jump {
+    display: none;
+  }
+}
+
 /* The Members card's rule under its lead, then one row per Member: the
    address and its line beside the row's actions, then across the row's
    full width its Tools, the question an action asks, and what the last
@@ -3793,9 +3815,13 @@ a:hover {
   line-height: 1.4;
 }
 
-/* The Tools, in The VIP Lobby's sections: Your Tools, then Admin Tools,
-   each its name over its boxes. */
+/* The Tools, in The VIP Lobby's sections: Your Tools, then Admin Tools.
+   Where a row is narrow, as on a phone or beside the list, each section's
+   name sits over its boxes two to a line, a long name wrapping under its
+   box. Where there is room, the name sits to the left of its boxes, which
+   keep their own widths. */
 .la-tools {
+  container-type: inline-size;
   display: grid;
   gap: 0.5rem;
   min-width: 0;
@@ -3809,6 +3835,17 @@ a:hover {
   border: 0;
 }
 
+/* Floated, the legend is a grid item like any other child, so it can sit
+   over its boxes or beside them. */
+.la-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.la-group > .la-tools-label {
+  float: left;
+}
+
 .la-tools-label {
   padding: 0;
   font-family: var(--font-display);
@@ -3818,7 +3855,7 @@ a:hover {
 
 .la-tool-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 1rem;
 }
 
@@ -3828,7 +3865,28 @@ a:hover {
   gap: 0.5rem;
   min-height: 2.75rem;
   font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
+}
+
+@container (min-width: 36rem) {
+  .la-group {
+    grid-template-columns: 7rem minmax(0, 1fr);
+    column-gap: 1rem;
+  }
+
+  .la-group > .la-tools-label {
+    display: flex;
+    align-items: center;
+    align-self: start;
+    min-height: 2.75rem;
+  }
+
+  .la-tool-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+  }
 }
 
 .la-tool input {
@@ -3896,10 +3954,26 @@ a:hover {
   line-height: 1.4;
 }
 
+/* A problem under a field leads with Foundry's problem mark, a bang on a
+   round navy outline, so it doesn't rest on weight alone. The mark is
+   drawn, not written, so assistive technology reads only the words. */
 .la-problem-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
   margin-top: -0.5rem;
   font-weight: 700;
   line-height: 1.4;
+}
+
+.la-problem-line::before {
+  content: "";
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-top: 0.0625rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23233552' stroke-linecap='round'%3E%3Ccircle cx='16' cy='16' r='12.75' stroke-width='2.5'/%3E%3Cpath d='M16 9.5v7.5' stroke-width='2.75'/%3E%3Ccircle cx='16' cy='21.9' r='1.7' fill='%23233552' stroke='none'/%3E%3C/svg%3E")
+    no-repeat center / contain;
 }
 
 /* What the last add did, the invite to send and its Copy, and the player's
