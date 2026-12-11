@@ -10,7 +10,7 @@ import {
 } from "react";
 import { DeviceGlyph } from "./art";
 import { useRise } from "./BoardMotion";
-import { javaAddress, segments, type World } from "./logic";
+import { javaAddress, segments, tabStep, type World } from "./logic";
 
 // The joining help (.impeccable/surfaces/route-minecraft.md): an explicit, reversible
 // device choice, each world's connection values for it, and the steps in
@@ -63,7 +63,8 @@ export function useDevice() {
 
 type Choose = (d: Device, focus?: boolean) => void;
 
-// The device tabs. Arrow keys move along them, as tabs do everywhere else.
+// The device tabs. Arrow keys move along them, as tabs do everywhere else,
+// Up and Down too where a narrow board stacks them.
 // One seafoam marker underlines the chosen tab and travels to the next
 // choice, its leading edge first; until the script has measured the tabs, the
 // chosen tab draws its own underline (styles.css).
@@ -109,17 +110,7 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
   }, [place]);
 
   const onKey = (e: KeyboardEvent) => {
-    const i = DEVICES.findIndex((d) => d.id === device);
-    const to =
-      e.key === "ArrowRight"
-        ? (i + 1) % DEVICES.length
-        : e.key === "ArrowLeft"
-          ? (i - 1 + DEVICES.length) % DEVICES.length
-          : e.key === "Home"
-            ? 0
-            : e.key === "End"
-              ? DEVICES.length - 1
-              : -1;
+    const to = tabStep(e.key, DEVICES.findIndex((d) => d.id === device), DEVICES.length);
     if (to < 0) return;
     e.preventDefault();
     choose(DEVICES[to].id, true);

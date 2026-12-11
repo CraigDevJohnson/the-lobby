@@ -340,3 +340,24 @@ export function pageTitle(worlds: readonly World[] | null): string {
 export function segments(value: string): string[] {
   return value.match(/[^.:]*[.:]|[^.:]+$/g) ?? [value];
 }
+
+// tabStep is the tab a key moves to from tab `from` of `count`: the next or
+// previous one, wrapping round, for Right and Down or Left and Up, so the
+// keys work whether the tabs sit in a row or stack; the first for Home and
+// the last for End. -1 for any other key.
+export function tabStep(key: string, from: number, count: number): number {
+  switch (key) {
+    case "ArrowRight":
+    case "ArrowDown":
+      return (from + 1) % count;
+    case "ArrowLeft":
+    case "ArrowUp":
+      return (from - 1 + count) % count;
+    case "Home":
+      return 0;
+    case "End":
+      return count - 1;
+    default:
+      return -1;
+  }
+}

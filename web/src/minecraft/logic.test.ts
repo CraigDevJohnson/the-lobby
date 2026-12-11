@@ -17,6 +17,7 @@ import {
   pollDelay,
   refusalMessage,
   segments,
+  tabStep,
   unconfirmed,
   UNNAMED,
   worldKey,
@@ -284,4 +285,16 @@ test("names lists worlds in prose", () => {
   assert.equal(names([{ name: "Creative" }]), "Creative");
   assert.equal(names([{ name: "Survival" }, { name: "Creative" }]), "Survival and Creative");
   assert.equal(names([{ name: "Survival" }, { name: "Creative" }, { name: "Adventure" }]), "Survival, Creative and Adventure");
+});
+
+test("tabStep moves along the tabs in a row or a stack, wrapping round", () => {
+  assert.equal(tabStep("ArrowRight", 0, 3), 1);
+  assert.equal(tabStep("ArrowDown", 0, 3), 1);
+  assert.equal(tabStep("ArrowDown", 2, 3), 0);
+  assert.equal(tabStep("ArrowLeft", 1, 3), 0);
+  assert.equal(tabStep("ArrowUp", 1, 3), 0);
+  assert.equal(tabStep("ArrowUp", 0, 3), 2);
+  assert.equal(tabStep("Home", 2, 3), 0);
+  assert.equal(tabStep("End", 0, 3), 2);
+  assert.equal(tabStep("Enter", 1, 3), -1);
 });
