@@ -1589,14 +1589,13 @@ a:hover {
   text-wrap: pretty;
 }
 
-/* The file name can be longer than a phone is wide; it wraps after its dot,
-   inside the button, rather than pushing past the card. */
+/* The file name can be longer than a phone is wide; it wraps after its
+   hyphen and its dot, inside the button, rather than pushing past the card. */
 .devices-download {
   max-width: 100%;
   margin-top: 1.25rem;
   line-height: 1.2;
   text-align: center;
-  overflow-wrap: anywhere;
 }
 
 /* Unavailable until the profiles are configured: it takes no press, and
@@ -5253,6 +5252,12 @@ a:hover {
 
   .devices-download {
     font-size: 1.0625rem;
+  }
+
+  /* "mobileconfig" is wider than the button at the label's size. */
+  .devices-download-file {
+    display: block;
+    font-size: 0.875rem;
   }
 
   .devices-steps li {

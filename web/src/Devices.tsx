@@ -127,9 +127,14 @@ export function FamilyDevices() {
                   >
                     {/* A long name wraps after its dot. The label keeps it whole
                         for screen readers, which read that break as a space. */}
-                    Download {p.file.slice(0, p.file.lastIndexOf(".") + 1)}
-                    <wbr />
-                    {p.file.slice(p.file.lastIndexOf(".") + 1)}
+                    <span>
+                      Download{" "}
+                      <span className="devices-download-file">
+                        {p.file.slice(0, p.file.lastIndexOf(".") + 1)}
+                        <wbr />
+                        {p.file.slice(p.file.lastIndexOf(".") + 1)}
+                      </span>
+                    </span>
                   </a>
                 </div>
                 <ol className="devices-steps" role="list">
