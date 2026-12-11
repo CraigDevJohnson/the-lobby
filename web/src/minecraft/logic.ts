@@ -199,7 +199,7 @@ export function describe(s: ServerStatus, world?: string): Description {
     case "stopped":
       return { label: LABELS.stopped, message: `Start ${it} before joining.`, mark: "off" };
     case "starting":
-      return { label: LABELS.starting, message: `Starting ${it}…`, mark: "busy" };
+      return { label: LABELS.starting, message: "Get your connection details ready while it starts.", mark: "busy" };
     case "ready":
       return {
         label: LABELS.ready,

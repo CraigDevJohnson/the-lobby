@@ -700,10 +700,11 @@ function WorldCard({
   // The request the card could not confirm, once the state is shown as
   // unconfirmed.
   const unsure = request.kind === "unsure" && state === "unknown" ? request.of : null;
-  const starting = state === "starting" || asking;
-  // Start stays in place, unavailable, while a start is on its way, so a
-  // second tap does nothing and focus is not lost.
-  const showStart = !unsure && (canStart(state) || starting);
+  // Start is there while the world can be started. It stays in place,
+  // unavailable, while this page's own start is on its way, so a second tap
+  // does nothing and focus is not lost; once the world says it is starting
+  // there is nothing to press. A world someone else started never shows it.
+  const showStart = !unsure && (canStart(state) || asking);
   const showStop = !unsure && canStop(state);
   const confirming = showStop && (request.kind === "confirming" || stopping);
   // While the start is on its way the state already reads as starting, so
@@ -722,7 +723,7 @@ function WorldCard({
   // Start rises onto its base when the world can be started again while the
   // page is open, as Copy address does when it turns ready.
   const startButton = useRef<HTMLButtonElement>(null);
-  useRise(startButton, showStart && !starting);
+  useRise(startButton, showStart && !asking);
 
   // Escape answers the stop question the same way Keep playing does.
   const onKey = (e: KeyboardEvent) => {
@@ -763,11 +764,11 @@ function WorldCard({
             ref={startButton}
             className="tactile mc-start"
             type="button"
-            aria-disabled={starting ? true : undefined}
-            data-busy={starting || undefined}
-            onClick={starting ? undefined : onStart}
+            aria-disabled={asking ? true : undefined}
+            data-busy={asking || undefined}
+            onClick={asking ? undefined : onStart}
           >
-            {starting
+            {asking
               ? "Starting…"
               : state === "failed"
                 ? name
@@ -824,8 +825,6 @@ function WorldCard({
         )}
 
         {state === "starting" && slow && <p className="mc-note">{SLOW_START}</p>}
-
-        {starting && <p className="mc-note">You can get your connection details ready while it starts.</p>}
       </div>
 
       <div className="mc-server-join">
