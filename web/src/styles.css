@@ -37,9 +37,12 @@
   box-sizing: border-box;
 }
 
+/* A classic scrollbar's place is kept even when the page fits, so the
+   column doesn't move sideways when an answer makes the page scroll. */
 html {
   -webkit-text-size-adjust: 100%;
   scrollbar-color: var(--navy-soft) var(--seafoam);
+  scrollbar-gutter: stable;
 }
 
 body {
