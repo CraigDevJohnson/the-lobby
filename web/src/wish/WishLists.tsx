@@ -268,12 +268,12 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   // and reads the lists. The check lasts as long as the board, not the panel
   // open when it began, and its answer meets whatever is on screen when it
   // lands: a problem other than access replaces the board only without a form.
-  const checked = useEffectEvent((answer: Answer<Family>) => {
+  const checked = useEffectEvent((answer: Answer<Family>, began: number) => {
     if (answer.kind === "ok") {
       setFamily(answer.value);
-      onLost(null);
+      found(began);
     } else if (accessLost(answer)) {
-      onLost(answer);
+      lose(answer);
     } else if (!editing) {
       onProblem(answer);
     }
@@ -282,6 +282,15 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   // save or read are older than what is on screen, so they are read again,
   // once nothing is being saved. That access is gone is never too old to say.
   const asked = useRef(0);
+  // Only an answer asked for after access was found gone can say it is back.
+  const denied = useRef(0);
+  function lose(problem: Problem) {
+    denied.current = asked.current;
+    onLost(problem);
+  }
+  function found(began: number) {
+    if (began > denied.current) onLost(null);
+  }
   const checking = useRef<AbortController | null>(null);
   const owed = useRef(false);
   const check = useEffectEvent(() => {
@@ -296,7 +305,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     const began = ++asked.current;
     void loadFamily(pending.signal).then((answer) => {
       if (pending.signal.aborted) return;
-      if (began === asked.current || (answer.kind === "problem" && accessLost(answer))) checked(answer);
+      if (began === asked.current || (answer.kind === "problem" && accessLost(answer))) checked(answer, began);
       else if (answer.kind === "ok") check();
     });
   });
@@ -348,12 +357,12 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   }
 
   async function refresh(): Promise<Answer<Family>> {
-    asked.current += 1;
+    const began = ++asked.current;
     const answer = await loadFamily();
     if (answer.kind === "ok") {
       setFamily(answer.value);
-      onLost(null);
-    } else if (accessLost(answer)) onLost(answer);
+      found(began);
+    } else if (accessLost(answer)) lose(answer);
     return answer;
   }
 
@@ -363,7 +372,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     asked.current += 1;
     const answer = await send();
     if (answer.kind === "ok") replace(answer.value);
-    else if (accessLost(answer)) onLost(answer);
+    else if (accessLost(answer)) lose(answer);
     else await refresh();
     setBusy(false);
     return answer.kind === "ok" ? null : answer;
@@ -437,20 +446,20 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     setBusy(true);
     setProblem(null);
     setStatus("");
-    asked.current += 1;
+    const began = ++asked.current;
     const answer = await (action.kind === "remove-received"
       ? setReceived(action.list, action.wish.id, "remove")
       : next ? saveList(next) : removeList(action.list));
 
     if (answer.kind === "problem") {
-      if (accessLost(answer)) onLost(answer);
+      if (accessLost(answer)) lose(answer);
       else if (answer.code === "conflict") await recover(action);
       else setProblem(saveProblem(answer));
       setBusy(false);
       return;
     }
     setBusy(false);
-    onLost(null);
+    found(began);
     const saved = answer.value;
     if (saved === true) {
       setFamily((current) => ({ ...current, lists: current.lists.filter((entry) => entry.id !== action.list.id) }));
