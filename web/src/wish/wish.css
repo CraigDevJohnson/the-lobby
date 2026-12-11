@@ -147,8 +147,11 @@
   border-top: 1.5px solid var(--navy);
 }
 
+/* The name drops under the check mark only when its longest word won't fit
+   beside it. */
 .wish-person {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   width: 100%;
@@ -161,13 +164,12 @@
   cursor: pointer;
   font: 600 1rem/1.15 var(--font-display);
   text-align: left;
-  overflow-wrap: anywhere;
   transition: transform 60ms var(--ease-out);
 }
 
 .wish-person-label {
   display: flex;
-  flex: 1;
+  flex: 1 1 min-content;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;

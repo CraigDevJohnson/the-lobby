@@ -2214,8 +2214,11 @@ a:hover {
   gap: 0.625rem;
 }
 
+/* The words drop under the radio only when their longest won't fit beside
+   it. */
 .soccer-option {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
   min-height: 3rem;
@@ -2256,6 +2259,7 @@ a:hover {
 }
 
 .soccer-option > span {
+  flex: 1 1 min-content;
   min-width: 0;
 }
 
@@ -4424,6 +4428,7 @@ a:hover {
 
 .mca-grid[data-stacked] .mca-head-world {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 0.375rem;
 }
@@ -4432,6 +4437,7 @@ a:hover {
   display: block;
   font-size: 0.9375rem;
   line-height: 1.4;
+  overflow-wrap: break-word;
 }
 
 .mca-grid[data-stacked] .mca-row {
@@ -5209,8 +5215,10 @@ a:hover {
 @media (max-width: 18rem) {
   .soccer-card,
   .mcx,
-  .devices-profile {
-    padding-inline: 0.75rem;
+  .devices-profile,
+  .fd-card,
+  .mc-server {
+    padding-inline: 0.5rem;
   }
 
   .lobby-cabinet .lobby-collection {
@@ -5229,7 +5237,7 @@ a:hover {
   .tactile,
   .quiet-button {
     max-width: 100%;
-    padding-inline: 0.75rem;
+    padding-inline: 0.5rem;
   }
 
   .soccer-option {
