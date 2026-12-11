@@ -131,6 +131,7 @@
 .wish-people,
 .wish-directory-actions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
 
@@ -175,6 +176,12 @@
   justify-content: space-between;
   gap: 0.25rem 0.5rem;
   min-width: 0;
+}
+
+/* A word longer than the whole button breaks inside it rather than spill. */
+.wish-person-label > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .wish-person-mark {
