@@ -366,8 +366,11 @@ export function ReceivedWishes({ wishes, busy, editing, slot }: {
 //
 // An editor reorders in a mode of its own, where each wish offers only its
 // moves. The mode is offered while the list is in its saved order.
-export function WishCollection({ wishes, busy = false, board = false, headingLevel, onPurchase, editing, slot }: {
+export function WishCollection({ wishes, quiet = false, busy = false, board = false, headingLevel, onPurchase, editing, slot }: {
   wishes: Wish[] | null;
+  // Says nothing of the last change or refusal, which name wishes the reader
+  // may no longer see.
+  quiet?: boolean;
   busy?: boolean;
   board?: boolean;
   headingLevel?: HeadingLevel;
@@ -495,7 +498,7 @@ export function WishCollection({ wishes, busy = false, board = false, headingLev
 
   return (
     <>
-      <p className="visually-hidden" role="status">{done}</p>
+      <p className="visually-hidden" role="status">{!quiet && done}</p>
       {!ordering && <BrowseControls wishes={wishes} shown={shown} browse={applied} search={search} onChange={setBrowse} />}
       {orderable && !movable && <p className="wish-hint">Clear filters and sort to change the saved order.</p>}
       {movable && (
@@ -505,7 +508,7 @@ export function WishCollection({ wishes, busy = false, board = false, headingLev
           </button>
         </div>
       )}
-      {failed && !shown.some((wish) => wish.id === failed.id) && (
+      {failed && !quiet && !shown.some((wish) => wish.id === failed.id) && (
         <p ref={refusal} id={`problem-${failed.id}`} className="wish-problem" role="alert" tabIndex={-1}>{failed.message}</p>
       )}
       {shown.length === 0 && wishes.length > 0 && <p className="wish-empty">No wishes match these filters.</p>}

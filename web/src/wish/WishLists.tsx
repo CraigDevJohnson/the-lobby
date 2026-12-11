@@ -268,6 +268,9 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   // and reads the lists. The check lasts as long as the board, not the panel
   // open when it began, and its answer meets whatever is on screen when it
   // lands: a problem other than access replaces the board only without a form.
+  // What the site was asked since the board loaded. An answer to a check
+  // that began before a later save or read is older than what is on screen.
+  const asked = useRef(0);
   const returned = useEffectEvent(() => document.visibilityState === "visible" && !busy);
   const checked = useEffectEvent((answer: Answer<Family>) => {
     if (answer.kind === "ok") {
@@ -287,8 +290,9 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
       checking?.abort();
       const pending = new AbortController();
       checking = pending;
+      const began = ++asked.current;
       void loadFamily(pending.signal).then((answer) => {
-        if (!pending.signal.aborted) checked(answer);
+        if (!pending.signal.aborted && began === asked.current) checked(answer);
       });
     }
 
@@ -333,6 +337,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   }
 
   async function refresh(): Promise<Answer<Family>> {
+    asked.current += 1;
     const answer = await loadFamily();
     if (answer.kind === "ok") {
       setFamily(answer.value);
@@ -344,6 +349,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   async function change(send: () => Promise<Answer<WishList>>): Promise<Problem | null> {
     setBusy(true);
     setProblem(null);
+    asked.current += 1;
     const answer = await send();
     if (answer.kind === "ok") replace(answer.value);
     else if (accessLost(answer)) onLost(answer);
@@ -420,6 +426,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     setBusy(true);
     setProblem(null);
     setStatus("");
+    asked.current += 1;
     const answer = await (action.kind === "remove-received"
       ? setReceived(action.list, action.wish.id, "remove")
       : next ? saveList(next) : removeList(action.list));
@@ -626,6 +633,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
               <WishCollection
                 key={list.id}
                 wishes={lost ? [] : list.wishes}
+                quiet={lost !== null}
                 busy={busy}
                 board
                 onPurchase={open ? undefined : (wish, asked) => purchase(list, wish, asked)}

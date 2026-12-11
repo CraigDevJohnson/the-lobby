@@ -296,6 +296,11 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
     if (problem) alert.current?.focus();
     else if (document.activeElement === document.body) focusStart();
   }, [problem]);
+  // A save clears the message while the form can't take focus, so focus the
+  // message held is given back once the form can.
+  useEffect(() => {
+    if (!saving && !problem && document.activeElement === document.body) focusStart();
+  }, [saving]);
   const adding = edit.kind === "wish" && edit.wish.title === "";
   const roomForAnother = adding && edit.list.wishes.length + (has(edit.list, edit.wish.id) ? 0 : 1) < limit.wishes;
 
