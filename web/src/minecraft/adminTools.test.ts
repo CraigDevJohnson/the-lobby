@@ -287,3 +287,21 @@ test("only signed out and no access are the page's to settle", () => {
   assert.equal(lostAccess("no_access"), true);
   for (const code of ["unavailable", "access_unavailable", "player_not_found", "not_stopped", ""]) assert.equal(lostAccess(code), false);
 });
+
+test("a removal with the operators unread says the player stops being an operator in any world", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  assert.equal(playerOutcome("remove", steve, "", "read", null), "Steve is off the allowlist and is no longer an operator in any world.");
+  // Not when the removal didn't go through.
+  assert.doesNotMatch(playerOutcome("remove", steve, "unavailable", "read", null), /operator/);
+});
+
+test("an unconfirmed allowlist change covers a world that is starting, on every page", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  for (const reread of ["read", "unread", "elsewhere"] as const) {
+    assert.match(playerOutcome("add", steve, "unavailable", reread), /a world that is starting takes the change at its next start\.$/, reread);
+  }
+  assert.equal(
+    playerOutcome("add", steve, "unavailable", "elsewhere"),
+    "We couldn’t confirm that Steve was added. Players on Minecraft Admin shows what the server has. A running world can take a minute or two to catch up, and a world that is starting takes the change at its next start.",
+  );
+});

@@ -294,8 +294,9 @@ function Players({
 
   const change = async (operation: "add" | "remove", p: Player) => {
     if (pending) return;
-    // The worlds where a player taken off is an operator until then.
-    const before = operation === "remove" ? (operatorWorlds(p, worlds, current(operators)) ?? []) : [];
+    // The worlds where a player taken off is an operator until then, or
+    // null when the operators couldn't be read.
+    const before = operation === "remove" ? operatorWorlds(p, worlds, current(operators)) : [];
     setPending(operation === "add" ? "adding" : { removing: key(p) });
     setSaid("");
     const code = await changePlayer(operation, p);
@@ -305,6 +306,8 @@ function Players({
     }
     const [{ got }, after] = await Promise.all([read(), operation === "remove" ? onRemoved() : null]);
     setPending(null);
+    // The field's error was cleared when the add was sent, so the same
+    // refusal again is a new alert.
     if (operation === "add" && (code === "player_not_found" || code === "linked_account")) {
       setProblem(playerOutcome(operation, p, code));
       return;
@@ -312,7 +315,7 @@ function Players({
     // What the operators now list says which of them went. If they can't
     // be read, the backend's rule stands: every one went.
     const still = after?.got.ok ? (operatorWorlds(p, worlds, after.got.list) ?? []) : [];
-    setSaid(playerOutcome(operation, p, code, got.ok ? "read" : "unread", before.filter((w) => !still.includes(w))));
+    setSaid(playerOutcome(operation, p, code, got.ok ? "read" : "unread", before && before.filter((w) => !still.includes(w))));
     if (operation === "add") {
       if (code === "") setName("");
     } else {
@@ -327,7 +330,12 @@ function Players({
     if (pending) return;
     const typed = name.trim();
     const wrong = nameProblem(edition, typed);
-    if (!wrong) return void change("add", { edition, name: typed });
+    if (!wrong) {
+      // A name the page can send: what was wrong with the last one goes,
+      // and comes back only if the server refuses this one.
+      setProblem("");
+      return void change("add", { edition, name: typed });
+    }
     setSaid("");
     // Cleared first, so pressing Add player again says it again.
     setProblem("");
