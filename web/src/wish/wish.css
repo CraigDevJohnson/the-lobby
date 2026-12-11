@@ -228,6 +228,7 @@
 
 .wish-items {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.625rem;
 }
 
@@ -381,8 +382,13 @@
   list-style: none;
 }
 
+.wish-store-links > li {
+  min-width: 0;
+}
+
 .wish-store-link {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   justify-content: center;
   min-width: 2.75rem;
@@ -404,6 +410,7 @@
 
 .wish-store-mark {
   display: inline-flex;
+  min-width: 0;
   align-items: center;
   gap: 0.375rem;
   font: 700 1.0625rem/1 var(--font-display);
