@@ -295,20 +295,21 @@ function slotRow(slot: Slot) {
 }
 
 // The editor in a wish's place takes focus with it when it closes. Focus goes
-// back to that wish, or to the nearest one still shown, judged by what was
-// shown around it, so the reader keeps their place under a search or filter.
-// With none shown it goes to Search.
-function useFocusAfterEditor(slot: Slot | undefined, shown: Wish[], search: RefObject<HTMLInputElement | null>) {
-  const open = useRef<{ id: string; shown: Wish[] } | null>(null);
+// back to that wish, or to the nearest one shown now, judged by where it stood
+// in the list's order, so the reader keeps their place under a search or
+// filter. With none shown it goes to Search, and with no Search, because the
+// list has no wishes left, the page puts it on the list's heading.
+function useFocusAfterEditor(slot: Slot | undefined, ordered: Wish[], shown: Wish[], search: RefObject<HTMLInputElement | null>) {
+  const open = useRef<{ id: string; ordered: Wish[] } | null>(null);
   useLayoutEffect(() => {
     if (slot) {
-      open.current = { id: slot.id, shown };
+      open.current = { id: slot.id, ordered };
       return;
     }
     const was = open.current;
     open.current = null;
     if (!was || (document.activeElement && document.activeElement !== document.body)) return;
-    const next = focusAfterEdit(was.id, was.shown, shown);
+    const next = focusAfterEdit(was.id, was.ordered, shown);
     (next ? document.getElementById(`edit-${next}`) : search.current)?.focus();
   });
 }
@@ -392,8 +393,8 @@ export function WishCollection({ wishes, busy = false, board = false, headingLev
   const orderable = editing !== undefined && (wishes?.length ?? 0) > 1;
   if (reordering && !orderable) setReordering(false);
 
-  const { shown, applied } = arrange(wishes ?? [], browse);
-  useFocusAfterEditor(slot, shown, search);
+  const { shown, ordered, applied } = arrange(wishes ?? [], browse);
+  useFocusAfterEditor(slot, ordered, shown, search);
   if (!wishes) return null;
   const movable = orderable && inSavedOrder(applied);
   const ordering = reordering && movable;
