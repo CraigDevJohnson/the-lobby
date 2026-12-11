@@ -16,6 +16,7 @@ import {
   removeQuestion,
   restoreOutcome,
   restoreQuestion,
+  retireOperator,
   sectionWorlds,
   showMore,
   sizeOf,
@@ -321,4 +322,35 @@ test("a world whose id is an Object.prototype name gets a line only from its own
   assert.equal(operatorLine(world, new Map(), listing), "");
   const made = { player: steve, operation: "add" as const, code: "", after: 1 };
   assert.equal(operatorLine(world, lastIn(world, made), listing), "Steve is an operator in constructor.");
+});
+
+test("a removal that went through takes the player out of operators the page couldn't read again", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  const alex = { edition: "java" as const, name: "Alex" };
+  const worlds = [survival, creative];
+  // Steve was made an operator in Survival (read 3 followed), then the
+  // operators' read after his removal (4) failed, so the list from 3 is kept.
+  const kept = {
+    list: [
+      { id: "survival", operators: [alex, steve] },
+      { id: "creative", operators: [steve] },
+    ],
+    failed: true,
+    at: 3,
+  };
+  const shown = retireOperator(kept, { edition: "java", name: "STEVE" }, 4);
+  // Operators lists no Steve, keeps Alex, and still says it may be out of date.
+  assert.deepEqual(operatorWorlds(steve, worlds, shown.list), []);
+  assert.deepEqual(operatorWorlds(alex, worlds, shown.list), ["Survival"]);
+  assert.equal(shown.failed, true);
+  // The line from making him an operator goes with him.
+  const made = { player: steve, operation: "add" as const, code: "", after: 3 };
+  assert.equal(operatorLine(survival, lastIn(survival, made), kept), "Steve is an operator in Survival.");
+  assert.equal(operatorLine(survival, lastIn(survival, made), shown), "");
+  // A list read since the removal is the server's own and stays as read.
+  const fresh = { list: [{ id: "survival", operators: [steve] }], failed: false, at: 4 };
+  assert.equal(retireOperator(fresh, steve, 4), fresh);
+  assert.equal(retireOperator({ ...fresh, at: 5, failed: true }, steve, 4).list, fresh.list);
+  // Never read: nothing to take him out of.
+  assert.equal(retireOperator(UNREAD, steve, 4), UNREAD);
 });

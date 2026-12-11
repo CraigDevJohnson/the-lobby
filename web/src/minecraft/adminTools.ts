@@ -73,6 +73,19 @@ export function current<T>(listing: Listing<T>): T | null {
   return listing.failed || listing.list === undefined ? null : listing.list;
 }
 
+// retireOperator is the operators as the page keeps them once p's removal
+// from the allowlist went through, which ended p's operator status in every
+// world. after is the number of the operators read that followed the
+// removal's answer. A list from that read or a later one is the server's
+// own and stays as read. An older one, kept because that read failed or a
+// newer one overtook it, drops p and keeps its mark, so the section still
+// says it may be out of date.
+export function retireOperator(operators: Listing<WorldOperators[]>, p: Player, after: number): Listing<WorldOperators[]> {
+  if (!operators.list || operators.at >= after) return operators;
+  const list = operators.list.map((w) => ({ ...w, operators: w.operators.filter((o) => !samePlayer(o, p)) }));
+  return { ...operators, list };
+}
+
 // sectionWorlds is the worlds Operators and Backups list: the mods' worlds,
 // in their order and by their names, then any world the operators answer
 // has that the mods didn't list, named by its id. With no mods' worlds it is

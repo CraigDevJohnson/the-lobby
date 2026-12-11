@@ -27,6 +27,7 @@ import {
   playerOutcome,
   removeQuestion,
   restoreArchive,
+  retireOperator,
   restoreOutcome,
   restoreQuestion,
   samePlayer,
@@ -65,7 +66,8 @@ const key = (p: Player) => `${p.edition}:${p.name.toLowerCase()}`;
 // landed later never puts an older list back, and a read that fails never
 // takes away a list already shown. read gives what it got, and its number,
 // which the Listing's at names once that read gave the list. onLost hears
-// an answer that says the Member is signed out or has lost the grant.
+// an answer that says the Member is signed out or has lost the grant. keep
+// changes the list kept, for what the page knows without reading it.
 type Reading<T> = { got: Got<T>; id: number };
 
 function useReader<T>(get: () => Promise<Got<T>>, onLost: (code: Lost) => void) {
@@ -78,7 +80,7 @@ function useReader<T>(get: () => Promise<Got<T>>, onLost: (code: Lost) => void) 
     if (!got.ok && lostAccess(got.code)) onLost(got.code);
     return { got, id };
   }, [get, onLost]);
-  return [listing, read] as const;
+  return [listing, read, setListing] as const;
 }
 
 // useShownAgain calls again when the page is shown again: from another tab,
@@ -140,7 +142,18 @@ export function AdminTools({
   // offers the allowlist's players, and a player taken off the allowlist is
   // taken off every world's operators too.
   const [players, readPlayers] = useReader(getPlayers, onLost);
-  const [operators, readOperators] = useReader(getOperators, onLost);
+  const [operators, readOperators, keepOperators] = useReader(getOperators, onLost);
+  // A player taken off the allowlist: the operators are read again, and when
+  // the removal went through, a list kept from before that read drops them,
+  // since the backend has ended their operator status in every world.
+  const removed = useCallback(
+    async (p: Player, confirmed: boolean) => {
+      const reading = await readOperators();
+      if (confirmed) keepOperators((l) => retireOperator(l, p, reading.id));
+      return reading;
+    },
+    [readOperators, keepOperators],
+  );
   const changing = useRef<Changing>({ players: false, operators: false });
   useEffect(() => {
     void readPlayers();
@@ -160,7 +173,7 @@ export function AdminTools({
         read={readPlayers}
         worlds={worlds}
         operators={operators}
-        onRemoved={readOperators}
+        onRemoved={removed}
         onLost={onLost}
         changing={changing.current}
       />
@@ -272,7 +285,7 @@ function Players({
   read: () => Promise<Reading<Player[]>>;
   worlds: World[];
   operators: Listing<WorldOperators[]>;
-  onRemoved: () => Promise<Reading<WorldOperators[]>>;
+  onRemoved: (p: Player, confirmed: boolean) => Promise<Reading<WorldOperators[]>>;
   onLost: (code: Lost) => void;
   changing: Changing;
 }) {
@@ -309,7 +322,7 @@ function Players({
       setPending(null);
       return onLost(code);
     }
-    const [{ got }, after] = await Promise.all([read(), operation === "remove" ? onRemoved() : null]);
+    const [{ got }, after] = await Promise.all([read(), operation === "remove" ? onRemoved(p, code === "") : null]);
     setPending(null);
     // The field's error was cleared when the add was sent, so the same
     // refusal again is a new alert.
