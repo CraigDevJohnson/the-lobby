@@ -288,7 +288,7 @@ export function WorldValues({
             label: name ? "Java address" : "Server address",
             value: world.connection.java ? javaAddress(world.connection.java) : undefined,
             copy: "Copy address",
-            copyFor: name ? `Copy Java address for ${name}` : undefined,
+            copyFor: name ? `Copy address, Java, ${name}` : undefined,
             copied: name ? `${name}’s address copied.` : "Address copied.",
             press: ready,
           },
@@ -299,7 +299,7 @@ export function WorldValues({
               label: name ? "Bedrock address" : "Server address",
               value: world.connection.bedrock?.address,
               copy: "Copy address",
-              copyFor: name ? `Copy Bedrock address for ${name}` : undefined,
+              copyFor: name ? `Copy address, Bedrock, ${name}` : undefined,
               copied: name ? `${name}’s address copied.` : "Address copied.",
               press: ready,
             },
@@ -307,7 +307,7 @@ export function WorldValues({
               label: "Port",
               value: world.connection.bedrock ? String(world.connection.bedrock.port) : undefined,
               copy: "Copy port",
-              copyFor: name ? `Copy port for ${name}` : undefined,
+              copyFor: name ? `Copy port, ${name}` : undefined,
               copied: name ? `${name}’s port copied.` : "Port copied.",
               press: false,
             },
@@ -406,7 +406,9 @@ type Copyable = {
   label: string;
   value: string | undefined;
   copy: string; // the button's words
-  copyFor?: string; // the button's name, saying which world and edition
+  // The button's name, saying which edition and world after the words on
+  // it, so it starts with what a voice user reads there (WCAG 2.5.3).
+  copyFor?: string;
   copied: string;
   press: boolean;
 };
