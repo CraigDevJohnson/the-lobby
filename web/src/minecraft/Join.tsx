@@ -155,7 +155,7 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
   );
 }
 
-// The steps for the chosen device and what to check before joining. Each
+// What to check before joining, then the steps for the chosen device. Each
 // world's values are with that world, so the steps name no address.
 export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]; device: Device; choose: Choose }) {
   const named = worlds.some((w) => w.id);
@@ -163,6 +163,22 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
   const example = (worlds.find((w) => w.state === "ready") ?? worlds[0])?.name ?? "";
   return (
     <>
+      <div className="mc-before">
+        <p>
+          <strong>Before you join:</strong> sign in to Minecraft with the account Craig added to the{" "}
+          {named ? "worlds" : "server"}, and make sure it’s allowed to play multiplayer. Your Lobby sign-in doesn’t add
+          your Minecraft account.
+        </p>
+        {device !== "console" && (
+          <p>
+            <strong>Xbox, PlayStation or Switch?</strong>{" "}
+            <button type="button" className="mc-text-button" onClick={() => choose("console", true)}>
+              See console help
+            </button>
+          </p>
+        )}
+      </div>
+
       <Panel id="java" shown={device}>
         <p id="lead-java" className="mc-guide-lead">
           {anyReady
@@ -230,7 +246,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
           <p id="lead-console" className="mc-guide-lead">Playing on Xbox, PlayStation or Switch? Console setup needs extra help.</p>
           <p>
             Consoles don’t have the <strong>Add Server</strong> option that Bedrock has on computers, phones and
-            tablets, so the steps above don’t work there.
+            tablets, so the Bedrock steps don’t work there.
           </p>
           <p className="mc-unconfirmed">
             Joining {named ? "these worlds" : "this server"} from your console hasn’t been confirmed yet.
@@ -242,21 +258,6 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
         </div>
       </Panel>
 
-      <div className="mc-before">
-        <p>
-          <strong>Before you join:</strong> sign in to Minecraft with the account Craig added to the{" "}
-          {named ? "worlds" : "server"}, and make sure it’s allowed to play multiplayer. Your Lobby sign-in doesn’t add
-          your Minecraft account.
-        </p>
-        {device !== "console" && (
-          <p>
-            <strong>Xbox, PlayStation or Switch?</strong>{" "}
-            <button type="button" className="mc-text-button" onClick={() => choose("console", true)}>
-              See console help
-            </button>
-          </p>
-        )}
-      </div>
     </>
   );
 }
@@ -323,7 +324,7 @@ export function WorldValues({
   if (device === "console")
     return (
       <div className="mc-join-values">
-        <p className="mc-value-missing">Joining from a console hasn’t been confirmed yet.</p>
+        <p className="mc-value-missing">No console address yet. See Console help below.</p>
       </div>
     );
 

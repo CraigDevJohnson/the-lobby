@@ -3270,7 +3270,7 @@ a:hover {
 
 /* That target hangs 0.65rem under the block's last line and its focus ring
    6px further, so the block is cut that much lower while the steps settle.
-   It is the guide's last row at every width, with nothing under it. */
+   Under 52rem the steps follow it, and the space above them covers that. */
 .mc-guide[data-settling] > .mc-before {
   clip-path: inset(-0.75rem -0.75rem calc(-0.65rem - 7px));
 }
