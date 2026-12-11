@@ -3655,8 +3655,11 @@ a:hover {
   display: grid;
   justify-items: start;
   gap: 0.625rem;
-  margin-top: 1rem;
   font-weight: 600;
+}
+
+.mcx-unread:has(> :not(:empty)) {
+  margin-top: 1rem;
 }
 
 /* An empty live region stays in the accessibility tree, so what it says

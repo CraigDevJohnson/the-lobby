@@ -58,8 +58,13 @@ export function SiteCard() {
       </h2>
       <p className="mcx-lead">{siteLead(window.location.host, site?.environment ?? "")}</p>
       {site === undefined && <p className="mcx-quiet">Checking the site…</p>}
-      {site === null && (
-        <p className="mcx-quiet" role={failedOnPress ? "alert" : "status"}>
+      {/* The status is there before the first check answers, so a first
+          check that fails is read out. */}
+      <div role="status">
+        {site === null && !failedOnPress && <p className="mcx-quiet">We couldn’t check the site just now.</p>}
+      </div>
+      {site === null && failedOnPress && (
+        <p className="mcx-quiet" role="alert">
           We couldn’t check the site just now.
         </p>
       )}

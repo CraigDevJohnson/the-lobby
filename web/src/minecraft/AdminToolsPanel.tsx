@@ -90,12 +90,12 @@ function Section({
   );
 }
 
-// A list that couldn't be read, with a way to read it again. Retry stays in
-// place while it asks, and says so when the list still can't be read. The
-// first failure is a status, so sections that fail together are read out in
-// turn; a Retry that still fails is the alert. Retry's own words sit outside
-// both, so they are never read out as news.
-function Unread({ what, retry }: { what: string; retry: () => Promise<boolean> }) {
+// A list that couldn't be read, with a way to read it again. It is there
+// from the start, empty, so the first failure arrives in a status that
+// already exists and sections that fail together are read out in turn. A
+// Retry that still fails is the alert. Retry stays in place while it asks,
+// and its own words sit outside both, so they are never read out as news.
+function Unread({ failed, what, retry }: { failed: boolean; what: string; retry: () => Promise<boolean> }) {
   const [checking, setChecking] = useState(false);
   const [said, setSaid] = useState("");
   const again = async () => {
@@ -108,17 +108,19 @@ function Unread({ what, retry }: { what: string; retry: () => Promise<boolean> }
   };
   return (
     <div className="mcx-unread">
-      <p role="status">We can’t load {what} right now.</p>
-      <button
-        className="quiet-button"
-        type="button"
-        aria-disabled={checking || undefined}
-        data-busy={checking || undefined}
-        onClick={() => void again()}
-      >
-        {checking ? "Checking…" : "Retry"}
-      </button>
-      <p role="alert">{said}</p>
+      <p role="status">{failed && `We can’t load ${what} right now.`}</p>
+      {failed && (
+        <button
+          className="quiet-button"
+          type="button"
+          aria-disabled={checking || undefined}
+          data-busy={checking || undefined}
+          onClick={() => void again()}
+        >
+          {checking ? "Checking…" : "Retry"}
+        </button>
+      )}
+      <p role="alert">{failed && said}</p>
     </div>
   );
 }
@@ -222,7 +224,7 @@ function Players({
   return (
     <Section title="Players" lead="Who can join. Every world shares this one allowlist." titleRef={title}>
       {players === undefined && <p className="mcx-quiet">Loading the players…</p>}
-      {players === null && <Unread what="the players" retry={retry} />}
+      <Unread failed={players === null} what="the players" retry={retry} />
       {players && players.length === 0 && <p className="mcx-quiet">Nobody is on the allowlist yet.</p>}
       {players && players.length > 0 && (
         <ul className="mcx-list" role="list">
@@ -370,7 +372,7 @@ function Operators({
       titleRef={title}
     >
       {listed === undefined && <p className="mcx-quiet">Loading the operators…</p>}
-      {listed === null && <Unread what="the operators" retry={retry} />}
+      <Unread failed={listed === null} what="the operators" retry={retry} />
       {listed &&
         worlds.map((w) => {
           const ops = listed.find((l) => l.id === w.id)?.operators ?? [];
@@ -547,7 +549,7 @@ function WorldBackups({ world }: { world: World }) {
           )}
         </button>
       )}
-      {archives === null && <Unread what={`${world.name}’s backups`} retry={read} />}
+      <Unread failed={archives === null} what={`${world.name}’s backups`} retry={read} />
       {Array.isArray(archives) && archives.length === 0 && (
         <p className="mcx-quiet" tabIndex={-1}>
           No backups yet.
