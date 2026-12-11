@@ -2739,6 +2739,24 @@ a:hover {
   stroke: none;
 }
 
+/* In forced colours the glyph draws in the text colour, as Foundry's mark
+   does; the tick on the filled block takes the page colour. */
+@media (forced-colors: active) {
+  .mc-glyph * {
+    stroke: CanvasText;
+  }
+
+  .mc-glyph[data-mark="on"] .mc-glyph-hex,
+  .mc-glyph-moon,
+  .mc-glyph circle {
+    fill: CanvasText;
+  }
+
+  .mc-glyph-tick {
+    stroke: Canvas;
+  }
+}
+
 .mc-glyph-ghost,
 .mc-glyph-moon,
 .mc-glyph-busy,
@@ -2821,7 +2839,8 @@ a:hover {
 /* In forced colours a control that takes no press reads as GrayText; one
    whose request is on its way (data-busy) keeps full strength. */
 @media (forced-colors: active) {
-  .tactile:is(:disabled, [aria-disabled="true"]):not([data-busy]) {
+  .tactile:is(:disabled, [aria-disabled="true"]):not([data-busy]),
+  .soccer .soccer-action[aria-disabled="true"]:not([data-busy]) {
     opacity: 1;
     color: GrayText;
     border-color: GrayText;
@@ -3626,15 +3645,12 @@ a:hover {
   outline-offset: 3px;
 }
 
-/* The drawn navy chevron vanishes on a dark forced-colours canvas, so every
-   styled menu (here, Let's Plan Soccer's and the Wish List's) falls back to
-   the native arrow there. */
+/* The drawn navy chevron vanishes on a dark forced-colours canvas, so the
+   styled menus (here and Let's Plan Soccer's) fall back to the native arrow
+   there. */
 @media (forced-colors: active) {
   .soccer-select,
-  .mcx-pick select,
-  .wish-editor select,
-  .wish-browse select,
-  .wish-count select {
+  .mcx-pick select {
     appearance: auto;
     padding-right: 0.875rem;
     background-image: none;
