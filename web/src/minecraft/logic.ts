@@ -259,10 +259,11 @@ export function announcement(before: ServerState | undefined, after: ServerStatu
 }
 
 // How long the page waits before asking again: often while any world is on
-// its way somewhere, rarely otherwise.
-const busyState = (s: ServerState) => s === "starting" || s === "stopping";
+// its way somewhere, rarely otherwise. A world that was on its way when a
+// check failed still is, as far as the page knows.
+const busyState = (s: ServerState | undefined) => s === "starting" || s === "stopping";
 export const pollDelay = (worlds: readonly ServerStatus[]) =>
-  worlds.some((w) => busyState(w.state)) ? 5_000 : 30_000;
+  worlds.some((w) => busyState(w.state) || (w.state === "unknown" && busyState(w.lastKnown))) ? 5_000 : 30_000;
 
 // After this long in "starting" as seen from the page, it says the start is
 // slow and that nothing needs pressing. It never calls a slow start failed.
