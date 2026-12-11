@@ -2950,8 +2950,10 @@ a:hover {
   background: rgb(226 246 241 / 0.4);
 }
 
+/* Drawn as a rule, like the marker, so it also shows where colours are
+   forced. */
 .mc-tab[aria-selected="true"]::after {
-  background: var(--seafoam);
+  border-top: 4px solid var(--seafoam);
 }
 
 /* The marker: one seafoam underline for the whole bar, cut down to the
@@ -2992,6 +2994,7 @@ a:hover {
 /* The chosen tab's own underline steps aside at once, with no fade under
    the marker that has taken its place. */
 .mc-tabs[data-marker] .mc-tab[aria-selected="true"]::after {
+  border-top: 0;
   background: none;
   transition: none;
 }
@@ -5291,6 +5294,6 @@ a:hover {
   }
 
   .mc-tabs[data-marker] .mc-tab[aria-selected="true"]::after {
-    background: var(--seafoam);
+    border-top: 4px solid var(--seafoam);
   }
 }
