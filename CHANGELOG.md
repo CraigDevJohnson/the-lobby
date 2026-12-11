@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Lobby Admin no longer gives or takes Lobby Admin: a Member who holds it has a line saying so, and only the Owner command changes it. Remove now names everything it deletes and says a Minecraft player stays on the allowlist. Each change is said in that Member's row, the asker's row comes first, an invite for a listed Member links to their row, and a refused player name keeps the question open with what was typed. On a wide screen Invite and Site stand beside the Members, and on a phone the page is shorter (#206, ADR 0013).
 - Link a wish list to the person's wish lists at other stores, such as an Amazon wish list, so those wishes are not added twice. The family and anyone with the share link see each one as that store's logo, or a globe for a store the site does not know, linked to the store's list. The site never asks those pages for anything. Privacy and the share panel now say so (#191, ADR 0019).
 - Show a picture beside a wish that has a product link. When an editor saves a new or changed link, the site looks on that page for a picture of the product, and the editor can remove one they do not want. Family lists and share links load each picture from the site that hosts it. Privacy and the share panel now say so (#170, ADR 0019).
 - Show each Member the wishes they marked purchased, grouped by list with claimed counts, under **Your purchases** in Wish Lists. A Member can adjust or undo a mark there or open that person's full list (#166).
