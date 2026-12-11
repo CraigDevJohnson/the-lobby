@@ -456,7 +456,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
             >
               {view.retrying ? "Checking…" : "Retry"}
             </button>
-            {view.retried && !view.retrying && <p className="fd-rechecked">{STILL_NO_ACCESS}</p>}
+            {view.retried && !view.retrying && <p className="fd-rechecked" aria-hidden="true">{STILL_NO_ACCESS}</p>}
           </Problem>
         )}
 
@@ -614,7 +614,7 @@ function CheckAvailability({
         >
           {asking ? "Checking…" : "Check again"}
         </button>
-        {outcome && !refreshing && <p className="fd-rechecked">{outcome}</p>}
+        {outcome && !refreshing && <p className="fd-rechecked" aria-hidden="true">{outcome}</p>}
       </div>
     </section>
   );

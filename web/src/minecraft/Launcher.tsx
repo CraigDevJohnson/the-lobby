@@ -492,7 +492,7 @@ export function Launcher() {
             >
               {view.retrying ? "Checking…" : "Retry"}
             </button>
-            {view.retried && !view.retrying && <p className="mc-rechecked">{STILL_NO_ACCESS}</p>}
+            {view.retried && !view.retrying && <p className="mc-rechecked" aria-hidden="true">{STILL_NO_ACCESS}</p>}
           </ProblemPanel>
         )}
 
@@ -763,7 +763,7 @@ function WorldCard({
             >
               {refreshing ? "Checking status…" : "Check status again"}
             </button>
-            {rechecked && !refreshing && <p className="mc-rechecked">{RECHECKED}</p>}
+            {rechecked && !refreshing && <p className="mc-rechecked" aria-hidden="true">{RECHECKED}</p>}
           </>
         )}
 

@@ -326,7 +326,7 @@ export function MinecraftAdmin() {
               {view.retrying ? "Checking…" : "Retry"}
             </button>
             {view.retried && !view.retrying && (
-              <p className="mc-rechecked">{view.kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
+              <p className="mc-rechecked" aria-hidden="true">{view.kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
             )}
           </Problem>
         )}
@@ -347,7 +347,7 @@ export function MinecraftAdmin() {
                 Back to Tools
               </a>
             </div>
-            {reread === "same" && <p className="mc-rechecked">{NO_WORLDS.still}</p>}
+            {reread === "same" && <p className="mc-rechecked" aria-hidden="true">{NO_WORLDS.still}</p>}
           </Problem>
         )}
 

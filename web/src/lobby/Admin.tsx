@@ -373,7 +373,7 @@ export function LobbyAdmin() {
               {view.retrying ? "Checking…" : "Retry"}
             </button>
             {view.retried && !view.retrying && (
-              <p className="la-rechecked">{view.kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
+              <p className="la-rechecked" aria-hidden="true">{view.kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
             )}
           </Problem>
         )}
