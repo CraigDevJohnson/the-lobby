@@ -29,9 +29,9 @@ import {
   playerOutcome,
   removeQuestion,
   restoreArchive,
-  retireOperator,
   restoreOutcome,
   restoreQuestion,
+  retireOperator,
   samePlayer,
   sectionWorlds,
   showMore,
@@ -69,9 +69,10 @@ const key = (p: Player) => `${p.edition}:${p.name.toLowerCase()}`;
 // landed later never puts an older list back, and a read that fails never
 // takes away a list already shown. read gives what it got, its number,
 // which the Listing's at names once that read gave the list, and whether
-// the section shows its answer: false when a newer read had started. onLost hears
-// an answer that says the Member is signed out or has lost the grant. keep
-// changes the list kept, for what the page knows without reading it.
+// the section shows its answer: false when a newer read had started.
+// onLost hears an answer that says the Member is signed out or has lost
+// the grant. keep changes the list kept, for what the page knows without
+// reading it.
 type Reading<T> = { got: Got<T>; id: number; applied: boolean };
 
 function useReader<T>(get: () => Promise<Got<T>>, onLost: (code: Lost) => void) {
