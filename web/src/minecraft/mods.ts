@@ -162,8 +162,10 @@ export function stackUnder(worlds: number): number {
   return Math.max(48, Math.ceil((card + 1) / 0.9));
 }
 
-// The setting each cell had when the page first showed it, a cell to a key.
-// An id can't hold "/", so a key is one world's one mod.
+// The setting each cell had when the page first showed it this visit, a
+// cell to a key. An id can't hold "/", so a key is one world's one mod. It
+// lives in the page alone: the backend says nothing about what is waiting
+// for a world's next start, so a reload starts it again.
 export type Settings = ReadonlyMap<string, boolean>;
 
 // firstSeen adds the cells an answer has that the page hasn't shown before,
@@ -183,8 +185,8 @@ export function firstSeen(prev: Settings | null, worlds: ModWorld[]): Settings {
 }
 
 // changedSince says whether a mod's setting in a world differs from the one
-// it had when the page first showed it, which is what the grid marks "From
-// next start". Switching it back clears the mark.
+// it had when the page first showed it, which is what the grid marks
+// CHANGED. Switching it back clears the mark.
 export function changedSince(first: Settings | null, world: string, m: Mod): boolean {
   const was = first?.get(`${world}/${m.id}`);
   return was !== undefined && was !== m.enabled;
@@ -219,6 +221,10 @@ export const NO_MODS = {
   detail: "When the server offers one, it’s listed here with a switch for each world that has it.",
 };
 
+// The mark on a switch whose setting differs from the one the page first
+// showed this visit. It says only what the page saw: a reload clears it.
+export const CHANGED = "Changed this visit";
+
 // Why a switch takes no presses while another is on its way, for assistive
 // technology; the dimmed switches and the wait pointer say it to the eye.
 export const WAITING = "Waiting for another switch to finish";
@@ -239,8 +245,96 @@ export function unswitched(reason: "unknown_world" | "unknown_mod" | "unavailabl
   }
 }
 
-export type ModsAnswer = { kind: "mods"; worlds: ModWorld[] } | Problem;
+// unavailable.confirmed: the site itself answered, past its check of the
+// grant, so the Member has the grant even though the mods couldn't be read.
+export type ModsAnswer =
+  | { kind: "mods"; worlds: ModWorld[] }
+  | Exclude<Problem, { kind: "unavailable" }>
+  | { kind: "unavailable"; confirmed: boolean };
 export type SwitchAnswer = ModsAnswer | { kind: "refused"; code: "unknown_world" | "unknown_mod" };
+
+// Whether this Member may use Minecraft Admin, as the site last said. It is
+// "checking" until an answer settles it, and an answer the site itself
+// didn't give settles nothing.
+export type Access = "checking" | "signed-out" | "denied" | "access-failed" | "not-configured" | "granted";
+
+// The mods as the last read found them. note: a switch the page couldn't
+// confirm, kept until the mods can be read again.
+export type ModsView = { kind: "listed"; worlds: ModWorld[] } | { kind: "unavailable"; note?: string };
+
+// What the page knows from the mods answers: access, the mods once read,
+// and the worlds the mods last listed this visit, which Operators and
+// Backups keep while the mods can't be read.
+export type AdminState = { access: Access; mods: ModsView | null; known: ModWorld[] | null };
+
+export const START: AdminState = { access: "checking", mods: null, known: null };
+
+// afterMods is the page after a mods answer. A list, or the site's own
+// answer that it couldn't read one, shows the Member has the grant, and the
+// grant holds for the visit until an answer says signed out or no access.
+// Before then, an answer the site didn't give leaves access unsettled.
+export function afterMods(state: AdminState, answer: ModsAnswer): AdminState {
+  const granted = state.access === "granted";
+  switch (answer.kind) {
+    case "mods":
+      return { access: "granted", mods: { kind: "listed", worlds: answer.worlds }, known: answer.worlds };
+    case "unavailable": {
+      const mods = state.mods?.kind === "unavailable" ? state.mods : { kind: "unavailable" as const };
+      return { ...state, access: granted || answer.confirmed ? "granted" : "checking", mods };
+    }
+    case "access-failed":
+      return granted ? { ...state, mods: { kind: "unavailable" } } : { ...state, access: "access-failed" };
+    default:
+      return { ...state, access: answer.kind };
+  }
+}
+
+// What the page shows for its state. The first five replace the page with a
+// panel; "unreachable" is the mods not read before the grant was settled.
+// The last four are the Mods section of a page with the grant, whose other
+// sections show whatever the mods do.
+export type Scene =
+  | "checking"
+  | "signed-out"
+  | "denied"
+  | "access-failed"
+  | "not-configured"
+  | "unreachable"
+  | "mods-unavailable"
+  | "no-worlds"
+  | "no-mods"
+  | "grid";
+
+export function adminScene({ access, mods }: AdminState): Scene {
+  if (access !== "granted") return access === "checking" && mods?.kind === "unavailable" ? "unreachable" : access;
+  if (mods?.kind !== "listed") return "mods-unavailable";
+  if (mods.worlds.length === 0) return "no-worlds";
+  return mods.worlds.every((w) => w.mods.length === 0) ? "no-mods" : "grid";
+}
+
+// The codes the site's check of the grant answers with, before it asks the
+// backend anything.
+const GRANT: Record<string, Exclude<Problem, { kind: "unavailable" }>> = {
+  signed_out: { kind: "signed-out" },
+  no_access: { kind: "denied" },
+  access_unavailable: { kind: "access-failed" },
+  not_configured: { kind: "not-configured" },
+  no_server: { kind: "not-configured" },
+};
+
+// modsReply reads the site's answer to /mods: its status and its body, or
+// null when the body wasn't JSON. Any other JSON code is the site's own
+// answer after the grant was checked, as is a 200 the page couldn't read.
+export function modsReply(status: number, body: unknown): SwitchAnswer {
+  if (status >= 200 && status < 300) {
+    const worlds = parseMods(body);
+    return worlds ? { kind: "mods", worlds } : { kind: "unavailable", confirmed: true };
+  }
+  const code = (body as { code?: unknown } | null)?.code;
+  if (typeof code !== "string") return { kind: "unavailable", confirmed: false };
+  if (status === 409 && (code === "unknown_world" || code === "unknown_mod")) return { kind: "refused", code };
+  return Object.hasOwn(GRANT, code) ? GRANT[code] : { kind: "unavailable", confirmed: true };
+}
 
 async function call(init?: RequestInit): Promise<SwitchAnswer> {
   let res: Response;
@@ -251,7 +345,7 @@ async function call(init?: RequestInit): Promise<SwitchAnswer> {
       headers: { Accept: "application/json", ...init?.headers },
     });
   } catch {
-    return { kind: "unavailable" };
+    return { kind: "unavailable", confirmed: false };
   }
   let body: unknown = null;
   try {
@@ -259,30 +353,12 @@ async function call(init?: RequestInit): Promise<SwitchAnswer> {
   } catch {
     // Not one of the site's own answers.
   }
-  if (res.ok) {
-    const worlds = parseMods(body);
-    return worlds ? { kind: "mods", worlds } : { kind: "unavailable" };
-  }
-  const code = (body as { code?: unknown } | null)?.code;
-  if (res.status === 409 && (code === "unknown_world" || code === "unknown_mod")) return { kind: "refused", code };
-  switch (code) {
-    case "signed_out":
-      return { kind: "signed-out" };
-    case "no_access":
-      return { kind: "denied" };
-    case "access_unavailable":
-      return { kind: "access-failed" };
-    case "not_configured":
-    case "no_server":
-      return { kind: "not-configured" };
-    default:
-      return { kind: "unavailable" };
-  }
+  return modsReply(res.status, body);
 }
 
 export async function getMods(): Promise<ModsAnswer> {
   const answer = await call();
-  return answer.kind === "refused" ? { kind: "unavailable" } : answer;
+  return answer.kind === "refused" ? { kind: "unavailable", confirmed: true } : answer;
 }
 
 export const switchMod = (world: string, mod: string, enabled: boolean) =>

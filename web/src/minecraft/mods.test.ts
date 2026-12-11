@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  adminScene,
+  afterMods,
+  START,
   changedSince,
   firstSeen,
   countLine,
@@ -282,4 +285,49 @@ test("modsReply says whether the site itself answered when the mods can't be rea
   assert.deepEqual(modsReply(503, { code: "not_configured" }), { kind: "not-configured" });
   assert.deepEqual(modsReply(404, { code: "no_server" }), { kind: "not-configured" });
   assert.deepEqual(modsReply(409, { code: "unknown_mod" }), { kind: "refused", code: "unknown_mod" });
+});
+
+test("a mods failure never takes away the grant once the site has shown it", () => {
+  const worlds = [{ id: "creative", name: "Creative", mods: [fawe] }];
+  const listed = afterMods(START, { kind: "mods", worlds });
+  assert.deepEqual(listed, { access: "granted", mods: { kind: "listed", worlds }, known: worlds });
+  assert.equal(adminScene(listed), "grid");
+  // A later read that fails, whoever answered, keeps the grant and the worlds.
+  for (const confirmed of [true, false]) {
+    const failed = afterMods(listed, { kind: "unavailable", confirmed });
+    assert.deepEqual(failed, { access: "granted", mods: { kind: "unavailable" }, known: worlds });
+    assert.equal(adminScene(failed), "mods-unavailable");
+  }
+  assert.equal(adminScene(afterMods(listed, { kind: "access-failed" })), "mods-unavailable");
+  // Only signing out or losing the grant ends it.
+  assert.equal(adminScene(afterMods(listed, { kind: "signed-out" })), "signed-out");
+  assert.equal(adminScene(afterMods(listed, { kind: "denied" })), "denied");
+  assert.equal(adminScene(afterMods(listed, { kind: "not-configured" })), "not-configured");
+});
+
+test("before the grant is shown, only the site's own answer settles it", () => {
+  assert.equal(adminScene(START), "checking");
+  const confirmed = afterMods(START, { kind: "unavailable", confirmed: true });
+  assert.deepEqual(confirmed, { access: "granted", mods: { kind: "unavailable" }, known: null });
+  assert.equal(adminScene(confirmed), "mods-unavailable");
+  assert.equal(adminScene(afterMods(START, { kind: "unavailable", confirmed: false })), "unreachable");
+  assert.equal(adminScene(afterMods(START, { kind: "access-failed" })), "access-failed");
+  // A Retry from there that the site answers brings the page with the grant.
+  const unreachable = afterMods(START, { kind: "unavailable", confirmed: false });
+  assert.equal(adminScene(afterMods(unreachable, { kind: "unavailable", confirmed: true })), "mods-unavailable");
+});
+
+test("a note about an unconfirmed switch stays until the mods are read", () => {
+  const worlds = [{ id: "creative", name: "Creative", mods: [fawe] }];
+  const noted = { access: "granted" as const, mods: { kind: "unavailable" as const, note: "Unsure." }, known: worlds };
+  assert.deepEqual(afterMods(noted, { kind: "unavailable", confirmed: true }).mods, { kind: "unavailable", note: "Unsure." });
+  assert.deepEqual(afterMods(noted, { kind: "mods", worlds }).mods, { kind: "listed", worlds });
+});
+
+test("adminScene tells a server with no worlds from worlds with no mods", () => {
+  const granted = (worlds: { id: string; name: string; mods: (typeof fawe)[] }[]) =>
+    adminScene({ access: "granted", mods: { kind: "listed", worlds }, known: worlds });
+  assert.equal(granted([]), "no-worlds");
+  assert.equal(granted([{ id: "creative", name: "Creative", mods: [] }]), "no-mods");
+  assert.equal(granted([{ id: "creative", name: "Creative", mods: [fawe] }]), "grid");
 });
