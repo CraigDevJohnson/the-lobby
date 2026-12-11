@@ -91,6 +91,7 @@ export function LobbyAdmin() {
   const problemTitle = useRef<HTMLParagraphElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const listStatus = useRef<HTMLParagraphElement>(null);
+  const focusNext = useFocusNext();
   // Said aloud only: a Retry that came back with the same problem.
   const [said, setSaid] = useState("");
 
@@ -161,8 +162,8 @@ export function LobbyAdmin() {
       setView({ kind, retrying: false, retried: true, note });
       requestAnimationFrame(() => setSaid(kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE));
     }
-    else if (shown) requestAnimationFrame(() => (problemTitle.current ?? title.current)?.focus());
-  }, [view, load]);
+    else if (shown) focusNext(() => problemTitle.current ?? title.current);
+  }, [view, load, focusNext]);
 
   // change sends one change and shows the list it answers with. A refusal
   // or an answer the page can't read is followed by a fresh read, so the
@@ -234,7 +235,7 @@ export function LobbyAdmin() {
     setOffering("");
     setListSaid(playerOutcome("add", p, code, false));
     // The question and its buttons are gone, so focus goes to what happened.
-    requestAnimationFrame(() => listStatus.current?.focus());
+    focusNext(() => listStatus.current);
   };
 
   const remove = async (m: Member) => {
@@ -244,14 +245,14 @@ export function LobbyAdmin() {
     if (code === "") setAdded((a) => (a?.email === m.email ? null : a));
     setListSaid(removeOutcome(m.email, code));
     // The row and its buttons are gone, so focus goes to what happened.
-    requestAnimationFrame(() => listStatus.current?.focus());
+    focusNext(() => listStatus.current);
   };
 
   const signOut = async (m: Member, self: boolean) => {
     const code = await change({ kind: "sign-out", email: m.email }, () => signOutMember(m.email));
     if (code === "busy") return;
     setListSaid(signOutOutcome(m.email, self, code));
-    requestAnimationFrame(() => listStatus.current?.focus());
+    focusNext(() => listStatus.current);
   };
 
   // add adds a Member and then, only once they are one, sends their player
