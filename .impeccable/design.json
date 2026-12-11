@@ -336,7 +336,7 @@
       {
         "name": "status-turn",
         "value": "1.4s linear infinite",
-        "purpose": "The busy arrow beside a Minecraft world's state while that world is starting (from the press of its Start) or stopping, and Foundry's while a fresh reading says it is starting or shutting down. It and the loading dots loop for as long as their wait lasts; nothing else loops, and the VIP marquee's chase is cut off by its timer."
+        "purpose": "Foundry's busy arrow while a fresh reading says it is starting or shutting down. It and the loading dots loop for as long as their wait lasts; nothing else loops, and the VIP marquee's chase is cut off by its timer. Minecraft's busy arrow, beside a world that is starting or stopping, turns once in 1.2s with the ease-out curve as it arrives and then rests, so nothing on the Launcher's board loops while a world takes minutes to start."
       },
       {
         "name": "tool-stamp",
