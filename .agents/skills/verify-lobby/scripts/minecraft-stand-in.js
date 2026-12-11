@@ -22,12 +22,22 @@
 // nothing. A change to the allowlist or the operators takes no time here, and
 // no name is linked to another account.
 //
+// A recipe can make the mods unreadable, as when the Launcher cannot read
+// them: POST /cdn-cgi/stand-in/mods-down, sent to this stand-in's own
+// address, makes GET /mods and POST /mods answer the Launcher's 502
+// mods_unconfirmed until POST /cdn-cgi/stand-in/mods-up. Like the health
+// check, both are at addresses the Launcher could never have, and the site
+// never forwards a request to them.
+//
 // usage: minecraft-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
 
 const { serve, target, log } = require("./lib/local");
 
 const HEALTH = "/cdn-cgi/stand-in/health";
+const MODS_DOWN = "/cdn-cgi/stand-in/mods-down";
+const MODS_UP = "/cdn-cgi/stand-in/mods-up";
+let modsDown = false;
 const WORLDS = [
   { id: "survival", name: "Survival", state: "stopped", busy: false, operators: [] },
   { id: "creative", name: "Creative", state: "ready", busy: true, operators: [] },
@@ -97,6 +107,8 @@ const worldOf = (id) => WORLDS.find((each) => each.id === id);
 const orFirst = (id) => worldOf(id || WORLDS[0].id);
 const refuse = (code, status = 409, more = {}) => [status, { code, ...more }];
 const BAD = refuse("bad_request", 400);
+// What the Launcher answers when it cannot read the mods.
+const UNREAD_MODS = [502, { code: "mods_unconfirmed" }];
 const ROUTES = {
   "GET /server": ({ query, member }) => {
     const one = query.get("world");
@@ -127,8 +139,9 @@ const ROUTES = {
     world.state = "stopping";
     return [202, status(world)];
   },
-  "GET /mods": () => [200, mods()],
+  "GET /mods": () => (modsDown ? UNREAD_MODS : [200, mods()]),
   "POST /mods": ({ body }) => {
+    if (modsDown) return UNREAD_MODS;
     const sent = read(body, { world: "string", mod: "string", enabled: "boolean" });
     if (!sent || sent.enabled === undefined) return BAD;
     if (!worldOf(sent.world)) return refuse("unknown_world");
@@ -184,7 +197,10 @@ function answer(req, res, body) {
   let code;
   let value;
   if (req.method === "GET" && pathname === HEALTH) code = 204;
-  else if (route) [code, value] = route({ body, member, query: url.searchParams });
+  else if (req.method === "POST" && (pathname === MODS_DOWN || pathname === MODS_UP)) {
+    modsDown = pathname === MODS_DOWN;
+    code = 204;
+  } else if (route) [code, value] = route({ body, member, query: url.searchParams });
   // Go's own answers, which are words and not JSON.
   else [code, value] = Object.keys(ROUTES).some((each) => each.endsWith(` ${pathname}`)) ? [405, "Method Not Allowed\n"] : [404, "404 page not found\n"];
   const text = value === undefined ? "" : typeof value === "string" ? value : JSON.stringify(value);

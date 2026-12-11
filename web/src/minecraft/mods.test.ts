@@ -7,6 +7,7 @@ import {
   findMods,
   launcherCue,
   modGrid,
+  modsReply,
   notOffered,
   parseMods,
   stackUnder,
@@ -261,4 +262,24 @@ test("stackUnder widens with the number of worlds and never drops under a phone'
   assert.equal(stackUnder(5), 70);
   // More columns than the page's widest can hold: always stacked.
   assert.equal(stackUnder(8), 9999);
+});
+
+test("modsReply says whether the site itself answered when the mods can't be read", () => {
+  const listed = { worlds: [{ id: "creative", name: "Creative", mods: [fawe] }] };
+  assert.deepEqual(modsReply(200, listed), { kind: "mods", worlds: parseMods(listed) });
+  // The site's own answers, past its check of the grant.
+  assert.deepEqual(modsReply(503, { code: "tool_unavailable" }), { kind: "unavailable", confirmed: true });
+  assert.deepEqual(modsReply(200, { nothing: true }), { kind: "unavailable", confirmed: true });
+  assert.deepEqual(modsReply(200, null), { kind: "unavailable", confirmed: true });
+  assert.deepEqual(modsReply(400, { code: "bad_request" }), { kind: "unavailable", confirmed: true });
+  // Not the site's answer: no JSON code, or nothing it wrote.
+  assert.deepEqual(modsReply(502, null), { kind: "unavailable", confirmed: false });
+  assert.deepEqual(modsReply(500, { message: "no code" }), { kind: "unavailable", confirmed: false });
+  // The grant check's own answers.
+  assert.deepEqual(modsReply(401, { code: "signed_out" }), { kind: "signed-out" });
+  assert.deepEqual(modsReply(403, { code: "no_access" }), { kind: "denied" });
+  assert.deepEqual(modsReply(503, { code: "access_unavailable" }), { kind: "access-failed" });
+  assert.deepEqual(modsReply(503, { code: "not_configured" }), { kind: "not-configured" });
+  assert.deepEqual(modsReply(404, { code: "no_server" }), { kind: "not-configured" });
+  assert.deepEqual(modsReply(409, { code: "unknown_mod" }), { kind: "refused", code: "unknown_mod" });
 });
