@@ -254,6 +254,10 @@
         "displayName": "Action",
         "purpose": "Small tactile control labels."
       },
+      "action-hero": {
+        "displayName": "Action hero",
+        "purpose": "The hero Sign in label."
+      },
       "lead": {
         "displayName": "Lead",
         "purpose": "The welcome purpose line (34ch measure); the lobby lead and guidance lines run smaller (1.1875rem, 600)."
@@ -680,7 +684,7 @@
       "Matte seafoam field with navy type and navy outlines on everything drawn.",
       "One tactile control: custard face, navy outline, coral base, sinks when pressed.",
       "Rounded, chunky lettering (Rubik) over a soft, readable text face (Nunito Sans).",
-      "Flat surfaces separated by 2px navy outlines and 1.5px navy rules, not by shadow.",
+      "Flat surfaces separated by 2px navy outlines and 1.5px navy rules, not by shadow; the Launcher's board alone rests on a drawn ground shadow.",
       "Hand-drawn SVG scenery and a robot host, all in the token palette, all decorative.",
       "One task-specific miniature per Tool interior, drawn in the Lobby's own block materials, with shared number tiles and stepped ground."
     ],
@@ -707,7 +711,7 @@
       },
       {
         "name": "The Only Pressable Thing Has Depth Rule",
-        "body": "Depth means \"this can be pressed\". Cards, panels, notices and the quiet button stay flat; the coral base and its lift belong to the tactile control alone.",
+        "body": "Depth means \"this can be pressed\". Cards, panels, notices and the quiet button stay flat; the coral base and its lift belong to the tactile control alone. The Launcher's board alone rests on a drawn ground shadow, which marks where it sits rather than that it can be pressed.",
         "section": "elevation"
       }
     ],
@@ -723,7 +727,7 @@
       "**Do** keep the Launcher's board answering what happened (a press, a status answer): words and controls change at once and the rows follow. On arrival only the plots move, and while a world is only waiting only its busy arrow and its plot's beats do."
     ],
     "donts": [
-      "**Don't** give cards, panels, notices or the quiet button a shadow or a coral base; depth belongs to the pressable control.",
+      "**Don't** give cards, panels, notices or the quiet button a shadow or a coral base; depth belongs to the pressable control. The Launcher's board alone rests on a drawn ground shadow, which marks where it sits rather than that it can be pressed.",
       "**Don't** set text in coral or custard on the seafoam field.",
       "**Don't** fill cards or banners with custard; custard is the action and drawn light (the sun, the Minecraft plots' lights and the tabletop lamp, the VIP marquee's bulbs and the deck's pressed button).",
       "**Don't** introduce a second line colour, gradients, or backdrop-blur glass; the world is matte and flat-drawn (the welcome's faint print grain is the only texture).",

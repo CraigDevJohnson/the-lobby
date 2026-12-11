@@ -51,6 +51,12 @@ typography:
     fontSize: "1.1875rem"
     fontWeight: 600
     lineHeight: 1
+  action-hero:
+    fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
+    fontSize: "clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem)"
+    fontWeight: 600
+    lineHeight: 1
+    letterSpacing: "-0.01em"
   lead:
     fontFamily: "Nunito Sans Variable, Nunito Sans, system-ui, sans-serif"
     fontSize: "clamp(1.25rem, 0.95rem + 1vw, 1.75rem)"
@@ -97,7 +103,7 @@ components:
   button-tactile-hero:
     backgroundColor: "{colors.custard}"
     textColor: "{colors.navy}"
-    typography: "{typography.display-lead}"
+    typography: "{typography.action-hero}"
     rounded: "{rounded.hero}"
     padding: "0.75rem 2rem"
     height: "5.25rem"
@@ -156,7 +162,7 @@ components:
 <!-- impeccable:design-map -->
 Name: The Lobby
 Colors: primary: custard #ffd983; secondary: coral #ff845c; tertiary: limb #b9e7de; neutral: seafoam #74cebf; primary: custard-hover #ffe29c; tertiary: leaf-deep #3a9887; tertiary: leaf-mid #4fae9d (+7 more in the sidecar)
-Fonts: Rubik Variable (display, display-lead, headline, title, card-title, action, state, value); Nunito Sans Variable (lead, body, hint)
+Fonts: Rubik Variable (display, display-lead, headline, title, card-title, action, action-hero, state, value); Nunito Sans Variable (lead, body, hint)
 Spacing: gutter clamp(1.25rem, 5vw, 5.5rem), page-max 84rem, lobby-max 67rem, card-gap 0.875rem, card-pad clamp(0.875rem, 2vw, 1.5rem), section 2.5rem
 Radius: focus 6px, tile 0.4rem, quiet 0.75rem, control 0.875rem, card 1rem, hero 2rem, pill 999px
 North Star: "Local Co-op"
@@ -167,7 +173,7 @@ Elevation:
 - Tactile base: 0 var(--lift) 0 -1px var(--coral), 0 calc(var(--lift) + 6px) 14px -6px rgb(35 53 82 / 0.35)
 - (+1 more)
 Don't:
-- Don't give cards, panels, notices or the quiet button a shadow or a coral base; depth belongs to the pressable control.
+- Don't give cards, panels, notices or the quiet button a shadow or a coral base; depth belongs to the pressable control. The Launcher's board alone rests on a drawn ground shadow, which marks where it sits rather than that it can be pressed.
 - Don't set text in coral or custard on the seafoam field.
 - Don't fill cards or banners with custard; custard is the action and drawn light (the sun, the Minecraft plots' lights and the tabletop lamp, the VIP marquee's bulbs and the deck's pressed button).
 - Don't introduce a second line colour, gradients, or backdrop-blur glass; the world is matte and flat-drawn (the welcome's faint print grain is the only texture).
