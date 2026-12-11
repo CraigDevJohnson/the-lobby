@@ -51,7 +51,7 @@ Preconditions:
 - `site member list` prints Members in the order the table gives them, which is a hash order. Only the page sorts them.
 - `Last here today` is said against this computer's calendar. A run that goes past midnight reads `yesterday`.
 - The Site card reads `Not set up` for the Minecraft Launcher and Foundry in a run launched with `--minecraft-backend none` and `--foundry-backend none`. The player question needs the Minecraft stand-in, and a row asks it only for someone who also holds `minecraft-admin`.
-- Nothing here makes the Members' read fail while the site still answers, so the page's problem panels, the Site card under them, and the note for a change the page couldn't confirm have no step.
+- Nothing here makes the Members' read fail while the site still answers, or reads the list again in the background (the page does on `visibilitychange`), so the page's problem panels, the Site card under them, the note for a change the page couldn't confirm, and what a newer list keeps (an outcome, an open question) have no step. `web/src/lobby/members.test.ts` covers the rules (`staysInDoubt`, `stillSaid`, `removable`).
 - An outcome that replaces what was pressed (the player's line, Sign out, Remove) is a plain paragraph that takes focus. An outcome said where focus stays (a grant) is a `status`. Each line is one or the other, so a screen reader reads it once.
 - `Copy invite` cannot reach this computer's clipboard. Read the line in the snapshot.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.
