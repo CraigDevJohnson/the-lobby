@@ -3276,6 +3276,15 @@ a:hover {
   margin-top: 6rem;
 }
 
+/* While a Tool page checks access, the ground waits unseen, so it doesn't
+   slide down the view when the answer pushes it below the fold. Without
+   scripts no answer comes, so there it shows at once. */
+@media (scripting: enabled) {
+  .page:has(> main[aria-busy="true"]) > .tool-footer {
+    visibility: hidden;
+  }
+}
+
 .tool-terrace {
   display: flex;
   align-items: flex-end;
