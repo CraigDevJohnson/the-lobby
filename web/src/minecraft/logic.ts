@@ -170,6 +170,10 @@ export function refusalMessage(r: Refusal, world?: string): string {
   }
 }
 
+// The page has no way to reach Craig and never says it does: when a start
+// keeps going wrong, the Member tells him themselves.
+const TELL_CRAIG = (when: string) => `${when}, tell Craig yourself: this page doesn’t let him know.`;
+
 export type Description = {
   label: string; // the state in a few words, beside the status mark
   message: string; // what it means for joining
@@ -219,7 +223,7 @@ export function describe(s: ServerStatus, world?: string): Description {
     case "failed":
       return {
         label: LABELS.failed,
-        message: `${It} didn’t start. You can try starting it again.`,
+        message: `${It} didn’t start. You can try starting it again. ${TELL_CRAIG("If it fails again")}`,
         mark: "problem",
       };
     case "unknown": {
@@ -328,12 +332,11 @@ export const RECHECKED = "Checked just now. We still can’t confirm it.";
 
 // STILL_NO_ACCESS is what the page says when Retry still can't check access,
 // and STILL_UNAVAILABLE when Check again still gets no status.
-export const STILL_NO_ACCESS = "Checked just now. We still couldn’t check your access.";
+export const STILL_NO_ACCESS = "Checked just now. Still no answer about your access.";
 export const STILL_UNAVAILABLE = "Checked just now. Still no answer from the server.";
 
 // SLOW_START is the note for a start that has run past SLOW_START_MS.
-export const SLOW_START =
-  "This is taking longer than usual. It’s still starting, and there’s nothing to press. If it isn’t ready in a few more minutes, let Craig know.";
+export const SLOW_START = `This is taking longer than usual. It’s still starting, and there’s nothing to press. ${TELL_CRAIG("If it isn’t ready in a few more minutes")}`;
 
 // pageTitle puts the state first, so a Member waiting in another tab sees it:
 // the one server's state, or with several worlds the ones that are up and

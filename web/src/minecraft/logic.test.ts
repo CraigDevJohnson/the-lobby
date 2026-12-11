@@ -237,8 +237,11 @@ test("parseWorlds leaves out a world it could not start or stop, and never guess
 
 test("a world's card speaks of the world by name, the one server as the server", () => {
   const ready: World = { id: "creative", name: "Creative", state: "failed", connection: {} };
-  assert.equal(describe(ready, "Creative").message, "Creative didn’t start. You can try starting it again.");
-  assert.equal(describe(ready).message, "The server didn’t start. You can try starting it again.");
+  assert.equal(
+    describe(ready, "Creative").message,
+    "Creative didn’t start. You can try starting it again. If it fails again, tell Craig yourself: this page doesn’t let him know.",
+  );
+  assert.match(describe(ready).message, /^The server didn’t start\. /);
   const unknown = unconfirmed({ ...ready, state: "stopped" });
   assert.equal(
     describe(unknown, "Creative").message,

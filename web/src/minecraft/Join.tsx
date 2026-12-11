@@ -277,6 +277,8 @@ export function WorldValues({
   onCopied?: () => void;
 }) {
   const ready = world.state === "ready";
+  // Joining follows only from a world that is stopped or on its way up.
+  const joinAfter = world.state === "stopped" || world.state === "starting";
   const name = named ? world.name : undefined;
   const values: Copyable[] =
     device === "java"
@@ -333,7 +335,7 @@ export function WorldValues({
           <div key={v.label} className="mc-value">
             <p className="mc-value-label">
               {v.label}
-              {has && !ready && v === values[0] && (
+              {has && joinAfter && v === values[0] && (
                 <span className="mc-value-when">Join after it’s ready</span>
               )}
             </p>
