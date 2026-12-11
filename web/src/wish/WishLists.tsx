@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ToolGlyph } from "../glyphs";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
@@ -264,24 +264,31 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     (back ?? detailTitle.current)?.focus();
   }, [panel]);
 
+  // A return to the tab, while nothing is being saved, checks access again
+  // and reads the lists. The check lasts as long as the board, not the panel
+  // open when it began, and its answer meets whatever is on screen when it
+  // lands: a problem other than access replaces the board only without a form.
+  const returned = useEffectEvent(() => document.visibilityState === "visible" && !busy);
+  const checked = useEffectEvent((answer: Answer<Family>) => {
+    if (answer.kind === "ok") {
+      setFamily(answer.value);
+      onLost(null);
+    } else if (accessLost(answer)) {
+      onLost(answer);
+    } else if (!editing) {
+      onProblem(answer);
+    }
+  });
   useEffect(() => {
     let checking: AbortController | undefined;
 
     function refreshOnReturn() {
-      if (busy || document.visibilityState !== "visible") return;
+      if (!returned()) return;
       checking?.abort();
       const pending = new AbortController();
       checking = pending;
       void loadFamily(pending.signal).then((answer) => {
-        if (pending.signal.aborted) return;
-        if (answer.kind === "ok") {
-          setFamily(answer.value);
-          onLost(null);
-        } else if (accessLost(answer)) {
-          onLost(answer);
-        } else if (!editing) {
-          onProblem(answer);
-        }
+        if (!pending.signal.aborted) checked(answer);
       });
     }
 
@@ -290,7 +297,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
       document.removeEventListener("visibilitychange", refreshOnReturn);
       checking?.abort();
     };
-  }, [busy, editing, onLost, onProblem]);
+  }, []);
 
   // On a phone the picker folds away behind its toggle once a choice is
   // made, so focus goes to the toggle, which now names the choice.
