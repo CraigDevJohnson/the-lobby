@@ -46,13 +46,22 @@ const MOD = {
   id: "fawe",
   name: "Stand-in Builder",
   version: "1.0.0",
-  summary: "An invented mod.",
+  // Long enough to fold behind More where the grid stacks.
+  summary:
+    "An invented mod that stands in for a real one. It does nothing inside a world. It gives the page a name, a version, a source and a summary long enough to fold, so More has something to show.",
   source: "https://modrinth.com/mod/stand-in-builder",
   default: true,
 };
 const enabled = { survival: true, creative: true };
 const allowlist = [{ edition: "java", name: "VerifyPlayer" }];
 const ARCHIVE = { name: "20261016T031500Z.tar.gz", size: 123456789, modified: "2026-10-16T03:15:42Z" };
+// Survival also has six older backups, so a page that shows five at a time
+// has more to show; Creative has the one.
+const OLDER = [1, 2, 3, 4, 5, 6].map((day) => ({
+  name: `202610${String(day).padStart(2, "0")}T031500Z.tar.gz`,
+  size: 120000000 + day,
+  modified: `2026-10-${String(day).padStart(2, "0")}T03:15:42Z`,
+}));
 // The one name no account has.
 const NOBODY = "nobodybythatname";
 
@@ -164,7 +173,8 @@ const ROUTES = {
   },
   "GET /server/archives": ({ query }) => {
     const world = orFirst(query.get("world"));
-    return world ? [200, { world: world.id, archives: [ARCHIVE] }] : refuse("unknown_world");
+    if (!world) return refuse("unknown_world");
+    return [200, { world: world.id, archives: world.id === "survival" ? [ARCHIVE, ...OLDER] : [ARCHIVE] }];
   },
   "POST /server/restore": ({ body }) => {
     const sent = read(body, { world: "string", archive: "string" });
