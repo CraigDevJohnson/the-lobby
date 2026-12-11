@@ -535,11 +535,13 @@
   letter-spacing: -0.07em;
 }
 
+/* A host name wraps after its dots; only a part too long for the line
+   breaks inside it. */
 .wish-store-label {
   max-width: 14rem;
-  overflow: hidden;
   font: 700 0.9375rem/1.2 var(--font-body);
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .wish-link-row {
