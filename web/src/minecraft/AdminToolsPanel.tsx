@@ -348,6 +348,15 @@ function Operators({
     focusNext(() => removeButtons.current.get(row));
   };
 
+  // A question goes with its row: an operator taken off the allowlist in
+  // Players is not asked about again if they are made an operator later.
+  const rowGone =
+    asking !== "" &&
+    !worlds.some((w) => listed?.find((l) => l.id === w.id)?.operators.some((p) => operatorRow(w, p) === asking));
+  useEffect(() => {
+    if (rowGone) setAsking("");
+  }, [rowGone]);
+
   const change = async (world: World, operation: "add" | "remove", p: Player) => {
     if (pending) return;
     const pressed = document.activeElement;
@@ -587,7 +596,7 @@ function WorldBackups({ world }: { world: World }) {
                 <Confirm
                   className="mcx-confirm"
                   question={`Replace ${world.name} with this backup? The world as it is now is replaced.`}
-                  keep="Keep it as it is"
+                  keep={`Keep ${world.name} as it is`}
                   confirm="Yes, restore"
                   waiting="Restoring…"
                   pending={restoring === a.name}

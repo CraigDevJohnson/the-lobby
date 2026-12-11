@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Confirm } from "../Confirm";
 import { shareURL, type Problem, type ShareAction, type ShareSettings, type WishList } from "./api";
 
@@ -66,7 +66,10 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
   const heading = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const address = useRef<HTMLInputElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
+  const question = useRef<HTMLParagraphElement>(null);
+  const askers = useRef<Record<Confirming, HTMLButtonElement | null>>({ replace: null, revoke: null });
+  // The control whose question got the safe answer, so focus goes back to it.
+  const kept = useRef<Confirming | null>(null);
   const failure = useRef<HTMLParagraphElement>(null);
   const [draft, setDraft] = useState(off);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
@@ -76,7 +79,11 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
   const { share } = list;
   const settings: ShareSettings = share ?? draft;
   useEffect(() => { title.current?.focus(); }, []);
-  useEffect(() => { if (confirming) cancel.current?.focus(); }, [confirming]);
+  useEffect(() => {
+    if (confirming) question.current?.focus();
+    else if (kept.current) askers.current[kept.current]?.focus();
+    kept.current = null;
+  }, [confirming]);
   useEffect(() => {
     if (!result || result.ok) return;
     if (result.select) {
@@ -90,6 +97,20 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
   function settle() {
     setConfirming(null);
     title.current?.focus();
+  }
+
+  function keep() {
+    if (busy) return;
+    kept.current = confirming;
+    setConfirming(null);
+  }
+
+  // Escape gives the safe answer from anywhere in the panel, not only from
+  // inside the question, which answers it first when focus is there.
+  function keepOnEscape(event: KeyboardEvent<HTMLElement>) {
+    if (!confirming || event.key !== "Escape" || event.defaultPrevented) return;
+    event.preventDefault();
+    keep();
   }
 
   async function change(action: ShareAction, next: ShareSettings, done: string) {
@@ -122,7 +143,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
   }
 
   return (
-    <section className="wish-editor wish-share" aria-labelledby={heading}>
+    <section className="wish-editor wish-share" aria-labelledby={heading} onKeyDown={keepOnEscape}>
       <h3 id={heading} ref={title} tabIndex={-1}>{share ? "Sharing is on" : "Share this list"}</h3>
       {!share && <p>Sharing is off. Only family with Wish Lists access can see this list.</p>}
       <WhoSees list={list} settings={settings} />
@@ -167,16 +188,16 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
           {...confirmations[confirming].ask}
           pending={sending}
           held={busy && "both"}
-          onKeep={settle}
+          onKeep={keep}
           onConfirm={() => void change(confirming, settings, confirmations[confirming].done)}
-          keepRef={cancel}
+          questionRef={question}
         />
       )}
       {share && !confirming && (
         <div className="wish-actions">
           <button className="tactile tactile-small" type="button" onClick={() => void copy(shareURL(window.location.origin, share.token))}>Copy link</button>
-          <button className="quiet-button" type="button" onClick={() => setConfirming("replace")}>Replace link</button>
-          <button className="quiet-button" type="button" onClick={() => setConfirming("revoke")}>Turn off sharing</button>
+          <button ref={(el) => { askers.current.replace = el; }} className="quiet-button" type="button" onClick={() => setConfirming("replace")}>Replace link</button>
+          <button ref={(el) => { askers.current.revoke = el; }} className="quiet-button" type="button" onClick={() => setConfirming("revoke")}>Turn off sharing</button>
           <button className="quiet-button" type="button" onClick={onClose}>Done</button>
         </div>
       )}

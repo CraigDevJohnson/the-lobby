@@ -1,4 +1,4 @@
-import { type ClipboardEvent, type FormEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Confirm } from "../Confirm";
 import { budgets, isBudget, isPriority, limit, newID, normalizeLinks, priorities, readQuantity, webLink, type ListInput, type Problem, type WishInput } from "./api";
 import { budgetNames, choices, priorityNames } from "./browse";
@@ -253,8 +253,15 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
   // A removal asks first and has nothing to fill in, so it is a question
   // with its two answers, not a form. The safe answer takes focus.
   if (isRemoval(edit)) {
+    // Escape gives the safe answer from the error line too; inside the
+    // question, the question answers it first.
+    const keepOnEscape = (event: KeyboardEvent<HTMLElement>) => {
+      if (saving || event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      onCancel();
+    };
     return (
-      <div className="wish-editor wish-removal">
+      <div className="wish-editor wish-removal" onKeyDown={keepOnEscape}>
         <h3>{titleOf(edit)}</h3>
         {problem && <p ref={alert} className="wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
         <Confirm
