@@ -273,7 +273,7 @@ export function WishItem({ wish, added, problem, headingLevel: Heading = "h3", a
             </svg>
           </a>
         )}
-        {problem && <p className="wish-problem" role="alert">{problem}</p>}
+        {problem && <p id={`problem-${wish.id}`} className="wish-problem" role="alert" tabIndex={-1}>{problem}</p>}
       </div>
       {actions && <div className="wish-actions">{actions}</div>}
     </li>
@@ -400,10 +400,13 @@ export function WishCollection({ wishes, busy = false, board = false, headingLev
     setPending("");
     if (outcome.ok) setDone(outcome.message);
     else setFailed({ id: wish.id, message: outcome.message });
+    // A refusal's message takes focus, as a form's does, and keeps it while
+    // the list is read again behind it, which may take the control away.
     // Undoing every unit you marked takes Undo purchased away, so focus goes
     // to the wish's other purchase control.
     requestAnimationFrame(() => {
-      if (document.activeElement === document.body) document.getElementById(`purchase-${wish.id}`)?.focus();
+      if (!outcome.ok) document.getElementById(`problem-${wish.id}`)?.focus();
+      else if (document.activeElement === document.body) document.getElementById(`purchase-${wish.id}`)?.focus();
     });
   }
 
@@ -483,7 +486,7 @@ export function WishCollection({ wishes, busy = false, board = false, headingLev
           </button>
         </div>
       )}
-      {failed && !shown.some((wish) => wish.id === failed.id) && <p className="wish-problem" role="alert">{failed.message}</p>}
+      {failed && !shown.some((wish) => wish.id === failed.id) && <p id={`problem-${failed.id}`} className="wish-problem" role="alert" tabIndex={-1}>{failed.message}</p>}
       {shown.length === 0 && wishes.length > 0 && <p className="wish-empty">No wishes match these filters.</p>}
       {board ? <MovingRows ids={[...(slotFirst ? [slot.id] : []), ...shown.map((wish) => wish.id)]}>{rows}</MovingRows>
         : rows.length > 0 && <ul className="wish-items">{rows}</ul>}
