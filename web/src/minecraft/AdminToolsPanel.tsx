@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -536,6 +537,14 @@ function Operators({
   const focusNext = useFocusNext();
   changing.operators = pending !== null;
   const slow = useSlow(pending !== null);
+
+  // A later read can empty the world's line that holds focus, and an empty
+  // line is hidden, so focus left there moves to the section's title. It
+  // runs before paint, while the hidden line still has focus.
+  useLayoutEffect(() => {
+    const at = document.activeElement;
+    for (const line of saidLines.current.values()) if (line === at && !line.textContent) title.current?.focus();
+  });
 
   const change = async (world: World, operation: "add" | "remove", p: Player) => {
     if (pending) return;
