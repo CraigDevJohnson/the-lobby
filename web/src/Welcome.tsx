@@ -33,11 +33,9 @@ export function Welcome({ notice }: { notice?: WelcomeNotice }) {
         </h1>
         <p className="welcome-purpose">A shared place for family and friends.</p>
 
-        {notice && (
-          <p className="welcome-notice" role="status">
-            {NOTICES[notice]}
-          </p>
-        )}
+        {/* There from the first paint, empty until a sign-in outcome is
+            read from the address after it, so the outcome is read out. */}
+        <div role="status">{notice && <p className="welcome-notice">{NOTICES[notice]}</p>}</div>
 
         <div className="welcome-action">
           <a className="tactile tactile-hero" href="/signin">
