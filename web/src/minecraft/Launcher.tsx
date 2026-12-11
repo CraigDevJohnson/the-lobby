@@ -7,7 +7,7 @@ import { Settle, useRise } from "./BoardMotion";
 import { DeviceTabs, JoinSteps, useDevice, WorldValues, type Device } from "./Join";
 import {
   allUnconfirmed,
-  announcement,
+  announcements,
   canStart,
   canStop,
   describe,
@@ -179,11 +179,9 @@ export function Launcher() {
       if (worlds.some((w) => changed(worldKey(w)) && was(w) && was(w) !== "ready" && w.state === "ready"))
         setWaves((n) => n + 1);
       say(
-        worlds
-          .filter((w) => changed(worldKey(w)))
-          .map((w) => announcement(was(w), w, named(w)))
-          .filter(Boolean)
-          .join(" "),
+        announcements(
+          worlds.filter((w) => changed(worldKey(w))).map((w) => ({ before: was(w), after: w, world: named(w) })),
+        ),
       );
     },
     [say],
