@@ -10,8 +10,10 @@ import {
   type Ref,
 } from "react";
 import {
+  afterRead,
   BACKUPS_PAGE,
   changeOperator,
+  current,
   changePlayer,
   EDITION,
   getArchives,
@@ -32,8 +34,11 @@ import {
   sizeOf,
   SLOW_AFTER,
   SLOW_CHANGE,
+  UNREAD,
   type Archive,
   type Edition,
+  type Got,
+  type Listing,
   type Player,
   type World,
   type WorldOperators,
@@ -44,26 +49,28 @@ import { register, useFocusNext } from "./focusNext";
 // Minecraft Admin's sections under the mods (.impeccable/surfaces/route-minecraft.md,
 // "Players, operators and backups, 2026-11-14"): the allowlist every world
 // shares, each world's operators, and each world's backups with a restore.
-// They need only the grant, so they work while the mods can't be read. Each
-// section says so when its list can't be read. One change is sent at a time
-// in a section, and the list is read again after it, so the page shows what
-// the server has rather than what was asked.
+// They need only the grant, so they work while the mods can't be read. A
+// section that has never read its list says it can't load it; one whose
+// newest read failed keeps the list it has and says it may be out of date.
+// One change is sent at a time in a section, and the list is read again
+// after it, so the page shows what the server has rather than what was
+// asked.
 
 const key = (p: Player) => `${p.edition}:${p.name.toLowerCase()}`;
 
 // A reader keeps only its newest answer, so a read that started earlier but
-// landed later never puts an older list back. read gives what it got: the
-// list, or null when it couldn't be read.
-function useReader<T>(get: () => Promise<T | null>) {
-  const [list, setList] = useState<T | null | undefined>(undefined);
-  const latest = useRef(0);
+// landed later never puts an older list back, and a read that fails never
+// takes away a list already shown. read gives what it got.
+function useReader<T>(get: () => Promise<Got<T>>) {
+  const [listing, setListing] = useState<Listing<T>>(UNREAD);
+  const started = useRef(0);
   const read = useCallback(async () => {
-    const id = ++latest.current;
+    const id = ++started.current;
     const got = await get();
-    if (id === latest.current) setList(got);
+    if (id === started.current) setListing((l) => afterRead(l, got, id));
     return got;
   }, [get]);
-  return [list, read] as const;
+  return [listing, read] as const;
 }
 
 // useShownAgain calls again when the page is shown again: from another tab,
@@ -110,8 +117,7 @@ type Changing = { players: boolean; operators: boolean };
 export function AdminTools({ worlds: listed }: { worlds: World[] | null }) {
   // The allowlist and the operators are read here: the operators section
   // offers the allowlist's players, and a player taken off the allowlist is
-  // taken off every world's operators too. undefined: not read yet; null:
-  // couldn't be read.
+  // taken off every world's operators too.
   const [players, readPlayers] = useReader(getPlayers);
   const [operators, readOperators] = useReader(getOperators);
   // What the last operator change in each world did, by world id.
@@ -130,7 +136,7 @@ export function AdminTools({ worlds: listed }: { worlds: World[] | null }) {
     if (!changing.current.operators) void readOperators();
   });
 
-  const worlds = useMemo(() => sectionWorlds(listed, operators), [listed, operators]);
+  const worlds = useMemo(() => sectionWorlds(listed, operators.list), [listed, operators.list]);
 
   // A player who leaves the allowlist stops being an operator in every
   // world, so no world's last line about them still stands.
@@ -157,7 +163,7 @@ export function AdminTools({ worlds: listed }: { worlds: World[] | null }) {
       />
       <Operators
         worlds={worlds}
-        players={players ?? []}
+        players={players.list ?? []}
         listed={operators}
         read={readOperators}
         said={operatorSaid}
@@ -195,11 +201,12 @@ function Section({
   );
 }
 
-// A list that couldn't be read, with a way to read it again. Retry stays in
-// place while it asks, and says so when the list still can't be read. Only
-// what went wrong is the alert, so Retry's own words are never read out as
-// a new one.
-function Unread({ what, retry }: { what: string; retry: () => Promise<unknown> }) {
+// A list that couldn't be read, with a way to read it again. stale: a list
+// read earlier this visit is still shown, so this is one quiet line over it
+// rather than an alert in its place. Retry stays in place while it asks,
+// and says so when the list still can't be read. Only what went wrong is
+// the alert, so Retry's own words are never read out as a new one.
+function Unread({ what, stale, retry }: { what: string; stale?: boolean; retry: () => Promise<boolean> }) {
   const [checking, setChecking] = useState(false);
   const [said, setSaid] = useState("");
   const again = async () => {
@@ -208,11 +215,15 @@ function Unread({ what, retry }: { what: string; retry: () => Promise<unknown> }
     setSaid("");
     const read = await retry();
     setChecking(false);
-    if (read === null) setSaid(`Checked just now. We still can’t load ${what}.`);
+    if (!read) setSaid(`Checked just now. We still can’t ${stale ? "read" : "load"} ${what}.`);
   };
   return (
-    <div className="mcx-unread">
-      <p role="alert">We can’t load {what} right now.</p>
+    <div className="mcx-unread" data-stale={stale || undefined}>
+      {stale ? (
+        <p>We couldn’t read {what} again just now, so this may be out of date.</p>
+      ) : (
+        <p role="alert">We can’t load {what} right now.</p>
+      )}
       <button
         className="quiet-button"
         type="button"
@@ -247,11 +258,11 @@ function Players({
   onRemoved,
   changing,
 }: {
-  players: Player[] | null | undefined;
-  read: () => Promise<Player[] | null>;
+  players: Listing<Player[]>;
+  read: () => Promise<Got<Player[]>>;
   worlds: World[];
-  operators: WorldOperators[] | null | undefined;
-  onRemoved: () => Promise<WorldOperators[] | null>;
+  operators: Listing<WorldOperators[]>;
+  onRemoved: () => Promise<Got<WorldOperators[]>>;
   changing: Changing;
 }) {
   const [edition, setEdition] = useState<Edition>("java");
@@ -278,11 +289,11 @@ function Players({
   const change = async (operation: "add" | "remove", p: Player) => {
     if (pending) return;
     // The worlds where a player taken off is an operator until then.
-    const before = operation === "remove" ? (operatorWorlds(p, worlds, operators) ?? []) : [];
+    const before = operation === "remove" ? (operatorWorlds(p, worlds, current(operators)) ?? []) : [];
     setPending(operation === "add" ? "adding" : { removing: key(p) });
     setSaid("");
     const code = await changePlayer(operation, p);
-    const [, after] = await Promise.all([read(), operation === "remove" ? onRemoved() : null]);
+    const [got, after] = await Promise.all([read(), operation === "remove" ? onRemoved() : null]);
     setPending(null);
     if (operation === "add" && (code === "player_not_found" || code === "linked_account")) {
       setProblem(playerOutcome(operation, p, code));
@@ -290,8 +301,8 @@ function Players({
     }
     // What the operators now list says which of them went. If they can't
     // be read, the backend's rule stands: every one went.
-    const still = after ? (operatorWorlds(p, worlds, after) ?? []) : [];
-    setSaid(playerOutcome(operation, p, code, true, before.filter((w) => !still.includes(w))));
+    const still = after?.ok ? (operatorWorlds(p, worlds, after.list) ?? []) : [];
+    setSaid(playerOutcome(operation, p, code, got.ok ? "read" : "unread", before.filter((w) => !still.includes(w))));
     if (operation === "add") {
       if (code === "") setName("");
     } else {
@@ -335,18 +346,19 @@ function Players({
 
   const retry = async () => {
     const got = await read();
-    if (got !== null) focusNext(() => title.current);
-    return got;
+    if (got.ok) focusNext(() => title.current);
+    return got.ok;
   };
 
+  const list = players.list;
   return (
     <Section id="players" title="Players" lead="Who can join. Every world shares this one allowlist." titleRef={title}>
-      {players === undefined && <p className="mcx-quiet">Loading the players…</p>}
-      {players === null && <Unread what="the players" retry={retry} />}
-      {players && players.length === 0 && <p className="mcx-quiet">Nobody is on the allowlist yet.</p>}
-      {players && players.length > 0 && (
+      {list === undefined && !players.failed && <p className="mcx-quiet">Loading the players…</p>}
+      {players.failed && <Unread what="the players" stale={list !== undefined} retry={retry} />}
+      {list && list.length === 0 && <p className="mcx-quiet">Nobody is on the allowlist yet.</p>}
+      {list && list.length > 0 && (
         <ul className="mcx-list" role="list">
-          {players.map((p) => {
+          {list.map((p) => {
             const k = key(p);
             return (
               <li key={k} className="mcx-item">
@@ -356,7 +368,7 @@ function Players({
                 {asking === k ? (
                   <span className="mcx-confirm" onKeyDown={onEscape(busy === true, () => keep(k))}>
                     <span ref={question} className="mcx-confirm-question" tabIndex={-1}>
-                      {removeQuestion(p, operatorWorlds(p, worlds, operators))}
+                      {removeQuestion(p, operatorWorlds(p, worlds, current(operators)))}
                     </span>
                     <button
                       className="quiet-button"
@@ -388,7 +400,7 @@ function Players({
         </ul>
       )}
 
-      {players !== undefined && players !== null && (
+      {list !== undefined && (
         <form className="mcx-add" onSubmit={add}>
           <fieldset className="mcx-edition">
             <legend className="mca-find-label">Edition</legend>
@@ -462,8 +474,8 @@ function Operators({
 }: {
   worlds: World[];
   players: Player[];
-  listed: WorldOperators[] | null | undefined;
-  read: () => Promise<WorldOperators[] | null>;
+  listed: Listing<WorldOperators[]>;
+  read: () => Promise<Got<WorldOperators[]>>;
   said: Record<string, string>;
   onSaid: (world: string, text: string) => void;
   changing: Changing;
@@ -482,20 +494,27 @@ function Operators({
     setPending({ world: world.id, key: key(p), operation });
     onSaid(world.id, "");
     const code = await changeOperator(world.id, operation, p);
-    await read();
+    const got = await read();
     setPending(null);
     setPicked((k) => ({ ...k, [world.id]: "" }));
-    onSaid(world.id, operatorOutcome(operation, p, world.name, code));
+    onSaid(world.id, operatorOutcome(operation, p, world.name, code, got.ok));
     // A row or a menu that went took the pressed button with it, so focus
-    // goes to what happened in that world.
-    focusNext(() => (pressed?.isConnected ? null : saidLines.current.get(world.id)));
+    // goes to what happened in that world, or to the section's title when
+    // that world has gone too.
+    focusNext(() => {
+      if (pressed?.isConnected) return null;
+      const line = saidLines.current.get(world.id);
+      return line?.textContent ? line : title.current;
+    });
   };
 
   const retry = async () => {
     const got = await read();
-    if (got !== null) focusNext(() => title.current);
-    return got;
+    if (got.ok) focusNext(() => title.current);
+    return got.ok;
   };
+
+  const list = listed.list;
 
   return (
     <Section
@@ -504,12 +523,12 @@ function Operators({
       lead="An operator can change game rules, give items and stop the game from inside it. Only players on the allowlist can be one."
       titleRef={title}
     >
-      {listed === undefined && <p className="mcx-quiet">Loading the operators…</p>}
-      {listed === null && <Unread what="the operators" retry={retry} />}
-      {listed && worlds.length === 0 && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
-      {listed &&
+      {list === undefined && !listed.failed && <p className="mcx-quiet">Loading the operators…</p>}
+      {listed.failed && <Unread what="the operators" stale={list !== undefined} retry={retry} />}
+      {list && worlds.length === 0 && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
+      {list &&
         worlds.map((w) => {
-          const ops = listed.find((l) => l.id === w.id)?.operators ?? [];
+          const ops = list.find((l) => l.id === w.id)?.operators ?? [];
           const offer = players.filter((p) => !ops.some((o) => samePlayer(o, p)));
           const choice = offer.find((p) => key(p) === picked[w.id]);
           const mine = pending?.world === w.id;
@@ -594,8 +613,8 @@ function Backups({
   onRestored,
 }: {
   worlds: World[];
-  operators: WorldOperators[] | null | undefined;
-  readWorlds: () => Promise<WorldOperators[] | null>;
+  operators: Listing<WorldOperators[]>;
+  readWorlds: () => Promise<Got<WorldOperators[]>>;
   restored: ReadonlySet<string>;
   onRestored: (world: string) => void;
 }) {
@@ -603,9 +622,10 @@ function Backups({
   const focusNext = useFocusNext();
   const retry = async () => {
     const got = await readWorlds();
-    if (got !== null) focusNext(() => title.current);
-    return got;
+    if (got.ok) focusNext(() => title.current);
+    return got.ok;
   };
+  const unread = operators.list === undefined;
   return (
     <Section
       id="backups"
@@ -613,9 +633,9 @@ function Backups({
       lead="Every stop saves a backup of the world. Restoring one replaces the world as it is now, and only works while the world is stopped."
       titleRef={title}
     >
-      {worlds.length === 0 && operators === undefined && <p className="mcx-quiet">Loading the worlds…</p>}
-      {worlds.length === 0 && operators === null && <Unread what="the worlds" retry={retry} />}
-      {worlds.length === 0 && operators && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
+      {worlds.length === 0 && unread && !operators.failed && <p className="mcx-quiet">Loading the worlds…</p>}
+      {worlds.length === 0 && unread && operators.failed && <Unread what="the worlds" retry={retry} />}
+      {worlds.length === 0 && !unread && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {worlds.map((w) => (
         <WorldBackups key={w.id} world={w} locked={restored.has(w.id)} onRestored={onRestored} />
       ))}
@@ -655,9 +675,9 @@ function WorldBackups({
   // there are none, or Retry.
   const read = async () => {
     const got = await getArchives(world.id);
-    setArchives(got);
+    setArchives(got.ok ? got.list : null);
     focusNext(() => box.current?.querySelector<HTMLElement>(".mcx-list button, .mcx-quiet, .mcx-unread button"));
-    return got;
+    return got.ok;
   };
 
   // Show backups stays in place, waiting, until the backups come.

@@ -49,6 +49,30 @@ export function parseOperators(raw: unknown): WorldOperators[] | null {
   return worlds;
 }
 
+// One read of a list: the list, or the reason the site gave for sending
+// none ("unavailable" when it gave no reason the page knows).
+export type Got<T> = { ok: true; list: T } | { ok: false; code: string };
+
+// What a section knows of its list this visit: the last list read, or
+// undefined before one was, and whether the newest read failed. at is the
+// number of the read that gave the list, 0 before one did.
+export type Listing<T> = { list: T | undefined; failed: boolean; at: number };
+
+export const UNREAD: Listing<never> = { list: undefined, failed: false, at: 0 };
+
+// afterRead is a section's list once read number at has answered. A read
+// that fails keeps the list already shown and marks it as maybe out of
+// date, so only a section that never read its list has nothing to show.
+export function afterRead<T>(prev: Listing<T>, got: Got<T>, at: number): Listing<T> {
+  return got.ok ? { list: got.list, failed: false, at } : { ...prev, failed: true };
+}
+
+// current is a section's list when its newest read gave it, or null when
+// the page can't be sure of it: not read yet, or the last read failed.
+export function current<T>(listing: Listing<T>): T | null {
+  return listing.failed || listing.list === undefined ? null : listing.list;
+}
+
 // sectionWorlds is the worlds Operators and Backups list: the mods' worlds,
 // in their order and by their names, then any world the operators answer
 // has that the mods didn't list, named by its id. With no mods' worlds it is
@@ -131,15 +155,25 @@ export function nameProblem(edition: Edition, name: string): string {
 
 export const EDITION: Record<Edition, string> = { java: "Java", bedrock: "Bedrock" };
 
+// Where a list stands after a change the page couldn't confirm: read again
+// on this page, not read again because that read failed, or not on this
+// page at all, as on Lobby Admin, which has no allowlist to read.
+export type Reread = "read" | "unread" | "elsewhere";
+
+const REREAD: Record<Reread, string> = {
+  read: "The list has been read again and shows what the server has.",
+  unread: "The list couldn’t be read again just now, so it may not show what the server has.",
+  elsewhere: "Players on Minecraft Admin shows what the server has.",
+};
+
 // What the page says after a change to the allowlist. code is empty when it
-// went through. listed is false on a page that doesn't show the allowlist,
-// such as Lobby Admin, which can't say the list was read again. operatorIn
+// went through. reread says where the list stands if it didn't. operatorIn
 // names the worlds where a player taken off was an operator until then.
 export function playerOutcome(
   operation: "add" | "remove",
   p: Player,
   code: string,
-  listed = true,
+  reread: Reread = "read",
   operatorIn: string[] = [],
 ): string {
   switch (code) {
@@ -154,12 +188,13 @@ export function playerOutcome(
     case "linked_account":
       return `${p.name} is linked to a Java account. Add that Java account’s name instead.`;
     default:
-      return `We couldn’t confirm that ${p.name} was ${operation === "add" ? "added" : "removed"}. ${listed ? "The list has been read again and shows" : "Players on Minecraft Admin shows"} what the server has; a running world can take a minute or two to catch up.`;
+      return `We couldn’t confirm that ${p.name} was ${operation === "add" ? "added" : "removed"}. ${REREAD[reread]} A running world can take a minute or two to catch up.`;
   }
 }
 
-// What the page says after a change to a world's operators.
-export function operatorOutcome(operation: "add" | "remove", p: Player, world: string, code: string): string {
+// What the page says after a change to a world's operators. reread: the
+// operators were read again after the answer.
+export function operatorOutcome(operation: "add" | "remove", p: Player, world: string, code: string, reread = true): string {
   switch (code) {
     case "":
       return operation === "add" ? `${p.name} is an operator in ${world}.` : `${p.name} is no longer an operator in ${world}.`;
@@ -168,7 +203,7 @@ export function operatorOutcome(operation: "add" | "remove", p: Player, world: s
     case "unknown_world":
       return `The server doesn’t have ${world} any more.`;
     default:
-      return `We couldn’t confirm the change to ${p.name} in ${world}. The list has been read again and shows what the server has; a running world can take a minute or two to catch up.`;
+      return `We couldn’t confirm the change to ${p.name} in ${world}. ${REREAD[reread ? "read" : "unread"]} A running world can take a minute or two to catch up.`;
   }
 }
 
@@ -230,20 +265,17 @@ async function ask(path: string, body?: unknown): Promise<Answer> {
   }
 }
 
-export async function getPlayers(): Promise<Player[] | null> {
-  const a = await ask("players");
-  return a.ok ? parsePlayers(a.body) : null;
+function got<T>(a: Answer, parse: (raw: unknown) => T | null): Got<T> {
+  if (!a.ok) return a;
+  const list = parse(a.body);
+  return list === null ? { ok: false, code: "unavailable" } : { ok: true, list };
 }
 
-export async function getOperators(): Promise<WorldOperators[] | null> {
-  const a = await ask("operators");
-  return a.ok ? parseOperators(a.body) : null;
-}
+export const getPlayers = async () => got(await ask("players"), parsePlayers);
 
-export async function getArchives(world: string): Promise<Archive[] | null> {
-  const a = await ask(`archives?world=${encodeURIComponent(world)}`);
-  return a.ok ? parseArchives(a.body) : null;
-}
+export const getOperators = async () => got(await ask("operators"), parseOperators);
+
+export const getArchives = async (world: string) => got(await ask(`archives?world=${encodeURIComponent(world)}`), parseArchives);
 
 // Each change answers the reason it didn't go through, or "" when it did.
 const reason = (a: Answer) => (a.ok ? "" : a.code);

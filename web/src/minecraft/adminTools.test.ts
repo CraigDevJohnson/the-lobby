@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  afterRead,
+  current,
   listOf,
   nameProblem,
   operatorOutcome,
@@ -15,6 +17,7 @@ import {
   sectionWorlds,
   showMore,
   sizeOf,
+  UNREAD,
 } from "./adminTools.ts";
 
 test("parsePlayers lists readable players once, A to Z", () => {
@@ -96,16 +99,16 @@ test("outcomes say what happened, or that the page can't tell", () => {
     "Steve is on the allowlist and can join running and stopped worlds now. A world that is starting takes the change at its next start.",
   );
   // Lobby Admin says the same when the add went through.
-  assert.equal(playerOutcome("add", steve, "", false), playerOutcome("add", steve, ""));
+  assert.equal(playerOutcome("add", steve, "", "elsewhere"), playerOutcome("add", steve, ""));
   assert.equal(playerOutcome("remove", steve, ""), "Steve is off the allowlist.");
   assert.equal(playerOutcome("add", steve, "player_not_found"), "No Java account is named Steve.");
   assert.match(playerOutcome("add", { edition: "bedrock", name: "Kid" }, "linked_account"), /Java account/);
   assert.match(playerOutcome("remove", steve, "unavailable"), /couldn’t confirm that Steve was removed/);
   assert.match(playerOutcome("add", steve, "unavailable"), /read again/);
   // A page without the allowlist on it points to the one that has it.
-  assert.match(playerOutcome("add", steve, "unavailable", false), /couldn’t confirm that Steve was added\. Players on Minecraft Admin shows/);
-  assert.doesNotMatch(playerOutcome("add", steve, "unavailable", false), /read again/);
-  assert.equal(playerOutcome("add", steve, "player_not_found", false), "No Java account is named Steve.");
+  assert.match(playerOutcome("add", steve, "unavailable", "elsewhere"), /couldn’t confirm that Steve was added\. Players on Minecraft Admin shows/);
+  assert.doesNotMatch(playerOutcome("add", steve, "unavailable", "elsewhere"), /read again/);
+  assert.equal(playerOutcome("add", steve, "player_not_found", "elsewhere"), "No Java account is named Steve.");
   assert.equal(operatorOutcome("add", steve, "Survival", ""), "Steve is an operator in Survival.");
   assert.match(operatorOutcome("add", steve, "Survival", "not_allowlisted"), /isn’t on the allowlist/);
   assert.equal(
@@ -194,4 +197,44 @@ test("showMore offers five more backups, or the exact rest", () => {
   assert.equal(showMore(5), "Show 5 more");
   assert.equal(showMore(3), "Show 3 more");
   assert.equal(showMore(1), "Show 1 more");
+});
+
+test("a failed read keeps the list already shown and says it may be out of date", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  const unavailable = { ok: false as const, code: "unavailable" };
+  // Never read: nothing to show, then a failure with nothing to keep.
+  assert.deepEqual(UNREAD, { list: undefined, failed: false, at: 0 });
+  assert.deepEqual(afterRead(UNREAD, unavailable, 1), { list: undefined, failed: true, at: 0 });
+  // A good read, then one that fails: the list stays, marked.
+  const read = afterRead(UNREAD, { ok: true, list: [steve] }, 1);
+  assert.deepEqual(read, { list: [steve], failed: false, at: 1 });
+  const failed = afterRead(read, unavailable, 2);
+  assert.deepEqual(failed, { list: [steve], failed: true, at: 1 });
+  // The next good read replaces it, empty or not, and clears the mark.
+  assert.deepEqual(afterRead(failed, { ok: true, list: [] }, 3), { list: [], failed: false, at: 3 });
+});
+
+test("current trusts a list only while its newest read gave it", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  assert.equal(current(UNREAD), null);
+  assert.equal(current({ list: undefined, failed: true, at: 0 }), null);
+  assert.deepEqual(current({ list: [steve], failed: false, at: 1 }), [steve]);
+  assert.equal(current({ list: [steve], failed: true, at: 1 }), null);
+  assert.deepEqual(current({ list: [], failed: false, at: 1 }), []);
+});
+
+test("an unconfirmed change says whether the list was read again", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  const read = playerOutcome("add", steve, "unavailable", "read");
+  assert.match(read, /The list has been read again and shows what the server has\./);
+  const unread = playerOutcome("remove", steve, "unavailable", "unread");
+  assert.match(unread, /^We couldn’t confirm that Steve was removed\. The list couldn’t be read again just now, so it may not show what the server has\./);
+  assert.doesNotMatch(unread, /has been read again/);
+  assert.match(operatorOutcome("add", steve, "Survival", "unavailable"), /has been read again/);
+  const op = operatorOutcome("add", steve, "Survival", "unavailable", false);
+  assert.match(op, /^We couldn’t confirm the change to Steve in Survival\. The list couldn’t be read again just now/);
+  assert.doesNotMatch(op, /has been read again/);
+  // An answer that went through or was refused says the same either way.
+  assert.equal(operatorOutcome("add", steve, "Survival", "", false), "Steve is an operator in Survival.");
+  assert.equal(playerOutcome("add", steve, "player_not_found", "unread"), "No Java account is named Steve.");
 });

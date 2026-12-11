@@ -3722,6 +3722,12 @@ a:hover {
   display: none;
 }
 
+/* Over a list read earlier, the line that it couldn't be read again is
+   quiet: the list is still there to use. */
+.mcx-unread[data-stale] {
+  font-weight: 400;
+}
+
 .mcx-said {
   margin-top: 1rem;
   font-weight: 600;
