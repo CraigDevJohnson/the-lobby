@@ -217,12 +217,18 @@ export function operatorOutcome(operation: "add" | "remove", p: Player, world: s
 export type OperatorChange = { player: Player; operation: "add" | "remove"; code: string; after: number };
 
 // operatorLine is what a world's status line says about its last change,
-// against the operators as the page last read them. A change that went
-// through is said while no list has been read since its answer, and after
-// that only while the newest list agrees with it, so a later change, made
-// here or in another tab, takes the line away. A change that didn't go
-// through is said as it was answered.
-export function operatorLine(world: World, change: OperatorChange | undefined, operators: Listing<WorldOperators[]>): string {
+// from changes, the last change in each world by its id, against the
+// operators as the page last read them. A change that went through is said
+// while no list has been read since its answer, and after that only while
+// the newest list agrees with it, so a later change, made here or in
+// another tab, takes the line away. A change that didn't go through is
+// said as it was answered.
+export function operatorLine(
+  world: World,
+  changes: ReadonlyMap<string, OperatorChange>,
+  operators: Listing<WorldOperators[]>,
+): string {
+  const change = changes.get(world.id);
   if (!change) return "";
   const { player, operation, code, after } = change;
   const reread = operators.at >= after;

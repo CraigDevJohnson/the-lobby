@@ -20,7 +20,11 @@ import {
   showMore,
   sizeOf,
   UNREAD,
+  type OperatorChange,
 } from "./adminTools.ts";
+
+// The last change in a world, as Operators keeps it: by the world's id.
+const lastIn = (world: { id: string }, change: OperatorChange) => new Map([[world.id, change]]);
 
 test("parsePlayers lists readable players once, A to Z", () => {
   const got = parsePlayers({
@@ -250,35 +254,35 @@ test("a world's operator line holds only while the operators as last read agree 
     at,
   });
   const made = { player: steve, operation: "add" as const, code: "", after: 2 };
-  assert.equal(operatorLine(world, undefined, listing(1, [])), "");
+  assert.equal(operatorLine(world, new Map(), listing(1, [])), "");
   // The read after the answer lists Steve: the line says so.
-  assert.equal(operatorLine(world, made, listing(2, [steve])), "Steve is an operator in Survival.");
+  assert.equal(operatorLine(world, lastIn(world, made), listing(2, [steve])), "Steve is an operator in Survival.");
   // That read failed, so the list shown is from before the change: nothing
   // read since can say otherwise, and the line stays.
-  assert.equal(operatorLine(world, made, listing(1, [], true)), "Steve is an operator in Survival.");
+  assert.equal(operatorLine(world, lastIn(world, made), listing(1, [], true)), "Steve is an operator in Survival.");
   // Steve was taken off the allowlist in another tab, and a later read here
   // no longer lists him: the line goes with him.
-  assert.equal(operatorLine(world, made, listing(5, [])), "");
+  assert.equal(operatorLine(world, lastIn(world, made), listing(5, [])), "");
   // A late answer: the removal's read (1) came first, then the add answered
   // and its own read (2) doesn't list Steve either, so no line comes back.
-  assert.equal(operatorLine(world, made, listing(2, [])), "");
+  assert.equal(operatorLine(world, lastIn(world, made), listing(2, [])), "");
   // A removal holds while the list doesn't name him.
   const taken = { player: steve, operation: "remove" as const, code: "", after: 3 };
-  assert.equal(operatorLine(world, taken, listing(3, [])), "Steve is no longer an operator in Survival.");
-  assert.equal(operatorLine(world, taken, listing(4, [steve])), "");
+  assert.equal(operatorLine(world, lastIn(world, taken), listing(3, [])), "Steve is no longer an operator in Survival.");
+  assert.equal(operatorLine(world, lastIn(world, taken), listing(4, [steve])), "");
   // A world the newest list no longer has: an add can't hold there.
-  assert.equal(operatorLine(world, made, { list: [], failed: false, at: 2 }), "");
+  assert.equal(operatorLine(world, lastIn(world, made), { list: [], failed: false, at: 2 }), "");
 });
 
 test("a world's operator line says a refusal as answered, and whether the list was read again", () => {
   const steve = { edition: "java" as const, name: "Steve" };
   const world = { id: "survival", name: "Survival" };
   const refused = { player: steve, operation: "add" as const, code: "not_allowlisted", after: 2 };
-  assert.match(operatorLine(world, refused, { list: [], failed: false, at: 2 }), /isn’t on the allowlist/);
+  assert.match(operatorLine(world, lastIn(world, refused), { list: [], failed: false, at: 2 }), /isn’t on the allowlist/);
   const unsure = { player: steve, operation: "add" as const, code: "unavailable", after: 2 };
-  const read = operatorLine(world, unsure, { list: [{ id: "survival", operators: [] }], failed: false, at: 2 });
+  const read = operatorLine(world, lastIn(world, unsure), { list: [{ id: "survival", operators: [] }], failed: false, at: 2 });
   assert.match(read, /The list has been read again/);
-  const unread = operatorLine(world, unsure, { list: [{ id: "survival", operators: [] }], failed: true, at: 1 });
+  const unread = operatorLine(world, lastIn(world, unsure), { list: [{ id: "survival", operators: [] }], failed: true, at: 1 });
   assert.match(unread, /The list couldn’t be read again just now/);
 });
 
@@ -304,4 +308,17 @@ test("an unconfirmed allowlist change covers a world that is starting, on every 
     playerOutcome("add", steve, "unavailable", "elsewhere"),
     "We couldn’t confirm that Steve was added. Players on Minecraft Admin shows what the server has. A running world can take a minute or two to catch up, and a world that is starting takes the change at its next start.",
   );
+});
+
+test("a world whose id is an Object.prototype name gets a line only from its own change", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  // "constructor" is a valid world id, and the only one Object.prototype has.
+  const operators = parseOperators({ worlds: [{ id: "constructor", operators: [steve] }] })!;
+  const [world] = sectionWorlds(null, operators);
+  assert.deepEqual(world, { id: "constructor", name: "constructor" });
+  assert.deepEqual(operatorWorlds(steve, [world], operators), ["constructor"]);
+  const listing = { list: operators, failed: false, at: 1 };
+  assert.equal(operatorLine(world, new Map(), listing), "");
+  const made = { player: steve, operation: "add" as const, code: "", after: 1 };
+  assert.equal(operatorLine(world, lastIn(world, made), listing), "Steve is an operator in constructor.");
 });

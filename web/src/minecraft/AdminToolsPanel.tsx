@@ -503,9 +503,11 @@ function Operators({
 }) {
   const [pending, setPending] = useState<OperatorPending>(null);
   // The last change in each world, by world id. Its line is drawn from it
-  // and the operators as last read, never kept as words.
-  const [changes, setChanges] = useState<Record<string, OperatorChange | undefined>>({});
-  const [picked, setPicked] = useState<Record<string, string>>({});
+  // and the operators as last read, never kept as words. Both are Maps: a
+  // world's id comes from the server, and an object would answer an id
+  // such as "constructor" with what it inherits.
+  const [changes, setChanges] = useState<ReadonlyMap<string, OperatorChange>>(() => new Map());
+  const [picked, setPicked] = useState<ReadonlyMap<string, string>>(() => new Map());
   const title = useRef<HTMLHeadingElement>(null);
   const saidLines = useRef(new Map<string, HTMLParagraphElement>());
   const focusNext = useFocusNext();
@@ -516,7 +518,11 @@ function Operators({
     if (pending) return;
     const pressed = document.activeElement;
     setPending({ world: world.id, key: key(p), operation });
-    setChanges((c) => ({ ...c, [world.id]: undefined }));
+    setChanges((c) => {
+      const next = new Map(c);
+      next.delete(world.id);
+      return next;
+    });
     const code = await changeOperator(world.id, operation, p);
     if (lostAccess(code)) {
       setPending(null);
@@ -524,8 +530,8 @@ function Operators({
     }
     const { id } = await read();
     setPending(null);
-    setPicked((k) => ({ ...k, [world.id]: "" }));
-    setChanges((c) => ({ ...c, [world.id]: { player: p, operation, code, after: id } }));
+    setPicked((k) => new Map(k).set(world.id, ""));
+    setChanges((c) => new Map(c).set(world.id, { player: p, operation, code, after: id }));
     // A row or a menu that went took the pressed button with it, so focus
     // goes to what happened in that world, or to the section's title when
     // that world has gone too.
@@ -558,7 +564,7 @@ function Operators({
         worlds.map((w) => {
           const ops = list.find((l) => l.id === w.id)?.operators ?? [];
           const offer = players.filter((p) => !ops.some((o) => samePlayer(o, p)));
-          const choice = offer.find((p) => key(p) === picked[w.id]);
+          const choice = offer.find((p) => key(p) === picked.get(w.id));
           const mine = pending?.world === w.id;
           const making = mine && pending.operation === "add";
           return (
@@ -598,8 +604,8 @@ function Operators({
                   <label>
                     <span className="visually-hidden">Player to make an operator in {w.name}</span>
                     <select
-                      value={picked[w.id] ?? ""}
-                      onChange={(e) => setPicked((k) => ({ ...k, [w.id]: e.target.value }))}
+                      value={picked.get(w.id) ?? ""}
+                      onChange={(e) => setPicked((k) => new Map(k).set(w.id, e.target.value))}
                     >
                       <option value="">Choose a player</option>
                       {offer.map((p) => (
@@ -621,7 +627,7 @@ function Operators({
                 </div>
               )}
               <p ref={register(saidLines.current, w.id)} className="mcx-said" role="status" tabIndex={-1}>
-                {operatorLine(w, changes[w.id], listed) || (mine && slow ? SLOW_CHANGE : "")}
+                {operatorLine(w, changes, listed) || (mine && slow ? SLOW_CHANGE : "")}
               </p>
             </div>
           );
