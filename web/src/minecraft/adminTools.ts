@@ -186,12 +186,13 @@ export function restoreQuestion(world: string): string {
   return `Replace ${world} with this backup? This only works while ${world} is stopped. The world as it is now is replaced, and ${world} then starts by itself, which can take up to an hour.`;
 }
 
-// What the page says after asking for a restore. Once one is under way,
-// the world's other backups take no restore for the rest of the visit.
+// What the page says after asking for a restore. Once one is accepted, the
+// world's backups take no restore until the page is reloaded, and the line
+// stays. The page reads no status, so it says only what it was told.
 export function restoreOutcome(world: string, code: string): string {
   switch (code) {
     case "":
-      return `A restore of ${world} is under way. ${world} starts by itself once the backup is in place, which can take up to an hour.`;
+      return `The restore of ${world} was accepted. ${world} starts by itself once the backup is in place, which can take up to an hour, and the Launcher shows how it is going. Restore for ${world} stays off on this page until it is reloaded.`;
     case "not_stopped":
       return `${world} has to be stopped first. Stop it on the Launcher, which also saves a backup of how it is now.`;
     case "unknown_world":

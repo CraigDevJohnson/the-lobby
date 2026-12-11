@@ -110,8 +110,10 @@ test("outcomes say what happened, or that the page can't tell", () => {
   assert.match(operatorOutcome("add", steve, "Survival", "not_allowlisted"), /isn’t on the allowlist/);
   assert.equal(
     restoreOutcome("Creative", ""),
-    "A restore of Creative is under way. Creative starts by itself once the backup is in place, which can take up to an hour.",
+    "The restore of Creative was accepted. Creative starts by itself once the backup is in place, which can take up to an hour, and the Launcher shows how it is going. Restore for Creative stays off on this page until it is reloaded.",
   );
+  // An accepted restore claims nothing about how it is going now.
+  assert.doesNotMatch(restoreOutcome("Creative", ""), /under way|in progress|restoring/i);
   assert.match(restoreOutcome("Creative", "not_stopped"), /has to be stopped first/);
   assert.match(restoreOutcome("Creative", "unavailable"), /couldn’t tell/);
 });

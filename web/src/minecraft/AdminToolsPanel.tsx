@@ -116,6 +116,10 @@ export function AdminTools({ worlds: listed }: { worlds: World[] | null }) {
   const [operators, readOperators] = useReader(getOperators);
   // What the last operator change in each world did, by world id.
   const [operatorSaid, setOperatorSaid] = useState<Record<string, string>>({});
+  // The worlds whose restore was accepted this visit. Every Restore of such
+  // a world stays off until the page is reloaded, whatever else is drawn
+  // again, so the lock is kept here rather than in a world's own card.
+  const [restored, setRestored] = useState<ReadonlySet<string>>(() => new Set());
   const changing = useRef<Changing>({ players: false, operators: false });
   useEffect(() => {
     void readPlayers();
@@ -137,6 +141,9 @@ export function AdminTools({ worlds: listed }: { worlds: World[] | null }) {
   const sayOperator = useCallback((world: string, text: string) => {
     setOperatorSaid((said) => ({ ...said, [world]: text }));
   }, []);
+  const accepted = useCallback((world: string) => {
+    setRestored((r) => (r.has(world) ? r : new Set(r).add(world)));
+  }, []);
 
   return (
     <>
@@ -157,7 +164,7 @@ export function AdminTools({ worlds: listed }: { worlds: World[] | null }) {
         onSaid={sayOperator}
         changing={changing.current}
       />
-      <Backups worlds={worlds} operators={operators} readWorlds={readOperators} />
+      <Backups worlds={worlds} operators={operators} readWorlds={readOperators} restored={restored} onRestored={accepted} />
     </>
   );
 }
@@ -577,15 +584,20 @@ function Operators({
 }
 
 // readWorlds reads the operators again, which list every world, for when
-// the page has no worlds from the mods either.
+// the page has no worlds from the mods either. restored: the worlds whose
+// restore was accepted this visit.
 function Backups({
   worlds,
   operators,
   readWorlds,
+  restored,
+  onRestored,
 }: {
   worlds: World[];
   operators: WorldOperators[] | null | undefined;
   readWorlds: () => Promise<WorldOperators[] | null>;
+  restored: ReadonlySet<string>;
+  onRestored: (world: string) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const focusNext = useFocusNext();
@@ -605,22 +617,30 @@ function Backups({
       {worlds.length === 0 && operators === null && <Unread what="the worlds" retry={retry} />}
       {worlds.length === 0 && operators && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {worlds.map((w) => (
-        <WorldBackups key={w.id} world={w} />
+        <WorldBackups key={w.id} world={w} locked={restored.has(w.id)} onRestored={onRestored} />
       ))}
     </Section>
   );
 }
 
-function WorldBackups({ world }: { world: World }) {
+// locked: a restore of this world was accepted this visit, so none of its
+// backups takes another, and the line under them says so.
+function WorldBackups({
+  world,
+  locked,
+  onRestored,
+}: {
+  world: World;
+  locked: boolean;
+  onRestored: (world: string) => void;
+}) {
   // "closed": not asked for yet, so a visit that never opens it asks nothing.
   const [archives, setArchives] = useState<Archive[] | null | "closed" | "loading">("closed");
   const [count, setCount] = useState(BACKUPS_PAGE);
   // The backup whose Restore is asking first, and the one on its way.
   const [asking, setAsking] = useState("");
   const [restoring, setRestoring] = useState("");
-  // A restore of this world was accepted, so none of its backups takes
-  // another for the rest of the visit.
-  const [underWay, setUnderWay] = useState(false);
+  // What the last restore that wasn't accepted answered.
   const [said, setSaid] = useState("");
   const saidId = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -656,7 +676,7 @@ function WorldBackups({ world }: { world: World }) {
 
   // A question is a new step, so the last answer's line goes.
   const ask = (name: string) => {
-    if (restoring || underWay) return;
+    if (restoring || locked) return;
     setAsking(name);
     setSaid("");
     focusNext(() => question.current);
@@ -669,20 +689,21 @@ function WorldBackups({ world }: { world: World }) {
   };
 
   const restore = async (a: Archive) => {
-    if (restoring || underWay) return;
+    if (restoring || locked) return;
     setRestoring(a.name);
     setSaid("");
     const code = await restoreArchive(world.id, a.name);
     setRestoring("");
     setAsking("");
-    if (code === "") setUnderWay(true);
-    setSaid(restoreOutcome(world.name, code));
+    if (code === "") onRestored(world.id);
+    else setSaid(restoreOutcome(world.name, code));
     // The question and its buttons are gone, so focus goes to what happened.
     focusNext(() => saidLine.current);
   };
 
   const shown = Array.isArray(archives) ? archives.slice(0, count) : [];
-  const busy = restoring !== "" || underWay || undefined;
+  const busy = restoring !== "" || locked || undefined;
+  const line = locked ? restoreOutcome(world.name, "") : said;
 
   return (
     <div ref={box} className="mcx-world">
@@ -741,7 +762,7 @@ function WorldBackups({ world }: { world: World }) {
                   className="quiet-button"
                   type="button"
                   aria-disabled={busy}
-                  aria-describedby={underWay ? saidId : undefined}
+                  aria-describedby={locked ? saidId : undefined}
                   onClick={() => ask(a.name)}
                 >
                   Restore<span className="visually-hidden"> the backup from {madeAt(a.made)}</span>
@@ -758,9 +779,9 @@ function WorldBackups({ world }: { world: World }) {
         </button>
       )}
       <p ref={saidLine} id={saidId} className="mcx-said" role="status" tabIndex={-1}>
-        {said && (
+        {line && (
           <>
-            {said} <a href="/minecraft">Open the Launcher</a>
+            {line} <a href="/minecraft">Open the Launcher</a>
           </>
         )}
       </p>
