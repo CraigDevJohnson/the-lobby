@@ -1,9 +1,29 @@
 // Small pieces the Let's Plan Soccer sections share.
-import type { ReactNode, Ref } from "react";
+import { useRef, type ReactNode, type Ref } from "react";
 import type { TeamSummary } from "./logic";
 
 // The league's own site, for when its schedule service is not answering.
 const LEAGUE_SITE = "https://www.letsplaysoccer.com/";
+
+// A button that a line replaces once it has worked ("Added", "Remembered")
+// hands that line its focus, so Tab goes on from where the button was.
+// press(key) marks the button pressed, or null when nothing will replace it.
+// landing(key) is the line's ref, and focuses the line once it is in the page.
+export function useHandOff() {
+  const pressed = useRef<string | null>(null);
+  return {
+    press(key: string | null) {
+      pressed.current = key;
+    },
+    landing(key: string) {
+      return (line: HTMLElement | null) => {
+        if (!line || pressed.current !== key) return;
+        pressed.current = null;
+        line.focus();
+      };
+    },
+  };
+}
 
 export function Dots() {
   return (

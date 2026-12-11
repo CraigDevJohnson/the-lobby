@@ -28,7 +28,7 @@ export function Welcome({ notice }: { notice?: WelcomeNotice }) {
       </header>
 
       <main className="welcome-main">
-        <h1 className="welcome-title">
+        <h1 id="welcome-title" className="welcome-title" tabIndex={-1}>
           <span className="welcome-title-lead">Welcome to</span> <span className="welcome-title-name">The Lobby</span>
         </h1>
         <p className="welcome-purpose">A shared place for family and friends.</p>

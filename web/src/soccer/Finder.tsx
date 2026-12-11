@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref, type RefObject } from "react";
 import { divisionTeams, listDivisions, loadTeam, searchTeams, ToolError, type FailureKind, type TeamSchedule } from "./api";
 import { checkTeamID, divisionLabels, MAX_TEAMS, plural, type Division, type TeamSummary } from "./logic";
-import { Dots, LeagueDown, TeamDetails, ToolDown } from "./parts";
+import { Dots, LeagueDown, TeamDetails, ToolDown, useHandOff } from "./parts";
 
 type Mode = "name" | "id" | "division";
 
@@ -47,6 +47,7 @@ export function Finder({
   // take it: after switching ways, or after retrying the divisions.
   const switched = useRef(false);
   const divisionsRetry = useRef<HTMLButtonElement>(null);
+  const handOff = useHandOff();
 
   const full = added.size >= MAX_TEAMS;
   const busy = results.kind === "loading";
@@ -303,13 +304,18 @@ export function Finder({
                     </p>
                   </div>
                   {added.has(t.id) ? (
-                    <p className="soccer-added">Added</p>
+                    <p className="soccer-added" tabIndex={-1} ref={handOff.landing(t.id)}>
+                      Added
+                    </p>
                   ) : (
                     <button
                       type="button"
                       className="quiet-button soccer-add"
                       disabled={full}
-                      onClick={() => onAdd(t, results.schedule?.team.id === t.id ? results.schedule : undefined)}
+                      onClick={() => {
+                        handOff.press(t.id);
+                        onAdd(t, results.schedule?.team.id === t.id ? results.schedule : undefined);
+                      }}
                     >
                       Add team
                       <span className="visually-hidden">

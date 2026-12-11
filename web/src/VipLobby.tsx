@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties } from "react";
+import { useRef, type CSSProperties, type Ref } from "react";
 import { ControlDeck, LaunchScreen, Marquee, Selector } from "./CabinetArt";
 import { ToolGlyph } from "./glyphs";
 import { Robot } from "./Robot";
@@ -13,7 +13,15 @@ export type LobbyState =
   | { kind: "failed"; retrying: boolean; retried?: boolean }
   | { kind: "ready"; collection: Collection };
 
-export function VipLobby({ state, onRetry }: { state: LobbyState; onRetry?: () => void }) {
+export function VipLobby({
+  state,
+  onRetry,
+  retryRef,
+}: {
+  state: LobbyState;
+  onRetry?: () => void;
+  retryRef?: Ref<HTMLButtonElement>;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const ready = state.kind === "ready";
   useCabinet(root, ready);
@@ -57,6 +65,7 @@ export function VipLobby({ state, onRetry }: { state: LobbyState; onRetry?: () =
                 the meantime.
               </p>
               <button
+                ref={retryRef}
                 className="tactile tactile-small"
                 type="button"
                 onClick={onRetry}
@@ -119,7 +128,7 @@ function ToolSection({
 }) {
   return (
     <section className="tool-section" aria-labelledby={id}>
-      <h2 id={id} className="tool-section-title">
+      <h2 id={id} className="tool-section-title" tabIndex={-1}>
         {title}
       </h2>
       <ul className="tool-grid">
