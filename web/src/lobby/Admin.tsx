@@ -13,11 +13,11 @@ import {
   grantOutcome,
   invitedWithoutPlayer,
   inviteText,
-  leavesPlayerOnAllowlist,
-  listedAs,
+  isListed,
   MINECRAFT,
+  normalEmail,
   offersAllowlist,
-  placeFor,
+  playerMayStay,
   removeMember,
   removeOutcome,
   rowsOf,
@@ -30,12 +30,11 @@ import {
   type InviteEmail,
   type Member,
   type Pending,
-  type Place,
   type Roster,
 } from "./members";
 import { Invite, type Added } from "./Invite";
-import { Members, type Said } from "./MemberList";
-import { OnMinecraftAdmin, rowOf } from "./parts";
+import { Members, NO_DRAFT, type Asking, type Said } from "./MemberList";
+import { OnMinecraftAdmin } from "./parts";
 import { SiteCard } from "./SiteCard";
 
 // Lobby Admin (.impeccable/surfaces/web-src-viplobby-tsx.md, "Lobby Admin, 2026-11-15"):
@@ -53,10 +52,7 @@ type View =
   | { kind: "checking" }
   | { kind: "signed-out" }
   | { kind: "denied" }
-  | { kind: "access-failed"; retrying: boolean; retried?: boolean }
-  // doubt: a change the page couldn't confirm, kept until the list can be
-  // read again.
-  | { kind: "unavailable"; retrying: boolean; retried?: boolean; doubt?: Pending }
+  | { kind: "access-failed" | "unavailable"; retrying: boolean; retried?: boolean }
   | { kind: "roster"; roster: Roster };
 
 const STILL_NO_ACCESS = "Checked just now. We still couldn’t check your access.";
@@ -65,77 +61,110 @@ const STILL_UNAVAILABLE = "Checked just now. We still can’t load the Members."
 export function LobbyAdmin() {
   const [view, setView] = useState<View>({ kind: "checking" });
   const [pending, setPending] = useState<Pending | null>(null);
-  // What the last change to the list did, and what the last add did.
   const [said, setSaid] = useState<Said>(null);
   const [added, setAdded] = useState<Added | null>(null);
-  // The address whose Remove is asking first.
-  const [removing, setRemoving] = useState("");
-  // The address just given Minecraft Launcher whose row asks for their
-  // player, until it is answered or another change starts.
-  const [offering, setOffering] = useState("");
+  // The question one row asks: Remove's, or their player for the allowlist
+  // with what has been typed. Opening one closes any other.
+  const [asking, setAsking] = useState<Asking | null>(null);
+  // A change the page couldn't confirm and couldn't read the list after.
+  // Reads that fail keep it; the next list shown says what it was. doubted
+  // is the same, for the answers that arrive before the next render.
+  const [doubt, setDoubt] = useState<Pending | null>(null);
+  const doubted = useRef<Pending | null>(null);
   // Today, as of the newest list, so "last here" is said against the
   // reader's own calendar; nothing reads it before the first list.
   const [now, setNow] = useState(() => new Date(0));
+  // Said aloud only: a Retry that came back with the same problem.
+  const [rechecked, setRechecked] = useState("");
+  // The newest read or change, whose answer is the only one shown.
   const latest = useRef(0);
-  // The list on screen, as soon as it is shown, so an outcome said right
-  // after a change finds its place in the list that change answered with.
+  // Whether a change is on its way, from the moment it starts.
+  const changing = useRef(false);
+  // The list on screen, so a new one can tell whether a Member came or went.
   const shown = useRef<Roster | null>(null);
   const problemTitle = useRef<HTMLParagraphElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
-  const listStatus = useRef<HTMLParagraphElement>(null);
-  const rowStatus = useRef(new Map<string, HTMLParagraphElement>());
+  const listLine = useRef<HTMLParagraphElement>(null);
+  const rowLines = useRef(new Map<string, HTMLParagraphElement>());
   const focusNext = useFocusNext();
-  // Said aloud only: a Retry that came back with the same problem.
-  const [rechecked, setRechecked] = useState("");
+
+  const hold = useCallback((p: Pending | null) => {
+    doubted.current = p;
+    setDoubt(p);
+  }, []);
+
+  // land moves focus once the render has landed. An outcome takes it when
+  // it replaces what was pressed (focus), and under the list, where the row
+  // it was about has gone. Otherwise focus stays, unless what had it went
+  // with the render: then it goes to the problem's title or the page's,
+  // whichever is there.
+  const land = useCallback(
+    (outcome?: { email: string; focus: boolean }) => {
+      const had = document.activeElement;
+      focusNext(() => {
+        const row = outcome && rowLines.current.get(outcome.email);
+        const line = outcome && (row ? (outcome.focus ? row : null) : listLine.current);
+        if (line) return line;
+        const lost = had instanceof HTMLElement && had !== document.body && !had.isConnected;
+        return lost ? (problemTitle.current ?? title.current) : null;
+      });
+    },
+    [focusNext],
+  );
+
+  // say puts what a change did in that Member's row, or under the list when
+  // no row has their address (Members works out which). focus says it
+  // replaces what was pressed.
+  const say = useCallback(
+    (email: string, text: ReactNode, focus: boolean) => {
+      setSaid({ email, text, focus });
+      land({ email, focus });
+    },
+    [land],
+  );
 
   // show puts the newest answer on screen; an older one arriving late is
-  // dropped. A refusal leaves the view as it is. An outcome said in a row
-  // the new list no longer has moves under the list, and what an add said
-  // goes once a Member has come or gone, so it never describes a list that
-  // isn't on screen.
-  const show = useCallback((answer: Answer, id: number) => {
-    if (id !== latest.current) return false;
-    switch (answer.kind) {
-      case "roster": {
-        const rows = rowsOf(answer.roster);
-        shown.current = answer.roster;
-        setView({ kind: "roster", roster: answer.roster });
-        setSaid((s) => s && (s.at.kind === "row" ? { ...s, at: placeFor(answer.roster, s.at.email) } : s));
-        setAdded((a) => (a?.rows === rows ? a : null));
-        setNow(new Date());
-        break;
+  // dropped. A list ends what the last change said, which described the
+  // list before it, and what the last add said once a Member has come or
+  // gone. A list after a change in doubt says what it was.
+  const show = useCallback(
+    (answer: Answer, id: number) => {
+      if (id !== latest.current) return false;
+      land();
+      switch (answer.kind) {
+        case "roster": {
+          const before = shown.current;
+          shown.current = answer.roster;
+          setView({ kind: "roster", roster: answer.roster });
+          setNow(new Date());
+          setSaid(null);
+          setAsking((a) => (a && isListed(answer.roster, a.email) ? a : null));
+          if (!before || rowsOf(before) !== rowsOf(answer.roster)) setAdded(null);
+          const d = doubted.current;
+          if (d) {
+            hold(null);
+            say(d.email, checkedNote(d), true);
+          }
+          break;
+        }
+        case "access-failed":
+        case "unavailable":
+          setView({ kind: answer.kind, retrying: false });
+          break;
+        case "signed-out":
+        case "denied":
+          setView({ kind: answer.kind });
+          break;
       }
-      case "access-failed":
-      case "unavailable":
-        setView({ kind: answer.kind, retrying: false });
-        break;
-      case "signed-out":
-      case "denied":
-        setView({ kind: answer.kind });
-        break;
-    }
-    return true;
-  }, []);
-
-  // say puts what a change did in that Member's row, or under the list once
-  // the row is gone, and returns where.
-  const say = useCallback((email: string, text: ReactNode) => {
-    const at = placeFor(shown.current, email);
-    setSaid({ at, text });
-    return at;
-  }, []);
-
-  // focusSaid moves focus to the line that says what happened, once it is
-  // on screen.
-  const focusSaid = useCallback(
-    (at: Place) => focusNext(() => (at.kind === "row" ? rowStatus.current.get(at.email) : listStatus.current)),
-    [focusNext],
+      return true;
+    },
+    [hold, land, say],
   );
 
   const load = useCallback(async () => {
     const id = ++latest.current;
     const answer = await getRoster();
-    return { answer, shown: show(answer, id) };
+    return { answer, on: show(answer, id) };
   }, [show]);
 
   useEffect(() => {
@@ -144,8 +173,6 @@ export function LobbyAdmin() {
 
   // A page shown again, from another tab or from the browser's history,
   // reads the Members again, unless a change is on its way.
-  const changing = useRef(false);
-  changing.current = pending !== null;
   useEffect(() => {
     const again = () => {
       if (document.visibilityState === "visible" && !changing.current) void load();
@@ -165,149 +192,135 @@ export function LobbyAdmin() {
     document.title = "Lobby Admin · The Lobby";
   }, []);
 
-  // Retry keeps focus where it is and says so when nothing changed. When
-  // the Members come back after a change in doubt, the page says, in that
-  // Member's row or under the list, that the list shows what the site has,
-  // and focus goes there; otherwise to the page's first heading.
-  const retry = useCallback(async () => {
+  // Retry says so, and keeps focus on it, when nothing changed. Otherwise
+  // show and say move focus to what is there now.
+  const retry = async () => {
     if ((view.kind !== "access-failed" && view.kind !== "unavailable") || view.retrying) return;
     const kind = view.kind;
-    const doubt = view.kind === "unavailable" ? view.doubt : undefined;
-    setView({ kind, retrying: true, doubt });
+    setView({ kind, retrying: true });
     setRechecked("");
-    const { answer, shown: on } = await load();
+    const { answer, on } = await load();
     if (on && answer.kind === kind) {
-      setView({ kind, retrying: false, retried: true, doubt });
+      setView({ kind, retrying: false, retried: true });
       requestAnimationFrame(() => setRechecked(kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE));
-    } else if (on && answer.kind === "roster" && doubt) focusSaid(say(doubt.email, checkedNote(doubt)));
-    else if (on) requestAnimationFrame(() => (problemTitle.current ?? title.current)?.focus());
-  }, [view, load, say, focusSaid]);
+    }
+  };
+
+  // begin makes p the one change on its way, unless one already is. Every
+  // control waits for it, no read starts until it is done, and a read
+  // already on its way is dropped when it answers, so no list replaces the
+  // one the change is about. The question p answers stays open; any other
+  // closes.
+  const begin = (p: Pending) => {
+    if (changing.current) return false;
+    changing.current = true;
+    latest.current++;
+    setPending(p);
+    if (p.kind === "add") setAdded(null);
+    else setSaid(null);
+    setAsking((a) => (a && a.email === p.email && a.kind === p.kind ? a : null));
+    return true;
+  };
+
+  const end = () => {
+    changing.current = false;
+    setPending(null);
+  };
 
   // change sends one change and shows the list it answers with. A refusal
   // or an answer the page can't read is followed by a fresh read, so the
   // page never shows something the table doesn't have; if that read fails
-  // too, the page says it can't tell whether the change was made.
-  const change = useCallback(
-    async (p: Pending, send: () => Promise<Answer>) => {
-      if (pending) return "busy";
-      setPending(p);
-      setOffering("");
-      if (p.kind === "add") setAdded(null);
-      else setSaid(null);
-      const id = ++latest.current;
-      const answer = await send();
-      if (answer.kind === "roster") {
-        setPending(null);
-        show(answer, id);
-        return "";
-      }
-      if (answer.kind !== "refused" && answer.kind !== "unavailable") {
-        setPending(null);
-        show(answer, id);
-        return answer.kind;
-      }
-      const code = answer.kind === "refused" ? answer.code : "unavailable";
-      const { answer: reread, shown: on } = await load();
-      setPending(null);
-      if (on && reread.kind === "unavailable" && code === "unavailable") {
-        setView({ kind: "unavailable", retrying: false, doubt: p });
-      }
-      return code;
-    },
-    [pending, show, load],
-  );
+  // too, the page holds the change in doubt.
+  const change = async (p: Pending, send: () => Promise<Answer>) => {
+    if (!begin(p)) return "busy";
+    const id = latest.current;
+    const answer = await send();
+    if (answer.kind !== "refused" && answer.kind !== "unavailable") {
+      end();
+      show(answer, id);
+      return answer.kind === "roster" ? "" : answer.kind;
+    }
+    const code = answer.kind === "refused" ? answer.code : "unavailable";
+    const { answer: reread, on } = await load();
+    end();
+    if (on && reread.kind === "unavailable" && code === "unavailable") hold(p);
+    return code;
+  };
 
   // Only someone who can change the allowlist is offered it.
   const allowlist = view.kind === "roster" && offersAllowlist(view.roster);
 
+  // What a change did, and the line about their player when playerMayStay
+  // says so.
+  const outcome = (text: string, p: Pending, m: Member, code: string): ReactNode =>
+    playerMayStay(p, m, allowlist, code) ? (
+      <>
+        {text} <OnMinecraftAdmin lead={ALLOWLIST_STAYS} linked={allowlist} />
+      </>
+    ) : (
+      text
+    );
+
+  // A grant is said in the row, where its box keeps focus. A Member who can
+  // open Minecraft Launcher now is asked for their player, by someone who
+  // can put it on the allowlist.
   const grant = async (m: Member, tool: string, granted: boolean) => {
-    const code = await change({ kind: "grant", email: m.email, tool, granted }, () => setGrant(m.email, tool, granted));
+    const p: Pending = { kind: "grant", email: m.email, tool, granted };
+    const code = await change(p, () => setGrant(m.email, tool, granted));
     if (code === "busy") return;
-    const text = grantOutcome(m.email, toolName(tool), granted, code);
-    if (code !== "" || tool !== MINECRAFT || !allowlist) say(m.email, text);
-    else if (granted) {
-      say(m.email, text);
-      // The row asks one question at a time.
-      setRemoving((r) => (r === m.email ? "" : r));
-      setOffering(m.email);
-    } else {
-      // The site never knew their player, so it can't take them off.
-      say(
-        m.email,
-        <>
-          {text} <OnMinecraftAdmin lead={ALLOWLIST_STAYS} linked />
-        </>,
-      );
-    }
+    say(m.email, outcome(grantOutcome(m.email, toolName(tool), granted, code), p, m, code), false);
+    if (code === "" && granted && tool === MINECRAFT && allowlist) setAsking({ kind: "allowlist", email: m.email, ...NO_DRAFT });
   };
 
-  // putOnAllowlist sends a Member's player to the allowlist and keeps
-  // nothing. It is the one change on its way until the answer, which the
-  // site waits up to 23 seconds for while a world is running. Once the
-  // player is on, the question closes and its row says so; otherwise the
-  // question stays, with what was typed, and answers with the problem.
-  const putOnAllowlist = async (m: Member, p: Player) => {
-    if (pending) return "";
-    setPending({ kind: "allowlist", email: m.email });
-    setSaid(null);
-    const code = await changePlayer("add", p);
-    setPending(null);
-    const text = playerOutcome("add", p, code, false);
-    if (code !== "") return text;
-    setOffering("");
-    // The question and its buttons are gone, so focus goes to what happened.
-    focusSaid(say(m.email, text));
-    return "";
+  // putOnAllowlist sends a Member's player to the allowlist, as the one
+  // change on its way, until the answer, which the site waits up to 23
+  // seconds for while a world is running. Once the player is on, the
+  // question closes and its row says so; otherwise the question stays,
+  // with what was typed, and says what went wrong under it.
+  const putOnAllowlist = async (m: Member, player: Player) => {
+    if (!begin({ kind: "allowlist", email: m.email })) return;
+    const code = await changePlayer("add", player);
+    end();
+    const text = playerOutcome("add", player, code, false);
+    if (code === "") {
+      setAsking(null);
+      say(m.email, text, true);
+    } else setAsking((a) => (a?.kind === "allowlist" && a.email === m.email ? { ...a, problem: text } : a));
   };
 
   const remove = async (m: Member) => {
-    const code = await change({ kind: "remove", email: m.email }, () => removeMember(m.email));
+    const p: Pending = { kind: "remove", email: m.email };
+    const code = await change(p, () => removeMember(m.email));
     if (code === "busy") return;
-    setRemoving("");
-    const text = removeOutcome(m.email, code);
-    // The question and its buttons are gone, and the row with them once
-    // the removal went through, so focus goes to what happened.
-    focusSaid(
-      say(
-        m.email,
-        leavesPlayerOnAllowlist(m, code) ? (
-          <>
-            {text} <OnMinecraftAdmin lead={ALLOWLIST_STAYS} linked={allowlist} />
-          </>
-        ) : (
-          text
-        ),
-      ),
-    );
+    setAsking(null);
+    say(m.email, outcome(removeOutcome(m.email, code), p, m, code), true);
   };
 
   const signOut = async (m: Member, self: boolean) => {
     const code = await change({ kind: "sign-out", email: m.email, self }, () => signOutMember(m.email));
     if (code === "busy") return;
-    focusSaid(say(m.email, signOutOutcome(m.email, self, code)));
+    say(m.email, signOutOutcome(m.email, self, code), true);
   };
 
   // add adds a Member and then, only once they are one, sends their player
   // to the allowlist, so both are the one change and Add Member waits for
   // them together. The site emails the new Member their invite where it
   // can; the line to copy is shown whatever it says about that. An address
-  // already listed is answered here, with a link to its row, and the site
-  // isn't asked.
-  const add = async (email: string, tools: string[], player?: Player) => {
-    const typed = email.trim().toLowerCase();
-    const before = shown.current;
-    if (before && listedAs(before, typed)) {
-      const said = { email: typed, rows: rowsOf(before), text: addOutcome(typed, "already_member"), row: rowOf(before, typed) };
+  // already listed is answered here, and the site isn't asked.
+  const add = async (raw: string, tools: string[], player?: Player) => {
+    const email = normalEmail(raw);
+    if (view.kind === "roster" && isListed(view.roster, email)) {
+      const again: Added = { text: addOutcome(email, "already_member"), listed: email };
       // Cleared first, so pressing Add Member again says it again.
       setAdded(null);
-      requestAnimationFrame(() => setAdded(said));
+      requestAnimationFrame(() => setAdded(again));
       return false;
     }
     let joined = "";
     let refused = false;
     let emailed: InviteEmail | undefined;
-    const code = await change({ kind: "add", email: typed }, async () => {
-      const answer = await addMember(typed, tools);
+    const code = await change({ kind: "add", email }, async () => {
+      const answer = await addMember(email, tools);
       if (answer.kind === "roster") emailed = answer.invite;
       if (answer.kind === "roster" && player) {
         const said = await changePlayer("add", player);
@@ -317,21 +330,17 @@ export function LobbyAdmin() {
       return answer;
     });
     if (code === "busy") return false;
-    const after = shown.current;
     setAdded({
-      email: typed,
-      rows: after ? rowsOf(after) : "",
-      text: addOutcome(typed, code, emailed),
-      row: code === "already_member" && after ? rowOf(after, typed) : undefined,
+      text: addOutcome(email, code, emailed),
+      listed: code === "already_member" ? email : undefined,
       player:
         joined ||
-        (invitedWithoutPlayer(tools, player, allowlist, code) ? (
-          <OnMinecraftAdmin lead={ALLOWLIST_NEEDED} linked />
-        ) : undefined),
-      invite: code === "" ? inviteText(window.location.origin, typed) : undefined,
+        (invitedWithoutPlayer(tools, player, allowlist, code) ? <OnMinecraftAdmin lead={ALLOWLIST_NEEDED} linked /> : undefined),
+      invite: code === "" ? inviteText(window.location.origin, email) : undefined,
     });
-    // A name the allowlist didn't take is asked for again in their row.
-    if (code === "" && refused) setOffering(typed);
+    // A name the allowlist didn't take is asked for again in their row, as
+    // it was typed; Invite a Member says what went wrong.
+    if (code === "" && refused && player) setAsking({ kind: "allowlist", email, ...NO_DRAFT, ...player });
     return code === "";
   };
 
@@ -408,8 +417,8 @@ export function LobbyAdmin() {
             detail={
               view.kind === "access-failed"
                 ? "This doesn’t mean your access has changed."
-                : view.doubt
-                  ? `${unsureNote(view.doubt)} Retry to see what the site has.`
+                : doubt
+                  ? `${unsureNote(doubt)} Retry to see what the site has.`
                   : "Nothing has been changed."
             }
           >
@@ -437,20 +446,19 @@ export function LobbyAdmin() {
               roster={view.roster}
               now={now}
               pending={pending}
-              removing={removing}
-              offering={offering}
+              asking={asking}
               said={said}
-              listStatus={listStatus}
-              rowStatus={rowStatus.current}
+              listLine={listLine}
+              rowLines={rowLines.current}
               onGrant={(m, tool, granted) => void grant(m, tool, granted)}
-              onAskRemove={setRemoving}
+              onAsk={setAsking}
               onRemove={(m) => void remove(m)}
               onSignOut={(m, self) => void signOut(m, self)}
-              onAllowlist={putOnAllowlist}
-              onNotNow={() => setOffering("")}
+              onAllowlist={(m, player) => void putOnAllowlist(m, player)}
             />
             <div className="la-side">
               <Invite
+                roster={view.roster}
                 pending={pending}
                 added={added}
                 allowlist={allowlist}

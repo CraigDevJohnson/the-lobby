@@ -29,16 +29,6 @@ export type Pending =
   // A row's player on its way to the allowlist.
   | { kind: "allowlist"; email: string };
 
-// Where the page says what a change did: in the Member's row, or under the
-// list once their row is gone.
-export type Place = { kind: "row"; email: string } | { kind: "list" };
-
-// placeFor is the one rule for that place: the row while the list shows one
-// for email, the list otherwise.
-export function placeFor(r: Roster | null, email: string): Place {
-  return r?.members.some((m) => m.email === email) ? { kind: "row", email } : { kind: "list" };
-}
-
 // rowsOf names the list's rows, so a line said about one list can tell when
 // a Member has come or gone since. Changes to their Tools don't count.
 export const rowsOf = (r: Roster) => r.members.map((m) => m.email).join("\n");
@@ -59,9 +49,12 @@ export function toolGroups(tools: readonly ToolEntry[]): ToolGroup[] {
     .filter((g) => g.tools.length > 0);
 }
 
-// The line in the row of a Member who holds Lobby Admin, in place of a box.
+// The line in the row of a Member who holds Lobby Admin, in place of a box
+// and, for someone else, of Remove, which would take it with them.
 export const lobbyAdminLine = (self: boolean) =>
-  `${self ? "You hold" : "Holds"} Lobby Admin, which only the Owner command gives or takes.`;
+  self
+    ? "You hold Lobby Admin. Only the Owner command gives or takes it."
+    : "Holds Lobby Admin. Only the Owner command gives or takes it, or removes them.";
 
 // The Tool whose players join through the Minecraft allowlist.
 export const MINECRAFT = "minecraft";
@@ -139,13 +132,12 @@ export function emailProblem(raw: string): string {
   return "";
 }
 
-// listedAs finds a typed address on the list as the site would read it,
-// trimmed and in lower case, so an invite for a Member is answered before
-// the site is asked.
-export function listedAs(r: Roster, raw: string): string | null {
-  const email = raw.trim().toLowerCase();
-  return r.members.some((m) => m.email === email) ? email : null;
-}
+// An address as the site reads it (store.NormalizeEmail): trimmed and in
+// lower case, as the list has every Member's.
+export const normalEmail = (raw: string) => raw.trim().toLowerCase();
+
+// isListed says whether the list has a row for email, which is normalEmail's.
+export const isListed = (r: Roster, email: string) => r.members.some((m) => m.email === email);
 
 // The line to send a new Member, so they know where to go and which address
 // to sign in with.
@@ -222,19 +214,25 @@ export function addOutcome(email: string, code: string, invite?: InviteEmail): s
   }
 }
 
-// Remove's question, naming everything the removal deletes
-// (store.DeleteMember) as Privacy does.
+// Remove's question, naming everything the removal ends and deletes
+// (store.DeleteMember) in Privacy's words.
 export const removeQuestion = (email: string) =>
-  `Remove ${email}? This deletes their Tools, personal wish list, Google and iCloud calendar connections, remembered teams and any Member link, and can’t be undone.`;
+  `Remove ${email}? This ends their access to their Tools and deletes their personal wish list, connected calendars, remembered teams and any Member link. It can’t be undone.`;
 
-// The site never knew a Member's player, so it can't take them off the
-// allowlist. These lines end by naming Minecraft Admin, where that is done,
-// which the page links for someone who can open it.
-export const ALLOWLIST_STAYS = "If their player is on the Minecraft allowlist, it stays there until it’s removed on";
-export const ALLOWLIST_NEEDED = "Their player isn’t on the Minecraft allowlist yet. Add it once you know it, on";
+// The site never knew a Member's player, so it can't say whether one is on
+// the allowlist or take one off. These lines end by naming Minecraft Admin,
+// where that is done, which the page links for someone who can open it.
+export const ALLOWLIST_STAYS = "If their player is on the Minecraft allowlist, it stays there until you remove it on";
+export const ALLOWLIST_NEEDED = "If their player isn’t on the Minecraft allowlist yet, add it on";
 
-// Whether a removal that went through should say ALLOWLIST_STAYS.
-export const leavesPlayerOnAllowlist = (m: Member, code: string) => code === "" && m.tools.includes(MINECRAFT);
+// playerMayStay is the one rule for saying ALLOWLIST_STAYS: after a change
+// that went through and ended a Member's Minecraft Launcher, by taking it or
+// removing them, when they held it or the asker can change the allowlist
+// (allowlist), either of which may have put their player there.
+export function playerMayStay(p: Pending, m: Member, allowlist: boolean, code: string): boolean {
+  const ends = p.kind === "remove" || (p.kind === "grant" && p.tool === MINECRAFT && !p.granted);
+  return ends && code === "" && (allowlist || m.tools.includes(MINECRAFT));
+}
 
 // Whether an invite should say ALLOWLIST_NEEDED: it went through, gave
 // Minecraft Launcher, came with no player, and the asker can add one.
@@ -247,6 +245,8 @@ export function removeOutcome(email: string, code: string): string {
       return `${email} is no longer a Member and is signed out everywhere.`;
     case "self":
       return "You can’t remove yourself.";
+    case "owner_command":
+      return `${email} holds Lobby Admin, so only the Owner command removes them.`;
     case "not_member":
       return `${email} isn’t a Member any more.`;
     default:

@@ -1,9 +1,10 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
 import { register, useFocusNext } from "../minecraft/focusNext";
 import { TOOLS } from "../tools";
 import {
   addedLine,
+  isListed,
   lastHereLine,
   lobbyAdminLine,
   otherGrants,
@@ -11,13 +12,23 @@ import {
   removeQuestion,
   type Member,
   type Pending,
-  type Place,
   type Roster,
 } from "./members";
 import { Jump, PlayerFields, rowId, ToolBoxes } from "./parts";
 
-// What the last change to the list did, and where that is said.
-export type Said = { at: Place; text: ReactNode } | null;
+// What the last change did, about the Member with that address. It is said
+// in their row while the list has one, and under the list once it doesn't.
+// focus: it replaces what was pressed, so it takes focus instead of being
+// read out where it appears.
+export type Said = { email: string; text: ReactNode; focus: boolean } | null;
+
+// What has been typed in the question for a Member's player, and what the
+// allowlist or the name's own rule said was wrong with it.
+export type Draft = { edition: Edition; name: string; problem: string };
+export const NO_DRAFT: Draft = { edition: "java", name: "", problem: "" };
+
+// The one question the list asks, in one Member's row.
+export type Asking = { kind: "remove"; email: string } | ({ kind: "allowlist"; email: string } & Draft);
 
 const KNOWN = TOOLS.map((t) => t.id);
 
@@ -25,35 +36,31 @@ export function Members({
   roster,
   now,
   pending,
-  removing,
-  offering,
+  asking,
   said,
-  listStatus,
-  rowStatus,
+  listLine,
+  rowLines,
   onGrant,
-  onAskRemove,
+  onAsk,
   onRemove,
   onSignOut,
   onAllowlist,
-  onNotNow,
 }: {
   roster: Roster;
   now: Date;
   pending: Pending | null;
-  removing: string;
-  offering: string;
+  asking: Asking | null;
   said: Said;
-  listStatus: React.RefObject<HTMLParagraphElement | null>;
-  rowStatus: Map<string, HTMLParagraphElement>;
+  listLine: React.RefObject<HTMLParagraphElement | null>;
+  rowLines: Map<string, HTMLParagraphElement>;
   onGrant: (m: Member, tool: string, granted: boolean) => void;
-  onAskRemove: (email: string) => void;
+  onAsk: (a: Asking | null) => void;
   onRemove: (m: Member) => void;
   onSignOut: (m: Member, self: boolean) => void;
-  onAllowlist: (m: Member, p: Player) => Promise<string>;
-  onNotNow: () => void;
+  onAllowlist: (m: Member, p: Player) => void;
 }) {
   const busy = pending !== null || undefined;
-  const question = useRef<HTMLSpanElement>(null);
+  const removeQuestionLine = useRef<HTMLSpanElement>(null);
   const removeButtons = useRef(new Map<string, HTMLButtonElement>());
   const launchers = useRef(new Map<string, HTMLInputElement>());
   const focusNext = useFocusNext();
@@ -62,20 +69,20 @@ export function Members({
   // it back on Remove.
   const ask = (email: string) => {
     if (pending) return;
-    onAskRemove(email);
-    focusNext(() => question.current);
+    onAsk({ kind: "remove", email });
+    focusNext(() => removeQuestionLine.current);
   };
 
   const keep = (email: string) => {
     if (pending) return;
-    onAskRemove("");
+    onAsk(null);
     focusNext(() => removeButtons.current.get(email));
   };
 
   // Not now puts focus back on the Minecraft Launcher tick that asked.
   const notNow = (email: string) => {
     if (pending) return;
-    onNotNow();
+    onAsk(null);
     focusNext(() => launchers.current.get(email));
   };
 
@@ -107,8 +114,12 @@ export function Members({
             const leaving = pending?.kind === "remove" && pending.email === m.email;
             const signingOut = pending?.kind === "sign-out" && pending.email === m.email;
             const granting = pending?.kind === "grant" && pending.email === m.email ? pending : null;
-            const asking = removing === m.email || offering === m.email;
+            const question = asking?.email === m.email ? asking : null;
             const canSignOut = self ? m.devices > 1 : m.devices > 0;
+            // Removing someone who holds Lobby Admin would take it from them,
+            // which only the Owner command does.
+            const canRemove = !self && !m.tools.includes(OWN_GRANT);
+            const here = said?.email === m.email ? said : null;
             // The row's plain actions come right after who it is, as they sit
             // beside it; the question one of them asks, and what the last
             // change did, come after the Tools, where they show.
@@ -130,7 +141,7 @@ export function Members({
                   </p>
                 </div>
 
-                {!asking && (canSignOut || !self) && (
+                {!question && (canSignOut || canRemove) && (
                   <div className="la-acts">
                     {canSignOut && (
                       <button
@@ -144,7 +155,7 @@ export function Members({
                         {!self && <span className="visually-hidden"> for {m.email}</span>}
                       </button>
                     )}
-                    {!self && (
+                    {canRemove && (
                       <button
                         ref={register(removeButtons.current, m.email)}
                         className="quiet-button"
@@ -171,10 +182,10 @@ export function Members({
                   {extra.length > 0 && <p className="la-note">Also holds {extra.join(", ")}, which this page doesn’t offer.</p>}
                 </div>
 
-                {removing === m.email ? (
+                {question?.kind === "remove" && (
                   <div className="la-asking">
                     <span className="mcx-confirm" onKeyDown={onEscape(() => keep(m.email))}>
-                      <span ref={question} className="mcx-confirm-question" tabIndex={-1}>
+                      <span ref={removeQuestionLine} className="mcx-confirm-question" tabIndex={-1}>
                         {removeQuestion(m.email)}
                       </span>
                       <button
@@ -191,29 +202,36 @@ export function Members({
                       </button>
                     </span>
                   </div>
-                ) : (
-                  offering === m.email && (
-                    <div className="la-asking">
-                      <AllowlistAsk
-                        pending={pending}
-                        onAdd={(p) => onAllowlist(m, p)}
-                        onNotNow={() => notNow(m.email)}
-                        onKeyDown={onEscape(() => notNow(m.email))}
-                      />
-                    </div>
-                  )
+                )}
+                {question?.kind === "allowlist" && (
+                  <div className="la-asking">
+                    <AllowlistAsk
+                      draft={question}
+                      pending={pending}
+                      onDraft={(d) => onAsk({ ...question, ...d })}
+                      onAdd={(p) => onAllowlist(m, p)}
+                      onNotNow={() => notNow(m.email)}
+                      onKeyDown={onEscape(() => notNow(m.email))}
+                    />
+                  </div>
                 )}
 
-                <p ref={register(rowStatus, m.email)} className="mcx-said la-said" role="status" tabIndex={-1}>
-                  {said?.at.kind === "row" && said.at.email === m.email ? said.text : null}
+                {/* What a grant did is read out where it appears, and focus
+                    stays on its box; what replaced a pressed control takes
+                    focus instead. Empty, neither takes room. */}
+                <p className="mcx-said la-said" role="status">
+                  {here && !here.focus ? here.text : null}
+                </p>
+                <p ref={register(rowLines, m.email)} className="mcx-said la-said" tabIndex={-1}>
+                  {here?.focus ? here.text : null}
                 </p>
               </li>
             );
           })}
         </ul>
       )}
-      <p ref={listStatus} className="mcx-said" role="status" tabIndex={-1}>
-        {said?.at.kind === "list" ? said.text : null}
+      <p ref={listLine} className="mcx-said" tabIndex={-1}>
+        {said && !isListed(roster, said.email) ? said.text : null}
       </p>
     </section>
   );
@@ -222,59 +240,51 @@ export function Members({
 // The question a Member's row asks once they can open Minecraft Launcher:
 // their player, for the allowlist. It stays, with what was typed, until the
 // player is on the allowlist, Not now or Escape closes it, or another change
-// starts. What the allowlist refused is said under the name.
+// starts. What was typed is kept above it, so it comes back with the row
+// after the list was away. What the allowlist refused is said under the name.
 function AllowlistAsk({
+  draft,
   pending,
+  onDraft,
   onAdd,
   onNotNow,
   onKeyDown,
 }: {
+  draft: Draft;
   pending: Pending | null;
-  // Sends the player; answers what went wrong, or nothing once they're on.
-  onAdd: (p: Player) => Promise<string>;
+  onDraft: (d: Draft) => void;
+  onAdd: (p: Player) => void;
   onNotNow: () => void;
   onKeyDown: (e: KeyboardEvent) => void;
 }) {
-  const [edition, setEdition] = useState<Edition>("java");
-  const [name, setName] = useState("");
-  const [problem, setProblem] = useState("");
   const ask = useId();
   const busy = pending !== null || undefined;
   const sending = pending?.kind === "allowlist";
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (pending) return;
-    const typed = name.trim();
-    const p = nameProblem(edition, typed);
-    setProblem("");
+    const name = draft.name.trim();
+    const problem = nameProblem(draft.edition, name);
+    onDraft({ ...draft, problem: "" });
     // Cleared first, so pressing Add to allowlist again says it again.
-    if (p) requestAnimationFrame(() => setProblem(p));
-    else {
-      const refused = await onAdd({ edition, name: typed });
-      if (refused) setProblem(refused);
-    }
+    if (problem) requestAnimationFrame(() => onDraft({ ...draft, problem }));
+    else onAdd({ edition: draft.edition, name });
   };
 
   return (
-    <form className="la-ask" aria-labelledby={ask} onSubmit={(e) => void submit(e)} onKeyDown={onKeyDown} noValidate>
+    <form className="la-ask" aria-labelledby={ask} onSubmit={submit} onKeyDown={onKeyDown} noValidate>
       <p id={ask} className="la-ask-line">
         Add their player name to the allowlist?
       </p>
       <PlayerFields
-        edition={edition}
-        name={name}
-        problem={problem}
+        edition={draft.edition}
+        name={draft.name}
+        problem={draft.problem}
         optional={false}
         busy={sending}
-        onEdition={(e) => {
-          setEdition(e);
-          setProblem("");
-        }}
-        onName={(n) => {
-          setName(n);
-          setProblem("");
-        }}
+        onEdition={(edition) => onDraft({ ...draft, edition, problem: "" })}
+        onName={(name) => onDraft({ ...draft, name, problem: "" })}
       />
       <span className="mcx-confirm">
         <button className="quiet-button" type="submit" aria-disabled={busy} data-busy={sending || undefined}>

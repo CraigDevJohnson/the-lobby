@@ -1,24 +1,26 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
-import { emailProblem, MINECRAFT, type Pending } from "./members";
-import { Jump, PlayerFields, ToolBoxes } from "./parts";
+import { emailProblem, MINECRAFT, type Pending, type Roster } from "./members";
+import { Jump, PlayerFields, rowOf, ToolBoxes } from "./parts";
 
-// What the last add did, said against the list's rows at the time (rows),
-// with the row of a Member it found already listed (row), the line to send
-// a new Member (invite) and their player's trip to the allowlist (player).
-export type Added = { email: string; rows: string; text: string; row?: string; player?: ReactNode; invite?: string };
+// What the last add did (text), with the address it found already a Member
+// (listed), the line to send a new Member (invite) and their player's trip
+// to the allowlist (player).
+export type Added = { text: string; listed?: string; player?: ReactNode; invite?: string };
 
 const COPY_FAILED = "Copying didn’t work here. The invite is selected above, so you can copy it yourself.";
 
 const COPIED_MS = 4000;
 
 export function Invite({
+  roster,
   pending,
   added,
   allowlist,
   onAdd,
   onTyped,
 }: {
+  roster: Roster;
   pending: Pending | null;
   added: Added | null;
   allowlist: boolean;
@@ -38,6 +40,9 @@ export function Invite({
   // The player is asked for, and sent, only while Minecraft Launcher is
   // ticked.
   const asking = allowlist && tools.includes(MINECRAFT);
+  // The row of the Member an add found already listed, in the list on
+  // screen now.
+  const row = added?.listed ? rowOf(roster, added.listed) : undefined;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -163,10 +168,10 @@ export function Invite({
       <div className="la-added">
         <p role="status">
           {added?.text}
-          {added?.row && (
+          {row && (
             <>
               {" "}
-              <Jump to={added.row}>Go to their row</Jump>
+              <Jump to={row}>Go to their row</Jump>
             </>
           )}
         </p>

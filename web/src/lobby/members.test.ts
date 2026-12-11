@@ -8,15 +8,15 @@ import {
   grantOutcome,
   invitedWithoutPlayer,
   inviteText,
+  isListed,
   lastHereLine,
-  leavesPlayerOnAllowlist,
-  listedAs,
   lobbyAdminLine,
+  normalEmail,
   offersAllowlist,
   otherGrants,
   parseRoster,
-  placeFor,
   playerLabel,
+  playerMayStay,
   readAnswer,
   removeOutcome,
   removeQuestion,
@@ -207,13 +207,6 @@ test("the note for a change nobody could confirm names it, and doesn't claim the
   );
 });
 
-test("an outcome is said in its Member's row while the list shows one, and under the list once it doesn't", () => {
-  const roster = { you: "owner@example.com", members: [member({ email: "owner@example.com" }), member({ email: KID })] };
-  assert.deepEqual(placeFor(roster, KID), { kind: "row", email: KID });
-  assert.deepEqual(placeFor(roster, "gone@example.com"), { kind: "list" });
-  assert.deepEqual(placeFor(null, KID), { kind: "list" });
-});
-
 test("the boxes come from The VIP Lobby's Tools in its two sections, without Lobby Admin", () => {
   const groups = toolGroups(TOOLS);
   assert.deepEqual(
@@ -230,8 +223,9 @@ test("the boxes come from The VIP Lobby's Tools in its two sections, without Lob
 
 test("an address already listed is found as the site would read it", () => {
   const roster = { you: "owner@example.com", members: [member({ email: "owner@example.com" }), member({ email: KID })] };
-  assert.equal(listedAs(roster, "  Kid@Example.COM "), KID);
-  assert.equal(listedAs(roster, "new@example.com"), null);
+  assert.equal(normalEmail("  Kid@Example.COM "), KID);
+  assert.equal(isListed(roster, normalEmail("  Kid@Example.COM ")), true);
+  assert.equal(isListed(roster, "new@example.com"), false);
 });
 
 test("the list's rows change when a Member comes or goes, not when their Tools do", () => {
@@ -241,21 +235,33 @@ test("the list's rows change when a Member comes or goes, not when their Tools d
   assert.notEqual(rowsOf(before), rowsOf({ you: KID, members: [] }));
 });
 
-test("Remove asks first and names everything the removal deletes", () => {
+test("Remove asks first and names everything the removal ends and deletes", () => {
   const q = removeQuestion(KID);
   assert.match(q, /^Remove kid@example\.com\? /);
-  for (const deleted of ["Tools", "personal wish list", "Google and iCloud calendar connections", "remembered teams", "Member link"]) {
+  for (const deleted of ["access to their Tools", "personal wish list", "connected calendars", "remembered teams", "Member link"]) {
     assert.ok(q.includes(deleted), `${deleted} in: ${q}`);
   }
   assert.match(q, /can’t be undone/);
 });
 
-test("a removed or Launcher-less Member's player is said to stay on the allowlist", () => {
+test("a player may stay on the allowlist after their Launcher ends, when they held it or the asker can change the allowlist", () => {
+  const remove: Pending = { kind: "remove", email: KID };
+  const untick: Pending = { kind: "grant", email: KID, tool: "minecraft", granted: false };
   const player = member({ tools: ["minecraft", "wish"] });
-  assert.equal(leavesPlayerOnAllowlist(player, ""), true);
-  assert.equal(leavesPlayerOnAllowlist(member({ tools: ["wish"] }), ""), false);
-  // A removal that didn't go through left them as they were.
-  assert.equal(leavesPlayerOnAllowlist(player, "unavailable"), false);
+  const none = member({ tools: ["wish"] });
+  for (const p of [remove, untick]) {
+    assert.equal(playerMayStay(p, player, false, ""), true);
+    assert.equal(playerMayStay(p, player, true, ""), true);
+    // Minecraft Admin may have put a Member's player there without the Launcher.
+    assert.equal(playerMayStay(p, none, true, ""), true);
+    assert.equal(playerMayStay(p, none, false, ""), false);
+    // A change that didn't go through left them as they were.
+    assert.equal(playerMayStay(p, player, true, "unavailable"), false);
+  }
+  // Nothing else ends their Launcher.
+  for (const p of CHANGES.filter((c) => c.kind !== "remove" && c.kind !== "grant")) assert.equal(playerMayStay(p, player, true, ""), false);
+  assert.equal(playerMayStay({ kind: "grant", email: KID, tool: "minecraft", granted: true }, player, true, ""), false);
+  assert.equal(playerMayStay({ kind: "grant", email: KID, tool: "wish", granted: false }, player, true, ""), false);
 });
 
 test("an invite with Minecraft Launcher and no player reminds the asker who can add one", () => {
@@ -267,7 +273,8 @@ test("an invite with Minecraft Launcher and no player reminds the asker who can 
   assert.equal(invitedWithoutPlayer(["minecraft"], undefined, true, "already_member"), false);
 });
 
-test("a Member who holds Lobby Admin is told where it's changed", () => {
-  assert.equal(lobbyAdminLine(false), "Holds Lobby Admin, which only the Owner command gives or takes.");
-  assert.equal(lobbyAdminLine(true), "You hold Lobby Admin, which only the Owner command gives or takes.");
+test("a Member who holds Lobby Admin is told where it's changed, and that the Owner command removes them", () => {
+  assert.equal(lobbyAdminLine(false), "Holds Lobby Admin. Only the Owner command gives or takes it, or removes them.");
+  assert.equal(lobbyAdminLine(true), "You hold Lobby Admin. Only the Owner command gives or takes it.");
+  assert.equal(removeOutcome(KID, "owner_command"), "kid@example.com holds Lobby Admin, so only the Owner command removes them.");
 });
