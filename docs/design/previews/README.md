@@ -96,3 +96,10 @@ The local Go server served these full-page captures. The lists and wishes are fi
 
 - [Desktop](wish-family-board-desktop.png) shows the selected family list and its search field at 1280 × 900.
 - [Phone](wish-family-board-phone.png) shows the picker above the filtered list at 320 × 800.
+
+## Family devices
+
+The local Go server served `/admin` with invented profile settings and a throwaway certificate. Both downloads are ready in these full-page captures.
+
+- [Desktop](family-devices-desktop.png) shows the prerequisites beside the installation steps at 1280 × 900.
+- [Phone](family-devices-phone.png) shows the supervision check and erase warning before the iPad download at 390 × 844.

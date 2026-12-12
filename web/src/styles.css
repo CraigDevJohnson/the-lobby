@@ -1671,8 +1671,6 @@ a:hover {
   font-weight: 600;
 }
 
-/* The family devices page (/admin): the same quiet ground as Privacy, one
-   card per profile with its download and steps. */
 .devices-ground {
   background: var(--seafoam-light);
 }
@@ -1681,7 +1679,8 @@ a:hover {
   width: 100%;
   max-width: var(--page-max);
   margin: 0 auto;
-  padding: clamp(2.5rem, 6vh, 4rem) var(--gutter) clamp(3rem, 8vh, 5rem);
+  padding: clamp(1.5rem, 4vh, 3rem) var(--gutter) clamp(3rem, 8vh, 5rem);
+  overflow-wrap: anywhere;
 }
 
 .devices-title {
@@ -1692,7 +1691,6 @@ a:hover {
 }
 
 .devices-lead {
-  max-width: 40ch;
   margin-top: 0.75rem;
   font-size: clamp(1.1875rem, 1rem + 0.6vw, 1.4375rem);
   font-weight: 600;
@@ -1700,30 +1698,96 @@ a:hover {
   text-wrap: balance;
 }
 
-/* As tall as the longest status, two lines or three on the narrowest
-   phones, so the profiles under it stay put when the check answers. */
+.devices-handoff,
+.devices-check {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-top: 1rem;
+}
+
+.devices-handoff {
+  min-height: 2.75rem;
+}
+
+.devices-handoff [role="status"] {
+  font-weight: 600;
+}
+
+.devices-address {
+  flex-basis: 100%;
+  min-width: 0;
+  max-width: 42ch;
+  padding: 0.5rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+}
+
+.devices-check {
+  min-height: 3em;
+}
+
+.devices .quiet-button {
+  max-width: 100%;
+  padding-inline: min(1.25rem, 4vw);
+}
+
 .devices-status {
   max-width: 62ch;
-  min-height: 3em;
-  margin-top: 1.25rem;
   font-weight: 600;
   text-wrap: pretty;
 }
 
+.devices-status[data-state="ready"] {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.devices-status[data-state="ready"]::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.875rem;
+  border: solid currentColor;
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+
+.devices-status[data-state="not-configured"] {
+  padding: 0.75rem 1rem;
+  border-left: 0.25rem solid var(--navy);
+  background: var(--limb);
+}
+
+.devices-status[data-state="unknown"] {
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+
 .devices-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
-  margin-top: clamp(2.25rem, 5vh, 3.25rem);
+  margin-top: 1.25rem;
 }
 
 .devices-profile {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  gap: 1.25rem clamp(1.5rem, 3vw, 3rem);
-  padding: 1.5rem clamp(1.25rem, 2.5vw, 2rem) 1.75rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: 1.5rem clamp(1.5rem, 3vw, 3rem);
+  padding: 1.5rem clamp(min(1.25rem, 5vw), 2.5vw, 2rem) 1.75rem;
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--card);
+  text-wrap: pretty;
 }
 
 .devices-profile-name {
@@ -1731,33 +1795,60 @@ a:hover {
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.1;
+  scroll-margin-top: 1.5rem;
 }
 
-.devices-profile-summary {
-  max-width: 48ch;
-  margin-top: 0.5rem;
-  text-wrap: pretty;
+.devices-profile h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
-/* The file name can be longer than a phone is wide; it wraps after its
-   hyphen and its dot, inside the button, rather than pushing past the card. */
+.devices-profile h3:first-child {
+  margin-top: 0.25rem;
+}
+
+.devices-profile p + p {
+  margin-top: 0.75rem;
+}
+
+.devices-locks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: 0.25rem 1.5rem;
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}
+
 .devices-download {
   max-width: 100%;
   margin-top: 1.25rem;
+  padding-inline: min(1.5rem, 4vw);
   line-height: 1.2;
   text-align: center;
 }
 
-/* Unavailable until the profiles are configured: it takes no press, and
-   says so rather than showing it is busy. */
 .devices .devices-download[aria-disabled="true"] {
   cursor: not-allowed;
+  opacity: 1;
+  background: var(--seafoam-light);
+  color: var(--navy-soft);
+  box-shadow: none;
+}
+
+.devices-file,
+.devices-note {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
 }
 
 /* Numbered in the house's navy step tiles. */
 .devices-steps {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 0.75rem;
   max-width: 62ch;
   margin: 0;
@@ -1801,8 +1892,18 @@ a:hover {
 }
 
 @media (max-width: 24rem) {
-  .devices-status {
+  .devices-check {
     min-height: 4.5em;
+  }
+
+  .devices-download {
+    font-size: 1.0625rem;
+    padding-inline: 0.5rem;
+  }
+
+  .devices-steps li {
+    padding-left: 0;
+    padding-top: 2.25rem;
   }
 }
 
@@ -6015,21 +6116,6 @@ a:hover {
     padding: 0.5rem 2.25rem 0.5rem 0.625rem;
     background-position: right 0.5rem center;
     background-size: 1.25rem;
-  }
-
-  .devices-download {
-    font-size: 1.0625rem;
-  }
-
-  /* "mobileconfig" is wider than the button at the label's size. */
-  .devices-download-file {
-    display: block;
-    font-size: 0.875rem;
-  }
-
-  .devices-steps li {
-    padding-left: 0;
-    padding-top: 2.25rem;
   }
 
   .mca-grid[data-stacked] .mca-cell {
