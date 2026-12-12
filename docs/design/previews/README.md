@@ -103,3 +103,10 @@ The local Go server served `/admin` with invented profile settings and a throwaw
 
 - [Desktop](family-devices-desktop.png) shows the prerequisites beside the installation steps at 1280 × 900.
 - [Phone](family-devices-phone.png) shows the supervision check and erase warning before the iPad download at 390 × 844.
+
+## Move a wish between lists
+
+These full-page captures show a signed-in editor moving a wish from search results on the local Go server. The names and wishes are fictional.
+
+- [Desktop](wish-move-desktop.png) shows how **Your list** and **Managed list** distinguish two destinations with the same name at 1280 × 900.
+- [Phone](wish-move-phone.png) shows the selected list and the purchase mark notice above **Move wish** at 390 × 844.
