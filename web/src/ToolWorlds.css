@@ -126,31 +126,6 @@
   height: auto;
 }
 
-.fd-open-area {
-  gap: 1rem;
-  padding: 1.5rem;
-  border: 2px solid var(--navy);
-  border-radius: 1rem;
-  background: var(--card);
-}
-
-.fd-open {
-  width: 100%;
-  min-width: 0;
-}
-
-.fd-steps {
-  gap: 0.9rem;
-  margin-top: 1rem;
-  padding-left: 0;
-  list-style: none;
-  counter-reset: calendar-step;
-}
-
-.fd-when {
-  font-variant-numeric: tabular-nums;
-}
-
 @media (min-width: 64rem) {
   .soccer-flow:not([data-teams]) {
     max-width: 72rem;
@@ -205,10 +180,6 @@
 
   .fd-admin .fd-change {
     margin-top: 1rem;
-  }
-
-  .fd-open-area {
-    padding: 1.25rem;
   }
 }
 
