@@ -131,6 +131,7 @@
 .wish-people,
 .wish-directory-actions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
 
@@ -147,8 +148,11 @@
   border-top: 1.5px solid var(--navy);
 }
 
+/* The name drops under the check mark only when its longest word won't fit
+   beside it. */
 .wish-person {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   width: 100%;
@@ -161,18 +165,23 @@
   cursor: pointer;
   font: 600 1rem/1.15 var(--font-display);
   text-align: left;
-  overflow-wrap: anywhere;
   transition: transform 60ms var(--ease-out);
 }
 
 .wish-person-label {
   display: flex;
-  flex: 1;
+  flex: 1 1 min-content;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 0.25rem 0.5rem;
   min-width: 0;
+}
+
+/* A word longer than the whole button breaks inside it rather than spill. */
+.wish-person-label > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .wish-person-mark {
@@ -228,6 +237,7 @@
 
 .wish-items {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.625rem;
 }
 
@@ -381,8 +391,13 @@
   list-style: none;
 }
 
+.wish-store-links > li {
+  min-width: 0;
+}
+
 .wish-store-link {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   justify-content: center;
   min-width: 2.75rem;
@@ -411,6 +426,7 @@
 
 .wish-store-mark {
   display: inline-flex;
+  min-width: 0;
   align-items: center;
   gap: 0.375rem;
   font: 700 1.0625rem/1 var(--font-display);
@@ -533,11 +549,13 @@
   letter-spacing: -0.07em;
 }
 
+/* A host name wraps after its dots; only a part too long for the line
+   breaks inside it. */
 .wish-store-label {
   max-width: 14rem;
-  overflow: hidden;
   font: 700 0.9375rem/1.2 var(--font-body);
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .wish-link-row {
@@ -992,5 +1010,19 @@
 
   .wish-header-nav .quiet-button {
     padding-inline: 0.625rem;
+  }
+}
+
+/* A phone at a large text size: panels and wishes give their side padding
+   to the words, as the other Tools' cards do, and a store's globe sits over
+   its host name. */
+@media (max-width: 18rem) {
+  .wish-panel,
+  .wish-item {
+    padding-inline: 0.5rem;
+  }
+
+  .wish-store-website {
+    flex-direction: column;
   }
 }

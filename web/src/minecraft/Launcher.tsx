@@ -815,7 +815,7 @@ function WorldCard({
       <div className="mc-server-status">
         <p ref={statusRef} className="mc-state" tabIndex={-1}>
           <StatusGlyph mark={shown.mark} />
-          {shown.label}
+          <span className="mc-state-words">{shown.label}</span>
         </p>
         {showMessage && <p className="mc-message">{message}</p>}
       </div>

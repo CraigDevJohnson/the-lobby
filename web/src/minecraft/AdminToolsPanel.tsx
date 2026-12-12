@@ -691,7 +691,7 @@ function Operators({
                       value={picked.get(w.id) ?? ""}
                       onChange={(e) => setPicked((k) => new Map(k).set(w.id, e.target.value))}
                     >
-                      <option value="">Choose a player</option>
+                      <option value="">Player</option>
                       {offer.map((p) => (
                         <option key={key(p)} value={key(p)}>
                           {p.name} ({EDITION[p.edition]})

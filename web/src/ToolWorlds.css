@@ -152,7 +152,7 @@
 
   .soccer-card-title,
   .fd-section-title {
-    font-size: 1.375rem;
+    font-size: min(1.375rem, 10.75vw);
   }
 
   .fd-tabletop {
@@ -172,5 +172,23 @@
 
   .fd-admin .fd-change {
     margin-top: 1rem;
+  }
+}
+
+/* At a large text size the pitch drops under the introduction, and a
+   section's title runs on from its step number like a sentence. */
+@media (max-width: 18rem) {
+  .soccer-opening {
+    flex-wrap: wrap;
+  }
+
+  .soccer-task-title,
+  .fd-section-title {
+    display: block;
+  }
+
+  .soccer-task-title .tool-step,
+  .fd-section-title .tool-step {
+    margin-inline-end: 0.625rem;
   }
 }

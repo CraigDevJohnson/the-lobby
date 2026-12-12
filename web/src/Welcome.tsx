@@ -52,9 +52,11 @@ export function WelcomePage() {
 export function Welcome({ notice, held = false }: { notice?: WelcomeNotice; held?: boolean }) {
   return (
     <div className="welcome">
-      <div className="welcome-sun" aria-hidden="true" />
-      <LeftFoliage className="welcome-leaves welcome-leaves-left" />
-      <RightFoliage className="welcome-leaves welcome-leaves-right" />
+      <div className="welcome-art" aria-hidden="true">
+        <div className="welcome-sun" />
+        <LeftFoliage className="welcome-leaves welcome-leaves-left" />
+        <RightFoliage className="welcome-leaves welcome-leaves-right" />
+      </div>
 
       <header className="welcome-header">
         <a className="identity" href="/">
