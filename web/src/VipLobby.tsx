@@ -6,11 +6,12 @@ import { SignOut } from "./SignOut";
 import type { Collection, ToolEntry } from "./tools";
 import { useCabinet } from "./useCabinet";
 
-// retried marks a failure that came back from Retry, so the page can say the
-// check ran again rather than look unchanged.
+// retries counts the checks that failed again after the first failure, so
+// the page can say the check ran again rather than look unchanged, and after
+// the second say what else to try.
 export type LobbyState =
   | { kind: "checking" }
-  | { kind: "failed"; retrying: boolean; retried?: boolean }
+  | { kind: "failed"; retrying: boolean; retries: number }
   | { kind: "ready"; collection: Collection };
 
 export function VipLobby({
@@ -43,7 +44,8 @@ export function VipLobby({
           <Marquee>
             <h1 className="lobby-title">The VIP Lobby</h1>
           </Marquee>
-          <p className="lobby-lead">Choose a Tool.</p>
+          {/* The line stays when empty, so the cabinet doesn't move when the Tools arrive. */}
+          <p className="lobby-lead">{shown.length > 1 && "Choose a Tool."}</p>
         </div>
         <div className="lobby-collection">
           {state.kind === "checking" && (
@@ -72,17 +74,20 @@ export function VipLobby({
               >
                 {state.retrying ? "Checking…" : "Retry"}
               </button>
-              {state.retried && <p className="lobby-rechecked">Checked just now. We still couldn’t check your access.</p>}
+              {state.retries > 0 && !state.retrying && (
+                <p className="lobby-rechecked">
+                  Checked just now. We still couldn’t check your access.
+                  {state.retries > 1 && " Sign out and sign in again, or let\u00a0Craig\u00a0know."}
+                </p>
+              )}
             </div>
           )}
 
           {state.kind === "ready" && (
             <>
               <ToolSection id="your-tools" title="Your Tools" tools={state.collection.yours} first={0}>
-                {state.collection.noPrivateGrants && (
-                  <p className="lobby-note">
-                    No private Tools are assigned to you. Let’s Plan Soccer is open to everyone.
-                  </p>
+                {state.collection.noGrants && (
+                  <p className="lobby-note">Craig hasn’t given you any Tools yet. Let’s Plan Soccer is open to everyone.</p>
                 )}
               </ToolSection>
               {state.collection.admin.length > 0 && (
