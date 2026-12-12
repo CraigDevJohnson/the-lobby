@@ -65,7 +65,7 @@ Signed in, after `lobby-verify launch --sign-in`:
 
 - [Signing in](./signing-in.md) covers being turned away, the Owner command, the Sign-in session, coming back to a page, removal, signing out and the minute after it.
 - [Tool access for a Member](./tool-access.md) covers The VIP Lobby's Tools, its Retry when access can't be checked, the refusal of a Tool not given on its page and on every route of it, a Tool given and taken, and Tools with no server.
-- [Lobby Admin](./lobby-admin.md) covers the Members, an invite, a Tool given and taken, a sign-out everywhere, a player put on the Minecraft allowlist, a removal, where focus goes after each, and the Site card.
+- [Lobby Admin](./lobby-admin.md) covers the Members with the asker first, Lobby Admin left to the Owner command on the page and at the server, an invite and one for a listed Member, a Tool given and taken and said in its row, a Minecraft player refused and then added from a row, Sign out everywhere, a removal, where focus goes after each, and the Site card.
 - [Wish Lists](./wish-lists.md) covers a Member's list, a save from a page that is behind, list notes and their optional visibility on a Share link, when each wish was added and sorting newest first, with dates from other days through a fixture, a Member's Purchase mark from `/wish` and its undoing in Your purchases, two active Share links, a shopper's Purchase marks and their undoing, what the owner does not see, turning sharing off, external wish lists shown as store logos to the editor, the family and a shopper, and where keyboard focus goes when a panel closes, while a save waits and after a refused Purchase mark.
 - [Let's Plan Soccer for a Member](./soccer-my-calendar.md) covers Remembered teams, who else sees them, an old Member link through a fixture, with Teams, with a Team that is gone and with none, and remembering next Session's Team.
 - [Minecraft Launcher and Minecraft Admin](./minecraft.md) covers a World's start and stop, mods, players, operators and a restore, against the stand-in.
@@ -81,7 +81,7 @@ Reachable after `--sign-in`, with no recipe yet. Drive them as a person would, a
 - Wish Lists: saving a rename, editing a wish beyond its title, removing a Member's own list, individual wish notes, tags, filters and the sorts by a tag, Replace link, a managed list beyond adding and removing one, Purchase marks made from `/wish` beyond one mark, its undoing and the refusals the recipe drives, the limits on external wish lists.
 - The Minecraft Launcher: the other states, Bedrock and console help, removing an operator.
 - Foundry: `unresponsive`, a failed stop, and the refusals of a start or stop.
-- Lobby Admin: adding a Minecraft player with an invite.
+- Lobby Admin: adding a Minecraft player with an invite, the problem panels when the Members can't be read, and the Site card under them.
 
 Not covered by any local run. The Go tests (`task test`) and the screens' logic tests (`task ui:test`) cover their rules, and only the deployed dev site shows them:
 

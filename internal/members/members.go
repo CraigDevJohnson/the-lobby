@@ -15,8 +15,9 @@
 // Every answer to a Members route that succeeds is the whole list as the
 // table now has it, so the page shows what was stored rather than what was
 // asked. An add also emails the new Member their invite where the site
-// sends email (ADR 0014), and its answer says whether it went. Nothing here
-// logs a Member's address.
+// sends email (ADR 0014), and its answer says whether it went. No route
+// gives or takes lobby-admin, or removes a Member who holds it: only the
+// Owner command does (ADR 0013). Nothing here logs a Member's address.
 package members
 
 import (
@@ -39,7 +40,8 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 )
 
-// Grant is Lobby Admin's own grant. Only the Owner holds it.
+// Grant is Lobby Admin's own grant. Only the Owner command gives or takes
+// it; the page's routes refuse to (ownerCommand).
 const Grant = "lobby-admin"
 
 // Grants are the Tools a Member record may hold, in the order the page shows
@@ -252,6 +254,10 @@ func (t *Tool) add(w http.ResponseWriter, r *http.Request) {
 			tools = append(tools, g)
 		}
 	}
+	if slices.Contains(tools, Grant) {
+		ownerCommand(w)
+		return
+	}
 	ctx := r.Context()
 	switch _, err := t.Store.GetMember(ctx, email); {
 	case err == nil:
@@ -307,10 +313,15 @@ func (t *Tool) sendInvite(ctx context.Context, email string, tools []string) str
 
 // POST /api/lobby/members/remove: the Member record goes, with their Let's
 // Plan Soccer calendar, calendar access and personal wish list
-// (store.DeleteMember), and so do
-// their Sign-in sessions (Remove). A Member whose removal stopped after the
-// mark, before their record was deleted, is still on the list, without
-// access, and is removed here again. Nobody removes themselves here.
+// (store.DeleteMember), and so do their Sign-in sessions (Remove). A Member
+// whose removal stopped after the mark, before their record was deleted, is
+// still on the list, without access, and is removed here again. Nobody
+// removes themselves here, and nobody removes a Member who holds
+// lobby-admin, which would take it from them, nor finishes such a removal
+// the Owner command began: only the Owner command does (ADR 0013). The
+// removal's mark refuses them, so one given lobby-admin after the read here
+// is refused too, with nothing removed and no session ended. The list shows
+// the asker who holds it, so the refusal tells them nothing more.
 func (t *Tool) remove(w http.ResponseWriter, r *http.Request) {
 	you, ok := t.change(w, r)
 	if !ok {
@@ -328,7 +339,11 @@ func (t *Tool) remove(w http.ResponseWriter, r *http.Request) {
 	if !t.exists(w, ctx, "remove", email) {
 		return
 	}
-	if err := Remove(ctx, t.Store, email); err != nil {
+	switch err := Remove(ctx, t.Store, email, Grant); {
+	case errors.Is(err, store.ErrConflict):
+		ownerCommand(w)
+		return
+	case err != nil:
 		t.unavailable(w, "remove", err)
 		return
 	}
@@ -339,7 +354,11 @@ func (t *Tool) remove(w http.ResponseWriter, r *http.Request) {
 // POST /api/lobby/members/grant: one Tool on or off for one Member. The
 // record is read and written whole, so their other grants and the day they
 // were added stay as they were, and written only over the record that was
-// read (store.ReplaceMember). Nobody takes their own lobby-admin here.
+// read (store.ReplaceMember). When another writer, such as the Owner command
+// giving or taking lobby-admin, changed their Tools in between, the record is
+// read again and the one Tool changed on what it now holds, once: the two
+// changes touch different Tools, so both stand. Nobody gives or takes
+// lobby-admin here, their own included.
 func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 	you, ok := t.change(w, r)
 	if !ok {
@@ -360,12 +379,12 @@ func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "unknown_tool", "that isn't one of the site's Tools")
 		return
 	}
-	if email == you && tool == Grant && !*body.Granted {
-		writeError(w, http.StatusConflict, "self", "you can't take away your own Lobby Admin")
+	if tool == Grant {
+		ownerCommand(w)
 		return
 	}
 	ctx := r.Context()
-	m, err := t.Store.GetMember(ctx, email)
+	read, err := t.Store.GetMember(ctx, email)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_member", "that address isn't a Member")
 		return
@@ -374,21 +393,38 @@ func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 		t.unavailable(w, "grant", err)
 		return
 	}
-	tools := slices.DeleteFunc(slices.Clone(m.Tools), func(g string) bool { return g == tool })
-	if *body.Granted {
-		tools = append(tools, tool)
-	}
-	m.Tools = ordered(tools)
-	switch err := t.Store.ReplaceMember(ctx, m); {
-	case errors.Is(err, store.ErrConflict):
-		// The Member read above was removed since, or removed and invited
-		// again. Either way the Member this change was for is gone, and
-		// writing it would bring them back or replace the new invitation.
-		writeError(w, http.StatusNotFound, "not_member", "that address isn't a Member")
-		return
-	case err != nil:
-		t.unavailable(w, "grant", err)
-		return
+	invitation := read.Generation
+	for tries := 1; ; tries++ {
+		m := read
+		m.Tools = slices.DeleteFunc(slices.Clone(read.Tools), func(g string) bool { return g == tool })
+		if *body.Granted {
+			m.Tools = append(m.Tools, tool)
+		}
+		m.Tools = ordered(m.Tools)
+		err := t.Store.ReplaceMember(ctx, read, m)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, store.ErrConflict) {
+			t.unavailable(w, "grant", err)
+			return
+		}
+		read, err = t.Store.GetMember(ctx, email)
+		switch {
+		case errors.Is(err, store.ErrNotFound), err == nil && read.Generation != invitation:
+			// The Member read above was removed since, or removed and
+			// invited again. Either way the Member this change was for is
+			// gone, and writing it would bring them back or replace the new
+			// invitation.
+			writeError(w, http.StatusNotFound, "not_member", "that address isn't a Member")
+			return
+		case err != nil:
+			t.unavailable(w, "grant", err)
+			return
+		case tries == 2:
+			t.unavailable(w, "grant", errors.New("their Tools changed again while this ran"))
+			return
+		}
 	}
 	t.Log.Info("lobby admin: grant changed", "tool", tool, "granted", *body.Granted)
 	t.answer(w, ctx, you, "")
@@ -435,11 +471,19 @@ func (t *Tool) endSessions(ctx context.Context, email, keep string) (int, error)
 // the record before anything else, which ends their access at once, so when
 // it stops after the mark the Member is still listed, without access, and
 // running Remove again finishes the removal. The sessions are ended even
-// when DeleteMember fails. When ending them fails, any left behind grant
-// nothing: a session counts only while its Member's record is there, not
-// marked, and of the generation it began under (web.Handler).
-func Remove(ctx context.Context, st store.Store, email string) error {
-	err := st.DeleteMember(ctx, email)
+// when DeleteMember fails after the mark. When ending them fails, any left
+// behind grant nothing: a session counts only while its Member's record is
+// there, not marked, and of the generation it began under (web.Handler). A
+// Member who holds a grant in unless is left as they are, sessions and all,
+// and the answer is store.ErrConflict. So is a Member whose mark's request
+// failed, and the answer is store.ErrMarkUnconfirmed: they may still have
+// access, and ending their sessions would then only sign them out. If the
+// mark was made after all, their sessions grant nothing while it stands.
+func Remove(ctx context.Context, st store.Store, email string, unless ...string) error {
+	err := st.DeleteMember(ctx, email, unless...)
+	if errors.Is(err, store.ErrConflict) || errors.Is(err, store.ErrMarkUnconfirmed) {
+		return err
+	}
 	_, ended := endSessions(ctx, st, email, "")
 	return errors.Join(err, ended)
 }
@@ -464,8 +508,7 @@ func endSessions(ctx context.Context, st store.Store, email, keep string) (int, 
 }
 
 // exists answers the request itself unless email has a Member record, one
-// being removed included: that Member is on the list too, and is removed
-// again from here.
+// being removed included: that Member is on the list too.
 func (t *Tool) exists(w http.ResponseWriter, ctx context.Context, verb, email string) bool {
 	_, err := t.Store.GetMember(ctx, email)
 	switch {
@@ -489,6 +532,14 @@ func (t *Tool) named(w http.ResponseWriter, r *http.Request) (string, bool) {
 		return "", false
 	}
 	return store.NormalizeEmail(*body.Email), true
+}
+
+// ownerCommand refuses a change to lobby-admin, which only the Owner command
+// makes (ADR 0013): giving it, taking it, or removing a Member who holds it.
+// A grant or an add is refused before the named record is read, so the
+// answer is the same whoever it names; a removal, at its mark.
+func ownerCommand(w http.ResponseWriter) {
+	writeError(w, http.StatusForbidden, "owner_command", "Lobby Admin is given and taken only with the Owner command")
 }
 
 func (t *Tool) unavailable(w http.ResponseWriter, verb string, err error) {
