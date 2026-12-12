@@ -432,14 +432,14 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
           <a className="identity identity-compact" href="/">
             The Lobby
           </a>
-          <nav className="fd-header-nav" aria-label="Account and Tools">
-            {view.kind !== "signed-out" && (
+          {member && (
+            <nav className="fd-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">
                 Back to Tools
               </a>
-            )}
-            {member && <SignOut />}
-          </nav>
+              <SignOut />
+            </nav>
+          )}
         </div>
       </header>
 
@@ -498,7 +498,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
             >
               {view.retrying ? "Checking…" : "Retry"}
             </button>
-            {view.retried && !view.retrying && <p className="fd-rechecked">{STILL_NO_ACCESS}</p>}
+            {view.retried && !view.retrying && <p className="fd-rechecked" aria-hidden="true">{STILL_NO_ACCESS}</p>}
           </Problem>
         )}
 
@@ -660,7 +660,7 @@ function CheckAvailability({
         >
           {saysChecking ? "Checking…" : "Check again"}
         </button>
-        {outcome && !refreshing && <p className="fd-rechecked">{outcome}</p>}
+        {outcome && !refreshing && <p className="fd-rechecked" aria-hidden="true">{outcome}</p>}
       </div>
     </section>
   );
@@ -765,13 +765,19 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
             Open Foundry
           </a>
           <p className="fd-address">
-            Opens{" "}
-            <span className="fd-host">
-              {segments(address(link)).map((part, i) => (
-                <span key={i} className="fd-seg" role="none">
-                  {part}
-                </span>
-              ))}
+            {/* The line is seen in parts and read whole, as one piece. The
+                read copy comes first, so the seen line stays one run for a
+                selection. */}
+            <span className="visually-hidden fd-address-whole">Opens {address(link)}</span>
+            <span aria-hidden="true">
+              Opens{" "}
+              <span className="fd-host">
+                {segments(address(link)).map((part, i) => (
+                  <span key={i} className="fd-seg">
+                    {part}
+                  </span>
+                ))}
+              </span>
             </span>
           </p>
           {note && <p className="fd-caveat">{note}</p>}

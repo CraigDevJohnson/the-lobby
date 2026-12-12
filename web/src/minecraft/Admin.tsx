@@ -258,14 +258,14 @@ export function MinecraftAdmin() {
           <a className="identity identity-compact" href="/">
             The Lobby
           </a>
-          <nav className="mc-header-nav" aria-label="Account and Tools">
-            {scene !== "signed-out" && (
+          {scene !== "signed-out" && (
+            <nav className="mc-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">
                 Back to Tools
               </a>
-            )}
-            {member && <SignOut />}
-          </nav>
+              {member && <SignOut />}
+            </nav>
+          )}
         </div>
       </header>
 
@@ -334,7 +334,7 @@ export function MinecraftAdmin() {
           >
             {retryButton(true)}
             {retry === "same" && (
-              <p className="mc-rechecked">{scene === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
+              <p className="mc-rechecked" aria-hidden="true">{scene === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
             )}
           </Problem>
         )}
@@ -365,14 +365,14 @@ export function MinecraftAdmin() {
                 detail={modsNotice(mods)}
               >
                 {retryButton(false)}
-                {retry === "same" && <p className="mc-rechecked">{STILL_UNAVAILABLE}</p>}
+                {retry === "same" && <p className="mc-rechecked" aria-hidden="true">{STILL_UNAVAILABLE}</p>}
               </Problem>
             )}
 
             {scene === "no-worlds" && (
               <Problem className="mca-notice" title={NO_WORLDS.title} detail={NO_WORLDS.detail} calm>
                 {retryButton(false)}
-                {retry === "same" && <p className="mc-rechecked">{NO_WORLDS.still}</p>}
+                {retry === "same" && <p className="mc-rechecked" aria-hidden="true">{NO_WORLDS.still}</p>}
               </Problem>
             )}
 
