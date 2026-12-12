@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import {
@@ -38,6 +39,7 @@ import { STILL_NO_ACCESS } from "./logic";
 import { AdminTools, useShownAgain } from "./AdminToolsPanel";
 import type { Lost } from "./adminTools";
 import { useFocusNext } from "./focusNext";
+import { useMedia } from "./useMedia";
 
 // Minecraft Admin (.impeccable/surfaces/route-minecraft.md, "Mods, 2026-11-10"): each
 // world's mods, each switched on or off for that world from its next start,
@@ -245,7 +247,9 @@ export function MinecraftAdmin() {
     </button>
   );
 
-  const member = scene !== "checking" && scene !== "signed-out";
+  // Sign out is there from the start, so the header doesn't shift when the
+  // first answer lands; only a signed-out answer takes it away.
+  const member = scene !== "signed-out";
   // The worlds the grid has, for the width the page's cards share.
   const columns = mods?.kind === "listed" ? mods.worlds.length : 0;
 
@@ -256,14 +260,14 @@ export function MinecraftAdmin() {
           <a className="identity identity-compact" href="/">
             The Lobby
           </a>
-          <nav className="mc-header-nav" aria-label="Account and Tools">
-            {scene !== "signed-out" && (
+          {scene !== "signed-out" && (
+            <nav className="mc-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">
                 Back to Tools
               </a>
-            )}
-            {member && <SignOut />}
-          </nav>
+              {member && <SignOut />}
+            </nav>
+          )}
         </div>
       </header>
 
@@ -308,9 +312,7 @@ export function MinecraftAdmin() {
 
         {scene === "denied" && (
           <Problem titleRef={problemTitle} title="You don’t have access to this Tool.">
-            <a className="tactile tactile-small" href="/">
-              Back to Tools
-            </a>
+            <DeniedHelp />
           </Problem>
         )}
 
@@ -334,7 +336,7 @@ export function MinecraftAdmin() {
           >
             {retryButton(true)}
             {retry === "same" && (
-              <p className="mc-rechecked">{scene === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
+              <p className="mc-rechecked" aria-hidden="true">{scene === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
             )}
           </Problem>
         )}
@@ -365,14 +367,14 @@ export function MinecraftAdmin() {
                 detail={modsNotice(mods)}
               >
                 {retryButton(false)}
-                {retry === "same" && <p className="mc-rechecked">{STILL_UNAVAILABLE}</p>}
+                {retry === "same" && <p className="mc-rechecked" aria-hidden="true">{STILL_UNAVAILABLE}</p>}
               </Problem>
             )}
 
             {scene === "no-worlds" && (
               <Problem className="mca-notice" title={NO_WORLDS.title} detail={NO_WORLDS.detail} calm>
                 {retryButton(false)}
-                {retry === "same" && <p className="mc-rechecked">{NO_WORLDS.still}</p>}
+                {retry === "same" && <p className="mc-rechecked" aria-hidden="true">{NO_WORLDS.still}</p>}
               </Problem>
             )}
 
@@ -737,20 +739,7 @@ function Summary({ name, text }: { name: string; text: string }) {
 // Whether the window is too narrow for a column per world, which depends on
 // how many worlds there are.
 function useStacked(worlds: number) {
-  const query = `(max-width: ${stackUnder(worlds)}rem)`;
-  const watch = useCallback(
-    (changed: () => void) => {
-      const media = window.matchMedia(query);
-      media.addEventListener("change", changed);
-      return () => media.removeEventListener("change", changed);
-    },
-    [query],
-  );
-  return useSyncExternalStore(
-    watch,
-    () => window.matchMedia(query).matches,
-    () => false,
-  );
+  return useMedia(`(max-width: ${stackUnder(worlds)}rem)`);
 }
 
 // The glyph on a mod's link: an arrow leaving a box, in the Tool glyphs'

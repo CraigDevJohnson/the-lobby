@@ -1,6 +1,7 @@
-// Calls to the site's /api/foundry routes. The site checks the Member's
-// access first, then asks the Foundry backend; every status shown on the page
-// comes from there, and so does the answer to a start or stop.
+// Calls to the site's /api/foundry routes, and to /api/me for the Member's
+// grants. The site checks the Member's access first, then asks the Foundry
+// backend; every status shown on the page comes from there, and so does the
+// answer to a start or stop.
 import { readAnswer, readChange, type Answer, type Change, type ChangeAnswer } from "./logic";
 
 async function fetchJSON(path: string, init?: RequestInit): Promise<{ status: number; body: unknown } | null> {
@@ -28,6 +29,20 @@ async function fetchJSON(path: string, init?: RequestInit): Promise<{ status: nu
 export async function getStatus(admin = false): Promise<Answer> {
   const res = await fetchJSON(admin ? "/admin/server" : "/server");
   return res ? readAnswer(res.status, res.body) : { kind: "unavailable" };
+}
+
+// holdsFoundryAdmin says whether the signed-in Member also holds
+// foundry-admin, so the player page can point them to where Foundry is
+// started. Any failure is a no: the link is a shortcut, never the only way.
+export async function holdsFoundryAdmin(): Promise<boolean> {
+  try {
+    const res = await fetch("/api/me", { credentials: "same-origin", headers: { Accept: "application/json" } });
+    if (!res.ok) return false;
+    const me = (await res.json()) as { role?: unknown; tools?: unknown };
+    return me.role === "member" && Array.isArray(me.tools) && me.tools.includes("foundry-admin");
+  } catch {
+    return false;
+  }
 }
 
 async function change(of: Change, body?: string): Promise<ChangeAnswer> {

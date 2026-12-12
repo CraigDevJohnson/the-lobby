@@ -5,9 +5,10 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type KeyboardEvent,
   type MouseEvent,
 } from "react";
+import { Confirm } from "../Confirm";
+import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import { getStatus, startWorld, stopWorld, type Problem, type StatusAnswer, type WorldAnswer } from "./api";
@@ -16,7 +17,7 @@ import { Settle, useRise } from "./BoardMotion";
 import { DeviceTabs, JoinSteps, useDevice, WorldValues, type Device } from "./Join";
 import {
   allUnconfirmed,
-  announcement,
+  announcements,
   ANSWERED,
   canStart,
   canStop,
@@ -238,11 +239,9 @@ export function Launcher() {
       const answered = noAnswer.current;
       noAnswer.current = false;
       say(
-        worlds
-          .filter((w) => changed(worldKey(w)))
-          .map((w) => announcement(was(w), w, named(w)))
-          .filter(Boolean)
-          .join(" ") || (answered ? ANSWERED : ""),
+        announcements(
+          worlds.filter((w) => changed(worldKey(w))).map((w) => ({ before: was(w), after: w, world: named(w) })),
+        ) || (answered ? ANSWERED : ""),
       );
     },
     [say],
@@ -501,7 +500,9 @@ export function Launcher() {
     }
   }, [view, check, say]);
 
-  const member = view.kind !== "checking" && view.kind !== "signed-out";
+  // Sign out is there from the start, so the header doesn't shift when the
+  // first answer lands; only a signed-out answer takes it away.
+  const member = view.kind !== "signed-out";
   // The lead says what to do now. Until access is confirmed it only says
   // what the page is for, and a Member who can't use the Launcher sees the
   // problem in its place.
@@ -514,14 +515,14 @@ export function Launcher() {
           <a className="identity identity-compact" href="/">
             The Lobby
           </a>
-          <nav className="mc-header-nav" aria-label="Account and Tools">
-            {view.kind !== "signed-out" && (
+          {view.kind !== "signed-out" && (
+            <nav className="mc-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">
                 Back to Tools
               </a>
-            )}
-            {member && <SignOut />}
-          </nav>
+              {member && <SignOut />}
+            </nav>
+          )}
         </div>
       </header>
 
@@ -569,9 +570,7 @@ export function Launcher() {
 
         {view.kind === "denied" && (
           <ProblemPanel titleRef={problemTitle} title="You don’t have access to this Tool.">
-            <a className="tactile tactile-small" href="/">
-              Back to Tools
-            </a>
+            <DeniedHelp />
           </ProblemPanel>
         )}
 
@@ -586,7 +585,7 @@ export function Launcher() {
             >
               {view.retrying ? "Checking…" : RETRYABLE[view.kind].retry}
             </button>
-            {view.retried && !view.retrying && <p className="mc-rechecked">{RETRYABLE[view.kind].still}</p>}
+            {view.retried && !view.retrying && <p className="mc-rechecked" aria-hidden="true">{RETRYABLE[view.kind].still}</p>}
           </ProblemPanel>
         )}
 
@@ -625,7 +624,7 @@ export function Launcher() {
                   >
                     {refreshing !== null ? "Checking status…" : "Check status again"}
                   </button>
-                  {rechecked !== null && refreshing === null && <p className="mc-rechecked">{RECHECKED_ALL}</p>}
+                  {rechecked !== null && refreshing === null && <p className="mc-rechecked" aria-hidden="true">{RECHECKED_ALL}</p>}
                 </div>
               )}
               <Settle
@@ -771,6 +770,8 @@ function WorldCard({
   const showStart = !unsure && (canStart(state) || asking);
   const showStop = !unsure && canStop(state);
   const confirming = showStop && (request.kind === "confirming" || stopping);
+  // The Stop control and the question's irreversible answer name the same thing.
+  const stopLabel = name ? `Stop ${name}` : "Stop server";
   // While the start is on its way the state already reads as starting, so
   // the words never contradict the button beside them.
   const shown: Pick<Description, "label" | "mark"> =
@@ -788,13 +789,6 @@ function WorldCard({
   // page is open, as Copy address does when it turns ready.
   const startButton = useRef<HTMLButtonElement>(null);
   useRise(startButton, showStart && !asking);
-
-  // Escape answers the stop question the same way Keep playing does.
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || stopping) return;
-    e.preventDefault();
-    onKeepPlaying();
-  };
 
   return (
     <section
@@ -823,7 +817,7 @@ function WorldCard({
       <div className="mc-server-status">
         <p ref={statusRef} className="mc-state" tabIndex={-1}>
           <StatusGlyph mark={shown.mark} />
-          {shown.label}
+          <span className="mc-state-words">{shown.label}</span>
         </p>
         {showMessage && <p className="mc-message">{message}</p>}
       </div>
@@ -853,32 +847,25 @@ function WorldCard({
         {showStop && !confirming && request.kind === "refused" && <p className="mc-refused">{request.message}</p>}
         {showStop && !confirming && (
           <button ref={stopRef} className="quiet-button mc-stop" type="button" onClick={onConfirmStop}>
-            {name ? `Stop ${name}` : "Stop server"}
+            {stopLabel}
           </button>
         )}
         {confirming && (
-          <div className="mc-confirm" onKeyDown={onKey}>
-            <p ref={questionRef} className="mc-confirm-question" tabIndex={-1}>
-              {name
+          <Confirm
+            question={
+              name
                 ? `Stop ${name}? It stops only if nobody is playing in it.`
-                : "Stop the server? It stops only if nobody is playing on it."}
-            </p>
-            <div className="mc-confirm-actions">
-              <button
-                ref={stopRef}
-                className="quiet-button mc-confirm-stop"
-                type="button"
-                aria-disabled={stopping ? true : undefined}
-                data-busy={stopping || undefined}
-                onClick={stopping ? undefined : onStop}
-              >
-                {stopping ? "Stopping…" : name ? `Stop ${name}` : "Stop server"}
-              </button>
-              <button className="quiet-button mc-keep" type="button" onClick={onKeepPlaying} disabled={stopping}>
-                Keep playing
-              </button>
-            </div>
-          </div>
+                : "Stop the server? It stops only if nobody is playing on it."
+            }
+            keep="Keep playing"
+            confirm={stopLabel}
+            waiting="Stopping…"
+            pending={stopping}
+            onKeep={onKeepPlaying}
+            onConfirm={onStop}
+            questionRef={questionRef}
+            confirmRef={stopRef}
+          />
         )}
 
         {(state === "unknown" || unsure) && !boardChecks && (
@@ -892,7 +879,7 @@ function WorldCard({
             >
               {refreshing ? "Checking status…" : "Check status again"}
             </button>
-            {rechecked && !refreshing && <p className="mc-rechecked">{RECHECKED}</p>}
+            {rechecked && !refreshing && <p className="mc-rechecked" aria-hidden="true">{RECHECKED}</p>}
           </>
         )}
 

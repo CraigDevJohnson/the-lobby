@@ -32,20 +32,23 @@ func (f fakeAccess) Verify(_ context.Context, tok string) (access.Identity, erro
 }
 
 var testUI = fstest.MapFS{
-	"index.html":             {Data: []byte("welcome")},
-	"checking.html":          {Data: []byte("checking")},
-	"privacy.html":           {Data: []byte("privacy")},
-	"soccer.html":            {Data: []byte("soccer")},
-	"minecraft.html":         {Data: []byte("minecraft")},
-	"minecraft-admin.html":   {Data: []byte("minecraft/admin")},
-	"foundry.html":           {Data: []byte("foundry")},
-	"foundry-admin.html":     {Data: []byte("foundry/admin")},
-	"lobby-admin.html":       {Data: []byte("lobby/admin")},
-	"wish.html":              {Data: []byte("wish")},
-	"wish-shared.html":       {Data: []byte("shared wish list")},
-	"signed-out.html":        {Data: []byte("signed out")},
-	"favicon.svg":            {Data: []byte("<svg/>")},
-	"assets/index-abc123.js": {Data: []byte("app")},
+	"index.html":               {Data: []byte("welcome")},
+	"welcome-failed.html":      {Data: []byte("welcome failed")},
+	"welcome-not-invited.html": {Data: []byte("welcome not-invited __SIGNIN_ADDRESS__")},
+	"welcome-unavailable.html": {Data: []byte("welcome unavailable")},
+	"checking.html":            {Data: []byte("checking")},
+	"privacy.html":             {Data: []byte("privacy")},
+	"soccer.html":              {Data: []byte("soccer")},
+	"minecraft.html":           {Data: []byte("minecraft")},
+	"minecraft-admin.html":     {Data: []byte("minecraft/admin")},
+	"foundry.html":             {Data: []byte("foundry")},
+	"foundry-admin.html":       {Data: []byte("foundry/admin")},
+	"lobby-admin.html":         {Data: []byte("lobby/admin")},
+	"wish.html":                {Data: []byte("wish")},
+	"wish-shared.html":         {Data: []byte("shared wish list")},
+	"signed-out.html":          {Data: []byte("signed out")},
+	"favicon.svg":              {Data: []byte("<svg/>")},
+	"assets/index-abc123.js":   {Data: []byte("app")},
 }
 
 // signinOutcome asserts a redirect to the public welcome with the outcome it explains.
@@ -546,6 +549,56 @@ func get(t *testing.T, srv *httptest.Server, path string, cookies ...*http.Cooki
 	var b strings.Builder
 	_, _ = io.Copy(&b, res.Body)
 	return res, b.String()
+}
+
+// A sign-in outcome gets the welcome prerendered with its explanation, so
+// the explanation is there at first paint instead of pushing Sign in down
+// once the page has loaded (#197). Any other value gets the plain welcome,
+// and a Sign-in session cookie still gets The VIP Lobby's checking state.
+func TestIndexServesWelcomeForSigninOutcome(t *testing.T) {
+	srv, _ := newServer(t, nil)
+
+	for outcome, want := range map[string]string{
+		"failed":      "welcome failed",
+		"unavailable": "welcome unavailable",
+		"not-invited": "welcome not-invited That address",
+		// The masked address the site sends is named.
+		"not-invited&as=j%E2%80%A6%40example.test": "welcome not-invited j…@example.test",
+		// An as= in any other shape is never written into the page.
+		"not-invited&as=%3Cscript%3Ealert(1)%3C%2Fscript%3E":            "welcome not-invited That address",
+		"not-invited&as=jane%40example.test":                            "welcome not-invited That address",
+		"not-invited&as=J%E2%80%A6%40example.test":                      "welcome not-invited That address",
+		"not-invited&as=j%E2%80%A6%40example.test%3Cimg%20src%3Dx%3E":   "welcome not-invited That address",
+		"not-invited&as=j%E2%80%A6%40example.test%0A":                   "welcome not-invited That address",
+		"not-invited&as=%3Csvg%20onload%3Dalert(1)%3Ea%E2%80%A6%40b.cd": "welcome not-invited That address",
+		// 29 characters is the longest mask, counted as the screens count it.
+		"not-invited&as=j%E2%80%A6%40aaaaaaaaaaaaaaaaaaaaa.test":  "welcome not-invited j…@aaaaaaaaaaaaaaaaaaaaa.test",
+		"not-invited&as=j%E2%80%A6%40aaaaaaaaaaaaaaaaaaaaaa.test": "welcome not-invited That address",
+		// A domain may hold only letters, digits, hyphens and dots.
+		"not-invited&as=j%E2%80%A6%40exam_ple.test":          "welcome not-invited That address",
+		"not-invited&as=j%E2%80%A6%40Example.test":           "welcome not-invited That address",
+		"not-invited&as=j%E2%80%A6%40localhost":              "welcome not-invited That address",
+		"not-invited&as=j%E2%80%A6%40example..test":          "welcome not-invited That address",
+		"not-invited&as=7%E2%80%A6%40my-school.example.test": "welcome not-invited 7…@my-school.example.test",
+		// Only the ellipsis stands between the first character and the @.
+		"not-invited&as=j%3C%40example.test": "welcome not-invited That address",
+	} {
+		res, body := get(t, srv, "/?signin="+outcome)
+		if res.StatusCode != http.StatusOK || body != want {
+			t.Fatalf("?signin=%s: %d %q", outcome, res.StatusCode, body)
+		}
+		if cc := res.Header.Get("Cache-Control"); cc != "no-store" {
+			t.Fatalf("?signin=%s cache-control %q", outcome, cc)
+		}
+	}
+
+	if _, body := get(t, srv, "/?signin=elsewhere"); body != "welcome" {
+		t.Fatalf("unknown outcome: %q", body)
+	}
+
+	if _, body := get(t, srv, "/?signin=failed", &http.Cookie{Name: session.CookieName, Value: "anything"}); body != "checking" {
+		t.Fatalf("outcome with cookie: %q", body)
+	}
 }
 
 // The public welcome is served to Visitors; a request carrying a Sign-in

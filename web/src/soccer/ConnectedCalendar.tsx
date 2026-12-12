@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useFocusNext } from "../minecraft/focusNext";
 import {
   addToGoogle,
   addToICloud,
@@ -69,6 +70,23 @@ export function ConnectedCalendar({
     const message = google && googleBack && GOOGLE_BACK[googleBack];
     return message && (googleBack !== "connected" || status.connected) ? { kind: "notice", text: message } : null;
   });
+  // Disconnecting ends the daily update, so it asks first, with Keep
+  // connected focused.
+  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
+  const disconnectButton = useRef<HTMLButtonElement>(null);
+  const keepConnected = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirmingDisconnect) keepConnected.current?.focus();
+  }, [confirmingDisconnect]);
+
+  const outcomeNote = useRef<HTMLDivElement>(null);
+  const focusNext = useFocusNext();
+
+  function keep() {
+    if (working) return;
+    setConfirmingDisconnect(false);
+    requestAnimationFrame(() => disconnectButton.current?.focus());
+  }
 
   function failed(err: unknown, what: "add" | "daily" | "disconnect") {
     const why = err instanceof ToolError ? err.kind : "tool";
@@ -112,12 +130,16 @@ export function ConnectedCalendar({
     setOutcome(null);
     try {
       onStatus(await (google ? disconnectGoogle() : disconnectICloud()));
+      setConfirmingDisconnect(false);
       setOutcome({
         kind: "notice",
         text: google
           ? "Disconnected. Games already added stay in your calendar."
           : "Disconnected. Games already added stay in your calendar. Remove the app-specific password at account.apple.com to end it at Apple.",
       });
+      // The pressed button goes with the connection, and the outcome line
+      // that takes focus is the new one in the same commit.
+      focusNext(() => outcomeNote.current);
     } catch (err) {
       failed(err, "disconnect");
     } finally {
@@ -126,7 +148,7 @@ export function ConnectedCalendar({
   }
 
   const notice = (
-    <div className="soccer-outcome" role="status">
+    <div ref={outcomeNote} tabIndex={-1} className="soccer-outcome" role="status">
       {outcome?.kind === "notice" && <p className="soccer-done">{outcome.text}</p>}
       {outcome?.kind === "added" && <p className="soccer-done">{addedText(outcome.result, outcome.calendar)}</p>}
     </div>
@@ -316,15 +338,55 @@ export function ConnectedCalendar({
           />
         ))}
       <div className="soccer-also">
-        <button
-          type="button"
-          className="quiet-button soccer-also-action"
-          onClick={() => void disconnect()}
-          aria-disabled={working !== null || undefined}
-          data-busy={working === "disconnect" || undefined}
-        >
-          {working === "disconnect" ? "Disconnecting…" : `Disconnect ${name}`}
-        </button>
+        {confirmingDisconnect ? (
+          <div
+            className="soccer-confirm-wrap"
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !working) {
+                e.preventDefault();
+                keep();
+              }
+            }}
+          >
+            <p id={`${provider}-disconnect-warning`} className="soccer-warning">
+              Disconnect {name}? {daily ? "The daily update stops adding new games. " : ""}Games already added stay in
+              your calendar.
+            </p>
+            <div className="soccer-confirm">
+              <button
+                ref={keepConnected}
+                type="button"
+                className="quiet-button"
+                aria-disabled={working !== null || undefined}
+                onClick={keep}
+              >
+                Keep connected
+              </button>
+              <button
+                type="button"
+                className="quiet-button soccer-danger-button"
+                aria-describedby={`${provider}-disconnect-warning`}
+                aria-disabled={working !== null || undefined}
+                data-busy={working === "disconnect" || undefined}
+                onClick={() => void disconnect()}
+              >
+                {working === "disconnect" ? "Disconnecting…" : `Disconnect ${name}`}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            ref={disconnectButton}
+            type="button"
+            className="quiet-button soccer-also-action"
+            aria-disabled={working !== null || undefined}
+            onClick={() => {
+              if (!working) setConfirmingDisconnect(true);
+            }}
+          >
+            Disconnect {name}…
+          </button>
+        )}
         <p className="soccer-hint">
           {google
             ? "The Lobby gives up its access."

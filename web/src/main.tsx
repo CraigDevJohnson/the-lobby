@@ -1,12 +1,16 @@
 import { StrictMode, type ReactNode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { pageFor, type Page } from "./pages";
+import { signInNotice } from "./signin";
 import "./styles.css";
 
 // Each page downloads only its own screen. PAGES names the same modules, so
 // the build can link their files from the prerendered HTML.
 const screens: Record<Page, () => Promise<ReactNode>> = {
-  welcome: () => import("./Welcome").then(({ WelcomePage }) => <WelcomePage />),
+  welcome: () =>
+    import("./Welcome").then(({ WelcomePage }) => (
+      <WelcomePage notice={signInNotice(new URLSearchParams(window.location.search))} />
+    )),
   checking: () => import("./App").then(({ App }) => <App />),
   privacy: () => import("./Privacy").then(({ Privacy }) => <Privacy />),
   soccer: () => import("./soccer/LetsPlanSoccer").then(({ LetsPlanSoccer }) => <LetsPlanSoccer />),

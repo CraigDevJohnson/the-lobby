@@ -19,19 +19,19 @@ colors:
 typography:
   display:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(4.25rem, 1rem + 10.5vw, 10.5rem)"
+    fontSize: "min(clamp(4.25rem, 1rem + 10.5vw, 10.5rem), 27.5vw)"
     fontWeight: 760
     lineHeight: 0.92
     letterSpacing: "-0.025em"
   display-lead:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(2.25rem, 1.4rem + 3vw, 4.25rem)"
+    fontSize: "min(clamp(2.25rem, 1.4rem + 3vw, 4.25rem), 18.75vw)"
     fontWeight: 650
     lineHeight: 0.95
     letterSpacing: "-0.005em"
   headline:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(2.375rem, 6.2vw, 4.6rem)"
+    fontSize: "min(clamp(2.375rem, 6.2vw, 4.6rem), 19.75vw)"
     fontWeight: 760
     lineHeight: 1.05
     letterSpacing: "-0.02em"
@@ -42,7 +42,7 @@ typography:
     letterSpacing: "-0.01em"
   card-title:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(1.375rem, 1rem + 0.75vw, 1.75rem)"
+    fontSize: "min(clamp(1.375rem, 1rem + 0.75vw, 1.75rem), 11.5vw)"
     fontWeight: 700
     lineHeight: 1.1
     letterSpacing: "-0.015em"
@@ -51,6 +51,12 @@ typography:
     fontSize: "1.1875rem"
     fontWeight: 600
     lineHeight: 1
+  action-hero:
+    fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
+    fontSize: "clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem)"
+    fontWeight: 600
+    lineHeight: 1
+    letterSpacing: "-0.01em"
   lead:
     fontFamily: "Nunito Sans Variable, Nunito Sans, system-ui, sans-serif"
     fontSize: "clamp(1.25rem, 0.95rem + 1vw, 1.75rem)"
@@ -63,7 +69,7 @@ typography:
     lineHeight: 1.5
   state:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem)"
+    fontSize: "min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 11vw)"
     fontWeight: 700
     lineHeight: 1.05
     letterSpacing: "-0.02em"
@@ -87,7 +93,7 @@ rounded:
   hero: "2rem"
   pill: "999px"
 spacing:
-  gutter: "clamp(1.25rem, 5vw, 5.5rem)"
+  gutter: "clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem)"
   page-max: "84rem"
   lobby-max: "67rem"
   card-gap: "0.875rem"
@@ -97,7 +103,7 @@ components:
   button-tactile-hero:
     backgroundColor: "{colors.custard}"
     textColor: "{colors.navy}"
-    typography: "{typography.display-lead}"
+    typography: "{typography.action-hero}"
     rounded: "{rounded.hero}"
     padding: "0.75rem 2rem"
     height: "5.25rem"
@@ -121,6 +127,15 @@ components:
     rounded: "{rounded.quiet}"
     padding: "0.4rem 1.25rem"
     height: "2.75rem"
+  button-ink:
+    backgroundColor: "{colors.navy}"
+    textColor: "{colors.seafoam-light}"
+    rounded: "{rounded.quiet}"
+    padding: "0.4rem 1.25rem"
+    height: "2.75rem"
+  button-ink-hover:
+    backgroundColor: "{colors.navy-soft}"
+    textColor: "{colors.seafoam-light}"
   card-tool:
     backgroundColor: "{colors.seafoam}"
     textColor: "{colors.navy}"
@@ -169,7 +184,7 @@ Navy does every structural job (type, outlines, rules, glyphs, focus rings, the 
 - Matte seafoam field with navy type and navy outlines on everything drawn.
 - One tactile control: custard face, navy outline, coral base, sinks when pressed.
 - Rounded, chunky lettering (Rubik) over a soft, readable text face (Nunito Sans).
-- Flat surfaces separated by 2px navy outlines and 1.5px navy rules, not by shadow.
+- Flat surfaces separated by 2px navy outlines and 1.5px navy rules, not by shadow; the Launcher's board alone rests on a drawn ground shadow.
 - Hand-drawn SVG scenery and a robot host, all in the token palette, all decorative.
 - One task-specific miniature per Tool interior, drawn in the Lobby's own block materials, with shared number tiles and stepped ground.
 
@@ -188,7 +203,7 @@ A small, saturated toy palette: a seafoam family for field and surfaces, navy fo
 - **Pale Seafoam** (seafoam-light) fills the welcome notice and VIP cabinet. It also colours text on navy regions, the VIP Sign out face, the robot's eyes, the server block's top face, the tick in the ready glyph, the pulse in Foundry's responding mark, the numerals on step tiles, the control deck's joystick washer, ball shine and button caps, and the quiet-button hover wash at 55% alpha.
 - **Card Mint** (card) fills the access-problem panel, the Launcher's world columns, and the knock-out centre of the admin gear glyph.
 - **Deep Co-op Navy** (navy): text and focus rings on light surfaces, every outline and rule, Tool glyphs, the status dots, the welcome ground wave and footer bar, the Tools' terraces and step tiles, the VIP header, title band and footer, the VIP selector's corners, and the control deck's joystick and button housings. Navy on seafoam reads at 6.6:1; navy on card at 10.7:1; navy on custard at 9.1:1.
-- **Soft Navy** (navy-soft): scrollbar thumb only.
+- **Soft Navy** (navy-soft): the scrollbar thumb and the Ink button's hover face.
 
 ### Tertiary (illustration only)
 - **Foliage family** (leaf-deep, leaf-mid, leaf-soft, with leaf-vein and leaf-vein-soft for veins): the welcome's edge foliage. Kept inside the seafoam hue so the scenery frames the greeting without competing with it. The same mint family shades the faces of the server block, pitch, calendar, tabletop and die, and leaf mid fills the picked VIP tile, which keeps the navy tagline at 4.6:1 and stands apart from the seafoam tiles around it.
@@ -208,7 +223,7 @@ A small, saturated toy palette: a seafoam family for field and surfaces, navy fo
 
 ### Hierarchy
 - **Display** (760, fluid up to 10.5rem, 0.92): "The Lobby" on the public welcome only.
-- **Display lead** (650, fluid up to 4.25rem, 0.95): the "Welcome to" line stacked over the display name; the hero Sign in label uses a near size (clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem), 600).
+- **Display lead** (650, fluid up to 4.25rem, 0.95): the "Welcome to" line stacked over the display name; the hero Sign in label is set in Action hero, a near size (clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem), 600).
 - **Headline** (760, fluid up to 4.6rem, 1.05) for the centred VIP Lobby title on navy.
 - **Title** (700, 1.625rem): the base section-title scale. The VIP Lobby uses smaller 1.25rem, weight 650 labels for "Your Tools" and "Admin Tools", letting the destinations lead. The identity mark uses Rubik 700 at 1.375rem (1.625rem in the compact lobby header).
 - **Card title** (700, fluid from 1.375 to 1.75rem, 1.1): Tool names on VIP cards, with -0.015em tracking and a 15ch maximum measure. The VIP launch screen sets the opened Tool's name in the same lettering at twice the size (1.75rem beside its glyph on phones), breaking onto the same lines as the tile's.
@@ -216,9 +231,11 @@ A small, saturated toy palette: a seafoam family for field and surfaces, navy fo
 - **Kicker** (Rubik 600, 0.8125rem, +0.08em, capitals): the Let's Plan Soccer tagline, Link. Plan. Score, under its name on its Tool card; the one place capitals appear. The welcome footer describes Let's Plan Soccer in a sentence instead.
 - **Lead** (Nunito Sans 600, fluid up to 1.75rem, 1.3, max 42ch, balanced): the welcome purpose line; the lobby lead and guidance lines use 600 at 1.1875rem.
 - **Body** (Nunito Sans 400, 1.0625rem, 1.5): running text; notes cap at 60ch with pretty wrapping.
-- **State** (Rubik 700, fluid 1.75 to 2.125rem, 1.05, balanced): a Minecraft world's state ("Ready to join"), the biggest words in its card, beside a 2.375rem status glyph. Foundry's status card uses the same lettering for its state ("Foundry is responding", or a stale state in the past tense, "Foundry was responding") beside a 2.375rem status mark.
+- **State** (Rubik 700, fluid 1.75 to 2.125rem, 1.05, balanced): a Minecraft world's state ("Ready to join"), the biggest words in its card, beside a 2.375rem status glyph (under it below 18rem, or wherever its longest word can't sit beside it). Foundry's status card uses the same lettering for its state ("Foundry is responding", or a stale state in the past tense, "Foundry was responding") beside a 2.375rem status mark.
 - **Value** (Rubik 600, 1.375rem, 1.15, tabular figures): a connection value to copy, at the foot of a Launcher world column. It wraps after its dots and colons, so a name stays whole; only a part too long for the line breaks inside it. It is copied exactly as sent.
 - **Hint** (Nunito Sans 600, 0.8125rem, 1.25, balanced): where a device tab plays ("Computer, phone, tablet"), under its label.
+
+A heading or state grows with the browser's text size until its longest word would no longer fit a 320px window at 200% text. There it stops, at a share of the screen's width chosen for that heading's own longest word (a world's state at 11vw for "maintenance", Foundry's at 12.75vw for "responding"), so no word breaks inside.
 
 ### Named Rules
 **The Heavy Menu Rule.** Headings run tight (negative tracking from -0.005em to -0.025em, line-height at or under 1.05) and balanced. Body text never goes tight.
@@ -227,7 +244,7 @@ A small, saturated toy palette: a seafoam family for field and surfaces, navy fo
 
 ## Layout
 
-The pages use a three-row grid (header, main, footer) filling at least the small viewport height. A fluid gutter (clamp(1.25rem, 5vw, 5.5rem)) sets the side margin everywhere.
+The pages use a three-row grid (header, main, footer) filling at least the small viewport height. A fluid gutter (clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem)) sets the side margin everywhere. Under 18rem (a phone at 200% text, or zoomed in) most cards and buttons keep only 0.5rem of side padding, and a row of a mark and its words, such as a calendar choice or a family list's name, puts the words under the mark when their longest word can't sit beside it.
 
 The welcome is centred and single-column: identity top left, the stacked title, the purpose line, then the action block with the hero control capped at 37rem. Scenery is absolutely positioned behind the content (sun top left, foliage bottom corners), and the robot stands on the ground wave just right of the control. Under 52rem the sun moves to the top-right corner at 7.5rem, the foliage shrinks to about 85% opacity, and the robot tucks to the right edge.
 
@@ -235,26 +252,26 @@ The VIP Lobby's header, main content, and footer share a 67rem maximum width. Th
 
 The Minecraft Launcher sets its worlds in one board across the page's width: the device choice in a navy top bar, then a column per world in the backend's order, in rows of up to three evened out (four worlds make two rows of two), each holding its own state, its Start or Stop and its address for the chosen device, with each row's columns lined up as a subgrid and 2px of the board's navy between them. The joining steps follow the board, beside "Before you join" (one column under 52rem). Under 56rem the world columns stack, so a phone reads the device choice, each world in turn, then the steps. That order is the markup's as well as the screen's, so keyboard order matches.
 
-Soccer keeps a compact opening with pitch-and-calendar artwork beside the title: 17rem wide on desktop and 6rem on phones. The finder is available in the first phone viewport. The empty finder is capped at 42rem; after Teams are chosen, the flow expands at 64rem to place game review beside the 26rem calendar handoff. The introduction stays in place.
+Soccer keeps a compact opening with pitch-and-calendar artwork beside the title: 17rem wide on desktop and 6rem on phones. The finder is available in the first phone viewport. The empty finder is capped at 42rem; after Teams are chosen, the flow expands at 64rem to place game review beside the 26rem calendar handoff. The introduction stays in place. Under 18rem (a phone at a large text size) the artwork drops under the introduction, and a card's title runs on from its step number like a sentence.
 
 Foundry sets Check availability in a 24rem column (20rem under 64rem) beside Join in Foundry in the wider column. Under 45rem it is one column in that order, which is also the markup and keyboard order. Foundry Admin keeps the same two columns: Start and stop, then For players.
 
 ## Elevation & Depth
 
-The system is flat. Surfaces sit on the field with outlines, not shadows. The single exception is the tactile control, whose depth is a physical part of the object: a solid coral base (a zero-blur offset under the face) plus a soft navy ambient drop beneath it. Hover lifts the face 2px and deepens the base; active sinks the face onto the base in 60ms. The robot and the Tools' isometric miniatures cast a flat ground footprint in navy at 22% alpha. The VIP Lobby's marquee, selector and control deck are flat drawing too: no shadows.
+The system is flat. Surfaces sit on the field with outlines, not shadows. The single exception is the tactile control, whose depth is a physical part of the object: a solid coral base (a zero-blur offset under the face) plus a soft navy ambient drop beneath it. Hover lifts the face 2px and deepens the base; active sinks the face onto the base in 60ms. The robot and the Tools' isometric miniatures cast a flat ground footprint in navy at 22% alpha. The Launcher's board alone rests on a drawn ground shadow, which marks where it sits rather than that it can be pressed. The VIP Lobby's marquee, selector and control deck are flat drawing too: no shadows.
 
 ### Shadow Vocabulary
 - **Tactile base** (`box-shadow: 0 var(--lift) 0 -1px var(--coral), 0 calc(var(--lift) + 6px) 14px -6px rgb(35 53 82 / 0.35)`): every custard control; lift is 0.75rem hero, 0.5rem default, 0.3rem small.
-- **Ground shadow** (ground-shadow, `rgb(35 53 82 / 0.22)`): an ellipse under the robot host, and the footprints under the Tool miniatures.
+- **Ground shadow** (ground-shadow, `rgb(35 53 82 / 0.22)`): an ellipse under the robot host, the footprints under the Tool miniatures, and the soft drop under the Launcher's board.
 
 ### Named Rules
-**The Only Pressable Thing Has Depth Rule.** Depth means "this can be pressed". Cards, panels, notices and the quiet button stay flat; the coral base and its lift belong to the tactile control alone.
+**The Only Pressable Thing Has Depth Rule.** Depth means "this can be pressed". Cards, panels, notices and the quiet button stay flat; the coral base and its lift belong to the tactile control alone. The Launcher's board alone rests on a drawn ground shadow, which marks where it sits rather than that it can be pressed.
 
 ## Shapes
 
 Generous, toy-like rounding with thick navy outlines. Panels use 1rem corners with 2px outlines, and the VIP Lobby's Tool tiles 0.875rem; the notice also uses 1rem with 2px. The hero control is a 2rem-cornered slab with a 4px outline; small tactile controls use 0.875rem corners with 2.5px outlines (0.625rem for the full-width Open inside a VIP tile); the quiet button uses 0.75rem with 2px. Page structure uses thinner 1.5px navy rules (under the lobby header, over its footer, and as the divider between the footer links). The sun is a plain circle; the welcome's ground is a single soft wave (the Tool interiors use the stepped terrace); foliage is broad overlapping leaf shapes with rounded vein strokes.
 
-Tool glyphs share one stroke family on a 32px grid: 2.5px navy strokes, round joins and caps. Their base size is 2.75rem; VIP Lobby cards enlarge them to 3.75rem, reduced to 3rem under 40rem. Admin variants are the ordinary glyph with a solid gear cut into the lower-right corner. The Launcher's device glyphs (monitor, tablet and phone, gamepad) are drawn in the same family.
+Tool glyphs share one stroke family on a 32px grid: 2.5px navy strokes, round joins and caps. Their base size is 2.75rem; VIP Lobby cards enlarge them to 3.75rem, reduced to 3rem under 40rem. Admin variants are the ordinary glyph with a solid gear cut into the lower-right corner. The Launcher's device glyphs (monitor, tablet and phone, gamepad) are drawn in the same family. Foundry's F is the family's one letterform and its one double-weight mark (5 units), with the same round caps and joins.
 
 The block motif adds two shapes: a hexagonal block silhouette for status glyphs, and 0.4rem tile corners for step-number tiles and terrace steps. Foundry's status marks sit on a plain round outline instead (see Cards / Containers).
 
@@ -266,14 +283,16 @@ The VIP selector's corners are 3.5px navy round-capped strokes on 2.25rem boxes,
 Chunky, tactile and unmistakably pressable.
 - **Shape:** hero slab (2rem corners, 4px navy outline, min 5.25rem tall, up to 37rem wide); small (0.875rem corners, 2.5px outline, min 7.5rem by 2.75rem); inside a VIP Tool tile, Open runs the tile's full width with 0.625rem corners and stands at least 3rem tall.
 - **Primary (tactile):** custard face, navy Rubik 600 label, coral base. The hero carries a stroked navy arrow that nudges right 0.2em on hover.
-- **Hover / Focus:** face brightens to lit custard and lifts 2px with a deeper base. Focus-visible adds a 3px navy ring offset 8px that wraps the face and its coral base together. Active sinks the face onto the base. Disabled drops to 70% opacity with a progress cursor. On the Minecraft Launcher and Minecraft Admin, and for the Foundry pages' Retry and Foundry Admin's Start Foundry, a request on its way ("Starting…", "Checking…") instead stays sunk onto its base at full strength, keeping focus and a readable label.
-- **Quiet:** the base is transparent with a 2px navy outline and navy Rubik label; hover washes in pale seafoam at 55%. In the VIP Lobby's navy header, Sign out uses a solid pale seafoam face, a seafoam hover fill and a custard focus ring. Used for Sign out, a world's Stop and both answers in its confirmation, Check status again, and any Copy that is not the job of the moment. Check again is quiet too on both Foundry pages, and so are Foundry Admin's Stop Foundry and both answers to its question; while a press of Check again asks it reads "Checking…" with aria-disabled and a progress cursor, on Foundry Admin it rests as "Check again" with aria-disabled before the first answer, and there it keeps aria-disabled while a start or stop is on its way.
-- **One custard thing on Foundry:** Open Foundry is the one custard control (small tactile corners and outline, full width of its framed slot, min 3.375rem tall). When the backend has confirmed Foundry isn't answering players it drops to the quiet face at the same size, still a working link, with a line under it saying why it may not open; the Foundry page then has no custard control, since Craig moved starting to Foundry Admin on 2026-11-14. On Foundry Admin, Start Foundry in the status card takes the custard face while Foundry is confirmed stopped (the Launcher's Start size, full width of the card); Stop Foundry and Check again stay quiet.
+- **Hover / Focus:** face brightens to lit custard and lifts 2px with a deeper base. Focus-visible adds a 3px navy ring offset 8px that wraps the face and its coral base together. Active sinks the face onto the base. Disabled drops to 70% opacity with a progress cursor; a focused control that takes no press keeps its ring but neither brightens nor lifts. On the Minecraft Launcher and Minecraft Admin, and for the Foundry pages' Retry and Foundry Admin's Start Foundry, a request on its way ("Starting…", "Checking…") instead stays sunk onto its base at full strength, keeping focus and a readable label.
+- **Forced colours:** the controls that would lose their shape keep it in the system's colours: a custard control, switch or Tools checkbox that takes no press reads in GrayText while one whose request is on its way keeps full strength, the switches draw knob and track in the text and page colours, Foundry's status mark and the Launcher's status glyph take the text colour, and the styled menus fall back to the native arrow.
+- **Quiet:** the base is transparent with a 2px navy outline and navy Rubik label; hover washes in pale seafoam at 55%. In the VIP Lobby's navy header, Sign out uses a solid pale seafoam face, a seafoam hover fill and a custard focus ring. Used for Sign out, a world's Stop and the safe answer to its question, Check status again, and any Copy that is not the job of the moment. Check again is quiet too on both Foundry pages, and so are Foundry Admin's Stop Foundry, the safe answer to its question and the Go to Foundry link on its no-access panel; while a press of Check again asks it reads "Checking…" with aria-disabled and a progress cursor, before the first answer it rests as "Check again" with aria-disabled on both pages, and on Foundry Admin it keeps aria-disabled while a start or stop is on its way.
+- **Ink:** the irreversible answer to a question a destructive control asks in place. The quiet button's shape with a solid navy face and a pale seafoam label, no shadow, no coral and no custard; hover lightens the face to soft navy. In every question the safe answer comes first as the quiet button (Keep, Keep playing, Keep it running) and the Ink answer second, so the two never look alike. While the Ink answer is on its way it says so ("Stopping…", "Removing…") at full strength with a progress cursor, and both answers keep focus and take no press. In forced colours it is a ButtonText face with a ButtonFace label.
+- **One custard thing on Foundry:** Open Foundry is the one custard control (small tactile corners and outline, full width of its framed slot, min 3.375rem tall). When the last confirmed state is one where Foundry isn't answering players, fresh or stale, it drops to the quiet face at the same height and only as wide as its words, still a working link, with a line under it saying why it may not open; the Foundry page then has no custard control, since Craig moved starting to Foundry Admin on 2026-11-14. On Foundry Admin, Start Foundry in the status card takes the custard face while Foundry is confirmed stopped (the Launcher's Start size, full width of the card); Stop Foundry and Check again stay quiet.
 
 ### Cards / Containers
 - **Corner Style:** 1rem; 0.875rem for the VIP Lobby's Tool tiles.
 - **Background:** seafoam for Tool tiles and card mint for the problem panel.
-- **Shadow Strategy:** none (see Elevation & Depth).
+- **Shadow Strategy:** none, except the Launcher's board, which rests on the drawn ground shadow (see Elevation & Depth).
 - **Border:** 2px navy.
 - **Internal padding** is 1.5rem for panels and fluid from 0.875rem to 1.5rem for Tool tiles.
 - **Tool tile** pairs the glyph and bold name above a full-width Open control at least 3rem tall (beside it on phones). The whole tile is the hit area for the same link. Keyboard focus outlines the tile; once the cabinet's script runs, the selector is the focus cursor instead (see The living cabinet).
@@ -315,8 +334,8 @@ The Launcher's server miniature, drawn from scratch in the Lobby's palette and s
 - **Pocket Worlds:** chosen by Craig on 2026-11-12 to bring the page to life and make each world its own. At the head of each column stands the world's plot, a small isometric place on a slab six grid steps square, drawn in the house materials with 3.25-unit navy outlines on a 112 by 118 view: 6.5 to 8.5rem wide in side-by-side columns and 5.75rem when the columns stack. Survival is the Camp (a pine, a tent and a fire on the darkest ground), Creative the Build Site (an arch going up on a drafting sheet, with a site lamp) and Adventure the Gatehouse (a tower with a portcullis, a pole and a pennant, at the end of a dotted trail). A world the page has no drawing for gets the server block on a plot of its own, told apart by its initial on the block's top and a flag whose shape, pole and drive slots come from its id; the one unnamed server of a backend that lists no worlds gets the plain block.
 - **A plot is a picture of the state the words show.** Each state has its own still drawing: packed up and unlit when stopped, at work while starting, lit and open when ready, packing up while stopping, a start that didn't take when failed, the stopped picture behind a pale striped barrier for maintenance, and a dashed, drained outline of itself when the state is unconfirmed. Each plot has exactly one custard light (the camp's flame, the site lamp, the lit doorway, the block's lamp), drawn only while the world is ready, never from a last known state. Inside the art, dashes mean unconfirmed and nothing else; a trail is dots.
 - **Plot moves:** one-shots between those pictures, each answering something that happened: Start pressed (the plot strikes up as the label turns to Starting), the world turning ready (the one big moment, about 2 to 2.5 seconds, as the host waves), a stop beginning and ending, a failed start, and the ready world's address reaching the clipboard (its light flares once). While a world is on its way up or down, each status answer the page shows gets one small beat of 420ms or less, so the only thing that moves on a plot during a start is the page hearing back: no plot move loops, and nothing suggests measured progress. A newer state cuts any move still running. Moves are skipped off screen, in a hidden tab and under reduced motion, where the plot simply shows its new picture. When the worlds arrive the plots rise 0.5rem into place in the board's order (420ms, 60ms apart), fully drawn in their true state; no control moves.
-- **Status glyphs:** a 2.375rem glyph beside the state, saying it again in shape. Most sit on a block silhouette: filled navy with a pale tick when ready, a resting moon when stopped, a bang for a start that failed, a small striped barrier for maintenance, a question on a dashed outline when unconfirmed. While busy it is a bare arrow that turns once as it arrives and then rests, and is still under reduced motion: nothing on the board loops while a world takes minutes to start. One mark turns into the next over about a quarter of a second: the block's outline unwinds as the arrow takes over, and the tick draws itself on. The state's words always sit beside it.
-- **Device tabs:** a radio group drawn as tabs (radios with `aria-checked`; the arrow keys, Home and End move the choice), with each device's help a plain region below. In the board's navy bar, each tab carries its device glyph (1.75rem), its label and a hint saying where it plays, in pale seafoam lettering. The selected tab is marked by a 4px seafoam underline under its words and a bolder label; the underline is one marker for the whole bar, which travels to a new choice (see Board moves). Focus rings are pale seafoam. When the board is narrower than 40rem the tabs share the bar evenly, each glyph over its name and hint.
+- **Status glyphs:** a 2.375rem glyph beside the state, saying it again in shape. Most sit on a block silhouette: filled navy with a pale tick when ready, a resting moon when stopped, a bang for a start that failed, a small striped barrier for maintenance, a question on a dashed outline when unconfirmed. While busy it is a bare arrow that turns once as it arrives and then rests, and is still under reduced motion: nothing on the board loops while a world takes minutes to start. One mark turns into the next over about a quarter of a second: the block's outline unwinds as the arrow takes over, and the tick draws itself on. The state's words sit beside it, and under it below 18rem or wherever their longest word can't sit beside it.
+- **Device tabs:** a radio group drawn as tabs (radios with `aria-checked`; the arrow keys, Home and End move the choice), with each device's help a plain region below. In the board's navy bar, each tab carries its device glyph (1.75rem), its label and a hint saying where it plays, in pale seafoam lettering. The selected tab is marked by a 4px seafoam underline under its words and a bolder label; the underline is one marker for the whole bar, which travels to a new choice (see Board moves). Focus rings are pale seafoam. When the board is narrower than 40rem the tabs share the bar evenly, each glyph over its name and hint. Under 18rem they stack, each glyph beside its name and hint; the marker doesn't travel there, and the chosen tab draws its own 4px underline, a border so that forced colours keep it.
 - **Connection values:** at the foot of each world column, under a 1.5px navy rule, the world's values for the chosen device (Rubik 600, 1.375rem), each with its Copy at the column's full width under it. Once a world is ready, its Copy address takes the custard face (on Bedrock the address's Copy, not the port's); every other Copy is quiet. One feedback line sits just under the values, with its space kept so a longer message never moves the column's other rows; "copied" clears after a few seconds.
 - **Board moves:** added on 2026-11-13, when Craig asked for the page to be animated. The plots show what happened to a world; the board carries the eye through what that did around them, on the plots' own terms: every move answers a press or a status answer, none of them loops or plays on arrival, and a newer change takes over from one still under way. Words and controls change at once, so the page never shows an older state than it knows; only the space they stand in moves.
   - **Rows settle.** When a world's state, a Stop question, a notice or the device changes what a row holds, the row glides to its new height instead of jumping (360ms on the house expo ease-out, which covers four fifths of the way in its first 80ms). It opens over what has just arrived, uncovering it from the top, fully drawn, or closes over what has gone, and the board's frame and everything under it follow. Side by side it is the board's own rows that move, so the worlds' rows stay lined up; stacked, each world's rows move on their own and the worlds under it ride with them. With the board off screen it simply changes. The lead above the board and the steps under it settle the same way. While a row settles it is cut 0.75rem outside its edge, so a focus ring or a control's shadow stays whole, and everything in it stays packed at its head. A window that changes width cuts a settle, since the rows are then laid out afresh; a re-render that changes nothing under a settling row leaves it alone. This is the one move that lays the page out again as it runs, so it stays short and only ever answers something.
@@ -333,7 +352,7 @@ The Launcher's server miniature, drawn from scratch in the Lobby's palette and s
 - **Switch:** a 3.25rem by 1.875rem track with a 2px navy outline and a navy knob; on, the track fills navy and the knob turns pale and moves right. The word On or Off sits beside it in Rubik 600. While its change is on its way, "Switching…" hangs under it (0.8125rem, weight 600) in the row's own padding, so no row changes height. A switch whose setting differs from the one the page first showed for it says "Changed this visit" in the same place, until it is switched back or the page is reloaded. Stacked, that line sits under the switch at the right edge, takes room only while it has something to say, and has no width of its own, so a long world name beside the switch doesn't wrap to make room for it. The page doesn't name a mod's default (Craig, 2026-11-13). Navy only, never custard. Its focus ring is 3px navy, 3px out. The knob's 120ms slide stops under reduced motion. While a switch is on its way none takes a press and the pointer is the wait cursor; the others dim to 70%, where navy on the card still reads at 4.5:1. Each waiting switch is described to assistive technology as "Waiting for another switch to finish"; a switch's description never points at an empty element.
 - **Outcome:** what the last switch did sits under the grid on a pale seafoam note with a 2px navy outline and 1rem corners, as wide as its words (44rem at most), held at the foot of the view while a long list scrolls, so it never pushes the rows and is in sight wherever the switch was. It is in the page's flow, so at the end of the list it rests below the last row instead of over it. After a switch that went through it ends "Worlds start and stop on the Launcher.", the last two words a link to `/minecraft`: the same words whatever any world is doing, since this page never says which world is running, and no restart is promised because the Launcher has none. The hidden status line says the same sentence. It goes at the next switch, when the search changes, or at its Dismiss control: a drawn navy cross (the glyph stroke, 2.75rem square target, limb wash on hover) that hands focus back to the switch the note was about. Under 48rem its words drop to 0.9375rem and sit closer to Dismiss, so it keeps to three or four lines. A switch reached by keyboard scrolls clear of the note and of the header row.
 - **Jump links and one width:** under the lead, Mods, Players, Operators and Backups are a wrapping row of underlined links (weight 600, about 2.75rem tall to press) in the look of Let's Plan Soccer's, each to its section title, which takes focus; a card's title stops 2rem short of the top so the card's edge stays in view. The Mods card and the three cards share one width, `--mc-admin-width` on the page: the grid's own when it has a column per world (28rem plus 11.5rem per world, 820px with two), 36rem once it stacks, and 44rem with no grid (a notice in its place). Chosen on 2026-12-11 (the-lobby #207) so the cards line up with the grid; they used to stop at 44rem under an 820px grid.
-- **Players, Operators, Backups:** three cards under the grid in its shell (card mint, 2px navy, 1rem corners, 1.5rem padding, the shared width), each with a 1.625rem section title and a 600-weight line under it; the grid has the same title and line ("Mods"). Rows are a name in the display face with its edition or size as a small tag, divided by 1.5px navy rules, with a quiet button at the row's end. Remove and Restore ask in place of their button before acting, and the question says what else happens: a player who is an operator stops being one ("Remove NAME? NAME is also an operator in Survival and Creative, and stops being one."), and a restore only works while the world is stopped, replaces it, and starts it by itself (up to an hour). Under 45rem each row is two columns, the name and its button, and a question takes the whole row. Players ends with a form: Java or Bedrock as native radios, the search's field for the name, and Add player as the card's one custard control; a refused name is said under the field in bold, with the field drawn heavier, as Let's Plan Soccer's field errors are, never in a second colour. Operators and Backups divide their worlds with 2px navy rules under a 1.25rem world name, and each world in Operators has its own status line. Backups show five at a time, with a quiet "Show 5 more" (or the number left). After a restore goes through, that world's Restore buttons stay unavailable until the page is reloaded, described by the line under the list, which links to the Launcher. A list that couldn't be read again stays, with one 400-weight line over it saying it may be out of date and a quiet Retry; the 600-weight "can't load" alert is for a list never read. What the last change did sits under the list as a status line; after about 3 seconds of waiting it says a running world can take up to half a minute. A control waiting on a request drops to 60% opacity.
+- **Players, Operators, Backups:** three cards under the grid in its shell (card mint, 2px navy, 1rem corners, 1.5rem padding, the shared width), each with a 1.625rem section title and a 600-weight line under it; the grid has the same title and line ("Mods"). Rows are a name in the display face with its edition or size as a small tag, divided by 1.5px navy rules, with a quiet button at the row's end. Remove and Restore ask in place of their button before acting, the quiet safe answer first and the Ink answer after it, an operator's Remove included ("Remove NAME as an operator in WORLD?"), and the question says what else happens: a player who is an operator stops being one ("Remove NAME? NAME is also an operator in Survival and Creative, and stops being one."), and a restore only works while the world is stopped, replaces it, and starts it by itself (up to an hour). Under 45rem each row's button keeps to the right edge, beside the name or under it when the name's longest word and the button don't both fit, and a question takes the whole row. Players ends with a form: Java or Bedrock as native radios, the search's field for the name, and Add player as the card's one custard control; a refused name is said under the field in bold, with the field drawn heavier, as Let's Plan Soccer's field errors are, never in a second colour. Operators and Backups divide their worlds with 2px navy rules under a 1.25rem world name, and each world in Operators has its own status line. Backups show five at a time, with a quiet "Show 5 more" (or the number left). After a restore goes through, that world's Restore buttons stay unavailable until the page is reloaded, described by the line under the list, which links to the Launcher. A list that couldn't be read again stays, with one 400-weight line over it saying it may be out of date and a quiet Retry; the 600-weight "can't load" alert is for a list never read. What the last change did sits under the list as a status line; after about 3 seconds of waiting it says a running world can take up to half a minute. A control waiting on a request drops to 70% opacity, where navy on the card still reads at 4.5:1.
 - **Nothing to list:** since 2026-12-11 (the-lobby #207) the mods never take the whole page once the admin's grant is known. Mods that can't be read, a server that lists no worlds, or worlds that offer no mods are said inside the Mods section, under its title and line, and Players, Operators and Backups follow as usual. Can't be read, or no worlds: the shared problem panel at the shared width, read in its turn instead of as an alert, with its title, what it means for the sections below, and a quiet Retry (no Back to Tools; the banner has it). No mods: one quiet line. A Retry that finds the same says so ("Checked just now. The server still lists no worlds.") under it and aloud, keeping focus on Retry; one that brings the mods moves focus to the Mods title and says "The mods are listed now." aloud. Sign-in, access and setup problems, and no answer at all before the grant is known, keep the whole-page panel with the tactile Retry; a Retry that brings another panel moves focus to that panel's title. Panels with a Retry don't also say "try again"; they keep the reassurance ("This doesn’t mean your access has changed.", "Nothing has been switched.").
 
 #### Let's Plan Soccer
@@ -341,12 +360,12 @@ The Launcher's server miniature, drawn from scratch in the Lobby's palette and s
 - **Task tiles:** Find a team, Games in your download and Get your calendar carry 1.75rem navy tiles in their actual task order. Selected teams stays an ordinary heading. Instruction lists use the smaller 1.625rem tiles.
 
 #### Foundry
-- **Tabletop:** a folded game screen, map and cubic die on an isometric table, 12rem wide inside the availability card and 10rem on phones. The tiny edge lamp is custard only while the current reading freshly confirms Foundry is responding. Stale or unavailable status leaves it navy. The drawing never claims that a game is open.
+- **Tabletop:** a folded game screen, map and cubic die on an isometric table, 12rem wide inside the availability card, 5.5rem under 45rem on the Foundry page. The tiny edge lamp is custard only while the current reading freshly confirms Foundry is responding. Stale or unavailable status leaves it navy. The drawing never claims that a game is open.
 - **Check, then join:** numbered task tiles lead the two columns. Open Foundry, its destination and any caveat sit in one mint connection frame with 2px navy outline and 1rem corners. Joining instructions use the shared smaller number tiles. A status failure preserves an authorized configured join link.
 - **Foundry Admin:** added on 2026-11-14, when Craig asked for the admin tasks to be kept apart from the Foundry page. At `/foundry/admin`, for Members with the `foundry-admin` grant, the same status card under the heading Start and stop is the only place that starts or stops Foundry. Beside it, For players is its heading and one Nunito Sans 600 line saying players see the status on Foundry's page, an inline link to `/foundry`, and open Foundry from there; no frame and no framed control (#208). Its headings carry no number tiles, and the page has no join link of its own. Under 45rem the status card leaves out the tabletop, so Start Foundry is in a phone's first screen.
 
 #### Lobby Admin
-- **Members and Invite:** added on 2026-11-15, when Craig asked for a page to manage The Lobby's Members and their grants. At `/lobby/admin`, for the `lobby-admin` grant, two cards in Minecraft Admin's shell (card mint, 2px navy, 1rem corners, at most 48rem wide) under the page title and a lead, with the Minecraft pages' header (Back to Tools, Sign out). Members has a row per Member, A to Z, divided by 1.5px navy rules: the address in the display face (a navy "You" pill on the Owner's own row), a small line saying when they were added and when they were last here on how many devices, and their Tools as native checkboxes (navy accent, 2.75rem tall rows) in a grid of 12.5rem columns, in the VIP Lobby's order. The Owner's own Lobby Admin box is disabled with a line saying it stays on. Sign out everywhere and Remove are quiet buttons at the row's end; Remove asks in place across the row's full width. Under 40rem the row stacks: who, Tools, then its buttons. The status line under the list says what the last change did and takes focus after a remove or sign-out.
+- **Members and Invite:** added on 2026-11-15, when Craig asked for a page to manage The Lobby's Members and their grants. At `/lobby/admin`, for the `lobby-admin` grant, two cards in Minecraft Admin's shell (card mint, 2px navy, 1rem corners, at most 48rem wide) under the page title and a lead, with the Minecraft pages' header (Back to Tools, Sign out). Members has a row per Member, the Owner first and then A to Z, divided by 1.5px navy rules: the address in the display face (a navy "You" pill on the Owner's own row), a small line saying when they were added and when they were last here on how many devices, and their Tools as native checkboxes (navy accent, 2.75rem tall rows) in the VIP Lobby's two sections, Your Tools and Admin Tools, each a group named in the display face. Sign out everywhere and Remove are quiet buttons beside the address, and each asks in place, one question to a row at a time, the quiet safe answer first and the Ink answer after it; the Tools, any question an action asks, and the row's own status line run across the row's full width under it, in that order on screen and in the markup. Changed on 2026-12-11 (#206): Lobby Admin has no box; a row whose Member holds it says so in a small line naming the Owner command. Each change is said on the status line inside its row, which takes focus after a sign-out or an allowlist add; the line under the list speaks only after a Remove, which takes focus there. Where a row is narrow the section's name sits over its boxes two to a line; from 36rem of row the name sits in a 7rem column to their left and the boxes wrap at their own widths. Under 40rem the row is one column: who, its buttons, then the rest. From 75rem Members take the wide column and Invite and Site a 24rem one beside it; narrower, the cards stack, at most 48rem wide, and a link at the top of Members goes to Invite a Member. A problem line under a field starts with Foundry's problem mark, drawn so assistive technology reads only its words.
 - **One custard thing:** Add Member, in the Invite card under the address field (the search's 2px navy field) and the same Tools checkboxes. An add shows the invite line to send on a notice (pale seafoam, 2px navy, 1rem corners, 34rem at most) and a quiet Copy invite. While a change is on its way every control waits: Add Member stays sunk at full strength, quiet buttons and checkboxes take the progress cursor.
 - **Glyph:** a door, drawn in the Tool glyph family (a frame on a threshold with a round knob), with the admin gear cut into its lower-right corner like the other Admin Tools.
 
@@ -366,7 +385,7 @@ The shared terrace and host are implemented once in `web/src/ToolChrome.tsx`. To
 - **Do** keep the Launcher's board answering what happened (a press, a status answer): words and controls change at once and the rows follow. On arrival only the plots move, and while a world is only waiting only its busy arrow and its plot's beats do.
 
 ### Don't:
-- **Don't** give cards, panels, notices or the quiet button a shadow or a coral base; depth belongs to the pressable control.
+- **Don't** give cards, panels, notices or the quiet button a shadow or a coral base; depth belongs to the pressable control. The Launcher's board alone rests on a drawn ground shadow, which marks where it sits rather than that it can be pressed.
 - **Don't** set text in coral or custard on the seafoam field.
 - **Don't** fill cards or banners with custard; custard is the action and drawn light (the sun, the Minecraft plots' lights and the tabletop lamp, the VIP marquee's bulbs and the deck's pressed button).
 - **Don't** introduce a second line colour, gradients, or backdrop-blur glass; the world is matte and flat-drawn (the welcome's faint print grain is the only texture).

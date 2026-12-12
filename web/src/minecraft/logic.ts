@@ -258,6 +258,38 @@ export function announcement(before: ServerState | undefined, after: ServerStatu
   }
 }
 
+// A world's change, as one answer shows it: its state before, its status
+// now, and its name, which the one server of a backend without worlds has none of.
+export type Change = { before: ServerState | undefined; after: ServerStatus; world?: string };
+
+// announcements is what a screen reader hears when one answer changes
+// several worlds: one sentence for the worlds that changed the same way, so
+// a blip that leaves every world unconfirmed is said once, not once a world.
+export function announcements(changes: readonly Change[]): string {
+  const alike = new Map<ServerState, Change[]>();
+  for (const c of changes) {
+    if (announcement(c.before, c.after, c.world)) alike.set(c.after.state, [...(alike.get(c.after.state) ?? []), c]);
+  }
+  return [...alike]
+    .map(([state, group]) => {
+      if (group.length === 1) return announcement(group[0].before, group[0].after, group[0].world);
+      const who = names(group.map((c) => ({ name: c.world ?? "" })));
+      switch (state) {
+        case "ready":
+          return `${who} are ready to join.`;
+        case "starting":
+          return `${who} are starting.`;
+        case "stopped":
+          return `${who} have stopped.`;
+        case "unknown":
+          return `We can’t confirm the status of ${who}.`;
+        default:
+          return `${who}: ${LABELS[state]}.`;
+      }
+    })
+    .join(" ");
+}
+
 // How long the page waits before asking again: often while any world is on
 // its way somewhere, rarely otherwise. A world that was on its way when a
 // check failed still is, as far as the page knows.

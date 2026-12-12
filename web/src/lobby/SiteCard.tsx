@@ -16,6 +16,10 @@ export function SiteCard() {
   const [site, setSite] = useState<Site | null | undefined>(undefined);
   const [checking, setChecking] = useState(true);
   const [said, setSaid] = useState("");
+  const [stillUnchecked, setStillUnchecked] = useState(false);
+  // Set when Check again found a working site unable to say, so its line is
+  // the alert. A first check that fails is only a status.
+  const [failedOnPress, setFailedOnPress] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -30,16 +34,21 @@ export function SiteCard() {
   }, []);
 
   // Check again keeps the last answer on screen while it asks, then says
-  // that it checked, so the same answer twice still reads as new.
+  // that it checked, so the same answer twice still reads as new. A check
+  // the person pressed that fails is the alert.
   const again = useCallback(async () => {
     if (checking) return;
     const before = site;
     setChecking(true);
     setSaid("");
+    setStillUnchecked(false);
     const got = await getSite();
     setSite(got);
     setChecking(false);
-    setSaid(got ? "Checked just now." : before === null ? STILL_UNCHECKED : "");
+    setSaid(got ? "Checked just now." : "");
+    setStillUnchecked(!got && before === null);
+    if (got) setFailedOnPress(false);
+    else if (before !== null) setFailedOnPress(true);
   }, [checking, site]);
 
   return (
@@ -49,7 +58,12 @@ export function SiteCard() {
       </h2>
       <p className="mcx-lead">{siteLead(window.location.host, site?.environment ?? "")}</p>
       {site === undefined && <p className="mcx-quiet">Checking the site…</p>}
-      {site === null && (
+      {/* The status is there before the first check answers, so a first
+          check that fails is read out. */}
+      <div role="status">
+        {site === null && !failedOnPress && <p className="mcx-quiet">We couldn’t check the site just now.</p>}
+      </div>
+      {site === null && failedOnPress && (
         <p className="mcx-quiet" role="alert">
           We couldn’t check the site just now.
         </p>
@@ -85,6 +99,9 @@ export function SiteCard() {
       )}
       <p className="mcx-said" role="status">
         {said}
+      </p>
+      <p className="mcx-said" role="alert">
+        {stillUnchecked && STILL_UNCHECKED}
       </p>
     </section>
   );

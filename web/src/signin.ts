@@ -26,6 +26,17 @@ export function signInNotice(query: URLSearchParams): SignInNotice | undefined {
   }
 }
 
+// Where the prerendered not-invited welcome leaves room for the address. The
+// server puts the masked address there, or "That address" (internal/web/ui.go).
+export const ADDRESS_SLOT = "__SIGNIN_ADDRESS__";
+
+// Each outcome's welcome the build prerenders, by the file's suffix.
+export const PRERENDERED_NOTICES: Readonly<Record<SignInNotice["kind"], SignInNotice>> = {
+  "not-invited": { kind: "not-invited", address: ADDRESS_SLOT },
+  failed: { kind: "failed" },
+  unavailable: { kind: "unavailable" },
+};
+
 // The notice the page's address arrived with, taken off the address so a
 // reload or a shared link does not repeat it. as= goes even on its own.
 export function takeSignInNotice(): SignInNotice | undefined {

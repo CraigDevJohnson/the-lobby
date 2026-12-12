@@ -129,8 +129,10 @@ export function forget(p: Picture, a: Answer): Picture {
 }
 
 // take folds an answer into what the page knows. Null means the answer was
-// about access or setup, and nothing about Foundry stays on screen.
-export function take(p: Picture, a: Answer, at: number): Picture | null {
+// about access or setup, and nothing about Foundry stays on screen. Only
+// Foundry Admin keeps a failed stop: players can't start or stop Foundry, so
+// on their page it is nothing they can act on.
+export function take(p: Picture, a: Answer, at: number, admin = false): Picture | null {
   switch (a.kind) {
     case "status": {
       const link = a.status.joinUrl ?? p.link;
@@ -141,7 +143,7 @@ export function take(p: Picture, a: Answer, at: number): Picture | null {
       // A failed stop is only news while the server is on: it is what Stop
       // Foundry is offered again for. A host that stopped some other way
       // may still carry the record.
-      if (a.status.stopFailed && (last.state === "ready" || last.state === "unresponsive")) last.stopFailed = true;
+      if (admin && a.status.stopFailed && (last.state === "ready" || last.state === "unresponsive")) last.stopFailed = true;
       return { last, failedAt: null, link };
     }
     case "no-server":
@@ -160,7 +162,7 @@ export const STALE_MS = 5 * 60_000;
 export type Availability =
   | { kind: "confirmed"; reading: Reading }
   | { kind: "stale"; last: Reading; cause: "failed" | "old" }
-  | { kind: "unavailable"; at: number; checked: boolean };
+  | { kind: "unavailable"; at: number };
 
 // availability is what the page can honestly say now. Null until the first
 // answer about Foundry.
@@ -172,9 +174,7 @@ export function availability(p: Picture, now: number): Availability | null {
   }
   if (p.last) return { kind: "stale", last: p.last, cause: "failed" };
   if (p.failedAt === null) return null;
-  return p.failedCheckedAt !== undefined
-    ? { kind: "unavailable", at: p.failedCheckedAt, checked: true }
-    : { kind: "unavailable", at: p.failedAt, checked: false };
+  return { kind: "unavailable", at: p.failedCheckedAt ?? p.failedAt };
 }
 
 // key names the status on screen, so the page speaks only when it changes. A
@@ -191,9 +191,8 @@ export function key(a: Availability | null): string {
 export type Mark = "on" | "off" | "busy" | "problem" | "unknown";
 
 // What the card shows a confirmed state as. Foundry Admin shows a failed
-// stop as a state of its own, since stopping is what that page is for; the
-// player page shows the state Foundry is in and adds STOP_FAILED to its
-// meaning.
+// stop as a state of its own, since stopping is what that page is for. The
+// player page never keeps one (see take), so it shows the state Foundry is in.
 type Shown = Confirmed | "stop-failed";
 
 function shownAs(r: Reading, admin: boolean): Shown {
@@ -221,14 +220,16 @@ const MARKS: Record<Shown, Mark> = {
 };
 
 // What each state means: on Foundry for joining, on Foundry Admin for the
-// Member who starts and stops it, with what to do next.
+// Member who starts and stops it, with what to do next. Players can't start
+// Foundry, so they're told who does and how to reach him.
 const MEANINGS: { player: Record<Confirmed, string>; admin: Record<Shown, string> } = {
   player: {
     ready: "Its join page is answering. Whether a game is open yet, you’ll see in Foundry.",
-    stopped: "It isn’t running, so there’s no game to join yet.",
+    stopped:
+      "It isn’t running, so there’s no game to join yet. Craig starts it before a game, so message him if you’re expecting one.",
     starting: "It’s on its way up. This page checks again every few seconds.",
     stopping: "There’s no game to join while it shuts down.",
-    unresponsive: "Its server is on, but Foundry’s join page isn’t answering. If this lasts, let Craig know.",
+    unresponsive: "Its server is on, but Foundry’s join page isn’t answering. If this lasts, message Craig.",
     gone: "It may be in the middle of a rebuild. Check back later.",
   },
   admin: {
@@ -243,14 +244,8 @@ const MEANINGS: { player: Record<Confirmed, string>; admin: Record<Shown, string
   },
 };
 
-// What the player page's meaning line adds when the backend reports that a
-// stop sent earlier failed: the host is still on, and the backend has
-// alerted Craig.
-export const STOP_FAILED = "A stop sent earlier didn’t finish, so Foundry’s server is still on. Craig has been alerted.";
-
 function meaning(r: Reading, admin: boolean): string {
-  if (admin) return MEANINGS.admin[shownAs(r, admin)];
-  return r.stopFailed ? `${MEANINGS.player[r.state]} ${STOP_FAILED}` : MEANINGS.player[r.state];
+  return admin ? MEANINGS.admin[shownAs(r, admin)] : MEANINGS.player[r.state];
 }
 
 // What a stale state was, in the past tense.
@@ -315,12 +310,13 @@ export function describe(
       };
     }
     case "unavailable":
+      // Even when the backend looked, it couldn't tell, so this was a try.
       return {
         label: "We can’t check Foundry right now",
         mark: "unknown",
         stale: false,
         lit: false,
-        when: `${a.checked ? "Checked" : "Tried"} ${clock(a.at)}`,
+        when: `Tried ${clock(a.at)}`,
         at: a.at,
         message: `That doesn’t mean it’s down. ${
           hasLink ? OPEN_ANYWAY[admin ? "admin" : "player"] : "Try checking again in a moment."
@@ -356,11 +352,19 @@ export function when(at: number, now: number, locale?: string, timeZone?: string
 }
 
 // Open Foundry takes the custard face when opening it is the sensible next
-// step: Foundry is responding, or its status can't be confirmed. When the
-// backend has confirmed Foundry isn't answering players, it stays a working
-// link with a quiet face and says why it may not open.
+// step: Foundry is responding, was responding when last checked, or nothing
+// has been confirmed on this visit. When Foundry was last seen not answering
+// players, it stays a working link with a quiet face and says why it may not
+// open, even once that is out of date: nothing newer says otherwise.
 export function openIsPrimary(a: Availability): boolean {
-  return a.kind !== "confirmed" || a.reading.state === "ready";
+  switch (a.kind) {
+    case "confirmed":
+      return a.reading.state === "ready";
+    case "stale":
+      return a.last.state === "ready";
+    case "unavailable":
+      return true;
+  }
 }
 
 // Each says only whether the link may open, never that a game will be there.
@@ -384,7 +388,7 @@ export function caveat(a: Availability): string {
 export function noLink(a: Availability): string {
   return a.kind === "confirmed"
     ? "There’s no Foundry server to open right now."
-    : "Foundry’s link comes with its status, so it can’t be shown until a check gets through.";
+    : "We don’t have Foundry’s link yet. Check again in a moment.";
 }
 
 // announcement is what a screen reader hears when what the page shows
@@ -394,8 +398,7 @@ export function announcement(before: Availability | null, after: Availability | 
   switch (after.kind) {
     case "confirmed": {
       const shown = shownAs(after.reading, admin);
-      if (shown === "stop-failed") return `${LABELS[shown]}. Press Stop Foundry to try again.`;
-      return after.reading.stopFailed ? `${LABELS[shown]}. A stop sent earlier didn’t finish.` : `${LABELS[shown]}.`;
+      return shown === "stop-failed" ? `${LABELS[shown]}. Press Stop Foundry to try again.` : `${LABELS[shown]}.`;
     }
     case "stale":
       return after.cause === "failed"
@@ -408,11 +411,9 @@ export function announcement(before: Availability | null, after: Availability | 
 
 // rechecked is what Check again says when its answer left the status as it
 // was, so pressing it is never met with silence. It speaks only of the
-// status, as that is all key compares.
+// status, as that is all key compares; the time above it already says when.
 export function rechecked(a: Availability | null): string {
-  return a?.kind === "confirmed"
-    ? "Checked just now. The status is the same."
-    : "Tried again just now. Still no answer.";
+  return a?.kind === "confirmed" ? "The status hasn’t changed." : "Still no answer.";
 }
 
 // STILL_NO_ACCESS is what the page says when Retry still can't check access.

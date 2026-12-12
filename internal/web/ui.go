@@ -1,10 +1,13 @@
 package web
 
 import (
+	"bytes"
 	"embed"
 	"io/fs"
 	"net/http"
+	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // dist holds the screens built from web/ by `task ui:build` (ADR 0003). In a
@@ -21,6 +24,14 @@ func UI() fs.FS {
 		panic(err)
 	}
 	return sub
+}
+
+// The public welcome holding the notice for each sign-in outcome, rendered
+// at build time, so the notice is there at first paint.
+var welcomeWithNotice = map[string]string{
+	signinFailed:      "welcome-failed.html",
+	signinNotInvited:  "welcome-not-invited.html",
+	signinUnavailable: "welcome-unavailable.html",
 }
 
 const (
@@ -62,12 +73,36 @@ const (
 	signedOutPage = "signed-out.html"
 )
 
+// addressSlot is where the prerendered not-invited welcome leaves room for
+// the address (web/src/signin.ts, ADDRESS_SLOT).
+const addressSlot = "__SIGNIN_ADDRESS__"
+
+// shownAddress is the masked address the screens show for an as= value, and
+// false for any other: anyone can make a link with any as=, so only the exact
+// shape maskAddress makes is ever written into the page (web/src/signin.ts
+// reads the same shape).
+var shownAddress = regexp.MustCompile(`^[a-z0-9]…@[a-z0-9-]+(\.[a-z0-9-]+)+$`)
+
+const maxShownAddress = 29
+
 func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
-	name := welcomePage
 	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
-		name = checkingPage
+		h.page(w, checkingPage)
+		return
 	}
-	h.page(w, name)
+	q := r.URL.Query()
+	name, ok := welcomeWithNotice[q.Get("signin")]
+	if !ok {
+		h.page(w, welcomePage)
+		return
+	}
+	address := "That address"
+	if as := q.Get("as"); utf8.RuneCountInString(as) <= maxShownAddress && shownAddress.MatchString(as) {
+		address = as
+	}
+	h.send(w, name, func(page []byte) []byte {
+		return bytes.ReplaceAll(page, []byte(addressSlot), []byte(address))
+	})
 }
 
 // privacy never looks at the Sign-in session, so an expired or failing one
@@ -126,6 +161,11 @@ func (h *Handler) signedOut(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) page(w http.ResponseWriter, name string) {
+	h.send(w, name, func(page []byte) []byte { return page })
+}
+
+// send answers with a prerendered page after fill has completed it.
+func (h *Handler) send(w http.ResponseWriter, name string, fill func([]byte) []byte) {
 	page, err := fs.ReadFile(h.UI, name)
 	if err != nil {
 		h.Log.Error("screens are not built", "page", name, "err", err)
@@ -134,7 +174,7 @@ func (h *Handler) page(w http.ResponseWriter, name string) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(page)
+	_, _ = w.Write(fill(page))
 }
 
 // assets serves the built files. Names under assets/ carry a content hash,

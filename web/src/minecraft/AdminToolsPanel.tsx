@@ -6,10 +6,10 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
   type ReactNode,
   type Ref,
 } from "react";
+import { Confirm } from "../Confirm";
 import {
   afterRead,
   BACKUPS_PAGE,
@@ -229,16 +229,31 @@ function Section({
   );
 }
 
-// A list that couldn't be read, with a way to read it again. stale: a list
-// read earlier this visit is still shown, so this is one quiet line over it
-// rather than an alert in its place. Retry stays in place while it asks,
-// and says so when the list still can't be read. retry answers null when a
-// newer read overtook it, which settles the list instead, so it says
-// nothing. Only what went wrong is the alert, so Retry's own words are
-// never read out as a new one.
-function Unread({ what, stale, retry }: { what: string; stale?: boolean; retry: () => Promise<boolean | null> }) {
+// A list that couldn't be read, with a way to read it again. It is there
+// from the start, empty, so the first failure arrives in a status that
+// already exists and sections that fail together are read out in turn.
+// stale: a list read earlier this visit is still shown, so this is one
+// quiet line over it rather than a status in its place. A Retry that still
+// fails is the alert. retry answers null when a newer read overtook it,
+// which settles the list instead, so it says nothing. Retry stays in place
+// while it asks, and its own words sit outside both, so they are never
+// read out as news.
+function Unread({
+  failed,
+  what,
+  stale,
+  retry,
+}: {
+  failed: boolean;
+  what: string;
+  stale?: boolean;
+  retry: () => Promise<boolean | null>;
+}) {
   const [checking, setChecking] = useState(false);
   const [said, setSaid] = useState("");
+  // What a Retry said belongs to the failure it was pressed on. Once the
+  // list is read, by any path, a later failure starts as a status again.
+  if (!failed && said) setSaid("");
   const again = async () => {
     if (checking) return;
     setChecking(true);
@@ -248,33 +263,24 @@ function Unread({ what, stale, retry }: { what: string; stale?: boolean; retry: 
     if (read === false) setSaid(`Checked just now. We still can’t ${stale ? "read" : "load"} ${what}.`);
   };
   return (
-    <div className="mcx-unread" data-stale={stale || undefined}>
-      {stale ? (
-        <p>We couldn’t read {what} again just now, so this may be out of date.</p>
-      ) : (
-        <p role="alert">We can’t load {what} right now.</p>
+    <div className="mcx-unread" data-stale={(failed && stale) || undefined}>
+      <p role="status">{failed && !stale && `We can’t load ${what} right now.`}</p>
+      {failed && stale && <p>We couldn’t read {what} again just now, so this may be out of date.</p>}
+      {failed && (
+        <button
+          className="quiet-button"
+          type="button"
+          aria-disabled={checking || undefined}
+          data-busy={checking || undefined}
+          onClick={() => void again()}
+        >
+          {checking ? "Checking…" : "Retry"}
+        </button>
       )}
-      <button
-        className="quiet-button"
-        type="button"
-        aria-disabled={checking || undefined}
-        data-busy={checking || undefined}
-        onClick={() => void again()}
-      >
-        {checking ? "Checking…" : "Retry"}
-      </button>
-      <p role="status">{said}</p>
+      <p role="alert">{failed && said}</p>
     </div>
   );
 }
-
-// Escape answers a row's question the way its Keep or Cancel does, unless
-// the change is already on its way.
-const onEscape = (waiting: boolean, close: () => void) => (e: KeyboardEvent) => {
-  if (e.key !== "Escape" || waiting) return;
-  e.preventDefault();
-  close();
-};
 
 // What the Players section is sending: an add, or the removal of one
 // player, by key.
@@ -310,7 +316,7 @@ function Players({
   const field = useId();
   const problemId = useId();
   const title = useRef<HTMLHeadingElement>(null);
-  const question = useRef<HTMLSpanElement>(null);
+  const question = useRef<HTMLParagraphElement>(null);
   const saidLine = useRef<HTMLParagraphElement>(null);
   const removeButtons = useRef(new Map<string, HTMLButtonElement>());
   const focusNext = useFocusNext();
@@ -332,7 +338,10 @@ function Players({
       setPending(null);
       return onLost(code);
     }
-    const [{ id }, after] = await Promise.all([read(), operation === "remove" ? onRemoved(p, code === "") : null]);
+    // The operators are read before the players, so the row leaves in the
+    // commit that says what happened and focus never rests on nothing.
+    const after = operation === "remove" ? await onRemoved(p, code === "") : null;
+    const { id } = await read();
     setPending(null);
     // The field's error was cleared when the add was sent, so the same
     // refusal again is a new alert.
@@ -402,7 +411,7 @@ function Players({
   return (
     <Section id="players" title="Players" lead="Who can join. Every world shares this one allowlist." titleRef={title}>
       {list === undefined && !players.failed && <p className="mcx-quiet">Loading the players…</p>}
-      {players.failed && <Unread what="the players" stale={list !== undefined} retry={retry} />}
+      <Unread failed={players.failed} what="the players" stale={list !== undefined} retry={retry} />
       {list && list.length === 0 && <p className="mcx-quiet">Nobody is on the allowlist yet.</p>}
       {list && list.length > 0 && (
         <ul className="mcx-list" role="list">
@@ -414,23 +423,18 @@ function Players({
                   {p.name} <span className="mcx-tag">{EDITION[p.edition]}</span>
                 </span>
                 {asking === k ? (
-                  <span className="mcx-confirm" onKeyDown={onEscape(busy === true, () => keep(k))}>
-                    <span ref={question} className="mcx-confirm-question" tabIndex={-1}>
-                      {removeQuestion(p, operatorWorlds(p, worlds, current(operators)))}
-                    </span>
-                    <button
-                      className="quiet-button"
-                      type="button"
-                      aria-disabled={busy}
-                      data-busy={removing === k || undefined}
-                      onClick={() => void change("remove", p)}
-                    >
-                      {removing === k ? "Removing…" : "Yes, remove"}
-                    </button>
-                    <button className="quiet-button" type="button" aria-disabled={busy} onClick={() => keep(k)}>
-                      Keep
-                    </button>
-                  </span>
+                  <Confirm
+                    className="mcx-confirm"
+                    question={removeQuestion(p, operatorWorlds(p, worlds, current(operators)))}
+                    keep="Keep"
+                    confirm="Yes, remove"
+                    waiting="Removing…"
+                    pending={removing === k}
+                    held={pending !== null && "both"}
+                    onKeep={() => keep(k)}
+                    onConfirm={() => void change("remove", p)}
+                    questionRef={question}
+                  />
                 ) : (
                   <button
                     ref={register(removeButtons.current, k)}
@@ -511,6 +515,9 @@ function Players({
 // which way.
 type OperatorPending = { world: string; key: string; operation: "add" | "remove" } | null;
 
+// An operator's row, by its world and player.
+const operatorRow = (w: World, p: Player) => `${w.id} ${key(p)}`;
+
 function Operators({
   worlds,
   players,
@@ -533,8 +540,12 @@ function Operators({
   // such as "constructor" with what it inherits.
   const [changes, setChanges] = useState<ReadonlyMap<string, OperatorChange>>(() => new Map());
   const [picked, setPicked] = useState<ReadonlyMap<string, string>>(() => new Map());
+  // The row whose Remove is asking first: one question for the section.
+  const [asking, setAsking] = useState("");
   const title = useRef<HTMLHeadingElement>(null);
+  const question = useRef<HTMLParagraphElement>(null);
   const saidLines = useRef(new Map<string, HTMLParagraphElement>());
+  const removeButtons = useRef(new Map<string, HTMLButtonElement>());
   const focusNext = useFocusNext();
   changing.operators = pending !== null;
   const slow = useSlow(pending !== null);
@@ -546,6 +557,27 @@ function Operators({
     const at = document.activeElement;
     for (const line of saidLines.current.values()) if (line === at && !line.textContent) title.current?.focus();
   });
+
+  const ask = (row: string) => {
+    if (pending) return;
+    setAsking(row);
+    focusNext(() => question.current);
+  };
+
+  const keep = (row: string) => {
+    if (pending) return;
+    setAsking("");
+    focusNext(() => removeButtons.current.get(row));
+  };
+
+  // A question goes with its row: an operator taken off the allowlist in
+  // Players is not asked about again if they are made an operator later.
+  const rowGone =
+    asking !== "" &&
+    !worlds.some((w) => listed.list?.find((l) => l.id === w.id)?.operators.some((p) => operatorRow(w, p) === asking));
+  useEffect(() => {
+    if (rowGone) setAsking("");
+  }, [rowGone]);
 
   const change = async (world: World, operation: "add" | "remove", p: Player) => {
     if (pending) return;
@@ -563,6 +595,7 @@ function Operators({
     }
     const { id } = await read();
     setPending(null);
+    if (operation === "remove") setAsking("");
     setPicked((k) => new Map(k).set(world.id, ""));
     setChanges((c) => new Map(c).set(world.id, { player: p, operation, code, after: id }));
     // A row or a menu that went took the pressed button with it, so focus
@@ -593,7 +626,7 @@ function Operators({
       titleRef={title}
     >
       {list === undefined && !listed.failed && <p className="mcx-quiet">Loading the operators…</p>}
-      {listed.failed && <Unread what="the operators" stale={list !== undefined} retry={retry} />}
+      <Unread failed={listed.failed} what="the operators" stale={list !== undefined} retry={retry} />
       {list && worlds.length === 0 && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {list &&
         worlds.map((w) => {
@@ -610,25 +643,41 @@ function Operators({
               ) : (
                 <ul className="mcx-list" role="list">
                   {ops.map((p) => {
+                    const row = operatorRow(w, p);
                     const leaving = mine && pending.operation === "remove" && pending.key === key(p);
                     return (
                       <li key={key(p)} className="mcx-item">
                         <span className="mcx-name">
                           {p.name} <span className="mcx-tag">{EDITION[p.edition]}</span>
                         </span>
-                        <button
-                          className="quiet-button"
-                          type="button"
-                          aria-disabled={pending !== null || undefined}
-                          data-busy={leaving || undefined}
-                          onClick={() => void change(w, "remove", p)}
-                        >
-                          {leaving ? "Removing…" : "Remove"}
-                          <span className="visually-hidden">
-                            {" "}
-                            {p.name} as an operator in {w.name}
-                          </span>
-                        </button>
+                        {asking === row ? (
+                          <Confirm
+                            className="mcx-confirm"
+                            question={`Remove ${p.name} as an operator in ${w.name}?`}
+                            keep="Keep"
+                            confirm="Yes, remove"
+                            waiting="Removing…"
+                            pending={leaving}
+                            held={pending !== null && "both"}
+                            onKeep={() => keep(row)}
+                            onConfirm={() => void change(w, "remove", p)}
+                            questionRef={question}
+                          />
+                        ) : (
+                          <button
+                            ref={register(removeButtons.current, row)}
+                            className="quiet-button"
+                            type="button"
+                            aria-disabled={pending !== null || undefined}
+                            onClick={() => ask(row)}
+                          >
+                            Remove
+                            <span className="visually-hidden">
+                              {" "}
+                              {p.name} as an operator in {w.name}
+                            </span>
+                          </button>
+                        )}
                       </li>
                     );
                   })}
@@ -642,7 +691,7 @@ function Operators({
                       value={picked.get(w.id) ?? ""}
                       onChange={(e) => setPicked((k) => new Map(k).set(w.id, e.target.value))}
                     >
-                      <option value="">Choose a player</option>
+                      <option value="">Player</option>
                       {offer.map((p) => (
                         <option key={key(p)} value={key(p)}>
                           {p.name} ({EDITION[p.edition]})
@@ -707,7 +756,7 @@ function Backups({
       titleRef={title}
     >
       {worlds.length === 0 && unread && !operators.failed && <p className="mcx-quiet">Loading the worlds…</p>}
-      {worlds.length === 0 && unread && operators.failed && <Unread what="the worlds" retry={retry} />}
+      <Unread failed={worlds.length === 0 && unread && operators.failed} what="the worlds" retry={retry} />
       {worlds.length === 0 && !unread && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {worlds.map((w) => (
         <WorldBackups key={w.id} world={w} locked={restored.has(w.id)} onRestored={onRestored} onLost={onLost} />
@@ -740,7 +789,7 @@ function WorldBackups({
   const saidId = useId();
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  const question = useRef<HTMLSpanElement>(null);
+  const question = useRef<HTMLParagraphElement>(null);
   const saidLine = useRef<HTMLParagraphElement>(null);
   const restoreButtons = useRef(new Map<string, HTMLButtonElement>());
   const focusNext = useFocusNext();
@@ -822,7 +871,7 @@ function WorldBackups({
           )}
         </button>
       )}
-      {archives === null && <Unread what={`${world.name}’s backups`} retry={read} />}
+      <Unread failed={archives === null} what={`${world.name}’s backups`} retry={read} />
       {Array.isArray(archives) && archives.length === 0 && (
         <p className="mcx-quiet" tabIndex={-1}>
           No backups yet.
@@ -836,23 +885,17 @@ function WorldBackups({
                 {madeAt(a.made)} {sizeOf(a.size) && <span className="mcx-tag">{sizeOf(a.size)}</span>}
               </span>
               {asking === a.name ? (
-                <span className="mcx-confirm" onKeyDown={onEscape(restoring !== "", () => keep(a.name))}>
-                  <span ref={question} className="mcx-confirm-question" tabIndex={-1}>
-                    {restoreQuestion(world.name)}
-                  </span>
-                  <button
-                    className="quiet-button"
-                    type="button"
-                    aria-disabled={busy}
-                    data-busy={restoring === a.name || undefined}
-                    onClick={() => void restore(a)}
-                  >
-                    {restoring === a.name ? "Asking…" : "Yes, restore"}
-                  </button>
-                  <button className="quiet-button" type="button" aria-disabled={busy} onClick={() => keep(a.name)}>
-                    Cancel
-                  </button>
-                </span>
+                <Confirm
+                  className="mcx-confirm"
+                  question={restoreQuestion(world.name)}
+                  keep={`Keep ${world.name} as it is`}
+                  confirm="Yes, restore"
+                  waiting="Restoring…"
+                  pending={restoring === a.name}
+                  onKeep={() => keep(a.name)}
+                  onConfirm={() => void restore(a)}
+                  questionRef={question}
+                />
               ) : (
                 <button
                   ref={register(restoreButtons.current, a.name)}
