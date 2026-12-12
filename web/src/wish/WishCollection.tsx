@@ -1,6 +1,6 @@
 import { type ReactNode, type Ref, type RefObject, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { shortDate } from "../shortDate";
-import type { Purchase, PurchaseChange, Wish, WishInput } from "./api";
+import type { Purchase, PurchaseChange, Wish, WishInput, WishList } from "./api";
 import {
   arrange,
   choices,
@@ -21,7 +21,7 @@ import {
   type Tag,
 } from "./browse";
 import { MovingRows } from "./Moves";
-import { canChangePurchase, type Outcome } from "./purchases";
+import { canChangePurchase, isOwnPersonalList, type Outcome } from "./purchases";
 import { WishImage } from "./WishImage";
 
 export type Failed = { id: string; message: string };
@@ -68,6 +68,16 @@ function PurchaseSummary({ wish }: { wish: Wish }) {
 // A share link's page has no heading between its own and the list's, so its
 // list notes and wishes are headed a level higher than on the family board.
 type HeadingLevel = "h2" | "h3";
+
+export function ListName({ list }: { list: WishList }) {
+  return (
+    <>
+      <span>{list.name}</span>
+      {isOwnPersonalList(list) && <small>Your list</small>}
+      {list.kind === "managed" && <small>Managed list</small>}
+    </>
+  );
+}
 
 const notesLines = 4;
 
@@ -307,32 +317,30 @@ export type Editing = {
   onMove: (wish: Wish, by: -1 | 1) => Promise<Outcome>;
   onEdit: (wish: Wish) => void;
   onReceive: (wish: Wish) => void;
+  onMoveToList?: (wish: Wish) => void;
 };
 
-// An editor opened from a wish takes that wish's place in its list.
-export type Slot = { id: string; node: ReactNode };
+type WishAction = "edit" | "move" | "remove-received";
+export type Slot = { id: string; node: ReactNode; opener: WishAction };
+
+const actionID = (action: WishAction, id: string) => `${action}-${id}`;
 
 function slotRow(slot: Slot) {
   return <li key={slot.id} className="wish-item-editor">{slot.node}</li>;
 }
 
-// The editor in a wish's place takes focus with it when it closes. Focus goes
-// back to that wish, or to the nearest one shown now, judged by where it stood
-// in the list's order, so the reader keeps their place under a search or
-// filter. With none shown it goes to Search, and with no Search, because the
-// list has no wishes left, the page puts it on the list's heading.
 function useFocusAfterEditor(slot: Slot | undefined, ordered: Wish[], shown: Wish[], search: RefObject<HTMLInputElement | null>) {
-  const open = useRef<{ id: string; ordered: Wish[] } | null>(null);
+  const open = useRef<{ id: string; ordered: Wish[]; opener: WishAction } | null>(null);
   useLayoutEffect(() => {
     if (slot) {
-      open.current = { id: slot.id, ordered };
+      open.current = { id: slot.id, ordered, opener: slot.opener };
       return;
     }
     const was = open.current;
     open.current = null;
     if (!was || (document.activeElement && document.activeElement !== document.body)) return;
     const next = focusAfterEdit(was.id, was.ordered, shown);
-    (next ? document.getElementById(`edit-${next}`) : search.current)?.focus();
+    (next ? document.getElementById(actionID(was.opener, next)) : search.current)?.focus();
   });
 }
 
@@ -364,7 +372,7 @@ export function ReceivedWishes({ wishes, busy, editing, slot }: {
                   </button>
                 )}
                 <button
-                  id={`remove-received-${wish.id}`}
+                  id={actionID("remove-received", wish.id)}
                   className="quiet-button"
                   type="button"
                   aria-disabled={busy || undefined}
@@ -485,7 +493,7 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
         {editing && (
           <>
             <button
-              id={`edit-${wish.id}`}
+              id={actionID("edit", wish.id)}
               className="quiet-button"
               type="button"
               aria-disabled={locked || undefined}
@@ -494,6 +502,18 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
             >
               Edit
             </button>
+            {editing.onMoveToList && (
+              <button
+                id={actionID("move", wish.id)}
+                className="quiet-button"
+                type="button"
+                aria-disabled={locked || undefined}
+                aria-label={`Move to list: ${wish.title}`}
+                onClick={() => { if (!locked) editing.onMoveToList?.(wish); }}
+              >
+                Move to list
+              </button>
+            )}
             <button className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Mark received: ${wish.title}`} onClick={() => { if (!locked) editing.onReceive(wish); }}>
               Mark received
             </button>

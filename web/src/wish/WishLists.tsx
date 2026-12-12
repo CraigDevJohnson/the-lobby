@@ -6,6 +6,7 @@ import { ToolFooter } from "../ToolChrome";
 import {
   limit,
   loadFamily,
+  moveWishToList,
   newID,
   removeList,
   saveList,
@@ -16,6 +17,7 @@ import {
   type Answer,
   type Family,
   type ListKind,
+  type MovedWish,
   type Problem,
   type PurchaseChange,
   type ReceivedAction,
@@ -25,13 +27,14 @@ import {
   type WishInput,
   type WishList,
 } from "./api";
-import { editorSpot, has, hasReceivedWish, isDraft, moveWish, rebase, type Edit, type OpenEdit } from "./edit";
+import { editorSpot, has, hasReceivedWish, isDraft, moveDestinations, moveWish, otherEditableLists, rebase, type Edit, type OpenEdit } from "./edit";
 import { applyEdit, EditWishList, type Intent } from "./EditWishList";
 import { useViewRise } from "./Moves";
+import { MoveWish } from "./MoveWish";
 import { isOwnPersonalList, purchaseOutcome, sortLists, type Outcome } from "./purchases";
 import { ShareWishList } from "./ShareWishList";
 import { ExternalWishLists } from "./StoreLogo";
-import { activeListFull, ListNotes, ReceivedWishes, WishCollection } from "./WishCollection";
+import { activeListFull, ListName, ListNotes, ReceivedWishes, WishCollection, type Slot } from "./WishCollection";
 import { YourPurchases } from "./YourPurchases";
 import "./wish.css";
 
@@ -39,7 +42,7 @@ import "./wish.css";
 // can't show. lost is the site's answer that access is gone, kept while an
 // open draft stays on the board, which then shows the draft alone.
 type View = { kind: "checking" } | { kind: "ok"; value: Family; lost?: Problem } | Problem;
-type Panel = OpenEdit | { kind: "share"; id: string };
+type Panel = OpenEdit | { kind: "share"; id: string } | { kind: "move"; listID: string; wishID: string };
 type Target = { kind: "default" } | { kind: "list"; id: string } | { kind: "purchases" };
 
 const receivedProblems: Record<string, string> = {
@@ -81,16 +84,6 @@ function WishProblem({ problem, reload }: { problem: Problem; reload: () => void
       {denied && <DeniedHelp />}
       {(unchecked || failed) && <button className="tactile tactile-small" type="button" onClick={reload}>Retry</button>}
     </section>
-  );
-}
-
-function ListName({ list }: { list: WishList }) {
-  return (
-    <>
-      <span>{list.name}</span>
-      {isOwnPersonalList(list) && <small>Your list</small>}
-      {list.kind === "managed" && <small>Managed list</small>}
-    </>
   );
 }
 
@@ -240,18 +233,30 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   const list = viewingPurchases
     ? undefined
     : (target.kind === "list" ? sorted.find((entry) => entry.id === target.id) : undefined) ?? personal ?? sorted[0];
-  const edit = panel && panel.kind !== "share" ? panel : null;
+  const edit = panel && panel.kind !== "share" && panel.kind !== "move" ? panel : null;
+  const otherLists = list ? otherEditableLists(list, sorted) : [];
+  const canMove = otherLists.length > 0;
+  const moving = panel?.kind === "move" && list?.id === panel.listID && canMove
+    ? list.wishes.find((wish) => wish.id === panel.wishID) : undefined;
   const sharing = panel?.kind === "share" && list?.id === panel.id;
   // List settings are open for one list. Showing another, by whatever way,
   // closes them, so a return to the first finds them closed too.
   if (settingsFor !== null && settingsFor !== list?.id) setSettingsFor(null);
   const settingsOpen = settingsFor === list?.id;
-  const open = edit !== null || sharing;
+  const open = edit !== null || sharing || panel?.kind === "move";
   const editing = edit !== null;
   const drafting = edit !== null && isDraft(edit);
   const spot = edit ? editorSpot(edit, list) : "top";
   useViewRise(view, viewingPurchases ? "purchases" : list?.id ?? "none");
   useStickyWhileItFits(directory);
+
+  useLayoutEffect(() => {
+    if (panel?.kind !== "move" || moving || busy || lost) return;
+    setPanel(null);
+    setProblem(canMove
+      ? { kind: "problem", code: "conflict", message: "That wish is no longer on this list." }
+      : { kind: "problem", code: "not_editable", message: "You can no longer move a wish between these lists." });
+  }, [panel, moving, canMove, busy, lost]);
 
   useEffect(() => {
     if (!open && problem) actionAlert.current?.focus();
@@ -363,8 +368,12 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     setProblem(null);
   }
 
-  function replace(saved: WishList) {
-    setFamily((current) => ({ ...current, lists: [...current.lists.filter((entry) => entry.id !== saved.id), saved] }));
+  function replace(saved: WishList | MovedWish) {
+    const updates = "source" in saved ? [saved.source, saved.destination] : [saved];
+    setFamily((current) => ({
+      ...current,
+      lists: [...current.lists.filter((entry) => !updates.some((update) => update.id === entry.id)), ...updates],
+    }));
   }
 
   async function refresh(): Promise<Answer<Family>> {
@@ -377,7 +386,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     return answer;
   }
 
-  async function change(send: () => Promise<Answer<WishList>>): Promise<Problem | null> {
+  async function change(send: () => Promise<Answer<WishList | MovedWish>>): Promise<Problem | null> {
     setBusy(true);
     setProblem(null);
     asked.current += 1;
@@ -406,6 +415,16 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
         ? "This list changed, so the move wasn’t saved. Check the latest order, then try again."
         : "We couldn’t save the order. Try again.",
     };
+  }
+
+  async function moveToList(source: WishList, wish: Wish, destination: WishList) {
+    const refused = await change(() => moveWishToList(source, destination, wish.id));
+    if (!refused) {
+      const name = destination.kind === "personal" ? "your list" : `${destination.name}’s managed list`;
+      setStatus(`Moved “${wish.title}” to ${name}.`);
+      close();
+    }
+    return refused;
   }
 
   async function changeReceived(target: WishList, wish: WishInput, action: Exclude<ReceivedAction, "remove">) {
@@ -517,7 +536,25 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
       } : undefined}
     />
   );
-  const slot = edit && "wish" in edit && spot !== "top" ? { id: edit.wish.id, node: editor } : undefined;
+  const slot: Slot | undefined = edit && "wish" in edit && spot !== "top" ? {
+    id: edit.wish.id,
+    node: editor,
+    opener: spot === "received" ? "remove-received" : "edit",
+  } : undefined;
+  const moveSlot: Slot | undefined = list && moving ? {
+    id: moving.id,
+    opener: "move",
+    node: (
+      <MoveWish
+        source={list}
+        wish={moving}
+        destinations={moveDestinations(moving, otherLists)}
+        saving={busy}
+        onMove={(to) => moveToList(list, moving, to)}
+        onCancel={close}
+      />
+    ),
+  } : undefined;
   return (
     <div className="wish-layout">
       <section ref={directory} className="wish-panel wish-directory" aria-labelledby="wish-family-heading" hidden={lost !== null}>
@@ -673,8 +710,9 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
                   onMove: (wish, by) => move(list, wish, by),
                   onEdit: (wish) => begin({ kind: "wish", list, wish, added: 0 }),
                   onReceive: (wish) => void changeReceived(list, wish, "receive"),
+                  onMoveToList: canMove ? (wish) => begin({ kind: "move", listID: list.id, wishID: wish.id }) : undefined,
                 } : undefined}
-                slot={spot === "wishes" ? slot : undefined}
+                slot={moveSlot ?? (spot === "wishes" ? slot : undefined)}
               />
               {list.editable && !lost && (
                 <ReceivedWishes

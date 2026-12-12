@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ListInput, WishInput, WishList } from "./api.ts";
-import { editorSpot, isDraft, isRemoval, moveWish, placeWish, rebase, removalWords, type Edit } from "./edit.ts";
+import { limit, type ListInput, type WishInput, type WishList } from "./api.ts";
+import { editorSpot, isDraft, isRemoval, moveDestinations, moveSharing, moveWish, otherEditableLists, placeWish, rebase, removalWords, selectedDestination, type Edit } from "./edit.ts";
 
 const amazon = "https://www.amazon.com/hz/wishlist/ls/EXAMPLE123";
 const a: WishInput = { id: "a".repeat(32), title: "A" };
@@ -18,6 +18,49 @@ test("a wish moves one place and stops at the ends of the list", () => {
   assert.equal(titles(moveWish(saved, a.id, -1)), "A B C");
   assert.equal(titles(moveWish(saved, c.id, 1)), "A B C");
   assert.equal(titles(saved), "A B C");
+});
+
+test("a move offers only other editable lists, including full lists and duplicate wishes as unavailable", () => {
+  const source = list(1, a);
+  const personal = { ...list(1), kind: "personal" as const, id: "2" };
+  const managed = { ...list(1), id: "3" };
+  const readOnly = { ...list(1), id: "4", editable: false };
+  const full = { ...list(1), id: "5", wishes: Array.from({ length: limit.wishes }, (_, i) => ({ ...b, id: String(i) })) };
+  const active = { ...list(1, a), id: "6" };
+  const received = { ...list(1), id: "7", received: [a] };
+  const lists = [source, personal, managed, readOnly, full, active, received];
+  assert.deepEqual(moveDestinations(a, otherEditableLists(source, lists)).map(({ list, unavailable }) => [list.id, unavailable]), [
+    ["2", undefined], ["3", undefined], ["5", "Full"], ["6", "Already on this list"], ["7", "In Received"],
+  ]);
+  assert.deepEqual(otherEditableLists(readOnly, lists), []);
+  assert.deepEqual(otherEditableLists(source, [readOnly, source]), []);
+});
+
+test("a move requires a choice at the versions the editor saw, even with only one destination", () => {
+  const source = list(1, a);
+  const to = { ...list(3), id: "2" };
+  const options = moveDestinations(a, [to]);
+  const choice = { id: to.id, revision: to.revision, sourceRevision: source.revision };
+  assert.equal(selectedDestination(source, options, null), undefined);
+  assert.equal(selectedDestination(source, options, choice), to);
+  assert.equal(selectedDestination(list(2, a), options, choice), undefined);
+  const renamed = { ...to, revision: 4, name: "Alex" };
+  assert.equal(selectedDestination(source, moveDestinations(a, [renamed]), choice), undefined);
+  assert.equal(selectedDestination(source, [{ list: to, unavailable: "Full" }], choice), undefined);
+  assert.equal(selectedDestination(source, [{ list: { ...to, id: "3" } }], choice), undefined);
+  assert.equal(selectedDestination(source, [], choice), undefined);
+});
+
+test("the destination link follows its own wish notes setting", () => {
+  const wish = { ...a, notes: "Blue" };
+  const from = list(1, wish);
+  const to = list(2);
+  const share = { token: "ab".repeat(32), showNotes: false, showListNotes: true };
+  assert.equal(moveSharing(wish, from, to), "");
+  assert.match(moveSharing(wish, { ...from, share }, to), /no longer appear/);
+  assert.match(moveSharing(wish, from, { ...to, share }), /without its notes/);
+  assert.match(moveSharing(wish, from, { ...to, share: { ...share, showNotes: true } }), /and its notes/);
+  assert.doesNotMatch(moveSharing(a, from, { ...to, share }), /notes/);
 });
 
 test("an edited wish keeps its place and a new one goes last", () => {
