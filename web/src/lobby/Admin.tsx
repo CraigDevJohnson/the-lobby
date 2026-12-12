@@ -353,7 +353,7 @@ export function LobbyAdmin() {
     if (!begin({ kind: "allowlist", email: m.email })) return;
     const code = await changePlayer("add", player);
     end();
-    const text = playerOutcome("add", player, code, false);
+    const text = playerOutcome("add", player, code, "elsewhere");
     if (code === "") {
       setAsking(null);
       say(m.email, text, true);
@@ -401,7 +401,7 @@ export function LobbyAdmin() {
       if (answer.kind === "roster" && player) {
         const listed = await changePlayer("add", player);
         refused = listed !== "";
-        joined = playerOutcome("add", player, listed, false);
+        joined = playerOutcome("add", player, listed, "elsewhere");
       }
       return answer;
     });

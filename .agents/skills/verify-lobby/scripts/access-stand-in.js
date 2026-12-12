@@ -16,6 +16,13 @@
 //      that asks for an address (login), the way back from it (authorized),
 //      and logout.
 //
+// A recipe can make it answer /api/minecraft/mods with an HTML page of its
+// own in place of the site's answer, as Cloudflare does when the site fails
+// behind it: POST /cdn-cgi/stand-in/mods-page?status=502, sent to The
+// Lobby's address with no Origin, until POST /cdn-cgi/stand-in/mods-forwarded.
+// Any status from 200 to 599 will do. Nothing else is answered that way, and
+// the site never sees those requests.
+//
 // The page that asks is on another site than The Lobby, as Cloudflare's is:
 // http://localhost:<port>, where The Lobby is http://127.0.0.1:<port>. Like
 // Cloudflare's, it sends the browser back to /cdn-cgi/access/authorized at
@@ -351,6 +358,32 @@ function logout(req, res) {
   log(req, "ended the Access sign-in");
 }
 
+// ---- a recipe's own Cloudflare error page ----------------------------------
+
+// The status Cloudflare answers /api/minecraft/mods with in place of the
+// site, or 0 while it forwards it.
+let modsPage = 0;
+
+function knob(req, res, url) {
+  if (req.headers.origin !== undefined) {
+    refuse(res, "this stand-in takes a recipe's knob only from the helper, and no page");
+    log(req, "refused a knob sent from a page");
+    return;
+  }
+  const asked = url.pathname.slice("/cdn-cgi/stand-in/".length);
+  const status = Number(url.searchParams.get("status"));
+  if (asked === "mods-page" && Number.isInteger(status) && status >= 200 && status <= 599) modsPage = status;
+  else if (asked === "mods-forwarded") modsPage = 0;
+  else {
+    page(res, 404, "Not found", "<h1>The stand-in has no such knob</h1>");
+    log(req, "has no such knob");
+    return;
+  }
+  res.writeHead(204, { "Cache-Control": "no-store" });
+  res.end();
+  log(req, modsPage ? "answers the mods with its own page" : "forwards the mods again", { status: modsPage || undefined });
+}
+
 // ---- everything else: forwarded to the site --------------------------------
 
 // Headers a browser must never be able to set for itself, and the ones that
@@ -416,10 +449,16 @@ async function answer(req, res) {
     if (here && asked === "GET certs") return certs(req, res);
     if (here && asked === "GET authorized") return authorized(req, res, url);
     if (here && asked === "GET logout") return logout(req, res);
+    if (here && req.method === "POST" && pathname.startsWith("/cdn-cgi/stand-in/")) return knob(req, res, url);
     if (!here && asked === "GET login") return loginPage(req, res, url);
     if (!here && asked === "POST login") return await login(req, res);
     page(res, 404, "Not found", "<h1>The stand-in does not answer this Cloudflare address</h1>");
     log(req, "does not answer this address");
+    return;
+  }
+  if (modsPage && pathname === "/api/minecraft/mods") {
+    page(res, modsPage, `Error ${modsPage}`, `<h1>Error ${modsPage}</h1><p>The stand-in for Cloudflare answered in place of the site.</p>`);
+    log(req, "answered in place of the site", { status: modsPage });
     return;
   }
   const app = appFor(pathname);

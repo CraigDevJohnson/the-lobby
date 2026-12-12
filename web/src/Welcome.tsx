@@ -1,7 +1,11 @@
+import { useEffect, useState } from "react";
+import { PAGES } from "./pages";
 import { Robot } from "./Robot";
 import { Ground, LeftFoliage, RightFoliage } from "./Scenery";
 
 export type SignInNotice = "not-invited" | "failed" | "unavailable";
+
+const SIGN_IN_NOTICES: readonly string[] = ["not-invited", "failed", "unavailable"];
 
 // What the welcome may say above Sign in: a sign-in outcome, or that sign-out
 // finished (the signed-out page).
@@ -13,6 +17,24 @@ const NOTICES: Record<WelcomeNotice, string> = {
   unavailable: "Sign-in isn’t available right now. Please try again later.",
   "signed-out": "You’re signed out on this browser. You can sign in again in a minute.",
 };
+
+// The public front page, which reads any sign-in outcome from the address.
+export function WelcomePage() {
+  const [notice, setNotice] = useState<SignInNotice>();
+  useEffect(() => {
+    document.title = PAGES.welcome.title;
+    const url = new URL(window.location.href);
+    const outcome = url.searchParams.get("signin");
+    if (outcome && SIGN_IN_NOTICES.includes(outcome)) {
+      setNotice(outcome as SignInNotice);
+    }
+    if (url.searchParams.has("signin")) {
+      url.searchParams.delete("signin");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+  }, []);
+  return <Welcome notice={notice} />;
+}
 
 export function Welcome({ notice }: { notice?: WelcomeNotice }) {
   return (
