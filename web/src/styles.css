@@ -744,6 +744,7 @@ a:hover {
 }
 
 .lobby-cabinet .lobby-lead {
+  min-height: 1.5em;
   margin-top: 0.75rem;
   color: var(--seafoam);
 }
@@ -775,9 +776,15 @@ a:hover {
   border-bottom: 2px solid var(--navy);
 }
 
+/* auto-fill keeps the same columns in both sections, so Admin Tools line up
+   under Your Tools and the arrow keys move straight down them. */
 .lobby-cabinet .tool-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
   gap: 0.875rem;
+}
+
+.lobby-cabinet .tool-card:only-child {
+  grid-column: 1 / -1;
 }
 
 /* Tiles rise into place in reading order as the Member's Tools arrive
@@ -799,6 +806,7 @@ a:hover {
   flex-direction: column;
   align-items: center;
   gap: 0.625rem;
+  margin-block: auto;
   text-align: center;
 }
 
@@ -888,12 +896,19 @@ a:hover {
    pointer while the keyboard leads never looks picked too. */
 .lobby-cabinet:not([data-live]) .tool-card:has(.tactile:is(:hover, :focus-visible)),
 .lobby-cabinet .tool-card[data-picked] {
-  background: var(--limb);
+  background: var(--leaf-mid);
 }
 
 .lobby-cabinet .lobby-status,
 .lobby-cabinet .lobby-problem {
   margin-top: 0;
+}
+
+/* The cabinet's screen is already the panel, so the problem sits on it. */
+.lobby-cabinet .lobby-problem {
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .lobby-cabinet .lobby-footer {
@@ -1334,6 +1349,22 @@ a:hover {
   }
 }
 
+/* A laptop's browser window is often shorter than 50rem. There the sign and
+   its lead give up some height, so Admin Tools start nearer the fold. */
+@media (max-height: 50rem) {
+  .lobby-cabinet .lobby-intro {
+    padding-block: 0.75rem 1rem;
+  }
+
+  .lobby-cabinet .lobby-title {
+    font-size: clamp(2.375rem, min(6.2vw, 8.5vh), 4.6rem);
+  }
+
+  .lobby-cabinet .lobby-lead {
+    margin-top: 0.5rem;
+  }
+}
+
 /* Phones set the tile's glyph beside its name, and so does the launch, a
    little larger, so each part grows out of its counterpart without crossing. */
 @media (max-width: 35rem) {
@@ -1341,19 +1372,29 @@ a:hover {
     padding-inline: clamp(0.75rem, 4vw, 1.25rem);
   }
 
+  /* One row a tile: Open drops below the name only when the name's longest
+     word leaves it no room. */
   .lobby-cabinet .tool-card {
+    flex-flow: row wrap;
     min-height: 0;
   }
 
   .lobby-cabinet .tool-card-name {
+    flex: 1 1 0;
     flex-direction: row;
     gap: 0.75rem;
-    width: 100%;
     text-align: left;
   }
 
   .lobby-cabinet .tool-card-name h3 {
     max-width: none;
+    overflow-wrap: break-word;
+  }
+
+  .lobby-cabinet .tool-card .tactile {
+    align-self: center;
+    margin-inline-start: auto;
+    padding-inline: 0.75rem;
   }
 
   .cabinet-launch-scene {
@@ -1379,10 +1420,15 @@ a:hover {
   }
 }
 
-/* The narrowest phones keep the title on one line inside its marquee. */
+/* The narrowest phones keep the title on one line inside its marquee, and
+   give every tile's Open a row of its own. */
 @media (max-width: 22rem) {
   .lobby-marquee {
     padding-inline: calc(var(--bulb) * 2);
+  }
+
+  .lobby-cabinet .tool-card .tactile {
+    flex-basis: 100%;
   }
 }
 

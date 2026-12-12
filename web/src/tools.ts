@@ -33,9 +33,10 @@ const ALWAYS_SHOWN = "soccer";
 export type Collection = {
   yours: ToolEntry[];
   admin: ToolEntry[];
-  // True when the Member holds no grant beyond the public Tool, which is
-  // different from holding grants for Tools that are not ready yet.
-  noPrivateGrants: boolean;
+  // True when the Member holds no grant at all. A Let's Plan Soccer grant
+  // counts, though its Tool shows anyway, and so does a grant with no ready
+  // Tool on this page.
+  noGrants: boolean;
 };
 
 export function collectionFor(grants: readonly string[]): Collection {
@@ -44,6 +45,6 @@ export function collectionFor(grants: readonly string[]): Collection {
   return {
     yours: visible.filter((t) => t.section === "yours"),
     admin: visible.filter((t) => t.section === "admin"),
-    noPrivateGrants: !TOOLS.some((t) => t.id !== ALWAYS_SHOWN && granted.has(t.id)),
+    noGrants: granted.size === 0,
   };
 }
