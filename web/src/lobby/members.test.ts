@@ -4,6 +4,7 @@ import { TOOLS, type ToolEntry } from "../tools.ts";
 import {
   addOutcome,
   checkedNote,
+  listFailedNote,
   emailProblem,
   grantOutcome,
   invitedWithoutPlayer,
@@ -183,6 +184,14 @@ const CHANGES: Pending[] = [
   { kind: "add", email: KID },
   { kind: "allowlist", email: KID },
 ];
+
+test("a list that can't be read names the change in doubt, and never says nothing was changed", () => {
+  // A change the site confirmed leaves nothing in doubt, and the read after
+  // it can still fail: the panel then mustn't deny the change.
+  assert.doesNotMatch(listFailedNote(""), /nothing (has been|was) changed/i);
+  assert.equal(listFailedNote(""), "Anything already saved is kept.");
+  assert.equal(listFailedNote("We couldn’t tell whether kid@example.com was removed."), "We couldn’t tell whether kid@example.com was removed.");
+});
 
 test("the note for a change nobody could confirm names it, and doesn't claim the list was read", () => {
   for (const p of CHANGES) {

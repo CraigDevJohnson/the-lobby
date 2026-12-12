@@ -787,8 +787,11 @@ func TestARemovalWhoseMarkFailedSignsNobodyOut(t *testing.T) {
 			t.Errorf("%s's record after a removal whose mark failed: %v, want as it was", who.email, err)
 		}
 	}
-	if err := Remove(ctx, s.store, kid); !errors.Is(err, store.ErrNotMarked) {
-		t.Errorf("the Owner command's removal when the mark fails: %v, want ErrNotMarked", err)
+	if err := Remove(ctx, s.store, kid); !errors.Is(err, store.ErrMarkUnconfirmed) {
+		t.Errorf("the Owner command's removal when the mark fails: %v, want ErrMarkUnconfirmed", err)
+	} else if strings.Contains(err.Error(), "not marked") {
+		// DynamoDB can make the mark and still answer with a failure.
+		t.Errorf("the Owner command's error claims the record is not marked: %v", err)
 	}
 	if _, err := s.store.GetSession(ctx, kidCookie.Value); err != nil {
 		t.Errorf("the Owner command's removal whose mark failed ended a session: %v", err)

@@ -31,10 +31,12 @@ var ErrNotFound = errors.New("not found")
 // remove the Member again and to refuse adding the address until that is done.
 var ErrRemoving = fmt.Errorf("the member is being removed: %w", ErrNotFound)
 
-// ErrNotMarked is DeleteMember's answer when its request to mark the record
-// failed, so the record isn't known to be marked and nothing was deleted:
-// the Member may still have access. It wraps the request's own failure.
-var ErrNotMarked = errors.New("the member's record was not marked")
+// ErrMarkUnconfirmed is DeleteMember's answer when its request to mark the
+// record failed. DynamoDB can make a write and still answer with a failure,
+// so the record may or may not be marked: the Member may still have access
+// or may have lost it. Nothing was deleted, and removing them again settles
+// it. It wraps the request's own failure.
+var ErrMarkUnconfirmed = errors.New("the member's record may or may not be marked as being removed; remove them again")
 
 // ErrConflict is a Member write refused because the record is no longer what
 // the caller read: the address was added, removed or invited again since.
@@ -316,7 +318,8 @@ type Store interface {
 	// whether or not it is marked already: the mark checks it at the moment
 	// it is set, nothing is marked or deleted, and the answer is
 	// ErrConflict. When the mark's own request fails the answer is
-	// ErrNotMarked, and nothing after it is tried.
+	// ErrMarkUnconfirmed: the record may or may not be marked, and nothing
+	// after it is tried.
 	DeleteMember(ctx context.Context, email string, unless ...string) error
 	// ListMembers is every Member record, one being removed included, so the
 	// Owner still sees it and can remove it again.

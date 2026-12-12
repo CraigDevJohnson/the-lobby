@@ -200,6 +200,11 @@ export function unsureNote(p: Pending): string {
 // What the page says once a Retry has read the list after such a change.
 export const checkedNote = (p: Pending) => `${unsureNote(p)} The list now shows what the site has.`;
 
+// listFailedNote is said when the Members can't be read: the change in doubt
+// (unsure) when there is one. Without one it promises only that reading
+// changed nothing, since a change made just before may well have been saved.
+export const listFailedNote = (unsure: string) => unsure || "Anything already saved is kept.";
+
 // staysInDoubt says whether a change is held, and named on the page until a
 // list comes back: its own answer (code) left it unconfirmed, and the read
 // after it (after) showed no list, because the Members or the person's

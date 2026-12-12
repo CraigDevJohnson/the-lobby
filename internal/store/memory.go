@@ -88,7 +88,7 @@ func (m *Memory) DeleteMember(_ context.Context, email string, unless ...string)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.mark != nil {
-		return errors.Join(ErrNotMarked, m.mark)
+		return errors.Join(ErrMarkUnconfirmed, m.mark)
 	}
 	email = NormalizeEmail(email)
 	if mem, ok := m.members[email]; ok {
@@ -115,8 +115,9 @@ func (m *Memory) DeleteMember(_ context.Context, email string, unless ...string)
 }
 
 // FailMark makes DeleteMember fail with err before it marks anything, as
-// DynamoDB failing the mark's request does: the answer is ErrNotMarked. Nil
-// lets the mark through again. It is not part of Store.
+// DynamoDB failing the mark's request without making it does: the answer is
+// ErrMarkUnconfirmed. Nil lets the mark through again. It is not part of
+// Store.
 func (m *Memory) FailMark(err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

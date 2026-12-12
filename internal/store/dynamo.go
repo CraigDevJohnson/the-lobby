@@ -342,7 +342,7 @@ func (d *Dynamo) DeleteMember(ctx context.Context, email string, unless ...strin
 		return ErrConflict
 	case errors.As(err, &missing):
 	case err != nil:
-		return fmt.Errorf("mark member: %w: %w", ErrNotMarked, err)
+		return fmt.Errorf("mark member: %w: %w", ErrMarkUnconfirmed, err)
 	default:
 		if err := attributevalue.UnmarshalMap(out.Attributes, &was); err != nil {
 			return fmt.Errorf("mark member: %w", err)

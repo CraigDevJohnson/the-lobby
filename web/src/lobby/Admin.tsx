@@ -9,6 +9,7 @@ import {
   ALLOWLIST_NEEDED,
   ALLOWLIST_STAYS,
   checkedNote,
+  listFailedNote,
   getRoster,
   grantOutcome,
   invitedWithoutPlayer,
@@ -494,7 +495,7 @@ export function LobbyAdmin() {
             detail={
               view.kind === "access-failed"
                 ? `This doesn’t mean your access has changed.${unsure ? ` ${unsure}` : ""}`
-                : unsure || "Nothing has been changed."
+                : listFailedNote(unsure)
             }
           >
             <button
