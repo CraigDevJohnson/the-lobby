@@ -175,7 +175,7 @@ When the backend reports a failed stop (`checks.stop` is `failed`) while the ser
 
 ### Refusals
 
-A refused start or stop checks the status at once, and nothing else is sent or checked until that answer lands: the control keeps reading **Starting…** or **Stopping…**. The notice is written from what the check shows, so it never contradicts the state on the card:
+A refused start or stop checks the status at once, and nothing else is sent or checked until that answer lands or 12 seconds pass: the control keeps reading **Starting…** or **Stopping…**. The notice is written from what the check shows, so it never contradicts the state on the card:
 
 - The check confirms a state that no longer offers the change (Foundry is starting or shutting down, say): no notice, as the state says why and the control has gone. What was refused is said in the past tense before the new state, in one announcement, such as **Foundry's server was still starting up, so it wasn't stopped. Foundry is starting.** The other two read **Foundry was still shutting down, so it wasn't started.** and **Foundry's server couldn't take a stop yet, so it wasn't stopped.**
 - The check still offers the change and its reason has passed: **Foundry was still shutting down a moment ago. It has stopped now, so you can start it.**, **Foundry's server was still starting up a moment ago. It's on now, so you can stop it.** or **Foundry's server couldn't take a stop a moment ago. It can now, so you can stop it.**
@@ -183,7 +183,7 @@ A refused start or stop checks the status at once, and nothing else is sent or c
 - The check confirmed nothing: the state reads as possibly out of date, no control is offered, and the notice is the past-tense sentence, so the Member sees why nothing happened.
 - The check gave no answer within 12 seconds: the card and its control stay as they were under the same past-tense notice, and the page's own checks start again.
 
-A notice goes with the next status answer, as before. It sits inside the card, so it is set off from the meaning line by a 1.5px navy rule rather than framed as a notice. Focus is as before: a refused stop returns it to Stop Foundry while that is still offered, unless the Member has moved it out of the question meanwhile, and when the control goes it moves to the state line. When the check ends in an access problem, the refusal is still said.
+A notice goes with the next status answer, as before, and when the state it was written for ages. It sits inside the card, so it is set off from the meaning line by a 1.5px navy rule rather than framed as a notice. Focus is as before: a refused stop returns it to Stop Foundry while that is still offered, unless the Member has moved it out of the question meanwhile, and when the control goes it moves to the state line. When the check ends in an access problem, the refusal is still said.
 
 ### The rest of the card and page
 

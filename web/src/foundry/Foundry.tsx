@@ -198,6 +198,8 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     say(announcement(shown.current, after, admin));
     shown.current = after;
     setNow(at);
+    // A refusal's notice was written for the state that just aged.
+    setRequest((r) => (r.kind === "refused" ? IDLE : r));
   }, [admin, noteFocus, say]);
 
   // First load.

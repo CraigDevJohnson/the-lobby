@@ -577,8 +577,8 @@ const NOT_YET = "Foundry’s server is on, but it can’t take a stop yet. Try a
 // what the check it prompted shows, so the two never disagree. "" when the
 // answer was about access, or when the check confirms a state that no
 // longer offers the change: the state on the card says why. A check that
-// confirmed nothing leaves the card as it was, so the notice says what was
-// refused. A check that still offers the change says it can be tried again,
+// confirmed nothing leaves the card possibly out of date and without a
+// control, so the notice says what was refused. A check that still offers the change says it can be tried again,
 // unless it is a stop and the check didn't find the host's agent connected:
 // another stop would be refused too.
 export function refusalNotice(r: Refusal, after: Availability | null, agent?: Status["agent"]): string {
