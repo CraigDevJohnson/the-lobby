@@ -327,8 +327,7 @@
 .wish-item .quiet-button,
 .wish-purchase-group-header .quiet-button,
 .wish-detail-header .quiet-button,
-.wish-directory-actions .quiet-button,
-.wish-remove-list {
+.wish-directory-actions .quiet-button {
   padding-inline: 0.75rem;
   font-size: 0.9375rem;
 }
@@ -397,6 +396,13 @@
   transition:
     background-color 160ms var(--ease-out),
     transform 60ms var(--ease-out);
+}
+
+/* The focus ring's own corners (styles.css), which these two would otherwise
+   replace with theirs. */
+.wish-person:focus-visible,
+.wish-store-link:focus-visible {
+  border-radius: 6px;
 }
 
 .wish-store-link:active {
