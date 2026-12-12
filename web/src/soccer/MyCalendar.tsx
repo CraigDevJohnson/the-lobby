@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useFocusNext } from "../minecraft/focusNext";
 import { MAX_MINE, removeMyTeam, revokeMyLink, type MyCalendar } from "./api";
 import { MAX_TEAMS, unchosenRememberedTeams, type DailySupport, type TeamSummary } from "./logic";
 import { Dots, Icon, ToolDown } from "./parts";
@@ -44,6 +45,7 @@ export function MyCalendarCard({
   const revokeButton = useRef<HTMLButtonElement>(null);
   const keepButton = useRef<HTMLButtonElement>(null);
   const revokedNote = useRef<HTMLParagraphElement>(null);
+  const focusNext = useFocusNext();
   const full = selectedIds.size >= MAX_TEAMS;
   const unchosen = mine ? unchosenRememberedTeams(mine.teams, selectedIds) : [];
 
@@ -75,9 +77,9 @@ export function MyCalendarCard({
     try {
       if (onChange(await removeMyTeam(id))) {
         say(`${name} removed from your remembered teams.`);
-        requestAnimationFrame(() =>
-          (list.current?.querySelector<HTMLButtonElement>("button") ?? title.current)?.focus(),
-        );
+        // The row goes in the commit that shows the new list, so focus goes
+        // to the card's heading rather than another Team's Forget.
+        focusNext(() => title.current);
       }
     } catch {
       setFailure("remove");
@@ -97,7 +99,7 @@ export function MyCalendarCard({
       if (onChange(await revokeMyLink())) {
         setConfirming(false);
         setRevoked(true);
-        requestAnimationFrame(() => revokedNote.current?.focus());
+        focusNext(() => revokedNote.current);
       }
     } catch {
       setFailure("revoke");
