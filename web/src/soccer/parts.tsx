@@ -1,9 +1,32 @@
 // Small pieces the Let's Plan Soccer sections share.
-import type { ReactNode, Ref } from "react";
+import { useRef, type ReactNode, type Ref } from "react";
 import type { TeamSummary } from "./logic";
 
 // The league's own site, for when its schedule service is not answering.
 const LEAGUE_SITE = "https://www.letsplaysoccer.com/";
+
+// A button that a line replaces once it has worked ("Added", "Remembered")
+// hands that line its focus, so Tab goes on from where the button was.
+// press(key) marks the button pressed, and drop(key) unmarks one that
+// nothing will replace. landing(key) is the line's ref: once the line is in
+// the page it takes focus, unless the person has moved focus elsewhere.
+export function useHandOff() {
+  const pressed = useRef(new Set<string>());
+  return {
+    press(key: string) {
+      pressed.current.add(key);
+    },
+    drop(key: string) {
+      pressed.current.delete(key);
+    },
+    landing(key: string) {
+      return (line: HTMLElement | null) => {
+        if (!line || !pressed.current.delete(key)) return;
+        if (document.activeElement === document.body) line.focus();
+      };
+    },
+  };
+}
 
 export function Dots() {
   return (
@@ -27,7 +50,7 @@ type Down = {
 // the league's own site. Nothing is worked around or served from memory.
 export function LeagueDown({ onRetry, what = "Teams and games can’t be looked up until it’s back.", retryFor, retryRef }: Down) {
   return (
-    <div className="soccer-notice" role="alert">
+    <div className="soccer-notice soccer-alert" role="alert">
       <p className="soccer-notice-title">The league’s schedule service isn’t answering.</p>
       <p>
         {what} You can check <a href={LEAGUE_SITE}>Let’s Play Soccer</a> in the meantime.
@@ -44,7 +67,7 @@ export function LeagueDown({ onRetry, what = "Teams and games can’t be looked 
 
 export function ToolDown({ onRetry, what = "Nothing you’ve chosen is lost.", retryFor, retryRef }: Down) {
   return (
-    <div className="soccer-notice" role="alert">
+    <div className="soccer-notice soccer-alert" role="alert">
       <p className="soccer-notice-title">Let’s Plan Soccer isn’t answering right now.</p>
       <p>{what} Please try again in a moment.</p>
       {onRetry && (
@@ -58,11 +81,13 @@ export function ToolDown({ onRetry, what = "Nothing you’ve chosen is lost.", r
 }
 
 // What tells one Team from another with the same name: its division, its
-// Session when the league gives one, and its Team ID.
-export function TeamDetails({ team }: { team: TeamSummary }) {
+// Session when the league gives one, whether it has no games left, and its
+// Team ID.
+export function TeamDetails({ team, noGamesLeft }: { team: TeamSummary; noGamesLeft?: boolean }) {
   const parts: ReactNode[] = [];
   if (team.division?.name) parts.push(team.division.name);
   if (team.season) parts.push(`Session ${team.season}`);
+  if (noGamesLeft) parts.push("No games left");
   parts.push(`Team ID ${team.id}`);
   return (
     <>

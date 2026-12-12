@@ -128,16 +128,6 @@
   height: auto;
 }
 
-@media (min-width: 64rem) {
-  .soccer-flow:not([data-teams]) {
-    max-width: 72rem;
-  }
-
-  .soccer-flow:not([data-teams]) .soccer-build {
-    max-width: 42rem;
-  }
-}
-
 @media (max-width: 45rem) {
   .soccer-opening {
     gap: 0.75rem;

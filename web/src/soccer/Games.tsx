@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { allGames, fieldName, gameWhen, listNames, matchup, plural, type Chosen, type Game, type Picks } from "./logic";
+import { allGames, fieldName, gameWhen, hasNoGamesLeft, listNames, matchup, plural, type Chosen, type Game, type Picks } from "./logic";
 import { Dots, Icon } from "./parts";
 
 type View = "remaining" | "all";
@@ -7,16 +7,20 @@ type View = "remaining" | "all";
 // The checkboxes select games for a download or a manual calendar update.
 export function Games({
   picks,
-  member,
+  daily,
   onToggle,
   onRetry,
   onRemove,
+  onFindNextSession,
 }: {
   picks: Picks;
-  member: boolean;
+  // Whether a Connected calendar adds this Member's new games every day.
+  daily: "connected" | "available" | "none";
   onToggle: (gameId: string, on: boolean) => void;
   onRetry: (teamId: string) => void;
   onRemove: (teamId: string) => void;
+  // Looks up next Session's Teams for a Team whose Session has ended.
+  onFindNextSession?: (teamID: string) => void;
 }) {
   const [view, setView] = useState<View>("remaining");
   // Teams the person has opened or closed; the rest follow the default.
@@ -34,15 +38,19 @@ export function Games({
       <div className="soccer-card-head">
         <h2 id="games-title" className="soccer-card-title soccer-task-title">
           <span className="tool-step" aria-hidden="true">2</span>
-          <span>{member ? "Games to add now" : "Games in your download"}</span>
+          <span>{daily === "connected" ? "Games to add now" : "Games in your download"}</span>
         </h2>
         <p className="soccer-count" role="status">
           {selected.length} of {plural(games.length, "game")} selected
         </p>
       </div>
-      <p className="soccer-help">{member
-        ? "Choose games to copy now. Daily updates include every upcoming game for your remembered teams."
-        : "Session links include all games for your chosen Teams, including games posted later."}</p>
+      <p className="soccer-help">
+        {daily === "connected"
+          ? "Choose games to copy now. Daily updates include every upcoming game for your remembered teams."
+          : daily === "available"
+            ? "Choose games to copy now. Connect Google or iCloud Calendar to add new games every day."
+            : "Session links include all games for your chosen Teams, including games posted later."}
+      </p>
 
       <div className="soccer-view" role="group" aria-label="Games shown">
         <button type="button" className="soccer-view-option" aria-pressed={view === "remaining"} onClick={() => setView("remaining")}>
@@ -56,8 +64,8 @@ export function Games({
         <p className="soccer-hint">You also selected {plural(earlier, "earlier game")}, shown under All games.</p>
       )}
 
-      {picks.teams.map((team, i) => {
-        const open = opened[team.id] ?? (i === 0 || team.state !== "ready");
+      {picks.teams.map((team) => {
+        const open = opened[team.id] ?? true;
         return (
           <TeamGames
             key={team.id}
@@ -71,12 +79,12 @@ export function Games({
             onToggle={onToggle}
             onRetry={() => onRetry(team.id)}
             onRemove={() => onRemove(team.id)}
+            onFindNextSession={onFindNextSession && (() => onFindNextSession(team.id))}
           />
         );
       })}
 
       <p className="soccer-footnote">Boise time · 45-minute games</p>
-      <p className="soccer-hint">The league may post more games later. A download won’t pick those up.</p>
     </section>
   );
 }
@@ -92,6 +100,7 @@ function TeamGames({
   onToggle,
   onRetry,
   onRemove,
+  onFindNextSession,
 }: {
   team: Chosen;
   view: View;
@@ -103,10 +112,17 @@ function TeamGames({
   onToggle: (gameId: string, on: boolean) => void;
   onRetry: () => void;
   onRemove: () => void;
+  onFindNextSession?: () => void;
 }) {
   const shown = view === "all" ? team.games : team.games.filter((g) => g.remaining);
   const selected = team.games.filter((g) => checked.has(g.id)).length;
   const panel = `games-${team.id}`;
+  const ended = team.state === "ready" && hasNoGamesLeft(team.games);
+  const findNext = onFindNextSession && (
+    <button type="button" className="soccer-link" onClick={onFindNextSession}>
+      Find next Session’s team
+    </button>
+  );
 
   const summary =
     team.state === "loading"
@@ -136,7 +152,7 @@ function TeamGames({
         )}
 
         {team.state === "failed" && (
-          <div className="soccer-notice" role="alert">
+          <div className="soccer-notice soccer-alert" role="alert">
             <p className="soccer-notice-title">
               {team.problem === "gone" ? `The league no longer lists ${team.name}.` : `Games for ${team.name} didn’t load.`}
             </p>
@@ -169,9 +185,12 @@ function TeamGames({
         {team.state === "ready" && team.games.length > 0 && shown.length === 0 && (
           <div className="soccer-empty">
             <p>No remaining games. The Session may be finished.</p>
-            <button type="button" className="soccer-link" onClick={onShowAll}>
-              Show all games
-            </button>
+            <div className="soccer-empty-actions">
+              <button type="button" className="soccer-link" onClick={onShowAll}>
+                Show all games
+              </button>
+              {findNext}
+            </div>
           </div>
         )}
 
@@ -189,6 +208,7 @@ function TeamGames({
             ))}
           </ul>
         )}
+        {ended && shown.length > 0 && findNext && <p className="soccer-hint">{findNext}</p>}
       </div>
     </div>
   );

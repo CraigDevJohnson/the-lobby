@@ -338,7 +338,10 @@ function Players({
       setPending(null);
       return onLost(code);
     }
-    const [{ id }, after] = await Promise.all([read(), operation === "remove" ? onRemoved(p, code === "") : null]);
+    // The operators are read before the players, so the row leaves in the
+    // commit that says what happened and focus never rests on nothing.
+    const after = operation === "remove" ? await onRemoved(p, code === "") : null;
+    const { id } = await read();
     setPending(null);
     // The field's error was cleared when the add was sent, so the same
     // refusal again is a new alert.

@@ -5,17 +5,23 @@ import {
   afterTeamIDs,
   allGames,
   checkTeamID,
+  dailySupport,
+  directScopeLabel,
   divisionLabels,
   downloadChoice,
+  earlierHeadingMeta,
   earlierName,
   fieldName,
   gameWhen,
+  hasActiveDailyUpdate,
+  hasNoGamesLeft,
   matchup,
   MAX_TEAMS,
   nextSummary,
   NO_PICKS,
   reduce,
   teamsKey,
+  unchosenRememberedTeams,
   webcal,
   type Action,
   type Game,
@@ -225,4 +231,74 @@ test("an Add to Google Calendar press says what it added and updated", () => {
     addedText({ added: 0, updated: 3, failed: 1 }, "Family"),
     "No new games for Family. Updated 3. 1 game didn’t go in; press Add again to retry.",
   );
+});
+
+test("daily updates are offered only to a Member whose calendars allow them", () => {
+  const off = { available: false, connected: false };
+  const offered = { available: true, connected: false };
+  const on = { available: true, connected: true };
+  // A Visitor, or a Member without Let's Plan Soccer access, never gets them.
+  assert.equal(dailySupport("", on, on), "unavailable");
+  // Either calendar being connected is enough, even while the other is still asked.
+  assert.equal(dailySupport("member", on, null), "connected");
+  assert.equal(dailySupport("member", off, on), "connected");
+  assert.equal(dailySupport("member", null, offered), "available");
+  // Nothing promised while a calendar is still being asked.
+  assert.equal(dailySupport("member", off, null), "checking");
+  assert.equal(dailySupport("member", null, null), "checking");
+  assert.equal(dailySupport("member", off, off), "unavailable");
+});
+
+test("the daily update is active only on a connected calendar that has it on", () => {
+  assert.equal(hasActiveDailyUpdate(null, null), false);
+  assert.equal(hasActiveDailyUpdate({ connected: true, daily: true }, null), true);
+  assert.equal(hasActiveDailyUpdate(null, { connected: true, daily: true }), true);
+  assert.equal(hasActiveDailyUpdate({ connected: true, daily: false }, { connected: true }), false);
+  // A calendar that was disconnected keeps no daily update.
+  assert.equal(hasActiveDailyUpdate({ connected: false, daily: true }, null), false);
+});
+
+test("a Team has no games left once it has games and none remain", () => {
+  assert.equal(hasNoGamesLeft([game("a", false), game("b", false)]), true);
+  assert.equal(hasNoGamesLeft([game("a", false), game("b", true)]), false);
+  // No games posted yet is a Session not started.
+  assert.equal(hasNoGamesLeft([]), false);
+});
+
+test("ended Session Teams with the same name are told apart by division, Session and Team ID", () => {
+  const comets = (id: string, division: string) => ({ id, name: "Boise Comets", season: "172", division: { id: "9", name: division } });
+  const a = earlierHeadingMeta("111111", comets("111111", "Coed Friday"));
+  const b = earlierHeadingMeta("222222", comets("222222", "Open Sunday"));
+  assert.equal(a, "Coed Friday · Session 172 · Team ID 111111");
+  assert.notEqual(a, b);
+  assert.equal(earlierHeadingMeta("111111", { id: "111111", name: "Boise Comets" }), "Team ID 111111");
+  // Until the Team is read its heading is already its Team ID, so nothing repeats it.
+  assert.equal(earlierHeadingMeta("111111"), "");
+  assert.equal(earlierHeadingMeta("111111", null), "");
+});
+
+test("adding straight into a calendar says to connect it first until it is connected", () => {
+  assert.equal(directScopeLabel("google", 8, true), "8 games · straight into Google Calendar");
+  assert.equal(directScopeLabel("icloud", 1, true), "1 game · straight into iCloud Calendar");
+  assert.equal(directScopeLabel("icloud", 3, false), "3 games · connect iCloud Calendar first");
+  assert.equal(directScopeLabel("google", 0, false), "0 games · connect Google Calendar first");
+});
+
+test("Remembered teams not yet chosen are offered by their newest Team ID, each once", () => {
+  const remembered = [
+    { name: "Boise Comets", team_ids: ["333333", "111111"] },
+    { name: "Evening Owls", team_ids: ["222222"] },
+    { name: "Boise Comets again", team_ids: ["333333"] },
+    { name: "Nothing yet", team_ids: [] },
+  ];
+  assert.deepEqual(unchosenRememberedTeams(remembered, new Set()), [
+    { id: "333333", name: "Boise Comets" },
+    { id: "222222", name: "Evening Owls" },
+  ]);
+  assert.deepEqual(unchosenRememberedTeams(remembered, new Set(["333333"])), [{ id: "222222", name: "Evening Owls" }]);
+  // Choosing by an older Team ID does not count as choosing the Team now.
+  assert.deepEqual(unchosenRememberedTeams(remembered, new Set(["111111", "222222"])), [
+    { id: "333333", name: "Boise Comets" },
+  ]);
+  assert.deepEqual(unchosenRememberedTeams([], new Set()), []);
 });
