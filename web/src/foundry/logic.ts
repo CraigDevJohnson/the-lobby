@@ -569,8 +569,8 @@ const PASSED: Record<Refusal["code"], string> = {
   agent_offline: "Foundry’s server couldn’t take a stop a moment ago. It can now, so you can stop it.",
 };
 
-// The server is on and Stop Foundry is offered, but its agent isn't
-// connected, so another stop would be refused too.
+// The server is on and Stop Foundry is offered, but its agent isn't known
+// to be connected, so another stop would be refused too.
 const NOT_YET = "Foundry’s server is on, but it can’t take a stop yet. Try again in a minute.";
 
 // refusalNotice is the notice in the card after a refused change, given
@@ -579,13 +579,13 @@ const NOT_YET = "Foundry’s server is on, but it can’t take a stop yet. Try a
 // longer offers the change: the state on the card says why. A check that
 // confirmed nothing leaves the card as it was, so the notice says what was
 // refused. A check that still offers the change says it can be tried again,
-// unless it is a stop and the host's agent isn't connected: by the check's
-// own word, or by the refusal's when the check couldn't tell.
+// unless it is a stop and the check didn't find the host's agent connected:
+// another stop would be refused too.
 export function refusalNotice(r: Refusal, after: Availability | null, agent?: Status["agent"]): string {
   if (!after) return "";
   if (after.kind !== "confirmed") return refusalSaid(r);
   if (control(after) !== r.of) return "";
-  if (r.of === "stop" && (agent ?? (r.code === "agent_offline" ? "offline" : "online")) === "offline") return NOT_YET;
+  if (r.of === "stop" && agent !== "online") return NOT_YET;
   return PASSED[r.code];
 }
 

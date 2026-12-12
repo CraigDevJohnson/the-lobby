@@ -562,9 +562,9 @@ test("a refusal's notice follows what the check it prompts shows", () => {
     // The agent still isn't connected, whatever the refusal named: another stop would be refused too.
     assert.equal(refusalNotice(early, confirmed(state), "offline"), NOT_YET);
     assert.equal(refusalNotice(offline, confirmed(state), "offline"), NOT_YET);
-    // The check couldn't tell: the refusal's own reason decides.
+    // The check couldn't tell whether the agent is connected: it never says a stop can be tried.
     assert.equal(refusalNotice(offline, confirmed(state)), NOT_YET);
-    assert.match(refusalNotice(early, confirmed(state)), /you can stop it/);
+    assert.equal(refusalNotice(early, confirmed(state)), NOT_YET);
   }
 
   // The check confirms a state without the refused control, including one that offers the other: the card says why.

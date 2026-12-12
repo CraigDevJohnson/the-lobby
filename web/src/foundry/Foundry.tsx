@@ -324,11 +324,13 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
         const checkId = ++latest.current;
         const status = await within(getStatus(admin), RECHECK_MS);
         const reason = refusalSaid(answer);
-        // The stop's question goes with a refused stop. While Stop Foundry
-        // is still offered, focus goes back to it; otherwise to the state
-        // line, as for any control an answer takes away.
+        // The stop's question goes with a refused stop. If focus was still
+        // in it and Stop Foundry is still offered, focus goes back there;
+        // if the control went, to the state line, as for any control an
+        // answer takes away. Focus the Member moved elsewhere stays put.
         const refocus = (after: Availability | null) => {
           if (of !== "stop" || control(after) !== "stop") return;
+          if (!document.activeElement?.closest(".fd-confirm")) return;
           focusNext.current = "stop";
           hadFocus.current = null;
         };
