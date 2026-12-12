@@ -3479,8 +3479,58 @@ a:hover {
 
 /* Minecraft Admin's sections: mods, players, operators and backups. Each
    has a section title and a line under it; the last three are cards in the
-   grid's shell, no wider than their words need. Lobby Admin's three cards
-   share them. */
+   grid's shell. Lobby Admin's three cards share them. */
+
+/* One width for every card on Minecraft Admin: the grid's own, so their
+   right edges line up. Wide, that is the mod column's 28rem and 11.5rem for
+   each world (the page sets --worlds from the grid); stacked, the grid's
+   36rem. With no grid on the page, 44rem. */
+.mc-admin .mc-main {
+  --mc-admin-width: 44rem;
+}
+
+.mc-admin .mc-main:has(.mca-grid) {
+  --mc-admin-width: calc(28rem + var(--worlds, 1) * 11.5rem + 4px);
+}
+
+.mc-admin .mc-main:has(.mca-grid[data-stacked]) {
+  --mc-admin-width: 36rem;
+}
+
+.mc-admin .mcx {
+  max-width: var(--mc-admin-width);
+}
+
+/* The links to each section under the lead, like Let's Plan Soccer's jump:
+   600-weight links whose touch target reaches past their line. */
+.mca-jump ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mca-jump a {
+  display: inline-block;
+  padding-block: 0.65rem;
+  font-weight: 600;
+}
+
+/* A section's title takes focus when its link is followed, and shows the
+   ring only to a keyboard; the card's top edge stays in view above it. */
+.mc-admin .mcx .mcx-title {
+  scroll-margin-top: 2rem;
+}
+
+/* The Mods section's own notice: the problem panel at the cards' width, in
+   the section instead of in place of the page. */
+.lobby-problem.mca-notice {
+  max-width: var(--mc-admin-width);
+  margin-top: 1.25rem;
+}
+
 .mcx-title {
   font-family: var(--font-display);
   font-size: 1.625rem;
@@ -3490,7 +3540,7 @@ a:hover {
 }
 
 .mcx-mods-title {
-  margin-top: 2.25rem;
+  margin-top: 1.5rem;
 }
 
 .mcx-lead {
@@ -3579,10 +3629,32 @@ a:hover {
 
 /* The name takes the room Add player leaves, so the edition, the name and
    Add player share a row on a wide card, and the field stands as tall as
-   the button's face and base. */
+   the button's face and base. What is wrong with the name gets a row of its
+   own under the field. */
+.mcx-add {
+  display: grid;
+  grid-template-columns: auto minmax(13rem, 1fr) auto;
+  grid-template-areas:
+    "edition field add"
+    ". error .";
+  gap: 0 1.25rem;
+}
+
+.mcx-add .mcx-edition {
+  grid-area: edition;
+}
+
 .mcx-add .mca-search {
-  flex: 1 1 13rem;
+  grid-area: field;
   min-width: 0;
+}
+
+.mcx-add .tactile {
+  grid-area: add;
+}
+
+.mcx-add .mcx-error {
+  grid-area: error;
 }
 
 .mcx-add .mca-search input {
@@ -3705,6 +3777,12 @@ a:hover {
   display: none;
 }
 
+/* Over a list read earlier, the line that it couldn't be read again is
+   quiet: the list is still there to use. */
+.mcx-unread[data-stale] {
+  font-weight: 400;
+}
+
 .mcx-said {
   margin-top: 1rem;
   font-weight: 600;
@@ -3728,9 +3806,52 @@ a:hover {
   outline-offset: 6px;
 }
 
+/* A name the server can't take, under its field. It is bolder than the
+   status line and sits apart from it, as Let's Plan Soccer's field errors
+   do, and the field it is about is drawn heavier. */
+.mcx-error {
+  margin-top: 0.5rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
 @media (max-width: 45rem) {
   .mcx {
     padding: 1.25rem;
+  }
+
+  .mcx-add {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "edition"
+      "field"
+      "error"
+      "add";
+    justify-items: start;
+  }
+
+  .mcx-add .mca-search {
+    justify-self: stretch;
+    margin-top: 0.875rem;
+  }
+
+  .mcx-add .tactile {
+    margin-top: 1.125rem;
+  }
+
+  /* On Minecraft Admin a row stays its name and its action, so every
+     Restore and Remove lines up at the right edge. A question takes the
+     whole row under the name. */
+  .mc-admin .mcx-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .mc-admin .mcx-item > .mcx-confirm {
+    grid-column: 1 / -1;
   }
 }
 
@@ -4104,7 +4225,7 @@ a:hover {
     minmax(15rem, 28rem)
     repeat(var(--worlds, 1), clamp(9.25rem, var(--mca-room) / var(--worlds, 1), 11.5rem));
   width: fit-content;
-  max-width: 100%;
+  max-width: min(100%, var(--mc-admin-width, 100%));
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--card);
@@ -4276,8 +4397,8 @@ a:hover {
   text-wrap: pretty;
 }
 
-/* More and Less belong to the stacked layout, where a long summary is cut
-   to two lines; so does the one line for the worlds without a mod. */
+/* More belongs to the stacked layout, where a long summary is cut to two
+   lines; so does the one line for the worlds without a mod. */
 .mca-more,
 .mca-unoffered {
   display: none;
@@ -4301,6 +4422,15 @@ a:hover {
   font-weight: 600;
 }
 
+/* A world that doesn't offer the mod: a short navy rule where its switch
+   would be. Its words are for assistive technology. */
+.mca-absent-mark {
+  width: 1rem;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
 .mca-row-empty > * {
   grid-column: 1 / -1;
   display: flex;
@@ -4315,8 +4445,8 @@ a:hover {
   display: grid;
 }
 
-/* "Switching…" while a switch is on its way, then "From next start" on a
-   setting changed this visit. It hangs under the switch in the row's own
+/* "Switching…" while a switch is on its way, then "Changed this visit" on
+   a setting changed this visit. It hangs under the switch in the row's own
    padding, so it never changes a row's height. */
 .mca-note {
   position: absolute;
@@ -4457,7 +4587,8 @@ a:hover {
 @media (prefers-reduced-motion: reduce) {
   .mca-switch-track,
   .mca-switch-knob,
-  .mca-dismiss {
+  .mca-dismiss,
+  .mca-more-mark {
     transition: none;
   }
 }
@@ -4471,7 +4602,7 @@ a:hover {
   --mca-pad: 1rem;
   display: block;
   width: auto;
-  max-width: 36rem;
+  max-width: var(--mc-admin-width, 36rem);
 }
 
 .mca-grid[data-stacked] .mca-head {
@@ -4540,13 +4671,16 @@ a:hover {
   overflow: hidden;
 }
 
-/* More and Less: a link's look, the height of its word, taking presses
-   across a full-size target like the mod's own link, and scrolling into
-   view the same way. */
+/* More: a link's look, the height of its word, taking presses across a
+   full-size target like the mod's own link, and scrolling into view the
+   same way. Its chevron turns over while the summary is open. */
 .mca-grid[data-stacked] .mca-more {
   position: relative;
   scroll-margin-block: 1rem;
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  width: fit-content;
   margin-top: 0.375rem;
   padding: 0;
   border: 0;
@@ -4561,6 +4695,21 @@ a:hover {
 
 .mca-grid[data-stacked] .mca-more:hover {
   text-decoration-thickness: 0.14em;
+}
+
+.mca-more-mark {
+  width: 1.125em;
+  height: 1.125em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 160ms var(--ease-out);
+}
+
+.mca-more[aria-expanded="true"] .mca-more-mark {
+  transform: rotate(180deg);
 }
 
 .mca-grid[data-stacked] .mca-more::after {
