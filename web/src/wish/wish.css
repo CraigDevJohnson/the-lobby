@@ -556,6 +556,13 @@
     transform 60ms var(--ease-out);
 }
 
+/* The focus ring's own corners (styles.css), which these two would otherwise
+   replace with theirs. */
+.wish-person:focus-visible,
+.wish-store-link:focus-visible {
+  border-radius: 6px;
+}
+
 .wish-store-link:active {
   transform: scale(0.97);
 }
