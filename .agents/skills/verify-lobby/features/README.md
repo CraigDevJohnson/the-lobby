@@ -88,7 +88,7 @@ Not covered by any local run. The Go tests (`task test`) and the screens' logic 
 - Cloudflare and Cloudflare Access: the sign-in page, the emailed code, the policies, who is on the real `/admin` list, and the sign-in of its own that lets a person it knows into a second application without asking.
 - A change of Access's signing keys. The stand-in has one key for as long as it runs. Cloudflare has two at a time, changes them every few weeks, and the site must fetch the new one.
 - The end of an Access token. The stand-in's last 24 hours, and nothing here moves the clock.
-- The 20 to 30 seconds in which Access still takes a token that was logged out. The stand-in clears the browser's cookie and keeps no list of tokens that were logged out. The site's hold on Sign in after a sign-out is there for that time, and only that the hold is made is driven.
+- The 20 to 30 seconds in which Access still takes a token that was logged out. The stand-in clears the browser's cookie and keeps no list of tokens that were logged out. The site's hold on Sign in after a sign-out is there for that time, and only that the hold is made, and that it ends, is driven.
 - DynamoDB and the site role's permissions. The site's DynamoDB code runs, against a stand-in.
 - Writes that race: two changes of one record at the same moment, a transaction that DynamoDB cancels because another is under way (`TransactionConflict`), and the store's second attempts after one. The stand-in does one thing at a time.
 - DynamoDB when it is busy or slow: throttling, time-outs, the SDK's second attempts. The stand-in always answers.
