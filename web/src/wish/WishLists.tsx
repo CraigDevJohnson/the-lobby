@@ -170,10 +170,12 @@ export function WishLists() {
       <header className="page-header">
         <div className="page-header-inner">
           <a className="identity identity-compact" href="/">The Lobby</a>
-          <nav className="wish-header-nav" aria-label="Account and Tools">
-            {!signedOut && <a className="page-back" href="/">Back to Tools</a>}
-            {view.kind !== "checking" && !signedOut && <SignOut />}
-          </nav>
+          {!signedOut && (
+            <nav className="wish-header-nav" aria-label="Account and Tools">
+              <a className="page-back" href="/">Back to Tools</a>
+              {view.kind !== "checking" && <SignOut />}
+            </nav>
+          )}
         </div>
       </header>
       <main className="wish-main" aria-busy={view.kind === "checking" ? true : undefined}>

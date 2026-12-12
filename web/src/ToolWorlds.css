@@ -85,7 +85,9 @@
 
 .soccer-steps li::before,
 .fd-steps li::before {
+  /* The list already says which step this is, so the number is not read. */
   content: counter(calendar-step);
+  content: counter(calendar-step) / "";
   position: absolute;
   top: 0.025rem;
   left: 0;

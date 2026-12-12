@@ -307,14 +307,14 @@ export function LobbyAdmin() {
           <a className="identity identity-compact" href="/">
             The Lobby
           </a>
-          <nav className="la-header-nav" aria-label="Account and Tools">
-            {view.kind !== "signed-out" && (
+          {view.kind !== "signed-out" && (
+            <nav className="la-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">
                 Back to Tools
               </a>
-            )}
-            {member && <SignOut />}
-          </nav>
+              {member && <SignOut />}
+            </nav>
+          )}
         </div>
       </header>
 
@@ -381,7 +381,7 @@ export function LobbyAdmin() {
               {view.retrying ? "Checking…" : "Retry"}
             </button>
             {view.retried && !view.retrying && (
-              <p className="la-rechecked">{view.kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
+              <p className="la-rechecked" aria-hidden="true">{view.kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
             )}
           </Problem>
         )}

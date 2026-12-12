@@ -94,12 +94,7 @@ a:hover {
   border-radius: 6px;
 }
 
-/* An empty live region stays in the page, out of sight, so its first
-   message is heard. */
-.visually-hidden,
-.mcx-unread > p:empty,
-.mcx-said:empty,
-.la-added > p:empty {
+.visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1775,7 +1770,9 @@ a:hover {
 }
 
 .devices-steps li::before {
+  /* The list already says which step this is, so the number is not read. */
   content: counter(device-step);
+  content: counter(device-step) / "";
   position: absolute;
   top: 0;
   left: 0;
@@ -2158,11 +2155,13 @@ a:hover {
   font-size: 0.9375rem;
 }
 
-/* The dot trails its item, so a wrapped line never starts with one. */
+/* The dot trails its item, so a wrapped line never starts with one. It
+   only separates what is seen, so it is not read. */
 .soccer-row-detail > span:not(:last-child)::after,
 .soccer-game-when > span:not(:last-child)::after,
 .soccer-game-detail > span:not(:last-child)::after {
   content: "·";
+  content: "·" / "";
   margin-left: 0.45rem;
   font-weight: 700;
 }
@@ -3408,6 +3407,13 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
+/* The read copy of a value or an address stays out of a selection, so what
+   is copied by hand holds it once. */
+.mc-value-whole,
+.fd-address-whole {
+  user-select: none;
+}
+
 .mc-value-missing {
   margin-top: 0.35rem;
   font-family: var(--font-display);
@@ -3491,7 +3497,9 @@ a:hover {
 
 /* Step numbers on small navy tiles, the block motif at its smallest. */
 .mc-steps li::before {
+  /* The list already says which step this is, so the number is not read. */
   content: counter(mc-step);
+  content: counter(mc-step) / "";
   display: grid;
   place-items: center;
   width: 1.625rem;
@@ -4033,12 +4041,23 @@ a:hover {
   margin-top: 0.75rem;
 }
 
+/* An empty live region stays in the accessibility tree, so what it says
+   later is read out, and takes no room: the space between lines is a
+   margin only a line with words has, where a grid gap would also part the
+   empty ones. It stays in the flow, so the page keeps its place when the
+   words come. */
 .mcx-unread {
   display: grid;
   justify-items: start;
-  gap: 0.625rem;
-  margin-top: 1rem;
   font-weight: 600;
+}
+
+.mcx-unread:has(> :not(:empty)) {
+  margin-top: 1rem;
+}
+
+.mcx-unread > :not(:empty) ~ :not(:empty) {
+  margin-top: 0.625rem;
 }
 
 /* Over a list read earlier, the line that it couldn't be read again is
@@ -4053,6 +4072,10 @@ a:hover {
   line-height: 1.4;
   overflow-wrap: anywhere;
   text-wrap: pretty;
+}
+
+.mcx-said:empty {
+  margin-top: 0;
 }
 
 /* Lines and titles that take focus when what was pressed has gone show the
@@ -4361,7 +4384,6 @@ a:hover {
 .la-added {
   display: grid;
   justify-items: start;
-  gap: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -4370,6 +4392,10 @@ a:hover {
 
 .la-added:has(> :not(:empty)) {
   margin-top: 1rem;
+}
+
+.la-added > :not(:empty) ~ :not(:empty) {
+  margin-top: 0.75rem;
 }
 
 /* The invite to send, in the notice's shell. */
