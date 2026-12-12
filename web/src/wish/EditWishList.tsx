@@ -101,31 +101,33 @@ function Suggestions({ id, list, tag, common }: { id: string; list: ListInput; t
   return <datalist id={id}>{[...values].map((value) => <option key={value} value={value} />)}</datalist>;
 }
 
-function TagFields({ list, wish }: { list: ListInput; wish: WishInput }) {
+function TagFields({ list, wish, saving }: { list: ListInput; wish: WishInput; saving: boolean }) {
   const id = useId();
+  const [priority, setPriority] = useState<string>(wish.priority ?? "");
+  const [budget, setBudget] = useState<string>(wish.budget ?? "");
   return (
     <fieldset className="wish-tag-fields">
       <legend>Tags (optional)</legend>
       <label>
         Occasion
-        <input name="occasion" type="text" maxLength={limit.tag} list={`${id}-occasion`} autoComplete="off" defaultValue={wish.occasion} />
+        <input name="occasion" type="text" maxLength={limit.tag} list={`${id}-occasion`} autoComplete="off" defaultValue={wish.occasion} readOnly={saving} />
       </label>
       <Suggestions id={`${id}-occasion`} list={list} tag="occasion" common={["Birthday", "Holiday"]} />
       <label>
         Priority
-        <select name="priority" defaultValue={wish.priority ?? ""}>
+        <select name="priority" value={priority} aria-disabled={saving || undefined} onChange={(event) => { if (!saving) setPriority(event.target.value); }}>
           <option value="">No priority</option>
           {priorities.map((value) => <option key={value} value={value}>{priorityNames[value]}</option>)}
         </select>
       </label>
       <label>
         Category
-        <input name="category" type="text" maxLength={limit.tag} list={`${id}-category`} autoComplete="off" defaultValue={wish.category} />
+        <input name="category" type="text" maxLength={limit.tag} list={`${id}-category`} autoComplete="off" defaultValue={wish.category} readOnly={saving} />
       </label>
       <Suggestions id={`${id}-category`} list={list} tag="category" common={["Books", "Games", "Experiences"]} />
       <label>
         Budget
-        <select name="budget" defaultValue={wish.budget ?? ""}>
+        <select name="budget" value={budget} aria-disabled={saving || undefined} onChange={(event) => { if (!saving) setBudget(event.target.value); }}>
           <option value="">No budget</option>
           {budgets.map((value) => <option key={value} value={value}>{budgetNames[value]}</option>)}
         </select>
@@ -137,10 +139,11 @@ function TagFields({ list, wish }: { list: ListInput; wish: WishInput }) {
 type LinkRow = { key: string; defaultValue: string };
 type LinkFocus = { kind: "row"; key: string } | { kind: "add" };
 
-function ExternalListFields({ list, first, hint }: {
+function ExternalListFields({ list, first, hint, saving }: {
   list: ListInput;
   first: RefObject<HTMLInputElement | null>;
   hint: string;
+  saving: boolean;
 }) {
   const [rows, setRows] = useState<LinkRow[]>(() =>
     (list.links.length > 0 ? list.links : [""]).map((defaultValue) => ({ key: newID(), defaultValue })));
@@ -160,12 +163,14 @@ function ExternalListFields({ list, first, hint }: {
   }, [rows]);
 
   function addRow() {
+    if (saving) return;
     const row = { key: newID(), defaultValue: "" };
     focusNext.current = { kind: "row", key: row.key };
     setRows([...rows, row]);
   }
 
   function removeRow(index: number) {
+    if (saving) return;
     const next = rows.filter((_, i) => i !== index);
     focusNext.current = next.length === 0 ? { kind: "add" } : { kind: "row", key: next[Math.min(index, next.length - 1)].key };
     setRows(next);
@@ -173,7 +178,7 @@ function ExternalListFields({ list, first, hint }: {
 
   function pasteLink(event: ClipboardEvent<HTMLInputElement>) {
     const product = productFromPaste(event.clipboardData.getData("text/plain"));
-    if (!product) return;
+    if (saving || !product) return;
     event.preventDefault();
     event.currentTarget.value = product.url;
     validateLinks(event.currentTarget.form);
@@ -197,6 +202,7 @@ function ExternalListFields({ list, first, hint }: {
             type="url"
             maxLength={limit.linksBytes}
             defaultValue={row.defaultValue}
+            readOnly={saving}
             aria-describedby={hint}
             onPaste={pasteLink}
             onInput={(event) => validateLinks(event.currentTarget.form)}
@@ -205,6 +211,7 @@ function ExternalListFields({ list, first, hint }: {
             <button
               className="quiet-button"
               type="button"
+              aria-disabled={saving || undefined}
               aria-label={rows.length > 1 ? `Remove external wish list link ${index + 1}` : "Remove external wish list link"}
               onClick={() => removeRow(index)}
             >
@@ -219,7 +226,7 @@ function ExternalListFields({ list, first, hint }: {
       </p>
       {rows.length === 0 && <p className="wish-field-hint">Save to remove external wish lists from this list, or add a link.</p>}
       {rows.length < limit.links && (
-        <button ref={add} className="quiet-button wish-link-add" type="button" onClick={addRow}>
+        <button ref={add} className="quiet-button wish-link-add" type="button" aria-disabled={saving || undefined} onClick={addRow}>
           {rows.length === 0 ? "Add a link" : "Add another link"}
         </button>
       )}
@@ -294,7 +301,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
     const title = first.current;
     const url = link.current;
     const product = productFromPaste(event.clipboardData.getData("text/plain"));
-    if (!title || !url || !product) return;
+    if (saving || !title || !url || !product) return;
     event.preventDefault();
     url.value = product.url;
     if (!title.value.trim()) title.value = product.title;
@@ -304,7 +311,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
   return (
     <form className="wish-editor" aria-labelledby={heading} onSubmit={submit}>
       <h3 id={heading}>{titleOf(edit)}</h3>
-      <fieldset disabled={saving}>
+      <fieldset>
         {edit.kind === "list" && (
           <label>
             Name your family will see
@@ -315,6 +322,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
               required
               maxLength={limit.name}
               defaultValue={edit.list.name}
+              readOnly={saving}
               onInput={(event) => checkBlank(event.currentTarget)}
             />
           </label>
@@ -332,6 +340,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
                   currentTarget.setCustomValidity(tooLong ? `Use at most ${limit.notes} characters for list notes.` : "");
                 }}
                 defaultValue={edit.list.notes}
+                readOnly={saving}
                 aria-describedby={notesHint}
               />
             </label>
@@ -341,7 +350,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
             </p>
           </>
         )}
-        {edit.kind === "links" && <ExternalListFields list={edit.list} first={first} hint={linksHint} />}
+        {edit.kind === "links" && <ExternalListFields list={edit.list} first={first} hint={linksHint} saving={saving} />}
         {edit.kind === "wish" && (
           <>
             <label>
@@ -353,6 +362,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
                 required
                 maxLength={limit.title}
                 defaultValue={edit.wish.title}
+                readOnly={saving}
                 onInput={(event) => checkBlank(event.currentTarget)}
                 onPaste={pasteProduct}
               />
@@ -367,11 +377,12 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
                 max={limit.quantity}
                 step={1}
                 defaultValue={edit.wish.quantity ?? 1}
+                readOnly={saving}
               />
             </label>
             <label>
               Product link (optional)
-              <input ref={link} name="url" type="url" maxLength={limit.url} defaultValue={edit.wish.url} onPaste={pasteProduct} aria-describedby={linkHint} />
+              <input ref={link} name="url" type="url" maxLength={limit.url} defaultValue={edit.wish.url} readOnly={saving} onPaste={pasteProduct} aria-describedby={linkHint} />
             </label>
             <p id={linkHint} className="wish-field-hint">When you add or change a link, The Lobby looks on that page for a picture.</p>
             {edit.wish.image && (
@@ -379,25 +390,25 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
               <div key={edit.wish.image} className="wish-picture">
                 <WishImage src={edit.wish.image} fallback={<span>The picture didn’t load.</span>} />
                 <label className="wish-check">
-                  <input name="remove-image" type="checkbox" />
+                  <input name="remove-image" type="checkbox" aria-disabled={saving || undefined} onClick={(event) => { if (saving) event.preventDefault(); }} />
                   Remove this picture
                 </label>
               </div>
             )}
             <label>
               Wish notes (optional)
-              <textarea name="notes" rows={3} maxLength={limit.notes} defaultValue={edit.wish.notes} />
+              <textarea name="notes" rows={3} maxLength={limit.notes} defaultValue={edit.wish.notes} readOnly={saving} />
             </label>
-            <TagFields list={edit.list} wish={edit.wish} />
+            <TagFields list={edit.list} wish={edit.wish} saving={saving} />
           </>
         )}
         {problem && <p ref={alert} className="wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
         <div className="wish-actions">
-          <button className="tactile tactile-small" type="submit">
+          <button className="tactile tactile-small" type="submit" aria-disabled={saving || undefined}>
             {saving ? "Saving…" : "Save"}
           </button>
-          {roomForAnother && <button className="quiet-button" type="submit" value="another">Save and add another</button>}
-          <button ref={cancel} className="quiet-button" type="button" onClick={onCancel}>
+          {roomForAnother && <button className="quiet-button" type="submit" value="another" aria-disabled={saving || undefined}>Save and add another</button>}
+          <button ref={cancel} className="quiet-button" type="button" aria-disabled={saving || undefined} onClick={() => { if (!saving) onCancel(); }}>
             {edit.kind === "wish" && edit.added > 0 ? "Done adding" : "Cancel"}
           </button>
         </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useFocusNext } from "../minecraft/focusNext";
 import {
   addToGoogle,
   addToICloud,
@@ -79,6 +80,7 @@ export function ConnectedCalendar({
   }, [confirmingDisconnect]);
 
   const outcomeNote = useRef<HTMLDivElement>(null);
+  const focusNext = useFocusNext();
 
   function keep() {
     if (working) return;
@@ -135,8 +137,9 @@ export function ConnectedCalendar({
           ? "Disconnected. Games already added stay in your calendar."
           : "Disconnected. Games already added stay in your calendar. Remove the app-specific password at account.apple.com to end it at Apple.",
       });
-      // The pressed button goes with the connection.
-      requestAnimationFrame(() => outcomeNote.current?.focus());
+      // The pressed button goes with the connection, and the outcome line
+      // that takes focus is the new one in the same commit.
+      focusNext(() => outcomeNote.current);
     } catch (err) {
       failed(err, "disconnect");
     } finally {

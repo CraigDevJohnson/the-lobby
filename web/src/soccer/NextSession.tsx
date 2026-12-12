@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { MAX_MINE, nextSession, ToolError, type FailureKind } from "./api";
 import { earlierHeadingMeta, earlierName, MAX_TEAMS, nextSummary, type NextSessionAnswer, type TeamSummary } from "./logic";
-import { Dots, LeagueDown, TeamDetails, ToolDown } from "./parts";
+import { Dots, LeagueDown, TeamDetails, ToolDown, useHandOff } from "./parts";
 
 type Look = { kind: "loading" } | { kind: "found"; answer: NextSessionAnswer } | { kind: "failed"; why: FailureKind };
 
@@ -257,11 +257,15 @@ function Choice({
 }) {
   const [adding, setAdding] = useState(false);
   const [failed, setFailed] = useState<"full" | "failed" | null>(null);
+  const handOff = useHandOff();
   const summary = { id: team.id, name: team.name, division: team.division, season: team.season };
   async function addToMine() {
     if (!mine || adding) return;
+    handOff.press("mine");
     setAdding(true);
-    setFailed(await mine.onAdd(summary, mine.after));
+    const why = await mine.onAdd(summary, mine.after);
+    if (why) handOff.drop("mine");
+    setFailed(why);
     setAdding(false);
   }
   return (
@@ -282,7 +286,9 @@ function Choice({
       </div>
       {mine &&
         (mine.held.has(team.id) ? (
-          <p className="soccer-added">Remembered</p>
+          <p className="soccer-added" tabIndex={-1} ref={handOff.landing("mine")}>
+            Remembered
+          </p>
         ) : (
           <button
             type="button"
@@ -298,13 +304,18 @@ function Choice({
           </button>
         ))}
       {added.has(team.id) ? (
-        <p className="soccer-added">Added</p>
+        <p className="soccer-added" tabIndex={-1} ref={handOff.landing("add")}>
+          Added
+        </p>
       ) : (
         <button
           type="button"
           className="quiet-button soccer-add"
           disabled={full}
-          onClick={() => onAdd(summary)}
+          onClick={() => {
+            handOff.press("add");
+            onAdd(summary);
+          }}
         >
           Add team
           <span className="visually-hidden">

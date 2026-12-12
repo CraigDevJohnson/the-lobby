@@ -23,7 +23,7 @@ Lobby Admin is the Owner's page for Members. It lists everyone who can sign in w
 
 Preconditions:
 
-- The run was launched with `lobby-verify launch --sign-in` and no other option, and `lobby-verify doctor` exits 0. Its `sign-in` line reads `on, as launched`, and its `minecraft backend` line names the skill's stand-in, which knows no account named NobodyByThatName.
+- The run was launched with `lobby-verify launch --sign-in` and no other option, and `lobby-verify doctor` exits 0. Its `sign-in` line reads `on, as launched`, and its `minecraft backend` line names the skill's stand-in, which knows no account named NobodyByThatName. This recipe puts a player on the Minecraft allowlist, so never run it against a NAMED BACKEND.
 - `admin@example.test`, `abe@example.test`, `invited@example.test`, `zed@example.test` and `nobody@example.test` are not Members yet. Every address is invented.
 
 - **Control.** The Owner is a Member, and the browser is nobody's. Run `lobby-verify cli -- site member add zed@example.test wish`, `lobby-verify cli -- site member add abe@example.test wish lobby-admin`, `lobby-verify cli -- site member add admin@example.test soccer minecraft foundry wish minecraft-admin foundry-admin lobby-admin`, `lobby-verify browser fresh` and `lobby-verify browser open /lobby/admin`, then `lobby-verify browser expect --role alert --text "Sign in to use Lobby Admin."` and `lobby-verify http GET /api/lobby/members --expect-status 401 --expect-body '"code":"signed_out"'`.
@@ -55,5 +55,6 @@ Preconditions:
 - Nothing here makes the Members' read fail while the site still answers, or reads the list again in the background (the page does on `visibilitychange`), so the page's problem panels, the Site card under them, the note for a change the page couldn't confirm, and what a newer list keeps (an outcome, an open question) have no step. `web/src/lobby/members.test.ts` covers the rules (`staysInDoubt`, `stillSaid`, `removable`, `offersSignOut`).
 - An outcome that replaces what was pressed (the player's line, Sign out, Remove) is a plain paragraph that takes focus. An outcome said where focus stays (a grant) is a `status`. Each line is one or the other, so a screen reader reads it once.
 - `Copy invite` cannot reach this computer's clipboard. Read the line in the snapshot.
+- Retry, after the Members cannot be read, is not driven: the stand-ins always answer.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.
 - `--as-browser` sends the cookies the browser holds from its own sign-in. It is a second view only. The sign-in itself is always the press of Sign in.
