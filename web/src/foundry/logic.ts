@@ -11,6 +11,7 @@ export type Status = {
   joinUrl?: string; // the configured join page, https only
   checkedAt?: number; // when the backend finished looking, in ms
   stopFailed?: boolean; // the latest stop sent since the host started failed, so the host stayed on
+  agent?: "online" | "offline"; // whether the host's agent is connected, when the backend could tell; a stop needs it
 };
 
 // What one call to /api/foundry/server came back with.
@@ -65,6 +66,10 @@ export function parseStatus(raw: unknown): Status | null {
   // Craig was alerted). Nothing else in checks changes what the page says.
   const checks = (raw as { checks?: unknown }).checks;
   if (checks && typeof checks === "object" && (checks as { stop?: unknown }).stop === "failed") status.stopFailed = true;
+  // checks.agent says whether a stop can be taken, which only the notice
+  // after a refused stop reads.
+  const agent = checks && typeof checks === "object" ? (checks as { agent?: unknown }).agent : undefined;
+  if (agent === "online" || agent === "offline") status.agent = agent;
   return status;
 }
 
@@ -504,15 +509,17 @@ export function readChange(of: Change, httpStatus: number, body: unknown): Chang
   return readAnswer(httpStatus, body);
 }
 
-// refusalMessage says why nothing changed, and what to do instead.
-export function refusalMessage(r: Refusal): string {
+// refusalSaid says what was refused and why, as of the moment it was
+// refused. The check a refusal prompts may show anything by the time it
+// lands, so this never speaks for the present.
+export function refusalSaid(r: Refusal): string {
   switch (r.code) {
     case "stopping":
-      return "Foundry is still shutting down. It can be started once it has stopped.";
+      return "Foundry was still shutting down, so it wasn’t started.";
     case "starting":
-      return "Foundry’s server is still starting up. Try stopping it again in a minute.";
+      return "Foundry’s server was still starting up, so it wasn’t stopped.";
     case "agent_offline":
-      return "Foundry’s server has only just started and can’t take a stop yet. Try again in a minute.";
+      return "Foundry’s server couldn’t take a stop yet, so it wasn’t stopped.";
   }
 }
 
@@ -556,20 +563,30 @@ export function afterAnswer(r: Request, after: Availability | null): Request {
 
 // What the notice says once the reason for a refusal has passed: the check
 // the refusal prompted still offers the change, so it can be tried again.
-const PASSED: Record<"stopping" | "starting", string> = {
+const PASSED: Record<Refusal["code"], string> = {
   stopping: "Foundry was still shutting down a moment ago. It has stopped now, so you can start it.",
   starting: "Foundry’s server was still starting up a moment ago. It’s on now, so you can stop it.",
+  agent_offline: "Foundry’s server couldn’t take a stop a moment ago. It can now, so you can stop it.",
 };
 
-// refusalNotice is the notice above the control after a refused change,
-// given what the check it prompted shows. "" when that check no longer
-// offers the change: the state on the card says why, and the control has
-// gone. A reason that names a state the check no longer shows has passed.
-// A host whose agent isn't connected looks no different in the status, so
-// that refusal stands as said.
-export function refusalNotice(r: Refusal, after: Availability | null): string {
+// The server is on and Stop Foundry is offered, but its agent isn't
+// connected, so another stop would be refused too.
+const NOT_YET = "Foundry’s server is on, but it can’t take a stop yet. Try again in a minute.";
+
+// refusalNotice is the notice in the card after a refused change, given
+// what the check it prompted shows, so the two never disagree. "" when the
+// answer was about access, or when the check confirms a state that no
+// longer offers the change: the state on the card says why. A check that
+// confirmed nothing leaves the card as it was, so the notice says what was
+// refused. A check that still offers the change says it can be tried again,
+// unless it is a stop and the host's agent isn't connected: by the check's
+// own word, or by the refusal's when the check couldn't tell.
+export function refusalNotice(r: Refusal, after: Availability | null, agent?: Status["agent"]): string {
+  if (!after) return "";
+  if (after.kind !== "confirmed") return refusalSaid(r);
   if (control(after) !== r.of) return "";
-  return r.code === "agent_offline" ? refusalMessage(r) : PASSED[r.code];
+  if (r.of === "stop" && (agent ?? (r.code === "agent_offline" ? "offline" : "online")) === "offline") return NOT_YET;
+  return PASSED[r.code];
 }
 
 // The stop's question. Pressing "Nobody is, stop" is the Member's word that

@@ -177,11 +177,12 @@ When the backend reports a failed stop (`checks.stop` is `failed`) while the ser
 
 A refused start or stop checks the status at once, and nothing else is sent or checked until that answer lands: the control keeps reading **Starting…** or **Stopping…**. The notice is written from what the check shows, so it never contradicts the state on the card:
 
-- The check no longer offers the change (Foundry is starting or shutting down, or the status can't be confirmed): no notice, as the state says why and the control has gone. The refusal is said before the new state, in one announcement, such as **Foundry's server is still starting up. Try stopping it again in a minute. Foundry is starting.**
-- The check still offers the change and the reason named a state that has passed: **Foundry was still shutting down a moment ago. It has stopped now, so you can start it.** or **Foundry's server was still starting up a moment ago. It's on now, so you can stop it.**
-- The host's agent isn't connected, which the status doesn't show: the refusal as said, **Foundry's server has only just started and can't take a stop yet. Try again in a minute.**
+- The check confirms a state that no longer offers the change (Foundry is starting or shutting down, say): no notice, as the state says why and the control has gone. What was refused is said in the past tense before the new state, in one announcement, such as **Foundry's server was still starting up, so it wasn't stopped. Foundry is starting.** The other two read **Foundry was still shutting down, so it wasn't started.** and **Foundry's server couldn't take a stop yet, so it wasn't stopped.**
+- The check still offers the change and its reason has passed: **Foundry was still shutting down a moment ago. It has stopped now, so you can start it.**, **Foundry's server was still starting up a moment ago. It's on now, so you can stop it.** or **Foundry's server couldn't take a stop a moment ago. It can now, so you can stop it.**
+- The check still offers a stop, but the host's agent isn't connected (the status's `checks.agent` is `offline`, or it couldn't tell and the refusal was for the agent): **Foundry's server is on, but it can't take a stop yet. Try again in a minute.**
+- The check confirmed nothing, or gave no answer within 12 seconds: the card stays as it was, and the notice is the past-tense sentence, so the Member sees why nothing happened.
 
-A notice goes with the next status answer, as before. It sits inside the card, so it is set off from the meaning line by a 1.5px navy rule rather than framed as a notice. Focus is as before: a refused stop returns it to Stop Foundry, and when the control goes it moves to the state line. When the check ends in an access problem, the refusal is still said.
+A notice goes with the next status answer, as before. It sits inside the card, so it is set off from the meaning line by a 1.5px navy rule rather than framed as a notice. Focus is as before: a refused stop returns it to Stop Foundry while that is still offered, and when the control goes it moves to the state line. When the check ends in an access problem, the refusal is still said.
 
 ### The rest of the card and page
 

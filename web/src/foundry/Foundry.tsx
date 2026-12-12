@@ -21,8 +21,8 @@ import {
   pageTitle,
   pollDelay,
   rechecked,
-  refusalMessage,
   refusalNotice,
+  refusalSaid,
   segments,
   STALE_MS,
   STILL_NO_ACCESS,
@@ -86,6 +86,20 @@ const inView = (el: Element) => {
 
 // How long Check again's "Checked just now" stays before it would be untrue.
 const RECHECKED_MS = 10_000;
+// How long a refused change waits for the check it prompts. The backend
+// answers a check within 8 seconds; past this the page stops waiting.
+const RECHECK_MS = 12_000;
+
+// within is the promise's value, or null if it takes longer than `ms`.
+function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const t = window.setTimeout(() => resolve(null), ms);
+    void p.then((v) => {
+      window.clearTimeout(t);
+      resolve(v);
+    });
+  });
+}
 
 export const FoundryAdmin = () => <Foundry admin />;
 
@@ -307,28 +321,33 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     async (of: Change, answer: ChangeAnswer, id: number) => {
       if (answer.kind === "refused") {
         const checkId = ++latest.current;
-        const status = await getStatus(admin);
-        const reason = refusalMessage(answer);
-        // Nothing else asks while a change is on its way, so this check is
-        // the newest; were it not, the refusal is still said.
-        if (checkId !== latest.current) {
-          setRequest(IDLE);
+        const status = await within(getStatus(admin), RECHECK_MS);
+        const reason = refusalSaid(answer);
+        // The stop's question goes with a refused stop. While Stop Foundry
+        // is still offered, focus goes back to it; otherwise to the state
+        // line, as for any control an answer takes away.
+        const refocus = (after: Availability | null) => {
+          if (of !== "stop" || control(after) !== "stop") return;
+          focusNext.current = "stop";
+          hadFocus.current = null;
+        };
+        // The check gave no answer in time, or a newer one overtook it:
+        // the card stays as it is, and says what was refused. The page's
+        // own checks start again and the next answer takes the notice away.
+        if (!status || checkId !== latest.current) {
+          noteFocus();
+          refocus(shown.current);
+          setRequest({ kind: "refused", message: reason });
           say(reason);
           return;
         }
         const at = Date.now();
         const next = take(current.current, status, at);
-        const notice = refusalNotice(answer, next && availability(next, at));
-        // A reason that has passed is said as the notice says it; one whose
-        // control has gone is said as it was, before the state that took it.
+        const after = next && availability(next, at);
+        const notice = refusalNotice(answer, after, status.kind === "status" ? status.status.agent : undefined);
         apply(status, checkId, notice || reason);
-        // The question goes with a refused stop. While Stop Foundry is still
-        // offered, focus goes back to it; otherwise to the state line, as
-        // for any control an answer takes away.
-        if (of === "stop" && notice) {
-          focusNext.current = "stop";
-          hadFocus.current = null;
-        }
+        refocus(after);
+        // After apply, whose own update would take a refusal's notice away.
         setRequest(notice ? { kind: "refused", message: notice } : IDLE);
         return;
       }
@@ -339,7 +358,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
       // arrived; a screen reader hears the same, not a failed check.
       if (unsure && id === latest.current) say(unsureMessage(of));
     },
-    [admin, apply, say],
+    [admin, apply, noteFocus, say],
   );
 
   // A start or a stop waits for Check again's answer, so it acts on the
@@ -610,7 +629,7 @@ function CheckAvailability({
             Checking Foundry…
           </p>
         )}
-        {d && offered && (
+        {d && (offered || request.kind === "refused") && (
           <ChangeControls
             offered={offered}
             request={request}
@@ -643,7 +662,8 @@ function CheckAvailability({
 // stopped, when Open Foundry has dropped to its quiet face, so one custard
 // control stays the rule. Stop Foundry is quiet and asks before it acts: the
 // question and its two answers take the button's place, and a refusal
-// stands above the control as a notice. Pressing "Nobody is, stop" is the
+// stands above the control as a notice, or alone when the check it
+// prompted confirmed nothing and no control is offered. Pressing "Nobody is, stop" is the
 // Member's confirmation that nobody is playing, which the site sends. While
 // Check again asks, the change waits for its answer, but the question can
 // still be answered with Keep it running.
@@ -658,7 +678,7 @@ function ChangeControls({
   stopRef,
   questionRef,
 }: {
-  offered: Change;
+  offered: Control;
   request: Request;
   refreshing: boolean;
   onStart: () => void;
