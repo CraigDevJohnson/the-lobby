@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+} from "react";
 import { Confirm } from "../Confirm";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
@@ -10,18 +18,22 @@ import { DeviceTabs, JoinSteps, useDevice, WorldValues, type Device } from "./Jo
 import {
   allUnconfirmed,
   announcement,
+  ANSWERED,
   canStart,
   canStop,
+  cardId,
   describe,
   hasDetails,
   lead,
   pageTitle,
   pollDelay,
   RECHECKED,
+  RECHECKED_ALL,
   refusalMessage,
   SLOW_START,
   SLOW_START_MS,
   STILL_NO_ACCESS,
+  STILL_UNAVAILABLE,
   unconfirmed,
   UNNAMED,
   worldKey,
@@ -42,13 +54,32 @@ import { WorldPlot } from "./WorldPlot";
 // private in it; the worlds, their status and addresses appear only once
 // the site has confirmed the Member's minecraft grant.
 
+// "unavailable" is a status check that got no answer before the page had any
+// world to show, so there is nothing to show as unconfirmed either.
 type View =
   | { kind: "checking" }
   | { kind: "signed-out" }
   | { kind: "denied" }
-  | { kind: "access-failed"; retrying: boolean; retried?: boolean }
+  | { kind: Retryable; retrying: boolean; retried?: boolean }
   | { kind: "not-configured" }
   | { kind: "worlds"; worlds: World[] };
+
+// The problems a Member can ask about again from the page, and what it says.
+type Retryable = "access-failed" | "unavailable";
+const RETRYABLE: Record<Retryable, { title: string; detail: string; retry: string; still: string }> = {
+  "access-failed": {
+    title: "We couldn’t check your access.",
+    detail: "This doesn’t mean your access has changed.",
+    retry: "Retry",
+    still: STILL_NO_ACCESS,
+  },
+  unavailable: {
+    title: "We can’t confirm the server status.",
+    detail: "The Minecraft server didn’t answer, so there’s nothing to start or join here yet. This page keeps checking.",
+    retry: "Check again",
+    still: STILL_UNAVAILABLE,
+  },
+};
 
 // What the page is doing about a world's Start or Stop, apart from what the
 // world says. "confirming": Stop was pressed and the card is asking whether
@@ -66,6 +97,9 @@ type Request =
 
 const IDLE: Request = { kind: "idle" };
 
+// The key of the board's own Check status again, which no world's id can be.
+const BOARD = "*";
+
 // Focus moves the page makes don't scroll it, unless the control the Member
 // was using went while they looked at it and its replacement is out of view.
 const focusHere = (el: HTMLElement | null | undefined, scroll = false) => el?.focus({ preventScroll: !scroll });
@@ -74,6 +108,18 @@ const inView = (el: Element) => {
   const r = el.getBoundingClientRect();
   return r.bottom > 0 && r.top < window.innerHeight;
 };
+
+// A ready world's name in the lead goes to its card: the card's top comes
+// into view and focus lands on its state, so what follows in the card (Copy
+// address) is next.
+function toCard(e: MouseEvent<HTMLAnchorElement>) {
+  const card = document.getElementById(e.currentTarget.hash.slice(1));
+  const line = card?.querySelector<HTMLElement>(".mc-state");
+  if (!card || !line) return;
+  e.preventDefault();
+  card.scrollIntoView({ block: "start" });
+  focusHere(line);
+}
 
 // The world a page element belongs to, read from its card.
 const cardOf = (el: Element | null) => el?.closest("[data-world]")?.getAttribute("data-world") ?? null;
@@ -124,6 +170,8 @@ export function Launcher() {
   const stopButtons = useRef(new Map<string, HTMLButtonElement>());
   const questions = useRef(new Map<string, HTMLParagraphElement>());
   const problemTitle = useRef<HTMLParagraphElement>(null);
+  // The page is showing that the first status check got no answer.
+  const noAnswer = useRef(false);
   // What had focus as an answer was applied, whether it was in view, and
   // which card it was in.
   const hadFocus = useRef<{ el: Element; seen: boolean; key: string | null } | null>(null);
@@ -148,14 +196,20 @@ export function Launcher() {
       active && active !== document.body ? { el: active, seen: inView(active), key: cardOf(active) ?? key } : null;
   };
 
-  // Signed out, no access, or no server: nothing private stays on screen,
-  // and no answer still on its way can put it back.
-  const showProblem = (answer: Exclude<Problem, { kind: "unavailable" }>) => {
+  // Signed out, no access, no server, or no status before any world was
+  // shown: nothing private stays on screen, and no answer still on its way
+  // can put it back.
+  const showProblem = (answer: Problem) => {
     const id = ++seq.current;
     lastCheck.current = id;
     for (const key of Object.keys(lastFor.current)) lastFor.current[key] = id;
     current.current = null;
-    setView(answer.kind === "access-failed" ? { kind: "access-failed", retrying: false } : { kind: answer.kind });
+    noAnswer.current = answer.kind === "unavailable";
+    setView(
+      answer.kind === "access-failed" || answer.kind === "unavailable"
+        ? { kind: answer.kind, retrying: false }
+        : { kind: answer.kind },
+    );
   };
 
   // show puts worlds on screen. A refusal was true when it was given; a
@@ -180,12 +234,16 @@ export function Launcher() {
       const was = (w: World) => before?.find((b) => worldKey(b) === worldKey(w))?.state;
       if (worlds.some((w) => changed(worldKey(w)) && was(w) && was(w) !== "ready" && w.state === "ready"))
         setWaves((n) => n + 1);
+      // Worlds that take the place of "no answer" are always said, even
+      // when each is merely stopped, which a first arrival leaves unsaid.
+      const answered = noAnswer.current;
+      noAnswer.current = false;
       say(
         worlds
           .filter((w) => changed(worldKey(w)))
           .map((w) => announcement(was(w), w, named(w)))
           .filter(Boolean)
-          .join(" "),
+          .join(" ") || (answered ? ANSWERED : ""),
       );
     },
     [say],
@@ -199,13 +257,15 @@ export function Launcher() {
       if (id !== lastCheck.current) return false;
       rememberFocus(null);
       setRechecked(null);
-      if (answer.kind !== "worlds" && answer.kind !== "unavailable") {
+      const before = current.current;
+      let fresh: World[];
+      if (answer.kind === "worlds") fresh = answer.worlds;
+      else if (answer.kind === "unavailable" && before) fresh = allUnconfirmed(before);
+      else {
         showProblem(answer);
         return true;
       }
-      const before = current.current;
       const newer = (key: string) => (lastFor.current[key] ?? 0) > id;
-      const fresh = answer.kind === "worlds" ? answer.worlds : allUnconfirmed(before);
       const worlds = fresh.map((w) => (newer(worldKey(w)) && before?.find((b) => worldKey(b) === worldKey(w))) || w);
       show(worlds, (key) => !newer(key));
       return true;
@@ -223,7 +283,9 @@ export function Launcher() {
       if (answer.kind !== "status" && answer.kind !== "unavailable") return showProblem(answer);
       const before = current.current ?? [];
       const prev = before.find((w) => worldKey(w) === key) ?? null;
-      const status = answer.kind === "status" ? answer.status : prev ? unconfirmed(prev) : unconfirmed(null);
+      const status = answer.kind === "status" ? answer.status : prev && unconfirmed(prev);
+      // No answer about a world the page no longer shows: nothing to show.
+      if (!status) return;
       // The answer is that one world's status. It keeps the world's id, and
       // its name when the answer gives none.
       const world: World = {
@@ -256,6 +318,14 @@ export function Launcher() {
   // A backend that lists no worlds has one server, which the page calls
   // "the server" and whose values it labels as the server's.
   const listsWorlds = !!worlds?.some((w) => w.id);
+  // When no world is confirmed, one Check status again serves the board,
+  // rather than the same button in every column.
+  const checkBoard = !!worlds && worlds.length > 1 && worlds.every((w) => w.state === "unknown");
+  // Side by side, the worlds stand in rows of up to three, evened out: four
+  // make two rows of two. The last world spans what its row has left.
+  const count = worlds?.length ?? 0;
+  const columns = Math.ceil(count / Math.ceil(count / 3)) || 1;
+  const columnsLeft = columns - ((count - 1) % columns);
   // A world the page has no drawing for is told apart by its flag, which
   // comes from its id and from the worlds listed before it.
   const ids = worlds?.map((w) => w.id ?? "").join(" ") ?? "";
@@ -266,14 +336,20 @@ export function Launcher() {
   // again when it is shown. Polling never moves focus or the device choice.
   // It pauses while a Start, Stop or Check status again is on its way: a
   // check that crossed the request would be the newer call and replace the
-  // request's own answer, perhaps with the state from before it.
-  const busy = Object.values(requests).some((r) => r.kind === "asking") || refreshing !== null;
+  // request's own answer, perhaps with the state from before it. With no
+  // status at all yet it keeps asking too, rarely, and pauses for Check
+  // again. Each answer is a new view, so the next check counts from it.
+  const busy =
+    Object.values(requests).some((r) => r.kind === "asking") ||
+    refreshing !== null ||
+    (view.kind === "unavailable" && view.retrying);
   useEffect(() => {
-    if (!worlds || busy) return;
+    if ((view.kind !== "worlds" && view.kind !== "unavailable") || busy) return;
+    const delay = pollDelay(view.kind === "worlds" ? view.worlds : []);
     let timer = 0;
     const schedule = () => {
       window.clearTimeout(timer);
-      if (document.visibilityState === "visible") timer = window.setTimeout(() => void check(), pollDelay(worlds));
+      if (document.visibilityState === "visible") timer = window.setTimeout(() => void check(), delay);
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") void check();
@@ -285,7 +361,7 @@ export function Launcher() {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [worlds, busy, check]);
+  }, [view, busy, check]);
 
   useEffect(() => {
     const had = hadFocus.current;
@@ -385,7 +461,13 @@ export function Launcher() {
     async (key: string) => {
       if (refreshing !== null) return;
       setRefreshing(key);
-      const state = () => current.current?.find((w) => worldKey(w) === key)?.state;
+      // What the check is about: its card's world, or every world for the
+      // board's.
+      const state = () =>
+        (current.current ?? [])
+          .filter((w) => key === BOARD || worldKey(w) === key)
+          .map((w) => w.state)
+          .join(" ");
       const before = state();
       const { answer, shown } = await check();
       setRefreshing(null);
@@ -397,28 +479,33 @@ export function Launcher() {
           Object.fromEntries(Object.entries(all).map(([k, r]) => [k, r.kind === "unsure" ? IDLE : r])),
         );
       if ((answer.kind === "worlds" || answer.kind === "unavailable") && state() === before) {
-        setRechecked(key);
-        say(RECHECKED);
+        // A card's check that left no world confirmed is the board's now.
+        const now = current.current ?? [];
+        const board = key === BOARD || (now.length > 1 && now.every((w) => w.state === "unknown"));
+        setRechecked(board ? BOARD : key);
+        say(board ? RECHECKED_ALL : RECHECKED);
       }
     },
     [refreshing, check, say],
   );
 
-  // Retry likewise keeps focus, and says and shows it when access still
-  // can't be checked.
-  const retryAccess = useCallback(async () => {
-    if (view.kind === "access-failed" && view.retrying) return;
-    setView({ kind: "access-failed", retrying: true });
+  // Retry and Check again likewise keep focus, and say and show it when the
+  // problem is still there.
+  const retry = useCallback(async () => {
+    if ((view.kind !== "access-failed" && view.kind !== "unavailable") || view.retrying) return;
+    const { kind } = view;
+    setView({ kind, retrying: true });
     const { answer, shown } = await check();
-    if (shown && answer.kind === "access-failed") {
-      setView((v) => (v.kind === "access-failed" ? { ...v, retried: true } : v));
-      say(STILL_NO_ACCESS);
+    if (shown && answer.kind === kind) {
+      setView((v) => (v.kind === kind ? { ...v, retried: true } : v));
+      say(RETRYABLE[kind].still);
     }
   }, [view, check, say]);
 
   const member = view.kind !== "checking" && view.kind !== "signed-out";
-  // The lead says what to do now. A Member who can't use the Launcher yet
-  // isn't told to start anything; the problem says what's wrong.
+  // The lead says what to do now. Until access is confirmed it only says
+  // what the page is for, and a Member who can't use the Launcher sees the
+  // problem in its place.
   const showLead = view.kind === "checking" || view.kind === "signed-out" || view.kind === "worlds";
 
   return (
@@ -446,7 +533,15 @@ export function Launcher() {
             paragraph once the worlds are in, so nothing moves as they arrive. */}
         {showLead && (
           <Settle key={worlds ? "worlds" : "arriving"} as="p" className="mc-lead" box>
-            {lead(worlds)}
+            {lead(worlds).map((part) =>
+              typeof part === "string" ? (
+                part
+              ) : (
+                <a key={part.href} href={part.href} onClick={toCard}>
+                  {part.world}
+                </a>
+              ),
+            )}
           </Settle>
         )}
 
@@ -479,22 +574,18 @@ export function Launcher() {
           </ProblemPanel>
         )}
 
-        {view.kind === "access-failed" && (
-          <ProblemPanel
-            titleRef={problemTitle}
-            title="We couldn’t check your access."
-            detail="This doesn’t mean your access has changed."
-          >
+        {(view.kind === "access-failed" || view.kind === "unavailable") && (
+          <ProblemPanel titleRef={problemTitle} title={RETRYABLE[view.kind].title} detail={RETRYABLE[view.kind].detail}>
             <button
               className="tactile tactile-small"
               type="button"
               aria-disabled={view.retrying ? true : undefined}
               data-busy={view.retrying || undefined}
-              onClick={retryAccess}
+              onClick={retry}
             >
-              {view.retrying ? "Checking…" : "Retry"}
+              {view.retrying ? "Checking…" : RETRYABLE[view.kind].retry}
             </button>
-            {view.retried && !view.retrying && <p className="mc-rechecked">{STILL_NO_ACCESS}</p>}
+            {view.retried && !view.retrying && <p className="mc-rechecked">{RETRYABLE[view.kind].still}</p>}
           </ProblemPanel>
         )}
 
@@ -522,7 +613,25 @@ export function Launcher() {
               <div className="mc-board-bar">
                 <DeviceTabs device={device} choose={choose} />
               </div>
-              <Settle className="mc-worlds" within=".mc-server">
+              {checkBoard && (
+                <div className="mc-board-check">
+                  <button
+                    className="quiet-button mc-refresh"
+                    type="button"
+                    aria-disabled={refreshing !== null ? true : undefined}
+                    data-busy={refreshing !== null || undefined}
+                    onClick={refreshing !== null ? undefined : () => void refresh(BOARD)}
+                  >
+                    {refreshing !== null ? "Checking status…" : "Check status again"}
+                  </button>
+                  {rechecked !== null && refreshing === null && <p className="mc-rechecked">{RECHECKED_ALL}</p>}
+                </div>
+              )}
+              <Settle
+                className="mc-worlds"
+                within=".mc-server"
+                style={{ "--mc-columns": columns } as CSSProperties}
+              >
                 {worlds.map((w, i) => {
                   const key = worldKey(w);
                   return (
@@ -533,6 +642,7 @@ export function Launcher() {
                       refreshing={refreshing === key}
                       anyRefreshing={refreshing !== null}
                       rechecked={rechecked === key}
+                      boardChecks={checkBoard}
                       say={say}
                       onStart={() => void start(w)}
                       onConfirmStop={() => confirmStop(key)}
@@ -547,6 +657,7 @@ export function Launcher() {
                       beat={beats}
                       variant={w.id ? flags.get(w.id) : undefined}
                       order={i}
+                      span={i === count - 1 ? columnsLeft : 1}
                     />
                   );
                 })}
@@ -594,6 +705,7 @@ function WorldCard({
   refreshing,
   anyRefreshing,
   rechecked,
+  boardChecks,
   say,
   onStart,
   onConfirmStop,
@@ -608,6 +720,7 @@ function WorldCard({
   beat,
   variant,
   order,
+  span,
 }: {
   world: World;
   request: Request;
@@ -616,6 +729,8 @@ function WorldCard({
   refreshing: boolean;
   anyRefreshing: boolean;
   rechecked: boolean;
+  // The board's own Check status again stands in for this card's.
+  boardChecks: boolean;
   say: (text: string) => void;
   onStart: () => void;
   onConfirmStop: () => void;
@@ -633,6 +748,8 @@ function WorldCard({
   beat: number;
   variant: Variant | undefined;
   order: number;
+  // How many of its row's columns the world takes, side by side.
+  span: number;
 }) {
   const name = named(world);
   const state = world.state;
@@ -646,10 +763,11 @@ function WorldCard({
   // The request the card could not confirm, once the state is shown as
   // unconfirmed.
   const unsure = request.kind === "unsure" && state === "unknown" ? request.of : null;
-  const starting = state === "starting" || asking;
-  // Start stays in place, unavailable, while a start is on its way, so a
-  // second tap does nothing and focus is not lost.
-  const showStart = !unsure && (canStart(state) || starting);
+  // Start is there while the world can be started. It stays in place,
+  // unavailable, while this page's own start is on its way, so a second tap
+  // does nothing and focus is not lost; once the world says it is starting
+  // there is nothing to press. A world someone else started never shows it.
+  const showStart = !unsure && (canStart(state) || asking);
   const showStop = !unsure && canStop(state);
   const confirming = showStop && (request.kind === "confirming" || stopping);
   // The Stop control and the question's irreversible answer name the same thing.
@@ -666,14 +784,20 @@ function WorldCard({
   // At Ready the joining help says what to do, unless there is nothing to
   // join with yet.
   const showMessage = unsure !== null || state !== "ready" || !hasDetails(world.connection);
-  const id = `world-${world.id ?? "server"}`;
+  const id = cardId(world);
   // Start rises onto its base when the world can be started again while the
   // page is open, as Copy address does when it turns ready.
   const startButton = useRef<HTMLButtonElement>(null);
-  useRise(startButton, showStart && !starting);
+  useRise(startButton, showStart && !asking);
 
   return (
-    <section className="mc-server" data-world={worldKey(world)} aria-labelledby={`${id}-title`}>
+    <section
+      id={id}
+      className="mc-server"
+      data-world={worldKey(world)}
+      aria-labelledby={`${id}-title`}
+      style={span > 1 ? ({ "--mc-span": span } as CSSProperties) : undefined}
+    >
       <div className="mc-server-head">
         {/* The plot draws the state the words show: once Start is pressed it is
             already starting, as the label is. */}
@@ -704,11 +828,11 @@ function WorldCard({
             ref={startButton}
             className="tactile mc-start"
             type="button"
-            aria-disabled={starting ? true : undefined}
-            data-busy={starting || undefined}
-            onClick={starting ? undefined : onStart}
+            aria-disabled={asking ? true : undefined}
+            data-busy={asking || undefined}
+            onClick={asking ? undefined : onStart}
           >
-            {starting
+            {asking
               ? "Starting…"
               : state === "failed"
                 ? name
@@ -728,7 +852,11 @@ function WorldCard({
         )}
         {confirming && (
           <Confirm
-            question={`${name ? `Stop ${name}?` : "Stop the server?"} Everyone’s progress is saved first.`}
+            question={
+              name
+                ? `Stop ${name}? It stops only if nobody is playing in it.`
+                : "Stop the server? It stops only if nobody is playing on it."
+            }
             keep="Keep playing"
             confirm={stopLabel}
             waiting="Stopping…"
@@ -740,7 +868,7 @@ function WorldCard({
           />
         )}
 
-        {(state === "unknown" || unsure) && (
+        {(state === "unknown" || unsure) && !boardChecks && (
           <>
             <button
               className="quiet-button mc-refresh"
@@ -756,8 +884,6 @@ function WorldCard({
         )}
 
         {state === "starting" && slow && <p className="mc-note">{SLOW_START}</p>}
-
-        {starting && <p className="mc-note">You can get your connection details ready while it starts.</p>}
       </div>
 
       <div className="mc-server-join">
