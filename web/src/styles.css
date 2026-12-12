@@ -5004,12 +5004,12 @@ a:hover {
   font-size: 1.1875rem;
 }
 
+/* A refusal sits in the card, so it is set off by a rule, not framed as a
+   card of its own. */
 .fd-refused {
   margin-bottom: 0.875rem;
-  padding: 0.75rem 1.25rem;
-  border: 2px solid var(--navy);
-  border-radius: 1rem;
-  background: var(--seafoam-light);
+  padding-top: 0.875rem;
+  border-top: 1.5px solid var(--navy);
   font-weight: 600;
   line-height: 1.4;
   text-wrap: pretty;
@@ -5109,6 +5109,15 @@ a:hover {
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--seafoam-light);
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+/* Foundry Admin's For players: one quiet line with a link in it. */
+.fd-players p {
+  max-width: 44ch;
+  margin-top: 1rem;
   font-weight: 600;
   line-height: 1.4;
   text-wrap: pretty;
