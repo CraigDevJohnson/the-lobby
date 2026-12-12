@@ -1,7 +1,20 @@
+import { useEffect } from "react";
+import { PAGES } from "./pages";
 import { Robot } from "./Robot";
 import { Ground, LeftFoliage, RightFoliage } from "./Scenery";
 
 export type SignInNotice = "not-invited" | "failed" | "unavailable";
+
+// The sign-in outcomes the welcome explains. The server answers
+// /?signin=<outcome> with the welcome prerendered with its notice
+// (internal/web/ui.go), so the notice is there at first paint.
+export const SIGN_IN_NOTICES: readonly SignInNotice[] = ["not-invited", "failed", "unavailable"];
+
+// The sign-in outcome an address's query names, if the welcome explains it.
+export function signInNotice(search: string): SignInNotice | undefined {
+  const outcome = new URLSearchParams(search).get("signin");
+  return SIGN_IN_NOTICES.find((notice) => notice === outcome);
+}
 
 // What the welcome may say above Sign in: a sign-in outcome, or that sign-out
 // finished (the signed-out page).
@@ -13,6 +26,20 @@ const NOTICES: Record<WelcomeNotice, string> = {
   unavailable: "Sign-in isn’t available right now. Please try again later.",
   "signed-out": "You’re signed out on this browser. You can sign in again in a minute.",
 };
+
+// The public front page. It arrives already showing any sign-in outcome,
+// which then leaves the address.
+export function WelcomePage({ notice }: { notice?: SignInNotice }) {
+  useEffect(() => {
+    document.title = PAGES.welcome.title;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("signin")) {
+      url.searchParams.delete("signin");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+  }, []);
+  return <Welcome notice={notice} />;
+}
 
 export function Welcome({ notice }: { notice?: WelcomeNotice }) {
   return (
