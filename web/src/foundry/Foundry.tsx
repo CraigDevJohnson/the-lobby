@@ -623,7 +623,7 @@ function CheckAvailability({
           <>
             <p ref={statusRef} className="fd-state" tabIndex={-1}>
               <StatusMark mark={d.mark} stale={d.stale} />
-              {d.label}
+              <span className="fd-state-words">{d.label}</span>
             </p>
             <p className="fd-when">
               <time dateTime={new Date(d.at).toISOString()}>{d.when}</time>
@@ -635,7 +635,7 @@ function CheckAvailability({
             <span className="fd-mark fd-mark-checking">
               <Dots />
             </span>
-            Checking Foundry…
+            <span className="fd-state-words">Checking Foundry…</span>
           </p>
         )}
         {d && (offered || request.kind === "refused") && (
