@@ -45,14 +45,14 @@ export function Tabletop({ lit }: { lit: boolean }) {
       </g>
 
       <path
-        d="m67 115 11 5.5v6L67 121z"
+        d="m62 112.4 22 11.1v6.5L62 118.9z"
         fill={lit ? "var(--custard)" : "var(--navy)"}
         stroke="var(--navy)"
         strokeWidth="2.5"
         strokeLinejoin="round"
       />
       {lit && (
-        <path d="m61 116-7-2m13 0-4-7m12 12 2-6" fill="none" stroke="var(--navy)" strokeWidth="2.5" strokeLinecap="round" />
+        <path d="m56 113.4-7-2m13 0-4-7m20 16 2-6" fill="none" stroke="var(--navy)" strokeWidth="2.5" strokeLinecap="round" />
       )}
     </svg>
   );
