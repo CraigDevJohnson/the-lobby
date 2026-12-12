@@ -193,6 +193,20 @@
     margin-bottom: 0.5rem;
   }
 
+  /* On Foundry Admin the controls come first, so Start Foundry is in the
+     first screen of a phone. */
+  .fd-admin .fd-tabletop {
+    display: none;
+  }
+
+  .fd-admin .fd-workspace {
+    margin-top: 1rem;
+  }
+
+  .fd-admin .fd-change {
+    margin-top: 1rem;
+  }
+
   .fd-open-area {
     padding: 1.25rem;
   }
