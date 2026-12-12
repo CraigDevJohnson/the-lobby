@@ -744,6 +744,7 @@ a:hover {
 }
 
 .lobby-cabinet .lobby-lead {
+  min-height: 1.5em;
   margin-top: 0.75rem;
   color: var(--seafoam);
 }
@@ -775,9 +776,15 @@ a:hover {
   border-bottom: 2px solid var(--navy);
 }
 
+/* auto-fill keeps the same columns in both sections, so Admin Tools line up
+   under Your Tools and the arrow keys move straight down them. */
 .lobby-cabinet .tool-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
   gap: 0.875rem;
+}
+
+.lobby-cabinet .tool-card:only-child {
+  grid-column: 1 / -1;
 }
 
 /* Tiles rise into place in reading order as the Member's Tools arrive
@@ -799,6 +806,7 @@ a:hover {
   flex-direction: column;
   align-items: center;
   gap: 0.625rem;
+  margin-block: auto;
   text-align: center;
 }
 
@@ -888,12 +896,19 @@ a:hover {
    pointer while the keyboard leads never looks picked too. */
 .lobby-cabinet:not([data-live]) .tool-card:has(.tactile:is(:hover, :focus-visible)),
 .lobby-cabinet .tool-card[data-picked] {
-  background: var(--limb);
+  background: var(--leaf-mid);
 }
 
 .lobby-cabinet .lobby-status,
 .lobby-cabinet .lobby-problem {
   margin-top: 0;
+}
+
+/* The cabinet's screen is already the panel, so the problem sits on it. */
+.lobby-cabinet .lobby-problem {
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .lobby-cabinet .lobby-footer {
@@ -1334,6 +1349,22 @@ a:hover {
   }
 }
 
+/* A laptop's browser window is often shorter than 50rem. There the sign and
+   its lead give up some height, so Admin Tools start nearer the fold. */
+@media (max-height: 50rem) {
+  .lobby-cabinet .lobby-intro {
+    padding-block: 0.75rem 1rem;
+  }
+
+  .lobby-cabinet .lobby-title {
+    font-size: clamp(2.375rem, min(6.2vw, 8.5vh), 4.6rem);
+  }
+
+  .lobby-cabinet .lobby-lead {
+    margin-top: 0.5rem;
+  }
+}
+
 /* Phones set the tile's glyph beside its name, and so does the launch, a
    little larger, so each part grows out of its counterpart without crossing. */
 @media (max-width: 35rem) {
@@ -1341,19 +1372,29 @@ a:hover {
     padding-inline: clamp(0.75rem, 4vw, 1.25rem);
   }
 
+  /* One row a tile: Open drops below the name only when the name's longest
+     word leaves it no room. */
   .lobby-cabinet .tool-card {
+    flex-flow: row wrap;
     min-height: 0;
   }
 
   .lobby-cabinet .tool-card-name {
+    flex: 1 1 0;
     flex-direction: row;
     gap: 0.75rem;
-    width: 100%;
     text-align: left;
   }
 
   .lobby-cabinet .tool-card-name h3 {
     max-width: none;
+    overflow-wrap: break-word;
+  }
+
+  .lobby-cabinet .tool-card .tactile {
+    align-self: center;
+    margin-inline-start: auto;
+    padding-inline: 0.75rem;
   }
 
   .cabinet-launch-scene {
@@ -1379,10 +1420,15 @@ a:hover {
   }
 }
 
-/* The narrowest phones keep the title on one line inside its marquee. */
+/* The narrowest phones keep the title on one line inside its marquee, and
+   give every tile's Open a row of its own. */
 @media (max-width: 22rem) {
   .lobby-marquee {
     padding-inline: calc(var(--bulb) * 2);
+  }
+
+  .lobby-cabinet .tool-card .tactile {
+    flex-basis: 100%;
   }
 }
 
@@ -2542,15 +2588,31 @@ a:hover {
   color: var(--seafoam-light);
 }
 
-/* One column per world, in the backend's order. Each column spans the
-   board's four rows (name, state, action, values) as a subgrid, so the
-   same row lines up across the worlds whatever each one holds. */
+/* When no world is confirmed, the board's one Check status again sits on
+   a strip of card above the worlds, ruled off by the board's navy. */
+.mc-board-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 2px;
+  padding: 1rem 1.5rem;
+  background: var(--card);
+}
+
+.mc-board-check > .mc-rechecked {
+  margin-top: 0;
+}
+
+/* One column per world, in the backend's order, in rows of up to three
+   evened out: four worlds make two rows of two (Launcher.tsx sets the
+   count, and the span that lets the last world close its row). Each column
+   spans its row's four tracks (name, state, action, values) as a subgrid,
+   so the same row lines up across the worlds whatever each one holds. */
 .mc-worlds {
   display: grid;
-  grid-template-rows: repeat(4, auto);
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 0 2px;
+  grid-template-columns: repeat(var(--mc-columns, 3), minmax(0, 1fr));
+  gap: 2px;
   /* How wide each world's plot is drawn (minecraft/plots.css). */
   --mc-plot: clamp(6.5rem, 9vw, 8.5rem);
 }
@@ -2558,6 +2620,7 @@ a:hover {
 .mc-server {
   display: grid;
   grid-row: span 4;
+  grid-column: span var(--mc-span, 1);
   grid-template-rows: subgrid;
   grid-template-columns: minmax(0, 1fr);
   row-gap: 0;
@@ -2696,7 +2759,7 @@ a:hover {
   stroke-dashoffset: 1;
 }
 
-.mc-glyph:is([data-mark="on"], [data-mark="off"], [data-mark="problem"]) .mc-glyph-hex {
+.mc-glyph:is([data-mark="on"], [data-mark="off"], [data-mark="problem"], [data-mark="closed"]) .mc-glyph-hex {
   stroke-dashoffset: 0;
 }
 
@@ -2734,6 +2797,10 @@ a:hover {
   stroke-width: 2.6;
 }
 
+.mc-glyph-bar path {
+  stroke-width: 2;
+}
+
 .mc-glyph circle {
   fill: var(--navy);
   stroke: none;
@@ -2761,6 +2828,7 @@ a:hover {
 .mc-glyph-moon,
 .mc-glyph-busy,
 .mc-glyph-bang,
+.mc-glyph-bar,
 .mc-glyph-ask {
   opacity: 0;
   transform: scale(0.6);
@@ -2770,6 +2838,7 @@ a:hover {
 .mc-glyph[data-mark="off"] .mc-glyph-moon,
 .mc-glyph[data-mark="busy"] .mc-glyph-busy,
 .mc-glyph[data-mark="problem"] .mc-glyph-bang,
+.mc-glyph[data-mark="closed"] .mc-glyph-bar,
 .mc-glyph[data-mark="unknown"] .mc-glyph-ask {
   opacity: 1;
   transform: none;
@@ -2783,9 +2852,10 @@ a:hover {
   transform-origin: 16px 16px;
 }
 
-/* The turning arrow is the Launcher's only looping motion. */
+/* The arrow turns once as the mark arrives, then rests: a start can take
+   minutes, and nothing on the page loops while it waits. */
 .mc-glyph[data-mark="busy"] .mc-glyph-turn {
-  animation: mc-turn 1.4s linear infinite;
+  animation: mc-turn 1.2s var(--ease-out);
 }
 
 @keyframes mc-turn {
@@ -2973,7 +3043,7 @@ a:hover {
   background: color-mix(in srgb, var(--seafoam-light) 40%, transparent);
 }
 
-.mc-tab[aria-selected="true"]::after {
+.mc-tab[aria-checked="true"]::after {
   background: var(--seafoam);
 }
 
@@ -3014,7 +3084,7 @@ a:hover {
 
 /* The chosen tab's own underline steps aside at once, with no fade under
    the marker that has taken its place. */
-.mc-tabs[data-marker] .mc-tab[aria-selected="true"]::after {
+.mc-tabs[data-marker] .mc-tab[aria-checked="true"]::after {
   background: none;
   transition: none;
 }
@@ -3052,7 +3122,7 @@ a:hover {
   font: 500 1.0625rem/1.2 var(--font-display);
 }
 
-.mc-tab[aria-selected="true"] .mc-tab-label {
+.mc-tab[aria-checked="true"] .mc-tab-label {
   font-weight: 700;
 }
 
@@ -3086,18 +3156,6 @@ a:hover {
 .mc-panel {
   grid-column: 1;
   padding-top: 1rem;
-}
-
-/* Console help's panel takes focus itself; its ring goes round the
-   words. */
-.mc-panel:focus-visible {
-  outline: none;
-}
-
-.mc-panel:focus-visible > .mc-console {
-  outline: 3px solid var(--navy);
-  outline-offset: 6px;
-  border-radius: 6px;
 }
 
 .mc-value {
@@ -3303,7 +3361,7 @@ a:hover {
 
 /* That target hangs 0.65rem under the block's last line and its focus ring
    6px further, so the block is cut that much lower while the steps settle.
-   It is the guide's last row at every width, with nothing under it. */
+   Under 52rem the steps follow it, and the space above them covers that. */
 .mc-guide[data-settling] > .mc-before {
   clip-path: inset(-0.75rem -0.75rem calc(-0.65rem - 7px));
 }
@@ -4815,8 +4873,8 @@ a:hover {
   }
 }
 
-/* The joining steps take one column under 52rem: the steps, then what to
-   check before joining. */
+/* The joining steps take one column under 52rem: what to check before
+   joining, then the steps. */
 @media (max-width: 52rem) {
   .mc-guide {
     grid-template-columns: minmax(0, 1fr);
@@ -4835,20 +4893,47 @@ a:hover {
    rows, which settle on their own. */
 @media (max-width: 56rem) {
   .mc-worlds {
-    grid-template-rows: none;
     grid-template-columns: minmax(0, 1fr);
-    grid-auto-flow: row;
-    grid-auto-columns: auto;
-    gap: 2px 0;
+    --mc-plot: 5.75rem;
   }
 
   .mc-server {
     grid-row: auto;
+    grid-column: auto;
     grid-template-rows: repeat(4, auto);
   }
+}
 
-  .mc-worlds {
-    --mc-plot: 5.75rem;
+/* Stacked on a window wider than a phone, such as a laptop at 200% zoom,
+   the plot stands beside the world's name and state, so a world's state is
+   in view with its name rather than a plot's height under it. */
+@media (min-width: 40rem) and (max-width: 56rem) {
+  .mc-server {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 1.25rem;
+  }
+
+  .mc-server-head {
+    display: contents;
+  }
+
+  .mc-server .mc-plot {
+    grid-row: 1 / 3;
+  }
+
+  .mc-server-name {
+    grid-column: 2;
+    align-self: end;
+  }
+
+  .mc-server-status {
+    grid-column: 2;
+    padding-top: 0.625rem;
+  }
+
+  .mc-server-act,
+  .mc-server-join {
+    grid-column: 1 / -1;
   }
 }
 
