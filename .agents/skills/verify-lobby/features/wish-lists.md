@@ -6,6 +6,7 @@ A Member with the Wish Lists grant keeps a list of gift ideas, sees the family's
 
 - `wish-start` starts the Member's own list.
 - `wish-add` adds a wish, and `wish-remove` removes one. Both are read again from the site.
+- `wish-move` moves an active wish between editable lists, including the editor’s own list, and clears its purchase marks after confirmation.
 - `wish-added` shows when each wish was added, to its editor, to the family and on a Share link, and the share panel says so. An edit, a move and every later save keep the date. A wish saved before the site kept dates shows none, and Your purchases shows no dates.
 - `wish-conflict` refuses a change made on a page that is behind, when the list was saved from somewhere else since, and keeps what was typed.
 - `wish-family` shows one Member's list, with its wishes, to another Member.
@@ -72,6 +73,50 @@ Preconditions:
 - **Refused on the link, with the button left.** A shopper's page is open on the Book Fan link. Run `lobby-verify browser fresh`, `lobby-verify browser open "$(cat "$(lobby-verify where)/book.link")"` and `lobby-verify browser expect --role button --name "Mark purchased : Marbles"`. The other shopper marks one more: `lobby-verify http POST /api/wish/shared/purchase --header "Content-Type: application/json" --data "{\"token\":\"$(cut -d '#' -f 2 "$(lobby-verify where)/book.link")\",\"wish_id\":\"$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).wishes.find((wish) => wish.title === process.argv[2]).id' "$(lobby-verify where)/http/book-focus.json" "Marbles")\",\"quantity\":1}" --expect-status 200`. Run `lobby-verify browser select --role combobox --name "How many you bought of Marbles" --option "3"` and `lobby-verify browser click --role button --name "Mark purchased : Marbles"`. The requests line shows `409 POST /api/wish/shared/purchase`. The problem takes focus and keeps it while the page reads the list again behind it, and the button is still there: `lobby-verify browser expect --role alert --text "Other shoppers already marked some of these." --state focused` and `lobby-verify browser expect --role button --name "Mark purchased : Marbles"`.
 - **Remove a managed list.** A Member who can add managed lists removes one while their own list stays, and focus goes to the heading, not to the other list's Remove list. Run `lobby-verify cli -- site member add keeper@example.test wish lobby-admin`, then `lobby-verify browser fresh`, `lobby-verify browser open /wish`, `lobby-verify browser click --role link --name "Sign in"`, `lobby-verify browser fill --role textbox --name "Email" --value "keeper@example.test"` and `lobby-verify browser click --role button --name "Sign in"`. Run `lobby-verify browser click --role button --name "Start your list"`, `lobby-verify browser fill --role textbox --name "Name your family will see" --value "Keeper"`, `lobby-verify browser click --role button --name "Save"` and `lobby-verify browser expect --role status --text "List saved."`. Run `lobby-verify browser click --role button --name "Add a managed list"`, `lobby-verify browser fill --role textbox --name "Name your family will see" --value "Baby"`, `lobby-verify browser click --role button --name "Save"` and `lobby-verify browser expect --role heading --name "Baby's list"`. Run `lobby-verify browser click --role button --name "List settings"`, `lobby-verify browser click --role button --name "Remove list"`, `lobby-verify browser expect --role button --name "Keep the list" --state focused` and `lobby-verify browser click --role button --name "Remove list"`, then `lobby-verify browser expect --role status --text "List removed."`, `lobby-verify browser expect --role heading --name "Keeper's list" --state focused` and `lobby-verify browser expect --role button --name "Remove list" --state focused --absent --timeout 1000`.
 - **A slow save.** The run's table stand-in is stopped for a moment, so a save waits as it would for a slow answer. Still the Member with their own list. Run `lobby-verify browser click --role button --name "Add a wish"`, `lobby-verify browser fill --role textbox --name "Wish title" --value "A drum"` and `lobby-verify browser click --role DisclosureTriangle --name "Tags (optional)"`, and keep how many saves the site has answered: `grep -c '"method":"PUT","path":"/api/wish/lists"' "$(lobby-verify where)/site.log" > "$(lobby-verify where)/puts-before.txt"`. Stop the table: `kill -STOP "$(node -p 'require(process.argv[1]).table.pid' "$(lobby-verify where)/run.json")"`. Run `lobby-verify browser click --role button --name "Save"`. Save keeps focus while it waits: `lobby-verify browser expect --role button --name "Saving…" --state focused --timeout 1000`. A second press sends nothing: `lobby-verify browser click --role button --name "Saving…"`. Nothing in the panel closes or changes: `lobby-verify browser click --role button --name "Cancel"`, `lobby-verify browser expect --role heading --name "Add a wish" --timeout 1000`, `lobby-verify browser fill --role textbox --name "Wish title" --value "A big drum"`, `lobby-verify browser expect --role textbox --name "Wish title" --value "A drum" --timeout 1000`, `lobby-verify browser select --role combobox --name "Priority" --option "High"` and `lobby-verify browser expect --role combobox --name "Priority" --value "No priority" --timeout 1000`. The tags stay open: `lobby-verify browser click --role DisclosureTriangle --name "Tags (optional)"` and `lobby-verify browser expect --role combobox --name "Priority" --timeout 1000`. Start the table again, even if a check above failed: `kill -CONT "$(node -p 'require(process.argv[1]).table.pid' "$(lobby-verify where)/run.json")"`. Run `lobby-verify browser expect --role status --text "Wish saved."`. The site answered one save: `lobby-verify file site.log --match '"method":"PUT"' --match '"path":"/api/wish/lists"' --count "$(( $(cat "$(lobby-verify where)/puts-before.txt") + 1 ))"`. Focus is back on the control that opened the panel: `lobby-verify browser expect --role button --name "Add a wish" --state focused`.
+- **Move a wish** (`wish-move`). Continue as Keeper after the slow save. The personal list has A drum. A second list with the same name tests the labels. A purchase on a managed list tests the notice and the result. Cancel must leave the wish alone. The two confirmed moves must each send one request.
+
+```sh
+lobby-verify browser expect --role heading --name "A drum"
+lobby-verify browser expect --role button --text "Move to list" --absent
+lobby-verify browser click --role button --name "Add a managed list"
+lobby-verify browser fill --role textbox --name "Name your family will see" --value "Keeper"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "A flute"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser click --role button --name "Mark purchased : A flute"
+lobby-verify browser click --role button --name "Add a managed list"
+lobby-verify browser fill --role textbox --name "Name your family will see" --value "Piper"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser expect --role heading --name "A flute" --absent
+lobby-verify browser click --role button --name "Keeper Managed list"
+lobby-verify browser click --role button --name "Move to list: A flute"
+lobby-verify browser expect --role radio --count 2
+lobby-verify browser expect --text "purchase marks"
+lobby-verify browser click --role radio --name "Piper Managed list"
+lobby-verify browser click --role button --name "Cancel"
+lobby-verify browser expect --role button --name "Move to list: A flute" --state focused
+lobby-verify browser expect --role button --name "Undo purchased : A flute"
+lobby-verify file site.log --match '"path":"/api/wish/move"' --match 'Mozilla/' --none
+lobby-verify browser click --role button --name "Move to list: A flute"
+lobby-verify browser click --role radio --name "Piper Managed list"
+lobby-verify browser click --role button --name "Move wish"
+lobby-verify browser expect --role heading --name "A flute" --absent
+lobby-verify browser click --role button --name "Piper Managed list"
+lobby-verify browser expect --role button --name "Mark purchased : A flute"
+lobby-verify browser click --role button --name "Move to list: A flute"
+lobby-verify browser expect --role radio --name "Keeper Managed list" --state unchecked
+lobby-verify browser click --role radio --name "Keeper Your list"
+lobby-verify browser click --role button --name "Move wish"
+lobby-verify browser expect --role heading --name "A flute" --absent
+lobby-verify browser open /wish
+lobby-verify browser expect --role button --name "Keeper Your list" --state pressed
+lobby-verify browser expect --role heading --name "A drum"
+lobby-verify browser expect --role heading --name "A flute"
+lobby-verify browser expect --role button --text "Mark purchased" --absent
+lobby-verify file site.log --match '"path":"/api/wish/move"' --match '"status":200' --match 'Mozilla/' --count 2
+```
+
 - **Proof.** For each sub-feature, report the control's files and the files after the action. For `wish-purchase`, report both shoppers' files, the family's and the owner's on both pages. The owner's show nothing by themselves: the family's, with the mark on them, are their control. For `wish-added`, report the editor's files, the family's and the shopper's, the two answers the owner's page read and the four files of titles and dates that `cmp` compared. Say that the fixture `wish-added` wrote the dates of A yo-yo and A puzzle and took A ball's away. For `wish-external-links`, report the shopper's files before the links, the editor's, the family's and the shopper's with them, the editor's and the shopper's after the removal, and the answers saved as `book-links-before.json` and `links-removed.json`. For `wish-focus`, report the file of each check with `--state focused` and of the check beside it without, `puts-before.txt` and the `file` check of `site.log` after the slow save, and say that the slow save stopped the run's table stand-in with a signal.
 
 ## Gotchas

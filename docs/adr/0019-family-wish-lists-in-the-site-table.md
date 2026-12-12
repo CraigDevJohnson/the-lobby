@@ -19,6 +19,12 @@ Purchase writes advance a separate revision from list and share edits. Condition
 
 The table keeps purchase marks as strings. Single-unit marks keep the original buyer key format. Other marks use a versioned string so a revert can still read the list and preserve purchases. The previous version shows a versioned mark as purchased, with no undo action. If it writes a list, that list's requested quantities revert to one.
 
+## Moving a wish between lists
+
+An editor can move an active wish between two lists they edit. The site takes the wish from the stored source list and appends it to the destination. The wish keeps its ID, added date, picture, quantity and other details. Purchase marks belong to gifts for the original recipient, so the move clears them for that wish alone. The editor sees the same notice whether or not anyone marked a purchase. Each list keeps its own share link and settings.
+
+One transaction checks the editor’s membership and grants, writes both lists and advances both list revisions. Each write checks the list ID, list revision and purchase revision. A concurrent purchase can be read again without discarding another shopper’s marks. A stale edit, a full destination or a wish ID already present there, including in Received, leaves both lists unchanged.
+
 ## Received wishes
 
 The list record holds up to 50 active wishes and 24 received wishes in separate ordered arrays. The limits leave room for list notes and purchase counts in one DynamoDB item. Regular saves preserve the received wishes. Only list editors can read the received wishes or move wishes between the arrays.
