@@ -24,6 +24,28 @@ import { MovingRows } from "./Moves";
 import { canChangePurchase, type Outcome } from "./purchases";
 import { WishImage } from "./WishImage";
 
+export type Failed = { id: string; message: string };
+
+const problemID = (wishID: string) => `problem-${wishID}`;
+
+// useFocusProblem moves focus to a refused change's problem once a commit
+// shows it, when the refusal took the pressed control away and left focus on
+// nothing. A control that is still there, or was put back, keeps focus.
+export function useFocusProblem(failed: Failed | null) {
+  const shown = useRef<Failed | null>(null);
+  useEffect(() => {
+    if (!failed || shown.current === failed) return;
+    const line = document.getElementById(problemID(failed.id));
+    if (!line) return;
+    shown.current = failed;
+    if (document.activeElement === document.body) line.focus();
+  });
+}
+
+export function ProblemLine({ id, message, ref }: { id: string; message: string; ref?: Ref<HTMLParagraphElement> }) {
+  return <p ref={ref} id={problemID(id)} className="wish-problem" role="alert" tabIndex={-1}>{message}</p>;
+}
+
 export const activeListFull = "The active list is full. Make room before putting a wish back.";
 
 function PurchaseSummary({ wish }: { wish: Wish }) {
@@ -274,7 +296,7 @@ export function WishItem({ wish, added, problem, problemRef, headingLevel: Headi
             </svg>
           </a>
         )}
-        {problem && <p ref={problemRef} id={`problem-${wish.id}`} className="wish-problem" role="alert" tabIndex={-1}>{problem}</p>}
+        {problem && <ProblemLine ref={problemRef} id={wish.id} message={problem} />}
       </div>
       {actions && <div className="wish-actions">{actions}</div>}
     </li>
@@ -382,7 +404,7 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
   const [reordering, setReordering] = useState(false);
   const [pending, setPending] = useState("");
   const [done, setDone] = useState("");
-  const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
+  const [failed, setFailed] = useState<Failed | null>(null);
   const search = useRef<HTMLInputElement>(null);
   // A refusal's message takes focus, as a form's does. It is drawn in its
   // wish's row, or above the list while a search or filter hides that row, so
@@ -509,7 +531,7 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
         </div>
       )}
       {failed && !quiet && !shown.some((wish) => wish.id === failed.id) && (
-        <p ref={refusal} id={`problem-${failed.id}`} className="wish-problem" role="alert" tabIndex={-1}>{failed.message}</p>
+        <ProblemLine ref={refusal} id={failed.id} message={failed.message} />
       )}
       {shown.length === 0 && wishes.length > 0 && <p className="wish-empty">No wishes match these filters.</p>}
       {board ? <MovingRows ids={[...(slotFirst ? [slot.id] : []), ...shown.map((wish) => wish.id)]}>{rows}</MovingRows>

@@ -122,33 +122,35 @@ function Suggestions({ id, list, tag, common }: { id: string; list: ListInput; t
 }
 
 // Closed for a wish with no tags, so adding one stays short; open for one with tags.
-function TagFields({ list, wish }: { list: ListInput; wish: WishInput }) {
+function TagFields({ list, wish, saving }: { list: ListInput; wish: WishInput; saving: boolean }) {
   const id = useId();
   const [tagged] = useState(() => Boolean(wish.occasion?.trim() || wish.priority || wish.category?.trim() || wish.budget));
+  const [priority, setPriority] = useState<string>(wish.priority ?? "");
+  const [budget, setBudget] = useState<string>(wish.budget ?? "");
   return (
     <details className="wish-tag-details" open={tagged}>
-      <summary>Tags (optional)</summary>
+      <summary aria-disabled={saving || undefined} onClick={(event) => { if (saving) event.preventDefault(); }}>Tags (optional)</summary>
       <fieldset className="wish-tag-fields" aria-label="Tags">
         <label>
           Occasion
-          <input name="occasion" type="text" maxLength={limit.tag} list={`${id}-occasion`} autoComplete="off" defaultValue={wish.occasion} />
+          <input name="occasion" type="text" maxLength={limit.tag} list={`${id}-occasion`} autoComplete="off" defaultValue={wish.occasion} readOnly={saving} />
         </label>
         <Suggestions id={`${id}-occasion`} list={list} tag="occasion" common={["Birthday", "Holiday"]} />
         <label>
           Priority
-          <select name="priority" defaultValue={wish.priority ?? ""}>
+          <select name="priority" value={priority} aria-disabled={saving || undefined} onChange={(event) => { if (!saving) setPriority(event.target.value); }}>
             <option value="">No priority</option>
             {priorities.map((value) => <option key={value} value={value}>{priorityNames[value]}</option>)}
           </select>
         </label>
         <label>
           Category
-          <input name="category" type="text" maxLength={limit.tag} list={`${id}-category`} autoComplete="off" defaultValue={wish.category} />
+          <input name="category" type="text" maxLength={limit.tag} list={`${id}-category`} autoComplete="off" defaultValue={wish.category} readOnly={saving} />
         </label>
         <Suggestions id={`${id}-category`} list={list} tag="category" common={["Books", "Games", "Experiences"]} />
         <label>
           Budget
-          <select name="budget" defaultValue={wish.budget ?? ""}>
+          <select name="budget" value={budget} aria-disabled={saving || undefined} onChange={(event) => { if (!saving) setBudget(event.target.value); }}>
             <option value="">No budget</option>
             {budgets.map((value) => <option key={value} value={value}>{budgetNames[value]}</option>)}
           </select>
@@ -161,10 +163,11 @@ function TagFields({ list, wish }: { list: ListInput; wish: WishInput }) {
 type LinkRow = { key: string; defaultValue: string };
 type LinkFocus = { kind: "row"; key: string } | { kind: "add" };
 
-function ExternalListFields({ list, first, hint }: {
+function ExternalListFields({ list, first, hint, saving }: {
   list: ListInput;
   first: RefObject<HTMLInputElement | null>;
   hint: string;
+  saving: boolean;
 }) {
   const [rows, setRows] = useState<LinkRow[]>(() =>
     (list.links.length > 0 ? list.links : [""]).map((defaultValue) => ({ key: newID(), defaultValue })));
@@ -184,12 +187,14 @@ function ExternalListFields({ list, first, hint }: {
   }, [rows]);
 
   function addRow() {
+    if (saving) return;
     const row = { key: newID(), defaultValue: "" };
     focusNext.current = { kind: "row", key: row.key };
     setRows([...rows, row]);
   }
 
   function removeRow(index: number) {
+    if (saving) return;
     const next = rows.filter((_, i) => i !== index);
     focusNext.current = next.length === 0 ? { kind: "add" } : { kind: "row", key: next[Math.min(index, next.length - 1)].key };
     setRows(next);
@@ -197,7 +202,7 @@ function ExternalListFields({ list, first, hint }: {
 
   function pasteLink(event: ClipboardEvent<HTMLInputElement>) {
     const product = productFromPaste(event.clipboardData.getData("text/plain"));
-    if (!product) return;
+    if (saving || !product) return;
     event.preventDefault();
     event.currentTarget.value = product.url;
     validateLinks(event.currentTarget.form);
@@ -221,6 +226,7 @@ function ExternalListFields({ list, first, hint }: {
             {...linkField}
             maxLength={limit.linksBytes}
             defaultValue={row.defaultValue}
+            readOnly={saving}
             aria-describedby={hint}
             onPaste={pasteLink}
             onInput={(event) => validateLinks(event.currentTarget.form)}
@@ -233,6 +239,7 @@ function ExternalListFields({ list, first, hint }: {
             <button
               className="quiet-button"
               type="button"
+              aria-disabled={saving || undefined}
               aria-label={rows.length > 1 ? `Remove external wish list link ${index + 1}` : "Remove external wish list link"}
               onClick={() => removeRow(index)}
             >
@@ -247,7 +254,7 @@ function ExternalListFields({ list, first, hint }: {
       </p>
       {rows.length === 0 && <p className="wish-field-hint">Save to remove external wish lists from this list, or add a link.</p>}
       {rows.length < limit.links && (
-        <button ref={add} className="quiet-button wish-link-add" type="button" onClick={addRow}>
+        <button ref={add} className="quiet-button wish-link-add" type="button" aria-disabled={saving || undefined} onClick={addRow}>
           {rows.length === 0 ? "Add a link" : "Add another link"}
         </button>
       )}
@@ -297,11 +304,6 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
     if (problem) alert.current?.focus();
     else if (document.activeElement === document.body) focusStart();
   }, [problem]);
-  // A save clears the message while the form can't take focus, so focus the
-  // message held is given back once the form can.
-  useEffect(() => {
-    if (!saving && !problem && document.activeElement === document.body) focusStart();
-  }, [saving]);
 
   // A removal asks first and has nothing to fill in, so it is a question
   // with its two answers, not a form. The safe answer takes focus.
@@ -354,7 +356,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
   function pasteProduct(event: ClipboardEvent<HTMLInputElement>) {
     const title = first.current;
     const url = link.current;
-    if (!title || !url) return;
+    if (saving || !title || !url) return;
     const into = event.currentTarget === url ? "url" : "title";
     const fields = pasteIntoWish(event.clipboardData.getData("text/plain"), into, { title: title.value, url: url.value });
     if (!fields) return;
@@ -376,7 +378,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
   return (
     <form className="wish-editor" aria-labelledby={heading} onSubmit={submit} onKeyDown={cancelRemoval}>
       <h3 id={heading}>{asking ? "Remove wish?" : titleOf(edit)}</h3>
-      <fieldset disabled={saving}>
+      <fieldset>
         {edit.kind === "list" && (
           <label>
             Name your family will see
@@ -387,6 +389,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
               required
               maxLength={limit.name}
               defaultValue={edit.list.name}
+              readOnly={saving}
               onInput={(event) => checkBlank(event.currentTarget)}
             />
           </label>
@@ -404,6 +407,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
                   currentTarget.setCustomValidity(tooLong ? `Use at most ${limit.notes} characters for list notes.` : "");
                 }}
                 defaultValue={edit.list.notes}
+                readOnly={saving}
                 aria-describedby={notesHint}
               />
             </label>
@@ -413,7 +417,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
             </p>
           </>
         )}
-        {edit.kind === "links" && <ExternalListFields list={edit.list} first={first} hint={linksHint} />}
+        {edit.kind === "links" && <ExternalListFields list={edit.list} first={first} hint={linksHint} saving={saving} />}
         {edit.kind === "wish" && (
           <div className="wish-editor-fields" hidden={asking}>
             <label>
@@ -425,6 +429,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
                 required
                 maxLength={limit.title}
                 defaultValue={edit.wish.title}
+                readOnly={saving}
                 onInput={(event) => checkBlank(event.currentTarget)}
                 onPaste={pasteProduct}
               />
@@ -439,6 +444,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
                 max={limit.quantity}
                 step={1}
                 defaultValue={edit.wish.quantity ?? 1}
+                readOnly={saving}
               />
             </label>
             <label>
@@ -449,6 +455,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
                 {...linkField}
                 maxLength={limit.url}
                 defaultValue={edit.wish.url}
+                readOnly={saving}
                 aria-describedby={linkHint}
                 onPaste={pasteProduct}
                 onInput={(event) => checkProductLink(event.currentTarget)}
@@ -464,35 +471,36 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
               <div key={edit.wish.image} className="wish-picture">
                 <WishImage src={edit.wish.image} fallback={<span>The picture didn’t load.</span>} />
                 <label className="wish-check">
-                  <input name="remove-image" type="checkbox" />
+                  <input name="remove-image" type="checkbox" aria-disabled={saving || undefined} onClick={(event) => { if (saving) event.preventDefault(); }} />
                   Remove this picture
                 </label>
               </div>
             )}
             <label>
               Wish notes (optional)
-              <textarea name="notes" rows={3} maxLength={limit.notes} defaultValue={edit.wish.notes} />
+              <textarea name="notes" rows={3} maxLength={limit.notes} defaultValue={edit.wish.notes} readOnly={saving} />
             </label>
-            <TagFields list={edit.list} wish={edit.wish} />
+            <TagFields list={edit.list} wish={edit.wish} saving={saving} />
           </div>
         )}
         {problem && <p ref={alert} className="wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
         {!asking && (
           <div className="wish-actions">
-            <button className="tactile tactile-small" type="submit">
+            <button className="tactile tactile-small" type="submit" aria-disabled={saving || undefined}>
               {saving ? "Saving…" : "Save"}
             </button>
-            {roomForAnother && <button className="quiet-button" type="submit" value="another">Save and add another</button>}
-            <button ref={cancel} className="quiet-button" type="button" onClick={onCancel}>
+            {roomForAnother && <button className="quiet-button" type="submit" value="another" aria-disabled={saving || undefined}>Save and add another</button>}
+            <button ref={cancel} className="quiet-button" type="button" aria-disabled={saving || undefined} onClick={() => { if (!saving) onCancel(); }}>
               {edit.kind === "wish" && edit.added > 0 ? "Done adding" : "Cancel"}
             </button>
           </div>
         )}
         {onRemoveStep && !asking && (
-          <button ref={removeWish} className="quiet-button wish-remove-wish" type="button" onClick={() => ask(true)}>Remove this wish</button>
+          <button ref={removeWish} className="quiet-button wish-remove-wish" type="button" aria-disabled={saving || undefined} onClick={() => { if (!saving) ask(true); }}>
+            Remove this wish
+          </button>
         )}
       </fieldset>
-      {/* Outside the fieldset, so both answers keep focus while the removal is on its way. */}
       {asking && (
         <Confirm
           {...removalWords({ kind: "remove-wish", list: edit.list, wish: edit.wish })}

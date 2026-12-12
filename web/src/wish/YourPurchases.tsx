@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { PurchaseChange, Wish, WishList } from "./api";
 import { canChangePurchase, yourPurchases, type Outcome } from "./purchases";
-import { PurchaseControl, WishItem } from "./WishCollection";
+import { ProblemLine, PurchaseControl, useFocusProblem, WishItem, type Failed } from "./WishCollection";
 
 export function YourPurchases({ lists, busy, onPurchase, onOpenList, onDone }: {
   lists: WishList[];
@@ -11,7 +11,8 @@ export function YourPurchases({ lists, busy, onPurchase, onOpenList, onDone }: {
   onDone: (message: string) => void;
 }) {
   const [pending, setPending] = useState("");
-  const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
+  const [failed, setFailed] = useState<Failed | null>(null);
+  useFocusProblem(failed);
   const groups = yourPurchases(lists);
 
   async function act(list: WishList, wish: Wish, change: PurchaseChange) {
@@ -28,7 +29,7 @@ export function YourPurchases({ lists, busy, onPurchase, onOpenList, onDone }: {
   return (
     <>
       {failed && !groups.some(({ wishes }) => wishes.some((wish) => wish.id === failed.id)) && (
-        <p className="wish-problem" role="alert">{failed.message}</p>
+        <ProblemLine id={failed.id} message={failed.message} />
       )}
       {groups.length === 0 ? (
         <p className="wish-empty">You haven’t marked any wishes purchased yet. When you mark a wish on a family list, it shows up here.</p>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fetchMe } from "./me";
 import { PAGES } from "./pages";
 import { collectionFor } from "./tools";
@@ -6,7 +6,9 @@ import { VipLobby, type LobbyState } from "./VipLobby";
 import { takeSignInNotice, type SignInNotice } from "./signin";
 import { Welcome } from "./Welcome";
 
-type View = { kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby: LobbyState };
+// refocus marks an answer that came while focus was in the problem block,
+// which the answer takes away: focus goes on to the new view's heading.
+type View = ({ kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby: LobbyState }) & { refocus?: boolean };
 
 // The server sends this checking state, rather than the public welcome, when
 // the request carried a Sign-in session cookie (ADR 0003). Only the answer
@@ -17,6 +19,7 @@ export function App() {
   // Only the newest access check may update the screen: an older answer
   // arriving late must not restore Tools a newer check has removed.
   const latestCheck = useRef(0);
+  const problem = useRef<HTMLDivElement>(null);
 
   // The sign-in outcome the address arrived with, kept for the first access
   // check: a browser that still carries an ended Sign-in session starts as
@@ -28,13 +31,14 @@ export function App() {
     try {
       const me = await fetchMe();
       if (id !== latestCheck.current) return;
+      const refocus = problem.current?.contains(document.activeElement) === true;
       const notice = arrived.current;
       arrived.current = undefined;
       if (me.role === "member") {
-        setView({ kind: "lobby", lobby: { kind: "ready", collection: collectionFor(me.tools ?? []) } });
+        setView({ kind: "lobby", lobby: { kind: "ready", collection: collectionFor(me.tools ?? []) }, refocus });
       } else {
         // Signed out or expired: no private content stays on screen.
-        setView({ kind: "welcome", notice });
+        setView({ kind: "welcome", notice, refocus });
       }
     } catch {
       if (id !== latestCheck.current) return;
@@ -82,9 +86,14 @@ export function App() {
     document.title = PAGES[view.kind === "lobby" ? "checking" : "welcome"].title;
   }, [view.kind]);
 
+  // Runs in the commit that takes the problem block away.
+  useLayoutEffect(() => {
+    if (view.refocus) document.getElementById(view.kind === "lobby" ? "your-tools" : "welcome-title")?.focus();
+  }, [view]);
+
   return view.kind === "welcome" ? (
     <Welcome notice={view.notice} />
   ) : (
-    <VipLobby state={view.lobby} onRetry={retry} />
+    <VipLobby state={view.lobby} onRetry={retry} problemRef={problem} />
   );
 }

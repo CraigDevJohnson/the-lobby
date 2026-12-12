@@ -214,11 +214,8 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const pickerToggle = useRef<HTMLButtonElement>(null);
-  // Where focus goes back to when a panel closes. An editor that took a
-  // wish's place replaced the control that opened it, so it is found again by id.
-  const opener = useRef<HTMLElement | null>(null);
-  const openerID = useRef("");
-  const closing = useRef<{ restoreFocus: boolean } | null>(null);
+  // The id of the control that opened the panel, set until the panel closes.
+  const opener = useRef<string | null>(null);
   const detailTitle = useRef<HTMLHeadingElement>(null);
   const actionAlert = useRef<HTMLParagraphElement>(null);
   const view = useRef<HTMLDivElement>(null);
@@ -254,18 +251,17 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   }, [lost, drafting, onProblem]);
 
   // Once a closed panel has left the page, focus it took with it goes back to
-  // what opened the panel, or to the list's heading. The board has already
-  // put focus on a wish if the panel stood in that wish's place.
+  // what opened the panel, or to the list's heading when that is gone. The
+  // openers leave the page while a panel is open, so the opener is found again
+  // by id. The board has already put focus on a wish if the panel stood in
+  // that wish's place.
   useLayoutEffect(() => {
-    const was = closing.current;
-    if (panel || !was) return;
-    closing.current = null;
+    if (open || opener.current === null) return;
+    const id = opener.current;
+    opener.current = null;
     if (document.activeElement && document.activeElement !== document.body) return;
-    const back = !was.restoreFocus ? null
-      : opener.current?.isConnected ? opener.current
-      : openerID.current ? document.getElementById(openerID.current) : null;
-    (back ?? detailTitle.current)?.focus();
-  }, [panel]);
+    (document.getElementById(id) ?? detailTitle.current)?.focus();
+  }, [open]);
 
   // A return to the tab, while nothing is being saved, checks access again
   // and reads the lists. The check lasts as long as the board, not the panel
@@ -338,8 +334,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
 
   function begin(next: Panel) {
     if (busy) return;
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    openerID.current = opener.current?.id ?? "";
+    opener.current = document.activeElement?.id ?? "";
     setStatus("");
     setProblem(null);
     setPanel(next);
@@ -349,8 +344,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     begin({ kind: "list", list: { id: newID(), kind, name: "", notes: "", links: [], revision: 0, wishes: [] } });
   }
 
-  function close(restoreFocus: boolean) {
-    closing.current = { restoreFocus };
+  function close() {
     setPanel(null);
     setProblem(null);
   }
@@ -424,7 +418,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     const next = rebase(stale, lists);
     if (next.kind === "done") {
       setStatus(next.message);
-      close(false);
+      close();
       return;
     }
     // A removal asked about in its wish's form goes back to that form, still asking.
@@ -468,7 +462,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
       setFamily((current) => ({ ...current, lists: current.lists.filter((entry) => entry.id !== action.list.id) }));
       setTarget({ kind: "default" });
       setStatus("List removed.");
-      close(false);
+      close();
       return;
     }
     replace(saved);
@@ -488,7 +482,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
       const removedWish = action.kind === "remove-wish" || action.kind === "remove-received";
       setStatus(removedWish ? "Wish removed." : action.kind === "wish" ? "Wish saved." : "List saved.");
     }
-    close(spot === "wishes");
+    close();
   }
 
   const creating = edit?.kind === "list" && edit.list.revision === 0;
@@ -502,7 +496,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
       saving={busy}
       problem={lostMessage ?? problem}
       onSubmit={(data, intent) => void submit(data, intent)}
-      onCancel={() => close(true)}
+      onCancel={close}
       onRemoveStep={edit.kind === "wish" && has(edit.list, edit.wish.id) && !lost ? (removing) => {
         setPanel({ ...edit, removing });
         setProblem(null);
@@ -560,8 +554,8 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
           </div>
         </div>
         <div className="wish-directory-actions">
-          {!personal && sorted.length > 0 && <button className="quiet-button" type="button" disabled={open} onClick={() => start("personal")}>Start your list</button>}
-          {family.canManage && <button className="quiet-button" type="button" disabled={open} onClick={() => start("managed")}>Add a managed list</button>}
+          {!personal && sorted.length > 0 && <button id="start-list" className="quiet-button" type="button" disabled={open} onClick={() => start("personal")}>Start your list</button>}
+          {family.canManage && <button id="add-managed-list" className="quiet-button" type="button" disabled={open} onClick={() => start("managed")}>Add a managed list</button>}
         </div>
       </section>
       <section id="wish-detail" className="wish-panel wish-detail" aria-labelledby="wish-detail-heading">
@@ -573,6 +567,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
             <div className="wish-actions">
               {list.wishes.length < limit.wishes && (
                 <button
+                  id={`add-wish-${list.id}`}
                   className="tactile tactile-small"
                   type="button"
                   onClick={() => begin({ kind: "wish", list, wish: { id: newID(), title: "" }, added: 0 })}
@@ -580,7 +575,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
                   Add a wish
                 </button>
               )}
-              <button className="quiet-button" type="button" onClick={() => begin({ kind: "share", id: list.id })}>
+              <button id={`share-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "share", id: list.id })}>
                 {list.share ? "Manage sharing" : "Share"}
               </button>
               <button
@@ -596,14 +591,14 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
           )}
           {list?.editable && !open && (
             <div id="wish-list-settings" className="wish-actions wish-list-settings" hidden={!settingsOpen}>
-              <button id="wish-settings-notes" className="quiet-button" type="button" onClick={() => begin({ kind: "notes", list })}>
+              <button id={`notes-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "notes", list })}>
                 {list.notes ? "Edit list notes" : "Add list notes"}
               </button>
-              <button id="wish-settings-links" className="quiet-button" type="button" onClick={() => begin({ kind: "links", list })}>
+              <button id={`links-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "links", list })}>
                 {list.links.length > 0 ? "Edit external lists" : "Add external list"}
               </button>
-              <button id="wish-settings-rename" className="quiet-button" type="button" onClick={() => begin({ kind: "list", list })}>Rename</button>
-              <button id="wish-settings-remove" className="quiet-button" type="button" onClick={() => begin({ kind: "remove-list", list })}>Remove list</button>
+              <button id={`rename-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "list", list })}>Rename</button>
+              <button id={`remove-list-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "remove-list", list })}>Remove list</button>
             </div>
           )}
         </div>
@@ -615,7 +610,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
             list={list}
             busy={busy}
             onChange={(action: ShareAction, settings: ShareSettings) => change(() => setShare(list, action, settings))}
-            onClose={() => close(true)}
+            onClose={close}
           />
         )}
         <div ref={view}>
