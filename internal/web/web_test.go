@@ -575,7 +575,13 @@ func TestIndexServesWelcomeForSigninOutcome(t *testing.T) {
 		"not-invited&as=j%E2%80%A6%40aaaaaaaaaaaaaaaaaaaaa.test":  "welcome not-invited j…@aaaaaaaaaaaaaaaaaaaaa.test",
 		"not-invited&as=j%E2%80%A6%40aaaaaaaaaaaaaaaaaaaaaa.test": "welcome not-invited That address",
 		// A domain may hold only letters, digits, hyphens and dots.
-		"not-invited&as=j%E2%80%A6%40exam_ple.test": "welcome not-invited That address",
+		"not-invited&as=j%E2%80%A6%40exam_ple.test":          "welcome not-invited That address",
+		"not-invited&as=j%E2%80%A6%40Example.test":           "welcome not-invited That address",
+		"not-invited&as=j%E2%80%A6%40localhost":              "welcome not-invited That address",
+		"not-invited&as=j%E2%80%A6%40example..test":          "welcome not-invited That address",
+		"not-invited&as=7%E2%80%A6%40my-school.example.test": "welcome not-invited 7…@my-school.example.test",
+		// Only the ellipsis stands between the first character and the @.
+		"not-invited&as=j%3C%40example.test": "welcome not-invited That address",
 	} {
 		res, body := get(t, srv, "/?signin="+outcome)
 		if res.StatusCode != http.StatusOK || body != want {
