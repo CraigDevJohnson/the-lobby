@@ -84,6 +84,16 @@ function WishProblem({ problem, reload }: { problem: Problem; reload: () => void
   );
 }
 
+function ListName({ list }: { list: WishList }) {
+  return (
+    <>
+      <span>{list.name}</span>
+      {isOwnPersonalList(list) && <small>Your list</small>}
+      {list.kind === "managed" && <small>Managed list</small>}
+    </>
+  );
+}
+
 // PickerEntry is one entry in the family picker: a person's list, or Your
 // purchases. The chosen one fills navy, and a tick draws on in a slot every
 // entry keeps, so names never shift when the choice changes.
@@ -520,7 +530,9 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
           aria-controls="wish-picker"
           onClick={() => setPickerOpen((was) => !was)}
         >
-          <span className="wish-picker-choice">{viewingPurchases ? "Your purchases" : list?.name ?? "No lists yet"}</span>
+          <span className="wish-picker-choice">
+            {viewingPurchases ? "Your purchases" : list ? <ListName list={list} /> : "No lists yet"}
+          </span>
           <span className="wish-picker-change">Change list</span>
           <svg className="wish-picker-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M6 9.5l6 6 6-6" />
@@ -539,9 +551,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
                     disabled={open || busy}
                     onChoose={() => choose({ kind: "list", id: entry.id })}
                   >
-                    <span>{entry.name}</span>
-                    {entry.id === personal?.id && <small>Your list</small>}
-                    {entry.kind === "managed" && <small>Managed list</small>}
+                    <ListName list={entry} />
                   </PickerEntry>
                 </li>
               ))}

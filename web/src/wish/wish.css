@@ -264,7 +264,8 @@
   transition: stroke-dashoffset 240ms var(--ease-out);
 }
 
-.wish-person small {
+.wish-person small,
+.wish-picker-choice small {
   font: 700 0.8125rem/1.25 var(--font-body);
 }
 
@@ -298,6 +299,11 @@
   flex: 1 1 6rem;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.wish-picker-choice small {
+  display: block;
+  margin-top: 0.125rem;
 }
 
 /* With less room than the name's 6rem beside it, Change list and its
