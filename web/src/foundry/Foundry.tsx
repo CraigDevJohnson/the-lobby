@@ -37,6 +37,7 @@ import {
   type Picture,
 } from "./logic";
 import { StatusMark } from "./marks";
+import "../ToolWorlds.css";
 
 // Foundry (.impeccable/surfaces/route-foundry.md): invited players check whether
 // Foundry is up, then open it and finish joining inside Foundry. Check
