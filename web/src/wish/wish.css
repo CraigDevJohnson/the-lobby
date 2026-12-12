@@ -619,6 +619,10 @@
   overflow-wrap: anywhere;
 }
 
+.wish-removal > * + * {
+  margin-top: 0.75rem;
+}
+
 .wish-editor fieldset {
   display: grid;
   min-width: 0;
@@ -901,7 +905,7 @@
   cursor: not-allowed;
 }
 
-.wish-page .quiet-button:is(:disabled, [aria-disabled="true"]):hover {
+.wish-page .quiet-button:not(.ink-button):is(:disabled, [aria-disabled="true"]):hover {
   background: transparent;
 }
 
