@@ -2,7 +2,7 @@
 // grants. The site checks the Member's access first, then asks the Foundry
 // backend; every status shown on the page comes from there, and so does the
 // answer to a start or stop.
-import { readAnswer, readChange, type Answer, type Change, type ChangeAnswer } from "./logic";
+import { readAnswer, readChange, type Answer, type Change, type ChangeAnswer } from "./logic.ts";
 
 async function fetchJSON(path: string, init?: RequestInit): Promise<{ status: number; body: unknown } | null> {
   let res: Response;
@@ -27,7 +27,7 @@ async function fetchJSON(path: string, init?: RequestInit): Promise<{ status: nu
 // Foundry Admin reads the status through its own route, which needs the
 // foundry-admin grant, so a Member without it is told so there.
 export async function getStatus(admin = false): Promise<Answer> {
-  const res = await fetchJSON(admin ? "/admin/server" : "/server");
+  const res = await fetchJSON(admin ? "/admin/server" : "/server", { signal: AbortSignal.timeout(12_000) });
   return res ? readAnswer(res.status, res.body) : { kind: "unavailable" };
 }
 
