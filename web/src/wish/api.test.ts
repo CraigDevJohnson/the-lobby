@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { loadFamily, loadShared, normalizeLinks, readQuantity, saveList, saveProblem, setPurchase, setReceived, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput, type Problem } from "./api.ts";
+import { addMissingScheme, loadFamily, loadShared, normalizeLinks, readQuantity, saveList, saveProblem, setPurchase, setReceived, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput, type Problem } from "./api.ts";
 
 const list: ListInput = {
   id: "11111111111111111111111111111111",
@@ -217,6 +217,40 @@ test("external wish lists are sent with every save, trimmed, without blanks or r
     ["https://www.amazon.com/hz/wishlist/ls/EXAMPLE123", "https://lists.shop.example/two"],
     [],
   ]);
+});
+
+test("a web address typed without its scheme gains https://", () => {
+  for (const [typed, link] of [
+    ["www.shop.example/x", "https://www.shop.example/x"],
+    ["shop.example/x", "https://shop.example/x"],
+    ["  shop.example/gifts?for=robin#top ", "https://shop.example/gifts?for=robin#top"],
+    ["Shop.Example", "https://Shop.Example"],
+    ["lists.shop.example:8443/two", "https://lists.shop.example:8443/two"],
+    ["über.example/spielzeug", "https://über.example/spielzeug"],
+  ]) {
+    assert.equal(addMissingScheme(typed), link, typed);
+  }
+});
+
+test("anything that is not a web address missing its scheme comes back as it was", () => {
+  for (const typed of [
+    "",
+    "   ",
+    "https://shop.example/x",
+    "HTTP://shop.example/x",
+    "ftp://shop.example/x",
+    "mailto:robin@shop.example",
+    "robin@shop.example",
+    "//shop.example/x",
+    "a wooden train",
+    "shop example/x",
+    "localhost/x",
+    "3.14",
+    "e.g.",
+    "shop.example.",
+  ]) {
+    assert.equal(addMissingScheme(typed), typed, JSON.stringify(typed));
+  }
 });
 
 test("normalizing links keeps the first of each in order", () => {

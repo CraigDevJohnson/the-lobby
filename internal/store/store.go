@@ -31,6 +31,13 @@ var ErrNotFound = errors.New("not found")
 // remove the Member again and to refuse adding the address until that is done.
 var ErrRemoving = fmt.Errorf("the member is being removed: %w", ErrNotFound)
 
+// ErrMarkUnconfirmed is DeleteMember's answer when its request to mark the
+// record failed. DynamoDB can make a write and still answer with a failure,
+// so the record may or may not be marked: the Member may still have access
+// or may have lost it. Nothing was deleted, and removing them again settles
+// it. It wraps the request's own failure.
+var ErrMarkUnconfirmed = errors.New("the member's record may or may not be marked as being removed; remove them again")
+
 // ErrConflict is a Member write refused because the record is no longer what
 // the caller read: the address was added, removed or invited again since.
 // A wish list write answers it too, when the list is no longer at the
@@ -288,13 +295,15 @@ type Store interface {
 	// has none, not even one being removed. Otherwise it changes nothing and
 	// answers ErrConflict.
 	CreateMember(ctx context.Context, m Member) error
-	// ReplaceMember writes m over the record it was read from, and only
-	// while that record still has m's Generation, which is none for a record
-	// made before generations, and is not being removed. A record removed or
-	// invited again since the read is left as it is, and the answer is
-	// ErrConflict: a late change never brings back a removed Member, replaces
-	// the new invitation's Tools and Generation, or undoes a removal's mark.
-	ReplaceMember(ctx context.Context, m Member) error
+	// ReplaceMember writes m over the record read came from, and only while
+	// that record is still read: the same Generation, which is none for a
+	// record made before generations, the same Tools in the same order, and
+	// not being removed. A record changed, removed or invited again since the
+	// read is left as it is, and the answer is ErrConflict: a late change
+	// never brings back a removed Member, replaces the new invitation's Tools
+	// and Generation, undoes a removal's mark, or puts back a grant that
+	// another writer gave or took meanwhile.
+	ReplaceMember(ctx context.Context, read, m Member) error
 	// DeleteMember first marks the Member's record as being removed, which
 	// ends their access at once (GetMember), and their personal wish list's
 	// public link with it. Then it stops their Member link, deletes their
@@ -304,8 +313,14 @@ type Store interface {
 	// If any of that fails, the marked record stays: the address can't be
 	// added again, and the removal can be tried again until it finishes. A
 	// removal that runs late, after the address was invited again, leaves
-	// the new membership's record and wish list alone.
-	DeleteMember(ctx context.Context, email string) error
+	// the new membership's record and wish list alone. A removal that names
+	// grants in unless is refused while the record holds one of them,
+	// whether or not it is marked already: the mark checks it at the moment
+	// it is set, nothing is marked or deleted, and the answer is
+	// ErrConflict. When the mark's own request fails the answer is
+	// ErrMarkUnconfirmed: the record may or may not be marked, and nothing
+	// after it is tried.
+	DeleteMember(ctx context.Context, email string, unless ...string) error
 	// ListMembers is every Member record, one being removed included, so the
 	// Owner still sees it and can remove it again.
 	ListMembers(ctx context.Context) ([]Member, error)

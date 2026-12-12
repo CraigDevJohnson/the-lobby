@@ -1,21 +1,39 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { TOOLS, type ToolEntry } from "../tools.ts";
 import {
   addOutcome,
+  checkedNote,
+  listFailedNote,
   emailProblem,
   grantOutcome,
+  invitedWithoutPlayer,
   inviteText,
+  isListed,
   lastHereLine,
+  lobbyAdminLine,
+  normalEmail,
   offersAllowlist,
+  offersSignOut,
+  outcomeSaid,
   otherGrants,
   parseRoster,
   playerLabel,
+  playerMayStay,
   readAnswer,
+  removable,
   removeOutcome,
+  removeQuestion,
+  rowsOf,
+  seenIn,
   signOutAsk,
   signOutOutcome,
+  staysInDoubt,
+  stillSaid,
+  toolGroups,
   unsureNote,
   type Member,
+  type Pending,
 } from "./members.ts";
 
 const member = (over: Partial<Member>): Member => ({
@@ -27,7 +45,7 @@ const member = (over: Partial<Member>): Member => ({
   ...over,
 });
 
-test("parseRoster keeps each readable Member once, A to Z", () => {
+test("parseRoster keeps each readable Member once, the asker first, the rest A to Z", () => {
   const got = parseRoster({
     you: "owner@example.com",
     members: [
@@ -35,6 +53,7 @@ test("parseRoster keeps each readable Member once, A to Z", () => {
       { email: "amy@example.com", tools: "soccer", last_here: "not a date" },
       { email: "zed@example.com", tools: [] },
       { email: "no-at-sign", tools: [] },
+      { email: "owner@example.com", tools: ["lobby-admin"] },
       null,
     ],
   });
@@ -43,11 +62,12 @@ test("parseRoster keeps each readable Member once, A to Z", () => {
   assert.deepEqual(
     got.members.map((m) => [m.email, m.tools, m.devices, m.lastHere?.toISOString() ?? null]),
     [
+      ["owner@example.com", ["lobby-admin"], 0, null],
       ["amy@example.com", [], 0, null],
       ["zed@example.com", ["soccer"], 2, "2026-11-14T10:00:00.000Z"],
     ],
   );
-  assert.equal(got.members[1].addedAt?.toISOString(), "2026-11-06T00:00:00.000Z");
+  assert.equal(got.members[2].addedAt?.toISOString(), "2026-11-06T00:00:00.000Z");
   assert.equal(parseRoster({ members: [] }), null);
   assert.equal(parseRoster({ you: "a@b.co" }), null);
   assert.equal(parseRoster(null), null);
@@ -62,6 +82,7 @@ test("readAnswer tells the list, a refusal and each problem apart", () => {
   assert.equal(readAnswer(503, { code: "unavailable" }).kind, "unavailable");
   assert.deepEqual(readAnswer(409, { code: "already_member" }), { kind: "refused", code: "already_member" });
   assert.deepEqual(readAnswer(409, { code: "self" }), { kind: "refused", code: "self" });
+  assert.deepEqual(readAnswer(403, { code: "owner_command" }), { kind: "refused", code: "owner_command" });
   assert.deepEqual(readAnswer(404, { code: "not_member" }), { kind: "refused", code: "not_member" });
   // A refusal the page can't explain, or another site's page, is trouble.
   assert.equal(readAnswer(403, { code: "cross_site" }).kind, "unavailable");
@@ -90,7 +111,7 @@ test("addOutcome says whether the invite went by email", () => {
   assert.equal(addOutcome("new@example.com", "", "failed"), "new@example.com is added, but the email didn’t send. Send them this:");
   assert.equal(addOutcome("new@example.com", ""), "new@example.com is a Member. Send them this:");
   // A refused add says why, whatever the answer said about email.
-  assert.match(addOutcome("kid@example.com", "already_member", "sent"), /already a Member/);
+  assert.equal(addOutcome("kid@example.com", "already_member", "sent"), "kid@example.com is already a Member.");
 });
 
 test("lastHereLine counts whole days of the reader's calendar", () => {
@@ -144,19 +165,92 @@ test("otherGrants keeps the grants the page has no box for", () => {
 });
 
 test("each change says what happened, and what to do when it didn't", () => {
-  assert.equal(grantOutcome("kid@example.com", "Foundry", true, ""), "kid@example.com can open Foundry now.");
-  assert.equal(grantOutcome("kid@example.com", "Foundry", false, ""), "kid@example.com can’t open Foundry any more.");
-  assert.match(grantOutcome("owner@example.com", "Lobby Admin", false, "self"), /can’t take away your own Lobby Admin/);
-  assert.match(grantOutcome("kid@example.com", "Foundry", true, "unavailable"), /couldn’t tell/);
-  assert.equal(addOutcome("new@example.com", ""), "new@example.com is a Member. Send them this:");
-  assert.match(addOutcome("kid@example.com", "already_member"), /already a Member/);
-  assert.equal(removeOutcome("kid@example.com", ""), "kid@example.com is no longer a Member and is signed out everywhere.");
-  assert.equal(signOutOutcome("owner@example.com", true, ""), "Your other devices are signed out.");
-  assert.match(signOutOutcome("kid@example.com", false, ""), /can sign in again/);
+  assert.equal(grantOutcome("kid@example.com", "Foundry", true, "", true), "kid@example.com can open Foundry now.");
+  assert.equal(grantOutcome("kid@example.com", "Foundry", false, "", true), "kid@example.com can’t open Foundry any more.");
+  assert.match(grantOutcome("kid@example.com", "Foundry", true, "unavailable", true), /couldn’t tell/);
+  assert.equal(removeOutcome("kid@example.com", "", false), "kid@example.com is no longer a Member and is signed out everywhere.");
+  assert.equal(signOutOutcome("owner@example.com", true, "", true), "Your other devices are signed out.");
+  assert.match(signOutOutcome("kid@example.com", false, "", true), /can sign in again/);
   assert.equal(
     inviteText("https://next.example", "new@example.com"),
     "You’re invited to The Lobby. Go to https://next.example, choose Sign in and enter new@example.com. You’ll get a code by email to finish signing in.",
   );
+});
+
+const KID = "kid@example.com";
+const CHANGES: Pending[] = [
+  { kind: "grant", email: KID, tool: "foundry", granted: true },
+  { kind: "grant", email: KID, tool: "foundry", granted: false },
+  { kind: "remove", email: KID },
+  { kind: "sign-out", email: KID, self: false },
+  { kind: "add", email: KID },
+  { kind: "allowlist", email: KID },
+];
+
+test("a list that can't be read names the change in doubt, and never says nothing was changed", () => {
+  // A change the site confirmed leaves nothing in doubt, and the read after
+  // it can still fail: the panel then mustn't deny the change.
+  assert.doesNotMatch(listFailedNote(""), /nothing (has been|was) changed/i);
+  assert.equal(listFailedNote(""), "Anything already saved is kept.");
+  assert.equal(listFailedNote("We couldn’t tell whether kid@example.com was removed."), "We couldn’t tell whether kid@example.com was removed.");
+});
+
+test("the note for a change nobody could confirm names it, and doesn't claim the list was read", () => {
+  for (const p of CHANGES) {
+    assert.match(unsureNote(p), /^We couldn’t tell whether /);
+    assert.doesNotMatch(unsureNote(p), /read again|shows what the site has/);
+  }
+  assert.equal(unsureNote(CHANGES[0]), "We couldn’t tell whether kid@example.com can open Foundry now.");
+  assert.equal(unsureNote(CHANGES[1]), "We couldn’t tell whether kid@example.com can still open Foundry.");
+  assert.equal(unsureNote(CHANGES[2]), "We couldn’t tell whether kid@example.com was removed.");
+  assert.equal(unsureNote(CHANGES[3]), "We couldn’t tell whether kid@example.com was signed out everywhere.");
+  assert.equal(unsureNote(CHANGES[4]), "We couldn’t tell whether kid@example.com was added.");
+  assert.equal(
+    unsureNote({ kind: "sign-out", email: "owner@example.com", self: true }),
+    "We couldn’t tell whether your other devices were signed out.",
+  );
+  // Once the list is back, the same change, and that the list shows the outcome.
+  assert.equal(
+    checkedNote(CHANGES[2]),
+    "We couldn’t tell whether kid@example.com was removed. The list now shows what the site has.",
+  );
+});
+
+test("the boxes come from The VIP Lobby's Tools in its two sections, without Lobby Admin", () => {
+  const groups = toolGroups(TOOLS);
+  assert.deepEqual(
+    groups.map((g) => [g.title, g.tools.map((t) => t.name)]),
+    [
+      ["Your Tools", ["Let’s Plan Soccer", "Minecraft Launcher", "Foundry", "Wish Lists"]],
+      ["Admin Tools", ["Minecraft Admin", "Foundry Admin"]],
+    ],
+  );
+  // A Tool added to the list gets its box in its section; an empty section has no group.
+  const more: ToolEntry = { ...TOOLS[0], id: "chess", name: "Chess", section: "admin" };
+  assert.deepEqual(toolGroups([more]).map((g) => [g.title, g.tools.map((t) => t.id)]), [["Admin Tools", ["chess"]]]);
+});
+
+test("an address already listed is found as the site would read it", () => {
+  const roster = { you: "owner@example.com", members: [member({ email: "owner@example.com" }), member({ email: KID })] };
+  assert.equal(normalEmail("  Kid@Example.COM "), KID);
+  assert.equal(isListed(roster, normalEmail("  Kid@Example.COM ")), true);
+  assert.equal(isListed(roster, "new@example.com"), false);
+});
+
+test("the list's rows change when a Member comes or goes, not when their Tools do", () => {
+  const before = { you: KID, members: [member({ email: KID })] };
+  assert.equal(rowsOf(before), rowsOf({ you: KID, members: [member({ email: KID, tools: ["wish"] })] }));
+  assert.notEqual(rowsOf(before), rowsOf({ you: KID, members: [member({ email: KID }), member({ email: "new@example.com" })] }));
+  assert.notEqual(rowsOf(before), rowsOf({ you: KID, members: [] }));
+});
+
+test("Remove asks first and names everything the removal ends and deletes", () => {
+  const q = removeQuestion(KID);
+  assert.match(q, /^Remove kid@example\.com\? /);
+  for (const deleted of ["access to their Tools", "personal wish list", "connected calendars", "remembered teams", "Member link"]) {
+    assert.ok(q.includes(deleted), `${deleted} in: ${q}`);
+  }
+  assert.match(q, /can’t be undone/);
 });
 
 test("signing out asks first, naming whose devices go and what stays", () => {
@@ -170,9 +264,150 @@ test("signing out asks first, naming whose devices go and what stays", () => {
   }
 });
 
-test("the note for a change nobody could confirm doesn't claim the list was read", () => {
-  for (const adding of [true, false]) {
-    assert.match(unsureNote(adding), /^We couldn’t tell whether/);
-    assert.doesNotMatch(unsureNote(adding), /read again/);
+test("a player may stay on the allowlist after their Launcher ends, when they held it or the asker can change the allowlist", () => {
+  const remove: Pending = { kind: "remove", email: KID };
+  const untick: Pending = { kind: "grant", email: KID, tool: "minecraft", granted: false };
+  const player = member({ tools: ["minecraft", "wish"] });
+  const none = member({ tools: ["wish"] });
+  for (const p of [remove, untick]) {
+    assert.equal(playerMayStay(p, player, false, ""), true);
+    assert.equal(playerMayStay(p, player, true, ""), true);
+    // Minecraft Admin may have put a Member's player there without the Launcher.
+    assert.equal(playerMayStay(p, none, true, ""), true);
+    assert.equal(playerMayStay(p, none, false, ""), false);
+    // A change that didn't go through left them as they were.
+    assert.equal(playerMayStay(p, player, true, "unavailable"), false);
   }
+  // Nothing else ends their Launcher.
+  for (const p of CHANGES.filter((c) => c.kind !== "remove" && c.kind !== "grant")) assert.equal(playerMayStay(p, player, true, ""), false);
+  assert.equal(playerMayStay({ kind: "grant", email: KID, tool: "minecraft", granted: true }, player, true, ""), false);
+  assert.equal(playerMayStay({ kind: "grant", email: KID, tool: "wish", granted: false }, player, true, ""), false);
+});
+
+test("an invite with Minecraft Launcher and no player reminds the asker who can add one", () => {
+  const p = { edition: "java" as const, name: "Steve" };
+  assert.equal(invitedWithoutPlayer(["minecraft"], undefined, true, ""), true);
+  assert.equal(invitedWithoutPlayer(["minecraft"], p, true, ""), false);
+  assert.equal(invitedWithoutPlayer(["wish"], undefined, true, ""), false);
+  assert.equal(invitedWithoutPlayer(["minecraft"], undefined, false, ""), false);
+  assert.equal(invitedWithoutPlayer(["minecraft"], undefined, true, "already_member"), false);
+});
+
+test("Lobby Admin, and a Member who holds it, are changed only by the Owner command, and the page says so", () => {
+  assert.equal(lobbyAdminLine(false), "Holds Lobby Admin. Only the Owner command gives or takes it, or removes them.");
+  assert.equal(lobbyAdminLine(true), "You hold Lobby Admin. Only the Owner command gives or takes it.");
+  assert.equal(removeOutcome(KID, "owner_command", true), "kid@example.com holds Lobby Admin, so only the Owner command removes them.");
+  assert.equal(grantOutcome(KID, "Lobby Admin", true, "owner_command", true), "Lobby Admin is given and taken only with the Owner command.");
+  assert.equal(addOutcome(KID, "owner_command"), "Lobby Admin is given only with the Owner command. Nobody was added.");
+});
+
+test("a change the site didn't confirm is held until a list shows what it did, unless the person can't see the Members any more", () => {
+  // The change's own answer left it unconfirmed, and the read after it
+  // showed no list: the Members, or access, couldn't be read.
+  assert.equal(staysInDoubt("unavailable", "unavailable"), true);
+  assert.equal(staysInDoubt("unavailable", "access-failed"), true);
+  // The list read after it shows what the site has.
+  assert.equal(staysInDoubt("unavailable", "roster"), false);
+  // Signed out, or without Lobby Admin now: the page says nothing about the Members.
+  assert.equal(staysInDoubt("unavailable", "signed-out"), false);
+  assert.equal(staysInDoubt("unavailable", "denied"), false);
+  // A refusal said the change wasn't made.
+  for (const code of ["not_member", "owner_command", "self", "already_member"]) assert.equal(staysInDoubt(code, "unavailable"), false);
+});
+
+test("a change says its own outcome only while the page shows the Members and the change isn't held in doubt", () => {
+  // The list it answered with, or read after it.
+  assert.equal(outcomeSaid("", "roster"), true);
+  assert.equal(outcomeSaid("unavailable", "roster"), true);
+  assert.equal(outcomeSaid("not_member", "roster"), true);
+  // Held in doubt: the problem panel names it, and the next list says what it was.
+  assert.equal(outcomeSaid("unavailable", "access-failed"), false);
+  assert.equal(outcomeSaid("unavailable", "unavailable"), false);
+  // A refusal is known whatever the read after it found.
+  assert.equal(outcomeSaid("not_member", "access-failed"), true);
+  // Signed out, or without Lobby Admin, from the change or the read after
+  // it: the page says nothing about the Members.
+  for (const code of ["", "unavailable", "not_member", "signed-out", "denied"]) {
+    assert.equal(outcomeSaid(code, "signed-out"), false);
+    assert.equal(outcomeSaid(code, "denied"), false);
+  }
+});
+
+test("a change refused because the Member is gone says so under the list, and something true in a row the list has for the address again", () => {
+  const owner = member({ email: "owner@example.com" });
+  const without = { you: owner.email, members: [owner] };
+  const again = { you: owner.email, members: [owner, member({ email: KID, tools: [] })] };
+  // No row has the address: said under the list, that they aren't a Member.
+  assert.equal(isListed(without, KID), false);
+  const gone = "kid@example.com isn’t a Member any more.";
+  assert.equal(grantOutcome(KID, "Foundry", true, "not_member", isListed(without, KID)), gone);
+  assert.equal(removeOutcome(KID, "not_member", isListed(without, KID)), gone);
+  assert.equal(signOutOutcome(KID, false, "not_member", isListed(without, KID)), gone);
+  // The list read after it has a row for the address: said in that row,
+  // which shows them as they are now, and not that they aren't a Member.
+  assert.equal(isListed(again, KID), true);
+  const instead =
+    "That change wasn’t made: kid@example.com was removed and invited again, or is being removed. The list shows them as they are now.";
+  assert.equal(grantOutcome(KID, "Foundry", true, "not_member", isListed(again, KID)), instead);
+  assert.equal(removeOutcome(KID, "not_member", isListed(again, KID)), instead);
+  assert.equal(signOutOutcome(KID, false, "not_member", isListed(again, KID)), instead);
+});
+
+test("Remove is offered for a listed Member who isn't the asker and doesn't hold Lobby Admin", () => {
+  const roster = {
+    you: "owner@example.com",
+    members: [
+      member({ email: "owner@example.com", tools: ["lobby-admin"] }),
+      member({ email: KID, tools: ["wish"] }),
+      member({ email: "deputy@example.com", tools: ["wish", "lobby-admin"] }),
+    ],
+  };
+  assert.equal(removable(roster, KID), true);
+  assert.equal(removable(roster, "owner@example.com"), false);
+  // Only the Owner command removes a Lobby Admin, or finishes their removal.
+  assert.equal(removable(roster, "deputy@example.com"), false);
+  assert.equal(removable(roster, "gone@example.com"), false);
+});
+
+test("a sign-out is offered while the row has something to sign out, a Lobby Admin's included", () => {
+  const roster = (owner: number, kid: number) => ({
+    you: "owner@example.com",
+    members: [
+      member({ email: "owner@example.com", tools: ["lobby-admin"], devices: owner }),
+      member({ email: KID, tools: ["lobby-admin"], devices: kid }),
+    ],
+  });
+  // Someone else's row: any device. The asker's own: a device besides this one.
+  assert.equal(offersSignOut(roster(1, 1), KID), true);
+  assert.equal(offersSignOut(roster(1, 0), KID), false);
+  assert.equal(offersSignOut(roster(2, 0), "owner@example.com"), true);
+  assert.equal(offersSignOut(roster(1, 0), "owner@example.com"), false);
+  assert.equal(offersSignOut(roster(2, 2), "gone@example.com"), false);
+});
+
+test("an outcome stays while the Member's row is as the change left it", () => {
+  const roster = (kid: Partial<Member> | null, other: Partial<Member> = {}) => ({
+    you: "owner@example.com",
+    members: [member({ email: "owner@example.com", ...other }), ...(kid ? [member({ email: KID, ...kid })] : [])],
+  });
+  const granted = { email: KID, text: "kid can open Foundry now.", seen: seenIn(roster({ tools: ["foundry"], devices: 1 }), KID) };
+  // The same list again, or one where only someone else changed, keeps it, as it is.
+  assert.equal(stillSaid(granted, roster({ tools: ["foundry"], devices: 1 })), granted);
+  assert.equal(stillSaid(granted, roster({ tools: ["foundry"], devices: 1 }, { tools: ["wish"], devices: 3 })), granted);
+  // Their Tools, or their devices, changed since: it no longer holds.
+  assert.equal(stillSaid(granted, roster({ tools: [], devices: 1 })), null);
+  assert.equal(stillSaid(granted, roster({ tools: ["foundry", "wish"], devices: 1 })), null);
+  assert.equal(stillSaid(granted, roster({ tools: ["foundry"], devices: 0 })), null);
+  assert.equal(stillSaid(granted, roster(null)), null);
+
+  // A removal's outcome is about a row that is gone, while it stays gone.
+  const removed = { email: KID, seen: seenIn(roster(null), KID) };
+  assert.equal(removed.seen, null);
+  assert.equal(stillSaid(removed, roster(null)), removed);
+  assert.equal(stillSaid(removed, roster({ tools: ["wish"] })), null);
+
+  // Tools are a set: the same ones in another order are the same row.
+  const both = { email: KID, seen: seenIn(roster({ tools: ["foundry", "wish"] }), KID) };
+  assert.equal(stillSaid(both, roster({ tools: ["wish", "foundry"] })), both);
+  assert.equal(stillSaid(null, roster(null)), null);
 });

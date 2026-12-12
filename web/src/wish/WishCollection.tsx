@@ -1,9 +1,10 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, type Ref, type RefObject, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { shortDate } from "../shortDate";
-import type { Problem, Purchase, PurchaseChange, Wish, WishInput } from "./api";
+import type { Purchase, PurchaseChange, Wish, WishInput } from "./api";
 import {
   arrange,
   choices,
+  focusAfterEdit,
   hasPurchaseState,
   inSavedOrder,
   linkHost,
@@ -15,13 +16,14 @@ import {
   sorts,
   tagNames,
   tags,
+  wishCount,
   type Browse,
   type Tag,
 } from "./browse";
 import { MovingRows } from "./Moves";
+import { canChangePurchase, type Outcome } from "./purchases";
 import { WishImage } from "./WishImage";
 
-export type Outcome = { ok: boolean; message: string };
 export type Failed = { id: string; message: string };
 
 const problemID = (wishID: string) => `problem-${wishID}`;
@@ -40,38 +42,11 @@ export function useFocusProblem(failed: Failed | null) {
   });
 }
 
-export function ProblemLine({ id, message }: { id: string; message: string }) {
-  return <p id={problemID(id)} className="wish-problem" role="alert" tabIndex={-1}>{message}</p>;
+export function ProblemLine({ id, message, ref }: { id: string; message: string; ref?: Ref<HTMLParagraphElement> }) {
+  return <p ref={ref} id={problemID(id)} className="wish-problem" role="alert" tabIndex={-1}>{message}</p>;
 }
 
 export const activeListFull = "The active list is full. Make room before putting a wish back.";
-
-const purchaseProblems: Record<string, string> = {
-  already_purchased: "Someone already marked this wish purchased.",
-  not_buyer: "Only the shopper who marked this wish can undo it.",
-  not_shopper: "Purchase marks are hidden on your own list.",
-  not_found: "This wish is no longer on the list.",
-  conflict: "The list changed before we could save that. Try again.",
-};
-
-const countProblems: Record<string, string> = {
-  already_purchased: "Other shoppers already marked some of these. Check how many are left, then try again.",
-  not_buyer: "Only the shoppers who marked these can undo them.",
-};
-
-export function purchaseOutcome(wish: Wish, change: PurchaseChange, problem: Problem | null): Outcome {
-  if (problem) {
-    const message = ((wish.quantity ?? 1) > 1 && countProblems[problem.code]) || purchaseProblems[problem.code];
-    return { ok: false, message: message ?? "We couldn’t save that. Check the wish, then try again." };
-  }
-  if ("purchased" in change) {
-    return { ok: true, message: change.purchased ? `Marked ${wish.title} purchased.` : `${wish.title} is no longer marked purchased.` };
-  }
-  return {
-    ok: true,
-    message: change.quantity > 0 ? `You marked ${change.quantity} of ${wish.title} purchased.` : `You no longer have ${wish.title} marked purchased.`,
-  };
-}
 
 function PurchaseSummary({ wish }: { wish: Wish }) {
   const quantity = wish.quantity ?? 1;
@@ -90,13 +65,41 @@ function PurchaseSummary({ wish }: { wish: Wish }) {
   return <p>{purchase.total} of {quantity} purchased{purchase.yours > 0 && `, ${purchase.yours} by you`}</p>;
 }
 
-export function ListNotes({ notes }: { notes: string }) {
+// A share link's page has no heading between its own and the list's, so its
+// list notes and wishes are headed a level higher than on the family board.
+type HeadingLevel = "h2" | "h3";
+
+const notesLines = 4;
+
+// On a phone, notes longer than four lines are cut to four, with Show all to
+// read the rest, so they don't push the wishes out of the first view. They
+// are measured when their box changes size, and show whole until measured.
+export function ListNotes({ notes, headingLevel: Heading = "h3" }: { notes: string; headingLevel?: HeadingLevel }) {
   const heading = useId();
+  const id = useId();
+  const words = useRef<HTMLParagraphElement>(null);
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const el = words.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    // scrollHeight is the whole text's height whether or not it is cut.
+    const seen = new ResizeObserver(() => {
+      setLong(el.scrollHeight > notesLines * parseFloat(getComputedStyle(el).lineHeight) + 1);
+    });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [notes]);
   if (!notes) return null;
   return (
     <section className="wish-list-notes" aria-labelledby={heading}>
-      <h3 id={heading}>List notes</h3>
-      <p>{notes}</p>
+      <Heading id={heading}>List notes</Heading>
+      <p ref={words} id={id} data-open={open || undefined}>{notes}</p>
+      {long && (
+        <button className="wish-notes-more" type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((was) => !was)}>
+          {open ? "Show less" : "Show all"}<span className="visually-hidden"> list notes</span>
+        </button>
+      )}
     </section>
   );
 }
@@ -115,12 +118,12 @@ function WishTags({ wish }: { wish: Wish }) {
   );
 }
 
+// Render only where canChangePurchase says the wish has a control.
 export function PurchaseControl({ wish, pending, onPurchase }: { wish: Wish; pending: boolean; onPurchase: (change: PurchaseChange) => void }) {
   const { purchase } = wish;
   const quantity = wish.quantity ?? 1;
   if (!purchase) return null;
   if (quantity === 1) {
-    if (purchase.purchased && purchase.yours === 0) return null;
     return (
       <button
         id={`purchase-${wish.id}`}
@@ -147,32 +150,30 @@ function PurchaseCount({ wish, purchase, quantity, pending, onPurchase }: {
   const most = yours + Math.max(0, quantity - purchase.total);
   const [picked, setPicked] = useState({ yours, most, count: yours || 1 });
   const count = picked.yours === yours && picked.most === most ? picked.count : yours || 1;
-  if (most === 0) return null;
+  // The button stays, and does nothing until the count changes, so a save
+  // leaves focus on it.
+  const unchanged = yours > 0 && count === yours;
   return (
     <>
-      {(yours === 0 || most > 1) && (
-        <>
-          <label className="wish-count">
-            <span>How many you bought<span className="visually-hidden"> of {wish.title}</span></span>
-            <select
-              id={`purchase-count-${wish.id}`}
-              value={count}
-              onChange={(event) => setPicked({ yours, most, count: Number(event.target.value) })}
-            >
-              {Array.from({ length: most }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </label>
-          <button
-            id={`purchase-${wish.id}`}
-            className="quiet-button"
-            type="button"
-            aria-disabled={pending || undefined}
-            onClick={() => onPurchase({ quantity: count })}
-          >
-            {yours === 0 ? "Mark purchased" : "Save count"}<span className="visually-hidden">: {wish.title}</span>
-          </button>
-        </>
-      )}
+      <label className="wish-count">
+        <span>How many you bought<span className="visually-hidden"> of {wish.title}</span></span>
+        <select
+          id={`purchase-count-${wish.id}`}
+          value={count}
+          onChange={(event) => setPicked({ yours, most, count: Number(event.target.value) })}
+        >
+          {Array.from({ length: most }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      <button
+        id={`purchase-${wish.id}`}
+        className="quiet-button"
+        type="button"
+        aria-disabled={pending || unchanged || undefined}
+        onClick={() => { if (!unchanged) onPurchase({ quantity: count }); }}
+      >
+        {yours === 0 ? "Mark purchased" : "Save count"}<span className="visually-hidden">: {wish.title}</span>
+      </button>
       {yours > 0 && (
         <button
           id={`purchase-undo-${wish.id}`}
@@ -188,116 +189,90 @@ function PurchaseCount({ wish, purchase, quantity, pending, onPurchase }: {
   );
 }
 
-function BrowseControls({ wishes, shown, browse, board, onChange }: {
+// Search stays in view, with the count of what it shows on the same line,
+// and the rest folds away only when there is a rest.
+function BrowseControls({ wishes, shown, browse, search, onChange }: {
   wishes: Wish[];
-  shown: number;
+  shown: Wish[];
   browse: Browse;
-  board: boolean;
+  search: RefObject<HTMLInputElement | null>;
   onChange: (browse: Browse) => void;
 }) {
-  const summary = useRef<HTMLElement>(null);
-  const search = useRef<HTMLInputElement>(null);
   const searchID = useId();
   if (wishes.length === 0) return null;
   const offered = sorts(wishes);
   const available = tags.map((tag) => ({ tag, options: choices(wishes, tag) })).filter(({ options }) => options.length > 0);
   const purchases = hasPurchaseState(wishes);
-  const count = shown < wishes.length ? `Showing ${shown} of ${wishes.length} wishes.` : "";
 
   function filter(tag: Tag, value: string) {
     const { [tag]: _, ...others } = browse.filters;
     onChange({ ...browse, filters: value ? { ...others, [tag]: value } : others });
   }
 
-  const query = <input id={board ? searchID : undefined} ref={search} type="search" value={browse.query} autoComplete="off" onChange={(event) => onChange({ ...browse, query: event.target.value })} />;
-  const refinements = (
-    <>
-      {purchases && (
-        <label>
-          Purchase status
-          <select
-            value={browse.purchase}
-            onChange={(event) => onChange({ ...browse, purchase: purchaseFilters.find((item) => item === event.target.value) ?? "any" })}
-          >
-            {purchaseFilters.map((value) => <option key={value} value={value}>{purchaseFilterNames[value]}</option>)}
-          </select>
-        </label>
-      )}
-      {offered.length > 1 && (
-        <label>
-          Sort by
-          <select
-            value={browse.sort}
-            onChange={(event) => onChange({ ...browse, sort: offered.find((sort) => sort === event.target.value) ?? "saved" })}
-          >
-            {offered.map((sort) => <option key={sort} value={sort}>{sortNames[sort]}</option>)}
-          </select>
-        </label>
-      )}
-      {available.map(({ tag, options }) => (
-        <label key={tag}>
-          {tagNames[tag]}
-          <select value={browse.filters[tag] ?? ""} onChange={(event) => filter(tag, event.target.value)}>
-            <option value="">Any</option>
-            {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-      ))}
-    </>
-  );
-  const clear = !inSavedOrder(browse) && (
-    <button className="quiet-button" type="button" onClick={() => { onChange(savedOrder); (board ? search : summary).current?.focus(); }}>
-      Clear filters and sort
-    </button>
-  );
-
-  // The family board keeps Search in view, with the count of what it shows
-  // on the same line, and folds the rest away only when there is a rest.
-  if (board) {
-    return (
-      <div className="wish-browse">
-        <div className="wish-search">
-          <label htmlFor={searchID}>Search</label>
-          <p className="wish-browse-count" role="status">{count}</p>
-          {query}
-        </div>
-        {(purchases || offered.length > 1) && (
-          <details>
-            <summary>Filter and sort</summary>
-            <div className="wish-browse-fields">{refinements}</div>
-          </details>
-        )}
-        {clear && <div className="wish-actions">{clear}</div>}
-      </div>
-    );
-  }
-
   return (
     <div className="wish-browse">
-      <details>
-        <summary ref={summary}>Filter and sort</summary>
-        <div className="wish-browse-fields">
-          <label>
-            Search
-            {query}
-          </label>
-          {refinements}
-        </div>
-      </details>
-      <div className="wish-actions">
-        <p className="wish-browse-count" role="status">{count}</p>
-        {clear}
+      <div className="wish-search">
+        <label htmlFor={searchID}>Search</label>
+        <p className="wish-browse-count" role="status">{wishCount(wishes, shown)}</p>
+        <input id={searchID} ref={search} type="search" value={browse.query} autoComplete="off" onChange={(event) => onChange({ ...browse, query: event.target.value })} />
       </div>
+      {(purchases || offered.length > 1) && (
+        <details>
+          <summary>Filter and sort</summary>
+          <div className="wish-browse-fields">
+            {purchases && (
+              <label>
+                Purchase status
+                <select
+                  value={browse.purchase}
+                  onChange={(event) => onChange({ ...browse, purchase: purchaseFilters.find((item) => item === event.target.value) ?? "any" })}
+                >
+                  {purchaseFilters.map((value) => <option key={value} value={value}>{purchaseFilterNames[value]}</option>)}
+                </select>
+              </label>
+            )}
+            {offered.length > 1 && (
+              <label>
+                Sort by
+                <select
+                  value={browse.sort}
+                  onChange={(event) => onChange({ ...browse, sort: offered.find((sort) => sort === event.target.value) ?? "saved" })}
+                >
+                  {offered.map((sort) => <option key={sort} value={sort}>{sortNames[sort]}</option>)}
+                </select>
+              </label>
+            )}
+            {available.map(({ tag, options }) => (
+              <label key={tag}>
+                {tagNames[tag]}
+                <select value={browse.filters[tag] ?? ""} onChange={(event) => filter(tag, event.target.value)}>
+                  <option value="">Any</option>
+                  {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+        </details>
+      )}
+      {!inSavedOrder(browse) && (
+        <div className="wish-actions">
+          <button className="quiet-button" type="button" onClick={() => { onChange(savedOrder); search.current?.focus(); }}>
+            Clear filters and sort
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
-export function WishItem({ wish, added, problem, headingLevel: Heading = "h3", children }: {
+// Actions is left out when the wish has none, so no empty row of controls is drawn.
+export function WishItem({ wish, added, problem, problemRef, headingLevel: Heading = "h3", actions }: {
   wish: Wish;
   added?: Date;
   problem?: string;
-  headingLevel?: "h3" | "h4";
-  children?: ReactNode;
+  problemRef?: Ref<HTMLParagraphElement>;
+  headingLevel?: HeadingLevel | "h4";
+  actions?: ReactNode;
 }) {
   return (
     <li className="wish-item">
@@ -321,9 +296,9 @@ export function WishItem({ wish, added, problem, headingLevel: Heading = "h3", c
             </svg>
           </a>
         )}
-        {problem && <ProblemLine id={wish.id} message={problem} />}
+        {problem && <ProblemLine ref={problemRef} id={wish.id} message={problem} />}
       </div>
-      {children && <div className="wish-actions">{children}</div>}
+      {actions && <div className="wish-actions">{actions}</div>}
     </li>
   );
 }
@@ -332,39 +307,75 @@ export type Editing = {
   onMove: (wish: Wish, by: -1 | 1) => Promise<Outcome>;
   onEdit: (wish: Wish) => void;
   onReceive: (wish: Wish) => void;
-  onRemove: (wish: Wish) => void;
 };
 
-export function ReceivedWishes({ wishes, busy, editing }: {
+// An editor opened from a wish takes that wish's place in its list.
+export type Slot = { id: string; node: ReactNode };
+
+function slotRow(slot: Slot) {
+  return <li key={slot.id} className="wish-item-editor">{slot.node}</li>;
+}
+
+// The editor in a wish's place takes focus with it when it closes. Focus goes
+// back to that wish, or to the nearest one shown now, judged by where it stood
+// in the list's order, so the reader keeps their place under a search or
+// filter. With none shown it goes to Search, and with no Search, because the
+// list has no wishes left, the page puts it on the list's heading.
+function useFocusAfterEditor(slot: Slot | undefined, ordered: Wish[], shown: Wish[], search: RefObject<HTMLInputElement | null>) {
+  const open = useRef<{ id: string; ordered: Wish[] } | null>(null);
+  useLayoutEffect(() => {
+    if (slot) {
+      open.current = { id: slot.id, ordered };
+      return;
+    }
+    const was = open.current;
+    open.current = null;
+    if (!was || (document.activeElement && document.activeElement !== document.body)) return;
+    const next = focusAfterEdit(was.id, was.ordered, shown);
+    (next ? document.getElementById(`edit-${next}`) : search.current)?.focus();
+  });
+}
+
+export function ReceivedWishes({ wishes, busy, editing, slot }: {
   wishes: WishInput[];
   busy: boolean;
   editing?: {
     onRestore?: (wish: WishInput) => void;
     onRemove: (wish: WishInput) => void;
   };
+  slot?: Slot;
 }) {
   if (wishes.length === 0) return null;
   const restore = editing?.onRestore;
   return (
     <details className="wish-received">
-      <summary>Received</summary>
+      <summary>Received <span className="wish-summary-count">({wishes.length})</span></summary>
       {editing && !restore && <p className="wish-hint">{activeListFull}</p>}
       <ul className="wish-items">
-        {wishes.map((wish) => (
-          <WishItem key={wish.id} wish={wish}>
-            {editing && (
+        {wishes.map((wish) => slot?.id === wish.id ? slotRow(slot) : (
+          <WishItem
+            key={wish.id}
+            wish={wish}
+            actions={editing && (
               <>
                 {restore && (
                   <button className="quiet-button" type="button" aria-disabled={busy || undefined} aria-label={`Put back on list: ${wish.title}`} onClick={() => restore(wish)}>
                     Put back on list
                   </button>
                 )}
-                <button id={`received-remove-${wish.id}`} className="quiet-button" type="button" aria-disabled={busy || undefined} aria-label={`Remove ${wish.title} from Received`} onClick={() => editing.onRemove(wish)}>
+                <button
+                  id={`remove-received-${wish.id}`}
+                  className="quiet-button"
+                  type="button"
+                  aria-disabled={busy || undefined}
+                  aria-label={`Remove ${wish.title} from Received`}
+                  onClick={() => editing.onRemove(wish)}
+                >
                   Remove
                 </button>
               </>
             )}
-          </WishItem>
+          />
         ))}
       </ul>
     </details>
@@ -372,26 +383,46 @@ export function ReceivedWishes({ wishes, busy, editing }: {
 }
 
 // Null wishes show nothing and keep the reader's browsing choices for when
-// the list comes back. The family board opts into a Search kept in view and
-// rows that move as the search, filters, sort or saved order change; a share
-// link keeps everything under Filter and sort, and its rows stay still.
-export function WishCollection({ wishes, busy = false, board = false, onPurchase, editing }: {
+// the list comes back. The family board opts into rows that move as the
+// search, filters, sort or saved order change; on a share link they stay still.
+//
+// An editor reorders in a mode of its own, where each wish offers only its
+// moves. The mode is offered while the list is in its saved order.
+export function WishCollection({ wishes, quiet = false, busy = false, board = false, headingLevel, onPurchase, editing, slot }: {
   wishes: Wish[] | null;
+  // Says nothing of the last change or refusal, which name wishes the reader
+  // may no longer see.
+  quiet?: boolean;
   busy?: boolean;
   board?: boolean;
+  headingLevel?: HeadingLevel;
   onPurchase?: (wish: Wish, change: PurchaseChange) => Promise<Outcome>;
   editing?: Editing;
+  slot?: Slot;
 }) {
   const [browse, setBrowse] = useState(savedOrder);
+  const [reordering, setReordering] = useState(false);
   const [pending, setPending] = useState("");
   const [done, setDone] = useState("");
   const [failed, setFailed] = useState<Failed | null>(null);
-  useFocusProblem(failed);
-  if (!wishes) return null;
-  if (wishes.length === 0 && !inSavedOrder(browse)) setBrowse(savedOrder);
+  const search = useRef<HTMLInputElement>(null);
+  // A refusal's message takes focus, as a form's does. It is drawn in its
+  // wish's row, or above the list while a search or filter hides that row, so
+  // when the list read again behind it moves it, focus it held goes with it.
+  const refusalFocus = useRef(false);
+  const refusal = useCallback((node: HTMLParagraphElement) => {
+    if (refusalFocus.current) node.focus();
+    return () => { refusalFocus.current = document.activeElement === node; };
+  }, []);
+  if (wishes?.length === 0 && !inSavedOrder(browse)) setBrowse(savedOrder);
+  const orderable = editing !== undefined && (wishes?.length ?? 0) > 1;
+  if (reordering && !orderable) setReordering(false);
 
-  const { shown, applied } = arrange(wishes, browse);
-  const movable = editing && wishes.length > 1;
+  const { shown, ordered, applied } = arrange(wishes ?? [], browse);
+  useFocusAfterEditor(slot, ordered, shown, search);
+  if (!wishes) return null;
+  const movable = orderable && inSavedOrder(applied);
+  const ordering = reordering && movable;
   // One change at a time across every row, so a sibling row can't race it.
   const locked = busy || pending !== "";
 
@@ -402,20 +433,22 @@ export function WishCollection({ wishes, busy = false, board = false, onPurchase
     setFailed(null);
     const outcome = await send();
     setPending("");
-    if (outcome.ok) setDone(outcome.message);
-    else setFailed({ id: wish.id, message: outcome.message });
+    if (!outcome.ok) {
+      refusalFocus.current = true;
+      setFailed({ id: wish.id, message: outcome.message });
+      return;
+    }
+    setDone(outcome.message);
+    // Undoing every unit you marked takes Undo purchased away, so focus goes
+    // to the wish's other purchase control.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) document.getElementById(`purchase-${wish.id}`)?.focus();
+    });
   }
 
-  const rows = shown.map((wish, index) => (
-    <WishItem key={wish.id} wish={wish} added={wish.addedAt} problem={failed?.id === wish.id ? failed.message : ""}>
-      {onPurchase && (
-        <PurchaseControl
-          wish={wish}
-          pending={locked}
-          onPurchase={(change) => void act(wish, () => onPurchase(wish, change))}
-        />
-      )}
-      {movable && inSavedOrder(applied) && (
+  function actionsFor(wish: Wish, index: number): ReactNode {
+    if (ordering && editing) {
+      return (
         <span className="wish-moves">
           <button
             className="quiet-button wish-move"
@@ -436,32 +469,73 @@ export function WishCollection({ wishes, busy = false, board = false, onPurchase
             <span aria-hidden="true">↓</span>
           </button>
         </span>
-      )}
-      {editing && (
-        <>
-          <button id={`edit-${wish.id}`} className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Edit ${wish.title}`} onClick={() => { if (!locked) editing.onEdit(wish); }}>
-            Edit
-          </button>
-          <button className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Mark received: ${wish.title}`} onClick={() => { if (!locked) editing.onReceive(wish); }}>
-            Mark received
-          </button>
-          <button id={`remove-${wish.id}`} className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Remove ${wish.title}`} onClick={() => { if (!locked) editing.onRemove(wish); }}>
-            Remove
-          </button>
-        </>
-      )}
-    </WishItem>
+      );
+    }
+    const purchasable = onPurchase && canChangePurchase(wish);
+    if (!purchasable && !editing) return undefined;
+    return (
+      <>
+        {purchasable && (
+          <PurchaseControl
+            wish={wish}
+            pending={locked}
+            onPurchase={(change) => void act(wish, () => onPurchase(wish, change))}
+          />
+        )}
+        {editing && (
+          <>
+            <button
+              id={`edit-${wish.id}`}
+              className="quiet-button"
+              type="button"
+              aria-disabled={locked || undefined}
+              aria-label={`Edit ${wish.title}`}
+              onClick={() => { if (!locked) editing.onEdit(wish); }}
+            >
+              Edit
+            </button>
+            <button className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Mark received: ${wish.title}`} onClick={() => { if (!locked) editing.onReceive(wish); }}>
+              Mark received
+            </button>
+          </>
+        )}
+      </>
+    );
+  }
+
+  const rows = shown.map((wish, index) => slot?.id === wish.id ? slotRow(slot) : (
+    <WishItem
+      key={wish.id}
+      wish={wish}
+      added={wish.addedAt}
+      problem={failed?.id === wish.id ? failed.message : ""}
+      problemRef={refusal}
+      headingLevel={headingLevel}
+      actions={actionsFor(wish, index)}
+    />
   ));
+  // A wish a search hides, or one gone from the list since, keeps its editor at the top.
+  const slotFirst = slot && !shown.some((wish) => wish.id === slot.id);
+  if (slotFirst) rows.unshift(slotRow(slot));
 
   return (
     <>
-      <p className="visually-hidden" role="status">{done}</p>
-      <BrowseControls wishes={wishes} shown={shown.length} browse={applied} board={board} onChange={setBrowse} />
-      {movable && !inSavedOrder(applied) && <p className="wish-hint">Clear filters and sort to change the saved order.</p>}
-      {failed && !shown.some((wish) => wish.id === failed.id) && <ProblemLine id={failed.id} message={failed.message} />}
+      <p className="visually-hidden" role="status">{!quiet && done}</p>
+      {!ordering && <BrowseControls wishes={wishes} shown={shown} browse={applied} search={search} onChange={setBrowse} />}
+      {orderable && !movable && <p className="wish-hint">Clear filters and sort to change the saved order.</p>}
+      {movable && (
+        <div className="wish-actions wish-reorder">
+          <button className="quiet-button" type="button" onClick={() => setReordering(!ordering)}>
+            {ordering ? "Done reordering" : "Reorder"}
+          </button>
+        </div>
+      )}
+      {failed && !quiet && !shown.some((wish) => wish.id === failed.id) && (
+        <ProblemLine ref={refusal} id={failed.id} message={failed.message} />
+      )}
       {shown.length === 0 && wishes.length > 0 && <p className="wish-empty">No wishes match these filters.</p>}
-      {board ? <MovingRows ids={shown.map((wish) => wish.id)}>{rows}</MovingRows>
-        : shown.length > 0 && <ul className="wish-items">{rows}</ul>}
+      {board ? <MovingRows ids={[...(slotFirst ? [slot.id] : []), ...shown.map((wish) => wish.id)]}>{rows}</MovingRows>
+        : rows.length > 0 && <ul className="wish-items">{rows}</ul>}
     </>
   );
 }

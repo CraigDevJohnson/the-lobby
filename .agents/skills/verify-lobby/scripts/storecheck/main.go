@@ -362,19 +362,34 @@ func (p *pair) one() {
 	}
 	switch what {
 	case 0, 1:
+		if what == 1 && p.r.Intn(3) == 0 {
+			p.seedNoTools(email)
+			break
+		}
 		m, _ := store.NewMember(email, p.tools(), added)
 		p.same("CreateMember", func(s store.Store) (any, error) { return done(s.CreateMember(p.ctx, m)) })
 	case 2, 3, 4:
-		m := p.member(email)
-		m.Tools = p.tools()
-		if !p.often() {
-			m.Generation = "stale"
+		read := p.member(email)
+		switch p.r.Intn(8) {
+		case 0:
+			read.Generation = "stale"
+		case 1:
+			read.Tools = p.tools()
 		}
-		p.same("ReplaceMember", func(s store.Store) (any, error) { return done(s.ReplaceMember(p.ctx, m)) })
+		m := read
+		m.Tools = p.tools()
+		p.same("ReplaceMember", func(s store.Store) (any, error) { return done(s.ReplaceMember(p.ctx, read, m)) })
 	case 5:
 		if p.r.Intn(3) == 0 || p.marked[email] {
-			delete(p.marked, email)
-			p.same("DeleteMember", func(s store.Store) (any, error) { return done(s.DeleteMember(p.ctx, email)) })
+			// Lobby Admin's page removes nobody who holds lobby-admin.
+			var unless []string
+			if p.r.Intn(2) == 0 {
+				unless = []string{"lobby-admin"}
+			}
+			if m := p.member(email); !slices.Contains(m.Tools, "lobby-admin") || unless == nil {
+				delete(p.marked, email)
+			}
+			p.same("DeleteMember", func(s store.Store) (any, error) { return done(s.DeleteMember(p.ctx, email, unless...)) })
 		}
 	case 6:
 		p.mark(email)
@@ -538,6 +553,24 @@ func (p *pair) mark(email string) {
 	if err != nil && !errors.As(err, &missing) {
 		p.differ("marking a Member", "ok", "error: "+err.Error())
 	}
+}
+
+// seedNoTools makes a Member with no Tools the way an item written before #206
+// may hold them: as an empty list, as null, or not at all. The store writes
+// only the first.
+func (p *pair) seedNoTools(email string) {
+	if p.member(email).Generation != "no-such-generation" {
+		return
+	}
+	_ = p.memory.PutMember(p.ctx, store.Member{Email: email, AddedAt: added, Generation: "no-tools"})
+	item := map[string]any{"id": "member#" + email, "kind": "member", "email": email, "added_at": added.Format(time.RFC3339), "generation": "no-tools"}
+	switch p.r.Intn(3) {
+	case 0:
+		item["tools"] = []string{}
+	case 1:
+		item["tools"] = nil
+	}
+	p.put(item)
 }
 
 // seedLink gives a Member an old Member link, which the store no longer makes.

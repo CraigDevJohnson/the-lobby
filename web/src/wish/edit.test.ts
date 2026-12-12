@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ListInput, WishInput, WishList } from "./api.ts";
-import { isRemoval, moveWish, placeWish, rebase, removalWords, type Edit } from "./edit.ts";
+import { editorSpot, isDraft, isRemoval, moveWish, placeWish, rebase, removalWords, type Edit } from "./edit.ts";
 
 const amazon = "https://www.amazon.com/hz/wishlist/ls/EXAMPLE123";
 const a: WishInput = { id: "a".repeat(32), title: "A" };
 const b: WishInput = { id: "b".repeat(32), title: "B" };
 const c: WishInput = { id: "c".repeat(32), title: "C" };
+const newWish = "d".repeat(32);
 const list = (revision: number, ...wishes: WishInput[]): WishList => ({ id: "1".repeat(32), kind: "managed", name: "Robin", notes: "Size 2T", links: [amazon], revision, editable: true, wishes, received: [] });
 const titles = ({ wishes }: ListInput) => wishes.map((wish) => wish.title).join(" ");
 
@@ -146,6 +147,48 @@ test("an edit to a wish moved to Received keeps the draft and directs the editor
   assert.equal(next.kind, "retry");
   assert.match(next.message, /moved to Received.*put the wish back/);
   assert.equal(next.edit.kind === "wish" && next.edit.wish.id, b.id);
+});
+
+test("an editor opened from a wish sits in its row while the list shown holds that wish", () => {
+  const shown = { ...list(1, a, b), received: [c] };
+  assert.equal(editorSpot({ kind: "wish", list: shown, wish: a, added: 0 }, shown), "wishes");
+  assert.equal(editorSpot({ kind: "remove-received", list: shown, wish: c }, shown), "received");
+});
+
+test("a wish's form stays with the wishes of the list shown when its wish has gone from them", () => {
+  const editing = list(1, a, b);
+  assert.equal(editorSpot({ kind: "wish", list: editing, wish: a, added: 0 }, list(2, b)), "wishes");
+  assert.equal(editorSpot({ kind: "wish", list: editing, wish: a, added: 0 }, { ...list(2, b), received: [a] }), "wishes");
+});
+
+test("a removal from Received moves to the top once Received no longer holds its wish", () => {
+  const editing = { ...list(1, a), received: [c] };
+  assert.equal(editorSpot({ kind: "remove-received", list: editing, wish: c }, list(2, a)), "top");
+  assert.equal(editorSpot({ kind: "remove-received", list: editing, wish: c }, list(2, a, c)), "top");
+});
+
+test("an editor whose list isn't the one shown, or that changes the whole list or adds a wish, sits at the top", () => {
+  const editing = list(1, a);
+  const other = { ...list(1, a), id: "2".repeat(32) };
+  assert.equal(editorSpot({ kind: "wish", list: editing, wish: a, added: 0 }, other), "top");
+  assert.equal(editorSpot({ kind: "wish", list: editing, wish: a, added: 0 }, undefined), "top");
+  assert.equal(editorSpot({ kind: "wish", list: editing, wish: { id: c.id, title: "" }, added: 0 }, editing), "top");
+  for (const kind of ["list", "notes", "links", "remove-list"] as const) {
+    assert.equal(editorSpot({ kind, list: editing }, editing), "top", kind);
+  }
+});
+
+test("a form with fields is a draft, and a removal the page asks about is not, however the form came to ask", () => {
+  const saved = { ...list(1, a, b), received: [c] };
+  for (const kind of ["list", "notes", "links"] as const) {
+    assert.equal(isDraft({ kind, list: saved }), true, kind);
+  }
+  assert.equal(isDraft({ kind: "wish", list: saved, wish: { id: newWish, title: "" }, added: 0 }), true);
+  assert.equal(isDraft({ kind: "wish", list: saved, wish: a, added: 0 }), true);
+  assert.equal(isDraft({ kind: "wish", list: saved, wish: { ...a, title: "Typed" }, added: 0, removing: true }), false);
+  assert.equal(isDraft({ kind: "wish", list: saved, wish: a, added: 0, removing: false }), true);
+  assert.equal(isDraft({ kind: "remove-list", list: saved }), false);
+  assert.equal(isDraft({ kind: "remove-received", list: saved, wish: c }), false);
 });
 
 test("every removal says it can’t be undone, names what goes and offers to keep it", () => {

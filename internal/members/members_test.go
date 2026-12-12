@@ -34,6 +34,8 @@ type site struct {
 	sessions *session.Manager
 	handler  http.Handler
 	log      *bytes.Buffer
+	// later is the store meanwhile serves the routes over.
+	later *changedAfterRead
 }
 
 // newSite serves Lobby Admin's routes over a memory store, with the access
@@ -384,8 +386,8 @@ func TestAChangeComesFromTheLobbyAsJSON(t *testing.T) {
 }
 
 // A grant goes on or off by itself: the Member's other Tools, any the page
-// has no box for, and the day they were added stay. Nobody takes their own
-// lobby-admin, and an address that isn't a Member is said so.
+// has no box for, and the day they were added stay, and an address that
+// isn't a Member is said so.
 func TestAGrantChangesOneToolAndKeepsTheRest(t *testing.T) {
 	s := newSite(t)
 	cookie := s.signIn(owner)
@@ -414,11 +416,7 @@ func TestAGrantChangesOneToolAndKeepsTheRest(t *testing.T) {
 		t.Errorf("a repeated change changed something: %v", m.Tools)
 	}
 
-	code, body = s.do(http.MethodPost, GrantPath, cookie, `{"email":"owner@example.com","tool":"lobby-admin","granted":false}`)
-	if code != http.StatusConflict || body["code"] != "self" || !slices.Contains(s.member(owner).Tools, Grant) {
-		t.Errorf("taking your own lobby-admin: %d %v", code, body)
-	}
-	// Your other Tools are yours to change.
+	// Your own Tools are yours to change.
 	if code, _ := s.do(http.MethodPost, GrantPath, cookie, `{"email":"owner@example.com","tool":"soccer","granted":false}`); code != http.StatusOK {
 		t.Errorf("taking your own soccer: %d", code)
 	}
@@ -432,6 +430,55 @@ func TestAGrantChangesOneToolAndKeepsTheRest(t *testing.T) {
 		if code/100 != 4 || body["code"] != c.code {
 			t.Errorf("%s: %d %v, want %s", c.body, code, body, c.code)
 		}
+	}
+}
+
+// Lobby Admin is given and taken only with the Owner command (ADR 0013).
+// The page's routes refuse every change to it, for anyone, before they read
+// a record, so the refusal is the same whoever is named, and a refused add
+// writes nothing.
+func TestLobbyAdminIsGivenAndTakenOnlyWithTheOwnerCommand(t *testing.T) {
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	ctx := context.Background()
+	const deputy = "deputy@example.com"
+	if err := s.store.PutMember(ctx, store.Member{Email: deputy, Tools: []string{"soccer", Grant}}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, c := range []struct{ name, path, body string }{
+		{"giving it to a Member", GrantPath, `{"email":"kid@example.com","tool":"lobby-admin","granted":true}`},
+		{"taking it from another Member", GrantPath, `{"email":"deputy@example.com","tool":"lobby-admin","granted":false}`},
+		{"taking your own", GrantPath, `{"email":"owner@example.com","tool":"lobby-admin","granted":false}`},
+		{"giving your own again", GrantPath, `{"email":"owner@example.com","tool":"lobby-admin","granted":true}`},
+		// Without the check first, these would be not_member and already_member.
+		{"giving it to someone who isn't a Member", GrantPath, `{"email":"nobody@example.com","tool":"lobby-admin","granted":true}`},
+		{"adding a Member with it", AddPath, `{"email":"new@example.com","tools":["soccer","lobby-admin"]}`},
+		{"adding an existing Member with it", AddPath, `{"email":"kid@example.com","tools":["lobby-admin"]}`},
+	} {
+		code, body := s.do(http.MethodPost, c.path, cookie, c.body)
+		if code != http.StatusForbidden || body["code"] != "owner_command" {
+			t.Errorf("%s: %d %v, want 403 owner_command", c.name, code, body)
+		}
+	}
+
+	for email, want := range map[string][]string{kid: {"minecraft"}, deputy: {"soccer", Grant}, owner: {"soccer", Grant}} {
+		if got := s.member(email).Tools; !slices.Equal(got, want) {
+			t.Errorf("%s holds %v after the refusals, want %v", email, got, want)
+		}
+	}
+	for _, email := range []string{"new@example.com", "nobody@example.com"} {
+		if _, err := s.store.GetMember(ctx, email); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("a refused change wrote a record for %s: %v", email, err)
+		}
+	}
+	if log := s.log.String(); strings.Contains(log, "grant changed") || strings.Contains(log, "member added") {
+		t.Errorf("a refused change logged a change:\n%s", log)
+	}
+
+	// Every other Tool is still the page's to give.
+	if code, body := s.do(http.MethodPost, GrantPath, cookie, `{"email":"deputy@example.com","tool":"foundry-admin","granted":true}`); code != http.StatusOK {
+		t.Errorf("giving foundry-admin: %d %v", code, body)
 	}
 }
 
@@ -458,7 +505,8 @@ func (s *site) meanwhile(then func()) {
 	log := slog.New(slog.NewTextHandler(s.log, nil))
 	h := &web.Handler{Store: s.store, Sessions: s.sessions, Log: log}
 	r := chi.NewRouter()
-	(&Tool{Store: &changedAfterRead{Store: s.store, then: then}, Check: h.Member, Log: log}).Routes(r)
+	s.later = &changedAfterRead{Store: s.store, then: then}
+	(&Tool{Store: s.later, Check: h.Member, Log: log}).Routes(r)
 	s.handler = r
 }
 
@@ -513,6 +561,73 @@ func TestALateChangeNeverWritesOverAnotherInvitation(t *testing.T) {
 	}
 }
 
+// A Tool saved on the page never undoes what the Owner command changed
+// between the page's read and its write. Giving or taking lobby-admin there
+// meanwhile stands, and the page's Tool is saved on top of it, as both asked.
+func TestAToolSaveKeepsAnOwnerCommandChangeMadeMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	const deputy = "deputy@example.com"
+	for _, c := range []struct {
+		name        string
+		held, owner []string
+		want        []string
+	}{
+		{"given meanwhile", []string{"minecraft"}, []string{"minecraft", Grant}, []string{"minecraft", "foundry", Grant}},
+		{"taken meanwhile", []string{"soccer", Grant}, []string{"soccer"}, []string{"soccer", "foundry"}},
+	} {
+		s := newSite(t)
+		cookie := s.signIn(owner)
+		_ = s.store.PutMember(ctx, store.Member{Email: deputy, Tools: c.held, Generation: "first"})
+		s.meanwhile(func() {
+			// What `site member add` does: read, then write over what it read.
+			read := s.member(deputy)
+			changed := read
+			changed.Tools = c.owner
+			if err := s.store.ReplaceMember(ctx, read, changed); err != nil {
+				t.Fatalf("%s: the Owner command's write: %v", c.name, err)
+			}
+		})
+		code, body := s.do(http.MethodPost, GrantPath, cookie, `{"email":"deputy@example.com","tool":"foundry","granted":true}`)
+		if code != http.StatusOK {
+			t.Fatalf("%s: grant: %d %v", c.name, code, body)
+		}
+		if got := s.member(deputy).Tools; !slices.Equal(got, c.want) {
+			t.Errorf("%s: stored %v, want %v", c.name, got, c.want)
+		}
+		if tools, _ := listed(body, deputy)["tools"].([]any); len(tools) != len(c.want) {
+			t.Errorf("%s: the answer's list has %v, want what the table has, %v", c.name, tools, c.want)
+		}
+	}
+}
+
+// A Tool save that loses to another writer twice in a row writes nothing and
+// says the change couldn't be made, so the page reads the list again.
+func TestAToolSaveThatKeepsLosingWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	writes := 0
+	var other func()
+	other = func() {
+		writes++
+		read := s.member(kid)
+		changed := read
+		changed.Tools = append(slices.Clone(read.Tools), []string{"wish", "soccer"}[writes-1])
+		_ = s.store.ReplaceMember(ctx, read, changed)
+		if writes < 2 {
+			s.later.then = other
+		}
+	}
+	s.meanwhile(other)
+	code, body := s.do(http.MethodPost, GrantPath, cookie, `{"email":"kid@example.com","tool":"foundry","granted":true}`)
+	if code != http.StatusServiceUnavailable || body["code"] != "unavailable" {
+		t.Fatalf("grant: %d %v", code, body)
+	}
+	if got := s.member(kid).Tools; !slices.Equal(got, []string{"minecraft", "wish", "soccer"}) {
+		t.Errorf("stored %v, want only the other writer's changes", got)
+	}
+}
+
 // Removing a Member deletes their record, their calendar and their Sign-in
 // sessions. Nobody removes themselves.
 func TestRemoveEndsTheMemberAndTheirSessions(t *testing.T) {
@@ -547,6 +662,139 @@ func TestRemoveEndsTheMemberAndTheirSessions(t *testing.T) {
 	}
 	if strings.Contains(s.log.String(), kid) {
 		t.Errorf("the log names a Member: %s", s.log.String())
+	}
+}
+
+// Removing a Member who holds Lobby Admin would end their Lobby Admin with
+// their membership, so only the Owner command does it: the page's route
+// refuses, and their record and Sign-in sessions stay. The list already
+// shows the asker who holds it, so the refusal says nothing more.
+func TestRemovingALobbyAdminIsTheOwnerCommands(t *testing.T) {
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	ctx := context.Background()
+	const deputy = "deputy@example.com"
+	if err := s.store.PutMember(ctx, store.Member{Email: deputy, Tools: []string{"soccer", Grant}, Generation: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	deputyCookie := s.signIn(deputy)
+
+	code, body := s.do(http.MethodPost, RemovePath, cookie, `{"email":"Deputy@example.com"}`)
+	if code != http.StatusForbidden || body["code"] != "owner_command" {
+		t.Fatalf("removing a Lobby Admin: %d %v, want 403 owner_command", code, body)
+	}
+	if m := s.member(deputy); !slices.Equal(m.Tools, []string{"soccer", Grant}) || m.Generation != "first" {
+		t.Errorf("their record after the refusal: %+v", m)
+	}
+	if _, err := s.store.GetSession(ctx, deputyCookie.Value); err != nil {
+		t.Errorf("their Sign-in session after the refusal: %v", err)
+	}
+	if strings.Contains(s.log.String(), "member removed") {
+		t.Errorf("a refused removal logged one:\n%s", s.log.String())
+	}
+
+	// A removal the Owner command began and that stopped part way is the
+	// Owner command's to finish too: the page lists them still, with no
+	// Remove, and the route refuses it the same way.
+	s.store.FailCleanup(errors.New("the table stopped answering"))
+	if err := Remove(ctx, s.store, deputy); err == nil {
+		t.Fatal("the test's removal finished")
+	}
+	s.store.FailCleanup(nil)
+	code, body = s.do(http.MethodPost, RemovePath, cookie, `{"email":"deputy@example.com"}`)
+	if code != http.StatusForbidden || body["code"] != "owner_command" {
+		t.Fatalf("finishing a Lobby Admin's removal on the page: %d %v, want 403 owner_command", code, body)
+	}
+	if _, err := s.store.GetMember(ctx, deputy); !errors.Is(err, store.ErrRemoving) {
+		t.Fatalf("after the refusal: %v, want still being removed", err)
+	}
+	if err := Remove(ctx, s.store, deputy); err != nil {
+		t.Fatalf("the Owner command finishing it: %v", err)
+	}
+	if _, err := s.store.GetMember(ctx, deputy); !errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrRemoving) {
+		t.Errorf("after the Owner command finished it: %v, want gone", err)
+	}
+}
+
+// The refusal holds at the instant of the removal's mark, not only at the
+// route's read: a Member the Owner command gives Lobby Admin between the two
+// is refused the same way, and their record, Sign-in sessions and calendar
+// are as they were.
+func TestARemovalNeverTakesALobbyAdminGivenMeanwhile(t *testing.T) {
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	kidCookie := s.signIn(kid)
+	ctx := context.Background()
+	_ = s.store.PutSoccer(ctx, store.Soccer{Email: kid, Secret: "s1"})
+	_ = s.store.PutSoccerLink(ctx, "s1", kid)
+	s.meanwhile(func() {
+		// What `site member add kid@example.com minecraft lobby-admin` does.
+		read := s.member(kid)
+		given := read
+		given.Tools = []string{"minecraft", Grant}
+		if err := s.store.ReplaceMember(ctx, read, given); err != nil {
+			t.Fatalf("the Owner command's write: %v", err)
+		}
+	})
+
+	code, body := s.do(http.MethodPost, RemovePath, cookie, `{"email":"kid@example.com"}`)
+	if code != http.StatusForbidden || body["code"] != "owner_command" {
+		t.Fatalf("removing a Member given Lobby Admin meanwhile: %d %v, want 403 owner_command", code, body)
+	}
+	if m := s.member(kid); !slices.Equal(m.Tools, []string{"minecraft", Grant}) {
+		t.Errorf("their record after the refusal: %+v", m)
+	}
+	if _, err := s.store.GetSession(ctx, kidCookie.Value); err != nil {
+		t.Errorf("their Sign-in session after the refusal: %v", err)
+	}
+	if email, err := s.store.SoccerLink(ctx, "s1"); err != nil || email != kid {
+		t.Errorf("their Member link after the refusal: %q, %v", email, err)
+	}
+	if strings.Contains(s.log.String(), "member removed") {
+		t.Errorf("a refused removal logged one:\n%s", s.log.String())
+	}
+}
+
+// A removal whose mark couldn't be made changed nothing: the route answers
+// that the change couldn't be made, and the Member keeps their record and
+// their Sign-in sessions. Their access was never taken, so ending their
+// sessions would only sign them out, and here would sign out a Member who
+// holds Lobby Admin, whom the mark would have refused.
+func TestARemovalWhoseMarkFailedSignsNobodyOut(t *testing.T) {
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	ctx := context.Background()
+	const deputy = "deputy@example.com"
+	if err := s.store.PutMember(ctx, store.Member{Email: deputy, Tools: []string{"soccer", Grant}, Generation: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	deputyCookie := s.signIn(deputy)
+	kidCookie := s.signIn(kid)
+
+	s.store.FailMark(errors.New("the table is throttling"))
+	for _, who := range []struct {
+		email  string
+		cookie *http.Cookie
+	}{{deputy, deputyCookie}, {kid, kidCookie}} {
+		code, body := s.do(http.MethodPost, RemovePath, cookie, `{"email":"`+who.email+`"}`)
+		if code != http.StatusServiceUnavailable || body["code"] != "unavailable" {
+			t.Fatalf("removing %s when the mark fails: %d %v, want 503 unavailable", who.email, code, body)
+		}
+		if _, err := s.store.GetSession(ctx, who.cookie.Value); err != nil {
+			t.Errorf("%s's Sign-in session after a removal whose mark failed: %v", who.email, err)
+		}
+		if _, err := s.store.GetMember(ctx, who.email); err != nil {
+			t.Errorf("%s's record after a removal whose mark failed: %v, want as it was", who.email, err)
+		}
+	}
+	if err := Remove(ctx, s.store, kid); !errors.Is(err, store.ErrMarkUnconfirmed) {
+		t.Errorf("the Owner command's removal when the mark fails: %v, want ErrMarkUnconfirmed", err)
+	} else if strings.Contains(err.Error(), "not marked") {
+		// DynamoDB can make the mark and still answer with a failure.
+		t.Errorf("the Owner command's error claims the record is not marked: %v", err)
+	}
+	if _, err := s.store.GetSession(ctx, kidCookie.Value); err != nil {
+		t.Errorf("the Owner command's removal whose mark failed ended a session: %v", err)
 	}
 }
 

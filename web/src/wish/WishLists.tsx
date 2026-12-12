@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DeniedHelp } from "../DeniedHelp";
 import { ToolGlyph } from "../glyphs";
 import { SignOut } from "../SignOut";
@@ -25,18 +25,21 @@ import {
   type WishInput,
   type WishList,
 } from "./api";
-import { hasReceivedWish, moveWish, rebase, type Edit } from "./edit";
-import { applyEdit, EditWishList } from "./EditWishList";
+import { editorSpot, has, hasReceivedWish, isDraft, moveWish, rebase, type Edit, type OpenEdit } from "./edit";
+import { applyEdit, EditWishList, type Intent } from "./EditWishList";
 import { useViewRise } from "./Moves";
-import { isOwnPersonalList, sortLists } from "./purchases";
+import { isOwnPersonalList, purchaseOutcome, sortLists, type Outcome } from "./purchases";
 import { ShareWishList } from "./ShareWishList";
 import { ExternalWishLists } from "./StoreLogo";
-import { activeListFull, ListNotes, purchaseOutcome, ReceivedWishes, WishCollection, type Outcome } from "./WishCollection";
+import { activeListFull, ListNotes, ReceivedWishes, WishCollection } from "./WishCollection";
 import { YourPurchases } from "./YourPurchases";
 import "./wish.css";
 
-type View = { kind: "checking" } | Answer<Family>;
-type Panel = Edit | { kind: "share"; id: string };
+// What the page shows: the check of access, the family's lists, or why they
+// can't show. lost is the site's answer that access is gone, kept while an
+// open draft stays on the board, which then shows the draft alone.
+type View = { kind: "checking" } | { kind: "ok"; value: Family; lost?: Problem } | Problem;
+type Panel = OpenEdit | { kind: "share"; id: string };
 type Target = { kind: "default" } | { kind: "list"; id: string } | { kind: "purchases" };
 
 const receivedProblems: Record<string, string> = {
@@ -48,6 +51,13 @@ const receivedProblems: Record<string, string> = {
 function accessLost(problem: Problem) {
   return problem.code === "signed_out" || problem.code === "no_access";
 }
+
+// Said in an open draft whose save or check found the session gone, in place
+// of the page that asks to sign in, so the draft stays on screen.
+const draftAccessMessages: Record<string, string> = {
+  signed_out: "You’re signed out. Your draft is still here: sign in again in another tab, then save.",
+  no_access: "You no longer have access to Wish Lists. Your draft is still here: copy anything you want to keep.",
+};
 
 function WishProblem({ problem, reload }: { problem: Problem; reload: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -93,6 +103,26 @@ function PickerEntry({ chosen, disabled, onChoose, children }: {
   );
 }
 
+// The directory follows the page down only while all of it fits in the
+// window, so no name is ever out of reach and it never scrolls on its own.
+function useStickyWhileItFits(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const check = () => {
+      const margin = 2 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      el.toggleAttribute("data-fits", el.offsetHeight + margin <= window.innerHeight);
+    };
+    const seen = new ResizeObserver(check);
+    seen.observe(el);
+    window.addEventListener("resize", check);
+    return () => {
+      seen.disconnect();
+      window.removeEventListener("resize", check);
+    };
+  }, [ref]);
+}
+
 export function WishLists() {
   const [view, setView] = useState<View>({ kind: "checking" });
   const [request, setRequest] = useState(0);
@@ -114,17 +144,35 @@ export function WishLists() {
     window.addEventListener("pageshow", restore);
     return () => window.removeEventListener("pageshow", restore);
   }, [reload]);
-
+  const onLost = useCallback((lost: Problem | null) => {
+    setView((was) => was.kind === "ok" && (was.lost ?? null) !== lost ? { ...was, lost: lost ?? undefined } : was);
+  }, []);
+  // The header follows the problem shown, and an open draft's once access is lost.
+  const problem = view.kind === "problem" ? view : view.kind === "ok" ? view.lost : undefined;
   // Sign out is there from the start, so the header doesn't shift when the
   // first answer lands; only a signed-out answer takes it away.
-  const member = view.kind !== "problem" || view.code !== "signed_out";
+  const signedOut = problem?.code === "signed_out";
 
   return (
     <div className="page wish-page">
+      {view.kind === "ok" && !view.lost && (
+        // Past the header and the family picker, to the list itself. Focus
+        // moves without a fragment in the address.
+        <a
+          className="wish-skip"
+          href="#wish-detail-heading"
+          onClick={(event) => {
+            event.preventDefault();
+            document.getElementById("wish-detail-heading")?.focus();
+          }}
+        >
+          Skip to the list
+        </a>
+      )}
       <header className="page-header">
         <div className="page-header-inner">
           <a className="identity identity-compact" href="/">The Lobby</a>
-          {member && (
+          {!signedOut && (
             <nav className="wish-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">Back to Tools</a>
               <SignOut />
@@ -145,16 +193,21 @@ export function WishLists() {
           </p>
         )}
         {view.kind === "problem" && <WishProblem problem={view} reload={reload} />}
-        {view.kind === "ok" && <FamilyLists initial={view.value} onAccessLost={setView} />}
+        {view.kind === "ok" && <FamilyLists initial={view.value} lost={view.lost ?? null} onLost={onLost} onProblem={setView} />}
       </main>
       <ToolFooter />
     </div>
   );
 }
 
-function FamilyLists({ initial, onAccessLost }: {
+function FamilyLists({ initial, lost, onLost, onProblem }: {
   initial: Family;
-  onAccessLost: (problem: Problem) => void;
+  // The site's answer that access is gone. The board then shows an open draft
+  // and nothing of the family's, until a later check finds access again.
+  lost: Problem | null;
+  onLost: (lost: Problem | null) => void;
+  // Replaces the board with the page that says why it can't show.
+  onProblem: (problem: Problem) => void;
 }) {
   const [family, setFamily] = useState(initial);
   const [target, setTarget] = useState<Target>({ kind: "default" });
@@ -162,10 +215,15 @@ function FamilyLists({ initial, onAccessLost }: {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [status, setStatus] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
+  const pickerToggle = useRef<HTMLButtonElement>(null);
+  // The id of the control that opened the panel, set until the panel closes.
   const opener = useRef<string | null>(null);
   const detailTitle = useRef<HTMLHeadingElement>(null);
   const actionAlert = useRef<HTMLParagraphElement>(null);
   const view = useRef<HTMLDivElement>(null);
+  const directory = useRef<HTMLElement>(null);
   const sorted = sortLists(family.lists);
   const personal = sorted.find(isOwnPersonalList);
   const viewingPurchases = target.kind === "purchases";
@@ -174,45 +232,109 @@ function FamilyLists({ initial, onAccessLost }: {
     : (target.kind === "list" ? sorted.find((entry) => entry.id === target.id) : undefined) ?? personal ?? sorted[0];
   const edit = panel && panel.kind !== "share" ? panel : null;
   const sharing = panel?.kind === "share" && list?.id === panel.id;
+  // List settings are open for one list. Showing another, by whatever way,
+  // closes them, so a return to the first finds them closed too.
+  if (settingsFor !== null && settingsFor !== list?.id) setSettingsFor(null);
+  const settingsOpen = settingsFor === list?.id;
   const open = edit !== null || sharing;
   const editing = edit !== null;
+  const drafting = edit !== null && isDraft(edit);
+  const spot = edit ? editorSpot(edit, list) : "top";
   useViewRise(view, viewingPurchases ? "purchases" : list?.id ?? "none");
+  useStickyWhileItFits(directory);
 
   useEffect(() => {
     if (!open && problem) actionAlert.current?.focus();
   }, [open, problem]);
 
-  // The openers leave the page while a panel is open, so a closed panel gives
-  // focus back to its opener by id once they are back, or to the heading when
-  // that opener is gone.
-  useEffect(() => {
+  // After access is lost, nothing but a real draft shows. Without one, as when
+  // the draft closes or none was open, the page asks the reader to sign in or
+  // says access is gone, before anything else is drawn.
+  useLayoutEffect(() => {
+    if (lost && !drafting) onProblem(lost);
+  }, [lost, drafting, onProblem]);
+
+  // Once a closed panel has left the page, focus it took with it goes back to
+  // what opened the panel, or to the list's heading when that is gone. The
+  // openers leave the page while a panel is open, so the opener is found again
+  // by id. The board has already put focus on a wish if the panel stood in
+  // that wish's place.
+  useLayoutEffect(() => {
     if (open || opener.current === null) return;
     const id = opener.current;
     opener.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
     (document.getElementById(id) ?? detailTitle.current)?.focus();
   }, [open]);
 
-  useEffect(() => {
-    let checking: AbortController | undefined;
-
-    function refreshOnReturn() {
-      if (busy || document.visibilityState !== "visible") return;
-      checking?.abort();
-      const pending = new AbortController();
-      checking = pending;
-      void loadFamily(pending.signal).then((answer) => {
-        if (pending.signal.aborted) return;
-        if (answer.kind === "ok") setFamily(answer.value);
-        else if (!editing || accessLost(answer)) onAccessLost(answer);
-      });
+  // A return to the tab, while nothing is being saved, checks access again
+  // and reads the lists. The check lasts as long as the board, not the panel
+  // open when it began, and its answer meets whatever is on screen when it
+  // lands: a problem other than access replaces the board only without a form.
+  const checked = useEffectEvent((answer: Answer<Family>, began: number) => {
+    if (answer.kind === "ok") {
+      setFamily(answer.value);
+      found(began);
+    } else if (accessLost(answer)) {
+      lose(answer);
+    } else if (!editing) {
+      onProblem(answer);
     }
-
+  });
+  // What the site was asked since the board loaded. Lists read before a later
+  // save or read are older than what is on screen, so they are read again,
+  // once nothing is being saved. That access is gone is never too old to say.
+  const asked = useRef(0);
+  // Only an answer asked for after access was found gone can say it is back.
+  const denied = useRef(0);
+  function lose(problem: Problem) {
+    denied.current = asked.current;
+    onLost(problem);
+  }
+  function found(began: number) {
+    if (began > denied.current) onLost(null);
+  }
+  const checking = useRef<AbortController | null>(null);
+  const owed = useRef(false);
+  const check = useEffectEvent(() => {
+    if (busy) {
+      owed.current = true;
+      return;
+    }
+    owed.current = false;
+    checking.current?.abort();
+    const pending = new AbortController();
+    checking.current = pending;
+    const began = ++asked.current;
+    void loadFamily(pending.signal).then((answer) => {
+      if (pending.signal.aborted) return;
+      if (began === asked.current || (answer.kind === "problem" && accessLost(answer))) checked(answer, began);
+      else if (answer.kind === "ok") check();
+    });
+  });
+  useEffect(() => {
+    if (!busy && owed.current) check();
+  }, [busy]);
+  useEffect(() => {
+    function refreshOnReturn() {
+      if (document.visibilityState === "visible") check();
+    }
     document.addEventListener("visibilitychange", refreshOnReturn);
     return () => {
       document.removeEventListener("visibilitychange", refreshOnReturn);
-      checking?.abort();
+      checking.current?.abort();
     };
-  }, [busy, editing, onAccessLost]);
+  }, []);
+
+  // On a phone the picker folds away behind its toggle once a choice is
+  // made, so focus goes to the toggle, which now names the choice.
+  function choose(next: Target) {
+    setTarget(next);
+    setStatus("");
+    setProblem(null);
+    setPickerOpen(false);
+    if (pickerToggle.current?.getClientRects().length) requestAnimationFrame(() => pickerToggle.current?.focus());
+  }
 
   function begin(next: Panel) {
     if (busy) return;
@@ -235,22 +357,23 @@ function FamilyLists({ initial, onAccessLost }: {
     setFamily((current) => ({ ...current, lists: [...current.lists.filter((entry) => entry.id !== saved.id), saved] }));
   }
 
-  async function refresh(): Promise<WishList[] | null> {
+  async function refresh(): Promise<Answer<Family>> {
+    const began = ++asked.current;
     const answer = await loadFamily();
     if (answer.kind === "ok") {
       setFamily(answer.value);
-      return answer.value.lists;
-    }
-    if (accessLost(answer)) onAccessLost(answer);
-    return null;
+      found(began);
+    } else if (accessLost(answer)) lose(answer);
+    return answer;
   }
 
   async function change(send: () => Promise<Answer<WishList>>): Promise<Problem | null> {
     setBusy(true);
     setProblem(null);
+    asked.current += 1;
     const answer = await send();
     if (answer.kind === "ok") replace(answer.value);
-    else if (accessLost(answer)) onAccessLost(answer);
+    else if (accessLost(answer)) lose(answer);
     else await refresh();
     setBusy(false);
     return answer.kind === "ok" ? null : answer;
@@ -288,12 +411,11 @@ function FamilyLists({ initial, onAccessLost }: {
   }
 
   async function recover(stale: Edit) {
-    const lists = await refresh();
-    if (!lists) {
+    const answer = await refresh();
+    if (answer.kind === "ok") settle(stale, answer.value.lists);
+    else if (!accessLost(answer)) {
       setProblem({ kind: "problem", code: "conflict", message: "This list changed, and we couldn’t load the saved version. Your draft is still here. Try again." });
-      return;
     }
-    settle(stale, lists);
   }
 
   function settle(stale: Edit, lists: WishList[]) {
@@ -303,17 +425,21 @@ function FamilyLists({ initial, onAccessLost }: {
       close();
       return;
     }
-    setPanel(next.edit);
+    // A removal asked about in its wish's form goes back to that form, still asking.
+    const retry = next.edit;
+    if (retry.kind !== "remove-wish") setPanel(retry);
+    else if (edit?.kind === "wish") setPanel({ ...edit, list: retry.list });
     setProblem({ kind: "problem", code: "conflict", message: next.message });
   }
 
-  async function submit(data: FormData, another: boolean) {
+  async function submit(data: FormData, intent: Intent) {
     if (!edit || busy) return;
-    if (edit.kind === "wish" && hasReceivedWish(list, edit.wish.id)) {
-      settle(edit, family.lists);
+    const action: Edit = edit.kind === "wish" && edit.removing ? { kind: "remove-wish", list: edit.list, wish: edit.wish } : edit;
+    if (action.kind === "wish" && hasReceivedWish(list, action.wish.id)) {
+      settle(action, family.lists);
       return;
     }
-    const next = edit.kind === "remove-list" || edit.kind === "remove-received" ? null : applyEdit(edit, data);
+    const next = action.kind === "remove-list" || action.kind === "remove-received" ? null : applyEdit(action, data);
     if (next && next.wishes.length > limit.wishes) {
       setProblem({ kind: "problem", code: "full", message: `This list already has ${limit.wishes} active wishes. Copy anything you want to keep, then cancel to make room.` });
       return;
@@ -321,21 +447,23 @@ function FamilyLists({ initial, onAccessLost }: {
     setBusy(true);
     setProblem(null);
     setStatus("");
-    const answer = await (edit.kind === "remove-received"
-      ? setReceived(edit.list, edit.wish.id, "remove")
-      : next ? saveList(next) : removeList(edit.list));
+    const began = ++asked.current;
+    const answer = await (action.kind === "remove-received"
+      ? setReceived(action.list, action.wish.id, "remove")
+      : next ? saveList(next) : removeList(action.list));
 
     if (answer.kind === "problem") {
-      if (accessLost(answer)) onAccessLost(answer);
-      else if (answer.code === "conflict") await recover(edit);
+      if (accessLost(answer)) lose(answer);
+      else if (answer.code === "conflict") await recover(action);
       else setProblem(saveProblem(answer));
       setBusy(false);
       return;
     }
     setBusy(false);
+    found(began);
     const saved = answer.value;
     if (saved === true) {
-      setFamily((current) => ({ ...current, lists: current.lists.filter((entry) => entry.id !== edit.list.id) }));
+      setFamily((current) => ({ ...current, lists: current.lists.filter((entry) => entry.id !== action.list.id) }));
       setTarget({ kind: "default" });
       setStatus("List removed.");
       close();
@@ -343,63 +471,101 @@ function FamilyLists({ initial, onAccessLost }: {
     }
     replace(saved);
     setTarget({ kind: "list", id: saved.id });
-    if (edit.kind === "wish" && another) {
-      const title = saved.wishes.find((wish) => wish.id === edit.wish.id)?.title ?? "Wish";
+    if (action.kind === "wish" && intent === "another") {
+      const title = saved.wishes.find((wish) => wish.id === action.wish.id)?.title ?? "Wish";
       setStatus(`Saved “${title}”. This list has ${saved.wishes.length} of ${limit.wishes} wishes.`);
       if (saved.wishes.length < limit.wishes) {
-        setPanel({ kind: "wish", list: saved, wish: { id: newID(), title: "" }, added: edit.added + 1 });
+        setPanel({ kind: "wish", list: saved, wish: { id: newID(), title: "" }, added: action.added + 1 });
         return;
       }
-    } else if (edit.kind === "notes") {
+    } else if (action.kind === "notes") {
       setStatus("List notes saved.");
-    } else if (edit.kind === "links") {
+    } else if (action.kind === "links") {
       setStatus(saved.links.length === 0 ? "External wish lists removed." : saved.links.length === 1 ? "External wish list saved." : "External wish lists saved.");
     } else {
-      const removedWish = edit.kind === "remove-wish" || edit.kind === "remove-received";
-      setStatus(removedWish ? "Wish removed." : edit.kind === "wish" ? "Wish saved." : "List saved.");
+      const removedWish = action.kind === "remove-wish" || action.kind === "remove-received";
+      setStatus(removedWish ? "Wish removed." : action.kind === "wish" ? "Wish saved." : "List saved.");
     }
     close();
   }
 
   const creating = edit?.kind === "list" && edit.list.revision === 0;
+  const lostMessage = useMemo(() => lost && { ...lost, message: draftAccessMessages[lost.code] }, [lost]);
+  // A saved wish's form can ask about removing it, but not while access is
+  // lost: the removal couldn't be made, and the draft is all the page shows.
+  const editor = edit && (
+    <EditWishList
+      key={edit.kind === "wish" ? edit.wish.id : edit.kind}
+      edit={edit}
+      saving={busy}
+      problem={lostMessage ?? problem}
+      onSubmit={(data, intent) => void submit(data, intent)}
+      onCancel={close}
+      onRemoveStep={edit.kind === "wish" && has(edit.list, edit.wish.id) && !lost ? (removing) => {
+        setPanel({ ...edit, removing });
+        setProblem(null);
+      } : undefined}
+    />
+  );
+  const slot = edit && "wish" in edit && spot !== "top" ? { id: edit.wish.id, node: editor } : undefined;
   return (
     <div className="wish-layout">
-      <section className="wish-panel wish-directory" aria-labelledby="wish-family-heading">
+      <section ref={directory} className="wish-panel wish-directory" aria-labelledby="wish-family-heading" hidden={lost !== null}>
         <h2 id="wish-family-heading">Family lists</h2>
-        {sorted.length > 0 && (
-          <ul className="wish-people">
-            {sorted.map((entry) => (
-              <li key={entry.id}>
-                <PickerEntry
-                  chosen={entry.id === list?.id && !creating}
-                  disabled={open || busy}
-                  onChoose={() => { setTarget({ kind: "list", id: entry.id }); setStatus(""); setProblem(null); }}
-                >
-                  <span>{entry.name}</span>
-                  {entry.id === personal?.id && <small>Your list</small>}
-                </PickerEntry>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="wish-directory-views">
-          <PickerEntry
-            chosen={viewingPurchases && !creating}
-            disabled={open || busy}
-            onChoose={() => { setTarget({ kind: "purchases" }); setStatus(""); setProblem(null); }}
-          >
-            <span>Your purchases</span>
-          </PickerEntry>
+        <button
+          ref={pickerToggle}
+          type="button"
+          className="wish-picker-toggle"
+          aria-expanded={pickerOpen}
+          aria-controls="wish-picker"
+          onClick={() => setPickerOpen((was) => !was)}
+        >
+          <span className="wish-picker-choice">{viewingPurchases ? "Your purchases" : list?.name ?? "No lists yet"}</span>
+          <span className="wish-picker-change">Change list</span>
+          <svg className="wish-picker-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M6 9.5l6 6 6-6" />
+          </svg>
+        </button>
+        <div id="wish-picker" className="wish-picker" data-open={pickerOpen || undefined}>
+          {sorted.some((entry) => entry.kind === "managed") && (
+            <p className="wish-picker-note">A managed list is kept for someone who doesn’t sign in.</p>
+          )}
+          {sorted.length > 0 && (
+            <ul className="wish-people">
+              {sorted.map((entry) => (
+                <li key={entry.id}>
+                  <PickerEntry
+                    chosen={entry.id === list?.id && !creating}
+                    disabled={open || busy}
+                    onChoose={() => choose({ kind: "list", id: entry.id })}
+                  >
+                    <span>{entry.name}</span>
+                    {entry.id === personal?.id && <small>Your list</small>}
+                    {entry.kind === "managed" && <small>Managed list</small>}
+                  </PickerEntry>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="wish-directory-views">
+            <PickerEntry
+              chosen={viewingPurchases && !creating}
+              disabled={open || busy}
+              onChoose={() => choose({ kind: "purchases" })}
+            >
+              <span>Your purchases</span>
+            </PickerEntry>
+          </div>
         </div>
         <div className="wish-directory-actions">
-          {!personal && <button id="start-list" className="quiet-button" type="button" disabled={open} onClick={() => start("personal")}>Start your list</button>}
+          {!personal && sorted.length > 0 && <button id="start-list" className="quiet-button" type="button" disabled={open} onClick={() => start("personal")}>Start your list</button>}
           {family.canManage && <button id="add-managed-list" className="quiet-button" type="button" disabled={open} onClick={() => start("managed")}>Add a managed list</button>}
         </div>
       </section>
       <section id="wish-detail" className="wish-panel wish-detail" aria-labelledby="wish-detail-heading">
         <div className="wish-detail-header">
           <h2 id="wish-detail-heading" ref={detailTitle} tabIndex={-1}>
-            {creating ? "Wishes" : viewingPurchases ? "Your purchases" : list ? `${list.name}’s list` : "Wishes"}
+            {lost ? "Your draft" : creating ? "Wishes" : viewingPurchases ? "Your purchases" : list ? `${list.name}’s list` : "Wishes"}
           </h2>
           {list?.editable && !open && (
             <div className="wish-actions">
@@ -413,31 +579,36 @@ function FamilyLists({ initial, onAccessLost }: {
                   Add a wish
                 </button>
               )}
+              <button id={`share-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "share", id: list.id })}>
+                {list.share ? "Manage sharing" : "Share"}
+              </button>
+              <button
+                className="quiet-button"
+                type="button"
+                aria-expanded={settingsOpen}
+                aria-controls="wish-list-settings"
+                onClick={() => setSettingsFor(settingsOpen ? null : list.id)}
+              >
+                List settings
+              </button>
+            </div>
+          )}
+          {list?.editable && !open && (
+            <div id="wish-list-settings" className="wish-actions wish-list-settings" hidden={!settingsOpen}>
               <button id={`notes-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "notes", list })}>
                 {list.notes ? "Edit list notes" : "Add list notes"}
               </button>
               <button id={`links-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "links", list })}>
                 {list.links.length > 0 ? "Edit external lists" : "Add external list"}
               </button>
-              <button id={`share-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "share", id: list.id })}>
-                {list.share ? "Manage sharing" : "Share"}
-              </button>
               <button id={`rename-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "list", list })}>Rename</button>
+              <button id={`remove-list-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "remove-list", list })}>Remove list</button>
             </div>
           )}
         </div>
-        <p className="wish-status" role="status">{status}</p>
+        <p className="wish-status" role="status">{!lost && status}</p>
         {!open && problem && <p ref={actionAlert} className="wish-status wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
-        {edit && (
-          <EditWishList
-            key={edit.kind === "wish" ? edit.wish.id : edit.kind}
-            edit={edit}
-            saving={busy}
-            problem={problem}
-            onSubmit={(data, another) => void submit(data, another)}
-            onCancel={close}
-          />
-        )}
+        {spot === "top" && editor}
         {list && sharing && (
           <ShareWishList
             list={list}
@@ -447,7 +618,12 @@ function FamilyLists({ initial, onAccessLost }: {
           />
         )}
         <div ref={view}>
-          {!viewingPurchases && !list && !edit && <p className="wish-empty">No lists yet. Start your list to add a gift idea.</p>}
+          {!viewingPurchases && !list && !edit && (
+            <div className="wish-start">
+              <p className="wish-empty">No lists yet. Start your list to add a gift idea.</p>
+              <button className="tactile tactile-small" type="button" onClick={() => start("personal")}>Start your list</button>
+            </div>
+          )}
           {viewingPurchases && !creating && (
             <YourPurchases
               lists={sorted}
@@ -465,10 +641,11 @@ function FamilyLists({ initial, onAccessLost }: {
               }}
             />
           )}
+          {/* While access is lost the board keeps only the row of a draft opened there. */}
           {list && !creating && (
             <>
-              <ExternalWishLists links={list.links} />
-              <ListNotes notes={list.notes} />
+              {!lost && <ExternalWishLists links={list.links} />}
+              {!lost && <ListNotes notes={list.notes} />}
               {list.wishes.length === 0 && list.links.length === 0 && !open && (
                 <p className="wish-empty">{list.received.length > 0 ? "This list has no active wishes." : "This list has no wishes yet."}</p>
               )}
@@ -477,7 +654,8 @@ function FamilyLists({ initial, onAccessLost }: {
               )}
               <WishCollection
                 key={list.id}
-                wishes={list.wishes}
+                wishes={lost ? [] : list.wishes}
+                quiet={lost !== null}
                 busy={busy}
                 board
                 onPurchase={open ? undefined : (wish, asked) => purchase(list, wish, asked)}
@@ -485,10 +663,10 @@ function FamilyLists({ initial, onAccessLost }: {
                   onMove: (wish, by) => move(list, wish, by),
                   onEdit: (wish) => begin({ kind: "wish", list, wish, added: 0 }),
                   onReceive: (wish) => void changeReceived(list, wish, "receive"),
-                  onRemove: (wish) => begin({ kind: "remove-wish", list, wish }),
                 } : undefined}
+                slot={spot === "wishes" ? slot : undefined}
               />
-              {list.editable && (
+              {list.editable && !lost && (
                 <ReceivedWishes
                   key={`received-${list.id}`}
                   wishes={list.received}
@@ -497,10 +675,8 @@ function FamilyLists({ initial, onAccessLost }: {
                     onRestore: list.wishes.length < limit.wishes ? (wish) => void changeReceived(list, wish, "restore") : undefined,
                     onRemove: (wish) => begin({ kind: "remove-received", list, wish }),
                   }}
+                  slot={spot === "received" ? slot : undefined}
                 />
-              )}
-              {list.editable && !open && (
-                <button id={`remove-list-${list.id}`} className="quiet-button wish-remove-list" type="button" onClick={() => begin({ kind: "remove-list", list })}>Remove list</button>
               )}
             </>
           )}

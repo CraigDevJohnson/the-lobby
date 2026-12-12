@@ -2,8 +2,9 @@
 // /api/lobby/members routes, which check the lobby-admin grant first
 // (internal/members). Every change answers the whole list as the site now
 // has it, so the page shows what was saved rather than what was asked.
-import type { Edition } from "../minecraft/adminTools";
+import type { Edition, Player } from "../minecraft/adminTools";
 import { shortDate } from "../shortDate.ts";
+import { SECTIONS, TOOLS, type ToolEntry } from "../tools.ts";
 
 export type Member = {
   email: string;
@@ -17,8 +18,44 @@ export type Member = {
 
 export type Roster = { you: string; members: Member[] };
 
-// Lobby Admin's own grant, which nobody can take from themselves.
+// The one change on its way. Every control waits for it, and when the site's
+// answer leaves it in doubt the page names it.
+export type Pending =
+  | { kind: "grant"; email: string; tool: string; granted: boolean }
+  | { kind: "remove"; email: string }
+  | { kind: "sign-out"; email: string; self: boolean }
+  // An add, with its player's trip to the allowlist when one was typed.
+  | { kind: "add"; email: string }
+  // A row's player on its way to the allowlist.
+  | { kind: "allowlist"; email: string };
+
+// rowsOf names the list's rows, so a line said about one list can tell when
+// a Member has come or gone since. Changes to their Tools don't count.
+export const rowsOf = (r: Roster) => r.members.map((m) => m.email).join("\n");
+
+// Lobby Admin's own grant. Only the Owner command gives or takes it, so the
+// page offers no box for it and the site refuses it (ADR 0013).
 export const OWN_GRANT = "lobby-admin";
+
+export const toolName = (id: string) => TOOLS.find((t) => t.id === id)?.name ?? id;
+
+export type ToolGroup = { title: string; tools: ToolEntry[] };
+
+// toolGroups is the page's boxes: The VIP Lobby's Tools in its sections and
+// order, all but Lobby Admin. A section with nothing to offer has no group.
+export function toolGroups(tools: readonly ToolEntry[]): ToolGroup[] {
+  return SECTIONS.map(({ section, title }) => ({
+    title,
+    tools: tools.filter((t) => t.section === section && t.id !== OWN_GRANT),
+  })).filter((g) => g.tools.length > 0);
+}
+
+// The line in the row of a Member who holds Lobby Admin, in place of a box
+// and, for someone else, of Remove, which would take it with them.
+export const lobbyAdminLine = (self: boolean) =>
+  self
+    ? "You hold Lobby Admin. Only the Owner command gives or takes it."
+    : "Holds Lobby Admin. Only the Owner command gives or takes it, or removes them.";
 
 // The Tool whose players join through the Minecraft allowlist.
 export const MINECRAFT = "minecraft";
@@ -43,8 +80,9 @@ function date(raw: unknown): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-// parseRoster reads the site's list. A Member without a readable address is
-// left out; anything else unreadable makes the whole list null.
+// parseRoster reads the site's list, the asker first and everyone else A to
+// Z. A Member without a readable address is left out; anything else
+// unreadable makes the whole list null.
 export function parseRoster(raw: unknown): Roster | null {
   const r = (raw ?? {}) as { you?: unknown; members?: unknown };
   if (typeof r.you !== "string" || !Array.isArray(r.members)) return null;
@@ -57,8 +95,9 @@ export function parseRoster(raw: unknown): Roster | null {
     const devices = typeof e.devices === "number" && e.devices > 0 ? Math.floor(e.devices) : 0;
     members.push({ email: e.email, tools, addedAt: date(e.added_at), lastHere: date(e.last_here), devices });
   }
-  members.sort((a, b) => (a.email < b.email ? -1 : a.email > b.email ? 1 : 0));
-  return { you: r.you, members };
+  const you = r.you;
+  members.sort((a, b) => Number(b.email === you) - Number(a.email === you) || (a.email < b.email ? -1 : a.email > b.email ? 1 : 0));
+  return { you, members };
 }
 
 // Grants the page has no box for (known lists the ones it has), which the
@@ -94,6 +133,50 @@ export function emailProblem(raw: string): string {
   return "";
 }
 
+// An address as the site reads it (store.NormalizeEmail): trimmed and in
+// lower case, as the list has every Member's.
+export const normalEmail = (raw: string) => raw.trim().toLowerCase();
+
+// isListed says whether the list has a row for email, which is normalEmail's.
+export const isListed = (r: Roster, email: string) => r.members.some((m) => m.email === email);
+
+// removable says whether the page offers Remove for that row: someone else,
+// who doesn't hold Lobby Admin. Removing a Lobby Admin, or finishing that
+// removal, is the Owner command's alone, as the site's route says.
+export function removable(r: Roster, email: string): boolean {
+  const m = r.members.find((m) => m.email === email);
+  return !!m && m.email !== r.you && !m.tools.includes(OWN_GRANT);
+}
+
+// offersSignOut says whether that row has something to sign out: any device
+// for someone else, and another device on the asker's own row, which keeps
+// this one.
+export function offersSignOut(r: Roster, email: string): boolean {
+  const m = r.members.find((m) => m.email === email);
+  return !!m && m.devices > (m.email === r.you ? 1 : 0);
+}
+
+// What a change's outcome says about a Member's row, as the list it answered
+// with had it: their Tools and devices, or null once they have no row.
+export type Seen = { tools: readonly string[]; devices: number } | null;
+
+export function seenIn(r: Roster, email: string): Seen {
+  const m = r.members.find((m) => m.email === email);
+  return m ? { tools: m.tools, devices: m.devices } : null;
+}
+
+const sameSeen = (a: Seen, b: Seen) =>
+  a === null || b === null
+    ? a === b
+    : a.devices === b.devices && a.tools.length === b.tools.length && a.tools.every((t) => b.tools.includes(t));
+
+// stillSaid keeps an outcome while a newer list still has that Member's row
+// as the change left it, so a read that finds nothing new leaves it where
+// the Owner is looking. Once their row has changed, it no longer says what
+// is there.
+export const stillSaid = <T extends { email: string; seen: Seen }>(said: T | null, r: Roster): T | null =>
+  said && sameSeen(said.seen, seenIn(r, said.email)) ? said : null;
+
 // The line to send a new Member, so they know where to go and which address
 // to sign in with.
 export function inviteText(origin: string, email: string): string {
@@ -101,22 +184,73 @@ export function inviteText(origin: string, email: string): string {
 }
 
 // What the page says when a change answered unclearly and the list couldn't
-// be read again either, so nothing on screen shows what the site has.
-export const unsureNote = (adding: boolean) =>
-  adding ? "We couldn’t tell whether they were added." : "We couldn’t tell whether that change was saved.";
+// be read again either, so nothing on screen shows what the site has. It
+// names the change, so a Retry later still says which one it was.
+export function unsureNote(p: Pending): string {
+  switch (p.kind) {
+    case "grant":
+      return p.granted
+        ? `We couldn’t tell whether ${p.email} can open ${toolName(p.tool)} now.`
+        : `We couldn’t tell whether ${p.email} can still open ${toolName(p.tool)}.`;
+    case "remove":
+      return `We couldn’t tell whether ${p.email} was removed.`;
+    case "sign-out":
+      return p.self
+        ? "We couldn’t tell whether your other devices were signed out."
+        : `We couldn’t tell whether ${p.email} was signed out everywhere.`;
+    case "add":
+      return `We couldn’t tell whether ${p.email} was added.`;
+    case "allowlist":
+      return `We couldn’t tell whether ${p.email}’s player is on the allowlist.`;
+  }
+}
+
+// What the page says once a Retry has read the list after such a change.
+export const checkedNote = (p: Pending) => `${unsureNote(p)} The list now shows what the site has.`;
+
+// listFailedNote is said when the Members can't be read: the change in doubt
+// (unsure) when there is one. Without one it promises only that reading
+// changed nothing, since a change made just before may well have been saved.
+export const listFailedNote = (unsure: string) => unsure || "Anything already saved is kept.";
+
+// staysInDoubt says whether a change is held, and named on the page until a
+// list comes back: its own answer (code) left it unconfirmed, and the read
+// after it (after) showed no list, because the Members or the person's
+// access couldn't be read. A read that finds them signed out, or without
+// Lobby Admin, ends what the page says about the Members, so it drops it.
+export const staysInDoubt = (code: string, after: Answer["kind"]) =>
+  code === "unavailable" && (after === "unavailable" || after === "access-failed");
+
+// outcomeSaid says whether a change's own outcome is said once it is done:
+// not while it is held in doubt, which the problem panels name and the next
+// list says, and not once the change or the read after it (after) found the
+// person signed out or without Lobby Admin, when the page says nothing about
+// the Members.
+export const outcomeSaid = (code: string, after: Answer["kind"]) =>
+  !staysInDoubt(code, after) && after !== "signed-out" && after !== "denied";
 
 const COULD_NOT_TELL = "We couldn’t tell whether that change was saved. The list has been read again and shows what the site has.";
 
+// What a change the site refused as not_member says. listed says whether
+// the list on screen has a row for the address, which is where it is said.
+// Without one, under the list, the Member is gone. With one, that row is the
+// address invited again, or a Member still being removed, and shows them as
+// the site has them now.
+const notMember = (email: string, listed: boolean) =>
+  listed
+    ? `That change wasn’t made: ${email} was removed and invited again, or is being removed. The list shows them as they are now.`
+    : `${email} isn’t a Member any more.`;
+
 // What the page says after a change. code is empty when it went through;
-// tool is the Tool's name as the page shows it.
-export function grantOutcome(email: string, tool: string, granted: boolean, code: string): string {
+// tool is the Tool's name as the page shows it; listed is notMember's.
+export function grantOutcome(email: string, tool: string, granted: boolean, code: string, listed: boolean): string {
   switch (code) {
     case "":
       return granted ? `${email} can open ${tool} now.` : `${email} can’t open ${tool} any more.`;
-    case "self":
-      return "You can’t take away your own Lobby Admin, so you can’t lock yourself out.";
+    case "owner_command":
+      return "Lobby Admin is given and taken only with the Owner command.";
     case "not_member":
-      return `${email} isn’t a Member any more.`;
+      return notMember(email, listed);
     case "unknown_tool":
       return `The site doesn’t offer ${tool} any more.`;
     default:
@@ -137,9 +271,11 @@ export function addOutcome(email: string, code: string, invite?: InviteEmail): s
       if (invite === "failed") return `${email} is added, but the email didn’t send. Send them this:`;
       return `${email} is a Member. Send them this:`;
     case "already_member":
-      return `${email} is already a Member. Change their Tools in the list above.`;
+      return `${email} is already a Member.`;
     case "invalid_email":
       return "That doesn’t look like an email address.";
+    case "owner_command":
+      return "Lobby Admin is given only with the Owner command. Nobody was added.";
     case "unknown_tool":
       return "One of those Tools isn’t offered any more. The list has been read again.";
     default:
@@ -147,14 +283,41 @@ export function addOutcome(email: string, code: string, invite?: InviteEmail): s
   }
 }
 
-export function removeOutcome(email: string, code: string): string {
+// Remove's question, naming everything the removal ends and deletes
+// (store.DeleteMember) in Privacy's words.
+export const removeQuestion = (email: string) =>
+  `Remove ${email}? This ends their access to their Tools and deletes their personal wish list, connected calendars, remembered teams and any Member link. It can’t be undone.`;
+
+// The site never knew a Member's player, so it can't say whether one is on
+// the allowlist or take one off. These lines end by naming Minecraft Admin,
+// where that is done, which the page links for someone who can open it.
+export const ALLOWLIST_STAYS = "If their player is on the Minecraft allowlist, it stays there until you remove it on";
+export const ALLOWLIST_NEEDED = "If their player isn’t on the Minecraft allowlist yet, add it on";
+
+// playerMayStay is the one rule for saying ALLOWLIST_STAYS: after a change
+// that went through and ended a Member's Minecraft Launcher, by taking it or
+// removing them, when they held it or the asker can change the allowlist
+// (allowlist), either of which may have put their player there.
+export function playerMayStay(p: Pending, m: Member, allowlist: boolean, code: string): boolean {
+  const ends = p.kind === "remove" || (p.kind === "grant" && p.tool === MINECRAFT && !p.granted);
+  return ends && code === "" && (allowlist || m.tools.includes(MINECRAFT));
+}
+
+// Whether an invite should say ALLOWLIST_NEEDED: it went through, gave
+// Minecraft Launcher, came with no player, and the asker can add one.
+export const invitedWithoutPlayer = (tools: readonly string[], player: Player | undefined, allowlist: boolean, code: string) =>
+  code === "" && allowlist && tools.includes(MINECRAFT) && !player;
+
+export function removeOutcome(email: string, code: string, listed: boolean): string {
   switch (code) {
     case "":
       return `${email} is no longer a Member and is signed out everywhere.`;
     case "self":
       return "You can’t remove yourself.";
+    case "owner_command":
+      return `${email} holds Lobby Admin, so only the Owner command removes them.`;
     case "not_member":
-      return `${email} isn’t a Member any more.`;
+      return notMember(email, listed);
     default:
       return COULD_NOT_TELL;
   }
@@ -172,12 +335,12 @@ export function signOutAsk(email: string, self: boolean) {
   };
 }
 
-export function signOutOutcome(email: string, self: boolean, code: string): string {
+export function signOutOutcome(email: string, self: boolean, code: string, listed: boolean): string {
   switch (code) {
     case "":
       return self ? "Your other devices are signed out." : `${email} is signed out everywhere. They can sign in again.`;
     case "not_member":
-      return `${email} isn’t a Member any more.`;
+      return notMember(email, listed);
     default:
       return COULD_NOT_TELL;
   }
@@ -195,7 +358,7 @@ export type Answer =
   | { kind: "unavailable" };
 
 // The reasons a change is refused that the page can explain.
-const REFUSALS = new Set(["already_member", "invalid_email", "unknown_tool", "not_member", "self"]);
+const REFUSALS = new Set(["already_member", "invalid_email", "unknown_tool", "not_member", "self", "owner_command"]);
 
 export function readAnswer(status: number, body: unknown): Answer {
   if (status === 200) {

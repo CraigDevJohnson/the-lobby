@@ -63,6 +63,17 @@ export function hasPurchaseState(wishes: readonly Wish[]): boolean {
   return wishes.some((wish) => wish.purchase !== undefined);
 }
 
+// The line beside Search: how many wishes show, of how many when a search or
+// filter hides some, and where purchase marks show, how many of those are
+// still available, as the Available filter counts them.
+export function wishCount(wishes: readonly Wish[], shown: readonly Wish[]): string {
+  const count = shown.length < wishes.length ? `Showing ${shown.length} of ${wishes.length} wishes`
+    : wishes.length === 1 ? "1 wish"
+    : `${wishes.length} wishes`;
+  if (!hasPurchaseState(wishes)) return `${count}.`;
+  return `${count}, ${shown.filter((wish) => purchaseShows.available(wish.purchase)).length} still available.`;
+}
+
 export function linkHost(url: string | undefined): string {
   return url ? new URL(url).hostname : "";
 }
@@ -101,22 +112,18 @@ function stillApplies(wishes: Wish[], wanted: Browse): Browse {
   };
 }
 
-export function arrange(wishes: Wish[], wanted: Browse): { shown: Wish[]; applied: Browse } {
+// The wishes shown, in the order shown, and every wish in that order, those
+// the search and filters hide included. A sort keeps ties in the saved order,
+// so the wishes shown keep the order they have among all of them.
+export function arrange(wishes: Wish[], wanted: Browse): { shown: Wish[]; ordered: Wish[]; applied: Browse } {
   const applied = stillApplies(wishes, wanted);
-  const words = applied.query.toLowerCase().split(/\s+/).filter(Boolean);
-  const filtered = tags.filter((tag) => applied.filters[tag] !== undefined);
-  const shown = wishes.filter((wish) => {
-    const fields = searchFields(wish);
-    return purchaseShows[applied.purchase](wish.purchase)
-      && filtered.every((tag) => choiceOf(wish, tag)?.value === applied.filters[tag])
-      && words.every((word) => fields.some((field) => field.includes(word)));
-  });
+  const ordered = [...wishes];
   const first = applied.sort;
   if (first === "newest") {
-    shown.sort(newestFirstUndatedLast);
+    ordered.sort(newestFirstUndatedLast);
   } else if (first !== "saved") {
     const precedence = [first, ...tags.filter((tag) => tag !== first)];
-    shown.sort((a, b) => {
+    ordered.sort((a, b) => {
       for (const tag of precedence) {
         const order = compare(tag, choiceOf(a, tag), choiceOf(b, tag));
         if (order !== 0) return order;
@@ -124,7 +131,29 @@ export function arrange(wishes: Wish[], wanted: Browse): { shown: Wish[]; applie
       return 0;
     });
   }
-  return { shown, applied };
+  const words = applied.query.toLowerCase().split(/\s+/).filter(Boolean);
+  const filtered = tags.filter((tag) => applied.filters[tag] !== undefined);
+  const shown = ordered.filter((wish) => {
+    const fields = searchFields(wish);
+    return purchaseShows[applied.purchase](wish.purchase)
+      && filtered.every((tag) => choiceOf(wish, tag)?.value === applied.filters[tag])
+      && words.every((word) => fields.some((field) => field.includes(word)));
+  });
+  return { shown, ordered, applied };
+}
+
+// The wish that takes focus when the editor in a wish's place closes, of
+// those shown now: that wish while it is still shown, or else the nearest
+// wish after its place, then the nearest before it. Its place is in before,
+// the order the list had with the wishes a search or filter hid, since the
+// change can bring those back, as removing the only wish with the tag a
+// filter chose does. Then the first wish shown. Null when none is shown.
+export function focusAfterEdit(id: string, before: readonly Wish[], after: readonly Wish[]): string | null {
+  const shown = new Set(after.map((wish) => wish.id));
+  if (shown.has(id)) return id;
+  const at = before.findIndex((wish) => wish.id === id);
+  const nearest = at < 0 ? before : [...before.slice(at + 1), ...before.slice(0, at).reverse()];
+  return nearest.find((wish) => shown.has(wish.id))?.id ?? after[0]?.id ?? null;
 }
 
 export function inSavedOrder({ sort, purchase, query, filters }: Browse): boolean {

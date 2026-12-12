@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"sort"
@@ -14,6 +15,7 @@ type Memory struct {
 	mu       sync.Mutex
 	members  map[string]Member
 	removing map[string]bool // addresses whose record DeleteMember has marked
+	mark     error           // what DeleteMember's mark fails with (FailMark)
 	cleanup  error           // what DeleteMember answers once it has marked (FailCleanup)
 	sessions map[string]Session
 	soccer   map[string]Soccer
@@ -71,22 +73,28 @@ func (m *Memory) CreateMember(_ context.Context, mem Member) error {
 	return nil
 }
 
-func (m *Memory) ReplaceMember(_ context.Context, mem Member) error {
+func (m *Memory) ReplaceMember(_ context.Context, read, mem Member) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	mem.Email = NormalizeEmail(mem.Email)
-	if was, ok := m.members[mem.Email]; !ok || m.removing[mem.Email] || was.Generation != mem.Generation {
+	if was, ok := m.members[mem.Email]; !ok || m.removing[mem.Email] || was.Generation != read.Generation || !slices.Equal(was.Tools, read.Tools) {
 		return ErrConflict
 	}
 	m.members[mem.Email] = mem
 	return nil
 }
 
-func (m *Memory) DeleteMember(_ context.Context, email string) error {
+func (m *Memory) DeleteMember(_ context.Context, email string, unless ...string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.mark != nil {
+		return errors.Join(ErrMarkUnconfirmed, m.mark)
+	}
 	email = NormalizeEmail(email)
-	if _, ok := m.members[email]; ok {
+	if mem, ok := m.members[email]; ok {
+		if slices.ContainsFunc(unless, func(g string) bool { return slices.Contains(mem.Tools, g) }) {
+			return ErrConflict
+		}
 		m.removing[email] = true
 	}
 	if m.cleanup != nil {
@@ -104,6 +112,16 @@ func (m *Memory) DeleteMember(_ context.Context, email string) error {
 	delete(m.members, email)
 	delete(m.removing, email)
 	return nil
+}
+
+// FailMark makes DeleteMember fail with err before it marks anything, as
+// DynamoDB failing the mark's request without making it does: the answer is
+// ErrMarkUnconfirmed. Nil lets the mark through again. It is not part of
+// Store.
+func (m *Memory) FailMark(err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.mark = err
 }
 
 // FailCleanup makes DeleteMember stop with err once it has marked the

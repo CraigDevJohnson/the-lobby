@@ -182,11 +182,11 @@ func TestWishListWritesNeedTheCheckedMembership(t *testing.T) {
 	}
 	owner := editor("owner@example.com", "first", "wish", "lobby-admin")
 	// The grant taken away after the check, before the write.
-	_ = m.ReplaceMember(ctx, Member{Email: "owner@example.com", Tools: []string{"wish"}, Generation: "first"})
+	_ = m.PutMember(ctx, Member{Email: "owner@example.com", Tools: []string{"wish"}, Generation: "first"})
 	if _, err := m.SaveWishList(ctx, owner, managed); !errors.Is(err, ErrAccessChanged) {
 		t.Errorf("without lobby-admin: %v", err)
 	}
-	_ = m.ReplaceMember(ctx, Member{Email: "owner@example.com", Tools: []string{"wish", "lobby-admin"}, Generation: "first"})
+	_ = m.PutMember(ctx, Member{Email: "owner@example.com", Tools: []string{"wish", "lobby-admin"}, Generation: "first"})
 	m.FailCleanup(errors.New("stopped"))
 	_ = m.DeleteMember(ctx, "owner@example.com")
 	if _, err := m.SaveWishList(ctx, owner, managed); !errors.Is(err, ErrAccessChanged) {
