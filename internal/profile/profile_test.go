@@ -98,6 +98,10 @@ func TestKidsProfile(t *testing.T) {
 	if top["PayloadRemovalDisallowed"] != true {
 		t.Fatalf("PayloadRemovalDisallowed = %v, want true on the kids profile", top["PayloadRemovalDisallowed"])
 	}
+	description, _ := top["PayloadDescription"].(string)
+	if !strings.Contains(description, "Family Sharing") || !strings.Contains(description, "Ask to Buy") {
+		t.Errorf("the iPad install screen must say where app approval is set up, got %q", description)
+	}
 	if top["PayloadIdentifier"] != "com.craigdevjohnson.family.kids-ipad" || top["TargetDeviceType"] != uint64(1) {
 		t.Fatalf("identifier %v, TargetDeviceType %v", top["PayloadIdentifier"], top["TargetDeviceType"])
 	}
