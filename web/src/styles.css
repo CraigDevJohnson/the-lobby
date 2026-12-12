@@ -18,7 +18,12 @@
   --leaf-soft: #5fbcab;
   --leaf-vein: #2f8273;
   --leaf-vein-soft: #45a392;
-  --ground-shadow: rgb(35 53 82 / 0.22);
+  --ground-shadow: color-mix(in srgb, var(--navy) 22%, transparent);
+  /* The welcome field, lifted so the multiply grain averages back to the
+     shared seafoam. */
+  --welcome-field: #79d7c5;
+  /* The menu chevron, drawn in --navy (#233552): a data URI cannot read var(). */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23233552' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
 
   --font-display: "Rubik Variable", "Rubik", ui-rounded, system-ui, sans-serif;
   --font-body: "Nunito Sans Variable", "Nunito Sans", system-ui, sans-serif;
@@ -142,7 +147,7 @@ a:hover {
   cursor: pointer;
   box-shadow:
     0 var(--lift) 0 -1px var(--coral),
-    0 calc(var(--lift) + 6px) 14px -6px rgb(35 53 82 / 0.35);
+    0 calc(var(--lift) + 6px) 14px -6px color-mix(in srgb, var(--navy) 35%, transparent);
   transition:
     transform 160ms var(--ease-out),
     box-shadow 160ms var(--ease-out),
@@ -156,14 +161,14 @@ a:hover {
   transform: translateY(-2px);
   box-shadow:
     0 calc(var(--lift) + 2px) 0 -1px var(--coral),
-    0 calc(var(--lift) + 10px) 18px -6px rgb(35 53 82 / 0.32);
+    0 calc(var(--lift) + 10px) 18px -6px color-mix(in srgb, var(--navy) 32%, transparent);
 }
 
 .tactile:active:where(:not(:disabled, [aria-disabled="true"])) {
   transform: translateY(calc(var(--lift) - 2px));
   box-shadow:
     0 2px 0 -1px var(--coral),
-    0 4px 8px -4px rgb(35 53 82 / 0.3);
+    0 4px 8px -4px color-mix(in srgb, var(--navy) 30%, transparent);
   transition-duration: 60ms;
 }
 
@@ -180,11 +185,15 @@ a:hover {
 
 .tactile:focus-visible {
   outline: none;
+}
+
+/* A focused control that takes no press keeps its ring but does not rise. */
+.tactile:focus-visible:where(:not(:disabled, [aria-disabled="true"])) {
   background: var(--custard-hover);
   transform: translateY(-2px);
   box-shadow:
     0 calc(var(--lift) + 2px) 0 -1px var(--coral),
-    0 calc(var(--lift) + 10px) 18px -6px rgb(35 53 82 / 0.32);
+    0 calc(var(--lift) + 10px) 18px -6px color-mix(in srgb, var(--navy) 32%, transparent);
 }
 
 .tactile:focus-visible::after {
@@ -245,8 +254,7 @@ a:hover {
   --ground-h: clamp(2.5rem, 5vw, 4.5rem);
   position: relative;
   isolation: isolate;
-  /* Lifted so the multiply grain averages back to the shared seafoam. */
-  background: #79d7c5;
+  background: var(--welcome-field);
   display: grid;
   grid-template-rows: auto 1fr auto;
   min-height: 100vh;
@@ -336,6 +344,7 @@ a:hover {
   font-size: clamp(1.25rem, 0.95rem + 1vw, 1.75rem);
   font-weight: 600;
   line-height: 1.3;
+  text-wrap: balance;
 }
 
 .welcome-notice {
@@ -439,7 +448,7 @@ a:hover {
 
 .welcome-public-note {
   padding-left: 1.25rem;
-  border-left: 1.5px solid rgb(116 206 191 / 0.55);
+  border-left: 1.5px solid color-mix(in srgb, var(--seafoam) 55%, transparent);
   color: var(--seafoam);
 }
 
@@ -527,11 +536,11 @@ a:hover {
 }
 
 .quiet-button:hover:where(:not(:disabled, [aria-disabled="true"])) {
-  background: rgb(226 246 241 / 0.55);
+  background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
 }
 
 .quiet-button:is(:disabled, [aria-disabled="true"]) {
-  opacity: 0.6;
+  opacity: 0.7;
   cursor: not-allowed;
 }
 
@@ -607,12 +616,14 @@ a:hover {
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--card);
+  text-wrap: pretty;
 }
 
 .lobby-problem-title {
   font-family: var(--font-display);
   font-size: 1.375rem;
   font-weight: 600;
+  text-wrap: balance;
 }
 
 .lobby-problem .tactile {
@@ -856,7 +867,7 @@ a:hover {
 .lobby-cabinet .tool-card .tactile:is(:hover, :focus-visible) {
   box-shadow:
     0 var(--lift) 0 -1px var(--coral),
-    0 calc(var(--lift) + 6px) 14px -6px rgb(35 53 82 / 0.35);
+    0 calc(var(--lift) + 6px) 14px -6px color-mix(in srgb, var(--navy) 35%, transparent);
 }
 
 /* The press sinks the face onto its base by trading margin, not by moving
@@ -1876,7 +1887,7 @@ a:hover {
 .soccer-select {
   appearance: none;
   padding-right: 2.75rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23233552' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+  background-image: var(--select-chevron);
   background-repeat: no-repeat;
   background-position: right 0.75rem center;
   background-size: 1.375rem;
@@ -2059,7 +2070,7 @@ a:hover {
 }
 
 .soccer-remove:hover:where(:not(:disabled, [aria-disabled="true"])) {
-  background: rgb(226 246 241 / 0.9);
+  background: color-mix(in srgb, var(--seafoam-light) 90%, transparent);
 }
 
 .soccer-remove:is(:disabled, [aria-disabled="true"]) {
@@ -2125,7 +2136,7 @@ a:hover {
 
 @media (hover: hover) {
   .soccer-view-option:not([aria-pressed="true"]):hover {
-    background: rgb(226 246 241 / 0.55);
+    background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
   }
 
   .soccer-team-toggle:hover .soccer-team-name {
@@ -2199,7 +2210,7 @@ a:hover {
 }
 
 .soccer-games li {
-  border-top: 1px solid rgb(35 53 82 / 0.3);
+  border-top: 1px solid color-mix(in srgb, var(--navy) 30%, transparent);
 }
 
 /* The whole row is the checkbox's label. */
@@ -2286,7 +2297,7 @@ a:hover {
 }
 
 .soccer-option:hover:not(:has(input:disabled)) {
-  background: rgb(226 246 241 / 0.55);
+  background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
 }
 
 /* While a calendar request is on its way, the choices wait for it. */
@@ -2346,6 +2357,7 @@ a:hover {
 
 .soccer-next {
   font-weight: 600;
+  text-wrap: pretty;
 }
 
 /* The one authored moment: the calendar's own next step arriving. */
@@ -2375,6 +2387,7 @@ a:hover {
 
 .soccer-requires {
   margin-top: 1rem;
+  text-wrap: pretty;
 }
 
 /* Numbered in navy step tiles (ToolWorlds.css). */
@@ -2430,7 +2443,7 @@ a:hover {
 .soccer-also {
   margin-top: 1.25rem;
   padding-top: 1.25rem;
-  border-top: 1px solid rgb(35 53 82 / 0.3);
+  border-top: 1px solid color-mix(in srgb, var(--navy) 30%, transparent);
 }
 
 .soccer-also-action {
@@ -2819,6 +2832,24 @@ a:hover {
   stroke: none;
 }
 
+/* In forced colours the glyph draws in the text colour, as Foundry's mark
+   does; the tick on the filled block takes the page colour. */
+@media (forced-colors: active) {
+  .mc-glyph * {
+    stroke: CanvasText;
+  }
+
+  .mc-glyph[data-mark="on"] .mc-glyph-hex,
+  .mc-glyph-moon,
+  .mc-glyph circle {
+    fill: CanvasText;
+  }
+
+  .mc-glyph-tick {
+    stroke: Canvas;
+  }
+}
+
 .mc-glyph-ghost,
 .mc-glyph-moon,
 .mc-glyph-busy,
@@ -2882,7 +2913,7 @@ a:hover {
   background: var(--custard);
   box-shadow:
     0 var(--lift) 0 -1px var(--coral),
-    0 calc(var(--lift) + 6px) 14px -6px rgb(35 53 82 / 0.35);
+    0 calc(var(--lift) + 6px) 14px -6px color-mix(in srgb, var(--navy) 35%, transparent);
 }
 
 /* On the Minecraft, Foundry and Lobby Admin pages, the control whose
@@ -2899,6 +2930,17 @@ a:hover {
 
 :is(.minecraft, .foundry, .lobby-admin) .tactile[aria-disabled="true"]:not([data-busy]) {
   cursor: not-allowed;
+}
+
+/* In forced colours a control that takes no press reads as GrayText; one
+   whose request is on its way (data-busy) keeps full strength. */
+@media (forced-colors: active) {
+  .tactile:is(:disabled, [aria-disabled="true"]):not([data-busy]),
+  .soccer .soccer-action[aria-disabled="true"]:not([data-busy]) {
+    opacity: 1;
+    color: GrayText;
+    border-color: GrayText;
+  }
 }
 
 :is(.minecraft, .foundry, .lobby-admin) .quiet-button[data-busy] {
@@ -2920,6 +2962,7 @@ a:hover {
   margin-top: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
+  text-wrap: pretty;
 }
 
 .mc-note {
@@ -3023,7 +3066,7 @@ a:hover {
 }
 
 .mc-tab:hover::after {
-  background: rgb(226 246 241 / 0.4);
+  background: color-mix(in srgb, var(--seafoam-light) 40%, transparent);
 }
 
 .mc-tab[aria-checked="true"]::after {
@@ -3473,7 +3516,8 @@ a:hover {
   height: 1.625rem;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2.5;
+  /* 3.1 units of the 32-unit grid in a 26px box draw the family's 2.5px. */
+  stroke-width: 3.1;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -3746,9 +3790,7 @@ a:hover {
   padding: 0.5rem 2.75rem 0.5rem 0.875rem;
   border: 2px solid var(--navy);
   border-radius: 0.75rem;
-  background: var(--seafoam-light)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23233552' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E")
-    no-repeat right 0.75rem center / 1.375rem;
+  background: var(--seafoam-light) var(--select-chevron) no-repeat right 0.75rem center / 1.375rem;
   color: var(--navy);
   font: 600 1.0625rem/1.2 var(--font-body);
 }
@@ -3757,6 +3799,18 @@ a:hover {
 .mcx-edition input:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 3px;
+}
+
+/* The drawn navy chevron vanishes on a dark forced-colours canvas, so the
+   styled menus (here and Let's Plan Soccer's) fall back to the native arrow
+   there. */
+@media (forced-colors: active) {
+  .soccer-select,
+  .mcx-pick select {
+    appearance: auto;
+    padding-right: 0.875rem;
+    background-image: none;
+  }
 }
 
 /* A control waiting on another change, or with nothing to send yet, dims
@@ -3768,7 +3822,7 @@ a:hover {
 }
 
 .mcx [aria-disabled="true"] {
-  opacity: 0.6;
+  opacity: 0.7;
 }
 
 .mcx [data-busy],
@@ -3788,6 +3842,7 @@ a:hover {
   font-size: 1.25rem;
   font-weight: 700;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .mcx-world > .quiet-button {
@@ -3833,7 +3888,6 @@ a:hover {
 :is(.la-title, .mcx-title, .mcx-said):focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 6px;
-  border-radius: 0.25rem;
 }
 
 /* A name the server can't take, under its field. It is bolder than the
@@ -3930,6 +3984,7 @@ a:hover {
   margin-top: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
+  text-wrap: pretty;
 }
 
 .lobby-admin .mcx {
@@ -3998,6 +4053,7 @@ a:hover {
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.4;
+  text-wrap: balance;
 }
 
 /* The Tools: three across where there is room, which puts Your Tools on
@@ -4046,12 +4102,16 @@ a:hover {
   outline-offset: 3px;
 }
 
-.la-tool[data-mine] {
-  cursor: default;
+/* The Owner's own Lobby Admin is locked on (aria-disabled), drawn at full
+   navy so it reads as ticked. */
+.la-tool[data-mine] input {
+  opacity: 1;
 }
 
-.la-tool input:disabled {
-  opacity: 0.6;
+@media (forced-colors: active) {
+  .la-tool input[aria-disabled="true"]:not([data-busy]) {
+    accent-color: GrayText;
+  }
 }
 
 .la-note {
@@ -4357,7 +4417,7 @@ a:hover {
 
 @media (hover: hover) {
   .mca-row:not(.mca-row-empty):hover {
-    background: rgb(226 246 241 / 0.55);
+    background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
   }
 }
 
@@ -4398,7 +4458,10 @@ a:hover {
   vertical-align: -0.08em;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2.5;
+  /* At 0.85em of the 20px name the box is 17px: 4 units of the 32-unit grid
+     draw about 2.1px and keep the arrow's head clear of the box's corner,
+     where the family's full 2.5px (4.7 units) would clog it. */
+  stroke-width: 4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -4559,6 +4622,50 @@ a:hover {
 
 .mca-switch:has(input[aria-disabled="true"]):not([data-busy]) {
   opacity: 0.7;
+}
+
+/* Forced colours would paint track and knob both Canvas: draw them in
+   system colours instead (ink knob off, ink track on, GrayText when waiting). */
+@media (forced-colors: active) {
+  .mca-switch-track {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .mca-switch-knob {
+    background: CanvasText;
+  }
+
+  .mca-switch input:checked + .mca-switch-track {
+    background: CanvasText;
+  }
+
+  .mca-switch input:checked + .mca-switch-track .mca-switch-knob {
+    background: Canvas;
+  }
+
+  .mca-switch input:focus-visible + .mca-switch-track {
+    outline-color: Highlight;
+  }
+
+  .mca-switch:has(input[aria-disabled="true"]):not([data-busy]) {
+    opacity: 1;
+    color: GrayText;
+  }
+
+  .mca-switch:has(input[aria-disabled="true"]):not([data-busy]) .mca-switch-track {
+    border-color: GrayText;
+  }
+
+  .mca-switch:has(input[aria-disabled="true"]):not([data-busy]) .mca-switch-knob,
+  .mca-switch:has(input[aria-disabled="true"]:checked):not([data-busy]) .mca-switch-track {
+    background: GrayText;
+  }
+
+  .mca-switch:has(input[aria-disabled="true"]:checked):not([data-busy]) .mca-switch-knob {
+    background: Canvas;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5025,11 +5132,20 @@ a:hover {
   }
 }
 
+/* In forced colours the mark draws in the text colour (currentColor); the
+   pulse on the filled disc takes the page colour so it stays visible. */
+@media (forced-colors: active) {
+  .fd-mark-pulse {
+    stroke: Canvas;
+  }
+}
+
 .fd-when {
   margin-top: 1rem;
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.35;
+  font-variant-numeric: tabular-nums;
   text-wrap: pretty;
 }
 
@@ -5049,6 +5165,7 @@ a:hover {
   margin-top: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
+  text-wrap: pretty;
 }
 
 /* The one change the state allows, between the meaning line and Check
@@ -5112,10 +5229,17 @@ a:hover {
 .fd-open-area {
   display: grid;
   justify-items: start;
+  gap: 1rem;
   margin-top: 1rem;
+  padding: 1.5rem;
+  border: 2px solid var(--navy);
+  border-radius: 1rem;
+  background: var(--card);
 }
 
 .fd-open {
+  width: 100%;
+  min-width: 0;
   min-height: 3.375rem;
   padding: 0.5rem 1.75rem;
   font-size: 1.1875rem;
@@ -5199,8 +5323,12 @@ a:hover {
 
 .fd-steps {
   display: grid;
+  gap: 0.9rem;
   max-width: 60ch;
-  margin: 0;
+  margin: 1rem 0 0;
+  padding-left: 0;
+  list-style: none;
+  counter-reset: calendar-step;
 }
 
 .fd-boundary {
@@ -5211,6 +5339,7 @@ a:hover {
   padding-top: 1.1rem;
   border-top: 1.5px solid var(--navy);
   font-size: 1rem;
+  text-wrap: pretty;
 }
 
 @media (max-width: 64rem) {
@@ -5230,6 +5359,10 @@ a:hover {
     grid-template-columns: minmax(0, 1fr);
     gap: 2.25rem;
     margin-top: 1.75rem;
+  }
+
+  .fd-open-area {
+    padding: 1.25rem;
   }
 
   .fd-open-pending {
@@ -5444,6 +5577,50 @@ a:hover {
 
 .soccer-switch[data-busy]:has(input) {
   cursor: progress;
+}
+
+/* Forced colours, as for the Minecraft Admin switch: ink knob off, ink
+   track on, GrayText while it takes no press. */
+@media (forced-colors: active) {
+  .soccer-switch-track {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .soccer-switch-knob {
+    background: CanvasText;
+  }
+
+  .soccer-switch input:checked + .soccer-switch-track {
+    background: CanvasText;
+  }
+
+  .soccer-switch input:checked + .soccer-switch-track .soccer-switch-knob {
+    background: Canvas;
+  }
+
+  .soccer-switch input:focus-visible + .soccer-switch-track {
+    outline-color: Highlight;
+  }
+
+  .soccer-switch:has(input[aria-disabled="true"]):not([data-busy]) {
+    opacity: 1;
+    color: GrayText;
+  }
+
+  .soccer-switch:has(input[aria-disabled="true"]):not([data-busy]) .soccer-switch-track {
+    border-color: GrayText;
+  }
+
+  .soccer-switch:has(input[aria-disabled="true"]):not([data-busy]) .soccer-switch-knob,
+  .soccer-switch:has(input[aria-disabled="true"]:checked):not([data-busy]) .soccer-switch-track {
+    background: GrayText;
+  }
+
+  .soccer-switch:has(input[aria-disabled="true"]:checked):not([data-busy]) .soccer-switch-knob {
+    background: Canvas;
+  }
 }
 
 /* "Saving…" while the switch is on its way. It hangs under the track in the
