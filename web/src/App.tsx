@@ -2,11 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { PAGES } from "./pages";
 import { collectionFor } from "./tools";
 import { VipLobby, type LobbyState } from "./VipLobby";
+import { takeSignInNotice, type SignInNotice } from "./signin";
 import { Welcome } from "./Welcome";
 
 // refocus marks an answer that came while focus was in the problem block,
 // which the answer takes away: focus goes on to the new view's heading.
-type View = ({ kind: "welcome" } | { kind: "lobby"; lobby: LobbyState }) & { refocus?: boolean };
+type View = ({ kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby: LobbyState }) & { refocus?: boolean };
 
 type Me = { role: "visitor" } | { role: "member"; email: string; tools?: string[] };
 
@@ -37,17 +38,24 @@ export function App() {
   const latestCheck = useRef(0);
   const problem = useRef<HTMLDivElement>(null);
 
+  // The sign-in outcome the address arrived with, kept for the first access
+  // check: a browser that still carries an ended Sign-in session starts as
+  // "checking", and is shown the welcome only once the server says Visitor.
+  const arrived = useRef<SignInNotice | undefined>(undefined);
+
   const check = useCallback(async () => {
     const id = ++latestCheck.current;
     try {
       const me = await fetchMe();
       if (id !== latestCheck.current) return;
       const refocus = problem.current?.contains(document.activeElement) === true;
+      const notice = arrived.current;
+      arrived.current = undefined;
       if (me.role === "member") {
         setView({ kind: "lobby", lobby: { kind: "ready", collection: collectionFor(me.tools ?? []) }, refocus });
       } else {
         // Signed out or expired: no private content stays on screen.
-        setView({ kind: "welcome", refocus });
+        setView({ kind: "welcome", notice, refocus });
       }
     } catch {
       if (id !== latestCheck.current) return;
@@ -73,8 +81,10 @@ export function App() {
     void check();
   }, [failed, check]);
 
-  // First load: ask the server who this is.
+  // First load: any sign-in outcome is taken off the address and kept for the
+  // answer, and the server is asked who this is.
   useEffect(() => {
+    arrived.current = takeSignInNotice();
     void check();
   }, [check]);
 
@@ -99,7 +109,7 @@ export function App() {
   }, [view]);
 
   return view.kind === "welcome" ? (
-    <Welcome />
+    <Welcome notice={view.notice} />
   ) : (
     <VipLobby state={view.lobby} onRetry={retry} problemRef={problem} />
   );

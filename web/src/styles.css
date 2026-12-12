@@ -197,7 +197,8 @@ a:hover {
   inset: -8px -8px calc(-10px - var(--lift));
 }
 
-.tactile:disabled {
+.tactile:disabled,
+.tactile-hero[aria-disabled="true"] {
   cursor: progress;
   opacity: 0.7;
   transform: none;
@@ -226,7 +227,7 @@ a:hover {
   transition: transform 200ms var(--ease-out);
 }
 
-.tactile-hero:hover .tactile-arrow {
+.tactile-hero:hover:where(:not([aria-disabled="true"])) .tactile-arrow {
   transform: translateX(0.2em);
 }
 
@@ -244,6 +245,9 @@ a:hover {
 /* ---------- Public welcome ---------- */
 
 .welcome {
+  /* The navy ground wave's height, which the footer, the robot and, on
+     narrower screens, the leaves stand on. */
+  --ground-h: clamp(2.5rem, 5vw, 4.5rem);
   position: relative;
   isolation: isolate;
   /* Lifted so the multiply grain averages back to the shared seafoam. */
@@ -332,21 +336,24 @@ a:hover {
 
 .welcome-purpose {
   margin-top: clamp(1.25rem, 3.5vh, 2.25rem);
-  max-width: 34ch;
+  max-width: 42ch;
+  text-wrap: balance;
   font-size: clamp(1.25rem, 0.95rem + 1vw, 1.75rem);
   font-weight: 600;
   line-height: 1.3;
 }
 
 .welcome-notice {
-  margin-top: 1.5rem;
-  max-width: 34rem;
+  margin-top: clamp(1rem, 2vh, 1.5rem);
+  max-width: 37rem;
   padding: 0.75rem 1.25rem;
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--seafoam-light);
   font-weight: 600;
   text-wrap: balance;
+  /* A long masked address breaks rather than widening the page. */
+  overflow-wrap: anywhere;
 }
 
 .welcome-action {
@@ -372,14 +379,31 @@ a:hover {
   height: auto;
 }
 
+/* Two balanced lines, clear of the robot beside Sign in. */
 .welcome-guidance {
   margin-top: 1.25rem;
+  max-width: 26rem;
   font-size: 1.1875rem;
   font-weight: 600;
+  text-wrap: balance;
+}
+
+/* A notice gets its room from the welcome's spacing, so the footer stays in
+   view on a laptop. */
+.welcome-main:has(.welcome-notice) {
+  padding-top: clamp(1rem, 2vh, 2.5rem);
+  padding-bottom: clamp(1.5rem, 2.5vh, 3rem);
+}
+
+.welcome-main:has(.welcome-notice) .welcome-purpose {
+  margin-top: clamp(0.75rem, 1.25vh, 1.5rem);
+}
+
+.welcome-main:has(.welcome-notice) .welcome-action {
+  margin-top: clamp(1.25rem, 2vh, 2rem);
 }
 
 .welcome-footer {
-  --ground-h: clamp(2.5rem, 5vw, 4.5rem);
   position: relative;
   color: var(--seafoam-light);
 }
@@ -418,25 +442,26 @@ a:hover {
   gap: 0.25rem 1.25rem;
 }
 
-/* The Tool's tagline rides beside its link as a quiet kicker: display face
-   at caption size, spaced out as capitals, never a second link. */
-.welcome-public-tagline {
-  font-family: var(--font-display);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 .welcome-public-note {
   padding-left: 1.25rem;
   border-left: 1.5px solid rgb(116 206 191 / 0.55);
   color: var(--seafoam);
 }
 
-/* Once the footer line can wrap, the note may start a line of its own, where
-   a divider would lead nowhere. */
-@media (max-width: 46rem) {
+/* Once the footer line can wrap, Let's Plan Soccer's link, its sentence and
+   its note stack as one group, set apart from Privacy, and the note's divider
+   would lead nowhere. */
+@media (max-width: 50rem) {
+  .welcome-footer-bar {
+    row-gap: 1.25rem;
+  }
+
+  .welcome-public {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
   .welcome-public-note {
     padding-left: 0;
     border-left: 0;
@@ -649,7 +674,8 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-/* A Tool's tagline under its name, the same quiet kicker as the welcome footer. */
+/* A Tool's tagline under its name as a quiet kicker: display face at caption
+   size, spaced out as capitals. */
 .tool-card-tagline {
   margin-top: 0.2rem;
   font-family: var(--font-display);
@@ -5223,7 +5249,8 @@ a:hover {
     width: 7.5rem;
   }
 
-  .welcome-main {
+  .welcome-main,
+  .welcome-main:has(.welcome-notice) {
     padding-bottom: 6.5rem;
   }
 
@@ -5231,6 +5258,14 @@ a:hover {
     left: auto;
     right: 1.5rem;
     width: 5.5rem;
+  }
+
+  /* The footer's links wrap here and push the ground wave up, so the leaves
+     stand on the wave itself: their box is the main row's, which ends where
+     the footer begins. */
+  .welcome-leaves {
+    grid-row: 2 / 3;
+    bottom: calc(var(--ground-h) * -0.5);
   }
 
   .welcome-leaves-left {
