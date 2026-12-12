@@ -1,4 +1,4 @@
-import type { Me } from "./App";
+import type { Me } from "./me";
 
 // A Tool a Denied panel can point to instead, for a Member who holds its
 // grant.

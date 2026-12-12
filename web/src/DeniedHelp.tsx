@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchMe, type Me } from "./App";
+import { fetchMe, type Me } from "./me";
 import { recovery, type Instead } from "./denied";
 
 // What a Denied panel says under its title: who to ask, which address is

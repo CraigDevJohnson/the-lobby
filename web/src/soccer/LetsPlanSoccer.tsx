@@ -9,6 +9,7 @@ import { MyCalendarCard, type MineState } from "./MyCalendar";
 import { NextSession } from "./NextSession";
 import { NO_PICKS, plural, reduce, type Chosen, type Problem, type TeamSummary } from "./logic";
 import { Dots, Icon } from "./parts";
+import "../ToolWorlds.css";
 
 // The Let's Plan Soccer screen (.impeccable/surfaces/route-soccer.md): find Boise
 // Teams, review their games, then take them to a calendar as a download or a
