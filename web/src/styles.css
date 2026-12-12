@@ -29,7 +29,7 @@
   --font-body: "Nunito Sans Variable", "Nunito Sans", system-ui, sans-serif;
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --gutter: clamp(1.25rem, 5vw, 5.5rem);
+  --gutter: clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem);
   --page-max: 84rem;
 
   color-scheme: light;
@@ -54,6 +54,7 @@ body {
   font-family: var(--font-body);
   font-size: 1.0625rem;
   line-height: 1.5;
+  overflow-wrap: break-word;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -243,7 +244,7 @@ a:hover {
 .tactile-small {
   --lift: 0.3rem;
   --radius: 0.875rem;
-  min-width: 7.5rem;
+  min-width: min(7.5rem, 100%);
   min-height: 2.75rem;
   padding: 0.5rem 1.5rem;
   border-width: 2.5px;
@@ -261,10 +262,18 @@ a:hover {
   isolation: isolate;
   background: var(--welcome-field);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   min-height: 100vh;
   min-height: 100svh;
+}
+
+/* The sun and leaves run off the page's edges, and are cut there. */
+.welcome-art {
+  position: absolute;
+  inset: 0;
   overflow: hidden;
+  pointer-events: none;
 }
 
 /* A faint print grain over the open field. */
@@ -331,12 +340,12 @@ a:hover {
 
 .welcome-title-lead {
   font-weight: 650;
-  font-size: clamp(2.25rem, 1.4rem + 3vw, 4.25rem);
+  font-size: min(clamp(2.25rem, 1.4rem + 3vw, 4.25rem), 18.75vw);
   letter-spacing: -0.005em;
 }
 
 .welcome-title-name {
-  font-size: clamp(4.25rem, 1rem + 10.5vw, 10.5rem);
+  font-size: min(clamp(4.25rem, 1rem + 10.5vw, 10.5rem), 27.5vw);
   letter-spacing: -0.025em;
   line-height: 0.92;
   margin-top: 0.08em;
@@ -482,6 +491,7 @@ a:hover {
 .lobby,
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   min-height: 100vh;
   min-height: 100svh;
@@ -516,6 +526,7 @@ a:hover {
 /* Narrow headers: the name stays on one line, and the header's other link
    drops beneath it rather than squeezing it. */
 @media (max-width: 45rem) {
+  .lobby-header-inner,
   .page-header-inner {
     flex-wrap: wrap;
     row-gap: 0.5rem;
@@ -832,7 +843,7 @@ a:hover {
 }
 
 .lobby-cabinet .lobby-title {
-  font-size: clamp(2.375rem, 6.2vw, 4.6rem);
+  font-size: min(clamp(2.375rem, 6.2vw, 4.6rem), 19.75vw);
   font-weight: 760;
 }
 
@@ -904,7 +915,7 @@ a:hover {
 }
 
 .lobby-cabinet .tool-card-name h3 {
-  font-size: clamp(1.375rem, 1rem + 0.75vw, 1.75rem);
+  font-size: min(clamp(1.375rem, 1rem + 0.75vw, 1.75rem), 11.5vw);
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.015em;
@@ -1450,7 +1461,7 @@ a:hover {
   }
 
   .lobby-cabinet .lobby-title {
-    font-size: clamp(2.375rem, min(6.2vw, 8.5vh), 4.6rem);
+    font-size: min(clamp(2.375rem, min(6.2vw, 8.5vh), 4.6rem), 19.75vw);
   }
 
   .lobby-cabinet .lobby-lead {
@@ -1676,7 +1687,7 @@ a:hover {
 }
 
 .devices-title {
-  font-size: clamp(2.5rem, 1.8rem + 2.4vw, 3.5rem);
+  font-size: min(clamp(2.5rem, 1.8rem + 2.4vw, 3.5rem), 22vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.02;
@@ -1728,15 +1739,13 @@ a:hover {
   text-wrap: pretty;
 }
 
-/* The file name can be longer than a phone is wide; it wraps inside the
-   button rather than pushing past the card. */
+/* The file name can be longer than a phone is wide; it wraps after its
+   hyphen and its dot, inside the button, rather than pushing past the card. */
 .devices-download {
-  min-width: min(7.5rem, 100%);
   max-width: 100%;
   margin-top: 1.25rem;
   line-height: 1.2;
   text-align: center;
-  overflow-wrap: anywhere;
 }
 
 /* Unavailable until the profiles are configured: it takes no press, and
@@ -1748,6 +1757,7 @@ a:hover {
 /* Numbered in the house's navy step tiles. */
 .devices-steps {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   max-width: 62ch;
   margin: 0;
@@ -1926,10 +1936,11 @@ a:hover {
 
 .soccer-find-row .soccer-input {
   flex: 999 1 12rem;
+  min-width: 0;
 }
 
 .soccer-find-row :is(.tactile, .quiet-button) {
-  flex: 1 0 auto;
+  flex: auto;
   min-height: 3rem;
 }
 
@@ -2409,11 +2420,15 @@ a:hover {
 
 .soccer-options {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.625rem;
 }
 
+/* The words drop under the radio only when their longest won't fit beside
+   it. */
 .soccer-option {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
   min-height: 3rem;
@@ -2451,6 +2466,11 @@ a:hover {
 
 .soccer-option input:focus-visible {
   outline: none;
+}
+
+.soccer-option > span {
+  flex: 1 1 min-content;
+  min-width: 0;
 }
 
 .soccer-option-tall {
@@ -2695,8 +2715,8 @@ a:hover {
    ground. ---------- */
 
 /* The Tool pages' header links: Back to Tools beside Sign out. On a phone
-   the shared narrow header puts them under The Lobby, and they shrink to
-   fit there side by side. */
+   the shared narrow header puts them under The Lobby, side by side while
+   they fit. */
 .mc-header-nav,
 .fd-header-nav,
 .la-header-nav {
@@ -2709,8 +2729,8 @@ a:hover {
   .mc-header-nav,
   .fd-header-nav,
   .la-header-nav {
-    gap: 0.875rem;
-    white-space: nowrap;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.875rem;
   }
 
   :is(.mc-header-nav, .fd-header-nav, .la-header-nav) .page-back {
@@ -2735,7 +2755,7 @@ a:hover {
 }
 
 .mc-title {
-  font-size: clamp(2.25rem, 1.6rem + 2vw, 2.875rem);
+  font-size: min(clamp(2.25rem, 1.6rem + 2vw, 2.875rem), 17.25vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
@@ -2905,11 +2925,24 @@ a:hover {
   align-items: flex-start;
   gap: 0.75rem;
   font-family: var(--font-display);
-  font-size: clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem);
+  font-size: min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 11vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
   text-wrap: balance;
+}
+
+/* The words drop under the glyph only when their longest word can't sit
+   beside it. */
+.mc-state,
+.fd-state {
+  flex-wrap: wrap;
+}
+
+.mc-state-words,
+.fd-state-words {
+  flex: 1 1 min-content;
+  min-width: 0;
 }
 
 .mc-state:focus-visible {
@@ -3211,8 +3244,10 @@ a:hover {
   background: color-mix(in srgb, var(--seafoam-light) 40%, transparent);
 }
 
+/* Drawn as a rule, like the marker, so it also shows where colours are
+   forced. */
 .mc-tab[aria-checked="true"]::after {
-  background: var(--seafoam);
+  border-top: 4px solid var(--seafoam);
 }
 
 /* The marker: one seafoam underline for the whole bar, cut down to the
@@ -3253,6 +3288,7 @@ a:hover {
 /* The chosen tab's own underline steps aside at once, with no fade under
    the marker that has taken its place. */
 .mc-tabs[data-marker] .mc-tab[aria-checked="true"]::after {
+  border-top: 0;
   background: none;
   transition: none;
 }
@@ -3759,7 +3795,7 @@ a:hover {
 
 .mcx-title {
   font-family: var(--font-display);
-  font-size: 1.625rem;
+  font-size: min(1.625rem, 14vw);
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.15;
@@ -3891,6 +3927,10 @@ a:hover {
 
 .mcx-pick {
   margin-top: 0.75rem;
+}
+
+.mcx-pick label {
+  min-width: 0;
 }
 
 .mcx-edition {
@@ -4061,17 +4101,21 @@ a:hover {
     margin-top: 1.125rem;
   }
 
-  /* On Minecraft Admin a row stays its name and its action, so every
-     Restore and Remove lines up at the right edge. A question takes the
-     whole row under the name. */
-  .mc-admin .mcx-item {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
+  /* On Minecraft Admin every Restore and Remove keeps to the right edge,
+     beside the name, or under it when the name's longest word and the
+     button don't both fit. A question takes the whole row under the name. */
+  .mc-admin .mcx-item > .mcx-name {
+    flex: 1 1 min-content;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  .mc-admin .mcx-item > :not(.mcx-name) {
+    margin-left: auto;
   }
 
   .mc-admin .mcx-item > .mcx-confirm {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
   }
 }
 
@@ -4483,6 +4527,8 @@ a:hover {
 }
 
 .mca-search input {
+  width: 100%;
+  min-width: 0;
   min-height: 2.75rem;
   padding: 0.5rem 0.875rem;
   border: 2px solid var(--navy);
@@ -4946,6 +4992,7 @@ a:hover {
 
 .mca-grid[data-stacked] .mca-head-world {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 0.375rem;
 }
@@ -4954,6 +5001,7 @@ a:hover {
   display: block;
   font-size: 0.9375rem;
   line-height: 1.4;
+  overflow-wrap: break-word;
 }
 
 .mca-grid[data-stacked] .mca-row {
@@ -5265,7 +5313,7 @@ a:hover {
 }
 
 .fd-title {
-  font-size: clamp(2.25rem, 1.6rem + 2vw, 2.875rem);
+  font-size: min(clamp(2.25rem, 1.6rem + 2vw, 2.875rem), 20vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
@@ -5318,7 +5366,7 @@ a:hover {
   align-items: flex-start;
   gap: 0.75rem;
   font-family: var(--font-display);
-  font-size: clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem);
+  font-size: min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 12.75vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
@@ -5848,4 +5896,90 @@ a:hover {
   line-height: 1.25;
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* A phone at a large text size, or zoomed in: under 18rem cards and buttons
+   give their padding to the words, and what sat side by side stacks. */
+@media (max-width: 18rem) {
+  .soccer-card,
+  .mcx,
+  .devices-profile,
+  .fd-card,
+  .mc-server {
+    padding-inline: 0.5rem;
+  }
+
+  .lobby-cabinet .lobby-collection {
+    --collection-padding: 0.5rem;
+  }
+
+  .lobby-cabinet .tool-card {
+    padding-inline: 0.5rem;
+  }
+
+  .lobby-cabinet .tool-card-name {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .tactile,
+  .quiet-button {
+    max-width: 100%;
+    padding-inline: 0.5rem;
+  }
+
+  .soccer-option {
+    gap: 0.5rem;
+    padding-inline: 0.5rem;
+  }
+
+  .mcx-pick select {
+    padding: 0.5rem 2.25rem 0.5rem 0.625rem;
+    background-position: right 0.5rem center;
+    background-size: 1.25rem;
+  }
+
+  .devices-download {
+    font-size: 1.0625rem;
+  }
+
+  /* "mobileconfig" is wider than the button at the label's size. */
+  .devices-download-file {
+    display: block;
+    font-size: 0.875rem;
+  }
+
+  .devices-steps li {
+    padding-left: 0;
+    padding-top: 2.25rem;
+  }
+
+  .mca-grid[data-stacked] .mca-cell {
+    flex-wrap: wrap;
+  }
+
+  .mc-state,
+  .fd-state {
+    flex-direction: column;
+  }
+
+  .mc-copy {
+    white-space: normal;
+  }
+
+  .mc-tabs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mc-tab {
+    flex-direction: row;
+  }
+
+  .mc-tabs[data-marker] .mc-tab-marker {
+    display: none;
+  }
+
+  .mc-tabs[data-marker] .mc-tab[aria-checked="true"]::after {
+    border-top: 4px solid var(--seafoam);
+  }
 }
