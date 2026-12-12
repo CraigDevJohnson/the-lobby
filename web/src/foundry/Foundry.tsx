@@ -386,7 +386,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
           return;
         }
         const at = Date.now();
-        const next = take(current.current, status, at);
+        const next = take(current.current, status, at, admin);
         const after = next && availability(next, at);
         const notice = refusalNotice(answer, after, status.kind === "status" ? status.status.agent : undefined);
         apply(status, checkId, notice || reason);

@@ -187,7 +187,7 @@ A notice goes with the next status answer, as before, and when the state it was 
 
 ### The rest of the card and page
 
-- Start Foundry, Stop Foundry and its question clear Check again's "Checked just now" line.
+- Start Foundry, Stop Foundry and its question clear Check again's result line.
 - Until the first answer the state line says **Checking Foundry…**, and Check again rests as itself, unavailable; only a press reads **Checking…**.
 - The time has seconds ("Checked at 7:42:05 PM"), so two checks a few seconds apart read apart. The player page keeps the minute.
 - Under 45rem the tabletop is left out and the space above the card and the controls is tighter. At 320×568, Start Foundry's label is in the first screen, with the foot of its face just below it.
