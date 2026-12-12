@@ -72,11 +72,9 @@ export function Welcome({ notice, held = false }: { notice?: WelcomeNotice; held
           A shared place for family and friends to check schedules, reach Tools, and get into games.
         </p>
 
-        {notice && (
-          <p className="welcome-notice" role="status">
-            {noticeText(notice)}
-          </p>
-        )}
+        {/* There from the first paint, empty until a sign-in outcome is
+            read from the address after it, so the outcome is read out. */}
+        <div role="status">{notice && <p className="welcome-notice">{noticeText(notice)}</p>}</div>
 
         <div className="welcome-action">
           <a

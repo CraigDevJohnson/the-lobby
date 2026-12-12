@@ -785,13 +785,16 @@
 
 .wish-browse summary::before,
 .wish-received summary::before {
+  /* The disclosure already says whether it is open, so the sign is not read. */
   content: "+";
+  content: "+" / "";
   width: 1.25rem;
 }
 
 .wish-browse details[open] summary::before,
 .wish-received[open] summary::before {
   content: "−";
+  content: "−" / "";
 }
 
 .wish-browse summary::-webkit-details-marker,
