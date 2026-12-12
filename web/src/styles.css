@@ -1357,7 +1357,7 @@ a:hover {
   }
 
   .lobby-cabinet .lobby-title {
-    font-size: clamp(2.375rem, min(6.2vw, 8.5vh), 4.6rem);
+    font-size: min(clamp(2.375rem, min(6.2vw, 8.5vh), 4.6rem), 19.75vw);
   }
 
   .lobby-cabinet .lobby-lead {
