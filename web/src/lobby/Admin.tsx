@@ -99,6 +99,7 @@ export function LobbyAdmin() {
   const problemTitle = useRef<HTMLParagraphElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const listStatus = useRef<HTMLParagraphElement>(null);
+  const focusNext = useFocusNext();
   // Said aloud only: a Retry that came back with the same problem.
   const [said, setSaid] = useState("");
 
@@ -169,8 +170,8 @@ export function LobbyAdmin() {
       setView({ kind, retrying: false, retried: true, note });
       requestAnimationFrame(() => setSaid(kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE));
     }
-    else if (shown) requestAnimationFrame(() => (problemTitle.current ?? title.current)?.focus());
-  }, [view, load]);
+    else if (shown) focusNext(() => problemTitle.current ?? title.current);
+  }, [view, load, focusNext]);
 
   // change sends one change and shows the list it answers with. A refusal
   // or an answer the page can't read is followed by a fresh read, so the
@@ -241,7 +242,7 @@ export function LobbyAdmin() {
     setOffering("");
     setListSaid(playerOutcome("add", p, code, "elsewhere"));
     // The question and its buttons are gone, so focus goes to what happened.
-    requestAnimationFrame(() => listStatus.current?.focus());
+    focusNext(() => listStatus.current);
   };
 
   const remove = async (m: Member) => {
@@ -251,7 +252,7 @@ export function LobbyAdmin() {
     if (code === "") setAdded((a) => (a?.email === m.email ? null : a));
     setListSaid(removeOutcome(m.email, code));
     // The row and its buttons are gone, so focus goes to what happened.
-    requestAnimationFrame(() => listStatus.current?.focus());
+    focusNext(() => listStatus.current);
   };
 
   const signOut = async (m: Member, self: boolean) => {
@@ -260,7 +261,7 @@ export function LobbyAdmin() {
     setAsking(null);
     setListSaid(signOutOutcome(m.email, self, code));
     // The question and its buttons are gone, so focus goes to what happened.
-    requestAnimationFrame(() => listStatus.current?.focus());
+    focusNext(() => listStatus.current);
   };
 
   // add adds a Member and then, only once they are one, sends their player
@@ -308,14 +309,14 @@ export function LobbyAdmin() {
           <a className="identity identity-compact" href="/">
             The Lobby
           </a>
-          <nav className="la-header-nav" aria-label="Account and Tools">
-            {view.kind !== "signed-out" && (
+          {view.kind !== "signed-out" && (
+            <nav className="la-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">
                 Back to Tools
               </a>
-            )}
-            {member && <SignOut />}
-          </nav>
+              {member && <SignOut />}
+            </nav>
+          )}
         </div>
       </header>
 
@@ -382,7 +383,7 @@ export function LobbyAdmin() {
               {view.retrying ? "Checking…" : "Retry"}
             </button>
             {view.retried && !view.retrying && (
-              <p className="la-rechecked">{view.kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
+              <p className="la-rechecked" aria-hidden="true">{view.kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
             )}
           </Problem>
         )}

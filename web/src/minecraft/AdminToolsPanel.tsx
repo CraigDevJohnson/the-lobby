@@ -229,16 +229,31 @@ function Section({
   );
 }
 
-// A list that couldn't be read, with a way to read it again. stale: a list
-// read earlier this visit is still shown, so this is one quiet line over it
-// rather than an alert in its place. Retry stays in place while it asks,
-// and says so when the list still can't be read. retry answers null when a
-// newer read overtook it, which settles the list instead, so it says
-// nothing. Only what went wrong is the alert, so Retry's own words are
-// never read out as a new one.
-function Unread({ what, stale, retry }: { what: string; stale?: boolean; retry: () => Promise<boolean | null> }) {
+// A list that couldn't be read, with a way to read it again. It is there
+// from the start, empty, so the first failure arrives in a status that
+// already exists and sections that fail together are read out in turn.
+// stale: a list read earlier this visit is still shown, so this is one
+// quiet line over it rather than a status in its place. A Retry that still
+// fails is the alert. retry answers null when a newer read overtook it,
+// which settles the list instead, so it says nothing. Retry stays in place
+// while it asks, and its own words sit outside both, so they are never
+// read out as news.
+function Unread({
+  failed,
+  what,
+  stale,
+  retry,
+}: {
+  failed: boolean;
+  what: string;
+  stale?: boolean;
+  retry: () => Promise<boolean | null>;
+}) {
   const [checking, setChecking] = useState(false);
   const [said, setSaid] = useState("");
+  // What a Retry said belongs to the failure it was pressed on. Once the
+  // list is read, by any path, a later failure starts as a status again.
+  if (!failed && said) setSaid("");
   const again = async () => {
     if (checking) return;
     setChecking(true);
@@ -248,22 +263,21 @@ function Unread({ what, stale, retry }: { what: string; stale?: boolean; retry: 
     if (read === false) setSaid(`Checked just now. We still can’t ${stale ? "read" : "load"} ${what}.`);
   };
   return (
-    <div className="mcx-unread" data-stale={stale || undefined}>
-      {stale ? (
-        <p>We couldn’t read {what} again just now, so this may be out of date.</p>
-      ) : (
-        <p role="alert">We can’t load {what} right now.</p>
+    <div className="mcx-unread" data-stale={(failed && stale) || undefined}>
+      <p role="status">{failed && !stale && `We can’t load ${what} right now.`}</p>
+      {failed && stale && <p>We couldn’t read {what} again just now, so this may be out of date.</p>}
+      {failed && (
+        <button
+          className="quiet-button"
+          type="button"
+          aria-disabled={checking || undefined}
+          data-busy={checking || undefined}
+          onClick={() => void again()}
+        >
+          {checking ? "Checking…" : "Retry"}
+        </button>
       )}
-      <button
-        className="quiet-button"
-        type="button"
-        aria-disabled={checking || undefined}
-        data-busy={checking || undefined}
-        onClick={() => void again()}
-      >
-        {checking ? "Checking…" : "Retry"}
-      </button>
-      <p role="status">{said}</p>
+      <p role="alert">{failed && said}</p>
     </div>
   );
 }
@@ -324,7 +338,10 @@ function Players({
       setPending(null);
       return onLost(code);
     }
-    const [{ id }, after] = await Promise.all([read(), operation === "remove" ? onRemoved(p, code === "") : null]);
+    // The operators are read before the players, so the row leaves in the
+    // commit that says what happened and focus never rests on nothing.
+    const after = operation === "remove" ? await onRemoved(p, code === "") : null;
+    const { id } = await read();
     setPending(null);
     // The field's error was cleared when the add was sent, so the same
     // refusal again is a new alert.
@@ -394,7 +411,7 @@ function Players({
   return (
     <Section id="players" title="Players" lead="Who can join. Every world shares this one allowlist." titleRef={title}>
       {list === undefined && !players.failed && <p className="mcx-quiet">Loading the players…</p>}
-      {players.failed && <Unread what="the players" stale={list !== undefined} retry={retry} />}
+      <Unread failed={players.failed} what="the players" stale={list !== undefined} retry={retry} />
       {list && list.length === 0 && <p className="mcx-quiet">Nobody is on the allowlist yet.</p>}
       {list && list.length > 0 && (
         <ul className="mcx-list" role="list">
@@ -609,7 +626,7 @@ function Operators({
       titleRef={title}
     >
       {list === undefined && !listed.failed && <p className="mcx-quiet">Loading the operators…</p>}
-      {listed.failed && <Unread what="the operators" stale={list !== undefined} retry={retry} />}
+      <Unread failed={listed.failed} what="the operators" stale={list !== undefined} retry={retry} />
       {list && worlds.length === 0 && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {list &&
         worlds.map((w) => {
@@ -674,7 +691,7 @@ function Operators({
                       value={picked.get(w.id) ?? ""}
                       onChange={(e) => setPicked((k) => new Map(k).set(w.id, e.target.value))}
                     >
-                      <option value="">Choose a player</option>
+                      <option value="">Player</option>
                       {offer.map((p) => (
                         <option key={key(p)} value={key(p)}>
                           {p.name} ({EDITION[p.edition]})
@@ -739,7 +756,7 @@ function Backups({
       titleRef={title}
     >
       {worlds.length === 0 && unread && !operators.failed && <p className="mcx-quiet">Loading the worlds…</p>}
-      {worlds.length === 0 && unread && operators.failed && <Unread what="the worlds" retry={retry} />}
+      <Unread failed={worlds.length === 0 && unread && operators.failed} what="the worlds" retry={retry} />
       {worlds.length === 0 && !unread && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {worlds.map((w) => (
         <WorldBackups key={w.id} world={w} locked={restored.has(w.id)} onRestored={onRestored} onLost={onLost} />
@@ -854,7 +871,7 @@ function WorldBackups({
           )}
         </button>
       )}
-      {archives === null && <Unread what={`${world.name}’s backups`} retry={read} />}
+      <Unread failed={archives === null} what={`${world.name}’s backups`} retry={read} />
       {Array.isArray(archives) && archives.length === 0 && (
         <p className="mcx-quiet" tabIndex={-1}>
           No backups yet.

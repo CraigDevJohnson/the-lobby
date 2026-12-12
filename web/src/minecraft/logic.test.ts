@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   allUnconfirmed,
   announcement,
+  announcements,
   canStart,
   canStop,
   cardId,
@@ -23,6 +24,7 @@ import {
   unconfirmed,
   UNNAMED,
   worldKey,
+  type ServerState,
   type World,
 } from "./logic.ts";
 
@@ -349,4 +351,63 @@ test("names lists worlds in prose", () => {
   assert.equal(names([{ name: "Creative" }]), "Creative");
   assert.equal(names([{ name: "Survival" }, { name: "Creative" }]), "Survival and Creative");
   assert.equal(names([{ name: "Survival" }, { name: "Creative" }, { name: "Adventure" }]), "Survival, Creative and Adventure");
+});
+
+const as = (state: ServerState) => parseStatus({ state })!;
+
+test("a blip that leaves every world unconfirmed is said once", () => {
+  const before = parseWorlds(listed)!;
+  const after = allUnconfirmed(before);
+  const changes = after.map((w, i) => ({ before: before[i].state, after: w, world: w.name }));
+  assert.equal(announcements(changes), "We can’t confirm the status of Survival, Creative and Adventure.");
+});
+
+test("worlds that change alike share a sentence, and one world keeps its own", () => {
+  assert.equal(announcements([{ before: "starting", after: as("ready"), world: "Creative" }]), "Creative is ready to join.");
+  assert.equal(announcements([{ before: "starting", after: as("ready") }]), "The server is ready to join.");
+  assert.equal(
+    announcements([{ before: "ready", after: unconfirmed(as("ready")), world: "Creative" }]),
+    "We can’t confirm Creative’s status.",
+  );
+  assert.equal(
+    announcements([
+      { before: "starting", after: as("ready"), world: "Survival" },
+      { before: "ready", after: as("stopped"), world: "Creative" },
+      { before: "starting", after: as("ready"), world: "Adventure" },
+    ]),
+    "Survival and Adventure are ready to join. Creative has stopped.",
+  );
+  assert.equal(
+    announcements([
+      { before: "stopping", after: as("stopped"), world: "Survival" },
+      { before: "ready", after: as("stopped"), world: "Creative" },
+    ]),
+    "Survival and Creative have stopped.",
+  );
+  assert.equal(
+    announcements([
+      { before: "stopped", after: as("starting"), world: "Survival" },
+      { before: "stopped", after: as("starting"), world: "Creative" },
+    ]),
+    "Survival and Creative are starting.",
+  );
+  assert.equal(
+    announcements([
+      { before: "ready", after: as("maintenance"), world: "Survival" },
+      { before: "stopped", after: as("maintenance"), world: "Creative" },
+    ]),
+    "Survival and Creative: Down for maintenance.",
+  );
+});
+
+test("worlds that did not change, or were first seen stopped, say nothing", () => {
+  assert.equal(
+    announcements([
+      { before: "ready", after: as("ready"), world: "Survival" },
+      { before: undefined, after: as("stopped"), world: "Creative" },
+      { before: "starting", after: as("ready"), world: "Adventure" },
+    ]),
+    "Adventure is ready to join.",
+  );
+  assert.equal(announcements([]), "");
 });

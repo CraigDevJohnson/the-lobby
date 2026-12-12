@@ -169,7 +169,6 @@ export function LetsPlanSoccer() {
   );
   const finder = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
   const findCard = useRef<HTMLDivElement>(null);
-  const teamList = useRef<HTMLUListElement>(null);
   const teamsTitle = useRef<HTMLHeadingElement>(null);
 
   // The ended Session Teams Next Session looks up: from the address's ?after=
@@ -226,7 +225,9 @@ export function LetsPlanSoccer() {
     [picks.teams, load],
   );
 
-  // Where focus goes once a removed Team's own controls are gone.
+  // Once a removed Team's own controls are gone, focus goes to the Selected
+  // teams heading rather than another Team's Remove, or to the finder once no
+  // Team is left.
   const afterRemove = useRef(false);
   const remove = useCallback(
     (id: string) => {
@@ -241,8 +242,7 @@ export function LetsPlanSoccer() {
   useEffect(() => {
     if (!afterRemove.current) return;
     afterRemove.current = false;
-    const next = teamList.current?.querySelector<HTMLButtonElement>("button");
-    (next ?? finder.current)?.focus();
+    (teamsTitle.current ?? finder.current)?.focus();
   }, [picks.teams.length]);
 
   // Back from Google's consent screen: the Teams picked before leaving come
@@ -331,7 +331,7 @@ export function LetsPlanSoccer() {
           Get your calendar
         </a>
       </div>
-      <ul ref={teamList} className="soccer-rows">
+      <ul className="soccer-rows">
         {picks.teams.map((t) => (
           <li key={t.id} className="soccer-row">
             <div className="soccer-row-text">

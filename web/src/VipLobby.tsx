@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties } from "react";
+import { useRef, type CSSProperties, type Ref } from "react";
 import { ControlDeck, LaunchScreen, Marquee, Selector } from "./CabinetArt";
 import { ToolGlyph } from "./glyphs";
 import { Robot } from "./Robot";
@@ -14,7 +14,15 @@ export type LobbyState =
   | { kind: "failed"; retrying: boolean; retries: number }
   | { kind: "ready"; collection: Collection };
 
-export function VipLobby({ state, onRetry }: { state: LobbyState; onRetry?: () => void }) {
+export function VipLobby({
+  state,
+  onRetry,
+  problemRef,
+}: {
+  state: LobbyState;
+  onRetry?: () => void;
+  problemRef?: Ref<HTMLDivElement>;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const ready = state.kind === "ready";
   useCabinet(root, ready);
@@ -40,19 +48,24 @@ export function VipLobby({ state, onRetry }: { state: LobbyState; onRetry?: () =
           <p className="lobby-lead">{shown.length > 1 && "Choose a Tool."}</p>
         </div>
         <div className="lobby-collection">
-          {state.kind === "checking" && (
-            <p className="lobby-status" role="status">
-              <span className="lobby-status-dots" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
-              Checking your access…
-            </p>
-          )}
+          {/* One status from checking to ready, so the Tools' arrival is
+              read out. Once they show, it is heard and not seen. */}
+          <p className={state.kind === "checking" ? "lobby-status" : "visually-hidden"} role="status">
+            {state.kind === "checking" && (
+              <>
+                <span className="lobby-status-dots" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                Checking your access…
+              </>
+            )}
+            {ready && "Your Tools are ready."}
+          </p>
 
           {state.kind === "failed" && (
-            <div className="lobby-problem" role="alert">
+            <div ref={problemRef} className="lobby-problem" role="alert">
               <p className="lobby-problem-title">Your access couldn’t be checked just now.</p>
               <p>
                 Your Tools will show once it works. <a href="/soccer">Let’s Plan Soccer</a> is open to everyone in
@@ -125,7 +138,7 @@ function ToolSection({
 }) {
   return (
     <section className="tool-section" aria-labelledby={id}>
-      <h2 id={id} className="tool-section-title">
+      <h2 id={id} className="tool-section-title" tabIndex={-1}>
         {title}
       </h2>
       <ul className="tool-grid">

@@ -52,9 +52,11 @@ export function WelcomePage({ notice }: { notice?: SignInNotice }) {
 export function Welcome({ notice, held = false }: { notice?: WelcomeNotice; held?: boolean }) {
   return (
     <div className="welcome">
-      <div className="welcome-sun" aria-hidden="true" />
-      <LeftFoliage className="welcome-leaves welcome-leaves-left" />
-      <RightFoliage className="welcome-leaves welcome-leaves-right" />
+      <div className="welcome-art" aria-hidden="true">
+        <div className="welcome-sun" />
+        <LeftFoliage className="welcome-leaves welcome-leaves-left" />
+        <RightFoliage className="welcome-leaves welcome-leaves-right" />
+      </div>
 
       <header className="welcome-header">
         <a className="identity" href="/">
@@ -63,18 +65,16 @@ export function Welcome({ notice, held = false }: { notice?: WelcomeNotice; held
       </header>
 
       <main className="welcome-main">
-        <h1 className="welcome-title">
+        <h1 id="welcome-title" className="welcome-title" tabIndex={-1}>
           <span className="welcome-title-lead">Welcome to</span> <span className="welcome-title-name">The Lobby</span>
         </h1>
         <p className="welcome-purpose">
           A shared place for family and friends to check schedules, reach Tools, and get into games.
         </p>
 
-        {notice && (
-          <p className="welcome-notice" role="status">
-            {noticeText(notice)}
-          </p>
-        )}
+        {/* There from the first paint, empty until a sign-in outcome is
+            read from the address after it, so the outcome is read out. */}
+        <div role="status">{notice && <p className="welcome-notice">{noticeText(notice)}</p>}</div>
 
         <div className="welcome-action">
           <a

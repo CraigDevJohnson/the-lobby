@@ -17,7 +17,7 @@ import { Settle, useRise } from "./BoardMotion";
 import { DeviceTabs, JoinSteps, useDevice, WorldValues, type Device } from "./Join";
 import {
   allUnconfirmed,
-  announcement,
+  announcements,
   ANSWERED,
   canStart,
   canStop,
@@ -239,11 +239,9 @@ export function Launcher() {
       const answered = noAnswer.current;
       noAnswer.current = false;
       say(
-        worlds
-          .filter((w) => changed(worldKey(w)))
-          .map((w) => announcement(was(w), w, named(w)))
-          .filter(Boolean)
-          .join(" ") || (answered ? ANSWERED : ""),
+        announcements(
+          worlds.filter((w) => changed(worldKey(w))).map((w) => ({ before: was(w), after: w, world: named(w) })),
+        ) || (answered ? ANSWERED : ""),
       );
     },
     [say],
@@ -517,14 +515,14 @@ export function Launcher() {
           <a className="identity identity-compact" href="/">
             The Lobby
           </a>
-          <nav className="mc-header-nav" aria-label="Account and Tools">
-            {view.kind !== "signed-out" && (
+          {view.kind !== "signed-out" && (
+            <nav className="mc-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">
                 Back to Tools
               </a>
-            )}
-            {member && <SignOut />}
-          </nav>
+              {member && <SignOut />}
+            </nav>
+          )}
         </div>
       </header>
 
@@ -587,7 +585,7 @@ export function Launcher() {
             >
               {view.retrying ? "Checking…" : RETRYABLE[view.kind].retry}
             </button>
-            {view.retried && !view.retrying && <p className="mc-rechecked">{RETRYABLE[view.kind].still}</p>}
+            {view.retried && !view.retrying && <p className="mc-rechecked" aria-hidden="true">{RETRYABLE[view.kind].still}</p>}
           </ProblemPanel>
         )}
 
@@ -626,7 +624,7 @@ export function Launcher() {
                   >
                     {refreshing !== null ? "Checking status…" : "Check status again"}
                   </button>
-                  {rechecked !== null && refreshing === null && <p className="mc-rechecked">{RECHECKED_ALL}</p>}
+                  {rechecked !== null && refreshing === null && <p className="mc-rechecked" aria-hidden="true">{RECHECKED_ALL}</p>}
                 </div>
               )}
               <Settle
@@ -819,7 +817,7 @@ function WorldCard({
       <div className="mc-server-status">
         <p ref={statusRef} className="mc-state" tabIndex={-1}>
           <StatusGlyph mark={shown.mark} />
-          {shown.label}
+          <span className="mc-state-words">{shown.label}</span>
         </p>
         {showMessage && <p className="mc-message">{message}</p>}
       </div>
@@ -881,7 +879,7 @@ function WorldCard({
             >
               {refreshing ? "Checking status…" : "Check status again"}
             </button>
-            {rechecked && !refreshing && <p className="mc-rechecked">{RECHECKED}</p>}
+            {rechecked && !refreshing && <p className="mc-rechecked" aria-hidden="true">{RECHECKED}</p>}
           </>
         )}
 

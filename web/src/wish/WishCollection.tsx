@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { shortDate } from "../shortDate";
 import type { Problem, Purchase, PurchaseChange, Wish, WishInput } from "./api";
 import {
@@ -22,6 +22,27 @@ import { MovingRows } from "./Moves";
 import { WishImage } from "./WishImage";
 
 export type Outcome = { ok: boolean; message: string };
+export type Failed = { id: string; message: string };
+
+const problemID = (wishID: string) => `problem-${wishID}`;
+
+// useFocusProblem moves focus to a refused change's problem once a commit
+// shows it, when the refusal took the pressed control away and left focus on
+// nothing. A control that is still there, or was put back, keeps focus.
+export function useFocusProblem(failed: Failed | null) {
+  const shown = useRef<Failed | null>(null);
+  useEffect(() => {
+    if (!failed || shown.current === failed) return;
+    const line = document.getElementById(problemID(failed.id));
+    if (!line) return;
+    shown.current = failed;
+    if (document.activeElement === document.body) line.focus();
+  });
+}
+
+export function ProblemLine({ id, message }: { id: string; message: string }) {
+  return <p id={problemID(id)} className="wish-problem" role="alert" tabIndex={-1}>{message}</p>;
+}
 
 export const activeListFull = "The active list is full. Make room before putting a wish back.";
 
@@ -300,7 +321,7 @@ export function WishItem({ wish, added, problem, headingLevel: Heading = "h3", c
             </svg>
           </a>
         )}
-        {problem && <p className="wish-problem" role="alert">{problem}</p>}
+        {problem && <ProblemLine id={wish.id} message={problem} />}
       </div>
       {children && <div className="wish-actions">{children}</div>}
     </li>
@@ -338,7 +359,7 @@ export function ReceivedWishes({ wishes, busy, editing }: {
                     Put back on list
                   </button>
                 )}
-                <button className="quiet-button" type="button" aria-disabled={busy || undefined} aria-label={`Remove ${wish.title} from Received`} onClick={() => editing.onRemove(wish)}>
+                <button id={`received-remove-${wish.id}`} className="quiet-button" type="button" aria-disabled={busy || undefined} aria-label={`Remove ${wish.title} from Received`} onClick={() => editing.onRemove(wish)}>
                   Remove
                 </button>
               </>
@@ -364,7 +385,8 @@ export function WishCollection({ wishes, busy = false, board = false, onPurchase
   const [browse, setBrowse] = useState(savedOrder);
   const [pending, setPending] = useState("");
   const [done, setDone] = useState("");
-  const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
+  const [failed, setFailed] = useState<Failed | null>(null);
+  useFocusProblem(failed);
   if (!wishes) return null;
   if (wishes.length === 0 && !inSavedOrder(browse)) setBrowse(savedOrder);
 
@@ -417,13 +439,13 @@ export function WishCollection({ wishes, busy = false, board = false, onPurchase
       )}
       {editing && (
         <>
-          <button className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Edit ${wish.title}`} onClick={() => { if (!locked) editing.onEdit(wish); }}>
+          <button id={`edit-${wish.id}`} className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Edit ${wish.title}`} onClick={() => { if (!locked) editing.onEdit(wish); }}>
             Edit
           </button>
           <button className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Mark received: ${wish.title}`} onClick={() => { if (!locked) editing.onReceive(wish); }}>
             Mark received
           </button>
-          <button className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Remove ${wish.title}`} onClick={() => { if (!locked) editing.onRemove(wish); }}>
+          <button id={`remove-${wish.id}`} className="quiet-button" type="button" aria-disabled={locked || undefined} aria-label={`Remove ${wish.title}`} onClick={() => { if (!locked) editing.onRemove(wish); }}>
             Remove
           </button>
         </>
@@ -436,7 +458,7 @@ export function WishCollection({ wishes, busy = false, board = false, onPurchase
       <p className="visually-hidden" role="status">{done}</p>
       <BrowseControls wishes={wishes} shown={shown.length} browse={applied} board={board} onChange={setBrowse} />
       {movable && !inSavedOrder(applied) && <p className="wish-hint">Clear filters and sort to change the saved order.</p>}
-      {failed && !shown.some((wish) => wish.id === failed.id) && <p className="wish-problem" role="alert">{failed.message}</p>}
+      {failed && !shown.some((wish) => wish.id === failed.id) && <ProblemLine id={failed.id} message={failed.message} />}
       {shown.length === 0 && wishes.length > 0 && <p className="wish-empty">No wishes match these filters.</p>}
       {board ? <MovingRows ids={shown.map((wish) => wish.id)}>{rows}</MovingRows>
         : shown.length > 0 && <ul className="wish-items">{rows}</ul>}

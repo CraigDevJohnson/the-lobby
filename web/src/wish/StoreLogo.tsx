@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { storeForLink, type KnownStoreId, type StoreBrand } from "./stores";
 
 const logos: Record<KnownStoreId, ReactNode> = {
@@ -107,7 +107,18 @@ function StoreLogo({ store }: { store: StoreBrand }) {
           <ellipse cx="12" cy="12" rx="4" ry="9" />
           <path d="M3 12h18M4.6 7.5h14.8M4.6 16.5h14.8" />
         </svg>
-        <span className="wish-store-label">{store.shortHost}</span>
+        <span className="wish-store-label">
+          {store.shortHost.split(".").map((part, i) => (
+            <Fragment key={i}>
+              {i > 0 && (
+                <>
+                  .<wbr />
+                </>
+              )}
+              {part}
+            </Fragment>
+          ))}
+        </span>
       </span>
     );
   }
