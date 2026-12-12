@@ -11,6 +11,7 @@ export type Status = {
   joinUrl?: string; // the configured join page, https only
   checkedAt?: number; // when the backend finished looking, in ms
   stopFailed?: boolean; // the latest stop sent since the host started failed, so the host stayed on
+  agent?: "online" | "offline"; // whether the host's agent is connected, when the backend could tell; a stop needs it
 };
 
 // What one call to /api/foundry/server came back with.
@@ -65,6 +66,10 @@ export function parseStatus(raw: unknown): Status | null {
   // Craig was alerted). Nothing else in checks changes what the page says.
   const checks = (raw as { checks?: unknown }).checks;
   if (checks && typeof checks === "object" && (checks as { stop?: unknown }).stop === "failed") status.stopFailed = true;
+  // checks.agent says whether a stop can be taken, which only the notice
+  // after a refused stop reads.
+  const agent = checks && typeof checks === "object" ? (checks as { agent?: unknown }).agent : undefined;
+  if (agent === "online" || agent === "offline") status.agent = agent;
   return status;
 }
 
@@ -185,79 +190,122 @@ export function key(a: Availability | null): string {
 
 export type Mark = "on" | "off" | "busy" | "problem" | "unknown";
 
-const LABELS: Record<Confirmed, string> = {
+// What the card shows a confirmed state as. Foundry Admin shows a failed
+// stop as a state of its own, since stopping is what that page is for; the
+// player page shows the state Foundry is in and adds STOP_FAILED to its
+// meaning.
+type Shown = Confirmed | "stop-failed";
+
+function shownAs(r: Reading, admin: boolean): Shown {
+  return admin && r.stopFailed ? "stop-failed" : r.state;
+}
+
+const LABELS: Record<Shown, string> = {
   ready: "Foundry is responding",
   stopped: "Foundry is stopped",
   starting: "Foundry is starting",
   stopping: "Foundry is shutting down",
   unresponsive: "Foundry isn’t answering",
   gone: "Foundry has no server right now",
+  "stop-failed": "Foundry’s stop failed",
 };
 
-const MARKS: Record<Confirmed, Mark> = {
+const MARKS: Record<Shown, Mark> = {
   ready: "on",
   stopped: "off",
   starting: "busy",
   stopping: "busy",
   unresponsive: "problem",
   gone: "problem",
+  "stop-failed": "problem",
 };
 
-const MEANINGS: Record<Confirmed, string> = {
-  ready: "Its join page is answering. Whether a game is open yet, you’ll see in Foundry.",
-  stopped: "It isn’t running, so there’s no game to join yet.",
-  starting: "It’s on its way up. This page checks again every few seconds.",
-  stopping: "There’s no game to join while it shuts down.",
-  unresponsive: "Its server is on, but Foundry’s join page isn’t answering. If this lasts, let Craig know.",
-  gone: "It may be in the middle of a rebuild. Check back later.",
+// What each state means: on Foundry for joining, on Foundry Admin for the
+// Member who starts and stops it, with what to do next.
+const MEANINGS: { player: Record<Confirmed, string>; admin: Record<Shown, string> } = {
+  player: {
+    ready: "Its join page is answering. Whether a game is open yet, you’ll see in Foundry.",
+    stopped: "It isn’t running, so there’s no game to join yet.",
+    starting: "It’s on its way up. This page checks again every few seconds.",
+    stopping: "There’s no game to join while it shuts down.",
+    unresponsive: "Its server is on, but Foundry’s join page isn’t answering. If this lasts, let Craig know.",
+    gone: "It may be in the middle of a rebuild. Check back later.",
+  },
+  admin: {
+    ready: "Its join page is answering, so players can open it. Stop Foundry once everyone is done.",
+    stopped: "Players can’t open it until you start it.",
+    starting: "It’s on its way up. This page checks again every few seconds.",
+    stopping: "It’s on its way down. This page checks again every few seconds.",
+    unresponsive: "Its server is on, but Foundry’s join page isn’t answering. Stop Foundry, then start it again.",
+    gone: "There’s no host to start or stop, as happens during a rebuild. Check again once the rebuild is done.",
+    "stop-failed":
+      "A stop sent earlier didn’t finish, so Foundry’s server is still on. Craig has been alerted. Press Stop Foundry to try again.",
+  },
 };
 
-// What the meaning line adds when the backend reports that a stop sent
-// earlier failed: the host is still on, and the backend has alerted Craig.
+// What the player page's meaning line adds when the backend reports that a
+// stop sent earlier failed: the host is still on, and the backend has
+// alerted Craig.
 export const STOP_FAILED = "A stop sent earlier didn’t finish, so Foundry’s server is still on. Craig has been alerted.";
 
+function meaning(r: Reading, admin: boolean): string {
+  if (admin) return MEANINGS.admin[shownAs(r, admin)];
+  return r.stopFailed ? `${MEANINGS.player[r.state]} ${STOP_FAILED}` : MEANINGS.player[r.state];
+}
+
 // What a stale state was, in the past tense.
-const WAS: Record<Confirmed, string> = {
+const WAS: Record<Shown, string> = {
   ready: "Foundry was responding",
   stopped: "Foundry was stopped",
   starting: "Foundry was starting",
   stopping: "Foundry was shutting down",
   unresponsive: "Foundry wasn’t answering",
   gone: "Foundry had no server",
+  "stop-failed": "Foundry’s stop had failed",
 };
 
 export type Description = {
   label: string; // the state in a few words, beside its mark
   mark: Mark;
   stale: boolean; // the mark is drawn as no longer confirmed
+  lit: boolean; // the tabletop's lamp: only a fresh responding state
   when: string; // when it was checked
   at: number; // the same moment, for a <time> element
-  message: string; // what it means for joining
+  message: string; // what it means for joining, or on Foundry Admin what to do
 };
 
 // describe says the state, when it was checked, and what it means. `clock`
-// writes a moment as "at 7:42 PM" (see when).
-export function describe(a: Availability, hasLink: boolean, clock: (at: number) => string): Description {
+// writes a moment as "at 7:42 PM" (see when). Foundry Admin (`admin`)
+// speaks to the Member who starts and stops Foundry.
+export function describe(
+  a: Availability,
+  hasLink: boolean,
+  clock: (at: number) => string,
+  admin = false,
+): Description {
   switch (a.kind) {
     case "confirmed": {
-      const s = a.reading.state;
+      const shown = shownAs(a.reading, admin);
       return {
-        label: LABELS[s],
-        mark: MARKS[s],
+        label: LABELS[shown],
+        mark: MARKS[shown],
         stale: false,
+        lit: shown === "ready",
         when: `Checked ${clock(a.reading.checkedAt)}`,
         at: a.reading.checkedAt,
-        message: a.reading.stopFailed ? `${MEANINGS[s]} ${STOP_FAILED}` : MEANINGS[s],
+        message: meaning(a.reading, admin),
       };
     }
-    case "stale":
+    case "stale": {
       // The last state the backend confirmed, in the past tense, with its own
       // mark drawn open on a dashed outline, so it reads apart from both a
       // confirmed state and a status the page couldn't check.
+      const shown = shownAs(a.last, admin);
       return {
-        label: WAS[a.last.state],
-        mark: MARKS[a.last.state],
+        label: WAS[shown],
+        mark: MARKS[shown],
         stale: true,
+        lit: false,
         when: `Last checked ${clock(a.last.checkedAt)}`,
         at: a.last.checkedAt,
         message:
@@ -265,24 +313,39 @@ export function describe(a: Availability, hasLink: boolean, clock: (at: number) 
             ? "This may be out of date. We couldn’t check again just now."
             : "This may be out of date. That check was more than five minutes ago.",
       };
+    }
     case "unavailable":
       return {
         label: "We can’t check Foundry right now",
         mark: "unknown",
         stale: false,
+        lit: false,
         when: `${a.checked ? "Checked" : "Tried"} ${clock(a.at)}`,
         at: a.at,
-        message: hasLink
-          ? "That doesn’t mean it’s down. You can still try opening it."
-          : "That doesn’t mean it’s down. Try checking again in a moment.",
+        message: `That doesn’t mean it’s down. ${
+          hasLink ? OPEN_ANYWAY[admin ? "admin" : "player"] : "Try checking again in a moment."
+        }`,
       };
   }
 }
 
+// What an unavailable status says when the join link is known. Foundry
+// Admin has no Open Foundry, so it says where players can try.
+const OPEN_ANYWAY = {
+  player: "You can still try opening it.",
+  admin: "Players can still try opening it from Foundry’s page.",
+};
+
 // when writes a moment for "Checked …": the time alone on the same day,
-// with the weekday within a week, and with the date beyond that.
-export function when(at: number, now: number, locale?: string, timeZone?: string): string {
-  const t = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone }).format(at);
+// with the weekday within a week, and with the date beyond that. Foundry
+// Admin asks for `seconds`, so two checks a few seconds apart read apart.
+export function when(at: number, now: number, locale?: string, timeZone?: string, seconds = false): string {
+  const t = new Intl.DateTimeFormat(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    second: seconds ? "2-digit" : undefined,
+    timeZone,
+  }).format(at);
   const day = (ms: number) => new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone }).format(ms);
   if (day(at) === day(now)) return `at ${t}`;
   const d =
@@ -326,13 +389,14 @@ export function noLink(a: Availability): string {
 
 // announcement is what a screen reader hears when what the page shows
 // changes, or nothing when it did not.
-export function announcement(before: Availability | null, after: Availability | null): string {
+export function announcement(before: Availability | null, after: Availability | null, admin = false): string {
   if (!after || key(before) === key(after)) return "";
   switch (after.kind) {
-    case "confirmed":
-      return after.reading.stopFailed
-        ? `${LABELS[after.reading.state]}. A stop sent earlier didn’t finish.`
-        : `${LABELS[after.reading.state]}.`;
+    case "confirmed": {
+      const shown = shownAs(after.reading, admin);
+      if (shown === "stop-failed") return `${LABELS[shown]}. Press Stop Foundry to try again.`;
+      return after.reading.stopFailed ? `${LABELS[shown]}. A stop sent earlier didn’t finish.` : `${LABELS[shown]}.`;
+    }
     case "stale":
       return after.cause === "failed"
         ? "We couldn’t check Foundry again. The last check is shown."
@@ -362,20 +426,22 @@ export function pollDelay(a: Availability): number {
     : 60_000;
 }
 
-const SHORT: Record<Confirmed, string> = {
+const SHORT: Record<Shown, string> = {
   ready: "Responding",
   stopped: "Stopped",
   starting: "Starting",
   stopping: "Shutting down",
   unresponsive: "Not answering",
   gone: "No server",
+  "stop-failed": "Stop failed",
 };
 
 // pageTitle puts the state first, so a player waiting in another tab sees it.
 export function pageTitle(a: Availability | null, admin = false): string {
   const page = admin ? "Foundry Admin · The Lobby" : "Foundry · The Lobby";
   if (!a) return page;
-  const state = a.kind === "confirmed" ? SHORT[a.reading.state] : a.kind === "stale" ? "Out of date" : "Can’t check";
+  const state =
+    a.kind === "confirmed" ? SHORT[shownAs(a.reading, admin)] : a.kind === "stale" ? "Out of date" : "Can’t check";
   return `${state} · ${page}`;
 }
 
@@ -443,15 +509,17 @@ export function readChange(of: Change, httpStatus: number, body: unknown): Chang
   return readAnswer(httpStatus, body);
 }
 
-// refusalMessage says why nothing changed, and what to do instead.
-export function refusalMessage(r: Refusal): string {
+// refusalSaid says what was refused and why, as of the moment it was
+// refused. The check a refusal prompts may show anything by the time it
+// lands, so this never speaks for the present.
+export function refusalSaid(r: Refusal): string {
   switch (r.code) {
     case "stopping":
-      return "Foundry is still shutting down. It can be started once it has stopped.";
+      return "Foundry was still shutting down, so it wasn’t started.";
     case "starting":
-      return "Foundry’s server is still starting up. Try stopping it again in a minute.";
+      return "Foundry’s server was still starting up, so it wasn’t stopped.";
     case "agent_offline":
-      return "Foundry’s server has only just started and can’t take a stop yet. Try again in a minute.";
+      return "Foundry’s server couldn’t take a stop yet, so it wasn’t stopped.";
   }
 }
 
@@ -465,6 +533,60 @@ export function askingMessage(of: Change): string {
 // never the same request again.
 export function unsureMessage(of: Change): string {
   return `We couldn’t tell whether Foundry got the ${of} request. Check again before trying again.`;
+}
+
+// What the page is doing about Start Foundry or Stop Foundry, apart from
+// what the backend says. "confirming": Stop Foundry was pressed and the
+// page is asking whether anyone is playing; nothing has been sent.
+// "asking": the request is on its way. "refused": the backend would not
+// change the server, for the reason given, and nothing changed. "unsure":
+// the request may or may not have reached Foundry, so the page offers a
+// check, never the same request again.
+export type Request =
+  | { kind: "idle" }
+  | { kind: "confirming" }
+  | { kind: "asking"; of: Change }
+  | { kind: "refused"; message: string }
+  | { kind: "unsure"; of: Change };
+
+export const IDLE: Request = { kind: "idle" };
+
+// afterAnswer is what a request becomes when an answer about Foundry lands.
+// A refusal's notice was written from the check the refusal prompted, so
+// any newer answer outdates it. An unsure change is settled by a confirmed
+// state; an answer the backend couldn't confirm leaves it unsure.
+export function afterAnswer(r: Request, after: Availability | null): Request {
+  if (r.kind === "refused") return IDLE;
+  if (r.kind === "unsure") return after?.kind === "confirmed" ? IDLE : r;
+  return r;
+}
+
+// What the notice says once the reason for a refusal has passed: the check
+// the refusal prompted still offers the change, so it can be tried again.
+const PASSED: Record<Refusal["code"], string> = {
+  stopping: "Foundry was still shutting down a moment ago. It has stopped now, so you can start it.",
+  starting: "Foundry’s server was still starting up a moment ago. It’s on now, so you can stop it.",
+  agent_offline: "Foundry’s server couldn’t take a stop a moment ago. It can now, so you can stop it.",
+};
+
+// The server is on and Stop Foundry is offered, but its agent isn't known
+// to be connected, so another stop would be refused too.
+const NOT_YET = "Foundry’s server is on, but it can’t take a stop yet. Try again in a minute.";
+
+// refusalNotice is the notice in the card after a refused change, given
+// what the check it prompted shows, so the two never disagree. "" when the
+// answer was about access, or when the check confirms a state that no
+// longer offers the change: the state on the card says why. A check that
+// confirmed nothing leaves the card possibly out of date and without a
+// control, so the notice says what was refused. A check that still offers the change says it can be tried again,
+// unless it is a stop and the check didn't find the host's agent connected:
+// another stop would be refused too.
+export function refusalNotice(r: Refusal, after: Availability | null, agent?: Status["agent"]): string {
+  if (!after) return "";
+  if (after.kind !== "confirmed") return refusalSaid(r);
+  if (control(after) !== r.of) return "";
+  if (r.of === "stop" && agent !== "online") return NOT_YET;
+  return PASSED[r.code];
 }
 
 // The stop's question. Pressing "Nobody is, stop" is the Member's word that

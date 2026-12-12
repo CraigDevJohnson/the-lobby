@@ -5,6 +5,7 @@ import { getStatus, startServer, stopServer } from "./api";
 import { Tabletop } from "./art";
 import {
   address,
+  afterAnswer,
   announcement,
   askingMessage,
   availability,
@@ -13,13 +14,15 @@ import {
   describe,
   EMPTY,
   forget,
+  IDLE,
   key,
   noLink,
   openIsPrimary,
   pageTitle,
   pollDelay,
   rechecked,
-  refusalMessage,
+  refusalNotice,
+  refusalSaid,
   segments,
   STALE_MS,
   STILL_NO_ACCESS,
@@ -35,8 +38,10 @@ import {
   type ChangeAnswer,
   type Control,
   type Picture,
+  type Request,
 } from "./logic";
 import { StatusMark } from "./marks";
+import "../ToolWorlds.css";
 
 // Foundry (.impeccable/surfaces/route-foundry.md): invited players check whether
 // Foundry is up, then open it and finish joining inside Foundry. Check
@@ -60,22 +65,6 @@ type View =
   | { kind: "not-configured" }
   | { kind: "foundry" };
 
-// What the page is doing about Start Foundry or Stop Foundry, apart from
-// what the backend says. "confirming": Stop Foundry was pressed and the
-// page is asking whether anyone is playing; nothing has been sent.
-// "asking": the request is on its way. "refused": the backend would not
-// change the server, for the reason given, and nothing changed. "unsure":
-// the request may or may not have reached Foundry, so the page offers a
-// check, never the same request again.
-type Request =
-  | { kind: "idle" }
-  | { kind: "confirming" }
-  | { kind: "asking"; of: Change }
-  | { kind: "refused"; message: string }
-  | { kind: "unsure"; of: Change };
-
-const IDLE: Request = { kind: "idle" };
-
 function problem(a: Answer): View {
   switch (a.kind) {
     case "signed-out":
@@ -98,6 +87,20 @@ const inView = (el: Element) => {
 
 // How long Check again's "Checked just now" stays before it would be untrue.
 const RECHECKED_MS = 10_000;
+// How long a refused change waits for the check it prompts. The backend
+// answers a check within 8 seconds; past this the page stops waiting.
+const RECHECK_MS = 12_000;
+
+// within is the promise's value, or null if it takes longer than `ms`.
+function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const t = window.setTimeout(() => resolve(null), ms);
+    void p.then((v) => {
+      window.clearTimeout(t);
+      resolve(v);
+    });
+  });
+}
 
 export const FoundryAdmin = () => <Foundry admin />;
 
@@ -142,9 +145,11 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
   }, []);
 
   // apply puts an answer on screen. Only the newest call may: an older answer
-  // arriving late must not undo a newer one.
+  // arriving late must not undo a newer one. `lead` is said before whatever
+  // the answer changed, in one announcement, so neither cuts the other off;
+  // it is said even when the answer is about access.
   const apply = useCallback(
-    (answer: Answer, id: number) => {
+    (answer: Answer, id: number, lead = "") => {
       if (id !== latest.current) return;
       noteFocus();
       setOutcome("");
@@ -157,6 +162,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
         shown.current = null;
         setPicture(current.current);
         setView(problem(answer));
+        say(lead);
         return;
       }
       const before = shown.current;
@@ -166,13 +172,10 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
       setPicture(next);
       setNow(at);
       setView({ kind: "foundry" });
-      // A refusal was true when the change was refused; any newer answer
-      // outdates it. An unsure change is settled by a confirmed state; an
-      // answer the backend couldn't confirm leaves it unsure.
-      setRequest((r) => (r.kind === "refused" || (r.kind === "unsure" && after?.kind === "confirmed") ? IDLE : r));
-      say(announcement(before, after));
+      setRequest((r) => afterAnswer(r, after));
+      say([lead, announcement(before, after, admin)].filter(Boolean).join(" "));
     },
-    [noteFocus, say],
+    [admin, noteFocus, say],
   );
 
   // check also says whether its answer is the one on screen, as a newer call
@@ -192,10 +195,12 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     noteFocus();
     const at = Date.now();
     const after = availability(current.current, at);
-    say(announcement(shown.current, after));
+    say(announcement(shown.current, after, admin));
     shown.current = after;
     setNow(at);
-  }, [noteFocus, say]);
+    // A refusal's notice was written for the state that just aged.
+    setRequest((r) => (r.kind === "refused" ? IDLE : r));
+  }, [admin, noteFocus, say]);
 
   // First load.
   useEffect(() => {
@@ -309,16 +314,46 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     say(text);
   }, [refreshing, request, check, say]);
 
-  // settle puts a change's answer on screen. A refusal changes nothing and
-  // is shown where the question was; no readable answer leaves the page
-  // unsure whether the request arrived, so it offers a check instead.
+  // settle puts a change's answer on screen. A refusal changes nothing, but
+  // it says Foundry is somewhere the card may not show yet, so the page
+  // checks at once, still asking, so nothing else is sent or checked until
+  // that answer lands. The notice is written from what the check shows and
+  // said with it. No readable answer leaves the page unsure whether the
+  // request arrived, so it offers a check instead.
   const settle = useCallback(
-    (of: Change, answer: ChangeAnswer, id: number) => {
+    async (of: Change, answer: ChangeAnswer, id: number) => {
       if (answer.kind === "refused") {
-        const message = refusalMessage(answer);
-        if (of === "stop") focusNext.current = "stop";
-        setRequest({ kind: "refused", message });
-        say(message);
+        const checkId = ++latest.current;
+        const status = await within(getStatus(admin), RECHECK_MS);
+        const reason = refusalSaid(answer);
+        // The stop's question goes with a refused stop. If focus was still
+        // in it and Stop Foundry is still offered, focus goes back there;
+        // if the control went, to the state line, as for any control an
+        // answer takes away. Focus the Member moved elsewhere stays put.
+        const refocus = (after: Availability | null) => {
+          if (of !== "stop" || control(after) !== "stop") return;
+          if (!document.activeElement?.closest(".fd-confirm")) return;
+          focusNext.current = "stop";
+          hadFocus.current = null;
+        };
+        // The check gave no answer in time, or a newer one overtook it:
+        // the card stays as it is, and says what was refused. The page's
+        // own checks start again and the next answer takes the notice away.
+        if (!status || checkId !== latest.current) {
+          noteFocus();
+          refocus(shown.current);
+          setRequest({ kind: "refused", message: reason });
+          say(reason);
+          return;
+        }
+        const at = Date.now();
+        const next = take(current.current, status, at);
+        const after = next && availability(next, at);
+        const notice = refusalNotice(answer, after, status.kind === "status" ? status.status.agent : undefined);
+        apply(status, checkId, notice || reason);
+        refocus(after);
+        // After apply, whose own update would take a refusal's notice away.
+        setRequest(notice ? { kind: "refused", message: notice } : IDLE);
         return;
       }
       const unsure = answer.kind === "unavailable";
@@ -328,22 +363,24 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
       // arrived; a screen reader hears the same, not a failed check.
       if (unsure && id === latest.current) say(unsureMessage(of));
     },
-    [apply, say],
+    [admin, apply, noteFocus, say],
   );
 
   // A start or a stop waits for Check again's answer, so it acts on the
   // state that answer shows.
   const start = useCallback(async () => {
     if (request.kind === "asking" || refreshing) return;
+    setOutcome("");
     setRequest({ kind: "asking", of: "start" });
     say("Asking Foundry to start.");
     const id = ++latest.current;
-    settle("start", await startServer(), id);
+    await settle("start", await startServer(), id);
   }, [request, refreshing, settle, say]);
 
   // Stop Foundry asks first; nothing is sent until the question is answered.
   const confirmStop = useCallback(() => {
     if (refreshing) return;
+    setOutcome("");
     focusNext.current = "question";
     setRequest({ kind: "confirming" });
   }, [refreshing]);
@@ -355,10 +392,11 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
 
   const stop = useCallback(async () => {
     if (request.kind === "asking" || refreshing) return;
+    setOutcome("");
     setRequest({ kind: "asking", of: "stop" });
     say("Asking Foundry to stop.");
     const id = ++latest.current;
-    settle("stop", await stopServer(), id);
+    await settle("stop", await stopServer(), id);
   }, [request, refreshing, settle, say]);
 
   // Retry likewise keeps focus, and says and shows it when access still
@@ -399,7 +437,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
         </div>
       </header>
 
-      <main className="fd-main" aria-busy={view.kind === "checking" ? true : undefined}>
+      <main className={admin ? "fd-main fd-admin" : "fd-main"} aria-busy={view.kind === "checking" ? true : undefined}>
         <h1 className="fd-title">{admin ? "Foundry Admin" : "Foundry"}</h1>
         {showLead && (
           <p className="fd-lead">
@@ -545,8 +583,12 @@ function CheckAvailability({
   stopRef: React.RefObject<HTMLButtonElement | null>;
   questionRef: React.RefObject<HTMLParagraphElement | null>;
 }) {
-  const d = avail && describe(avail, hasLink, (at) => when(at, now));
+  // Foundry Admin's clock shows seconds, so checks a few seconds apart read apart.
+  const d = avail && describe(avail, hasLink, (at) => when(at, now, undefined, undefined, admin), admin);
   const asking = refreshing || !d;
+  // Until the first answer the status line says it is checking, so on
+  // Foundry Admin Check again waits as itself; only a press reads "Checking…".
+  const saysChecking = admin ? refreshing : asking;
   // While a start or stop is on its way, Check again waits for its answer.
   const waiting = request.kind === "asking";
   // While a change is on its way, or when one got no answer, the meaning
@@ -571,7 +613,7 @@ function CheckAvailability({
       </h2>
       <div className="fd-card">
         <div className="fd-tabletop">
-          <Tabletop lit={avail?.kind === "confirmed" && avail.reading.state === "ready"} />
+          <Tabletop lit={d?.lit ?? false} />
         </div>
         {d ? (
           <>
@@ -592,7 +634,7 @@ function CheckAvailability({
             Checking Foundry…
           </p>
         )}
-        {d && offered && (
+        {d && (offered || request.kind === "refused") && (
           <ChangeControls
             offered={offered}
             request={request}
@@ -609,10 +651,10 @@ function CheckAvailability({
           className="quiet-button fd-again"
           type="button"
           aria-disabled={asking || waiting ? true : undefined}
-          data-busy={asking || undefined}
+          data-busy={saysChecking || undefined}
           onClick={d && !waiting ? onRefresh : undefined}
         >
-          {asking ? "Checking…" : "Check again"}
+          {saysChecking ? "Checking…" : "Check again"}
         </button>
         {outcome && !refreshing && <p className="fd-rechecked" aria-hidden="true">{outcome}</p>}
       </div>
@@ -625,7 +667,8 @@ function CheckAvailability({
 // stopped, when Open Foundry has dropped to its quiet face, so one custard
 // control stays the rule. Stop Foundry is quiet and asks before it acts: the
 // question and its two answers take the button's place, and a refusal
-// stands above the control as a notice. Pressing "Nobody is, stop" is the
+// stands above the control as a notice, or alone when the check it
+// prompted confirmed nothing and no control is offered. Pressing "Nobody is, stop" is the
 // Member's confirmation that nobody is playing, which the site sends. While
 // Check again asks, the change waits for its answer, but the question can
 // still be answered with Keep it running.
@@ -640,7 +683,7 @@ function ChangeControls({
   stopRef,
   questionRef,
 }: {
-  offered: Change;
+  offered: Control;
   request: Request;
   refreshing: boolean;
   onStart: () => void;
@@ -771,20 +814,19 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
   );
 }
 
-// Foundry Admin's second section: where players go. Joining stays on the
-// player page, so the two pages never offer the same thing.
+// Foundry Admin's second section: where players go, as one quiet line.
+// Joining stays on the player page, so the two pages never offer the same
+// thing.
 function Players() {
   return (
-    <section className="fd-join" aria-labelledby="players-title">
+    <section className="fd-players" aria-labelledby="players-title">
       <h2 id="players-title" className="fd-section-title">
         For players
       </h2>
-      <div className="fd-open-area">
-        <a className="quiet-button fd-open" href="/foundry">
-          Go to Foundry
-        </a>
-        <p className="fd-caveat">Players see this status and open Foundry from there. They can’t start or stop it.</p>
-      </div>
+      <p>
+        Players see this status on <a href="/foundry">Foundry’s page</a> and open Foundry from there. They can’t start
+        or stop it.
+      </p>
     </section>
   );
 }
