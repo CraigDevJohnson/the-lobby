@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import {
@@ -308,9 +309,7 @@ export function MinecraftAdmin() {
 
         {scene === "denied" && (
           <Problem titleRef={problemTitle} title="You don’t have access to this Tool.">
-            <a className="tactile tactile-small" href="/">
-              Back to Tools
-            </a>
+            <DeniedHelp />
           </Problem>
         )}
 
