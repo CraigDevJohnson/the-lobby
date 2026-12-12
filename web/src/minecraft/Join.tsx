@@ -10,8 +10,7 @@ import {
 } from "react";
 import { DeviceGlyph } from "./art";
 import { useRise } from "./BoardMotion";
-import { javaAddress, segments, tabStep, type World } from "./logic";
-import { useMedia } from "./useMedia";
+import { javaAddress, segments, type World } from "./logic";
 
 // The joining help (.impeccable/surfaces/route-minecraft.md): an explicit, reversible
 // device choice, each world's connection values for it, and the steps in
@@ -64,11 +63,11 @@ export function useDevice() {
 
 type Choose = (d: Device, focus?: boolean) => void;
 
-// The device tabs. Arrow keys move along them, as tabs do everywhere else:
-// Right and Left in the bar, Down and Up where a large text size stacks them
-// (styles.css, under 18rem).
-// One seafoam marker underlines the chosen tab and travels to the next
-// choice, its leading edge first; until the script has measured the tabs, the
+// The device choice: a radio group drawn as tabs, since choosing changes
+// what each world's column and the steps show rather than opening a panel
+// of its own. Arrow keys move the choice, as in any radio group. One
+// seafoam marker underlines the chosen tab and travels to the next choice,
+// its leading edge first; until the script has measured the tabs, the
 // chosen tab draws its own underline (styles.css).
 export function DeviceTabs({ device, choose }: { device: Device; choose: Choose }) {
   const list = useRef<HTMLDivElement>(null);
@@ -111,33 +110,35 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
     return () => watch.disconnect();
   }, [place]);
 
-  const stacked = useMedia("(max-width: 18rem)");
   const onKey = (e: KeyboardEvent) => {
-    const to = tabStep(e.key, DEVICES.findIndex((d) => d.id === device), DEVICES.length, stacked);
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const i = DEVICES.findIndex((d) => d.id === device);
+    const to =
+      e.key === "ArrowRight" || e.key === "ArrowDown"
+        ? (i + 1) % DEVICES.length
+        : e.key === "ArrowLeft" || e.key === "ArrowUp"
+          ? (i - 1 + DEVICES.length) % DEVICES.length
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? DEVICES.length - 1
+              : -1;
     if (to < 0) return;
     e.preventDefault();
     choose(DEVICES[to].id, true);
   };
   return (
-    <div
-      ref={list}
-      className="mc-tabs"
-      role="tablist"
-      aria-label="Where you play Minecraft"
-      aria-orientation={stacked ? "vertical" : "horizontal"}
-      onKeyDown={onKey}
-    >
+    <div ref={list} className="mc-tabs" role="radiogroup" aria-label="Where you play Minecraft" onKeyDown={onKey}>
       {DEVICES.map((d) => (
         <button
           key={d.id}
           id={`tab-${d.id}`}
           className="mc-tab"
           type="button"
-          role="tab"
+          role="radio"
           aria-label={d.label}
           aria-describedby={`hint-${d.id}`}
-          aria-selected={device === d.id}
-          aria-controls={`panel-${d.id}`}
+          aria-checked={device === d.id}
           tabIndex={device === d.id ? 0 : -1}
           onClick={() => choose(d.id)}
         >
@@ -155,7 +156,7 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
   );
 }
 
-// The steps for the chosen device and what to check before joining. Each
+// What to check before joining, then the steps for the chosen device. Each
 // world's values are with that world, so the steps name no address.
 export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]; device: Device; choose: Choose }) {
   const named = worlds.some((w) => w.id);
@@ -163,8 +164,24 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
   const example = (worlds.find((w) => w.state === "ready") ?? worlds[0])?.name ?? "";
   return (
     <>
+      <div className="mc-before">
+        <p>
+          <strong>Before you join:</strong> sign in to Minecraft with the account Craig added to the{" "}
+          {named ? "worlds" : "server"}, and make sure it’s allowed to play multiplayer. Your Lobby sign-in doesn’t add
+          your Minecraft account.
+        </p>
+        {device !== "console" && (
+          <p>
+            <strong>Xbox, PlayStation or Switch?</strong>{" "}
+            <button type="button" className="mc-text-button" onClick={() => choose("console", true)}>
+              See console help
+            </button>
+          </p>
+        )}
+      </div>
+
       <Panel id="java" shown={device}>
-        <p className="mc-guide-lead">
+        <p id="lead-java" className="mc-guide-lead">
           {anyReady
             ? "Open Minecraft Java Edition."
             : `When ${named ? "a world" : "the server"} is ready, open Minecraft Java Edition.`}
@@ -196,7 +213,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
       </Panel>
 
       <Panel id="bedrock" shown={device}>
-        <p className="mc-guide-lead">
+        <p id="lead-bedrock" className="mc-guide-lead">
           {anyReady
             ? "Open Minecraft on your computer, phone or tablet."
             : `When ${named ? "a world" : "the server"} is ready, open Minecraft on your computer, phone or tablet.`}
@@ -225,12 +242,12 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
         </Steps>
       </Panel>
 
-      <Panel id="console" shown={device} focusable>
+      <Panel id="console" shown={device}>
         <div className="mc-console">
-          <p className="mc-guide-lead">Playing on Xbox, PlayStation or Switch? Console setup needs extra help.</p>
+          <p id="lead-console" className="mc-guide-lead">Playing on Xbox, PlayStation or Switch? Console setup needs extra help.</p>
           <p>
             Consoles don’t have the <strong>Add Server</strong> option that Bedrock has on computers, phones and
-            tablets, so the steps above don’t work there.
+            tablets, so the Bedrock steps don’t work there.
           </p>
           <p className="mc-unconfirmed">
             Joining {named ? "these worlds" : "this server"} from your console hasn’t been confirmed yet.
@@ -242,21 +259,6 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
         </div>
       </Panel>
 
-      <div className="mc-before">
-        <p>
-          <strong>Before you join:</strong> sign in to Minecraft with the account Craig added to the{" "}
-          {named ? "worlds" : "server"}, and make sure it’s allowed to play multiplayer. Your Lobby sign-in doesn’t add
-          your Minecraft account.
-        </p>
-        {device !== "console" && (
-          <p>
-            <strong>Xbox, PlayStation or Switch?</strong>{" "}
-            <button type="button" className="mc-text-button" onClick={() => choose("console", true)}>
-              See console help
-            </button>
-          </p>
-        )}
-      </div>
     </>
   );
 }
@@ -278,6 +280,8 @@ export function WorldValues({
   onCopied?: () => void;
 }) {
   const ready = world.state === "ready";
+  // Joining follows only from a world that is stopped or on its way up.
+  const joinAfter = world.state === "stopped" || world.state === "starting";
   const name = named ? world.name : undefined;
   const values: Copyable[] =
     device === "java"
@@ -286,7 +290,7 @@ export function WorldValues({
             label: name ? "Java address" : "Server address",
             value: world.connection.java ? javaAddress(world.connection.java) : undefined,
             copy: "Copy address",
-            copyFor: name ? `Copy Java address for ${name}` : undefined,
+            copyFor: name ? `Copy address, Java, ${name}` : undefined,
             copied: name ? `${name}’s address copied.` : "Address copied.",
             press: ready,
           },
@@ -297,7 +301,7 @@ export function WorldValues({
               label: name ? "Bedrock address" : "Server address",
               value: world.connection.bedrock?.address,
               copy: "Copy address",
-              copyFor: name ? `Copy Bedrock address for ${name}` : undefined,
+              copyFor: name ? `Copy address, Bedrock, ${name}` : undefined,
               copied: name ? `${name}’s address copied.` : "Address copied.",
               press: ready,
             },
@@ -305,7 +309,7 @@ export function WorldValues({
               label: "Port",
               value: world.connection.bedrock ? String(world.connection.bedrock.port) : undefined,
               copy: "Copy port",
-              copyFor: name ? `Copy port for ${name}` : undefined,
+              copyFor: name ? `Copy port, ${name}` : undefined,
               copied: name ? `${name}’s port copied.` : "Port copied.",
               press: false,
             },
@@ -321,7 +325,7 @@ export function WorldValues({
   if (device === "console")
     return (
       <div className="mc-join-values">
-        <p className="mc-value-missing">Joining from a console hasn’t been confirmed yet.</p>
+        <p className="mc-value-missing">No console address yet. See Console help below.</p>
       </div>
     );
 
@@ -334,7 +338,7 @@ export function WorldValues({
           <div key={v.label} className="mc-value">
             <p className="mc-value-label">
               {v.label}
-              {has && !ready && v === values[0] && (
+              {has && joinAfter && v === values[0] && (
                 <span className="mc-value-when">Join after it’s ready</span>
               )}
             </p>
@@ -386,26 +390,11 @@ export function WorldValues({
   );
 }
 
-function Panel({
-  id,
-  shown,
-  focusable = false,
-  children,
-}: {
-  id: Device;
-  shown: Device;
-  focusable?: boolean;
-  children: ReactNode;
-}) {
+// The help for one device, shown while it is chosen, and named by its own
+// first line.
+function Panel({ id, shown, children }: { id: Device; shown: Device; children: ReactNode }) {
   return (
-    <div
-      id={`panel-${id}`}
-      className="mc-panel"
-      role="tabpanel"
-      aria-labelledby={`tab-${id}`}
-      tabIndex={focusable ? 0 : undefined}
-      hidden={id !== shown}
-    >
+    <div className="mc-panel" role="region" aria-labelledby={`lead-${id}`} hidden={id !== shown}>
       {children}
     </div>
   );
@@ -419,7 +408,9 @@ type Copyable = {
   label: string;
   value: string | undefined;
   copy: string; // the button's words
-  copyFor?: string; // the button's name, saying which world and edition
+  // The button's name, saying which edition and world after the words on
+  // it, so it starts with what a voice user reads there (WCAG 2.5.3).
+  copyFor?: string;
   copied: string;
   press: boolean;
 };

@@ -5,10 +5,12 @@ import {
   announcement,
   canStart,
   canStop,
+  cardId,
   describe,
   hasDetails,
   javaAddress,
   lead,
+  leadText,
   names,
   pageTitle,
   parseRefusal,
@@ -17,7 +19,7 @@ import {
   pollDelay,
   refusalMessage,
   segments,
-  tabStep,
+  STATES,
   unconfirmed,
   UNNAMED,
   worldKey,
@@ -73,7 +75,6 @@ test("unconfirmed keeps the last confirmed state, labelled as such", () => {
   assert.match(describe(u).message, /Last known: ready to join, not confirmed now/);
   // Twice in a row still points at the last confirmed state.
   assert.equal(unconfirmed(u).lastKnown, "ready");
-  assert.deepEqual(unconfirmed(null), { name: UNNAMED, state: "unknown", connection: {} });
 });
 
 test("javaAddress adds a port only when there is one", () => {
@@ -125,18 +126,26 @@ test("announcements speak changes only", () => {
 
 test("lead says what to do now, and admits when there is no address to join with", () => {
   const conn = { java: { address: "mc.example.net" } };
-  assert.equal(lead(null), "Start the server, then join from Minecraft.");
-  assert.equal(lead([{ name: "s", state: "stopped", connection: conn }]), "Start the server, then join from Minecraft.");
+  assert.equal(leadText(lead(null)), "Each world’s status, and how to join it from Minecraft.");
+  assert.equal(leadText(lead([{ name: "s", state: "stopped", connection: conn }])), "Start the server, then join from Minecraft.");
   assert.equal(
-    lead([{ name: "s", state: "ready", connection: conn }]),
+    leadText(lead([{ name: "s", state: "ready", connection: conn }])),
     "The server is up. Copy the address and join from Minecraft.",
   );
   assert.equal(
-    lead([{ name: "s", state: "ready", connection: {} }]),
+    leadText(lead([{ name: "s", state: "ready", connection: {} }])),
     "The server is up, but there’s no address to join with yet.",
   );
   assert.equal(hasDetails({}), false);
   assert.equal(hasDetails({ bedrock: { address: "mc.example.net", port: 19132 } }), true);
+});
+
+test("each state has a mark of its own, apart from the two on their way", () => {
+  const mark = (state: (typeof STATES)[number]) => describe({ name: "s", state, connection: {} }).mark;
+  assert.notEqual(mark("failed"), mark("maintenance"));
+  assert.equal(mark("starting"), mark("stopping"));
+  const others = STATES.filter((s) => s !== "stopping").map(mark);
+  assert.equal(new Set(others).size, others.length);
 });
 
 test("describe never points at details that aren't there", () => {
@@ -228,8 +237,11 @@ test("parseWorlds leaves out a world it could not start or stop, and never guess
 
 test("a world's card speaks of the world by name, the one server as the server", () => {
   const ready: World = { id: "creative", name: "Creative", state: "failed", connection: {} };
-  assert.equal(describe(ready, "Creative").message, "Creative didn’t start. You can try starting it again.");
-  assert.equal(describe(ready).message, "The server didn’t start. You can try starting it again.");
+  assert.equal(
+    describe(ready, "Creative").message,
+    "Creative didn’t start. You can try starting it again. If it fails again, tell Craig yourself: this page doesn’t let him know.",
+  );
+  assert.match(describe(ready).message, /^The server didn’t start\. /);
   const unknown = unconfirmed({ ...ready, state: "stopped" });
   assert.equal(
     describe(unknown, "Creative").message,
@@ -251,20 +263,73 @@ test("the page asks often while any world is on its way somewhere", () => {
   assert.equal(pollDelay([{ ...worlds[0], state: "stopping" }]), 5_000);
 });
 
+test("one failed check doesn't slow the page while a world was on its way", () => {
+  const worlds = parseWorlds(listed)!;
+  // The failed check shows every world as unconfirmed at once.
+  const failed = allUnconfirmed(worlds);
+  assert.ok(failed.every((w) => w.state === "unknown"));
+  assert.equal(pollDelay(failed), 5_000);
+  assert.equal(pollDelay([unconfirmed({ ...worlds[0], state: "stopping" })]), 5_000);
+  // Nothing was on its way, so it asks rarely.
+  assert.equal(pollDelay(allUnconfirmed(worlds.filter((w) => w.state !== "starting"))), 30_000);
+  assert.equal(pollDelay([{ ...worlds[0], state: "unknown" }]), 30_000);
+});
+
 test("with several worlds, the lead and the tab title name the ones that are up", () => {
   const worlds = parseWorlds(listed)!;
-  assert.equal(lead(worlds), "Creative is up. Copy its address and join from Minecraft.");
-  assert.equal(pageTitle(worlds), "Creative is ready · Minecraft Launcher · The Lobby");
-  const twoUp = worlds.map((w) => (w.id === "survival" ? { ...w, state: "ready" as const } : w));
-  assert.equal(lead(twoUp), "Survival and Creative are up. Copy an address and join from Minecraft.");
+  const oneUp = worlds.map((w) => (w.id === "adventure" ? { ...w, state: "stopped" as const } : w));
+  assert.equal(leadText(lead(oneUp)), "Creative is up. Copy its address and join from Minecraft.");
+  assert.equal(pageTitle(oneUp), "Creative is ready · Minecraft Launcher · The Lobby");
+  const twoUp = oneUp.map((w) => (w.id === "survival" ? { ...w, state: "ready" as const } : w));
+  assert.equal(leadText(lead(twoUp)), "Survival and Creative are up. Copy an address and join from Minecraft.");
   assert.equal(pageTitle(twoUp), "Survival and Creative are ready · Minecraft Launcher · The Lobby");
   const noneUp = worlds.map((w) => (w.id === "creative" ? { ...w, state: "stopped" as const } : w));
-  assert.equal(lead(noneUp), "Get set up to join while Adventure starts.");
+  assert.equal(leadText(lead(noneUp)), "Get set up to join while Adventure starts.");
   assert.equal(pageTitle(noneUp), "Adventure starting · Minecraft Launcher · The Lobby");
   const allStopped = worlds.map((w) => ({ ...w, state: "stopped" as const }));
-  assert.equal(lead(allStopped), "Each world runs on its own. Start the one you want, then join it from Minecraft.");
+  assert.equal(leadText(lead(allStopped)), "Each world runs on its own. Start the one you want, then join it from Minecraft.");
   assert.equal(pageTitle(allStopped), "Minecraft Launcher · The Lobby");
-  assert.equal(lead(allUnconfirmed(worlds)), "Check the worlds’ status before starting one or joining.");
+  assert.equal(leadText(lead(allUnconfirmed(worlds))), "Check the worlds’ status before starting one or joining.");
+});
+
+test("a world starting beside a ready one is still named in the lead and the tab title", () => {
+  // Survival stopped, Creative ready, Adventure starting.
+  const worlds = parseWorlds(listed)!;
+  assert.equal(pageTitle(worlds), "Creative is ready, Adventure starting · Minecraft Launcher · The Lobby");
+  assert.equal(
+    leadText(lead(worlds)),
+    "Creative is up. Copy its address and join from Minecraft. Adventure is starting.",
+  );
+  const twoStarting = worlds.map((w) => (w.id === "survival" ? { ...w, state: "starting" as const } : w));
+  assert.equal(
+    pageTitle(twoStarting),
+    "Creative is ready, Survival and Adventure starting · Minecraft Launcher · The Lobby",
+  );
+  assert.equal(
+    leadText(lead(twoStarting)),
+    "Creative is up. Copy its address and join from Minecraft. Survival and Adventure are starting.",
+  );
+});
+
+test("the lead links each ready world's name to its card", () => {
+  const worlds = parseWorlds(listed)!.map((w) => (w.id === "adventure" ? { ...w, state: "stopped" as const } : w));
+  assert.deepEqual(lead(worlds), [
+    { world: "Creative", href: "#world-creative" },
+    " is up. Copy its address and join from Minecraft.",
+  ]);
+  assert.equal(cardId(worlds[1]), "world-creative");
+  const twoUp = worlds.map((w) => (w.id === "survival" ? { ...w, state: "ready" as const } : w));
+  assert.deepEqual(lead(twoUp), [
+    { world: "Survival", href: "#world-survival" },
+    " and ",
+    { world: "Creative", href: "#world-creative" },
+    " are up. Copy an address and join from Minecraft.",
+  ]);
+  // A ready world with nothing to join with is not up, so it has no link.
+  const noAddress = worlds.map((w) => (w.id === "creative" ? { ...w, connection: {} } : w));
+  assert.ok(lead(noAddress).every((part) => typeof part === "string"));
+  // The one server is "the server", with no name to link.
+  assert.ok(lead([{ name: "s", state: "ready", connection: conn("mc.example.net") }]).every((p) => typeof p === "string"));
 });
 
 test("allUnconfirmed keeps every world and its last confirmed state", () => {
@@ -277,7 +342,6 @@ test("allUnconfirmed keeps every world and its last confirmed state", () => {
       ["adventure", "unknown", "starting"],
     ],
   );
-  assert.deepEqual(allUnconfirmed(null), [{ name: UNNAMED, state: "unknown", connection: {} }]);
 });
 
 test("names lists worlds in prose", () => {
@@ -285,20 +349,4 @@ test("names lists worlds in prose", () => {
   assert.equal(names([{ name: "Creative" }]), "Creative");
   assert.equal(names([{ name: "Survival" }, { name: "Creative" }]), "Survival and Creative");
   assert.equal(names([{ name: "Survival" }, { name: "Creative" }, { name: "Adventure" }]), "Survival, Creative and Adventure");
-});
-
-test("tabStep moves along a row with Right and Left and a stack with Down and Up, wrapping round", () => {
-  assert.equal(tabStep("ArrowRight", 0, 3, false), 1);
-  assert.equal(tabStep("ArrowRight", 2, 3, false), 0);
-  assert.equal(tabStep("ArrowLeft", 0, 3, false), 2);
-  assert.equal(tabStep("ArrowDown", 0, 3, false), -1);
-  assert.equal(tabStep("ArrowUp", 1, 3, false), -1);
-  assert.equal(tabStep("ArrowDown", 0, 3, true), 1);
-  assert.equal(tabStep("ArrowDown", 2, 3, true), 0);
-  assert.equal(tabStep("ArrowUp", 0, 3, true), 2);
-  assert.equal(tabStep("ArrowRight", 0, 3, true), -1);
-  assert.equal(tabStep("ArrowLeft", 1, 3, true), -1);
-  assert.equal(tabStep("Home", 2, 3, true), 0);
-  assert.equal(tabStep("End", 0, 3, false), 2);
-  assert.equal(tabStep("Enter", 1, 3, false), -1);
 });
