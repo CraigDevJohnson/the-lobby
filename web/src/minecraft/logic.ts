@@ -98,19 +98,15 @@ export const worldKey = (w: World) => w.id ?? "";
 
 // unconfirmed is what the page shows when the backend could not be asked:
 // the last status it gave, no longer vouched for.
-export function unconfirmed<S extends ServerStatus>(previous: S): S;
-export function unconfirmed(previous: null): ServerStatus;
-export function unconfirmed(previous: ServerStatus | null): ServerStatus {
-  if (!previous) return { name: UNNAMED, state: "unknown", connection: {} };
+export function unconfirmed<S extends ServerStatus>(previous: S): S {
   const lastKnown = previous.state === "unknown" ? previous.lastKnown : previous.state;
   return { ...previous, state: "unknown", ...(lastKnown ? { lastKnown } : {}) };
 }
 
-// allUnconfirmed is every world on the page, no longer vouched for, or the
-// one unnamed server when the page has shown none yet.
-export function allUnconfirmed(previous: readonly World[] | null): World[] {
-  return previous?.length ? previous.map((w) => unconfirmed(w)) : [unconfirmed(null)];
-}
+// allUnconfirmed is every world the page has shown, no longer vouched for.
+// Before it has shown any there is nothing to vouch for, and the page says
+// it can't confirm the server status instead of showing a world it made up.
+export const allUnconfirmed = (shown: readonly World[]) => shown.map((w) => unconfirmed(w));
 
 // javaAddress is what a Java player types: the address, with the port only
 // when the server uses one other than Java's own default.
@@ -174,10 +170,14 @@ export function refusalMessage(r: Refusal, world?: string): string {
   }
 }
 
+// The page has no way to reach Craig and never says it does: when a start
+// keeps going wrong, the Member tells him themselves.
+const TELL_CRAIG = (when: string) => `${when}, tell Craig yourself: this page doesn’t let him know.`;
+
 export type Description = {
   label: string; // the state in a few words, beside the status mark
   message: string; // what it means for joining
-  mark: "off" | "busy" | "on" | "problem" | "unknown";
+  mark: "off" | "busy" | "on" | "problem" | "closed" | "unknown";
 };
 
 const LABELS: Record<ServerState, string> = {
@@ -199,7 +199,7 @@ export function describe(s: ServerStatus, world?: string): Description {
     case "stopped":
       return { label: LABELS.stopped, message: `Start ${it} before joining.`, mark: "off" };
     case "starting":
-      return { label: LABELS.starting, message: `Starting ${it}…`, mark: "busy" };
+      return { label: LABELS.starting, message: "Get your connection details ready while it starts.", mark: "busy" };
     case "ready":
       return {
         label: LABELS.ready,
@@ -218,12 +218,12 @@ export function describe(s: ServerStatus, world?: string): Description {
       return {
         label: LABELS.maintenance,
         message: `${It} can’t be started right now. Please check back later.`,
-        mark: "problem",
+        mark: "closed",
       };
     case "failed":
       return {
         label: LABELS.failed,
-        message: `${It} didn’t start. You can try starting it again.`,
+        message: `${It} didn’t start. You can try starting it again. ${TELL_CRAIG("If it fails again")}`,
         mark: "problem",
       };
     case "unknown": {
@@ -259,10 +259,11 @@ export function announcement(before: ServerState | undefined, after: ServerStatu
 }
 
 // How long the page waits before asking again: often while any world is on
-// its way somewhere, rarely otherwise.
-const busyState = (s: ServerState) => s === "starting" || s === "stopping";
+// its way somewhere, rarely otherwise. A world that was on its way when a
+// check failed still is, as far as the page knows.
+const busyState = (s: ServerState | undefined) => s === "starting" || s === "stopping";
 export const pollDelay = (worlds: readonly ServerStatus[]) =>
-  worlds.some((w) => busyState(w.state)) ? 5_000 : 30_000;
+  worlds.some((w) => busyState(w.state) || (w.state === "unknown" && busyState(w.lastKnown))) ? 5_000 : 30_000;
 
 // After this long in "starting" as seen from the page, it says the start is
 // slow and that nothing needs pressing. It never calls a slow start failed.
@@ -281,58 +282,81 @@ const LEADS: Record<ServerState, string> = {
   unknown: "Check the server’s status before starting it or joining.",
 };
 
-// names lists worlds in prose: "Creative", "Survival and Creative",
-// "Survival, Creative and Adventure".
-export function names(worlds: readonly { name: string }[]): string {
-  const n = worlds.map((w) => w.name);
-  return n.length < 2 ? (n[0] ?? "") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
+// inProse puts items in a sentence's list: a, "a and b", "a, b and c".
+function inProse<T>(items: readonly T[]): (T | string)[] {
+  return items.flatMap((x, i) => (i === 0 ? [x] : [i === items.length - 1 ? " and " : ", ", x]));
 }
 
+// names lists worlds in prose: "Creative", "Survival and Creative",
+// "Survival, Creative and Adventure".
+export const names = (worlds: readonly { name: string }[]) => inProse(worlds.map((w) => w.name)).join("");
+
+// cardId is the id of a world's card on the page, which the lead links to.
+export const cardId = (w: World) => `world-${w.id ?? "server"}`;
+
+// The lead is words, with a ready world's name as a link to its card, which
+// on a phone can be far down the page.
+export type Lead = readonly (string | { world: string; href: string })[];
+export const leadText = (lead: Lead) => lead.map((p) => (typeof p === "string" ? p : p.world)).join("");
+
 // lead is the line under the page title: what to do now. Until the page has
-// a server to show, it says what the page is for. With several worlds it
+// a server to show, which may be never for someone without access, it only
+// says what the page is for and asks nothing of them. With several worlds it
 // names the ones that are up, or on their way up, and otherwise says how
 // the worlds work.
-export function lead(worlds: readonly World[] | null): string {
-  if (!worlds?.length) return LEADS.stopped;
+export function lead(worlds: readonly World[] | null): Lead {
+  if (!worlds?.length) return ["Each world’s status, and how to join it from Minecraft."];
   if (worlds.length === 1 && !worlds[0].id) {
     const s = worlds[0];
     if (s.state === "ready" && !hasDetails(s.connection))
-      return "The server is up, but there’s no address to join with yet.";
-    return LEADS[s.state];
+      return ["The server is up, but there’s no address to join with yet."];
+    return [LEADS[s.state]];
   }
   const up = worlds.filter((w) => w.state === "ready" && hasDetails(w.connection));
-  if (up.length === 1) return `${up[0].name} is up. Copy its address and join from Minecraft.`;
-  if (up.length > 1) return `${names(up)} are up. Copy an address and join from Minecraft.`;
   const starting = worlds.filter((w) => w.state === "starting");
+  if (up.length)
+    return [
+      ...inProse(up.map((w) => ({ world: w.name, href: `#${cardId(w)}` }))),
+      up.length === 1 ? " is up. Copy its address and join from Minecraft." : " are up. Copy an address and join from Minecraft.",
+      ...(starting.length ? [` ${names(starting)} ${starting.length === 1 ? "is" : "are"} starting.`] : []),
+    ];
   if (starting.length)
-    return `Get set up to join while ${names(starting)} ${starting.length === 1 ? "starts" : "start"}.`;
-  if (worlds.every((w) => w.state === "unknown")) return "Check the worlds’ status before starting one or joining.";
-  return "Each world runs on its own. Start the one you want, then join it from Minecraft.";
+    return [`Get set up to join while ${names(starting)} ${starting.length === 1 ? "starts" : "start"}.`];
+  if (worlds.every((w) => w.state === "unknown")) return ["Check the worlds’ status before starting one or joining."];
+  return ["Each world runs on its own. Start the one you want, then join it from Minecraft."];
 }
 
 // RECHECKED is what the page says when Check status again brings back the
 // same unconfirmed answer, so pressing it is never met with silence.
 export const RECHECKED = "Checked just now. We still can’t confirm it.";
+export const RECHECKED_ALL = "Checked just now. We still can’t confirm the worlds’ status.";
 
-// STILL_NO_ACCESS is what the page says when Retry still can't check access.
-export const STILL_NO_ACCESS = "Checked just now. We still couldn’t check your access.";
+// STILL_NO_ACCESS is what the page says when Retry still can't check access,
+// and STILL_UNAVAILABLE when Check again still gets no status.
+export const STILL_NO_ACCESS = "Checked just now. Still no answer about your access.";
+export const STILL_UNAVAILABLE = "Checked just now. Still no answer from the server.";
+
+// ANSWERED is what a screen reader hears when worlds take the place of that
+// problem and none of them has anything else to say.
+export const ANSWERED = "The server answered. Its status is on the page.";
 
 // SLOW_START is the note for a start that has run past SLOW_START_MS.
-export const SLOW_START =
-  "This is taking longer than usual. It’s still starting, and there’s nothing to press. If it isn’t ready in a few more minutes, let Craig know.";
+export const SLOW_START = `This is taking longer than usual. It’s still starting, and there’s nothing to press. ${TELL_CRAIG("If it isn’t ready in a few more minutes")}`;
 
 // pageTitle puts the state first, so a Member waiting in another tab sees it:
-// the one server's state, or with several worlds the ones that are up, else
+// the one server's state, or with several worlds the ones that are up and
 // the ones starting.
 export function pageTitle(worlds: readonly World[] | null): string {
   const page = "Minecraft Launcher · The Lobby";
   if (!worlds?.length) return page;
   if (worlds.length === 1 && !worlds[0].id) return `${LABELS[worlds[0].state]} · ${page}`;
   const up = worlds.filter((w) => w.state === "ready");
-  if (up.length) return `${names(up)} ${up.length === 1 ? "is" : "are"} ready · ${page}`;
   const starting = worlds.filter((w) => w.state === "starting");
-  if (starting.length) return `${names(starting)} starting · ${page}`;
-  return page;
+  const now = [
+    ...(up.length ? [`${names(up)} ${up.length === 1 ? "is" : "are"} ready`] : []),
+    ...(starting.length ? [`${names(starting)} starting`] : []),
+  ].join(", ");
+  return now ? `${now} · ${page}` : page;
 }
 
 // segments splits a connection value after each "." and ":", so on screen it
