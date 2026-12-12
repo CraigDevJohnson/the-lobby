@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Confirm } from "../Confirm";
+import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import { getStatus, startServer, stopServer } from "./api";
@@ -103,6 +105,10 @@ function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
 }
 
 export const FoundryAdmin = () => <Foundry admin />;
+
+// Foundry Admin's Denied panel offers the player page to a Member who can
+// open it.
+const PLAYER_PAGE = { grant: "foundry", href: "/foundry", label: "Go to Foundry" };
 
 export function Foundry({ admin = false }: { admin?: boolean }) {
   const [view, setView] = useState<View>({ kind: "checking" });
@@ -473,9 +479,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
 
         {view.kind === "denied" && (
           <Problem titleRef={problemTitle} title="You don’t have access to this Tool.">
-            <a className="tactile tactile-small" href="/">
-              Back to Tools
-            </a>
+            <DeniedHelp instead={admin ? PLAYER_PAGE : undefined} />
           </Problem>
         )}
 
@@ -697,13 +701,6 @@ function ChangeControls({
   const stopping = request.kind === "asking" && request.of === "stop";
   const confirming = offered === "stop" && (request.kind === "confirming" || stopping);
 
-  // Escape answers the question the same way Keep it running does.
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || stopping) return;
-    e.preventDefault();
-    onKeep();
-  };
-
   return (
     <div className="fd-change">
       {!confirming && request.kind === "refused" && <p className="fd-refused">{request.message}</p>}
@@ -730,26 +727,18 @@ function ChangeControls({
         </button>
       )}
       {confirming && (
-        <div className="fd-confirm" onKeyDown={onKey}>
-          <p ref={questionRef} className="fd-confirm-question" tabIndex={-1}>
-            {STOP_QUESTION}
-          </p>
-          <div className="fd-confirm-actions">
-            <button
-              ref={stopRef}
-              className="quiet-button fd-confirm-stop"
-              type="button"
-              aria-disabled={stopping || refreshing ? true : undefined}
-              data-busy={stopping || undefined}
-              onClick={stopping || refreshing ? undefined : onStop}
-            >
-              {stopping ? "Stopping…" : STOP_CONFIRM}
-            </button>
-            <button className="quiet-button fd-keep" type="button" onClick={onKeep} disabled={stopping}>
-              {STOP_KEEP}
-            </button>
-          </div>
-        </div>
+        <Confirm
+          question={STOP_QUESTION}
+          keep={STOP_KEEP}
+          confirm={STOP_CONFIRM}
+          waiting="Stopping…"
+          pending={stopping}
+          held={refreshing && "confirm"}
+          onKeep={onKeep}
+          onConfirm={onStop}
+          questionRef={questionRef}
+          confirmRef={stopRef}
+        />
       )}
     </div>
   );

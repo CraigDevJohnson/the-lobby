@@ -148,6 +148,14 @@ export function removable(r: Roster, email: string): boolean {
   return !!m && m.email !== r.you && !m.tools.includes(OWN_GRANT);
 }
 
+// offersSignOut says whether that row has something to sign out: any device
+// for someone else, and another device on the asker's own row, which keeps
+// this one.
+export function offersSignOut(r: Roster, email: string): boolean {
+  const m = r.members.find((m) => m.email === email);
+  return !!m && m.devices > (m.email === r.you ? 1 : 0);
+}
+
 // What a change's outcome says about a Member's row, as the list it answered
 // with had it: their Tools and devices, or null once they have no row.
 export type Seen = { tools: readonly string[]; devices: number } | null;
@@ -313,6 +321,18 @@ export function removeOutcome(email: string, code: string, listed: boolean): str
     default:
       return COULD_NOT_TELL;
   }
+}
+
+// What a row asks before it signs a Member out, and its two answers. The
+// Owner's own row signs out their other devices and leaves this one.
+export function signOutAsk(email: string, self: boolean) {
+  return {
+    question: self
+      ? "Sign out your other devices? This one stays signed in."
+      : `Sign out ${email} everywhere? They’ll need to sign in again on each device.`,
+    keep: "Keep them signed in",
+    confirm: "Yes, sign out",
+  };
 }
 
 export function signOutOutcome(email: string, self: boolean, code: string, listed: boolean): string {

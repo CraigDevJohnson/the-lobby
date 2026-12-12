@@ -14,6 +14,7 @@ import {
   lobbyAdminLine,
   normalEmail,
   offersAllowlist,
+  offersSignOut,
   outcomeSaid,
   otherGrants,
   parseRoster,
@@ -25,6 +26,7 @@ import {
   removeQuestion,
   rowsOf,
   seenIn,
+  signOutAsk,
   signOutOutcome,
   staysInDoubt,
   stillSaid,
@@ -251,6 +253,17 @@ test("Remove asks first and names everything the removal ends and deletes", () =
   assert.match(q, /can’t be undone/);
 });
 
+test("signing out asks first, naming whose devices go and what stays", () => {
+  const other = signOutAsk("kid@example.com", false);
+  assert.match(other.question, /^Sign out kid@example\.com everywhere\?/);
+  const own = signOutAsk("owner@example.com", true);
+  assert.match(own.question, /^Sign out your other devices\? This one stays signed in\.$/);
+  for (const words of [other, own]) {
+    assert.match(words.keep, /^Keep /);
+    assert.equal(words.confirm, "Yes, sign out");
+  }
+});
+
 test("a player may stay on the allowlist after their Launcher ends, when they held it or the asker can change the allowlist", () => {
   const remove: Pending = { kind: "remove", email: KID };
   const untick: Pending = { kind: "grant", email: KID, tool: "minecraft", granted: false };
@@ -354,6 +367,22 @@ test("Remove is offered for a listed Member who isn't the asker and doesn't hold
   // Only the Owner command removes a Lobby Admin, or finishes their removal.
   assert.equal(removable(roster, "deputy@example.com"), false);
   assert.equal(removable(roster, "gone@example.com"), false);
+});
+
+test("a sign-out is offered while the row has something to sign out, a Lobby Admin's included", () => {
+  const roster = (owner: number, kid: number) => ({
+    you: "owner@example.com",
+    members: [
+      member({ email: "owner@example.com", tools: ["lobby-admin"], devices: owner }),
+      member({ email: KID, tools: ["lobby-admin"], devices: kid }),
+    ],
+  });
+  // Someone else's row: any device. The asker's own: a device besides this one.
+  assert.equal(offersSignOut(roster(1, 1), KID), true);
+  assert.equal(offersSignOut(roster(1, 0), KID), false);
+  assert.equal(offersSignOut(roster(2, 0), "owner@example.com"), true);
+  assert.equal(offersSignOut(roster(1, 0), "owner@example.com"), false);
+  assert.equal(offersSignOut(roster(2, 2), "gone@example.com"), false);
 });
 
 test("an outcome stays while the Member's row is as the change left it", () => {

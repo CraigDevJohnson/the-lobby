@@ -1,16 +1,19 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
 import { register, useFocusNext } from "../minecraft/focusNext";
+import { Confirm } from "../Confirm";
 import { TOOLS } from "../tools";
 import {
   addedLine,
   isListed,
   lastHereLine,
   lobbyAdminLine,
+  offersSignOut,
   otherGrants,
   OWN_GRANT,
   removable,
   removeQuestion,
+  signOutAsk,
   type Member,
   type Pending,
   type Roster,
@@ -30,8 +33,10 @@ export type Said = { email: string; text: ReactNode; focus: boolean; seen: Seen 
 export type Draft = { edition: Edition; name: string; problem: string };
 export const NO_DRAFT: Draft = { edition: "java", name: "", problem: "" };
 
-// The one question the list asks, in one Member's row.
-export type Asking = { kind: "remove"; email: string } | ({ kind: "allowlist"; email: string } & Draft);
+// The one question the list asks, in one Member's row: whether to remove
+// them or sign them out, or their player for the allowlist.
+type Asks = { kind: "remove" | "sign-out"; email: string };
+export type Asking = Asks | ({ kind: "allowlist"; email: string } & Draft);
 
 const KNOWN = TOOLS.map((t) => t.id);
 
@@ -66,27 +71,30 @@ export function Members({
   onAllowlist: (m: Member, p: Player) => void;
 }) {
   const busy = pending !== null || undefined;
-  const removeQuestionLine = useRef<HTMLSpanElement>(null);
-  const removeButtons = useRef(new Map<string, HTMLButtonElement>());
+  const questionLine = useRef<HTMLParagraphElement>(null);
+  // The Remove and sign-out buttons, by the question each asks.
+  const askers = useRef(new Map<string, HTMLButtonElement>());
   const launchers = useRef(new Map<string, HTMLInputElement>());
   const focusNext = useFocusNext();
+  const asker = (a: Asks) => `${a.kind} ${a.email}`;
 
-  // Remove asks first, and the question takes focus; Keep, or Escape, puts
-  // it back on Remove. Not now puts it back on the Minecraft Launcher tick
-  // that asked. Where that control has gone, it goes to the row's address
-  // line (row i), which is there while the row is.
-  const ask = (email: string) => {
+  // Remove and the sign-outs ask first, and the question takes focus; the
+  // safe answer, or Escape, puts it back on the button that asked. Not now
+  // puts it back on the Minecraft Launcher tick that asked. Where that
+  // control has gone, it goes to the row's address line (row i), which is
+  // there while the row is.
+  const ask = (a: Asks) => {
     if (pending) return;
-    onAsk({ kind: "remove", email });
-    focusNext(() => removeQuestionLine.current);
+    onAsk(a);
+    focusNext(() => questionLine.current);
   };
 
-  const putBack = (asked: Map<string, HTMLElement>, email: string, i: number) => {
+  const putBack = (asked: Map<string, HTMLElement>, key: string, i: number) => {
     if (pending) return;
     onAsk(null);
-    focusNext(() => asked.get(email) ?? document.getElementById(rowId(i)));
+    focusNext(() => asked.get(key) ?? document.getElementById(rowId(i)));
   };
-  const keep = (email: string, i: number) => putBack(removeButtons.current, email, i);
+  const keep = (a: Asks, i: number) => putBack(askers.current, asker(a), i);
   const notNow = (email: string, i: number) => putBack(launchers.current, email, i);
 
   const onEscape = (close: () => void) => (e: KeyboardEvent) => {
@@ -118,7 +126,7 @@ export function Members({
             const signingOut = pending?.kind === "sign-out" && pending.email === m.email;
             const granting = pending?.kind === "grant" && pending.email === m.email ? pending : null;
             const question = asking?.email === m.email ? asking : null;
-            const canSignOut = self ? m.devices > 1 : m.devices > 0;
+            const canSignOut = offersSignOut(roster, m.email);
             const canRemove = removable(roster, m.email);
             const here = said?.email === m.email ? said : null;
             // The row's plain actions come right after who it is, as they sit
@@ -146,23 +154,23 @@ export function Members({
                   <div className="la-acts">
                     {canSignOut && (
                       <button
+                        ref={register(askers.current, asker({ kind: "sign-out", email: m.email }))}
                         className="quiet-button"
                         type="button"
                         aria-disabled={busy}
-                        data-busy={signingOut || undefined}
-                        onClick={() => !pending && onSignOut(m, self)}
+                        onClick={() => ask({ kind: "sign-out", email: m.email })}
                       >
-                        {signingOut ? "Signing out…" : self ? "Sign out my other devices" : "Sign out everywhere"}
+                        {self ? "Sign out my other devices" : "Sign out everywhere"}
                         {!self && <span className="visually-hidden"> for {m.email}</span>}
                       </button>
                     )}
                     {canRemove && (
                       <button
-                        ref={register(removeButtons.current, m.email)}
+                        ref={register(askers.current, asker({ kind: "remove", email: m.email }))}
                         className="quiet-button"
                         type="button"
                         aria-disabled={busy}
-                        onClick={() => ask(m.email)}
+                        onClick={() => ask({ kind: "remove", email: m.email })}
                       >
                         Remove<span className="visually-hidden"> {m.email}</span>
                       </button>
@@ -185,23 +193,32 @@ export function Members({
 
                 {question?.kind === "remove" && (
                   <div ref={questionRef} className="la-asking">
-                    <span className="mcx-confirm" onKeyDown={onEscape(() => keep(m.email, i))}>
-                      <span ref={removeQuestionLine} className="mcx-confirm-question" tabIndex={-1}>
-                        {removeQuestion(m.email)}
-                      </span>
-                      <button
-                        className="quiet-button"
-                        type="button"
-                        aria-disabled={busy}
-                        data-busy={leaving || undefined}
-                        onClick={() => !pending && onRemove(m)}
-                      >
-                        {leaving ? "Removing…" : "Yes, remove"}
-                      </button>
-                      <button className="quiet-button" type="button" aria-disabled={busy} onClick={() => keep(m.email, i)}>
-                        Keep
-                      </button>
-                    </span>
+                    <Confirm
+                      className="mcx-confirm"
+                      question={removeQuestion(m.email)}
+                      keep="Keep"
+                      confirm="Yes, remove"
+                      waiting="Removing…"
+                      pending={leaving}
+                      held={pending !== null && "both"}
+                      onKeep={() => keep(question, i)}
+                      onConfirm={() => onRemove(m)}
+                      questionRef={questionLine}
+                    />
+                  </div>
+                )}
+                {question?.kind === "sign-out" && (
+                  <div ref={questionRef} className="la-asking">
+                    <Confirm
+                      className="mcx-confirm"
+                      {...signOutAsk(m.email, self)}
+                      waiting="Signing out…"
+                      pending={signingOut}
+                      held={pending !== null && "both"}
+                      onKeep={() => keep(question, i)}
+                      onConfirm={() => onSignOut(m, self)}
+                      questionRef={questionLine}
+                    />
                   </div>
                 )}
                 {question?.kind === "allowlist" && (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { changePlayer, playerOutcome, type Player } from "../minecraft/adminTools";
 import { useFocusNext } from "../minecraft/focusNext";
+import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import {
@@ -18,6 +19,7 @@ import {
   MINECRAFT,
   normalEmail,
   offersAllowlist,
+  offersSignOut,
   outcomeSaid,
   playerMayStay,
   removable,
@@ -64,6 +66,13 @@ type View =
 const STILL_NO_ACCESS = "Checked just now. We still couldn’t check your access.";
 const STILL_UNAVAILABLE = "Checked just now. We still can’t load the Members.";
 
+// What a newer list must still offer in a row for its question to stay.
+const STANDS: Record<Asking["kind"], (r: Roster, email: string) => boolean> = {
+  remove: removable,
+  "sign-out": offersSignOut,
+  allowlist: isListed,
+};
+
 // useHeld keeps a value in state and in a ref, so an answer that arrives
 // before the next render reads what is on screen.
 function useHeld<T>(first: T) {
@@ -81,8 +90,8 @@ export function LobbyAdmin() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [said, saying, setSaid] = useHeld<Said>(null);
   const [added, setAdded] = useState<Added | null>(null);
-  // The question one row asks: Remove's, or their player for the allowlist
-  // with what has been typed. Opening one closes any other.
+  // The question one row asks: Remove's, a sign-out's, or their player for
+  // the allowlist with what has been typed. Opening one closes any other.
   const [asking, askingNow, setAsking] = useHeld<Asking | null>(null);
   // A change the page couldn't confirm and couldn't read the list after
   // (staysInDoubt). The problem panels name it, reads that fail keep it,
@@ -148,8 +157,9 @@ export function LobbyAdmin() {
 
   // follow keeps what the page says and asks while a new list agrees with
   // it: an outcome while that Member's row is as the change left it
-  // (stillSaid), Remove's question while the row can still be removed, and
-  // the player's while the row is there. What goes hands focus on first, so
+  // (stillSaid), Remove's question while the row can still be removed, a
+  // sign-out's while the row has something left to sign out, and the
+  // player's while the row is there. What goes hands focus on first, so
   // focus never falls to the page: to that Member's address line while the
   // new list keeps their row, or else to the page's title.
   const follow = useCallback(
@@ -157,7 +167,7 @@ export function LobbyAdmin() {
       const s = saying.current;
       const kept = stillSaid(s, next);
       const a = askingNow.current;
-      const open = a && (a.kind === "remove" ? removable(next, a.email) : isListed(next, a.email)) ? a : null;
+      const open = a && STANDS[a.kind](next, a.email) ? a : null;
       const focused = document.activeElement;
       const leaving =
         s && !kept && (focused === rowLines.current.get(s.email) || focused === listLine.current)
@@ -374,7 +384,9 @@ export function LobbyAdmin() {
 
   const signOut = async (m: Member, self: boolean) => {
     const code = await change({ kind: "sign-out", email: m.email, self }, () => signOutMember(m.email));
-    if (code === "busy" || code === null) return;
+    if (code === "busy") return;
+    setAsking(null);
+    if (code === null) return;
     say(m.email, signOutOutcome(m.email, self, code, listed(m.email)), true);
   };
 
@@ -482,9 +494,7 @@ export function LobbyAdmin() {
 
         {view.kind === "denied" && (
           <Problem titleRef={problemTitle} title="You don’t have access to this Tool.">
-            <a className="tactile tactile-small" href="/">
-              Back to Tools
-            </a>
+            <DeniedHelp />
           </Problem>
         )}
 
