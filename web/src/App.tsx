@@ -8,8 +8,18 @@ type View = { kind: "welcome" } | { kind: "lobby"; lobby: LobbyState };
 
 type Me = { role: "visitor" } | { role: "member"; email: string; tools?: string[] };
 
+// A check that hangs fails after this, so the page offers Retry instead of
+// checking for ever. /api/me is two reads of the site's table: 10 s leaves
+// room for a cold start and the AWS SDK's retries, well short of the
+// Lambda's own 30 s limit.
+const CHECK_TIMEOUT_MS = 10_000;
+
 async function fetchMe(): Promise<Me> {
-  const res = await fetch("/api/me", { credentials: "same-origin", headers: { Accept: "application/json" } });
+  const res = await fetch("/api/me", {
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`access check: ${res.status}`);
   return (await res.json()) as Me;
 }
@@ -24,7 +34,7 @@ export function App() {
   // arriving late must not restore Tools a newer check has removed.
   const latestCheck = useRef(0);
 
-  const check = useCallback(async (retried = false) => {
+  const check = useCallback(async () => {
     const id = ++latestCheck.current;
     try {
       const me = await fetchMe();
@@ -38,8 +48,13 @@ export function App() {
     } catch {
       if (id !== latestCheck.current) return;
       // A failed check is never shown as an empty collection, and earlier
-      // results are dropped rather than presented as still confirmed.
-      setView({ kind: "lobby", lobby: { kind: "failed", retrying: false, retried } });
+      // results are dropped rather than presented as still confirmed. Every
+      // failure after the first counts, a check on coming back to the page
+      // too, so the advice a Retry earned stays through the same outage.
+      setView((was) => {
+        const before = was.kind === "lobby" && was.lobby.kind === "failed" ? was.lobby.retries + 1 : 0;
+        return { kind: "lobby", lobby: { kind: "failed", retrying: false, retries: before } };
+      });
     }
   }, []);
 
@@ -47,12 +62,12 @@ export function App() {
   // a second press while one is on its way does nothing. Its "Checked just
   // now" line goes while it checks and comes back if it fails again, so the
   // alert around it is spoken again each time.
-  const retrying = view.kind === "lobby" && view.lobby.kind === "failed" && view.lobby.retrying;
+  const failed = view.kind === "lobby" && view.lobby.kind === "failed" ? view.lobby : null;
   const retry = useCallback(() => {
-    if (retrying) return;
-    setView({ kind: "lobby", lobby: { kind: "failed", retrying: true } });
-    void check(true);
-  }, [retrying, check]);
+    if (!failed || failed.retrying) return;
+    setView({ kind: "lobby", lobby: { ...failed, retrying: true } });
+    void check();
+  }, [failed, check]);
 
   // First load: ask the server who this is.
   useEffect(() => {

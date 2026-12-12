@@ -53,8 +53,8 @@ The public welcome contains the site identity, greeting, one-sentence purpose, s
 | Visitor | Show the public welcome, sign-in action, and public `/soccer` link. |
 | Checking identity or access | Keep a stable, clearly labelled loading state; show no private Tool names until access is known. |
 | Member with access | Show the VIP Lobby and the available Tools the person can use. Public access and private grants remain distinct. |
-| No private grants | Explain that no private Tools are assigned. Keep public Let's Plan Soccer access available; do not show locked private Tools. |
-| Access lookup fails | Say that access could not be checked and offer retry. Do not misreport failure as an empty collection or reveal the private inventory. |
+| No grants | Say Craig hasn't given the Member any Tools yet. A Let's Plan Soccer grant is still a grant. Keep public Let's Plan Soccer access available; do not show locked private Tools. |
+| Access lookup fails | Say that access could not be checked and offer retry, also when the lookup has not answered within 10 seconds. After repeated failures, suggest signing out and in again or telling Craig. Do not misreport failure as an empty collection or reveal the private inventory. |
 | Sign-in fails or is cancelled | Return to a usable public welcome with a plain recovery message when appropriate. |
 | Sign-out or expired sign-in | Return to the public welcome and remove private Tool content. |
 
