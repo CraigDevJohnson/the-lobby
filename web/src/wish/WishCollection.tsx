@@ -314,7 +314,8 @@ export function WishItem({ wish, added, problem, problemRef, headingLevel: Headi
 }
 
 export type Editing = {
-  onMove: (wish: Wish, by: -1 | 1) => Promise<Outcome>;
+  revision: number;
+  onMove: (wish: Wish, toIndex: number) => Promise<Outcome>;
   onEdit: (wish: Wish) => void;
   onReceive: (wish: Wish) => void;
   onMoveToList?: (wish: Wish) => void;
@@ -342,6 +343,45 @@ function useFocusAfterEditor(slot: Slot | undefined, ordered: Wish[], shown: Wis
     const next = focusAfterEdit(was.id, was.ordered, shown);
     (next ? document.getElementById(actionID(was.opener, next)) : search.current)?.focus();
   });
+}
+
+function MoveToPosition({ wish, count, index, locked, onMove, onCancel }: {
+  wish: Wish;
+  count: number;
+  index: number;
+  locked: boolean;
+  onMove: (toIndex: number) => void;
+  onCancel: () => void;
+}) {
+  const [toIndex, setToIndex] = useState(index);
+  const unchanged = toIndex === index;
+  return (
+    <span
+      className="wish-place"
+      role="group"
+      aria-label={`Move ${wish.title}`}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || locked) return;
+        event.preventDefault();
+        onCancel();
+      }}
+    >
+      <label>
+        <span>Position<span className="visually-hidden"> for {wish.title}</span></span>
+        <select autoFocus value={toIndex} disabled={locked} onChange={(event) => setToIndex(Number(event.target.value))}>
+          {Array.from({ length: count }, (_, i) => (
+            <option key={i} value={i}>{i + 1}</option>
+          ))}
+        </select>
+      </label>
+      <button className="quiet-button" type="button" aria-disabled={locked || unchanged || undefined} onClick={() => { if (!locked && !unchanged) onMove(toIndex); }}>
+        Move<span className="visually-hidden">: {wish.title}</span>
+      </button>
+      <button className="quiet-button" type="button" aria-disabled={locked || undefined} onClick={() => { if (!locked) onCancel(); }}>
+        Cancel<span className="visually-hidden">: {wish.title}</span>
+      </button>
+    </span>
+  );
 }
 
 export function ReceivedWishes({ wishes, busy, editing, slot }: {
@@ -409,11 +449,18 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
   slot?: Slot;
 }) {
   const [browse, setBrowse] = useState(savedOrder);
-  const [reordering, setReordering] = useState(false);
+  const [reorder, setReorder] = useState<"off" | "on" | { id: string; revision: number }>("off");
   const [pending, setPending] = useState("");
   const [done, setDone] = useState("");
   const [failed, setFailed] = useState<Failed | null>(null);
   const search = useRef<HTMLInputElement>(null);
+  const focusAfterChange = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const id = focusAfterChange.current;
+    if (!id) return;
+    focusAfterChange.current = null;
+    if (document.activeElement === document.body) document.getElementById(id)?.focus();
+  });
   // A refusal's message takes focus, as a form's does. It is drawn in its
   // wish's row, or above the list while a search or filter hides that row, so
   // when the list read again behind it moves it, focus it held goes with it.
@@ -424,22 +471,24 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
   }, []);
   if (wishes?.length === 0 && !inSavedOrder(browse)) setBrowse(savedOrder);
   const orderable = editing !== undefined && (wishes?.length ?? 0) > 1;
-  if (reordering && !orderable) setReordering(false);
+  if (reorder !== "off" && !orderable) setReorder("off");
 
   const { shown, ordered, applied } = arrange(wishes ?? [], browse);
   useFocusAfterEditor(slot, ordered, shown, search);
   if (!wishes) return null;
   const movable = orderable && inSavedOrder(applied);
-  const ordering = reordering && movable;
+  const ordering = reorder !== "off" && movable;
+  const picker = typeof reorder === "object" && reorder.revision === editing?.revision ? reorder.id : null;
   // One change at a time across every row, so a sibling row can't race it.
   const locked = busy || pending !== "";
 
-  async function act(wish: Wish, send: () => Promise<Outcome>) {
+  async function act(wish: Wish, send: () => Promise<Outcome>, focusId: string) {
     if (locked) return;
     setPending(wish.id);
     setDone("");
     setFailed(null);
     const outcome = await send();
+    if (outcome.ok) focusAfterChange.current = focusId;
     setPending("");
     if (!outcome.ok) {
       refusalFocus.current = true;
@@ -447,34 +496,59 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
       return;
     }
     setDone(outcome.message);
-    // Undoing every unit you marked takes Undo purchased away, so focus goes
-    // to the wish's other purchase control.
-    requestAnimationFrame(() => {
-      if (document.activeElement === document.body) document.getElementById(`purchase-${wish.id}`)?.focus();
-    });
   }
 
   function actionsFor(wish: Wish, index: number): ReactNode {
     if (ordering && editing) {
+      const move = (toIndex: number, focusId: string) => {
+        if (toIndex < 0 || toIndex >= shown.length || toIndex === index) return;
+        void act(wish, () => editing.onMove(wish, toIndex), focusId);
+      };
+      if (picker === wish.id) {
+        return (
+          <MoveToPosition
+            wish={wish}
+            count={shown.length}
+            index={index}
+            locked={locked}
+            onMove={(toIndex) => move(toIndex, `move-to-${wish.id}`)}
+            onCancel={() => {
+              focusAfterChange.current = `move-to-${wish.id}`;
+              setReorder("on");
+            }}
+          />
+        );
+      }
       return (
         <span className="wish-moves">
           <button
+            id={`move-up-${wish.id}`}
             className="quiet-button wish-move"
             type="button"
             aria-label={`Move ${wish.title} up`}
             aria-disabled={locked || index === 0 || undefined}
-            onClick={() => { if (index > 0) void act(wish, () => editing.onMove(wish, -1)); }}
+            onClick={() => move(index - 1, `move-up-${wish.id}`)}
           >
             <span aria-hidden="true">↑</span>
           </button>
           <button
+            id={`move-down-${wish.id}`}
             className="quiet-button wish-move"
             type="button"
             aria-label={`Move ${wish.title} down`}
             aria-disabled={locked || index === shown.length - 1 || undefined}
-            onClick={() => { if (index < shown.length - 1) void act(wish, () => editing.onMove(wish, 1)); }}
+            onClick={() => move(index + 1, `move-down-${wish.id}`)}
           >
             <span aria-hidden="true">↓</span>
+          </button>
+          <button
+            id={`move-to-${wish.id}`}
+            className="quiet-button"
+            type="button"
+            aria-disabled={locked || undefined}
+            onClick={() => { if (!locked) setReorder({ id: wish.id, revision: editing.revision }); }}
+          >
+            Move to position<span className="visually-hidden">: {wish.title}</span>
           </button>
         </span>
       );
@@ -487,7 +561,7 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
           <PurchaseControl
             wish={wish}
             pending={locked}
-            onPurchase={(change) => void act(wish, () => onPurchase(wish, change))}
+            onPurchase={(change) => void act(wish, () => onPurchase(wish, change), `purchase-${wish.id}`)}
           />
         )}
         {editing && (
@@ -545,7 +619,7 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
       {orderable && !movable && <p className="wish-hint">Clear filters and sort to change the saved order.</p>}
       {movable && (
         <div className="wish-actions wish-reorder">
-          <button className="quiet-button" type="button" onClick={() => setReordering(!ordering)}>
+          <button className="quiet-button" type="button" onClick={() => setReorder(ordering ? "off" : "on")}>
             {ordering ? "Done reordering" : "Reorder"}
           </button>
         </div>

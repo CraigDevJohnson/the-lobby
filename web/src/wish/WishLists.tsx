@@ -402,12 +402,12 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     return purchaseOutcome(wish, asked, await change(() => setPurchase(target.id, wish.id, asked)));
   }
 
-  async function move(target: WishList, wish: Wish, by: -1 | 1): Promise<Outcome> {
-    const next = moveWish(target, wish.id, by);
+  async function move(target: WishList, wish: Wish, toIndex: number): Promise<Outcome> {
+    const next = moveWish(target, wish.id, toIndex);
+    if (!next) return { ok: true, message: "" };
     const refused = await change(() => saveList(next));
     if (!refused) {
-      const place = next.wishes.findIndex((item) => item.id === wish.id) + 1;
-      return { ok: true, message: `Moved ${wish.title} to ${place} of ${next.wishes.length}.` };
+      return { ok: true, message: `Moved ${wish.title} to ${toIndex + 1} of ${next.wishes.length}.` };
     }
     return {
       ok: false,
@@ -707,7 +707,8 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
                 board
                 onPurchase={open ? undefined : (wish, asked) => purchase(list, wish, asked)}
                 editing={list.editable && !open ? {
-                  onMove: (wish, by) => move(list, wish, by),
+                  revision: list.revision,
+                  onMove: (wish, toIndex) => move(list, wish, toIndex),
                   onEdit: (wish) => begin({ kind: "wish", list, wish, added: 0 }),
                   onReceive: (wish) => void changeReceived(list, wish, "receive"),
                   onMoveToList: canMove ? (wish) => begin({ kind: "move", listID: list.id, wishID: wish.id }) : undefined,
