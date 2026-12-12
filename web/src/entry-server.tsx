@@ -12,10 +12,11 @@ import { SignedOut } from "./SignedOut";
 import { SharedWishList } from "./wish/SharedWishList";
 import { WishLists } from "./wish/WishLists";
 import { LetsPlanSoccer } from "./soccer/LetsPlanSoccer";
-import { SIGN_IN_NOTICES, WelcomePage, type SignInNotice } from "./Welcome";
+import { PRERENDERED_NOTICES, type SignInNotice } from "./signin";
+import { WelcomePage } from "./Welcome";
 
 export { PAGES, renderDocument, routeHeadLinks } from "./pages";
-export { SIGN_IN_NOTICES };
+export { PRERENDERED_NOTICES };
 
 // The same screen main.tsx hydrates for each page.
 const screens: Record<Page, ReactNode> = {

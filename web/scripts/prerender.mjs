@@ -5,7 +5,7 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const dist = here("../../internal/web/dist/");
 const ssr = here("../dist-ssr/entry-server.js");
 
-const { PAGES, SIGN_IN_NOTICES, render, renderDocument, routeHeadLinks } = await import(ssr);
+const { PAGES, PRERENDERED_NOTICES, render, renderDocument, routeHeadLinks } = await import(ssr);
 const template = await readFile(dist + "index.html", "utf8");
 const manifest = JSON.parse(await readFile(dist + ".vite/manifest.json", "utf8"));
 
@@ -17,8 +17,8 @@ for (const [page, spec] of Object.entries(PAGES)) {
 // The welcome holding each sign-in outcome's notice, which the server answers
 // /?signin=<outcome> with (internal/web/ui.go).
 const welcomeLinks = routeHeadLinks(manifest, "index.html", PAGES.welcome.module);
-for (const outcome of SIGN_IN_NOTICES) {
-  const html = renderDocument(template, "welcome", render("welcome", outcome), welcomeLinks);
+for (const [outcome, notice] of Object.entries(PRERENDERED_NOTICES)) {
+  const html = renderDocument(template, "welcome", render("welcome", notice), welcomeLinks);
   await writeFile(dist + `welcome-${outcome}.html`, html);
 }
 
