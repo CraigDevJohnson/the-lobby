@@ -160,6 +160,18 @@ export function removeOutcome(email: string, code: string): string {
   }
 }
 
+// What a row asks before it signs a Member out, and its two answers. The
+// Owner's own row signs out their other devices and leaves this one.
+export function signOutAsk(email: string, self: boolean) {
+  return {
+    question: self
+      ? "Sign out your other devices? This one stays signed in."
+      : `Sign out ${email} everywhere? They’ll need to sign in again on each device.`,
+    keep: "Keep them signed in",
+    confirm: "Yes, sign out",
+  };
+}
+
 export function signOutOutcome(email: string, self: boolean, code: string): string {
   switch (code) {
     case "":

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ListInput, WishInput, WishList } from "./api.ts";
-import { editorSpot, isDraft, moveWish, placeWish, rebase } from "./edit.ts";
+import { editorSpot, isDraft, isRemoval, moveWish, placeWish, rebase, removalWords, type Edit } from "./edit.ts";
 
 const amazon = "https://www.amazon.com/hz/wishlist/ls/EXAMPLE123";
 const a: WishInput = { id: "a".repeat(32), title: "A" };
@@ -189,4 +189,21 @@ test("a form with fields is a draft, and a removal the page asks about is not, h
   assert.equal(isDraft({ kind: "wish", list: saved, wish: a, added: 0, removing: false }), true);
   assert.equal(isDraft({ kind: "remove-list", list: saved }), false);
   assert.equal(isDraft({ kind: "remove-received", list: saved, wish: c }), false);
+});
+
+test("every removal says it can’t be undone, names what goes and offers to keep it", () => {
+  const removals: Edit[] = [
+    { kind: "remove-list", list: list(1, a) },
+    { kind: "remove-wish", list: list(1, a), wish: a },
+    { kind: "remove-received", list: list(1), wish: a },
+  ];
+  for (const edit of removals) {
+    assert.ok(isRemoval(edit));
+    const words = removalWords(edit);
+    assert.match(words.question, /This can’t be undone\.$/);
+    assert.match(words.question, edit.kind === "remove-list" ? /Robin/ : /“A”/);
+    assert.match(words.keep, /^Keep /);
+    assert.match(words.confirm, /^Remove /);
+  }
+  assert.equal(isRemoval({ kind: "notes", list: list(1) }), false);
 });

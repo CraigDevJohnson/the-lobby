@@ -29,6 +29,37 @@ export function isDraft(edit: OpenEdit): boolean {
   }
 }
 
+export type Removal = Extract<Edit, { kind: "remove-list" | "remove-wish" | "remove-received" }>;
+
+export function isRemoval(edit: Edit): edit is Removal {
+  return edit.kind === "remove-list" || edit.kind === "remove-wish" || edit.kind === "remove-received";
+}
+
+// What a removal asks before anything is sent, and its two answers. None of
+// them can be put back, and the question says so.
+export function removalWords(edit: Removal): { question: string; keep: string; confirm: string } {
+  switch (edit.kind) {
+    case "remove-list":
+      return {
+        question: `Remove the list for ${edit.list.name} and all its wishes? This can’t be undone.`,
+        keep: "Keep the list",
+        confirm: "Remove list",
+      };
+    case "remove-wish":
+      return {
+        question: `Remove “${edit.wish.title}” from this list? This can’t be undone.`,
+        keep: "Keep the wish",
+        confirm: "Remove wish",
+      };
+    case "remove-received":
+      return {
+        question: `Remove “${edit.wish.title}” from Received? This can’t be undone.`,
+        keep: "Keep the wish",
+        confirm: "Remove wish",
+      };
+  }
+}
+
 export type Rebase =
   | { kind: "retry"; edit: Edit; message: string }
   | { kind: "done"; message: string };

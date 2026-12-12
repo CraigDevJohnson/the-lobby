@@ -1,8 +1,9 @@
 import { type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { Confirm } from "../Confirm";
 import { addMissingScheme, budgets, isBudget, isPriority, limit, newID, normalizeLinks, priorities, readQuantity, webLink, type ListInput, type Problem, type WishInput } from "./api";
 import { budgetNames, choices, priorityNames } from "./browse";
-import { has, placeWish, type Edit, type OpenEdit } from "./edit";
+import { has, isRemoval, placeWish, removalWords, type Edit, type OpenEdit } from "./edit";
 import { pasteIntoWish, productFromPaste } from "./paste";
 import { WishImage } from "./WishImage";
 
@@ -281,9 +282,9 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
   const removeWish = useRef<HTMLButtonElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   const asking = edit.kind === "wish" && edit.removing === true;
-  const removing = asking || edit.kind === "remove-list" || edit.kind === "remove-received";
-  // Where focus starts in the step shown: a draft's first field, or Cancel
-  // when the form asks about a removal, which can't be undone.
+  const removing = asking || isRemoval(edit);
+  // Where focus starts in the step shown: a draft's first field, or the safe
+  // answer when the form asks about a removal, which can't be undone.
   function focusStart() {
     (removing ? cancel.current : first.current ?? listNotes.current ?? cancel.current)?.focus();
   }
@@ -301,6 +302,33 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
   useEffect(() => {
     if (!saving && !problem && document.activeElement === document.body) focusStart();
   }, [saving]);
+
+  // A removal asks first and has nothing to fill in, so it is a question
+  // with its two answers, not a form. The safe answer takes focus.
+  if (isRemoval(edit)) {
+    // Escape gives the safe answer from the error line too; inside the
+    // question, the question answers it first.
+    const keepOnEscape = (event: KeyboardEvent<HTMLElement>) => {
+      if (saving || event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      onCancel();
+    };
+    return (
+      <div className="wish-editor wish-removal" onKeyDown={keepOnEscape}>
+        <h3>{titleOf(edit)}</h3>
+        {problem && <p ref={alert} className="wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
+        <Confirm
+          {...removalWords(edit)}
+          waiting="Removing…"
+          pending={saving}
+          onKeep={onCancel}
+          onConfirm={() => onSubmit(new FormData(), "save")}
+          keepRef={cancel}
+        />
+      </div>
+    );
+  }
+
   const adding = edit.kind === "wish" && edit.wish.title === "";
   const roomForAnother = adding && edit.list.wishes.length + (has(edit.list, edit.wish.id) ? 0 : 1) < limit.wishes;
 
@@ -313,10 +341,6 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
     event.preventDefault();
     if (saving) return;
     const form = event.currentTarget;
-    if (asking) {
-      onSubmit(new FormData(form), "save");
-      return;
-    }
     for (const input of form.querySelectorAll<HTMLInputElement>('input[name="url"], input[name="link"]')) addScheme(input);
     const linksValid = edit.kind === "links" ? validateLinks(form) : !link.current || checkProductLink(link.current);
     if (!linksValid) {
@@ -341,11 +365,12 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
     checkProductLink(url);
   }
 
+  // Escape on the step that asks about a wish's removal goes back to the
+  // draft. Inside the question, the question answers it first.
   function cancelRemoval(event: KeyboardEvent<HTMLFormElement>) {
-    if (!removing || saving || event.key !== "Escape") return;
+    if (!asking || saving || event.key !== "Escape" || event.defaultPrevented) return;
     event.preventDefault();
-    if (asking) ask(false);
-    else onCancel();
+    ask(false);
   }
 
   return (
@@ -451,24 +476,33 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemo
             <TagFields list={edit.list} wish={edit.wish} />
           </div>
         )}
-        {edit.kind === "remove-list" && <p>Permanently remove the list for {edit.list.name} and all its wishes? This can’t be undone.</p>}
-        {edit.kind === "wish" && asking && <p>Permanently remove “{edit.wish.title}” from this list? This can’t be undone.</p>}
-        {edit.kind === "remove-received" && <p>Permanently remove “{edit.wish.title}” from Received? This can’t be undone.</p>}
         {problem && <p ref={alert} className="wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
-        <div className="wish-actions">
-          {/* A removal is never the custard action: it can't be undone. */}
-          <button className={removing ? "quiet-button" : "tactile tactile-small"} type="submit" formNoValidate={asking || undefined}>
-            {saving ? (removing ? "Removing…" : "Saving…") : removing ? "Remove" : "Save"}
-          </button>
-          {roomForAnother && !asking && <button className="quiet-button" type="submit" value="another">Save and add another</button>}
-          <button ref={cancel} className="quiet-button" type="button" onClick={asking ? () => ask(false) : onCancel}>
-            {edit.kind === "wish" && edit.added > 0 ? "Done adding" : "Cancel"}
-          </button>
-        </div>
+        {!asking && (
+          <div className="wish-actions">
+            <button className="tactile tactile-small" type="submit">
+              {saving ? "Saving…" : "Save"}
+            </button>
+            {roomForAnother && <button className="quiet-button" type="submit" value="another">Save and add another</button>}
+            <button ref={cancel} className="quiet-button" type="button" onClick={onCancel}>
+              {edit.kind === "wish" && edit.added > 0 ? "Done adding" : "Cancel"}
+            </button>
+          </div>
+        )}
         {onRemoveStep && !asking && (
           <button ref={removeWish} className="quiet-button wish-remove-wish" type="button" onClick={() => ask(true)}>Remove this wish</button>
         )}
       </fieldset>
+      {/* Outside the fieldset, so both answers keep focus while the removal is on its way. */}
+      {asking && (
+        <Confirm
+          {...removalWords({ kind: "remove-wish", list: edit.list, wish: edit.wish })}
+          waiting="Removing…"
+          pending={saving}
+          onKeep={() => ask(false)}
+          onConfirm={() => onSubmit(new FormData(), "save")}
+          keepRef={cancel}
+        />
+      )}
     </form>
   );
 }
