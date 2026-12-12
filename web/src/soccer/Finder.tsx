@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref, type RefObject } from "react";
 import { divisionTeams, listDivisions, loadTeam, searchTeams, ToolError, type FailureKind, type TeamSchedule } from "./api";
-import { checkTeamID, divisionLabels, MAX_TEAMS, plural, type Division, type TeamSummary } from "./logic";
-import { Dots, LeagueDown, TeamDetails, ToolDown, useHandOff } from "./parts";
+import { checkTeamID, divisionLabels, hasNoGamesLeft, MAX_TEAMS, plural, type Division, type TeamSummary } from "./logic";
+import { Dots, LeagueDown, TeamDetails, ToolDown } from "./parts";
 
 type Mode = "name" | "id" | "division";
 
@@ -39,6 +39,15 @@ export function Finder({
   const [divisions, setDivisions] = useState<Division[] | null>(null);
   const [divisionsFailed, setDivisionsFailed] = useState<FailureKind | null>(null);
   const [division, setDivision] = useState("");
+  // The Team just added from the list, which folds the list away to one line
+  // while it stays chosen, until the person asks for the list back or looks
+  // again.
+  const [collapsedAdd, setCollapsedAdd] = useState<TeamSummary | null>(null);
+  const folded = collapsedAdd !== null && added.has(collapsedAdd.id) ? collapsedAdd : null;
+  const showMatches = useRef<HTMLButtonElement>(null);
+  const summary = useRef<HTMLParagraphElement>(null);
+  const count = useRef<HTMLParagraphElement>(null);
+  const matches = useRef<HTMLUListElement>(null);
 
   // Only the newest lookup may fill the list.
   const latest = useRef(0);
@@ -47,7 +56,6 @@ export function Finder({
   // take it: after switching ways, or after retrying the divisions.
   const switched = useRef(false);
   const divisionsRetry = useRef<HTMLButtonElement>(null);
-  const handOff = useHandOff();
 
   const full = added.size >= MAX_TEAMS;
   const busy = results.kind === "loading";
@@ -55,6 +63,7 @@ export function Finder({
   async function look(what: string, find: () => Promise<Results>) {
     const id = ++latest.current;
     retry.current = () => void look(what, find);
+    setCollapsedAdd(null);
     setResults({ kind: "loading", what });
     try {
       const found = await find();
@@ -130,6 +139,7 @@ export function Finder({
     switched.current = true;
     setMode(next);
     setFieldError("");
+    setCollapsedAdd(null);
     setDivision("");
     setResults({ kind: "idle" });
     if (next === "division" && !divisions) loadDivisions();
@@ -175,7 +185,10 @@ export function Finder({
               className="soccer-input"
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                setFieldError("");
+              }}
               autoComplete="off"
               autoCapitalize="words"
               spellCheck={false}
@@ -204,7 +217,10 @@ export function Finder({
               type="text"
               inputMode="numeric"
               value={teamID}
-              onChange={(e) => setTeamID(e.target.value)}
+              onChange={(e) => {
+                setTeamID(e.target.value);
+                setFieldError("");
+              }}
               autoComplete="off"
               enterKeyHint="search"
               maxLength={12}
@@ -287,34 +303,60 @@ export function Finder({
           </div>
         )}
 
-        {results.kind === "found" && (
+        {results.kind === "found" && folded && (
+          <div className="soccer-results-compact">
+            <p ref={summary} tabIndex={-1} className="soccer-results-summary">
+              <span className="soccer-added">Added</span> {folded.name}
+            </p>
+            {results.teams.length > 1 && (
+              <button
+                ref={showMatches}
+                type="button"
+                className="soccer-link"
+                onClick={() => {
+                  setCollapsedAdd(null);
+                  requestAnimationFrame(() =>
+                    (matches.current?.querySelector<HTMLButtonElement>("button:not(:disabled)") ?? count.current)?.focus(),
+                  );
+                }}
+              >
+                Show {plural(results.teams.length, "matching team")}
+              </button>
+            )}
+          </div>
+        )}
+
+        {results.kind === "found" && !folded && (
           <>
-            <p className="soccer-results-count" role="status">
+            <p ref={count} tabIndex={-1} className="soccer-results-count" role="status">
               {plural(results.teams.length, "team")} found
               {results.teams.length >= 50 && ". Showing the first 50; add more of the name to narrow it"}
             </p>
             {full && <p className="soccer-hint">You can combine up to {MAX_TEAMS} Teams. Remove one to add another.</p>}
-            <ul className="soccer-rows">
+            <ul ref={matches} className="soccer-rows">
               {results.teams.map((t) => (
                 <li key={t.id} className="soccer-row">
                   <div className="soccer-row-text">
                     <p className="soccer-row-name">{t.name}</p>
                     <p className="soccer-row-detail">
-                      <TeamDetails team={t} />
+                      <TeamDetails
+                        team={t}
+                        noGamesLeft={results.schedule?.team.id === t.id && hasNoGamesLeft(results.schedule.games)}
+                      />
                     </p>
                   </div>
                   {added.has(t.id) ? (
-                    <p className="soccer-added" tabIndex={-1} ref={handOff.landing(t.id)}>
-                      Added
-                    </p>
+                    <p className="soccer-added">Added</p>
                   ) : (
                     <button
                       type="button"
                       className="quiet-button soccer-add"
                       disabled={full}
                       onClick={() => {
-                        handOff.press(t.id);
                         onAdd(t, results.schedule?.team.id === t.id ? results.schedule : undefined);
+                        setCollapsedAdd(t);
+                        // The pressed button folds away with the list.
+                        requestAnimationFrame(() => (showMatches.current ?? summary.current)?.focus());
                       }}
                     >
                       Add team

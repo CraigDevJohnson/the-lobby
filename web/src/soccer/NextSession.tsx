@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { MAX_MINE, nextSession, ToolError, type FailureKind } from "./api";
-import { afterTeamIDs, earlierName, MAX_TEAMS, nextSummary, type NextSessionAnswer, type TeamSummary } from "./logic";
+import { earlierHeadingMeta, earlierName, MAX_TEAMS, nextSummary, type NextSessionAnswer, type TeamSummary } from "./logic";
 import { Dots, LeagueDown, TeamDetails, ToolDown, useHandOff } from "./parts";
 
 type Look = { kind: "loading" } | { kind: "found"; answer: NextSessionAnswer } | { kind: "failed"; why: FailureKind };
@@ -21,23 +21,27 @@ export type MineAdd = {
 // opens /soccer?after=<Team ID>&after=…, and for each of those Teams this
 // shows the Teams in the next Session that may be it. The link itself never
 // follows them, and nothing is added until the person chooses. A Member
-// link's notice opens the same page, where the pick joins My calendar.
+// link's notice opens the same page, where the pick joins My calendar. The
+// page owns ids, since an ended Team chosen on the page can join them.
 export function NextSession({
+  ids,
+  headingRef,
   added,
   onAdd,
+  onSearchTeam,
+  dailyActive,
   mine,
 }: {
+  ids: readonly string[];
+  headingRef?: Ref<HTMLHeadingElement>;
   added: ReadonlySet<string>;
   onAdd: (team: TeamSummary) => void;
+  // Takes the person to Find a team, for a Team ID the league doesn't know.
+  onSearchTeam?: () => void;
+  // Whether a connected calendar gets the daily update now.
+  dailyActive?: boolean;
   mine?: MineAdd;
 }) {
-  // Read once mounted: the page is prerendered without an address, so the
-  // server and the browser's first render both show nothing here.
-  const [ids, setIds] = useState<readonly string[]>([]);
-  useEffect(() => {
-    setIds(afterTeamIDs(window.location.search));
-  }, []);
-
   const [looks, setLooks] = useState<Record<string, Look>>({});
   // Only a Team's newest lookup may fill its group.
   const latest = useRef<Record<string, number>>({});
@@ -55,13 +59,17 @@ export function NextSession({
     if (!signal?.aborted && latest.current[id] === n) setLooks((l) => ({ ...l, [id]: result }));
   }, []);
 
-  // One lookup at a time, in the link's order, to go easy on the league.
+  // One lookup at a time, in the link's order, to go easy on the league. A
+  // Team that joins later is looked up without asking again for the rest.
+  const answered = useRef(looks);
+  answered.current = looks;
   useEffect(() => {
     if (ids.length === 0) return;
     const stop = new AbortController();
     void (async () => {
       for (const id of ids) {
         if (stop.signal.aborted) return;
+        if ((answered.current[id]?.kind ?? "loading") !== "loading") continue;
         await look(id, stop.signal);
       }
     })();
@@ -72,16 +80,18 @@ export function NextSession({
   const full = added.size >= MAX_TEAMS;
 
   return (
-    <section className="soccer-card" aria-labelledby="next-title">
-      <h2 id="next-title" className="soccer-card-title">
+    <section id="next-session" className="soccer-card" aria-labelledby="next-title">
+      <h2 ref={headingRef} tabIndex={-1} id="next-title" className="soccer-card-title">
         Next Session
       </h2>
       <p className="soccer-help">
-        {mine && ids.some((id) => mine.held.has(id))
+        {mine && dailyActive && ids.some((id) => mine.held.has(id))
           ? "Remember next Session’s Team to keep getting its games in your daily update. You can also choose Teams for a new Session link."
-          : mine
+          : mine && dailyActive
             ? "Remember next Session’s Team for daily updates, or choose Teams for a new Session link."
-            : "A Session link covers one Session. Add next Session’s Teams here, then get a new calendar below."}
+            : mine
+              ? "Remember next Session’s Team to keep following it, or add Teams for a new calendar below."
+              : "A Session link covers one Session. Add next Session’s Teams here, then get a new calendar below."}
       </p>
       {full && <p className="soccer-hint">You can combine up to {MAX_TEAMS} Teams. Remove one to add another.</p>}
       {ids.map((id) => (
@@ -94,6 +104,7 @@ export function NextSession({
           onAdd={onAdd}
           mine={mine}
           onRetry={() => void look(id)}
+          onSearchTeam={onSearchTeam}
         />
       ))}
     </section>
@@ -109,6 +120,7 @@ function Earlier({
   onAdd,
   mine,
   onRetry,
+  onSearchTeam,
 }: {
   id: string;
   look: Look;
@@ -117,9 +129,11 @@ function Earlier({
   onAdd: (team: TeamSummary) => void;
   mine?: MineAdd;
   onRetry: () => void;
+  onSearchTeam?: () => void;
 }) {
   const team = look.kind === "found" ? look.answer.team : null;
   const name = earlierName(id, team);
+  const meta = earlierHeadingMeta(id, team);
   const down = look.kind === "failed" && (look.why === "league" || look.why === "tool");
   // The same status line goes from looking to what was found, so the change
   // is spoken where it happens. A screen reader speaks the line but not the
@@ -136,7 +150,7 @@ function Earlier({
     <div className="soccer-team soccer-earlier">
       <h3 className="soccer-team-heading">
         <span className="soccer-team-name">{name}</span>{" "}
-        {team?.season && <span className="soccer-team-summary">Session {team.season}</span>}
+        {meta && <span className="soccer-team-summary">{meta}</span>}
       </h3>
 
       {down ? (
@@ -150,6 +164,21 @@ function Earlier({
           {look.kind === "loading" && <Dots />}
           {look.kind !== "failed" && <span className="visually-hidden">{name}: </span>}
           {line}
+        </p>
+      )}
+
+      {look.kind === "failed" && !down && onSearchTeam && (
+        <p className="soccer-hint">
+          <a
+            href="#find-a-team"
+            onClick={(e) => {
+              e.preventDefault();
+              onSearchTeam();
+            }}
+          >
+            Search by Team name in Find a team
+          </a>{" "}
+          to look up this Session’s Teams.
         </p>
       )}
 

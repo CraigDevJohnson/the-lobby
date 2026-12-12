@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  createLink,
-  downloadCalendar,
-  getGoogle,
-  getICloud,
-  ToolError,
-  type FailureKind,
-  type CalendarStatus,
-} from "./api";
+import { createLink, downloadCalendar, ToolError, type FailureKind, type CalendarStatus } from "./api";
 import { ConnectedCalendar, type CalendarAction } from "./ConnectedCalendar";
-import { allGames, downloadChoice, listNames, plural, teamsKey, webcal, type Picks } from "./logic";
+import {
+  allGames,
+  directScopeLabel,
+  downloadChoice,
+  hasNoGamesLeft,
+  listNames,
+  plural,
+  teamsKey,
+  webcal,
+  type Picks,
+} from "./logic";
 import { Dots, Icon, LeagueDown, ToolDown } from "./parts";
 
 export type Calendar = "apple" | "google" | "outlook";
@@ -38,7 +40,6 @@ const REQUIRES: Record<Calendar, { title: string; body: string } | null> = {
 
 const LINK_STEPS: Record<Calendar, ReactNode[]> = {
   apple: [
-    "Copy the Session link.",
     <>
       In Calendar, open <b>Calendars</b> → <b>Add Calendar</b> → <b>Add Subscription Calendar</b>.
     </>,
@@ -47,7 +48,6 @@ const LINK_STEPS: Record<Calendar, ReactNode[]> = {
     </>,
   ],
   google: [
-    "Copy the Session link.",
     "On a computer, open Google Calendar.",
     <>
       Choose <b>+</b> beside <b>Other calendars</b> → <b>From URL</b>.
@@ -60,7 +60,6 @@ const LINK_STEPS: Record<Calendar, ReactNode[]> = {
     "On your phone, make sure that calendar is selected in the app’s menu.",
   ],
   outlook: [
-    "Copy the Session link.",
     <>
       In Outlook on the web, open <b>Calendar</b> → <b>Add calendar</b> → <b>Subscribe from web</b>.
     </>,
@@ -70,20 +69,17 @@ const LINK_STEPS: Record<Calendar, ReactNode[]> = {
 
 const FILE_STEPS: Record<Calendar, ReactNode[]> = {
   apple: [
-    "Download the .ics file.",
     <>
       On a Mac, open Calendar → <b>File</b> → <b>Import</b>, choose your downloaded file, and select a calendar.
     </>,
   ],
   google: [
-    "Download the .ics file.",
     <>
       On a computer, open Google Calendar → <b>Settings</b> → <b>Import &amp; Export</b>.
     </>,
     "Select your downloaded .ics file, choose a calendar, and import it.",
   ],
   outlook: [
-    "Download the .ics file.",
     <>
       In Outlook on the web, open <b>Calendar</b> → <b>Add calendar</b> → <b>Upload from file</b>.
     </>,
@@ -98,12 +94,13 @@ const LINK_NOTES: Record<Calendar, string> = {
   outlook: "Schedule changes can take more than 24 hours to appear.",
 };
 
-const FILE_NOTES: Record<Calendar, string> = {
+// Download .ics already says a file gets no later changes.
+const FILE_NOTES: Record<Calendar, string | undefined> = {
   apple:
     "For a file import on iPhone, Apple supports opening an .ics attachment in Mail. For the simpler phone setup, use the Session link.",
   google:
     "On a phone, the file has to end up somewhere your computer can open it. Downloading doesn’t add games to the Google Calendar phone app.",
-  outlook: "This is a one-time copy. It won’t receive later schedule changes.",
+  outlook: undefined,
 };
 
 // What didn't happen, by what was asked for.
@@ -123,53 +120,61 @@ type Outcome =
 // Choose the calendar and how the games get there, then hand off. The page
 // only ever says what it saw happen: a download started, or a link copied.
 // googleBack is how connecting Google went, when Google has just sent the
-// Member back to the page; owner is the signed-in Member, so another Member
-// signing in from another tab gets their own Google status.
+// Member back to the page; owner is the signed-in Member, and google and
+// icloud are that Member's calendar statuses, read by the page (null while
+// asking). manageOnly is the Connected calendar card shown before any Team
+// is chosen: only Add to Google or iCloud Calendar, with nothing to hand off.
 export function Delivery({
   picks,
   myTeams,
   myTeamsFailed,
   owner,
   googleBack,
+  google = null,
+  onGoogleChange,
+  icloud = null,
+  onICloudChange,
+  manageOnly,
+  onFindNextSession,
 }: {
   picks: Picks;
   myTeams?: number;
   myTeamsFailed?: boolean;
   owner?: string;
   googleBack?: string | null;
+  google?: CalendarStatus | null;
+  onGoogleChange?: (s: CalendarStatus) => void;
+  icloud?: CalendarStatus | null;
+  onICloudChange?: (s: CalendarStatus) => void;
+  manageOnly?: boolean;
+  // Looks up next Session's Teams for chosen Teams whose Session has ended.
+  onFindNextSession?: (teamIDs: string[]) => void;
 }) {
-  const [calendar, setCalendar] = useState<Calendar | null>(googleBack ? "google" : null);
+  const [chosenCalendar, setCalendar] = useState<Calendar | null>(googleBack ? "google" : null);
   const [preferredMethod, setMethod] = useState<Method | null>(owner && googleBack ? "google" : null);
-  const [google, setGoogle] = useState<CalendarStatus | null>(null);
-  useEffect(() => {
-    if (!owner) return;
-    setGoogle(null);
-    const stop = new AbortController();
-    getGoogle(stop.signal)
-      .then(setGoogle)
-      .catch(() => {
-        // Not offered when its status can't be read, so the page never waits on it.
-        if (!stop.signal.aborted) setGoogle({ available: false, connected: false });
-      });
-    return () => stop.abort();
-  }, [owner]);
+  // Connected calendar offers only the calendars The Lobby can add to
+  // itself, and picks one when there is nothing to choose between.
+  const manageCalendars = CALENDARS.filter((c) =>
+    c.id === "google" ? google?.available : c.id === "apple" ? icloud?.available : false,
+  );
+  const calendar = !manageOnly
+    ? chosenCalendar
+    : manageCalendars.some((c) => c.id === chosenCalendar)
+      ? chosenCalendar
+      : google?.available && (googleBack || !icloud?.available || (google.connected && !icloud.connected))
+        ? "google"
+        : icloud?.available && (!google?.available || (icloud.connected && !google.connected))
+          ? "apple"
+          : null;
   const googleOffered = owner && google?.available === true && calendar === "google";
   // Add to iCloud Calendar, the same way, beside Apple Calendar.
-  const [icloud, setICloud] = useState<CalendarStatus | null>(null);
-  useEffect(() => {
-    if (!owner) return;
-    setICloud(null);
-    const stop = new AbortController();
-    getICloud(stop.signal)
-      .then(setICloud)
-      .catch(() => {
-        if (!stop.signal.aborted) setICloud({ available: false, connected: false });
-      });
-    return () => stop.abort();
-  }, [owner]);
   const icloudOffered = owner && icloud?.available === true && calendar === "apple";
   const defaultMethod = googleOffered ? "google" : icloudOffered ? "icloud" : null;
-  const method = preferredMethod === "google" && google?.available === false ? null : preferredMethod ?? defaultMethod;
+  const method = manageOnly
+    ? defaultMethod
+    : preferredMethod === "google" && google?.available === false
+      ? null
+      : preferredMethod ?? defaultMethod;
   // Straight into the Member's own calendar, with no steps to follow.
   const direct = method === "google" || method === "icloud";
   const status = method === "google" ? google : icloud;
@@ -187,6 +192,8 @@ export function Delivery({
   const count = games.filter((g) => picks.checked.has(g.id)).length;
   const names = listNames(teams.map((t) => t.name));
   const current = link?.key === key ? link.url : null;
+  // A Session link covers one Session, so it won't carry these Teams on.
+  const endedTeams = teams.filter((t) => t.state === "ready" && hasNoGamesLeft(t.games));
   // A link made for other Teams is still good for those Teams, not these.
   const stale = method === "link" && link !== null && link.key !== key;
 
@@ -298,26 +305,26 @@ export function Delivery({
     <>
       <div className="soccer-outcome" role="status">
         {outcome?.kind === "copied" && (
-          <p className="soccer-done">Session link copied. Follow the steps above to add it to your calendar.</p>
+          <p className="soccer-done">Session link copied. Follow the steps below to add it to your calendar.</p>
         )}
         {outcome?.kind === "started" && (
-          <p className="soccer-done">Download started. Follow the steps above to import the file.</p>
+          <p className="soccer-done">Download started. Follow the steps below to import the file.</p>
         )}
         {outcome?.kind === "opened" && (
           <p className="soccer-done">
-            Asked Apple Calendar to open. If nothing happened, copy the Session link and follow the steps above.
+            Asked Apple Calendar to open. If nothing happened, copy the Session link and follow the steps below.
           </p>
         )}
         {outcome?.kind === "manual" && (
-          <p className="soccer-done">
-            Copying didn’t work in this browser. The link is selected below: copy it yourself, then follow the steps above.
+          <p className="soccer-done soccer-warning">
+            Copying didn’t work in this browser. The link is selected below: copy it yourself, then follow the steps below it.
           </p>
         )}
       </div>
 
       {outcome?.kind === "failed" &&
         (outcome.why === "gone" ? (
-          <div className="soccer-notice" role="alert">
+          <div className="soccer-notice soccer-alert" role="alert">
             <p className="soccer-notice-title">The league no longer lists one of your Teams.</p>
             <p>Its Team ID may be from an earlier Session. Remove it, find the Team again, then retry.</p>
           </div>
@@ -335,11 +342,81 @@ export function Delivery({
     </>
   );
 
+  const connected =
+    method === "google" || method === "icloud" ? (
+      status ? (
+        <ConnectedCalendar
+          key={method}
+          provider={method}
+          status={status}
+          onStatus={(next) => {
+            // Keeps a calendar that was picked for the Member selected once
+            // it disconnects, so the outcome stays in view.
+            if (manageOnly && calendar) setCalendar(calendar);
+            (method === "google" ? onGoogleChange : onICloudChange)?.(next);
+          }}
+          picks={picks}
+          count={count}
+          myTeams={myTeams}
+          myTeamsFailed={myTeamsFailed}
+          googleBack={googleBack}
+          blocked={blocked}
+          working={calendarAction}
+          setWorking={setCalendarAction}
+        />
+      ) : (
+        <p className="soccer-status" role="status">
+          <Dots /> Checking calendar access…
+        </p>
+      )
+    ) : null;
+
+  if (manageOnly) {
+    return (
+      <section id="get-your-calendar" className="soccer-card soccer-deliver" aria-labelledby="deliver-title">
+        <h2 id="deliver-title" tabIndex={-1} className="soccer-card-title">
+          Connected calendar
+        </h2>
+        <p className="soccer-help">Google or iCloud Calendar can add new games for your remembered teams every day.</p>
+        {manageCalendars.length > 1 && (
+          <fieldset className="soccer-choice" disabled={calendarAction !== null}>
+            <legend className="soccer-label">Your calendar</legend>
+            <div className="soccer-options">
+              {manageCalendars.map((c) => (
+                <label key={c.id} className="soccer-option">
+                  <input
+                    type="radio"
+                    name="connected-calendar"
+                    value={c.id}
+                    checked={calendar === c.id}
+                    onChange={() => setCalendar(c.id)}
+                  />
+                  <span className="soccer-option-name">{c.name}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {connected ??
+          (manageCalendars.length > 1 ? (
+            <p className="soccer-next">Choose your calendar.</p>
+          ) : google === null || icloud === null ? (
+            <p className="soccer-status" role="status">
+              <Dots /> Checking calendar access…
+            </p>
+          ) : (
+            <p className="soccer-blocked" role="status">
+              Google and iCloud Calendar aren’t available right now.
+            </p>
+          ))}
+      </section>
+    );
+  }
+
   return (
     <section id="get-your-calendar" className="soccer-card soccer-deliver" aria-labelledby="deliver-title">
       <h2 id="deliver-title" className="soccer-card-title soccer-task-title">
-        {/* Without chosen Teams there are no games to review, so this is the second step. */}
-        <span className="tool-step" aria-hidden="true">{teams.length > 0 ? 3 : 2}</span>
+        <span className="tool-step" aria-hidden="true">3</span>
         <span>Get your calendar</span>
       </h2>
       <p className="soccer-help">{owner
@@ -372,87 +449,27 @@ export function Delivery({
         <legend className="soccer-label">How you want it</legend>
         <div className="soccer-options">
           {googleOffered && (
-            <label className="soccer-option soccer-option-tall">
-              <input
-                type="radio"
-                name="method"
-                value="google"
-                checked={method === "google"}
-                onChange={() => {
-                  setMethod("google");
-                  setOutcome(null);
-                }}
-                aria-describedby="google-about"
-              />
-              <span>
-                <span className="soccer-option-name">Add to Google Calendar</span>
-                <span id="google-about" className="soccer-option-about">
-                  Add your checked games now, or turn on daily updates for your remembered teams.
-                </span>
-              </span>
-            </label>
+            <MethodOption value="google" title="Add to Google Calendar" checked={method === "google"} busy={calendarAction !== null}
+              onChoose={() => { setMethod("google"); setOutcome(null); }}>
+              Add your checked games now, or turn on daily updates for your remembered teams.
+            </MethodOption>
           )}
           {icloudOffered && (
-            <label className="soccer-option soccer-option-tall">
-              <input
-                type="radio"
-                name="method"
-                value="icloud"
-                checked={method === "icloud"}
-                onChange={() => {
-                  setMethod("icloud");
-                  setOutcome(null);
-                }}
-                aria-describedby="icloud-about"
-              />
-              <span>
-                <span className="soccer-option-name">Add to iCloud Calendar</span>
-                <span id="icloud-about" className="soccer-option-about">
-                  Add your checked games now, or turn on daily updates for your remembered teams.
-                </span>
-              </span>
-            </label>
+            <MethodOption value="icloud" title="Add to iCloud Calendar" checked={method === "icloud"} busy={calendarAction !== null}
+              onChoose={() => { setMethod("icloud"); setOutcome(null); }}>
+              Add your checked games now, or turn on daily updates for your remembered teams.
+            </MethodOption>
           )}
-          <label className="soccer-option soccer-option-tall">
-            <input
-              type="radio"
-              name="method"
-              value="link"
-              checked={method === "link"}
-              onChange={() => {
-                setMethod("link");
-                setOutcome(null);
-              }}
-              aria-describedby="link-about"
-            />
-            <span>
-              <span className="soccer-option-name">Session link</span>
-              <span id="link-about" className="soccer-option-about">
-                Subscribe to all games for your chosen Teams in this league Session, including games posted later. Use
-                a new link for the next Session.
-              </span>
-            </span>
-          </label>
-          <label className="soccer-option soccer-option-tall">
-            <input
-              type="radio"
-              name="method"
-              value="file"
-              checked={method === "file"}
-              onChange={() => {
-                setMethod("file");
-                setOutcome(null);
-              }}
-              aria-describedby="file-about"
-            />
-            <span>
-              <span className="soccer-option-name">Download .ics</span>
-              <span id="file-about" className="soccer-option-about">
-                Save a one-time copy of your selected games. Imported events won’t receive later schedule changes.
-                Importing again may create duplicates.
-              </span>
-            </span>
-          </label>
+          <MethodOption value="link" title="Session link" checked={method === "link"} busy={calendarAction !== null}
+            onChoose={() => { setMethod("link"); setOutcome(null); }}>
+            Subscribe to all games for your chosen Teams in this league Session, including games posted later. Use a new
+            link for the next Session.
+          </MethodOption>
+          <MethodOption value="file" title="Download .ics" checked={method === "file"} busy={calendarAction !== null}
+            onChoose={() => { setMethod("file"); setOutcome(null); }}>
+            Save a one-time copy of your selected games. Imported events won’t receive later schedule changes. Importing
+            again may create duplicates.
+          </MethodOption>
         </div>
         <p className="soccer-hint">
           A Session is one run of league play. The games you check apply to one-time copies.
@@ -471,52 +488,36 @@ export function Delivery({
             <p className="soccer-scope-what">
               {method === "link"
                 ? `${plural(teams.length, "Team")} · this Session`
-                : method === "google"
-                    ? `${plural(count, "game")} · straight into Google Calendar`
-                    : method === "icloud"
-                      ? `${plural(count, "game")} · straight into iCloud Calendar`
-                      : `${plural(count, "game")} · one-time copy`}
+                : method === "google" || method === "icloud"
+                  ? directScopeLabel(method, count, Boolean(status?.connected))
+                  : `${plural(count, "game")} · one-time copy`}
             </p>
             <p className="soccer-scope-who">{names}</p>
           </div>}
 
-          {/* Steps for a link or file only once there are Teams to put in it. */}
-          {!direct && teams.length > 0 && (
-            <>
-              {REQUIRES[calendar] && (
-                <div className="soccer-requires">
-                  <p className="soccer-requires-title">{REQUIRES[calendar].title}</p>
-                  <p>{REQUIRES[calendar].body}</p>
-                </div>
-              )}
-
-              <ol className="soccer-steps" role="list">
-                {(method === "file" ? FILE_STEPS : LINK_STEPS)[calendar].map((step, i) => (
-                  <li key={i}>{step}</li>
-                ))}
-              </ol>
-              <p className="soccer-hint">{(method === "file" ? FILE_NOTES : LINK_NOTES)[calendar]}</p>
-              {calendar === "google" && (
-                <p className="soccer-hint">
-                  On a computer now?{" "}
-                  <a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">
-                    Open Google Calendar<span className="visually-hidden"> (opens in a new tab)</span>
-                  </a>
-                  , then follow the steps.
-                </p>
-              )}
-            </>
+          {!direct && teams.length > 0 && REQUIRES[calendar] && (
+            <div className="soccer-requires">
+              <p className="soccer-requires-title">{REQUIRES[calendar].title}</p>
+              <p>{REQUIRES[calendar].body}</p>
+            </div>
           )}
 
-          {method === "google" || method === "icloud" ? (
-            status ? (
-              <ConnectedCalendar key={method} provider={method} status={status}
-                onStatus={method === "google" ? setGoogle : setICloud} picks={picks} count={count} myTeams={myTeams}
-                myTeamsFailed={myTeamsFailed} googleBack={googleBack} blocked={blocked} working={calendarAction} setWorking={setCalendarAction} />
-            ) : (
-              <p className="soccer-status" role="status"><Dots /> Checking calendar access…</p>
-            )
-          ) : blocked ? (
+          {method === "link" && !blocked && endedTeams.length > 0 && (
+            <div className="soccer-warning" role="status">
+              <p>
+                {listNames(endedTeams.map((t) => t.name))} {endedTeams.length === 1 ? "has" : "have"} no games left right
+                now. If {endedTeams.length === 1 ? "its Session is" : "their Sessions are"} over, a Session link won’t follow{" "}
+                {endedTeams.length === 1 ? "it" : "them"} into the next one.
+              </p>
+              {onFindNextSession && (
+                <button type="button" className="soccer-link" onClick={() => onFindNextSession(endedTeams.map((t) => t.id))}>
+                  Find next Session’s team
+                </button>
+              )}
+            </div>
+          )}
+
+          {connected ?? (blocked ? (
             <p className="soccer-blocked" role="status">{blocked}</p>
           ) : method !== "file" ? (
             <div className="soccer-act">
@@ -599,10 +600,84 @@ export function Delivery({
               )}
               {result}
             </div>
-          )}
+          ))}
 
+          {/* How to finish in the calendar app, below the action that starts it. */}
+          {!direct && teams.length > 0 && (
+            <div className="soccer-setup">
+              <p className="soccer-label soccer-setup-title">In {CALENDARS.find((c) => c.id === calendar)?.name}</p>
+              <ol className="soccer-steps" role="list">
+                {(method === "file" ? FILE_STEPS : LINK_STEPS)[calendar].map((step, i) => (
+                  <li key={i}>{step}</li>
+                ))}
+              </ol>
+              {(method === "file" ? FILE_NOTES : LINK_NOTES)[calendar] && (
+                <p className="soccer-hint">{(method === "file" ? FILE_NOTES : LINK_NOTES)[calendar]}</p>
+              )}
+              {calendar === "google" && (
+                <p className="soccer-hint">
+                  On a computer now?{" "}
+                  <a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">
+                    Open Google Calendar<span className="visually-hidden"> (opens in a new tab)</span>
+                  </a>
+                  , then follow the steps.
+                </p>
+              )}
+              {calendar === "outlook" && (
+                <p className="soccer-hint">
+                  On a computer now?{" "}
+                  <a href="https://outlook.live.com/calendar/" target="_blank" rel="noopener noreferrer">
+                    Open Outlook on the web<span className="visually-hidden"> (opens in a new tab)</span>
+                  </a>
+                  , then follow the steps.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
     </section>
+  );
+}
+
+// One way to get the games. Only the title labels the radio; the
+// description is its description, so a screen reader says it once. A press
+// anywhere on the box still chooses it.
+function MethodOption({
+  value,
+  title,
+  checked,
+  busy,
+  onChoose,
+  children,
+}: {
+  value: Method;
+  title: string;
+  checked: boolean;
+  busy: boolean;
+  onChoose: () => void;
+  children: ReactNode;
+}) {
+  const inputId = `method-${value}`;
+  const aboutId = `${value}-about`;
+  return (
+    <div
+      className="soccer-option soccer-option-tall"
+      onClick={(e) => {
+        if (busy) return;
+        if (e.target instanceof HTMLElement && e.target.closest("label, input")) return;
+        document.getElementById(inputId)?.click();
+      }}
+    >
+      <input id={inputId} type="radio" name="method" value={value} checked={checked} onChange={onChoose} aria-describedby={aboutId} />
+      <span className="soccer-option-body">
+        <label className="soccer-option-name" htmlFor={inputId}>
+          {title}
+        </label>
+        <span id={aboutId} className="soccer-option-about">
+          {children}
+        </span>
+      </span>
+    </div>
   );
 }

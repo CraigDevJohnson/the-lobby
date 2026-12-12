@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { DeniedHelp } from "../DeniedHelp";
 import { ToolGlyph } from "../glyphs";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
@@ -54,6 +55,7 @@ function WishProblem({ problem, reload }: { problem: Problem; reload: () => void
   const signedOut = problem.code === "signed_out";
   const denied = problem.code === "no_access";
   const unchecked = problem.code === "access_unavailable";
+  const failed = !signedOut && !denied && !unchecked;
   const title = signedOut ? "Sign in to use Wish Lists."
     : denied ? "You don’t have access to Wish Lists."
     : unchecked ? "We couldn’t check your access."
@@ -65,8 +67,9 @@ function WishProblem({ problem, reload }: { problem: Problem; reload: () => void
       {signedOut && <p>Wish Lists are for signed-in Members.</p>}
       {unchecked && <p>This doesn’t mean your access has changed.</p>}
       {signedOut && <a className="tactile tactile-small" href="/signin?next=/wish">Sign in</a>}
-      {denied && <a className="tactile tactile-small" href="/">Back to Tools</a>}
-      {!signedOut && !denied && <button className="tactile tactile-small" type="button" onClick={reload}>Retry</button>}
+      {failed && <p>The lists are unchanged.</p>}
+      {denied && <DeniedHelp />}
+      {(unchecked || failed) && <button className="tactile tactile-small" type="button" onClick={reload}>Retry</button>}
     </section>
   );
 }

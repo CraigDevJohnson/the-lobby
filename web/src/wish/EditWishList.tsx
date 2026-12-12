@@ -1,7 +1,8 @@
 import { type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { Confirm } from "../Confirm";
 import { budgets, isBudget, isPriority, limit, newID, normalizeLinks, priorities, readQuantity, webLink, type ListInput, type Problem, type WishInput } from "./api";
 import { budgetNames, choices, priorityNames } from "./browse";
-import { has, placeWish, type Edit } from "./edit";
+import { has, isRemoval, placeWish, removalWords, type Edit } from "./edit";
 import { productFromPaste } from "./paste";
 import { WishImage } from "./WishImage";
 
@@ -255,7 +256,33 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
   useEffect(() => {
     if (problem) alert.current?.focus();
   }, [problem]);
-  const removing = edit.kind === "remove-list" || edit.kind === "remove-wish" || edit.kind === "remove-received";
+
+  // A removal asks first and has nothing to fill in, so it is a question
+  // with its two answers, not a form. The safe answer takes focus.
+  if (isRemoval(edit)) {
+    // Escape gives the safe answer from the error line too; inside the
+    // question, the question answers it first.
+    const keepOnEscape = (event: KeyboardEvent<HTMLElement>) => {
+      if (saving || event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      onCancel();
+    };
+    return (
+      <div className="wish-editor wish-removal" onKeyDown={keepOnEscape}>
+        <h3>{titleOf(edit)}</h3>
+        {problem && <p ref={alert} className="wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
+        <Confirm
+          {...removalWords(edit)}
+          waiting="Removing…"
+          pending={saving}
+          onKeep={onCancel}
+          onConfirm={() => onSubmit(new FormData(), false)}
+          keepRef={cancel}
+        />
+      </div>
+    );
+  }
+
   const adding = edit.kind === "wish" && edit.wish.title === "";
   const roomForAnother = adding && edit.list.wishes.length + (has(edit.list, edit.wish.id) ? 0 : 1) < limit.wishes;
 
@@ -281,14 +308,8 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
     checkBlank(title);
   }
 
-  function cancelRemoval(event: KeyboardEvent<HTMLFormElement>) {
-    if (!removing || saving || event.key !== "Escape") return;
-    event.preventDefault();
-    onCancel();
-  }
-
   return (
-    <form className="wish-editor" aria-labelledby={heading} onSubmit={submit} onKeyDown={cancelRemoval}>
+    <form className="wish-editor" aria-labelledby={heading} onSubmit={submit}>
       <h3 id={heading}>{titleOf(edit)}</h3>
       <fieldset>
         {edit.kind === "list" && (
@@ -381,13 +402,10 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
             <TagFields list={edit.list} wish={edit.wish} saving={saving} />
           </>
         )}
-        {edit.kind === "remove-list" && <p>Remove the list for {edit.list.name} and all its wishes?</p>}
-        {edit.kind === "remove-wish" && <p>Remove “{edit.wish.title}” from this list?</p>}
-        {edit.kind === "remove-received" && <p>Permanently remove “{edit.wish.title}” from Received?</p>}
         {problem && <p ref={alert} className="wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
         <div className="wish-actions">
           <button className="tactile tactile-small" type="submit" aria-disabled={saving || undefined}>
-            {saving ? (removing ? "Removing…" : "Saving…") : removing ? "Remove" : "Save"}
+            {saving ? "Saving…" : "Save"}
           </button>
           {roomForAnother && <button className="quiet-button" type="submit" value="another" aria-disabled={saving || undefined}>Save and add another</button>}
           <button ref={cancel} className="quiet-button" type="button" aria-disabled={saving || undefined} onClick={() => { if (!saving) onCancel(); }}>

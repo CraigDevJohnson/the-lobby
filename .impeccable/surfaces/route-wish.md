@@ -12,7 +12,7 @@ Wish Lists is a Tool at `/wish` for one invited family group. An editor can choo
 ## Browse and edit
 
 - Choose a name to see that person's wishes. On a wide screen the family list picker sits beside the selected list. On a phone the picker sits above it. The chosen name fills navy with pale lettering, and a tick draws on in a slot every name keeps, so no name shifts when the choice changes. A press sinks the name at once.
-- Start a personal list by entering the name your family should see. You can rename it and add, edit, or remove wishes. Removing a list asks for confirmation.
+- Start a personal list by entering the name your family should see. You can rename it and add, edit, or remove wishes. Removing a list or a wish asks first and says it can't be undone.
 - Add optional list notes for sizes or gift preferences. Members with Wish Lists access see the notes above the wishes.
 - Choose **Add external list** to link up to four of the person's wish lists at other stores, such as an Amazon wish list, so those wishes are not added twice. Each one shows as that store's logo above the list notes and opens the store's list in a new tab. A store the site does not know shows a globe and its address. A list without external wish lists shows nothing about them.
 - Add each wish with a title and optional link and notes. Quantity defaults to one and can be set to any whole number up to ten. A wish link opens when you choose it.
@@ -41,6 +41,6 @@ Choose **Your purchases** below the names in the family picker to see every wish
 
 ## Access and removal
 
-Lobby Admin awards the `wish` grant to individual Members. A Member who has it can see every list. The page shows a checking state until the site confirms access. It offers sign-in with a return to `/wish` when signed out, a way back to Tools when access is denied, and Retry if the service could not check access. A storage error has its own retry state. The site keeps list names, wishes, and links out of the prerendered page. A tab checks access again when you return to it.
+Lobby Admin awards the `wish` grant to individual Members. A Member who has it can see every list. The page shows a checking state until the site confirms access. It offers sign-in with a return to `/wish` when signed out, who to ask and the address that is signed in when access is denied (the header keeps Back to Tools), and Retry if the service could not check access. A storage error has its own retry state and says the lists are unchanged. The site keeps list names, wishes, and links out of the prerendered page. A tab checks access again when you return to it.
 
 Taking the grant away ends access and pauses the Member's personal share link until the grant returns. Their personal list stays visible to the family. Removing the Member from The Lobby deletes their personal list and ends its share link. Managed lists stay unless the Owner removes them in Wish Lists. Two edits to the same list can conflict. The site keeps the saved version and asks the editor to refresh before trying again.

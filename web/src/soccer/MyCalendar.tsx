@@ -1,53 +1,72 @@
-import { useRef, useState } from "react";
-import { addMyTeams, MAX_MINE, removeMyTeam, revokeMyLink, ToolError, type MyCalendar } from "./api";
-import { plural, type TeamSummary } from "./logic";
-import { Dots, Icon, LeagueDown, ToolDown } from "./parts";
+import { useEffect, useRef, useState } from "react";
+import { useFocusNext } from "../minecraft/focusNext";
+import { MAX_MINE, removeMyTeam, revokeMyLink, type MyCalendar } from "./api";
+import { MAX_TEAMS, unchosenRememberedTeams, type DailySupport, type TeamSummary } from "./logic";
+import { Dots, Icon, ToolDown } from "./parts";
 
 export type MineState = "loading" | "ready" | "failed";
 
 // Requests on their way keep focus on the control that sent them: the
 // controls take aria-disabled rather than disabled, and their handlers check
-// working themselves.
+// working themselves. Remember sits under Selected teams; this card holds
+// the Remembered teams and offers to choose them into the builder.
 export function MyCalendarCard({
   mine,
   state,
   onRetry,
-  selected,
   onChange,
   say,
+  dailySupport,
+  selectedIds,
+  onChooseTeams,
+  canOpenConnected,
+  onOpenConnected,
 }: {
   mine: MyCalendar | null;
   state: MineState;
   onRetry: () => void;
-  selected: TeamSummary[];
   onChange: (m: MyCalendar) => boolean;
   say: (text: string) => void;
+  dailySupport: DailySupport;
+  // The Teams chosen in the builder, by Team ID.
+  selectedIds: ReadonlySet<string>;
+  onChooseTeams: (teams: TeamSummary[]) => void;
+  // Whether to offer Connect Google or iCloud Calendar here, before any Team is chosen.
+  canOpenConnected?: boolean;
+  onOpenConnected?: () => void;
 }) {
-  const [working, setWorking] = useState<"add" | "remove" | "revoke" | null>(null);
+  const [working, setWorking] = useState<"remove" | "revoke" | null>(null);
   const [forgetting, setForgetting] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [failure, setFailure] = useState<"add" | "full" | "league" | "gone" | "remove" | "revoke" | null>(null);
+  const [revoked, setRevoked] = useState(false);
+  const [failure, setFailure] = useState<"remove" | "revoke" | null>(null);
+  const list = useRef<HTMLUListElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const revokeButton = useRef<HTMLButtonElement>(null);
-  const held = new Set(mine?.teams.flatMap((team) => team.team_ids));
-  const newTeams = selected.filter((team) => !held.has(team.id));
-  const over = (mine?.teams.length ?? 0) + newTeams.length > MAX_MINE;
+  const keepButton = useRef<HTMLButtonElement>(null);
+  const revokedNote = useRef<HTMLParagraphElement>(null);
+  const focusNext = useFocusNext();
+  const full = selectedIds.size >= MAX_TEAMS;
+  const unchosen = mine ? unchosenRememberedTeams(mine.teams, selectedIds) : [];
 
-  async function remember() {
-    if (working || over || newTeams.length === 0) return;
-    setWorking("add");
-    setFailure(null);
-    try {
-      if (onChange(await addMyTeams(newTeams.map((team) => team.id)))) {
-        say(`Remembered ${plural(newTeams.length, "Team")} for daily calendar updates.`);
-        requestAnimationFrame(() => title.current?.focus());
-      }
-    } catch (err) {
-      const why = err instanceof ToolError ? err.kind : "tool";
-      setFailure(why === "full" || why === "league" || why === "gone" ? why : "add");
-    } finally {
-      setWorking(null);
-    }
+  // Stopping the link can't be undone, so the safe choice takes focus.
+  useEffect(() => {
+    if (confirming) keepButton.current?.focus();
+  }, [confirming]);
+
+  function keep() {
+    if (working) return;
+    setConfirming(false);
+    requestAnimationFrame(() => revokeButton.current?.focus());
+  }
+
+  // The pressed Choose turns into Added, so focus moves on to the next Team
+  // to choose, or to the card.
+  function choose(teams: TeamSummary[]) {
+    onChooseTeams(teams);
+    requestAnimationFrame(() =>
+      (list.current?.querySelector<HTMLButtonElement>(".soccer-add:not(:disabled)") ?? title.current)?.focus(),
+    );
   }
 
   async function remove(id: string, name: string) {
@@ -58,7 +77,9 @@ export function MyCalendarCard({
     try {
       if (onChange(await removeMyTeam(id))) {
         say(`${name} removed from your remembered teams.`);
-        requestAnimationFrame(() => title.current?.focus());
+        // The row goes in the commit that shows the new list, so focus goes
+        // to the card's heading rather than another Team's Forget.
+        focusNext(() => title.current);
       }
     } catch {
       setFailure("remove");
@@ -68,6 +89,8 @@ export function MyCalendarCard({
     }
   }
 
+  // The note that replaces the prompt is focused, so it is read once; no
+  // separate announcement repeats it.
   async function revoke() {
     if (working) return;
     setFailure(null);
@@ -75,8 +98,8 @@ export function MyCalendarCard({
     try {
       if (onChange(await revokeMyLink())) {
         setConfirming(false);
-        say("Your old Member link has stopped working.");
-        requestAnimationFrame(() => title.current?.focus());
+        setRevoked(true);
+        focusNext(() => revokedNote.current);
       }
     } catch {
       setFailure("revoke");
@@ -91,8 +114,13 @@ export function MyCalendarCard({
         Remembered teams
       </h2>
       <p className="soccer-help">
-        Remember up to {MAX_MINE} Teams for daily calendar updates. Each Team follows its next Session when the league
-        lists a clear match.
+        Remember up to {MAX_MINE} Teams across Sessions.
+        {dailySupport === "connected" &&
+          " Connected calendars can add new games every day, and each Team follows its next Session when the league lists a clear match."}
+        {dailySupport === "available" &&
+          " Connect Google or iCloud Calendar to add new games every day and follow each Team into its next Session."}
+        {dailySupport !== "connected" && mine?.url &&
+          " Your old Member link follows each Team into its next Session when the league lists a clear match."}
       </p>
       {state === "loading" && (
         <p className="soccer-status" role="status">
@@ -101,7 +129,7 @@ export function MyCalendarCard({
       )}
       {state === "failed" && <ToolDown what="Your remembered teams didn’t load." onRetry={onRetry} />}
       {mine?.teams.length ? (
-        <ul className="soccer-rows">
+        <ul ref={list} className="soccer-rows">
           {mine.teams.map((team) => (
             <li key={team.team_ids[0]} className="soccer-row">
               <div className="soccer-row-text">
@@ -111,96 +139,119 @@ export function MyCalendarCard({
                   {team.team_ids[1] && <span>Previous Session · {team.team_ids[1]}</span>}
                 </p>
               </div>
-              <button
-                type="button"
-                className="soccer-remove"
-                aria-label={`Forget ${team.name}`}
-                aria-disabled={working !== null || undefined}
-                data-busy={forgetting === team.team_ids[0] || undefined}
-                onClick={() => void remove(team.team_ids[0], team.name)}
-              >
-                <Icon name="close" />
-              </button>
+              <div className="soccer-row-actions">
+                {selectedIds.has(team.team_ids[0]) ? (
+                  <p className="soccer-added">Added</p>
+                ) : (
+                  <button
+                    type="button"
+                    className="quiet-button soccer-add"
+                    disabled={full}
+                    onClick={() => choose([{ id: team.team_ids[0], name: team.name }])}
+                  >
+                    Choose
+                    <span className="visually-hidden">
+                      : {team.name}, Team ID {team.team_ids[0]}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="soccer-remove"
+                  aria-label={`Forget ${team.name}`}
+                  aria-disabled={working !== null || undefined}
+                  data-busy={forgetting === team.team_ids[0] || undefined}
+                  onClick={() => void remove(team.team_ids[0], team.name)}
+                >
+                  <Icon name="close" />
+                </button>
+              </div>
             </li>
           ))}
         </ul>
       ) : null}
-      {newTeams.length > 0 ? (
-        <button
-          type="button"
-          className="quiet-button soccer-another"
-          onClick={() => void remember()}
-          aria-disabled={working !== null || over || undefined}
-          data-busy={working === "add" || undefined}
-        >
-          <Icon name="plus" />
-          {working === "add" ? "Remembering…" : `Remember ${plural(newTeams.length, "selected team")}`}
+      {unchosen.length > 1 && !full && (
+        <button type="button" className="quiet-button soccer-another" onClick={() => choose(unchosen)}>
+          Choose these teams
         </button>
-      ) : (
-        selected.length === 0 && <p className="soccer-hint">Use Find a team to choose a Team to remember.</p>
       )}
-      {(over || failure === "full") && (
-        <p className="soccer-blocked">
-          You can remember up to {MAX_MINE} Teams. Remove a selected or remembered Team to make room.
+      {!mine?.teams.length && state === "ready" && (
+        <p className="soccer-hint">
+          {selectedIds.size > 0
+            ? "Use Remember under Selected teams to save your Teams for future Sessions."
+            : "Find and add a Team, then remember it under Selected teams."}
         </p>
       )}
-      {failure === "league" && <LeagueDown what="Your Teams couldn’t be remembered." onRetry={() => void remember()} />}
-      {failure === "gone" && (
-        <p className="soccer-blocked" role="alert">
-          The league no longer lists a selected Team. Find its current Team ID and try again.
-        </p>
+      {canOpenConnected && (
+        <button type="button" className="quiet-button soccer-another" onClick={onOpenConnected}>
+          Connect Google or iCloud Calendar
+        </button>
       )}
-      {failure === "add" && <ToolDown what="Your Teams couldn’t be remembered." onRetry={() => void remember()} />}
       {failure === "remove" && <ToolDown what="That Team wasn’t removed." />}
-      {mine?.url && (
+      {(Boolean(mine?.url) || revoked) && (
         <div className="soccer-also">
-          <p className="soccer-hint">If you still subscribe to your old Member link, using daily updates in the same calendar app can show games twice.</p>
-          {confirming ? (
+          {mine?.url ? (
             <>
-              <p id="revoke-warning" className="soccer-blocked">
-                Calendars using your old Member link will stop receiving updates. Your remembered teams and connected
-                calendars stay here.
+              <p className="soccer-hint">
+                If you still subscribe to your old Member link, using daily updates in the same calendar app can show
+                games twice.
               </p>
-              <div className="soccer-confirm">
-                <button
-                  type="button"
-                  className="quiet-button"
-                  autoFocus
-                  aria-describedby="revoke-warning"
-                  onClick={() => void revoke()}
-                  aria-disabled={working !== null || undefined}
-                  data-busy={working === "revoke" || undefined}
-                >
-                  Stop Member link
-                </button>
-                <button
-                  type="button"
-                  className="quiet-button"
-                  aria-disabled={working !== null || undefined}
-                  onClick={() => {
-                    if (working) return;
-                    setConfirming(false);
-                    requestAnimationFrame(() => revokeButton.current?.focus());
+              {confirming ? (
+                <div
+                  className="soccer-confirm-wrap"
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && !working) {
+                      e.preventDefault();
+                      keep();
+                    }
                   }}
                 >
-                  Keep link
+                  <p id="revoke-warning" className="soccer-warning">
+                    This permanently stops your old Member link. Calendars using it will stop receiving updates. Your
+                    remembered teams and connected calendars stay here.
+                  </p>
+                  <div className="soccer-confirm">
+                    <button
+                      ref={keepButton}
+                      type="button"
+                      className="quiet-button"
+                      aria-disabled={working !== null || undefined}
+                      onClick={keep}
+                    >
+                      Keep link
+                    </button>
+                    <button
+                      type="button"
+                      className="quiet-button soccer-danger-button"
+                      aria-describedby="revoke-warning"
+                      onClick={() => void revoke()}
+                      aria-disabled={working !== null || undefined}
+                      data-busy={working === "revoke" || undefined}
+                    >
+                      Stop Member link permanently
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  ref={revokeButton}
+                  type="button"
+                  className="quiet-button soccer-also-action"
+                  aria-disabled={working !== null || undefined}
+                  onClick={() => {
+                    if (!working) setConfirming(true);
+                  }}
+                >
+                  Stop old Member link…
                 </button>
-              </div>
+              )}
+              {failure === "revoke" && <ToolDown what="Your old Member link wasn’t stopped." />}
             </>
           ) : (
-            <button
-              ref={revokeButton}
-              type="button"
-              className="quiet-button soccer-also-action"
-              aria-disabled={working !== null || undefined}
-              onClick={() => {
-                if (!working) setConfirming(true);
-              }}
-            >
-              Stop old Member link…
-            </button>
+            <p ref={revokedNote} tabIndex={-1} className="soccer-done" role="status">
+              Your old Member link has stopped working. Your remembered teams stay here.
+            </p>
           )}
-          {failure === "revoke" && <ToolDown what="Your old Member link wasn’t stopped." />}
         </div>
       )}
     </section>
