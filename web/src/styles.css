@@ -3827,17 +3827,21 @@ a:hover {
     margin-top: 1.125rem;
   }
 
-  /* On Minecraft Admin a row stays its name and its action, so every
-     Restore and Remove lines up at the right edge. A question takes the
-     whole row under the name. */
-  .mc-admin .mcx-item {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
+  /* On Minecraft Admin every Restore and Remove keeps to the right edge,
+     beside the name, or under it when the name's longest word and the
+     button don't both fit. A question takes the whole row under the name. */
+  .mc-admin .mcx-item > .mcx-name {
+    flex: 1 1 min-content;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  .mc-admin .mcx-item > :not(.mcx-name) {
+    margin-left: auto;
   }
 
   .mc-admin .mcx-item > .mcx-confirm {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
   }
 }
 
