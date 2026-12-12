@@ -8,6 +8,7 @@ const ARCHIVE = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z\.tar\.gz$/;
 
 export type Edition = "java" | "bedrock";
 export type Player = { edition: Edition; name: string };
+export type World = { id: string; name: string };
 export type WorldOperators = { id: string; operators: Player[] };
 export type Archive = { name: string; size: number; made: Date };
 
@@ -46,6 +47,79 @@ export function parseOperators(raw: unknown): WorldOperators[] | null {
     worlds.push({ id: e.id, operators: players(e.operators) });
   }
   return worlds;
+}
+
+// One read of a list: the list, or the reason the site gave for sending
+// none ("unavailable" when it gave no reason the page knows).
+export type Got<T> = { ok: true; list: T } | { ok: false; code: string };
+
+// What a section knows of its list this visit: the last list read, or
+// undefined before one was, and whether the newest read failed. at is the
+// number of the read that gave the list, 0 before one did.
+export type Listing<T> = { list: T | undefined; failed: boolean; at: number };
+
+export const UNREAD: Listing<never> = { list: undefined, failed: false, at: 0 };
+
+// afterRead is a section's list once read number at has answered. A read
+// that fails keeps the list already shown and marks it as maybe out of
+// date, so only a section that never read its list has nothing to show.
+export function afterRead<T>(prev: Listing<T>, got: Got<T>, at: number): Listing<T> {
+  return got.ok ? { list: got.list, failed: false, at } : { ...prev, failed: true };
+}
+
+// current is a section's list when its newest read gave it, or null when
+// the page can't be sure of it: not read yet, or the last read failed.
+export function current<T>(listing: Listing<T>): T | null {
+  return listing.failed || listing.list === undefined ? null : listing.list;
+}
+
+// retireOperator is the operators as the page keeps them once p's removal
+// from the allowlist went through, which ended p's operator status in every
+// world. after is the number of the operators read that followed the
+// removal's answer. A list from that read or a later one is the server's
+// own and stays as read. An older one, kept because that read failed or a
+// newer one overtook it, drops p and keeps its mark, so the section still
+// says it may be out of date.
+export function retireOperator(operators: Listing<WorldOperators[]>, p: Player, after: number): Listing<WorldOperators[]> {
+  if (!operators.list || operators.at >= after) return operators;
+  const list = operators.list.map((w) => ({ ...w, operators: w.operators.filter((o) => !samePlayer(o, p)) }));
+  return { ...operators, list };
+}
+
+// sectionWorlds is the worlds Operators and Backups list: the mods' worlds,
+// in their order and by their names, then any world the operators answer
+// has that the mods didn't list, named by its id. With no mods' worlds it is
+// the operators answer's own order. mods is the last list the page read
+// this visit, or null; operators is null when unread, undefined until read.
+export function sectionWorlds(mods: World[] | null, operators: WorldOperators[] | null | undefined): World[] {
+  const worlds = [...(mods ?? [])];
+  for (const { id } of operators ?? []) if (!worlds.some((w) => w.id === id)) worlds.push({ id, name: id });
+  return worlds;
+}
+
+// operatorWorlds names the worlds where a player is an operator, in the
+// sections' order, or null when the operators couldn't be read.
+export function operatorWorlds(p: Player, worlds: World[], operators: WorldOperators[] | null | undefined): string[] | null {
+  if (!operators) return null;
+  return worlds
+    .filter((w) => operators.find((o) => o.id === w.id)?.operators.some((o) => samePlayer(o, p)))
+    .map((w) => w.name);
+}
+
+// listOf joins names as the page writes them: "A", "A and B", "A, B and C".
+export function listOf(names: string[]): string {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+// removeQuestion asks before a player leaves the allowlist. Leaving it ends
+// their operator status in every world, so the question names the worlds
+// where they are one, or says so plainly when the operators are unread.
+export function removeQuestion(p: Player, operatorIn: string[] | null): string {
+  const ask = `Remove ${p.name}?`;
+  if (operatorIn === null) return `${ask} If ${p.name} is an operator in any world, they stop being one.`;
+  if (operatorIn.length === 0) return ask;
+  return `${ask} ${p.name} is also an operator in ${listOf(operatorIn)}, and stops being one.`;
 }
 
 // parseArchives reads one world's archives, newest first. An archive's name
@@ -94,26 +168,67 @@ export function nameProblem(edition: Edition, name: string): string {
 
 export const EDITION: Record<Edition, string> = { java: "Java", bedrock: "Bedrock" };
 
+// Where a list stands after a change the page couldn't confirm: read again
+// on this page, not read again because that read failed, or not on this
+// page at all, as on Lobby Admin, which has no allowlist to read.
+export type Reread = "read" | "unread" | "elsewhere";
+
+const REREAD: Record<Reread, string> = {
+  read: "The list has been read again and shows what the server has.",
+  unread: "The list couldn’t be read again just now, so it may not show what the server has.",
+  elsewhere: "Players on Minecraft Admin shows what the server has.",
+};
+
 // What the page says after a change to the allowlist. code is empty when it
-// went through. listed is false on a page that doesn't show the allowlist,
-// such as Lobby Admin, which can't say the list was read again.
-export function playerOutcome(operation: "add" | "remove", p: Player, code: string, listed = true): string {
+// went through. reread says where the list stands if it didn't. operatorIn
+// names the worlds where a player taken off was an operator until then, or
+// is null when the operators couldn't be read before, so no world is named.
+export function playerOutcome(
+  operation: "add" | "remove",
+  p: Player,
+  code: string,
+  reread: Reread = "read",
+  operatorIn: string[] | null = [],
+): string {
   switch (code) {
     case "":
-      return operation === "add"
-        ? `${p.name} is on the allowlist. A world that is starting takes the change at its next start.`
-        : `${p.name} is off the allowlist.`;
+      if (operation === "add")
+        return `${p.name} is on the allowlist and can join running and stopped worlds now. A world that is starting takes the change at its next start.`;
+      if (operatorIn === null) return `${p.name} is off the allowlist and is no longer an operator in any world.`;
+      return operatorIn.length === 0
+        ? `${p.name} is off the allowlist.`
+        : `${p.name} is off the allowlist and is no longer an operator in ${listOf(operatorIn)}.`;
     case "player_not_found":
       return p.edition === "java" ? `No Java account is named ${p.name}.` : `No Bedrock player has the gamertag ${p.name}.`;
     case "linked_account":
       return `${p.name} is linked to a Java account. Add that Java account’s name instead.`;
+    // The backend keeps the change before any world takes it, and answers
+    // an error when a world is starting, which takes it at its next start.
+    // The page can't tell whether the change reached the backend at all, so
+    // what follows from it is said only if it was saved.
     default:
-      return `We couldn’t confirm that ${p.name} was ${operation === "add" ? "added" : "removed"}. ${listed ? "The list has been read again and shows" : "Players on Minecraft Admin shows"} what the server has; a running world can take a minute or two to catch up.`;
+      return `We couldn’t confirm that ${p.name} was ${operation === "add" ? "added" : "removed"}. ${REREAD[reread]} If the change was saved, a running world can take a minute or two to catch up, and a world that is starting takes it at its next start.`;
   }
 }
 
-// What the page says after a change to a world's operators.
-export function operatorOutcome(operation: "add" | "remove", p: Player, world: string, code: string): string {
+// The last change asked of the allowlist: which player, which way, the
+// reason it didn't go through ("" when it did), the number of the read of
+// the players that followed its answer, and for a removal the worlds where
+// the player was an operator until then, or null when that is unknown.
+export type PlayerChange = { player: Player; operation: "add" | "remove"; code: string; after: number; operatorIn: string[] | null };
+
+// playerLine is what Players' status line says about its last change,
+// against the players as the page last read them. A change it couldn't
+// confirm says the list was read again only while the list on screen is
+// from a read that started after its answer, whichever read that was.
+export function playerLine(change: PlayerChange, players: Listing<Player[]>): string {
+  const { player, operation, code, after, operatorIn } = change;
+  return playerOutcome(operation, player, code, players.at >= after ? "read" : "unread", operatorIn);
+}
+
+// What the page says after a change to a world's operators. reread: the
+// operators were read again after the answer.
+export function operatorOutcome(operation: "add" | "remove", p: Player, world: string, code: string, reread = true): string {
   switch (code) {
     case "":
       return operation === "add" ? `${p.name} is an operator in ${world}.` : `${p.name} is no longer an operator in ${world}.`;
@@ -122,15 +237,59 @@ export function operatorOutcome(operation: "add" | "remove", p: Player, world: s
     case "unknown_world":
       return `The server doesn’t have ${world} any more.`;
     default:
-      return `We couldn’t confirm the change to ${p.name} in ${world}. The list has been read again and shows what the server has; a running world can take a minute or two to catch up.`;
+      return `We couldn’t confirm the change to ${p.name} in ${world}. ${REREAD[reread ? "read" : "unread"]} A running world can take a minute or two to catch up.`;
   }
 }
 
-// What the page says after asking for a restore.
+// The last change asked of one world's operators: which player, which way,
+// the reason it didn't go through ("" when it did), and the number of the
+// read of the operators that followed its answer.
+export type OperatorChange = { player: Player; operation: "add" | "remove"; code: string; after: number };
+
+// operatorLine is what a world's status line says about its last change,
+// from changes, the last change in each world by its id, against the
+// operators as the page last read them. A change that went through is said
+// while no list has been read since its answer, and after that only while
+// the newest list agrees with it, so a later change, made here or in
+// another tab, takes the line away. A change that didn't go through is
+// said as it was answered.
+export function operatorLine(
+  world: World,
+  changes: ReadonlyMap<string, OperatorChange>,
+  operators: Listing<WorldOperators[]>,
+): string {
+  const change = changes.get(world.id);
+  if (!change) return "";
+  const { player, operation, code, after } = change;
+  const reread = operators.at >= after;
+  if (code === "" && reread) {
+    const listed = operators.list?.find((w) => w.id === world.id)?.operators.some((o) => samePlayer(o, player)) ?? false;
+    if (listed !== (operation === "add")) return "";
+  }
+  return operatorOutcome(operation, player, world.name, code, reread);
+}
+
+// What a change to the allowlist or the operators says once it has been on
+// its way for a while. A running world answers only once it has taken the
+// change (docs/minecraft-backend.md).
+export const SLOW_CHANGE = "A running world can take up to half a minute to take the change. Nothing needs pressing.";
+
+// How long a change is on its way before SLOW_CHANGE shows, in ms.
+export const SLOW_AFTER = 3000;
+
+// The question before a restore. The page never knows which world is
+// running, so it says up front what a restore needs and what follows it.
+export function restoreQuestion(world: string): string {
+  return `Replace ${world} with this backup? This only works while ${world} is stopped. The world as it is now is replaced, and ${world} then starts by itself, which can take up to an hour.`;
+}
+
+// What the page says after asking for a restore. Once one is accepted, the
+// world's backups take no restore until the page is reloaded, and the line
+// stays. The page reads no status, so it says only what it was told.
 export function restoreOutcome(world: string, code: string): string {
   switch (code) {
     case "":
-      return `Restoring ${world}. It starts once the backup is in place, which can take up to an hour.`;
+      return `The restore of ${world} was accepted. ${world} starts by itself once the backup is in place, which can take up to an hour, and the Launcher shows how it is going. Restore for ${world} stays off on this page until it is reloaded.`;
     case "not_stopped":
       return `${world} has to be stopped first. Stop it on the Launcher, which also saves a backup of how it is now.`;
     case "unknown_world":
@@ -140,9 +299,20 @@ export function restoreOutcome(world: string, code: string): string {
   }
 }
 
+// How many backups a world shows at first, and how many more at a time.
+export const BACKUPS_PAGE = 5;
+
+// The words on the control that shows more backups, left of them not shown.
+export const showMore = (left: number) => `Show ${Math.min(BACKUPS_PAGE, left)} more`;
+
 // One answer from the site: what it sent back, or the reason it gave. Any
 // trouble without a reason the page knows is "unavailable".
 export type Answer = { ok: true; body: unknown } | { ok: false; code: string };
+
+// lostAccess: the site said the Member is signed out or no longer has the
+// grant, which is the page's to say, not a section's.
+export type Lost = "signed_out" | "no_access";
+export const lostAccess = (code: string): code is Lost => code === "signed_out" || code === "no_access";
 
 async function ask(path: string, body?: unknown): Promise<Answer> {
   try {
@@ -155,27 +325,24 @@ async function ask(path: string, body?: unknown): Promise<Answer> {
     const answer: unknown = await res.json().catch(() => null);
     if (res.ok) return { ok: true, body: answer };
     const code = (answer as { code?: unknown } | null)?.code;
-    const known = (res.status === 404 || res.status === 409) && typeof code === "string";
+    const known = typeof code === "string" && (res.status === 404 || res.status === 409 || lostAccess(code));
     return { ok: false, code: known ? code : "unavailable" };
   } catch {
     return { ok: false, code: "unavailable" };
   }
 }
 
-export async function getPlayers(): Promise<Player[] | null> {
-  const a = await ask("players");
-  return a.ok ? parsePlayers(a.body) : null;
+function got<T>(a: Answer, parse: (raw: unknown) => T | null): Got<T> {
+  if (!a.ok) return a;
+  const list = parse(a.body);
+  return list === null ? { ok: false, code: "unavailable" } : { ok: true, list };
 }
 
-export async function getOperators(): Promise<WorldOperators[] | null> {
-  const a = await ask("operators");
-  return a.ok ? parseOperators(a.body) : null;
-}
+export const getPlayers = async () => got(await ask("players"), parsePlayers);
 
-export async function getArchives(world: string): Promise<Archive[] | null> {
-  const a = await ask(`archives?world=${encodeURIComponent(world)}`);
-  return a.ok ? parseArchives(a.body) : null;
-}
+export const getOperators = async () => got(await ask("operators"), parseOperators);
+
+export const getArchives = async (world: string) => got(await ask(`archives?world=${encodeURIComponent(world)}`), parseArchives);
 
 // Each change answers the reason it didn't go through, or "" when it did.
 const reason = (a: Answer) => (a.ok ? "" : a.code);

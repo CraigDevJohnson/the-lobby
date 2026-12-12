@@ -1,51 +1,53 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import {
+  adminScene,
+  afterMods,
+  CHANGED,
   changedSince,
+  checkGrant,
   countLine,
   findMods,
   firstSeen,
   getMods,
   launcherCue,
   LISTED,
+  lostAnswer,
   modGrid,
+  modsNotice,
+  needsGrantCheck,
   NEW_TAB,
   NO_MODS,
   NO_WORLDS,
   NONE_FOUND,
   notOffered,
   stackUnder,
+  START,
   WAITING,
   switched,
   switchMod,
   unswitched,
+  type AdminState,
   type Mod,
   type Settings,
   type ModWorld,
   type ModsAnswer,
 } from "./mods";
 import { STILL_NO_ACCESS } from "./logic";
-import { AdminTools } from "./AdminToolsPanel";
+import { AdminTools, useShownAgain } from "./AdminToolsPanel";
+import type { Lost } from "./adminTools";
+import { useFocusNext } from "./focusNext";
 
 // Minecraft Admin (.impeccable/surfaces/route-minecraft.md, "Mods, 2026-11-10"): each
-// world's mods, each switched on or off for that world from its next start.
-// It is for Members with the minecraft-admin grant, which doesn't include the
-// Launcher's. The page arrives as a checking state with nothing private in
-// it; the worlds and their mods appear only once the site has confirmed the
-// grant. It never says which world is running: the Launcher does that.
-
-type View =
-  | { kind: "checking" }
-  | { kind: "signed-out" }
-  | { kind: "denied" }
-  | { kind: "access-failed"; retrying: boolean; retried?: boolean }
-  | { kind: "not-configured" }
-  // note: a switch the page couldn't confirm, kept until the mods can be
-  // read again.
-  | { kind: "unavailable"; retrying: boolean; retried?: boolean; note?: string }
-  | { kind: "mods"; worlds: ModWorld[] };
+// world's mods, each switched on or off for that world from its next start,
+// then the players, operators and backups. It is for Members with the
+// minecraft-admin grant, which doesn't include the Launcher's. The page
+// arrives as a checking state with nothing private in it; the sections
+// appear only once the site has confirmed the grant, and a failure to read
+// the mods is kept to the Mods section. It never says which world is
+// running: the Launcher does that.
 
 // A switch on its way: which world and mod, and the setting asked for.
 type Pending = { world: string; mod: string; enabled: boolean };
@@ -60,20 +62,40 @@ const switchId = (world: string, mod: string) => `mod-${world}.${mod}`;
 
 const STILL_UNAVAILABLE = "Checked just now. We still can’t load the mods.";
 
+// The page's sections, linked under the lead. Each id is its heading's.
+const SECTIONS = [
+  ["mods", "Mods"],
+  ["players", "Players"],
+  ["operators", "Operators"],
+  ["backups", "Backups"],
+] as const;
+
 export function MinecraftAdmin() {
-  const [view, setView] = useState<View>({ kind: "checking" });
+  const [state, setState] = useState<AdminState>(START);
   const [pending, setPending] = useState<Pending | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  // The setting each cell had when the page first showed it. A cell that
-  // differs from its own is marked "From next start" until it is switched
-  // back or the page reloads.
+  // The setting each cell had when the page first showed it this visit. A
+  // cell that differs from its own is marked "Changed this visit" until it
+  // is switched back or the page reloads.
   const [first, setFirst] = useState<Settings | null>(null);
   const [said, setSaid] = useState("");
-  // Retry on the "no worlds" panel: on its way, or back with the same answer.
-  const [reread, setReread] = useState<"idle" | "checking" | "same">("idle");
+  // The Retry in view, on a panel in place of the page or in the Mods
+  // section: on its way, or back with the same answer.
+  const [retry, setRetry] = useState<"idle" | "checking" | "same">("idle");
+  // The worlds whose restore was accepted this visit. Every Restore of such
+  // a world stays off until the page is reloaded, whatever is drawn again,
+  // so the lock is kept here: the sections go while a panel takes the page
+  // and come back with nothing of their own.
+  const [restored, setRestored] = useState<ReadonlySet<string>>(() => new Set());
+  const accepted = useCallback((world: string) => {
+    setRestored((r) => (r.has(world) ? r : new Set(r).add(world)));
+  }, []);
   const latest = useRef(0);
   const problemTitle = useRef<HTMLParagraphElement>(null);
-  const title = useRef<HTMLHeadingElement>(null);
+  const modsTitle = useRef<HTMLHeadingElement>(null);
+  const scene = adminScene(state);
+  const { mods, known } = state;
+  const granted = state.access === "granted";
 
   const say = useCallback((text: string) => {
     setSaid("");
@@ -84,93 +106,85 @@ export function MinecraftAdmin() {
   // dropped.
   const show = useCallback((answer: ModsAnswer, id: number) => {
     if (id !== latest.current) return false;
-    if (answer.kind === "mods") {
-      setView({ kind: "mods", worlds: answer.worlds });
-      setFirst((f) => firstSeen(f, answer.worlds));
-    } else if (answer.kind === "access-failed" || answer.kind === "unavailable")
-      setView({ kind: answer.kind, retrying: false });
-    else setView({ kind: answer.kind });
+    setState((s) => afterMods(s, answer));
+    if (answer.kind === "mods") setFirst((f) => firstSeen(f, answer.worlds));
+    setRetry("idle");
     return true;
   }, []);
 
+  // Whether the grant is known, as the page last drew it.
+  const access = useRef(state.access);
+  access.current = state.access;
+
+  // load reads the mods. Until the grant is known, a mods answer that may
+  // not be the site's own, such as an error page from in front of it, is
+  // followed by one read that checks the grant, so the sections that don't
+  // need the mods still show when the site says the Member may see them.
   const load = useCallback(async () => {
     const id = ++latest.current;
-    const answer = await getMods();
+    let answer = await getMods();
+    if (needsGrantCheck(access.current, answer)) answer = await checkGrant();
     return { answer, shown: show(answer, id) };
   }, [show]);
+
+  // A section was answered signed out or no access. That is the site's own
+  // answer about the grant, so the page takes it at once, as it would from
+  // the mods: its panel replaces the sections and takes focus, and a mods
+  // read still on its way is dropped.
+  const focusNext = useFocusNext();
+  const lost = useCallback(
+    (code: Lost) => {
+      ++latest.current;
+      setState((s) => afterMods(s, lostAnswer(code)));
+      setRetry("idle");
+      focusNext(() => problemTitle.current);
+    },
+    [focusNext],
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
 
   // A page shown again, from another tab or from the browser's history,
-  // reads the mods again, unless a switch is on its way.
+  // reads the mods again, unless a switch is on its way. The other sections
+  // read their own lists again.
   const switching = useRef(false);
   switching.current = pending !== null;
-  useEffect(() => {
-    const again = () => {
-      if (document.visibilityState === "visible" && !switching.current) void load();
-    };
-    const restored = (e: PageTransitionEvent) => {
-      if (e.persisted) again();
-    };
-    document.addEventListener("visibilitychange", again);
-    window.addEventListener("pageshow", restored);
-    return () => {
-      document.removeEventListener("visibilitychange", again);
-      window.removeEventListener("pageshow", restored);
-    };
-  }, [load]);
+  useShownAgain(() => {
+    if (!switching.current) void load();
+  });
 
   useEffect(() => {
     document.title = "Minecraft Admin · The Lobby";
   }, []);
 
-  // A Retry that brings something else takes its button away with its
-  // panel, so focus moves instead of dropping to the page: to the title of
-  // the panel that replaced it, or, when the mods are listed, to the page
-  // title, and the page says so. A late answer that was dropped moves nothing.
-  const land = useCallback(
-    (answer: ModsAnswer, shown: boolean) => {
-      if (!shown) return;
-      setSaid("");
-      requestAnimationFrame(() => {
-        if (problemTitle.current) problemTitle.current.focus();
-        else if (answer.kind === "mods") {
-          title.current?.focus();
-          say(LISTED);
-        }
-      });
-    },
-    [say],
-  );
-
-  // Retry keeps focus where it is, and says so when nothing changed.
-  const retry = useCallback(async () => {
-    if ((view.kind !== "access-failed" && view.kind !== "unavailable") || view.retrying) return;
-    const kind = view.kind;
-    const note = view.kind === "unavailable" ? view.note : undefined;
-    setView({ kind, retrying: true, note });
+  // Retry reads the mods again and keeps focus where it is, saying so when
+  // nothing changed. When something else takes its place, focus goes to the
+  // title of a panel that replaced the page, or else to the Mods heading,
+  // and the page says so when the mods are listed. A late answer that was
+  // dropped moves nothing.
+  const again = useCallback(async () => {
+    if (retry === "checking") return;
+    const was = adminScene(state);
+    setRetry("checking");
     const { answer, shown } = await load();
-    if (shown && answer.kind === kind) {
-      setView({ kind, retrying: false, retried: true, note });
-      say(kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE);
-    } else land(answer, shown);
-  }, [view, load, say, land]);
-
-  // Retry where the server lists no worlds reads the list again. Like the
-  // other Retry it keeps focus where it is and says so when nothing changed.
-  // If another panel replaces this one, focus goes to its title; if the mods
-  // are listed, focus goes to the page title and the page says so.
-  const readAgain = useCallback(async () => {
-    if (reread === "checking") return;
-    setReread("checking");
-    const { answer, shown } = await load();
-    const same = shown && answer.kind === "mods" && answer.worlds.length === 0;
-    setReread(same ? "same" : "idle");
-    if (same) say(NO_WORLDS.still);
-    else land(answer, shown);
-  }, [reread, load, say, land]);
+    if (!shown) return;
+    const now = adminScene(afterMods(state, answer));
+    if (now === was) {
+      setRetry("same");
+      say(was === "access-failed" ? STILL_NO_ACCESS : was === "no-worlds" ? NO_WORLDS.still : STILL_UNAVAILABLE);
+      return;
+    }
+    setSaid("");
+    requestAnimationFrame(() => {
+      if (problemTitle.current) problemTitle.current.focus();
+      else {
+        modsTitle.current?.focus();
+        if (now === "grid") say(LISTED);
+      }
+    });
+  }, [retry, state, load, say]);
 
   // One switch at a time. The answer is every world's mods as the backend
   // now has them, so the page shows that rather than what was asked. When a
@@ -213,24 +227,28 @@ export function MinecraftAdmin() {
         say(text);
       } else if (reread.kind === "unavailable" && answer.kind === "unavailable") {
         const note = `We couldn’t tell whether ${mod.name} was switched in ${world.name}.`;
-        setView({ kind: "unavailable", retrying: false, note });
+        setState((s) => ({ ...s, mods: { kind: "unavailable", note } }));
         say(note);
       }
     },
     [pending, show, load, say],
   );
 
-  const member = view.kind !== "checking" && view.kind !== "signed-out";
-  // A list with nothing to put in the grid gets a panel that says which
-  // thing is missing, instead of an empty card.
-  const empty =
-    view.kind !== "mods"
-      ? null
-      : view.worlds.length === 0
-        ? "worlds"
-        : view.worlds.every((w) => w.mods.length === 0)
-          ? "mods"
-          : null;
+  const retryButton = (tactile: boolean) => (
+    <button
+      className={tactile ? "tactile tactile-small" : "quiet-button"}
+      type="button"
+      aria-disabled={retry === "checking" ? true : undefined}
+      data-busy={retry === "checking" || undefined}
+      onClick={() => void again()}
+    >
+      {retry === "checking" ? "Checking…" : "Retry"}
+    </button>
+  );
+
+  const member = scene !== "checking" && scene !== "signed-out";
+  // The worlds the grid has, for the width the page's cards share.
+  const columns = mods?.kind === "listed" ? mods.worlds.length : 0;
 
   return (
     <div className="page minecraft mc-admin">
@@ -240,7 +258,7 @@ export function MinecraftAdmin() {
             The Lobby
           </a>
           <nav className="mc-header-nav" aria-label="Account and Tools">
-            {view.kind !== "signed-out" && (
+            {scene !== "signed-out" && (
               <a className="page-back" href="/">
                 Back to Tools
               </a>
@@ -250,11 +268,15 @@ export function MinecraftAdmin() {
         </div>
       </header>
 
-      <main className="mc-main" aria-busy={view.kind === "checking" ? true : undefined}>
-        <h1 ref={title} className="mc-title" tabIndex={-1}>
+      <main
+        className="mc-main"
+        aria-busy={scene === "checking" ? true : undefined}
+        style={columns ? ({ "--worlds": columns } as React.CSSProperties) : undefined}
+      >
+        <h1 className="mc-title" tabIndex={-1}>
           Minecraft Admin
         </h1>
-        {(view.kind === "checking" || view.kind === "signed-out" || (view.kind === "mods" && !empty)) && (
+        {(scene === "checking" || scene === "signed-out" || granted) && (
           <p className="mc-lead">Each world’s mods, the players who can join, operators and backups.</p>
         )}
 
@@ -262,7 +284,7 @@ export function MinecraftAdmin() {
           <p className="mc-problem-inline">Minecraft Admin needs JavaScript to load and switch the mods.</p>
         </noscript>
 
-        {view.kind === "checking" && (
+        {scene === "checking" && (
           <p className="lobby-status mc-checking" role="status">
             <span className="lobby-status-dots" aria-hidden="true">
               <span />
@@ -273,7 +295,7 @@ export function MinecraftAdmin() {
           </p>
         )}
 
-        {view.kind === "signed-out" && (
+        {scene === "signed-out" && (
           <Problem
             titleRef={problemTitle}
             title="Sign in to use Minecraft Admin."
@@ -285,13 +307,13 @@ export function MinecraftAdmin() {
           </Problem>
         )}
 
-        {view.kind === "denied" && (
+        {scene === "denied" && (
           <Problem titleRef={problemTitle} title="You don’t have access to this Tool.">
             <DeniedHelp />
           </Problem>
         )}
 
-        {view.kind === "not-configured" && (
+        {scene === "not-configured" && (
           <Problem
             titleRef={problemTitle}
             title="The Minecraft server isn’t available here yet."
@@ -303,81 +325,79 @@ export function MinecraftAdmin() {
           </Problem>
         )}
 
-        {(view.kind === "access-failed" || view.kind === "unavailable") && (
+        {(scene === "access-failed" || scene === "unreachable") && (
           <Problem
             titleRef={problemTitle}
-            title={view.kind === "access-failed" ? "We couldn’t check your access." : "We can’t load the mods right now."}
-            detail={
-              view.kind === "access-failed"
-                ? "This doesn’t mean your access has changed."
-                : view.note
-                  ? `${view.note} Retry to see what the server has.`
-                  : "Nothing has been switched."
-            }
+            title={scene === "access-failed" ? "We couldn’t check your access." : "We can’t load the mods right now."}
+            detail={scene === "access-failed" ? "This doesn’t mean your access has changed." : "Nothing has been switched."}
           >
-            <button
-              className="tactile tactile-small"
-              type="button"
-              aria-disabled={view.retrying ? true : undefined}
-              data-busy={view.retrying || undefined}
-              onClick={retry}
-            >
-              {view.retrying ? "Checking…" : "Retry"}
-            </button>
-            {view.retried && !view.retrying && (
-              <p className="mc-rechecked">{view.kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
+            {retryButton(true)}
+            {retry === "same" && (
+              <p className="mc-rechecked">{scene === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
             )}
           </Problem>
         )}
 
-        {empty === "worlds" && (
-          <Problem titleRef={problemTitle} title={NO_WORLDS.title} detail={NO_WORLDS.detail} calm>
-            <div className="mca-acts">
-              <button
-                className="tactile tactile-small"
-                type="button"
-                aria-disabled={reread === "checking" ? true : undefined}
-                data-busy={reread === "checking" || undefined}
-                onClick={() => void readAgain()}
+        {granted && (
+          <nav className="mca-jump" aria-label="Sections">
+            <ul role="list">
+              {SECTIONS.map(([id, name]) => (
+                <li key={id}>
+                  <a href={`#${id}`}>{name}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+
+        {granted && (
+          <section className="mca-mods" aria-labelledby="mods">
+            <h2 ref={modsTitle} id="mods" className="mcx-title mcx-mods-title" tabIndex={-1}>
+              Mods
+            </h2>
+            <p className="mcx-lead">Turn mods on or off for each world. A change applies the next time that world starts.</p>
+
+            {scene === "mods-unavailable" && (
+              <Problem
+                className="mca-notice"
+                title="We can’t load the mods right now."
+                detail={modsNotice(mods)}
               >
-                {reread === "checking" ? "Checking…" : "Retry"}
-              </button>
-              <a className="quiet-button" href="/">
-                Back to Tools
-              </a>
-            </div>
-            {reread === "same" && <p className="mc-rechecked">{NO_WORLDS.still}</p>}
-          </Problem>
+                {retryButton(false)}
+                {retry === "same" && <p className="mc-rechecked">{STILL_UNAVAILABLE}</p>}
+              </Problem>
+            )}
+
+            {scene === "no-worlds" && (
+              <Problem className="mca-notice" title={NO_WORLDS.title} detail={NO_WORLDS.detail} calm>
+                {retryButton(false)}
+                {retry === "same" && <p className="mc-rechecked">{NO_WORLDS.still}</p>}
+              </Problem>
+            )}
+
+            {scene === "no-mods" && (
+              <p className="mcx-quiet">
+                {NO_MODS.title} {NO_MODS.detail}
+              </p>
+            )}
+
+            {scene === "grid" && mods?.kind === "listed" && (
+              <ModGrid
+                worlds={mods.worlds}
+                first={first}
+                pending={pending}
+                outcome={outcome}
+                onDismiss={() => setOutcome(null)}
+                onToggle={(w, m) => void toggle(w, m)}
+              />
+            )}
+          </section>
         )}
 
-        {empty === "mods" && (
-          <Problem titleRef={problemTitle} title={NO_MODS.title} detail={NO_MODS.detail} calm>
-            <a className="tactile tactile-small" href="/">
-              Back to Tools
-            </a>
-          </Problem>
-        )}
-
-        {view.kind === "mods" && !empty && (
-          <h2 className="mcx-title mcx-mods-title">Mods</h2>
-        )}
-        {view.kind === "mods" && !empty && (
-          <p className="mcx-lead">Turn mods on or off for each world. A change applies the next time that world starts.</p>
-        )}
-        {view.kind === "mods" && !empty && (
-          <ModGrid
-            worlds={view.worlds}
-            first={first}
-            pending={pending}
-            outcome={outcome}
-            onDismiss={() => setOutcome(null)}
-            onToggle={(w, m) => void toggle(w, m)}
-          />
-        )}
-
-        {/* The other sections need only the worlds, so they show even when
-            no world offers a mod. */}
-        {view.kind === "mods" && view.worlds.length > 0 && <AdminTools worlds={view.worlds} />}
+        {/* The other sections need only the grant, so a failure to read the
+            mods leaves them be. They list the worlds the mods last listed,
+            and any the operators list adds. */}
+        {granted && <AdminTools worlds={known} onLost={lost} restored={restored} onRestored={accepted} />}
 
         <p className="visually-hidden" role="status">
           {said}
@@ -419,6 +439,9 @@ function ModGrid({
   const finding = lines.length >= FIND_FROM;
 
   const stacked = useStacked(worlds.length);
+  // Each row's header is named by the mod's name alone, so moving across a
+  // row says the name, not the version, summary or More with it.
+  const names = useId();
 
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -500,20 +523,21 @@ function ModGrid({
         <div className="mca-group" role="rowgroup">
           {shown.map((line) => {
             const missing = notOffered(worlds.filter((_, i) => !line.cells[i]).map((w) => w.name));
+            const nameId = `${names}-${line.id}`;
             return (
               <div key={line.id} className="mca-row" role="row">
-                <div className="mca-mod" role="rowheader">
+                <div className="mca-mod" role="rowheader" aria-labelledby={nameId}>
                   <p className="mca-mod-name">
                     {line.source ? (
                       <a href={line.source} target="_blank" rel="noopener noreferrer">
-                        {line.name}
+                        <span id={nameId}>{line.name}</span>
                         <span className="visually-hidden"> ({NEW_TAB})</span>
                         {/* A word joiner, so the glyph never wraps away from the name. */}
                         {"\u2060"}
                         <NewTabGlyph />
                       </a>
                     ) : (
-                      line.name
+                      <span id={nameId}>{line.name}</span>
                     )}
                     {line.version && <span className="mca-mod-version">{line.version}</span>}
                   </p>
@@ -535,8 +559,12 @@ function ModGrid({
                           onToggle={() => onToggle(w, m)}
                         />
                       ) : (
+                        // A quiet dash for the eye, so a sparse grid doesn't
+                        // repeat the words in every cell; the words stay for
+                        // assistive technology.
                         <span className="mca-absent">
-                          Not offered<span className="visually-hidden"> in {w.name}</span>
+                          <span className="mca-absent-mark" aria-hidden="true" />
+                          <span className="visually-hidden">Not offered in {w.name}</span>
                         </span>
                       )}
                     </div>
@@ -615,7 +643,9 @@ function ModGrid({
 // it, never said by colour alone. While its own switch is on its way it shows
 // the setting asked for, says "Switching…" under it and takes no presses;
 // every other switch waits too. A switch whose setting differs from the one
-// first loaded says "From next start" in the same place.
+// the page first showed this visit says CHANGED in the same place. The
+// backend keeps no such mark, so a reload clears it; the lead says when a
+// change applies.
 function Switch({
   world,
   mod,
@@ -632,7 +662,7 @@ function Switch({
   const mine = pending?.world === world.id && pending.mod === mod.id;
   const on = mine ? pending.enabled : mod.enabled;
   const id = switchId(world.id, mod.id);
-  const note = mine ? "Switching…" : changed ? "From next start" : "";
+  const note = mine ? "Switching…" : changed ? CHANGED : "";
   // A waiting switch says why it takes no presses. The description never
   // points at an element with nothing in it.
   const described = [note && `${id}-note`, pending && !mine && "mca-waiting"].filter(Boolean).join(" ");
@@ -666,8 +696,10 @@ function Switch({
 }
 
 // What a mod does. In the stacked layout a summary longer than two lines is
-// cut to two, with More to read the rest. It is measured when its box changes
-// size, not on every render, and until it has been measured it shows whole.
+// cut to two, with More to read the rest. More keeps its name whether open
+// or not, and says which through aria-expanded; its chevron turns to show
+// it. The summary is measured when its box changes size, not on every
+// render, and until it has been measured it shows whole.
 function Summary({ name, text }: { name: string; text: string }) {
   const words = useRef<HTMLParagraphElement>(null);
   const [long, setLong] = useState(false);
@@ -691,8 +723,10 @@ function Summary({ name, text }: { name: string; text: string }) {
       </p>
       {long && (
         <button className="mca-more" type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          {open ? "Less" : "More"}
-          <span className="visually-hidden"> about {name}</span>
+          More<span className="visually-hidden"> about {name}</span>
+          <svg className="mca-more-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M6 9.5l6 6 6-6" />
+          </svg>
         </button>
       )}
     </>
@@ -729,22 +763,25 @@ function NewTabGlyph() {
 }
 
 // calm: the panel isn't a failure (a list with nothing in it yet), so it is
-// read in its turn instead of interrupting as an alert.
+// read in its turn instead of interrupting as an alert. className adds the
+// Mods section's notice look to a panel that sits in that section.
 function Problem({
   title,
   detail,
   titleRef,
   calm,
+  className,
   children,
 }: {
   title: string;
   detail?: string;
-  titleRef: React.RefObject<HTMLParagraphElement | null>;
+  titleRef?: React.RefObject<HTMLParagraphElement | null>;
   calm?: boolean;
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="lobby-problem">
+    <div className={className ? `lobby-problem ${className}` : "lobby-problem"}>
       <div className="mc-problem-says" role={calm ? undefined : "alert"}>
         <p ref={titleRef} className="lobby-problem-title" tabIndex={-1}>
           {title}

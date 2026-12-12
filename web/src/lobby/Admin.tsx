@@ -239,7 +239,7 @@ export function LobbyAdmin() {
     const code = await changePlayer("add", p);
     setPending(null);
     setOffering("");
-    setListSaid(playerOutcome("add", p, code, false));
+    setListSaid(playerOutcome("add", p, code, "elsewhere"));
     // The question and its buttons are gone, so focus goes to what happened.
     requestAnimationFrame(() => listStatus.current?.focus());
   };
@@ -278,7 +278,7 @@ export function LobbyAdmin() {
       if (answer.kind === "roster" && player) {
         const said = await changePlayer("add", player);
         refused = said !== "";
-        joined = playerOutcome("add", player, said, false);
+        joined = playerOutcome("add", player, said, "elsewhere");
       }
       return answer;
     });
