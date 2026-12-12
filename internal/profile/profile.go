@@ -131,7 +131,7 @@ func (k Kids) Render() ([]byte, error) {
 	const id = identifierPrefix + "kids-ipad"
 	return render(configuration{
 		header: newHeader("Configuration", id, "Family iPad",
-			"Filters this iPad's internet through the family's Cloudflare Gateway, keeps that filter from being switched off, and asks a parent before a new app is installed."),
+			"Locks the family's DNS filter on a supervised iPad and limits adult websites in Safari. For app approval, turn on Ask to Buy separately in Family Sharing."),
 		// Honoured for a profile installed by hand only on a supervised
 		// device, which the iPads are.
 		PayloadRemovalDisallowed: true,
@@ -148,7 +148,7 @@ func (k Kids) Render() ([]byte, error) {
 			},
 			restrictionsPayload{
 				header: newHeader("com.apple.applicationaccess", id+".restrictions", "Family restrictions",
-					"Stops VPN apps, removing apps, erasing the iPad, installing profiles and changing accounts. Installing apps stays on, gated by Ask to Buy."),
+					"Prevents adding VPN connections, deleting apps, erasing the iPad, installing more profiles by hand and changing accounts. App installation stays on."),
 				AllowVPNCreation:                        false,
 				AllowAppRemoval:                         false,
 				AllowEraseContentAndSettings:            false,
@@ -188,7 +188,7 @@ func (a Adult) Render() ([]byte, error) {
 	const id = identifierPrefix + "adult-iphone"
 	return render(configuration{
 		header: newHeader("Configuration", id, "Family iPhone",
-			"Trusts the family's Cloudflare Gateway certificate so the Cloudflare One Agent can check web traffic, and uses the family's DNS when the agent is off. After installing, turn on full trust for the certificate in Settings > General > About > Certificate Trust Settings."),
+			"Adds the family's Cloudflare Gateway certificate and uses the family's DNS when Cloudflare One Agent is off. After installing, turn on full trust for this certificate in Settings, General, About, Certificate Trust Settings."),
 		TargetDeviceType: targetIPhoneAndIPad,
 		PayloadContent: []any{
 			certificatePayload{

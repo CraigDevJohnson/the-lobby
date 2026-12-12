@@ -241,10 +241,12 @@ func TestProfileNavigationErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name, path, token string
 		status            int
+		help              string
 	}{
-		{"unavailable", FilesPath + profile.AdultFileName, "good", http.StatusServiceUnavailable},
-		{"unknown", FilesPath + "other.mobileconfig", "good", http.StatusNotFound},
-		{"signed out", FilesPath + profile.KidsFileName, "", http.StatusForbidden},
+		{"unavailable", FilesPath + profile.AdultFileName, "good", http.StatusServiceUnavailable, "Craig"},
+		{"unknown", FilesPath + "other.mobileconfig", "good", http.StatusNotFound, "no profile"},
+		{"missing filename", FilesPath, "good", http.StatusNotFound, "no profile"},
+		{"signed out", FilesPath + profile.KidsFileName, "", http.StatusForbidden, "Cloudflare Access"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
@@ -258,8 +260,8 @@ func TestProfileNavigationErrors(t *testing.T) {
 			if ct := w.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
 				t.Fatalf("got %s, want a readable HTML page", ct)
 			}
-			if !strings.Contains(w.Body.String(), `href="/admin"`) {
-				t.Errorf("no way back to Family devices in %q", w.Body.String())
+			if body := w.Body.String(); !strings.Contains(body, tc.help) || !strings.Contains(body, `href="/admin"`) {
+				t.Errorf("missing recovery instructions in %q", body)
 			}
 		})
 	}
