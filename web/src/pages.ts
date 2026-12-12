@@ -26,7 +26,8 @@ export type PageSpec = {
   module: string;
 };
 
-const lobby = "The Lobby is a shared place for family and friends.";
+const lobby =
+  "The Lobby is a shared place for family and friends to check schedules, reach Tools, and get into games.";
 
 export const PAGES: Readonly<Record<Page, PageSpec>> = {
   welcome: { file: "index.html", title: "Welcome to The Lobby", description: lobby, module: "src/Welcome.tsx" },

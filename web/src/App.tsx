@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PAGES } from "./pages";
 import { collectionFor } from "./tools";
 import { VipLobby, type LobbyState } from "./VipLobby";
+import { takeSignInNotice, type SignInNotice } from "./signin";
 import { Welcome } from "./Welcome";
 
-type View = { kind: "welcome" } | { kind: "lobby"; lobby: LobbyState };
+type View = { kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby: LobbyState };
 
 type Me = { role: "visitor" } | { role: "member"; email: string; tools?: string[] };
 
@@ -34,16 +35,23 @@ export function App() {
   // arriving late must not restore Tools a newer check has removed.
   const latestCheck = useRef(0);
 
+  // The sign-in outcome the address arrived with, kept for the first access
+  // check: a browser that still carries an ended Sign-in session starts as
+  // "checking", and is shown the welcome only once the server says Visitor.
+  const arrived = useRef<SignInNotice | undefined>(undefined);
+
   const check = useCallback(async () => {
     const id = ++latestCheck.current;
     try {
       const me = await fetchMe();
       if (id !== latestCheck.current) return;
+      const notice = arrived.current;
+      arrived.current = undefined;
       if (me.role === "member") {
         setView({ kind: "lobby", lobby: { kind: "ready", collection: collectionFor(me.tools ?? []) } });
       } else {
         // Signed out or expired: no private content stays on screen.
-        setView({ kind: "welcome" });
+        setView({ kind: "welcome", notice });
       }
     } catch {
       if (id !== latestCheck.current) return;
@@ -69,8 +77,10 @@ export function App() {
     void check();
   }, [failed, check]);
 
-  // First load: ask the server who this is.
+  // First load: any sign-in outcome is taken off the address and kept for the
+  // answer, and the server is asked who this is.
   useEffect(() => {
+    arrived.current = takeSignInNotice();
     void check();
   }, [check]);
 
@@ -90,7 +100,7 @@ export function App() {
   }, [view.kind]);
 
   return view.kind === "welcome" ? (
-    <Welcome />
+    <Welcome notice={view.notice} />
   ) : (
     <VipLobby state={view.lobby} onRetry={retry} />
   );
