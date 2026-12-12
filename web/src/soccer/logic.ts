@@ -178,6 +178,65 @@ export function earlierName(id: string, team?: TeamSummary | null): string {
   return team?.name.trim() || `Team ID ${id}`;
 }
 
+// What tells ended Session Teams with the same name apart in Next Session's
+// headings: division, Session and Team ID, once the backend has read the Team.
+export function earlierHeadingMeta(id: string, team?: TeamSummary | null): string {
+  return [team?.division?.name, team?.season && `Session ${team.season}`, team && `Team ID ${id}`]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+// A Team with games and none still to come. Its Session may be over, or the
+// league may not have posted the rest yet: the Team answer doesn't say which.
+export function hasNoGamesLeft(games: readonly Game[]): boolean {
+  return games.length > 0 && games.every((g) => !g.remaining);
+}
+
+// Whether the signed-in Member can have new games added every day, as far
+// as Google and iCloud Calendar have answered (null: still asking).
+export type DailySupport = "checking" | "unavailable" | "available" | "connected";
+
+type Provider = { available: boolean; connected: boolean };
+
+export function dailySupport(owner: string, google: Provider | null, icloud: Provider | null): DailySupport {
+  if (!owner) return "unavailable";
+  if (google?.connected || icloud?.connected) return "connected";
+  if (google?.available || icloud?.available) return "available";
+  if (google === null || icloud === null) return "checking";
+  return "unavailable";
+}
+
+// Whether a connected calendar is getting the daily update right now.
+export function hasActiveDailyUpdate(
+  google: { connected: boolean; daily?: boolean } | null,
+  icloud: { connected: boolean; daily?: boolean } | null,
+): boolean {
+  return Boolean((google?.connected && google.daily) || (icloud?.connected && icloud.daily));
+}
+
+// What Add to Google or iCloud Calendar puts where, before and after the
+// calendar is connected.
+export function directScopeLabel(provider: "google" | "icloud", count: number, connected: boolean): string {
+  const name = provider === "google" ? "Google Calendar" : "iCloud Calendar";
+  return connected ? `${plural(count, "game")} · straight into ${name}` : `${plural(count, "game")} · connect ${name} first`;
+}
+
+// The Remembered teams not yet chosen, by their newest Team ID, each once.
+export function unchosenRememberedTeams(
+  remembered: readonly { name: string; team_ids: readonly string[] }[],
+  chosenIds: ReadonlySet<string>,
+): TeamSummary[] {
+  const seen = new Set<string>();
+  const teams: TeamSummary[] = [];
+  for (const t of remembered) {
+    const id = t.team_ids[0];
+    if (!id || chosenIds.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    teams.push({ id, name: t.name });
+  }
+  return teams;
+}
+
 // The line that says what was found for an ended Session's Team.
 export function nextSummary(answer: NextSessionAnswer): string {
   if (answer.match === "follow" && answer.teams.length === 1) return "Same name and coach as last Session";

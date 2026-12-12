@@ -1837,7 +1837,8 @@ a:hover {
   margin-inline: auto;
 }
 
-.soccer-build {
+.soccer-primary,
+.soccer-secondary {
   display: grid;
   gap: 1.25rem;
   min-width: 0;
@@ -1845,8 +1846,15 @@ a:hover {
 
 .soccer-anchor,
 .soccer-deliver,
-#remembered-teams {
+#remembered-teams,
+#next-title {
   scroll-margin-top: 1rem;
+}
+
+/* Headings and notes that take focus after an action: the outline shows for
+   the keyboard only. */
+:is(#mine-title, #teams-title, #next-title, #deliver-title, .soccer-done[tabindex="-1"]):focus:not(:focus-visible) {
+  outline: none;
 }
 
 .soccer-card {
@@ -2023,6 +2031,22 @@ a:hover {
   background: var(--seafoam-light);
 }
 
+/* Something went wrong, or is about to: a flat coral tint sets it apart
+   from information. Navy text, no shadow. */
+.soccer-warning,
+.soccer-notice.soccer-alert {
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--coral) 18%, var(--seafoam-light));
+  font-weight: 600;
+}
+
+.soccer-warning .soccer-link {
+  display: block;
+}
+
 .soccer-notice {
   display: grid;
   justify-items: start;
@@ -2050,6 +2074,29 @@ a:hover {
 .soccer-results-count {
   margin-top: 0.75rem;
   font-weight: 600;
+}
+
+/* After adding a Team, the list folds to one line. */
+.soccer-results-compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  margin-top: 0.75rem;
+  padding-top: 0.25rem;
+  border-top: 1.5px solid var(--navy);
+}
+
+.soccer-results-summary {
+  min-width: 0;
+  padding-block: 0.65rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.soccer-results-summary .soccer-added {
+  padding-inline: 0 0.25rem;
 }
 
 /* A request on its way: the control that sent it keeps its focus and full
@@ -2118,6 +2165,14 @@ a:hover {
 .soccer-add {
   flex: none;
   white-space: nowrap;
+}
+
+.soccer-row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
 }
 
 .soccer-added {
@@ -2336,6 +2391,12 @@ a:hover {
   font-weight: 600;
 }
 
+.soccer-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
 .soccer-footnote {
   margin-top: 1rem;
   padding-top: 0.75rem;
@@ -2406,12 +2467,19 @@ a:hover {
   margin-top: 0.05rem;
 }
 
+/* A method's title is its radio's label; the description sits beside it. */
+.soccer-option-body {
+  display: block;
+  min-width: 0;
+}
+
 .soccer-option-name {
   display: block;
   font-family: var(--font-display);
   font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.3;
+  cursor: pointer;
 }
 
 .soccer-option-about {
@@ -2474,6 +2542,17 @@ a:hover {
   margin-top: 0.4rem;
 }
 
+/* The calendar app's own steps, under the action that starts them. */
+.soccer-setup {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid rgb(35 53 82 / 0.3);
+}
+
+.soccer-setup-title {
+  margin-bottom: 0;
+}
+
 .soccer-act {
   margin-top: 1.25rem;
 }
@@ -2529,7 +2608,12 @@ a:hover {
 
 .soccer-done {
   margin-top: 1rem;
+  background: var(--limb);
   font-weight: 600;
+}
+
+.soccer-done.soccer-warning {
+  background: color-mix(in srgb, var(--coral) 18%, var(--seafoam-light));
 }
 
 .soccer-noscript {
@@ -2555,20 +2639,34 @@ a:hover {
   }
 }
 
-/* Wide screens: finding and reviewing on the left, the calendar handoff on
-   the right, once there are Teams to hand off. The reading order is unchanged. */
+/* Wide screens: Find a team, Selected teams and Games on the left, the rest
+   on the right, each column packed to its top. A phone reads the same order
+   straight down. */
 @media (min-width: 64rem) {
-  .soccer-flow[data-teams] {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
-    align-items: start;
+  .soccer-flow {
     max-width: 72rem;
   }
 
-  .soccer-flow[data-teams] .soccer-options-calendars {
+  .soccer-flow:not([data-columns]) > .soccer-primary {
+    max-width: 42rem;
+  }
+
+  .soccer-flow:not([data-columns]) + .soccer-unofficial {
+    max-width: 42rem;
+    margin-inline-start: max(0px, (100% - 72rem) / 2);
+  }
+
+  .soccer-flow[data-columns] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+    align-items: start;
+  }
+
+  .soccer-flow[data-columns] .soccer-options-calendars {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .soccer-flow[data-teams] .soccer-jump {
+  /* Get your calendar is beside Selected teams here, in the other column. */
+  .soccer-flow[data-columns] .soccer-jump {
     display: none;
   }
 }
@@ -5518,12 +5616,26 @@ a:hover {
   }
 }
 
-/* Confirm before stopping an existing Member link. */
+/* Confirm before stopping an existing Member link or disconnecting a
+   calendar: the safe choice first and filled light, the permanent one
+   tinted coral. Both stay flat. */
 .soccer-confirm {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-top: 0.75rem;
+}
+
+.soccer-confirm .quiet-button:not(.soccer-danger-button) {
+  background: var(--seafoam-light);
+}
+
+.soccer-danger-button {
+  background: color-mix(in srgb, var(--coral) 30%, var(--seafoam-light));
+}
+
+.soccer-danger-button:hover:where(:not(:disabled, [aria-disabled="true"])) {
+  background: color-mix(in srgb, var(--coral) 42%, var(--seafoam-light));
 }
 
 .soccer-google-calendar {
