@@ -518,25 +518,37 @@ func (m *Memory) shared(token string) string {
 }
 
 func (m *Memory) changeWish(c wishChange, err error) (WishList, error) {
+	return singleListResult(m.changeWishes(c, err))
+}
+
+func (m *Memory) changeWishes(c wishChange, err error) ([]WishList, error) {
 	if err != nil {
-		return WishList{}, err
+		return nil, err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.allowed(c.fences); err != nil {
-		return WishList{}, err
+		return nil, err
 	}
-	next, err := c.apply(m.wishes[c.key].clone())
+	stored := make([]WishList, len(c.keys))
+	for i, key := range c.keys {
+		stored[i] = m.wishes[key].clone()
+	}
+	next, err := c.apply(stored)
 	if err != nil {
-		return WishList{}, err
+		return nil, err
 	}
-	if holder := m.shared(next.Share.Token); holder != "" && holder != c.key {
-		return WishList{}, ErrConflict
+	for i, key := range c.keys {
+		if holder := m.shared(next[i].Share.Token); holder != "" && holder != key {
+			return nil, ErrConflict
+		}
 	}
-	if next.ID == "" {
-		delete(m.wishes, c.key)
-	} else {
-		m.wishes[c.key] = next.clone()
+	for i, key := range c.keys {
+		if next[i].ID == "" {
+			delete(m.wishes, key)
+		} else {
+			m.wishes[key] = next[i].clone()
+		}
 	}
 	return next, nil
 }
@@ -552,6 +564,14 @@ func (m *Memory) DeleteWishList(_ context.Context, by WishEditor, l WishList) er
 
 func (m *Memory) ChangeReceivedWish(_ context.Context, by WishEditor, target WishList, wishID string, action ReceivedAction) (WishList, error) {
 	return m.changeWish(receiveWish(by, target, wishID, action))
+}
+
+func (m *Memory) MoveWish(_ context.Context, by WishEditor, source, destination WishList, wishID string) (WishList, WishList, error) {
+	lists, err := m.changeWishes(moveWish(by, source, destination, wishID))
+	if err != nil {
+		return WishList{}, WishList{}, err
+	}
+	return lists[0], lists[1], nil
 }
 
 func (m *Memory) SetWishShare(_ context.Context, by WishEditor, target WishList, share WishShare) (WishList, error) {

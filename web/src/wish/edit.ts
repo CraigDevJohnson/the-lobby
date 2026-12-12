@@ -1,4 +1,4 @@
-import type { ListInput, WishInput, WishList } from "./api";
+import { limit, type ListInput, type WishInput, type WishList } from "./api.ts";
 
 // removing marks a saved wish's form that is asking whether to remove the
 // wish, as a step over the draft, which stays in the form out of sight.
@@ -108,6 +108,33 @@ export function moveWish(list: ListInput, id: string, by: -1 | 1): ListInput {
   const wishes = [...list.wishes];
   [wishes[from], wishes[to]] = [wishes[to], wishes[from]];
   return { ...list, wishes };
+}
+
+export type MoveDestination = { list: WishList; unavailable?: "Full" | "Already on this list" | "In Received" };
+export type MoveChoice = { id: string; revision: number; sourceRevision: number };
+
+export function otherEditableLists(source: WishList, lists: readonly WishList[]): WishList[] {
+  return source.editable ? lists.filter((list) => list.editable && list.id !== source.id) : [];
+}
+
+export function moveDestinations(wish: WishInput, lists: readonly WishList[]): MoveDestination[] {
+  return lists.map((list) => ({
+    list,
+    unavailable: has(list, wish.id) ? "Already on this list"
+      : hasReceivedWish(list, wish.id) ? "In Received"
+      : list.wishes.length >= limit.wishes ? "Full" : undefined,
+  }));
+}
+
+export function selectedDestination(source: WishList, options: MoveDestination[], choice: MoveChoice | null): WishList | undefined {
+  if (!choice || choice.sourceRevision !== source.revision) return undefined;
+  return options.find(({ list, unavailable }) => !unavailable && list.id === choice.id && list.revision === choice.revision)?.list;
+}
+
+export function moveSharing(wish: WishInput, from: WishList, to: WishList): string {
+  if (!to.share) return from.share ? "The wish will no longer appear on this list’s share link." : "";
+  const notes = !wish.notes ? "" : to.share.showNotes ? " and its notes" : " without its notes";
+  return `Anyone with the link to ${to.name}’s list will see this wish${notes}.`;
 }
 
 function sameLinks(a: readonly string[], b: readonly string[]): boolean {

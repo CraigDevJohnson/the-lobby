@@ -42,6 +42,7 @@ export type ReceivedAction = "receive" | "restore" | "remove";
 export type ListInput = ListDetails & { notes: string; links: string[]; wishes: WishInput[] };
 export type WishList = ListDetails & { notes: string; links: string[]; wishes: Wish[]; received: WishInput[]; editable: boolean; share?: Share };
 export type SharedList = { name: string; notes: string; links: string[]; wishes: Wish[] };
+export type MovedWish = { source: WishList; destination: WishList };
 export type Family = { lists: WishList[]; canManage: boolean };
 export type Problem = { kind: "problem"; code: string; message: string };
 export type Answer<T> = { kind: "ok"; value: T } | Problem;
@@ -292,6 +293,21 @@ export function setShare({ id, kind, revision }: ListDetails, action: ShareActio
 
 export function setReceived({ id, kind, revision }: ListDetails, wishID: string, action: ReceivedAction) {
   return request("/api/wish/received", json("POST", { id, kind, revision, wish_id: wishID, action }), parseList);
+}
+
+function saved({ id, kind, revision }: ListDetails) {
+  return { id, kind, revision };
+}
+
+export function moveWishToList(from: ListDetails, to: ListDetails, wishID: string) {
+  const body = { source: saved(from), destination: saved(to), wish_id: wishID };
+  return request("/api/wish/move", json("POST", body), (value): MovedWish | null => {
+    if (!record(value)) return null;
+    const source = parseList(value.source);
+    const destination = parseList(value.destination);
+    if (!source || !destination || source.id !== from.id || destination.id !== to.id) return null;
+    return { source, destination };
+  });
 }
 
 export function setPurchase(listID: string, wishID: string, change: PurchaseChange) {

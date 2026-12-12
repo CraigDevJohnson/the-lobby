@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { addMissingScheme, loadFamily, loadShared, normalizeLinks, readQuantity, saveList, saveProblem, setPurchase, setReceived, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput, type Problem } from "./api.ts";
+import { addMissingScheme, loadFamily, loadShared, moveWishToList, normalizeLinks, readQuantity, saveList, saveProblem, setPurchase, setReceived, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput, type Problem } from "./api.ts";
 
 const list: ListInput = {
   id: "11111111111111111111111111111111",
@@ -317,6 +317,53 @@ test("receiving a wish keeps list notes and the desired quantity but drops purch
   assert.equal(result.value.received[0].notes, "Keep this");
   assert.equal(result.value.received[0].quantity, 3);
   assert.equal("purchase" in result.value.received[0], false);
+});
+
+test("a move sends both saved lists and the wish, and reads both lists back from one answer", async (t) => {
+  const managed = { ...list, id: "3".repeat(32), kind: "managed" as const, name: "Sam", revision: 4, notes: "Size 2T", wishes: [] };
+  const moved = { ...wish, notes: "A small one", quantity: 2, purchase: { purchased: false, can_undo: false, total: 0, yours: 0 } };
+  const sent = server(t, {
+    source: { ...list, revision: 2, editable: true, wishes: [] },
+    destination: { ...managed, revision: 5, editable: true, wishes: [moved] },
+  });
+  const source = { ...list, editable: true, received: [] };
+  const result = await moveWishToList(source, managed, wish.id);
+  assert.deepEqual(sent, [{
+    path: "/api/wish/move", method: "POST", credentials: "same-origin",
+    body: {
+      source: { id: list.id, kind: "personal", revision: 1 },
+      destination: { id: managed.id, kind: "managed", revision: 4 },
+      wish_id: wish.id,
+    },
+  }]);
+  assert.equal(result.kind, "ok");
+  assert.deepEqual([result.value.source.revision, result.value.source.wishes], [2, []]);
+  assert.equal(result.value.destination.revision, 5);
+  assert.equal(result.value.destination.notes, "Size 2T");
+  assert.deepEqual(result.value.destination.wishes.map(({ id, notes, quantity }) => ({ id, notes, quantity })), [{ id: wish.id, notes: "A small one", quantity: 2 }]);
+});
+
+test("a move's answer missing either list is refused, and a refused move keeps its code", async (t) => {
+  const answered = { ...list, revision: 2, editable: true };
+  const target = { ...list, id: "3".repeat(32), kind: "managed" as const };
+  for (const answer of [
+    { source: answered },
+    { destination: answered },
+    { source: answered, destination: answered },
+    { source: answered, destination: { ...answered, id: "4".repeat(32) } },
+    { source: answered, destination: { name: "Sam" } },
+    answered,
+  ]) {
+    t.mock.restoreAll();
+    server(t, answer);
+    assert.equal((await moveWishToList(list, target, wish.id)).kind, "problem", JSON.stringify(Object.keys(answer)));
+  }
+  for (const code of ["list_full", "wish_on_list", "conflict"]) {
+    t.mock.restoreAll();
+    server(t, { code, message: "No." }, 409);
+    const result = await moveWishToList(list, target, wish.id);
+    assert.equal(result.kind === "problem" && result.code, code);
+  }
 });
 
 test("the family view only reads received wishes for editors", async (t) => {

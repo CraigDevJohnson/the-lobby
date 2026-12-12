@@ -96,6 +96,7 @@ func (t *Tool) Routes(r chi.Router) {
 	r.Put(ListsPath, t.save)
 	r.Delete(ListsPath, t.remove)
 	r.Post(ReceivedPath, t.received)
+	r.Post(MovePath, t.move)
 	r.Post(SharePath, t.setShare)
 	r.Post(PurchasePath, t.purchase)
 	r.Post(SharedPath, t.shared)
@@ -373,11 +374,9 @@ func (t *Tool) received(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, shown(saved, m))
 }
 
-// editor is m changing a list of this kind, with the grants that needs, or
-// the request answered when m doesn't hold them.
-func (t *Tool) editor(w http.ResponseWriter, m store.Member, kind string) (store.WishEditor, bool) {
+func (t *Tool) editor(w http.ResponseWriter, m store.Member, kinds ...string) (store.WishEditor, bool) {
 	need := []string{Grant}
-	if kind == store.WishManaged {
+	if slices.Contains(kinds, store.WishManaged) {
 		need = append(need, ManageGrant)
 	}
 	if !holds(m.Tools, need) {

@@ -29,13 +29,14 @@ var (
 
 // wishTable answers a read with the item its key names, and each transaction
 // with the next of writes, then with success. It keeps each transaction as
-// its actions, with their conditions' names and values filled in, and the
+// its actions, with their conditions' names and values filled in, the
 // last wish list put.
 type wishTable struct {
 	items  map[string]string
 	writes []func() (failure string)
 	sent   [][]string
 	put    map[string]json.RawMessage
+	puts   map[string]map[string]json.RawMessage
 }
 
 func newWishTable(t *testing.T) (*Dynamo, *wishTable) {
@@ -113,6 +114,7 @@ func (tab *wishTable) record(t *testing.T, body []byte) {
 		t.Error(err)
 	}
 	var sent []string
+	tab.puts = map[string]map[string]json.RawMessage{}
 	for _, actions := range tx.TransactItems {
 		for kind, a := range actions {
 			key := a.Key
@@ -123,6 +125,7 @@ func (tab *wishTable) record(t *testing.T, body []byte) {
 			_ = json.Unmarshal(key["id"], &id)
 			if kind == "Put" && strings.HasPrefix(id.S, "wish#") {
 				tab.put = a.Item
+				tab.puts[id.S] = a.Item
 			}
 			line := kind + " " + id.S
 			if a.ConditionExpression != "" {
