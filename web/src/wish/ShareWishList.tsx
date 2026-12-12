@@ -161,6 +161,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
             className="tactile tactile-small"
             type="button"
             aria-disabled={busy || undefined}
+            data-busy={busy || undefined}
             onClick={() => void change(confirming, settings, confirmations[confirming].done)}
           >
             {confirmations[confirming].action}
@@ -182,6 +183,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
             className="tactile tactile-small"
             type="button"
             aria-disabled={busy || undefined}
+            data-busy={busy || undefined}
             onClick={() => void change("enable", draft, "Sharing is on. Copy the link to send it.")}
           >
             Turn on sharing
