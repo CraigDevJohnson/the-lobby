@@ -78,7 +78,7 @@ A plain launch is a Visitor's site: a signed-out page is not proof of anything b
 
 Reachable after `--sign-in`, with no recipe yet. Drive them as a person would, and say in the report that no recipe covers them:
 
-- Wish Lists: saving a rename, editing a wish beyond its title, removing a Member's own list, individual wish notes, tags, filters and the sorts by a tag, Replace link, a managed list beyond adding and removing one, Purchase marks made from `/wish` beyond one mark, its undoing and the refusals the recipe drives, the limits on external wish lists.
+- Wish Lists: saving a rename, editing a wish beyond its title, removing a Member's own list, individual wish notes, tags, filters and the sorts by a tag, Replace link, a managed list beyond adding and removing one, Purchase marks made from `/wish` beyond one mark, its undoing and the refusals the recipe drives, the limits on external wish lists, returning to a tab with an open draft or on a Share link, and the skip link.
 - The Minecraft Launcher: the other states, Bedrock and console help, removing an operator.
 - Foundry: `unresponsive`, a failed stop, and the refusals of a start or stop.
 - Lobby Admin: adding a Minecraft player with an invite, the problem panels when the Members can't be read, and the Site card under them.

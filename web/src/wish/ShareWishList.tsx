@@ -25,12 +25,14 @@ const confirmations = {
 };
 
 type Confirming = keyof typeof confirmations;
-// A failed copy selects the link instead of moving to the alert.
+// Select puts the reader on the link: after sharing starts, or when a copy
+// fails and they need to copy it themselves.
 type Result = { ok: boolean; message: string; select?: boolean };
 
 function WhoSees({ list, settings: { showNotes, showListNotes } }: { list: WishList; settings: ShareSettings }) {
   return (
-    <>
+    <details className="wish-share-about">
+      <summary>What the link shows</summary>
       <p>The link shows these details for the active list.</p>
       <ul>
         <li>the name {list.name}</li>
@@ -51,7 +53,7 @@ function WhoSees({ list, settings: { showNotes, showListNotes } }: { list: WishL
         <p>Purchase marks stay hidden from you while you’re signed in. Opening the link signed out shows them.</p>
       )}
       {list.kind === "managed" && <p>{list.name} would see purchase marks by opening the link.</p>}
-    </>
+    </details>
   );
 }
 
@@ -64,6 +66,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
   onClose: () => void;
 }) {
   const heading = useId();
+  const field = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const address = useRef<HTMLInputElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
@@ -78,6 +81,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
   const [result, setResult] = useState<Result | null>(null);
   const { share } = list;
   const settings: ShareSettings = share ?? draft;
+  const url = share && shareURL(window.location.origin, share.token);
   useEffect(() => { title.current?.focus(); }, []);
   useEffect(() => {
     if (confirming) question.current?.focus();
@@ -85,14 +89,13 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
     kept.current = null;
   }, [confirming]);
   useEffect(() => {
-    if (!result || result.ok) return;
-    if (result.select) {
+    if (result?.select) {
       address.current?.focus();
       address.current?.select();
-    } else {
+    } else if (result && !result.ok) {
       failure.current?.focus();
     }
-  }, [result]);
+  }, [result, url]);
 
   function settle() {
     setConfirming(null);
@@ -119,9 +122,9 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
     setSending(action !== "update");
     const problem = await onChange(action, next);
     setSending(false);
-    if (action !== "update") settle();
+    if (action !== "update" && (problem || action !== "enable")) settle();
     if (action === "revoke" && !problem) setDraft(off);
-    if (!problem) setResult({ ok: true, message: done });
+    if (!problem) setResult({ ok: true, message: done, select: action === "enable" });
     else if (problem.code === "conflict") setResult({ ok: false, message: "This list changed. Check these settings, then try again." });
     else setResult({ ok: false, message: "We couldn’t change sharing. Check these settings, then try again." });
   }
@@ -145,8 +148,17 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
   return (
     <section className="wish-editor wish-share" aria-labelledby={heading} onKeyDown={keepOnEscape}>
       <h3 id={heading} ref={title} tabIndex={-1}>{share ? "Sharing is on" : "Share this list"}</h3>
-      {!share && <p>Sharing is off. Only family with Wish Lists access can see this list.</p>}
-      <WhoSees list={list} settings={settings} />
+      {url ? (
+        <div className="wish-share-link">
+          <label htmlFor={field}>Share link</label>
+          <input id={field} ref={address} type="text" readOnly value={url} onFocus={(event) => event.target.select()} />
+          <button className="tactile tactile-small" type="button" onClick={() => void copy(url)}>Copy link</button>
+        </div>
+      ) : (
+        <p>Sharing is off. Only family with Wish Lists access can see this list.</p>
+      )}
+      <p className="wish-status" role="status">{result?.ok && result.message}</p>
+      <p ref={failure} className="wish-problem" role="alert" tabIndex={-1}>{result && !result.ok && result.message}</p>
       <label className="wish-check">
         <input
           type="checkbox"
@@ -171,18 +183,6 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
         />
         Include wish notes
       </label>
-      {share && (
-        <label>
-          Share link
-          <input
-            ref={address}
-            type="text"
-            readOnly
-            value={shareURL(window.location.origin, share.token)}
-            onFocus={(event) => event.target.select()}
-          />
-        </label>
-      )}
       {share && confirming && (
         <Confirm
           {...confirmations[confirming].ask}
@@ -195,7 +195,6 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
       )}
       {share && !confirming && (
         <div className="wish-actions">
-          <button className="tactile tactile-small" type="button" onClick={() => void copy(shareURL(window.location.origin, share.token))}>Copy link</button>
           <button ref={(el) => { askers.current.replace = el; }} className="quiet-button" type="button" onClick={() => setConfirming("replace")}>Replace link</button>
           <button ref={(el) => { askers.current.revoke = el; }} className="quiet-button" type="button" onClick={() => setConfirming("revoke")}>Turn off sharing</button>
           <button className="quiet-button" type="button" onClick={onClose}>Done</button>
@@ -215,8 +214,7 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
           <button className="quiet-button" type="button" onClick={onClose}>Cancel</button>
         </div>
       )}
-      <p className="wish-status" role="status">{result?.ok && result.message}</p>
-      <p ref={failure} className="wish-problem" role="alert" tabIndex={-1}>{result && !result.ok && result.message}</p>
+      <WhoSees list={list} settings={settings} />
     </section>
   );
 }

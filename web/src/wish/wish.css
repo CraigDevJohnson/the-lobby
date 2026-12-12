@@ -1,5 +1,9 @@
 .wish-page {
   grid-template-columns: minmax(0, 1fr);
+  /* The site's gutter, and the boxes' padding below, stop growing with the
+     text size once they would take a phone's width from the words. At 100%
+     text on a screen 320px wide or more they are the sizes they always were. */
+  --gutter: clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem);
 }
 
 .wish-page .tactile-small {
@@ -21,8 +25,43 @@
   padding: clamp(1.5rem, 4.5vh, 3rem) var(--gutter) clamp(2.5rem, 6vh, 4rem);
 }
 
-.wish-main > .wish-detail {
+/* A shared list is one column, and its heading keeps to that column. */
+.wish-shared > :is(.wish-opening, .wish-detail) {
   max-width: 56rem;
+}
+
+.wish-shared .wish-detail > :first-child {
+  margin-top: 0;
+}
+
+/* Out of sight until a keyboard reaches it, then over the header's corner. */
+.wish-skip {
+  position: absolute;
+  top: 0.5rem;
+  left: var(--gutter);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
+  background: var(--seafoam-light);
+  padding: 0.4rem 1.25rem;
+  color: var(--navy);
+  font: 600 1.0625rem/1 var(--font-display);
+  text-decoration: none;
+}
+
+.wish-skip:not(:focus) {
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .wish-main > .lobby-status {
@@ -59,6 +98,8 @@
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
+  /* A long name on a Share link breaks rather than widen a phone's page. */
+  overflow-wrap: anywhere;
 }
 
 .wish-opening-icon {
@@ -84,12 +125,17 @@
   gap: 1rem;
 }
 
+/* With access lost the family picker is gone and the draft takes the row. */
+.wish-directory[hidden] + .wish-detail {
+  grid-column: 1 / -1;
+}
+
 .wish-panel {
   min-width: 0;
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--card);
-  padding: clamp(0.875rem, 2vw, 1.5rem);
+  padding: clamp(min(0.875rem, 4.5vw), 2vw, 1.5rem);
 }
 
 .wish-panel h2 {
@@ -222,6 +268,61 @@
   font: 700 0.8125rem/1.25 var(--font-body);
 }
 
+.wish-picker-note {
+  margin-top: 0.875rem;
+  font: 600 0.9375rem/1.35 var(--font-body);
+  text-wrap: pretty;
+}
+
+/* The phone's way into the picker: it names what the detail shows and opens
+   the whole picker in the page's flow. Wider, the picker is always open. */
+.wish-picker-toggle {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.875rem;
+  padding: 0.5rem min(0.75rem, 3.75vw);
+  border: 2px solid var(--navy);
+  border-radius: 0.625rem;
+  background: var(--seafoam-light);
+  color: var(--navy);
+  cursor: pointer;
+  font: 600 1rem/1.15 var(--font-display);
+  text-align: left;
+}
+
+.wish-picker-choice {
+  flex: 1 1 6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* With less room than the name's 6rem beside it, Change list and its
+   chevron move under the name, at the right. */
+.wish-picker-change {
+  flex: none;
+  margin-left: auto;
+  font: 700 0.8125rem/1.25 var(--font-body);
+}
+
+.wish-picker-chevron {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wish-picker-toggle[aria-expanded="true"] .wish-picker-chevron {
+  transform: rotate(180deg);
+}
+
 .wish-detail-header,
 .wish-item {
   display: flex;
@@ -259,7 +360,7 @@
   border: 2px solid var(--navy);
   border-radius: 0.75rem;
   background: var(--seafoam-light);
-  padding: 0.875rem;
+  padding: min(0.875rem, 4.5vw);
 }
 
 .wish-item-copy {
@@ -289,13 +390,13 @@
   gap: 0.875rem;
 }
 
-.wish-item h3,
-.wish-item h4,
+.wish-item :is(h2, h3, h4),
 .wish-editor h3 {
   margin: 0;
   font-family: var(--font-display);
   font-size: 1.1875rem;
   font-weight: 700;
+  letter-spacing: normal;
   line-height: 1.2;
   text-wrap: balance;
 }
@@ -308,7 +409,8 @@
 .wish-item p,
 .wish-list-notes p,
 .wish-share > p,
-.wish-share > ul {
+.wish-share-about > p,
+.wish-share-about > ul {
   max-width: 60ch;
   text-wrap: pretty;
 }
@@ -338,11 +440,36 @@
 .wish-purchase-group-header .quiet-button,
 .wish-detail-header .quiet-button,
 .wish-directory-actions .quiet-button {
-  padding-inline: 0.75rem;
+  padding-inline: min(0.75rem, 3.75vw);
   font-size: 0.9375rem;
 }
 
-.wish-remove-list,
+.wish-list-settings {
+  flex-basis: 100%;
+}
+
+.wish-list-settings[hidden] {
+  display: none;
+}
+
+.wish-item-editor > .wish-editor {
+  margin-top: 0;
+}
+
+.wish-editor .wish-remove-wish {
+  margin-top: 1rem;
+}
+
+.wish-start {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+.wish-reorder {
+  margin-top: 0.75rem;
+}
+
 .wish-empty,
 .wish-hint,
 .wish-status {
@@ -364,10 +491,11 @@
   overflow-wrap: anywhere;
 }
 
-.wish-list-notes h3 {
+.wish-list-notes :is(h2, h3) {
   font-family: var(--font-display);
   font-size: 1.0625rem;
   font-weight: 700;
+  letter-spacing: normal;
   line-height: 1.2;
 }
 
@@ -376,10 +504,41 @@
   white-space: pre-wrap;
 }
 
+/* Show all reads as a link and takes presses across a full-size target. */
+.wish-notes-more {
+  position: relative;
+  display: none;
+  margin-top: 0.375rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  cursor: pointer;
+  font: 600 0.9375rem/1.2 var(--font-body);
+  text-decoration: underline;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.22em;
+}
+
+.wish-notes-more::after {
+  content: "";
+  position: absolute;
+  inset: -0.8125rem -0.5rem;
+}
+
 .wish-field-hint {
   margin-top: -0.5rem;
   max-width: 60ch;
   font-size: 0.9375rem;
+}
+
+.wish-store-heading {
+  margin-top: 1rem;
+  font: 600 1.0625rem/1.2 var(--font-display);
+}
+
+.wish-store-heading + .wish-store-links {
+  margin-top: 0.5rem;
 }
 
 .wish-store-links {
@@ -582,8 +741,30 @@
 }
 
 .wish-status,
-.wish-problem {
+.wish-problem,
+.wish-question {
   font-weight: 700;
+}
+
+/* A glyph and a rule, not colour, mark a problem, so it survives forced colours. */
+.wish-problem:not(:empty) {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  border-left: 4px solid currentColor;
+  padding-left: 0.625rem;
+}
+
+.wish-problem:not(:empty)::before {
+  content: "!" / "";
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.375em;
+  height: 1.375em;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font: 800 0.8125em/1 var(--font-display);
 }
 
 .wish-purchase-groups {
@@ -615,7 +796,7 @@
   border: 2px solid var(--navy);
   border-radius: 0.75rem;
   background: var(--seafoam-light);
-  padding: clamp(0.75rem, 2vw, 1.125rem);
+  padding: clamp(min(0.75rem, 3.75vw), 2vw, 1.125rem);
   overflow-wrap: anywhere;
 }
 
@@ -635,6 +816,16 @@
 .wish-editor label {
   display: grid;
   gap: 0.25rem;
+}
+
+/* A wish's fields, kept on the page while its form asks about removing it. */
+.wish-editor-fields {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.wish-editor-fields[hidden] {
+  display: none;
 }
 
 .wish-editor label:not(.wish-check),
@@ -707,20 +898,47 @@
   margin: 0;
 }
 
-.wish-tag-fields legend {
-  padding: 0;
-  margin-bottom: 0.5rem;
-  font: 600 1.0625rem/1.2 var(--font-display);
+.wish-tag-details[open] > .wish-tag-fields {
+  margin-top: 0.5rem;
 }
 
 .wish-share {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
 
 .wish-share ul {
   margin: 0;
   padding-left: 1.25rem;
+}
+
+/* The link and its Copy control share a row while there is room, so what
+   the editor came for sits right under the heading. */
+.wish-share-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 0.25rem 0.75rem;
+}
+
+.wish-share-link label {
+  flex: 1 1 100%;
+}
+
+.wish-share .wish-share-link input {
+  flex: 1 1 16rem;
+  width: auto;
+  min-width: 0;
+}
+
+.wish-share-about {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.wish-share-about:not([open]) {
+  gap: 0;
 }
 
 /* An empty live region stays in the page, out of sight, so its first
@@ -774,9 +992,19 @@
   margin-top: 1rem;
 }
 
+/* Quieter than the word it counts, and still at least 4.5:1 on the panel. */
+.wish-summary-count {
+  margin-left: 0.375rem;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
 .wish-browse summary,
-.wish-received summary {
+.wish-received summary,
+.wish-share-about summary,
+.wish-tag-details summary {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   min-height: 2.75rem;
   font: 600 1.0625rem/1 var(--font-display);
@@ -784,7 +1012,9 @@
 }
 
 .wish-browse summary::before,
-.wish-received summary::before {
+.wish-received summary::before,
+.wish-share-about summary::before,
+.wish-tag-details summary::before {
   /* The disclosure already says whether it is open, so the sign is not read. */
   content: "+";
   content: "+" / "";
@@ -792,13 +1022,17 @@
 }
 
 .wish-browse details[open] summary::before,
-.wish-received[open] summary::before {
+.wish-received[open] summary::before,
+.wish-share-about[open] summary::before,
+.wish-tag-details[open] summary::before {
   content: "−";
   content: "−" / "";
 }
 
 .wish-browse summary::-webkit-details-marker,
-.wish-received summary::-webkit-details-marker {
+.wish-received summary::-webkit-details-marker,
+.wish-share-about summary::-webkit-details-marker,
+.wish-tag-details summary::-webkit-details-marker {
   display: none;
 }
 
@@ -918,7 +1152,7 @@
     background: var(--limb);
   }
 
-  :is(.wish-browse, .wish-received) summary:hover {
+  :is(.wish-browse, .wish-received, .wish-share-about, .wish-tag-details) summary:hover {
     text-decoration: underline;
     text-decoration-thickness: 0.09em;
     text-underline-offset: 0.22em;
@@ -933,11 +1167,9 @@
 }
 
 @media (min-width: 45.01rem) {
-  .wish-directory {
+  .wish-directory[data-fits] {
     position: sticky;
     top: 1rem;
-    max-height: calc(100dvh - 2rem);
-    overflow-y: auto;
   }
 }
 
@@ -946,22 +1178,23 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .wish-people {
-    grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr));
-    max-height: 10rem;
-    overflow-y: auto;
-    padding: 0.375rem;
-    margin-inline: -0.375rem;
+  .wish-picker-toggle {
+    display: flex;
   }
 
-  .wish-person {
-    height: 100%;
-    gap: 0.375rem;
+  .wish-picker:not([data-open]) {
+    display: none;
   }
 
-  .wish-person-mark {
-    width: 0.875rem;
-    height: 0.875rem;
+  .wish-list-notes p:not([data-open]) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
+  }
+
+  .wish-notes-more {
+    display: block;
   }
 
   .wish-directory-actions {

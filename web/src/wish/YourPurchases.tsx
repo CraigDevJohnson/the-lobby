@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { PurchaseChange, Wish, WishList } from "./api";
-import { yourPurchases } from "./purchases";
-import { ProblemLine, PurchaseControl, useFocusProblem, WishItem, type Failed, type Outcome } from "./WishCollection";
+import { canChangePurchase, yourPurchases, type Outcome } from "./purchases";
+import { ProblemLine, PurchaseControl, useFocusProblem, WishItem, type Failed } from "./WishCollection";
 
 export function YourPurchases({ lists, busy, onPurchase, onOpenList, onDone }: {
   lists: WishList[];
@@ -45,13 +45,19 @@ export function YourPurchases({ lists, busy, onPurchase, onOpenList, onDone }: {
               </div>
               <ul className="wish-items">
                 {wishes.map((wish) => (
-                  <WishItem key={wish.id} wish={wish} headingLevel="h4" problem={failed?.id === wish.id ? failed.message : ""}>
-                    <PurchaseControl
-                      wish={wish}
-                      pending={busy || pending === wish.id}
-                      onPurchase={(change) => void act(list, wish, change)}
-                    />
-                  </WishItem>
+                  <WishItem
+                    key={wish.id}
+                    wish={wish}
+                    headingLevel="h4"
+                    problem={failed?.id === wish.id ? failed.message : ""}
+                    actions={canChangePurchase(wish) && (
+                      <PurchaseControl
+                        wish={wish}
+                        pending={busy || pending === wish.id}
+                        onPurchase={(change) => void act(list, wish, change)}
+                      />
+                    )}
+                  />
                 ))}
               </ul>
             </section>

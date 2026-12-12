@@ -1,9 +1,10 @@
 import { type ClipboardEvent, type FormEvent, type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Confirm } from "../Confirm";
-import { budgets, isBudget, isPriority, limit, newID, normalizeLinks, priorities, readQuantity, webLink, type ListInput, type Problem, type WishInput } from "./api";
+import { addMissingScheme, budgets, isBudget, isPriority, limit, newID, normalizeLinks, priorities, readQuantity, webLink, type ListInput, type Problem, type WishInput } from "./api";
 import { budgetNames, choices, priorityNames } from "./browse";
-import { has, isRemoval, placeWish, removalWords, type Edit } from "./edit";
-import { productFromPaste } from "./paste";
+import { has, isRemoval, placeWish, removalWords, type Edit, type OpenEdit } from "./edit";
+import { pasteIntoWish, productFromPaste } from "./paste";
 import { WishImage } from "./WishImage";
 
 function text(data: FormData, name: string): string {
@@ -23,19 +24,39 @@ function checkBlank(input: HTMLInputElement) {
 }
 
 const utf8 = new TextEncoder();
+const notALink = "Enter a web address starting with https:// or http://.";
+
+// The scheme goes on when a link field is left and again on save, and
+// a link is judged as it will be saved, so shop.example/x never reads as wrong.
+function addScheme(input: HTMLInputElement) {
+  const link = addMissingScheme(input.value);
+  if (link !== input.value) input.value = link;
+}
+
+// The fields are text, not url, so a link without its scheme reaches the
+// save, which adds it, instead of being stopped by the browser.
+const linkField = { type: "text", inputMode: "url", autoCapitalize: "none", autoCorrect: "off", spellCheck: false } as const;
+
+function checkProductLink(input: HTMLInputElement): boolean {
+  const link = addMissingScheme(input.value).trim();
+  input.setCustomValidity(link && !webLink(link) ? notALink
+    : utf8.encode(link).length > limit.url ? "Keep the Product link to 2,048 bytes or fewer."
+    : "");
+  return input.validity.valid;
+}
 
 function validateLinks(form: HTMLFormElement | null): boolean {
   const inputs = form ? [...form.querySelectorAll<HTMLInputElement>('input[name="link"]')] : [];
   let valid = true;
   for (const input of inputs) {
-    const link = input.value.trim();
-    const message = link && !webLink(link) ? "Enter a web address starting with https:// or http://."
+    const link = addMissingScheme(input.value).trim();
+    const message = link && !webLink(link) ? notALink
       : utf8.encode(link).length > limit.linksBytes ? "Keep each external wish list link to 1,024 bytes or fewer."
       : "";
     input.setCustomValidity(message);
     if (message) valid = false;
   }
-  if (valid && utf8.encode(normalizeLinks(inputs.map((input) => input.value)).join("")).length > limit.linksBytes) {
+  if (valid && utf8.encode(normalizeLinks(inputs.map((input) => addMissingScheme(input.value))).join("")).length > limit.linksBytes) {
     const last = inputs.filter((input) => input.value.trim()).at(-1) ?? inputs[0];
     last?.setCustomValidity("Your external wish list links can hold 1,024 bytes together. Shorten or remove one.");
     return false;
@@ -76,7 +97,7 @@ export function applyEdit(edit: Exclude<Edit, { kind: "remove-list" | "remove-re
   }
 }
 
-function titleOf(edit: Edit): string {
+function titleOf(edit: OpenEdit): string {
   switch (edit.kind) {
     case "list":
       if (edit.list.revision > 0) return "Rename list";
@@ -89,7 +110,6 @@ function titleOf(edit: Edit): string {
       return edit.wish.title ? "Edit wish" : "Add a wish";
     case "remove-list":
       return "Remove list?";
-    case "remove-wish":
     case "remove-received":
       return "Remove wish?";
   }
@@ -101,38 +121,42 @@ function Suggestions({ id, list, tag, common }: { id: string; list: ListInput; t
   return <datalist id={id}>{[...values].map((value) => <option key={value} value={value} />)}</datalist>;
 }
 
+// Closed for a wish with no tags, so adding one stays short; open for one with tags.
 function TagFields({ list, wish, saving }: { list: ListInput; wish: WishInput; saving: boolean }) {
   const id = useId();
+  const [tagged] = useState(() => Boolean(wish.occasion?.trim() || wish.priority || wish.category?.trim() || wish.budget));
   const [priority, setPriority] = useState<string>(wish.priority ?? "");
   const [budget, setBudget] = useState<string>(wish.budget ?? "");
   return (
-    <fieldset className="wish-tag-fields">
-      <legend>Tags (optional)</legend>
-      <label>
-        Occasion
-        <input name="occasion" type="text" maxLength={limit.tag} list={`${id}-occasion`} autoComplete="off" defaultValue={wish.occasion} readOnly={saving} />
-      </label>
-      <Suggestions id={`${id}-occasion`} list={list} tag="occasion" common={["Birthday", "Holiday"]} />
-      <label>
-        Priority
-        <select name="priority" value={priority} aria-disabled={saving || undefined} onChange={(event) => { if (!saving) setPriority(event.target.value); }}>
-          <option value="">No priority</option>
-          {priorities.map((value) => <option key={value} value={value}>{priorityNames[value]}</option>)}
-        </select>
-      </label>
-      <label>
-        Category
-        <input name="category" type="text" maxLength={limit.tag} list={`${id}-category`} autoComplete="off" defaultValue={wish.category} readOnly={saving} />
-      </label>
-      <Suggestions id={`${id}-category`} list={list} tag="category" common={["Books", "Games", "Experiences"]} />
-      <label>
-        Budget
-        <select name="budget" value={budget} aria-disabled={saving || undefined} onChange={(event) => { if (!saving) setBudget(event.target.value); }}>
-          <option value="">No budget</option>
-          {budgets.map((value) => <option key={value} value={value}>{budgetNames[value]}</option>)}
-        </select>
-      </label>
-    </fieldset>
+    <details className="wish-tag-details" open={tagged}>
+      <summary aria-disabled={saving || undefined} onClick={(event) => { if (saving) event.preventDefault(); }}>Tags (optional)</summary>
+      <fieldset className="wish-tag-fields" aria-label="Tags">
+        <label>
+          Occasion
+          <input name="occasion" type="text" maxLength={limit.tag} list={`${id}-occasion`} autoComplete="off" defaultValue={wish.occasion} readOnly={saving} />
+        </label>
+        <Suggestions id={`${id}-occasion`} list={list} tag="occasion" common={["Birthday", "Holiday"]} />
+        <label>
+          Priority
+          <select name="priority" value={priority} aria-disabled={saving || undefined} onChange={(event) => { if (!saving) setPriority(event.target.value); }}>
+            <option value="">No priority</option>
+            {priorities.map((value) => <option key={value} value={value}>{priorityNames[value]}</option>)}
+          </select>
+        </label>
+        <label>
+          Category
+          <input name="category" type="text" maxLength={limit.tag} list={`${id}-category`} autoComplete="off" defaultValue={wish.category} readOnly={saving} />
+        </label>
+        <Suggestions id={`${id}-category`} list={list} tag="category" common={["Books", "Games", "Experiences"]} />
+        <label>
+          Budget
+          <select name="budget" value={budget} aria-disabled={saving || undefined} onChange={(event) => { if (!saving) setBudget(event.target.value); }}>
+            <option value="">No budget</option>
+            {budgets.map((value) => <option key={value} value={value}>{budgetNames[value]}</option>)}
+          </select>
+        </label>
+      </fieldset>
+    </details>
   );
 }
 
@@ -199,13 +223,17 @@ function ExternalListFields({ list, first, hint, saving }: {
               else inputs.current.delete(row.key);
             }}
             name="link"
-            type="url"
+            {...linkField}
             maxLength={limit.linksBytes}
             defaultValue={row.defaultValue}
             readOnly={saving}
             aria-describedby={hint}
             onPaste={pasteLink}
             onInput={(event) => validateLinks(event.currentTarget.form)}
+            onBlur={(event) => {
+              addScheme(event.currentTarget);
+              validateLinks(event.currentTarget.form);
+            }}
           />
           {removable && (
             <button
@@ -234,12 +262,21 @@ function ExternalListFields({ list, first, hint, saving }: {
   );
 }
 
-export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
-  edit: Edit;
+// Save, or Save and add another. On a form asking about its wish's removal,
+// the one submit is Remove, and the page reads that from the edit.
+export type Intent = "save" | "another";
+
+export function EditWishList({ edit, saving, problem, onSubmit, onCancel, onRemoveStep }: {
+  edit: OpenEdit;
   saving: boolean;
   problem: Problem | null;
-  onSubmit: (form: FormData, another: boolean) => void;
+  onSubmit: (form: FormData, intent: Intent) => void;
   onCancel: () => void;
+  // Offered on a saved wish: the form asks whether to remove it as a step of
+  // its own, with the draft kept out of sight, and Cancel there comes back to
+  // the draft as it was left. Called with the step to show on each move
+  // between the two, which the page keeps in the edit as removing.
+  onRemoveStep?: (removing: boolean) => void;
 }) {
   const heading = useId();
   const notesHint = useId();
@@ -249,12 +286,23 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
   const link = useRef<HTMLInputElement>(null);
   const listNotes = useRef<HTMLTextAreaElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const removeWish = useRef<HTMLButtonElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
+  const asking = edit.kind === "wish" && edit.removing === true;
+  const removing = asking || isRemoval(edit);
+  // Where focus starts in the step shown: a draft's first field, or the safe
+  // answer when the form asks about a removal, which can't be undone.
+  function focusStart() {
+    (removing ? cancel.current : first.current ?? listNotes.current ?? cancel.current)?.focus();
+  }
   useEffect(() => {
-    (first.current ?? listNotes.current ?? cancel.current)?.focus();
+    focusStart();
   }, []);
+  // A message takes focus. One that goes while it has it, as a lost sign-in's
+  // does once a check finds access again, leaves focus where the step starts.
   useEffect(() => {
     if (problem) alert.current?.focus();
+    else if (document.activeElement === document.body) focusStart();
   }, [problem]);
 
   // A removal asks first and has nothing to fill in, so it is a question
@@ -276,7 +324,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
           waiting="Removing…"
           pending={saving}
           onKeep={onCancel}
-          onConfirm={() => onSubmit(new FormData(), false)}
+          onConfirm={() => onSubmit(new FormData(), "save")}
           keepRef={cancel}
         />
       </div>
@@ -286,31 +334,50 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
   const adding = edit.kind === "wish" && edit.wish.title === "";
   const roomForAnother = adding && edit.list.wishes.length + (has(edit.list, edit.wish.id) ? 0 : 1) < limit.wishes;
 
+  function ask(next: boolean) {
+    flushSync(() => onRemoveStep?.(next));
+    (next ? cancel : removeWish).current?.focus();
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
-    if (edit.kind === "links" && !validateLinks(event.currentTarget)) {
-      event.currentTarget.reportValidity();
+    const form = event.currentTarget;
+    for (const input of form.querySelectorAll<HTMLInputElement>('input[name="url"], input[name="link"]')) addScheme(input);
+    const linksValid = edit.kind === "links" ? validateLinks(form) : !link.current || checkProductLink(link.current);
+    if (!linksValid) {
+      form.reportValidity();
       return;
     }
     const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
-    onSubmit(new FormData(event.currentTarget), submitter instanceof HTMLButtonElement && submitter.value === "another");
+    onSubmit(new FormData(form), submitter instanceof HTMLButtonElement && submitter.value === "another" ? "another" : "save");
   }
 
   function pasteProduct(event: ClipboardEvent<HTMLInputElement>) {
     const title = first.current;
     const url = link.current;
-    const product = productFromPaste(event.clipboardData.getData("text/plain"));
-    if (saving || !title || !url || !product) return;
+    if (saving || !title || !url) return;
+    const into = event.currentTarget === url ? "url" : "title";
+    const fields = pasteIntoWish(event.clipboardData.getData("text/plain"), into, { title: title.value, url: url.value });
+    if (!fields) return;
     event.preventDefault();
-    url.value = product.url;
-    if (!title.value.trim()) title.value = product.title;
+    if (title.value !== fields.title) title.value = fields.title;
+    url.value = fields.url;
     checkBlank(title);
+    checkProductLink(url);
+  }
+
+  // Escape on the step that asks about a wish's removal goes back to the
+  // draft. Inside the question, the question answers it first.
+  function cancelRemoval(event: KeyboardEvent<HTMLFormElement>) {
+    if (!asking || saving || event.key !== "Escape" || event.defaultPrevented) return;
+    event.preventDefault();
+    ask(false);
   }
 
   return (
-    <form className="wish-editor" aria-labelledby={heading} onSubmit={submit}>
-      <h3 id={heading}>{titleOf(edit)}</h3>
+    <form className="wish-editor" aria-labelledby={heading} onSubmit={submit} onKeyDown={cancelRemoval}>
+      <h3 id={heading}>{asking ? "Remove wish?" : titleOf(edit)}</h3>
       <fieldset>
         {edit.kind === "list" && (
           <label>
@@ -352,7 +419,7 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
         )}
         {edit.kind === "links" && <ExternalListFields list={edit.list} first={first} hint={linksHint} saving={saving} />}
         {edit.kind === "wish" && (
-          <>
+          <div className="wish-editor-fields" hidden={asking}>
             <label>
               Wish title
               <input
@@ -382,7 +449,21 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
             </label>
             <label>
               Product link (optional)
-              <input ref={link} name="url" type="url" maxLength={limit.url} defaultValue={edit.wish.url} readOnly={saving} onPaste={pasteProduct} aria-describedby={linkHint} />
+              <input
+                ref={link}
+                name="url"
+                {...linkField}
+                maxLength={limit.url}
+                defaultValue={edit.wish.url}
+                readOnly={saving}
+                aria-describedby={linkHint}
+                onPaste={pasteProduct}
+                onInput={(event) => checkProductLink(event.currentTarget)}
+                onBlur={(event) => {
+                  addScheme(event.currentTarget);
+                  checkProductLink(event.currentTarget);
+                }}
+              />
             </label>
             <p id={linkHint} className="wish-field-hint">When you add or change a link, The Lobby looks on that page for a picture.</p>
             {edit.wish.image && (
@@ -400,19 +481,36 @@ export function EditWishList({ edit, saving, problem, onSubmit, onCancel }: {
               <textarea name="notes" rows={3} maxLength={limit.notes} defaultValue={edit.wish.notes} readOnly={saving} />
             </label>
             <TagFields list={edit.list} wish={edit.wish} saving={saving} />
-          </>
+          </div>
         )}
         {problem && <p ref={alert} className="wish-problem" role="alert" tabIndex={-1}>{problem.message}</p>}
-        <div className="wish-actions">
-          <button className="tactile tactile-small" type="submit" aria-disabled={saving || undefined}>
-            {saving ? "Saving…" : "Save"}
+        {!asking && (
+          <div className="wish-actions">
+            <button className="tactile tactile-small" type="submit" aria-disabled={saving || undefined}>
+              {saving ? "Saving…" : "Save"}
+            </button>
+            {roomForAnother && <button className="quiet-button" type="submit" value="another" aria-disabled={saving || undefined}>Save and add another</button>}
+            <button ref={cancel} className="quiet-button" type="button" aria-disabled={saving || undefined} onClick={() => { if (!saving) onCancel(); }}>
+              {edit.kind === "wish" && edit.added > 0 ? "Done adding" : "Cancel"}
+            </button>
+          </div>
+        )}
+        {onRemoveStep && !asking && (
+          <button ref={removeWish} className="quiet-button wish-remove-wish" type="button" aria-disabled={saving || undefined} onClick={() => { if (!saving) ask(true); }}>
+            Remove this wish
           </button>
-          {roomForAnother && <button className="quiet-button" type="submit" value="another" aria-disabled={saving || undefined}>Save and add another</button>}
-          <button ref={cancel} className="quiet-button" type="button" aria-disabled={saving || undefined} onClick={() => { if (!saving) onCancel(); }}>
-            {edit.kind === "wish" && edit.added > 0 ? "Done adding" : "Cancel"}
-          </button>
-        </div>
+        )}
       </fieldset>
+      {asking && (
+        <Confirm
+          {...removalWords({ kind: "remove-wish", list: edit.list, wish: edit.wish })}
+          waiting="Removing…"
+          pending={saving}
+          onKeep={() => ask(false)}
+          onConfirm={() => onSubmit(new FormData(), "save")}
+          keepRef={cancel}
+        />
+      )}
     </form>
   );
 }
