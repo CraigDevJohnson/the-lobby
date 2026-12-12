@@ -232,6 +232,41 @@ func TestStatusListsBothProfiles(t *testing.T) {
 	}
 }
 
+func TestProfileNavigationErrors(t *testing.T) {
+	h := configured(t)
+	h.Adult.GatewayRootCA = ""
+	r := chi.NewRouter()
+	h.Routes(r)
+
+	for _, tc := range []struct {
+		name, path, token string
+		status            int
+		help              string
+	}{
+		{"unavailable", FilesPath + profile.AdultFileName, "good", http.StatusServiceUnavailable, "Craig"},
+		{"unknown", FilesPath + "other.mobileconfig", "good", http.StatusNotFound, "no profile"},
+		{"missing filename", FilesPath, "good", http.StatusNotFound, "no profile"},
+		{"signed out", FilesPath + profile.KidsFileName, "", http.StatusForbidden, "Cloudflare Access"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req.Header.Set("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+			req.Header.Set(access.Header, tc.token)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			if w.Code != tc.status || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Disposition") != "" {
+				t.Fatalf("status %d, headers %v", w.Code, w.Header())
+			}
+			if ct := w.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
+				t.Fatalf("got %s, want a readable HTML page", ct)
+			}
+			if body := w.Body.String(); !strings.Contains(body, tc.help) || !strings.Contains(body, `href="/admin"`) {
+				t.Errorf("missing recovery instructions in %q", body)
+			}
+		})
+	}
+}
+
 // An unset setting is never papered over with a placeholder: the status and
 // that profile's file say not configured, while the page and the other
 // profile still serve.

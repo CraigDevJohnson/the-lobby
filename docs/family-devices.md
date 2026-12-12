@@ -14,11 +14,13 @@ Everything in this page happens after the Zero Trust root's first apply and a de
 
 ## 2. Before the iPads
 
-Family Sharing is set up so that Ask to Buy covers both iPads and the approval requests arrive on Craig's iPhone. The kids profile leaves the App Store on (`allowAppInstallation` stays true) for exactly this: a new app is a question to a parent, not a locked door.
+Check [Ask to Buy in Family Sharing](https://support.apple.com/en-us/105055) for each child. The kids profile leaves app installation on (`allowAppInstallation` stays true). Family Sharing sends a parent the approval requests for eligible downloads. The profile cannot turn those requests on.
 
 ## 3. Each iPad
 
-The kids profile goes onto a supervised iPad only. On one that is not supervised, Safari refuses the download with "Profile Error: The field "ProhibitDisablement" contains an invalid value". Supervising erases the iPad once, and it needs a cable and Apple Configurator on the Mac (version 2.21 needs macOS 15.7 or later).
+Look for the [supervision message at the top of Settings](https://support.apple.com/en-us/102291). If **Family iPad** is already installed, see [Reinstalling or updating a profile](#6-reinstalling-or-updating-a-profile). Otherwise, if the iPad is already supervised, go to step 6.
+
+**Stop before downloading if the iPad is unsupervised.** The filter locks require supervision. Safari can refuse the profile with an invalid `ProhibitDisablement` value. Setting up supervision **erases the iPad**. Check the backup first. You need a cable and Apple Configurator, the device setup app for Mac (version 2.21 needs macOS 15.7 or later).
 
 The order matters. Up to iPadOS 26 a backup can carry whether the iPad was supervised, so restoring the iPad's own backup, from iCloud as well as from the Mac, can bring the unsupervised state back. From iPadOS 27, Apple says, a backup no longer holds the supervision status. So the iPad is updated before it is backed up.
 
@@ -27,19 +29,27 @@ The order matters. Up to iPadOS 26 a backup can carry whether the iPad was super
 3. Erase it: Settings › General › Transfer or Reset iPad › Erase All Content and Settings, with the iPad's passcode and its Apple Account password. Leave it on "Hello" and connect it to the Mac.
 4. In Apple Configurator, select the iPad and choose Prepare. Manual Configuration, with Supervise devices on and "Allow devices to pair with other computers" off. "Do not enroll in Device Management". Skip the Managed Apple Account sign-in. A new organization with only its name filled in, and "Generate a new supervision identity"; the second iPad takes the same organization. Skip no Setup Assistant panes, so the restore choice still appears.
 5. Set the iPad up again: "Set Up Without Another Device", then "From iCloud Backup" on the Transfer Your Apps & Data screen, and the backup from step 3.2. Never restore from a backup on the Mac: Configurator's restore leaves a supervised device unsupervised, and the Finder's can.
-6. Check before going on. The main Settings page says "This iPad is supervised" under the Search field; without that line the profile is refused again. Find My and iCloud Backup are on, because the profile locks the account's settings.
-7. Put the kids profile on. On the Mac, download `kids-ipad.mobileconfig` from `https://craigdevjohnson.com/admin` (one-time code to the adult's address first), then in Configurator select the iPad and choose Add › Profiles; it goes on with nothing to tap on the iPad. Or open the page's link in Safari on the iPad, then Settings › General › VPN & Device Management › the downloaded profile › Install. Both land with removal disallowed, because the device is supervised.
+6. Check for "This iPad is supervised" at the top of Settings. Check Find My and iCloud Backup before installing. The profile blocks account changes, erasing the iPad from Settings, deleting apps, adding VPN configurations and installing more profiles by hand. It locks the family's DNS filter, limits adult websites in Safari and prevents removal on the iPad.
+7. On the Mac, open `https://craigdevjohnson.com/admin` and sign in as an adult. Choose **Download iPad profile**. In Configurator, select the iPad and choose **Add**, then **Profiles**. Choose `kids-ipad.mobileconfig`. For a first installation you can also [use Safari on the iPad](#install-with-safari). Check for **Family iPad** under **VPN & Device Management**. Before handing the iPad back, [sign out of Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/#log-out-as-a-user) on the iPad if you signed in there. This ends the Access sign-in across applications.
 8. In Configurator, Settings › Organizations › the organization › the Gear button › Export Organization. Keep the file and its password somewhere other than the Mac: with pairing to other computers off, another Mac needs this organization before it can manage these iPads.
 
 A supervised iPad is not protected by Activation Lock unless a device management service allows it, and none does here.
 
 The steps were checked on 2026-11-18 against Apple's Configurator guide for version 2.21 and its Platform Deployment guide ("Back up managed Apple devices", "About Apple device supervision", "Activation Lock"). Both iPads were supervised and given the profile that day.
 
+### Install with Safari
+
+1. Open `https://craigdevjohnson.com/admin` in Safari on the device. If you're on a computer, choose **Copy page link** and send the page address to that device. Sign in as an adult.
+2. Choose **Download iPad profile** or **Download iPhone profile** and tap **Allow**.
+3. In Settings, tap **Profile Downloaded**. [Apple removes an uninstalled download after eight minutes](https://support.apple.com/en-us/102400). If it expires, download it again.
+4. Look for **Family iPad** or **Family iPhone**. Tap **Install**. Enter the device passcode if asked. Read the warning, tap **Install** again and confirm. Tap **Done**.
+5. In Settings, open **General**, then **VPN & Device Management**. Check that the matching profile is installed. Follow the [verification checklist](#verification-checklist) after the device's remaining steps.
+
 ## 4. Each iPhone
 
 1. Install the Cloudflare One Agent from the App Store (the WARP client's current name). Open it, choose the Zero Trust login, team name `craigdevjohnson`, and sign in with the one-time code sent to the adult's address.
-2. Open `https://craigdevjohnson.com/admin` in Safari, sign in with the one-time code, and tap the adult profile. Then Settings › General › VPN & Device Management › the downloaded profile › Install.
-3. Settings › General › About › Certificate Trust Settings: turn on full trust for the Cloudflare Gateway certificate. Inspection fails silently without this step.
+2. [Install with Safari](#install-with-safari) on the iPhone. In the **Family iPhone** profile details, check the subject name on the Cloudflare Gateway root certificate.
+3. Open **Settings**, **General**, **About**, then **Certificate Trust Settings**. [Turn on full trust](https://support.apple.com/en-us/102390) only for the root certificate with that name. If the name matches, confirm with **Continue**. If you cannot match the name, stop and check with Craig.
 
 A profile installed by hand applies on cellular as well as Wi-Fi, which an MDM-pushed one would not.
 
@@ -57,7 +67,7 @@ Optionally, later, `lock_client = true` in the same file and another apply (`inf
 
 ## 6. Reinstalling or updating a profile
 
-The identifiers inside each profile are stable, so installing a new copy replaces the old one. On an iPhone that is step 4.2 again. On an iPad it is a Configurator step: the kids profile both disallows its own removal and, through `allowUIConfigurationProfileInstallation = false`, stops profiles being installed by hand on the device, so Safari cannot do it a second time. Connect the iPad to the Mac and add the new file in Configurator.
+Installing a new copy replaces the old one. On an iPhone repeat steps 4.2 and 4.3. On an iPad the profile prevents manual installation of more profiles and blocks its own removal. To update it, connect the iPad to the Mac and add the new file in Configurator.
 
 Erasing an iPad removes supervision as well, so section 3 starts again. With the profile on, the iPad cannot be erased from its own Settings; Configurator does it (Actions › Advanced › Erase All Content and Settings).
 
@@ -68,7 +78,8 @@ On an iPad:
 - `https://1.1.1.1/help` reports DNS over HTTPS in use.
 - Settings shows "This iPad is supervised" under the Search field.
 - Settings › General › VPN & Device Management › the profile shows no Remove button.
-- A VPN app from the App Store cannot turn on.
+- A VPN app from the App Store cannot add a VPN configuration.
+- In Safari, check that a site the family filter blocks stays blocked.
 - Settings › General › Transfer or Reset iPad › Erase All Content and Settings is greyed out.
 - Zero Trust › Insights › Logs › DNS shows the iPad's queries under the Kids location.
 

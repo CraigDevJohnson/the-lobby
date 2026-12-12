@@ -10,11 +10,14 @@ package devices
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"html"
 	"io/fs"
 	"log/slog"
 	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -35,6 +38,8 @@ const (
 
 	// What iOS expects a configuration profile to be served as.
 	contentType = "application/x-apple-aspen-config"
+
+	signInHelp = "Open Family devices and sign in through Cloudflare Access with an adult’s email address."
 )
 
 type Handler struct {
@@ -56,7 +61,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(h.guard)
 		r.Get(PagePath, h.page)
-		r.Get(FilesPath+"{name}", h.file)
+		r.Get(FilesPath+"*", h.file)
 		r.Get(StatusPath, h.status)
 	})
 }
@@ -69,7 +74,7 @@ func (h *Handler) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.Access == nil {
 			if h.Env != "local" {
-				writeError(w, http.StatusServiceUnavailable, "access_not_configured", "the family devices page has no Access application yet")
+				writeError(w, r, http.StatusServiceUnavailable, "access_not_configured", "Craig needs to finish setting up access to Family devices.")
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -78,12 +83,12 @@ func (h *Handler) guard(next http.Handler) http.Handler {
 		tok := access.TokenFromRequest(r)
 		if tok == "" {
 			h.Log.Warn("family devices request without an Access token", "path", r.URL.Path)
-			writeError(w, http.StatusForbidden, "forbidden", "this page is reached through Cloudflare Access")
+			writeError(w, r, http.StatusForbidden, "forbidden", signInHelp)
 			return
 		}
 		if _, err := h.Access.Verify(r.Context(), tok); err != nil {
 			h.Log.Warn("family devices access token rejected", "path", r.URL.Path, "err", err)
-			writeError(w, http.StatusForbidden, "forbidden", "this page is reached through Cloudflare Access")
+			writeError(w, r, http.StatusForbidden, "forbidden", signInHelp)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -131,10 +136,10 @@ func (h *Handler) render(name string) ([]byte, error) {
 // status tells the page whether both profiles can be served: the two files,
 // or 503 not_configured while a setting is unset. Nothing with a placeholder
 // in it is ever served, so the page says so instead.
-func (h *Handler) status(w http.ResponseWriter, _ *http.Request) {
+func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
 	for _, e := range entries {
 		if _, err := h.render(e.File); err != nil {
-			h.notConfigured(w, e.File, err)
+			h.notConfigured(w, r, e.File, err)
 			return
 		}
 	}
@@ -146,15 +151,14 @@ func (h *Handler) status(w http.ResponseWriter, _ *http.Request) {
 // file serves one profile with the headers iOS wants: the profile content
 // type, and the file's own name for the download.
 func (h *Handler) file(w http.ResponseWriter, r *http.Request) {
-	name := chi.URLParam(r, "name")
+	name := chi.URLParam(r, "*")
 	data, err := h.render(name)
 	if errors.Is(err, errUnknownProfile) {
-		w.Header().Set("Cache-Control", "no-store")
-		http.NotFound(w, r)
+		writeError(w, r, http.StatusNotFound, "unknown_profile", "There’s no profile at this address. Choose a download on the Family devices page.")
 		return
 	}
 	if err != nil {
-		h.notConfigured(w, name, err)
+		h.notConfigured(w, r, name, err)
 		return
 	}
 	w.Header().Set("Content-Type", contentType)
@@ -167,18 +171,53 @@ func (h *Handler) file(w http.ResponseWriter, r *http.Request) {
 // notConfigured answers 503 not_configured. An unset setting is expected
 // until the Zero Trust root has been applied and its outputs carried over;
 // anything else is a setting with a wrong value, and is logged as such.
-func (h *Handler) notConfigured(w http.ResponseWriter, file string, err error) {
+func (h *Handler) notConfigured(w http.ResponseWriter, r *http.Request, file string, err error) {
 	if errors.Is(err, profile.ErrNotConfigured) {
 		h.Log.Info("family device profile not configured", "file", file, "err", err)
 	} else {
 		h.Log.Error("family device profile cannot be rendered", "file", file, "err", err)
 	}
-	writeError(w, http.StatusServiceUnavailable, "not_configured", "the device profiles are not configured yet")
+	writeError(w, r, http.StatusServiceUnavailable, "not_configured", "The device profiles aren’t ready yet. Ask Craig to finish setting them up.")
 }
 
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	w.Header().Set("Content-Type", "application/json")
+func writeError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Add("Vary", "Accept")
+	if strings.HasPrefix(r.URL.Path, FilesPath) && strings.Contains(r.Header.Get("Accept"), "text/html") {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(status)
+		_, _ = fmt.Fprintf(w, errorPage, html.EscapeString(message))
+		return
+	}
+	if status == http.StatusNotFound {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "message": message})
 }
+
+const errorPage = `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family devices · The Lobby</title>
+<style>
+body {
+  max-width: 32rem;
+  margin: 10vh auto;
+  padding: 0 1.25rem;
+  background: #e2f6f1;
+  color: #233552;
+  font: 1.125rem/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+a { color: inherit; font-weight: bold; }
+</style>
+<main>
+  <h1>Family devices</h1>
+  <p>%s</p>
+  <a href="/admin">Back to Family devices</a>
+</main>
+</html>`
