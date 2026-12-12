@@ -62,9 +62,12 @@ var ErrWishNotBuyer = errors.New("not the wish's buyer")
 // archive already holds MaxReceived wishes.
 var ErrReceivedFull = errors.New("the received wishes are full")
 
-// ErrListFull is a received wish put back refused because the list already
-// holds MaxWishes wishes.
+// ErrListFull means a move or restore would exceed MaxWishes.
 var ErrListFull = errors.New("the wish list is full")
+
+// ErrWishOnList means the destination already holds the wish ID in its
+// active or Received wishes.
+var ErrWishOnList = errors.New("the wish is already on the list")
 
 type Member struct {
 	Email      string
@@ -400,6 +403,14 @@ type Store interface {
 	// received when Received holds MaxReceived is ErrReceivedFull, and one
 	// restored when the list holds MaxWishes is ErrListFull.
 	ChangeReceivedWish(ctx context.Context, by WishEditor, target WishList, wishID string, action ReceivedAction) (WishList, error)
+	// MoveWish appends an active wish to another list the same editor can
+	// change. Both lists advance one revision or neither changes. Only the
+	// moved wish loses its purchase marks. The membership and grants must
+	// still match (ErrAccessChanged). Both lists must be distinct, saved
+	// and current, and the wish must still be active (ErrConflict).
+	// A destination at capacity returns ErrListFull. A matching wish ID,
+	// including one in Received, returns ErrWishOnList.
+	MoveWish(ctx context.Context, by WishEditor, source, destination WishList, wishID string) (from, to WishList, err error)
 	// DeleteWishList deletes the list l names by Kind, ID and Revision, with
 	// its marks and its public link, on the same conditions as SaveWishList.
 	DeleteWishList(ctx context.Context, by WishEditor, l WishList) error
@@ -491,15 +502,26 @@ func wishLinkKey(token string) string {
 	return "wishlink#" + hex.EncodeToString(digest[:])
 }
 
-// A wishChange is one change to the list kept at key, for either store to
-// make whole: every fence holds as the list is written, and the list written
-// over is the one apply was given. apply gets its own copy, the zero
-// WishList when there is none there, and answers the zero WishList to delete
-// it, or the list as given to leave it alone.
+// apply receives one private copy per key in key order. An empty WishList
+// represents an absent record on input and a deletion on output.
 type wishChange struct {
-	key    string
+	keys   []string
 	fences []wishFence
-	apply  func(stored WishList) (WishList, error)
+	apply  func(stored []WishList) ([]WishList, error)
+}
+
+func singleListResult(lists []WishList, err error) (WishList, error) {
+	if err != nil {
+		return WishList{}, err
+	}
+	return lists[0], nil
+}
+
+func changeOneList(apply func(stored WishList) (WishList, error)) func([]WishList) ([]WishList, error) {
+	return func(stored []WishList) ([]WishList, error) {
+		next, err := apply(stored[0])
+		return []WishList{next}, err
+	}
 }
 
 // wishFence is a membership a change needs, and what the change answers
@@ -529,10 +551,19 @@ func (l WishList) changed(next WishList) bool {
 	return l.Revision != next.Revision || l.PurchaseRevision != next.PurchaseRevision
 }
 
+func anyChanged(stored, next []WishList) bool {
+	for i, l := range stored {
+		if l.changed(next[i]) {
+			return true
+		}
+	}
+	return false
+}
+
 // wishEdit is a change by an editor: a personal list is always their own.
 func wishEdit(by WishEditor, l WishList, apply func(stored WishList) (WishList, error)) (wishChange, error) {
 	key, err := wishKey(l.Kind, l.ID, by.Email, by.Generation)
-	return wishChange{key, []wishFence{{by, ErrAccessChanged}}, apply}, err
+	return wishChange{[]string{key}, []wishFence{{by, ErrAccessChanged}}, changeOneList(apply)}, err
 }
 
 func saveWish(by WishEditor, l WishList) (wishChange, error) {
@@ -592,6 +623,48 @@ func (l WishList) received(wishID string, action ReceivedAction) (WishList, erro
 	return l, nil
 }
 
+func moveWish(by WishEditor, source, destination WishList, wishID string) (wishChange, error) {
+	asked := []WishList{source, destination}
+	keys := make([]string, len(asked))
+	for i, l := range asked {
+		key, err := wishKey(l.Kind, l.ID, by.Email, by.Generation)
+		if err != nil {
+			return wishChange{}, err
+		}
+		keys[i] = key
+	}
+	if keys[0] == keys[1] || source.ID == destination.ID {
+		return wishChange{}, ErrConflict
+	}
+	return wishChange{keys, []wishFence{{by, ErrAccessChanged}}, func(stored []WishList) ([]WishList, error) {
+		for i, l := range asked {
+			if stored[i].ID == "" || stored[i].ID != l.ID || stored[i].Revision != l.Revision {
+				return nil, ErrConflict
+			}
+		}
+		return stored[0].movedTo(stored[1], wishID)
+	}}, nil
+}
+
+func (l WishList) movedTo(to WishList, wishID string) ([]WishList, error) {
+	i := wishAt(l.Wishes, wishID)
+	switch {
+	case i < 0:
+		return nil, ErrConflict
+	case wishAt(to.Wishes, wishID) >= 0 || wishAt(to.Received, wishID) >= 0:
+		return nil, ErrWishOnList
+	case len(to.Wishes) >= MaxWishes:
+		return nil, ErrListFull
+	}
+	to.Wishes = append(slices.Clone(to.Wishes), l.Wishes[i])
+	l.Wishes = slices.Delete(slices.Clone(l.Wishes), i, i+1)
+	delete(l.Purchases, wishID)
+	delete(to.Purchases, wishID)
+	l.Revision++
+	to.Revision++
+	return []WishList{l, to}, nil
+}
+
 func wishAt(wishes []Wish, id string) int {
 	return slices.IndexFunc(wishes, func(w Wish) bool { return w.ID == id })
 }
@@ -641,7 +714,7 @@ func purchaseWish(target WishList, token string, shopper *WishEditor, p WishPurc
 	case shopper != nil:
 		fences = append(fences, wishFence{*shopper, ErrAccessChanged})
 	}
-	return wishChange{key, append(fences, target.recipient(token != "")...), func(stored WishList) (WishList, error) {
+	return wishChange{[]string{key}, append(fences, target.recipient(token != "")...), changeOneList(func(stored WishList) (WishList, error) {
 		if stored.ID != target.ID || token != "" && stored.Share.Token != token {
 			return WishList{}, ErrNotFound
 		}
@@ -653,7 +726,7 @@ func purchaseWish(target WishList, token string, shopper *WishEditor, p WishPurc
 			return WishList{}, ErrConflict
 		}
 		return next, nil
-	}}, nil
+	})}, nil
 }
 
 func (l WishList) purchased(p WishPurchase) (WishList, error) {

@@ -352,6 +352,7 @@ func TestWishListsAreServedBehindTheirGrant(t *testing.T) {
 		{http.MethodGet, wish.FamilyPath},
 		{http.MethodPut, wish.ListsPath},
 		{http.MethodDelete, wish.ListsPath},
+		{http.MethodPost, wish.MovePath},
 		{http.MethodPost, wish.SharePath},
 		{http.MethodPost, wish.PurchasePath},
 	} {

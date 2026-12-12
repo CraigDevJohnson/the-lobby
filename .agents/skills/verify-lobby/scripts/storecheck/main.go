@@ -345,10 +345,10 @@ func (p *pair) one() {
 	// The wish lists' rules are most of the store's, and the connections' come
 	// next, so most calls go there. A Member who is not there, or is marked,
 	// can have none of it, so most calls are on one who is.
-	what := p.r.Intn(27)
+	what := p.r.Intn(28)
 	switch p.r.Intn(6) {
 	case 0, 1:
-		what = 22 + p.r.Intn(5)
+		what = 22 + p.r.Intn(6)
 	case 2:
 		what = 14 + p.r.Intn(8)
 	case 3:
@@ -518,7 +518,43 @@ func (p *pair) one() {
 		p.same("ChangeReceivedWish", func(s store.Store) (any, error) {
 			return s.ChangeReceivedWish(p.ctx, by, l, id, action)
 		})
+	case 27:
+		from := p.list()
+		to := p.findOrCreateDestination(from, email)
+		id := pick(p, wishIDs)
+		if len(from.Wishes) > 0 && p.often() {
+			id = pick(p, from.Wishes).ID
+		}
+		by := p.editor(p.ownerOf(from, p.ownerOf(to, email)), store.WishGrant, "lobby-admin")
+		p.same("MoveWish", func(s store.Store) (any, error) {
+			source, destination, err := s.MoveWish(p.ctx, by, from, to, id)
+			return []store.WishList{source, destination}, err
+		})
 	}
+}
+
+func (p *pair) findOrCreateDestination(from store.WishList, email string) store.WishList {
+	to := p.list()
+	if to.ID != from.ID || !p.often() {
+		return to
+	}
+	lists, _ := p.memory.ListWishLists(p.ctx)
+	if others := slices.DeleteFunc(lists, func(l store.WishList) bool { return l.ID == from.ID }); len(others) > 0 {
+		return pick(p, others)
+	}
+	made := store.WishList{ID: listIDs[0], Kind: store.WishManaged, Name: "A list", Wishes: []store.Wish{}}
+	if made.ID == from.ID {
+		made.ID = listIDs[1]
+	}
+	by := p.editor(email, p.need(made.Kind)...)
+	p.same("SaveWishList", func(s store.Store) (any, error) {
+		saved, err := s.SaveWishList(p.ctx, by, made)
+		if err == nil {
+			to = saved
+		}
+		return saved, err
+	})
+	return to
 }
 
 func (p *pair) need(kind string) []string {
@@ -676,4 +712,4 @@ func (p *pair) everything() {
 }
 
 // storeMethods is how many methods store.Store has that storecheck knows of.
-const storeMethods = 36
+const storeMethods = 37
