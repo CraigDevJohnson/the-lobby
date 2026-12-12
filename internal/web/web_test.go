@@ -565,12 +565,17 @@ func TestIndexServesWelcomeForSigninOutcome(t *testing.T) {
 		// The masked address the site sends is named.
 		"not-invited&as=j%E2%80%A6%40example.test": "welcome not-invited j…@example.test",
 		// An as= in any other shape is never written into the page.
-		"not-invited&as=%3Cscript%3Ealert(1)%3C%2Fscript%3E":                 "welcome not-invited That address",
-		"not-invited&as=jane%40example.test":                                 "welcome not-invited That address",
-		"not-invited&as=J%E2%80%A6%40example.test":                           "welcome not-invited That address",
-		"not-invited&as=j%E2%80%A6%40example.test%3Cimg%20src%3Dx%3E":        "welcome not-invited That address",
-		"not-invited&as=j%E2%80%A6%40example.test%0A":                        "welcome not-invited That address",
-		"not-invited&as=j%E2%80%A6%40aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.test": "welcome not-invited That address",
+		"not-invited&as=%3Cscript%3Ealert(1)%3C%2Fscript%3E":            "welcome not-invited That address",
+		"not-invited&as=jane%40example.test":                            "welcome not-invited That address",
+		"not-invited&as=J%E2%80%A6%40example.test":                      "welcome not-invited That address",
+		"not-invited&as=j%E2%80%A6%40example.test%3Cimg%20src%3Dx%3E":   "welcome not-invited That address",
+		"not-invited&as=j%E2%80%A6%40example.test%0A":                   "welcome not-invited That address",
+		"not-invited&as=%3Csvg%20onload%3Dalert(1)%3Ea%E2%80%A6%40b.cd": "welcome not-invited That address",
+		// 29 characters is the longest mask, counted as the screens count it.
+		"not-invited&as=j%E2%80%A6%40aaaaaaaaaaaaaaaaaaaaa.test":  "welcome not-invited j…@aaaaaaaaaaaaaaaaaaaaa.test",
+		"not-invited&as=j%E2%80%A6%40aaaaaaaaaaaaaaaaaaaaaa.test": "welcome not-invited That address",
+		// A domain may hold only letters, digits, hyphens and dots.
+		"not-invited&as=j%E2%80%A6%40exam_ple.test": "welcome not-invited That address",
 	} {
 		res, body := get(t, srv, "/?signin="+outcome)
 		if res.StatusCode != http.StatusOK || body != want {

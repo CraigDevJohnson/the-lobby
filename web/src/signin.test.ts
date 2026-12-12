@@ -31,6 +31,7 @@ test("an as= in any other shape is never shown", () => {
     "<script>alert(1)</script>",
     "<b>j</b>…@example.test",
     "j…@example.test<img src=x>",
+    "<svg onload=alert(1)>a…@b.cd",
     "jane@example.test",
     "j...@example.test",
     "J…@example.test",
