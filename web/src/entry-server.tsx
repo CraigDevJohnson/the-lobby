@@ -12,9 +12,11 @@ import { SignedOut } from "./SignedOut";
 import { SharedWishList } from "./wish/SharedWishList";
 import { WishLists } from "./wish/WishLists";
 import { LetsPlanSoccer } from "./soccer/LetsPlanSoccer";
+import { PRERENDERED_NOTICES, type SignInNotice } from "./signin";
 import { WelcomePage } from "./Welcome";
 
 export { PAGES, renderDocument, routeHeadLinks } from "./pages";
+export { PRERENDERED_NOTICES };
 
 // The same screen main.tsx hydrates for each page.
 const screens: Record<Page, ReactNode> = {
@@ -33,6 +35,8 @@ const screens: Record<Page, ReactNode> = {
   devices: <FamilyDevices />,
 };
 
-export function render(page: Page): string {
-  return renderToString(<StrictMode>{screens[page]}</StrictMode>);
+// A notice is a sign-in outcome for the welcome to explain.
+export function render(page: Page, notice?: SignInNotice): string {
+  const screen = page === "welcome" && notice ? <WelcomePage notice={notice} /> : screens[page];
+  return renderToString(<StrictMode>{screen}</StrictMode>);
 }

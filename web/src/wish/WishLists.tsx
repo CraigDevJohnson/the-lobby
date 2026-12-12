@@ -149,6 +149,8 @@ export function WishLists() {
   }, []);
   // The header follows the problem shown, and an open draft's once access is lost.
   const problem = view.kind === "problem" ? view : view.kind === "ok" ? view.lost : undefined;
+  // Sign out is there from the start, so the header doesn't shift when the
+  // first answer lands; only a signed-out answer takes it away.
   const signedOut = problem?.code === "signed_out";
 
   return (
@@ -173,7 +175,7 @@ export function WishLists() {
           {!signedOut && (
             <nav className="wish-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">Back to Tools</a>
-              {view.kind !== "checking" && <SignOut />}
+              <SignOut />
             </nav>
           )}
         </div>

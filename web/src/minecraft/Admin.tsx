@@ -247,7 +247,9 @@ export function MinecraftAdmin() {
     </button>
   );
 
-  const member = scene !== "checking" && scene !== "signed-out";
+  // Sign out is there from the start, so the header doesn't shift when the
+  // first answer lands; only a signed-out answer takes it away.
+  const member = scene !== "signed-out";
   // The worlds the grid has, for the width the page's cards share.
   const columns = mods?.kind === "listed" ? mods.worlds.length : 0;
 

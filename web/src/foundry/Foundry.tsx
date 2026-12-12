@@ -551,7 +551,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
 // Check availability: the state in large letters beside its mark, when it
 // was checked, what it means, the one change that fits the state, and Check
 // again. It keeps its place whatever the state, and until the first answer
-// it says it is checking.
+// it says it is checking, with room kept for what the answer brings.
 function CheckAvailability({
   admin,
   avail,
@@ -631,12 +631,15 @@ function CheckAvailability({
             <p className="fd-message">{message}</p>
           </>
         ) : (
-          <p className="fd-state" role="status">
-            <span className="fd-mark fd-mark-checking">
-              <Dots />
-            </span>
-            <span className="fd-state-words">Checking Foundry…</span>
-          </p>
+          <>
+            <p className="fd-state fd-state-checking" role="status">
+              <span className="fd-mark fd-mark-checking">
+                <Dots />
+              </span>
+              <span className="fd-state-words">Checking Foundry…</span>
+            </p>
+            <div className={admin ? "fd-answer-pending fd-answer-pending-admin" : "fd-answer-pending"} />
+          </>
         )}
         {d && (offered || request.kind === "refused") && (
           <ChangeControls

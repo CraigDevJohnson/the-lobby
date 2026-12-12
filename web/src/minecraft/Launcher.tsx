@@ -500,7 +500,9 @@ export function Launcher() {
     }
   }, [view, check, say]);
 
-  const member = view.kind !== "checking" && view.kind !== "signed-out";
+  // Sign out is there from the start, so the header doesn't shift when the
+  // first answer lands; only a signed-out answer takes it away.
+  const member = view.kind !== "signed-out";
   // The lead says what to do now. Until access is confirmed it only says
   // what the page is for, and a Member who can't use the Launcher sees the
   // problem in its place.

@@ -42,9 +42,12 @@
   box-sizing: border-box;
 }
 
+/* A classic scrollbar's place is kept even when the page fits, so the
+   column doesn't move sideways when an answer makes the page scroll. */
 html {
   -webkit-text-size-adjust: 100%;
   scrollbar-color: var(--navy-soft) var(--seafoam);
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -1697,9 +1700,11 @@ a:hover {
   text-wrap: balance;
 }
 
+/* As tall as the longest status, two lines or three on the narrowest
+   phones, so the profiles under it stay put when the check answers. */
 .devices-status {
   max-width: 62ch;
-  min-height: 1.5em;
+  min-height: 3em;
   margin-top: 1.25rem;
   font-weight: 600;
   text-wrap: pretty;
@@ -1792,6 +1797,12 @@ a:hover {
 @media (max-width: 44rem) {
   .devices-profile {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 24rem) {
+  .devices-status {
+    min-height: 4.5em;
   }
 }
 
@@ -3584,6 +3595,15 @@ a:hover {
 .tool-footer {
   position: relative;
   margin-top: 6rem;
+}
+
+/* While a Tool page checks access, the ground waits unseen, so it doesn't
+   slide down the view when the answer pushes it below the fold. Without
+   scripts no answer comes, so there it shows at once. */
+@media (scripting: enabled) {
+  .page:has(> main[aria-busy="true"]) > .tool-footer {
+    visibility: hidden;
+  }
 }
 
 .tool-terrace {
@@ -5401,6 +5421,23 @@ a:hover {
 
 .fd-state:focus-visible {
   outline-offset: 6px;
+}
+
+/* Until the first answer, the card keeps the room that answer takes in the
+   usual states, so Check again and what follows the card stay put when it
+   lands: a state of two lines, when it was checked and a meaning of two
+   lines, and on Foundry Admin Start Foundry. A state on one line, or Stop
+   Foundry in place of Start, leaves the card a line or so shorter. */
+.fd-state-checking {
+  min-height: 2.1em;
+}
+
+.fd-answer-pending {
+  min-height: 5.8rem;
+}
+
+.fd-answer-pending-admin {
+  min-height: 10.675rem;
 }
 
 .fd-mark {

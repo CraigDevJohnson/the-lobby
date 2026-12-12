@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { PAGES } from "./pages";
 import { Robot } from "./Robot";
 import { Ground, LeftFoliage, RightFoliage } from "./Scenery";
@@ -36,12 +36,12 @@ function noticeText<K extends Kind>(notice: Extract<WelcomeNotice, { kind: K }>)
   return NOTICES[notice.kind](notice);
 }
 
-// The public front page, which takes any sign-in outcome off the address.
-export function WelcomePage() {
-  const [notice, setNotice] = useState<SignInNotice>();
+// The public front page. It arrives already showing any sign-in outcome
+// (internal/web/ui.go), which then leaves the address.
+export function WelcomePage({ notice }: { notice?: SignInNotice }) {
   useEffect(() => {
     document.title = PAGES.welcome.title;
-    setNotice(takeSignInNotice());
+    takeSignInNotice();
   }, []);
   return <Welcome notice={notice} />;
 }
