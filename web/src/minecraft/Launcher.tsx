@@ -5,9 +5,10 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type KeyboardEvent,
   type MouseEvent,
 } from "react";
+import { Confirm } from "../Confirm";
+import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import { getStatus, startWorld, stopWorld, type Problem, type StatusAnswer, type WorldAnswer } from "./api";
@@ -569,9 +570,7 @@ export function Launcher() {
 
         {view.kind === "denied" && (
           <ProblemPanel titleRef={problemTitle} title="You don’t have access to this Tool.">
-            <a className="tactile tactile-small" href="/">
-              Back to Tools
-            </a>
+            <DeniedHelp />
           </ProblemPanel>
         )}
 
@@ -771,6 +770,8 @@ function WorldCard({
   const showStart = !unsure && (canStart(state) || asking);
   const showStop = !unsure && canStop(state);
   const confirming = showStop && (request.kind === "confirming" || stopping);
+  // The Stop control and the question's irreversible answer name the same thing.
+  const stopLabel = name ? `Stop ${name}` : "Stop server";
   // While the start is on its way the state already reads as starting, so
   // the words never contradict the button beside them.
   const shown: Pick<Description, "label" | "mark"> =
@@ -788,13 +789,6 @@ function WorldCard({
   // page is open, as Copy address does when it turns ready.
   const startButton = useRef<HTMLButtonElement>(null);
   useRise(startButton, showStart && !asking);
-
-  // Escape answers the stop question the same way Keep playing does.
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || stopping) return;
-    e.preventDefault();
-    onKeepPlaying();
-  };
 
   return (
     <section
@@ -853,32 +847,25 @@ function WorldCard({
         {showStop && !confirming && request.kind === "refused" && <p className="mc-refused">{request.message}</p>}
         {showStop && !confirming && (
           <button ref={stopRef} className="quiet-button mc-stop" type="button" onClick={onConfirmStop}>
-            {name ? `Stop ${name}` : "Stop server"}
+            {stopLabel}
           </button>
         )}
         {confirming && (
-          <div className="mc-confirm" onKeyDown={onKey}>
-            <p ref={questionRef} className="mc-confirm-question" tabIndex={-1}>
-              {name
+          <Confirm
+            question={
+              name
                 ? `Stop ${name}? It stops only if nobody is playing in it.`
-                : "Stop the server? It stops only if nobody is playing on it."}
-            </p>
-            <div className="mc-confirm-actions">
-              <button
-                ref={stopRef}
-                className="quiet-button mc-confirm-stop"
-                type="button"
-                aria-disabled={stopping ? true : undefined}
-                data-busy={stopping || undefined}
-                onClick={stopping ? undefined : onStop}
-              >
-                {stopping ? "Stopping…" : name ? `Stop ${name}` : "Stop server"}
-              </button>
-              <button className="quiet-button mc-keep" type="button" onClick={onKeepPlaying} disabled={stopping}>
-                Keep playing
-              </button>
-            </div>
-          </div>
+                : "Stop the server? It stops only if nobody is playing on it."
+            }
+            keep="Keep playing"
+            confirm={stopLabel}
+            waiting="Stopping…"
+            pending={stopping}
+            onKeep={onKeepPlaying}
+            onConfirm={onStop}
+            questionRef={questionRef}
+            confirmRef={stopRef}
+          />
         )}
 
         {(state === "unknown" || unsure) && !boardChecks && (

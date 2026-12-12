@@ -1,15 +1,25 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { Confirm } from "../Confirm";
 import { shareURL, type Problem, type ShareAction, type ShareSettings, type WishList } from "./api";
 
 const confirmations = {
   replace: {
-    question: "Replace the link? The current link stops working right away. Purchase marks stay.",
-    action: "Replace link",
+    ask: {
+      question: "Replace the link? The current link stops working right away. Purchase marks stay.",
+      keep: "Keep this link",
+      confirm: "Replace link",
+      waiting: "Replacing…",
+    },
     done: "Link replaced. Send the new one to anyone who should still have it.",
   },
   revoke: {
-    question: "Turn off sharing? The current link stops working right away. Purchase marks stay.",
-    action: "Turn off sharing",
+    ask: {
+      question:
+        "Turn off sharing? The current link stops working right away. The note choices reset, so sharing again starts with notes hidden. Purchase marks stay.",
+      keep: "Keep sharing on",
+      confirm: "Turn off sharing",
+      waiting: "Turning off…",
+    },
     done: "Sharing is off.",
   },
 };
@@ -56,15 +66,24 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
   const heading = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const address = useRef<HTMLInputElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
+  const question = useRef<HTMLParagraphElement>(null);
+  const askers = useRef<Record<Confirming, HTMLButtonElement | null>>({ replace: null, revoke: null });
+  // The control whose question got the safe answer, so focus goes back to it.
+  const kept = useRef<Confirming | null>(null);
   const failure = useRef<HTMLParagraphElement>(null);
   const [draft, setDraft] = useState(off);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
+  // The question's own answer is on its way, not a note choice's.
+  const [sending, setSending] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const { share } = list;
   const settings: ShareSettings = share ?? draft;
   useEffect(() => { title.current?.focus(); }, []);
-  useEffect(() => { if (confirming) cancel.current?.focus(); }, [confirming]);
+  useEffect(() => {
+    if (confirming) question.current?.focus();
+    else if (kept.current) askers.current[kept.current]?.focus();
+    kept.current = null;
+  }, [confirming]);
   useEffect(() => {
     if (!result || result.ok) return;
     if (result.select) {
@@ -80,10 +99,26 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
     title.current?.focus();
   }
 
+  function keep() {
+    if (sending) return;
+    kept.current = confirming;
+    setConfirming(null);
+  }
+
+  // Escape gives the safe answer from anywhere in the panel, not only from
+  // inside the question, which answers it first when focus is there.
+  function keepOnEscape(event: KeyboardEvent<HTMLElement>) {
+    if (!confirming || event.key !== "Escape" || event.defaultPrevented) return;
+    event.preventDefault();
+    keep();
+  }
+
   async function change(action: ShareAction, next: ShareSettings, done: string) {
     if (busy) return;
     setResult(null);
+    setSending(action !== "update");
     const problem = await onChange(action, next);
+    setSending(false);
     if (action !== "update") settle();
     if (action === "revoke" && !problem) setDraft(off);
     if (!problem) setResult({ ok: true, message: done });
@@ -107,14 +142,8 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
     else void change("update", next, done);
   }
 
-  function cancelConfirming(event: KeyboardEvent<HTMLElement>) {
-    if (!confirming || busy || event.key !== "Escape") return;
-    event.preventDefault();
-    settle();
-  }
-
   return (
-    <section className="wish-editor wish-share" aria-labelledby={heading} onKeyDown={cancelConfirming}>
+    <section className="wish-editor wish-share" aria-labelledby={heading} onKeyDown={keepOnEscape}>
       <h3 id={heading} ref={title} tabIndex={-1}>{share ? "Sharing is on" : "Share this list"}</h3>
       {!share && <p>Sharing is off. Only family with Wish Lists access can see this list.</p>}
       <WhoSees list={list} settings={settings} />
@@ -154,26 +183,21 @@ export function ShareWishList({ list, busy, onChange, onClose }: {
           />
         </label>
       )}
-      {share && confirming && <p className="wish-problem">{confirmations[confirming].question}</p>}
       {share && confirming && (
-        <div className="wish-actions">
-          <button
-            className="tactile tactile-small"
-            type="button"
-            aria-disabled={busy || undefined}
-            data-busy={busy || undefined}
-            onClick={() => void change(confirming, settings, confirmations[confirming].done)}
-          >
-            {confirmations[confirming].action}
-          </button>
-          <button ref={cancel} className="quiet-button" type="button" onClick={settle}>Cancel</button>
-        </div>
+        <Confirm
+          {...confirmations[confirming].ask}
+          pending={sending}
+          held={busy && "confirm"}
+          onKeep={keep}
+          onConfirm={() => void change(confirming, settings, confirmations[confirming].done)}
+          questionRef={question}
+        />
       )}
       {share && !confirming && (
         <div className="wish-actions">
           <button className="tactile tactile-small" type="button" onClick={() => void copy(shareURL(window.location.origin, share.token))}>Copy link</button>
-          <button className="quiet-button" type="button" onClick={() => setConfirming("replace")}>Replace link</button>
-          <button className="quiet-button" type="button" onClick={() => setConfirming("revoke")}>Turn off sharing</button>
+          <button ref={(el) => { askers.current.replace = el; }} className="quiet-button" type="button" onClick={() => setConfirming("replace")}>Replace link</button>
+          <button ref={(el) => { askers.current.revoke = el; }} className="quiet-button" type="button" onClick={() => setConfirming("revoke")}>Turn off sharing</button>
           <button className="quiet-button" type="button" onClick={onClose}>Done</button>
         </div>
       )}

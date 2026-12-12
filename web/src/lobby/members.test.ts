@@ -12,6 +12,7 @@ import {
   playerLabel,
   readAnswer,
   removeOutcome,
+  signOutAsk,
   signOutOutcome,
   unsureNote,
   type Member,
@@ -156,6 +157,17 @@ test("each change says what happened, and what to do when it didn't", () => {
     inviteText("https://next.example", "new@example.com"),
     "You’re invited to The Lobby. Go to https://next.example, choose Sign in and enter new@example.com. You’ll get a code by email to finish signing in.",
   );
+});
+
+test("signing out asks first, naming whose devices go and what stays", () => {
+  const other = signOutAsk("kid@example.com", false);
+  assert.match(other.question, /^Sign out kid@example\.com everywhere\?/);
+  const own = signOutAsk("owner@example.com", true);
+  assert.match(own.question, /^Sign out your other devices\? This one stays signed in\.$/);
+  for (const words of [other, own]) {
+    assert.match(words.keep, /^Keep /);
+    assert.equal(words.confirm, "Yes, sign out");
+  }
 });
 
 test("the note for a change nobody could confirm doesn't claim the list was read", () => {
