@@ -55,12 +55,12 @@ A failed status check never takes the link away. The link comes with every statu
 | Starting | **Foundry is starting.** The page checks again every few seconds. Open Foundry is quiet. No estimate, no progress. |
 | Shutting down | **Foundry is shutting down** (the backend's `stopping`). Treated with stopped and starting as a confirmed state that is not responding. |
 | Responding | **Foundry is responding.** Its join page answers; whether a game is open shows in Foundry. Open Foundry takes the custard face. Stop Foundry is offered, quiet. |
-| Not answering | **Foundry isn't answering** (`unresponsive`): the server is on but the join page doesn't answer. If it lasts, players are told to message Craig; Foundry Admin's card says to let Craig know. Foundry Admin offers Stop Foundry, so the server can be stopped and started afresh. |
+| Not answering | **Foundry isn't answering** (`unresponsive`): the server is on but the join page doesn't answer. If it lasts, players are told to message Craig. Foundry Admin's card says to stop Foundry, then start it again, and offers Stop Foundry. |
 | No server | **Foundry has no server right now** (`404 no_server`), for example during a rebuild. Check back later. |
 | Stale | The last confirmed state is kept in the past tense (**Foundry was responding**) with "Last checked at …", when a newer check failed or when it is more than five minutes old (the tab slept, say). Its mark is that state's own, drawn open and still on a dashed outline, so it reads apart from both a confirmed state and Unavailable. The meaning line opens with **This may be out of date.** Check again; Open Foundry stays available, with the custard face only when the last state was Responding. A hidden tab keeps what it showed; shown again, it checks at once and shows an old state as out of date only if that answer takes more than two seconds. |
 | Unavailable | **We can't check Foundry right now** (the backend's `unknown`, the site's `tool_unavailable`, or no readable answer) with nothing confirmed earlier on this visit, with "Tried at …". That doesn't mean Foundry is down; Open Foundry takes the custard face when the link is known. Without it, Join in Foundry says **We don't have Foundry's link yet. Check again in a moment.** |
 | Signed out | "Sign in to use Foundry." and Sign in, returning to `/foundry`. Anything private leaves the screen. |
-| No access | "You don't have access to this Tool." and Back to Tools. No request-access flow. |
+| No access | "You don't have access to this Tool.", then that Craig handles invitations and, once the site has answered, the address that is signed in. On Foundry Admin a Member who holds the Foundry grant also gets **Go to Foundry**. The header's Back to Tools is the one way back. No request-access flow. |
 | Access check failed | "We couldn't check your access." and Retry, which keeps focus. Never treated as no access. |
 | Not set up | "Foundry isn't available here yet." and Back to Tools, when the site has no Foundry backend configured. |
 
@@ -100,8 +100,8 @@ Status: decided by Craig on 2026-10-27 in the "The Lobby open issues" thread ([t
 ### Decisions
 
 1. **Where.** On `/foundry` itself, in the status card, the Minecraft Launcher's pattern. The backend already lets any Member with the `foundry` grant start and stop (Craig's "Every player" choice), the player who finds Foundry stopped is the one who needs Start, and Foundry Admin stays for things only Craig does. The Foundry Admin card in The VIP Lobby is unchanged and still not ready. (Alternatives put to him: a separate Foundry Admin page for the `foundry-admin` grant; Start here and Stop only there.)
-2. **What a stop asks.** The Launcher's shape: pressing Stop Foundry turns the control into a question, **Is anyone playing or preparing a game in Foundry? Stopping disconnects them.**, with the answers **Nobody is, stop** and **Keep it running**. No checkbox or typed text. Pressing "Nobody is, stop" is the Member's confirmation that nobody is playing, which the site sends as `{"nobody_playing": true}`; foundry's Host control asks the same ("playing or preparing") and foundry's `CONTEXT.md` counts a GM preparing alone as a session.
-3. **A change under way, or failed.** The existing Starting and Shutting down states carry the change, with their turning mark and the fast rechecks; no control is offered while one is under way. When the backend reports that the latest stop failed (`checks.stop` is `failed`) while the server is on (Responding or Not answering), the meaning line adds **A stop sent earlier didn't finish, so Foundry's server is still on. Craig has been alerted.** and Stop Foundry is offered again; a host that stopped some other way may still carry the record, and then nothing is added. Since 2026-12-11 only Foundry Admin shows or announces it: players can't start or stop Foundry, so the player page never does. A refused change says why and what to do instead (below). No new backend work.
+2. **What a stop asks.** The Launcher's shape: pressing Stop Foundry turns the control into a question, **Is anyone playing or preparing a game in Foundry? Stopping disconnects them.**, with the answers **Keep it running**, first and quiet, and **Nobody is, stop** after it in the Ink face. No checkbox or typed text. Pressing "Nobody is, stop" is the Member's confirmation that nobody is playing, which the site sends as `{"nobody_playing": true}`; foundry's Host control asks the same ("playing or preparing") and foundry's `CONTEXT.md` counts a GM preparing alone as a session.
+3. **A change under way, or failed.** The existing Starting and Shutting down states carry the change, with their turning mark and the fast rechecks; no control is offered while one is under way. When the backend reports that the latest stop failed (`checks.stop` is `failed`) while the server is on (Responding or Not answering), the meaning line adds **A stop sent earlier didn't finish, so Foundry's server is still on. Craig has been alerted.** and Stop Foundry is offered again; a host that stopped some other way may still carry the record, and then nothing is added. Since 2026-12-11 only Foundry Admin shows or announces it (as a state of its own, below): players can't start or stop Foundry, so the player page never does. A refused change says why and what to do instead (below). No new backend work.
 4. **No snapshot or backup status.** The controller has no snapshot read, and a stop takes no backup; the scheduled snapshot already holds the finished session.
 5. **No "who last started or stopped it".** The backend logs the Member who asked; the status does not carry it, and players don't need it.
 
@@ -119,7 +119,7 @@ The controls sit between the meaning line and Check again, so the card reads sta
 
 ### While a change is on its way
 
-The state's own words stay as the backend last confirmed them; the meaning line says **Asking Foundry to start…** or **Asking Foundry to stop…**. Start Foundry reads **Starting…**, unavailable and sunk at full strength like Retry; the question's **Nobody is, stop** reads **Stopping…**, unavailable with a progress cursor as Check again is while it asks, and **Keep it running** is disabled. The page's own rechecks pause until the answer lands, and Check again waits too, so the answer is the one shown. The status card announces "Asking Foundry to start." or "…to stop." without moving focus.
+The state's own words stay as the backend last confirmed them; the meaning line says **Asking Foundry to start…** or **Asking Foundry to stop…**. Start Foundry reads **Starting…**, unavailable and sunk at full strength like Retry; the question's **Nobody is, stop** reads **Stopping…**, unavailable with a progress cursor as Check again is while it asks, and **Keep it running** stays focusable and takes no press. The page's own rechecks pause until the answer lands, and Check again waits too, so the answer is the one shown. The status card announces "Asking Foundry to start." or "…to stop." without moving focus.
 
 The answer is the backend's status, shown as any check's answer is: a `202` lands in Starting or Shutting down, a `200` in the state that had nothing to change. When the control the Member pressed goes with the new state, focus moves to the state line.
 
@@ -150,9 +150,54 @@ Status: asked for by Craig on 2026-11-14: "Build out a foundry admin page to kee
 - **Foundry.** The player page is as first built: Check availability and Join in Foundry, with no controls. Its lead reads **See whether Foundry is up, then open it to join your game.**
 - **The site.** A start or stop needs `foundry-admin`; `foundry` alone is refused. Foundry Admin reads the status through `/api/foundry/admin/server`, which needs `foundry-admin` too (`docs/foundry-backend.md`). The backend is unchanged.
 
+## Foundry Admin's own words, 2026-12-11
+
+Status: shipped for [the-lobby #208](https://github.com/CraigDevJohnson/the-lobby/issues/208). Foundry Admin had shown the player page's words, showed a failed stop as a healthy Responding, and pointed at an Open Foundry it does not have. For Foundry Admin only, this replaces the meaning lines in States, decision 3's failed-stop line, the Unavailable line, the refusal notice in "Refusals and no answer" and the For players block in "Foundry Admin, 2026-11-14". The player page's words and behaviour are unchanged.
+
+### What each state means on Foundry Admin
+
+The label, mark and tab title are the player page's, except for a failed stop. The meaning line speaks to the Member who starts and stops Foundry:
+
+| State | Meaning line |
+| --- | --- |
+| Stopped | Players can't open it until you start it. |
+| Starting | It's on its way up. This page checks again every few seconds. |
+| Shutting down | It's on its way down. This page checks again every few seconds. |
+| Responding | Its join page is answering, so players can open it. Stop Foundry once everyone is done. |
+| Not answering | Its server is on, but Foundry's join page isn't answering. Stop Foundry, then start it again. |
+| No server | There's no host to start or stop, as happens during a rebuild. Check again once the rebuild is done. |
+| Unavailable, link known | That doesn't mean it's down. Players can still try opening it from Foundry's page. |
+| Unavailable, no link | That doesn't mean it's down. Try checking again in a moment. |
+
+### A failed stop
+
+When the backend reports a failed stop (`checks.stop` is `failed`) while the server is on, Foundry Admin shows it as a state of its own: **Foundry's stop failed** beside the problem mark, the tabletop's lamp unlit, the tab titled **Stop failed · Foundry Admin · The Lobby**, and the meaning line **A stop sent earlier didn't finish, so Foundry's server is still on. Craig has been alerted. Press Stop Foundry to try again.** Stop Foundry is offered. A screen reader hears **Foundry's stop failed. Press Stop Foundry to try again.** Gone stale, it reads **Foundry's stop had failed**. The player page shows Responding or Not answering and nothing about the stop (#204, below).
+
+### Refusals
+
+A refused start or stop checks the status at once, and nothing else is sent or checked until that answer lands or 12 seconds pass: the control keeps reading **Starting…** or **Stopping…**. The notice is written from what the check shows, so it never contradicts the state on the card:
+
+- The check confirms a state that no longer offers the change (Foundry is starting or shutting down, say): no notice, as the state says why and the control has gone. What was refused is said in the past tense before the new state, in one announcement, such as **Foundry's server was still starting up, so it wasn't stopped. Foundry is starting.** The other two read **Foundry was still shutting down, so it wasn't started.** and **Foundry's server couldn't take a stop yet, so it wasn't stopped.**
+- The check still offers the change and its reason has passed: **Foundry was still shutting down a moment ago. It has stopped now, so you can start it.**, **Foundry's server was still starting up a moment ago. It's on now, so you can stop it.** or **Foundry's server couldn't take a stop a moment ago. It can now, so you can stop it.**
+- The check still offers a stop, but the host's agent isn't connected (the status's `checks.agent` is anything but `online`): **Foundry's server is on, but it can't take a stop yet. Try again in a minute.**
+- The check confirmed nothing: the state reads as possibly out of date, no control is offered, and the notice is the past-tense sentence, so the Member sees why nothing happened.
+- The check gave no answer within 12 seconds: the card and its control stay as they were under the same past-tense notice, and the page's own checks start again.
+
+A notice goes with the next status answer, as before, and when the state it was written for ages. It sits inside the card, so it is set off from the meaning line by a 1.5px navy rule rather than framed as a notice. Focus is as before: a refused stop returns it to Stop Foundry while that is still offered, unless the Member has moved it out of the question meanwhile, and when the control goes it moves to the state line. When the check ends in an access problem, the refusal is still said.
+
+### The rest of the card and page
+
+- Start Foundry, Stop Foundry and its question clear Check again's "Checked just now" line.
+- Until the first answer the state line says **Checking Foundry…**, and Check again rests as itself, unavailable; only a press reads **Checking…**.
+- The time has seconds ("Checked at 7:42:05 PM"), so two checks a few seconds apart read apart. The player page keeps the minute.
+- Under 45rem the tabletop is left out and the space above the card and the controls is tighter. At 320×568, Start Foundry's label is in the first screen, with the foot of its face just below it.
+- For players is its heading and one line: **Players see this status on Foundry's page and open Foundry from there. They can't start or stop it.**, with "Foundry's page" linking to `/foundry`. No framed control.
+
+Not done here: an "On since" time and a quiet Open Foundry link on Foundry Admin, which #208 left to consider; the stop question's grouping and disabled answers, tracked in #199.
+
 ## Player page fixes, 2026-12-11 (#204)
 
-Status: fixes for [the-lobby #204](https://github.com/CraigDevJohnson/the-lobby/issues/204). They change the player page's copy, the Open Foundry face and the phone layout's sizes, not its layout order, access rules or the backend. Foundry Admin's own copy is left to #208.
+Status: fixes for [the-lobby #204](https://github.com/CraigDevJohnson/the-lobby/issues/204). They change the player page's copy, the Open Foundry face and the phone layout's sizes, not its layout order, access rules or the backend. Foundry Admin's own copy is #208's, above.
 
 - **Who starts Foundry.** Stopped tells players that Craig starts it before a game, and to message him if they're expecting one. Not answering says "If this lasts, message Craig." The setup-screen note ends "Message Craig." Foundry Admin keeps its own sentences for both states.
 - **Foundry Admin link.** On the player page only, the site's `/api/me` is read once; a Member who holds `foundry-admin` sees **Start it in Foundry Admin** under the meaning line while Foundry is confirmed stopped. It is a text link with a full touch target, not a button face. Any failure to read `/api/me` leaves it out.
@@ -160,9 +205,9 @@ Status: fixes for [the-lobby #204](https://github.com/CraigDevJohnson/the-lobby/
 - **A failed stop is Foundry Admin's.** The player page never records, shows or announces it.
 - **Tab return.** A state doesn't age while its tab is hidden, so a hidden tab's title keeps the last confirmed state. Shown again, the check starts at once; an old state is shown as out of date only if no answer has landed within two seconds, so the card doesn't flash "Out of date" on its way to the same state.
 - **Unavailable always says "Tried".** The backend's `unknown` carries its own time, but nothing was confirmed, so "Checked" would contradict "We can't check".
-- **Check again.** It reads Check again until the first answer and Checking… only while a press is on its way. Its result line says only "The status hasn't changed." or "Still no answer.", without a second "Checked" or "Tried" beside the time.
+- **Check again.** On both pages it reads Check again until the first answer and Checking… only while a press is on its way. Its result line says only "The status hasn't changed." or "Still no answer.", without a second "Checked" or "Tried" beside the time.
 - **Without the link.** Join in Foundry says "We don't have Foundry's link yet. Check again in a moment."
-- **Join in Foundry.** The caveat sits above the address. The quiet Open Foundry is as wide as its words; the custard one still fills the column. Foundry Admin's Go to Foundry link shares that quiet face, so it is as wide as its words too. Open Foundry's place before the first answer draws no frame.
+- **Join in Foundry.** The caveat sits above the address. The quiet Open Foundry is as wide as its words; the custard one still fills the column. Open Foundry's place before the first answer draws no frame.
 - **Steps inside Foundry.** Their numerals are outlined in navy, so they read apart from the page's filled section tiles.
 - **Phones.** Below 45rem the tabletop is 5.5rem wide, so Open Foundry stays in the first viewport at 390x844 while Responding. The order (Check availability, then Join in Foundry) is Craig's and stays; at 320x568 Open Foundry is still below the fold.
 - **Tabletop lamp.** Drawn about twice as long along the table's edge, with its rays moved to match, so the lit state reads at the card's size.

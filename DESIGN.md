@@ -19,19 +19,19 @@ colors:
 typography:
   display:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(4.25rem, 1rem + 10.5vw, 10.5rem)"
+    fontSize: "min(clamp(4.25rem, 1rem + 10.5vw, 10.5rem), 27.5vw)"
     fontWeight: 760
     lineHeight: 0.92
     letterSpacing: "-0.025em"
   display-lead:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(2.25rem, 1.4rem + 3vw, 4.25rem)"
+    fontSize: "min(clamp(2.25rem, 1.4rem + 3vw, 4.25rem), 18.75vw)"
     fontWeight: 650
     lineHeight: 0.95
     letterSpacing: "-0.005em"
   headline:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(2.375rem, 6.2vw, 4.6rem)"
+    fontSize: "min(clamp(2.375rem, 6.2vw, 4.6rem), 19.75vw)"
     fontWeight: 760
     lineHeight: 1.05
     letterSpacing: "-0.02em"
@@ -42,7 +42,7 @@ typography:
     letterSpacing: "-0.01em"
   card-title:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(1.375rem, 1rem + 0.75vw, 1.75rem)"
+    fontSize: "min(clamp(1.375rem, 1rem + 0.75vw, 1.75rem), 11.5vw)"
     fontWeight: 700
     lineHeight: 1.1
     letterSpacing: "-0.015em"
@@ -51,6 +51,12 @@ typography:
     fontSize: "1.1875rem"
     fontWeight: 600
     lineHeight: 1
+  action-hero:
+    fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
+    fontSize: "clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem)"
+    fontWeight: 600
+    lineHeight: 1
+    letterSpacing: "-0.01em"
   lead:
     fontFamily: "Nunito Sans Variable, Nunito Sans, system-ui, sans-serif"
     fontSize: "clamp(1.25rem, 0.95rem + 1vw, 1.75rem)"
@@ -63,7 +69,7 @@ typography:
     lineHeight: 1.5
   state:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem)"
+    fontSize: "min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 11vw)"
     fontWeight: 700
     lineHeight: 1.05
     letterSpacing: "-0.02em"
@@ -87,7 +93,7 @@ rounded:
   hero: "2rem"
   pill: "999px"
 spacing:
-  gutter: "clamp(1.25rem, 5vw, 5.5rem)"
+  gutter: "clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem)"
   page-max: "84rem"
   lobby-max: "67rem"
   card-gap: "0.875rem"
@@ -97,7 +103,7 @@ components:
   button-tactile-hero:
     backgroundColor: "{colors.custard}"
     textColor: "{colors.navy}"
-    typography: "{typography.display-lead}"
+    typography: "{typography.action-hero}"
     rounded: "{rounded.hero}"
     padding: "0.75rem 2rem"
     height: "5.25rem"
@@ -121,6 +127,15 @@ components:
     rounded: "{rounded.quiet}"
     padding: "0.4rem 1.25rem"
     height: "2.75rem"
+  button-ink:
+    backgroundColor: "{colors.navy}"
+    textColor: "{colors.seafoam-light}"
+    rounded: "{rounded.quiet}"
+    padding: "0.4rem 1.25rem"
+    height: "2.75rem"
+  button-ink-hover:
+    backgroundColor: "{colors.navy-soft}"
+    textColor: "{colors.seafoam-light}"
   card-tool:
     backgroundColor: "{colors.seafoam}"
     textColor: "{colors.navy}"
@@ -156,8 +171,8 @@ components:
 <!-- impeccable:design-map -->
 Name: The Lobby
 Colors: primary: custard #ffd983; secondary: coral #ff845c; tertiary: limb #b9e7de; neutral: seafoam #74cebf; primary: custard-hover #ffe29c; tertiary: leaf-deep #3a9887; tertiary: leaf-mid #4fae9d (+7 more in the sidecar)
-Fonts: Rubik Variable (display, display-lead, headline, title, card-title, action, state, value); Nunito Sans Variable (lead, body, hint)
-Spacing: gutter clamp(1.25rem, 5vw, 5.5rem), page-max 84rem, lobby-max 67rem, card-gap 0.875rem, card-pad clamp(0.875rem, 2vw, 1.5rem), section 2.5rem
+Fonts: Rubik Variable (display, display-lead, headline, title, card-title, action, action-hero, state, value); Nunito Sans Variable (lead, body, hint)
+Spacing: gutter clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem), page-max 84rem, lobby-max 67rem, card-gap 0.875rem, card-pad clamp(0.875rem, 2vw, 1.5rem), section 2.5rem
 Radius: focus 6px, tile 0.4rem, quiet 0.75rem, control 0.875rem, card 1rem, hero 2rem, pill 999px
 North Star: "Local Co-op"
 Rules:
@@ -167,7 +182,7 @@ Elevation:
 - Tactile base: 0 var(--lift) 0 -1px var(--coral), 0 calc(var(--lift) + 6px) 14px -6px rgb(35 53 82 / 0.35)
 - (+1 more)
 Don't:
-- Don't give cards, panels, notices or the quiet button a shadow or a coral base; depth belongs to the pressable control.
+- Don't give cards, panels, notices or the quiet button a shadow or a coral base; depth belongs to the pressable control. The Launcher's board alone rests on a drawn ground shadow, which marks where it sits rather than that it can be pressed.
 - Don't set text in coral or custard on the seafoam field.
 - Don't fill cards or banners with custard; custard is the action and drawn light (the sun, the Minecraft plots' lights and the tabletop lamp, the VIP marquee's bulbs and the deck's pressed button).
 - Don't introduce a second line colour, gradients, or backdrop-blur glass; the world is matte and flat-drawn (the welcome's faint print grain is the only texture).

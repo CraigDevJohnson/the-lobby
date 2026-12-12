@@ -18,13 +18,18 @@
   --leaf-soft: #5fbcab;
   --leaf-vein: #2f8273;
   --leaf-vein-soft: #45a392;
-  --ground-shadow: rgb(35 53 82 / 0.22);
+  --ground-shadow: color-mix(in srgb, var(--navy) 22%, transparent);
+  /* The welcome field, lifted so the multiply grain averages back to the
+     shared seafoam. */
+  --welcome-field: #79d7c5;
+  /* The menu chevron, drawn in --navy (#233552): a data URI cannot read var(). */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23233552' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
 
   --font-display: "Rubik Variable", "Rubik", ui-rounded, system-ui, sans-serif;
   --font-body: "Nunito Sans Variable", "Nunito Sans", system-ui, sans-serif;
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --gutter: clamp(1.25rem, 5vw, 5.5rem);
+  --gutter: clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem);
   --page-max: 84rem;
 
   color-scheme: light;
@@ -37,9 +42,12 @@
   box-sizing: border-box;
 }
 
+/* A classic scrollbar's place is kept even when the page fits, so the
+   column doesn't move sideways when an answer makes the page scroll. */
 html {
   -webkit-text-size-adjust: 100%;
   scrollbar-color: var(--navy-soft) var(--seafoam);
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -49,6 +57,7 @@ body {
   font-family: var(--font-body);
   font-size: 1.0625rem;
   line-height: 1.5;
+  overflow-wrap: break-word;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -142,7 +151,7 @@ a:hover {
   cursor: pointer;
   box-shadow:
     0 var(--lift) 0 -1px var(--coral),
-    0 calc(var(--lift) + 6px) 14px -6px rgb(35 53 82 / 0.35);
+    0 calc(var(--lift) + 6px) 14px -6px color-mix(in srgb, var(--navy) 35%, transparent);
   transition:
     transform 160ms var(--ease-out),
     box-shadow 160ms var(--ease-out),
@@ -156,14 +165,14 @@ a:hover {
   transform: translateY(-2px);
   box-shadow:
     0 calc(var(--lift) + 2px) 0 -1px var(--coral),
-    0 calc(var(--lift) + 10px) 18px -6px rgb(35 53 82 / 0.32);
+    0 calc(var(--lift) + 10px) 18px -6px color-mix(in srgb, var(--navy) 32%, transparent);
 }
 
 .tactile:active:where(:not(:disabled, [aria-disabled="true"])) {
   transform: translateY(calc(var(--lift) - 2px));
   box-shadow:
     0 2px 0 -1px var(--coral),
-    0 4px 8px -4px rgb(35 53 82 / 0.3);
+    0 4px 8px -4px color-mix(in srgb, var(--navy) 30%, transparent);
   transition-duration: 60ms;
 }
 
@@ -180,11 +189,15 @@ a:hover {
 
 .tactile:focus-visible {
   outline: none;
+}
+
+/* A focused control that takes no press keeps its ring but does not rise. */
+.tactile:focus-visible:where(:not(:disabled, [aria-disabled="true"])) {
   background: var(--custard-hover);
   transform: translateY(-2px);
   box-shadow:
     0 calc(var(--lift) + 2px) 0 -1px var(--coral),
-    0 calc(var(--lift) + 10px) 18px -6px rgb(35 53 82 / 0.32);
+    0 calc(var(--lift) + 10px) 18px -6px color-mix(in srgb, var(--navy) 32%, transparent);
 }
 
 .tactile:focus-visible::after {
@@ -192,7 +205,8 @@ a:hover {
   inset: -8px -8px calc(-10px - var(--lift));
 }
 
-.tactile:disabled {
+.tactile:disabled,
+.tactile-hero[aria-disabled="true"] {
   cursor: progress;
   opacity: 0.7;
   transform: none;
@@ -221,14 +235,14 @@ a:hover {
   transition: transform 200ms var(--ease-out);
 }
 
-.tactile-hero:hover .tactile-arrow {
+.tactile-hero:hover:where(:not([aria-disabled="true"])) .tactile-arrow {
   transform: translateX(0.2em);
 }
 
 .tactile-small {
   --lift: 0.3rem;
   --radius: 0.875rem;
-  min-width: 7.5rem;
+  min-width: min(7.5rem, 100%);
   min-height: 2.75rem;
   padding: 0.5rem 1.5rem;
   border-width: 2.5px;
@@ -239,15 +253,25 @@ a:hover {
 /* ---------- Public welcome ---------- */
 
 .welcome {
+  /* The navy ground wave's height, which the footer, the robot and, on
+     narrower screens, the leaves stand on. */
+  --ground-h: clamp(2.5rem, 5vw, 4.5rem);
   position: relative;
   isolation: isolate;
-  /* Lifted so the multiply grain averages back to the shared seafoam. */
-  background: #79d7c5;
+  background: var(--welcome-field);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   min-height: 100vh;
   min-height: 100svh;
+}
+
+/* The sun and leaves run off the page's edges, and are cut there. */
+.welcome-art {
+  position: absolute;
+  inset: 0;
   overflow: hidden;
+  pointer-events: none;
 }
 
 /* A faint print grain over the open field. */
@@ -314,12 +338,12 @@ a:hover {
 
 .welcome-title-lead {
   font-weight: 650;
-  font-size: clamp(2.25rem, 1.4rem + 3vw, 4.25rem);
+  font-size: min(clamp(2.25rem, 1.4rem + 3vw, 4.25rem), 18.75vw);
   letter-spacing: -0.005em;
 }
 
 .welcome-title-name {
-  font-size: clamp(4.25rem, 1rem + 10.5vw, 10.5rem);
+  font-size: min(clamp(4.25rem, 1rem + 10.5vw, 10.5rem), 27.5vw);
   letter-spacing: -0.025em;
   line-height: 0.92;
   margin-top: 0.08em;
@@ -327,21 +351,25 @@ a:hover {
 
 .welcome-purpose {
   margin-top: clamp(1.25rem, 3.5vh, 2.25rem);
-  max-width: 34ch;
+  max-width: 42ch;
+  text-wrap: balance;
   font-size: clamp(1.25rem, 0.95rem + 1vw, 1.75rem);
   font-weight: 600;
   line-height: 1.3;
+  text-wrap: balance;
 }
 
 .welcome-notice {
-  margin-top: 1.5rem;
-  max-width: 34rem;
+  margin-top: clamp(1rem, 2vh, 1.5rem);
+  max-width: 37rem;
   padding: 0.75rem 1.25rem;
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--seafoam-light);
   font-weight: 600;
   text-wrap: balance;
+  /* A long masked address breaks rather than widening the page. */
+  overflow-wrap: anywhere;
 }
 
 .welcome-action {
@@ -367,14 +395,31 @@ a:hover {
   height: auto;
 }
 
+/* Two balanced lines, clear of the robot beside Sign in. */
 .welcome-guidance {
   margin-top: 1.25rem;
+  max-width: 26rem;
   font-size: 1.1875rem;
   font-weight: 600;
+  text-wrap: balance;
+}
+
+/* A notice gets its room from the welcome's spacing, so the footer stays in
+   view on a laptop. */
+.welcome-main:has(.welcome-notice) {
+  padding-top: clamp(1rem, 2vh, 2.5rem);
+  padding-bottom: clamp(1.5rem, 2.5vh, 3rem);
+}
+
+.welcome-main:has(.welcome-notice) .welcome-purpose {
+  margin-top: clamp(0.75rem, 1.25vh, 1.5rem);
+}
+
+.welcome-main:has(.welcome-notice) .welcome-action {
+  margin-top: clamp(1.25rem, 2vh, 2rem);
 }
 
 .welcome-footer {
-  --ground-h: clamp(2.5rem, 5vw, 4.5rem);
   position: relative;
   color: var(--seafoam-light);
 }
@@ -413,25 +458,26 @@ a:hover {
   gap: 0.25rem 1.25rem;
 }
 
-/* The Tool's tagline rides beside its link as a quiet kicker: display face
-   at caption size, spaced out as capitals, never a second link. */
-.welcome-public-tagline {
-  font-family: var(--font-display);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 .welcome-public-note {
   padding-left: 1.25rem;
-  border-left: 1.5px solid rgb(116 206 191 / 0.55);
+  border-left: 1.5px solid color-mix(in srgb, var(--seafoam) 55%, transparent);
   color: var(--seafoam);
 }
 
-/* Once the footer line can wrap, the note may start a line of its own, where
-   a divider would lead nowhere. */
-@media (max-width: 46rem) {
+/* Once the footer line can wrap, Let's Plan Soccer's link, its sentence and
+   its note stack as one group, set apart from Privacy, and the note's divider
+   would lead nowhere. */
+@media (max-width: 50rem) {
+  .welcome-footer-bar {
+    row-gap: 1.25rem;
+  }
+
+  .welcome-public {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
   .welcome-public-note {
     padding-left: 0;
     border-left: 0;
@@ -443,6 +489,7 @@ a:hover {
 .lobby,
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   min-height: 100vh;
   min-height: 100svh;
@@ -477,6 +524,7 @@ a:hover {
 /* Narrow headers: the name stays on one line, and the header's other link
    drops beneath it rather than squeezing it. */
 @media (max-width: 45rem) {
+  .lobby-header-inner,
   .page-header-inner {
     flex-wrap: wrap;
     row-gap: 0.5rem;
@@ -502,12 +550,74 @@ a:hover {
 }
 
 .quiet-button:hover:where(:not(:disabled, [aria-disabled="true"])) {
-  background: rgb(226 246 241 / 0.55);
+  background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
 }
 
 .quiet-button:is(:disabled, [aria-disabled="true"]) {
-  opacity: 0.6;
+  opacity: 0.7;
   cursor: not-allowed;
+}
+
+/* Ink: the irreversible answer to a question. A navy face with a pale
+   label and no base, so it never looks like the safe answer beside it, and
+   never like the custard control. Forced colours would give both answers
+   the same face, so there this one opts out and inverts the button's own
+   pair of system colours. */
+.quiet-button.ink-button {
+  background: var(--navy);
+  color: var(--seafoam-light);
+}
+
+.quiet-button.ink-button:hover:where(:not(:disabled, [aria-disabled="true"])) {
+  background: var(--navy-soft);
+}
+
+@media (forced-colors: active) {
+  .quiet-button.ink-button,
+  .quiet-button.ink-button:hover {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    outline-color: ButtonText;
+    background: ButtonText;
+    color: ButtonFace;
+  }
+}
+
+/* A destructive control's question, in the control's place: the question
+   over its two answers, the safe one first. The answer on its way keeps
+   its full strength and says to wait. */
+.confirm {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.confirm-question {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.confirm-question:focus-visible {
+  outline-offset: 6px;
+}
+
+.confirm-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 1rem;
+}
+
+.confirm .quiet-button[data-busy][aria-disabled="true"] {
+  opacity: 1;
+  cursor: progress;
+}
+
+/* What a Denied panel says under its title. A long address wraps. */
+.denied-address {
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .lobby-main {
@@ -582,12 +692,14 @@ a:hover {
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--card);
+  text-wrap: pretty;
 }
 
 .lobby-problem-title {
   font-family: var(--font-display);
   font-size: 1.375rem;
   font-weight: 600;
+  text-wrap: balance;
 }
 
 .lobby-problem .tactile {
@@ -644,7 +756,8 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-/* A Tool's tagline under its name, the same quiet kicker as the welcome footer. */
+/* A Tool's tagline under its name as a quiet kicker: display face at caption
+   size, spaced out as capitals. */
 .tool-card-tagline {
   margin-top: 0.2rem;
   font-family: var(--font-display);
@@ -728,11 +841,12 @@ a:hover {
 }
 
 .lobby-cabinet .lobby-title {
-  font-size: clamp(2.375rem, 6.2vw, 4.6rem);
+  font-size: min(clamp(2.375rem, 6.2vw, 4.6rem), 19.75vw);
   font-weight: 760;
 }
 
 .lobby-cabinet .lobby-lead {
+  min-height: 1.5em;
   margin-top: 0.75rem;
   color: var(--seafoam);
 }
@@ -764,9 +878,15 @@ a:hover {
   border-bottom: 2px solid var(--navy);
 }
 
+/* auto-fill keeps the same columns in both sections, so Admin Tools line up
+   under Your Tools and the arrow keys move straight down them. */
 .lobby-cabinet .tool-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
   gap: 0.875rem;
+}
+
+.lobby-cabinet .tool-card:only-child {
+  grid-column: 1 / -1;
 }
 
 /* Tiles rise into place in reading order as the Member's Tools arrive
@@ -788,11 +908,12 @@ a:hover {
   flex-direction: column;
   align-items: center;
   gap: 0.625rem;
+  margin-block: auto;
   text-align: center;
 }
 
 .lobby-cabinet .tool-card-name h3 {
-  font-size: clamp(1.375rem, 1rem + 0.75vw, 1.75rem);
+  font-size: min(clamp(1.375rem, 1rem + 0.75vw, 1.75rem), 11.5vw);
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.015em;
@@ -822,7 +943,7 @@ a:hover {
 .lobby-cabinet .tool-card .tactile:is(:hover, :focus-visible) {
   box-shadow:
     0 var(--lift) 0 -1px var(--coral),
-    0 calc(var(--lift) + 6px) 14px -6px rgb(35 53 82 / 0.35);
+    0 calc(var(--lift) + 6px) 14px -6px color-mix(in srgb, var(--navy) 35%, transparent);
 }
 
 /* The press sinks the face onto its base by trading margin, not by moving
@@ -877,12 +998,19 @@ a:hover {
    pointer while the keyboard leads never looks picked too. */
 .lobby-cabinet:not([data-live]) .tool-card:has(.tactile:is(:hover, :focus-visible)),
 .lobby-cabinet .tool-card[data-picked] {
-  background: var(--limb);
+  background: var(--leaf-mid);
 }
 
 .lobby-cabinet .lobby-status,
 .lobby-cabinet .lobby-problem {
   margin-top: 0;
+}
+
+/* The cabinet's screen is already the panel, so the problem sits on it. */
+.lobby-cabinet .lobby-problem {
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .lobby-cabinet .lobby-footer {
@@ -1323,6 +1451,22 @@ a:hover {
   }
 }
 
+/* A laptop's browser window is often shorter than 50rem. There the sign and
+   its lead give up some height, so Admin Tools start nearer the fold. */
+@media (max-height: 50rem) {
+  .lobby-cabinet .lobby-intro {
+    padding-block: 0.75rem 1rem;
+  }
+
+  .lobby-cabinet .lobby-title {
+    font-size: min(clamp(2.375rem, min(6.2vw, 8.5vh), 4.6rem), 19.75vw);
+  }
+
+  .lobby-cabinet .lobby-lead {
+    margin-top: 0.5rem;
+  }
+}
+
 /* Phones set the tile's glyph beside its name, and so does the launch, a
    little larger, so each part grows out of its counterpart without crossing. */
 @media (max-width: 35rem) {
@@ -1330,19 +1474,29 @@ a:hover {
     padding-inline: clamp(0.75rem, 4vw, 1.25rem);
   }
 
+  /* One row a tile: Open drops below the name only when the name's longest
+     word leaves it no room. */
   .lobby-cabinet .tool-card {
+    flex-flow: row wrap;
     min-height: 0;
   }
 
   .lobby-cabinet .tool-card-name {
+    flex: 1 1 0;
     flex-direction: row;
     gap: 0.75rem;
-    width: 100%;
     text-align: left;
   }
 
   .lobby-cabinet .tool-card-name h3 {
     max-width: none;
+    overflow-wrap: break-word;
+  }
+
+  .lobby-cabinet .tool-card .tactile {
+    align-self: center;
+    margin-inline-start: auto;
+    padding-inline: 0.75rem;
   }
 
   .cabinet-launch-scene {
@@ -1368,10 +1522,15 @@ a:hover {
   }
 }
 
-/* The narrowest phones keep the title on one line inside its marquee. */
+/* The narrowest phones keep the title on one line inside its marquee, and
+   give every tile's Open a row of its own. */
 @media (max-width: 22rem) {
   .lobby-marquee {
     padding-inline: calc(var(--bulb) * 2);
+  }
+
+  .lobby-cabinet .tool-card .tactile {
+    flex-basis: 100%;
   }
 }
 
@@ -1526,7 +1685,7 @@ a:hover {
 }
 
 .devices-title {
-  font-size: clamp(2.5rem, 1.8rem + 2.4vw, 3.5rem);
+  font-size: min(clamp(2.5rem, 1.8rem + 2.4vw, 3.5rem), 22vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.02;
@@ -1541,9 +1700,11 @@ a:hover {
   text-wrap: balance;
 }
 
+/* As tall as the longest status, two lines or three on the narrowest
+   phones, so the profiles under it stay put when the check answers. */
 .devices-status {
   max-width: 62ch;
-  min-height: 1.5em;
+  min-height: 3em;
   margin-top: 1.25rem;
   font-weight: 600;
   text-wrap: pretty;
@@ -1578,15 +1739,13 @@ a:hover {
   text-wrap: pretty;
 }
 
-/* The file name can be longer than a phone is wide; it wraps inside the
-   button rather than pushing past the card. */
+/* The file name can be longer than a phone is wide; it wraps after its
+   hyphen and its dot, inside the button, rather than pushing past the card. */
 .devices-download {
-  min-width: min(7.5rem, 100%);
   max-width: 100%;
   margin-top: 1.25rem;
   line-height: 1.2;
   text-align: center;
-  overflow-wrap: anywhere;
 }
 
 /* Unavailable until the profiles are configured: it takes no press, and
@@ -1598,6 +1757,7 @@ a:hover {
 /* Numbered in the house's navy step tiles. */
 .devices-steps {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   max-width: 62ch;
   margin: 0;
@@ -1615,7 +1775,9 @@ a:hover {
 }
 
 .devices-steps li::before {
+  /* The list already says which step this is, so the number is not read. */
   content: counter(device-step);
+  content: counter(device-step) / "";
   position: absolute;
   top: 0;
   left: 0;
@@ -1635,6 +1797,12 @@ a:hover {
 @media (max-width: 44rem) {
   .devices-profile {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 24rem) {
+  .devices-status {
+    min-height: 4.5em;
   }
 }
 
@@ -1681,7 +1849,8 @@ a:hover {
   margin-inline: auto;
 }
 
-.soccer-build {
+.soccer-primary,
+.soccer-secondary {
   display: grid;
   gap: 1.25rem;
   min-width: 0;
@@ -1689,8 +1858,15 @@ a:hover {
 
 .soccer-anchor,
 .soccer-deliver,
-#remembered-teams {
+#remembered-teams,
+#next-title {
   scroll-margin-top: 1rem;
+}
+
+/* Headings and notes that take focus after an action: the outline shows for
+   the keyboard only. */
+:is(#mine-title, #teams-title, #next-title, #deliver-title, .soccer-done[tabindex="-1"]):focus:not(:focus-visible) {
+  outline: none;
 }
 
 .soccer-card {
@@ -1768,10 +1944,11 @@ a:hover {
 
 .soccer-find-row .soccer-input {
   flex: 999 1 12rem;
+  min-width: 0;
 }
 
 .soccer-find-row :is(.tactile, .quiet-button) {
-  flex: 1 0 auto;
+  flex: auto;
   min-height: 3rem;
 }
 
@@ -1804,7 +1981,7 @@ a:hover {
 .soccer-select {
   appearance: none;
   padding-right: 2.75rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23233552' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+  background-image: var(--select-chevron);
   background-repeat: no-repeat;
   background-position: right 0.75rem center;
   background-size: 1.375rem;
@@ -1867,6 +2044,22 @@ a:hover {
   background: var(--seafoam-light);
 }
 
+/* Something went wrong, or is about to: a flat coral tint sets it apart
+   from information. Navy text, no shadow. */
+.soccer-warning,
+.soccer-notice.soccer-alert {
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--coral) 18%, var(--seafoam-light));
+  font-weight: 600;
+}
+
+.soccer-warning .soccer-link {
+  display: block;
+}
+
 .soccer-notice {
   display: grid;
   justify-items: start;
@@ -1894,6 +2087,29 @@ a:hover {
 .soccer-results-count {
   margin-top: 0.75rem;
   font-weight: 600;
+}
+
+/* After adding a Team, the list folds to one line. */
+.soccer-results-compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  margin-top: 0.75rem;
+  padding-top: 0.25rem;
+  border-top: 1.5px solid var(--navy);
+}
+
+.soccer-results-summary {
+  min-width: 0;
+  padding-block: 0.65rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.soccer-results-summary .soccer-added {
+  padding-inline: 0 0.25rem;
 }
 
 /* A request on its way: the control that sent it keeps its focus and full
@@ -1950,11 +2166,13 @@ a:hover {
   font-size: 0.9375rem;
 }
 
-/* The dot trails its item, so a wrapped line never starts with one. */
+/* The dot trails its item, so a wrapped line never starts with one. It
+   only separates what is seen, so it is not read. */
 .soccer-row-detail > span:not(:last-child)::after,
 .soccer-game-when > span:not(:last-child)::after,
 .soccer-game-detail > span:not(:last-child)::after {
   content: "·";
+  content: "·" / "";
   margin-left: 0.45rem;
   font-weight: 700;
 }
@@ -1962,6 +2180,14 @@ a:hover {
 .soccer-add {
   flex: none;
   white-space: nowrap;
+}
+
+.soccer-row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
 }
 
 .soccer-added {
@@ -1987,7 +2213,7 @@ a:hover {
 }
 
 .soccer-remove:hover:where(:not(:disabled, [aria-disabled="true"])) {
-  background: rgb(226 246 241 / 0.9);
+  background: color-mix(in srgb, var(--seafoam-light) 90%, transparent);
 }
 
 .soccer-remove:is(:disabled, [aria-disabled="true"]) {
@@ -2053,7 +2279,7 @@ a:hover {
 
 @media (hover: hover) {
   .soccer-view-option:not([aria-pressed="true"]):hover {
-    background: rgb(226 246 241 / 0.55);
+    background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
   }
 
   .soccer-team-toggle:hover .soccer-team-name {
@@ -2127,7 +2353,7 @@ a:hover {
 }
 
 .soccer-games li {
-  border-top: 1px solid rgb(35 53 82 / 0.3);
+  border-top: 1px solid color-mix(in srgb, var(--navy) 30%, transparent);
 }
 
 /* The whole row is the checkbox's label. */
@@ -2180,6 +2406,12 @@ a:hover {
   font-weight: 600;
 }
 
+.soccer-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
 .soccer-footnote {
   margin-top: 1rem;
   padding-top: 0.75rem;
@@ -2198,11 +2430,15 @@ a:hover {
 
 .soccer-options {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.625rem;
 }
 
+/* The words drop under the radio only when their longest won't fit beside
+   it. */
 .soccer-option {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
   min-height: 3rem;
@@ -2214,7 +2450,7 @@ a:hover {
 }
 
 .soccer-option:hover:not(:has(input:disabled)) {
-  background: rgb(226 246 241 / 0.55);
+  background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
 }
 
 /* While a calendar request is on its way, the choices wait for it. */
@@ -2242,6 +2478,11 @@ a:hover {
   outline: none;
 }
 
+.soccer-option > span {
+  flex: 1 1 min-content;
+  min-width: 0;
+}
+
 .soccer-option-tall {
   align-items: flex-start;
 }
@@ -2250,12 +2491,19 @@ a:hover {
   margin-top: 0.05rem;
 }
 
+/* A method's title is its radio's label; the description sits beside it. */
+.soccer-option-body {
+  display: block;
+  min-width: 0;
+}
+
 .soccer-option-name {
   display: block;
   font-family: var(--font-display);
   font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.3;
+  cursor: pointer;
 }
 
 .soccer-option-about {
@@ -2274,6 +2522,7 @@ a:hover {
 
 .soccer-next {
   font-weight: 600;
+  text-wrap: pretty;
 }
 
 /* The one authored moment: the calendar's own next step arriving. */
@@ -2303,6 +2552,7 @@ a:hover {
 
 .soccer-requires {
   margin-top: 1rem;
+  text-wrap: pretty;
 }
 
 /* Numbered in navy step tiles (ToolWorlds.css). */
@@ -2314,6 +2564,17 @@ a:hover {
 
 .soccer-steps li + li {
   margin-top: 0.4rem;
+}
+
+/* The calendar app's own steps, under the action that starts them. */
+.soccer-setup {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid rgb(35 53 82 / 0.3);
+}
+
+.soccer-setup-title {
+  margin-bottom: 0;
 }
 
 .soccer-act {
@@ -2358,7 +2619,7 @@ a:hover {
 .soccer-also {
   margin-top: 1.25rem;
   padding-top: 1.25rem;
-  border-top: 1px solid rgb(35 53 82 / 0.3);
+  border-top: 1px solid color-mix(in srgb, var(--navy) 30%, transparent);
 }
 
 .soccer-also-action {
@@ -2371,7 +2632,12 @@ a:hover {
 
 .soccer-done {
   margin-top: 1rem;
+  background: var(--limb);
   font-weight: 600;
+}
+
+.soccer-done.soccer-warning {
+  background: color-mix(in srgb, var(--coral) 18%, var(--seafoam-light));
 }
 
 .soccer-noscript {
@@ -2397,20 +2663,34 @@ a:hover {
   }
 }
 
-/* Wide screens: finding and reviewing on the left, the calendar handoff on
-   the right, once there are Teams to hand off. The reading order is unchanged. */
+/* Wide screens: Find a team, Selected teams and Games on the left, the rest
+   on the right, each column packed to its top. A phone reads the same order
+   straight down. */
 @media (min-width: 64rem) {
-  .soccer-flow[data-teams] {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
-    align-items: start;
+  .soccer-flow {
     max-width: 72rem;
   }
 
-  .soccer-flow[data-teams] .soccer-options-calendars {
+  .soccer-flow:not([data-columns]) > .soccer-primary {
+    max-width: 42rem;
+  }
+
+  .soccer-flow:not([data-columns]) + .soccer-unofficial {
+    max-width: 42rem;
+    margin-inline-start: max(0px, (100% - 72rem) / 2);
+  }
+
+  .soccer-flow[data-columns] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+    align-items: start;
+  }
+
+  .soccer-flow[data-columns] .soccer-options-calendars {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .soccer-flow[data-teams] .soccer-jump {
+  /* Get your calendar is beside Selected teams here, in the other column. */
+  .soccer-flow[data-columns] .soccer-jump {
     display: none;
   }
 }
@@ -2445,8 +2725,8 @@ a:hover {
    ground. ---------- */
 
 /* The Tool pages' header links: Back to Tools beside Sign out. On a phone
-   the shared narrow header puts them under The Lobby, and they shrink to
-   fit there side by side. */
+   the shared narrow header puts them under The Lobby, side by side while
+   they fit. */
 .mc-header-nav,
 .fd-header-nav,
 .la-header-nav {
@@ -2459,8 +2739,8 @@ a:hover {
   .mc-header-nav,
   .fd-header-nav,
   .la-header-nav {
-    gap: 0.875rem;
-    white-space: nowrap;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.875rem;
   }
 
   :is(.mc-header-nav, .fd-header-nav, .la-header-nav) .page-back {
@@ -2485,7 +2765,7 @@ a:hover {
 }
 
 .mc-title {
-  font-size: clamp(2.25rem, 1.6rem + 2vw, 2.875rem);
+  font-size: min(clamp(2.25rem, 1.6rem + 2vw, 2.875rem), 17.25vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
@@ -2529,15 +2809,31 @@ a:hover {
   color: var(--seafoam-light);
 }
 
-/* One column per world, in the backend's order. Each column spans the
-   board's four rows (name, state, action, values) as a subgrid, so the
-   same row lines up across the worlds whatever each one holds. */
+/* When no world is confirmed, the board's one Check status again sits on
+   a strip of card above the worlds, ruled off by the board's navy. */
+.mc-board-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 2px;
+  padding: 1rem 1.5rem;
+  background: var(--card);
+}
+
+.mc-board-check > .mc-rechecked {
+  margin-top: 0;
+}
+
+/* One column per world, in the backend's order, in rows of up to three
+   evened out: four worlds make two rows of two (Launcher.tsx sets the
+   count, and the span that lets the last world close its row). Each column
+   spans its row's four tracks (name, state, action, values) as a subgrid,
+   so the same row lines up across the worlds whatever each one holds. */
 .mc-worlds {
   display: grid;
-  grid-template-rows: repeat(4, auto);
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 0 2px;
+  grid-template-columns: repeat(var(--mc-columns, 3), minmax(0, 1fr));
+  gap: 2px;
   /* How wide each world's plot is drawn (minecraft/plots.css). */
   --mc-plot: clamp(6.5rem, 9vw, 8.5rem);
 }
@@ -2545,6 +2841,7 @@ a:hover {
 .mc-server {
   display: grid;
   grid-row: span 4;
+  grid-column: span var(--mc-span, 1);
   grid-template-rows: subgrid;
   grid-template-columns: minmax(0, 1fr);
   row-gap: 0;
@@ -2638,11 +2935,24 @@ a:hover {
   align-items: flex-start;
   gap: 0.75rem;
   font-family: var(--font-display);
-  font-size: clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem);
+  font-size: min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 11vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
   text-wrap: balance;
+}
+
+/* The words drop under the glyph only when their longest word can't sit
+   beside it. */
+.mc-state,
+.fd-state {
+  flex-wrap: wrap;
+}
+
+.mc-state-words,
+.fd-state-words {
+  flex: 1 1 min-content;
+  min-width: 0;
 }
 
 .mc-state:focus-visible {
@@ -2683,7 +2993,7 @@ a:hover {
   stroke-dashoffset: 1;
 }
 
-.mc-glyph:is([data-mark="on"], [data-mark="off"], [data-mark="problem"]) .mc-glyph-hex {
+.mc-glyph:is([data-mark="on"], [data-mark="off"], [data-mark="problem"], [data-mark="closed"]) .mc-glyph-hex {
   stroke-dashoffset: 0;
 }
 
@@ -2721,15 +3031,38 @@ a:hover {
   stroke-width: 2.6;
 }
 
+.mc-glyph-bar path {
+  stroke-width: 2;
+}
+
 .mc-glyph circle {
   fill: var(--navy);
   stroke: none;
+}
+
+/* In forced colours the glyph draws in the text colour, as Foundry's mark
+   does; the tick on the filled block takes the page colour. */
+@media (forced-colors: active) {
+  .mc-glyph * {
+    stroke: CanvasText;
+  }
+
+  .mc-glyph[data-mark="on"] .mc-glyph-hex,
+  .mc-glyph-moon,
+  .mc-glyph circle {
+    fill: CanvasText;
+  }
+
+  .mc-glyph-tick {
+    stroke: Canvas;
+  }
 }
 
 .mc-glyph-ghost,
 .mc-glyph-moon,
 .mc-glyph-busy,
 .mc-glyph-bang,
+.mc-glyph-bar,
 .mc-glyph-ask {
   opacity: 0;
   transform: scale(0.6);
@@ -2739,6 +3072,7 @@ a:hover {
 .mc-glyph[data-mark="off"] .mc-glyph-moon,
 .mc-glyph[data-mark="busy"] .mc-glyph-busy,
 .mc-glyph[data-mark="problem"] .mc-glyph-bang,
+.mc-glyph[data-mark="closed"] .mc-glyph-bar,
 .mc-glyph[data-mark="unknown"] .mc-glyph-ask {
   opacity: 1;
   transform: none;
@@ -2752,9 +3086,10 @@ a:hover {
   transform-origin: 16px 16px;
 }
 
-/* The turning arrow is the Launcher's only looping motion. */
+/* The arrow turns once as the mark arrives, then rests: a start can take
+   minutes, and nothing on the page loops while it waits. */
 .mc-glyph[data-mark="busy"] .mc-glyph-turn {
-  animation: mc-turn 1.4s linear infinite;
+  animation: mc-turn 1.2s var(--ease-out);
 }
 
 @keyframes mc-turn {
@@ -2786,7 +3121,7 @@ a:hover {
   background: var(--custard);
   box-shadow:
     0 var(--lift) 0 -1px var(--coral),
-    0 calc(var(--lift) + 6px) 14px -6px rgb(35 53 82 / 0.35);
+    0 calc(var(--lift) + 6px) 14px -6px color-mix(in srgb, var(--navy) 35%, transparent);
 }
 
 /* On the Minecraft, Foundry and Lobby Admin pages, the control whose
@@ -2803,6 +3138,17 @@ a:hover {
 
 :is(.minecraft, .foundry, .lobby-admin) .tactile[aria-disabled="true"]:not([data-busy]) {
   cursor: not-allowed;
+}
+
+/* In forced colours a control that takes no press reads as GrayText; one
+   whose request is on its way (data-busy) keeps full strength. */
+@media (forced-colors: active) {
+  .tactile:is(:disabled, [aria-disabled="true"]):not([data-busy]),
+  .soccer .soccer-action[aria-disabled="true"]:not([data-busy]) {
+    opacity: 1;
+    color: GrayText;
+    border-color: GrayText;
+  }
 }
 
 :is(.minecraft, .foundry, .lobby-admin) .quiet-button[data-busy] {
@@ -2824,6 +3170,7 @@ a:hover {
   margin-top: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
+  text-wrap: pretty;
 }
 
 .mc-note {
@@ -2844,29 +3191,6 @@ a:hover {
   font-weight: 600;
   line-height: 1.4;
   text-wrap: pretty;
-}
-
-.mc-confirm {
-  display: grid;
-  gap: 0.875rem;
-}
-
-.mc-confirm-question {
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.4;
-  text-wrap: pretty;
-}
-
-.mc-confirm-question:focus-visible {
-  outline-offset: 6px;
-}
-
-.mc-confirm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0.75rem 1rem;
 }
 
 /* The joining steps, under the board: the steps beside what to check
@@ -2927,11 +3251,13 @@ a:hover {
 }
 
 .mc-tab:hover::after {
-  background: rgb(226 246 241 / 0.4);
+  background: color-mix(in srgb, var(--seafoam-light) 40%, transparent);
 }
 
-.mc-tab[aria-selected="true"]::after {
-  background: var(--seafoam);
+/* Drawn as a rule, like the marker, so it also shows where colours are
+   forced. */
+.mc-tab[aria-checked="true"]::after {
+  border-top: 4px solid var(--seafoam);
 }
 
 /* The marker: one seafoam underline for the whole bar, cut down to the
@@ -2971,7 +3297,8 @@ a:hover {
 
 /* The chosen tab's own underline steps aside at once, with no fade under
    the marker that has taken its place. */
-.mc-tabs[data-marker] .mc-tab[aria-selected="true"]::after {
+.mc-tabs[data-marker] .mc-tab[aria-checked="true"]::after {
+  border-top: 0;
   background: none;
   transition: none;
 }
@@ -3009,7 +3336,7 @@ a:hover {
   font: 500 1.0625rem/1.2 var(--font-display);
 }
 
-.mc-tab[aria-selected="true"] .mc-tab-label {
+.mc-tab[aria-checked="true"] .mc-tab-label {
   font-weight: 700;
 }
 
@@ -3043,18 +3370,6 @@ a:hover {
 .mc-panel {
   grid-column: 1;
   padding-top: 1rem;
-}
-
-/* Console help's panel takes focus itself; its ring goes round the
-   words. */
-.mc-panel:focus-visible {
-  outline: none;
-}
-
-.mc-panel:focus-visible > .mc-console {
-  outline: 3px solid var(--navy);
-  outline-offset: 6px;
-  border-radius: 6px;
 }
 
 .mc-value {
@@ -3101,6 +3416,13 @@ a:hover {
   display: inline-block;
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+
+/* The read copy of a value or an address stays out of a selection, so what
+   is copied by hand holds it once. */
+.mc-value-whole,
+.fd-address-whole {
+  user-select: none;
 }
 
 .mc-value-missing {
@@ -3186,7 +3508,9 @@ a:hover {
 
 /* Step numbers on small navy tiles, the block motif at its smallest. */
 .mc-steps li::before {
+  /* The list already says which step this is, so the number is not read. */
   content: counter(mc-step);
+  content: counter(mc-step) / "";
   display: grid;
   place-items: center;
   width: 1.625rem;
@@ -3260,7 +3584,7 @@ a:hover {
 
 /* That target hangs 0.65rem under the block's last line and its focus ring
    6px further, so the block is cut that much lower while the steps settle.
-   It is the guide's last row at every width, with nothing under it. */
+   Under 52rem the steps follow it, and the space above them covers that. */
 .mc-guide[data-settling] > .mc-before {
   clip-path: inset(-0.75rem -0.75rem calc(-0.65rem - 7px));
 }
@@ -3271,6 +3595,15 @@ a:hover {
 .tool-footer {
   position: relative;
   margin-top: 6rem;
+}
+
+/* While a Tool page checks access, the ground waits unseen, so it doesn't
+   slide down the view when the answer pushes it below the fold. Without
+   scripts no answer comes, so there it shows at once. */
+@media (scripting: enabled) {
+  .page:has(> main[aria-busy="true"]) > .tool-footer {
+    visibility: hidden;
+  }
 }
 
 .tool-terrace {
@@ -3389,7 +3722,8 @@ a:hover {
   height: 1.625rem;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2.5;
+  /* 3.1 units of the 32-unit grid in a 26px box draw the family's 2.5px. */
+  stroke-width: 3.1;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -3435,18 +3769,68 @@ a:hover {
 
 /* Minecraft Admin's sections: mods, players, operators and backups. Each
    has a section title and a line under it; the last three are cards in the
-   grid's shell, no wider than their words need. Lobby Admin's three cards
-   share them. */
+   grid's shell. Lobby Admin's three cards share them. */
+
+/* One width for every card on Minecraft Admin: the grid's own, so their
+   right edges line up. Wide, that is the mod column's 28rem and 11.5rem for
+   each world (the page sets --worlds from the grid); stacked, the grid's
+   36rem. With no grid on the page, 44rem. */
+.mc-admin .mc-main {
+  --mc-admin-width: 44rem;
+}
+
+.mc-admin .mc-main:has(.mca-grid) {
+  --mc-admin-width: calc(28rem + var(--worlds, 1) * 11.5rem + 4px);
+}
+
+.mc-admin .mc-main:has(.mca-grid[data-stacked]) {
+  --mc-admin-width: 36rem;
+}
+
+.mc-admin .mcx {
+  max-width: var(--mc-admin-width);
+}
+
+/* The links to each section under the lead, like Let's Plan Soccer's jump:
+   600-weight links whose touch target reaches past their line. */
+.mca-jump ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mca-jump a {
+  display: inline-block;
+  padding-block: 0.65rem;
+  font-weight: 600;
+}
+
+/* A section's title takes focus when its link is followed, and shows the
+   ring only to a keyboard; the card's top edge stays in view above it. */
+.mc-admin .mcx .mcx-title {
+  scroll-margin-top: 2rem;
+}
+
+/* The Mods section's own notice: the problem panel at the cards' width, in
+   the section instead of in place of the page. */
+.lobby-problem.mca-notice {
+  max-width: var(--mc-admin-width);
+  margin-top: 1.25rem;
+}
+
 .mcx-title {
   font-family: var(--font-display);
-  font-size: 1.625rem;
+  font-size: min(1.625rem, 14vw);
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.15;
 }
 
 .mcx-mods-title {
-  margin-top: 2.25rem;
+  margin-top: 1.5rem;
 }
 
 .mcx-lead {
@@ -3520,8 +3904,10 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-.mcx-confirm-question:focus-visible {
-  outline-offset: 4px;
+/* In a row the question and its answers share a line while there is room,
+   and the two answers stay together when they don't. */
+.mcx-confirm .confirm-answers {
+  gap: 0.5rem 0.75rem;
 }
 
 .mcx-add,
@@ -3535,10 +3921,32 @@ a:hover {
 
 /* The name takes the room Add player leaves, so the edition, the name and
    Add player share a row on a wide card, and the field stands as tall as
-   the button's face and base. */
+   the button's face and base. What is wrong with the name gets a row of its
+   own under the field. */
+.mcx-add {
+  display: grid;
+  grid-template-columns: auto minmax(13rem, 1fr) auto;
+  grid-template-areas:
+    "edition field add"
+    ". error .";
+  gap: 0 1.25rem;
+}
+
+.mcx-add .mcx-edition {
+  grid-area: edition;
+}
+
 .mcx-add .mca-search {
-  flex: 1 1 13rem;
+  grid-area: field;
   min-width: 0;
+}
+
+.mcx-add .tactile {
+  grid-area: add;
+}
+
+.mcx-add .mcx-error {
+  grid-area: error;
 }
 
 .mcx-add .mca-search input {
@@ -3547,6 +3955,10 @@ a:hover {
 
 .mcx-pick {
   margin-top: 0.75rem;
+}
+
+.mcx-pick label {
+  min-width: 0;
 }
 
 .mcx-edition {
@@ -3590,9 +4002,7 @@ a:hover {
   padding: 0.5rem 2.75rem 0.5rem 0.875rem;
   border: 2px solid var(--navy);
   border-radius: 0.75rem;
-  background: var(--seafoam-light)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23233552' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E")
-    no-repeat right 0.75rem center / 1.375rem;
+  background: var(--seafoam-light) var(--select-chevron) no-repeat right 0.75rem center / 1.375rem;
   color: var(--navy);
   font: 600 1.0625rem/1.2 var(--font-body);
 }
@@ -3601,6 +4011,18 @@ a:hover {
 .mcx-edition input:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 3px;
+}
+
+/* The drawn navy chevron vanishes on a dark forced-colours canvas, so the
+   styled menus (here and Let's Plan Soccer's) fall back to the native arrow
+   there. */
+@media (forced-colors: active) {
+  .soccer-select,
+  .mcx-pick select {
+    appearance: auto;
+    padding-right: 0.875rem;
+    background-image: none;
+  }
 }
 
 /* A control waiting on another change, or with nothing to send yet, dims
@@ -3612,7 +4034,7 @@ a:hover {
 }
 
 .mcx [aria-disabled="true"] {
-  opacity: 0.6;
+  opacity: 0.7;
 }
 
 .mcx [data-busy],
@@ -3632,22 +4054,36 @@ a:hover {
   font-size: 1.25rem;
   font-weight: 700;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .mcx-world > .quiet-button {
   margin-top: 0.75rem;
 }
 
+/* An empty live region stays in the accessibility tree, so what it says
+   later is read out, and takes no room: the space between lines is a
+   margin only a line with words has, where a grid gap would also part the
+   empty ones. It stays in the flow, so the page keeps its place when the
+   words come. */
 .mcx-unread {
   display: grid;
   justify-items: start;
-  gap: 0.625rem;
-  margin-top: 1rem;
   font-weight: 600;
 }
 
-.mcx-unread > p:empty {
-  display: none;
+.mcx-unread:has(> :not(:empty)) {
+  margin-top: 1rem;
+}
+
+.mcx-unread > :not(:empty) ~ :not(:empty) {
+  margin-top: 0.625rem;
+}
+
+/* Over a list read earlier, the line that it couldn't be read again is
+   quiet: the list is still there to use. */
+.mcx-unread[data-stale] {
+  font-weight: 400;
 }
 
 .mcx-said {
@@ -3659,24 +4095,70 @@ a:hover {
 }
 
 .mcx-said:empty {
-  display: none;
+  margin-top: 0;
 }
 
 /* Lines and titles that take focus when what was pressed has gone show the
    ring only to a keyboard. */
-:is(.la-title, .mcx-title, .mcx-said, .mcx-confirm-question):focus:not(:focus-visible) {
+:is(.la-title, .mcx-title, .mcx-said, .confirm-question, .la-who .mcx-name):focus:not(:focus-visible) {
   outline: none;
 }
 
-:is(.la-title, .mcx-title, .mcx-said):focus-visible {
+:is(.la-title, .mcx-title, .mcx-said, .la-who .mcx-name):focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 6px;
-  border-radius: 0.25rem;
+}
+
+/* A name the server can't take, under its field. It is bolder than the
+   status line and sits apart from it, as Let's Plan Soccer's field errors
+   do, and the field it is about is drawn heavier. */
+.mcx-error {
+  margin-top: 0.5rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 @media (max-width: 45rem) {
   .mcx {
     padding: 1.25rem;
+  }
+
+  .mcx-add {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "edition"
+      "field"
+      "error"
+      "add";
+    justify-items: start;
+  }
+
+  .mcx-add .mca-search {
+    justify-self: stretch;
+    margin-top: 0.875rem;
+  }
+
+  .mcx-add .tactile {
+    margin-top: 1.125rem;
+  }
+
+  /* On Minecraft Admin every Restore and Remove keeps to the right edge,
+     beside the name, or under it when the name's longest word and the
+     button don't both fit. A question takes the whole row under the name. */
+  .mc-admin .mcx-item > .mcx-name {
+    flex: 1 1 min-content;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  .mc-admin .mcx-item > :not(.mcx-name) {
+    margin-left: auto;
+  }
+
+  .mc-admin .mcx-item > .mcx-confirm {
+    flex-basis: 100%;
   }
 }
 
@@ -3725,25 +4207,53 @@ a:hover {
   margin-top: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
+  text-wrap: pretty;
 }
 
 .lobby-admin .mcx {
   max-width: 48rem;
 }
 
+/* Above 75rem the Members take the wide column, with Invite a Member and
+   Site beside them in a 24rem one, so a wide screen isn't left blank beside
+   a single column. The markup's order (Members, Invite, Site) is the reading
+   and keyboard order in both layouts, as on Foundry. */
+@media (min-width: 75rem) {
+  .la-board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24rem;
+    align-items: start;
+    column-gap: 2rem;
+  }
+
+  .la-board .mcx {
+    max-width: none;
+  }
+
+  /* Invite a Member is in view beside the list. */
+  .la-jump {
+    display: none;
+  }
+}
+
 /* The Members card's rule under its lead, then one row per Member: the
-   address and its line beside the row's actions, the Tools across the full
-   width below. */
+   address and its line beside the row's actions, then across the row's
+   full width its Tools, the question an action asks, and what the last
+   change to the row did. The markup is in that order too, so keyboard
+   order follows the screen at every width. */
 .la-members .mcx-list {
   margin-top: 1.25rem;
+}
+
+/* A way past the list to Invite a Member, for a long list on a phone. */
+.la-jump {
+  margin-top: 0.5rem;
+  font-weight: 600;
 }
 
 .la-member {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "who acts"
-    "tools tools";
   align-items: start;
   gap: 0.75rem 1rem;
   padding-block: 1.125rem;
@@ -3754,29 +4264,36 @@ a:hover {
 }
 
 .la-who {
-  grid-area: who;
   min-width: 0;
 }
 
 .la-acts {
-  grid-area: acts;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.5rem 0.75rem;
 }
 
-.la-member .la-tools {
-  grid-area: tools;
+.la-member > :is(.la-tools, .la-asking, .la-said) {
+  grid-column: 1 / -1;
 }
 
-/* Remove's question, and the one asking for a player, take the row's full
-   width under the Tools, so the address keeps its room while they ask. */
-.la-acts[data-confirm] {
-  grid-area: auto;
-  grid-column: 1 / -1;
-  grid-row: 3;
-  justify-content: flex-start;
+.la-member > .la-said {
+  margin-top: 0;
+}
+
+/* Lobby Admin's live regions stay in the accessibility tree while they are
+   empty, so what they say next is read out, and take no room until then:
+   out of the grid, they leave no gap in a row or under Add Member. */
+.lobby-admin :is(.mcx-said, .la-added > p)[role="status"]:empty {
+  display: block;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .la-you {
@@ -3793,16 +4310,38 @@ a:hover {
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.4;
+  text-wrap: balance;
 }
 
-/* The Tools: three across where there is room, which puts Your Tools on
-   the first row and the Admin Tools under them, as The VIP Lobby orders
-   them. */
+/* The Tools, in The VIP Lobby's sections: Your Tools, then Admin Tools.
+   Where a row is narrow, as on a phone or beside the list, each section's
+   name sits over its boxes two to a line, a long name wrapping under its
+   box. Where there is room, the name sits to the left of its boxes, which
+   keep their own widths. */
 .la-tools {
+  container-type: inline-size;
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.la-group,
+.la-player {
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+/* Floated, the legend is a grid item like any other child, so it can sit
+   over its boxes or beside them. */
+.la-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.la-group > .la-tools-label {
+  float: left;
 }
 
 .la-tools-label {
@@ -3814,7 +4353,7 @@ a:hover {
 
 .la-tool-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 1rem;
 }
 
@@ -3824,7 +4363,28 @@ a:hover {
   gap: 0.5rem;
   min-height: 2.75rem;
   font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
+}
+
+@container (min-width: 36rem) {
+  .la-group {
+    grid-template-columns: 7rem minmax(0, 1fr);
+    column-gap: 1rem;
+  }
+
+  .la-group > .la-tools-label {
+    display: flex;
+    align-items: center;
+    align-self: start;
+    min-height: 2.75rem;
+  }
+
+  .la-tool-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+  }
 }
 
 .la-tool input {
@@ -3841,12 +4401,12 @@ a:hover {
   outline-offset: 3px;
 }
 
-.la-tool[data-mine] {
-  cursor: default;
-}
-
-.la-tool input:disabled {
-  opacity: 0.6;
+/* A Tool's box that waits on another change (aria-disabled) is greyed where
+   colours are forced. */
+@media (forced-colors: active) {
+  .la-tool input[aria-disabled="true"]:not([data-busy]) {
+    accent-color: GrayText;
+  }
 }
 
 .la-note {
@@ -3895,19 +4455,42 @@ a:hover {
   width: min(100%, 22rem);
 }
 
-.la-ask {
-  flex: 1 1 100%;
-}
-
 .la-ask-line {
   font-weight: 600;
   line-height: 1.4;
 }
 
+/* A problem under a field leads with Foundry's problem mark, a bang on a
+   round navy outline, so it doesn't rest on weight alone. The mark is
+   drawn, not written, so assistive technology reads only the words. */
 .la-problem-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
   margin-top: -0.5rem;
   font-weight: 700;
   line-height: 1.4;
+}
+
+.la-problem-line::before {
+  content: "";
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-top: 0.0625rem;
+  /* The shape of Foundry's problem mark (web/src/foundry/marks.tsx), painted
+     in navy through it. */
+  background-color: var(--navy);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23000' stroke-linecap='round'%3E%3Ccircle cx='16' cy='16' r='12.75' stroke-width='2.5'/%3E%3Cpath d='M16 9.5v7.5' stroke-width='2.75'/%3E%3Ccircle cx='16' cy='21.9' r='1.7' fill='%23000' stroke='none'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+}
+
+/* Forced colours would paint the mark in the page's own background. */
+@media (forced-colors: active) {
+  .la-problem-line::before {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
 }
 
 /* What the last add did, the invite to send and its Copy, and the player's
@@ -3916,7 +4499,6 @@ a:hover {
 .la-added {
   display: grid;
   justify-items: start;
-  gap: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -3927,8 +4509,8 @@ a:hover {
   margin-top: 1rem;
 }
 
-.la-added > p:empty {
-  display: none;
+.la-added > :not(:empty) ~ :not(:empty) {
+  margin-top: 0.75rem;
 }
 
 /* The invite to send, in the notice's shell. */
@@ -3961,10 +4543,6 @@ a:hover {
 @media (max-width: 40rem) {
   .la-member {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "who"
-      "tools"
-      "acts";
   }
 
   .la-acts {
@@ -3995,6 +4573,8 @@ a:hover {
 }
 
 .mca-search input {
+  width: 100%;
+  min-width: 0;
   min-height: 2.75rem;
   padding: 0.5rem 0.875rem;
   border: 2px solid var(--navy);
@@ -4044,7 +4624,7 @@ a:hover {
     minmax(15rem, 28rem)
     repeat(var(--worlds, 1), clamp(9.25rem, var(--mca-room) / var(--worlds, 1), 11.5rem));
   width: fit-content;
-  max-width: 100%;
+  max-width: min(100%, var(--mc-admin-width, 100%));
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--card);
@@ -4152,7 +4732,7 @@ a:hover {
 
 @media (hover: hover) {
   .mca-row:not(.mca-row-empty):hover {
-    background: rgb(226 246 241 / 0.55);
+    background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
   }
 }
 
@@ -4193,7 +4773,10 @@ a:hover {
   vertical-align: -0.08em;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2.5;
+  /* At 0.85em of the 20px name the box is 17px: 4 units of the 32-unit grid
+     draw about 2.1px and keep the arrow's head clear of the box's corner,
+     where the family's full 2.5px (4.7 units) would clog it. */
+  stroke-width: 4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -4213,8 +4796,8 @@ a:hover {
   text-wrap: pretty;
 }
 
-/* More and Less belong to the stacked layout, where a long summary is cut
-   to two lines; so does the one line for the worlds without a mod. */
+/* More belongs to the stacked layout, where a long summary is cut to two
+   lines; so does the one line for the worlds without a mod. */
 .mca-more,
 .mca-unoffered {
   display: none;
@@ -4238,6 +4821,15 @@ a:hover {
   font-weight: 600;
 }
 
+/* A world that doesn't offer the mod: a short navy rule where its switch
+   would be. Its words are for assistive technology. */
+.mca-absent-mark {
+  width: 1rem;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
 .mca-row-empty > * {
   grid-column: 1 / -1;
   display: flex;
@@ -4252,8 +4844,8 @@ a:hover {
   display: grid;
 }
 
-/* "Switching…" while a switch is on its way, then "From next start" on a
-   setting changed this visit. It hangs under the switch in the row's own
+/* "Switching…" while a switch is on its way, then "Changed this visit" on
+   a setting changed this visit. It hangs under the switch in the row's own
    padding, so it never changes a row's height. */
 .mca-note {
   position: absolute;
@@ -4347,10 +4939,55 @@ a:hover {
   opacity: 0.7;
 }
 
+/* Forced colours would paint track and knob both Canvas: draw them in
+   system colours instead (ink knob off, ink track on, GrayText when waiting). */
+@media (forced-colors: active) {
+  .mca-switch-track {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .mca-switch-knob {
+    background: CanvasText;
+  }
+
+  .mca-switch input:checked + .mca-switch-track {
+    background: CanvasText;
+  }
+
+  .mca-switch input:checked + .mca-switch-track .mca-switch-knob {
+    background: Canvas;
+  }
+
+  .mca-switch input:focus-visible + .mca-switch-track {
+    outline-color: Highlight;
+  }
+
+  .mca-switch:has(input[aria-disabled="true"]):not([data-busy]) {
+    opacity: 1;
+    color: GrayText;
+  }
+
+  .mca-switch:has(input[aria-disabled="true"]):not([data-busy]) .mca-switch-track {
+    border-color: GrayText;
+  }
+
+  .mca-switch:has(input[aria-disabled="true"]):not([data-busy]) .mca-switch-knob,
+  .mca-switch:has(input[aria-disabled="true"]:checked):not([data-busy]) .mca-switch-track {
+    background: GrayText;
+  }
+
+  .mca-switch:has(input[aria-disabled="true"]:checked):not([data-busy]) .mca-switch-knob {
+    background: Canvas;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mca-switch-track,
   .mca-switch-knob,
-  .mca-dismiss {
+  .mca-dismiss,
+  .mca-more-mark {
     transition: none;
   }
 }
@@ -4364,7 +5001,7 @@ a:hover {
   --mca-pad: 1rem;
   display: block;
   width: auto;
-  max-width: 36rem;
+  max-width: var(--mc-admin-width, 36rem);
 }
 
 .mca-grid[data-stacked] .mca-head {
@@ -4401,6 +5038,7 @@ a:hover {
 
 .mca-grid[data-stacked] .mca-head-world {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 0.375rem;
 }
@@ -4409,6 +5047,7 @@ a:hover {
   display: block;
   font-size: 0.9375rem;
   line-height: 1.4;
+  overflow-wrap: break-word;
 }
 
 .mca-grid[data-stacked] .mca-row {
@@ -4433,13 +5072,16 @@ a:hover {
   overflow: hidden;
 }
 
-/* More and Less: a link's look, the height of its word, taking presses
-   across a full-size target like the mod's own link, and scrolling into
-   view the same way. */
+/* More: a link's look, the height of its word, taking presses across a
+   full-size target like the mod's own link, and scrolling into view the
+   same way. Its chevron turns over while the summary is open. */
 .mca-grid[data-stacked] .mca-more {
   position: relative;
   scroll-margin-block: 1rem;
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  width: fit-content;
   margin-top: 0.375rem;
   padding: 0;
   border: 0;
@@ -4454,6 +5096,21 @@ a:hover {
 
 .mca-grid[data-stacked] .mca-more:hover {
   text-decoration-thickness: 0.14em;
+}
+
+.mca-more-mark {
+  width: 1.125em;
+  height: 1.125em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 160ms var(--ease-out);
+}
+
+.mca-more[aria-expanded="true"] .mca-more-mark {
+  transform: rotate(180deg);
 }
 
 .mca-grid[data-stacked] .mca-more::after {
@@ -4559,8 +5216,8 @@ a:hover {
   }
 }
 
-/* The joining steps take one column under 52rem: the steps, then what to
-   check before joining. */
+/* The joining steps take one column under 52rem: what to check before
+   joining, then the steps. */
 @media (max-width: 52rem) {
   .mc-guide {
     grid-template-columns: minmax(0, 1fr);
@@ -4579,20 +5236,47 @@ a:hover {
    rows, which settle on their own. */
 @media (max-width: 56rem) {
   .mc-worlds {
-    grid-template-rows: none;
     grid-template-columns: minmax(0, 1fr);
-    grid-auto-flow: row;
-    grid-auto-columns: auto;
-    gap: 2px 0;
+    --mc-plot: 5.75rem;
   }
 
   .mc-server {
     grid-row: auto;
+    grid-column: auto;
     grid-template-rows: repeat(4, auto);
   }
+}
 
-  .mc-worlds {
-    --mc-plot: 5.75rem;
+/* Stacked on a window wider than a phone, such as a laptop at 200% zoom,
+   the plot stands beside the world's name and state, so a world's state is
+   in view with its name rather than a plot's height under it. */
+@media (min-width: 40rem) and (max-width: 56rem) {
+  .mc-server {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 1.25rem;
+  }
+
+  .mc-server-head {
+    display: contents;
+  }
+
+  .mc-server .mc-plot {
+    grid-row: 1 / 3;
+  }
+
+  .mc-server-name {
+    grid-column: 2;
+    align-self: end;
+  }
+
+  .mc-server-status {
+    grid-column: 2;
+    padding-top: 0.625rem;
+  }
+
+  .mc-server-act,
+  .mc-server-join {
+    grid-column: 1 / -1;
   }
 }
 
@@ -4675,7 +5359,7 @@ a:hover {
 }
 
 .fd-title {
-  font-size: clamp(2.25rem, 1.6rem + 2vw, 2.875rem);
+  font-size: min(clamp(2.25rem, 1.6rem + 2vw, 2.875rem), 20vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
@@ -4728,7 +5412,7 @@ a:hover {
   align-items: flex-start;
   gap: 0.75rem;
   font-family: var(--font-display);
-  font-size: clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem);
+  font-size: min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 12.75vw);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
@@ -4737,6 +5421,23 @@ a:hover {
 
 .fd-state:focus-visible {
   outline-offset: 6px;
+}
+
+/* Until the first answer, the card keeps the room that answer takes in the
+   usual states, so Check again and what follows the card stay put when it
+   lands: a state of two lines, when it was checked and a meaning of two
+   lines, and on Foundry Admin Start Foundry. A state on one line, or Stop
+   Foundry in place of Start, leaves the card a line or so shorter. */
+.fd-state-checking {
+  min-height: 2.1em;
+}
+
+.fd-answer-pending {
+  min-height: 5.8rem;
+}
+
+.fd-answer-pending-admin {
+  min-height: 10.675rem;
 }
 
 .fd-mark {
@@ -4765,11 +5466,20 @@ a:hover {
   }
 }
 
+/* In forced colours the mark draws in the text colour (currentColor); the
+   pulse on the filled disc takes the page colour so it stays visible. */
+@media (forced-colors: active) {
+  .fd-mark-pulse {
+    stroke: Canvas;
+  }
+}
+
 .fd-when {
   margin-top: 1rem;
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.35;
+  font-variant-numeric: tabular-nums;
   text-wrap: pretty;
 }
 
@@ -4800,6 +5510,7 @@ a:hover {
   margin-top: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
+  text-wrap: pretty;
 }
 
 /* The one change the state allows, between the meaning line and Check
@@ -4820,38 +5531,15 @@ a:hover {
   font-size: 1.1875rem;
 }
 
+/* A refusal sits in the card, so it is set off by a rule, not framed as a
+   card of its own. */
 .fd-refused {
   margin-bottom: 0.875rem;
-  padding: 0.75rem 1.25rem;
-  border: 2px solid var(--navy);
-  border-radius: 1rem;
-  background: var(--seafoam-light);
+  padding-top: 0.875rem;
+  border-top: 1.5px solid var(--navy);
   font-weight: 600;
   line-height: 1.4;
   text-wrap: pretty;
-}
-
-.fd-confirm {
-  display: grid;
-  gap: 0.875rem;
-}
-
-.fd-confirm-question {
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.4;
-  text-wrap: pretty;
-}
-
-.fd-confirm-question:focus-visible {
-  outline-offset: 6px;
-}
-
-.fd-confirm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0.75rem 1rem;
 }
 
 .fd-change + .fd-again {
@@ -4864,10 +5552,17 @@ a:hover {
 .fd-open-area {
   display: grid;
   justify-items: start;
+  gap: 1rem;
   margin-top: 1rem;
+  padding: 1.5rem;
+  border: 2px solid var(--navy);
+  border-radius: 1rem;
+  background: var(--card);
 }
 
 .fd-open {
+  width: 100%;
+  min-width: 0;
   min-height: 3.375rem;
   padding: 0.5rem 1.75rem;
   font-size: 1.1875rem;
@@ -4908,9 +5603,11 @@ a:hover {
 }
 
 /* Open Foundry's place, kept until the first answer says what goes there,
-   as tall as the place Open Foundry and its address take when it comes. */
+   as tall as the place Open Foundry and its address take when it comes.
+   It draws nothing, so an empty frame never reads as something missing. */
 .fd-open-pending {
   min-height: 9.375rem;
+  visibility: hidden;
 }
 
 .fd-caveat {
@@ -4932,6 +5629,15 @@ a:hover {
   text-wrap: pretty;
 }
 
+/* Foundry Admin's For players: one quiet line with a link in it. */
+.fd-players p {
+  max-width: 44ch;
+  margin-top: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
 .fd-steps-title {
   margin-top: 2.25rem;
   font-family: var(--font-display);
@@ -4943,8 +5649,12 @@ a:hover {
 
 .fd-steps {
   display: grid;
+  gap: 0.9rem;
   max-width: 60ch;
-  margin: 0;
+  margin: 1rem 0 0;
+  padding-left: 0;
+  list-style: none;
+  counter-reset: calendar-step;
 }
 
 .fd-boundary {
@@ -4955,6 +5665,7 @@ a:hover {
   padding-top: 1.1rem;
   border-top: 1.5px solid var(--navy);
   font-size: 1rem;
+  text-wrap: pretty;
 }
 
 @media (max-width: 64rem) {
@@ -4974,6 +5685,10 @@ a:hover {
     grid-template-columns: minmax(0, 1fr);
     gap: 2.25rem;
     margin-top: 1.75rem;
+  }
+
+  .fd-open-area {
+    padding: 1.25rem;
   }
 
   .fd-open-pending {
@@ -5000,7 +5715,8 @@ a:hover {
     width: 7.5rem;
   }
 
-  .welcome-main {
+  .welcome-main,
+  .welcome-main:has(.welcome-notice) {
     padding-bottom: 6.5rem;
   }
 
@@ -5008,6 +5724,14 @@ a:hover {
     left: auto;
     right: 1.5rem;
     width: 5.5rem;
+  }
+
+  /* The footer's links wrap here and push the ground wave up, so the leaves
+     stand on the wave itself: their box is the main row's, which ends where
+     the footer begins. */
+  .welcome-leaves {
+    grid-row: 2 / 3;
+    bottom: calc(var(--ground-h) * -0.5);
   }
 
   .welcome-leaves-left {
@@ -5065,12 +5789,26 @@ a:hover {
   }
 }
 
-/* Confirm before stopping an existing Member link. */
+/* Confirm before stopping an existing Member link or disconnecting a
+   calendar: the safe choice first and filled light, the permanent one
+   tinted coral. Both stay flat. */
 .soccer-confirm {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-top: 0.75rem;
+}
+
+.soccer-confirm .quiet-button:not(.soccer-danger-button) {
+  background: var(--seafoam-light);
+}
+
+.soccer-danger-button {
+  background: color-mix(in srgb, var(--coral) 30%, var(--seafoam-light));
+}
+
+.soccer-danger-button:hover:where(:not(:disabled, [aria-disabled="true"])) {
+  background: color-mix(in srgb, var(--coral) 42%, var(--seafoam-light));
 }
 
 .soccer-google-calendar {
@@ -5181,6 +5919,50 @@ a:hover {
   cursor: progress;
 }
 
+/* Forced colours, as for the Minecraft Admin switch: ink knob off, ink
+   track on, GrayText while it takes no press. */
+@media (forced-colors: active) {
+  .soccer-switch-track {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .soccer-switch-knob {
+    background: CanvasText;
+  }
+
+  .soccer-switch input:checked + .soccer-switch-track {
+    background: CanvasText;
+  }
+
+  .soccer-switch input:checked + .soccer-switch-track .soccer-switch-knob {
+    background: Canvas;
+  }
+
+  .soccer-switch input:focus-visible + .soccer-switch-track {
+    outline-color: Highlight;
+  }
+
+  .soccer-switch:has(input[aria-disabled="true"]):not([data-busy]) {
+    opacity: 1;
+    color: GrayText;
+  }
+
+  .soccer-switch:has(input[aria-disabled="true"]):not([data-busy]) .soccer-switch-track {
+    border-color: GrayText;
+  }
+
+  .soccer-switch:has(input[aria-disabled="true"]):not([data-busy]) .soccer-switch-knob,
+  .soccer-switch:has(input[aria-disabled="true"]:checked):not([data-busy]) .soccer-switch-track {
+    background: GrayText;
+  }
+
+  .soccer-switch:has(input[aria-disabled="true"]:checked):not([data-busy]) .soccer-switch-knob {
+    background: Canvas;
+  }
+}
+
 /* "Saving…" while the switch is on its way. It hangs under the track in the
    gap above the next line, so nothing moves when it comes and goes. */
 .soccer-switch-note {
@@ -5192,4 +5974,90 @@ a:hover {
   line-height: 1.25;
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* A phone at a large text size, or zoomed in: under 18rem cards and buttons
+   give their padding to the words, and what sat side by side stacks. */
+@media (max-width: 18rem) {
+  .soccer-card,
+  .mcx,
+  .devices-profile,
+  .fd-card,
+  .mc-server {
+    padding-inline: 0.5rem;
+  }
+
+  .lobby-cabinet .lobby-collection {
+    --collection-padding: 0.5rem;
+  }
+
+  .lobby-cabinet .tool-card {
+    padding-inline: 0.5rem;
+  }
+
+  .lobby-cabinet .tool-card-name {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .tactile,
+  .quiet-button {
+    max-width: 100%;
+    padding-inline: 0.5rem;
+  }
+
+  .soccer-option {
+    gap: 0.5rem;
+    padding-inline: 0.5rem;
+  }
+
+  .mcx-pick select {
+    padding: 0.5rem 2.25rem 0.5rem 0.625rem;
+    background-position: right 0.5rem center;
+    background-size: 1.25rem;
+  }
+
+  .devices-download {
+    font-size: 1.0625rem;
+  }
+
+  /* "mobileconfig" is wider than the button at the label's size. */
+  .devices-download-file {
+    display: block;
+    font-size: 0.875rem;
+  }
+
+  .devices-steps li {
+    padding-left: 0;
+    padding-top: 2.25rem;
+  }
+
+  .mca-grid[data-stacked] .mca-cell {
+    flex-wrap: wrap;
+  }
+
+  .mc-state,
+  .fd-state {
+    flex-direction: column;
+  }
+
+  .mc-copy {
+    white-space: normal;
+  }
+
+  .mc-tabs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mc-tab {
+    flex-direction: row;
+  }
+
+  .mc-tabs[data-marker] .mc-tab-marker {
+    display: none;
+  }
+
+  .mc-tabs[data-marker] .mc-tab[aria-checked="true"]::after {
+    border-top: 4px solid var(--seafoam);
+  }
 }

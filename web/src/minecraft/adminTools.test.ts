@@ -1,15 +1,32 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  afterRead,
+  current,
+  listOf,
+  lostAccess,
   nameProblem,
+  operatorLine,
   operatorOutcome,
+  operatorWorlds,
   parseArchives,
   parseOperators,
   parsePlayers,
+  playerLine,
   playerOutcome,
+  removeQuestion,
   restoreOutcome,
+  restoreQuestion,
+  retireOperator,
+  sectionWorlds,
+  showMore,
   sizeOf,
+  UNREAD,
+  type OperatorChange,
 } from "./adminTools.ts";
+
+// The last change in a world, as Operators keeps it: by the world's id.
+const lastIn = (world: { id: string }, change: OperatorChange) => new Map([[world.id, change]]);
 
 test("parsePlayers lists readable players once, A to Z", () => {
   const got = parsePlayers({
@@ -85,19 +102,290 @@ test("nameProblem applies the server's rules for each edition", () => {
 
 test("outcomes say what happened, or that the page can't tell", () => {
   const steve = { edition: "java" as const, name: "Steve" };
-  assert.match(playerOutcome("add", steve, ""), /^Steve is on the allowlist\./);
+  assert.equal(
+    playerOutcome("add", steve, ""),
+    "Steve is on the allowlist and can join running and stopped worlds now. A world that is starting takes the change at its next start.",
+  );
+  // Lobby Admin says the same when the add went through.
+  assert.equal(playerOutcome("add", steve, "", "elsewhere"), playerOutcome("add", steve, ""));
   assert.equal(playerOutcome("remove", steve, ""), "Steve is off the allowlist.");
   assert.equal(playerOutcome("add", steve, "player_not_found"), "No Java account is named Steve.");
   assert.match(playerOutcome("add", { edition: "bedrock", name: "Kid" }, "linked_account"), /Java account/);
   assert.match(playerOutcome("remove", steve, "unavailable"), /couldn’t confirm that Steve was removed/);
   assert.match(playerOutcome("add", steve, "unavailable"), /read again/);
   // A page without the allowlist on it points to the one that has it.
-  assert.match(playerOutcome("add", steve, "unavailable", false), /couldn’t confirm that Steve was added\. Players on Minecraft Admin shows/);
-  assert.doesNotMatch(playerOutcome("add", steve, "unavailable", false), /read again/);
-  assert.equal(playerOutcome("add", steve, "player_not_found", false), "No Java account is named Steve.");
+  assert.match(playerOutcome("add", steve, "unavailable", "elsewhere"), /couldn’t confirm that Steve was added\. Players on Minecraft Admin shows/);
+  assert.doesNotMatch(playerOutcome("add", steve, "unavailable", "elsewhere"), /read again/);
+  assert.equal(playerOutcome("add", steve, "player_not_found", "elsewhere"), "No Java account is named Steve.");
   assert.equal(operatorOutcome("add", steve, "Survival", ""), "Steve is an operator in Survival.");
   assert.match(operatorOutcome("add", steve, "Survival", "not_allowlisted"), /isn’t on the allowlist/);
-  assert.match(restoreOutcome("Creative", ""), /^Restoring Creative\./);
+  assert.equal(
+    restoreOutcome("Creative", ""),
+    "The restore of Creative was accepted. Creative starts by itself once the backup is in place, which can take up to an hour, and the Launcher shows how it is going. Restore for Creative stays off on this page until it is reloaded.",
+  );
+  // An accepted restore claims nothing about how it is going now.
+  assert.doesNotMatch(restoreOutcome("Creative", ""), /under way|in progress|restoring/i);
   assert.match(restoreOutcome("Creative", "not_stopped"), /has to be stopped first/);
   assert.match(restoreOutcome("Creative", "unavailable"), /couldn’t tell/);
+});
+
+const survival = { id: "survival", name: "Survival" };
+const creative = { id: "creative", name: "Creative" };
+
+test("sectionWorlds keeps the mods' worlds and adds any only the operators list", () => {
+  const operators = [
+    { id: "creative", operators: [] },
+    { id: "adventure", operators: [] },
+    { id: "survival", operators: [] },
+  ];
+  assert.deepEqual(sectionWorlds([survival, creative], operators), [survival, creative, { id: "adventure", name: "adventure" }]);
+  // Without the mods' worlds, the operators answer's own order, named by id.
+  const byId = [
+    { id: "creative", name: "creative" },
+    { id: "adventure", name: "adventure" },
+    { id: "survival", name: "survival" },
+  ];
+  assert.deepEqual(sectionWorlds(null, operators), byId);
+  assert.deepEqual(sectionWorlds([], operators), byId);
+  // Operators not read, or not read yet: the mods' worlds alone.
+  assert.deepEqual(sectionWorlds([survival, creative], null), [survival, creative]);
+  assert.deepEqual(sectionWorlds([survival, creative], undefined), [survival, creative]);
+  assert.deepEqual(sectionWorlds(null, null), []);
+  assert.deepEqual(sectionWorlds(null, []), []);
+});
+
+test("operatorWorlds names the worlds where a player is an operator, or null when unread", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  const operators = [
+    { id: "survival", operators: [{ edition: "java" as const, name: "steve" }] },
+    { id: "creative", operators: [{ edition: "bedrock" as const, name: "Steve" }] },
+    { id: "adventure", operators: [steve] },
+  ];
+  const worlds = [survival, creative, { id: "adventure", name: "adventure" }];
+  assert.deepEqual(operatorWorlds(steve, worlds, operators), ["Survival", "adventure"]);
+  assert.deepEqual(operatorWorlds({ edition: "java", name: "Alex" }, worlds, operators), []);
+  assert.equal(operatorWorlds(steve, worlds, null), null);
+  assert.equal(operatorWorlds(steve, worlds, undefined), null);
+});
+
+test("listOf joins names the way the page writes them", () => {
+  assert.equal(listOf([]), "");
+  assert.equal(listOf(["Survival"]), "Survival");
+  assert.equal(listOf(["Survival", "Creative"]), "Survival and Creative");
+  assert.equal(listOf(["A", "B", "C"]), "A, B and C");
+});
+
+test("removing a player says first, and after, that they stop being an operator", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  assert.equal(removeQuestion(steve, []), "Remove Steve?");
+  assert.equal(
+    removeQuestion(steve, ["Survival", "Creative"]),
+    "Remove Steve? Steve is also an operator in Survival and Creative, and stops being one.",
+  );
+  assert.equal(removeQuestion(steve, null), "Remove Steve? If Steve is an operator in any world, they stop being one.");
+  assert.equal(
+    playerOutcome("remove", steve, "", true, ["Survival", "Creative"]),
+    "Steve is off the allowlist and is no longer an operator in Survival and Creative.",
+  );
+  assert.equal(playerOutcome("remove", steve, "", true, ["Survival"]), "Steve is off the allowlist and is no longer an operator in Survival.");
+  assert.equal(playerOutcome("remove", steve, "", true, []), "Steve is off the allowlist.");
+  // A removal that didn't go through says nothing about operators.
+  assert.doesNotMatch(playerOutcome("remove", steve, "unavailable", true, ["Survival"]), /operator/);
+});
+
+test("a restore says up front that the world must be stopped and starts by itself", () => {
+  assert.equal(
+    restoreQuestion("Survival"),
+    "Replace Survival with this backup? This only works while Survival is stopped. The world as it is now is replaced, and Survival then starts by itself, which can take up to an hour.",
+  );
+});
+
+test("showMore offers five more backups, or the exact rest", () => {
+  assert.equal(showMore(12), "Show 5 more");
+  assert.equal(showMore(5), "Show 5 more");
+  assert.equal(showMore(3), "Show 3 more");
+  assert.equal(showMore(1), "Show 1 more");
+});
+
+test("a failed read keeps the list already shown and says it may be out of date", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  const unavailable = { ok: false as const, code: "unavailable" };
+  // Never read: nothing to show, then a failure with nothing to keep.
+  assert.deepEqual(UNREAD, { list: undefined, failed: false, at: 0 });
+  assert.deepEqual(afterRead(UNREAD, unavailable, 1), { list: undefined, failed: true, at: 0 });
+  // A good read, then one that fails: the list stays, marked.
+  const read = afterRead(UNREAD, { ok: true, list: [steve] }, 1);
+  assert.deepEqual(read, { list: [steve], failed: false, at: 1 });
+  const failed = afterRead(read, unavailable, 2);
+  assert.deepEqual(failed, { list: [steve], failed: true, at: 1 });
+  // The next good read replaces it, empty or not, and clears the mark.
+  assert.deepEqual(afterRead(failed, { ok: true, list: [] }, 3), { list: [], failed: false, at: 3 });
+});
+
+test("current trusts a list only while its newest read gave it", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  assert.equal(current(UNREAD), null);
+  assert.equal(current({ list: undefined, failed: true, at: 0 }), null);
+  assert.deepEqual(current({ list: [steve], failed: false, at: 1 }), [steve]);
+  assert.equal(current({ list: [steve], failed: true, at: 1 }), null);
+  assert.deepEqual(current({ list: [], failed: false, at: 1 }), []);
+});
+
+test("an unconfirmed change says whether the list was read again", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  const read = playerOutcome("add", steve, "unavailable", "read");
+  assert.match(read, /The list has been read again and shows what the server has\./);
+  const unread = playerOutcome("remove", steve, "unavailable", "unread");
+  assert.match(unread, /^We couldn’t confirm that Steve was removed\. The list couldn’t be read again just now, so it may not show what the server has\./);
+  assert.doesNotMatch(unread, /has been read again/);
+  assert.match(operatorOutcome("add", steve, "Survival", "unavailable"), /has been read again/);
+  const op = operatorOutcome("add", steve, "Survival", "unavailable", false);
+  assert.match(op, /^We couldn’t confirm the change to Steve in Survival\. The list couldn’t be read again just now/);
+  assert.doesNotMatch(op, /has been read again/);
+  // An answer that went through or was refused says the same either way.
+  assert.equal(operatorOutcome("add", steve, "Survival", "", false), "Steve is an operator in Survival.");
+  assert.equal(playerOutcome("add", steve, "player_not_found", "unread"), "No Java account is named Steve.");
+});
+
+test("a world's operator line holds only while the operators as last read agree with it", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  const world = { id: "survival", name: "Survival" };
+  const listing = (at: number, ops: (typeof steve)[], failed = false) => ({
+    list: [{ id: "survival", operators: ops }],
+    failed,
+    at,
+  });
+  const made = { player: steve, operation: "add" as const, code: "", after: 2 };
+  assert.equal(operatorLine(world, new Map(), listing(1, [])), "");
+  // The read after the answer lists Steve: the line says so.
+  assert.equal(operatorLine(world, lastIn(world, made), listing(2, [steve])), "Steve is an operator in Survival.");
+  // That read failed, so the list shown is from before the change: nothing
+  // read since can say otherwise, and the line stays.
+  assert.equal(operatorLine(world, lastIn(world, made), listing(1, [], true)), "Steve is an operator in Survival.");
+  // Steve was taken off the allowlist in another tab, and a later read here
+  // no longer lists him: the line goes with him.
+  assert.equal(operatorLine(world, lastIn(world, made), listing(5, [])), "");
+  // A late answer: the removal's read (1) came first, then the add answered
+  // and its own read (2) doesn't list Steve either, so no line comes back.
+  assert.equal(operatorLine(world, lastIn(world, made), listing(2, [])), "");
+  // A removal holds while the list doesn't name him.
+  const taken = { player: steve, operation: "remove" as const, code: "", after: 3 };
+  assert.equal(operatorLine(world, lastIn(world, taken), listing(3, [])), "Steve is no longer an operator in Survival.");
+  assert.equal(operatorLine(world, lastIn(world, taken), listing(4, [steve])), "");
+  // A world the newest list no longer has: an add can't hold there.
+  assert.equal(operatorLine(world, lastIn(world, made), { list: [], failed: false, at: 2 }), "");
+});
+
+test("a world's operator line says a refusal as answered, and whether the list was read again", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  const world = { id: "survival", name: "Survival" };
+  const refused = { player: steve, operation: "add" as const, code: "not_allowlisted", after: 2 };
+  assert.match(operatorLine(world, lastIn(world, refused), { list: [], failed: false, at: 2 }), /isn’t on the allowlist/);
+  const unsure = { player: steve, operation: "add" as const, code: "unavailable", after: 2 };
+  const read = operatorLine(world, lastIn(world, unsure), { list: [{ id: "survival", operators: [] }], failed: false, at: 2 });
+  assert.match(read, /The list has been read again/);
+  const unread = operatorLine(world, lastIn(world, unsure), { list: [{ id: "survival", operators: [] }], failed: true, at: 1 });
+  assert.match(unread, /The list couldn’t be read again just now/);
+});
+
+test("only signed out and no access are the page's to settle", () => {
+  assert.equal(lostAccess("signed_out"), true);
+  assert.equal(lostAccess("no_access"), true);
+  for (const code of ["unavailable", "access_unavailable", "player_not_found", "not_stopped", ""]) assert.equal(lostAccess(code), false);
+});
+
+test("a removal with the operators unread says the player stops being an operator in any world", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  assert.equal(playerOutcome("remove", steve, "", "read", null), "Steve is off the allowlist and is no longer an operator in any world.");
+  // Not when the removal didn't go through.
+  assert.doesNotMatch(playerOutcome("remove", steve, "unavailable", "read", null), /operator/);
+});
+
+test("an unconfirmed allowlist change says what a starting world does only if the change was saved, on every page", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  for (const reread of ["read", "unread", "elsewhere"] as const) {
+    for (const operation of ["add", "remove"] as const) {
+      const said = playerOutcome(operation, steve, "unavailable", reread);
+      assert.match(said, / If the change was saved, a running world can take a minute or two to catch up, and a world that is starting takes it at its next start\.$/, reread);
+      // Nothing promises a starting world takes a change that may never have arrived.
+      assert.doesNotMatch(said, /(^|\. )A world that is starting takes|(^|\. )A running world/, reread);
+    }
+  }
+  // Lobby Admin, which has no allowlist on it.
+  assert.equal(
+    playerOutcome("add", steve, "unavailable", "elsewhere"),
+    "We couldn’t confirm that Steve was added. Players on Minecraft Admin shows what the server has. If the change was saved, a running world can take a minute or two to catch up, and a world that is starting takes it at its next start.",
+  );
+  // An add that went through still says it plainly.
+  assert.match(playerOutcome("add", steve, "", "elsewhere"), /A world that is starting takes the change at its next start\.$/);
+});
+
+test("a world whose id is an Object.prototype name gets a line only from its own change", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  // "constructor" is a valid world id, and the only one Object.prototype has.
+  const operators = parseOperators({ worlds: [{ id: "constructor", operators: [steve] }] })!;
+  const [world] = sectionWorlds(null, operators);
+  assert.deepEqual(world, { id: "constructor", name: "constructor" });
+  assert.deepEqual(operatorWorlds(steve, [world], operators), ["constructor"]);
+  const listing = { list: operators, failed: false, at: 1 };
+  assert.equal(operatorLine(world, new Map(), listing), "");
+  const made = { player: steve, operation: "add" as const, code: "", after: 1 };
+  assert.equal(operatorLine(world, lastIn(world, made), listing), "Steve is an operator in constructor.");
+});
+
+test("a removal that went through takes the player out of operators the page couldn't read again", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  const alex = { edition: "java" as const, name: "Alex" };
+  const worlds = [survival, creative];
+  // Steve was made an operator in Survival (read 3 followed), then the
+  // operators' read after his removal (4) failed, so the list from 3 is kept.
+  const kept = {
+    list: [
+      { id: "survival", operators: [alex, steve] },
+      { id: "creative", operators: [steve] },
+    ],
+    failed: true,
+    at: 3,
+  };
+  const shown = retireOperator(kept, { edition: "java", name: "STEVE" }, 4);
+  // Operators lists no Steve, keeps Alex, and still says it may be out of date.
+  assert.deepEqual(operatorWorlds(steve, worlds, shown.list), []);
+  assert.deepEqual(operatorWorlds(alex, worlds, shown.list), ["Survival"]);
+  assert.equal(shown.failed, true);
+  // The line from making him an operator goes with him.
+  const made = { player: steve, operation: "add" as const, code: "", after: 3 };
+  assert.equal(operatorLine(survival, lastIn(survival, made), kept), "Steve is an operator in Survival.");
+  assert.equal(operatorLine(survival, lastIn(survival, made), shown), "");
+  // A list read since the removal is the server's own and stays as read.
+  const fresh = { list: [{ id: "survival", operators: [steve] }], failed: false, at: 4 };
+  assert.equal(retireOperator(fresh, steve, 4), fresh);
+  assert.equal(retireOperator({ ...fresh, at: 5, failed: true }, steve, 4).list, fresh.list);
+  // Never read: nothing to take him out of.
+  assert.equal(retireOperator(UNREAD, steve, 4), UNREAD);
+});
+
+test("an unconfirmed change says the list was read again only while the list on screen is from after it", () => {
+  const steve = { edition: "java" as const, name: "Steve" };
+  const players = (at: number, failed: boolean) => ({ list: [steve], failed, at });
+  // Players was already out of date (from read 3). The change's own read (5)
+  // was overtaken by a Retry (6) that failed, and landed late, so the list
+  // on screen is still read 3's.
+  const unsure = { player: steve, operation: "add" as const, code: "unavailable", after: 5, operatorIn: [] };
+  const stale = playerLine(unsure, players(3, true));
+  assert.match(stale, /^We couldn’t confirm that Steve was added\. The list couldn’t be read again just now/);
+  assert.doesNotMatch(stale, /has been read again/);
+  // A list read after the change is on screen: it was read again, even when
+  // a later read failed and the section says it may be out of date.
+  assert.match(playerLine(unsure, players(5, false)), /The list has been read again and shows what the server has\./);
+  assert.match(playerLine(unsure, players(6, true)), /The list has been read again/);
+  // A change that went through says the same whatever the list.
+  const added = { ...unsure, code: "" };
+  assert.equal(playerLine(added, players(3, true)), playerLine(added, players(5, false)));
+  const removed = { player: steve, operation: "remove" as const, code: "", after: 5, operatorIn: ["Survival"] };
+  assert.equal(playerLine(removed, players(3, true)), "Steve is off the allowlist and is no longer an operator in Survival.");
+  // Operators decides the same way, from the list it shows.
+  const op = { player: steve, operation: "add" as const, code: "unavailable", after: 5 };
+  const ops = (at: number, failed: boolean) => ({ list: [{ id: "survival", operators: [] }], failed, at });
+  assert.match(operatorLine(survival, lastIn(survival, op), ops(3, true)), /The list couldn’t be read again just now/);
+  assert.match(operatorLine(survival, lastIn(survival, op), ops(6, true)), /The list has been read again/);
 });

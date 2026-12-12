@@ -125,9 +125,11 @@ func memberCommand(ctx context.Context, st store.Store, args []string) error {
 		}
 		now := time.Now().UTC()
 		// The write holds only if the table still has what was read here: no
-		// record for a new Member, or the same invitation of an existing one.
-		write := st.ReplaceMember
+		// record for a new Member, or the same invitation of an existing one
+		// with the same Tools.
 		m, err := st.GetMember(ctx, email)
+		read := m
+		write := func(ctx context.Context, m store.Member) error { return st.ReplaceMember(ctx, read, m) }
 		switch {
 		case errors.Is(err, store.ErrRemoving):
 			return errors.New("that address is still being removed, so nothing was written; run member remove for it again, then add it")
@@ -149,7 +151,7 @@ func memberCommand(ctx context.Context, st store.Store, args []string) error {
 		}
 		switch err := write(ctx, m); {
 		case errors.Is(err, store.ErrConflict):
-			return errors.New("the Member was added, removed or invited again while this ran, so nothing was written; run the command again")
+			return errors.New("the Member was added, changed, removed or invited again while this ran, so nothing was written; run the command again")
 		case err != nil:
 			return err
 		}

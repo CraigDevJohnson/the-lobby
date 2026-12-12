@@ -14,28 +14,30 @@ export const ARROWS: Readonly<Record<string, Direction>> = {
 };
 
 // The tile an arrow key reaches from `from`, like a joystick in a game menu.
-// Left and right stay in the row and stop at its ends. Up and down take the
-// nearest tile that way, preferring one that shares some of the column. -1
-// when nothing qualifies, so the key keeps its usual job of scrolling the page.
+// Left and right stay in the row and stop at its ends. Up and down go to the
+// next row that way, even one holding a single tile, and take its tile that
+// shares some of the column, else the nearest. -1 when nothing qualifies, so
+// the key keeps its usual job of scrolling the page.
 export function neighbour(boxes: readonly Box[], from: number, dir: Direction): number {
   const a = boxes[from];
   if (!a) return -1;
   const sideways = dir === "left" || dir === "right";
   const sign = dir === "left" || dir === "up" ? -1 : 1;
+  const dx = (b: Box) => b.left + b.width / 2 - (a.left + a.width / 2);
+  const dy = (b: Box) => b.top + b.height / 2 - (a.top + a.height / 2);
+  const along = (b: Box) => sign * (sideways ? dx(b) : dy(b));
+  const sameRow = (b: Box, c: Box) => b.top < c.top + c.height && c.top < b.top + b.height;
+  const sameColumn = (b: Box, c: Box) => b.left < c.left + c.width && c.left < b.left + b.width;
+  // A tile beside this one can sit a little lower while the row arrives, so
+  // up and down look only past the row.
+  const ahead = boxes.filter((b, i) => i !== from && along(b) > 1 && (sideways || !sameRow(b, a)));
+  const row = sideways ? a : ahead.reduce<Box | undefined>((near, b) => (near && along(near) <= along(b) ? near : b), undefined);
   let best = -1;
   let bestScore = Infinity;
   boxes.forEach((b, i) => {
-    if (i === from) return;
-    const dx = b.left + b.width / 2 - (a.left + a.width / 2);
-    const dy = b.top + b.height / 2 - (a.top + a.height / 2);
-    const along = sign * (sideways ? dx : dy);
-    if (along <= 1) return;
-    const across = Math.abs(sideways ? dy : dx);
-    const shares = sideways
-      ? b.top < a.top + a.height && a.top < b.top + b.height
-      : b.left < a.left + a.width && a.left < b.left + b.width;
-    if (sideways && !shares) return;
-    const score = (shares ? 0 : 1e6) + along + across * 2;
+    if (i === from || along(b) <= 1 || !row || !sameRow(b, row)) return;
+    const across = Math.abs(sideways ? dy(b) : dx(b));
+    const score = (sideways || sameColumn(b, a) ? 0 : 1e6) + along(b) + across * 2;
     if (score < bestScore) {
       bestScore = score;
       best = i;

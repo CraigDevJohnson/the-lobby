@@ -4,7 +4,8 @@ import { ToolGlyph } from "../glyphs";
 import { ToolFooter } from "../ToolChrome";
 import { loadShared, setSharedPurchase, tokenFrom, type Answer, type Problem, type PurchaseChange, type SharedList, type Wish } from "./api";
 import { ExternalWishLists } from "./StoreLogo";
-import { ListNotes, purchaseOutcome, WishCollection, type Outcome } from "./WishCollection";
+import { purchaseOutcome, type Outcome } from "./purchases";
+import { ListNotes, WishCollection } from "./WishCollection";
 import "./wish.css";
 
 type View = { kind: "checking" } | Answer<SharedList>;
@@ -38,6 +39,7 @@ function SharedProblem({ problem, retry }: { problem: Problem; retry?: () => voi
 export function SharedWishList() {
   const [token, setToken] = useState<string | null>();
   const [opening, setOpening] = useState(true);
+  const [name, setName] = useState<string | null>(null);
   const checking = token === undefined || (token !== null && opening);
   useEffect(() => {
     const read = () => setToken(tokenFrom(window.location.hash));
@@ -53,32 +55,42 @@ export function SharedWishList() {
           <a className="identity identity-compact" href="/">The Lobby</a>
         </div>
       </header>
-      <main className="wish-main" aria-busy={checking ? true : undefined}>
+      <main className="wish-main wish-shared" aria-busy={checking ? true : undefined}>
         <div className="wish-opening">
           <span className="wish-opening-icon"><ToolGlyph glyph="gift" /></span>
-          <h1>Shared wish list</h1>
+          <h1 id="wish-shared-heading">{name ? `${name}’s wish list` : "Shared wish list"}</h1>
         </div>
         <noscript><p>Turn on JavaScript to open this list.</p></noscript>
         {token === undefined && <Checking />}
         {token === null && <SharedProblem problem={inactive} />}
-        {token && <OpenList key={token} token={token} onChecking={setOpening} />}
+        {token && <OpenList key={token} token={token} onChecking={setOpening} onName={setName} />}
       </main>
       <ToolFooter />
     </div>
   );
 }
 
-function OpenList({ token, onChecking }: { token: string; onChecking: (checking: boolean) => void }) {
+function OpenList({ token, onChecking, onName }: {
+  token: string;
+  onChecking: (checking: boolean) => void;
+  onName: (name: string | null) => void;
+}) {
   const [view, setView] = useState<View>({ kind: "checking" });
   const [check, setCheck] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const current = useRef(0);
   const purchasing = useRef<Promise<unknown>>(Promise.resolve());
   const place = useRef<{ focused: string; top: number } | null>(null);
   const checking = view.kind === "checking";
+  const name = view.kind === "ok" ? view.value.name : null;
   useLayoutEffect(() => { onChecking(checking); }, [checking, onChecking]);
+  useLayoutEffect(() => {
+    onName(name);
+    return () => onName(null);
+  }, [name, onName]);
 
-  // The list leaves the page before every check, so a link turned off or a
-  // sign-in as its recipient never leaves purchase marks on screen.
+  // A page leaving, or one kept for Back, takes the list off first, so the
+  // marks on it are never shown again before a check.
   const drop = useCallback(() => {
     place.current ??= { focused: document.activeElement?.id ?? "", top: window.scrollY };
     current.current += 1;
@@ -88,6 +100,14 @@ function OpenList({ token, onChecking }: { token: string; onChecking: (checking:
     drop();
     setCheck((id) => id + 1);
   }, [drop]);
+  // A return to the tab, or a purchase the site refused, checks again behind
+  // the list, which stays in place, and purchases wait until the answer
+  // replaces it.
+  const refresh = useCallback(() => {
+    current.current += 1;
+    setRefreshing(true);
+    setCheck((id) => id + 1);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,7 +115,9 @@ function OpenList({ token, onChecking }: { token: string; onChecking: (checking:
     void purchasing.current
       .then(() => loadShared(token, controller.signal))
       .then((answer) => {
-        if (!controller.signal.aborted && started === current.current) setView(answer);
+        if (controller.signal.aborted || started !== current.current) return;
+        setView(answer);
+        setRefreshing(false);
       });
     return () => controller.abort();
   }, [check, token]);
@@ -105,7 +127,7 @@ function OpenList({ token, onChecking }: { token: string; onChecking: (checking:
       if (event.persisted) recheck();
     }
     function onReturn() {
-      if (document.visibilityState === "visible") recheck();
+      if (document.visibilityState === "visible") refresh();
     }
     window.addEventListener("pagehide", drop);
     window.addEventListener("pageshow", onShow);
@@ -115,7 +137,7 @@ function OpenList({ token, onChecking }: { token: string; onChecking: (checking:
       window.removeEventListener("pageshow", onShow);
       document.removeEventListener("visibilitychange", onReturn);
     };
-  }, [drop, recheck]);
+  }, [drop, recheck, refresh]);
 
   useLayoutEffect(() => {
     if (view.kind === "checking") return;
@@ -135,7 +157,7 @@ function OpenList({ token, onChecking }: { token: string; onChecking: (checking:
     const answer = await sending;
     if (started === current.current) {
       if (answer.kind === "ok") setView(answer);
-      else recheck();
+      else refresh();
     }
     return purchaseOutcome(wish, change, answer.kind === "ok" ? null : answer);
   }
@@ -146,12 +168,11 @@ function OpenList({ token, onChecking }: { token: string; onChecking: (checking:
   return (
     <>
       {!list && <Checking />}
-      <section className="wish-panel wish-detail" aria-labelledby="wish-shared-heading" hidden={!list}>
+      <section className="wish-panel wish-detail" aria-labelledby="wish-shared-heading" aria-busy={refreshing || undefined} hidden={!list}>
         {list && (
           <>
-            <h2 id="wish-shared-heading">{list.name}’s list</h2>
             <ExternalWishLists links={list.links} />
-            <ListNotes notes={list.notes} />
+            <ListNotes notes={list.notes} headingLevel="h2" />
             {list.wishes.length === 0 && list.links.length === 0 && <p className="wish-empty">This list has no wishes yet.</p>}
             {hidden && <p className="wish-hint">This is your list, so purchase marks are hidden.</p>}
             {list.wishes.length > 0 && !hidden && (
@@ -162,7 +183,7 @@ function OpenList({ token, onChecking }: { token: string; onChecking: (checking:
             )}
           </>
         )}
-        <WishCollection wishes={list?.wishes ?? null} onPurchase={purchase} />
+        <WishCollection wishes={list?.wishes ?? null} busy={refreshing} headingLevel="h2" onPurchase={purchase} />
       </section>
     </>
   );

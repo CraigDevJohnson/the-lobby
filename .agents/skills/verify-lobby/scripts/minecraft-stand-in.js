@@ -22,12 +22,24 @@
 // nothing. A change to the allowlist or the operators takes no time here, and
 // no name is linked to another account.
 //
+// A recipe can make the mods unreadable, as when the Launcher cannot read
+// them: POST /cdn-cgi/stand-in/mods-down, sent to this stand-in's own
+// address, makes GET /mods and POST /mods answer the Launcher's 502
+// mods_unconfirmed until POST /cdn-cgi/stand-in/mods-up. In the same way
+// operators-down makes GET /server/operators answer the Launcher's 502
+// operators_unconfirmed until operators-up; a change to the operators still
+// goes through. Like the health check, these are at addresses the Launcher
+// could never have, and the site never forwards a request to them.
+//
 // usage: minecraft-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
 
 const { serve, target, log } = require("./lib/local");
 
 const HEALTH = "/cdn-cgi/stand-in/health";
+// What a recipe has made unreadable: "mods", "operators" or both.
+const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators)-(down|up)$/;
+const down = new Set();
 const WORLDS = [
   { id: "survival", name: "Survival", state: "stopped", busy: false, operators: [] },
   { id: "creative", name: "Creative", state: "ready", busy: true, operators: [] },
@@ -36,13 +48,22 @@ const MOD = {
   id: "fawe",
   name: "Stand-in Builder",
   version: "1.0.0",
-  summary: "An invented mod.",
+  // Long enough to fold behind More where the grid stacks.
+  summary:
+    "An invented mod that stands in for a real one. It does nothing inside a world. It gives the page a name, a version, a source and a summary long enough to fold, so More has something to show.",
   source: "https://modrinth.com/mod/stand-in-builder",
   default: true,
 };
 const enabled = { survival: true, creative: true };
 const allowlist = [{ edition: "java", name: "VerifyPlayer" }];
 const ARCHIVE = { name: "20261016T031500Z.tar.gz", size: 123456789, modified: "2026-10-16T03:15:42Z" };
+// Survival also has six older backups, so a page that shows five at a time
+// has more to show; Creative has the one.
+const OLDER = [1, 2, 3, 4, 5, 6].map((day) => ({
+  name: `202610${String(day).padStart(2, "0")}T031500Z.tar.gz`,
+  size: 120000000 + day,
+  modified: `2026-10-${String(day).padStart(2, "0")}T03:15:42Z`,
+}));
 // The one name no account has.
 const NOBODY = "nobodybythatname";
 
@@ -97,6 +118,9 @@ const worldOf = (id) => WORLDS.find((each) => each.id === id);
 const orFirst = (id) => worldOf(id || WORLDS[0].id);
 const refuse = (code, status = 409, more = {}) => [status, { code, ...more }];
 const BAD = refuse("bad_request", 400);
+// What the Launcher answers when it cannot read the mods.
+const UNREAD_MODS = [502, { code: "mods_unconfirmed" }];
+const UNREAD_OPERATORS = [502, { code: "operators_unconfirmed" }];
 const ROUTES = {
   "GET /server": ({ query, member }) => {
     const one = query.get("world");
@@ -127,8 +151,9 @@ const ROUTES = {
     world.state = "stopping";
     return [202, status(world)];
   },
-  "GET /mods": () => [200, mods()],
+  "GET /mods": () => (down.has("mods") ? UNREAD_MODS : [200, mods()]),
   "POST /mods": ({ body }) => {
+    if (down.has("mods")) return UNREAD_MODS;
     const sent = read(body, { world: "string", mod: "string", enabled: "boolean" });
     if (!sent || sent.enabled === undefined) return BAD;
     if (!worldOf(sent.world)) return refuse("unknown_world");
@@ -151,7 +176,8 @@ const ROUTES = {
   },
   "GET /server/archives": ({ query }) => {
     const world = orFirst(query.get("world"));
-    return world ? [200, { world: world.id, archives: [ARCHIVE] }] : refuse("unknown_world");
+    if (!world) return refuse("unknown_world");
+    return [200, { world: world.id, archives: world.id === "survival" ? [ARCHIVE, ...OLDER] : [ARCHIVE] }];
   },
   "POST /server/restore": ({ body }) => {
     const sent = read(body, { world: "string", archive: "string" });
@@ -162,7 +188,8 @@ const ROUTES = {
     world.state = "starting";
     return [202, status(world)];
   },
-  "GET /server/operators": () => [200, { worlds: WORLDS.map(({ id, operators }) => ({ id, operators })) }],
+  "GET /server/operators": () =>
+    down.has("operators") ? UNREAD_OPERATORS : [200, { worlds: WORLDS.map(({ id, operators }) => ({ id, operators })) }],
   "POST /server/operators": ({ body }) => {
     const sent = read(body, PLAYER);
     if (!sent || !validPlayer(sent)) return BAD;
@@ -181,10 +208,15 @@ function answer(req, res, body) {
   const member = req.headers["x-lobby-member"] || "";
   const pathname = url ? url.pathname : "";
   const route = ROUTES[`${req.method} ${pathname}`];
+  const outage = OUTAGE.exec(pathname);
   let code;
   let value;
   if (req.method === "GET" && pathname === HEALTH) code = 204;
-  else if (route) [code, value] = route({ body, member, query: url.searchParams });
+  else if (req.method === "POST" && outage) {
+    if (outage[2] === "down") down.add(outage[1]);
+    else down.delete(outage[1]);
+    code = 204;
+  } else if (route) [code, value] = route({ body, member, query: url.searchParams });
   // Go's own answers, which are words and not JSON.
   else [code, value] = Object.keys(ROUTES).some((each) => each.endsWith(` ${pathname}`)) ? [405, "Method Not Allowed\n"] : [404, "404 page not found\n"];
   const text = value === undefined ? "" : typeof value === "string" ? value : JSON.stringify(value);

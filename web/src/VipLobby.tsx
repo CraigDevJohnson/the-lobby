@@ -1,19 +1,30 @@
-import { useRef, type CSSProperties } from "react";
+import { useRef, type CSSProperties, type Ref } from "react";
 import { ControlDeck, LaunchScreen, Marquee, Selector } from "./CabinetArt";
 import { ToolGlyph } from "./glyphs";
 import { Robot } from "./Robot";
 import { SignOut } from "./SignOut";
-import type { Collection, ToolEntry } from "./tools";
+import { SECTIONS, type Collection, type ToolEntry } from "./tools";
 import { useCabinet } from "./useCabinet";
 
-// retried marks a failure that came back from Retry, so the page can say the
-// check ran again rather than look unchanged.
+const [YOURS, ADMIN] = SECTIONS;
+
+// retries counts the checks that failed again after the first failure, so
+// the page can say the check ran again rather than look unchanged, and after
+// the second say what else to try.
 export type LobbyState =
   | { kind: "checking" }
-  | { kind: "failed"; retrying: boolean; retried?: boolean }
+  | { kind: "failed"; retrying: boolean; retries: number }
   | { kind: "ready"; collection: Collection };
 
-export function VipLobby({ state, onRetry }: { state: LobbyState; onRetry?: () => void }) {
+export function VipLobby({
+  state,
+  onRetry,
+  problemRef,
+}: {
+  state: LobbyState;
+  onRetry?: () => void;
+  problemRef?: Ref<HTMLDivElement>;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const ready = state.kind === "ready";
   useCabinet(root, ready);
@@ -35,22 +46,28 @@ export function VipLobby({ state, onRetry }: { state: LobbyState; onRetry?: () =
           <Marquee>
             <h1 className="lobby-title">The VIP Lobby</h1>
           </Marquee>
-          <p className="lobby-lead">Choose a Tool.</p>
+          {/* The line stays when empty, so the cabinet doesn't move when the Tools arrive. */}
+          <p className="lobby-lead">{shown.length > 1 && "Choose a Tool."}</p>
         </div>
         <div className="lobby-collection">
-          {state.kind === "checking" && (
-            <p className="lobby-status" role="status">
-              <span className="lobby-status-dots" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
-              Checking your access…
-            </p>
-          )}
+          {/* One status from checking to ready, so the Tools' arrival is
+              read out. Once they show, it is heard and not seen. */}
+          <p className={state.kind === "checking" ? "lobby-status" : "visually-hidden"} role="status">
+            {state.kind === "checking" && (
+              <>
+                <span className="lobby-status-dots" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                Checking your access…
+              </>
+            )}
+            {ready && "Your Tools are ready."}
+          </p>
 
           {state.kind === "failed" && (
-            <div className="lobby-problem" role="alert">
+            <div ref={problemRef} className="lobby-problem" role="alert">
               <p className="lobby-problem-title">Your access couldn’t be checked just now.</p>
               <p>
                 Your Tools will show once it works. <a href="/soccer">Let’s Plan Soccer</a> is open to everyone in
@@ -61,26 +78,30 @@ export function VipLobby({ state, onRetry }: { state: LobbyState; onRetry?: () =
                 type="button"
                 onClick={onRetry}
                 aria-disabled={state.retrying || undefined}
+                data-busy={state.retrying || undefined}
               >
                 {state.retrying ? "Checking…" : "Retry"}
               </button>
-              {state.retried && <p className="lobby-rechecked">Checked just now. We still couldn’t check your access.</p>}
+              {state.retries > 0 && !state.retrying && (
+                <p className="lobby-rechecked">
+                  Checked just now. We still couldn’t check your access.
+                  {state.retries > 1 && " Sign out and sign in again, or let\u00a0Craig\u00a0know."}
+                </p>
+              )}
             </div>
           )}
 
           {state.kind === "ready" && (
             <>
-              <ToolSection id="your-tools" title="Your Tools" tools={state.collection.yours} first={0}>
-                {state.collection.noPrivateGrants && (
-                  <p className="lobby-note">
-                    No private Tools are assigned to you. Let’s Plan Soccer is open to everyone.
-                  </p>
+              <ToolSection id="your-tools" title={YOURS.title} tools={state.collection.yours} first={0}>
+                {state.collection.noGrants && (
+                  <p className="lobby-note">Craig hasn’t given you any Tools yet. Let’s Plan Soccer is open to everyone.</p>
                 )}
               </ToolSection>
               {state.collection.admin.length > 0 && (
                 <ToolSection
                   id="admin-tools"
-                  title="Admin Tools"
+                  title={ADMIN.title}
                   tools={state.collection.admin}
                   first={state.collection.yours.length}
                 />
@@ -119,7 +140,7 @@ function ToolSection({
 }) {
   return (
     <section className="tool-section" aria-labelledby={id}>
-      <h2 id={id} className="tool-section-title">
+      <h2 id={id} className="tool-section-title" tabIndex={-1}>
         {title}
       </h2>
       <ul className="tool-grid">

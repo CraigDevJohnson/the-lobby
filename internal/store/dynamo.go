@@ -232,18 +232,44 @@ func (d *Dynamo) CreateMember(ctx context.Context, m Member) error {
 	return d.putMember(ctx, m, "attribute_not_exists(#id)", map[string]string{"#id": "id"}, nil)
 }
 
-// ReplaceMember puts the item only over one that still has m's generation
-// and is not being removed: the put writes the item whole, without the mark,
-// so over a marked item it would undo the removal. An item written before
-// generations has no such attribute, and m read from it has "", so there the
-// condition is an item without one.
-func (d *Dynamo) ReplaceMember(ctx context.Context, m Member) error {
-	if m.Generation == "" {
-		return d.putMember(ctx, m, "attribute_exists(#id) AND attribute_not_exists(#generation) AND attribute_not_exists(#removing)",
-			map[string]string{"#id": "id", "#generation": "generation", "#removing": "removing"}, nil)
+// ReplaceMember puts the item only over one that still has read's
+// generation and Tools and is not being removed: the put writes the item
+// whole, without the mark, so over a marked item it would undo the removal,
+// and over Tools changed since the read it would put back what the other
+// writer changed. An item written before generations has no such attribute,
+// and read from it has "", so there the condition is an item without one.
+// The Tools compare as a list, in order, as they were read. No Tools read
+// from an item that holds them as an empty list, as null, as one written
+// before #206 with none does, or not at all: each is what was read.
+func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
+	tools, err := attributevalue.Marshal(nonNil(read.Tools))
+	if err != nil {
+		return err
 	}
-	return d.putMember(ctx, m, "#generation = :generation AND attribute_not_exists(#removing)", map[string]string{"#generation": "generation", "#removing": "removing"},
-		map[string]types.AttributeValue{":generation": &types.AttributeValueMemberS{Value: m.Generation}})
+	names := map[string]string{"#generation": "generation", "#removing": "removing", "#tools": "tools"}
+	values := map[string]types.AttributeValue{":tools": tools}
+	same := "#tools = :tools"
+	if len(read.Tools) == 0 {
+		same = "(attribute_not_exists(#tools) OR attribute_type(#tools, :null) OR #tools = :tools)"
+		values[":null"] = &types.AttributeValueMemberS{Value: "NULL"}
+	}
+	condition := "#generation = :generation AND attribute_not_exists(#removing) AND " + same
+	if read.Generation == "" {
+		names["#id"] = "id"
+		condition = "attribute_exists(#id) AND attribute_not_exists(#generation) AND attribute_not_exists(#removing) AND " + same
+	} else {
+		values[":generation"] = &types.AttributeValueMemberS{Value: read.Generation}
+	}
+	return d.putMember(ctx, m, condition, names, values)
+}
+
+// nonNil is tools as a list, never null: the store writes a Member's Tools
+// as a list, so ReplaceMember's condition can compare them.
+func nonNil(tools []string) []string {
+	if tools == nil {
+		return []string{}
+	}
+	return tools
 }
 
 // putMember writes a Member's item whole, and only while the item in the
@@ -254,7 +280,7 @@ func (d *Dynamo) putMember(ctx context.Context, m Member, condition string, name
 	if m.AddedAt.IsZero() {
 		m.AddedAt = time.Now().UTC()
 	}
-	item, err := attributevalue.MarshalMap(memberItem{ID: memberKey(m.Email), Kind: "member", Email: m.Email, Tools: m.Tools, AddedAt: m.AddedAt.Format(time.RFC3339), Generation: m.Generation})
+	item, err := attributevalue.MarshalMap(memberItem{ID: memberKey(m.Email), Kind: "member", Email: m.Email, Tools: nonNil(m.Tools), AddedAt: m.AddedAt.Format(time.RFC3339), Generation: m.Generation})
 	if err != nil {
 		return err
 	}
@@ -275,7 +301,7 @@ func (d *Dynamo) putMember(ctx context.Context, m Member, condition string, name
 	return nil
 }
 
-func (d *Dynamo) DeleteMember(ctx context.Context, email string) error {
+func (d *Dynamo) DeleteMember(ctx context.Context, email string, unless ...string) error {
 	// The mark first: from here GetMember answers ErrRemoving, so the Member
 	// has no access, and no calendar item of theirs can be written
 	// (putForMember), whatever happens to the deletes below. An address with
@@ -284,22 +310,39 @@ func (d *Dynamo) DeleteMember(ctx context.Context, email string) error {
 	// The mark answers the item as marked, so the rest of the removal knows
 	// which membership it is removing even if the address is invited again
 	// while it runs.
+	condition := "attribute_exists(#id)"
+	names := map[string]string{"#id": "id", "#removing": "removing"}
+	values := map[string]types.AttributeValue{":removing": &types.AttributeValueMemberBOOL{Value: true}}
+	// A grant in unless refuses the mark while the item holds it. When the
+	// condition fails DynamoDB then answers the item, if there is one, which
+	// tells an item that holds the grant from no item.
+	var failed types.ReturnValuesOnConditionCheckFailure
+	for i, g := range unless {
+		v := fmt.Sprintf(":unless%d", i)
+		condition += " AND NOT contains(#tools, " + v + ")"
+		names["#tools"] = "tools"
+		values[v] = &types.AttributeValueMemberS{Value: g}
+		failed = types.ReturnValuesOnConditionCheckFailureAllOld
+	}
 	out, err := d.client.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:                 aws.String(d.table),
-		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: memberKey(email)}},
-		UpdateExpression:          aws.String("SET #removing = :removing"),
-		ConditionExpression:       aws.String("attribute_exists(#id)"),
-		ExpressionAttributeNames:  map[string]string{"#id": "id", "#removing": "removing"},
-		ExpressionAttributeValues: map[string]types.AttributeValue{":removing": &types.AttributeValueMemberBOOL{Value: true}},
-		ReturnValues:              types.ReturnValueAllNew,
+		TableName:                           aws.String(d.table),
+		Key:                                 map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: memberKey(email)}},
+		UpdateExpression:                    aws.String("SET #removing = :removing"),
+		ConditionExpression:                 aws.String(condition),
+		ExpressionAttributeNames:            names,
+		ExpressionAttributeValues:           values,
+		ReturnValues:                        types.ReturnValueAllNew,
+		ReturnValuesOnConditionCheckFailure: failed,
 	})
 	var missing *types.ConditionalCheckFailedException
 	marked := err == nil
 	var was memberItem
 	switch {
+	case errors.As(err, &missing) && missing.Item != nil:
+		return ErrConflict
 	case errors.As(err, &missing):
 	case err != nil:
-		return fmt.Errorf("mark member: %w", err)
+		return fmt.Errorf("mark member: %w: %w", ErrMarkUnconfirmed, err)
 	default:
 		if err := attributevalue.UnmarshalMap(out.Attributes, &was); err != nil {
 			return fmt.Errorf("mark member: %w", err)

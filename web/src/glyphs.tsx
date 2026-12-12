@@ -35,7 +35,7 @@ const Cube = ({ mask }: { mask?: string }) => (
 const F = ({ mask }: { mask?: string }) => (
   <g mask={mask}>
     <g className="glyph-body">
-      <path d="M8 28V5h15M8 15.5h11" strokeWidth="5" strokeLinecap="square" strokeLinejoin="miter" />
+      <path d="M8 28V5h15M8 15.5h11" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
     </g>
   </g>
 );

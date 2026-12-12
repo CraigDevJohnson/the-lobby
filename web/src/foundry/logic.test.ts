@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   address,
+  afterAnswer,
   announcement,
   askingMessage,
   availability,
@@ -20,22 +21,24 @@ import {
   readAnswer,
   readChange,
   rechecked,
-  refusalMessage,
+  refusalNotice,
+  refusalSaid,
   segments,
   STALE_MS,
-  STOP_FAILED,
   take,
   unsureMessage,
   when,
   type Availability,
   type Picture,
+  type Refusal,
+  type Request,
 } from "./logic.ts";
 
 const JOIN = "https://foundry.example.net:30000/join";
 const T0 = Date.parse("2026-10-14T01:00:00Z");
 const clock = (at: number) => when(at, T0, "en-US", "UTC");
 
-test("parseStatus keeps the state, the join link and when it was checked", () => {
+test("parseStatus keeps the state, the join link, when it was checked and the agent's state", () => {
   assert.deepEqual(
     parseStatus({
       state: "ready",
@@ -44,7 +47,7 @@ test("parseStatus keeps the state, the join link and when it was checked", () =>
       checked_at: "2026-10-14T01:00:00Z",
       checks: { host: "running", agent: "online", foundry: "responding" },
     }),
-    { state: "ready", joinUrl: JOIN, checkedAt: T0 },
+    { state: "ready", joinUrl: JOIN, checkedAt: T0, agent: "online" },
   );
   assert.deepEqual(parseStatus({ state: "stopping" }), { state: "stopping" });
 });
@@ -134,8 +137,10 @@ test("nothing on the page claims a game is open", () => {
     const confirmed = availability(seen([status(state), T0])!, T0)!;
     const stale = availability(seen([status(state), T0], [readAnswer(503, {}), T0])!, T0)!;
     for (const a of [confirmed, stale]) {
-      const s = describe(a, true, clock);
-      assert.doesNotMatch(`${s.label} ${s.message} ${caveat(a)} ${announcement(null, a)}`, claim, state);
+      for (const admin of [false, true]) {
+        const s = describe(a, true, clock, admin);
+        assert.doesNotMatch(`${s.label} ${s.message} ${caveat(a)} ${announcement(null, a, admin)}`, claim, state);
+      }
     }
   }
 });
@@ -401,17 +406,21 @@ test("the site's own answers to a change are read as they are for a check", () =
   assert.deepEqual(readChange("start", 403, { code: "cross_site" }), { kind: "unavailable" });
 });
 
-test("every refusal says what to do instead, and a change on its way or unsure is said as such", () => {
-  assert.match(refusalMessage({ of: "start", code: "stopping" }), /shutting down/);
-  assert.match(refusalMessage({ of: "stop", code: "starting" }), /starting up/);
-  assert.match(refusalMessage({ of: "stop", code: "agent_offline" }), /in a minute/);
+test("every refusal says what was refused and why, and a change on its way or unsure is said as such", () => {
+  // In the past tense: the check a refusal prompts may show another state.
+  assert.equal(refusalSaid({ of: "start", code: "stopping" }), "Foundry was still shutting down, so it wasn’t started.");
+  assert.equal(refusalSaid({ of: "stop", code: "starting" }), "Foundry’s server was still starting up, so it wasn’t stopped.");
+  assert.equal(
+    refusalSaid({ of: "stop", code: "agent_offline" }),
+    "Foundry’s server couldn’t take a stop yet, so it wasn’t stopped.",
+  );
   assert.equal(askingMessage("start"), "Asking Foundry to start…");
   assert.equal(askingMessage("stop"), "Asking Foundry to stop…");
   assert.match(unsureMessage("stop"), /stop request/);
   assert.match(unsureMessage("start"), /Check again/);
 });
 
-test("a stop that failed is read from the backend's checks, said, and shown with the state", () => {
+test("a stop that failed is read from the backend's checks and kept on Foundry Admin until the backend drops it", () => {
   const status = parseStatus({ state: "ready", join_url: JOIN, checks: { host: "running", stop: "failed" } });
   assert.equal(status?.stopFailed, true);
   assert.equal(parseStatus({ state: "ready", join_url: JOIN, checks: { stop: "succeeded" } })?.stopFailed, undefined);
@@ -420,18 +429,14 @@ test("a stop that failed is read from the backend's checks, said, and shown with
   const p = take(EMPTY, { kind: "status", status: status! }, T0, true)!;
   assert.equal(p.last?.stopFailed, true);
   const a = availability(p, T0)!;
-  const d = describe(a, true, clock, true);
-  assert.equal(d.label, "Foundry is responding");
-  assert.ok(d.message.endsWith(STOP_FAILED));
   // It still offers Stop, so the Member can try again.
   assert.equal(control(a), "stop");
   // It is a change worth saying when it appears, and the key tells it apart.
   assert.notEqual(key(a), key(confirmed("ready")));
-  assert.match(announcement(confirmed("ready"), a), /didn’t finish/);
   // Once the backend reports it no longer, the plain state is back.
   const q = take(p, { kind: "status", status: { state: "ready", joinUrl: JOIN } }, T0 + 1, true)!;
   assert.equal(q.last?.stopFailed, undefined);
-  assert.equal(describe(availability(q, T0 + 1)!, true, clock, true).message.includes(STOP_FAILED), false);
+  assert.equal(describe(availability(q, T0 + 1)!, true, clock, true).label, "Foundry is responding");
 });
 
 test("a failed stop is only shown while the server is on", () => {
@@ -440,7 +445,7 @@ test("a failed stop is only shown while the server is on", () => {
     const status = parseStatus({ state, join_url: JOIN, checks: { stop: "failed" } })!;
     const p = take(EMPTY, { kind: "status", status }, T0, true)!;
     assert.equal(p.last?.stopFailed, undefined, state);
-    assert.equal(describe(availability(p, T0)!, true, clock, true).message.includes(STOP_FAILED), false, state);
+    assert.notEqual(describe(availability(p, T0)!, true, clock, true).label, "Foundry’s stop failed", state);
   }
   const status = parseStatus({ state: "unresponsive", join_url: JOIN, checks: { stop: "failed" } })!;
   const p = take(EMPTY, { kind: "status", status }, T0, true)!;
@@ -458,28 +463,172 @@ test("a failed stop is Foundry Admin's alone: the player page never shows or say
     const p = take(EMPTY, { kind: "status", status }, T0)!;
     assert.equal(p.last?.stopFailed, undefined, state);
     const a = availability(p, T0)!;
-    assert.equal(describe(a, true, clock).message.includes(STOP_FAILED), false, state);
+    assert.equal(describe(a, true, clock).message, describe(confirmed(state), true, clock).message, state);
+    assert.equal(describe(a, true, clock).label, state === "ready" ? "Foundry is responding" : "Foundry isn’t answering", state);
+    assert.equal(pageTitle(a), pageTitle(confirmed(state)), state);
     assert.equal(key(a), key(confirmed(state)), state);
     assert.equal(announcement(null, a), said, state);
   }
 });
 
-test("players are told who starts Foundry and how to reach him; Foundry Admin keeps its own words", () => {
-  assert.equal(
-    describe(confirmed("stopped"), true, clock).message,
-    "It isn’t running, so there’s no game to join yet. Craig starts it before a game, so message him if you’re expecting one.",
-  );
-  assert.equal(describe(confirmed("stopped"), true, clock, true).message, "It isn’t running, so there’s no game to join yet.");
-  assert.equal(
-    describe(confirmed("unresponsive"), true, clock).message,
-    "Its server is on, but Foundry’s join page isn’t answering. If this lasts, message Craig.",
-  );
-  assert.equal(
-    describe(confirmed("unresponsive"), true, clock, true).message,
-    "Its server is on, but Foundry’s join page isn’t answering. If this lasts, let Craig know.",
-  );
-  // Every other state means the same on both pages.
-  for (const state of ["ready", "starting", "stopping", "gone"] as const) {
-    assert.equal(describe(confirmed(state), true, clock).message, describe(confirmed(state), true, clock, true).message, state);
+// Foundry Admin speaks to the Member who starts and stops Foundry, not to players.
+
+const PLAYER_WORDS = /no game to join|you’ll see in Foundry|message Craig|message him|You can still try opening it/;
+
+test("the player page keeps its own words for every confirmed state, and says who starts Foundry", () => {
+  const words = {
+    ready: "Its join page is answering. Whether a game is open yet, you’ll see in Foundry.",
+    stopped:
+      "It isn’t running, so there’s no game to join yet. Craig starts it before a game, so message him if you’re expecting one.",
+    starting: "It’s on its way up. This page checks again every few seconds.",
+    stopping: "There’s no game to join while it shuts down.",
+    unresponsive: "Its server is on, but Foundry’s join page isn’t answering. If this lasts, message Craig.",
+    gone: "It may be in the middle of a rebuild. Check back later.",
+  } as const;
+  for (const [state, message] of Object.entries(words)) {
+    const d = describe(confirmed(state as keyof typeof words), true, clock);
+    assert.equal(d.message, message, state);
   }
+});
+
+test("Foundry Admin says what each confirmed state means for the Member who starts and stops it", () => {
+  const words = {
+    ready: "Its join page is answering, so players can open it. Stop Foundry once everyone is done.",
+    stopped: "Players can’t open it until you start it.",
+    starting: "It’s on its way up. This page checks again every few seconds.",
+    stopping: "It’s on its way down. This page checks again every few seconds.",
+    unresponsive: "Its server is on, but Foundry’s join page isn’t answering. Stop Foundry, then start it again.",
+    gone: "There’s no host to start or stop, as happens during a rebuild. Check again once the rebuild is done.",
+  } as const;
+  for (const [state, message] of Object.entries(words)) {
+    const a = confirmed(state as keyof typeof words);
+    const d = describe(a, true, clock, true);
+    assert.equal(d.message, message, state);
+    assert.doesNotMatch(d.message, PLAYER_WORDS, state);
+    // The state's own name and mark are the same on both pages.
+    assert.equal(d.label, describe(a, true, clock).label, state);
+    assert.equal(d.mark, describe(a, true, clock).mark, state);
+  }
+});
+
+test("on Foundry Admin a failed stop is a state of its own, not a healthy Responding", () => {
+  for (const state of ["ready", "unresponsive"] as const) {
+    const a = availability(take(EMPTY, status(state, { checks: { stop: "failed" } }), T0, true)!, T0)!;
+    const d = describe(a, true, clock, true);
+    assert.equal(d.label, "Foundry’s stop failed", state);
+    assert.equal(d.mark, "problem", state);
+    assert.equal(d.lit, false, state);
+    assert.equal(
+      d.message,
+      "A stop sent earlier didn’t finish, so Foundry’s server is still on. Craig has been alerted. Press Stop Foundry to try again.",
+      state,
+    );
+    assert.equal(pageTitle(a, true), "Stop failed · Foundry Admin · The Lobby", state);
+    assert.equal(announcement(confirmed(state), a, true), "Foundry’s stop failed. Press Stop Foundry to try again.", state);
+    // Stop Foundry is still what the card offers.
+    assert.equal(control(a), "stop", state);
+  }
+});
+
+test("the tabletop's lamp is lit only while Foundry is confirmed responding", () => {
+  assert.equal(describe(confirmed("ready"), true, clock).lit, true);
+  assert.equal(describe(confirmed("ready"), true, clock, true).lit, true);
+  for (const state of ["stopped", "starting", "stopping", "unresponsive", "gone"] as const) {
+    assert.equal(describe(confirmed(state), true, clock, true).lit, false, state);
+  }
+  const stale = availability(seen([status("ready"), T0], [readAnswer(503, {}), T0])!, T0)!;
+  assert.equal(describe(stale, true, clock).lit, false);
+});
+
+test("Foundry Admin's tab title leads with the state too", () => {
+  assert.equal(pageTitle(confirmed("stopped"), true), "Stopped · Foundry Admin · The Lobby");
+  assert.equal(pageTitle(confirmed("unresponsive"), true), "Not answering · Foundry Admin · The Lobby");
+});
+
+test("unavailable on Foundry Admin never points at an Open Foundry the page doesn't have", () => {
+  const tried: Availability = { kind: "unavailable", at: T0 };
+  assert.equal(
+    describe(tried, true, clock, true).message,
+    "That doesn’t mean it’s down. Players can still try opening it from Foundry’s page.",
+  );
+  assert.equal(describe(tried, false, clock, true).message, "That doesn’t mean it’s down. Try checking again in a moment.");
+  // The player page keeps its own words.
+  assert.equal(describe(tried, true, clock).message, "That doesn’t mean it’s down. You can still try opening it.");
+});
+
+test("the status carries the agent's state only when the backend could tell", () => {
+  assert.equal(parseStatus({ state: "ready", checks: { agent: "online" } })?.agent, "online");
+  assert.equal(parseStatus({ state: "ready", checks: { agent: "offline" } })?.agent, "offline");
+  for (const agent of ["unknown", "not_checked", 1, undefined]) {
+    assert.equal(parseStatus({ state: "ready", checks: { agent } })?.agent, undefined);
+  }
+  assert.equal(parseStatus({ state: "ready" })?.agent, undefined);
+});
+
+test("a refusal's notice follows what the check it prompts shows", () => {
+  const start: Refusal = { of: "start", code: "stopping" };
+  const early: Refusal = { of: "stop", code: "starting" };
+  const offline: Refusal = { of: "stop", code: "agent_offline" };
+  const failed = availability(seen([status("ready"), T0], [readAnswer(503, {}), T0])!, T0)!;
+  const NOT_YET = "Foundry’s server is on, but it can’t take a stop yet. Try again in a minute.";
+
+  // Foundry finished shutting down before the check: the notice never contradicts "Foundry is stopped".
+  assert.equal(
+    refusalNotice(start, confirmed("stopped")),
+    "Foundry was still shutting down a moment ago. It has stopped now, so you can start it.",
+  );
+
+  // A stop can be tried again once the check shows the server on and its agent connected.
+  for (const state of ["ready", "unresponsive"] as const) {
+    assert.equal(
+      refusalNotice(early, confirmed(state), "online"),
+      "Foundry’s server was still starting up a moment ago. It’s on now, so you can stop it.",
+    );
+    assert.equal(
+      refusalNotice(offline, confirmed(state), "online"),
+      "Foundry’s server couldn’t take a stop a moment ago. It can now, so you can stop it.",
+    );
+    // The agent still isn't connected, whatever the refusal named: another stop would be refused too.
+    assert.equal(refusalNotice(early, confirmed(state), "offline"), NOT_YET);
+    assert.equal(refusalNotice(offline, confirmed(state), "offline"), NOT_YET);
+    // The check couldn't tell whether the agent is connected: it never says a stop can be tried.
+    assert.equal(refusalNotice(offline, confirmed(state)), NOT_YET);
+    assert.equal(refusalNotice(early, confirmed(state)), NOT_YET);
+  }
+
+  // The check confirms a state without the refused control, including one that offers the other: the card says why.
+  for (const state of ["stopping", "starting", "ready", "unresponsive", "gone"] as const) {
+    assert.equal(refusalNotice(start, confirmed(state)), "");
+  }
+  for (const state of ["starting", "stopping", "stopped", "gone"] as const) {
+    assert.equal(refusalNotice(early, confirmed(state), "online"), "");
+    assert.equal(refusalNotice(offline, confirmed(state)), "");
+  }
+
+  // The check confirmed nothing, so the card shows what it showed: the notice says what was refused.
+  for (const r of [start, early, offline]) assert.equal(refusalNotice(r, failed, "online"), refusalSaid(r));
+
+  // An answer about access: the page shows that instead.
+  for (const r of [start, early, offline]) assert.equal(refusalNotice(r, null), "");
+});
+
+test("a refusal's notice goes with the next answer, and a change with no answer stays unsure until a check confirms a state", () => {
+  const failed = availability(seen([status("ready"), T0], [readAnswer(503, {}), T0])!, T0)!;
+  const refused: Request = { kind: "refused", message: refusalSaid({ of: "stop", code: "agent_offline" }) };
+  assert.deepEqual(afterAnswer(refused, confirmed("ready")), { kind: "idle" });
+  assert.deepEqual(afterAnswer(refused, failed), { kind: "idle" });
+  const unsure: Request = { kind: "unsure", of: "stop" };
+  assert.deepEqual(afterAnswer(unsure, failed), unsure);
+  assert.deepEqual(afterAnswer(unsure, confirmed("ready")), { kind: "idle" });
+  // A question being asked, or a change on its way, is the Member's, not the answer's.
+  for (const r of [{ kind: "confirming" }, { kind: "asking", of: "start" }] as Request[]) {
+    assert.deepEqual(afterAnswer(r, confirmed("stopped")), r);
+  }
+});
+
+test("Foundry Admin's clock tells two checks in the same minute apart", () => {
+  assert.equal(when(T0 + 5_000, T0, "en-US", "UTC", true), "at 1:00:05 AM");
+  assert.equal(when(T0 - 24 * 60 * 60_000, T0, "en-US", "UTC", true), "on Tuesday at 1:00:00 AM");
+  // The player page keeps the minute.
+  assert.equal(when(T0 + 5_000, T0, "en-US", "UTC"), "at 1:00 AM");
 });

@@ -44,7 +44,7 @@ This brief covers the public welcome and the structural transition to the Member
 
 It does not design Tool interiors, Minecraft or Foundry administration, a new authentication provider, invitations management, or an access-request workflow. It does not authorize application code, deployment, production cutover, or new infrastructure. Existing calendar-link access and the `/soccer` address remain intact.
 
-The public welcome contains the site identity, greeting, one-sentence purpose, sign-in action, invitation explanation, public Let's Plan Soccer link with its tagline **Link. Plan. Score**, and privacy link. The earlier public Tool diagrams, technical articles, code links, and Craig bio have no newly agreed placement and are outside this page's content.
+The public welcome contains the site identity, greeting, one-sentence purpose, sign-in action, invitation explanation, public Let's Plan Soccer link with the sentence *Your team’s games, in your calendar.*, and privacy link. The earlier public Tool diagrams, technical articles, code links, and Craig bio have no newly agreed placement and are outside this page's content.
 
 ## States and content ranges
 
@@ -53,8 +53,8 @@ The public welcome contains the site identity, greeting, one-sentence purpose, s
 | Visitor | Show the public welcome, sign-in action, and public `/soccer` link. |
 | Checking identity or access | Keep a stable, clearly labelled loading state; show no private Tool names until access is known. |
 | Member with access | Show the VIP Lobby and the available Tools the person can use. Public access and private grants remain distinct. |
-| No private grants | Explain that no private Tools are assigned. Keep public Let's Plan Soccer access available; do not show locked private Tools. |
-| Access lookup fails | Say that access could not be checked and offer retry. Do not misreport failure as an empty collection or reveal the private inventory. |
+| No grants | Say Craig hasn't given the Member any Tools yet. A Let's Plan Soccer grant is still a grant. Keep public Let's Plan Soccer access available; do not show locked private Tools. |
+| Access lookup fails | Say that access could not be checked and offer retry, also when the lookup has not answered within 10 seconds. After repeated failures, suggest signing out and in again or telling Craig. Do not misreport failure as an empty collection or reveal the private inventory. |
 | Sign-in fails or is cancelled | Return to a usable public welcome with a plain recovery message when appropriate. |
 | Sign-out or expired sign-in | Return to the public welcome and remove private Tool content. |
 

@@ -9,8 +9,8 @@ type Mark = Description["mark"];
 
 // The status glyph repeats the state label in shape. Most sit on a little
 // block silhouette: a tick on a filled block when ready, a resting moon when
-// stopped, a bang for a problem, a question on a dashed outline when
-// unconfirmed. While busy it is a bare turning arrow. Every mark is always
+// stopped, a bang for a start that didn't take, a striped barrier while
+// closed for maintenance, a question on a dashed outline when unconfirmed. While busy it is a bare turning arrow. Every mark is always
 // drawn and the stylesheet shows the one the state calls for, so one mark
 // turns into the next instead of swapping: the block's outline unwinds as the
 // arrow takes over, and the tick draws itself on.
@@ -32,6 +32,10 @@ export function StatusGlyph({ mark }: { mark: Mark }) {
       <g className="mc-glyph-bang">
         <path d="M16 9.5v7.5" />
         <circle cx="16" cy="21.9" r="1.7" />
+      </g>
+      <g className="mc-glyph-bar">
+        <rect x="8.75" y="12.75" width="14.5" height="6.5" rx="1.25" />
+        <path d="M12.25 19.25l3-6.5M17.25 19.25l3-6.5" />
       </g>
       <g className="mc-glyph-ask">
         <path d="M12.6 12.6a3.5 3.5 0 1 1 4.6 3.3c-.8.3-1.2 1-1.2 1.8v.8" />

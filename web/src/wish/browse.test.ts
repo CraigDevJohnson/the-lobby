@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Wish } from "./api.ts";
-import { arrange, choices, hasPurchaseState, inSavedOrder, savedOrder, sorts, type Browse, type Sort } from "./browse.ts";
+import { arrange, choices, focusAfterEdit, hasPurchaseState, inSavedOrder, savedOrder, sorts, wishCount, type Browse, type Sort } from "./browse.ts";
 
 const wish = (title: string, tags: Partial<Wish> = {}): Wish => ({ id: title.padEnd(32, "0"), title, ...tags });
 const titles = (wishes: Wish[]) => wishes.map((item) => item.title).join(" ");
@@ -240,4 +240,79 @@ test("an empty list drops every choice", () => {
   const { shown, applied } = arrange([], { sort: "priority", purchase: "yours", query: "red", filters: { priority: "high" } });
   assert.equal(shown.length, 0);
   assert.deepEqual(applied, savedOrder);
+});
+
+test("the count says how many wishes show, and how many of them are left to buy where marks show", () => {
+  const plain = [wish("a"), wish("b"), wish("c")];
+  assert.equal(wishCount(plain, plain), "3 wishes.");
+  assert.equal(wishCount([wish("a")], [wish("a")]), "1 wish.");
+  assert.equal(wishCount(plain, plain.slice(0, 1)), "Showing 1 of 3 wishes.");
+  assert.equal(wishCount(shopping, shopping), "3 wishes, 1 still available.");
+  assert.equal(wishCount(shopping, shopping.slice(1)), "Showing 2 of 3 wishes, 0 still available.");
+  const some = [wish("kites", { quantity: 3, purchase: { purchased: false, total: 2, yours: 1 } }), ...shopping];
+  assert.equal(wishCount(some, some), "4 wishes, 2 still available.");
+});
+
+const board = [wish("Field guide"), wish("Paint brushes"), wish("Garden gloves"), wish("Gift wrap")];
+const searched = (wishes: Wish[]) => arrange(wishes, browse({ query: "g" })).shown;
+const ordered = (wishes: Wish[], wanted = browse({ query: "g" })) => arrange(wishes, wanted).ordered;
+const focused = (wishes: Wish[], id: string | null) => wishes.find((item) => item.id === id)?.title ?? null;
+
+test("every wish keeps its place in the order shown, those a search or filter hides included", () => {
+  const list = [wish("low", { priority: "low" }), wish("plain"), wish("high", { priority: "high" }), wish("also low", { priority: "low" })];
+  const { shown, ordered } = arrange(list, browse({ sort: "priority", filters: { priority: "low" } }));
+  assert.equal(titles(ordered), "high low also low plain");
+  assert.equal(titles(shown), "low also low");
+  assert.equal(titles(arrange(board, browse({ query: "g" })).ordered), titles(board));
+});
+
+test("focus goes back to a wish whose editor closes while it is still shown", () => {
+  assert.equal(focused(board, focusAfterEdit(board[2].id, ordered(board), searched(board))), "Garden gloves");
+});
+
+test("after a removal under a search, focus goes to the next wish shown, or the one before when it was last", () => {
+  assert.equal(titles(searched(board)), "Field guide Garden gloves Gift wrap");
+  assert.equal(focused(board, focusAfterEdit(board[0].id, ordered(board), searched(board.slice(1)))), "Garden gloves");
+  assert.equal(focused(board, focusAfterEdit(board[3].id, ordered(board), searched(board.slice(0, 3)))), "Garden gloves");
+});
+
+test("a rename that stops a wish matching the search sends focus to the next wish shown", () => {
+  const renamed = board.map((item) => item.title === "Garden gloves" ? { ...item, title: "Pruners" } : item);
+  assert.equal(focused(board, focusAfterEdit(board[2].id, ordered(board), searched(renamed))), "Gift wrap");
+});
+
+test("a neighbour that has gone too is passed over", () => {
+  assert.equal(focused(board, focusAfterEdit(board[2].id, ordered(board), searched([board[0], board[1]]))), "Field guide");
+});
+
+test("a wish a search hid while its editor was open gives focus to the next wish shown after its place", () => {
+  assert.equal(focused(board, focusAfterEdit(board[1].id, ordered(board), searched(board.slice(1)))), "Garden gloves");
+});
+
+test("removing the only wish with the tag a filter chose brings the others back, and focus goes to the next of them", () => {
+  const tagged = [wish("Kite"), wish("Puzzle"), wish("Sole", { category: "Rare" }), wish("Scarf"), wish("Yo-yo")];
+  const filtered = browse({ filters: { category: "rare" } });
+  assert.equal(titles(arrange(tagged, filtered).shown), "Sole");
+  const without = (title: string) => tagged.filter((item) => item.title !== title);
+  assert.equal(titles(arrange(without("Sole"), filtered).shown), "Kite Puzzle Scarf Yo-yo");
+  assert.equal(focused(tagged, focusAfterEdit(tagged[2].id, ordered(tagged, filtered), arrange(without("Sole"), filtered).shown)), "Scarf");
+  const last = [...without("Sole"), tagged[2]];
+  assert.equal(focused(tagged, focusAfterEdit(tagged[2].id, ordered(last, filtered), arrange(without("Sole"), filtered).shown)), "Yo-yo");
+});
+
+test("under a sort, the next wish is the next in the order shown", () => {
+  const sorted = browse({ sort: "priority", query: "a" });
+  const list = [wish("Atlas", { priority: "low" }), wish("Bat", { priority: "high" }), wish("Cap"), wish("Dart", { priority: "normal" })];
+  assert.equal(titles(arrange(list, sorted).shown), "Bat Dart Atlas Cap");
+  const removed = list.filter((item) => item.title !== "Dart");
+  assert.equal(focused(list, focusAfterEdit(list[3].id, ordered(list, sorted), arrange(removed, sorted).shown)), "Atlas");
+});
+
+test("when none of the wishes the list had is shown, focus goes to the first wish shown", () => {
+  const replaced = [wish("Glider"), wish("Gong")];
+  assert.equal(focused(replaced, focusAfterEdit(board[0].id, ordered(board), searched(replaced))), "Glider");
+});
+
+test("no wish takes focus when none is shown", () => {
+  assert.equal(focusAfterEdit(board[0].id, ordered(board), []), null);
 });

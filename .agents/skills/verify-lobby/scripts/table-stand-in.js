@@ -19,10 +19,12 @@
 //   the site's role cannot perform one, ADR 0011)
 //
 //   conditions: attribute_exists(a), attribute_not_exists(a),
-//               contains(a, :v) on a list, a = :v, joined with AND, OR and
-//               brackets
+//               attribute_type(a, :type), contains(a, :v) on a list, a = :v,
+//               joined with AND, OR, NOT and brackets
 //   updates:    SET a = :v, REMOVE a, ADD a :number
-//   answers:    ReturnValues ALL_NEW on an UpdateItem, and nothing otherwise
+//   answers:    ReturnValues ALL_NEW on an UpdateItem, and nothing otherwise;
+//               ReturnValuesOnConditionCheckFailure ALL_OLD on an UpdateItem,
+//               whose refusal then carries the item, when there is one
 //
 // A parameter the store never sends, such as Limit or IndexName, is refused.
 //
@@ -86,7 +88,7 @@ const WRITE = ["TableName", "ConditionExpression", "ExpressionAttributeNames", "
 const PARAMETERS = {
   GetItem: ["TableName", "Key", "ConsistentRead"],
   PutItem: [...WRITE, "Item"],
-  UpdateItem: [...WRITE, "Key", "UpdateExpression", "ReturnValues"],
+  UpdateItem: [...WRITE, "Key", "UpdateExpression", "ReturnValues", "ReturnValuesOnConditionCheckFailure"],
   DeleteItem: [...WRITE, "Key"],
   Scan: ["TableName", "ConsistentRead", "FilterExpression", "ExpressionAttributeNames", "ExpressionAttributeValues", "ExclusiveStartKey"],
   TransactWriteItems: ["TransactItems", "ClientRequestToken"],
@@ -130,13 +132,17 @@ class Refusal extends Error {
 const invalid = (message) => new Refusal("com.amazon.coral.validate#ValidationException", message);
 const notImplemented = (what) =>
   invalid(`the table stand-in does not implement ${what}. Add it to table-stand-in.js, with DynamoDB's own behaviour, before the store uses it`);
-const conditionFailed = () => new Refusal("com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException", "The conditional request failed");
+// A refusal asked to carry the item carries it, when there is one.
+const conditionFailed = (item) =>
+  new Refusal("com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException", "The conditional request failed", item ? { Item: structuredClone(item) } : {});
 
 // ---- attribute values -------------------------------------------------------
 
+const TYPES = ["S", "N", "B", "BOOL", "NULL", "L", "M", "SS", "NS", "BS"];
+
 function typeOf(value) {
   const keys = value && typeof value === "object" ? Object.keys(value) : [];
-  if (keys.length !== 1 || !["S", "N", "B", "BOOL", "NULL", "L", "M", "SS", "NS", "BS"].includes(keys[0])) {
+  if (keys.length !== 1 || !TYPES.includes(keys[0])) {
     throw invalid("an attribute value must have exactly one supported type");
   }
   return keys[0];
@@ -246,7 +252,8 @@ function equal(a, b) {
 }
 
 function contains(held, wanted) {
-  if (!held) return false;
+  // A null is none of the types contains() looks into, so it holds nothing.
+  if (!held || typeOf(held) === "NULL") return false;
   if (typeOf(held) !== "L") throw notImplemented("contains() on anything but a list");
   return held.L.some((each) => equal(each, wanted));
 }
@@ -390,6 +397,11 @@ function condition(text, placeholders) {
   };
   const one = () => {
     const token = reader.peek();
+    if (reader.isWord("NOT")) {
+      reader.next();
+      const inner = one();
+      return (item) => !inner(item);
+    }
     if (token.kind === "symbol" && token.text === "(") {
       reader.next();
       const inner = either();
@@ -404,6 +416,16 @@ function condition(text, placeholders) {
       let test;
       if (token.text === "attribute_exists") test = (item) => name in item;
       else if (token.text === "attribute_not_exists") test = (item) => !(name in item);
+      else if (token.text === "attribute_type") {
+        // DynamoDB takes the type as a string placeholder naming one of its
+        // types, and refuses any other.
+        reader.expect(",");
+        const type = reader.value();
+        if (typeOf(type) !== "S" || !TYPES.includes(type.S)) {
+          throw invalid(`Invalid ConditionExpression: Invalid attribute type name found; type: ${JSON.stringify(type)}, valid types: {${TYPES.join(",")}}`);
+        }
+        test = (item) => name in item && typeOf(item[name]) === type.S;
+      }
       else if (token.text === "contains") {
         reader.expect(",");
         const wanted = reader.value();
@@ -520,6 +542,7 @@ function write(kind, input) {
   const was = items.get(id);
   return {
     id,
+    was,
     holds: () => test(was || {}),
     // The record this write would leave, which must be one that may be kept.
     after: () => {
@@ -536,8 +559,14 @@ function single(kind, input) {
   if (wanted !== "NONE" && wanted !== "ALL_NEW") {
     throw notImplemented(`ReturnValues ${wanted} on ${kind}Item`);
   }
+  // Only an UpdateItem may ask for it (PARAMETERS), and DynamoDB knows no
+  // other value.
+  const failed = input.ReturnValuesOnConditionCheckFailure || "NONE";
+  if (failed !== "NONE" && failed !== "ALL_OLD") {
+    throw invalid(`ReturnValuesOnConditionCheckFailure ${failed} is not one of NONE and ALL_OLD`);
+  }
   const action = write(kind, input);
-  if (!action.holds()) throw conditionFailed();
+  if (!action.holds()) throw conditionFailed(failed === "ALL_OLD" ? action.was : undefined);
   const after = action.after();
   keep(action.id, after);
   if (wanted === "ALL_NEW") return { Attributes: structuredClone(after) };
