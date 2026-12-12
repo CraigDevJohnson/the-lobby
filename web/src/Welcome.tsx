@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { PAGES } from "./pages";
 import { Robot } from "./Robot";
 import { Ground, LeftFoliage, RightFoliage } from "./Scenery";
-import type { SignInNotice } from "./signin";
+import { takeSignInNotice, type SignInNotice } from "./signin";
 
 // What the welcome may say above Sign in: a sign-in outcome, or that sign-out
 // finished (the signed-out page), before the page has read whether Sign in is
@@ -33,6 +34,16 @@ const NOTICES: { [K in Kind]: (notice: Extract<WelcomeNotice, { kind: K }>) => R
 
 function noticeText<K extends Kind>(notice: Extract<WelcomeNotice, { kind: K }>): ReactNode {
   return NOTICES[notice.kind](notice);
+}
+
+// The public front page, which takes any sign-in outcome off the address.
+export function WelcomePage() {
+  const [notice, setNotice] = useState<SignInNotice>();
+  useEffect(() => {
+    document.title = PAGES.welcome.title;
+    setNotice(takeSignInNotice());
+  }, []);
+  return <Welcome notice={notice} />;
 }
 
 // held keeps Sign in on the page: still focusable and announced as an

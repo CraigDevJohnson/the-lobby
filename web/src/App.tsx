@@ -1,18 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PAGES } from "./pages";
 import { collectionFor } from "./tools";
 import { VipLobby, type LobbyState } from "./VipLobby";
-import { signInNotice, type SignInNotice } from "./signin";
+import { takeSignInNotice, type SignInNotice } from "./signin";
 import { Welcome } from "./Welcome";
-
-// The server picks the first state (ADR 0003): the public welcome, or
-// "checking" when the request carried a Sign-in session cookie. Only the
-// answer from /api/me ever puts private Tool names on screen.
-export type Initial = "welcome" | "checking";
-
-export const titles: Record<Initial, string> = {
-  welcome: "Welcome to The Lobby",
-  checking: "The VIP Lobby · The Lobby",
-};
 
 type View = { kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby: LobbyState };
 
@@ -24,10 +15,11 @@ async function fetchMe(): Promise<Me> {
   return (await res.json()) as Me;
 }
 
-export function App({ initial }: { initial: Initial }) {
-  const [view, setView] = useState<View>(
-    initial === "checking" ? { kind: "lobby", lobby: { kind: "checking" } } : { kind: "welcome" },
-  );
+// The server sends this checking state, rather than the public welcome, when
+// the request carried a Sign-in session cookie (ADR 0003). Only the answer
+// from /api/me ever puts private Tool names on screen.
+export function App() {
+  const [view, setView] = useState<View>({ kind: "lobby", lobby: { kind: "checking" } });
 
   // Only the newest access check may update the screen: an older answer
   // arriving late must not restore Tools a newer check has removed.
@@ -70,25 +62,12 @@ export function App({ initial }: { initial: Initial }) {
     void check(true);
   }, [retrying, check]);
 
-  // First load: any sign-in outcome is read from the address and taken off
-  // it; the welcome shows it, and the lobby asks the server who this is.
+  // First load: any sign-in outcome is taken off the address and kept for the
+  // answer, and the server is asked who this is.
   useEffect(() => {
-    const url = new URL(window.location.href);
-    const notice = signInNotice(url.searchParams);
-    if (url.searchParams.has("signin") || url.searchParams.has("as")) {
-      url.searchParams.delete("signin");
-      url.searchParams.delete("as");
-      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
-    }
-    if (initial === "checking") {
-      arrived.current = notice;
-      void check();
-      return;
-    }
-    if (notice) {
-      setView({ kind: "welcome", notice });
-    }
-  }, [initial, check]);
+    arrived.current = takeSignInNotice();
+    void check();
+  }, [check]);
 
   // Grants can change while the page sits open; re-check when it is shown again.
   const inLobby = view.kind === "lobby";
@@ -102,7 +81,7 @@ export function App({ initial }: { initial: Initial }) {
   }, [inLobby, check]);
 
   useEffect(() => {
-    document.title = titles[view.kind === "lobby" ? "checking" : "welcome"];
+    document.title = PAGES[view.kind === "lobby" ? "checking" : "welcome"].title;
   }, [view.kind]);
 
   return view.kind === "welcome" ? (

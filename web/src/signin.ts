@@ -26,6 +26,19 @@ export function signInNotice(query: URLSearchParams): SignInNotice | undefined {
   }
 }
 
+// The notice the page's address arrived with, taken off the address so a
+// reload or a shared link does not repeat it. as= goes even on its own.
+export function takeSignInNotice(): SignInNotice | undefined {
+  const url = new URL(window.location.href);
+  const notice = signInNotice(url.searchParams);
+  if (url.searchParams.has("signin") || url.searchParams.has("as")) {
+    url.searchParams.delete("signin");
+    url.searchParams.delete("as");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
+  return notice;
+}
+
 // The signed-out page's copy of the site's hold on Sign in (internal/web,
 // signedOutHoldCookie), which the browser drops when the hold ends.
 const HOLD_COOKIE = "site_signed_out_hold";

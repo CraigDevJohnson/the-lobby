@@ -6,6 +6,7 @@ import { camp } from "./plots/Camp";
 import { gate } from "./plots/Gate";
 import type { Plot } from "./plots/stage";
 import { PlotView } from "./plots/View";
+import "./plots.css";
 
 // A world's plot, at the head of its column in the board: the place drawn
 // for its id, or the server block on a plot of its own for a world the page
