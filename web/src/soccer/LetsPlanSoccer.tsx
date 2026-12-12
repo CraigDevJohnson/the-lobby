@@ -1,15 +1,42 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
-import { addMyTeams, getMyCalendar, loadTeam, takeGoogleTeams, ToolError, type MyCalendar, type TeamSchedule } from "./api";
+import {
+  addMyTeams,
+  getGoogle,
+  getICloud,
+  getMyCalendar,
+  loadTeam,
+  MAX_MINE,
+  takeGoogleTeams,
+  ToolError,
+  type CalendarStatus,
+  type MyCalendar,
+  type TeamSchedule,
+} from "./api";
 import { PitchCalendar } from "./art";
 import { Delivery } from "./Delivery";
 import { Finder } from "./Finder";
 import { Games } from "./Games";
 import { MyCalendarCard, type MineState } from "./MyCalendar";
 import { NextSession } from "./NextSession";
-import { NO_PICKS, plural, reduce, type Chosen, type Problem, type TeamSummary } from "./logic";
-import { Dots, Icon } from "./parts";
+import {
+  afterTeamIDs,
+  dailySupport,
+  hasActiveDailyUpdate,
+  hasNoGamesLeft,
+  MAX_TEAMS,
+  NO_PICKS,
+  plural,
+  reduce,
+  type Chosen,
+  type Problem,
+  type TeamSummary,
+} from "./logic";
+import { Dots, Icon, LeagueDown, ToolDown } from "./parts";
 import "../ToolWorlds.css";
+
+type Calendars = { owner: string; google: CalendarStatus | null; icloud: CalendarStatus | null };
 
 // The Let's Plan Soccer screen (.impeccable/surfaces/route-soccer.md): find Boise
 // Teams, review their games, then take them to a calendar as a download or a
@@ -92,21 +119,81 @@ export function LetsPlanSoccer() {
     return () => stop.abort();
   }, [owner, reads]);
   const readMineAgain = useCallback(() => setReads((n) => n + 1), []);
+  // The Member's Google and iCloud Calendar, read once per Member: whether
+  // each is offered, connected, and getting the daily update (null while
+  // asking). Neither is offered when its status can't be read, so the page
+  // never waits on it. Kept with whose they are, like My calendar.
+  const [calendars, setCalendars] = useState<Calendars | null>(null);
+  const google = calendars?.owner === owner ? calendars.google : null;
+  const icloud = calendars?.owner === owner ? calendars.icloud : null;
+  const setStatus = useCallback(
+    (which: "google" | "icloud", status: CalendarStatus) =>
+      setCalendars((c) => (c?.owner === ownerNow.current ? { ...c, [which]: status } : c)),
+    [],
+  );
+  const setGoogle = useCallback((s: CalendarStatus) => setStatus("google", s), [setStatus]);
+  const setICloud = useCallback((s: CalendarStatus) => setStatus("icloud", s), [setStatus]);
+  useEffect(() => {
+    if (!owner) return;
+    setCalendars({ owner, google: null, icloud: null });
+    const stop = new AbortController();
+    const off = { available: false, connected: false };
+    for (const [which, read] of [
+      ["google", getGoogle],
+      ["icloud", getICloud],
+    ] as const) {
+      read(stop.signal).then(
+        (status) => {
+          if (!stop.signal.aborted) setStatus(which, status);
+        },
+        () => {
+          if (!stop.signal.aborted) setStatus(which, off);
+        },
+      );
+    }
+    return () => stop.abort();
+  }, [owner, setStatus]);
+  const support = dailySupport(owner, google, icloud);
+  const dailyActive = hasActiveDailyUpdate(google, icloud);
   const addMine = useCallback(
     async (team: TeamSummary, after: string) => {
       try {
         if (!changeMine(await addMyTeams([team.id], after))) return "failed";
-        setSaid(`${team.name} remembered for next Session.`);
+        setSaid(dailyActive ? `${team.name} remembered for daily calendar updates.` : `${team.name} remembered for next Session.`);
         return null;
       } catch (err) {
         return err instanceof ToolError && err.kind === "full" ? "full" : "failed";
       }
     },
-    [changeMine, setSaid],
+    [changeMine, setSaid, dailyActive],
   );
   const finder = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
   const findCard = useRef<HTMLDivElement>(null);
   const teamList = useRef<HTMLUListElement>(null);
+  const teamsTitle = useRef<HTMLHeadingElement>(null);
+
+  // The ended Session Teams Next Session looks up: from the address's ?after=
+  // (a Session link's notice), and any chosen Team whose Session has ended.
+  // Read once mounted: the page is prerendered without an address.
+  const [afterIds, setAfterIds] = useState<readonly string[]>([]);
+  useEffect(() => setAfterIds(afterTeamIDs(window.location.search)), []);
+  const nextHeadingRef = useRef<HTMLHeadingElement>(null);
+  const findNextForTeams = (ids: readonly string[]) => {
+    const params = new URLSearchParams(window.location.search);
+    params.delete("after");
+    for (const id of [...afterIds, ...ids]) params.append("after", id);
+    const next = afterTeamIDs(params.toString());
+    params.delete("after");
+    for (const id of next) params.append("after", id);
+    const search = params.toString() ? `?${params}` : "";
+    history.replaceState(null, "", `${location.pathname}${search}${location.hash}`);
+    setSignin(`/signin?next=${encodeURIComponent("/soccer" + search)}`);
+    setAfterIds(next);
+    requestAnimationFrame(() => {
+      nextHeadingRef.current?.scrollIntoView({ block: "start" });
+      nextHeadingRef.current?.focus({ preventScroll: true });
+    });
+  };
 
   const load = useCallback(async (id: string, name: string, ready?: TeamSchedule) => {
     try {
@@ -179,6 +266,123 @@ export function LetsPlanSoccer() {
   const added = new Set(picks.teams.map((t) => t.id));
   const any = picks.teams.length > 0;
 
+  // Remembered teams chosen into the builder, as far as it has room.
+  const chooseRemembered = (teams: readonly TeamSummary[]) => {
+    teams
+      .filter((t) => !added.has(t.id))
+      .slice(0, Math.max(0, MAX_TEAMS - picks.teams.length))
+      .forEach((t) => add(t));
+  };
+
+  // Remember, under Selected teams: the chosen Teams not yet remembered.
+  const held = new Set(mine?.teams.flatMap((team) => team.team_ids));
+  const newToRemember = picks.teams.filter((t) => !held.has(t.id));
+  const rememberOver = (mine?.teams.length ?? 0) + newToRemember.length > MAX_MINE;
+  const [rememberWorking, setRememberWorking] = useState(false);
+  const [rememberFailure, setRememberFailure] = useState<"add" | "full" | "league" | "gone" | null>(null);
+  const rememberKey = JSON.stringify([owner, newToRemember.map((t) => t.id)]);
+  useEffect(() => setRememberFailure(null), [rememberKey]);
+  async function remember() {
+    if (rememberWorking || rememberOver || newToRemember.length === 0) return;
+    const count = newToRemember.length;
+    setRememberWorking(true);
+    setRememberFailure(null);
+    try {
+      if (changeMine(await addMyTeams(newToRemember.map((t) => t.id)))) {
+        setSaid(dailyActive ? `Remembered ${plural(count, "Team")} for daily calendar updates.` : `Remembered ${plural(count, "Team")}.`);
+        requestAnimationFrame(() => teamsTitle.current?.focus());
+      }
+    } catch (err) {
+      const why = err instanceof ToolError ? err.kind : "tool";
+      setRememberFailure(why === "full" || why === "league" || why === "gone" ? why : "add");
+    } finally {
+      setRememberWorking(false);
+    }
+  }
+
+  // Before any Team is chosen, the only calendar work left is a connected
+  // calendar: shown once one is connected, or once the Member asks for it,
+  // and kept after a Disconnect so its outcome stays in view.
+  const [manageFor, setManageFor] = useState<string | null>(null);
+  const manageConnected = manageFor === owner;
+  const showConnectedOnly =
+    granted && (Boolean(googleBack) || google?.connected === true || icloud?.connected === true || manageConnected);
+  useEffect(() => {
+    if (showConnectedOnly) setManageFor(owner);
+  }, [showConnectedOnly, owner]);
+  const openConnected = () => {
+    setManageFor(owner);
+    requestAnimationFrame(() => document.getElementById("deliver-title")?.focus());
+  };
+
+  // Phones read straight down: Find a team, Selected teams, Games, the side
+  // cards, then Get your calendar. Wide screens put the first three on the
+  // left and the rest on the right, each column packed to its top (styles.css).
+  const twoColumns = any || afterIds.length > 0 || granted;
+  const deliveryKey = JSON.stringify([owner, googleBack]);
+
+  const selectedTeams = any && (
+    <section className="soccer-card" aria-labelledby="teams-title">
+      <div className="soccer-card-head">
+        <h2 ref={teamsTitle} tabIndex={-1} id="teams-title" className="soccer-card-title">
+          Selected teams
+        </h2>
+        <a className="soccer-jump" href="#get-your-calendar">
+          Get your calendar
+        </a>
+      </div>
+      <ul ref={teamList} className="soccer-rows">
+        {picks.teams.map((t) => (
+          <li key={t.id} className="soccer-row">
+            <div className="soccer-row-text">
+              <p className="soccer-row-name">{t.name}</p>
+              <p className="soccer-row-detail">
+                <TeamLine team={t} remembered={granted && held.has(t.id)} />
+              </p>
+            </div>
+            <button type="button" className="soccer-remove" aria-label={`Remove ${t.name}`} onClick={() => remove(t.id)}>
+              <Icon name="close" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {granted && newToRemember.length > 0 && (
+        <>
+          <button
+            type="button"
+            className="quiet-button soccer-another"
+            onClick={() => void remember()}
+            aria-disabled={rememberWorking || rememberOver || undefined}
+            data-busy={rememberWorking || undefined}
+          >
+            <Icon name="plus" />
+            {rememberWorking ? "Remembering…" : `Remember ${plural(newToRemember.length, "selected team")}`}
+          </button>
+          {(rememberOver || rememberFailure === "full") && (
+            <p className="soccer-blocked">
+              You can remember up to {MAX_MINE} Teams. Remove a selected or remembered Team to make room.
+            </p>
+          )}
+          {rememberFailure === "league" && (
+            <LeagueDown what="Your Teams couldn’t be remembered." onRetry={() => void remember()} />
+          )}
+          {rememberFailure === "gone" && (
+            <p className="soccer-blocked" role="alert">
+              The league no longer lists a selected Team. Find its current Team ID and try again.
+            </p>
+          )}
+          {rememberFailure === "add" && (
+            <ToolDown what="Your Teams couldn’t be remembered." onRetry={() => void remember()} />
+          )}
+        </>
+      )}
+      <button type="button" className="quiet-button soccer-another" onClick={addAnother}>
+        <Icon name="plus" />
+        Add another team
+      </button>
+    </section>
+  );
+
   return (
     <div className="page soccer">
       <header className="page-header">
@@ -187,9 +391,7 @@ export function LetsPlanSoccer() {
             The Lobby
           </a>
           {member ? (
-            <a className="page-back" href="/">
-              The VIP Lobby
-            </a>
+            <SignOut />
           ) : (
             <a className="page-back" href={signin}>
               Sign in
@@ -203,7 +405,7 @@ export function LetsPlanSoccer() {
           <div className="soccer-opening-copy">
             <h1 className="soccer-title">Let’s Plan Soccer</h1>
             <p className="soccer-lead">Your team’s games, in your calendar.</p>
-            <p className="soccer-context">Boise · No sign-in needed</p>
+            <p className="soccer-context">{member ? "Boise · Signed in" : "Boise · No sign-in needed"}</p>
           </div>
           <PitchCalendar selected={any} />
         </div>
@@ -214,82 +416,83 @@ export function LetsPlanSoccer() {
           </p>
         </noscript>
 
-        <div className="soccer-flow" data-teams={any || granted || undefined}>
-          <div className="soccer-build">
-            <NextSession
-              added={added}
-              onAdd={add}
-              mine={granted ? { held: new Set(mine?.teams.map((t) => t.team_ids[0])), onAdd: addMine } : undefined}
-            />
-
-            {granted && (
-              <MyCalendarCard
-                key={owner}
-                mine={mine}
-                state={mineState}
-                onRetry={readMineAgain}
-                selected={picks.teams}
-                onChange={changeMine}
-                say={setSaid}
-              />
-            )}
-
-            <div ref={findCard} className="soccer-anchor">
+        <div className="soccer-flow" data-columns={twoColumns || undefined}>
+          <div className="soccer-primary">
+            <div id="find-a-team" ref={findCard} className="soccer-anchor">
               <Finder added={added} onAdd={add} focusRef={finder} />
             </div>
-
-            {any && (
-              <section className="soccer-card" aria-labelledby="teams-title">
-                <div className="soccer-card-head">
-                  <h2 id="teams-title" className="soccer-card-title">
-                    Selected teams
-                  </h2>
-                  <a className="soccer-jump" href="#get-your-calendar">
-                    Get your calendar
-                  </a>
-                </div>
-                <ul ref={teamList} className="soccer-rows">
-                  {picks.teams.map((t) => (
-                    <li key={t.id} className="soccer-row">
-                      <div className="soccer-row-text">
-                        <p className="soccer-row-name">{t.name}</p>
-                        <p className="soccer-row-detail">
-                          <TeamLine team={t} />
-                        </p>
-                      </div>
-                      <button type="button" className="soccer-remove" aria-label={`Remove ${t.name}`} onClick={() => remove(t.id)}>
-                        <Icon name="close" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <button type="button" className="quiet-button soccer-another" onClick={addAnother}>
-                  <Icon name="plus" />
-                  Add another team
-                </button>
-              </section>
-            )}
-
+            {selectedTeams}
             {any && (
               <Games
-                member={granted}
+                daily={support === "connected" ? "connected" : support === "available" ? "available" : "none"}
                 picks={picks}
                 onToggle={(gameId, on) => dispatch({ type: "toggle", gameId, on })}
                 onRetry={retry}
                 onRemove={remove}
+                onFindNextSession={(id) => findNextForTeams([id])}
               />
             )}
           </div>
 
-          {(any || granted) && (
-            <Delivery
-              key={JSON.stringify([owner, googleBack])}
-              picks={picks}
-              myTeams={mine?.teams.length}
-              myTeamsFailed={mineState === "failed"}
-              owner={owner}
-              googleBack={googleBack}
-            />
+          {twoColumns && (
+            <div className="soccer-secondary">
+              {afterIds.length > 0 && (
+                <NextSession
+                  ids={afterIds}
+                  headingRef={nextHeadingRef}
+                  added={added}
+                  onAdd={add}
+                  onSearchTeam={addAnother}
+                  dailyActive={dailyActive}
+                  mine={granted ? { held: new Set(mine?.teams.map((t) => t.team_ids[0])), onAdd: addMine } : undefined}
+                />
+              )}
+              {granted && (
+                <MyCalendarCard
+                  key={owner}
+                  mine={mine}
+                  state={mineState}
+                  onRetry={readMineAgain}
+                  onChange={changeMine}
+                  say={setSaid}
+                  dailySupport={support}
+                  selectedIds={added}
+                  onChooseTeams={chooseRemembered}
+                  canOpenConnected={!any && support === "available" && !manageConnected}
+                  onOpenConnected={openConnected}
+                />
+              )}
+              {!any && showConnectedOnly && (
+                <Delivery
+                  key={deliveryKey}
+                  manageOnly
+                  picks={picks}
+                  myTeams={mine?.teams.length}
+                  myTeamsFailed={mineState === "failed"}
+                  owner={owner}
+                  googleBack={googleBack}
+                  google={google}
+                  onGoogleChange={setGoogle}
+                  icloud={icloud}
+                  onICloudChange={setICloud}
+                />
+              )}
+              {any && (
+                <Delivery
+                  key={deliveryKey}
+                  picks={picks}
+                  myTeams={mine?.teams.length}
+                  myTeamsFailed={mineState === "failed"}
+                  owner={owner}
+                  googleBack={googleBack}
+                  google={google}
+                  onGoogleChange={setGoogle}
+                  icloud={icloud}
+                  onICloudChange={setICloud}
+                  onFindNextSession={findNextForTeams}
+                />
+              )}
+            </div>
           )}
         </div>
 
@@ -304,7 +507,7 @@ export function LetsPlanSoccer() {
   );
 }
 
-function TeamLine({ team }: { team: Chosen }) {
+function TeamLine({ team, remembered }: { team: Chosen; remembered?: boolean }) {
   if (team.state === "loading") {
     return (
       <span className="soccer-inline-status">
@@ -319,6 +522,8 @@ function TeamLine({ team }: { team: Chosen }) {
     <>
       {team.division?.name && <span>{team.division.name}</span>}
       <span>{team.games.length === 0 ? "No games posted yet" : `${plural(team.games.length, "game")}, ${remaining} remaining`}</span>
+      {hasNoGamesLeft(team.games) && <span>No games left</span>}
+      {remembered && <span>Remembered</span>}
     </>
   );
 }
