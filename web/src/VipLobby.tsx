@@ -68,6 +68,7 @@ export function VipLobby({ state, onRetry }: { state: LobbyState; onRetry?: () =
                 type="button"
                 onClick={onRetry}
                 aria-disabled={state.retrying || undefined}
+                data-busy={state.retrying || undefined}
               >
                 {state.retrying ? "Checking…" : "Retry"}
               </button>
