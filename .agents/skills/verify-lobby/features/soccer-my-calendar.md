@@ -14,6 +14,7 @@ A Member with the soccer grant has My calendar on Let's Plan Soccer: the Teams t
 - `mine-link-empty` serves an empty calendar, and no error, when the league knows none of the Member's Teams any more, and when they remember none.
 - `mine-link-follow` moves a Remembered team on when its Session has ended and the backend finds one clear match.
 - `mine-link-stop` stops an old Member link after a confirmation, and keeps the Remembered teams.
+- `mine-calendar-retry` offers Retry Google Calendar or Retry iCloud Calendar under Remembered teams when that status check fails, and recovers it with one retry while keeping the chosen Teams, checked games, the other calendar and the calendar choice. A calendar that answers it is turned off offers no retry.
 
 ## How to get to it (user POV)
 
@@ -48,10 +49,99 @@ Preconditions:
 - **Choose these teams.** Two Remembered teams, chosen in one press. Run `lobby-verify browser open /soccer`, `lobby-verify browser fill --role textbox --name "Team name" --value "rovers"`, `lobby-verify browser click --role button --name "Search"`, `lobby-verify browser click --role button --name "Add team : Verify Rovers, Team ID 910101"`, `lobby-verify browser click --role button --name "Add another team"`, `lobby-verify browser fill --role textbox --name "Team name" --value "comets"`, `lobby-verify browser click --role button --name "Search"`, `lobby-verify browser click --role button --name "Add team : Verify Comets, Team ID 910102"`, `lobby-verify browser click --role button --name "Remember 2 selected teams"` and `lobby-verify browser expect --role status --text "Remembered 2 Teams."`. Visit again, with nothing chosen: `lobby-verify browser open /soccer`, `lobby-verify browser expect --role region --name "Selected teams" --absent --timeout 1000` and `lobby-verify browser click --role button --name "Choose these teams"`. Both are chosen, and the button is gone: `lobby-verify browser expect --role button --name "Remove Verify Rovers" --in "region=Selected teams"`, `lobby-verify browser expect --role button --name "Remove Verify Comets" --in "region=Selected teams"`, `lobby-verify browser expect --role button --name "Choose these teams" --absent --timeout 1000` and `lobby-verify browser expect --role heading --name "Remembered teams" --state focused`.
 - **Proof.** For `mine-remember`, report the files of Remember control and Remember, and the `/schedule` line. For `mine-choose`, report the files of Choose, and for `mine-choose-all` those of Choose these teams. For the Member link, report the fetch that worked and the one that was refused, and say that fixtures made the link and the ended Session.
 
+## Retry calendar checks
+
+Run `mine-calendar-retry` in a fresh `lobby-verify launch --sign-in` run. Run `lobby-verify doctor` first and make sure the Access stand-in is on. These commands use only that stand-in and the local site. Save the screenshots, announcements, and request lines for both providers. A new request should go only to the provider you retry.
+
+The local site has no calendar credentials. Both providers answer that they are disabled, so neither should offer a retry.
+
+```sh
+lobby-verify cli -- site member add player@example.test soccer
+lobby-verify browser open /soccer
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "player@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role region --name "Remembered teams"
+lobby-verify http GET /api/soccer/google --as-browser --expect-status 200 --expect-body '"available":false'
+lobby-verify http GET /api/soccer/icloud --as-browser --expect-status 200 --expect-body '"available":false'
+lobby-verify browser expect --role button --name "Retry Google Calendar" --absent --timeout 1000
+lobby-verify browser expect --role button --name "Retry iCloud Calendar" --absent --timeout 1000
+CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"
+```
+
+Make the Access stand-in return 502 for Google Calendar. Check that a second failure keeps the button focused. Then let the site answer and confirm that the game and calendar choices survive.
+
+```sh
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/google-page?status=502"
+lobby-verify browser open /soccer
+lobby-verify browser expect --role button --name "Retry Google Calendar" --in "region=Remembered teams" --count 1
+lobby-verify browser expect --role button --name "Retry iCloud Calendar" --absent --timeout 1000
+lobby-verify browser fill --role textbox --name "Team name" --value "rovers"
+lobby-verify browser click --role button --name "Search"
+lobby-verify browser click --role button --name "Add team : Verify Rovers, Team ID 910101"
+lobby-verify browser click --role checkbox --text "Field 5"
+lobby-verify browser click --role radio --name "Apple Calendar"
+lobby-verify browser expect --role status --text "2 of 5 games selected"
+lobby-verify browser expect --role radio --name "Session link"
+lobby-verify browser expect --role radio --name "Download .ics"
+lobby-verify browser click --role button --name "Retry Google Calendar"
+lobby-verify browser expect --role status --text "Google Calendar still isn’t answering."
+lobby-verify browser expect --role button --name "Retry Google Calendar" --state focused --count 1
+lobby-verify browser press --key Enter
+lobby-verify browser expect --role button --name "Retry Google Calendar" --state focused --count 1
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/google-forwarded"
+lobby-verify browser press --key Enter
+lobby-verify browser expect --role status --text "Google Calendar isn’t offered right now."
+lobby-verify browser expect --role heading --name "Remembered teams" --state focused
+lobby-verify browser expect --role alert --absent --timeout 1000
+lobby-verify browser expect --role status --text "2 of 5 games selected"
+lobby-verify browser expect --role checkbox --text "Field 5" --state unchecked
+lobby-verify browser expect --role radio --name "Apple Calendar" --state checked
+lobby-verify file soccer-stand-in.log --match '"path":"/teams/910101"' --count 1
+lobby-verify file site.log --match '/daily' --none
+lobby-verify file access-stand-in.log --match "answered in place of the site" --match '"status":502' --count 3
+```
+
+Make the Access stand-in return 503 for iCloud Calendar. Check that a second failure keeps the button focused. Then let the site answer and confirm that the game and calendar choices survive.
+
+```sh
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/icloud-page?status=503"
+lobby-verify browser open /soccer
+lobby-verify browser expect --role button --name "Retry iCloud Calendar" --in "region=Remembered teams" --count 1
+lobby-verify browser expect --role button --name "Retry Google Calendar" --absent --timeout 1000
+lobby-verify browser fill --role textbox --name "Team name" --value "comets"
+lobby-verify browser click --role button --name "Search"
+lobby-verify browser click --role button --name "Add team : Verify Comets, Team ID 910102"
+lobby-verify browser click --role checkbox --text "Field 6"
+lobby-verify browser click --role radio --name "Google Calendar"
+lobby-verify browser click --role radio --name "Session link"
+lobby-verify browser expect --role status --text "2 of 5 games selected"
+lobby-verify browser expect --role radio --name "Session link"
+lobby-verify browser expect --role radio --name "Download .ics"
+lobby-verify browser click --role button --name "Retry iCloud Calendar"
+lobby-verify browser expect --role status --text "iCloud Calendar still isn’t answering."
+lobby-verify browser expect --role button --name "Retry iCloud Calendar" --state focused --count 1
+lobby-verify browser press --key Enter
+lobby-verify browser expect --role button --name "Retry iCloud Calendar" --state focused --count 1
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/icloud-forwarded"
+lobby-verify browser press --key Enter
+lobby-verify browser expect --role status --text "iCloud Calendar isn’t offered right now."
+lobby-verify browser expect --role heading --name "Remembered teams" --state focused
+lobby-verify browser expect --role alert --absent --timeout 1000
+lobby-verify browser expect --role status --text "2 of 5 games selected"
+lobby-verify browser expect --role checkbox --text "Field 6" --state unchecked
+lobby-verify browser expect --role radio --name "Google Calendar" --state checked
+lobby-verify browser expect --role radio --name "Session link" --state checked
+lobby-verify file soccer-stand-in.log --match '"path":"/teams/910102"' --count 1
+lobby-verify file site.log --match '/daily' --none
+lobby-verify file access-stand-in.log --match "answered in place of the site" --match '"status":503' --count 3
+```
+
 ## Gotchas
 
 - The fixtures are not the site's path. They show what the site does with a link it already has. They show nothing about how one came to be.
 - The backend decides which Team carries on, and what a calendar holds. The stand-in always moves 900101 on to 910101, and knows no Team 900999. The notice a real calendar shows when a Session is over is not in the stand-in's.
+- `POST /cdn-cgi/stand-in/google-page?status=N` and `icloud-page?status=N` on the Access stand-in's address make it answer that calendar's status check with an HTML page of that status in place of the site, as Cloudflare does when the site fails behind it, until `google-forwarded` or `icloud-forwarded`. A retry that recovers in a run finds the calendar turned off, so it shows the notice going and the outcome said, not Add to Google or iCloud Calendar coming back. The tests in `web/src/soccer/calendarRead.test.ts` cover a connected answer after a failure, and a check that stalls until its 12-second deadline.
 - `Add to Google Calendar`, `Add to iCloud Calendar` and the daily update are not covered: the site calls Google and Apple at their own addresses. A run has neither, so their status answers say they are not available. That is why Remember says `Remembered 1 Team.` and Remembered teams makes no daily-update promise. With a connected calendar whose daily update is on, it says `Remembered 1 Team for daily calendar updates.`; the Disconnect confirmation is not covered either.
 - The name of a Choose button has a space before its colon, as Add team's does: `Choose : Verify Rovers, Team ID 910101`.
 - The name of the Stop button ends in one character, `…`. The helper takes `...` for it.

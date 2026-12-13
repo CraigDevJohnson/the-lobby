@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useFocusNext } from "../minecraft/focusNext";
 import { MAX_MINE, removeMyTeam, revokeMyLink, type MyCalendar } from "./api";
+import { retryAnnouncement, type CalendarControls } from "./calendarRead";
 import { MAX_TEAMS, unchosenRememberedTeams, type DailySupport, type TeamSummary } from "./logic";
 import { Dots, Icon, ToolDown } from "./parts";
 
 export type MineState = "loading" | "ready" | "failed";
+
+type CalendarCheckProps = { name: string; calendar: CalendarControls | null };
 
 // Requests on their way keep focus on the control that sent them: the
 // controls take aria-disabled rather than disabled, and their handlers check
@@ -21,6 +24,7 @@ export function MyCalendarCard({
   onChooseTeams,
   canOpenConnected,
   onOpenConnected,
+  calendars,
 }: {
   mine: MyCalendar | null;
   state: MineState;
@@ -34,6 +38,7 @@ export function MyCalendarCard({
   // Whether to offer Connect Google or iCloud Calendar here, before any Team is chosen.
   canOpenConnected?: boolean;
   onOpenConnected?: () => void;
+  calendars: readonly CalendarCheckProps[];
 }) {
   const [working, setWorking] = useState<"remove" | "revoke" | null>(null);
   const [forgetting, setForgetting] = useState<string | null>(null);
@@ -122,6 +127,12 @@ export function MyCalendarCard({
         {dailySupport !== "connected" && mine?.url &&
           " Your old Member link follows each Team into its next Session when the league lists a clear match."}
       </p>
+      {calendars.map(({ name, calendar }) =>
+        calendar && <CalendarCheck key={name} name={name} calendar={calendar} say={say} focusAfterRetry={title} />,
+      )}
+      {calendars.some(({ calendar }) => calendar?.read.kind === "failed" || calendar?.read.kind === "retrying") && (
+        <p className="soccer-help">Retrying keeps your selections. You can still download games or use a Session link.</p>
+      )}
       {state === "loading" && (
         <p className="soccer-status" role="status">
           <Dots /> Loading remembered teams…
@@ -255,5 +266,43 @@ export function MyCalendarCard({
         </div>
       )}
     </section>
+  );
+}
+
+function CalendarCheck({
+  name,
+  calendar: { read, retry },
+  say,
+  focusAfterRetry,
+}: {
+  name: string;
+  calendar: CalendarControls;
+  say: (text: string) => void;
+  focusAfterRetry: RefObject<HTMLHeadingElement | null>;
+}) {
+  const previous = useRef(read.kind);
+  useEffect(() => {
+    const wasRetrying = previous.current === "retrying";
+    previous.current = read.kind;
+    if (!wasRetrying) return;
+    const announcement = retryAnnouncement(name, read);
+    if (announcement) say(announcement);
+    if (read.kind === "answered" && document.activeElement === document.body) focusAfterRetry.current?.focus();
+  }, [read, name, say, focusAfterRetry]);
+  if (read.kind === "answered" || read.kind === "checking") return null;
+  const checking = read.kind === "retrying";
+  return (
+    <div className="soccer-notice soccer-alert" role="alert">
+      <p className="soccer-notice-title">We couldn’t check {name}.</p>
+      <button
+        type="button"
+        className="quiet-button"
+        aria-disabled={checking || undefined}
+        data-busy={checking || undefined}
+        onClick={retry}
+      >
+        {checking ? `Checking ${name}…` : `Retry ${name}`}
+      </button>
+    </div>
   );
 }
