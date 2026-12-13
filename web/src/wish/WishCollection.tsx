@@ -48,6 +48,8 @@ export function ProblemLine({ id, message, ref }: { id: string; message: string;
 
 export const activeListFull = "The active list is full. Make room before putting a wish back.";
 
+export const wishHeadingID = (wishID: string) => `wish-heading-${wishID}`;
+
 function PurchaseSummary({ wish }: { wish: Wish }) {
   const quantity = wish.quantity ?? 1;
   const { purchase } = wish;
@@ -276,19 +278,23 @@ function BrowseControls({ wishes, shown, browse, search, onChange }: {
 }
 
 // Actions is left out when the wish has none, so no empty row of controls is drawn.
-export function WishItem({ wish, added, problem, problemRef, headingLevel: Heading = "h3", actions }: {
+export function WishItem({ wish, added, problem, problemRef, headingLevel: Heading = "h3", focusableHeadingID, productLinkID = `link-${wish.id}`, actions }: {
   wish: Wish;
   added?: Date;
   problem?: string;
   problemRef?: Ref<HTMLParagraphElement>;
   headingLevel?: HeadingLevel | "h4";
+  focusableHeadingID?: string;
+  productLinkID?: string;
   actions?: ReactNode;
 }) {
   return (
     <li className="wish-item">
       {wish.image && <WishImage src={wish.image} />}
       <div className="wish-item-copy">
-        <Heading>{wish.title}</Heading>
+        <Heading id={focusableHeadingID} className={focusableHeadingID ? "wish-found-heading" : undefined} tabIndex={focusableHeadingID ? -1 : undefined}>
+          {wish.title}
+        </Heading>
         <PurchaseSummary wish={wish} />
         <WishTags wish={wish} />
         {added && (
@@ -298,7 +304,7 @@ export function WishItem({ wish, added, problem, problemRef, headingLevel: Headi
         )}
         {wish.notes && <p>{wish.notes}</p>}
         {wish.url && (
-          <a id={`link-${wish.id}`} href={wish.url} target="_blank" rel="noopener noreferrer">
+          <a id={productLinkID} href={wish.url} target="_blank" rel="noopener noreferrer">
             {linkHost(wish.url)}
             <span className="visually-hidden"> (for {wish.title}, opens in a new tab)</span>
             <svg className="wish-newtab" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
@@ -436,7 +442,7 @@ export function ReceivedWishes({ wishes, busy, editing, slot }: {
 //
 // An editor reorders in a mode of its own, where each wish offers only its
 // moves. The mode is offered while the list is in its saved order.
-export function WishCollection({ wishes, quiet = false, busy = false, board = false, headingLevel, onPurchase, editing, slot }: {
+export function WishCollection({ wishes, quiet = false, busy = false, board = false, headingLevel, foundWishID, onPurchase, editing, slot }: {
   wishes: Wish[] | null;
   // Says nothing of the last change or refusal, which name wishes the reader
   // may no longer see.
@@ -444,6 +450,7 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
   busy?: boolean;
   board?: boolean;
   headingLevel?: HeadingLevel;
+  foundWishID?: string;
   onPurchase?: (wish: Wish, change: PurchaseChange) => Promise<Outcome>;
   editing?: Editing;
   slot?: Slot;
@@ -605,6 +612,7 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
       problem={failed?.id === wish.id ? failed.message : ""}
       problemRef={refusal}
       headingLevel={headingLevel}
+      focusableHeadingID={wish.id === foundWishID ? wishHeadingID(wish.id) : undefined}
       actions={actionsFor(wish, index)}
     />
   ));
