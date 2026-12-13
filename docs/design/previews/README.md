@@ -126,3 +126,10 @@ These local captures show a fictional list. The editor has selected position 1 f
 
 - [Desktop](wish-position-desktop.png) shows the position menu alongside the other wishes at 1280 × 900.
 - [Phone](wish-position-phone.png) shows how the controls wrap at 390 × 844.
+
+## Find a gift
+
+These captures use fictional family lists on the local Go server. Both shoppers filtered for available birthday gifts under $25.
+
+- [Desktop](wish-finder-desktop.png) shows three recipients and a wish with one of two items purchased.
+- [Phone](wish-finder-phone.png) shows the same filters and a search for “paint” at 390 × 844.
