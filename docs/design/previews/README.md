@@ -110,3 +110,10 @@ These full-page captures show a signed-in editor moving a wish from search resul
 
 - [Desktop](wish-move-desktop.png) shows how **Your list** and **Managed list** distinguish two destinations with the same name at 1280 × 900.
 - [Phone](wish-move-phone.png) shows the selected list and the purchase mark notice above **Move wish** at 390 × 844.
+
+## Move a wish to a position
+
+These local captures show a fictional list. The editor has selected position 1 for the last wish, Watercolor set.
+
+- [Desktop](wish-position-desktop.png) shows the position menu alongside the other wishes at 1280 × 900.
+- [Phone](wish-position-phone.png) shows how the controls wrap at 390 × 844.

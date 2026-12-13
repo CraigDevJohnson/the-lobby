@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- In Wish Lists, choose **Reorder** and then **Move to position** to move a wish anywhere in the list with one save. The wish keeps keyboard focus and the page announces its new position (#228).
 - Move a wish between lists you edit, including your own. The chooser distinguishes **Your list** from a **Managed list** with the same name and warns you before the move clears the wish’s purchase marks.
 - Family devices now explains iPad supervision and the erase warning before download, separates Ask to Buy from the profile, and walks adults through installation and verification on each device. A failed check offers **Check again**, and an unavailable or mistyped download link leads back to Family devices (#209).
 - Tell players on the Foundry page that Craig starts Foundry before a game and to message him, and give a Member who can start it a link to Foundry Admin while it is stopped. **Open Foundry** no longer looks like the thing to press when the last check found Foundry stopped, a failed stop shows only on Foundry Admin, and **Open Foundry** fits in the first screen on most phones while Foundry is responding (#204).
