@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- In Wish Lists, **Find a gift** shows available wishes across the family's lists, grouped by recipient. Filter by budget or occasion, open a wish in its list, and return to the same search (#229).
 - In Wish Lists, choose **Reorder** and then **Move to position** to move a wish anywhere in the list with one save. The wish keeps keyboard focus and the page announces its new position (#228).
 - Move a wish between lists you edit, including your own. The chooser distinguishes **Your list** from a **Managed list** with the same name and warns you before the move clears the wish’s purchase marks.
 - Family devices now explains iPad supervision and the erase warning before download, separates Ask to Buy from the profile, and walks adults through installation and verification on each device. A failed check offers **Check again**, and an unavailable or mistyped download link leads back to Family devices (#209).

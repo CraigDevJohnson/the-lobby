@@ -2,7 +2,7 @@
 version: 1
 slug: "route-wish"
 primary_target: "route:/wish"
-related_targets: ["web/src/wish/WishLists.tsx","route:/wish/shared","web/src/wish/SharedWishList.tsx","web/src/wish/EditWishList.tsx","web/src/wish/MoveWish.tsx","web/src/wish/ShareWishList.tsx","web/src/wish/WishCollection.tsx","web/src/wish/YourPurchases.tsx","web/src/wish/Moves.tsx","web/src/wish/StoreLogo.tsx","web/src/wish/stores.ts"]
+related_targets: ["web/src/wish/WishLists.tsx","route:/wish/shared","web/src/wish/SharedWishList.tsx","web/src/wish/EditWishList.tsx","web/src/wish/MoveWish.tsx","web/src/wish/ShareWishList.tsx","web/src/wish/WishCollection.tsx","web/src/wish/YourPurchases.tsx","web/src/wish/FindGift.tsx","web/src/wish/Moves.tsx","web/src/wish/StoreLogo.tsx","web/src/wish/stores.ts"]
 ---
 
 # Wish Lists design
@@ -27,7 +27,7 @@ Wish Lists is a Tool at `/wish` for one invited family group. An editor can choo
 
 The first view uses the compact Tool header, a Wish Lists heading, and the family picker. **Skip to the list**, the first thing a keyboard reaches and shown only then, goes to the list's heading. Tactile custard marks the main action, outlined controls handle secondary actions, and the shared stepped footer links to Privacy. The family picker keeps the names in view as you switch between lists. The layout avoids side-scrolling on phones, down to 320px wide at twice the text size: long names break, **Change list** moves under the list's name, and the gutter and padding stop growing before the words lose room. Controls use visible focus and descriptive labels. Save feedback and errors appear beside the action that produced them. An error line carries a mark and a rule at its edge, so it never depends on color alone. Closing a panel gives focus back to the control that opened it, or to the list's heading when that control is gone. Save keeps focus while it waits, and the panel's fields and buttons hold still until the answer comes. In Your purchases, when a refused purchase mark takes its control away, focus moves to the problem beside the wish. A wish's picture is a small square with a navy outline. It has no text of its own, because the wish title beside it already names the wish. An external wish list is an outlined pill with the store's logo drawn in navy, not in the store's colors, and its link names the store for screen readers.
 
-The board moves only to answer the Member. Choosing another name, or Your purchases, lifts the new view into place, while its heading and save messages stay put. On a family list, wishes glide to their new places as a search, filter, sort or move changes the list, wishes that come back into view rise in, and wishes that leave go at once. Each move is a single short ease-out that a newer change takes over, and words and controls change at once, so nothing waits on a move. Nothing moves on arrival or at rest, and under reduced motion the board simply changes. Your purchases and share links keep their rows still.
+The board moves only to answer the Member. Choosing another name, Your purchases or Find a gift lifts the new view into place, while its heading and save messages stay put. On a family list, wishes glide to their new places as a search, filter, sort or move changes the list, wishes that come back into view rise in, and wishes that leave go at once. Each move is a single short ease-out that a newer change takes over, and words and controls change at once, so nothing waits on a move. Nothing moves on arrival or at rest, and under reduced motion the board simply changes. Your purchases, Find a gift and share links keep their rows still.
 
 ## Sharing and shopping
 
@@ -42,6 +42,12 @@ A share link's page is headed with the person's name, such as "Kite Fan's wish l
 Family shoppers and guests see active wishes only. **Received** shows the gift details to the editor and omits purchase information, including when a gift was marked purchased.
 
 Choose **Your purchases** below the names in the family picker to see every wish you marked purchased, grouped by list name. Each wish shows its title, picture, product link, tags, notes, and claimed counts when quantity is more than one. Adjust a count or choose **Undo purchased** there, or choose **Open list** to see that person's full list. Your own personal list never appears in **Your purchases**. Until you mark a wish purchased, the view says that nothing is marked yet.
+
+Choose **Find a gift** below **Your purchases**. The results include active wishes with purchase information from the family’s other lists, grouped by recipient in the picker’s order. The shopper’s personal list and Received wishes stay out of the results. A wish for two with one bought is still **Available**.
+
+Search, **Purchase status**, **Budget** and **Occasion** apply across all lists. **Under $25** excludes untagged wishes, even on a list with no matching budget. A search with no matches keeps the choices in view. **Reset search** clears the text and tags, restores **Available** and focuses Search.
+
+**Show in list** opens the selected recipient’s list and focuses the wish, ringed in navy. Two lists can hold the same wish ID. **Back to Find a gift** restores the search and focuses the same result. If the result no longer matches, focus returns to the heading. The latest purchase counts determine which gifts remain available. Choosing another list drops the back button and keeps the search until the shopper leaves the page.
 
 ## Access and removal
 

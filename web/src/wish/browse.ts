@@ -3,7 +3,8 @@ import type { Budget, Priority, Purchase, Wish } from "./api";
 export type Tag = "priority" | "budget" | "occasion" | "category";
 export type PurchaseFilter = "any" | "available" | "purchased" | "yours";
 export type Sort = "saved" | "newest" | Tag;
-export type Browse = { sort: Sort; purchase: PurchaseFilter; query: string; filters: Partial<Record<Tag, string>> };
+export type WishFilters<T extends Tag = Tag> = { purchase: PurchaseFilter; query: string; filters: Partial<Record<T, string>> };
+export type Browse = WishFilters & { sort: Sort };
 export type Choice = { value: string; label: string };
 
 export const tags: readonly Tag[] = ["priority", "budget", "occasion", "category"];
@@ -59,17 +60,20 @@ export function choices(wishes: Wish[], tag: Tag): Choice[] {
   return [...found.values()].sort((a, b) => compare(tag, a, b));
 }
 
+export function hasPurchaseInfo(wish: Wish): boolean {
+  return wish.purchase !== undefined;
+}
+
 export function hasPurchaseState(wishes: readonly Wish[]): boolean {
-  return wishes.some((wish) => wish.purchase !== undefined);
+  return wishes.some(hasPurchaseInfo);
 }
 
 // The line beside Search: how many wishes show, of how many when a search or
 // filter hides some, and where purchase marks show, how many of those are
 // still available, as the Available filter counts them.
 export function wishCount(wishes: readonly Wish[], shown: readonly Wish[]): string {
-  const count = shown.length < wishes.length ? `Showing ${shown.length} of ${wishes.length} wishes`
-    : wishes.length === 1 ? "1 wish"
-    : `${wishes.length} wishes`;
+  const total = wishes.length === 1 ? "1 wish" : `${wishes.length} wishes`;
+  const count = shown.length < wishes.length ? `Showing ${shown.length} of ${total}` : total;
   if (!hasPurchaseState(wishes)) return `${count}.`;
   return `${count}, ${shown.filter((wish) => purchaseShows.available(wish.purchase)).length} still available.`;
 }
@@ -131,15 +135,19 @@ export function arrange(wishes: Wish[], wanted: Browse): { shown: Wish[]; ordere
       return 0;
     });
   }
-  const words = applied.query.toLowerCase().split(/\s+/).filter(Boolean);
-  const filtered = tags.filter((tag) => applied.filters[tag] !== undefined);
-  const shown = ordered.filter((wish) => {
+  return { shown: ordered.filter(matchesWish(applied)), ordered, applied };
+}
+
+export function matchesWish({ purchase, query, filters }: WishFilters): (wish: Wish) => boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const filtered = tags.filter((tag) => filters[tag] !== undefined);
+  return (wish) => {
+    if (!purchaseShows[purchase](wish.purchase)) return false;
+    if (filtered.some((tag) => choiceOf(wish, tag)?.value !== filters[tag])) return false;
+    if (words.length === 0) return true;
     const fields = searchFields(wish);
-    return purchaseShows[applied.purchase](wish.purchase)
-      && filtered.every((tag) => choiceOf(wish, tag)?.value === applied.filters[tag])
-      && words.every((word) => fields.some((field) => field.includes(word)));
-  });
-  return { shown, ordered, applied };
+    return words.every((word) => fields.some((field) => field.includes(word)));
+  };
 }
 
 // The wish that takes focus when the editor in a wish's place closes, of

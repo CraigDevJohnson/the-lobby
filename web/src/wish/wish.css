@@ -175,6 +175,7 @@
 }
 
 .wish-people,
+.wish-directory-views,
 .wish-directory-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -798,6 +799,17 @@
   overflow-wrap: anywhere;
 }
 
+.wish-purchase-group-header h3 small {
+  display: block;
+  margin-top: 0.125rem;
+  font: 700 0.8125rem/1.25 var(--font-body);
+}
+
+.wish-item:has(.wish-found-heading:focus) {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
 .wish-editor {
   margin-top: 1rem;
   border: 2px solid var(--navy);
@@ -1144,6 +1156,10 @@
 
 .wish-search + details {
   margin-top: 0.5rem;
+}
+
+.wish-gift-filters {
+  margin: 0.75rem 0 0;
 }
 
 .wish-search ~ .wish-actions {
