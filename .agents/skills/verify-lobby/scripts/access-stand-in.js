@@ -20,8 +20,10 @@
 // own in place of the site's answer, as Cloudflare does when the site fails
 // behind it: POST /cdn-cgi/stand-in/mods-page?status=502, sent to The
 // Lobby's address with no Origin, until POST /cdn-cgi/stand-in/mods-forwarded.
-// Any status from 200 to 599 will do. Nothing else is answered that way, and
-// the site never sees those requests.
+// google-page and google-forwarded do the same for /api/soccer/google, and
+// icloud-page and icloud-forwarded for /api/soccer/icloud. Any status from
+// 200 to 599 will do. Nothing else is answered that way, and the site never
+// sees those requests.
 //
 // The page that asks is on another site than The Lobby, as Cloudflare's is:
 // http://localhost:<port>, where The Lobby is http://127.0.0.1:<port>. Like
@@ -360,9 +362,8 @@ function logout(req, res) {
 
 // ---- a recipe's own Cloudflare error page ----------------------------------
 
-// The status Cloudflare answers /api/minecraft/mods with in place of the
-// site, or 0 while it forwards it.
-let modsPage = 0;
+const routeByKnob = { mods: "/api/minecraft/mods", google: "/api/soccer/google", icloud: "/api/soccer/icloud" };
+const errorStatusByRoute = new Map();
 
 function knob(req, res, url) {
   if (req.headers.origin !== undefined) {
@@ -370,10 +371,11 @@ function knob(req, res, url) {
     log(req, "refused a knob sent from a page");
     return;
   }
-  const asked = url.pathname.slice("/cdn-cgi/stand-in/".length);
+  const [, which, action] = /^([a-z]+)-(page|forwarded)$/.exec(url.pathname.slice("/cdn-cgi/stand-in/".length)) || [];
+  const path = Object.hasOwn(routeByKnob, which || "") ? routeByKnob[which] : null;
   const status = Number(url.searchParams.get("status"));
-  if (asked === "mods-page" && Number.isInteger(status) && status >= 200 && status <= 599) modsPage = status;
-  else if (asked === "mods-forwarded") modsPage = 0;
+  if (path && action === "page" && Number.isInteger(status) && status >= 200 && status <= 599) errorStatusByRoute.set(path, status);
+  else if (path && action === "forwarded") errorStatusByRoute.delete(path);
   else {
     page(res, 404, "Not found", "<h1>The stand-in has no such knob</h1>");
     log(req, "has no such knob");
@@ -381,7 +383,8 @@ function knob(req, res, url) {
   }
   res.writeHead(204, { "Cache-Control": "no-store" });
   res.end();
-  log(req, modsPage ? "answers the mods with its own page" : "forwards the mods again", { status: modsPage || undefined });
+  const now = errorStatusByRoute.get(path);
+  log(req, now ? `answers ${path} with its own page` : `forwards ${path} again`, { status: now });
 }
 
 // ---- everything else: forwarded to the site --------------------------------
@@ -456,9 +459,10 @@ async function answer(req, res) {
     log(req, "does not answer this address");
     return;
   }
-  if (modsPage && pathname === "/api/minecraft/mods") {
-    page(res, modsPage, `Error ${modsPage}`, `<h1>Error ${modsPage}</h1><p>The stand-in for Cloudflare answered in place of the site.</p>`);
-    log(req, "answered in place of the site", { status: modsPage });
+  const errorPage = errorStatusByRoute.get(pathname);
+  if (errorPage) {
+    page(res, errorPage, `Error ${errorPage}`, `<h1>Error ${errorPage}</h1><p>The stand-in for Cloudflare answered in place of the site.</p>`);
+    log(req, "answered in place of the site", { status: errorPage });
     return;
   }
   const app = appFor(pathname);

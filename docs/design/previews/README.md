@@ -133,3 +133,10 @@ These captures use fictional family lists on the local Go server. Both shoppers 
 
 - [Desktop](wish-finder-desktop.png) shows three recipients and a wish with one of two items purchased.
 - [Phone](wish-finder-phone.png) shows the same filters and a search for “paint” at 390 × 844.
+
+## Retry a calendar check
+
+These captures show a fictional Member on the local Soccer page. The browser simulated failed calendar checks before the Member chose a Team.
+
+- [Desktop](soccer-retry-desktop.png) shows **Retry Google Calendar** while iCloud remains connected at 1030 × 820.
+- [Phone](soccer-retry-phone.png) shows separate Google and iCloud retry buttons in Chromium mobile emulation at 390 × 844.
