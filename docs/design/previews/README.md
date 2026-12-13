@@ -31,6 +31,15 @@ Captured on 2026-11-12 with headless Chrome from the local Vite render of `web/s
 - `minecraft-pocket-worlds-desktop.png`: 1440 × 1000 viewport.
 - `minecraft-pocket-worlds-phone.png`: 390 × 844 viewport at twice the pixel density.
 
+## Game status checks
+
+These captures show the signed-in site with local stand-ins for both game servers. The browser held a status request until its 12-second deadline.
+
+- Minecraft Launcher offers **Check again** after the first check times out. [Desktop](minecraft-status-timeout-desktop.png) · [Phone](minecraft-status-timeout-phone.png)
+- Foundry Admin keeps the reason it refused a start and marks the last status as possibly out of date. [Desktop](foundry-status-timeout-desktop.png) · [Phone](foundry-status-timeout-phone.png)
+
+The desktop viewport was 1280 × 900. The phone viewport was 390 × 844.
+
 ## Board moves
 
 Captured on 2026-11-13 with headless Chrome from the local Vite render of `web/src/minecraft/Launcher.tsx`, after giving the Launcher's board its moves. Each image is a strip of frames from one move: the page's animations were paused the instant the change arrived and stepped to the time under each frame. They use the same made-up worlds with example addresses. No real server was started, and the captures contain no Member information.

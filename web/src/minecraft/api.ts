@@ -1,7 +1,7 @@
 // Calls to the site's /api/minecraft routes. The site checks the Member's
 // access first, then asks the Minecraft backend; every status shown on the
 // page comes from there.
-import { parseRefusal, parseStatus, parseWorlds, type Refusal, type ServerStatus, type World } from "./logic";
+import { parseRefusal, parseStatus, parseWorlds, type Refusal, type ServerStatus, type World } from "./logic.ts";
 
 // Why the page has no status to show.
 export type Problem =
@@ -59,7 +59,7 @@ export type StatusAnswer = { kind: "worlds"; worlds: World[] } | Problem;
 export type WorldAnswer = { kind: "status"; status: ServerStatus } | ({ kind: "refused" } & Refusal) | Problem;
 
 export async function getStatus(): Promise<StatusAnswer> {
-  const reply = await call("/server");
+  const reply = await call("/server", { signal: AbortSignal.timeout(12_000) });
   if (reply.kind === "ok") {
     const worlds = parseWorlds(reply.body);
     return worlds ? { kind: "worlds", worlds } : { kind: "unavailable" };
