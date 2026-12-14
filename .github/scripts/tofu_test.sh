@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests the PR credential check and tofu.sh offline (task infra:check runs it).
+# Tests the PR credential check and the deployment scripts offline.
 # A stand-in tofu on PATH logs each call, prints a made-up plan
 # and apply, and answers "show -json" with the plan the test chose, so nothing
 # here reaches AWS or Cloudflare. jq is the real one.
@@ -23,7 +23,7 @@ echo "$*" >>"$STUB_LOG"
 verb=$2
 shift 2
 if [ "${STUB_FAIL:-}" = "$verb" ]; then
-  echo "stand-in tofu: $verb failed" >&2
+  echo "stand-in tofu: $verb failed for ${STUB_CONTEXT:-data.aws_s3_object.admin_list} with STUB-PRIVATE@example.test" >&2
   exit 1
 fi
 case "$verb" in
@@ -72,8 +72,10 @@ chmod +x "$work/bin/tofu"
 
 export PATH="$work/bin:$PATH"
 export STUB_LOG="$work/tofu.log" STUB_JSON="$work/plan.json"
+export GITHUB_OUTPUT="$work/outputs"
+revision=$(printf "%064d" 1)
 export GITHUB_WORKSPACE="$work" GITHUB_STEP_SUMMARY="$work/summary" TMPDIR="$work/tmp"
-unset STUB_FAIL
+unset STUB_FAIL STUB_CONTEXT
 
 api=module.site.aws_apigatewayv2_api.http
 domain=module.site.aws_apigatewayv2_domain_name.site
@@ -99,24 +101,20 @@ plan_json() {
     address: .[0],
     type: (.[0] | split("[")[0] | split(".") | .[-2]),
     change: {actions: (.[1] | split(",")), after: {value: "STUB-JSON-VALUE"}}
-  }' | jq -s '{resource_changes: .}' >"$STUB_JSON"
+  }' | jq -s --arg revision "$revision" '{resource_changes: ., planned_values: {outputs: {admin_list_revision: {value: $revision}}}}' >"$STUB_JSON"
 }
 
-# run MODE runs the script for dev, as a workflow step does. It sets out to
-# everything the script printed and status to how it ended, starts the call
-# log again, and keeps the output for the last check.
 run() {
   : >"$STUB_LOG"
   status=0
-  out=$(bash "$here/tofu.sh" "$1" dev 2>&1) || status=$?
+  out=$(bash "$here/tofu.sh" "$1" "${2:-dev}" 2>&1) || status=$?
   echo "$out" >>"$work/printed"
   [ -z "$(ls -A "$TMPDIR")" ] || fail "$1 left a temporary file behind"
 }
 
 says() { grep -Fq -- "$1" <<<"$out" || fail "expected \"$1\" in: $out"; }
 
-# called VERB: did the script run tofu VERB for dev?
-called() { grep -q -- "^-chdir=infra/environments/dev $1 " "$STUB_LOG"; }
+called() { grep -Eq -- "^-chdir=infra/environments/(dev|prod) $1 " "$STUB_LOG"; }
 
 # plan: one plan without the lock. Nothing is saved, read back or applied,
 # whatever the plan holds.
@@ -145,6 +143,25 @@ grep -Fxq -- "-chdir=infra/environments/dev apply -input=false -no-color $saved"
 says '# module.site.aws_lambda_function.server will be updated in-place'
 says 'Apply complete! Resources: 0 added, 1 changed, 0 destroyed.'
 grep -Fq 'Apply complete!' "$GITHUB_STEP_SUMMARY" || fail "the job summary lacks the apply's totals"
+
+[ "$(cat "$GITHUB_OUTPUT")" = "admin_list_revision=$revision" ] || fail "dev did not record just the applied revision"
+DEV_ADMIN_LIST_REVISION="$revision" run apply prod
+[ "$status" -eq 0 ] || fail "production refused the same list: $out"
+called apply || fail "production did not apply a matching list"
+for tested in "" "$(printf "%064d" 2)"; do
+  DEV_ADMIN_LIST_REVISION="$tested" run apply prod
+  [ "$status" -ne 0 ] || fail "production accepted an unverified list"
+  ! called apply || fail "production applied an unverified list"
+  says 'Family devices list differs'
+done
+for invalid in "" "bad" "$revision"$'\nextra'; do
+  revision="$invalid" plan_json "$api=update"
+  run apply
+  [ "$status" -ne 0 ] || fail "dev accepted an unidentified list"
+  ! called apply || fail "dev applied an unidentified list"
+  says 'saved plan does not identify'
+done
+: >"$GITHUB_OUTPUT"
 
 # apply refuses a plan that creates, deletes or replaces the API or a domain.
 # It names the resource and points to the administrator's steps.
@@ -177,8 +194,21 @@ says 'the saved plan could not be read'
 
 # A plan that fails is an error, and nothing is read back or applied.
 plan_json "$api=update"
+STUB_FAIL=plan run plan
+[ "$status" -ne 0 ] || fail "read-only plan succeeded with an unreadable list"
+says 'Check read access to the-lobby/config/admin-emails.json'
+STUB_FAIL=plan STUB_CONTEXT='Check the-lobby/config/admin-emails.json. Remove duplicate addresses.' run plan
+[ "$status" -ne 0 ] || fail "plan accepted an invalid list"
+says 'Check read access to the-lobby/config/admin-emails.json'
+STUB_FAIL=plan STUB_CONTEXT='cloudflare_zero_trust_access_application.admin[0]: One-time PIN provider missing' run plan
+[ "$status" -ne 0 ] || fail "plan accepted a missing identity provider"
+says 'tofu plan failed for dev'
+[[ $out != *admin-emails.json* ]] || fail "an unrelated Access error pointed to the S3 list"
 STUB_FAIL=plan run apply
 [ "$status" -ne 0 ] || fail "apply succeeded although the plan failed"
+says 'tofu plan failed for dev'
+says 'Check read access to the-lobby/config/admin-emails.json'
+says 'application/json'
 if called show || called apply; then
   fail "apply went on after a plan that failed"
 fi
@@ -194,4 +224,26 @@ if grep -F 'STUB-' "$work/printed" "$GITHUB_STEP_SUMMARY"; then
   fail "the script printed what a plan holds"
 fi
 
+[ ! -s "$GITHUB_OUTPUT" ] || fail "failed dev apply reported a verified list"
+
+# Before the shared list, a missing Access application and a 503 counted as success.
+cat >"$work/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+case "${!#}" in
+  https://dev.example.test/healthz) printf ok >"$5"; echo 200 ;;
+  https://api.example.test/healthz) echo 403 ;;
+  https://dev.example.test/admin*) echo "${STUB_ACCESS:-302 https://family.cloudflareaccess.com/login}" ;;
+  *) exit 2 ;;
+esac
+STUB
+chmod +x "$work/bin/curl"
+smoke=(bash "$here/smoke.sh" dev.example.test https://api.example.test)
+"${smoke[@]}" audience >/dev/null || fail "smoke refused Access redirects"
+if STUB_ACCESS=503 "${smoke[@]}" "" >/dev/null 2>&1; then
+  fail "smoke accepted a missing Access application"
+fi
+if STUB_ACCESS=503 "${smoke[@]}" audience >/dev/null 2>&1; then
+  fail "smoke accepted a missing redirect"
+fi
 echo "tofu_test: ok"

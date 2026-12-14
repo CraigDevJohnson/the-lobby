@@ -6,10 +6,8 @@
 # ADR 0016).
 
 # Who may enroll a device with the Cloudflare One Agent: the two adults.
-# Personal data, so it stays out of git. The same two addresses go in the
-# /admin page's list (ADMIN_EMAILS_<ENV> in GitHub, admin_emails in each
-# environment's secrets.auto.tfvars).
-enrollment_emails = ["you@example.com", "them@example.com"]
+# This list is independent of /admin access (ADR 0020).
+enrollment_emails = ["you@example.test", "them@example.test"]
 
 # Gateway application ids that must never be inspected beyond Cloudflare's
 # own Do Not Inspect list, such as the household's banking apps. Empty to

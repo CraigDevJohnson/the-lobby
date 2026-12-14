@@ -27,6 +27,11 @@ output "sessions_table_name" {
 }
 
 output "access_admin_aud" {
-  description = "The family devices page's Access application audience (ADR 0010); empty while there is no application, which the smoke test reads to know what /admin should answer."
+  description = "The audience the server verifies for this hostname's /admin application (ADR 0010)."
   value       = module.site.access_admin_aud
+}
+
+output "admin_list_revision" {
+  description = "Deploy compares the dev and production list versions within the same run."
+  value       = module.site.admin_list_revision
 }

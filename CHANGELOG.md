@@ -5,6 +5,8 @@ What has changed on the site, newest first. The site has no version numbers: eve
 ## Unreleased
 
 - Protect the site table in dev and production against deletion and give the Owner up to 35 days to recover lost records, including wish lists (#250).
+- Dev and production use one private S3 list for Family devices access. A missing or invalid list stops the plan. Deploy checks that production uses the same version as dev (ADR 0020).
+
 - On Let's Plan Soccer, a Member whose Google Calendar or iCloud Calendar status check fails or stalls for 12 seconds now gets **Retry Google Calendar** or **Retry iCloud Calendar** under Remembered teams, even before choosing a Team. A retry checks only that calendar and keeps the chosen Teams, checked games, the other calendar and daily update settings. A calendar that is turned off offers no retry (#230).
 - In Wish Lists, **Find a gift** shows available wishes across the family's lists, grouped by recipient. Filter by budget or occasion, open a wish in its list, and return to the same search (#229).
 - In Wish Lists, choose **Reorder** and then **Move to position** to move a wish anywhere in the list with one save. The wish keeps keyboard focus and the page announces its new position (#228).

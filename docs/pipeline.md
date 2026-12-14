@@ -20,7 +20,7 @@ Two things can happen.
 A push to `main` (normally a merged pull request) starts the `Deploy` workflow:
 
 1. **Build**, once. The tests run, `task lambda` makes `dist/site.zip`, and the zip is saved as a workflow artifact named after the commit.
-2. **dev**, with no approval. The same zip is downloaded, the dev deployer role is assumed, and `tofu apply` runs for `infra/environments/dev`. Two checks follow: `https://dev.craigdevjohnson.com/healthz` must answer `200` with the body `ok`, and the raw API Gateway address must answer `403`, which proves that nothing reaches the site around Cloudflare.
+2. **dev**, with no approval. The same zip is downloaded, the dev deployer role is assumed, and `tofu apply` runs for `infra/environments/dev`. The smoke test expects `200 ok` at `/healthz` and `403` at the raw API Gateway address. It requires a Family devices audience and checks that `/admin` and a profile download both redirect to Access.
 3. **production**, after approval. Only after dev succeeded, and only once `infra/environments/prod` exists. The job waits for Craig to approve it, then does the same against production with the production role and secret, and checks production at `craigdevjohnson.com`.
 
 A push that changes only `CHANGELOG.md` starts no deploy: nothing in it reaches the site, so there is nothing to build or approve.
@@ -28,6 +28,8 @@ A push that changes only `CHANGELOG.md` starts no deploy: nothing in it reaches 
 One build, deployed in order: what reaches production is byte for byte what ran on dev. Two deploys of the same environment never overlap; a second run waits for the first to finish and is never cancelled part-way through an apply.
 
 Each deploy job saves its plan and applies exactly that plan. It refuses a plan that would delete or replace the environment's HTTP API or its custom domain, which a changed hostname does: a deployer role may delete those two but cannot create them, so the apply would take the site offline and then fail. The job fails before anything changes, with an error that names the resource, and an administrator makes that change by hand (`infra/README.md`, Replacing or removing an API or its custom domain). The saved plan stays on the runner, is never printed or uploaded, and is deleted when the step ends.
+
+The dev job passes the SHA-256 fingerprint of the S3 list's version ID to production after a successful apply. Production compares the fingerprint in its own saved plan with the dev result from the same run. A missing or different fingerprint stops the job before apply. Start a new Deploy from `main` to test the latest list on dev first.
 
 ## What GitHub holds
 
@@ -39,8 +41,6 @@ No AWS keys. Each job signs in to AWS with a short-lived token that GitHub issue
 | `CLOUDFLARE_API_TOKEN_READ_ONLY` | secret | A second Cloudflare token with read permissions only | Plan |
 | `ORIGIN_SECRET_DEV` | secret | The secret header value Cloudflare adds and the dev site checks | Plan, Deploy dev |
 | `ORIGIN_SECRET_PROD` | environment secret, in `production` | The same for production | Deploy production |
-| `ADMIN_EMAILS_DEV` | secret | Who may open the dev family devices page at `/admin` (ADR 0010), as a JSON list; unset means no page yet | Plan, Deploy dev |
-| `ADMIN_EMAILS_PROD` | secret | The same for production | Deploy production |
 | `KIDS_DOH_URL` | secret | The Kids Gateway location's DNS over HTTPS endpoint, from the Zero Trust root's `kids_doh_url` output (`infra/zero-trust`); shared by both environments | Plan, Deploy dev, Deploy production |
 | `ADULTS_DOH_URL` | secret | The Adults location's endpoint, the root's `adults_doh_url` output | Plan, Deploy dev, Deploy production |
 | `GATEWAY_ROOT_CA_PEM` | variable | The Gateway root certificate as PEM, the root's `gateway_root_ca_pem` output | Plan, Deploy dev, Deploy production |
@@ -48,11 +48,13 @@ No AWS keys. Each job signs in to AWS with a short-lived token that GitHub issue
 | `AWS_DEV_DEPLOYER_ROLE_ARN` | variable | The role that may change dev; trusts jobs in the `dev` environment only | Deploy dev |
 | `AWS_PROD_DEPLOYER_ROLE_ARN` | variable | The role that may change production; trusts jobs in the `production` environment only | Deploy production |
 
-The family devices page's lists and the two DNS over HTTPS endpoints are secrets, though none is a credential. The lists are personal data, and anyone who learns an endpoint can resolve through that Gateway location and write into its log. A run's log prints each step's environment, a variable's value as it is and a secret's as `***`, and this repository's logs are public, so as variables they were published by every run. The Gateway root certificate stays a variable: it is the public half, which the adult profile installs. The three profile settings are account-wide, so one of each serves both environments, and they change with the Zero Trust root rather than with the site's code, so they stay out of the repository too. Until Craig sets a list the workflows pass an empty one, and the environment deploys without its `/admin` page. The two `tfvars` files that are committed (`infra/environments/dev/dev.tfvars` and `infra/environments/prod/prod.tfvars`) hold only the non-secret settings.
+Keep both DNS over HTTPS endpoints in secrets. Anyone who knows an endpoint can resolve through that Gateway location and write into its log. GitHub logs step environments publicly and masks only secret values. The Gateway root certificate is public. These three profile settings serve both environments.
+
+Plan and each Deploy job read the [shared Family devices access list](../infra/README.md#the-family-devices-page) directly from S3 through OpenTofu (ADR 0020). The list never passes through the job environment. The pipeline withholds raw plan, show and apply diagnostics from public logs because providers can quote private data. If a job fails, check its summary and the last resource operation. An apply can fail after changing resources. Inspect the current state with a fresh private plan before retrying. Never upload a saved plan.
 
 Each origin secret lives in three places that must agree: GitHub (`ORIGIN_SECRET_<ENV>`, for the deploy that gives it to the Lambda), the environment's `secrets.auto.tfvars` where one is kept, and `infra/bootstrap`'s `origin_secrets`, from which Cloudflare's header rule gets it (ADR 0008). The last two sit in private input files, `secrets.auto.tfvars` and `bootstrap.auto.tfvars`, which `task infra:inputs:pull` and `task infra:inputs:push` carry between a checkout and the state bucket (ADR 0016, `infra/README.md`). Rotating one means all three, then a `bootstrap` apply and a deploy, and a push of the files that changed.
 
-The `CI` workflow reads none of these. The `Plan` workflow reads the read-only token, the dev origin secret, the dev lists, the three profile settings and the planner role. Each deploy job reads only its own environment's secret, lists and role, plus the token and the three profile settings.
+The `CI` workflow reads none of these. The `Plan` workflow reads the read-only token, the dev origin secret, the three profile settings and the planner role. Each deploy job reads only its own environment's secret and role, plus the token and the three profile settings.
 
 The two GitHub environments: `dev` has no reviewers; `production` requires Craig's approval. Only `main` may use `dev` (its deployment branches and tags rule). Without that rule, a branch pushed to this repository could add its own job that names `environment: dev` and get the dev deployer role and `CLOUDFLARE_API_TOKEN` without a merge, and that token can read production's origin secret from the zone's Transform Rule (see below). Both are under Settings, Environments; check the rule with the two commands below. The first prints `null` when any branch or tag may use `dev`; it shows only whether a list is in force, so the second prints the list, which should be exactly `branch main`.
 
@@ -78,6 +80,8 @@ Dependabot's own pull requests are treated like forks for the plan: GitHub runs 
 When a `Deploy` run reaches the production job, it pauses. GitHub emails Craig and shows a "Review deployments" button at the top of the run. Approve, and the job continues; reject, and the run ends with dev deployed and production untouched. The approval rule is the `production` environment's required-reviewers setting; nobody else can approve.
 
 ## Rolling back
+
+For a list change, [restore a previous S3 version and redeploy](../infra/README.md#the-family-devices-page). Before reverting to code that uses the old secrets, follow the same guide to avoid removing the Access applications.
 
 Revert. `git revert` the commit on `main` and push. The pipeline builds the reverted code, deploys dev, and waits for approval for production, like any other change. This leaves a record and keeps `main` in step with what is deployed.
 
@@ -105,7 +109,7 @@ On a developer's computer, `task infra:dev:plan` and `task infra:dev:apply` read
 
 A Codex Security scan on 2026-11-20 found two places where the pipeline trusts code before Craig has approved it, and proposed a patch for each (#127 and #129). Craig closed both that day and keeps the pipeline as this page describes it. What he accepted, and why:
 
-- **A branch in this repository gets the Plan job's role and secrets.** The `Plan` workflow runs a pull request's own code with the read-only planner role, the read-only Cloudflare token, the dev origin secret, the dev family devices list and the two DNS over HTTPS endpoints. Only Craig and the agents working for him can push a branch here, and a fork's pull request or Dependabot's gets none of it (see "Keeping forks away from the accounts"). The role can change nothing, reads only dev's state, and is denied secret values, table items and production's settings (`infra/README.md`). The patch would have run a plan only after Craig named a commit in a `/plan` comment, and moved every pipeline secret into a GitHub environment.
+- **A branch in this repository gets the Plan job's role and secrets.** The `Plan` workflow runs a pull request's own code with the read-only planner role, the read-only Cloudflare token, the dev origin secret, the shared Family devices list in S3 and the two DNS over HTTPS endpoints. Only Craig and the agents working for him can push a branch here, and a fork's pull request or Dependabot's gets none of it (see "Keeping forks away from the accounts"). The role can change nothing, reads dev's state and that one shared object, and is denied secret values, table items and production's settings (`infra/README.md`). The patch would have run a plan only after Craig named a commit in a `/plan` comment, and moved every pipeline secret into a GitHub environment.
 - **The dev deploy holds the Cloudflare token before production is approved.** The dev job runs as soon as a change merges, with `CLOUDFLARE_API_TOKEN`. Cloudflare cannot limit that token to one hostname, so merged code could change production's DNS or Access settings, or read production's origin secret from the Transform Rule, without the production approval. Only `main` may use the `dev` environment, so this takes a merged change, and only Craig and the agents working for him merge. The patch would have put both deploys behind one approval. That ends deploying dev on a merge, and with it the check of a change on dev before production takes it.
 
 Both stand only while nobody else can push a branch or merge here. If that changes, look at both again.
