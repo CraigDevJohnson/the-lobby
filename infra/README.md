@@ -228,7 +228,20 @@ Use Content-Type `application/json` and a nonempty JSON array of plain email str
 #### Roll out in two steps
 
 1. **Enable reads and seed the object.** Merge the bootstrap change first, with the existing readers and both GitHub secrets still in place. Use the [current bootstrap inputs](#private-input-files) from S3. Compare the plan to unchanged main. Expect only three in-place updates to the `no-secret-reads` policies. Stop if the plan would change API Gateway permissions or use `not-configured` for an existing API ID. Apply only with Craig's approval. Compare the two deployed `/admin` policies privately. If they differ, ask Craig which addresses to keep. With approval, upload the agreed list in its current order.
-2. **Switch the readers.** Run the new PR's dev Plan and plan production privately. Check that `module.site.cloudflare_zero_trust_access_application.admin[0]` keeps its ID, audience and rules in both environments. Stop on any unexpected changes. Merge the reader change only after both plans pass. Follow Deploy through dev and the production approval. Verify the Access redirects and profile downloads on both hostnames.
+2. **Switch the readers.** Run the new PR's dev Plan and check both environments privately. OpenTofu can show an in-place update on the first plan because the new reader marks the policy sensitive. Verify that all application values match, including the ID, audience and rules. Stop on any unexpected changes. Merge the reader change only after both plans pass. Follow Deploy through dev and the production approval. Verify the Access redirects and profile downloads on both hostnames.
+
+For each environment, run this check in the root with `PLAN` set to the private saved plan. It prints only a boolean. Require `true` and a successful exit, then remove the plan.
+
+```sh
+set -o pipefail
+tofu show -json "$PLAN" | jq -e '
+  [.resource_changes[]
+   | select(.address == "module.site.cloudflare_zero_trust_access_application.admin[0]")
+   | .change] as $app
+  | ($app | length) == 1 and ($app[0] |
+      (.actions == ["no-op"] or .actions == ["update"]) and
+      .before != null and .before == .after)'
+```
 
 Keep the old settings for rollback until both deployments succeed and no older runs are queued or waiting for approval. An older revision could otherwise read an empty list and remove the application. With Craig's approval, retire `ADMIN_EMAILS_DEV` and `ADMIN_EMAILS_PROD` and remove the obsolete `admin_emails` lines from the private environment files. [Push just those files](#private-input-files) with approval. Until then a local plan may warn about an undeclared variable. Neither those lines nor `TF_VAR_admin_emails` can override S3.
 
