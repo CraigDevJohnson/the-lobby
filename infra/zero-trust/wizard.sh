@@ -230,7 +230,7 @@ cf_ok() { jq -e '.success == true' >/dev/null 2>&1 <<<"$1"; }
 cf_error() { jq -r '.errors[0].message // "unknown error"' <<<"$1"; }
 
 tf() { tofu -chdir="$ZT" "$@"; }
-in_state() { tf state list 2>/dev/null | grep -Fxq -- "$1"; }
+in_state() { tf state list 2>/dev/null | grep -Fx -- "$1" >/dev/null; }
 
 # take_over ADDRESS ID "what": imports what the account already has, unless
 # the state has it. Asks first.
