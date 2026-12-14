@@ -87,14 +87,10 @@ resource "cloudflare_zero_trust_access_application" "signin" {
   ]
 }
 
-# The family devices page at /admin is the one path outside /signin that
-# Access guards (ADR 0010): a second application, for the adults alone, with
-# its own list. An application on <hostname>/admin covers that path and
-# everything under it, so the profile files are covered too; "/admin/*"
-# would cover the files but not the page. It exists only while admin_emails
-# names someone; without it the server refuses the page.
+# /admin covers the page and the profiles beneath it. Keep the existing
+# admin[0] state address even though the list is now required (ADR 0020).
 resource "cloudflare_zero_trust_access_application" "admin" {
-  count = length(var.admin_emails) > 0 ? 1 : 0
+  count = 1
 
   account_id       = var.cloudflare_account_id
   name             = "${local.name}-admin"
@@ -108,6 +104,11 @@ resource "cloudflare_zero_trust_access_application" "admin" {
 
   lifecycle {
     precondition {
+      condition     = local.admin_list_problem == ""
+      error_message = "Check the-lobby/config/admin-emails.json. ${local.admin_list_problem}"
+    }
+
+    precondition {
       condition     = length(local.otp_identity_provider_ids) == 1
       error_message = "The Cloudflare account must have exactly one One-time PIN identity provider, which infra/bootstrap creates (ADR 0008)."
     }
@@ -118,7 +119,7 @@ resource "cloudflare_zero_trust_access_application" "admin" {
       name       = "Family adults"
       decision   = "allow"
       precedence = 1
-      include    = [for email in var.admin_emails : { email = { email = email } }]
+      include    = [for email in local.admin_emails : { email = { email = email } }]
     }
   ]
 }

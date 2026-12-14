@@ -5,6 +5,8 @@ date: 2026-11-17
 
 # Private input files live in the state bucket
 
+> Updated by [ADR 0020](0020-shared-family-devices-access-list.md). Pipeline roles may also read one dedicated object outside the private input tree. The input files stay inaccessible.
+
 Four files that OpenTofu reads are gitignored: `infra/bootstrap/bootstrap.auto.tfvars`, `infra/zero-trust/zero-trust.auto.tfvars`, and `secrets.auto.tfvars` in `infra/environments/dev` and `infra/environments/prod`. They hold the origin secrets (ADR 0008) and personal data such as the budget's address and the two adults' addresses (ADR 0009, ADR 0010), so they are never committed, and they have existed only on Craig's computer. A cloud thread signs in to AWS with a device code Craig approves on his phone and can stand in for his computer on other operator steps (`infra/README.md`), but a fresh checkout has none of these files, so it could not plan `bootstrap` or `zero-trust`.
 
 On 2026-11-17 Craig chose where the files live: in S3, beside the state. Their place is the state bucket that `bootstrap` already owns, under `the-lobby/inputs/` followed by each file's path from the repository root. `task infra:inputs:pull` copies the ones the bucket holds into a checkout, and `task infra:inputs:push` copies a checkout's files up; `infra/inputs.sh` does both. One last job uploads them from Craig's computer, with his go-ahead, and after that his computer is not needed for them again. That upload ran the same day (`infra/README.md`).

@@ -4,12 +4,11 @@
 # Runs OpenTofu for infra/environments/<environment> with the Lambda zip at
 # dist/site.zip. The full plan or apply output goes to a temporary file, not
 # the log: this repository is public, so its logs are public, and the full
-# output shows the family devices page's addresses (admin_emails). Only resource names,
-# progress lines and the totals reach the log and the job summary. OpenTofu's
-# own errors still go to the log, because they are written to stderr.
+# output and provider diagnostics can include personal data. Only resource
+# names, progress lines, totals and fixed error messages reach the log.
 #
-# apply saves its plan to a second temporary file and applies exactly that
-# plan, unless the plan would create, delete or replace the environment's HTTP API
+# Deploy saves a plan and applies it only after checking the Family devices
+# list revision and whether it would create, delete or replace the HTTP API
 # or one of its custom domains. A deployer role may delete those two but cannot
 # create them (infra/bootstrap/github_actions.tf), and OpenTofu deletes
 # before it creates, so that apply would take the site offline and then fail.
@@ -44,8 +43,9 @@ fi
 tofu -chdir="$root" init -input=false -no-color
 
 out=$(mktemp)
+err=$(mktemp)
 saved=$(mktemp)
-trap 'rm -f "$out" "$saved"' EXIT
+trap 'rm -f "$out" "$err" "$saved"' EXIT
 
 if [ "$mode" = plan ]; then
   args=(plan -lock=false) # read-only role: no lock, no state write
@@ -55,25 +55,33 @@ fi
 
 status=0
 tofu -chdir="$root" "${args[@]}" -input=false -no-color \
-  -var-file="$env_name.tfvars" -var "site_zip_path=$zip" >"$out" || status=$?
+  -var-file="$env_name.tfvars" -var "site_zip_path=$zip" >"$out" 2>>"$err" || status=$?
 
-# apply: read the saved plan before anything changes. Only the addresses of
-# the API and the domain name leave the JSON, and jq's own messages are
-# dropped because one can quote the value it stopped at.
+# A jq error can quote the input that caused it. Extract only the protected
+# resource addresses and the fingerprint of the list version.
 refused=''
+phase=plan
 if [ "$mode" = apply ] && [ "$status" -eq 0 ]; then
-  if ! guarded=$(tofu -chdir="$root" show -json "$saved" | jq -r '
-    [
-      (.resource_changes // [])[]
-      | select(.type == "aws_apigatewayv2_api" or .type == "aws_apigatewayv2_domain_name")
-      | select(any(.change.actions[]; . == "create" or . == "delete"))
-      | .address
-    ] | unique | join(", ")' 2>/dev/null); then
+  if ! summary=$(tofu -chdir="$root" show -json "$saved" 2>>"$err" | jq -ce '
+    {
+      revision: .planned_values.outputs.admin_list_revision.value,
+      protected: ([
+        (.resource_changes // [])[]
+        | select(.type == "aws_apigatewayv2_api" or .type == "aws_apigatewayv2_domain_name")
+        | select(any(.change.actions[]; . == "create" or . == "delete"))
+        | .address
+      ] | unique | join(", "))
+    }' 2>/dev/null); then
     refused="the saved plan could not be read (tofu show or jq failed), so it was not checked"
-  elif [ -n "$guarded" ]; then
+  elif guarded=$(jq -er '.protected | select(length > 0)' <<<"$summary"); then
     refused="the plan would create, delete or replace $guarded. A deployer role cannot create an API or a custom domain, so an administrator makes this change: see \"Replacing or removing an API or its custom domain\" in infra/README.md"
+  elif ! revision=$(jq -er '.revision | select(type == "string" and length == 64 and test("^[0-9a-f]+$"))' <<<"$summary" 2>/dev/null); then
+    refused="the saved plan does not identify the Family devices list"
+  elif [ "$env_name" = prod ] && [ "$revision" != "${DEV_ADMIN_LIST_REVISION:-}" ]; then
+    refused="the Family devices list differs from the version deployed to dev. Start a fresh Deploy from main"
   else
-    tofu -chdir="$root" apply -input=false -no-color "$saved" >>"$out" || status=$?
+    phase=apply
+    tofu -chdir="$root" apply -input=false -no-color "$saved" >>"$out" 2>>"$err" || status=$?
   fi
 fi
 
@@ -94,6 +102,12 @@ if [ -n "$refused" ]; then
   exit 1
 fi
 if [ "$status" -ne 0 ]; then
-  echo "::error::tofu $mode failed for $env_name (exit $status); see the messages above" >&2
+  if grep -Eq 'admin-emails[.]json|aws_s3_object[.]admin_list|cloudflare_zero_trust_access_application[.]admin' "$err"; then
+    echo "::error::Check read access to the-lobby/config/admin-emails.json and its current version. Expected application/json with a nonempty array of distinct plain email addresses. See infra/README.md." >&2
+  fi
+  echo "::error::tofu $phase failed for $env_name (exit $status). Check resource progress above and review a fresh plan privately before retrying." >&2
+  exit "$status"
 fi
-exit "$status"
+if [ "$mode" = apply ] && [ "$env_name" = dev ] && [ -n "${GITHUB_OUTPUT:-}" ]; then
+  printf 'admin_list_revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
+fi

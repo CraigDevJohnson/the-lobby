@@ -4,6 +4,14 @@
 # The providers validate some values at plan time (ARNs, hex ids, policy
 # JSON), so those computed attributes get realistic defaults.
 mock_provider "aws" {
+  mock_data "aws_s3_object" {
+    defaults = {
+      body         = "[\"one@example.test\", \"two+family@example.test\"]"
+      content_type = "application/json"
+      version_id   = "test-version"
+    }
+  }
+
   mock_data "aws_iam_policy_document" {
     defaults = {
       json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
@@ -191,28 +199,23 @@ run "access_app_allows_only_the_one_time_pin_provider" {
   }
 }
 
-# The family devices page (ADR 0010). With nobody on the list there is no
-# application and nothing of the page's reaches the Lambda, so the server
-# refuses it; the deploy itself still goes through.
-run "no_family_devices_page_by_default" {
-  command = plan
-
-  assert {
-    condition     = length(cloudflare_zero_trust_access_application.admin) == 0 && output.access_admin_aud == ""
-    error_message = "Without admin_emails there must be no /admin Access application."
-  }
-
-  assert {
-    condition     = length(setintersection(keys(aws_lambda_function.server.environment[0].variables), ["ACCESS_ADMIN_AUD", "KIDS_DOH_URL", "ADULTS_DOH_URL", "GATEWAY_ROOT_CA_PEM"])) == 0
-    error_message = "Unset family devices settings must stay out of the Lambda environment, which the server reads as not configured."
-  }
-}
-
 run "the_family_devices_page_has_its_own_access_application" {
   command = plan
 
-  variables {
-    admin_emails = ["one@example.com", "two@example.com"]
+  assert {
+    condition = (
+      data.aws_s3_object.admin_list.bucket == "craigdevjohnson-tofu-state-793680745829" &&
+      data.aws_s3_object.admin_list.key == "the-lobby/config/admin-emails.json" &&
+      output.admin_list_revision == sha256("test-version") &&
+      length(cloudflare_zero_trust_access_application.admin) == 1 &&
+      [for rule in cloudflare_zero_trust_access_application.admin[0].policies[0].include : rule.email.email] == ["one@example.test", "two+family@example.test"]
+    )
+    error_message = "The dev application must use exactly the addresses in the shared list."
+  }
+
+  assert {
+    condition     = length(setintersection(keys(aws_lambda_function.server.environment[0].variables), ["KIDS_DOH_URL", "ADULTS_DOH_URL", "GATEWAY_ROOT_CA_PEM"])) == 0
+    error_message = "Unset profile settings must stay out of the Lambda environment."
   }
 
   assert {
@@ -244,6 +247,119 @@ run "the_family_devices_page_has_its_own_access_application" {
     condition     = aws_lambda_function.server.environment[0].variables["ACCESS_ADMIN_AUD"] == cloudflare_zero_trust_access_application.admin[0].aud && output.access_admin_aud == cloudflare_zero_trust_access_application.admin[0].aud
     error_message = "The /admin application's audience must reach the Lambda as ACCESS_ADMIN_AUD and the root as access_admin_aud."
   }
+}
+
+run "an_updated_list_replaces_all_previous_rules" {
+  command = plan
+
+  override_data {
+    target = data.aws_s3_object.admin_list
+    values = { body = "[\"new@example.test\"]", content_type = "application/json", version_id = "v2" }
+  }
+
+  assert {
+    condition     = output.admin_list_revision == sha256("v2") && [for rule in cloudflare_zero_trust_access_application.admin[0].policies[0].include : rule.email.email] == ["new@example.test"]
+    error_message = "A change to the list must leave only the new addresses."
+  }
+}
+
+run "reject_malformed_admin_list" {
+  command = plan
+
+  override_data {
+    target = data.aws_s3_object.admin_list
+    values = { body = "[\"private@example.test\",", content_type = "application/json", version_id = "v2" }
+  }
+
+  expect_failures = [cloudflare_zero_trust_access_application.admin]
+}
+
+run "reject_empty_admin_list" {
+  command = plan
+
+  override_data {
+    target = data.aws_s3_object.admin_list
+    values = { body = "[]", content_type = "application/json", version_id = "v2" }
+  }
+
+  expect_failures = [cloudflare_zero_trust_access_application.admin]
+}
+
+run "reject_object_admin_list" {
+  command = plan
+
+  override_data {
+    target = data.aws_s3_object.admin_list
+    values = { body = "{\"0\":\"private@example.test\"}", content_type = "application/json", version_id = "v2" }
+  }
+
+  expect_failures = [cloudflare_zero_trust_access_application.admin]
+}
+
+run "reject_mixed_admin_list" {
+  command = plan
+
+  override_data {
+    target = data.aws_s3_object.admin_list
+    values = { body = "[\"private@example.test\", null, 42]", content_type = "application/json", version_id = "v2" }
+  }
+
+  expect_failures = [cloudflare_zero_trust_access_application.admin]
+}
+
+run "reject_duplicate_admin_list" {
+  command = plan
+
+  override_data {
+    target = data.aws_s3_object.admin_list
+    values = { body = "[\"private@example.test\", \"Private@example.test\"]", content_type = "application/json", version_id = "v2" }
+  }
+
+  expect_failures = [cloudflare_zero_trust_access_application.admin]
+}
+
+run "reject_null_admin_list" {
+  command = plan
+
+  override_data {
+    target = data.aws_s3_object.admin_list
+    values = { body = "null", content_type = "application/json", version_id = "v2" }
+  }
+
+  expect_failures = [cloudflare_zero_trust_access_application.admin]
+}
+
+run "reject_invalid_admin_list" {
+  command = plan
+
+  override_data {
+    target = data.aws_s3_object.admin_list
+    values = { body = "[\"private@example.test\", \"second@-invalid.test\"]", content_type = "application/json", version_id = "v2" }
+  }
+
+  expect_failures = [cloudflare_zero_trust_access_application.admin]
+}
+
+run "reject_wrong_type_admin_list" {
+  command = plan
+
+  override_data {
+    target = data.aws_s3_object.admin_list
+    values = { body = "[\"private@example.test\"]", content_type = "text/plain", version_id = "v2" }
+  }
+
+  expect_failures = [cloudflare_zero_trust_access_application.admin]
+}
+
+run "reject_unversioned_admin_list" {
+  command = plan
+
+  override_data {
+    target = data.aws_s3_object.admin_list
+    values = { body = "[\"private@example.test\"]", content_type = "application/json", version_id = "null" }
+  }
+
+  expect_failures = [cloudflare_zero_trust_access_application.admin]
 }
 
 run "the_profile_settings_reach_the_lambda_when_set" {
@@ -305,16 +421,6 @@ run "an_oversized_certificate_is_refused" {
   }
 
   expect_failures = [var.gateway_root_ca_pem]
-}
-
-run "admin_addresses_are_email_addresses" {
-  command = plan
-
-  variables {
-    admin_emails = ["not an address"]
-  }
-
-  expect_failures = [var.admin_emails]
 }
 
 run "lambda_has_a_concurrency_cap" {
@@ -754,9 +860,16 @@ run "production_routes_and_access_use_only_the_apex" {
   command = plan
 
   variables {
-    environment  = "prod"
-    hostname     = "craigdevjohnson.com"
-    admin_emails = ["adult@example.test"]
+    environment = "prod"
+    hostname    = "craigdevjohnson.com"
+  }
+
+  assert {
+    condition = (
+      [for rule in cloudflare_zero_trust_access_application.admin[0].policies[0].include : rule.email.email] == ["one@example.test", "two+family@example.test"] &&
+      aws_lambda_function.server.environment[0].variables["ACCESS_ADMIN_AUD"] == cloudflare_zero_trust_access_application.admin[0].aud
+    )
+    error_message = "Production must use the same addresses and its own /admin audience."
   }
 
   assert {

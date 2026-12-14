@@ -279,7 +279,7 @@ tfvars_set() {
   tfvars_drop "$TFVARS" "$key" > "$tmp"
   printf '%s = %s\n' "$key" "$value" >> "$tmp"
   mv "$tmp" "$TFVARS"
-  ok "$key = $value in ${TFVARS#"$REPO/"}"
+  ok "Updated $key in ${TFVARS#"$REPO/"}"
 }
 
 # preflight: the Mac, the checkout, the AWS session, the token, gh.
@@ -451,14 +451,11 @@ if [[ "$MODE" == "first" ]]; then
 
   stage "The two adults' addresses"
   say "The Zero Trust root reads them from the gitignored zero-trust.auto.tfvars: who may"
-  say "enroll an iPhone. The same two go on the /admin page's list in GitHub (stage 8)."
+  say "enroll an iPhone. The /admin list is managed separately in S3 (infra/README.md)."
   EMAILS_JSON=""
   if [[ -f "$TFVARS" ]]; then
-    say "The file exists already:"
-    sed 's/^/      /' "$TFVARS"
+    say "The enrollment file exists already."
     if confirm "Keep it as it is?"; then
-      # The list as written, over one line or several, then checked: it also
-      # becomes the /admin page's list in GitHub, which must be JSON.
       EMAILS_JSON="$(awk '/^[ \t]*enrollment_emails[ \t]*=/ { on = 1; sub(/^[^=]*=/, "") } on { printf "%s", $0; if ($0 ~ /\]/) exit }' "$TFVARS")"
       if ! EMAILS_JSON="$(jq -ce 'if type == "array" and length > 0 and all(.[]; type == "string" and test("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$")) then . else error("not a list of addresses") end' <<<"$EMAILS_JSON" 2>/dev/null)"; then
         warn "its enrollment_emails is not a plain list of addresses, so enter them again"
@@ -470,9 +467,9 @@ if [[ "$MODE" == "first" ]]; then
     ADULT_1="" ADULT_2=""
     ask ADULT_1 "First adult's address:"
     ask ADULT_2 "Second adult's address (Enter if there is only one):"
-    if [[ "$ADULT_1" != *@* ]]; then fail "$ADULT_1 is not an email address"; fi
+    if [[ "$ADULT_1" != *@* ]]; then fail "Invalid first address"; fi
     if [[ -n "$ADULT_2" ]]; then
-      if [[ "$ADULT_2" != *@* ]]; then fail "$ADULT_2 is not an email address"; fi
+      if [[ "$ADULT_2" != *@* ]]; then fail "Invalid second address"; fi
       EMAILS_JSON="$(jq -cn --arg a "$ADULT_1" --arg b "$ADULT_2" '[$a, $b]')"
     else
       EMAILS_JSON="$(jq -cn --arg a "$ADULT_1" '[$a]')"
@@ -548,7 +545,7 @@ if [[ "$MODE" == "first" ]]; then
   plan_and_apply
   tf output -json gateway_certificate_status | jq -r '"      certificate \(.id): \(.binding_status), in use \(.in_use), expires \(.expires_on)"'
 
-  # The endpoints and the lists are GitHub secrets, and this stage does not
+  # The endpoints are GitHub secrets, and this stage does not
   # show them either: the workflows' logs are public and print a variable's
   # value (docs/pipeline.md). The certificate is public, so it stays a
   # variable. The apply above still ends with the root's outputs.
@@ -561,31 +558,21 @@ if [[ "$MODE" == "first" ]]; then
   set_secret KIDS_DOH_URL "$KIDS_DOH_URL"
   set_secret ADULTS_DOH_URL "$ADULTS_DOH_URL"
   set_var GATEWAY_ROOT_CA_PEM "$GATEWAY_ROOT_CA_PEM"
-  EXISTING_SECRETS="$(gh secret list 2>/dev/null | awk '{print $1}' || true)"
-  for name in ADMIN_EMAILS_DEV ADMIN_EMAILS_PROD; do
-    if grep -Fxq "$name" <<<"$EXISTING_SECRETS"; then
-      ok "$name is already set; left as it is"
-    else
-      set_secret "$name" "$EMAILS_JSON"
-    fi
-  done
 
   stage "This Mac's own copies (optional)"
-  say "task infra:dev:plan on this Mac reads infra/environments/dev/secrets.auto.tfvars, and"
-  say "would plan the /admin application away without these. The deploys run in Actions and"
-  say "do not need this; say no unless you plan from the Mac. Any admin_emails, kids_doh_url,"
-  say "adults_doh_url or gateway_root_ca_pem already in those files is replaced."
-  if confirm "Write admin_emails and the three profile settings into dev's and prod's secrets.auto.tfvars?"; then
+  say "Local plans read the three profile settings from each environment's secrets.auto.tfvars."
+  say "This replaces those settings and removes the old wizard block, including its obsolete list."
+  say "Deploys read the profile settings from GitHub. All plans read /admin access from S3."
+  if confirm "Update the profile settings in dev's and prod's secrets.auto.tfvars?"; then
     for env in dev prod; do
       f="$REPO/infra/environments/$env/secrets.auto.tfvars"
       if [[ ! -f "$f" ]]; then note "no $f; skipped"; continue; fi
       tmp=$(mktemp)
       awk '/^# family devices \(wizard\)$/{skip=1} /^# end family devices$/{skip=0; next} !skip' "$f" > "$tmp"
-      tfvars_drop "$tmp" admin_emails kids_doh_url adults_doh_url gateway_root_ca_pem > "$tmp.kept"
+      tfvars_drop "$tmp" kids_doh_url adults_doh_url gateway_root_ca_pem > "$tmp.kept"
       {
         cat "$tmp.kept"
         printf '# family devices (wizard)\n'
-        printf 'admin_emails        = %s\n' "$EMAILS_JSON"
         printf 'kids_doh_url        = "%s"\n' "$KIDS_DOH_URL"
         printf 'adults_doh_url      = "%s"\n' "$ADULTS_DOH_URL"
         printf 'gateway_root_ca_pem = <<-EOT\n%s\nEOT\n' "$GATEWAY_ROOT_CA_PEM"
@@ -630,7 +617,7 @@ if [[ "$MODE" == "first" ]]; then
     CODE="$(curl -s -o /dev/null -w '%{http_code}' -A family-devices-wizard "https://$host/admin" || true)"
     case "$CODE" in
       30*) ok "$host/admin answers $CODE to $(curl -s -o /dev/null -w '%{redirect_url}' -A family-devices-wizard "https://$host/admin" | cut -d? -f1)" ;;
-      503) warn "$host/admin answers 503: that environment has no admin application yet (deploy not through, or ADMIN_EMAILS unset)" ;;
+      503) warn "$host/admin answers 503: check the deployment and the /admin Access application" ;;
       *)   warn "$host/admin answers '$CODE'" ;;
     esac
   done
