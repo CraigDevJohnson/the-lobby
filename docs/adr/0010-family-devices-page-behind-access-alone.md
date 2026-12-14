@@ -5,6 +5,8 @@ date: 2026-11-03
 
 # The family devices page is gated by Access alone
 
+> Updated by [ADR 0020](0020-shared-family-devices-access-list.md). The shared list is required on every plan. It replaces the optional local and GitHub lists.
+
 The family device profiles (#40) are served at `/admin`: a page listing the two profiles with their install steps, and the files themselves. The path sits behind a second Cloudflare Access application, for the two adults only, with its own list (`admin_emails`), and the server checks that application's token on every request. No Sign-in session, no Member record and no Tool grant are involved.
 
 ADR 0004 says only sign-in paths sit behind Access and everything else behind the site's own Sign-in session. This page is the exception. It is a two-person utility page: it is not a Tool, it is not linked from navigation, and the people who use it do so from a phone in Safari to install a profile, where Access's emailed code is the whole sign-in they need.

@@ -1,15 +1,10 @@
 # Non-secret settings for dev. Committed; CI and developers both pass it with
 # -var-file=dev.tfvars.
 #
-# The secrets and personal data this root also needs, origin_secret and the
-# family devices page's admin_emails, kids_doh_url, adults_doh_url and
-# gateway_root_ca_pem, are not here. On a developer's computer they live in
-# secrets.auto.tfvars beside this file (gitignored; copy
-# secrets.auto.tfvars.example). In CI they come from GitHub, as the secrets
-# ORIGIN_SECRET_DEV, ADMIN_EMAILS_DEV, KIDS_DOH_URL and ADULTS_DOH_URL and
-# the variable GATEWAY_ROOT_CA_PEM, passed as TF_VAR_ environment variables.
-# The Cloudflare API token is always read from the CLOUDFLARE_API_TOKEN
-# environment variable.
+# The origin secret and optional profile settings come from GitHub
+# through TF_VAR_* or from secrets.auto.tfvars on a computer.
+# The site module reads the /admin list from S3 (ADR 0020).
+# Set the Cloudflare token through CLOUDFLARE_API_TOKEN.
 
 cloudflare_account_id = "ada2e308f4d17f259887ed31aa91cdf3"
 access_team_domain    = "https://craigdevjohnson.cloudflareaccess.com"

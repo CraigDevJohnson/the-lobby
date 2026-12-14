@@ -23,7 +23,7 @@ output "access_aud" {
 }
 
 output "access_admin_aud" {
-  description = "The family devices page's Access application audience (ADR 0010), which the Go server checks for /admin; empty while admin_emails is empty and there is no application."
+  description = "The audience the server verifies for this hostname's /admin application (ADR 0010)."
   value       = local.admin_aud
 }
 
@@ -37,4 +37,9 @@ output "lambda_alias_arn" {
 
 output "sessions_table_name" {
   value = aws_dynamodb_table.sessions.name
+}
+
+output "admin_list_revision" {
+  description = "Fingerprint of the S3 version used for this plan's Family devices access list."
+  value       = sha256(data.aws_s3_object.admin_list.version_id)
 }

@@ -50,10 +50,7 @@ locals {
   # unless told to.
   join_environment = var.foundry_join_url == "" ? {} : { FOUNDRY_JOIN_URL = var.foundry_join_url }
 
-  # The family devices page (ADR 0010): the /admin application's audience
-  # while it exists, and the profile settings that are set. Empty stays out
-  # of the environment, which the server reads as not configured yet.
-  admin_aud = length(cloudflare_zero_trust_access_application.admin) == 0 ? "" : cloudflare_zero_trust_access_application.admin[0].aud
+  admin_aud = cloudflare_zero_trust_access_application.admin[0].aud
   devices_environment = { for name, value in {
     ACCESS_ADMIN_AUD    = local.admin_aud
     KIDS_DOH_URL        = var.kids_doh_url

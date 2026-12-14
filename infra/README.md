@@ -60,7 +60,7 @@ Both print one line per file: its name and what happened to it, with the version
 
 A pull is a read and needs no approval. A push changes AWS, so Craig approves that push first, like any other write. The natural moment is right after an approved apply, so the bucket holds what was last applied. A cloud thread never opens or prints a pulled file, and deletes the pulled files and any saved plan before it signs out.
 
-An admin session in the workloads account can read and write under `the-lobby/inputs/`. None of the three pipeline roles can read or write there: each is denied every state-bucket object outside its own environment's prefix (see the roles below), and each deployer writes only under `the-lobby/dev/` or `the-lobby/prod/`, so an input file never goes under those two. `bootstrap.auto.tfvars` and the environment files still hold the origin secrets, as the state beside them does.
+Only the administrator manages the private files under `the-lobby/inputs/`. The three pipeline roles cannot read or write that prefix. Keep those files out of the deployers' state prefixes. The [shared Family devices list](#the-family-devices-page) is a separate object that holds only addresses. The bootstrap and environment input files still contain origin secrets.
 
 A full plan of `bootstrap` or `zero-trust` can show the addresses these files hold. A cloud thread keeps them out of its conversation by showing only the resource headers and the totals, the way `.github/scripts/tofu.sh` trims the pipeline's output:
 
@@ -157,7 +157,7 @@ Answer `yes` when asked to copy the state. A `tofu plan` straight after should s
 
 2. GitHub: the repository needs two environments, `dev` and `production`, because each deployer role trusts only the token a job gets when it targets that environment. Setting them up is part of `docs/pipeline.md`.
 
-3. `environments/dev`, and `environments/prod` the same way with `prod.tfvars`. The non-secret settings are committed in `dev.tfvars`; the secrets go in the gitignored `secrets.auto.tfvars`, which OpenTofu loads by itself:
+3. Before planning either environment, [seed the shared Family devices list](#the-family-devices-page). Plan `environments/dev`, and `environments/prod` the same way with `prod.tfvars`. The non-secret settings are committed in `dev.tfvars`; the secrets go in the gitignored `secrets.auto.tfvars`, which OpenTofu loads by itself:
 
    ```sh
    cd infra/environments/dev
@@ -187,7 +187,7 @@ Answer `yes` when asked to copy the state. A `tofu plan` straight after should s
 ### Before the first production apply
 
 - `bootstrap` has been applied with the production secret in `origin_secrets` (above), so Cloudflare adds the header for the production hostnames. The smoke test's `/healthz` answers 403 until that rule is live.
-- GitHub holds the production side (`docs/pipeline.md`): the `production` environment with Craig as required reviewer, its secrets `CLOUDFLARE_API_TOKEN` and `ORIGIN_SECRET_PROD` (the same value as `origin_secrets.prod`), and the variable `AWS_PROD_DEPLOYER_ROLE_ARN` (bootstrap's `prod_deployer_role_arn`). `ADMIN_EMAILS_PROD` and the three profile settings can follow later; without them production has no `/admin` page yet.
+- GitHub holds the production side (`docs/pipeline.md`): the `production` environment with Craig as required reviewer, its secrets `CLOUDFLARE_API_TOKEN` and `ORIGIN_SECRET_PROD` (the same value as `origin_secrets.prod`), and the variable `AWS_PROD_DEPLOYER_ROLE_ARN` (bootstrap's `prod_deployer_role_arn`). Both environments require the shared list before the first plan. The three profile settings can follow later.
 - The Deploy workflow's production job runs on every push to `main` once `environments/prod/main.tf` exists, and waits for approval each time. Create production once with the administrator profile and complete the `api_gateway_api_ids` handoff above before setting `AWS_PROD_DEPLOYER_ROLE_ARN`; the first approved workflow deployment can then update those existing exact API and custom-domain identities.
 - Production backends are deployed and their values are in `prod.tfvars` before the Tools are expected to work there; until then each Tool's page says its backend is unavailable.
 
@@ -221,16 +221,68 @@ Every apply and import changes the live Cloudflare account or its state; Craig a
 
 ### The family devices page
 
-`/admin` serves the family device profiles to the two adults (ADR 0010; the profiles themselves are `internal/profile`). The module takes four settings for it, all personal data or values that change with the Zero Trust root, so none is in `dev.tfvars` or `prod.tfvars`; they are held in GitHub, as secrets apart from the certificate, which is a variable, and read as `TF_VAR_*` by the workflows (`docs/pipeline.md`), and in `secrets.auto.tfvars` on a computer:
+The site module reads `the-lobby/config/admin-emails.json` in the [state bucket](#where-state-lives) on every local and workflow plan (ADR 0020). Each hostname keeps its own Access application and audience (ADR 0010). This list controls only `/admin` and its downloads. Manage device enrollment separately with `enrollment_emails` in Zero Trust.
+
+Use Content-Type `application/json` and a nonempty JSON array of plain email strings, for example `["one@example.test", "two+family@example.test"]`. Use plain ASCII mailboxes and a dotted domain with a letter-only final label. Omit display names, spaces and wildcards. Case-only duplicates are rejected. A missing, unreadable, unversioned or invalid object stops the plan. Check the key, permissions, current version, content type and format privately. Never paste the body, state, debug logs or a saved plan into a public log.
+
+#### Roll out in two steps
+
+1. **Enable reads and seed the object.** Merge the bootstrap change first, with the existing readers and both GitHub secrets still in place. Use the [current bootstrap inputs](#private-input-files) from S3. Compare the plan to unchanged main. Expect only three in-place updates to the `no-secret-reads` policies. Stop if the plan would change API Gateway permissions or use `not-configured` for an existing API ID. Apply only with Craig's approval. Compare the two deployed `/admin` policies privately. If they differ, ask Craig which addresses to keep. With approval, upload the agreed list in its current order.
+2. **Switch the readers.** Run the new PR's dev Plan and check both environments privately. OpenTofu can show an in-place update on the first plan because the new reader marks the policy sensitive. Verify that all application values match, including the ID, audience and rules. Stop on any unexpected changes. Merge the reader change only after both plans pass. Follow Deploy through dev and the production approval. Verify the Access redirects and profile downloads on both hostnames.
+
+For a local plan, supply the same [profile settings](#profile-settings) as Deploy. Stop if the Lambda would lose either DNS endpoint or the root certificate. A plan can preserve Access and still disable profile downloads.
+
+The following check covers only the Access application. For each environment, run it in the root with `PLAN` set to the private saved plan. It prints only a boolean. Require `true` and a successful exit, then remove the plan.
+
+```sh
+set -o pipefail
+tofu show -json "$PLAN" | jq -e '
+  [.resource_changes[]
+   | select(.address == "module.site.cloudflare_zero_trust_access_application.admin[0]")
+   | .change] as $app
+  | ($app | length) == 1 and ($app[0] |
+      (.actions == ["no-op"] or .actions == ["update"]) and
+      .before != null and .before == .after)'
+```
+
+Keep the old settings for rollback until both deployments succeed and no older runs are queued or waiting for approval. An older revision could otherwise read an empty list and remove the application. With Craig's approval, retire `ADMIN_EMAILS_DEV` and `ADMIN_EMAILS_PROD` and remove the obsolete `admin_emails` lines from the private environment files. [Push just those files](#private-input-files) with approval. Until then a local plan may warn about an undeclared variable. Neither those lines nor `TF_VAR_admin_emails` can override S3.
+
+#### Upload, update or roll back
+
+Keep the JSON in a private file outside the checkout, mode 600. Set `LIST_FILE` to its path. Each write requires Craig's approval. For the first upload, refuse to overwrite an existing object.
+
+```sh
+bucket=craigdevjohnson-tofu-state-793680745829
+key=the-lobby/config/admin-emails.json
+aws s3api put-object --profile workloads-admin --region us-west-2 \
+  --bucket "$bucket" --key "$key" --if-none-match '*' \
+  --content-type application/json --body "$LIST_FILE" --query VersionId --output text
+```
+
+For later edits, record the version ID and ETag of the object you intend to replace. The following command shows only metadata.
+
+```sh
+aws s3api head-object --profile workloads-admin --region us-west-2 \
+  --bucket "$bucket" --key "$key" --query '[VersionId,ETag,ContentType]'
+```
+
+Set `ETAG` to the reviewed ETag, including its quotes. Upload the complete new list with the same [put-object command](https://docs.aws.amazon.com/cli/latest/reference/s3api/put-object.html), replacing `--if-none-match '*'` with `--if-match "$ETAG"`. On a conflict, review the newer version first. Remove the temporary local copy after use.
+
+An upload starts no workflow. Plan both environments and run Deploy from `main`. Production checks the version fingerprint against dev in the same run before applying. If the list changed while waiting for approval, start a fresh Deploy so dev checks the new version first.
+
+To roll back the list, restore the last good S3 version as a new current version with approval. Check the content type, then repeat the deployment. Never delete the object to roll back. To revert the reader code, first restore and verify the old secrets and local assignments. Revert the IAM exception only after both environments have stopped reading the object.
+
+#### Profile settings
+
+The three optional settings still come from GitHub through `TF_VAR_*` in workflows and from `secrets.auto.tfvars` locally.
 
 | Variable | Where it lands | What it is |
 |---|---|---|
-| `admin_emails` | the `/admin` Access application's policy | The two adults' addresses, `ADMIN_EMAILS_<ENV>` in GitHub. Empty creates no application, and the server refuses the page until one exists. |
 | `kids_doh_url` | the Lambda's `KIDS_DOH_URL` | The Kids location's DNS over HTTPS endpoint, the Zero Trust root's `kids_doh_url` output; `KIDS_DOH_URL` in GitHub. |
 | `adults_doh_url` | the Lambda's `ADULTS_DOH_URL` | The Adults location's endpoint, the root's `adults_doh_url` output; `ADULTS_DOH_URL` in GitHub. |
 | `gateway_root_ca_pem` | the Lambda's `GATEWAY_ROOT_CA_PEM` | The Gateway root certificate as PEM, the root's `gateway_root_ca_pem` output; `GATEWAY_ROOT_CA_PEM` in GitHub. |
 
-Empty means not configured yet: the page says so and serves no file with a placeholder in it. The plan refuses an endpoint that is not a Gateway one, anything but exactly one PEM certificate, and a certificate too large for the Lambda environment's 4 KB cap. The same two addresses enroll devices in `zero-trust/` (`enrollment_emails`), where they are set by hand.
+Empty means not configured yet: the page says so and serves no file with a placeholder in it. The plan refuses an endpoint that is not a Gateway one, anything but exactly one PEM certificate, and a certificate too large for the Lambda environment's 4 KB cap.
 
 ### Inviting Members
 
@@ -312,7 +364,7 @@ Each role trusts exactly one token subject, with an exact match (no wildcards), 
 
 | Role | Trusts a token from | May |
 |---|---|---|
-| `the-lobby-pr-planner` | any pull request in `CraigDevJohnson/the-lobby` | Read what a plan needs (the AWS `ReadOnlyAccess` policy, less the denies below) and read state under `the-lobby/dev/`. Write nothing; plans run with `-lock=false`, so it never touches a lock file. |
+| `the-lobby-pr-planner` | any pull request in `CraigDevJohnson/the-lobby` | Read what a plan needs (the AWS `ReadOnlyAccess` policy, less the denies below) and read dev state plus the shared Family devices list. Write nothing; plans run with `-lock=false`, so it never touches a lock file. |
 | `the-lobby-dev-deployer` | a job that targets the GitHub environment `dev` | Everything the planner may, plus write `the-lobby/dev/*` state; create, change and delete the `site-dev-*` Lambda, log groups, DynamoDB table and IAM role, the hostname's certificate and the `site-dev-*` EventBridge rules and their targets (the daily iCloud update, #103); change or delete the recorded dev API and exact custom domain; manage their children and tags; and manage the CloudWatch Logs delivery that carries the API's access log. |
 | `the-lobby-prod-deployer` | a job that targets the GitHub environment `production` | The same, for `site-prod-*` and `the-lobby/prod/*`. |
 
@@ -362,6 +414,6 @@ tofu init -backend=false
 tofu test
 ```
 
-The tests mock the providers, so they run without credentials and touch nothing. The zero-trust tests check that both locations answer DNS over HTTPS only, that every DNS policy is scoped to a location, that the enrollment application allows exactly the adults by one-time code, that decryption and the proxies follow `inspect_https` while the certificate stays selected, that every DNS location sets the fields provider 5.x cannot leave unknown, and that the Do Not Inspect policy for named apps exists only when apps are named; `task infra:zero-trust:scope` checks that the root declares nothing but Cloudflare Zero Trust types. The bootstrap tests check that each role trusts exactly its own GitHub subject, that the planner's own policy holds no write action and reads only dev's state, that each role carries the `no-secret-reads` denies for its own environment, that each deployer's API Gateway writes name its exact API, domain and tag identities, that the dev deployer has an exact production deny, that each deployer names only its own environment's other resources and state, its EventBridge rules included, and that the budget is $5 on the `Site` tag. These assertions inspect generated policy JSON; the mocked provider does not simulate AWS authorization or API Gateway service behavior.
+The tests mock the providers, so they run without credentials and touch nothing. The zero-trust tests check that both locations answer DNS over HTTPS only, that every DNS policy is scoped to a location, that the enrollment application allows exactly the adults by one-time code, that decryption and the proxies follow `inspect_https` while the certificate stays selected, that every DNS location sets the fields provider 5.x cannot leave unknown, and that the Do Not Inspect policy for named apps exists only when apps are named; `task infra:zero-trust:scope` checks that the root declares nothing but Cloudflare Zero Trust types. The bootstrap tests check that each role trusts exactly its own GitHub subject, that the planner's own policy holds no write action and reads only dev's state, that each role's inline policies fit the quota and allow only the three required reads on the shared list outside its state, that each deployer's API Gateway writes name its exact API, domain and tag identities, that the dev deployer has an exact production deny, that each deployer names only its own environment's other resources and state, its EventBridge rules included, and that the budget is $5 on the `Site` tag. These assertions inspect generated policy JSON; the mocked provider does not simulate AWS authorization or API Gateway service behavior.
 
-`task infra:check` runs all of these. It also runs `infra/inputs_test.sh`, which runs `infra/inputs.sh` against a stand-in for the `aws` command and checks that a pull writes mode 600, prints no file's content and leaves a local file that differs alone without `FORCE=1`, that a push refuses a path outside the four, and that an `aws` call that fails is an error and is not taken for a missing file ([Private input files](#private-input-files)). And it runs `.github/scripts/tofu_test.sh`, which runs the pipeline's `.github/scripts/tofu.sh` against a stand-in for the `tofu` command and checks that a plan is neither saved nor applied, that an apply applies exactly the plan it saved, that it refuses a plan that deletes or replaces the API or the custom domain and still applies one that deletes what sits under them, that a saved plan it cannot read is not applied, and that nothing from inside a plan is printed ([Replacing or removing an API or its custom domain](#replacing-or-removing-an-api-or-its-custom-domain)).
+`task infra:check` runs all of these. It also runs `infra/inputs_test.sh`, which runs `infra/inputs.sh` against a stand-in for the `aws` command and checks that a pull writes mode 600, prints no file's content and leaves a local file that differs alone without `FORCE=1`, that a push refuses a path outside the four, and that an `aws` call that fails is an error and is not taken for a missing file ([Private input files](#private-input-files)). And it runs `.github/scripts/tofu_test.sh`, which runs the pipeline's `.github/scripts/tofu.sh` against a stand-in for the `tofu` command and checks that a plan is neither saved nor applied, that an apply applies exactly the plan it saved, that it refuses a plan that deletes or replaces the API or the custom domain and still applies one that deletes what sits under them, that a saved plan it cannot read is not applied, that production refuses a different or missing Family devices list revision, and that no private plan details are printed ([Replacing or removing an API or its custom domain](#replacing-or-removing-an-api-or-its-custom-domain)).

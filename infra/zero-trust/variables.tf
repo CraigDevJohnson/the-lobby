@@ -5,7 +5,7 @@ variable "cloudflare_account_id" {
 }
 
 variable "enrollment_emails" {
-  description = "Who may enroll a device in the Zero Trust organisation with the Cloudflare One Agent: the two adults' addresses. Personal data, so it is set in the gitignored zero-trust.auto.tfvars (copy zero-trust.auto.tfvars.example) and never committed. Both addresses also go in the /admin page's list (modules/site, admin_emails)."
+  description = "Who may enroll a device in the Zero Trust organisation with the Cloudflare One Agent: the two adults' addresses. Personal data, so it is set in the gitignored zero-trust.auto.tfvars (copy zero-trust.auto.tfvars.example) and never committed. The /admin Access list is independent (ADR 0020)."
   type        = list(string)
 
   validation {
