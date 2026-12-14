@@ -67,7 +67,7 @@ resource "aws_iam_role_policy_attachment" "pr_planner_read_only" {
 # ReadOnlyAccess already includes s3:Get* and s3:List*; this spells the
 # state bucket out so the planner's one real need does not hang on a
 # managed policy AWS may change. Pull requests only ever plan dev, so the
-# planner reads dev's state and nothing else (see no_secret_reads below).
+# planner reads dev's state and the shared /admin list (see no_secret_reads).
 resource "aws_iam_role_policy" "pr_planner_state" {
   name = "state-read"
   role = aws_iam_role.pr_planner.id
@@ -426,9 +426,8 @@ resource "aws_iam_role_policy" "dev_cannot_change_production_api_gateway" {
 #   variables in state, and send them all again on every apply. Which
 #   functions a role can read at all is the last deny in this list, and
 #   it is the only thing between a dev role and production's variables;
-# - any S3 object outside its own environment's state prefix: the other
-#   environment's state, bootstrap's and zero-trust's, the private input
-#   files under the-lobby/inputs/, and the other Tools' state;
+# - object reads outside its own state and the shared /admin list.
+#   The private files under the-lobby/inputs/ stay off limits;
 # - the settings of any Lambda function outside its own environment
 #   (<name>-<environment>-*), since they carry its environment variables,
 #   and the account-wide function list, which carries them too.
@@ -436,6 +435,7 @@ resource "aws_iam_role_policy" "dev_cannot_change_production_api_gateway" {
 # The planner counts as dev: pull requests only ever plan dev.
 
 locals {
+  admin_list_arn = "${aws_s3_bucket.state.arn}/the-lobby/config/admin-emails.json"
   pipeline_roles = {
     "pr-planner"    = { role = aws_iam_role.pr_planner.id, environment = "dev" }
     "dev-deployer"  = { role = aws_iam_role.deployer["dev"].id, environment = "dev" }
@@ -493,10 +493,21 @@ resource "aws_iam_role_policy" "no_secret_reads" {
         }
       },
       {
-        Sid         = "DenyOtherStateObjects"
-        Effect      = "Deny"
-        Action      = ["s3:GetObject*"]
-        NotResource = ["${aws_s3_bucket.state.arn}/${local.environments[each.value.environment].state_prefix}/*"]
+        Sid    = "DenyOtherStateObjects"
+        Effect = "Deny"
+        Action = ["s3:GetObject*"]
+        NotResource = [
+          "${aws_s3_bucket.state.arn}/${local.environments[each.value.environment].state_prefix}/*",
+          local.admin_list_arn,
+        ]
+      },
+      {
+        # ReadOnlyAccess supplies these reads. The provider fetches the
+        # version it just looked up and also reads the object's tags.
+        Sid       = "LimitAdminList"
+        Effect    = "Deny"
+        NotAction = ["s3:GetObject", "s3:GetObjectVersion", "s3:GetObjectTagging"]
+        Resource  = [local.admin_list_arn]
       },
       {
         Sid    = "DenyOtherFunctionSettings"
