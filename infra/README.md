@@ -230,7 +230,9 @@ Use Content-Type `application/json` and a nonempty JSON array of plain email str
 1. **Enable reads and seed the object.** Merge the bootstrap change first, with the existing readers and both GitHub secrets still in place. Use the [current bootstrap inputs](#private-input-files) from S3. Compare the plan to unchanged main. Expect only three in-place updates to the `no-secret-reads` policies. Stop if the plan would change API Gateway permissions or use `not-configured` for an existing API ID. Apply only with Craig's approval. Compare the two deployed `/admin` policies privately. If they differ, ask Craig which addresses to keep. With approval, upload the agreed list in its current order.
 2. **Switch the readers.** Run the new PR's dev Plan and check both environments privately. OpenTofu can show an in-place update on the first plan because the new reader marks the policy sensitive. Verify that all application values match, including the ID, audience and rules. Stop on any unexpected changes. Merge the reader change only after both plans pass. Follow Deploy through dev and the production approval. Verify the Access redirects and profile downloads on both hostnames.
 
-For each environment, run this check in the root with `PLAN` set to the private saved plan. It prints only a boolean. Require `true` and a successful exit, then remove the plan.
+For a local plan, supply the same [profile settings](#profile-settings) as Deploy. Stop if the Lambda would lose either DNS endpoint or the root certificate. A plan can preserve Access and still disable profile downloads.
+
+The following check covers only the Access application. For each environment, run it in the root with `PLAN` set to the private saved plan. It prints only a boolean. Require `true` and a successful exit, then remove the plan.
 
 ```sh
 set -o pipefail
