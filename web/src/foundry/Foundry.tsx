@@ -90,20 +90,6 @@ const inView = (el: Element) => {
 // How long the line after Check again or Retry stays: it speaks of the check
 // just made, and would soon read as news about a later one.
 const RECHECKED_MS = 10_000;
-// How long a refused change waits for the check it prompts. The backend
-// answers a check within 8 seconds; past this the page stops waiting.
-const RECHECK_MS = 12_000;
-
-// within is the promise's value, or null if it takes longer than `ms`.
-function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
-  return new Promise((resolve) => {
-    const t = window.setTimeout(() => resolve(null), ms);
-    void p.then((v) => {
-      window.clearTimeout(t);
-      resolve(v);
-    });
-  });
-}
 
 // How long a tab coming back waits for its own check before showing an old
 // state as possibly out of date. A quick answer lands first, so the card
@@ -363,7 +349,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     async (of: Change, answer: ChangeAnswer, id: number) => {
       if (answer.kind === "refused") {
         const checkId = ++latest.current;
-        const status = await within(getStatus(admin), RECHECK_MS);
+        const status = await getStatus(admin);
         const reason = refusalSaid(answer);
         // The stop's question goes with a refused stop. If focus was still
         // in it and Stop Foundry is still offered, focus goes back there;
@@ -375,10 +361,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
           focusNext.current = "stop";
           hadFocus.current = null;
         };
-        // The check gave no answer in time, or a newer one overtook it:
-        // the card stays as it is, and says what was refused. The page's
-        // own checks start again and the next answer takes the notice away.
-        if (!status || checkId !== latest.current) {
+        if (checkId !== latest.current) {
           noteFocus();
           refocus(shown.current);
           setRequest({ kind: "refused", message: reason });

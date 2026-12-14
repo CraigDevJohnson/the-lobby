@@ -10,11 +10,11 @@ import {
   MAX_MINE,
   takeGoogleTeams,
   ToolError,
-  type CalendarStatus,
   type MyCalendar,
   type TeamSchedule,
 } from "./api";
 import { PitchCalendar } from "./art";
+import { shownStatus, useCalendarRead } from "./calendarRead";
 import { Delivery } from "./Delivery";
 import { Finder } from "./Finder";
 import { Games } from "./Games";
@@ -35,8 +35,6 @@ import {
 } from "./logic";
 import { Dots, Icon, LeagueDown, ToolDown } from "./parts";
 import "../ToolWorlds.css";
-
-type Calendars = { owner: string; google: CalendarStatus | null; icloud: CalendarStatus | null };
 
 // The Let's Plan Soccer screen (.impeccable/surfaces/route-soccer.md): find Boise
 // Teams, review their games, then take them to a calendar as a download or a
@@ -119,40 +117,11 @@ export function LetsPlanSoccer() {
     return () => stop.abort();
   }, [owner, reads]);
   const readMineAgain = useCallback(() => setReads((n) => n + 1), []);
-  // The Member's Google and iCloud Calendar, read once per Member: whether
-  // each is offered, connected, and getting the daily update (null while
-  // asking). Neither is offered when its status can't be read, so the page
-  // never waits on it. Kept with whose they are, like My calendar.
-  const [calendars, setCalendars] = useState<Calendars | null>(null);
-  const google = calendars?.owner === owner ? calendars.google : null;
-  const icloud = calendars?.owner === owner ? calendars.icloud : null;
-  const setStatus = useCallback(
-    (which: "google" | "icloud", status: CalendarStatus) =>
-      setCalendars((c) => (c?.owner === ownerNow.current ? { ...c, [which]: status } : c)),
-    [],
-  );
-  const setGoogle = useCallback((s: CalendarStatus) => setStatus("google", s), [setStatus]);
-  const setICloud = useCallback((s: CalendarStatus) => setStatus("icloud", s), [setStatus]);
-  useEffect(() => {
-    if (!owner) return;
-    setCalendars({ owner, google: null, icloud: null });
-    const stop = new AbortController();
-    const off = { available: false, connected: false };
-    for (const [which, read] of [
-      ["google", getGoogle],
-      ["icloud", getICloud],
-    ] as const) {
-      read(stop.signal).then(
-        (status) => {
-          if (!stop.signal.aborted) setStatus(which, status);
-        },
-        () => {
-          if (!stop.signal.aborted) setStatus(which, off);
-        },
-      );
-    }
-    return () => stop.abort();
-  }, [owner, setStatus]);
+
+  const googleRead = useCalendarRead(owner, getGoogle);
+  const icloudRead = useCalendarRead(owner, getICloud);
+  const google = shownStatus(googleRead?.read);
+  const icloud = shownStatus(icloudRead?.read);
   const support = dailySupport(owner, google, icloud);
   const dailyActive = hasActiveDailyUpdate(google, icloud);
   const addMine = useCallback(
@@ -460,6 +429,10 @@ export function LetsPlanSoccer() {
                   onChooseTeams={chooseRemembered}
                   canOpenConnected={!any && support === "available" && !manageConnected}
                   onOpenConnected={openConnected}
+                  calendars={[
+                    { name: "Google Calendar", calendar: googleRead },
+                    { name: "iCloud Calendar", calendar: icloudRead },
+                  ]}
                 />
               )}
               {!any && showConnectedOnly && (
@@ -472,9 +445,9 @@ export function LetsPlanSoccer() {
                   owner={owner}
                   googleBack={googleBack}
                   google={google}
-                  onGoogleChange={setGoogle}
+                  onGoogleChange={googleRead?.onStatusChange}
                   icloud={icloud}
-                  onICloudChange={setICloud}
+                  onICloudChange={icloudRead?.onStatusChange}
                 />
               )}
               {any && (
@@ -486,9 +459,9 @@ export function LetsPlanSoccer() {
                   owner={owner}
                   googleBack={googleBack}
                   google={google}
-                  onGoogleChange={setGoogle}
+                  onGoogleChange={googleRead?.onStatusChange}
                   icloud={icloud}
-                  onICloudChange={setICloud}
+                  onICloudChange={icloudRead?.onStatusChange}
                   onFindNextSession={findNextForTeams}
                 />
               )}

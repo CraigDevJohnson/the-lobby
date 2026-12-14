@@ -29,12 +29,14 @@ import {
 } from "./api";
 import { editorSpot, has, hasReceivedWish, isDraft, moveDestinations, moveWish, otherEditableLists, rebase, type Edit, type OpenEdit } from "./edit";
 import { applyEdit, EditWishList, type Intent } from "./EditWishList";
+import { defaultGiftSearch, type GiftSearch } from "./find";
+import { FindGift, showInListID } from "./FindGift";
 import { useViewRise } from "./Moves";
 import { MoveWish } from "./MoveWish";
 import { isOwnPersonalList, purchaseOutcome, sortLists, type Outcome } from "./purchases";
 import { ShareWishList } from "./ShareWishList";
 import { ExternalWishLists } from "./StoreLogo";
-import { activeListFull, ListName, ListNotes, ReceivedWishes, WishCollection, type Slot } from "./WishCollection";
+import { activeListFull, wishHeadingID, ListName, ListNotes, ReceivedWishes, WishCollection, type Slot } from "./WishCollection";
 import { YourPurchases } from "./YourPurchases";
 import "./wish.css";
 
@@ -43,7 +45,9 @@ import "./wish.css";
 // open draft stays on the board, which then shows the draft alone.
 type View = { kind: "checking" } | { kind: "ok"; value: Family; lost?: Problem } | Problem;
 type Panel = OpenEdit | { kind: "share"; id: string } | { kind: "move"; listID: string; wishID: string };
-type Target = { kind: "default" } | { kind: "list"; id: string } | { kind: "purchases" };
+type FamilyView = "purchases" | "find";
+type Target = { kind: "default" } | { kind: "list"; id: string; foundWishID?: string } | { kind: FamilyView };
+const familyViewNames: Record<FamilyView, string> = { purchases: "Your purchases", find: "Find a gift" };
 
 const receivedProblems: Record<string, string> = {
   conflict: "This list changed. Check the latest list, then try again.",
@@ -214,6 +218,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
 }) {
   const [family, setFamily] = useState(initial);
   const [target, setTarget] = useState<Target>({ kind: "default" });
+  const [giftSearch, setGiftSearch] = useState<GiftSearch>(defaultGiftSearch);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -229,10 +234,11 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   const directory = useRef<HTMLElement>(null);
   const sorted = sortLists(family.lists);
   const personal = sorted.find(isOwnPersonalList);
-  const viewingPurchases = target.kind === "purchases";
-  const list = viewingPurchases
+  const familyView: FamilyView | null = target.kind === "purchases" || target.kind === "find" ? target.kind : null;
+  const list = familyView
     ? undefined
     : (target.kind === "list" ? sorted.find((entry) => entry.id === target.id) : undefined) ?? personal ?? sorted[0];
+  const foundWishID = target.kind === "list" && target.id === list?.id ? target.foundWishID : undefined;
   const edit = panel && panel.kind !== "share" && panel.kind !== "move" ? panel : null;
   const otherLists = list ? otherEditableLists(list, sorted) : [];
   const canMove = otherLists.length > 0;
@@ -247,7 +253,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   const editing = edit !== null;
   const drafting = edit !== null && isDraft(edit);
   const spot = edit ? editorSpot(edit, list) : "top";
-  useViewRise(view, viewingPurchases ? "purchases" : list?.id ?? "none");
+  useViewRise(view, familyView ?? list?.id ?? "none");
   useStickyWhileItFits(directory);
 
   useLayoutEffect(() => {
@@ -343,12 +349,16 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
 
   // On a phone the picker folds away behind its toggle once a choice is
   // made, so focus goes to the toggle, which now names the choice.
-  function choose(next: Target) {
+  function choose(next: Target, focusID?: string) {
     setTarget(next);
     setStatus("");
     setProblem(null);
     setPickerOpen(false);
-    if (pickerToggle.current?.getClientRects().length) requestAnimationFrame(() => pickerToggle.current?.focus());
+    if (focusID) {
+      requestAnimationFrame(() => { (document.getElementById(focusID) ?? detailTitle.current)?.focus(); });
+    } else if (pickerToggle.current?.getClientRects().length) {
+      requestAnimationFrame(() => pickerToggle.current?.focus());
+    }
   }
 
   function begin(next: Panel) {
@@ -402,12 +412,12 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     return purchaseOutcome(wish, asked, await change(() => setPurchase(target.id, wish.id, asked)));
   }
 
-  async function move(target: WishList, wish: Wish, by: -1 | 1): Promise<Outcome> {
-    const next = moveWish(target, wish.id, by);
+  async function move(target: WishList, wish: Wish, toIndex: number): Promise<Outcome> {
+    const next = moveWish(target, wish.id, toIndex);
+    if (!next) return { ok: true, message: "" };
     const refused = await change(() => saveList(next));
     if (!refused) {
-      const place = next.wishes.findIndex((item) => item.id === wish.id) + 1;
-      return { ok: true, message: `Moved ${wish.title} to ${place} of ${next.wishes.length}.` };
+      return { ok: true, message: `Moved ${wish.title} to ${toIndex + 1} of ${next.wishes.length}.` };
     }
     return {
       ok: false,
@@ -568,7 +578,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
           onClick={() => setPickerOpen((was) => !was)}
         >
           <span className="wish-picker-choice">
-            {viewingPurchases ? "Your purchases" : list ? <ListName list={list} /> : "No lists yet"}
+            {familyView ? familyViewNames[familyView] : list ? <ListName list={list} /> : "No lists yet"}
           </span>
           <span className="wish-picker-change">Change list</span>
           <svg className="wish-picker-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -596,11 +606,18 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
           )}
           <div className="wish-directory-views">
             <PickerEntry
-              chosen={viewingPurchases && !creating}
+              chosen={familyView === "purchases" && !creating}
               disabled={open || busy}
               onChoose={() => choose({ kind: "purchases" })}
             >
               <span>Your purchases</span>
+            </PickerEntry>
+            <PickerEntry
+              chosen={familyView === "find" && !creating}
+              disabled={open || busy}
+              onChoose={() => choose({ kind: "find" })}
+            >
+              <span>Find a gift</span>
             </PickerEntry>
           </div>
         </div>
@@ -612,8 +629,20 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
       <section id="wish-detail" className="wish-panel wish-detail" aria-labelledby="wish-detail-heading">
         <div className="wish-detail-header">
           <h2 id="wish-detail-heading" ref={detailTitle} tabIndex={-1}>
-            {lost ? "Your draft" : creating ? "Wishes" : viewingPurchases ? "Your purchases" : list ? `${list.name}’s list` : "Wishes"}
+            {lost ? "Your draft" : creating ? "Wishes" : familyView ? familyViewNames[familyView] : list ? `${list.name}’s list` : "Wishes"}
           </h2>
+          {list && foundWishID && !open && !lost && (
+            <div className="wish-actions">
+              <button
+                className="quiet-button"
+                type="button"
+                disabled={busy}
+                onClick={() => choose({ kind: "find" }, showInListID(list.id, foundWishID))}
+              >
+                Back to Find a gift
+              </button>
+            </div>
+          )}
           {list?.editable && !open && (
             <div className="wish-actions">
               {list.wishes.length < limit.wishes && (
@@ -665,27 +694,30 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
           />
         )}
         <div ref={view}>
-          {!viewingPurchases && !list && !edit && (
+          {!familyView && !list && !edit && (
             <div className="wish-start">
               <p className="wish-empty">No lists yet. Start your list to add a gift idea.</p>
               <button className="tactile tactile-small" type="button" onClick={() => start("personal")}>Start your list</button>
             </div>
           )}
-          {viewingPurchases && !creating && (
+          {familyView === "purchases" && !creating && (
             <YourPurchases
               lists={sorted}
               busy={busy}
               onPurchase={(targetList, wish, asked) => purchase(targetList, wish, asked)}
-              onOpenList={(id) => {
-                setTarget({ kind: "list", id });
-                setStatus("");
-                setProblem(null);
-                requestAnimationFrame(() => { detailTitle.current?.focus(); });
-              }}
+              onOpenList={(id) => choose({ kind: "list", id }, "wish-detail-heading")}
               onDone={(message) => {
                 setStatus(message);
                 if (message) requestAnimationFrame(() => { if (document.activeElement === document.body) detailTitle.current?.focus(); });
               }}
+            />
+          )}
+          {familyView === "find" && !creating && (
+            <FindGift
+              lists={family.lists}
+              giftSearch={giftSearch}
+              onChange={setGiftSearch}
+              onShow={(id, wishID) => choose({ kind: "list", id, foundWishID: wishID }, wishHeadingID(wishID))}
             />
           )}
           {/* While access is lost the board keeps only the row of a draft opened there. */}
@@ -705,9 +737,11 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
                 quiet={lost !== null}
                 busy={busy}
                 board
+                foundWishID={foundWishID}
                 onPurchase={open ? undefined : (wish, asked) => purchase(list, wish, asked)}
                 editing={list.editable && !open ? {
-                  onMove: (wish, by) => move(list, wish, by),
+                  revision: list.revision,
+                  onMove: (wish, toIndex) => move(list, wish, toIndex),
                   onEdit: (wish) => begin({ kind: "wish", list, wish, added: 0 }),
                   onReceive: (wish) => void changeReceived(list, wish, "receive"),
                   onMoveToList: canMove ? (wish) => begin({ kind: "move", listID: list.id, wishID: wish.id }) : undefined,

@@ -157,7 +157,28 @@ export type CalendarStatus = {
 };
 export type CalendarAdded = { added: number; updated: number; failed: number };
 
-export const getGoogle = (signal?: AbortSignal) => json<CalendarStatus>("/google", { signal });
+const CALENDAR_STATUS_TIMEOUT_MS = 12_000;
+
+async function readCalendarStatus(provider: CalendarProvider, signal?: AbortSignal): Promise<CalendarStatus> {
+  const deadline = AbortSignal.timeout(CALENDAR_STATUS_TIMEOUT_MS);
+  const status = await json<CalendarStatus>(`/${provider}`, {
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+  });
+  if (
+    typeof status?.available !== "boolean" ||
+    typeof status.connected !== "boolean" ||
+    (status.connected && !status.available) ||
+    (status.account !== undefined && typeof status.account !== "string") ||
+    (status.calendars !== undefined &&
+      (!Array.isArray(status.calendars) ||
+        !status.calendars.every((c) => typeof c?.id === "string" && typeof c.name === "string")))
+  ) {
+    throw new ToolError("tool");
+  }
+  return status;
+}
+
+export const getGoogle = (signal?: AbortSignal) => readCalendarStatus("google", signal);
 
 // Writes the download's games into the chosen calendar, and keeps that choice.
 export const addToGoogle = (choice: object, calendarID: string) =>
@@ -197,7 +218,7 @@ export function takeGoogleTeams(): { teams: TeamSummary[]; checked?: string[] } 
 // access: whether it's set up here, and their connection when they have one.
 // Apple has no consent screen, so connecting sends the Apple Account address
 // and an app-specific password from the page; neither is kept in the browser.
-export const getICloud = (signal?: AbortSignal) => json<CalendarStatus>("/icloud", { signal });
+export const getICloud = (signal?: AbortSignal) => readCalendarStatus("icloud", signal);
 
 export const connectICloud = (appleID: string, password: string) =>
   json<CalendarStatus>("/icloud/connect", post({ apple_id: appleID, password }));

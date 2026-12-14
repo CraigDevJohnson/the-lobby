@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { limit, type ListInput, type WishInput, type WishList } from "./api.ts";
+import { limit, type ListInput, type Wish, type WishInput, type WishList } from "./api.ts";
 import { editorSpot, isDraft, isRemoval, moveDestinations, moveSharing, moveWish, otherEditableLists, placeWish, rebase, removalWords, selectedDestination, type Edit } from "./edit.ts";
 
 const amazon = "https://www.amazon.com/hz/wishlist/ls/EXAMPLE123";
@@ -11,13 +11,39 @@ const newWish = "d".repeat(32);
 const list = (revision: number, ...wishes: WishInput[]): WishList => ({ id: "1".repeat(32), kind: "managed", name: "Robin", notes: "Size 2T", links: [amazon], revision, editable: true, wishes, received: [] });
 const titles = ({ wishes }: ListInput) => wishes.map((wish) => wish.title).join(" ");
 
-test("a wish moves one place and stops at the ends of the list", () => {
+function movedList(saved: ListInput, id: string, toIndex: number) {
+  const result = moveWish(saved, id, toIndex);
+  assert.ok(result);
+  return result;
+}
+
+test("a wish moves to the place asked for and the others keep their order", () => {
   const saved = list(1, a, b, c);
-  assert.equal(titles(moveWish(saved, c.id, -1)), "A C B");
-  assert.equal(titles(moveWish(saved, a.id, 1)), "B A C");
-  assert.equal(titles(moveWish(saved, a.id, -1)), "A B C");
-  assert.equal(titles(moveWish(saved, c.id, 1)), "A B C");
+  assert.equal(titles(movedList(saved, c.id, 1)), "A C B");
+  assert.equal(titles(movedList(saved, a.id, 1)), "B A C");
+  assert.equal(titles(movedList(saved, c.id, 0)), "C A B");
+  assert.equal(titles(movedList(saved, a.id, 2)), "B C A");
   assert.equal(titles(saved), "A B C");
+});
+
+test("the last of 50 wishes moves first in one copy that keeps every wish, its marks and the revision", () => {
+  const wishes: Wish[] = Array.from({ length: 50 }, (_, i) => ({
+    id: i.toString(16).padStart(32, "0"),
+    title: `W${i + 1}`,
+    purchase: i % 7 === 0 ? { purchased: true, total: 1, yours: 0 } : undefined,
+  }));
+  const saved = list(7, ...wishes);
+  const moved = movedList(saved, wishes[49].id, 0);
+  assert.deepEqual(moved.wishes, [wishes[49], ...wishes.slice(0, 49)]);
+  assert.equal(moved.revision, 7);
+  assert.deepEqual(saved.wishes, wishes);
+});
+
+test("a move that would change nothing gives no list to save", () => {
+  const saved = list(1, a, b, c);
+  assert.equal(moveWish(saved, b.id, 1), null);
+  assert.equal(moveWish(saved, newWish, 0), null);
+  for (const to of [-1, 3, 1.5, Number.NaN]) assert.equal(moveWish(saved, a.id, to), null);
 });
 
 test("a move offers only other editable lists, including full lists and duplicate wishes as unavailable", () => {
@@ -116,7 +142,7 @@ test("a draft survives its wish or its list being removed", () => {
 
 test("moving, adding and changing wishes keep the list notes", () => {
   const saved = list(1, a, b);
-  for (const next of [moveWish(saved, b.id, -1), placeWish(saved, c), placeWish(saved, { ...a, title: "A2" })]) {
+  for (const next of [movedList(saved, b.id, 0), placeWish(saved, c), placeWish(saved, { ...a, title: "A2" })]) {
     assert.equal(next.notes, "Size 2T");
   }
 });
@@ -134,7 +160,7 @@ test("after a conflict list notes go onto the saved list and say whether the sav
 
 test("moving, adding and changing wishes keep the external wish lists", () => {
   const saved = list(1, a, b);
-  for (const next of [moveWish(saved, b.id, -1), placeWish(saved, c), placeWish(saved, { ...a, title: "A2" })]) {
+  for (const next of [movedList(saved, b.id, 0), placeWish(saved, c), placeWish(saved, { ...a, title: "A2" })]) {
     assert.deepEqual(next.links, [amazon]);
   }
 });

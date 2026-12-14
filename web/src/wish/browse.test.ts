@@ -246,6 +246,7 @@ test("the count says how many wishes show, and how many of them are left to buy 
   const plain = [wish("a"), wish("b"), wish("c")];
   assert.equal(wishCount(plain, plain), "3 wishes.");
   assert.equal(wishCount([wish("a")], [wish("a")]), "1 wish.");
+  assert.equal(wishCount(shopping.slice(0, 1), []), "Showing 0 of 1 wish, 0 still available.");
   assert.equal(wishCount(plain, plain.slice(0, 1)), "Showing 1 of 3 wishes.");
   assert.equal(wishCount(shopping, shopping), "3 wishes, 1 still available.");
   assert.equal(wishCount(shopping, shopping.slice(1)), "Showing 2 of 3 wishes, 0 still available.");

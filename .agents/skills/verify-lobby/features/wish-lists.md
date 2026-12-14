@@ -10,6 +10,7 @@ A Member with the Wish Lists grant keeps a list of gift ideas, sees the family's
 - `wish-added` shows when each wish was added, to its editor, to the family and on a Share link, and the share panel says so. An edit, a move and every later save keep the date. A wish saved before the site kept dates shows none, and Your purchases shows no dates.
 - `wish-conflict` refuses a change made on a page that is behind, when the list was saved from somewhere else since, and keeps what was typed.
 - `wish-family` shows one Member's list, with its wishes, to another Member.
+- `wish-move-to` moves a wish directly to a selected position with one save. Cancel and the current position leave the list unchanged.
 - `wish-newest` sorts a list newest first, with a wish that has no date last, and puts the saved order back.
 - `wish-list-notes` shows list notes to the family and adds them to a Share link only when the editor chooses.
 - `wish-share` makes a Share link and turns it off again.
@@ -17,6 +18,7 @@ A Member with the Wish Lists grant keeps a list of gift ideas, sees the family's
 - `wish-purchase` marks a wish purchased for other shoppers, lets the same browser undo it, and hides the mark from the list's owner on `/wish` and on the Share link. What the owner's page reads from the site, and the dates the family and the shoppers see, stay as they were.
 - `wish-external-links` links a list to wish lists at other stores and removes the links. Each shows as that store's logo, or as a globe and the address for a store the site does not know, linked to the store's list, to the editor, to the family and on a Share link, under the words "External wish lists". A list without any shows nothing about them. A link typed without its scheme, such as `lists.shop.example/two`, is saved with `https://`. The browser refuses a link that is not a web address before it sends anything.
 - `wish-purchase-taken` refuses to mark a wish that another shopper has marked since the page was opened.
+- `wish-find` shows a shopper, under **Find a gift** in the family picker, the active wishes they can buy on every list but their own, never a Received one, starting on Available. Budget, Occasion, search and purchase status hold across every list, so Under $25 leaves out untagged wishes even on a list with no match, and a wish for two with one bought stays. **Show in list** opens the right list, two lists holding one wish ID included, with focus on that wish, and **Back to Find a gift** brings back the same search, read again after a purchase, an empty match included. A list deleted with its Member never shows.
 - `wish-focus` keeps keyboard focus where a person can go on from. A closed panel gives it back to the control that opened it, or to the list's heading when that control is gone, and a wish's form, which opens in the wish's place, gives it back to that wish or the nearest one shown. Save keeps it while the site is slow to answer, and nothing in the panel changes, closes or is sent again until the answer comes. A refused Purchase mark gives focus to its problem on `/wish` and on a Share link, and the problem keeps it when the list read again takes the button away. In Your purchases, one that takes its control away gives focus to the problem, and one that leaves its control keeps focus there.
 
 ## How to get to it (user POV)
@@ -41,6 +43,11 @@ Preconditions:
 - **Remove a wish.** A wish is removed from its Edit form, which opens in the wish's place and asks first. Run `lobby-verify browser click --role button --name "Edit A mistake"`, `lobby-verify browser click --role button --name "Remove this wish"`, `lobby-verify browser expect --role heading --name "Remove wish?"` and `lobby-verify browser expect --role paragraph --text "This can't be undone."`. **Keep the wish** goes back to the form: `lobby-verify browser click --role button --name "Keep the wish"`, `lobby-verify browser expect --role button --name "Remove this wish" --state focused` and `lobby-verify browser expect --role textbox --name "Wish title" --value "A mistake"`. Run `lobby-verify browser click --role button --name "Remove this wish"` and `lobby-verify browser click --role button --name "Remove wish"`, then `lobby-verify browser expect --role status --text "Wish removed."` and `lobby-verify browser expect --role button --name "Edit A kite" --state focused`. Read the list again from the site: `lobby-verify browser open /wish`, `lobby-verify browser expect --role heading --name "A kite"` and `lobby-verify browser expect --role heading --name "A mistake" --absent --timeout 1000`.
 - **Dates from other days.** Every wish a run adds is dated today, so a fixture gives two wishes a date from another day, and takes a third's date away, as a wish saved before the site kept dates has none. Add three wishes: `lobby-verify browser click --role button --name "Add a wish"`, `lobby-verify browser fill --role textbox --name "Wish title" --value "A yo-yo"`, `lobby-verify browser click --role button --name "Save"` and `lobby-verify browser expect --role heading --name "A yo-yo"`, then `lobby-verify browser click --role button --name "Add a wish"`, `lobby-verify browser fill --role textbox --name "Wish title" --value "A puzzle"`, `lobby-verify browser click --role button --name "Save"` and `lobby-verify browser expect --role heading --name "A puzzle"`, then `lobby-verify browser click --role button --name "Add a wish"`, `lobby-verify browser fill --role textbox --name "Wish title" --value "A ball"`, `lobby-verify browser click --role button --name "Save"` and `lobby-verify browser expect --role heading --name "A ball"`. Run `lobby-verify fixture wish-added wisher@example.test "A yo-yo" 2025-06-15T12:00:00Z`, `lobby-verify fixture wish-added wisher@example.test "A puzzle" 2026-11-20T12:00:00Z` and `lobby-verify fixture wish-added wisher@example.test "A ball" none`. Each prints `FIXTURE, not something the site did`. The page has not read the list since, so A ball still shows a date: `lobby-verify browser expect --role listitem --text "A ball Added"`. Read the list again from the site: `lobby-verify browser open /wish`, `lobby-verify browser expect --role listitem --text "A yo-yo Added Jun 15, 2025"`, `lobby-verify browser expect --role listitem --text "A puzzle Added Nov 20"`, `lobby-verify browser expect --role listitem --text "A kite Added"`, `lobby-verify browser expect --role heading --name "A ball"` and `lobby-verify browser expect --role listitem --text "A ball Added" --absent --timeout 1000`.
 - **Edit and move.** Each saves the list from the page, and neither changes a date. Run `lobby-verify browser click --role button --name "Edit A yo-yo"`, `lobby-verify browser fill --role textbox --name "Wish title" --value "A red yo-yo"` and `lobby-verify browser click --role button --name "Save"`. The requests line shows `200 PUT /api/wish/lists`. Run `lobby-verify browser expect --role status --text "Wish saved."` and `lobby-verify browser expect --role button --name "Edit A red yo-yo" --state focused`. The moves show only while reordering: `lobby-verify browser expect --role button --name "Move A red yo-yo up" --absent --timeout 1000`, `lobby-verify browser click --role button --name "Reorder"`, `lobby-verify browser click --role button --name "Move A red yo-yo up"` and `lobby-verify browser expect --role status --text "Moved A red yo-yo to 1 of 4."`, then `lobby-verify browser click --role button --name "Done reordering"`. Read the list again from the site: `lobby-verify browser open /wish`, `lobby-verify browser expect --role listitem --text "A red yo-yo Added Jun 15, 2025"`, `lobby-verify browser expect --role heading --name "A ball"` and `lobby-verify browser expect --role listitem --text "A ball Added" --absent --timeout 1000`. A second view: `lobby-verify http GET /api/wish --as-browser --expect-status 200 --expect-body '"title":"A red yo-yo","added_at":"2025-06-15T12:00:00Z"'`, and A ball has nothing after its title: `lobby-verify http GET /api/wish --as-browser --expect-status 200 --expect-body '"title":"A ball"}'`.
+- **Move to position.** Run `lobby-verify browser click --role button --name "Reorder"` and `lobby-verify browser click --role button --name "Move to position : A ball"`. The menu starts at the current position. Run `lobby-verify browser expect --role combobox --name "Position for A ball" --value "4" --state focused` and `lobby-verify browser expect --role button --name "Move : A ball" --state disabled`. Count prior saves with `grep -c '"method":"PUT","path":"/api/wish/lists"' "$(lobby-verify where)/site.log" > "$(lobby-verify where)/puts-before-place.txt"`.
+  - Cancel a change with `lobby-verify browser select --role combobox --name "Position for A ball" --option "1"` and `lobby-verify browser click --role button --name "Cancel : A ball"`. Expect no request. Run `lobby-verify browser expect --role button --name "Move to position : A ball" --state focused`.
+  - Run `lobby-verify browser click --role button --name "Move to position : A ball"`, `lobby-verify browser select --role combobox --name "Position for A ball" --option "1"` and `lobby-verify browser click --role button --name "Move : A ball"`. Expect one `200 PUT /api/wish/lists`. Run `lobby-verify browser expect --role status --text "Moved A ball to 1 of 4."` and `lobby-verify browser expect --role button --name "Move to position : A ball" --state focused`. Check the count with `lobby-verify file site.log --match '"method":"PUT"' --match '"path":"/api/wish/lists"' --count "$(( $(cat "$(lobby-verify where)/puts-before-place.txt") + 1 ))"`.
+  - Reload with `lobby-verify browser open /wish`, then run `lobby-verify browser expect --role heading --name "A ball"` and `lobby-verify browser snapshot | grep -o 'heading "[^"]*" \[level=3\]' | cut -d '"' -f 2 | paste -sd '|' - | grep -Fx "List notes|A ball|A red yo-yo|A kite|A puzzle"`.
+  - Restore the order for the next steps. Run `lobby-verify browser click --role button --name "Reorder"`, `lobby-verify browser click --role button --name "Move to position : A ball"`, `lobby-verify browser select --role combobox --name "Position for A ball" --option "4"`, `lobby-verify browser click --role button --name "Move : A ball"`, `lobby-verify browser expect --role status --text "Moved A ball to 4 of 4."` and `lobby-verify browser click --role button --name "Done reordering"`.
 - **Saved from somewhere else.** The page is opened for a rename, and then the list is saved from another of the Member's devices, which an `http` request stands in for. Run `lobby-verify browser click --role button --name "List settings"`, `lobby-verify browser click --role button --name "Rename"`, `lobby-verify browser fill --role textbox --name "Name your family will see" --value "Kite Lover"`, `lobby-verify http GET /api/wish --as-browser --expect-status 200 --save lists.json` and `lobby-verify http PUT /api/wish/lists --as-browser --header "Content-Type: application/json" --data "$(node -p 'const { id, kind, name, revision, wishes } = JSON.parse(require("fs").readFileSync(process.argv[1])).lists[0]; JSON.stringify({ id, kind, name, revision, wishes })' "$(lobby-verify where)/http/lists.json")" --expect-status 200`. The page is now behind, and its save is refused: run `lobby-verify browser click --role button --name "Save"`. The requests line shows `409 PUT /api/wish/lists`. Run `lobby-verify browser expect --role alert --text "This list changed, and your new name isn't saved yet."` and `lobby-verify browser expect --role textbox --name "Name your family will see" --value "Kite Lover"`. Nothing was stored: `lobby-verify http GET /api/wish --as-browser --expect-status 200 --expect-body '"name":"Kite Fan"'`. Run `lobby-verify browser click --role button --name "Cancel"`, `lobby-verify browser expect --role button --name "Kite Fan Your list"` and `lobby-verify browser expect --role button --name "Rename" --state focused`.
 - **Share control.** First the control: `lobby-verify browser expect --role listitem --text "when each active wish was added" --absent --timeout 1000`. Run `lobby-verify browser click --role button --name "Share"`, `lobby-verify browser expect --role heading --name "Share this list"` and `lobby-verify browser expect --role textbox --name "Share link" --absent --timeout 1000`. The panel lists what a link shows, the dates included, under a disclosure: `lobby-verify browser click --role DisclosureTriangle --name "What the link shows"` and `lobby-verify browser expect --role listitem --text "when each active wish was added" --in "region=Share this list"`. The store has no link: `lobby-verify file table-stand-in.log --match '"operation":"TransactWriteItems"' --match wishlink --none`.
 - **Share.** Run `lobby-verify browser click --role button --name "Turn on sharing"`. The requests line shows `200 POST /api/wish/share`. Run `lobby-verify browser expect --role status --text "Sharing is on. Copy the link to send it."` and `lobby-verify browser expect --role textbox --name "Share link" --value-contains "/wish/shared#" --state focused`. Keep the link for the steps below: `grep -ho "/wish/shared#[0-9a-f]\{64\}" "$(lobby-verify where)"/*.aria.txt | tail -n 1 | tee "$(lobby-verify where)/kite.link" | grep -c shared`. Run `lobby-verify browser click --role button --name "Done"`. The control that opened the panel now reads Manage sharing, and has focus: `lobby-verify browser expect --role button --name "Manage sharing" --state focused`.
@@ -117,7 +124,209 @@ lobby-verify browser expect --role button --text "Mark purchased" --absent
 lobby-verify file site.log --match '"path":"/api/wish/move"' --match '"status":200' --match 'Mozilla/' --count 2
 ```
 
-- **Proof.** For each sub-feature, report the control's files and the files after the action. For `wish-purchase`, report both shoppers' files, the family's and the owner's on both pages. The owner's show nothing by themselves: the family's, with the mark on them, are their control. For `wish-added`, report the editor's files, the family's and the shopper's, the two answers the owner's page read and the four files of titles and dates that `cmp` compared. Say that the fixture `wish-added` wrote the dates of A yo-yo and A puzzle and took A ball's away. For `wish-external-links`, report the shopper's files before the links, the editor's, the family's and the shopper's with them, the editor's and the shopper's after the removal, and the answers saved as `book-links-before.json` and `links-removed.json`. For `wish-focus`, report the file of each check with `--state focused` and of the check beside it without, `puts-before.txt` and the `file` check of `site.log` after the slow save, and say that the slow save stopped the run's table stand-in with a signal.
+- **Find a gift** (`wish-find`). Use a fresh signed-in run or continue after the steps above. The three new Members must be absent at the start. Niece adds five wishes and moves one to Received. Neither of Nephew’s two wishes has the Under $25 tag. Gifter creates a personal list and manages Cousin’s list. One fixture request saves a second Paint set on Cousin’s list with the same ID as Niece’s. Report this setup step separately. All shopping actions go through the page.
+
+```sh
+lobby-verify cli -- site member add niece@example.test wish
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "niece@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Start your list"
+lobby-verify browser fill --role textbox --name "Name your family will see" --value "Niece"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "Paint set"
+lobby-verify browser click --role DisclosureTriangle --name "Tags (optional)"
+lobby-verify browser select --role combobox --name "Budget" --option 'Under $25'
+lobby-verify browser fill --role combobox --name "Occasion" --value "Birthday"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "Telescope"
+lobby-verify browser click --role DisclosureTriangle --name "Tags (optional)"
+lobby-verify browser select --role combobox --name "Budget" --option '$100 or more'
+lobby-verify browser fill --role combobox --name "Occasion" --value "Birthday"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "Sticker book"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "Hair clips"
+lobby-verify browser fill --role spinbutton --name "Quantity" --value "2"
+lobby-verify browser click --role DisclosureTriangle --name "Tags (optional)"
+lobby-verify browser select --role combobox --name "Budget" --option 'Under $25'
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "Old doll"
+lobby-verify browser click --role DisclosureTriangle --name "Tags (optional)"
+lobby-verify browser select --role combobox --name "Budget" --option 'Under $25'
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser click --role button --name "Mark received: Old doll"
+lobby-verify browser expect --role status --text "Moved “Old doll” to Received."
+lobby-verify cli -- site member add nephew@example.test wish
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "nephew@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Start your list"
+lobby-verify browser fill --role textbox --name "Name your family will see" --value "Nephew"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "Board game"
+lobby-verify browser click --role DisclosureTriangle --name "Tags (optional)"
+lobby-verify browser select --role combobox --name "Budget" --option '$50 to $99'
+lobby-verify browser fill --role combobox --name "Occasion" --value "Birthday"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "Kite"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser expect --role heading --name "Kite"
+lobby-verify cli -- site member add gifter@example.test wish lobby-admin
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "gifter@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Start your list"
+lobby-verify browser fill --role textbox --name "Name your family will see" --value "Gifter"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "Gift wrap"
+lobby-verify browser click --role DisclosureTriangle --name "Tags (optional)"
+lobby-verify browser select --role combobox --name "Budget" --option 'Under $25'
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser click --role button --name "Add a managed list"
+lobby-verify browser fill --role textbox --name "Name your family will see" --value "Cousin"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "Bubbles"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser expect --role heading --name "Bubbles"
+lobby-verify http GET /api/wish --as-browser --expect-status 200 --save find-family.json
+lobby-verify http PUT /api/wish/lists --as-browser --header "Content-Type: application/json" --data "$(node -e 'const { lists } = JSON.parse(require("fs").readFileSync(process.argv[1])); const paint = lists.find((l) => l.name === "Niece").wishes.find((w) => w.title === "Paint set"); const { id, kind, name, revision, wishes } = lists.find((l) => l.name === "Cousin"); const keep = ({ id, title, budget, occasion, quantity }) => ({ id, title, budget, occasion, quantity }); console.log(JSON.stringify({ id, kind, name, revision, wishes: [...wishes.map(keep), { id: paint.id, title: "Paint set", budget: "under-25" }] }))' "$(lobby-verify where)/http/find-family.json")" --expect-status 200
+lobby-verify http GET /api/wish --as-browser --expect-status 200 --save find-same-id.json
+node -e 'const { lists } = JSON.parse(require("fs").readFileSync(process.argv[1])); const id = (name) => lists.find((l) => l.name === name).wishes.find((w) => w.title === "Paint set").id; process.exit(id("Niece") === id("Cousin") ? 0 : 1)' "$(lobby-verify where)/http/find-same-id.json"
+```
+
+  Gifter reads the lists again and opens Find a gift. First the control: their own Under $25 wish is on their own list. Every wish of Niece's, Nephew's and Cousin's lists shows, on Available, and neither Gift wrap nor Old doll does. Under $25 then holds on every list: Nephew's list, which has none, shows nothing.
+
+```sh
+lobby-verify browser open /wish
+lobby-verify browser expect --role heading --name "Gift wrap" --in "region=Gifter’s list"
+lobby-verify browser expect --role heading --name "Find a gift" --absent --timeout 1000
+lobby-verify browser click --role button --name "Find a gift"
+lobby-verify browser expect --role button --name "Find a gift" --state pressed
+lobby-verify browser expect --role heading --name "Find a gift"
+lobby-verify browser expect --role button --name "Start your list" --in "region=Find a gift" --absent --timeout 1000
+lobby-verify browser expect --role combobox --name "Purchase status" --value "Available"
+lobby-verify browser expect --role heading --name "Paint set" --in "region=Niece"
+lobby-verify browser expect --role heading --name "Telescope" --in "region=Niece"
+lobby-verify browser expect --role heading --name "Sticker book" --in "region=Niece"
+lobby-verify browser expect --role heading --name "Hair clips" --in "region=Niece"
+lobby-verify browser expect --role heading --name "Board game" --in "region=Nephew"
+lobby-verify browser expect --role heading --name "Kite" --in "region=Nephew"
+lobby-verify browser expect --role heading --name "Bubbles" --in "region=Cousin Managed list"
+lobby-verify browser expect --role heading --name "Paint set" --in "region=Cousin Managed list"
+lobby-verify browser expect --role heading --name "Old doll" --absent --timeout 1000
+lobby-verify browser expect --role heading --name "Gift wrap" --absent --timeout 1000
+lobby-verify browser select --role combobox --name "Budget" --option 'Under $25'
+lobby-verify browser expect --role status --text ", 3 still available."
+lobby-verify browser expect --role heading --name "Paint set" --in "region=Niece"
+lobby-verify browser expect --role heading --name "Hair clips" --in "region=Niece"
+lobby-verify browser expect --role heading --name "Paint set" --in "region=Cousin Managed list"
+lobby-verify browser expect --role heading --name "Telescope" --absent --timeout 1000
+lobby-verify browser expect --role heading --name "Sticker book" --absent --timeout 1000
+lobby-verify browser expect --role heading --name "Bubbles" --absent --timeout 1000
+lobby-verify browser expect --role region --name "Nephew" --absent --timeout 1000
+```
+
+  **Show in list** opens Niece's list with focus on Hair clips, and the header offers the way back. One of the two is bought there. Back, the search is as it was, Hair clips still shows as available, with the new count, and focus is on its Show in list.
+
+```sh
+lobby-verify browser expect --role button --name "Back to Find a gift" --absent --timeout 1000
+lobby-verify browser click --role button --name "Show in list : Hair clips, Niece"
+lobby-verify browser expect --role heading --name "Niece’s list"
+lobby-verify browser expect --role heading --name "Hair clips" --state focused
+lobby-verify browser expect --role button --name "Back to Find a gift"
+lobby-verify browser select --role combobox --name "How many you bought of Hair clips" --option "1"
+lobby-verify browser click --role button --name "Mark purchased : Hair clips"
+lobby-verify browser expect --role status --text "You marked 1 purchased for Hair clips."
+lobby-verify browser click --role button --name "Back to Find a gift"
+lobby-verify browser expect --role combobox --name "Budget" --value 'Under $25'
+lobby-verify browser expect --role combobox --name "Purchase status" --value "Available"
+lobby-verify browser expect --role paragraph --text "1 of 2 purchased, 1 by you" --in "region=Niece"
+lobby-verify browser expect --role button --name "Show in list : Hair clips, Niece" --state focused
+lobby-verify browser expect --role button --name "Back to Find a gift" --absent --timeout 1000
+```
+
+  Filter by Birthday and buy Niece’s Paint set. The search should keep both filters and report no matches. Clear Occasion to find Cousin’s Paint set under the same ID. Enter opens it and Tab reaches its purchase control. After you return, Shift+Tab reaches **Reset search**, then Occasion.
+
+```sh
+lobby-verify browser select --role combobox --name "Occasion" --option "Birthday"
+lobby-verify browser expect --role region --name "Cousin Managed list" --absent --timeout 1000
+lobby-verify browser expect --role paragraph --text "No wishes match these filters." --absent --timeout 1000
+lobby-verify browser click --role button --name "Show in list : Paint set, Niece"
+lobby-verify browser expect --role heading --name "Paint set" --state focused
+lobby-verify browser click --role button --name "Mark purchased : Paint set"
+lobby-verify browser expect --role status --text "Marked Paint set purchased."
+lobby-verify browser click --role button --name "Back to Find a gift"
+lobby-verify browser expect --role paragraph --text "No wishes match these filters."
+lobby-verify browser expect --role status --text "Showing 0 of"
+lobby-verify browser expect --role combobox --name "Budget" --value 'Under $25'
+lobby-verify browser expect --role combobox --name "Occasion" --value "Birthday"
+lobby-verify browser expect --role heading --name "Find a gift" --state focused
+lobby-verify browser select --role combobox --name "Occasion" --option "Any"
+lobby-verify browser expect --role heading --name "Paint set" --in "region=Cousin Managed list"
+lobby-verify browser expect --role heading --name "Paint set" --in "region=Niece" --absent --timeout 1000
+lobby-verify browser click --role button --name "Show in list : Paint set, Cousin"
+lobby-verify browser expect --role heading --name "Cousin’s list"
+lobby-verify browser expect --role heading --name "Paint set" --state focused
+lobby-verify browser expect --role button --name "Mark purchased : Paint set" --in "region=Cousin’s list"
+lobby-verify browser click --role button --name "Back to Find a gift"
+lobby-verify browser expect --role button --name "Show in list : Paint set, Cousin" --state focused
+lobby-verify browser press --key Enter
+lobby-verify browser expect --role heading --name "Paint set" --state focused
+lobby-verify browser press --key Tab
+lobby-verify browser expect --role button --name "Mark purchased : Paint set" --state focused
+lobby-verify browser click --role button --name "Back to Find a gift"
+lobby-verify browser press --key Shift+Tab
+lobby-verify browser expect --role button --name "Reset search" --state focused
+lobby-verify browser press --key Shift+Tab
+lobby-verify browser expect --role combobox --name "Occasion" --state focused
+```
+
+  Search for Hair clips. Open another list, then return through the picker and check that Search and Budget still hold their values. **Reset search** should focus the empty field and restore the defaults. Remove Niece from the local fixture and reload. Only the other recipients should remain.
+
+```sh
+lobby-verify browser fill --role searchbox --name "Search" --value "clips"
+lobby-verify browser expect --role heading --name "Hair clips" --in "region=Niece"
+lobby-verify browser expect --role region --name "Cousin Managed list" --absent --timeout 1000
+lobby-verify browser click --role button --name "Cousin Managed list"
+lobby-verify browser expect --role button --name "Back to Find a gift" --absent --timeout 1000
+lobby-verify browser click --role button --name "Find a gift"
+lobby-verify browser expect --role searchbox --name "Search" --value "clips"
+lobby-verify browser expect --role combobox --name "Budget" --value 'Under $25'
+lobby-verify browser click --role button --name "Reset search"
+lobby-verify browser expect --role searchbox --name "Search" --state focused
+lobby-verify browser expect --role combobox --name "Budget" --value "Any"
+lobby-verify browser expect --role combobox --name "Purchase status" --value "Available"
+lobby-verify browser expect --role heading --name "Board game" --in "region=Nephew"
+lobby-verify browser expect --role button --name "Reset search" --absent --timeout 1000
+lobby-verify cli -- site member remove niece@example.test
+lobby-verify browser open /wish
+lobby-verify browser click --role button --name "Find a gift"
+lobby-verify browser expect --role combobox --name "Budget" --value "Any"
+lobby-verify browser expect --role heading --name "Board game" --in "region=Nephew"
+lobby-verify browser expect --role heading --name "Paint set" --in "region=Cousin Managed list"
+lobby-verify browser expect --role region --name "Niece" --absent --timeout 1000
+lobby-verify browser expect --role heading --name "Hair clips" --absent --timeout 1000
+lobby-verify http GET /api/wish --as-browser --expect-status 200 --save find-after-remove.json
+lobby-verify file http/find-after-remove.json --match '"name":"Niece"' --none
+```
+
+- **Proof.** For each sub-feature, report the control's files and the files after the action. For `wish-purchase`, report both shoppers' files, the family's and the owner's on both pages. The owner's show nothing by themselves: the family's, with the mark on them, are their control. For `wish-added`, report the editor's files, the family's and the shopper's, the two answers the owner's page read and the four files of titles and dates that `cmp` compared. Say that the fixture `wish-added` wrote the dates of A yo-yo and A puzzle and took A ball's away. For `wish-external-links`, report the shopper's files before the links, the editor's, the family's and the shopper's with them, the editor's and the shopper's after the removal, and the answers saved as `book-links-before.json` and `links-removed.json`. For `wish-find`, report the files of the control on Gifter's own list, the default and Under $25 views, each `--state focused` check, the empty match after the purchase, Cousin's list opened from the same ID, the views after the removal, and `find-same-id.json` and `find-after-remove.json`. Say that a request saved Niece's Paint set ID on Cousin's list. For `wish-focus`, report the file of each check with `--state focused` and of the check beside it without, `puts-before.txt` and the `file` check of `site.log` after the slow save, and say that the slow save stopped the run's table stand-in with a signal.
 
 ## Gotchas
 
@@ -132,8 +341,9 @@ lobby-verify file site.log --match '"path":"/api/wish/move"' --match '"status":2
 - The order of the wishes is read from a snapshot: the titles of its level 3 headings, in page order, with the list notes' heading first. On a Share link, whose page heading is the list's own, the wishes and the list notes are level 2. The files kept for `cmp` hold the headings and the `Added` lines of the page, without their indentation.
 - Returning to a tab, on `/wish` with an open draft or on a Share link, is not in this recipe: the browser here hides a page only when its window is minimized, which no command does. Neither is the skip link at the top of `/wish`.
 - The slow save stops the run's table stand-in with `kill -STOP`, by the process id `run.json` keeps for it, and starts it again with `kill -CONT`. Until then the site waits on every request it makes of its table, and after 8 seconds it gives up on the save's session lookup and answers `503`, so the checks in between wait at most a second each. Send `-CONT` even when one of them fails. The step comes last, so a failure there leaves the steps before it alone. `lobby-verify cleanup` stops a stopped stand-in too.
-- Saving a rename, editing a wish beyond its title, a paste into Wish title, removing a Member's own list, Replace link, individual wish notes, tags, filters and the sorts by a tag, a managed list beyond adding and removing one, Purchase marks from `/wish` beyond the one mark, its undoing and the refusals above, and the limits on external wish lists (four links, 1,024 bytes together) are reachable but not in this recipe. Neither is the order of two wishes added in the same second, which sorting newest first leaves in the saved order.
+- Saving a rename, editing a wish beyond its title, a paste into Wish title, removing a Member's own list, Replace link, individual wish notes, tags, filters and the sorts by a tag, a managed list beyond adding and removing one, Purchase marks from `/wish` beyond the one mark, its undoing and the refusals above, a move refused because the list was saved from somewhere else since, and the limits on external wish lists (four links, 1,024 bytes together) are reachable but not in this recipe. Neither is the order of two wishes added in the same second, which sorting newest first leaves in the saved order.
 - No wish here has a Product link. When a wish is saved with a new or changed one, the site itself asks that page for a picture, through no proxy, so a link to a real page makes the run reach another computer. The site takes a picture only from a public address, so no stand-in on this computer can answer it, and the browser here cannot load a picture from another site. A wish's picture is not covered by a local run.
 - The Amazon link is a real store's address, so the page draws Amazon's logo. The site never asks it for anything, no step chooses a logo, and the browser here can look up only this computer's own address, so the run never reaches Amazon.
+- The helper's browser window is 1280 pixels wide, so Find a gift's phone layout, where the picker folds behind **Change list** and the filters stack, is not driven here.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.
 - `--as-browser` sends the cookies the browser holds from its own sign-in. It is a second view only. The sign-in itself is always the press of Sign in.

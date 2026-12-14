@@ -101,12 +101,12 @@ export function placeWish(list: ListInput, wish: WishInput): ListInput {
   return { ...list, wishes };
 }
 
-export function moveWish(list: ListInput, id: string, by: -1 | 1): ListInput {
-  const from = list.wishes.findIndex((wish) => wish.id === id);
-  const to = from + by;
-  if (from < 0 || to < 0 || to >= list.wishes.length) return list;
+export function moveWish(list: ListInput, id: string, toIndex: number): ListInput | null {
+  const fromIndex = list.wishes.findIndex((wish) => wish.id === id);
+  if (fromIndex < 0 || fromIndex === toIndex || !Number.isInteger(toIndex) || toIndex < 0 || toIndex >= list.wishes.length) return null;
   const wishes = [...list.wishes];
-  [wishes[from], wishes[to]] = [wishes[to], wishes[from]];
+  const [moved] = wishes.splice(fromIndex, 1);
+  wishes.splice(toIndex, 0, moved);
   return { ...list, wishes };
 }
 

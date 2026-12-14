@@ -31,6 +31,15 @@ Captured on 2026-11-12 with headless Chrome from the local Vite render of `web/s
 - `minecraft-pocket-worlds-desktop.png`: 1440 × 1000 viewport.
 - `minecraft-pocket-worlds-phone.png`: 390 × 844 viewport at twice the pixel density.
 
+## Game status checks
+
+These captures show the signed-in site with local stand-ins for both game servers. The browser held a status request until its 12-second deadline.
+
+- Minecraft Launcher offers **Check again** after the first check times out. [Desktop](minecraft-status-timeout-desktop.png) · [Phone](minecraft-status-timeout-phone.png)
+- Foundry Admin keeps the reason it refused a start and marks the last status as possibly out of date. [Desktop](foundry-status-timeout-desktop.png) · [Phone](foundry-status-timeout-phone.png)
+
+The desktop viewport was 1280 × 900. The phone viewport was 390 × 844.
+
 ## Board moves
 
 Captured on 2026-11-13 with headless Chrome from the local Vite render of `web/src/minecraft/Launcher.tsx`, after giving the Launcher's board its moves. Each image is a strip of frames from one move: the page's animations were paused the instant the change arrived and stepped to the time under each frame. They use the same made-up worlds with example addresses. No real server was started, and the captures contain no Member information.
@@ -110,3 +119,24 @@ These full-page captures show a signed-in editor moving a wish from search resul
 
 - [Desktop](wish-move-desktop.png) shows how **Your list** and **Managed list** distinguish two destinations with the same name at 1280 × 900.
 - [Phone](wish-move-phone.png) shows the selected list and the purchase mark notice above **Move wish** at 390 × 844.
+
+## Move a wish to a position
+
+These local captures show a fictional list. The editor has selected position 1 for the last wish, Watercolor set.
+
+- [Desktop](wish-position-desktop.png) shows the position menu alongside the other wishes at 1280 × 900.
+- [Phone](wish-position-phone.png) shows how the controls wrap at 390 × 844.
+
+## Find a gift
+
+These captures use fictional family lists on the local Go server. Both shoppers filtered for available birthday gifts under $25.
+
+- [Desktop](wish-finder-desktop.png) shows three recipients and a wish with one of two items purchased.
+- [Phone](wish-finder-phone.png) shows the same filters and a search for “paint” at 390 × 844.
+
+## Retry a calendar check
+
+These captures show a fictional Member on the local Soccer page. The browser simulated failed calendar checks before the Member chose a Team.
+
+- [Desktop](soccer-retry-desktop.png) shows **Retry Google Calendar** while iCloud remains connected at 1030 × 820.
+- [Phone](soccer-retry-phone.png) shows separate Google and iCloud retry buttons in Chromium mobile emulation at 390 × 844.
