@@ -13,7 +13,7 @@ mock_provider "aws" {
 
   mock_resource "aws_s3_bucket" {
     defaults = {
-      arn = "arn:aws:s3:::mock-state-bucket"
+      arn = "arn:aws:s3:::craigdevjohnson-tofu-state-793680745829"
     }
   }
 
@@ -167,6 +167,11 @@ run "planner_can_only_read" {
   }
 
   assert {
+    condition     = length(aws_iam_role_policy.pr_planner_state.policy) + length(aws_iam_role_policy.no_secret_reads["pr-planner"].policy) < 10240
+    error_message = "The planner's combined inline policies must fit the 10,240 character quota."
+  }
+
+  assert {
     condition     = aws_iam_role_policy_attachment.pr_planner_read_only.policy_arn == "arn:aws:iam::aws:policy/ReadOnlyAccess"
     error_message = "The planner must carry ReadOnlyAccess and nothing broader."
   }
@@ -187,6 +192,11 @@ run "pipeline_roles_cannot_read_secrets_or_other_environments" {
       ])
     ])
     error_message = "no-secret-reads must only deny."
+  }
+
+  assert {
+    condition     = alltrue([for env in ["dev", "prod"] : aws_iam_role_policy_attachment.deployer_read_only[env].policy_arn == "arn:aws:iam::aws:policy/ReadOnlyAccess"])
+    error_message = "Both deployers need ReadOnlyAccess for the /admin list."
   }
 
   # The action lists are pinned whole: dropping one action from any of
@@ -224,10 +234,31 @@ run "pipeline_roles_cannot_read_secrets_or_other_environments" {
 
   assert {
     condition = alltrue([
-      for key, policy in aws_iam_role_policy.no_secret_reads :
-      one([for s in jsondecode(policy.policy).Statement : s if s.Sid == "DenyOtherStateObjects"]).Action == ["s3:GetObject*"]
+      for role, policy in aws_iam_role_policy.no_secret_reads :
+      one([for s in jsondecode(policy.policy).Statement : s if s.Sid == "DenyOtherStateObjects"]) == {
+        Sid    = "DenyOtherStateObjects"
+        Effect = "Deny"
+        Action = ["s3:GetObject*"]
+        NotResource = [
+          "arn:aws:s3:::craigdevjohnson-tofu-state-793680745829/the-lobby/${role == "prod-deployer" ? "prod" : "dev"}/*",
+          "arn:aws:s3:::craigdevjohnson-tofu-state-793680745829/the-lobby/config/admin-emails.json",
+        ]
+      }
     ])
-    error_message = "Every pipeline role must be denied every kind of object read (s3:GetObject*, which covers object versions) outside its own state."
+    error_message = "Only each role's own state and the exact shared /admin object may escape the object read deny."
+  }
+
+  assert {
+    condition = alltrue([
+      for policy in aws_iam_role_policy.no_secret_reads :
+      one([for s in jsondecode(policy.policy).Statement : s if s.Sid == "LimitAdminList"]) == {
+        Sid       = "LimitAdminList"
+        Effect    = "Deny"
+        NotAction = ["s3:GetObject", "s3:GetObjectVersion", "s3:GetObjectTagging"]
+        Resource  = ["arn:aws:s3:::craigdevjohnson-tofu-state-793680745829/the-lobby/config/admin-emails.json"]
+      }
+    ])
+    error_message = "All three roles must be denied writes and all but the provider's three reads on the list."
   }
 
   assert {
@@ -249,6 +280,7 @@ run "pipeline_roles_cannot_read_secrets_or_other_environments" {
       for key, policy in aws_iam_role_policy.no_secret_reads : alltrue([
         for statement in jsondecode(policy.policy).Statement :
         !contains(statement.Action, "kms:Decrypt") || statement.Sid == "DenyDecryptExceptThroughLambda"
+        if statement.Sid != "LimitAdminList"
       ])
     ])
     error_message = "kms:Decrypt must be denied only by the statement that leaves Lambda's own decryption alone."
@@ -266,15 +298,6 @@ run "pipeline_roles_cannot_read_secrets_or_other_environments" {
       }
     ])
     error_message = "Every pipeline role must be denied kms:Decrypt everywhere except through Lambda in us-west-2."
-  }
-
-  assert {
-    condition = (
-      one([for s in jsondecode(aws_iam_role_policy.no_secret_reads["pr-planner"].policy).Statement : s if s.Sid == "DenyOtherStateObjects"]).NotResource == ["arn:aws:s3:::mock-state-bucket/the-lobby/dev/*"]
-      && one([for s in jsondecode(aws_iam_role_policy.no_secret_reads["dev-deployer"].policy).Statement : s if s.Sid == "DenyOtherStateObjects"]).NotResource == ["arn:aws:s3:::mock-state-bucket/the-lobby/dev/*"]
-      && one([for s in jsondecode(aws_iam_role_policy.no_secret_reads["prod-deployer"].policy).Statement : s if s.Sid == "DenyOtherStateObjects"]).NotResource == ["arn:aws:s3:::mock-state-bucket/the-lobby/prod/*"]
-    )
-    error_message = "The planner and dev deployer may read only dev's state objects, and the prod deployer only prod's."
   }
 
   assert {
