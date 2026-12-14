@@ -102,7 +102,7 @@ if [ -n "$refused" ]; then
   exit 1
 fi
 if [ "$status" -ne 0 ]; then
-  if grep -Eq 'admin-emails[.]json|aws_s3_object[.]admin_list|cloudflare_zero_trust_access_application[.]admin' "$err"; then
+  if grep -Eq 'the-lobby/config/admin-emails[.]json|aws_s3_object[.]admin_list' "$err"; then
     echo "::error::Check read access to the-lobby/config/admin-emails.json and its current version. Expected application/json with a nonempty array of distinct plain email addresses. See infra/README.md." >&2
   fi
   echo "::error::tofu $phase failed for $env_name (exit $status). Check resource progress above and review a fresh plan privately before retrying." >&2

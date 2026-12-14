@@ -23,7 +23,7 @@ echo "$*" >>"$STUB_LOG"
 verb=$2
 shift 2
 if [ "${STUB_FAIL:-}" = "$verb" ]; then
-  echo "stand-in tofu: $verb failed for data.aws_s3_object.admin_list with STUB-PRIVATE@example.test" >&2
+  echo "stand-in tofu: $verb failed for ${STUB_CONTEXT:-data.aws_s3_object.admin_list} with STUB-PRIVATE@example.test" >&2
   exit 1
 fi
 case "$verb" in
@@ -75,7 +75,7 @@ export STUB_LOG="$work/tofu.log" STUB_JSON="$work/plan.json"
 export GITHUB_OUTPUT="$work/outputs"
 revision=$(printf "%064d" 1)
 export GITHUB_WORKSPACE="$work" GITHUB_STEP_SUMMARY="$work/summary" TMPDIR="$work/tmp"
-unset STUB_FAIL
+unset STUB_FAIL STUB_CONTEXT
 
 api=module.site.aws_apigatewayv2_api.http
 domain=module.site.aws_apigatewayv2_domain_name.site
@@ -197,6 +197,13 @@ plan_json "$api=update"
 STUB_FAIL=plan run plan
 [ "$status" -ne 0 ] || fail "read-only plan succeeded with an unreadable list"
 says 'Check read access to the-lobby/config/admin-emails.json'
+STUB_FAIL=plan STUB_CONTEXT='Check the-lobby/config/admin-emails.json. Remove duplicate addresses.' run plan
+[ "$status" -ne 0 ] || fail "plan accepted an invalid list"
+says 'Check read access to the-lobby/config/admin-emails.json'
+STUB_FAIL=plan STUB_CONTEXT='cloudflare_zero_trust_access_application.admin[0]: One-time PIN provider missing' run plan
+[ "$status" -ne 0 ] || fail "plan accepted a missing identity provider"
+says 'tofu plan failed for dev'
+[[ $out != *admin-emails.json* ]] || fail "an unrelated Access error pointed to the S3 list"
 STUB_FAIL=plan run apply
 [ "$status" -ne 0 ] || fail "apply succeeded although the plan failed"
 says 'tofu plan failed for dev'
