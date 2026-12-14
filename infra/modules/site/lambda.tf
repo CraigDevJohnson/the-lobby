@@ -29,12 +29,6 @@ data "aws_caller_identity" "current" {}
 
 data "aws_region" "current" {}
 
-# Least privilege: write to its own log group, read/write the Sign-in
-# sessions table (and read it whole, for Lobby Admin's list of Members and
-# their sessions, ADR 0013, and for the daily iCloud update's list of
-# connections, ADR 0015), read Add to Google Calendar's settings and the
-# SMTP login its emails use, and call the connected Tool backends. Nothing
-# else.
 data "aws_iam_policy_document" "server" {
   statement {
     sid       = "Logs"
@@ -42,6 +36,8 @@ data "aws_iam_policy_document" "server" {
     resources = ["${aws_cloudwatch_log_group.server.arn}:*"]
   }
 
+  # Lobby Admin (ADR 0013), daily calendar updates (ADRs 0015 and 0018)
+  # and Wish Lists (ADR 0019) need to scan the site table.
   statement {
     sid = "Sessions"
     actions = [

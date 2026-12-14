@@ -1,4 +1,6 @@
-# Sign-in sessions: one item per session, expired by DynamoDB TTL.
+# The site table holds Members, Sign-in sessions, soccer records (Remembered
+# teams and Member links), Connected calendars and wish lists. Only Sign-in
+# sessions expire by TTL.
 
 resource "aws_dynamodb_table" "sessions" {
   name         = "${local.name}-sessions"
@@ -16,7 +18,8 @@ resource "aws_dynamodb_table" "sessions" {
   }
 
   point_in_time_recovery {
-    enabled = false
+    enabled                 = true
+    recovery_period_in_days = 35
   }
 
   deletion_protection_enabled = var.sessions_table_deletion_protection

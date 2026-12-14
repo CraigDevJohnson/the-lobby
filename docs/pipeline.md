@@ -85,6 +85,16 @@ There is no deploying an older commit by hand. Run workflow takes a branch or ta
 
 A revert rolls back the infrastructure too, since each commit carries its own OpenTofu. For a code-only problem that is harmless. If the bad change added resources, the revert removes them, which is usually what is wanted, but read the plan summary on the run before approving production.
 
+## Restore the table
+
+A revert cannot recover lost data. The live site keeps its original table. Never point it at the restored table.
+
+1. Use the Owner's `workloads-admin` profile in `us-west-2`. Run `aws dynamodb describe-continuous-backups --table-name <table>` for `site-dev-sessions` or `site-prod-sessions`. Choose a UTC second before the loss within the reported window of up to 35 days.
+2. With the Owner's approval, run [`aws dynamodb restore-table-to-point-in-time`](https://docs.aws.amazon.com/cli/latest/reference/dynamodb/restore-table-to-point-in-time.html) with `--source-table-name <table>`, `--restore-date-time YYYY-MM-DDThh:mm:ssZ` and a new `--target-table-name`. Wait for the side table to become `ACTIVE`.
+3. Compare only the named items in both tables. Keep keys and values private. For a deleted wish list, use `wish#managed#<id>` or `wish#personal#<generation>#<normalized-email>`. Omit `share_token`, `share_notes` and `share_list_notes` from the copy. Never restore Sign-in sessions, credentials or revoked links.
+4. Get the Owner's approval for the exact items. Copy missing items back with conditional `Put` actions in `TransactWriteItems`. Require `attribute_not_exists(id)` to protect newer edits and purchase marks. For a personal list, add a `ConditionCheck` to the same transaction. The live `member#<normalized-email>` must exist with the same generation and no `removing` flag. Stop if any condition fails.
+5. Read back the live items. For a wish list, verify the wishes, purchase marks and sharing in Wish Lists. With the Owner's approval, delete only the side table.
+
 ## The one Cloudflare token
 
 Cloudflare offers no keyless sign-in, so an API token that may change the zone is stored as the secret `CLOUDFLARE_API_TOKEN` in the `dev` and `production` environments, where only deploy jobs can read it. A second token with read permissions only, `CLOUDFLARE_API_TOKEN_READ_ONLY`, serves pull-request plans. If it is missing, restore the read-only repository secret and rerun the failed Plan job. These are the only long-lived credentials the pipeline holds. Its permissions are listed in `infra/README.md`; it is scoped to the `craigdevjohnson.com` zone and its account. Only the `Deploy` workflow reads it, from `main`, the only ref the `dev` environment takes; the `Plan` workflow reads only the read-only token. The token that may change the zone can also read its Transform Rule, which holds both origin secrets as header values (ADR 0008), so whoever runs a deploy job could read production's origin secret through it. Limiting `dev` to `main` keeps that reach to code that has merged. If it leaks, roll it in the Cloudflare dashboard and replace the secret in GitHub.

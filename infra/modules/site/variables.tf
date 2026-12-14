@@ -68,9 +68,9 @@ variable "log_retention_days" {
 }
 
 variable "sessions_table_deletion_protection" {
-  description = "Whether the Sign-in sessions table refuses to be deleted."
+  description = "Protect the site table holding Members, Sign-in sessions, soccer records, Connected calendars and wish lists from deletion."
   type        = bool
-  default     = false
+  default     = true
 }
 
 # The Tool backends the site calls with signed requests (ADR 0006). Each

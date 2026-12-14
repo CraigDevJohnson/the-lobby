@@ -363,7 +363,7 @@ run "hostname_is_a_proxied_cname" {
   }
 }
 
-run "sessions_table_expires_by_ttl" {
+run "site_table_uses_expires_at_ttl" {
   command = plan
 
   assert {
@@ -373,7 +373,26 @@ run "sessions_table_expires_by_ttl" {
 
   assert {
     condition     = aws_dynamodb_table.sessions.billing_mode == "PAY_PER_REQUEST" && aws_dynamodb_table.sessions.hash_key == "id"
-    error_message = "Sessions table must be on-demand with hash key id."
+    error_message = "The site table must be on-demand with hash key id."
+  }
+}
+
+run "site_table_is_protected_by_default" {
+  command = plan
+
+  assert {
+    condition     = aws_dynamodb_table.sessions.point_in_time_recovery[0].enabled
+    error_message = "The site table must have point-in-time recovery enabled."
+  }
+
+  assert {
+    condition     = aws_dynamodb_table.sessions.point_in_time_recovery[0].recovery_period_in_days == 35
+    error_message = "The site table must keep 35 days of recovery history."
+  }
+
+  assert {
+    condition     = aws_dynamodb_table.sessions.deletion_protection_enabled
+    error_message = "The site table must have deletion protection enabled by default."
   }
 }
 
