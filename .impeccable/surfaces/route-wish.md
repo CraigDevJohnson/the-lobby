@@ -29,6 +29,12 @@ The first view uses the compact Tool header, a Wish Lists heading, and the famil
 
 The board moves only to answer the Member. Choosing another name, Your purchases or Find a gift lifts the new view into place, while its heading and save messages stay put. On a family list, wishes glide to their new places as a search, filter, sort or move changes the list, wishes that come back into view rise in, and wishes that leave go at once. Each move is a single short ease-out that a newer change takes over, and words and controls change at once, so nothing waits on a move. Nothing moves on arrival or at rest, and under reduced motion the board simply changes. Your purchases, Find a gift and share links keep their rows still.
 
+## Play together
+
+**Play Whose wish?** opens the game over the family board. Give the room one large wish title and its picture when available. Keep the list name out of sight until **Reveal**, including for screen readers. Keep notes, tags, links, quantities and purchase controls off the shared screen. A shared list has no game.
+
+Draw up to ten active wishes without repeats. Explain a shorter game when there are too few titles or the next wish would be the third in a row from one list. Space reveals the name. Right Arrow moves on after the reveal. Escape returns focus to the button that opened the game.
+
 ## Sharing and shopping
 
 Sharing starts off. Turn it on to give anyone with the link the list name, its external wish lists, wish titles, product links, pictures, tags, requested quantities, the date each wish was added, and purchase status. The editor can include list notes and individual wish notes independently. Both start off. Each picture loads from the site that hosts it. That site sees the internet address of whoever opens the list, and their browser may send it a cookie that site set earlier. The share panel says so under **What the link shows**, a section that starts closed, before the editor turns sharing on. Once sharing is on, the link and **Copy link** come first, with the link selected, and the confirmation sits just below them. Replacing or revoking the link stops the old link from opening the list or changing purchase marks. Existing marks stay with their wishes.

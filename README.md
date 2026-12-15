@@ -36,6 +36,8 @@ The Wish Lists directory at `/wish` is private to Members with the `wish` grant.
 
 Open a wish’s product link from a family list or a share link. If you return to the same list in that tab within two hours and the wish is still available, **Did you buy it?** appears beside it. Choose **Mark purchased** or **Not yet**. For a wish with several units, **Mark one purchased** adds one to your count.
 
+Choose **Play Whose wish?** to play together on one screen. Open the game before sharing your screen and stop sharing before you leave it. Guess aloud whose list the wish is on, then choose **Reveal** or press Space. Use the Right Arrow key for the next wish and Escape to return to Wish Lists. Each game draws up to ten different active wishes, with at most two in a row from one list. The game leaves out purchase details and saves nothing.
+
 Choose **Find a gift** to see available wishes on the family's other lists, grouped by recipient. Search by text or filter by purchase status, budget and occasion. **Show in list** opens the selected wish. **Back to Find a gift** restores your search using the latest purchase counts. **Reset search** clears the text and tags and returns to **Available**.
 
 Choose **Move to list** on a wish to move it to another list you edit. The wish keeps its details and original date. The move clears its purchase marks and puts it at the end of the new list, where that list’s sharing settings apply.
