@@ -14,7 +14,7 @@ The site behind [craigdevjohnson.com](https://craigdevjohnson.com): a personal f
 - [CONTRIBUTING.md](CONTRIBUTING.md): how changes are made, and the labels.
 - [Check for Go patches](docs/pipeline.md#on-a-pull-request) with `task go:patch`.
 - [SECURITY.md](SECURITY.md): how to report a security problem.
-- [AGENTS.md](AGENTS.md): guidance for coding agents.
+- [AGENTS.md](AGENTS.md) includes a [checklist for adding a Tool](AGENTS.md#adding-a-tool).
 
 Run `task` to list the commands. The screens (the public welcome, The VIP Lobby, Privacy, Let's Plan Soccer at `/soccer`, the Minecraft Launcher at `/minecraft`, Foundry at `/foundry`, Wish Lists at `/wish` and Lobby Admin at `/lobby/admin`) are a React app in [web/](web/), built by `task ui:build` into `internal/web/dist`, where the Go server embeds them; `task run` builds them first. Building them needs Node 20.19 or later; `task ui:test` needs Node 22.18 or later.
 
