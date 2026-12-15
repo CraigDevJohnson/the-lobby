@@ -301,16 +301,21 @@ func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path, ema
 	default:
 		// Only a status the page can show: one of its states, with the join
 		// page, so a status that came through never hides the link.
-		if !isStatus(answer) {
+		state := text(answer, "state")
+		joinURL := text(answer, "join_url")
+		if !slices.Contains(states, state) || !ValidJoinURL(joinURL) {
 			trouble(w, errors.New("the backend answered "+res.Status+" without a status"))
 			return
 		}
 		// A change answers in a state its route gives for that answer, so
 		// a start never reports a stopped host as nothing to do, nor a stop
 		// a running one.
-		if method != http.MethodGet && !slices.Contains(answered[path][res.StatusCode], text(answer, "state")) {
+		if method != http.MethodGet && !slices.Contains(answered[path][res.StatusCode], state) {
 			trouble(w, errors.New("the backend answered "+res.Status+" in a state this change doesn't answer in"))
 			return
+		}
+		if t.JoinURL != "" && joinURL != t.JoinURL {
+			t.Log.Warn("foundry join_url differs from FOUNDRY_JOIN_URL")
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(res.StatusCode)
@@ -320,13 +325,6 @@ func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path, ema
 
 // states are the status's states (docs/foundry-backend.md).
 var states = []string{"stopped", "starting", "ready", "stopping", "unresponsive", "unknown"}
-
-// isStatus reports whether a JSON answer is a status: an object with one of
-// the states and a join page held to the same rule as FOUNDRY_JOIN_URL, so
-// the page never offers a link that isn't Foundry's join page.
-func isStatus(answer []byte) bool {
-	return slices.Contains(states, text(answer, "state")) && ValidJoinURL(text(answer, "join_url"))
-}
 
 // reason is the code in a JSON answer, or "" when it has none.
 func reason(answer []byte) string {
