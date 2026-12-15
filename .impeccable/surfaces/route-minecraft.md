@@ -121,6 +121,14 @@ Status: built for the-lobby#202, a review of the built page's states, words and 
 - **Joining help.** The device choice is a radio group drawn as the same tabs: radios with `aria-checked`, the arrow keys, Home and End. The help for each device is a plain region named by its own first line, with no `tabpanel` or `aria-controls`. Each Copy is named from its own words first: "Copy address, Java, Creative", "Copy address, Bedrock, Creative" and "Copy port, Creative" (WCAG 2.5.3). "Join after it’s ready" shows only beside a world that is stopped or starting (supersedes "A world that isn’t ready says" it in "A column per world"). "Before you join" comes before the steps: beside them on a wide window, above step 1 under 52rem (supersedes "The steps under the board"). Console help says "the Bedrock steps don’t work there" and is the one place that says joining from a console hasn't been confirmed; each column says "No console address yet. See Console help below." (supersedes the console line in "A column per world").
 - **Layout.** Side by side, the worlds stand in rows of up to three, evened out, so four make two rows of two, and the last world spans whatever its row has left. Stacked between 40rem and 56rem, which takes in a laptop at 200% zoom (about 720 by 450), each world's plot stands beside its name and state instead of above them. On a phone the plot stays beside the name, which drops under it only where the column is too narrow for both.
 
+## Tell someone, 2026-12-15 (#269)
+
+Only a ready World offers **Tell someone** below its connection details or Console help. The quiet button fills the column. **Copy address** keeps the custard face. Each button and checkbox names its World for screen readers.
+
+The message names the World and links to `/minecraft` on this site. The unnamed server uses “The Minecraft server”. **Include the address** starts unchecked for each device. It adds the Java address or the Bedrock address and port. Console help and Worlds without an address omit the checkbox.
+
+The device’s share sheet opens with the message. Cancelling leaves the button available and copies nothing. If sharing is unavailable or refused, **Copy message** copies the same text and announces “Message copied.” If the clipboard refuses, the page selects the message for the Member to copy.
+
 ## Mods, 2026-11-10
 
 Status: decided by Craig on 2026-11-10 in the same thread ("I'd still like to proceed with a way to manage them, including a page to view, enable and disable mods"). Every world turns on GriefPrevention, so players can claim an area that others can't break, which he asked for on each world. Minecraft Admin at `/minecraft/admin` belongs to the `minecraft-admin` grant, and the Launcher's grant doesn't reach it. The backend contract is the Mods section of [docs/minecraft-backend.md](../../docs/minecraft-backend.md).
