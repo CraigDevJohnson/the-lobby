@@ -542,6 +542,7 @@ export function Launcher() {
                 </a>
               ),
             )}
+            {worlds && " Empty worlds turn themselves off after a while."}
           </Settle>
         )}
 
@@ -820,6 +821,7 @@ function WorldCard({
           <span className="mc-state-words">{shown.label}</span>
         </p>
         {showMessage && <p className="mc-message">{message}</p>}
+        {described.idleMessage && request.kind !== "refused" && <p className="mc-message">{described.idleMessage}</p>}
       </div>
 
       <div className="mc-server-act">

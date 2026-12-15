@@ -16,6 +16,7 @@ export type ServerStatus = {
   // With "unknown" only: the last state the backend confirmed, if any.
   lastKnown?: Exclude<ServerState, "unknown">;
   connection: Connection;
+  idleStopAt?: number;
 };
 
 // The name used when the backend could not be asked for the real one.
@@ -39,14 +40,29 @@ function endpoint(v: unknown): Endpoint | undefined {
   return n === undefined ? { address: a } : { address: a, port: n };
 }
 
+const RFC3339 = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function idleStopTime(value: unknown): number | undefined {
+  if (typeof value !== "string" || !RFC3339.test(value)) return undefined;
+  const instant = Date.parse(value);
+  // Date.parse rolls February 30 into March. Check the date before applying the offset.
+  const date = value.slice(0, 10);
+  if (!Number.isFinite(instant) || !new Date(date).toISOString().startsWith(date)) return undefined;
+  return instant;
+}
+
 // parseStatus reads the backend's status. Anything unreadable is null, which
 // the page treats like a backend that did not answer.
 export function parseStatus(raw: unknown): ServerStatus | null {
   if (!raw || typeof raw !== "object") return null;
-  const r = raw as { name?: unknown; state?: unknown; last_known?: unknown; connection?: unknown };
+  const r = raw as { name?: unknown; state?: unknown; last_known?: unknown; connection?: unknown; idle_stop_at?: unknown };
   if (!isState(r.state)) return null;
   const name = typeof r.name === "string" && r.name.trim() ? r.name.trim() : UNNAMED;
   const status: ServerStatus = { name, state: r.state, connection: {} };
+  if (r.state === "ready") {
+    const at = idleStopTime(r.idle_stop_at);
+    if (at !== undefined) status.idleStopAt = at;
+  }
   if (r.state === "unknown" && isState(r.last_known) && r.last_known !== "unknown") {
     status.lastKnown = r.last_known;
   }
@@ -100,7 +116,9 @@ export const worldKey = (w: World) => w.id ?? "";
 // the last status it gave, no longer vouched for.
 export function unconfirmed<S extends ServerStatus>(previous: S): S {
   const lastKnown = previous.state === "unknown" ? previous.lastKnown : previous.state;
-  return { ...previous, state: "unknown", ...(lastKnown ? { lastKnown } : {}) };
+  const status = { ...previous, state: "unknown", ...(lastKnown ? { lastKnown } : {}) };
+  delete status.idleStopAt;
+  return status;
 }
 
 // allUnconfirmed is every world the page has shown, no longer vouched for.
@@ -177,6 +195,7 @@ const TELL_CRAIG = (when: string) => `${when}, tell Craig yourself: this page do
 export type Description = {
   label: string; // the state in a few words, beside the status mark
   message: string; // what it means for joining
+  idleMessage?: string;
   mark: "off" | "busy" | "on" | "problem" | "closed" | "unknown";
 };
 
@@ -189,6 +208,14 @@ const LABELS: Record<ServerState, string> = {
   failed: "Didn’t start",
   unknown: "Status unknown",
 };
+
+const localClock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+
+function idleStopMessage(at: number): string {
+  const fiveMinutes = 5 * 60_000;
+  const rounded = Math.round(at / fiveMinutes) * fiveMinutes;
+  return `Nobody's playing. It turns itself off around ${localClock.format(rounded)}.`;
+}
 
 // describe says a world's state in words. Without a world's name it speaks
 // of the one server, as the page did before there were worlds.
@@ -206,6 +233,7 @@ export function describe(s: ServerStatus, world?: string): Description {
         message: hasDetails(s.connection)
           ? "Open Minecraft and join with the details here."
           : "Its address didn’t come through, so there’s nothing to copy yet. This page keeps checking.",
+        idleMessage: s.idleStopAt === undefined ? undefined : idleStopMessage(s.idleStopAt),
         mark: "on",
       };
     case "stopping":

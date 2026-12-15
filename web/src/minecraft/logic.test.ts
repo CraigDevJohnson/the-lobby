@@ -58,6 +58,40 @@ test("parseStatus drops connection values it can't use rather than guessing", ()
   assert.deepEqual(badPort?.connection, { java: { address: "mc.example.net" } });
 });
 
+test("only the ready world with an idle stop reports its approximate local time", () => {
+  const ready = { id: "creative", state: "ready" };
+  const local = new Date(2026, 9, 11, 19, 40);
+  const worlds = parseWorlds({
+    worlds: [{ ...ready, idle_stop_at: local.toISOString() }, { id: "survival", state: "ready" }],
+  })!;
+  assert.equal(worlds[0].idleStopAt, local.getTime());
+  assert.equal(describe(worlds[0]).idleMessage, "Nobody's playing. It turns itself off around 7:40 PM.");
+  assert.equal(describe(worlds[1]).idleMessage, undefined);
+  assert.equal(allUnconfirmed(worlds)[0].idleStopAt, undefined);
+  assert.equal(parseWorlds({ worlds: [ready] })![0].idleStopAt, undefined);
+});
+
+test("the idle estimate rounds to the nearest five minutes, including across midnight", () => {
+  const message = (hour: number, minute: number, second: number) => {
+    const idle_stop_at = new Date(2026, 9, 11, hour, minute, second).toISOString();
+    return describe(parseStatus({ state: "ready", idle_stop_at })!).idleMessage;
+  };
+  assert.match(message(19, 42, 29)!, /around 7:40 PM\.$/);
+  assert.match(message(19, 42, 30)!, /around 7:45 PM\.$/);
+  assert.match(message(23, 59, 0)!, /around 12:00 AM\.$/);
+});
+
+test("an idle stop needs a valid instant and a confirmed ready state", () => {
+  const at = "2026-10-11T19:40:00.123456789-06:00";
+  assert.equal(parseStatus({ state: "ready", idle_stop_at: at })?.idleStopAt, Date.UTC(2026, 9, 12, 1, 40, 0, 123));
+  for (const state of STATES.filter((s) => s !== "ready")) {
+    assert.equal(parseStatus({ state, idle_stop_at: at })!.idleStopAt, undefined);
+  }
+  for (const idle_stop_at of [null, 42, "now", "2026-10-11", "2026-10-11T19:40:00", "2026-02-30T19:40:00Z", "2026-10-11T24:00:00Z"]) {
+    assert.deepEqual(parseStatus({ state: "ready", idle_stop_at }), parseStatus({ state: "ready" }));
+  }
+});
+
 test("a last-known state is kept only beside unknown", () => {
   assert.equal(parseStatus({ state: "unknown", last_known: "ready" })?.lastKnown, "ready");
   assert.equal(parseStatus({ state: "stopped", last_known: "ready" })?.lastKnown, undefined);
