@@ -38,6 +38,7 @@ import { ShareWishList } from "./ShareWishList";
 import { refreshedVisit, returningVisit } from "./storeVisit";
 import { ExternalWishLists } from "./StoreLogo";
 import { activeListFull, wishHeadingID, ListName, ListNotes, ReceivedWishes, WishCollection, type Slot } from "./WishCollection";
+import { WhoseWish } from "./WhoseWish";
 import { YourPurchases } from "./YourPurchases";
 import "./wish.css";
 
@@ -627,6 +628,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
           </div>
         </div>
         <div className="wish-directory-actions">
+          {!lost && <WhoseWish lists={family.lists} disabled={open || busy} />}
           {!personal && sorted.length > 0 && <button id="start-list" className="quiet-button" type="button" disabled={open} onClick={() => start("personal")}>Start your list</button>}
           {family.canManage && <button id="add-managed-list" className="quiet-button" type="button" disabled={open} onClick={() => start("managed")}>Add a managed list</button>}
         </div>
