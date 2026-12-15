@@ -154,3 +154,10 @@ The local browser opened a fictional product link in another tab and came back t
 
 - [Desktop](wish-store-return-desktop.png) shows a signed-in shopper on a family list at 1280 pixels wide.
 - [Phone](wish-store-return-phone.png) shows a guest on the same list’s share link at 390 pixels wide.
+
+## Whose wish?
+
+These captures use fictional family lists in the local site. The browser loaded a drawing of a kite from a test fixture. No store was contacted.
+
+- [Shared screen](whose-wish-desktop.png) shows a question at 1920 × 1080. The wish has a purchase mark that stays hidden.
+- [Phone](whose-wish-phone.png) shows the answer for a wish without a picture at 390 × 844.
