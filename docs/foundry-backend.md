@@ -15,7 +15,7 @@ The site checks the Member's grant first: `foundry` or `foundry-admin` to read t
 ```json
 {
   "state": "ready",
-  "join_url": "https://foundry.craigdevjohnson.com:30000/join",
+  "join_url": "https://foundry.craigdevjohnson.com/join",
   "started_at": "2026-10-13T18:00:00Z",
   "checked_at": "2026-10-13T18:03:12Z",
   "checks": {
@@ -90,7 +90,9 @@ The status, for Members with the `foundry` grant or the `foundry-admin` grant.
 | `503` `not_configured` | `FOUNDRY_BACKEND_URL` is unset. |
 | `503` `tool_unavailable` | The backend could not be reached, AWS refused the site's signature (`401` or `403`), the backend answered anything else (a redirect, which the site never follows, or a `404` other than `no_server` included), or its answer broke off, ran past 64 KiB or was not exactly one JSON value. The site logs why. When `FOUNDRY_JOIN_URL` is set, the answer also carries it as `join_url`, so a failed status check never keeps a Member with either grant from joining. |
 
-The site's own answers are `{"code": "...", "message": "..."}`. Only `tool_unavailable` adds `join_url`, and only when `FOUNDRY_JOIN_URL` is set: that answer comes after the grant check, so nobody without either grant is ever given it. `FOUNDRY_JOIN_URL` is the same join page as the controller's `FOUNDRY_HTTPS_URL` and is held to the same rule, exactly `https://host[:port]/join`; any other value stops the site from starting.
+The site’s own answers have the form `{"code": "...", "message": "..."}`. Only a `tool_unavailable` status response can include the fallback `join_url`, after the grant check and only when `FOUNDRY_JOIN_URL` is set. An invalid fallback stops the site from starting.
+
+Set `FOUNDRY_JOIN_URL` in both environments to the same `https://host[:port]/join` address as the controller’s `FOUNDRY_HTTPS_URL`. When this fallback is set, the site logs one warning for each accepted status whose `join_url` differs from it. This includes statuses returned by successful starts and stops. The site passes the status through unchanged.
 
 ### `GET /api/foundry/admin/server`
 
@@ -98,7 +100,7 @@ The same status with the same answers, for Members with the `foundry-admin` gran
 
 ### `POST /api/foundry/server/start` and `POST /api/foundry/server/stop`
 
-Starting and stopping, for Members with the `foundry-admin` grant, in this order of checks. Neither offers `join_url`: the status does.
+Starting and stopping, for Members with the `foundry-admin` grant, in this order of checks. A valid status includes the controller’s `join_url`. Failed starts and stops never include the fallback.
 
 | Answer | When |
 |---|---|
