@@ -47,6 +47,9 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
+      - name: Check the generated Tool catalog
+        run: task tools:check
+
       - name: Typecheck the screens
         run: task ui:check
 

@@ -21,7 +21,7 @@ type Topic = {
   control: { title: string; body: ReactNode };
 };
 
-const TOPICS: Topic[] = [
+const TOPICS = [
   {
     id: "signing-in",
     title: "Signing in",
@@ -295,7 +295,9 @@ const TOPICS: Topic[] = [
       ),
     },
   },
-];
+] as const satisfies readonly Topic[];
+
+export type PrivacyTopic = (typeof TOPICS)[number]["title"];
 
 export function Privacy() {
   return (

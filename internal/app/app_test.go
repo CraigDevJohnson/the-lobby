@@ -20,9 +20,23 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
 	"github.com/CraigDevJohnson/the-lobby/internal/soccer"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 	"github.com/CraigDevJohnson/the-lobby/internal/web"
 	"github.com/CraigDevJohnson/the-lobby/internal/wish"
 )
+
+func TestToolAPIMounts(t *testing.T) {
+	site, err := New(t.Context(), Config{Env: "local"}, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := site.Handler.(chi.Router)
+	for _, tool := range tools.All {
+		if tool.APIGet != "" && !r.Match(chi.NewRouteContext(), http.MethodGet, tool.APIGet) {
+			t.Errorf("%s: missing GET %s. Check internal/app/app.go and web/src/tools.ts", tool.ID, tool.APIGet)
+		}
+	}
+}
 
 // A calendar link's token stays out of the request log whether or not the
 // request matched a route: a wrong method or a longer path is logged as the
