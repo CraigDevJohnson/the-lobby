@@ -15,7 +15,8 @@
 // at an address the Launcher could never have.
 //
 // It holds two invented worlds. Survival is stopped at first, and starts and
-// stops. Creative is ready and somebody is playing there, so it will not stop.
+// stops. Creative starts ready with somebody playing. The stand-in's own
+// creative-empty and creative-busy controls let the last player leave and return.
 // A start or a stop is under way until the next status check that names a
 // Member; that check still says starting or stopping, and the one after it
 // says ready or stopped. Lobby Admin's Site card names no Member, so it moves
@@ -37,6 +38,7 @@
 const { serve, target, log } = require("./lib/local");
 
 const HEALTH = "/cdn-cgi/stand-in/health";
+const CREATIVE = /^\/cdn-cgi\/stand-in\/creative-(empty|busy)$/;
 // What a recipe has made unreadable: "mods", "operators" or both.
 const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators)-(down|up)$/;
 const down = new Set();
@@ -67,9 +69,11 @@ const OLDER = [1, 2, 3, 4, 5, 6].map((day) => ({
 // The one name no account has.
 const NOBODY = "nobodybythatname";
 
-const status = ({ id, name, state }) => {
+const status = ({ id, name, state, busy }) => {
   const address = `${id}.mc.example.test`;
-  return { name, state, connection: { java: { address }, bedrock: { address, port: 19132 } } };
+  const result = { name, state, connection: { java: { address }, bedrock: { address, port: 19132 } } };
+  if (id === "creative" && state === "ready" && !busy) result.idle_stop_at = "2030-01-16T02:40:00Z";
+  return result;
 };
 const mods = () => ({ worlds: WORLDS.map(({ id, name }) => ({ id, name, mods: [{ ...MOD, enabled: enabled[id] }] })) });
 const same = (a, b) => a.edition === b.edition && a.name.toLowerCase() === b.name.toLowerCase();
@@ -209,10 +213,14 @@ function answer(req, res, body) {
   const pathname = url ? url.pathname : "";
   const route = ROUTES[`${req.method} ${pathname}`];
   const outage = OUTAGE.exec(pathname);
+  const creative = CREATIVE.exec(pathname);
   let code;
   let value;
   if (req.method === "GET" && pathname === HEALTH) code = 204;
-  else if (req.method === "POST" && outage) {
+  else if (req.method === "POST" && creative) {
+    worldOf("creative").busy = creative[1] === "busy";
+    code = 204;
+  } else if (req.method === "POST" && outage) {
     if (outage[2] === "down") down.add(outage[1]);
     else down.delete(outage[1]);
     code = 204;
