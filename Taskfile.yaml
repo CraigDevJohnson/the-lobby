@@ -11,6 +11,12 @@ tasks:
     cmds:
       - go test ./...
 
+  go:patch:
+    desc: Check go.mod for a newer stable patch on the same Go release line
+    cmds:
+      # Build the checker even if a missing go directive breaks module loading.
+      - GO111MODULE=off go run ./cmd/gopatch
+
   fmt:
     desc: Format Go code
     cmds:
@@ -34,7 +40,7 @@ tasks:
       - go vet ./...
 
   ci:
-    desc: Everything the pull-request checks run; needs no credentials
+    desc: Run the CI workflow checks without credentials
     cmds:
       - task: fmt:check
       - task: vet
