@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- The Landing page explains how to sign in with an emailed code and what to do if the address you used wasn’t invited (#251).
 - Protect the site table in dev and production against deletion and give the Owner up to 35 days to recover lost records, including wish lists (#250).
 - Dev and production use one private S3 list for Family devices access. A missing or invalid list stops the plan. Deploy checks that production uses the same version as dev (ADR 0020).
 
