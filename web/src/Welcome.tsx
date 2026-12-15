@@ -18,7 +18,7 @@ type Kind = WelcomeNotice["kind"];
 // What each notice says, given that notice.
 const NOTICES: { [K in Kind]: (notice: Extract<WelcomeNotice, { kind: K }>) => ReactNode } = {
   "not-invited": ({ address }) =>
-    `${address ?? "That address"} hasn’t been invited to The Lobby. Sign in with the address your invitation went to. If you used Google, switch to the invited Google account, or ask Craig to invite this one.`,
+    `${address ?? "That address"} hasn’t been invited to The Lobby. Sign in with the address your invitation went to, or ask Craig to invite this one.`,
   failed: () => "Sign-in didn’t finish. Please try again.",
   unavailable: () => (
     <>
@@ -87,7 +87,7 @@ export function Welcome({ notice, held = false }: { notice?: WelcomeNotice; held
             </svg>
           </a>
           <p className="welcome-guidance">
-            Access is by invitation. Sign&nbsp;in with an emailed code or your invited Google account.
+            Access is by invitation. Sign&nbsp;in with a code we email you.
           </p>
         </div>
       </main>

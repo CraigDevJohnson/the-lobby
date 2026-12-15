@@ -140,3 +140,10 @@ These captures show a fictional Member on the local Soccer page. The browser sim
 
 - [Desktop](soccer-retry-desktop.png) shows **Retry Google Calendar** while iCloud remains connected at 1030 × 820.
 - [Phone](soccer-retry-phone.png) shows separate Google and iCloud retry buttons in Chromium mobile emulation at 390 × 844.
+
+## Sign in with an emailed code
+
+These captures show the local Landing page with sign-in disabled.
+
+- [Desktop](signin-email-desktop.png) shows the invitation and emailed code guidance at 1280 × 900.
+- [Phone](signin-email-phone.png) shows the not-invited notice without an address at 390 × 844.
