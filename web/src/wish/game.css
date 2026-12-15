@@ -143,10 +143,15 @@
 .wish-game-controls {
   gap: 1.25rem;
   padding-bottom: 0.75rem;
+  font-size: clamp(1.125rem, 3vmin, 2rem);
 }
 
 .wish-game-short {
   font-size: clamp(1rem, 2vmin, 1.375rem);
+}
+
+.wish-game:has(.wish-game-bar button:focus) .wish-game-key {
+  display: none;
 }
 
 @media (pointer: coarse) {

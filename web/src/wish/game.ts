@@ -1,6 +1,7 @@
 import type { WishList } from "./api.ts";
 
 const roundLimit = 10;
+const streakLimit = 2;
 
 type Clue = { title: string; image?: string };
 type Round = { clue: Clue; answer: string };
@@ -8,6 +9,10 @@ export type Game = { rounds: Round[]; note: string | null };
 
 export function roundView({ clue, answer }: Round, revealed: boolean): Clue & { name?: string } {
   return revealed ? { ...clue, name: answer } : clue;
+}
+
+function maxRoundsIfSkipped(otherWishes: number) {
+  return otherWishes + streakLimit * otherWishes;
 }
 
 export function drawGame(lists: readonly WishList[], random: () => number): Game {
@@ -22,13 +27,11 @@ export function drawGame(lists: readonly WishList[], random: () => number): Game
   const pick = (length: number) => Math.floor(random() * length);
 
   while (rounds.length < roundLimit) {
-    const choices = pools.filter((pool) => pool.wishes.length && (pool !== previous || streak < 2));
+    const choices = pools.filter((pool) => pool.wishes.length && (pool !== previous || streak < streakLimit));
     if (!choices.length) break;
 
-    // If we skip this pool now, each wish from elsewhere can be followed
-    // by at most two from this pool. That's at most 3 × the other wishes.
     const needed = Math.min(left, roundLimit - rounds.length);
-    const mustUse = choices.find((pool) => 3 * (left - pool.wishes.length) < needed);
+    const mustUse = choices.find((pool) => maxRoundsIfSkipped(left - pool.wishes.length) < needed);
     const pool = mustUse ?? choices[pick(choices.length)];
     const [wish] = pool.wishes.splice(pick(pool.wishes.length), 1);
     const title = wish.title.trim();

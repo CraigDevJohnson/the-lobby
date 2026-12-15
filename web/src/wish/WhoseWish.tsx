@@ -114,6 +114,7 @@ export function WhoseWish({ lists, disabled }: { lists: WishList[]; disabled: bo
               {view && (
                 <p>
                   {!play.revealed && "Guess out loud. "}
+                  {!play.revealed && play.index === 0 && "Anyone with a list counts. "}
                   <span className="wish-game-key">
                     {play.revealed
                       ? <><kbd>→</kbd> {last ? "to finish" : "for the next wish"}</>
