@@ -5,7 +5,7 @@ The site behind craigdevjohnson.com: a Go server on AWS Lambda, behind Cloudflar
 ## Commands
 
 - `task` lists them all.
-- `task ci` runs every pull-request check (gofmt, go vet, Go tests, typecheck and tests for the screens, offline OpenTofu checks). Run it before pushing.
+- `task ci` runs the CI workflow checks (gofmt, go vet, Go tests, typecheck and tests for the screens, offline OpenTofu checks). Run it before pushing. The [Go patch check](docs/pipeline.md#on-a-pull-request) runs separately with `task go:patch`.
 - `task run` builds the screens and serves the site locally, with sign-in disabled.
 - The screens need Node 20.19 or later to build and Node 22.18 or later for `task ui:test`.
 

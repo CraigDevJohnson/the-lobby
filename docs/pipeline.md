@@ -4,14 +4,16 @@ How a change gets from a pull request to `craigdevjohnson.com`. Everything runs 
 
 ## On a pull request
 
-Two things can happen.
-
 **Tests, always.** The `CI` workflow runs on every pull request, whoever opened it, and again on every push to `main`. It has no secrets, no cloud role, and a read-only token, so it cannot touch an account:
 
 - Go: the tests, `go vet`, and a check that every file is formatted with `gofmt`.
 - Infrastructure: OpenTofu formatting, validation of every root, and the site module's tests, which mock both providers.
 
 `task ci` runs the same checks on a computer, with no credentials.
+
+**Go patch.** The `Security` workflow runs `task go:patch` on pull requests, pushes to `main`, every Monday and on request. It compares the `go` line in `go.mod` with [Go’s stable releases](https://go.dev/dl/?mode=json). It fails if the latest stable patch on that line is newer than the pin. A newer line alone, such as Go 1.28 when the site uses Go 1.27, does not trigger an update.
+
+Dependabot leaves the `go` line to the Owner. When a newer patch is available, run the `go mod edit` command from the check, then `task go:patch` and `task ci`. If the feed is unavailable, retry later. If it no longer lists the selected line, check [Go’s release policy](https://go.dev/doc/devel/release) before choosing a supported line.
 
 **A plan, for Craig's own branches only.** The `Plan` workflow checks that the repository secret `CLOUDFLARE_API_TOKEN_READ_ONLY` is present before the build or AWS sign-in. A missing secret fails the job. When present, the workflow builds the Lambda zip from the pull request's code, signs in to AWS as the read-only planner role, and runs `tofu plan` for dev. Production is never planned from a pull request: its origin secret and Cloudflare token exist only in the `production` environment, which only the approved deploy job can reach. It changes nothing. The result is a short summary on the run's page: which resources would be created, changed or destroyed, and the totals. The full plan is kept out of the log on purpose: the repository is public, so its logs are public, and the full plan would show the family devices page's addresses.
 
