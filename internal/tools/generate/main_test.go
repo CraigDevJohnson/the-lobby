@@ -1,35 +1,85 @@
 package main
 
 import (
+	"bytes"
+	"os"
 	"strings"
 	"testing"
 )
 
-func TestGenerate(t *testing.T) {
-	const input = `{
-		"sections":["yours"],
-		"tools":[{"id":"chess","name":"Chess","href":"/play","section":"yours","privacyTopic":"Games"}],
-		"pages":{"chess":{"file":"board.html","path":"/play"}}
-	}`
+const input = `{
+	"sections":["yours","admin"],
+	"tools":[
+		{"id":"chess","name":"Chess","href":"/play","section":"yours","privacyTopic":"Games","apiPrefix":null},
+		{"id":"arbiter","name":"Referee","href":"/play/judge","section":"admin","privacyTopic":"Games","apiPrefix":"/api/ref"}
+	],
+	"pages":{"chess":{"file":"board.html","path":"/play"},"arbiter":{"file":"judge.html","path":"/play/judge"}}
+}`
+
+func TestGeneratePreservesToolOrderAndPageFiles(t *testing.T) {
 	src, err := generate([]byte(input))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(src), `{ID: "chess", Name: "Chess", Path: "/play", Section: "yours", File: "board.html", APIGet: ""}`) {
-		t.Fatalf("want the declared file for a page without an API, got:\n%s", src)
+	again, err := generate([]byte(input))
+	if err != nil || !bytes.Equal(src, again) {
+		t.Fatalf("regeneration changed the result: %v", err)
 	}
-	for _, tc := range []struct{ old, replacement string }{
-		{`"tools":[`, `"tools":[null,`},
-		{`"id":"chess",`, `"id":"missing",`},
-		{`"section":"yours"`, `"section":"unknown"`},
-		{`"path":"/play"`, `"path":"/other"`},
-		{`"file":"board.html",`, ``},
-		{`"pages":{`, `"pages":{"other":{"file":"board.html"},`},
-		{`"pages":{`, `"pages":{"other":{"file":"other.html","path":"/play"},`},
+	first, second, ok := strings.Cut(string(src), `ID: "arbiter"`)
+	if !ok || !strings.Contains(first, `ID: "chess"`) || !strings.Contains(first, `File: "board.html"`) ||
+		!strings.Contains(second, `File: "judge.html"`) || !strings.Contains(second, `APIPrefix: "/api/ref"`) {
+		t.Fatalf("wrong order or page data:\n%s", src)
+	}
+}
+
+func TestGenerateRejectsIncompleteRegistrations(t *testing.T) {
+	for _, tc := range []struct{ old, replacement, want string }{
+		{`"tools":[`, `"tools":[null,`, "web/src/tools.ts"},
+		{`"id":"chess"`, `"id":"missing"`, "web/src/pages.ts"},
+		{`"id":"arbiter"`, `"id":"chess"`, "duplicate"},
+		{`"id":"chess"`, `"id":"bad id"`, "web/src/tools.ts"},
+		{`"section":"yours"`, `"section":"unknown"`, "web/src/tools.ts"},
+		{`"privacyTopic":"Games"`, `"privacyTopic":"  "`, "privacyTopic"},
+		{`,"apiPrefix":null`, ``, "apiPrefix"},
+		{`"/api/ref"`, `""`, "apiPrefix"},
+		{`"/api/ref"`, `"/players"`, "apiPrefix"},
+		{`"href":"/play"`, `"href":"/signin"`, "reserved"},
+		{`"href":"/play"`, `"href":"/healthz"`, "reserved"},
+		{`"href":"/play"`, `"href":"/api/wish"`, "reserved"},
+		{`"path":"/play"`, `"path":"/other"`, "web/src/pages.ts"},
+		{`"file":"board.html",`, ``, "web/src/pages.ts"},
+		{`"board.html"`, `"nested/board.html"`, "web/src/pages.ts"},
+		{`"pages":{`, `"pages":{"other":{"file":"board.html"},`, "duplicate file"},
+		{`"pages":{`, `"pages":{"other":{"file":"other.html","path":"/play"},`, "duplicate path"},
 	} {
-		broken := strings.Replace(input, tc.old, tc.replacement, 1)
-		if _, err := generate([]byte(broken)); err == nil {
-			t.Errorf("accepted invalid catalog: %s", broken)
-		}
+		t.Run(tc.old+" to "+tc.replacement, func(t *testing.T) {
+			broken := strings.Replace(input, tc.old, tc.replacement, 1)
+			if _, err := generate([]byte(broken)); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("got %v, want error naming %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestCheckDoesNotRewriteTheCatalog(t *testing.T) {
+	t.Chdir(t.TempDir())
+	src := []byte("generated")
+	if err := checkCatalog(src); err == nil || !strings.Contains(err.Error(), "go generate") {
+		t.Errorf("want regeneration instructions for missing output, got %v", err)
+	}
+	if _, err := os.Stat(output); !os.IsNotExist(err) {
+		t.Fatalf("check should leave the file missing, got %v", err)
+	}
+	if err := os.WriteFile(output, src, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkCatalog(src); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkCatalog([]byte("changed")); err == nil || !strings.Contains(err.Error(), "go generate") {
+		t.Errorf("want regeneration instructions for stale output, got %v", err)
+	}
+	if got, err := os.ReadFile(output); err != nil || !bytes.Equal(src, got) {
+		t.Errorf("check changed the file: %q, %v", got, err)
 	}
 }

@@ -61,7 +61,6 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/healthz", h.healthz)
 	r.Get("/", h.index)
 	r.Get("/privacy", h.privacy)
-	// Tool pages hold no private data. Only their API calls check access.
 	for _, tool := range tools.All {
 		r.Get(tool.Path, func(w http.ResponseWriter, _ *http.Request) {
 			h.page(w, tool.File)
@@ -270,8 +269,6 @@ func (h *Handler) signin(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, returnTo(r), http.StatusSeeOther)
 }
 
-// Sign-in returns only to a Tool page. Let's Plan Soccer also keeps its
-// query, which holds the ?after= of a Member link's Session-over notice.
 func returnTo(r *http.Request) string {
 	next := r.URL.Query().Get("next")
 	u, err := url.Parse(next)
@@ -282,6 +279,7 @@ func returnTo(r *http.Request) string {
 		if next == tool.Path {
 			return next
 		}
+		// Let's Plan Soccer keeps the ?after= query from a Member link's Session-over notice.
 		if tool.ID == "soccer" && u.Path == tool.Path {
 			if q := u.Query().Encode(); q != "" {
 				return tool.Path + "?" + q

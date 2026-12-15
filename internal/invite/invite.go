@@ -69,17 +69,15 @@ func New(base, to string, grants []string, worlds []World) Email {
 	line("You stay signed in on that device for up to 90 days.")
 	line()
 	line("Your Tools")
-	var launcher string
+	links := make(map[string]string)
 	for _, t := range tools.All {
 		if t.ID != alwaysShown && !slices.Contains(grants, t.ID) {
 			continue
 		}
 		line("- ", t.Name, ": ", base, t.Path)
-		if t.ID == "minecraft" {
-			launcher = t.Path
-		}
+		links[t.ID] = t.Path
 	}
-	if launcher != "" {
+	if launcher := links["minecraft"]; launcher != "" {
 		line()
 		line("Minecraft")
 		if len(worlds) == 0 {
@@ -93,7 +91,7 @@ func New(base, to string, grants []string, worlds []World) Email {
 		}
 		line("Craig adds your player name to the allowlist before you can join.")
 	}
-	if slices.Contains(grants, "foundry") {
+	if links["foundry"] != "" {
 		line()
 		line("Foundry")
 		line("Check that Foundry is up on its page, then choose Open Foundry and finish joining there.")

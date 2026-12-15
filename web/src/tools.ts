@@ -21,26 +21,47 @@ export type ToolEntry = {
   href: string;
   section: Section;
   privacyTopic: PrivacyTopic;
-  apiGet?: string; // One GET route to check on the assembled site, if the Tool has an API.
+  apiPrefix: `/api/${string}` | null;
   glyph: "calendar" | "cube" | "foundry" | "gift" | "cube-admin" | "foundry-admin" | "lobby-admin";
   ready: boolean;
 };
 
 export const TOOLS: readonly ToolEntry[] = [
-  { id: "soccer", name: "Let’s Plan Soccer", tagline: "Link. Plan. Score", href: "/soccer", section: "yours", glyph: "calendar", ready: true,
-    privacyTopic: "Session links and downloads", apiGet: "/api/soccer/teams" },
-  { id: "minecraft", name: "Minecraft Launcher", href: "/minecraft", section: "yours", glyph: "cube", ready: true,
-    privacyTopic: "Minecraft and Foundry", apiGet: "/api/minecraft/server" },
-  { id: "foundry", name: "Foundry", href: "/foundry", section: "yours", glyph: "foundry", ready: true,
-    privacyTopic: "Minecraft and Foundry", apiGet: "/api/foundry/server" },
-  { id: "wish", name: "Wish Lists", href: "/wish", section: "yours", glyph: "gift", ready: true,
-    privacyTopic: "Wish Lists", apiGet: "/api/wish" },
-  { id: "minecraft-admin", name: "Minecraft Admin", href: "/minecraft/admin", section: "admin", glyph: "cube-admin", ready: true,
-    privacyTopic: "Minecraft and Foundry", apiGet: "/api/minecraft/admin/players" },
-  { id: "foundry-admin", name: "Foundry Admin", href: "/foundry/admin", section: "admin", glyph: "foundry-admin", ready: true,
-    privacyTopic: "Minecraft and Foundry", apiGet: "/api/foundry/admin/server" },
-  { id: "lobby-admin", name: "Lobby Admin", href: "/lobby/admin", section: "admin", glyph: "lobby-admin", ready: true,
-    privacyTopic: "Signing in", apiGet: "/api/lobby/members" },
+  {
+    id: "soccer", name: "Let’s Plan Soccer", href: "/soccer", tagline: "Link. Plan. Score",
+    section: "yours", glyph: "calendar", ready: true,
+    privacyTopic: "Session links and downloads", apiPrefix: "/api/soccer",
+  },
+  {
+    id: "minecraft", name: "Minecraft Launcher", href: "/minecraft",
+    section: "yours", glyph: "cube", ready: true,
+    privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/minecraft/server",
+  },
+  {
+    id: "foundry", name: "Foundry", href: "/foundry",
+    section: "yours", glyph: "foundry", ready: true,
+    privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/foundry/server",
+  },
+  {
+    id: "wish", name: "Wish Lists", href: "/wish",
+    section: "yours", glyph: "gift", ready: true,
+    privacyTopic: "Wish Lists", apiPrefix: "/api/wish",
+  },
+  {
+    id: "minecraft-admin", name: "Minecraft Admin", href: "/minecraft/admin",
+    section: "admin", glyph: "cube-admin", ready: true,
+    privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/minecraft/admin",
+  },
+  {
+    id: "foundry-admin", name: "Foundry Admin", href: "/foundry/admin",
+    section: "admin", glyph: "foundry-admin", ready: true,
+    privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/foundry/admin",
+  },
+  {
+    id: "lobby-admin", name: "Lobby Admin", href: "/lobby/admin",
+    section: "admin", glyph: "lobby-admin", ready: true,
+    privacyTopic: "Signing in", apiPrefix: "/api/lobby",
+  },
 ];
 
 // Let's Plan Soccer is public, so every Member sees it whatever their grants.

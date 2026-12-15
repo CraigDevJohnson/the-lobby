@@ -5,5 +5,6 @@ package tools
 
 type Tool struct {
 	ID, Name, Path, Section, File string
-	APIGet                        string // A GET route for a Tool with an API, empty for a page alone.
+	PrivacyTopic                  string
+	APIPrefix                     string // Empty for a Tool without an API.
 }

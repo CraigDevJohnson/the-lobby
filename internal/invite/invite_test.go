@@ -3,6 +3,8 @@ package invite
 import (
 	"strings"
 	"testing"
+
+	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 )
 
 const base = "https://next.example.com"
@@ -66,6 +68,17 @@ func TestTheInviteListsOnlyTheirTools(t *testing.T) {
 		if strings.Contains(got, absent) {
 			t.Errorf("%q in:\n%s", absent, got)
 		}
+	}
+}
+
+func TestRetiredGamesLeaveNoJoiningInstructions(t *testing.T) {
+	original := tools.All
+	t.Cleanup(func() { tools.All = original })
+	tools.All = []tools.Tool{{ID: "soccer", Name: "Let’s Plan Soccer", Path: "/soccer"}}
+
+	got := New(base, "a@example.com", []string{"minecraft", "foundry"}, nil).Body
+	if !strings.Contains(got, "Let’s Plan Soccer") || strings.Contains(got, "Minecraft") || strings.Contains(got, "Foundry") {
+		t.Errorf("the invitation should list only the public Tool:\n%s", got)
 	}
 }
 

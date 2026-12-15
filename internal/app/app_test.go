@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,14 +27,24 @@ import (
 )
 
 func TestToolAPIMounts(t *testing.T) {
-	site, err := New(t.Context(), Config{Env: "local"}, slog.Default())
+	site, err := New(t.Context(), Config{Env: "local"}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := site.Handler.(chi.Router)
+	var paths []string
+	err = chi.Walk(site.Handler.(chi.Routes), func(_, path string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		paths = append(paths, path)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tool := range tools.All {
-		if tool.APIGet != "" && !r.Match(chi.NewRouteContext(), http.MethodGet, tool.APIGet) {
-			t.Errorf("%s: missing GET %s. Check internal/app/app.go and web/src/tools.ts", tool.ID, tool.APIGet)
+		prefix := tool.APIPrefix
+		if prefix != "" && !slices.ContainsFunc(paths, func(path string) bool {
+			return path == prefix || strings.HasPrefix(path, prefix+"/")
+		}) {
+			t.Errorf("%s: no route under %s. Check internal/app/app.go and web/src/tools.ts", tool.ID, prefix)
 		}
 	}
 }
