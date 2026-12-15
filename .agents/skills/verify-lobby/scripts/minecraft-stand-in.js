@@ -8,14 +8,13 @@
 //
 // It models the routes and responses the recipes use, checked against
 // lambda/launcher (launcher.go, server.go, allowlist.go, operators.go,
-// mods.go, archives.go, restore.go) at b49363b in minecraft on 2026-12-15.
+// mods.go, archives.go, restore.go) at 262bfe0 in minecraft.
 // The fixture has only ordinary archives. SKILL.md says when to
 // compare again. The Launcher has no health check, so this stand-in's own is
 // at an address the Launcher could never have.
 //
 // It holds two invented worlds. Survival is stopped at first, and starts and
-// stops. Creative starts ready with somebody playing. The stand-in's own
-// creative-empty and creative-busy controls let the last player leave and return.
+// stops. Creative starts ready with somebody playing.
 // A start or a stop is under way until the next status check that names a
 // Member; that check still says starting or stopping, and the one after it
 // says ready or stopped. Lobby Admin's Site card names no Member, so it moves
