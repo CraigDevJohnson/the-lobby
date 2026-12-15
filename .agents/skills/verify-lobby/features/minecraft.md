@@ -5,6 +5,7 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 ## Sub-features
 
 - `mc-status` shows each World with its state and its address.
+- `mc-idle` shows the empty Creative world’s estimated stop time and drops it when someone joins.
 - `mc-join` chooses a device from a radio group, and names each Copy button by its own words first.
 - `mc-start` starts a stopped World, and shows it ready once the backend says so.
 - `mc-stop` stops a World after a confirmation.
@@ -35,6 +36,37 @@ Preconditions:
 - **Control.** miner@example.test is a Member, and the browser is nobody's. Run `lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin`, `lobby-verify browser fresh` and `lobby-verify browser open /minecraft`, then `lobby-verify browser expect --role alert --text "Sign in to use the Minecraft Launcher."`.
 - **An error page settles nothing.** The Access stand-in stands for Cloudflare, and its control route is at the run's own address: `CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"`. Run `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-page?status=200"`, which answers `204`, and `lobby-verify browser open /minecraft/admin`. The requests line shows `200 GET /api/minecraft/mods` and then `401 GET /api/minecraft/admin/players`: the page asked the players route, which checks the grant. Run `lobby-verify browser expect --role alert --text "Sign in to use Minecraft Admin."` and `lobby-verify browser expect --role heading --name "Players" --absent --timeout 1000`. Then `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-forwarded"` and `lobby-verify browser open /minecraft`.
 - **Sign in.** Press Sign in, say who is signing in, and come back to the page. Run `lobby-verify browser click --role link --name "Sign in"`, `lobby-verify browser fill --role textbox --name "Email" --value "miner@example.test"` and `lobby-verify browser click --role button --name "Sign in"`, then `lobby-verify browser expect --role button --name "Start Survival" --url /minecraft` and `lobby-verify browser expect --role button --name "Stop Creative"`.
+- **Idle stop** (`mc-idle`). After signing in, Creative is ready with a player. Check that it has no time. Have the last player leave, then have someone join again. Only the local stand-in accepts these controls.
+
+```sh
+MC="$(node -p 'require(process.argv[1]).minecraft.url' "$(lobby-verify where)/run.json")"
+lobby-verify browser expect --text "turns itself off around" --absent --timeout 600
+AT="$(node -p 'new Date("2030-01-16T02:40:00Z").toLocaleTimeString("en-US", {hour:"numeric",minute:"2-digit",hour12:true})')"
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/creative-empty"
+lobby-verify browser open /minecraft
+lobby-verify browser expect --text "turns itself off around $AT." --in "region=Creative"
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/creative-busy"
+lobby-verify browser expect --text "turns itself off around" --absent --timeout 40000
+lobby-verify browser expect --role button --name "Stop Creative"
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/creative-empty"
+lobby-verify browser open /minecraft
+lobby-verify browser expect --text "turns itself off around $AT." --in "region=Creative"
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/creative-busy"
+lobby-verify browser click --role button --name "Stop Creative"
+lobby-verify browser expect --role button --name "Keep playing"
+lobby-verify browser click --role button --name "Stop Creative"
+lobby-verify browser expect --role status --text "Someone is still playing in Creative. Ask them to leave first."
+lobby-verify browser click --role button --name "Stop Creative"
+lobby-verify browser expect --text "turns itself off around" --absent --timeout 600
+lobby-verify browser click --role button --name "Keep playing"
+lobby-verify browser expect --text "turns itself off around" --absent --timeout 600
+lobby-verify browser open /minecraft
+lobby-verify browser expect --role button --name "Stop Creative"
+lobby-verify browser expect --text "turns itself off around" --absent --timeout 600
+```
+
+The fixture sends `2030-01-16T02:40:00Z`. Expect **7:40 PM** in Boise or the equivalent in the browser’s time zone. On the first join, leave the page open. The next regular check clears the time and Creative stays ready. On the second join, try to stop Creative before that check. The refusal clears the time, even when you open the confirmation again.
+
 - **Join.** The device choice is a radio group: `lobby-verify browser expect --role radio --name "Java Edition" --state checked`. Each Copy button's name starts with its own words: `lobby-verify browser expect --role button --name "Copy address, Java, Creative"`. Run `lobby-verify browser click --role radio --name "Bedrock"`, `lobby-verify browser expect --role radio --name "Bedrock" --state checked` and `lobby-verify browser expect --role button --name "Copy port, Creative"`.
 - **Start.** First the control: `lobby-verify file minecraft-stand-in.log --match '"path":"/server/start"' --none`. Run `lobby-verify browser click --role button --name "Start Survival"`. The requests line shows `202 POST /api/minecraft/server/start`. Run `lobby-verify browser expect --role button --name "Stop Survival" --timeout 20000`: the page asks again every 5 seconds until the World is ready. The backend was asked for that World, in the Member's name: `lobby-verify file minecraft-stand-in.log --match '"path":"/server/start"' --match '"member":"miner@example.test"' --match survival`.
 - **Stop refused.** Run `lobby-verify browser click --role button --name "Stop Creative"`, `lobby-verify browser expect --text "Stop Creative? It stops only if nobody is playing in it."`, `lobby-verify browser click --role button --name "Stop Creative"` (the question's own button, in the first one's place) and `lobby-verify browser expect --role status --text "Someone is still playing in Creative. Ask them to leave first."`. The requests line shows `409 POST /api/minecraft/server/stop`. The World is as it was: `lobby-verify browser expect --role button --name "Stop Creative"`.

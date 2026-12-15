@@ -161,3 +161,10 @@ These captures use fictional family lists in the local site. The browser loaded 
 
 - [Shared screen](whose-wish-desktop.png) shows a question at 1920 × 1080. The wish has a purchase mark that stays hidden.
 - [Phone](whose-wish-phone.png) shows the answer for a wish without a picture at 390 × 844.
+
+## When an empty Minecraft world turns off
+
+The signed-in local Launcher shows a fictional empty Creative world. The stand-in reports a time that falls at 7:40 PM in Boise. The stopped Survival world has no estimate.
+
+- [Desktop](minecraft-idle-desktop.png) shows both worlds at 1440 × 960.
+- [Phone](minecraft-idle-phone.png) shows Creative at 390 × 844 after following its link in the opening paragraph.

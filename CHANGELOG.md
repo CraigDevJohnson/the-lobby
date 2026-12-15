@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- The Minecraft Launcher shows when an empty world will turn itself off, rounded to the nearest five minutes in your time zone (#261).
 - Choose **Play Whose wish?** in Wish Lists to guess whose list each gift is on. Play together on one screen, with purchase details hidden (#259).
 - Wish Lists asks **Did you buy it?** beside the wish when you return from a store within two hours. Choose **Mark purchased** or **Not yet** (#254).
 - **Open Foundry** now points to the current join page even when The Lobby can’t check the server’s status (#252).
