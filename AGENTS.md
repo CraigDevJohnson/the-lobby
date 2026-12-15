@@ -9,6 +9,14 @@ The site behind craigdevjohnson.com: a Go server on AWS Lambda, behind Cloudflar
 - `task run` builds the screens and serves the site locally, with sign-in disabled.
 - The screens need Node 20.19 or later to build and Node 22.18 or later for `task ui:test`.
 
+## Adding a Tool
+
+1. Add the Tool to `web/src/tools.ts` and its `<id>.html` page to `web/src/pages.ts`.
+2. Register the screen in `web/src/main.tsx` and `web/src/entry-server.tsx`.
+3. Add the grant in `internal/members/members.go` and the invitation line in `internal/invite/invite.go`.
+4. Add the page constant and handler in `internal/web/ui.go`, the GET route and `returnPaths` entry in `internal/web/web.go`, and the API in `internal/app/app.go`.
+5. Cover the Tool in `web/src/Privacy.tsx`, map its ID to the topic title in `internal/web/tools_test.go`, and run `task ci`.
+
 ## Rules
 
 - Live changes need Craig's go-ahead for that specific change. That covers `task infra:*:apply`, `task infra:inputs:push`, `task member:add` and `task member:remove`, and anything else that writes to AWS or Cloudflare. Offline checks and plans are fine, and so is `task infra:inputs:pull`, which only reads.
