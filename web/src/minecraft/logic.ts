@@ -140,6 +140,14 @@ export const canStart = (s: ServerState) => s === "stopped" || s === "failed";
 // is playing; it never kicks anyone, and the page never asks it to.
 export const canStop = (s: ServerState) => s === "ready";
 
+export const canTellWorld = (s: ServerState) => s === "ready";
+
+export function worldTellAddress(c: Connection, device: "java" | "bedrock" | "console"): string | undefined {
+  if (device === "java") return c.java ? javaAddress(c.java) : undefined;
+  if (device === "bedrock" && c.bedrock) return `${c.bedrock.address}, port ${c.bedrock.port}`;
+  return undefined;
+}
+
 // Why the backend would not stop the server, or start or stop a world
 // (docs/minecraft-backend.md). Nothing changed when it says so. The page
 // never says how many are playing, even when the backend does: the Launcher

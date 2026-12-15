@@ -132,3 +132,21 @@ test("the control starts with a live region, an unchecked address option and the
   assert.match(table, />Copy message<\/button>/);
   assert.doesNotMatch(table, /checkbox|Include the address/);
 });
+
+test("only ready Worlds offer a message on each device, with no address option on consoles", async () => {
+  const { module } = await runnerImport(import.meta.dirname + "/minecraft/Join.tsx");
+  const connection = { java: { address: "play.test" }, bedrock: { address: "play.test", port: 19132 } };
+  for (const device of ["java", "bedrock", "console"]) {
+    const render = (state: string) => renderToStaticMarkup(createElement(module.WorldValues, {
+      world: { id: "creative", name: "Creative", state, connection },
+      named: true,
+      device,
+    }));
+    const ready = render("ready");
+    assert.match(ready, /aria-label="Copy message, Creative"/);
+    assert.equal(ready.includes('aria-label="Include the address, Creative"'), device !== "console");
+    for (const state of ["stopped", "starting", "stopping", "maintenance", "failed", "unknown"]) {
+      assert.doesNotMatch(render(state), /Tell someone|Copy message|Include the address/);
+    }
+  }
+});
