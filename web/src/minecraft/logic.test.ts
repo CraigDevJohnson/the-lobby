@@ -81,13 +81,28 @@ test("the idle estimate rounds to the nearest five minutes, including across mid
   assert.match(message(23, 59, 0)!, /around 12:00 AM\.$/);
 });
 
+test("a UTC estimate uses the viewer's clock even when the calendar day differs", () => {
+  const previous = process.env.TZ;
+  try {
+    process.env.TZ = "America/Boise";
+    const status = parseStatus({ state: "ready", idle_stop_at: "2030-01-16t02:40:00z" })!;
+    assert.equal(describe(status).idleMessage, "Nobody's playing. It turns itself off around 7:40 PM.");
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});
+
 test("an idle stop needs a valid instant and a confirmed ready state", () => {
   const at = "2026-10-11T19:40:00.123456789-06:00";
   assert.equal(parseStatus({ state: "ready", idle_stop_at: at })?.idleStopAt, Date.UTC(2026, 9, 12, 1, 40, 0, 123));
   for (const state of STATES.filter((s) => s !== "ready")) {
     assert.equal(parseStatus({ state, idle_stop_at: at })!.idleStopAt, undefined);
   }
-  for (const idle_stop_at of [null, 42, "now", "2026-10-11", "2026-10-11T19:40:00", "2026-02-30T19:40:00Z", "2026-10-11T24:00:00Z"]) {
+  for (const idle_stop_at of [
+    null, 42, "now", "2026-10-11", "2026-10-11T19:40:00", "2026-02-30T19:40:00Z",
+    "2026-10-11T24:00:00Z", "0001-01-01T00:00:00Z", "2026-10-11T19:40:00+24:00",
+  ]) {
     assert.deepEqual(parseStatus({ state: "ready", idle_stop_at }), parseStatus({ state: "ready" }));
   }
 });

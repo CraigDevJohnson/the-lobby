@@ -543,7 +543,8 @@ export function Launcher() {
                 </a>
               ),
             )}
-            {worlds && " Empty worlds turn themselves off after a while."}
+            {worlds &&
+              (listsWorlds ? " Empty worlds turn themselves off after a while." : " An empty server turns itself off after a while.")}
           </Settle>
         )}
 

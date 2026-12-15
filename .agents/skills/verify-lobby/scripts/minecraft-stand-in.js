@@ -6,11 +6,10 @@
 // real backend is the minecraft repo's Launcher, and nothing here shows
 // anything about it, Crafty Controller or any game.
 //
-// It answers what the Launcher answers, checked against lambda/launcher
-// (server.go, allowlist.go, operators.go, mods.go, archives.go, restore.go)
-// in the minecraft repo at e67e296, 2026-11-29: its routes, the bodies it
-// refuses, its codes and its shapes. The site's contract,
-// docs/minecraft-backend.md, leaves some of those out. SKILL.md says when to
+// It models the routes and responses the recipes use, checked against
+// lambda/launcher (launcher.go, server.go, allowlist.go, operators.go,
+// mods.go, archives.go, restore.go) at b49363b in minecraft on 2026-12-15.
+// The fixture has only ordinary archives. SKILL.md says when to
 // compare again. The Launcher has no health check, so this stand-in's own is
 // at an address the Launcher could never have.
 //

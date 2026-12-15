@@ -40,14 +40,14 @@ function endpoint(v: unknown): Endpoint | undefined {
   return n === undefined ? { address: a } : { address: a, port: n };
 }
 
-const RFC3339 = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const RFC3339 = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i;
 
 function idleStopTime(value: unknown): number | undefined {
   if (typeof value !== "string" || !RFC3339.test(value)) return undefined;
   const instant = Date.parse(value);
   // Date.parse rolls February 30 into March. Check the date before applying the offset.
   const date = value.slice(0, 10);
-  if (!Number.isFinite(instant) || !new Date(date).toISOString().startsWith(date)) return undefined;
+  if (!Number.isFinite(instant) || instant < 0 || !new Date(date).toISOString().startsWith(date)) return undefined;
   return instant;
 }
 
@@ -209,12 +209,11 @@ const LABELS: Record<ServerState, string> = {
   unknown: "Status unknown",
 };
 
-const localClock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
-
 function idleStopMessage(at: number): string {
   const fiveMinutes = 5 * 60_000;
   const rounded = Math.round(at / fiveMinutes) * fiveMinutes;
-  return `Nobody's playing. It turns itself off around ${localClock.format(rounded)}.`;
+  const time = new Date(rounded).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+  return `Nobody's playing. It turns itself off around ${time.replace(/\s+/g, " ")}.`;
 }
 
 // describe says a world's state in words. Without a world's name it speaks

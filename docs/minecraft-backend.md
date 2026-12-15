@@ -34,6 +34,7 @@ The site checks the Member's grant first: `minecraft` for the `/server` routes a
       "id": "creative",
       "name": "Creative",
       "state": "ready",
+      "idle_stop_at": "2030-01-16T02:40:00Z",
       "connection": {
         "java": { "address": "creative.mc.example.net" },
         "bedrock": { "address": "creative.mc.example.net", "port": 19132 }
@@ -58,6 +59,7 @@ Each world's status:
   - `maintenance`: not available to Members; the page offers nothing.
   - `failed`: a start was confirmed to have failed; the page offers to start again.
   - `unknown`: the backend can't confirm the state. It may add `last_known` (any state but `unknown`), which the page labels as not confirmed now.
+- `idle_stop_at` (optional): the RFC 3339 time when an empty, ready world can begin shutting down. The backend uses the first empty observation for this host launch plus the configured idle period. It omits the time if someone is playing, the idle stop is off, the record is missing or stale, or a drain is active or blocked. The page rounds to five minutes in the viewer’s time zone. In Boise, the example above reads “Nobody's playing. It turns itself off around 7:40 PM.” The check runs every five minutes. A missing or invalid time leaves the card unchanged. The next status without the field or a refused stop clears the line.
 - `connection.java`: the Java address, with `port` only when it is not Java's default. Leave it out when there is no verified value; the page then says connection details are unavailable.
 - `connection.bedrock`: the Bedrock address and port, both required. Leave it out when either is unverified.
 
