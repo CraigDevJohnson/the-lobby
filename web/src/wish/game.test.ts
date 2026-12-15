@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { WishList } from "./api.ts";
-import { drawRounds, roundView } from "./game.ts";
+import { drawGame, roundView } from "./game.ts";
 
 function list(name: string, count: number): WishList {
   return {
@@ -26,18 +26,35 @@ test("only a title and optional picture reach the room until Reveal adds the lis
   };
   const family = [managed, list("Lee", 1)];
   const before = structuredClone(family);
-  const rounds = drawRounds(family, () => 0);
+  const { rounds } = drawGame(family, () => 0);
   const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title);
   assert.deepEqual(rounds.map((round) => roundView(round, false)).sort(byTitle), [{ title: "Kite", image: "kite.png" }, { title: "Lee0" }]);
   assert.deepEqual(rounds.map((round) => roundView(round, true)).sort(byTitle), [
     { title: "Kite", image: "kite.png", name: "Jo" }, { title: "Lee0", name: "Lee" },
   ]);
   assert.deepEqual(family, before);
-  assert.deepEqual(drawRounds([list("A", 0), { ...managed, wishes: [managed.wishes[0]] }], () => 0), []);
+  assert.deepEqual(drawGame([list("A", 0), { ...managed, wishes: [managed.wishes[0]] }], () => 0).rounds, []);
+});
+
+test("a short game explains the limit without giving away any list name", () => {
+  const draw = (a: number, b: number) => drawGame([list("Piper", a), list("Rowan", b)], () => 0).note;
+  assert.equal(draw(0, 0), null);
+  assert.equal(draw(1, 0), "There’s only one wish with a title.");
+  assert.equal(draw(2, 2), "All 4 wishes with titles are in this game.");
+  assert.equal(draw(9, 1), "We can play 5 rounds without giving one list three turns in a row.");
+  assert.equal(draw(7, 3), null);
+});
+
+test("a fresh draw can start with another wish, and trims a title before showing it", () => {
+  const family = [list("Jo", 3)];
+  family[0].wishes[0].title = "  Kite  ";
+  const first = (value: number) => roundView(drawGame(family, () => value).rounds[0], false);
+  assert.deepEqual(first(0), { title: "Kite" });
+  assert.deepEqual(first(0.999), { title: "Jo2" });
 });
 
 test("matching list names and wish IDs still give each list its own turns", () => {
-  const rounds = drawRounds([list("A", 4), { ...list("B", 1), name: "A" }], () => 0);
+  const { rounds } = drawGame([list("A", 4), { ...list("B", 1), name: "A" }], () => 0);
   assert.equal(rounds.length, 5);
   assert.equal(roundView(rounds[2], false).title, "B0");
 });
@@ -49,7 +66,7 @@ test("the longest game uses distinct wishes and never three in a row from one li
   ] as const) {
     const lists = counts.map((count, index) => list(String.fromCharCode(65 + index), count));
     for (const value of [0, 0.5, 0.9999]) {
-      const views = drawRounds(lists, () => value).map((round) => roundView(round, true));
+      const views = drawGame(lists, () => value).rounds.map((round) => roundView(round, true));
       assert.equal(views.length, expected, String(counts));
       assert.equal(new Set(views.map((view) => view.title)).size, expected);
       for (const [index, { name, title }] of views.entries()) {

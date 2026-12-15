@@ -2,6 +2,14 @@
   overflow: hidden;
 }
 
+.wish-game-play-icon {
+  width: 0.9em;
+  height: 0.9em;
+  margin-inline-end: 0.4em;
+  vertical-align: -0.06em;
+  fill: currentColor;
+}
+
 .wish-game::backdrop {
   background: var(--seafoam);
 }
@@ -42,6 +50,20 @@
   justify-content: space-between;
   font: 600 clamp(1rem, 3vmin, 2rem)/1.1 var(--font-display);
   font-variant-numeric: tabular-nums;
+}
+
+.wish-game[open] .quiet-button {
+  font-size: clamp(1rem, 2.2vmin, 1.375rem);
+  padding-inline: 0.875em;
+}
+
+.wish-game kbd {
+  display: inline-block;
+  padding: 0.12em 0.42em;
+  border: 2px solid;
+  border-radius: 0.36em;
+  background: var(--seafoam-light);
+  font: 600 0.86em/1.2 var(--font-display);
 }
 
 .wish-game-lights {
@@ -92,15 +114,22 @@
   border-radius: 1rem;
 }
 
-.wish-game-box h2,
+.wish-game .wish-game-title,
 .wish-game-answer {
   font: 760 clamp(2rem, 8vmin, 5.75rem)/1.05 var(--font-display);
   letter-spacing: -0.02em;
 }
 
 .wish-game-answer {
-  margin-top: clamp(1rem, 4vmin, 3rem);
+  margin-top: clamp(0.75rem, 3vmin, 2rem);
+  padding: 0.18em 0.65em 0.24em;
+  border-radius: 0.45em;
   font-size: clamp(1.75rem, 6vmin, 4.5rem);
+}
+
+.wish-game-answer[data-revealed] {
+  background: var(--navy);
+  color: var(--seafoam-light);
 }
 
 .wish-game-stage [data-long] {
@@ -121,12 +150,17 @@
 }
 
 @media (pointer: coarse) {
-  .wish-game-key {
+  .wish-game-key,
+  .wish-game kbd {
     display: none;
   }
 }
 
 @media (max-width: 40rem) {
+  .wish-game-bar kbd {
+    display: none;
+  }
+
   .wish-game-box,
   .wish-game-count {
     flex-direction: column;

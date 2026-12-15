@@ -1,26 +1,27 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { WishList } from "./api";
-import { drawRounds, roundLimit, roundView, type Round } from "./game";
+import { drawGame, roundView, type Game } from "./game";
 import { WishImage } from "./WishImage";
 import "./game.css";
 
-type Play = { rounds: Round[]; index: number; revealed: boolean };
+type Play = Game & { index: number; revealed: boolean };
 
 export function WhoseWish({ lists, disabled }: { lists: WishList[]; disabled: boolean }) {
   const [play, setPlay] = useState<Play | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const exit = useRef<HTMLButtonElement>(null);
   const action = useRef<HTMLButtonElement>(null);
   const index = play?.index;
   useLayoutEffect(() => {
     if (index === undefined || !dialog.current) return;
     if (!dialog.current.open) dialog.current.showModal();
     dialog.current.scrollTop = 0;
-    action.current?.focus({ preventScroll: true });
+    (action.current ?? exit.current)?.focus({ preventScroll: true });
   }, [index]);
 
   function start() {
-    setPlay({ rounds: drawRounds(lists, Math.random), index: 0, revealed: false });
+    setPlay({ ...drawGame(lists, Math.random), index: 0, revealed: false });
   }
 
   const total = play?.rounds.length ?? 0;
@@ -28,7 +29,6 @@ export function WhoseWish({ lists, disabled }: { lists: WishList[]; disabled: bo
   const view = play && round ? roundView(round, play.revealed) : null;
   const last = play && play.index + 1 === total;
   const label = last ? "Finish" : "Next";
-  const shortcut = last ? "Press → to finish." : "Press → for the next wish.";
 
   function advance() {
     if (!play || !round) start();
@@ -37,15 +37,16 @@ export function WhoseWish({ lists, disabled }: { lists: WishList[]; disabled: bo
   }
 
   function keyDown(event: KeyboardEvent<HTMLDialogElement>) {
+    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.repeat && ["Enter", " ", "ArrowRight"].includes(event.key)) {
       event.preventDefault();
       return;
     }
-    if (!play || !round || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!play || !round) return;
     if (event.key === "ArrowRight") {
       event.preventDefault();
       if (play.revealed) advance();
-    } else if (event.key === " " && (event.target === action.current || event.target === dialog.current)) {
+    } else if (event.key === " " && event.target === dialog.current) {
       event.preventDefault();
       if (!play.revealed) advance();
     }
@@ -54,6 +55,9 @@ export function WhoseWish({ lists, disabled }: { lists: WishList[]; disabled: bo
   return (
     <>
       <button ref={opener} className="quiet-button" type="button" disabled={disabled} aria-haspopup="dialog" onClick={start}>
+        <svg className="wish-game-play-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path d="M3 2 14 8 3 14Z" />
+        </svg>
         Play Whose wish?
       </button>
       {play && (
@@ -77,7 +81,9 @@ export function WhoseWish({ lists, disabled }: { lists: WishList[]; disabled: bo
                 </span>
               </div>
             ) : <span>Whose wish?</span>}
-            <button className="quiet-button" type="button" onClick={() => dialog.current?.close()}>Exit game</button>
+            <button ref={exit} className="quiet-button" type="button" onClick={() => dialog.current?.close()}>
+              Exit game <kbd aria-hidden="true">Esc</kbd>
+            </button>
           </div>
           <div className="wish-game-stage" id="wish-game-round" aria-live="polite" aria-atomic="true">
             <svg className="wish-game-bow" viewBox="0 0 240 80" aria-hidden="true" fill="var(--card)" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
@@ -93,12 +99,12 @@ export function WhoseWish({ lists, disabled }: { lists: WishList[]; disabled: bo
             </svg>
             <div className="wish-game-box">
               {view?.image && <WishImage src={view.image} />}
-              <h2 data-long={view && view.title.length > 42 ? true : undefined}>
+              <h2 className="wish-game-title" data-long={view && view.title.length > 42 ? true : undefined}>
                 {view ? view.title : total ? "That’s the game!" : "No wishes yet"}
               </h2>
             </div>
             {view ? (
-              <p className="wish-game-answer" data-long={view.name && view.name.length > 24 ? true : undefined}>
+              <p className="wish-game-answer" data-revealed={play.revealed || undefined} data-long={view.name && view.name.length > 24 ? true : undefined}>
                 {view.name ?? "Whose wish?"}
               </p>
             ) : !total && <p>Add a wish with a title to a family list to play.</p>}
@@ -108,15 +114,17 @@ export function WhoseWish({ lists, disabled }: { lists: WishList[]; disabled: bo
               {view && (
                 <p>
                   {!play.revealed && "Guess out loud. "}
-                  <span className="wish-game-key">{play.revealed ? shortcut : "Press Space to reveal."}</span>
+                  <span className="wish-game-key">
+                    {play.revealed
+                      ? <><kbd>→</kbd> {last ? "to finish" : "for the next wish"}</>
+                      : <><kbd>Space</kbd> to reveal</>}
+                  </span>
                 </p>
               )}
               <button ref={action} type="button" className="tactile tactile-hero" onClick={advance}>
                 {!view ? "Play again" : play.revealed ? label : "Reveal"}
               </button>
-              {view && total < roundLimit && (
-                <p className="wish-game-short">Fewer than ten rounds fit without repeating a wish or taking three in a row from one list.</p>
-              )}
+              {play.index === 0 && play.note && <p className="wish-game-short">{play.note}</p>}
             </div>
           )}
         </dialog>

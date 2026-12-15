@@ -19,6 +19,7 @@ A Member with the Wish Lists grant keeps a list of gift ideas, sees the family's
 - `wish-external-links` links a list to wish lists at other stores and removes the links. Each shows as that store's logo, or as a globe and the address for a store the site does not know, linked to the store's list, to the editor, to the family and on a Share link, under the words "External wish lists". A list without any shows nothing about them. A link typed without its scheme, such as `lists.shop.example/two`, is saved with `https://`. The browser refuses a link that is not a web address before it sends anything.
 - `wish-purchase-taken` refuses to mark a wish that another shopper has marked since the page was opened.
 - `wish-find` shows a shopper, under **Find a gift** in the family picker, the active wishes they can buy on every list but their own, never a Received one, starting on Available. Budget, Occasion, search and purchase status hold across every list, so Under $25 leaves out untagged wishes even on a list with no match, and a wish for two with one bought stays. **Show in list** opens the right list, two lists holding one wish ID included, with focus on that wish, and **Back to Find a gift** brings back the same search, read again after a purchase, an empty match included. A list deleted with its Member never shows.
+- `wish-game` shows the family a wish, then reveals its list name. Keyboard play keeps purchase details off the shared screen.
 - `wish-focus` keeps keyboard focus where a person can go on from. A closed panel gives it back to the control that opened it, or to the list's heading when that control is gone, and a wish's form, which opens in the wish's place, gives it back to that wish or the nearest one shown. Save keeps it while the site is slow to answer, and nothing in the panel changes, closes or is sent again until the answer comes. A refused Purchase mark gives focus to its problem on `/wish` and on a Share link, and the problem keeps it when the list read again takes the button away. In Your purchases, one that takes its control away gives focus to the problem, and one that leaves its control keeps focus there.
 
 ## How to get to it (user POV)
@@ -324,6 +325,19 @@ lobby-verify browser expect --role region --name "Niece" --absent --timeout 1000
 lobby-verify browser expect --role heading --name "Hair clips" --absent --timeout 1000
 lobby-verify http GET /api/wish --as-browser --expect-status 200 --save find-after-remove.json
 lobby-verify file http/find-after-remove.json --match '"name":"Niece"' --none
+```
+
+- **Whose wish?** (`wish-game`). Use a fresh signed-in run. Follow the opening control, start a list, and add just **A kite** as above. Expect one round. The first snapshot should show the wish without the list name or any shopping controls. Right Arrow should do nothing before the reveal.
+
+```sh
+lobby-verify browser click --role button --name "Play Whose wish?"
+lobby-verify browser expect --text "A kite"
+lobby-verify browser press --key ArrowRight
+lobby-verify browser expect --text "Kite Fan" --absent --timeout 600
+lobby-verify browser press --key Space
+lobby-verify browser expect --text "Kite Fan"
+lobby-verify browser press --key Escape
+lobby-verify browser expect --role button --name "Play Whose wish?" --state focused
 ```
 
 - **Proof.** For each sub-feature, report the control's files and the files after the action. For `wish-purchase`, report both shoppers' files, the family's and the owner's on both pages. The owner's show nothing by themselves: the family's, with the mark on them, are their control. For `wish-added`, report the editor's files, the family's and the shopper's, the two answers the owner's page read and the four files of titles and dates that `cmp` compared. Say that the fixture `wish-added` wrote the dates of A yo-yo and A puzzle and took A ball's away. For `wish-external-links`, report the shopper's files before the links, the editor's, the family's and the shopper's with them, the editor's and the shopper's after the removal, and the answers saved as `book-links-before.json` and `links-removed.json`. For `wish-find`, report the files of the control on Gifter's own list, the default and Under $25 views, each `--state focused` check, the empty match after the purchase, Cousin's list opened from the same ID, the views after the removal, and `find-same-id.json` and `find-after-remove.json`. Say that a request saved Niece's Paint set ID on Cousin's list. For `wish-focus`, report the file of each check with `--state focused` and of the check beside it without, `puts-before.txt` and the `file` check of `site.log` after the slow save, and say that the slow save stopped the run's table stand-in with a signal.
