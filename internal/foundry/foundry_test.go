@@ -503,6 +503,9 @@ func TestAnAnswerThatIsNotAStatusIsReported(t *testing.T) {
 		if !strings.Contains(rec.logged(), "without a status") {
 			t.Errorf("%s: not logged: %s", body, rec.logged())
 		}
+		if strings.Contains(rec.logged(), "level=WARN") {
+			t.Errorf("%s: unexpected warning: %s", body, rec.logged())
+		}
 	}
 }
 
@@ -535,6 +538,42 @@ func TestRedirectsAreNotFollowed(t *testing.T) {
 }
 
 const joinPage = "https://vtt.example.net:30000/join"
+
+func TestJoinURLWarning(t *testing.T) {
+	for _, c := range []struct {
+		name, fallback string
+		warn           bool
+	}{
+		{"different", "https://vtt.example.net/join", true},
+		{"matching", joinPage, false},
+		{"unset", "", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			site, rec := newSite(t, Granted, nil, statusBackend, func(tool *Tool) { tool.JoinURL = c.fallback })
+			res, body := call(t, http.MethodGet, site.URL+statusPath)
+			if res.StatusCode != http.StatusOK || body != ready {
+				t.Fatalf("status: %d %s, want the backend's status unchanged", res.StatusCode, body)
+			}
+			logged := rec.logged()
+			if c.warn {
+				const warning = `level=WARN msg="foundry join_url differs from FOUNDRY_JOIN_URL"`
+				if strings.Count(logged, "\n") != 1 || !strings.HasSuffix(logged, warning+"\n") {
+					t.Errorf("log: %q, want one warning without details", logged)
+				}
+			} else if logged != "" {
+				t.Errorf("unexpected log: %q", logged)
+			}
+		})
+	}
+}
+
+func TestRejectedStopStatusDoesNotWarnAboutJoinURL(t *testing.T) {
+	site, rec := newSite(t, Granted, nil, statusBackend, func(tool *Tool) { tool.JoinURL = "https://vtt.example.net/join" })
+	res, body := change(t, site.URL, stopPath)
+	if res.StatusCode != http.StatusServiceUnavailable || strings.Contains(rec.logged(), "level=WARN") {
+		t.Errorf("stop answered ready: %d %s, log: %q", res.StatusCode, body, rec.logged())
+	}
+}
 
 func downBackend(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusBadGateway)
