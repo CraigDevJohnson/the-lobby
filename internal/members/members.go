@@ -38,15 +38,21 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/invite"
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 )
 
 // Grant is Lobby Admin's own grant. Only the Owner command gives or takes
 // it; the page's routes refuse to (ownerCommand).
 const Grant = "lobby-admin"
 
-// Grants are the Tools a Member record may hold, in the order the page shows
-// them: the ids in web/src/tools.ts, which a test keeps in step.
-var Grants = []string{"soccer", "minecraft", "foundry", "wish", "minecraft-admin", "foundry-admin", Grant}
+// Grants are the Tools a Member record may hold, in display order.
+var Grants = func() []string {
+	ids := make([]string, len(tools.All))
+	for i, tool := range tools.All {
+		ids[i] = tool.ID
+	}
+	return ids
+}()
 
 // The routes. ListPath answers GET; the rest are changes.
 const (

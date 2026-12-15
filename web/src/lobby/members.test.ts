@@ -216,18 +216,22 @@ test("the note for a change nobody could confirm names it, and doesn't claim the
   );
 });
 
-test("the boxes come from The VIP Lobby's Tools in its two sections, without Lobby Admin", () => {
-  const groups = toolGroups(TOOLS);
-  assert.deepEqual(
-    groups.map((g) => [g.title, g.tools.map((t) => t.name)]),
-    [
-      ["Your Tools", ["Let’s Plan Soccer", "Minecraft Launcher", "Foundry", "Wish Lists"]],
-      ["Admin Tools", ["Minecraft Admin", "Foundry Admin"]],
-    ],
-  );
-  // A Tool added to the list gets its box in its section; an empty section has no group.
-  const more: ToolEntry = { ...TOOLS[0], id: "chess", name: "Chess", section: "admin" };
-  assert.deepEqual(toolGroups([more]).map((g) => [g.title, g.tools.map((t) => t.id)]), [["Admin Tools", ["chess"]]]);
+test("the boxes keep display order within each section and leave out Lobby Admin", () => {
+  const chess: ToolEntry = { ...TOOLS[0], id: "chess", name: "Chess", section: "yours" };
+  const dice: ToolEntry = { ...chess, id: "dice", name: "Dice" };
+  const judge: ToolEntry = { ...chess, id: "judge", name: "Referee", section: "admin" };
+  const owner: ToolEntry = { ...judge, id: "lobby-admin", name: "Lobby Admin" };
+  assert.deepEqual(toolGroups([judge, dice, owner, chess]), [
+    { title: "Your Tools", tools: [dice, chess] },
+    { title: "Admin Tools", tools: [judge] },
+  ]);
+  assert.deepEqual(toolGroups([judge]), [{ title: "Admin Tools", tools: [judge] }]);
+});
+
+test("every current Tool except Lobby Admin gets one box", () => {
+  const ids = toolGroups(TOOLS).flatMap((group) => group.tools.map((tool) => tool.id));
+  assert.ok(!ids.includes("lobby-admin"));
+  assert.deepEqual([...ids, "lobby-admin"].sort(), TOOLS.map((tool) => tool.id).sort());
 });
 
 test("an address already listed is found as the site would read it", () => {

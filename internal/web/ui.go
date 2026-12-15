@@ -41,31 +41,7 @@ const (
 	// is present so a Member never sees the public welcome first.
 	checkingPage = "checking.html"
 	// The public privacy note, the same for Visitors and Members.
-	privacyPage = "privacy.html"
-	// The Let's Plan Soccer screen, public and the same for everyone.
-	soccerPage = "soccer.html"
-	// The Minecraft Launcher's checking state. It holds nothing private: the
-	// server's name, status and address arrive only after the page's own
-	// call has passed the access check.
-	minecraftPage = "minecraft.html"
-	// Minecraft Admin's checking state, the same: the worlds' mods arrive only
-	// after the page's own call has passed the minecraft-admin check.
-	minecraftAdminPage = "minecraft-admin.html"
-	// Foundry's checking state. Like the Launcher's, it holds nothing
-	// private: the server's status and join link arrive only after the
-	// page's own call has passed the access check.
-	foundryPage = "foundry.html"
-	// Foundry Admin's checking state, the same: the status and the start and
-	// stop controls arrive only after the page's own call has passed the
-	// foundry-admin check.
-	foundryAdminPage = "foundry-admin.html"
-	// Lobby Admin's checking state, the same: the Members arrive only after
-	// the page's own call has passed the lobby-admin check.
-	lobbyAdminPage = "lobby-admin.html"
-	// Wish Lists' checking state, the same: the family's lists arrive only
-	// after the page's own call has passed the wish check.
-	wishPage = "wish.html"
-
+	privacyPage    = "privacy.html"
 	sharedWishPage = "wish-shared.html"
 	// Where sign-out lands: the public welcome saying the Member is signed
 	// out, with a hidden frame that ends Cloudflare Access's sign-in too.
@@ -109,36 +85,6 @@ func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
 // cannot keep anyone from reading it.
 func (h *Handler) privacy(w http.ResponseWriter, _ *http.Request) {
 	h.page(w, privacyPage)
-}
-
-// soccer never looks at the Sign-in session either: the Visitor flow needs no
-// sign-in, and an expired or failing session must not get in its way.
-func (h *Handler) soccer(w http.ResponseWriter, _ *http.Request) {
-	h.page(w, soccerPage)
-}
-
-func (h *Handler) minecraft(w http.ResponseWriter, _ *http.Request) {
-	h.page(w, minecraftPage)
-}
-
-func (h *Handler) minecraftAdmin(w http.ResponseWriter, _ *http.Request) {
-	h.page(w, minecraftAdminPage)
-}
-
-func (h *Handler) foundry(w http.ResponseWriter, _ *http.Request) {
-	h.page(w, foundryPage)
-}
-
-func (h *Handler) foundryAdmin(w http.ResponseWriter, _ *http.Request) {
-	h.page(w, foundryAdminPage)
-}
-
-func (h *Handler) lobbyAdmin(w http.ResponseWriter, _ *http.Request) {
-	h.page(w, lobbyAdminPage)
-}
-
-func (h *Handler) wish(w http.ResponseWriter, _ *http.Request) {
-	h.page(w, wishPage)
 }
 
 func (h *Handler) sharedWish(w http.ResponseWriter, _ *http.Request) {

@@ -39,9 +39,21 @@ tasks:
     cmds:
       - go vet ./...
 
+  tools:generate:
+    desc: Generate the Go Tool catalog from tools.ts and pages.ts (Node 22.18 or later)
+    cmds:
+      - go generate ./internal/tools
+
+  tools:check:
+    desc: Check the generated Tool catalog without changing it (Node 22.18 or later)
+    dir: internal/tools
+    cmds:
+      - go run ./generate -check
+
   ci:
     desc: Run the CI workflow checks without credentials
     cmds:
+      - task: tools:check
       - task: fmt:check
       - task: vet
       - task: test

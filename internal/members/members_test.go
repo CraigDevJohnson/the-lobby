@@ -8,8 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -942,21 +940,5 @@ func TestSignOutEndsSessionsButTheOneAsking(t *testing.T) {
 	}
 	if _, err := s.store.GetSession(ctx, otherOwner.Value); err == nil {
 		t.Error("your other browser stayed signed in")
-	}
-}
-
-// The grants the server accepts are the Tools the page offers: the ids in
-// web/src/tools.ts, in the same order.
-func TestGrantsMatchThePagesTools(t *testing.T) {
-	src, err := os.ReadFile("../../web/src/tools.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var ids []string
-	for _, m := range regexp.MustCompile(`\{ id: "([a-z-]+)"`).FindAllStringSubmatch(string(src), -1) {
-		ids = append(ids, m[1])
-	}
-	if !slices.Equal(ids, Grants) {
-		t.Errorf("web/src/tools.ts has %v; the server accepts %v", ids, Grants)
 	}
 }
