@@ -10,6 +10,7 @@ The site behind [craigdevjohnson.com](https://craigdevjohnson.com): a personal f
 - [docs/infrastructure.md](docs/infrastructure.md): how it runs.
 - [docs/family-devices.md](docs/family-devices.md): the hands-on steps for the family's devices.
 - [infra/README.md](infra/README.md): how to deploy it.
+- [Restore the table](docs/pipeline.md#restore-the-table) explains how the Owner can recover individual records.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how changes are made, and the labels.
 - [SECURITY.md](SECURITY.md): how to report a security problem.
 - [AGENTS.md](AGENTS.md): guidance for coding agents.
