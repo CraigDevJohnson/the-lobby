@@ -55,7 +55,7 @@ Keep implementation details out of the map. Name only the person's paths, stable
 
 ## Features
 
-- [Landing page](./landing-page.md) covers the public welcome for a Visitor, what Sign in answers when sign-in fails, the footer's links and Privacy.
+- [Landing page](./landing-page.md) covers the public welcome, Home Screen icons and sign-in guidance, sign-in failures, the footer's links and Privacy.
 - [Let's Plan Soccer](./lets-plan-soccer.md) covers finding Teams three ways, choosing games, the calendar download, the Session link, the Next Session card, the outage notices, and the refusal of a Member link the site does not know.
 - [Tool pages for a Visitor](./tool-pages-for-a-visitor.md) covers the pages and routes of the Tools behind sign-in, which must ask a Visitor to sign in and give nothing away.
 - [Shared wish list](./shared-wish-list.md) covers what a Share link's page shows when the link is not active.

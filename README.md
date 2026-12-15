@@ -4,6 +4,8 @@
 
 The site behind [craigdevjohnson.com](https://craigdevjohnson.com): a personal front page for the Tools Craig builds for family and friends, with sign-in for the people he invites. Tool backends usually live in their own repos. The site also keeps saved soccer calendars and the family’s wish lists.
 
+On an iPhone, open The Lobby in Safari, tap **Share** and choose [**Add to Home Screen**](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). Turn on **Open as Web App** and tap **Add**. Tap the robot icon to open The Lobby. If the app asks you to sign in, start there and type the emailed code in the app. Following the email link can take you back to Safari.
+
 - [CONTEXT.md](CONTEXT.md): the words used here and what they mean.
 - [docs/baseline.md](docs/baseline.md): what is being built and why.
 - [docs/adr/](docs/adr/): the decisions that earned a record.

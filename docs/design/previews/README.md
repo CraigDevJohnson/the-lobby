@@ -168,3 +168,10 @@ The signed-in local Launcher shows a fictional empty Creative world. The stand-i
 
 - [Desktop](minecraft-idle-desktop.png) shows both worlds at 1440 × 960.
 - [Phone](minecraft-idle-phone.png) shows Creative at 390 × 844 after following its link in the opening paragraph.
+
+## Home Screen sign-in
+
+Chrome opened the local Landing page in a standalone window. The guidance under **Sign in** asks the Member to type the emailed code in the app.
+
+- [Desktop](home-screen-desktop.png) shows the page at 1280 × 900.
+- [Phone](home-screen-phone.png) shows the full page in a 390 × 844 viewport. This is a Chrome preview. The Owner checks the sign-in flow on an iPhone after merge.

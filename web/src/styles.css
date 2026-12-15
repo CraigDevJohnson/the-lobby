@@ -395,13 +395,16 @@ a:hover {
   height: auto;
 }
 
-/* Two balanced lines, clear of the robot beside Sign in. */
 .welcome-guidance {
   margin-top: 1.25rem;
   max-width: 26rem;
   font-size: 1.1875rem;
   font-weight: 600;
   text-wrap: balance;
+}
+
+.welcome-guidance[data-standalone] {
+  max-width: 37rem;
 }
 
 /* A notice gets its room from the welcome's spacing, so the footer stays in
