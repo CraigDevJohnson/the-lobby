@@ -6,6 +6,21 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
 import { PRERENDERED_NOTICES } from "./signin.ts";
 
+test("the welcome renders one guidance line for each of the prerendered and Home Screen views", async () => {
+  const { module } = await runnerImport(import.meta.dirname + "/Welcome.tsx");
+  const ordinary = "Access is by invitation. Sign\u00a0in with a code we email you.";
+  const hint =
+    "This Home Screen app keeps its own sign-in. Sign in here once, and type the code from the email instead of tapping its link.";
+  for (const notice of [undefined, ...Object.values(PRERENDERED_NOTICES)]) {
+    const page = renderToStaticMarkup(createElement(module.WelcomePage, { notice }));
+    const app = renderToStaticMarkup(createElement(module.Welcome, { notice, standalone: true }));
+    assert.equal(page.split(ordinary).length, 2);
+    assert.ok(!page.includes(hint));
+    assert.equal(app.split(hint).length, 2);
+    assert.ok(!app.includes(ordinary));
+  }
+});
+
 test("the welcome mentions Google only when Access has a Google identity provider", async () => {
   const bootstrap = new URL("../../infra/bootstrap/", import.meta.url);
   const provider = /^resource\s+"cloudflare_zero_trust_access_identity_provider"\s+"[^"]+"\s*\{.*?^\}/gms;

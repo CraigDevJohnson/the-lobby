@@ -4,7 +4,7 @@ import { PAGES } from "./pages";
 import { collectionFor } from "./tools";
 import { VipLobby, type LobbyState } from "./VipLobby";
 import { takeSignInNotice, type SignInNotice } from "./signin";
-import { Welcome } from "./Welcome";
+import { VisitorWelcome } from "./Welcome";
 
 // refocus marks an answer that came while focus was in the problem block,
 // which the answer takes away: focus goes on to the new view's heading.
@@ -92,7 +92,7 @@ export function App() {
   }, [view]);
 
   return view.kind === "welcome" ? (
-    <Welcome notice={view.notice} />
+    <VisitorWelcome notice={view.notice} />
   ) : (
     <VipLobby state={view.lobby} onRetry={retry} problemRef={problem} />
   );

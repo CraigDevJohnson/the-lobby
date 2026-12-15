@@ -1,8 +1,8 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { PAGES } from "./pages";
 import { Robot } from "./Robot";
 import { Ground, LeftFoliage, RightFoliage } from "./Scenery";
-import { takeSignInNotice, type SignInNotice } from "./signin";
+import { isStandaloneDisplay, takeSignInNotice, watchStandaloneDisplay, type SignInNotice } from "./signin";
 
 // What the welcome may say above Sign in: a sign-in outcome, or that sign-out
 // finished (the signed-out page), before the page has read whether Sign in is
@@ -43,13 +43,26 @@ export function WelcomePage({ notice }: { notice?: SignInNotice }) {
     document.title = PAGES.welcome.title;
     takeSignInNotice();
   }, []);
-  return <Welcome notice={notice} />;
+  return <VisitorWelcome notice={notice} />;
+}
+
+export function VisitorWelcome({ notice }: { notice?: SignInNotice }) {
+  const standalone = useSyncExternalStore(watchStandaloneDisplay, () => isStandaloneDisplay(window), () => false);
+  return <Welcome notice={notice} standalone={standalone} />;
 }
 
 // held keeps Sign in on the page: still focusable and announced as an
 // unavailable link, but with no address, so neither pressing it nor opening it
 // in a new tab goes anywhere.
-export function Welcome({ notice, held = false }: { notice?: WelcomeNotice; held?: boolean }) {
+export function Welcome({
+  notice,
+  held = false,
+  standalone = false,
+}: {
+  notice?: WelcomeNotice;
+  held?: boolean;
+  standalone?: boolean;
+}) {
   return (
     <div className="welcome">
       <div className="welcome-art" aria-hidden="true">
@@ -86,8 +99,10 @@ export function Welcome({ notice, held = false }: { notice?: WelcomeNotice; held
               <path d="M4 12h15M13 5.5 19.5 12 13 18.5" />
             </svg>
           </a>
-          <p className="welcome-guidance">
-            Access is by invitation. Sign&nbsp;in with a code we email you.
+          <p className="welcome-guidance" data-standalone={standalone || undefined}>
+            {standalone
+              ? "This Home Screen app keeps its own sign-in. Sign in here once, and type the code from the email instead of tapping its link."
+              : "Access is by invitation. Sign\u00a0in with a code we email you."}
           </p>
         </div>
       </main>
