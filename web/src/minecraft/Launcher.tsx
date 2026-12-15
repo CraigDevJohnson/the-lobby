@@ -438,8 +438,9 @@ export function Launcher() {
       const answer = await send(stopWorld(w.id));
       if (answer.kind === "refused") {
         if (answer.code === "unknown_world") return gone(key, answer);
-        // Nothing changed. The reason takes the question's place, and Stop
-        // is back for when it no longer applies.
+        if (w.idleStopAt !== undefined) {
+          applyWorld(key, { kind: "status", status: { ...w, idleStopAt: undefined } }, id);
+        }
         const message = refusalMessage(answer, named(w));
         focusNext.current = { key, to: "stop" };
         setRequest(key, { kind: "refused", message });
@@ -821,7 +822,7 @@ function WorldCard({
           <span className="mc-state-words">{shown.label}</span>
         </p>
         {showMessage && <p className="mc-message">{message}</p>}
-        {described.idleMessage && request.kind !== "refused" && <p className="mc-message">{described.idleMessage}</p>}
+        {described.idleMessage && <p className="mc-message">{described.idleMessage}</p>}
       </div>
 
       <div className="mc-server-act">
