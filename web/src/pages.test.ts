@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PAGES, pageFor, renderDocument, routeHeadLinks, type ManifestChunk, type Page } from "./pages.ts";
+
+test("every page advertises the same Home Screen app at the site root", () => {
+  const template = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const app = JSON.parse(readFileSync(new URL("../public/manifest.webmanifest", import.meta.url), "utf8"));
+  assert.equal(app.name, "The Lobby");
+  assert.ok(app.short_name);
+  for (const key of ["id", "start_url", "scope"]) assert.equal(app[key], "/", key);
+  assert.equal(app.display, "standalone");
+  assert.equal(app.theme_color, template.match(/name="theme-color" content="([^"]+)"/)?.[1]);
+  for (const page of Object.keys(PAGES) as Page[]) {
+    const html = renderDocument(template, page, "", { stylesheets: [], preloads: [] });
+    const links = html.split("</head>")[0].match(/<link\b[^>]*>/g) ?? [];
+    for (const [rel, href] of [["manifest", "/manifest.webmanifest"], ["apple-touch-icon", "/apple-touch-icon.png"]]) {
+      const matches = links.filter((link) => link.includes(`rel="${rel}"`));
+      assert.equal(matches.length, 1, `${page} ${rel}`);
+      assert.ok(matches[0].includes(`href="${href}"`), `${page} ${rel}`);
+    }
+  }
+});
 
 test("an address that names a page opens it, whatever the marker says", () => {
   assert.equal(pageFor("/wish/shared", "welcome"), "wish-shared");

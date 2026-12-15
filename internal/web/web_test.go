@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"image/png"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -750,6 +752,59 @@ func TestIndexWithoutBuiltScreens(t *testing.T) {
 	t.Cleanup(srv.Close)
 	if res, _ := get(t, srv, "/"); res.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("got %d", res.StatusCode)
+	}
+}
+
+func TestHomeScreenAssets(t *testing.T) {
+	h := &Handler{UI: os.DirFS("../../web/public")}
+	r := chi.NewRouter()
+	h.Routes(r)
+	getAsset := func(path, contentType string) io.Reader {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET %s: status %d", path, w.Code)
+		}
+		if got := w.Header().Get("Content-Type"); got != contentType {
+			t.Errorf("%s: Content-Type %q, want %q", path, got, contentType)
+		}
+		if got := w.Header().Get("Cache-Control"); got != "public, max-age=3600" {
+			t.Errorf("%s: Cache-Control %q", path, got)
+		}
+		return w.Body
+	}
+
+	var manifest struct {
+		Icons []struct{ Src, Sizes, Type, Purpose string }
+	}
+	if err := json.NewDecoder(getAsset("/manifest.webmanifest", "application/manifest+json")).Decode(&manifest); err != nil {
+		t.Fatal(err)
+	}
+	checkPNG := func(path string, size int) {
+		t.Helper()
+		cfg, err := png.DecodeConfig(getAsset(path, "image/png"))
+		if err != nil {
+			t.Fatalf("%s: decode PNG: %v", path, err)
+		}
+		if cfg.Width != size || cfg.Height != size {
+			t.Errorf("%s: want %dx%d PNG, got %dx%d", path, size, size, cfg.Width, cfg.Height)
+		}
+	}
+	checkPNG("/apple-touch-icon.png", 180)
+	want := map[string]int{"192x192": 192, "512x512": 512, "512x512 maskable": 512}
+	for _, icon := range manifest.Icons {
+		key := icon.Sizes
+		if icon.Purpose != "" && icon.Purpose != "any" {
+			key += " " + icon.Purpose
+		}
+		if size, ok := want[key]; ok && icon.Type == "image/png" {
+			checkPNG(icon.Src, size)
+			delete(want, key)
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("manifest missing PNGs: %v", want)
 	}
 }
 
