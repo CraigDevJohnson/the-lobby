@@ -351,6 +351,10 @@ export function when(at: number, now: number, locale?: string, timeZone?: string
   return `on ${d} at ${t}`;
 }
 
+export function canTellFoundry(a: Availability | null): boolean {
+  return a !== null && a.kind === "confirmed" && a.reading.state === "ready";
+}
+
 // Open Foundry takes the custard face when opening it is the sensible next
 // step: Foundry is responding, was responding when last checked, or nothing
 // has been confirmed on this visit. When Foundry was last seen not answering

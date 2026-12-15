@@ -6,6 +6,7 @@ import {
   announcement,
   askingMessage,
   availability,
+  canTellFoundry,
   caveat,
   control,
   describe,
@@ -258,6 +259,19 @@ test("without a link, Join in Foundry says why", () => {
   const link = "We don’t have Foundry’s link yet. Check again in a moment.";
   assert.equal(noLink({ kind: "unavailable", at: T0 }), link);
   assert.equal(noLink({ kind: "stale", last: confirmed("stopped").reading, cause: "failed" }), link);
+});
+
+test("only a current check that Foundry is responding lets players announce the table", () => {
+  assert.equal(canTellFoundry(null), false);
+  assert.equal(canTellFoundry(confirmed("ready")), true);
+  for (const state of ["stopped", "starting", "stopping", "unresponsive", "gone"] as const) {
+    assert.equal(canTellFoundry(confirmed(state)), false, state);
+  }
+  for (const cause of ["failed", "old"] as const) {
+    const last = { state: "ready", checkedAt: T0, receivedAt: T0 } as const;
+    assert.equal(canTellFoundry({ kind: "stale", cause, last }), false, cause);
+  }
+  assert.equal(canTellFoundry({ kind: "unavailable", at: T0 }), false);
 });
 
 test("Open Foundry is the thing to press when responding or unconfirmed", () => {
