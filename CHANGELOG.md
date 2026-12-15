@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Wish Lists asks **Did you buy it?** beside the wish when you return from a store within two hours. Choose **Mark purchased** or **Not yet** (#254).
 - **Open Foundry** now points to the current join page even when The Lobby can’t check the server’s status (#252).
 - The Landing page explains how to sign in with an emailed code and what to do if the address you used wasn’t invited (#251).
 - Protect the site table in dev and production against deletion and give the Owner up to 35 days to recover lost records, including wish lists (#250).
