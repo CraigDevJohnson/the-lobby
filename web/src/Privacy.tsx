@@ -95,6 +95,11 @@ const TOPICS: Topic[] = [
           default. The editor chooses separately whether to share each kind of note.
         </p>
         <p>
+          If you open a product link for a wish you can mark purchased, this tab remembers the wish and when
+          you opened it. If you return within two hours, it can ask whether you bought it. The Lobby can’t see
+          what you do at the store.
+        </p>
+        <p>
           The Lobby keeps an identifier with each purchase mark so the shopper can undo it. For guests, a cookie
           identifies the browser. The cookie lasts up to a year and renews when you use a share link. Shoppers see
           the mark without the buyer’s identity. The recipient’s signed-in view hides purchase marks.

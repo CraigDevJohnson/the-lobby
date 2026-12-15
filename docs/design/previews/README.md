@@ -147,3 +147,10 @@ These captures show the local Landing page with sign-in disabled.
 
 - [Desktop](signin-email-desktop.png) shows the invitation and emailed code guidance at 1280 × 900.
 - [Phone](signin-email-phone.png) shows the not-invited notice without an address at 390 × 844.
+
+## Returning from a store
+
+The local browser opened a fictional product link in another tab and came back to the list. Only the kite asks **Did you buy it?**
+
+- [Desktop](wish-store-return-desktop.png) shows a signed-in shopper on a family list at 1280 pixels wide.
+- [Phone](wish-store-return-phone.png) shows a guest on the same list’s share link at 390 pixels wide.
