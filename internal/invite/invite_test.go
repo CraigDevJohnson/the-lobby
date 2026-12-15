@@ -1,9 +1,6 @@
 package invite
 
 import (
-	"os"
-	"regexp"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -99,21 +96,5 @@ func TestEachWorldSaysWhatToAdd(t *testing.T) {
 		if got := c.world.join(); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.world, got, c.want)
 		}
-	}
-}
-
-// The email names each Tool as The VIP Lobby does, with the same link, in
-// the same order: the entries in web/src/tools.ts.
-func TestToolsMatchThePagesTools(t *testing.T) {
-	src, err := os.ReadFile("../../web/src/tools.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var page []tool
-	for _, m := range regexp.MustCompile(`\{ id: "([a-z-]+)", name: "([^"]+)",[^}]*href: "([^"]+)"`).FindAllStringSubmatch(string(src), -1) {
-		page = append(page, tool{m[1], m[2], m[3]})
-	}
-	if !slices.Equal(page, tools) {
-		t.Errorf("web/src/tools.ts has %v; the email names %v", page, tools)
 	}
 }

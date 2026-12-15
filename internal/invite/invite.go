@@ -16,26 +16,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 )
 
 // Subject is the invite's subject line, kept to ASCII so it needs no
 // encoding in the header.
 const Subject = "You're invited to The Lobby"
-
-// tool is one Tool as the email names it: its grant, its display name and
-// its path. The list is web/src/tools.ts, in its order, which a test keeps
-// in step.
-type tool struct{ grant, name, path string }
-
-var tools = []tool{
-	{"soccer", "Let’s Plan Soccer", "/soccer"},
-	{"minecraft", "Minecraft Launcher", "/minecraft"},
-	{"foundry", "Foundry", "/foundry"},
-	{"wish", "Wish Lists", "/wish"},
-	{"minecraft-admin", "Minecraft Admin", "/minecraft/admin"},
-	{"foundry-admin", "Foundry Admin", "/foundry/admin"},
-	{"lobby-admin", "Lobby Admin", "/lobby/admin"},
-}
 
 // Let's Plan Soccer is public, so every Member sees it whatever their
 // grants, and the email lists it for everyone.
@@ -82,17 +69,22 @@ func New(base, to string, grants []string, worlds []World) Email {
 	line("You stay signed in on that device for up to 90 days.")
 	line()
 	line("Your Tools")
-	for _, t := range tools {
-		if t.grant == alwaysShown || slices.Contains(grants, t.grant) {
-			line("- ", t.name, ": ", base, t.path)
+	var launcher string
+	for _, t := range tools.All {
+		if t.ID != alwaysShown && !slices.Contains(grants, t.ID) {
+			continue
+		}
+		line("- ", t.Name, ": ", base, t.Path)
+		if t.ID == "minecraft" {
+			launcher = t.Path
 		}
 	}
-	if slices.Contains(grants, "minecraft") {
+	if launcher != "" {
 		line()
 		line("Minecraft")
 		if len(worlds) == 0 {
 			line("Start a world on the Minecraft Launcher page, then add it in Minecraft. The page shows each world’s address:")
-			line(base, "/minecraft")
+			line(base, launcher)
 		} else {
 			line("Start a world on the Minecraft Launcher page, then add it in Minecraft:")
 			for _, w := range worlds {

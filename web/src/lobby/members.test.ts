@@ -218,11 +218,13 @@ test("the note for a change nobody could confirm names it, and doesn't claim the
 
 test("the boxes come from The VIP Lobby's Tools in its two sections, without Lobby Admin", () => {
   const groups = toolGroups(TOOLS);
+  const names = (section: ToolEntry["section"]) =>
+    TOOLS.filter((t) => t.section === section && t.id !== "lobby-admin").map((t) => t.name);
   assert.deepEqual(
     groups.map((g) => [g.title, g.tools.map((t) => t.name)]),
     [
-      ["Your Tools", ["Let’s Plan Soccer", "Minecraft Launcher", "Foundry", "Wish Lists"]],
-      ["Admin Tools", ["Minecraft Admin", "Foundry Admin"]],
+      ["Your Tools", names("yours")],
+      ["Admin Tools", names("admin")],
     ],
   );
   // A Tool added to the list gets its box in its section; an empty section has no group.

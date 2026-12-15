@@ -22,6 +22,7 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/access"
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 )
 
 type Handler struct {
@@ -60,13 +61,12 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/healthz", h.healthz)
 	r.Get("/", h.index)
 	r.Get("/privacy", h.privacy)
-	r.Get("/soccer", h.soccer)
-	r.Get("/minecraft", h.minecraft)
-	r.Get("/minecraft/admin", h.minecraftAdmin)
-	r.Get("/foundry", h.foundry)
-	r.Get("/foundry/admin", h.foundryAdmin)
-	r.Get("/lobby/admin", h.lobbyAdmin)
-	r.Get("/wish", h.wish)
+	// Tool pages hold no private data. Only their API calls check access.
+	for _, tool := range tools.All {
+		r.Get(tool.Path, func(w http.ResponseWriter, _ *http.Request) {
+			h.page(w, tool.File)
+		})
+	}
 	r.Get("/wish/shared", h.sharedWish)
 	r.Get("/assets/*", h.assets)
 	r.Get("/favicon.svg", h.assets)
@@ -270,22 +270,24 @@ func (h *Handler) signin(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, returnTo(r), http.StatusSeeOther)
 }
 
-// returnPaths are the pages a sign-in may come back to, named with
-// /signin?next=. Anything else returns to The VIP Lobby, so the parameter
-// can never send someone off the site. Let's Plan Soccer keeps its query,
-// which holds the ?after= of a Member link's Session-over notice.
-var returnPaths = map[string]bool{"/minecraft": true, "/minecraft/admin": true, "/foundry": true, "/foundry/admin": true, "/lobby/admin": true, "/wish": true}
-
+// Sign-in returns only to a Tool page. Let's Plan Soccer also keeps its
+// query, which holds the ?after= of a Member link's Session-over notice.
 func returnTo(r *http.Request) string {
 	next := r.URL.Query().Get("next")
-	if returnPaths[next] {
-		return next
+	u, err := url.Parse(next)
+	if err != nil || u.Scheme != "" || u.Host != "" {
+		return "/"
 	}
-	if u, err := url.Parse(next); err == nil && u.Scheme == "" && u.Host == "" && u.Path == "/soccer" {
-		if q := u.Query().Encode(); q != "" {
-			return "/soccer?" + q
+	for _, tool := range tools.All {
+		if next == tool.Path {
+			return next
 		}
-		return "/soccer"
+		if tool.ID == "soccer" && u.Path == tool.Path {
+			if q := u.Query().Encode(); q != "" {
+				return tool.Path + "?" + q
+			}
+			return tool.Path
+		}
 	}
 	return "/"
 }

@@ -11,11 +11,11 @@ The site behind craigdevjohnson.com: a Go server on AWS Lambda, behind Cloudflar
 
 ## Adding a Tool
 
-1. Add the Tool to `web/src/tools.ts` and its `<id>.html` page to `web/src/pages.ts`.
+1. Add the Tool in `web/src/tools.ts` and a page with the same ID and path in `web/src/pages.ts`. Set the page's `file` to its prerendered HTML filename.
 2. Register the screen in `web/src/main.tsx` and `web/src/entry-server.tsx`.
-3. Add the grant in `internal/members/members.go` and the invitation line in `internal/invite/invite.go`.
-4. Add the page constant and handler in `internal/web/ui.go`, the GET route and `returnPaths` entry in `internal/web/web.go`, and the API in `internal/app/app.go`.
-5. Cover the Tool in `web/src/Privacy.tsx`, map its ID to the topic title in `internal/web/tools_test.go`, and run `task ci`.
+3. Cover the Tool in `web/src/Privacy.tsx`. Use the topic's exact title for `privacyTopic` in the Tool entry.
+4. If the Tool has an API, mount it in `internal/app/app.go` and set `apiGet` to one of its GET paths. Omit `apiGet` for a page alone.
+5. Run `go generate ./internal/tools` with Node 22.18 or later. Run `task ci` and commit `internal/tools/tools_gen.go` with the change.
 
 ## Rules
 
