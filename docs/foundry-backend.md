@@ -43,11 +43,19 @@ The site checks the Member's grant first: `foundry` or `foundry-admin` to read t
   - `foundry`: what the join page answered: `responding`, `unexpected_response`, `unreachable`, `unknown` or `not_checked`.
   - `stop`: the latest stop sent since the host last started: `none` (also when its record has expired, long after it ended), `in_progress`, `succeeded` (Foundry is down and the host powers off a minute later), `failed` (it failed, timed out or was cancelled, and the host stays on), `unknown` or `not_checked`.
 
-The answer never carries reasons, provider errors, the join page's content, instance IDs or IP addresses.
+`GET /server` never carries player counts. Neither status route includes player names, world identifiers, reasons, provider errors, the join page's content, instance IDs or IP addresses.
 
 `404` with `{"code": "no_server"}` when the host is terminated or gone, for example in the middle of a rebuild. Any other answer is shown as "Foundry's status can't be checked right now".
 
 The backend looks for at most 6 seconds. The site gives up on it after 7 and answers within 8, so a slow look is reported as unavailable, never cut off. The backend also answers `GET /healthz` with `204` for its own post-deploy check. Lobby Admin's Site card asks it too, signed and naming no Member, and shows only whether a `2xx` came back within 6 seconds.
+
+### `GET /admin/server`
+
+This route adds one optional field to the status from `GET /server`. When `state` is `ready`, `checks.users` counts people connected to the active world, including the GM. The controller omits the count unless it has a valid reading from this launch at most 30 seconds old. Start and stop responses never include it.
+
+Foundry Admin uses the count only in the stop question. It accepts non-negative safe integers, including an explicit `0`. A missing or invalid count clears the previous one and leaves the original question.
+
+Only the configured site's IAM role session can read this route. The controller returns `404` with `{"code":"not_found"}` for other callers, including its local listener.
 
 ### `POST /server/start`
 
@@ -61,7 +69,7 @@ Starts a stopped host. The site sends no body.
 
 ### `POST /server/stop`
 
-Shuts Foundry down as the foundry repo's `task host:stop` does, then powers the host off; EC2 stops it a minute later. The backend can't see who is playing, so the body must be the Member's confirmation that nobody is, `{"nobody_playing": true}`. The site sends exactly that, and only after the page sent it.
+Shuts Foundry down as the foundry repo's `task host:stop` does, then powers the host off. EC2 stops it a minute later. Even when Foundry reports zero connections, the Member must confirm that nobody is playing or preparing a game. Only then does the site send `{"nobody_playing": true}`.
 
 - `202` with the status, `state` `stopping` and `checks.stop` `in_progress`, when the stop was sent. The status follows it from there: `stopping`, then `stopped`. If the shutdown fails, the host stays on and `checks.stop` turns `failed`; Craig gets an alert.
 - `200` with the current status when there is nothing to stop: the host is already stopped or stopping, or a stop is under way. So a stop asked for after another was sent sends nothing; two at the same moment can each send one, and the second finds Foundry already down.
@@ -78,7 +86,7 @@ Every route always answers JSON with `Cache-Control: no-store`. Nothing about th
 
 ### `GET /api/foundry/server`
 
-The status, for Members with the `foundry` grant or the `foundry-admin` grant.
+The site calls `GET /server` for Members with the `foundry` or `foundry-admin` grant. The player page never receives a count, even for Members with both grants.
 
 | Answer | When |
 |---|---|
@@ -96,7 +104,7 @@ Set `FOUNDRY_JOIN_URL` in both environments to the same `https://host[:port]/joi
 
 ### `GET /api/foundry/admin/server`
 
-The same status with the same answers, for Members with the `foundry-admin` grant alone. Foundry Admin reads it, so a Member without that grant gets `403` `no_access` there.
+The site checks the `foundry-admin` grant before calling `GET /admin/server`. A Member without it gets `403` `no_access`. The same response rules apply as for the player route. A valid status passes through with any `checks.users` intact. A backend `404` `not_found` becomes `503` `tool_unavailable` with the fallback `join_url` when configured.
 
 ### `POST /api/foundry/server/start` and `POST /api/foundry/server/stop`
 

@@ -78,7 +78,7 @@ One h1, two labelled sections in reading order, real links and buttons, 44px tar
 
 ## Scope and implementation boundaries
 
-As first built, player access only. Since 2026-10-27 the page also starts and stops Foundry ("Start and stop" below); otherwise no restart, no world or campaign picker, no player counts, no backups, no admin features. The page shows only what the backend says: `ready` means the join page answered, so it is shown as responding. A claim that a game is open needs new backend evidence first.
+The player page shows the status and the way in, with no player counts. Only Foundry Admin offers start and stop and can show a count in the stop question. Neither page offers restart, a world or campaign picker, or backups. A `ready` status means the join page answered. A claim that a game is open needs new backend evidence first.
 
 The site owns the page, Sign-in sessions and the `foundry` grant check; the Foundry backend owns the status. The browser never calls the backend or AWS directly.
 
@@ -219,3 +219,9 @@ Only a current **Foundry is responding** check offers **Tell someone** on the pl
 Keep **Open Foundry** and its address together. Below them, a quiet button as wide as its words opens the device’s share sheet. “The table is up” means the join page answered. Players still check inside Foundry for an open game. The message links to `/foundry` on this site. **Include the address** starts unchecked and adds the full join link. Without that link, omit the checkbox.
 
 Cancelling copies nothing. Where sharing is unavailable or refused, **Copy message** copies the text and announces “Message copied.” If the clipboard refuses, the page selects the text for the Member to copy.
+
+## Foundry Admin's stop question, 2026-12-16 (#264)
+
+For [#264](https://github.com/CraigDevJohnson/the-lobby/issues/264), a confirmed `ready` status with `checks.users` adds **Foundry reports 2 connected.** or **Foundry reports nobody connected.** before the question. Without a current count, the question stands alone. Even at zero, the Member must choose **Keep it running** or **Nobody is, stop**.
+
+[foundry#78](https://github.com/CraigDevJohnson/foundry/issues/78) shipped no world field. The player page stays unchanged.

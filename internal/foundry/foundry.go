@@ -4,10 +4,11 @@
 // a header (ADR 0006). The status is the backend's; the site never reaches
 // the Foundry host or AWS on a Member's behalf.
 //
-// The backend is the foundry repo's controller. The site asks it four
-// things, described in docs/foundry-backend.md:
+// The site calls these routes on the foundry repo's controller
+// (docs/foundry-backend.md):
 //
-//	GET  /server        the server's current status
+//	GET  /server        the player page's status, without a count
+//	GET  /admin/server  Foundry Admin's status, with a count when known
 //	POST /server/start  start the host
 //	POST /server/stop   shut Foundry down and stop the host
 //	GET  /healthz       204, for Lobby Admin's Site card (Ping)
@@ -123,15 +124,13 @@ func (t *Tool) status(w http.ResponseWriter, r *http.Request) {
 	t.forward(w, r, http.MethodGet, "/server", email, nil)
 }
 
-// GET /api/foundry/admin/server: the same status for Foundry Admin's page,
-// which only a Member with the foundry-admin grant may read, so the page
-// learns from it whether to offer starting and stopping.
+// GET /api/foundry/admin/server: only Foundry Admin can read the count.
 func (t *Tool) adminStatus(w http.ResponseWriter, r *http.Request) {
 	email, ok := t.allow(w, r, AdminGrant)
 	if !ok {
 		return
 	}
-	t.forward(w, r, http.MethodGet, "/server", email, nil)
+	t.forward(w, r, http.MethodGet, "/admin/server", email, nil)
 }
 
 // POST /api/foundry/server/start

@@ -32,7 +32,7 @@ import {
   STILL_NO_ACCESS,
   STOP_CONFIRM,
   STOP_KEEP,
-  STOP_QUESTION,
+  stopQuestion,
   take,
   unsureMessage,
   when,
@@ -668,6 +668,7 @@ function CheckAvailability({
         {d && (offered || request.kind === "refused") && (
           <ChangeControls
             offered={offered}
+            question={stopQuestion(avail)}
             request={request}
             refreshing={refreshing}
             onStart={onStart}
@@ -707,6 +708,7 @@ function CheckAvailability({
 // still be answered with Keep it running.
 function ChangeControls({
   offered,
+  question,
   request,
   refreshing,
   onStart,
@@ -717,6 +719,7 @@ function ChangeControls({
   questionRef,
 }: {
   offered: Control;
+  question: string;
   request: Request;
   refreshing: boolean;
   onStart: () => void;
@@ -757,7 +760,7 @@ function ChangeControls({
       )}
       {confirming && (
         <Confirm
-          question={STOP_QUESTION}
+          question={question}
           keep={STOP_KEEP}
           confirm={STOP_CONFIRM}
           waiting="Stopping…"
