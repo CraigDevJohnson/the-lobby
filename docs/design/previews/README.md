@@ -175,3 +175,12 @@ Chrome opened the local Landing page in a standalone window. The guidance under 
 
 - [Desktop](home-screen-desktop.png) shows the page at 1280 × 900.
 - [Phone](home-screen-phone.png) shows the full page in a 390 × 844 viewport. This is a Chrome preview. The Owner checks the sign-in flow on an iPhone after merge.
+
+## Tell someone
+
+These captures show the signed-in local site with stand-in backends, fictional Worlds, and a fictional Foundry host. Desktop and phone captures use local Chrome with simulated Web Share. Real iPhone and Android share sheets stay unverified here.
+
+- [Minecraft Launcher desktop](tell-someone-minecraft-desktop.png) shows stopped Survival without the control beside ready Creative with **Include the address** and **Tell someone** at 1280 × 980.
+- [Minecraft Launcher phone](tell-someone-minecraft-phone.png) shows Creative’s card and **Tell someone** above the joining steps at 390 × 844.
+- [Foundry desktop](tell-someone-foundry-desktop.png) shows responding Foundry with **Open Foundry**, its join address, **Include the address**, and **Tell someone** at 1280 × 900.
+- [Foundry phone](tell-someone-foundry-phone.png) shows the full player page with **Tell someone** at 390 pixels wide.
