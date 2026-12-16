@@ -7,8 +7,8 @@ A Member with the Foundry grant sees whether Foundry is up and opens it. A Membe
 - `fd-status` shows the server's state and the way in.
 - `fd-tell` lets a player share that the table is up only while Foundry responds. The join address is optional.
 - `fd-start` starts a stopped server from Foundry Admin, and both pages show it responding.
-- `fd-stop` asks whether anyone is playing, sends nothing until it is answered, and then stops the server.
-- `fd-player` shows the player page no Start while the server is stopped and no Stop while it runs.
+- `fd-stop` shows the count when Foundry reports one, asks whether anyone is playing even at zero, and stops only after confirmation.
+- `fd-player` keeps counts off the player page and offers neither Start nor Stop.
 
 ## How to get to it (user POV)
 
@@ -45,7 +45,54 @@ lobby-verify browser click --role button --name "Copy message"
 lobby-verify browser expect --role paragraph --text "The table is up. Join from The Lobby: $SITE/foundry Address: https://foundry.example.test/join"
 ```
 
-- **Stop asks first.** Run `lobby-verify browser open /foundry/admin`, `lobby-verify browser click --role button --name "Stop Foundry"` and `lobby-verify browser expect --text "Is anyone playing or preparing a game in Foundry?"`. Keep it running: `lobby-verify browser click --role button --name "Keep it running"`. Nothing was sent: `lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --none`.
+- **Stop asks first.** Set the count to two on the stand-in. Only the stop question should show it. Check that Foundry Admin calls `GET /admin/server` and that the same Member sees no count on the player page, which calls `GET /server`.
+
+```sh
+FD="$(node -p 'require(process.argv[1]).foundry.url' "$(lobby-verify where)/run.json")"
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/2"
+lobby-verify browser open /foundry/admin
+lobby-verify browser expect --role button --name "Stop Foundry"
+lobby-verify browser expect --text "Foundry reports" --absent
+lobby-verify browser click --role button --name "Stop Foundry"
+lobby-verify browser expect --text "Foundry reports 2 connected. Is anyone playing or preparing a game in Foundry? Stopping disconnects them."
+lobby-verify browser click --role button --name "Keep it running"
+lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --none
+lobby-verify file foundry-stand-in.log --match '"method":"GET"' --match '"path":"/admin/server"' --match '"member":"gm@example.test"' --last '"state":"ready"'
+lobby-verify browser open /foundry
+lobby-verify browser expect --role paragraph --text "Foundry is responding"
+lobby-verify browser expect --text "connected" --absent
+lobby-verify file foundry-stand-in.log --match '"method":"GET"' --match '"path":"/server"' --match '"member":"gm@example.test"' --last '"state":"ready"'
+```
+
+- **Zero still needs confirmation.** Use both links in The VIP Lobby. Check that the player page stays count-free. On Foundry Admin, choose **Keep it running** and check that nothing stopped.
+
+```sh
+lobby-verify browser open /
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/0"
+lobby-verify browser click --role link --name "Open Foundry"
+lobby-verify browser expect --role paragraph --text "Foundry is responding"
+lobby-verify browser expect --text "connected" --absent
+lobby-verify browser open /
+lobby-verify browser click --role link --name "Open Foundry Admin"
+lobby-verify browser click --role button --name "Stop Foundry"
+lobby-verify browser expect --text "Foundry reports nobody connected. Is anyone playing or preparing a game in Foundry? Stopping disconnects them."
+lobby-verify browser expect --role button --name "Nobody is, stop"
+lobby-verify browser click --role button --name "Keep it running"
+lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --none
+```
+
+- **No count.** Clear the count and check again on the same page. The previous zero must disappear. The original question and both answers stay.
+
+```sh
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/none"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser click --role button --name "Stop Foundry"
+lobby-verify browser expect --text "Is anyone playing or preparing a game in Foundry? Stopping disconnects them."
+lobby-verify browser expect --text "Foundry reports" --absent
+lobby-verify browser click --role button --name "Keep it running"
+lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --none
+```
+
 - **Stop and check the player page** (`fd-stop`, `fd-tell`). Run the block together so you return to the player page before the next automatic check. Check for `202 POST /api/foundry/server/stop` after you confirm. The message button disappears while Foundry shuts down and stays gone once it stops. Finish back on Foundry Admin.
 
 ```sh
@@ -62,7 +109,6 @@ lobby-verify browser expect --role button --name "Copy message" --absent --timeo
 lobby-verify browser open /foundry/admin
 lobby-verify browser expect --role button --name "Start Foundry"
 ```
-
 - **Proof.** For each action, report its control, the files of the action and of the check after it, and the request in `foundry-stand-in.log`.
 
 ## Gotchas
@@ -70,6 +116,7 @@ lobby-verify browser expect --role button --name "Start Foundry"
 - This browser can show the selected message. It cannot verify a phone’s share sheet or a successful clipboard write.
 - The stand-in is not the controller, and nothing here reaches the Foundry host. The real controller is the foundry repo's, and its own verification skill drives it. `--foundry-backend` names one you already run on this computer. Doctor then checks only that it answers, and warns that whatever that program can reach, the run can change.
 - `Open Foundry` leads to an invented address, and the browser cannot follow it. Check its address.
+- On the Foundry stand-in only, `POST /cdn-cgi/stand-in/users/2` sets a count, `/cdn-cgi/stand-in/users/0` reports zero and `/cdn-cgi/stand-in/users/none` returns to the default of no count. Each answers `204`. The next status check picks up the change.
 - The stand-in moves a start or a stop on with each status check that names a Member. The page makes one every 10 seconds while one is under way, so `Check again` can find it already done.
 - The stand-in never answers `unresponsive`, `unknown` or a failed stop, so the recipe does not drive Foundry Admin's words for them. Its 409 answers can be made by changing its server behind the page between the page's own checks, as another Member would: with Foundry Admin showing Responding, send `lobby-verify http POST /api/foundry/server/stop --as-browser --header 'Content-Type: application/json' --data '{"nobody_playing":true}'`, then `lobby-verify http GET /api/foundry/admin/server --as-browser` and `lobby-verify http POST /api/foundry/server/start --as-browser`, and press Stop Foundry and Nobody is, stop in the page. The refusal checks the status at once, which finds Foundry starting, so the refusal goes with Stop Foundry and the status line says both: `lobby-verify browser expect --role status --text "so it wasn’t stopped. Foundry is starting."`.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.
