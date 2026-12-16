@@ -133,6 +133,7 @@ func statusBackend(w http.ResponseWriter, _ *http.Request) {
 }
 
 const statusPath = "/api/foundry/server"
+const adminStatusPath = "/api/foundry/admin/server"
 
 // Nothing about the server reaches anyone without Foundry's grant, and the
 // backend is never asked on their behalf.
@@ -194,25 +195,55 @@ func TestGrantedMemberGetsTheStatus(t *testing.T) {
 	}
 }
 
-// Foundry Admin's page reads the same status through its own route, which
-// asks for the foundry-admin grant alone.
 func TestAdminStatusNeedsTheAdminGrant(t *testing.T) {
-	site, rec := newSite(t, Granted, nil, statusBackend)
-	res, _ := send(t, http.MethodGet, site.URL+"/api/foundry/admin/server", "", nil)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("admin status: %d", res.StatusCode)
-	}
-	if calls := rec.seen(); len(calls) != 1 || calls[0].path != "/server" {
-		t.Fatalf("backend saw %v, want one GET /server", calls)
-	}
-	if grants := rec.askedFor(); len(grants) != 1 || grants[0] != AdminGrant {
-		t.Errorf("admin status asked about grants %v, want %s", grants, AdminGrant)
+	for _, answer := range []string{
+		ready,
+		`{"state":"ready","join_url":"https://vtt.example.net/join","checks":{"users":2}}`,
+		`{"state":"ready","join_url":"https://vtt.example.net/join","checks":{"users":0}}`,
+	} {
+		site, rec := newSite(t, Granted, nil, func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, answer)
+		})
+		res, body := call(t, http.MethodGet, site.URL+adminStatusPath)
+		if res.StatusCode != http.StatusOK || body != answer {
+			t.Fatalf("admin status: %d %s, want 200 %s", res.StatusCode, body, answer)
+		}
+		want := seen{http.MethodGet, "/admin/server", "player@example.com", ""}
+		if calls := rec.seen(); len(calls) != 1 || calls[0] != want {
+			t.Fatalf("backend saw %v, want %v", calls, want)
+		}
+		if grants := rec.askedFor(); len(grants) != 1 || grants[0] != AdminGrant {
+			t.Errorf("admin status asked about grants %v, want %s", grants, AdminGrant)
+		}
 	}
 
-	site, rec = newSite(t, NoAccess, nil, statusBackend)
-	res, body := send(t, http.MethodGet, site.URL+"/api/foundry/admin/server", "", nil)
-	if res.StatusCode != http.StatusForbidden || code(t, body) != "no_access" || len(rec.seen()) != 0 {
-		t.Errorf("no grant: %d %s, backend calls %v", res.StatusCode, body, rec.seen())
+	for _, c := range []struct {
+		access Access
+		status int
+		code   string
+	}{
+		{SignedOut, http.StatusUnauthorized, "signed_out"},
+		{NoAccess, http.StatusForbidden, "no_access"},
+	} {
+		site, rec := newSite(t, c.access, nil, statusBackend)
+		res, body := call(t, http.MethodGet, site.URL+adminStatusPath)
+		if res.StatusCode != c.status || code(t, body) != c.code || len(rec.seen()) != 0 {
+			t.Errorf("%s: %d %s, backend calls %v", c.code, res.StatusCode, body, rec.seen())
+		}
+	}
+}
+
+func TestMissingAdminRouteIsUnavailable(t *testing.T) {
+	site, rec := newSite(t, Granted, nil, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"code":"not_found"}`)
+	}, func(tool *Tool) { tool.JoinURL = joinPage })
+	res, body := call(t, http.MethodGet, site.URL+adminStatusPath)
+	if res.StatusCode != http.StatusServiceUnavailable || code(t, body) != "tool_unavailable" || text([]byte(body), "join_url") != joinPage {
+		t.Errorf("admin status: %d %s, want 503 tool_unavailable with the join page", res.StatusCode, body)
+	}
+	if calls := rec.seen(); len(calls) != 1 || calls[0].path != "/admin/server" {
+		t.Errorf("backend saw %v, want one GET /admin/server", calls)
 	}
 }
 

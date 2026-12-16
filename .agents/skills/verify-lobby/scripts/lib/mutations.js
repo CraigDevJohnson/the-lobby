@@ -156,7 +156,14 @@ const MUTATIONS = [
   [FOUNDRY, 'if (phase === "pending") return [409, { code: "starting" }];', "", "foundry: a stop straight after a start is refused"],
   [FOUNDRY, 'host: "pending", ...off', 'host: "running", ...off', "foundry: a start answers pending, and no start time yet"],
   [FOUNDRY, "nobody_playing === true", "nobody_playing !== undefined", "foundry: a stop without the Member's word is refused"],
-  [FOUNDRY, "if (!member) return [200, status()];", "", "foundry: a check that names no Member moves nothing"],
+  [FOUNDRY, "if (member && (phase", "if ((phase", "foundry: a check that names no Member moves nothing"],
+  [FOUNDRY, "/^[0-9]+$/.test(value) && ", "", "foundry: an invalid count is refused"],
+  [FOUNDRY, " && Number.isSafeInteger(Number(value))", "", "foundry: an unsafe count is refused"],
+  [FOUNDRY, 'phase === "ready" && ', "", "foundry: admin omits the count while starting"],
+  [FOUNDRY, "readStatus(request, true)", "readStatus(request, false)", "foundry: admin reports two connected"],
+  [FOUNDRY, "admin && phase", "phase", "foundry: the player status omits the count after an admin read"],
+  [FOUNDRY, "users !== null", "users", "foundry: admin reports an explicit zero"],
+  [FOUNDRY, " && users !== null", "", "foundry: admin omits a missing count"],
 
   // ---- the helper
   [CLOSED, "if (!LOCAL.test(text)) return null;", "", "helper: refuses a backend off this computer"],

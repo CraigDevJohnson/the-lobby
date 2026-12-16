@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- **Stop Foundry** in Foundry Admin now shows the number of people connected when Foundry reports it. You still confirm before stopping, even at zero (#264).
 - When a Minecraft World is ready or Foundry is responding, choose **Tell someone** or **Copy message** to share the page link. The server address is optional (#269).
 - Add The Lobby to your Home Screen to open it from the robot icon. The app explains how to sign in with an emailed code (#267).
 - The Minecraft Launcher shows when an empty world will turn itself off, rounded to the nearest five minutes in your time zone (#261).

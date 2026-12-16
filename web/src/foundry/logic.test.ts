@@ -26,6 +26,7 @@ import {
   refusalSaid,
   segments,
   STALE_MS,
+  stopQuestion,
   take,
   unsureMessage,
   when,
@@ -51,6 +52,16 @@ test("parseStatus keeps the state, the join link, when it was checked and the ag
     { state: "ready", joinUrl: JOIN, checkedAt: T0, agent: "online" },
   );
   assert.deepEqual(parseStatus({ state: "stopping" }), { state: "stopping" });
+});
+
+test("parseStatus accepts only safe non-negative integer counts from checks.users", () => {
+  for (const users of [0, 2, Number.MAX_SAFE_INTEGER]) {
+    assert.deepEqual(parseStatus({ state: "ready", checks: { users } }), { state: "ready", users });
+  }
+  for (const users of [-1, -0, 1.5, Number.MAX_SAFE_INTEGER + 1, "2", null, NaN, Infinity, true, false, {}, [2]]) {
+    assert.deepEqual(parseStatus({ state: "ready", checks: { users } }), { state: "ready" });
+  }
+  assert.deepEqual(parseStatus({ state: "ready", users: 2, checks: {} }), { state: "ready" });
 });
 
 test("parseStatus refuses an answer without a known state", () => {
@@ -375,6 +386,54 @@ test("the address shows the host and port, wrapping only between its parts", () 
 });
 
 // Starting and stopping.
+
+test("only Foundry Admin keeps the count from the latest ready status, even after a failed stop", () => {
+  const ready = status("ready", { checks: { users: 2 } });
+  const admin = take(EMPTY, ready, T0, true)!;
+  assert.equal(admin.last?.users, 2);
+  assert.equal(take(EMPTY, ready, T0)!.last?.users, undefined);
+
+  const failed = status("ready", { checks: { users: 0, stop: "failed" } });
+  const retry = take(admin, failed, T0 + 1, true)!;
+  assert.equal(retry.last?.stopFailed, true);
+  assert.equal(retry.last?.users, 0);
+  assert.equal(take(EMPTY, failed, T0)!.last?.users, undefined);
+  assert.equal(take(admin, status("ready"), T0 + 1, true)!.last?.users, undefined);
+  assert.equal(take(admin, { kind: "unavailable" }, T0 + 1, true)!.last?.users, undefined);
+  for (const state of ["stopped", "starting", "stopping", "unresponsive", "unknown"]) {
+    const next = take(admin, status(state, { checks: { users: 1 } }), T0 + 1, true)!;
+    assert.equal(next.last?.users, undefined, state);
+  }
+  assert.equal(admin.last?.users, 2);
+});
+
+test("the stop question always asks, with a count only for a confirmed ready server", () => {
+  const question = "Is anyone playing or preparing a game in Foundry? Stopping disconnects them.";
+  assert.equal(stopQuestion(confirmed("ready", { users: 2 })), `Foundry reports 2 connected. ${question}`);
+  assert.equal(stopQuestion(confirmed("ready", { users: 1 })), `Foundry reports 1 connected. ${question}`);
+  assert.equal(stopQuestion(confirmed("ready", { users: 0 })), `Foundry reports nobody connected. ${question}`);
+  assert.equal(stopQuestion(confirmed("ready")), question);
+  assert.equal(stopQuestion(confirmed("unresponsive", { users: 2 })), question);
+  const last = confirmed("ready", { users: 2 }).reading;
+  assert.equal(stopQuestion({ kind: "stale", last, cause: "old" }), question);
+  assert.equal(stopQuestion({ kind: "stale", last, cause: "failed" }), question);
+  assert.equal(stopQuestion({ kind: "unavailable", at: T0 }), question);
+  assert.equal(stopQuestion(null), question);
+});
+
+test("a count change leaves the card, title and status announcements alone", () => {
+  const before = confirmed("ready", { users: 2 });
+  for (const after of [confirmed("ready", { users: 0 }), confirmed("ready")]) {
+    assert.equal(key(after), key(before));
+    assert.equal(rechecked(after), "The status hasn’t changed.");
+    for (const admin of [true, false]) {
+      assert.deepEqual(describe(after, true, clock, admin), describe(before, true, clock, admin));
+      assert.equal(pageTitle(after, admin), pageTitle(before, admin));
+      assert.equal(announcement(null, after, admin), announcement(null, before, admin));
+      assert.equal(announcement(before, after, admin), "");
+    }
+  }
+});
 
 test("the card offers Start only while Foundry is confirmed stopped, and Stop only while its server is confirmed on", () => {
   assert.equal(control(confirmed("stopped")), "start");
