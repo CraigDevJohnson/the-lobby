@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Confirm } from "../Confirm";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
+import { TellSomeone } from "../TellSomeone";
 import { ToolFooter } from "../ToolChrome";
 import { getStatus, holdsFoundryAdmin, startServer, stopServer } from "./api";
 import { Tabletop } from "./art";
@@ -11,6 +12,7 @@ import {
   announcement,
   askingMessage,
   availability,
+  canTellFoundry,
   caveat,
   control,
   describe,
@@ -777,6 +779,7 @@ function ChangeControls({
 function Join({ avail, link }: { avail: Availability | null; link: string | null }) {
   const primary = avail ? openIsPrimary(avail) : false;
   const note = avail && link ? caveat(avail) : "";
+  const canTell = canTellFoundry(avail);
   return (
     <section className="fd-join" aria-labelledby="join-title">
       <h2 id="join-title" className="fd-section-title">
@@ -808,9 +811,13 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
               </span>
             </span>
           </p>
+          {canTell && <TellSomeone className="fd-tell" target={{ kind: "foundry", address: link }} pagePath="/foundry" />}
         </div>
       ) : (
-        <p className="fd-no-link">{noLink(avail)}</p>
+        <>
+          <p className="fd-no-link">{noLink(avail)}</p>
+          {canTell && <TellSomeone className="fd-tell" target={{ kind: "foundry" }} pagePath="/foundry" />}
+        </>
       )}
 
       <h3 className="fd-steps-title">In Foundry</h3>

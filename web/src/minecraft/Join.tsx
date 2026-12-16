@@ -8,9 +8,10 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { TellSomeone } from "../TellSomeone";
 import { DeviceGlyph } from "./art";
 import { useRise } from "./BoardMotion";
-import { javaAddress, segments, type World } from "./logic";
+import { canTellWorld, javaAddress, segments, worldTellAddress, type World } from "./logic";
 
 // The joining help (.impeccable/surfaces/route-minecraft.md): an explicit, reversible
 // device choice, each world's connection values for it, and the steps in
@@ -317,6 +318,17 @@ export function WorldValues({
         : [];
   const key = `${world.id ?? ""}:${device}:${values.map((v) => v.value ?? "").join(" ")}`;
   const { outcome, copy, texts } = useCopy(key, onCopied);
+  const tell = canTellWorld(world.state);
+  const tellAddr = worldTellAddress(world.connection, device);
+  const tellControl = tell && (
+    <TellSomeone
+      key={key}
+      className="mc-tell"
+      target={{ kind: "world", name, address: tellAddr }}
+      pagePath="/minecraft"
+      context={name}
+    />
+  );
   // Copy address rises onto its coral base as its world turns ready while
   // the page is open: the custard has moved from Start to here.
   const custard = useRef<HTMLButtonElement>(null);
@@ -326,6 +338,7 @@ export function WorldValues({
     return (
       <div className="mc-join-values">
         <p className="mc-value-missing">No console address yet. See Console help below.</p>
+        {tellControl}
       </div>
     );
 
@@ -391,6 +404,7 @@ export function WorldValues({
           </span>
         )}
       </p>
+      {tellControl}
     </div>
   );
 }

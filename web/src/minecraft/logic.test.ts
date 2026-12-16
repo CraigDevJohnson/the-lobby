@@ -6,6 +6,7 @@ import {
   announcements,
   canStart,
   canStop,
+  canTellWorld,
   cardId,
   describe,
   hasDetails,
@@ -24,6 +25,7 @@ import {
   unconfirmed,
   UNNAMED,
   worldKey,
+  worldTellAddress,
   type ServerState,
   type World,
 } from "./logic.ts";
@@ -132,6 +134,22 @@ test("javaAddress adds a port only when there is one", () => {
   assert.equal(javaAddress({ address: "mc.example.net" }), "mc.example.net");
   assert.equal(javaAddress({ address: "mc.example.net", port: 25570 }), "mc.example.net:25570");
   assert.equal(javaAddress({ address: "2001:db8::1", port: 25570 }), "[2001:db8::1]:25570");
+});
+
+test("only a ready World can be announced", () => {
+  assert.deepEqual(STATES.filter(canTellWorld), ["ready"]);
+});
+
+test("a World message can include only the selected device's connection details", () => {
+  const connection = {
+    java: { address: "2001:db8::1", port: 25570 },
+    bedrock: { address: "bedrock.example.test", port: 19132 },
+  };
+  assert.equal(worldTellAddress(connection, "java"), "[2001:db8::1]:25570");
+  assert.equal(worldTellAddress(connection, "bedrock"), "bedrock.example.test, port 19132");
+  assert.equal(worldTellAddress(connection, "console"), undefined);
+  assert.equal(worldTellAddress({ java: connection.java }, "bedrock"), undefined);
+  assert.equal(worldTellAddress({ bedrock: connection.bedrock }, "java"), undefined);
 });
 
 test("only a stopped or failed server offers Start", () => {

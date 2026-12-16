@@ -211,3 +211,11 @@ Status: fixes for [the-lobby #204](https://github.com/CraigDevJohnson/the-lobby/
 - **Steps inside Foundry.** Their numerals are outlined in navy, so they read apart from the page's filled section tiles.
 - **Phones.** Below 45rem the tabletop is 5.5rem wide, so Open Foundry stays in the first viewport at 390x844 while Responding. The order (Check availability, then Join in Foundry) is Craig's and stays; at 320x568 Open Foundry is still below the fold.
 - **Tabletop lamp.** Drawn about twice as long along the table's edge, with its rays moved to match, so the lit state reads at the card's size.
+
+## Tell someone, 2026-12-15 (#269)
+
+Only a current **Foundry is responding** check offers **Tell someone** on the player page. A stale check can keep **Open Foundry** in custard, but the message option goes away. Foundry Admin has no message option.
+
+Keep **Open Foundry** and its address together. Below them, a quiet button as wide as its words opens the device’s share sheet. “The table is up” means the join page answered. Players still check inside Foundry for an open game. The message links to `/foundry` on this site. **Include the address** starts unchecked and adds the full join link. Without that link, omit the checkbox.
+
+Cancelling copies nothing. Where sharing is unavailable or refused, **Copy message** copies the text and announces “Message copied.” If the clipboard refuses, the page selects the text for the Member to copy.
