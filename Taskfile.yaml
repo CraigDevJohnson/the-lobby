@@ -17,6 +17,13 @@ tasks:
       # Build the checker even if a missing go directive breaks module loading.
       - GO111MODULE=off go run ./cmd/gopatch
 
+  vuln:
+    desc: Fail if the site's code can reach a known vulnerability in Go or a module
+    cmds:
+      # Scan with the Go version in go.mod, which Deploy ships. A newer Go on
+      # this computer would otherwise hide the pinned version's findings.
+      - GOTOOLCHAIN="$(awk '$1 == "go" { print "go" $2 }' go.mod)" go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
   fmt:
     desc: Format Go code
     cmds:
