@@ -14,7 +14,7 @@ On an iPhone, open The Lobby in Safari, tap **Share** and choose [**Add to Home 
 - [infra/README.md](infra/README.md): how to deploy it.
 - [Restore the table](docs/pipeline.md#restore-the-table) explains how the Owner can recover individual records.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how changes are made, and the labels.
-- [Check for Go patches](docs/pipeline.md#on-a-pull-request) with `task go:patch`.
+- [Check for Go patches](docs/pipeline.md#on-a-pull-request) with `task go:patch`, and [scan for known vulnerabilities](docs/pipeline.md#on-a-pull-request) with `task vuln`.
 - [SECURITY.md](SECURITY.md): how to report a security problem.
 - [AGENTS.md](AGENTS.md) includes a [checklist for adding a Tool](AGENTS.md#adding-a-tool).
 
