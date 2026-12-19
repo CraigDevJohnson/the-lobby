@@ -330,3 +330,15 @@ export function listNames(names: readonly string[]): string {
 export function webcal(url: string): string {
   return url.replace(/^https?:/, "webcal:");
 }
+
+// The calendar's own page for adding a calendar from a link, with the link
+// filled in. The person still confirms there. Neither company documents its
+// address (docs/baseline.md), so the numbered steps stay as the way back.
+export function googleAddLink(url: string): string {
+  return `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal(url))}`;
+}
+
+// For a personal Outlook.com account. A work or school one has another address.
+export function outlookAddLink(url: string, name: string): string {
+  return `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}`;
+}

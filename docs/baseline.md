@@ -90,6 +90,7 @@ Craig confirmed the Member link's build (#53). A Remembered team follows on to t
 
 - Google, Apple and Outlook.com each fetching a link through Cloudflare.
 - What an Android phone does with the downloaded file.
+- **Add to Google Calendar** and **Add to Outlook.com** on a computer, signed in, with a Session link from dev: each opens with the link filled in and adds the calendar (#277). The Owner checks this and records it under Proven.
 - How Google's console classes the calendar permission (expect "sensitive").
 
 ## Assumptions Craig has seen but not ruled on
@@ -116,6 +117,7 @@ Checked against the sources on 2026-10-05. Nothing was tested against a real acc
 - Google Calendar's phone apps cannot subscribe to a calendar address or import a file; both need a computer. https://support.google.com/calendar/answer/37100 and https://support.google.com/calendar/answer/37118
 - Tapping a link to a calendar subscribes in Apple Calendar on iPhone (https://support.apple.com/guide/iphone/iph3d1110d4/ios), and a subscription stored in iCloud appears on all the person's devices (https://support.apple.com/en-us/102301).
 - Outlook.com and Outlook on the web subscribe by pasting the address (Add calendar, Subscribe from web) and refresh every few hours, sometimes more than a day. https://support.microsoft.com/en-us/office/import-or-subscribe-to-a-calendar-in-outlook-com-or-outlook-on-the-web-cff1429c-5af6-41ec-a5b4-74f2c278e98c
+- Google and Microsoft document no address that opens their add page with a link filled in. Other sites' subscribe buttons use `https://calendar.google.com/calendar/r?cid=` with the `webcal:` address (https://github.com/discourse/discourse/blob/main/frontend/discourse/app/components/calendar-subscription-url.gjs) and `https://outlook.live.com/calendar/0/addfromweb` with `url` and `name` (https://github.com/add2cal/add-to-calendar-button/blob/main/src/generators/outlook.ts). Checked 2026-12-18, signed out in a new browser: both show a product page with **Sign in**. Outlook.com's keeps the link in its address. Google's drops it, so a person who signs in there opens **Add to Google Calendar** again (#277).
 - Microsoft documents that the Windows Outlook app can fail silently, with no error, against some servers, naming AWS, and points people to Outlook on the web. https://learn.microsoft.com/en-us/outlook/troubleshoot/calendaring/cannot-add-an-internet-calendar
 - On Cloudflare's free plan, Bot Fight Mode covers the whole domain and cannot be skipped for a path or a user agent; Browser Integrity Check is on by default and can be switched off per path with a Configuration Rule. https://developers.cloudflare.com/bots/get-started/bot-fight-mode/ and https://developers.cloudflare.com/waf/tools/browser-integrity-check/
 - A client that cannot sign in gets a redirect from Cloudflare Access (https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/); a path can be left open with a Bypass policy (https://developers.cloudflare.com/cloudflare-one/access-controls/policies/).
