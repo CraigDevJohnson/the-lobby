@@ -6,7 +6,8 @@ How a change gets from a pull request to `craigdevjohnson.com`. Everything runs 
 
 **Tests, always.** The `CI` workflow runs on every pull request, whoever opened it, and again on every push to `main`. It has no secrets, no cloud role, and a read-only token, so it cannot touch an account:
 
-- Go: the tests, `go vet`, and a check that every file is formatted with `gofmt`.
+- Go: the tests with the race detector, `go vet`, and a check that every file is formatted with `gofmt`. One of the tests, `internal/app/crosssite_test.go`, sends every `POST`, `PUT`, `PATCH` and `DELETE` route a request from another site and fails unless the route refuses it or is on the test's short list of exceptions.
+- Store: `task store:check` makes the same 9,000 calls on the memory store, which the Go tests use, and on the DynamoDB code, against a local stand-in for the table. It fails if an answer differs or if `store.Store` has a method it does not know. Add a new method's calls to `.agents/skills/verify-lobby/scripts/storecheck/main.go`.
 - Infrastructure: OpenTofu formatting, validation of every root, and the site module's tests, which mock both providers.
 
 `task ci` runs the same checks on a computer, with no credentials.
