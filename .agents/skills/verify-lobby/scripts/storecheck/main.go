@@ -5,9 +5,10 @@
 // what a table does, or that the DynamoDB store does not do what the memory
 // store does.
 //
-// `lobby-verify guards` builds and runs it. It is no part of the site: its
-// folder begins with a dot, so `go build ./...` and `go test ./...` pass over
-// it. It makes one call at a time, so it shows nothing about two calls racing.
+// `lobby-verify guards` and `task store:check` (check.sh) build and run it. It
+// is no part of the site: its folder begins with a dot, so `go build ./...`
+// and `go test ./...` pass over it. It makes one call at a time, so it shows
+// nothing about two calls racing.
 package main
 
 import (

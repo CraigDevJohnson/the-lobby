@@ -7,9 +7,14 @@ tasks:
     silent: true
 
   test:
-    desc: Run the Go tests
+    desc: Run the Go tests with the race detector (on Linux it needs a C compiler)
     cmds:
-      - go test ./...
+      - go test -race ./...
+
+  store:check:
+    desc: Fail if the memory store and the DynamoDB code answer differently (Node 22 or later)
+    cmds:
+      - bash .agents/skills/verify-lobby/scripts/storecheck/check.sh
 
   go:patch:
     desc: Check go.mod for a newer stable patch on the same Go release line
@@ -64,6 +69,7 @@ tasks:
       - task: fmt:check
       - task: vet
       - task: test
+      - task: store:check
       - task: ui:check
       - task: ui:test
       - task: infra:check

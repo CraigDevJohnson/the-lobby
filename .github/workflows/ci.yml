@@ -25,6 +25,14 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # The cache also holds what the tasks compile, and is saved once for
+          # each key. With Taskfile.yaml in the key, a changed task, such as
+          # one that starts to use -race, gets a new cache. Deploy and Plan
+          # keep to go.mod's key: a cache one of them saved first would lack
+          # what vet and storecheck compile.
+          cache-dependency-path: |
+            go.mod
+            Taskfile.yaml
 
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
@@ -45,8 +53,11 @@ jobs:
       - name: go vet
         run: task vet
 
-      - name: go test
+      - name: go test -race
         run: task test
+
+      - name: Compare the memory store with the DynamoDB code
+        run: task store:check
 
       - name: Typecheck the screens
         run: task ui:check

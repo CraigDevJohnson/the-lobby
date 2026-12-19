@@ -130,6 +130,11 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
+	return newSite(ctx, cfg, st, log)
+}
+
+// newSite is the site that keeps its records in st.
+func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) (*Site, error) {
 	var verifier access.Verifier
 	if cfg.AccessTeamDomain != "" || cfg.AccessAUD != "" {
 		v, err := access.NewCloudflare(ctx, cfg.AccessTeamDomain, cfg.AccessAUD)
