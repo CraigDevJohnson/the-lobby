@@ -12,6 +12,7 @@ import {
   earlierHeadingMeta,
   earlierName,
   fieldName,
+  gameSpan,
   gameWhen,
   googleAddLink,
   hasActiveDailyUpdate,
@@ -21,6 +22,7 @@ import {
   nextSummary,
   NO_PICKS,
   outlookAddLink,
+  overlappingGames,
   reduce,
   resultText,
   teamIDs,
@@ -377,4 +379,114 @@ test("Remembered teams not yet chosen are offered by their newest Team ID, each 
     { id: "333333", name: "Boise Comets" },
   ]);
   assert.deepEqual(unchosenRememberedTeams([], new Set()), []);
+});
+
+// Games at the same Facility on one evening, written the way the league does,
+// with Boise's offset.
+const slot = (id: string, from: string, to: string, remaining = true): Game => ({
+  ...game(id, remaining, `2026-12-20T${from}:00-07:00`),
+  end: `2026-12-20T${to}:00-07:00`,
+});
+
+const picked = (teams: { id: string; name: string; games: Game[] }[], checkedIds: string[]): Parameters<typeof overlappingGames> => [
+  teams.map((t) => ({ ...t, state: "ready" as const })),
+  new Set(checkedIds),
+];
+
+const ids = (pairs: { first: Game; second: Game }[]) => pairs.map((p) => `${p.first.id}+${p.second.id}`);
+
+test("two games on different Teams that overlap in time are one overlap", () => {
+  const args = picked(
+    [
+      { ...comets, games: [slot("a", "18:00", "18:45")] },
+      { ...owls, games: [slot("b", "18:30", "19:15")] },
+    ],
+    ["a", "b"],
+  );
+  assert.deepEqual(ids(overlappingGames(...args)), ["a+b"]);
+});
+
+test("a game that starts as the other ends is compatible, and unchecking one ends the overlap", () => {
+  const teams = (second: string) => [
+    { ...comets, games: [slot("a", "18:00", "18:45")] },
+    { ...owls, games: [slot("b", second, "19:30")] },
+  ];
+  assert.deepEqual(overlappingGames(...picked(teams("18:45"), ["a", "b"])), []);
+  assert.equal(overlappingGames(...picked(teams("18:44"), ["a", "b"])).length, 1);
+  assert.deepEqual(overlappingGames(...picked(teams("18:30"), ["a"])), []);
+});
+
+test("three games that overlap one another give each pair once, in start order", () => {
+  const teams = [
+    { ...comets, games: [slot("a", "18:00", "19:00"), slot("c", "18:30", "19:30")] },
+    { ...owls, games: [slot("b", "18:15", "18:45")] },
+  ];
+  assert.deepEqual(ids(overlappingGames(...picked(teams, ["a", "b", "c"]))), ["a+b", "a+c", "b+c"]);
+});
+
+test("a chain of games overlaps only where two of them do", () => {
+  const teams = [
+    { ...comets, games: [slot("a", "18:00", "18:45"), slot("c", "19:00", "19:45")] },
+    { ...owls, games: [slot("b", "18:30", "19:15")] },
+  ];
+  assert.deepEqual(ids(overlappingGames(...picked(teams, ["a", "b", "c"]))), ["a+b", "b+c"]);
+});
+
+test("a game two chosen Teams share never overlaps itself", () => {
+  const shared = slot("shared", "18:00", "18:45");
+  const teams = [
+    { ...comets, games: [shared] },
+    { ...owls, games: [{ ...shared }] },
+  ];
+  assert.deepEqual(overlappingGames(...picked(teams, ["shared"])), []);
+  const withOther = [
+    { ...comets, games: [shared, slot("x", "18:30", "19:15")] },
+    { ...owls, games: [{ ...shared }] },
+  ];
+  assert.deepEqual(ids(overlappingGames(...picked(withOther, ["shared", "x"]))), ["shared+x"]);
+});
+
+test("only checked games still to play are compared", () => {
+  const teams = [
+    { ...comets, games: [slot("played", "18:00", "18:45", false), slot("a", "18:00", "18:45")] },
+    { ...owls, games: [slot("b", "18:30", "19:15", false), slot("c", "18:30", "19:15")] },
+  ];
+  assert.deepEqual(ids(overlappingGames(...picked(teams, ["played", "a", "b"]))), []);
+  assert.deepEqual(ids(overlappingGames(...picked(teams, ["played", "a", "b", "c"]))), ["a+c"]);
+});
+
+test("a game with no usable start or end is left out, not guessed at", () => {
+  const unusable = (id: string, start: string, end: string): Game => ({ ...slot(id, "18:00", "18:45"), start, end });
+  const teams = [
+    { ...comets, games: [slot("a", "18:00", "18:45")] },
+    {
+      ...owls,
+      games: [
+        unusable("noEnd", "2026-12-20T18:10:00-07:00", ""),
+        unusable("junkEnd", "2026-12-20T18:10:00-07:00", "later"),
+        unusable("backwards", "2026-12-20T18:40:00-07:00", "2026-12-20T18:10:00-07:00"),
+        unusable("empty", "2026-12-20T18:10:00-07:00", "2026-12-20T18:10:00-07:00"),
+        unusable("noStart", "", "2026-12-20T18:30:00-07:00"),
+      ],
+    },
+  ];
+  assert.deepEqual(overlappingGames(...picked(teams, ["a", "noEnd", "junkEnd", "backwards", "empty", "noStart"])), []);
+});
+
+test("times are compared as instants, whatever offset they are written with", () => {
+  const a = { ...slot("a", "18:00", "18:45"), start: "2026-12-20T18:00:00-07:00", end: "2026-12-20T18:45:00-07:00" };
+  const b = { ...slot("b", "18:00", "18:45"), start: "2026-12-21T01:30:00Z", end: "2026-12-21T02:15:00Z" };
+  const c = { ...slot("c", "18:00", "18:45"), start: "2026-12-21T01:45:00Z", end: "2026-12-21T02:30:00Z" };
+  const teams = [
+    { ...comets, games: [a] },
+    { ...owls, games: [b, c] },
+  ];
+  assert.deepEqual(ids(overlappingGames(...picked(teams, ["a", "b", "c"]))), ["a+b", "b+c"]);
+});
+
+test("a game's span reads in Boise time, with its end only when it is usable", () => {
+  assert.equal(gameSpan(slot("a", "18:00", "18:45")), "Sun 20 Dec 6:00 pm to 6:45 pm");
+  assert.equal(gameSpan({ ...slot("a", "23:30", "23:59"), end: "2026-12-21T00:15:00-07:00" }), "Sun 20 Dec 11:30 pm to Mon 21 Dec 12:15 am");
+  assert.equal(gameSpan({ ...slot("a", "18:00", "18:45"), end: "" }), "Sun 20 Dec 6:00 pm");
+  assert.equal(gameSpan({ ...slot("a", "18:00", "18:45"), start: "" }), "Time not posted");
 });

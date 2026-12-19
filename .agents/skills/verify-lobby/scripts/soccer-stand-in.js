@@ -34,6 +34,9 @@ const SESSION = "7";
 const DIVISIONS = [
   { id: "9101", name: "Stand-in Coed A", code: "SCA", season: SESSION },
   { id: "9102", name: "Stand-in Coed B", code: "SCB", season: SESSION },
+  // Its Teams play on one evening at overlapping times, apart from the Teams
+  // above, whose games a recipe counts.
+  { id: "9103", name: "Stand-in Coed C", code: "SCC", season: SESSION },
 ];
 
 const TEAMS = [
@@ -42,6 +45,12 @@ const TEAMS = [
   { id: "910201", name: "Verify Rovers Two", division: "9102" },
   // Signed up, with no games posted yet.
   { id: "910299", name: "Verify Newcomers", division: "9102" },
+  { id: "910301", name: "Verify Falcons", division: "9103" },
+  { id: "910302", name: "Verify Herons", division: "9103" },
+  { id: "910303", name: "Verify Kestrels", division: "9103" },
+  { id: "910304", name: "Verify Larks", division: "9103" },
+  { id: "910305", name: "Verify Martins", division: "9103" },
+  { id: "910306", name: "Verify Newts", division: "9103" },
 ];
 
 // Teams of an ended Session, which the league still answers for by their Team
@@ -58,8 +67,9 @@ const MAX_TEAMS = 10;
 const MAX_REMEMBERED = MAX_TEAMS / 2;
 
 // Each game: its id, how many days from today it is played, its field, and
-// the two Teams. Three are over and four are still to play. Every game has a
-// field of its own, so "Field 4" names one game on any day.
+// the two Teams, then the hour and minute it starts when that is not 7:00 pm.
+// A game lasts 45 minutes. Three are over and the rest are still to play.
+// Every game has a field of its own, so "Field 4" names one game on any day.
 const GAMES = [
   ["770001", -14, "1", "910101", "910102"],
   ["770002", -7, "2", "910101", "910201"],
@@ -68,6 +78,11 @@ const GAMES = [
   ["770005", 14, "5", "910201", "910101"],
   ["770006", 15, "6", "910102", "910201"],
   ["770007", 21, "7", "910101", "910102"],
+  // Of Stand-in Coed C, all on one evening: 6:00 to 6:45, 6:30 to 7:15 and
+  // 6:40 to 7:25 pm, so each overlaps the others.
+  ["780001", 28, "11", "910301", "910302", 18, 0],
+  ["780002", 28, "12", "910303", "910304", 18, 30],
+  ["780003", 28, "13", "910305", "910306", 18, 40],
   // Of the ended Session.
   ["760001", -84, "8", "900101", "900201"],
   ["760002", -77, "9", "900102", "900201"],
@@ -128,9 +143,9 @@ function teamByID(id) {
 
 function gamesOf(teamIDs) {
   const now = Date.now();
-  return GAMES.filter(([, , , home, away]) => teamIDs.includes(home) || teamIDs.includes(away)).map(([id, days, field, home, away]) => {
-    const start = boiseTime(days, 19, 0);
-    const end = boiseTime(days, 19, 45);
+  return GAMES.filter(([, , , home, away]) => teamIDs.includes(home) || teamIDs.includes(away)).map(([id, days, field, home, away, hour = 19, minute = 0]) => {
+    const start = boiseTime(days, hour, minute);
+    const end = boiseTime(days, hour + Math.floor((minute + 45) / 60), (minute + 45) % 60);
     return {
       id,
       start: start.text,
