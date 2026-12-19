@@ -226,24 +226,126 @@ fi
 
 [ ! -s "$GITHUB_OUTPUT" ] || fail "failed dev apply reported a verified list"
 
-# Before the shared list, a missing Access application and a 503 counted as success.
+# The stand-in for Cloudflare, the site and API Gateway. It fills in the format
+# that -w asks for. STUB_STALE is how many times the home page still comes from
+# the last version, whose script is gone. The stand-in sleep only logs.
 cat >"$work/bin/curl" <<'STUB'
 #!/usr/bin/env bash
 set -eu
-case "${!#}" in
-  https://dev.example.test/healthz) printf ok >"$5"; echo 200 ;;
-  https://api.example.test/healthz) echo 403 ;;
-  https://dev.example.test/admin*) echo "${STUB_ACCESS:-302 https://family.cloudflareaccess.com/login}" ;;
+echo "$*" >>"$STUB_CURL_LOG"
+url=${!#} out=/dev/null format='' loud=''
+while [ $# -gt 1 ]; do
+  case "$1" in
+    -o) out=$2; shift ;;
+    -w) format=$2; shift ;;
+    -sS) loud=yes ;;
+  esac
+  shift
+done
+code=200 type='text/html; charset=utf-8' cache=no-store mitigated='' redirect='' text=''
+immutable='public, max-age=31536000, immutable'
+case "$url" in
+  https://dev.example.test/healthz)
+    code=${STUB_HEALTH:-200} text=ok
+    [ "$code" = 200 ] || { mitigated=challenge text='STUB-BODY'; }
+    ;;
+  https://api.example.test/healthz)
+    code=${STUB_API:-403}
+    if [ "$code" = 000 ] && [ -n "$loud" ]; then
+      echo 'curl: (6) Could not resolve host: api.example.test' >&2
+    fi
+    ;;
+  https://dev.example.test/admin*)
+    read -r code redirect <<<"${STUB_ACCESS:-302 https://family.cloudflareaccess.com/login}"
+    ;;
+  https://dev.example.test/)
+    code=${STUB_PAGE:-200} name=new-_1
+    if [ "$(grep -c 'test/$' "$STUB_CURL_LOG")" -le "${STUB_STALE:-0}" ]; then
+      name=old
+    fi
+    # Cloudflare adds its challenge-platform script to every page.
+    text="<script src=\"/assets/${STUB_SCRIPT:-index-$name.js}\"></script><script>/cdn-cgi/challenge-platform/</script>"
+    ;;
+  https://dev.example.test/assets/index-new-_1.js) type='text/javascript' cache=${STUB_CACHE:-$immutable} ;;
+  https://dev.example.test/assets/*) code=404 type=text/plain ;;
+  'https://dev.example.test/soccer/link/smoke-check!.ics')
+    code=404 type=application/json text='{"code":"invalid_link","message":"this calendar link is not valid"}'
+    case "${STUB_LINK:-}" in
+      header) code=403 type=text/html mitigated=challenge text='STUB-BODY' ;;
+      header-only) mitigated=challenge ;;
+      body) code=403 type=text/html text='STUB-BODY /cdn-cgi/challenge-platform/' ;;
+      blocked) code=403 type=text/plain text='STUB-BODY error code: 1010' ;;
+      other) text='{"code":"STUB-BODY"}' ;;
+    esac
+    ;;
   *) exit 2 ;;
 esac
+echo "$text" >"$out"
+format=${format//'%{http_code}'/$code}
+format=${format//'%{content_type}'/$type}
+format=${format//'%{redirect_url}'/$redirect}
+format=${format//'%header{cache-control}'/$cache}
+format=${format//'%header{cf-mitigated}'/$mitigated}
+printf '%s' "$format"
 STUB
-chmod +x "$work/bin/curl"
-smoke=(bash "$here/smoke.sh" dev.example.test https://api.example.test)
-"${smoke[@]}" audience >/dev/null || fail "smoke refused Access redirects"
-if STUB_ACCESS=503 "${smoke[@]}" "" >/dev/null 2>&1; then
-  fail "smoke accepted a missing Access application"
-fi
-if STUB_ACCESS=503 "${smoke[@]}" audience >/dev/null 2>&1; then
-  fail "smoke accepted a missing redirect"
-fi
+cat >"$work/bin/sleep" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >>"$STUB_SLEEP_LOG"
+STUB
+chmod +x "$work/bin/curl" "$work/bin/sleep"
+export STUB_CURL_LOG="$work/curl.log" STUB_SLEEP_LOG="$work/sleep.log"
+
+# smoke [audience] runs the smoke test and leaves its output in out, its exit
+# status in status, and the number of waits in waits.
+smoke() {
+  : >"$STUB_CURL_LOG"
+  : >"$STUB_SLEEP_LOG"
+  status=0
+  out=$(bash "$here/smoke.sh" dev.example.test https://api.example.test "${1-audience}" 2>&1) || status=$?
+  waits=$(grep -c . "$STUB_SLEEP_LOG" || true)
+  # The log is public: no API address, no answer's body.
+  if [[ $out == *api.example.test* || $out == *STUB-BODY* || $out == *cloudflareaccess.com* ]]; then
+    fail "smoke printed an address or an answer's body: $out"
+  fi
+}
+
+smoke
+[ "$status" -eq 0 ] || fail "smoke refused a healthy site: $out"
+[ "$waits" -eq 0 ] || fail "smoke waited for a healthy site"
+says 'https://dev.example.test/: 200'
+says 'https://dev.example.test/assets/index-new-_1.js: 200'
+says 'https://dev.example.test/soccer/link/smoke-check!.ics: 404 invalid_link'
+grep -q -- '-A Google-Calendar-Importer .*smoke-check!' "$STUB_CURL_LOG" ||
+  fail "smoke did not ask for the link as a calendar app"
+
+STUB_STALE=2 smoke
+[ "$status" -eq 0 ] || fail "smoke did not wait for the new version's page: $out"
+[ "$waits" -eq 2 ] || fail "smoke waited $waits times for the new version's page"
+
+# smoke_refuses <variable=value> <what it must say>
+smoke_refuses() {
+  export "${1?}"
+  smoke
+  unset "${1%%=*}"
+  [ "$status" -ne 0 ] || fail "smoke accepted $1"
+  says "$2"
+}
+smoke_refuses STUB_HEALTH=403 '/healthz answered 403, expected 200 with the body ok (Cloudflare challenged the request)'
+smoke_refuses STUB_API=200 'straight at API Gateway answered 200'
+smoke_refuses STUB_API=000 'straight at API Gateway answered 000'
+# Before the shared list, a missing Access application and a 503 counted as success.
+smoke_refuses STUB_ACCESS=503 '/admin answered 503'
+smoke ""
+[ "$status" -ne 0 ] || fail "smoke accepted a missing Access application"
+smoke_refuses STUB_PAGE=503 'https://dev.example.test/ answered 503'
+smoke_refuses STUB_SCRIPT=main.js 'names an /assets/index-*.js file'
+smoke_refuses STUB_SCRIPT=index-gone.js '/assets/index-gone.js, which the home page names, answered 404'
+[ "$waits" -eq 5 ] || fail "smoke waited $waits times for a script that never came"
+smoke_refuses STUB_CACHE=no-store 'expected 200 with cache-control: public, max-age=31536000, immutable'
+smoke_refuses STUB_LINK=header 'answered 403 to a calendar app'
+says 'Cloudflare challenged the request'
+smoke_refuses STUB_LINK=header-only 'Cloudflare challenged the request'
+smoke_refuses STUB_LINK=body 'Cloudflare challenged the request'
+smoke_refuses STUB_LINK=blocked 'check Browser Integrity Check and Bot Fight Mode'
+smoke_refuses STUB_LINK=other 'answered 404 to a calendar app'
 echo "tofu_test: ok"
