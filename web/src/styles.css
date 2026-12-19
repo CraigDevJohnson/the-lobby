@@ -2225,6 +2225,21 @@ a:hover {
   display: block;
 }
 
+.soccer-overlaps {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.soccer-overlaps li {
+  padding-block: 0.25rem;
+}
+
+.soccer-overlaps .soccer-link {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
 .soccer-notice {
   display: grid;
   justify-items: start;

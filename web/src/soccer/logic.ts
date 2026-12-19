@@ -136,6 +136,32 @@ export function allGames(teams: readonly Chosen[]): Game[] {
   return [...byId.values()].sort((a, b) => a.start.localeCompare(b.start));
 }
 
+export type Overlap = { first: Game; second: Game };
+
+// Pairs of checked games still to play, across the chosen Teams, whose times
+// overlap, in start order. Times are compared as instants. A game that ends as
+// another starts does not overlap it, and a game with no usable start and end
+// is left out. A game two chosen Teams share is one game, so it never overlaps
+// itself.
+export function overlappingGames(teams: readonly Chosen[], checked: ReadonlySet<string>): Overlap[] {
+  const timed: { game: Game; from: number; to: number }[] = [];
+  for (const game of allGames(teams)) {
+    if (!game.remaining || !checked.has(game.id)) continue;
+    const from = Date.parse(game.start);
+    const to = Date.parse(game.end);
+    if (Number.isFinite(from) && Number.isFinite(to) && to > from) timed.push({ game, from, to });
+  }
+  timed.sort((a, b) => a.from - b.from || a.to - b.to || a.game.id.localeCompare(b.game.id));
+  const pairs: Overlap[] = [];
+  timed.forEach((first, i) => {
+    for (const second of timed.slice(i + 1)) {
+      if (second.from >= first.to) break;
+      pairs.push({ first: first.game, second: second.game });
+    }
+  });
+  return pairs;
+}
+
 // The body of a download request. The backend puts every game starting at or
 // after "since" in the file unless it is excluded, so a since before any
 // Session with every unchecked game excluded asks for exactly the checked
@@ -297,6 +323,16 @@ export function gameWhen(start: string): { date: string; time: string } | null {
     date: `${part.weekday} ${part.day} ${part.month}`,
     time: `${part.hour}:${part.minute} ${part.dayPeriod.toLowerCase()}`,
   };
+}
+
+// When a game is played as Boise reads it, such as "Sun 20 Dec 6:00 pm to
+// 6:45 pm", or just its start when it has no usable end.
+export function gameSpan(game: Game): string {
+  const from = gameWhen(game.start);
+  if (!from) return "Time not posted";
+  const to = Date.parse(game.end) > Date.parse(game.start) ? gameWhen(game.end) : null;
+  if (!to) return `${from.date} ${from.time}`;
+  return `${from.date} ${from.time} to ${to.date === from.date ? to.time : `${to.date} ${to.time}`}`;
 }
 
 // Who a Team plays, when its own name is one side of the game.
