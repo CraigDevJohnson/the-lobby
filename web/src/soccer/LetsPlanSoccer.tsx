@@ -20,6 +20,7 @@ import { Games } from "./Games";
 import { leaveForSignIn, signInHref, takeGoogleTeams, takeSignInTeams } from "./handoff";
 import { MyCalendarCard, type MineState } from "./MyCalendar";
 import { NextSession } from "./NextSession";
+import { ShareTeams } from "./ShareTeams";
 import {
   afterTeamIDs,
   dailySupport,
@@ -29,6 +30,8 @@ import {
   NO_PICKS,
   plural,
   reduce,
+  teamIDs,
+  teamsKey,
   type Chosen,
   type GameChoices,
   type Problem,
@@ -59,8 +62,9 @@ export function LetsPlanSoccer() {
   // signing in from another tab never sees the last one's calendar.
   const [owner, setOwner] = useState("");
   const granted = owner !== "";
-  // Sign in comes back here with the address's ?after=, so a Member who
-  // follows a Member link's notice signed out can still carry the Team on.
+  // Sign in comes back here with the address's ?after= and ?team=, so a Member
+  // who follows a Member link's notice signed out can still carry the Team on,
+  // and one who opens a Team link still gets its Teams.
   const [query, setQuery] = useState("");
   // What tells this visit's Teams from any others left in the tab on the way
   // to Sign in.
@@ -187,6 +191,24 @@ export function LetsPlanSoccer() {
     [load],
   );
 
+  // A Team link stays in the address, to bookmark or reload, until the person
+  // adds or removes a Team and it no longer says what is chosen.
+  const leaveTeamLink = useCallback(() => {
+    const url = new URL(location.href);
+    if (!url.searchParams.has("team")) return;
+    url.searchParams.delete("team");
+    history.replaceState(null, "", url.pathname + url.search + url.hash);
+    setQuery(url.search);
+  }, []);
+
+  const choose = useCallback(
+    (team: TeamSummary, schedule?: TeamSchedule) => {
+      leaveTeamLink();
+      add(team, schedule);
+    },
+    [leaveTeamLink, add],
+  );
+
   const retry = useCallback(
     (id: string) => {
       const team = picks.teams.find((t) => t.id === id);
@@ -206,10 +228,11 @@ export function LetsPlanSoccer() {
       const team = picks.teams.find((t) => t.id === id);
       if (!team) return;
       afterRemove.current = true;
+      leaveTeamLink();
       dispatch({ type: "remove", id });
       setSaid(`${team.name} removed.`);
     },
-    [picks.teams, setSaid],
+    [picks.teams, setSaid, leaveTeamLink],
   );
   useEffect(() => {
     if (!afterRemove.current) return;
@@ -232,15 +255,20 @@ export function LetsPlanSoccer() {
 
   // Back from Sign in: the Teams picked before leaving come back too. The mark
   // goes from the address, so neither a reload nor the next Sign in repeats it.
+  // Otherwise a Team link's Teams are added. After Sign in from a Team link the
+  // kept Teams are the same ones, with the choices made since.
   useEffect(() => {
     const url = new URL(location.href);
     const mark = url.searchParams.get("signin");
+    let kept = false;
     if (mark !== null) {
       url.searchParams.delete("signin");
       history.replaceState(null, "", url.pathname + url.search + url.hash);
       const saved = takeSignInTeams(mark);
+      kept = saved.teams.length > 0;
       for (const team of saved.teams) add(team, undefined, saved.games);
     }
+    if (!kept) for (const id of teamIDs(url.search)) add({ id, name: `Team ID ${id}` });
     setQuery(url.search);
   }, []);
 
@@ -257,7 +285,7 @@ export function LetsPlanSoccer() {
     teams
       .filter((t) => !added.has(t.id))
       .slice(0, Math.max(0, MAX_TEAMS - picks.teams.length))
-      .forEach((t) => add(t));
+      .forEach((t) => choose(t));
   };
 
   // Remember, under Selected teams: the chosen Teams not yet remembered.
@@ -366,6 +394,7 @@ export function LetsPlanSoccer() {
         <Icon name="plus" />
         Add another team
       </button>
+      <ShareTeams key={teamsKey(picks.teams)} ids={picks.teams.map((t) => t.id)} />
     </section>
   );
 
@@ -409,7 +438,7 @@ export function LetsPlanSoccer() {
         <div className="soccer-flow" data-columns={twoColumns || undefined}>
           <div className="soccer-primary">
             <div id="find-a-team" ref={findCard} className="soccer-anchor">
-              <Finder added={added} onAdd={add} focusRef={finder} />
+              <Finder added={added} onAdd={choose} focusRef={finder} />
             </div>
             {selectedTeams}
             {any && (
@@ -431,7 +460,7 @@ export function LetsPlanSoccer() {
                   ids={afterIds}
                   headingRef={nextHeadingRef}
                   added={added}
-                  onAdd={add}
+                  onAdd={choose}
                   onSearchTeam={addAnother}
                   dailyActive={dailyActive}
                   mine={granted ? { held: new Set(mine?.teams.map((t) => t.team_ids[0])), onAdd: addMine } : undefined}

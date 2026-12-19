@@ -143,6 +143,7 @@ Design fixtures exercise zero, one, a few and many results; one, two and several
 | Copy denied | Reveal a selectable URL with manual-copy instructions |
 | App handoff cancelled | Keep the page and selection usable; leave manual steps available |
 | Back from Sign in with Teams chosen | The same Teams and checked games, none checked included; nothing is remembered until the Member presses Remember |
+| Opened from a Team link | Its Teams under Selected teams with remaining games checked, as if found and added by hand; a Team ID the league doesn't know reads **No longer listed by the league**; nothing is remembered |
 | Sign-in expired or identity check failed | Public lookup and output remain available; private Member content must not leak |
 
 ## Member boundary
@@ -162,6 +163,8 @@ Do not imply that arbitrary Visitors can request access.
 **Session-link selection policy confirmed by Craig, 2026-10-09.** The download contains exactly the checked games. The Session link follows all games for the chosen Teams during the current Session, including games published later. Individual checkbox exclusions do not change a subscribed calendar. Label checkboxes **Games in your download** and show **2 Teams · this Session** for a Session link instead of a fixed selected-game count. Do not infer that links span Sessions or that changing the browser selection edits an already-issued link. Link creation before games are published still needs the empty-feed proof described above.
 
 **Session-link handoff chosen by Craig, 2026-10-13.** When a Team's Session ends, its Session link adds one all-day notice that links to `/soccer`, which suggests next Session's Team by the same name and coach; the person adds it and gets a new link. The link itself never follows.
+
+**Team link, 2026-12-18 (#278).** **Share these teams** is a quiet button under Selected teams, after **Add another team**. It opens the device's share sheet with `/soccer?team=…`, one `team` for each chosen Team, and says nothing when the person cancels or shares. Where there is no share sheet it copies the link and announces it; if the clipboard refuses, it selects the link for the person to copy. The page keeps the link in its address until the person adds or removes a Team. Checking or unchecking games leaves it, because the link carries Teams and not game choices.
 
 The baseline also leaves cache age, migration duplicates, Google calendar-list refusal, and missing Member calendars unresolved. This design does not approve those assumptions. Calendar event titles put the person's Team first, then its opponent, then the field (`ROVERS vs KICKERS - Field 3`), and the description repeats the field and the matchup, as the soccer backend sets since CraigDevJohnson/soccer#11; game-row sample copy is not that contract.
 

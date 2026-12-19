@@ -133,6 +133,10 @@ const TOPICS = [
           address, and carries nothing about you. A downloaded calendar file is made when you ask and isn’t kept.
         </p>
         <p>
+          <strong>Share these teams</strong> makes a link to the page with the Team IDs you chose. It carries nothing
+          about you either, and The Lobby keeps no copy.
+        </p>
+        <p>
           To show games, Let’s Plan Soccer sends the league only those Team IDs. Picking a calendar on the page only
           changes the steps it shows. A Session link or a download gives The Lobby no access to your calendar or your
           Google account.

@@ -5,6 +5,7 @@ A Member with the soccer grant has My calendar on Let's Plan Soccer: the Teams t
 ## Sub-features
 
 - `mine-signin-keeps` brings the Teams and checked games a Visitor chose back after Sign in, once, and remembers none of them.
+- `mine-signin-team-link` signs in from a Team link and comes back to the same Teams and checked games, with none remembered.
 - `mine-remember` remembers a chosen Team from Selected teams, which is still there on the next visit.
 - `mine-choose` chooses a Remembered team into Selected teams.
 - `mine-choose-all` chooses every Remembered team at once with Choose these teams.
@@ -137,6 +138,46 @@ lobby-verify browser fill --role textbox --name "Email" --value "player@example.
 lobby-verify browser click --role button --name "Sign in"
 lobby-verify browser expect --role region --name "Remembered teams" --url /soccer
 lobby-verify browser expect --role region --name "Selected teams" --absent --timeout 1000
+```
+
+## Sign in from a Team link
+
+Run `mine-signin-team-link` in a fresh `lobby-verify launch --sign-in` run. Run `lobby-verify doctor` first and make sure the Access stand-in is on.
+
+A Visitor opens a link to two Teams, unchecks a game, and signs in. Each Team comes back once, with the game still unchecked and the link still in the address.
+
+```sh
+lobby-verify cli -- site member add player@example.test soccer
+lobby-verify browser open "/soccer?team=910101&team=910102"
+lobby-verify browser expect --role status --text "4 of 7 games selected"
+lobby-verify browser click --role checkbox --text "Field 5"
+lobby-verify browser expect --role status --text "3 of 7 games selected"
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "player@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role button --name "Remember 2 selected teams" --in "region=Selected teams" --url "/soccer?team=910101&team=910102"
+lobby-verify browser expect --role button --name "Remove Verify Rovers" --in "region=Selected teams" --count 1
+lobby-verify browser expect --role button --name "Remove Verify Comets" --in "region=Selected teams" --count 1
+lobby-verify browser expect --role status --text "3 of 7 games selected"
+lobby-verify browser expect --role checkbox --text "Field 5" --state unchecked
+```
+
+Nothing is remembered until the Member presses Remember.
+
+```sh
+lobby-verify http GET /api/soccer/me --as-browser --expect-status 200 --expect-body '{"teams":[]}'
+lobby-verify file site.log --match '"method":"POST"' --match '/api/soccer/' --none
+lobby-verify browser click --role button --name "Remember 2 selected teams"
+lobby-verify browser expect --role status --text "Remembered 2 Teams."
+lobby-verify file site.log --match '"method":"POST"' --match '/api/soccer/me/teams' --count 1
+```
+
+A sign-in whose kept Teams are gone still comes back to the link's Team. The mark in this address is invented.
+
+```sh
+lobby-verify browser open "/soccer?signin=1&team=910102"
+lobby-verify browser expect --role button --name "Remove Verify Comets" --in "region=Selected teams" --url "/soccer?team=910102"
+lobby-verify browser expect --role status --text "3 of 5 games selected"
 ```
 
 ## Retry calendar checks

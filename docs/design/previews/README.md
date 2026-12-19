@@ -184,3 +184,10 @@ These captures show the signed-in local site with stand-in backends, fictional W
 - [Minecraft Launcher phone](tell-someone-minecraft-phone.png) shows Creative’s card and **Tell someone** above the joining steps at 390 × 844.
 - [Foundry desktop](tell-someone-foundry-desktop.png) shows responding Foundry with **Open Foundry**, its join address, **Include the address**, and **Tell someone** at 1280 × 900.
 - [Foundry phone](tell-someone-foundry-phone.png) shows the full player page with **Tell someone** at 390 pixels wide.
+
+## Share these teams
+
+These captures show the local site after opening a Team link to two fictional Teams and choosing **Share these teams**. Local Chrome ran with a stand-in clipboard. Real iPhone and Android share sheets stay unverified here.
+
+- [Desktop](soccer-team-link-desktop.png) shows **Team link copied** under Selected teams at 1280 × 900.
+- [Phone](soccer-team-link-phone.png) shows the same at 390 × 844, after the share sheet was refused.

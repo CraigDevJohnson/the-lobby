@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  browserEnv,
   deliverTell,
   supportsWebShare,
   tellButtonLabel,
@@ -7,24 +8,9 @@ import {
   tellOutcomeText,
   tellPageUrl,
   type TellChannel,
-  type TellEnv,
   type TellOutcome,
   type TellTarget,
 } from "./tell";
-
-function browserEnv(): TellEnv {
-  if (typeof navigator === "undefined") return {};
-  const env: TellEnv = {};
-  if (typeof navigator.share === "function") env.share = navigator.share.bind(navigator);
-  if (typeof navigator.canShare === "function") env.canShare = navigator.canShare.bind(navigator);
-  try {
-    const clipboard = navigator.clipboard;
-    if (typeof clipboard?.writeText === "function") env.writeClipboard = clipboard.writeText.bind(clipboard);
-  } catch {
-    // A browser that blocks access to the clipboard may still allow sharing.
-  }
-  return env;
-}
 
 const IDLE: TellOutcome = { kind: "idle" };
 

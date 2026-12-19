@@ -91,6 +91,9 @@ async function startBrowser(run) {
     "--disable-extensions",
     "--disable-breakpad",
     "--no-proxy-server",
+    // Chrome on a Mac has a share sheet, which never answers without a window.
+    // Without one, a page offers a copy, as it does in a browser that has none.
+    "--disable-blink-features=WebShare",
     // The browser can reach this computer and nothing else, so no link on a
     // page can take a run to a live site. localhost, where the Access
     // stand-in asks who is signing in, is 127.0.0.1 and never ::1, where

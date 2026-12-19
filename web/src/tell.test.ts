@@ -86,6 +86,20 @@ test("sharing sends text alone and cancellation quietly leaves sharing available
   }
 });
 
+test("a link goes to the share sheet as a link, and to the clipboard as its address", async () => {
+  const link = "https://lobby.test/soccer?team=111111";
+  const shared: unknown[] = [];
+  const copied: string[] = [];
+  const env = {
+    share: async (data: ShareData) => { shared.push(data); },
+    writeClipboard: async (text: string) => { copied.push(text); },
+  };
+  await deliverTell(link, "share", env, { url: link });
+  await deliverTell(link, "copy", env, { url: link });
+  assert.deepEqual(shared, [{ url: link }]);
+  assert.deepEqual(copied, [link]);
+});
+
 test("Copy message and missing or refused sharing put the same message on the clipboard", async () => {
   const refused = async () => { throw new Error("refused"); };
   for (const [channel, share] of [["copy", undefined], ["share", undefined], ["share", refused]] as const) {

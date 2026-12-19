@@ -184,6 +184,7 @@ Where the helper is not quite a person, so you can judge a proof:
 - `select` sets the option on the dropdown and sends the events a choice sends. A headless browser has no list to click.
 - A field that the page draws through its label, such as the radio buttons under Get your calendar, is clicked on that label. The output says "through its label".
 - A Copy button never reaches this computer's clipboard: the page is refused it and shows what it shows when copying fails.
+- The browser has no share sheet, so a Share button copies, and that copy is refused too.
 - There is one tab. A link to another site cannot be followed. Check its address in the snapshot.
 - No command runs script in the page. A proof made by calling the page's code is not a user's path.
 
