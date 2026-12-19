@@ -22,6 +22,7 @@ import {
   NO_PICKS,
   outlookAddLink,
   reduce,
+  resultText,
   teamIDs,
   teamLink,
   teamsKey,
@@ -159,6 +160,41 @@ test("a game names the other side", () => {
   assert.equal(matchup(g, "River City"), "vs Boise Comets");
   assert.equal(matchup(g, "Someone Else"), "Boise Comets vs River City");
   assert.equal(matchup({ ...g, home: "", away: "" }, "Boise Comets"), "Opponent not posted");
+});
+
+test("an earlier game with a result says won, lost or drew, the Team's goals first", () => {
+  const played = game("a", false);
+  assert.equal(resultText({ ...played, result: { for: 7, against: 5, outcome: "won" } }), "Won 7-5");
+  assert.equal(resultText({ ...played, result: { for: 5, against: 7, outcome: "lost" } }), "Lost 5-7");
+  assert.equal(resultText({ ...played, result: { for: 3, against: 3, outcome: "drew" } }), "Drew 3-3");
+  assert.equal(resultText({ ...played, result: { for: 0, against: 0, outcome: "drew" } }), "Drew 0-0");
+});
+
+test("a game without a result, or with one the page cannot read, says nothing", () => {
+  const played = game("a", false);
+  assert.equal(resultText(played), null);
+  const unreadable: unknown[] = [
+    null,
+    "7-5",
+    [7, 5],
+    {},
+    { for: 7, against: 5 },
+    { for: 7, against: 5, outcome: "forfeit" },
+    { for: "7", against: 5, outcome: "won" },
+    { for: 7, against: null, outcome: "won" },
+    { for: -1, against: 5, outcome: "lost" },
+    { for: 7.5, against: 5, outcome: "won" },
+    { for: 7, against: 5, outcome: "lost" },
+    { for: 5, against: 5, outcome: "won" },
+  ];
+  for (const result of unreadable) {
+    assert.equal(resultText({ ...played, result } as unknown as Game), null, JSON.stringify(result));
+  }
+});
+
+test("an upcoming game never shows a result", () => {
+  const result = { for: 7, against: 5, outcome: "won" as const };
+  assert.equal(resultText({ ...game("a", true), result }), null);
 });
 
 test("Apple Calendar opens a webcal address", () => {

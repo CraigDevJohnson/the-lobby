@@ -18,6 +18,7 @@ Let's Plan Soccer puts a Team's games in a person's calendar, with no sign-in. A
 - `soccer-member-link-unknown` refuses a calendar app that asks for a Member link the site does not know, without asking the backend, and logs the request without the link's secret.
 - `soccer-next-session` offers the Teams that may carry on a Team from an ended Session.
 - `soccer-team-link` opens the page from a Team link with its Teams chosen and their remaining games checked, and makes such a link with Share these teams.
+- `soccer-results` shows Won, Lost or Drew with the score on an earlier game whose answer carries a result, and leaves a game without one, with one the page cannot read, or still to play as it was.
 - `soccer-no-games-left` marks a chosen Team whose games are all played, warns before a Session link for it, and looks up next Session's team.
 - `soccer-league-down` says the league's schedule service is not answering, for a name search and for a Team ID, and keeps what was chosen.
 - `soccer-tool-down` says Let's Plan Soccer is not answering when the site cannot reach its backend.
@@ -36,6 +37,7 @@ Let's Plan Soccer puts a Team's games in a person's calendar, with no sign-in. A
 Preconditions:
 
 - A run from a plain `launch` is up and `lobby-verify doctor` exits 0. Its `soccer backend` line names the skill's stand-in.
+- Its played games end 7-5 (field 1, Rovers at home), 3-3 (field 2) and with a result the page cannot read (field 3). Field 4, still to play, has a score the real backend would never send. The ended Session's games have none. Only `GET /teams/{id}` carries a result, as the real backend does, goals by that Team first.
 - The stand-in knows four Teams: Verify Rovers (Team ID 910101) and Verify Comets (910102) in Stand-in Coed A, and Verify Rovers Two (910201) and Verify Newcomers (910299) in Stand-in Coed B.
 - It knows seven games, each on a field of its own, so `Field 4` names one game whatever the date. Fields 1, 2 and 3 were played 14, 7 and 6 days ago. Fields 4, 5, 6 and 7 are played in 7, 14, 15 and 21 days. Rovers play on fields 1, 2, 4, 5 and 7, Comets on 1, 3, 4, 6 and 7, Rovers Two on 2, 3, 5 and 6, and Newcomers have no games.
 - Team IDs 900101, 900102 and 900201 are from an ended Session. The league no longer lists those Teams, still answers for them by Team ID, and gives them games played 77 and 84 days ago. The Team name `league down` and the Team ID 999503 answer as the league's outage.
@@ -47,7 +49,7 @@ Preconditions:
 - **Find by name.** Search for `rovers` and press Enter. Run `lobby-verify browser fill --role textbox --name "Team name" --value "rovers"` and `lobby-verify browser press --key Enter`. The requests line shows `200 GET /api/soccer/teams?q=rovers`. Run `lobby-verify browser expect --role status --text "2 teams found"`, `lobby-verify browser expect --role button --name "Add team : Verify Rovers, Team ID 910101"` and `lobby-verify browser expect --role button --name "Add team : Verify Rovers Two, Team ID 910201"`. The backend saw the search: `lobby-verify file soccer-stand-in.log --match '"path":"/teams?q=rovers"'`.
 - **Add a Team.** Run `lobby-verify browser click --role button --name "Add team : Verify Rovers, Team ID 910101"`. The requests line shows `200 GET /api/soccer/teams/910101`. Run `lobby-verify browser expect --role status --text "Verify Rovers added with 5 games."`, `lobby-verify browser expect --role region --name "Selected teams"`, `lobby-verify browser expect --text "5 games, 3 remaining"`, `lobby-verify browser expect --role paragraph --text "Added Verify Rovers" --in "region=Find a team"`, `lobby-verify browser expect --role button --name "Show 2 matching teams" --state focused` and `lobby-verify browser expect --role region --name "Get your calendar"`. Focus went on from the pressed button, which folded away, to the way back to the matches.
 - **Remaining games are checked.** Run `lobby-verify browser expect --role status --text "3 of 5 games selected"`, `lobby-verify browser expect --role checkbox --text "Field 4" --state checked`, `lobby-verify browser expect --role checkbox --text "Field 5" --state checked`, `lobby-verify browser expect --role checkbox --text "Field 7" --state checked` and `lobby-verify browser expect --role checkbox --text "Field 1" --absent --timeout 1000`.
-- **All games.** Show the earlier games too. Run `lobby-verify browser click --role button --name "All games"`, then `lobby-verify browser expect --role checkbox --text "Earlier game vs Verify Comets" --state unchecked` and `lobby-verify browser expect --role checkbox --text "Field 2" --state unchecked`.
+- **All games.** Show the earlier games too. Run `lobby-verify browser click --role button --name "All games"`, then `lobby-verify browser expect --role checkbox --text "Earlier game Won 7-5 vs Verify Comets" --state unchecked` and `lobby-verify browser expect --role checkbox --text "Field 2" --state unchecked`.
 - **Uncheck a game.** Run `lobby-verify browser click --role checkbox --text "Field 4"`, then `lobby-verify browser expect --role status --text "2 of 5 games selected"` and `lobby-verify browser expect --role checkbox --text "Field 4" --state unchecked`.
 - **Choose a calendar.** Run `lobby-verify browser click --role radio --name "Apple Calendar"`, then `lobby-verify browser expect --text "Choose how you want your games added."`.
 - **Download control.** No file yet. Run `lobby-verify file downloads/verify-rovers.ics --missing`.
@@ -171,6 +173,40 @@ lobby-verify browser open "/soccer?team=910101&team=100001&team=100002&team=1000
 lobby-verify browser expect --role button --text "Remove" --in "region=Selected teams" --count 10
 lobby-verify browser expect --role button --name "Remove Verify Rovers" --in "region=Selected teams"
 lobby-verify browser expect --role button --name "Remove Verify Comets" --absent --timeout 1000
+```
+
+### Show the final score of an earlier game
+
+Run `soccer-results` in a plain run. The Teams are added one at a time, since each Team's answer gives the score from its own side.
+
+```sh
+lobby-verify browser open "/soccer?team=910101"
+lobby-verify browser click --role button --name "All games"
+lobby-verify browser expect --role checkbox --text "Earlier game Won 7-5 vs Verify Comets"
+lobby-verify browser expect --role checkbox --text "Earlier game Drew 3-3 vs Verify Rovers Two"
+lobby-verify browser expect --role checkbox --text "Field 4" --state checked
+lobby-verify browser expect --role checkbox --text "Won 2-1" --absent --timeout 1000
+```
+
+Field 4 is still to play and the stand-in gives it a score, which the row ignores. Verify Comets, the other side of field 1, reads the score from its own side. Field 3 has a result the page cannot read, so its row stays as it was.
+
+```sh
+lobby-verify browser open "/soccer?team=910102"
+lobby-verify browser click --role button --name "All games"
+lobby-verify browser expect --role checkbox --text "Earlier game Lost 5-7 vs Verify Rovers"
+lobby-verify browser expect --role checkbox --text "Earlier game vs Verify Rovers Two Field 3"
+```
+
+A played game the answer gives no result for reads as it always did.
+
+```sh
+lobby-verify browser open "/soccer"
+lobby-verify browser click --role button --name "Use a Team ID"
+lobby-verify browser fill --role textbox --name "Team ID" --value "900101"
+lobby-verify browser click --role button --name "Find team"
+lobby-verify browser click --role button --name "Add team : Verify Rovers, Team ID 900101"
+lobby-verify browser click --role button --name "All games"
+lobby-verify browser expect --role checkbox --text "Earlier game vs Verify Meteors"
 ```
 
 ## Gotchas
