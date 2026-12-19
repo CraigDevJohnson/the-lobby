@@ -142,6 +142,7 @@ Design fixtures exercise zero, one, a few and many results; one, two and several
 | Link generation / download failure | Keep selection and chosen calendar; named error plus retry; no success claim |
 | Copy denied | Reveal a selectable URL with manual-copy instructions |
 | App handoff cancelled | Keep the page and selection usable; leave manual steps available |
+| Back from Sign in with Teams chosen | The same Teams and checked games, none checked included; nothing is remembered until the Member presses Remember |
 | Sign-in expired or identity check failed | Public lookup and output remain available; private Member content must not leak |
 
 ## Member boundary

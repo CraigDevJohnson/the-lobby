@@ -137,6 +137,10 @@ const TOPICS = [
           changes the steps it shows. A Session link or a download gives The Lobby no access to your calendar or your
           Google account.
         </p>
+        <p>
+          If you sign in or connect Google Calendar with Teams chosen, this tab remembers those Teams and which games
+          you checked, so they’re there when you come back.
+        </p>
       </>
     ),
     control: {

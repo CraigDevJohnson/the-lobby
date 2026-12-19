@@ -3,7 +3,6 @@ import { useFocusNext } from "../minecraft/focusNext";
 import {
   addToGoogle,
   addToICloud,
-  connectGoogle,
   disconnectGoogle,
   disconnectICloud,
   setCalendarDaily,
@@ -13,6 +12,7 @@ import {
   type FailureKind,
   type CalendarAdded,
 } from "./api";
+import { connectGoogle } from "./handoff";
 import { ICloudConnect } from "./ICloudConnect";
 import { addedText, downloadChoice, plural, type Picks } from "./logic";
 import { Icon, LeagueDown, ToolDown } from "./parts";
@@ -169,7 +169,7 @@ export function ConnectedCalendar({
             <button
               type="button"
               className="tactile soccer-action"
-              onClick={() => connectGoogle(picks.teams, picks.checked)}
+              onClick={() => connectGoogle(picks)}
             >
               <span>Connect Google Calendar</span>
               <Icon name="arrow" />

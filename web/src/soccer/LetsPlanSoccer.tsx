@@ -8,7 +8,6 @@ import {
   getMyCalendar,
   loadTeam,
   MAX_MINE,
-  takeGoogleTeams,
   ToolError,
   type MyCalendar,
   type TeamSchedule,
@@ -18,6 +17,7 @@ import { shownStatus, useCalendarRead } from "./calendarRead";
 import { Delivery } from "./Delivery";
 import { Finder } from "./Finder";
 import { Games } from "./Games";
+import { leaveForSignIn, signInHref, takeGoogleTeams, takeSignInTeams } from "./handoff";
 import { MyCalendarCard, type MineState } from "./MyCalendar";
 import { NextSession } from "./NextSession";
 import {
@@ -30,6 +30,7 @@ import {
   plural,
   reduce,
   type Chosen,
+  type GameChoices,
   type Problem,
   type TeamSummary,
 } from "./logic";
@@ -60,8 +61,10 @@ export function LetsPlanSoccer() {
   const granted = owner !== "";
   // Sign in comes back here with the address's ?after=, so a Member who
   // follows a Member link's notice signed out can still carry the Team on.
-  const [signin, setSignin] = useState("/signin?next=/soccer");
-  useEffect(() => setSignin(`/signin?next=${encodeURIComponent("/soccer" + location.search)}`), []);
+  const [query, setQuery] = useState("");
+  // What tells this visit's Teams from any others left in the tab on the way
+  // to Sign in.
+  const [signInMark] = useState(() => String(Date.now()));
   // Checked again whenever the page is shown, so My calendar goes once
   // sign-in ends in another tab.
   useEffect(() => {
@@ -155,7 +158,7 @@ export function LetsPlanSoccer() {
     for (const id of next) params.append("after", id);
     const search = params.toString() ? `?${params}` : "";
     history.replaceState(null, "", `${location.pathname}${search}${location.hash}`);
-    setSignin(`/signin?next=${encodeURIComponent("/soccer" + search)}`);
+    setQuery(search);
     setAfterIds(next);
     requestAnimationFrame(() => {
       nextHeadingRef.current?.scrollIntoView({ block: "start" });
@@ -177,7 +180,7 @@ export function LetsPlanSoccer() {
   }, [setSaid]);
 
   const add = useCallback(
-    (team: TeamSummary, schedule?: TeamSchedule, keep?: readonly string[]) => {
+    (team: TeamSummary, schedule?: TeamSchedule, keep?: GameChoices) => {
       dispatch({ type: "add", team, keep });
       void load(team.id, team.name, schedule);
     },
@@ -223,8 +226,22 @@ export function LetsPlanSoccer() {
     history.replaceState(null, "", "/soccer");
     setGoogleBack(back);
     const saved = takeGoogleTeams();
-    for (const team of saved.teams) add(team, undefined, saved.checked);
+    for (const team of saved.teams) add(team, undefined, saved.games);
     // Only once, on arriving.
+  }, []);
+
+  // Back from Sign in: the Teams picked before leaving come back too. The mark
+  // goes from the address, so neither a reload nor the next Sign in repeats it.
+  useEffect(() => {
+    const url = new URL(location.href);
+    const mark = url.searchParams.get("signin");
+    if (mark !== null) {
+      url.searchParams.delete("signin");
+      history.replaceState(null, "", url.pathname + url.search + url.hash);
+      const saved = takeSignInTeams(mark);
+      for (const team of saved.teams) add(team, undefined, saved.games);
+    }
+    setQuery(url.search);
   }, []);
 
   const addAnother = () => {
@@ -362,7 +379,11 @@ export function LetsPlanSoccer() {
           {member ? (
             <SignOut />
           ) : (
-            <a className="page-back" href={signin}>
+            <a
+              className="page-back"
+              href={signInHref(query, any ? signInMark : undefined)}
+              onClick={() => any && leaveForSignIn(signInMark, picks)}
+            >
               Sign in
             </a>
           )}

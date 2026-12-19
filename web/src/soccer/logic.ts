@@ -33,14 +33,17 @@ export type Game = {
 
 export type Problem = "league" | "tool" | "gone";
 
+// Whether each game was checked, by game ID.
+export type GameChoices = Readonly<Record<string, boolean>>;
+
 // A Team someone has added, with its games once they have loaded.
 export type Chosen = TeamSummary & {
   state: "loading" | "ready" | "failed";
   problem?: Problem;
   games: Game[];
-  // The games to check once loaded, instead of the remaining ones: the
-  // choice made before leaving for Google's consent screen.
-  keep?: readonly string[];
+  // The choices made before leaving to sign in or connect Google Calendar.
+  // Once loaded, a game without one is checked if it remains.
+  keep?: GameChoices;
 };
 
 export type Picks = {
@@ -50,7 +53,7 @@ export type Picks = {
 };
 
 export type Action =
-  | { type: "add"; team: TeamSummary; keep?: readonly string[] }
+  | { type: "add"; team: TeamSummary; keep?: GameChoices }
   | { type: "loaded"; id: string; team: TeamSummary; games: Game[] }
   | { type: "failed"; id: string; problem: Problem }
   | { type: "retry"; id: string }
@@ -80,13 +83,13 @@ export function reduce(picks: Picks, action: Action): Picks {
     case "loaded": {
       const team = picks.teams.find((t) => t.id === action.id);
       if (!team) return picks; // removed while its games were loading
-      // Remaining games start checked, or the ones kept from before Google's
-      // consent screen. A game already on screen, under this Team or another
+      // Remaining games start checked, unless a choice was kept from before
+      // leaving the page. A game already on screen, under this Team or another
       // chosen one, keeps whatever the person left it at.
       const seen = gameIds(picks.teams);
       const checked = new Set(picks.checked);
       for (const g of action.games) {
-        if (!seen.has(g.id) && (team.keep ? team.keep.includes(g.id) : g.remaining)) checked.add(g.id);
+        if (!seen.has(g.id) && (team.keep?.[g.id] ?? g.remaining)) checked.add(g.id);
       }
       const teams = picks.teams.map((t) =>
         t.id === action.id ? { ...t, ...action.team, state: "ready" as const, problem: undefined, games: action.games } : t,
