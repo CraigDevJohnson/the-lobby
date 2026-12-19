@@ -125,7 +125,7 @@ func generate(input []byte) ([]byte, error) {
 
 func reserved(path string) bool {
 	switch path {
-	case "/healthz", "/signin", "/signout", "/signed-out", "/privacy", "/wish/shared":
+	case "/healthz", "/signin", "/signout", "/signed-out", "/privacy", "/account", "/wish/shared":
 		return true
 	}
 	first, _, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")

@@ -84,8 +84,8 @@ export function signOutOutcome(answer: Answer): string {
         ? "Your other devices are signed out."
         : `Signed out, but ${answer.others.length === 1 ? "another device has" : `${answer.others.length} other devices have`} signed in since.`;
     case "signed-out":
-      return "You’re signed out. Sign in to see your devices.";
+      return "You were already signed out here, so nothing was changed.";
     default:
-      return "We couldn’t finish signing out your other devices. The list shows which are still signed in.";
+      return "We couldn’t finish signing out your other devices. Some may still be signed in.";
   }
 }

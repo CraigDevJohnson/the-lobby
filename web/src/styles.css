@@ -6245,9 +6245,16 @@ a:hover {
 }
 
 @media (max-width: 45rem) {
+  /* Narrow enough that The VIP Lobby's header stays one row at 390px. */
   .signout {
-    column-gap: 0.875rem;
+    column-gap: 0.75rem;
   }
+}
+
+.signout-devices {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
 }
 
 .lobby-cabinet .lobby-header .signout-devices {
@@ -6298,12 +6305,6 @@ a:hover {
 .ac-problem-says {
   display: grid;
   gap: 0.75rem;
-}
-
-.ac-rechecked {
-  font-weight: 600;
-  line-height: 1.4;
-  text-wrap: pretty;
 }
 
 .ac-board {

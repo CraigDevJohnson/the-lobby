@@ -45,6 +45,7 @@ func TestGenerateRejectsIncompleteRegistrations(t *testing.T) {
 		{`"/api/ref"`, `"/players"`, "apiPrefix"},
 		{`"href":"/play"`, `"href":"/signin"`, "reserved"},
 		{`"href":"/play"`, `"href":"/healthz"`, "reserved"},
+		{`"href":"/play"`, `"href":"/account"`, "reserved"},
 		{`"href":"/play"`, `"href":"/api/wish"`, "reserved"},
 		{`"path":"/play"`, `"path":"/other"`, "web/src/pages.ts"},
 		{`"file":"board.html",`, ``, "web/src/pages.ts"},

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getDevices, othersLine, signOutOthers, signOutOutcome, SIGN_OUT_ASK, usedLine, type Answer, type Other } from "./myDevices";
 import { Confirm } from "./Confirm";
+import { useFocusNext } from "./minecraft/focusNext";
 import { SignOut } from "./SignOut";
 import { ToolFooter } from "./ToolChrome";
 
@@ -13,8 +14,10 @@ import { ToolFooter } from "./ToolChrome";
 type View =
   | { kind: "checking" }
   | { kind: "signed-out" }
-  | { kind: "failed"; retrying: boolean; retried: boolean }
+  | { kind: "failed"; retrying: boolean }
   | { kind: "ready"; others: Other[] };
+
+const STILL_FAILED = "Checked just now. We still can’t read your devices.";
 
 export function Account() {
   const [view, setView] = useState<View>({ kind: "checking" });
@@ -28,86 +31,98 @@ export function Account() {
   const opener = useRef<HTMLButtonElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const line = useRef<HTMLParagraphElement>(null);
-  // Where focus goes once the render that took its place has landed.
-  const [focusing, setFocusing] = useState<{ find: () => HTMLElement | null } | null>(null);
-  useLayoutEffect(() => {
-    focusing?.find()?.focus();
-  }, [focusing]);
+  const focusNext = useFocusNext();
 
-  const show = useCallback((answer: Answer, id: number) => {
-    if (id !== latest.current) return;
-    setNow(new Date());
-    switch (answer.kind) {
-      case "devices":
-        setView({ kind: "ready", others: answer.others });
-        return;
-      case "signed-out":
-        setView({ kind: "signed-out" });
-        return;
-      default:
-        setView((was) => ({ kind: "failed", retrying: false, retried: was.kind === "failed" }));
-    }
-  }, []);
+  // show puts an answer on screen. When what had focus goes with it, focus
+  // goes to the page's title.
+  const show = useCallback(
+    (answer: Answer) => {
+      const had = document.activeElement;
+      focusNext(() => (had instanceof HTMLElement && had !== document.body && !had.isConnected ? title.current : null));
+      setNow(new Date());
+      if (answer.kind !== "devices" || answer.others.length === 0) setAsking(false);
+      switch (answer.kind) {
+        case "devices":
+          setView({ kind: "ready", others: answer.others });
+          break;
+        case "signed-out":
+          setView({ kind: "signed-out" });
+          break;
+        default:
+          setView({ kind: "failed", retrying: false });
+      }
+    },
+    [focusNext],
+  );
 
+  // read answers whether the devices couldn't be read.
   const read = useCallback(async () => {
     const id = ++latest.current;
-    show(await getDevices(), id);
+    const answer = await getDevices();
+    if (id !== latest.current) return false;
+    show(answer);
+    return answer.kind === "access-failed" || answer.kind === "unavailable";
   }, [show]);
 
   useEffect(() => {
     void read();
   }, [read]);
 
-  // Another device may have signed in while the page sat open.
-  const ready = view.kind === "ready";
+  // A page shown again, from another tab or from the browser's history, reads
+  // the devices again, since one may have signed in or out meanwhile. Not
+  // while the question is open or an answer is on its way.
+  const held = asking || pending || (view.kind === "failed" && view.retrying);
   useEffect(() => {
-    if (!ready) return;
-    const onVisible = () => {
-      if (document.visibilityState === "visible" && !pending) void read();
+    if (held) return;
+    const again = () => {
+      if (document.visibilityState !== "visible") return;
+      setSaid("");
+      void read();
     };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [ready, pending, read]);
+    const restored = (e: PageTransitionEvent) => {
+      if (e.persisted) again();
+    };
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("pageshow", restored);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("pageshow", restored);
+    };
+  }, [held, read]);
 
-  const retry = () => {
+  const retry = async () => {
     if (view.kind !== "failed" || view.retrying) return;
-    setView({ ...view, retrying: true });
-    void read();
+    setView({ kind: "failed", retrying: true });
+    setSaid("");
+    if (await read()) setSaid(STILL_FAILED);
   };
 
   const ask = () => {
     setAsking(true);
     setSaid("");
-    setFocusing({ find: () => keep.current });
+    focusNext(() => keep.current);
   };
 
   const stay = () => {
     setAsking(false);
-    setFocusing({ find: () => opener.current });
+    focusNext(() => opener.current);
   };
 
+  // A sign-out that couldn't finish may have ended some of them, so the
+  // devices are read again.
   const signOut = async () => {
     if (pending) return;
     setPending(true);
-    const id = ++latest.current;
+    latest.current++;
     const answer = await signOutOthers();
     setPending(false);
     setAsking(false);
     setSaid(signOutOutcome(answer));
-    setFocusing({ find: () => line.current });
-    if (id !== latest.current) return;
-    if (answer.kind === "devices" || answer.kind === "signed-out") show(answer, id);
+    if (answer.kind === "devices" || answer.kind === "signed-out") show(answer);
     else void read();
+    focusNext(() => line.current);
   };
 
-  // Retry goes when the devices arrive, and takes focus with it.
-  const was = useRef(view.kind);
-  useLayoutEffect(() => {
-    if (was.current === "failed" && view.kind === "ready") title.current?.focus();
-    was.current = view.kind;
-  }, [view.kind]);
-
-  const member = view.kind === "ready";
   const others = view.kind === "ready" ? view.others : [];
 
   return (
@@ -117,12 +132,14 @@ export function Account() {
           <a className="identity identity-compact" href="/">
             The Lobby
           </a>
+          {/* Sign out is there from the start, so the header doesn't shift
+              when the first answer lands. */}
           {view.kind !== "signed-out" && (
             <nav className="ac-header-nav" aria-label="Tools and sign out">
               <a className="page-back" href="/">
                 Back to Tools
               </a>
-              {member && <SignOut devices={false} />}
+              <SignOut devices={false} />
             </nav>
           )}
         </div>
@@ -169,22 +186,17 @@ export function Account() {
               <p className="lobby-problem-title">
                 We can’t read your devices right now.
               </p>
-              <p>This doesn’t mean anything has changed.</p>
+              <p>This doesn’t mean you’ve been signed out.</p>
             </div>
             <button
               className="tactile tactile-small"
               type="button"
               aria-disabled={view.retrying || undefined}
               data-busy={view.retrying || undefined}
-              onClick={retry}
+              onClick={() => void retry()}
             >
               {view.retrying ? "Checking…" : "Retry"}
             </button>
-            {view.retried && !view.retrying && (
-              <p className="ac-rechecked" aria-hidden="true">
-                Checked just now. We still can’t read your devices.
-              </p>
-            )}
           </div>
         )}
 

@@ -52,7 +52,7 @@ test("a sign-out says what happened, and never claims one that wasn't finished",
   assert.match(signOutOutcome({ kind: "devices", others: [{ lastUsed: now }, { lastUsed: now }] }), /2 other devices have signed in since/);
   assert.match(signOutOutcome({ kind: "unavailable" }), /couldn’t finish/);
   assert.match(signOutOutcome({ kind: "access-failed" }), /couldn’t finish/);
-  assert.match(signOutOutcome({ kind: "signed-out" }), /Sign in/);
+  assert.match(signOutOutcome({ kind: "signed-out" }), /nothing was changed/);
 });
 
 // It is a page, not a Tool: no grant, no card in The VIP Lobby, no entry in
