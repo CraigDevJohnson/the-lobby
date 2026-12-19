@@ -2895,7 +2895,8 @@ a:hover {
    they fit. */
 .mc-header-nav,
 .fd-header-nav,
-.la-header-nav {
+.la-header-nav,
+.ac-header-nav {
   display: flex;
   align-items: center;
   gap: 1.5rem;
@@ -2904,19 +2905,20 @@ a:hover {
 @media (max-width: 45rem) {
   .mc-header-nav,
   .fd-header-nav,
-  .la-header-nav {
+  .la-header-nav,
+  .ac-header-nav {
     flex-wrap: wrap;
     gap: 0.25rem 0.875rem;
   }
 
-  :is(.mc-header-nav, .fd-header-nav, .la-header-nav) .page-back {
+  :is(.mc-header-nav, .fd-header-nav, .la-header-nav, .ac-header-nav) .page-back {
     display: inline-flex;
     align-items: center;
     min-height: 2.75rem;
     font-size: 0.9375rem;
   }
 
-  :is(.mc-header-nav, .fd-header-nav, .la-header-nav) .quiet-button {
+  :is(.mc-header-nav, .fd-header-nav, .la-header-nav, .ac-header-nav) .quiet-button {
     padding-inline: 0.8rem;
     font-size: 0.9375rem;
   }
@@ -6229,5 +6231,128 @@ a:hover {
 
   .mc-tabs[data-marker] .mc-tab[aria-checked="true"]::after {
     border-top: 4px solid var(--seafoam);
+  }
+}
+
+/* ---------- Your devices: a Member's own sign-ins, and the header's link to
+   it beside Sign out. ---------- */
+
+.signout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+}
+
+@media (max-width: 45rem) {
+  .signout {
+    column-gap: 0.875rem;
+  }
+}
+
+.lobby-cabinet .lobby-header .signout-devices {
+  color: var(--seafoam-light);
+}
+
+.ac-main {
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: clamp(2rem, 4.5vh, 3rem) var(--gutter) clamp(2.5rem, 6vh, 4rem);
+}
+
+.ac-title {
+  font-size: clamp(2.25rem, 1.6rem + 2vw, 2.875rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+.ac-title:focus:not(:focus-visible),
+.ac-said:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.ac-title:focus-visible,
+.ac-said:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 6px;
+}
+
+.ac-lead {
+  margin-top: 0.5rem;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+.ac-inline {
+  margin-top: 1.5rem;
+  font-weight: 600;
+}
+
+.ac-checking {
+  min-height: 12rem;
+}
+
+.ac-problem-says {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.ac-rechecked {
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.ac-board {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 44rem;
+  margin-top: 2.5rem;
+}
+
+.ac-card {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1.5rem;
+  border: 2px solid var(--navy);
+  border-radius: 1rem;
+  background: var(--card);
+}
+
+.ac-card h2 {
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+
+.ac-card p {
+  text-wrap: pretty;
+}
+
+.ac-list {
+  margin: 0;
+  padding: 0 0 0 1.25rem;
+  font-weight: 600;
+}
+
+.ac-said {
+  max-width: 44rem;
+  margin-top: 1rem;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+.ac-said:empty {
+  margin-top: 0;
+}
+
+/* A phone at a large text size: the cards give their side padding to the words. */
+@media (max-width: 22rem) {
+  .ac-card {
+    padding-inline: 0.75rem;
   }
 }

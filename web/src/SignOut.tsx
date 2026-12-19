@@ -9,9 +9,18 @@ export const ACCESS_LOGOUT = "/cdn-cgi/access/logout";
 // happens if the tab is closed before the signed-out page loads. If the site
 // then can't end its own session, the Member stays in The VIP Lobby on that
 // session; the early logout only means their next Sign in asks for a code.
-export function SignOut() {
+//
+// Beside it, a link to Your devices, where a Member signs out their other
+// devices. It sits in the form so the header has the one control it always
+// had. Your devices itself leaves it out.
+export function SignOut({ devices = true }: { devices?: boolean }) {
   return (
-    <form method="post" action="/signout" onSubmit={endAccessSignIn}>
+    <form className="signout" method="post" action="/signout" onSubmit={endAccessSignIn}>
+      {devices && (
+        <a className="page-back signout-devices" href="/account">
+          Your devices
+        </a>
+      )}
       <button className="quiet-button" type="submit">
         Sign out
       </button>

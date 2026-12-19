@@ -22,6 +22,7 @@ const screens: Record<Page, () => Promise<ReactNode>> = {
   wish: () => import("./wish/WishLists").then(({ WishLists }) => <WishLists />),
   "wish-shared": () => import("./wish/SharedWishList").then(({ SharedWishList }) => <SharedWishList />),
   "signed-out": () => import("./SignedOut").then(({ SignedOut }) => <SignedOut />),
+  account: () => import("./Account").then(({ Account }) => <Account />),
   devices: () => import("./Devices").then(({ FamilyDevices }) => <FamilyDevices />),
 };
 

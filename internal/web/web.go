@@ -52,6 +52,10 @@ const (
 	signedOutFor        = time.Minute
 )
 
+// AccountPath is a Member's page about their own devices (internal/account).
+// It is a page, not a Tool: it has no grant, and The VIP Lobby doesn't list it.
+const AccountPath = "/account"
+
 func justSignedOut(r *http.Request) bool {
 	c, err := r.Cookie(signedOutCookie)
 	return err == nil && c.Value != ""
@@ -61,6 +65,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/healthz", h.healthz)
 	r.Get("/", h.index)
 	r.Get("/privacy", h.privacy)
+	r.Get(AccountPath, h.account)
 	for _, tool := range tools.All {
 		r.Get(tool.Path, func(w http.ResponseWriter, _ *http.Request) {
 			h.page(w, tool.File)
@@ -279,6 +284,9 @@ func returnTo(r *http.Request) string {
 	u, err := url.Parse(next)
 	if err != nil || u.Scheme != "" || u.Host != "" {
 		return "/"
+	}
+	if next == AccountPath {
+		return next
 	}
 	for _, tool := range tools.All {
 		if next == tool.Path {

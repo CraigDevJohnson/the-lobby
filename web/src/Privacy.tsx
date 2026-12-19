@@ -12,7 +12,7 @@ import { Robot } from "./Robot";
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-12-09", label: "9 December 2026" };
+const UPDATED = { iso: "2026-12-18", label: "18 December 2026" };
 
 type Topic = {
   id: string;
@@ -38,7 +38,8 @@ const TOPICS = [
           Cloudflare emails you a one-time code and sets a sign-in cookie of its own. The Lobby then sets a cookie
           holding a random code, not your address, and keeps a sign-in record with your address. You stay signed in
           for up to 90 days, renewed while you keep using the site. Craig can see the day you were last here and how
-          many devices you’re signed in on, and can sign those devices out.
+          many devices you’re signed in on, and can sign those devices out. You can see the other devices you’re
+          signed in on, and the day each was last used, under <a href="/account">Your devices</a>.
         </p>
       </>
     ),
@@ -49,7 +50,8 @@ const TOPICS = [
           <p>
             Signing out ends your sign-in to The Lobby on that browser and deletes its record. It also ends
             Cloudflare’s sign-in, so signing in again needs a new code. Your other devices stay signed in to The
-            Lobby. You stay a Member.
+            Lobby until you or Craig signs them out. You can sign out all your other devices yourself under{" "}
+            <a href="/account">Your devices</a>, and that keeps the one you’re using signed in. You stay a Member.
           </p>
           <p>
             You can ask for your membership to be removed. That deletes your Member record and ends your access at

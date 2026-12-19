@@ -816,6 +816,8 @@ async function fit(bench) {
   invite("owner@example.test", ...TOOLS.map((tool) => tool.id));
   invite("somebody.with.a.long.address@example.test", "soccer", "minecraft");
   const session = cookie(await enter((await edge.signIn("signin", "owner@example.test")).token), "site_session");
+  // Another device, so Your devices has one to list.
+  await enter((await edge.signIn("signin", "owner@example.test")).token);
   const call = async (method, route, body) => {
     const headers = { ...through, Cookie: `site_session=${session}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" };
     return parsed((await ask(address, method, route, { headers, body: body && JSON.stringify(body) })).body);
