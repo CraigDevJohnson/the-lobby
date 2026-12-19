@@ -284,7 +284,8 @@ func returnTo(r *http.Request) string {
 		if next == tool.Path {
 			return next
 		}
-		// Let's Plan Soccer keeps the ?after= query from a Member link's Session-over notice.
+		// Let's Plan Soccer keeps its query: the ?after= from a Member link's
+		// Session-over notice, and the ?signin= that brings the chosen Teams back.
 		if tool.ID == "soccer" && u.Path == tool.Path {
 			if q := u.Query().Encode(); q != "" {
 				return tool.Path + "?" + q

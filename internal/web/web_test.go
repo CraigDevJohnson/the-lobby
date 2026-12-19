@@ -701,8 +701,9 @@ func TestSharedWishListPageIsNotIndexedOrCached(t *testing.T) {
 
 // Sign-in comes back to the Minecraft Launcher, Minecraft Admin, Foundry,
 // Foundry Admin, Lobby Admin, Wish Lists or Let's Plan Soccer (with its
-// ?after=, from a Member link's notice) when it started there, and to The
-// VIP Lobby for anything else, so ?next= can never lead off the site.
+// ?after=, from a Member link's notice, and its ?signin= mark) when it started
+// there, and to The VIP Lobby for anything else, so ?next= can never lead off
+// the site.
 func TestSigninReturnsToKnownPagesOnly(t *testing.T) {
 	srv, st := newServer(t, fakeAccess{emails: map[string]string{"good": "kid@example.com"}})
 	_ = st.PutMember(context.Background(), store.Member{Email: "kid@example.com", Tools: []string{"minecraft"}})
@@ -726,6 +727,7 @@ func TestSigninReturnsToKnownPagesOnly(t *testing.T) {
 		"//evil.example/wish":           "/",
 		"/soccer":                       "/soccer",
 		"/soccer?after=311111":          "/soccer?after=311111",
+		"/soccer?after=311111&signin=1": "/soccer?after=311111&signin=1",
 		"//evil.example/soccer?after=1": "/",
 		"https://evil.example/soccer":   "/",
 		"/soccer/admin":                 "/",

@@ -4,6 +4,7 @@ A Member with the soccer grant has My calendar on Let's Plan Soccer: the Teams t
 
 ## Sub-features
 
+- `mine-signin-keeps` brings the Teams and checked games a Visitor chose back after Sign in, once, and remembers none of them.
 - `mine-remember` remembers a chosen Team from Selected teams, which is still there on the next visit.
 - `mine-choose` chooses a Remembered team into Selected teams.
 - `mine-choose-all` chooses every Remembered team at once with Choose these teams.
@@ -48,6 +49,95 @@ Preconditions:
 - **Next Session.** Arrive as an ended Session's notice sends a Member. Run `lobby-verify browser open "/soccer?after=900101"`, `lobby-verify browser expect --role status --text "Verify Rovers: Same name and coach as last Session"` and `lobby-verify browser click --role button --name "Remember this team : Verify Rovers, Team ID 910101"`. The requests line shows `200 POST /api/soccer/me/teams`. Run `lobby-verify browser expect --role status --text "Verify Rovers remembered for next Session."`, `lobby-verify browser expect --role button --name "Forget Verify Rovers" --in "region=Remembered teams"` and `lobby-verify browser expect --role paragraph --text "Remembered" --in "region=Next Session" --state focused`. Focus went on from the button to the line that took its place, so Tab reaches the Team's Add team: `lobby-verify browser press --key Tab` and `lobby-verify browser expect --role button --name "Add team : Verify Rovers, Team ID 910101" --state focused`. Forget it again, so the next step starts with no Remembered team: `lobby-verify browser click --role button --name "Forget Verify Rovers"`, `lobby-verify browser expect --role status --text "Verify Rovers removed from your remembered teams."` and `lobby-verify browser expect --role heading --name "Remembered teams" --state focused`.
 - **Choose these teams.** Two Remembered teams, chosen in one press. Run `lobby-verify browser open /soccer`, `lobby-verify browser fill --role textbox --name "Team name" --value "rovers"`, `lobby-verify browser click --role button --name "Search"`, `lobby-verify browser click --role button --name "Add team : Verify Rovers, Team ID 910101"`, `lobby-verify browser click --role button --name "Add another team"`, `lobby-verify browser fill --role textbox --name "Team name" --value "comets"`, `lobby-verify browser click --role button --name "Search"`, `lobby-verify browser click --role button --name "Add team : Verify Comets, Team ID 910102"`, `lobby-verify browser click --role button --name "Remember 2 selected teams"` and `lobby-verify browser expect --role status --text "Remembered 2 Teams."`. Visit again, with nothing chosen: `lobby-verify browser open /soccer`, `lobby-verify browser expect --role region --name "Selected teams" --absent --timeout 1000` and `lobby-verify browser click --role button --name "Choose these teams"`. Both are chosen, and the button is gone: `lobby-verify browser expect --role button --name "Remove Verify Rovers" --in "region=Selected teams"`, `lobby-verify browser expect --role button --name "Remove Verify Comets" --in "region=Selected teams"`, `lobby-verify browser expect --role button --name "Choose these teams" --absent --timeout 1000` and `lobby-verify browser expect --role heading --name "Remembered teams" --state focused`.
 - **Proof.** For `mine-remember`, report the files of Remember control and Remember, and the `/schedule` line. For `mine-choose`, report the files of Choose, and for `mine-choose-all` those of Choose these teams. For the Member link, report the fetch that worked and the one that was refused, and say that fixtures made the link and the ended Session.
+
+## Keep the chosen Teams through sign-in
+
+Run `mine-signin-keeps` in a fresh `lobby-verify launch --sign-in` run. Run `lobby-verify doctor` first and make sure the Access stand-in is on.
+
+A Visitor chooses two Teams that play each other, unchecks the game on field 4, and arrives from an ended Session's notice, so the address has an `after` to keep.
+
+```sh
+lobby-verify cli -- site member add player@example.test soccer
+lobby-verify browser open "/soccer?after=900101"
+lobby-verify browser expect --role link --name "Sign in" --href "/signin?next=%2Fsoccer%3Fafter%3D900101"
+lobby-verify browser fill --role textbox --name "Team name" --value "rovers"
+lobby-verify browser click --role button --name "Search"
+lobby-verify browser click --role button --name "Add team : Verify Rovers, Team ID 910101" --in "region=Find a team"
+lobby-verify browser click --role checkbox --text "Field 4"
+lobby-verify browser fill --role textbox --name "Team name" --value "comets"
+lobby-verify browser click --role button --name "Search"
+lobby-verify browser click --role button --name "Add team : Verify Comets, Team ID 910102"
+lobby-verify browser expect --role status --text "3 of 7 games selected"
+```
+
+Sign in. The requests line of the last click shows `303 GET /signin?next=` and `200 GET /soccer?after=900101&signin=` with a number, and no Team ID from the selection. The page then takes `signin` off its address.
+
+```sh
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "player@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role button --name "Remember 2 selected teams" --in "region=Selected teams" --url "/soccer?after=900101"
+lobby-verify browser expect --role status --text "3 of 7 games selected"
+lobby-verify browser expect --role checkbox --text "Field 4 One game, also under Verify Comets" --state unchecked
+lobby-verify browser expect --role checkbox --text "Field 7 One game, also under Verify Comets" --state checked
+```
+
+Nothing was remembered, and a reload brings nothing back.
+
+```sh
+lobby-verify http GET /api/soccer/me --as-browser --expect-status 200 --expect-body '{"teams":[]}'
+lobby-verify file site.log --match '"method":"POST"' --match '/api/soccer/' --none
+lobby-verify browser open "/soccer?after=900101"
+lobby-verify browser expect --role region --name "Remembered teams"
+lobby-verify browser expect --role region --name "Selected teams" --absent --timeout 1000
+```
+
+Another Visitor unchecks every game and then signs in.
+
+```sh
+lobby-verify browser fresh
+lobby-verify browser open /soccer
+lobby-verify browser fill --role textbox --name "Team name" --value "rovers"
+lobby-verify browser click --role button --name "Search"
+lobby-verify browser click --role button --name "Add team : Verify Rovers, Team ID 910101"
+lobby-verify browser click --role checkbox --text "Field 4"
+lobby-verify browser click --role checkbox --text "Field 5"
+lobby-verify browser click --role checkbox --text "Field 7"
+lobby-verify browser expect --role status --text "0 of 5 games selected"
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "player@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role button --name "Remember 1 selected team" --url /soccer
+lobby-verify browser expect --role status --text "0 of 5 games selected"
+```
+
+Only a press remembers the Team. This shows the earlier look in `site.log` could have found a save.
+
+```sh
+lobby-verify browser click --role button --name "Remember 1 selected team"
+lobby-verify browser expect --role status --text "Remembered 1 Team."
+lobby-verify file site.log --match '"method":"POST"' --match '/api/soccer/me/teams' --count 1
+```
+
+A sign-in that is left halfway replays nothing. The Visitor opens the page again in place of answering the stand-in.
+
+```sh
+lobby-verify browser fresh
+lobby-verify browser open /soccer
+lobby-verify browser fill --role textbox --name "Team name" --value "rovers"
+lobby-verify browser click --role button --name "Search"
+lobby-verify browser click --role button --name "Add team : Verify Rovers, Team ID 910101"
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser expect --role heading --name "Sign in to The Lobby sign-in"
+lobby-verify browser open /soccer
+lobby-verify browser expect --role region --name "Find a team"
+lobby-verify browser expect --role region --name "Selected teams" --absent --timeout 1000
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "player@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role region --name "Remembered teams" --url /soccer
+lobby-verify browser expect --role region --name "Selected teams" --absent --timeout 1000
+```
 
 ## Retry calendar checks
 
@@ -143,6 +233,7 @@ lobby-verify file access-stand-in.log --match "answered in place of the site" --
 - The backend decides which Team carries on, and what a calendar holds. The stand-in always moves 900101 on to 910101, and knows no Team 900999. The notice a real calendar shows when a Session is over is not in the stand-in's.
 - `POST /cdn-cgi/stand-in/google-page?status=N` and `icloud-page?status=N` on the Access stand-in's address make it answer that calendar's status check with an HTML page of that status in place of the site, as Cloudflare does when the site fails behind it, until `google-forwarded` or `icloud-forwarded`. A retry that recovers in a run finds the calendar turned off, so it shows the notice going and the outcome said, not Add to Google or iCloud Calendar coming back. The tests in `web/src/soccer/calendarRead.test.ts` cover a connected answer after a failure, and a check that stalls until its 12-second deadline.
 - `Add to Google Calendar`, `Add to iCloud Calendar` and the daily update are not covered: the site calls Google and Apple at their own addresses. A run has neither, so their status answers say they are not available. That is why Remember says `Remembered 1 Team.` and Remembered teams makes no daily-update promise. With a connected calendar whose daily update is on, it says `Remembered 1 Team for daily calendar updates.`; the Disconnect confirmation is not covered either.
+- The tests in `web/src/soccer/handoff.test.ts` cover what a run can't arrange for `mine-signin-keeps`: a Team that fails to load on the way back, a sign-in finished more than an hour later, and a browser that blocks the tab's storage.
 - The name of a Choose button has a space before its colon, as Add team's does: `Choose : Verify Rovers, Team ID 910101`.
 - The name of the Stop button ends in one character, `…`. The helper takes `...` for it.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.
