@@ -10,11 +10,28 @@ const COPIED_MS = 4000;
 // themselves and the page says so. shown: the line stands above the button
 // always (the add's result) rather than only once copying has failed (a
 // row's). who: whose invite it is, for assistive technology where the name
-// isn't on screen. Its state is its own, so the caller gives it a new key
-// when what it said no longer holds.
-export function CopyInvite({ text, who, shown }: { text: string; who?: string; shown?: boolean }) {
+// isn't on screen. list: the list it stands in (rowsOf); when that changes,
+// what it said ends and the button stays, so focus does too.
+export function CopyInvite({
+  text,
+  who,
+  shown,
+  list,
+  button,
+}: {
+  text: string;
+  who?: string;
+  shown?: boolean;
+  list?: string;
+  button?: React.Ref<HTMLButtonElement>;
+}) {
   const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
   const line = useRef<HTMLParagraphElement>(null);
+  const [saidFor, setSaidFor] = useState(list);
+  if (saidFor !== list) {
+    setSaidFor(list);
+    setCopied("idle");
+  }
 
   useEffect(() => {
     if (copied !== "copied") return;
@@ -45,7 +62,7 @@ export function CopyInvite({ text, who, shown }: { text: string; who?: string; s
           {text}
         </p>
       )}
-      <button className="quiet-button" type="button" onClick={() => void copy()}>
+      <button ref={button} className="quiet-button" type="button" onClick={() => void copy()}>
         {copied === "copied" ? "Copied" : "Copy invite"}
         {who && <span className="visually-hidden"> for {who}</span>}
       </button>

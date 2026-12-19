@@ -53,6 +53,7 @@ export function Members({
   invited,
   listLine,
   rowLines,
+  copiers,
   question: questionRef,
   onGrant,
   onAsk,
@@ -70,6 +71,8 @@ export function Members({
   invited: string | undefined;
   listLine: React.RefObject<HTMLParagraphElement | null>;
   rowLines: Map<string, HTMLParagraphElement>;
+  // The rows' Copy invite buttons, so the page can tell which has focus.
+  copiers: Map<string, HTMLButtonElement>;
   // The open question, so the page can tell whether focus is in it.
   question: React.RefObject<HTMLDivElement | null>;
   onGrant: (m: Member, tool: string, granted: boolean) => void;
@@ -189,9 +192,10 @@ export function Members({
 
                 {canInvite && (
                   <CopyInvite
-                    key={rowsOf(roster)}
                     text={inviteText(window.location.origin, m.email)}
                     who={m.email}
+                    list={rowsOf(roster)}
+                    button={register(copiers, m.email)}
                   />
                 )}
 

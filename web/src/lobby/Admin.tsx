@@ -19,6 +19,7 @@ import {
   MINECRAFT,
   normalEmail,
   offersAllowlist,
+  offersInvite,
   offersSignOut,
   outcomeSaid,
   playerMayStay,
@@ -117,6 +118,7 @@ export function LobbyAdmin() {
   const title = useRef<HTMLHeadingElement>(null);
   const listLine = useRef<HTMLParagraphElement>(null);
   const rowLines = useRef(new Map<string, HTMLParagraphElement>());
+  const copiers = useRef(new Map<string, HTMLButtonElement>());
   const question = useRef<HTMLDivElement>(null);
   const focusNext = useFocusNext();
 
@@ -159,7 +161,8 @@ export function LobbyAdmin() {
   // it: an outcome while that Member's row is as the change left it
   // (stillSaid), Remove's question while the row can still be removed, a
   // sign-out's while the row has something left to sign out, and the
-  // player's while the row is there. What goes hands focus on first, so
+  // player's while the row is there. A row's Copy invite goes once its
+  // Member is signed in on a device. What goes hands focus on first, so
   // focus never falls to the page: to that Member's address line while the
   // new list keeps their row, or else to the page's title.
   const follow = useCallback(
@@ -169,12 +172,15 @@ export function LobbyAdmin() {
       const a = askingNow.current;
       const open = a && STANDS[a.kind](next, a.email) ? a : null;
       const focused = document.activeElement;
+      const copier = [...copiers.current].find(([, button]) => button === focused)?.[0];
       const leaving =
         s && !kept && (focused === rowLines.current.get(s.email) || focused === listLine.current)
           ? s.email
           : a && !open && question.current?.contains(focused)
             ? a.email
-            : null;
+            : copier !== undefined && !offersInvite(next, copier)
+              ? copier
+              : null;
       if (leaving !== null) {
         const row = shown.current && isListed(next, leaving) ? rowOf(shown.current, leaving) : undefined;
         ((row && document.getElementById(row)) || title.current)?.focus();
@@ -540,6 +546,7 @@ export function LobbyAdmin() {
               invited={added?.invitee}
               listLine={listLine}
               rowLines={rowLines.current}
+              copiers={copiers.current}
               question={question}
               onGrant={(m, tool, granted) => void grant(m, tool, granted)}
               onAsk={setAsking}
