@@ -21,6 +21,12 @@ export type NextSessionAnswer = {
   similar: TeamSummary[];
 };
 
+// The score of a played game as the Team's own answer gives it (GET
+// /teams/{id}): the Team's goals first, and whether it won, lost or drew.
+// The answer leaves it out while a game is still to play, when the league
+// gives no number or when the Team's side is unclear.
+export type GameResult = { for: number; against: number; outcome: "won" | "lost" | "drew" };
+
 export type Game = {
   id: string;
   start: string; // Boise time, with its offset
@@ -29,6 +35,7 @@ export type Game = {
   home: string;
   away: string;
   remaining: boolean;
+  result?: GameResult;
 };
 
 export type Problem = "league" | "tool" | "gone";
@@ -299,6 +306,21 @@ export function matchup(game: Game, teamName: string): string {
   if (game.away.trim().toLowerCase() === mine && game.home) return `vs ${game.home}`;
   if (game.home && game.away) return `${game.home} vs ${game.away}`;
   return "Opponent not posted";
+}
+
+const OUTCOMES = { won: "Won", lost: "Lost", drew: "Drew" } as const;
+
+const isGoals = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
+
+// How an earlier game ended, such as "Won 7-5", or null when the answer has
+// no result or one that does not hold together. An upcoming game has none.
+export function resultText(game: Game): string | null {
+  const result: unknown = game.result;
+  if (game.remaining || typeof result !== "object" || result === null) return null;
+  const { for: goals, against, outcome } = result as Record<string, unknown>;
+  if (!isGoals(goals) || !isGoals(against)) return null;
+  const read = goals > against ? "won" : goals < against ? "lost" : "drew";
+  return outcome === read ? `${OUTCOMES[read]} ${goals}-${against}` : null;
 }
 
 // The league gives a field as a bare number; say what the number is.

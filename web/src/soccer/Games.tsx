@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { allGames, fieldName, gameWhen, hasNoGamesLeft, listNames, matchup, plural, type Chosen, type Game, type Picks } from "./logic";
+import { allGames, fieldName, gameWhen, hasNoGamesLeft, listNames, matchup, plural, resultText, type Chosen, type Game, type Picks } from "./logic";
 import { Dots, Icon } from "./parts";
 
 type View = "remaining" | "all";
@@ -229,6 +229,7 @@ function GameRow({
   onToggle: (id: string, on: boolean) => void;
 }) {
   const when = gameWhen(game.start);
+  const result = resultText(game);
   return (
     <li>
       <label className="soccer-game">
@@ -244,6 +245,7 @@ function GameRow({
               <span>Time not posted</span>
             )}
             {!game.remaining && <span className="soccer-game-past">Earlier game</span>}
+            {result && <span className="soccer-game-past">{result}</span>}
           </span>
           <span className="soccer-game-detail">
             <span>{matchup(game, team.name)}</span>

@@ -33,6 +33,7 @@ The Owner's page at `/lobby/admin` for inviting and removing Members and choosin
 
 **Sign-in session**:
 The stretch of time during which the site keeps recognising a Member after they sign in.
+A Member sees their other Sign-in sessions as devices on Your devices (`/account`), which is a page, not a Tool, and can sign them out (ADR 0021).
 _Avoid_: Session (on its own), login
 
 ### Soccer
@@ -64,6 +65,9 @@ A calendar address for the Teams someone has chosen, good for one Session. Anyon
 **Team link**:
 An address that opens Let's Plan Soccer with the Teams in it already chosen. It holds only their Team IDs and adds nothing to a calendar, so it is not a Session link.
 _Avoid_: Share link (a Wish Lists term)
+
+**Result**:
+How a played game ended, as the league reports it. The Team's own answer gives it with that Team's goals first, and earlier games on Let's Plan Soccer read "Won 7-5", "Lost 5-7" or "Drew 3-3" beside "Earlier game". A game without a result, or with one the page cannot read, shows no score. In calendar events a score replaces "vs" in the title, with the person's Team first (`ROVERS 3-5 BANDITS - Field 1`), and the description ends with `Final: BANDITS 5, ROVERS 3`, Home first.
 
 **Member link**:
 A previously issued secret calendar address that follows a Member's Remembered teams from Session to Session. The Member can revoke it.

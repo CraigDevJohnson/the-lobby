@@ -15,6 +15,7 @@ export type Page =
   | "wish"
   | "wish-shared"
   | "signed-out"
+  | "account"
   | "devices";
 
 export type PageSpec = {
@@ -101,6 +102,13 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
     title: "Signed out · The Lobby",
     description: lobby,
     module: "src/SignedOut.tsx",
+  },
+  account: {
+    file: "account.html",
+    path: "/account",
+    title: "Your devices · The Lobby",
+    description: "Where you’re signed in to The Lobby, and a way to sign out your other devices.",
+    module: "src/Account.tsx",
   },
   devices: {
     file: "admin.html",

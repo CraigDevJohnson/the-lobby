@@ -1,5 +1,6 @@
 import { StrictMode, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
+import { Account } from "./Account";
 import { App } from "./App";
 import { FamilyDevices } from "./Devices";
 import { Foundry, FoundryAdmin } from "./foundry/Foundry";
@@ -32,6 +33,7 @@ const screens: Record<Page, ReactNode> = {
   wish: <WishLists />,
   "wish-shared": <SharedWishList />,
   "signed-out": <SignedOut />,
+  account: <Account />,
   devices: <FamilyDevices />,
 };
 
