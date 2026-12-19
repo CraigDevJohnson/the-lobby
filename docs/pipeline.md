@@ -25,7 +25,7 @@ Dependabot leaves the `go` line to the Owner. When a newer patch is available, r
 A push to `main` (normally a merged pull request) starts the `Deploy` workflow:
 
 1. **Build**, once. The tests run, `task lambda` makes `dist/site.zip`, and the zip is saved as a workflow artifact named after the commit.
-2. **dev**, with no approval. The same zip is downloaded, the dev deployer role is assumed, and `tofu apply` runs for `infra/environments/dev`. The smoke test expects `200 ok` at `/healthz` and `403` at the raw API Gateway address. It requires a Family devices audience and checks that `/admin` and a profile download both redirect to Access.
+2. **dev**, with no approval. The same zip is downloaded, the dev deployer role is assumed, and `tofu apply` runs for `infra/environments/dev`. The smoke test expects `200 ok` at `/healthz` and `403` at the raw API Gateway address. It requires a Family devices audience and checks that `/admin` and a profile download both redirect to Access. It also loads the home page and the `/assets/index-*.js` script it names, which must be cacheable for good. Last, it asks for a malformed calendar link as Google Calendar would and expects the site's own `404`. A Cloudflare challenge there would stop every subscribed calendar and leave nothing in the site's log. The smoke test's log names only the site's own hostname.
 3. **production**, after approval. Only after dev succeeded, and only once `infra/environments/prod` exists. The job waits for Craig to approve it, then does the same against production with the production role and secret, and checks production at `craigdevjohnson.com`.
 
 A push that changes only `CHANGELOG.md` starts no deploy: nothing in it reaches the site, so there is nothing to build or approve.
