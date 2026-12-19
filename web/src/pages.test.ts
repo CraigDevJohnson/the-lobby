@@ -39,6 +39,12 @@ test("the front page opens what the server chose, and the welcome without a choi
   assert.equal(pageFor("/", undefined), "welcome");
 });
 
+test("an address with no page opens the not-found screen the server chose, and has no address of its own", () => {
+  assert.equal(pageFor("/nope", "not-found"), "not-found");
+  assert.equal(pageFor("/some/where/else", "not-found"), "not-found");
+  assert.equal(PAGES["not-found"].path, undefined);
+});
+
 // Shaped like Vite's manifest: the entry and a screen share React and the
 // fonts' chunk, and two screens share the wish chunk.
 const manifest: Record<string, ManifestChunk> = {

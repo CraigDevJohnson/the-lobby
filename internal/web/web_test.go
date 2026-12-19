@@ -50,6 +50,7 @@ var testUI = fstest.MapFS{
 	"wish.html":                {Data: []byte("wish")},
 	"wish-shared.html":         {Data: []byte("shared wish list")},
 	"signed-out.html":          {Data: []byte("signed out")},
+	"not-found.html":           {Data: []byte("page not found")},
 	"favicon.svg":              {Data: []byte("<svg/>")},
 	"assets/index-abc123.js":   {Data: []byte("app")},
 }

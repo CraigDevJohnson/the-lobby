@@ -8,6 +8,10 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/CraigDevJohnson/the-lobby/internal/devices"
+	"github.com/CraigDevJohnson/the-lobby/internal/soccer"
+	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 )
 
 // dist holds the screens built from web/ by `task ui:build` (ADR 0003). In a
@@ -48,6 +52,8 @@ const (
 	// out, with a hidden frame that ends Cloudflare Access's sign-in too.
 	// Served only just after a sign-out; see signedOutCookie.
 	signedOutPage = "signed-out.html"
+	// What any other address gets, with a 404.
+	notFoundPage = "not-found.html"
 )
 
 // addressSlot is where the prerendered not-invited welcome leaves room for
@@ -116,6 +122,69 @@ func (h *Handler) signedOut(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) page(w http.ResponseWriter, name string) {
 	h.send(w, name, func(page []byte) []byte { return page })
+}
+
+// pagePaths are the pages a person reaches by typing or following an address
+// that autocorrect, a chat app or a keyboard has changed: they get the page's
+// own address back. Two pages are left out on purpose: /wish/shared, which
+// opens only from a share link's exact address, and /signed-out, which works
+// only just after a sign-out.
+var pagePaths = func() map[string]bool {
+	paths := map[string]bool{"/": true, "/privacy": true, AccountPath: true, devices.PagePath: true}
+	for _, tool := range tools.All {
+		paths[tool.Path] = true
+	}
+	return paths
+}()
+
+// answeredPlain are the addresses whose callers are programs, not people: the
+// API, the built files and calendar apps' links. They keep chi's plain 404.
+var answeredPlain = []string{"/api/", "/assets/", soccer.LinkPrefix}
+
+// notFound answers a GET or HEAD for an address no route matches. It sends a
+// known page's address with a slash on the end or the wrong case there, and
+// shows anything else the not-found page. Anything it does not answer with a
+// page keeps the plain 404.
+//
+// The redirect goes to the page's own address from pagePaths, never to the
+// request's path, so no address can make it lead off the site. It is permanent
+// (308) because the variants never mean anything else, and not cached, as
+// every page here is not, so a later change to the pages takes effect at once.
+// The query string is kept: a Team link on /soccer/ holds its Teams there.
+func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.NotFound(w, r)
+		return
+	}
+	for _, prefix := range answeredPlain {
+		if strings.HasPrefix(r.URL.Path, prefix) {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	path := strings.ToLower(strings.TrimRight(r.URL.Path, "/"))
+	if path == "" {
+		path = "/"
+	}
+	if pagePaths[path] {
+		to := path
+		if r.URL.RawQuery != "" {
+			to += "?" + r.URL.RawQuery
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, to, http.StatusPermanentRedirect)
+		return
+	}
+	page, err := fs.ReadFile(h.UI, notFoundPage)
+	if err != nil {
+		h.Log.Error("screens are not built", "page", notFoundPage, "err", err)
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = w.Write(page)
 }
 
 // send answers with a prerendered page after fill has completed it.

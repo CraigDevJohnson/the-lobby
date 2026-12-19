@@ -2,9 +2,12 @@
 // serves it, what it says in the tab and in a shared link, and the module
 // that draws it (ADR 0003). The front page has two files and no address of
 // its own: the server picks the welcome or the VIP Lobby's checking state.
+// The not-found page has no address either: the server answers any address it
+// has no page for with it.
 export type Page =
   | "welcome"
   | "checking"
+  | "not-found"
   | "privacy"
   | "soccer"
   | "minecraft"
@@ -33,6 +36,12 @@ const lobby =
 export const PAGES: Readonly<Record<Page, PageSpec>> = {
   welcome: { file: "index.html", title: "Welcome to The Lobby", description: lobby, module: "src/Welcome.tsx" },
   checking: { file: "checking.html", title: "The VIP Lobby · The Lobby", description: lobby, module: "src/App.tsx" },
+  "not-found": {
+    file: "not-found.html",
+    title: "Page not found · The Lobby",
+    description: "That address has no page. Go to The Lobby or Let’s Plan Soccer.",
+    module: "src/NotFound.tsx",
+  },
   privacy: {
     file: "privacy.html",
     path: "/privacy",

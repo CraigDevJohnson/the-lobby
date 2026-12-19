@@ -2225,6 +2225,21 @@ a:hover {
   display: block;
 }
 
+.soccer-overlaps {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.soccer-overlaps li {
+  padding-block: 0.25rem;
+}
+
+.soccer-overlaps .soccer-link {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
 .soccer-notice {
   display: grid;
   justify-items: start;
@@ -6368,4 +6383,40 @@ a:hover {
   .ac-card {
     padding-inline: 0.75rem;
   }
+}
+
+/* ---------- Not found: the reading ground and its two ways home. ---------- */
+
+.nf-ground {
+  background: var(--seafoam-light);
+}
+
+.nf-main {
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: clamp(2.5rem, 8vh, 5rem) var(--gutter) clamp(3rem, 10vh, 6rem);
+}
+
+.nf-title {
+  font-size: clamp(2.25rem, 1.6rem + 2vw, 2.875rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.nf-lead {
+  max-width: 40ch;
+  margin-top: 0.75rem;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+.nf-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin-top: 2rem;
 }
