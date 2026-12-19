@@ -21,6 +21,8 @@ function measure(width) {
     const words = (el.getAttribute("aria-label") || el.innerText || el.labels?.[0]?.innerText || "").replace(/\s+/g, " ").trim();
     return `${[el.localName, ...el.classList].join(".")}${words ? ` "${words.slice(0, 40)}"` : ""}`;
   };
+  // Is a link part of a sentence? Other links beside it are not words around it.
+  const amongWords = (el) => [...el.parentElement.childNodes].some((node) => node !== el && !(node instanceof HTMLAnchorElement) && /[\p{L}\p{N}]/u.test(node.textContent));
   const faults = [];
   const root = document.documentElement;
 
@@ -59,7 +61,7 @@ function measure(width) {
       .filter((box) => box.width > 1 && box.height > 1);
     if (!boxes.length || boxes.some((box) => box.width >= 24 && box.height >= 24)) continue;
     // A link among other words is as tall as its line, which 2.5.8 allows.
-    if (getComputedStyle(el).display === "inline" && el.parentElement.textContent.trim() !== el.textContent.trim()) continue;
+    if (getComputedStyle(el).display === "inline" && amongWords(el)) continue;
     faults.push(`${name(el)} is ${[boxes[0].width, boxes[0].height].map((px) => Number(px.toFixed(1))).join(" by ")} px`);
   }
 
@@ -83,16 +85,19 @@ async function walk(cdp, origin, { who, cookies, visits }, [width, height], text
   const page = await Page.attach(cdp, targetId, origin);
   await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
   await page.send("Page.setFontSizes", { fontSizes: { standard: text } });
+  // A button that is still growing into place has no size to measure yet.
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   const seen = [];
   for (const visit of visits) {
     page.requests.length = 0;
     await page.open(visit.route);
     // An answer that is still to come would change what the page shows.
     for (let i = 0; i < 20 && page.pending.size > 0; i++) await page.settle();
+    const waiting = [...page.pending.values()];
     const found = await page.read(`document.fonts.ready.then(() => (${measure})(${width}))`);
     const refused = page.requests.filter((line) => line.includes(" /api/") && !line.startsWith("2"));
     await page.screenshot(path.join(pictures, `${visit.page}-${who.toLowerCase()}-${width}-text-${text}.png`), true);
-    seen.push({ ...visit, who, width, text, size: `${width} by ${height} with ${text} px text`, refused, ...found });
+    seen.push({ ...visit, who, width, text, size: `${width} by ${height} with ${text} px text`, refused, waiting, ...found });
   }
   return seen;
 }

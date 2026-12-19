@@ -835,7 +835,7 @@ async function fit(bench) {
   // Where a page shows most of what it can. The front page's two have no
   // address of their own: the site picks one by whether a session was sent.
   const routes = { welcome: "/", checking: "/", soccer: "/soccer?team=910101", "wish-shared": `/wish/shared#${share?.token}` };
-  const visits = Object.entries(PAGES).map(([page, { path: at }]) => ({ page, at: at || "/", route: routes[page] || at }));
+  const visits = Object.entries(PAGES).map(([page, { path: at }]) => ({ page, at: at || routes[page], route: routes[page] || at }));
   const lost = visits.filter(({ route }) => !route).map(({ page }) => page);
   bench.is("fit: control, every page in pages.ts has an address to open", visits.length > 0 && !lost.length, `no address for ${lost}: give it one in fit() in checks.js`);
 
@@ -851,9 +851,9 @@ async function fit(bench) {
   bench.closing.push(() => cdp.close());
   const seen = await look(cdp, edge.url, people, pictures);
   // What was measured was the page asked for, at the size asked for, in the
-  // site's own letters. A Visitor is refused what a Tool asks for; a Member is not.
-  const off = seen.filter(({ page, who, width, text, as, refused }) => as.page !== page || as.width !== width || as.text !== text || !as.letters || (who === "Member" && refused.length));
-  bench.is("fit: control, each page was opened as asked", seen.length > 0 && !off.length, off.map(({ page, who, size, as, refused }) => `${page} as a ${who} at ${size}: ${JSON.stringify(as)} ${refused}`));
+  // site's own letters, with every answer in. A Visitor is refused what a Tool asks for; a Member is not.
+  const off = seen.filter(({ page, who, width, text, as, refused, waiting }) => as.page !== page || as.width !== width || as.text !== text || !as.letters || waiting.length || (who === "Member" && refused.length));
+  bench.is("fit: control, each page was opened as asked", seen.length > 0 && !off.length, off.map(({ page, who, size, as, refused, waiting }) => `${page} as a ${who} at ${size}: ${JSON.stringify(as)} ${[...refused, ...waiting.map((each) => `no answer yet: ${each}`)]}`));
   for (const { at, who, size, faults } of seen) bench.is(`fit: ${at} as a ${who} fits ${size}`, !faults.length, faults.join("; "));
 }
 
