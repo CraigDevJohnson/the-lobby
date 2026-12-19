@@ -12,7 +12,10 @@ const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
-const { sleep } = require("./run");
+const { pathToFileURL } = require("node:url");
+const { ROOT, sleep } = require("./run");
+const { launchBrowser } = require("./browser");
+const { look } = require("./fit");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
 const { open } = require("./local");
@@ -429,7 +432,9 @@ async function store(bench) {
 
 // ---- the site's own checks, with stand-ins it trusts ------------------------------
 
-async function site(bench) {
+// A site of the checks' own between an Access stand-in and a table stand-in,
+// with the Tools' backends it is given, and the ways to use it.
+async function siteFor(bench, backends = {}) {
   const port = await freePort();
   const address = `http://127.0.0.1:${port}`;
   const originFile = path.join(bench.work, "site.address");
@@ -477,6 +482,7 @@ async function site(bench) {
     AWS_CONFIG_FILE: path.join(bench.work, "none"),
     AWS_SHARED_CREDENTIALS_FILE: path.join(bench.work, "none"),
   };
+  for (const [name, url] of Object.entries(backends)) Object.assign(env, { [`${name}_BACKEND_URL`]: url, [`${name}_BACKEND_SIGNING`]: "off" });
   // The profiles' settings, as the run was given them, so a file can be served.
   for (const name of ["KIDS_DOH_URL", "ADULTS_DOH_URL", "GATEWAY_ROOT_CA_PEM"]) if (bench.run.site.env[name]) env[name] = bench.run.site.env[name];
   // Before it starts. A guard is broken on purpose here, and a broken stand-in
@@ -491,9 +497,15 @@ async function site(bench) {
   const served = bench.launch(bench.run.site.binary, [], env);
   const through = { "X-Origin-Secret": secrets.originSecret };
   for (let i = 0; i < 400 && (await ask(address, "GET", "/healthz", { headers: through })).status !== 200; i++) await sleep(50);
-  const owner = spawnSync(bench.run.site.binary, ["member", "add", "owner@example.test", "lobby-admin", "soccer"], { cwd: bench.work, env, encoding: "utf8" });
-  bench.is("site: control, the Owner command reaches the same table", owner.status === 0, owner.stdout + owner.stderr);
+  const invite = (email, ...tools) => spawnSync(bench.run.site.binary, ["member", "add", email, ...tools], { cwd: bench.work, env, encoding: "utf8" });
   const enter = (token) => ask(address, "GET", "/signin", { headers: { ...through, "Cf-Access-Jwt-Assertion": token } });
+  return { address, originFile, secrets, list, edge, stand, asked, wallAt, env, served, through, invite, enter };
+}
+
+async function site(bench) {
+  const { address, originFile, secrets, list, edge, stand, asked, wallAt, env, served, through, invite, enter } = await siteFor(bench);
+  const owner = invite("owner@example.test", "lobby-admin", "soccer");
+  bench.is("site: control, the Owner command reaches the same table", owner.status === 0, owner.stdout + owner.stderr);
   const why = () => served.read().split("\n").filter((line) => line.includes("access token rejected")).pop() || "";
 
   const signin = await edge.signIn("signin", "owner@example.test");
@@ -789,7 +801,63 @@ async function helper(bench) {
   bench.is("helper: reads no file outside the evidence", !(await look("../outside.log", {})));
 }
 
-const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper };
+// ---- every page on a phone, and with larger text ----------------------------------
+
+async function fit(bench) {
+  const pictures = path.join(bench.work, "pictures");
+  fs.mkdirSync(pictures);
+  const [{ PAGES }, { TOOLS }] = await Promise.all(["pages.ts", "tools.ts"].map((name) => import(pathToFileURL(path.join(ROOT, "web/src", name)))));
+  const backends = {};
+  for (const name of ["soccer", "minecraft", "foundry"]) backends[name.toUpperCase()] = (await bench.standIn(`${name}-stand-in`, null)).url;
+  const { address, edge, through, invite, enter } = await siteFor(bench, backends);
+
+  // Something for the pages to show. No wish has a Product link: the site would
+  // ask that page for a picture.
+  invite("owner@example.test", ...TOOLS.map((tool) => tool.id));
+  invite("somebody.with.a.long.address@example.test", "soccer", "minecraft");
+  const session = cookie(await enter((await edge.signIn("signin", "owner@example.test")).token), "site_session");
+  const call = async (method, route, body) => {
+    const headers = { ...through, Cookie: `site_session=${session}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" };
+    return parsed((await ask(address, method, route, { headers, body: body && JSON.stringify(body) })).body);
+  };
+  const wish = { title: "A wish whose title is long enough to wrap on a phone", notes: "Any colour but orange", occasion: "Birthday", priority: "high", category: "Clothes", budget: "25-49", quantity: 3 };
+  const save = (kind, name, id) =>
+    call("PUT", "/api/wish/lists", { id: id.repeat(32), kind, name, notes: "Shoes are a 9", links: ["https://lists.example.test/registry"], revision: 0, wishes: [{ id: id.repeat(32), ...wish }] });
+  await save("managed", "Grandma", "a");
+  const own = await save("personal", "Owner", "b");
+  const { share } = await call("POST", "/api/wish/share", { id: own.id, kind: own.kind, revision: own.revision, action: "enable", show_notes: true, show_list_notes: true });
+  const remembered = await call("POST", "/api/soccer/me/teams", { team_ids: ["910101"] });
+  await call("POST", "/api/foundry/server/start");
+  let foundry = {};
+  for (let i = 0; i < 3; i++) foundry = await call("GET", "/api/foundry/server");
+  bench.is("fit: control, the pages have something to show", share && remembered.teams?.length === 1 && foundry.state === "ready", { share: Boolean(share), remembered, foundry });
+
+  // Where a page shows most of what it can. The front page's two have no
+  // address of their own: the site picks one by whether a session was sent.
+  const routes = { welcome: "/", checking: "/", soccer: "/soccer?team=910101", "wish-shared": `/wish/shared#${share?.token}` };
+  const visits = Object.entries(PAGES).map(([page, { path: at }]) => ({ page, at: at || "/", route: routes[page] || at }));
+  const lost = visits.filter(({ route }) => !route).map(({ page }) => page);
+  bench.is("fit: control, every page in pages.ts has an address to open", visits.length > 0 && !lost.length, `no address for ${lost}: give it one in fit() in checks.js`);
+
+  // A Visitor and a Member each open every page, but the ones only the other
+  // is shown. The mark is what a sign-out leaves for a minute, without which
+  // the site does not serve the signed-out page. /admin takes its own token.
+  const people = [
+    { who: "Visitor", cookies: { site_signed_out: "1" }, not: ["checking", "devices"] },
+    { who: "Member", cookies: { site_session: session, CF_Authorization: (await edge.signIn("admin", "adult@example.test")).token }, not: ["welcome", "signed-out"] },
+  ].map(({ not, ...person }) => ({ ...person, visits: visits.filter(({ page, route }) => route && !not.includes(page)) }));
+
+  const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
+  bench.closing.push(() => cdp.close());
+  const seen = await look(cdp, edge.url, people, pictures);
+  // What was measured was the page asked for, at the size asked for, in the
+  // site's own letters. A Visitor is refused what a Tool asks for; a Member is not.
+  const off = seen.filter(({ page, who, width, text, as, refused }) => as.page !== page || as.width !== width || as.text !== text || !as.letters || (who === "Member" && refused.length));
+  bench.is("fit: control, each page was opened as asked", seen.length > 0 && !off.length, off.map(({ page, who, size, as, refused }) => `${page} as a ${who} at ${size}: ${JSON.stringify(as)} ${refused}`));
+  for (const { at, who, size, faults } of seen) bench.is(`fit: ${at} as a ${who} fits ${size}`, !faults.length, faults.join("; "));
+}
+
+const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper, fit };
 
 // check runs the sections against the scripts in one folder, and returns each
 // check's name with whether it held.
