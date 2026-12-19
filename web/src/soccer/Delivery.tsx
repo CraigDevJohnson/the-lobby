@@ -5,8 +5,10 @@ import {
   allGames,
   directScopeLabel,
   downloadChoice,
+  googleAddLink,
   hasNoGamesLeft,
   listNames,
+  outlookAddLink,
   plural,
   teamsKey,
   webcal,
@@ -579,6 +581,19 @@ export function Delivery({
                   </p>
                 </div>
               )}
+
+              {current && calendar === "google" && (
+                <ProviderAdd title="Add to Google Calendar" href={googleAddLink(current)}>
+                  On a computer, this opens Google Calendar with your link filled in. Google asks you to confirm before
+                  it’s added. If you had to sign in first, open it again.
+                </ProviderAdd>
+              )}
+              {current && calendar === "outlook" && (
+                <ProviderAdd title="Add to Outlook.com" href={outlookAddLink(current, names)}>
+                  On a computer, this opens Outlook.com with your link and a name filled in. Finish adding it there. For
+                  a work or school account, follow the steps below.
+                </ProviderAdd>
+              )}
             </div>
           ) : (
             <div className="soccer-act">
@@ -637,6 +652,23 @@ export function Delivery({
         </div>
       )}
     </section>
+  );
+}
+
+// A way into the calendar's own add page with the Session link filled in. It
+// leads there and says nothing about what the person does next.
+function ProviderAdd({ title, href, children }: { title: string; href: string; children: ReactNode }) {
+  return (
+    <div className="soccer-also">
+      <a className="quiet-button soccer-also-action" href={href} target="_blank" rel="noopener noreferrer">
+        <span>
+          {title}
+          <span className="visually-hidden"> (opens in a new tab)</span>
+        </span>
+        <Icon name="arrow" />
+      </a>
+      <p className="soccer-hint">{children}</p>
+    </div>
   );
 }
 

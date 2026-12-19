@@ -2793,6 +2793,7 @@ a:hover {
   justify-content: center;
   gap: 0.5rem;
   width: 100%;
+  text-decoration: none;
 }
 
 .soccer-done {
@@ -6174,6 +6175,11 @@ a:hover {
   .soccer-option {
     gap: 0.5rem;
     padding-inline: 0.5rem;
+  }
+
+  .soccer-also-action {
+    flex-direction: column;
+    text-align: center;
   }
 
   .mcx-pick select {
