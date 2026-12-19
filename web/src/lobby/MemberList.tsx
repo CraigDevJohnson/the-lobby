@@ -5,20 +5,24 @@ import { Confirm } from "../Confirm";
 import { TOOLS } from "../tools";
 import {
   addedLine,
+  inviteText,
   isListed,
   lastHereLine,
   lobbyAdminLine,
+  offersInvite,
   offersSignOut,
   otherGrants,
   OWN_GRANT,
   removable,
   removeQuestion,
+  rowsOf,
   signOutAsk,
   type Member,
   type Pending,
   type Roster,
   type Seen,
 } from "./members";
+import { CopyInvite } from "./CopyInvite";
 import { Jump, PlayerFields, rowId, ToolBoxes } from "./parts";
 
 // What the last change did, about the Member with that address. It is said
@@ -46,6 +50,7 @@ export function Members({
   pending,
   asking,
   said,
+  invited,
   listLine,
   rowLines,
   question: questionRef,
@@ -60,6 +65,9 @@ export function Members({
   pending: Pending | null;
   asking: Asking | null;
   said: Said;
+  // The Member whose invite the add's result is showing, with its own Copy
+  // invite, so their row offers no second one.
+  invited: string | undefined;
   listLine: React.RefObject<HTMLParagraphElement | null>;
   rowLines: Map<string, HTMLParagraphElement>;
   // The open question, so the page can tell whether focus is in it.
@@ -128,6 +136,7 @@ export function Members({
             const question = asking?.email === m.email ? asking : null;
             const canSignOut = offersSignOut(roster, m.email);
             const canRemove = removable(roster, m.email);
+            const canInvite = m.email !== invited && offersInvite(roster, m.email);
             const here = said?.email === m.email ? said : null;
             // The row's plain actions come right after who it is, as they sit
             // beside it; the question one of them asks, and what the last
@@ -176,6 +185,14 @@ export function Members({
                       </button>
                     )}
                   </div>
+                )}
+
+                {canInvite && (
+                  <CopyInvite
+                    key={rowsOf(roster)}
+                    text={inviteText(window.location.origin, m.email)}
+                    who={m.email}
+                  />
                 )}
 
                 <div className="la-tools">

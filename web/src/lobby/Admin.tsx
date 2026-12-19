@@ -425,6 +425,7 @@ export function LobbyAdmin() {
         joined ||
         (invitedWithoutPlayer(tools, player, allowlist, code) ? <OnMinecraftAdmin lead={ALLOWLIST_NEEDED} linked /> : undefined),
       invite: code === "" ? inviteText(window.location.origin, email) : undefined,
+      invitee: code === "" ? email : undefined,
     });
     // A name the allowlist didn't take is asked for again in their row, as
     // it was typed; Invite a Member says what went wrong.
@@ -536,6 +537,7 @@ export function LobbyAdmin() {
               pending={pending}
               asking={asking}
               said={said}
+              invited={added?.invitee}
               listLine={listLine}
               rowLines={rowLines.current}
               question={question}
