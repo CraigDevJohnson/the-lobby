@@ -126,9 +126,9 @@ func (h *Handler) page(w http.ResponseWriter, name string) {
 
 // pagePaths are the pages a person reaches by typing or following an address
 // that autocorrect, a chat app or a keyboard has changed: they get the page's
-// own address back. A page is not here when its address carries something
-// that a redirect should not touch (/wish/shared holds its link in the
-// fragment) or when it only works just after something else (/signed-out).
+// own address back. Two pages are left out on purpose: /wish/shared, which
+// opens only from a share link's exact address, and /signed-out, which works
+// only just after a sign-out.
 var pagePaths = func() map[string]bool {
 	paths := map[string]bool{"/": true, "/privacy": true, AccountPath: true, devices.PagePath: true}
 	for _, tool := range tools.All {

@@ -168,7 +168,7 @@ func TestEveryPageAddressIsSentOrLeftOutOnPurpose(t *testing.T) {
 	}
 	leftOut := map[string]bool{"/wish/shared": true, "/signed-out": true}
 	seen := map[string]bool{"/": true}
-	for _, m := range regexp.MustCompile(`(?m)^\s+path: "(/[^"]*)",`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`\bpath: "(/[^"]*)"`).FindAllStringSubmatch(string(src), -1) {
 		path := m[1]
 		seen[path] = true
 		if leftOut[path] == pagePaths[path] {

@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -66,6 +68,14 @@ func TestUnknownAddressesAreAnsweredByTheSiteRouter(t *testing.T) {
 		if _, err := fs.Stat(web.UI(), "not-found.html"); err == nil {
 			if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" || rec.Header().Get("Cache-Control") != "no-store" {
 				t.Errorf("GET %s: %s, %s, want the HTML page that no cache keeps", target, ct, rec.Header().Get("Cache-Control"))
+			}
+			// The page names no Tool but Let's Plan Soccer, the one that is public.
+			var links []string
+			for _, m := range regexp.MustCompile(`<a [^>]*href="([^"]*)"`).FindAllStringSubmatch(rec.Body.String(), -1) {
+				links = append(links, m[1])
+			}
+			if want := []string{"/", "/", "/soccer", "/privacy"}; !slices.Equal(links, want) {
+				t.Errorf("GET %s: the page links to %q, want %q", target, links, want)
 			}
 		}
 	}
