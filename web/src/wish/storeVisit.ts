@@ -1,12 +1,14 @@
 import type { PurchaseChange, Wish } from "./api";
+import { unitsLeft } from "./purchases.ts";
 
 const key = "wish-store-visit";
 const lifetime = 2 * 60 * 60 * 1000;
 
 export type StoreVisit = { scope: string; wishID: string; opened: number };
 
-export function markOne({ purchase, quantity = 1, url }: Wish): PurchaseChange | null {
-  if (!url || !purchase || purchase.purchased || purchase.total >= quantity) return null;
+export function markOne(wish: Wish): PurchaseChange | null {
+  const { purchase, quantity = 1, url } = wish;
+  if (!url || !purchase || unitsLeft(wish) < 1) return null;
   return quantity === 1 ? { purchased: true } : { quantity: purchase.yours + 1 };
 }
 

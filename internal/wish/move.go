@@ -69,5 +69,6 @@ func (t *Tool) move(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.Log.Info("wish lists: wish moved", "from", source.Kind, "to", destination.Kind)
-	writeJSON(w, http.StatusOK, movedJSON{shown(source, m), shown(destination, m)})
+	now := t.now()
+	writeJSON(w, http.StatusOK, movedJSON{shown(source, m, now), shown(destination, m, now)})
 }

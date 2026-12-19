@@ -1,6 +1,6 @@
 import { type MouseEvent, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { shortDate } from "../shortDate";
-import { newID, type Purchase, type PurchaseChange, type Wish, type WishInput, type WishList } from "./api";
+import { newID, type HoldAction, type Purchase, type PurchaseChange, type Wish, type WishInput, type WishList } from "./api";
 import {
   arrange,
   choices,
@@ -21,7 +21,7 @@ import {
   type Tag,
 } from "./browse";
 import { MovingRows } from "./Moves";
-import { canChangePurchase, isOwnPersonalList, type Outcome } from "./purchases";
+import { canChangePurchase, canHold, holdEnd, isOwnPersonalList, unitsLeft, type Outcome } from "./purchases";
 import { forgetVisit, markOne, remaining, rememberVisit, returnedFromStore, type StoreVisit } from "./storeVisit";
 import { WishImage } from "./WishImage";
 
@@ -63,9 +63,28 @@ function PurchaseSummary({ wish }: { wish: Wish }) {
       </>
     );
   }
-  if (quantity === 1) return null;
+  if (quantity === 1 && !purchase?.held) return null;
   if (!purchase) return <p>Quantity: {quantity}</p>;
-  return <p>{purchase.total} of {quantity} purchased{purchase.yours > 0 && `, ${purchase.yours} by you`}</p>;
+  return (
+    <>
+      {quantity > 1 && <p>{purchase.total} of {quantity} purchased{purchase.yours > 0 && `, ${purchase.yours} by you`}</p>}
+      <HoldSummary purchase={purchase} quantity={quantity} />
+    </>
+  );
+}
+
+// Held units are told apart from purchased ones, and who holds them is never
+// said: only the end of the reader's own hold.
+function HoldSummary({ purchase, quantity }: { purchase: Purchase; quantity: number }) {
+  const { held = 0, holdEnds } = purchase;
+  if (held === 0) return null;
+  const others = held - (holdEnds ? 1 : 0);
+  return (
+    <p className="wish-held">
+      {holdEnds ? <>Held for you until <time dateTime={holdEnds.toISOString()}>{holdEnd(holdEnds)}</time>.</> : quantity === 1 ? "On hold for now." : `${held} on hold for now.`}
+      {holdEnds && others > 0 && ` ${others} more on hold.`}
+    </p>
+  );
 }
 
 // A share link's page has no heading between its own and the list's, so its
@@ -131,36 +150,68 @@ function WishTags({ wish }: { wish: Wish }) {
   );
 }
 
-// Render only where canChangePurchase says the wish has a control.
-export function PurchaseControl({ wish, pending, onPurchase }: { wish: Wish; pending: boolean; onPurchase: (change: PurchaseChange) => void }) {
+// Render only where canChangePurchase says the wish has a control. A hold is
+// offered only where onHold is, which is where the list is known.
+export function PurchaseControl({ wish, pending, onPurchase, onHold }: {
+  wish: Wish;
+  pending: boolean;
+  onPurchase: (change: PurchaseChange) => void;
+  onHold?: (action: HoldAction) => void;
+}) {
   const { purchase } = wish;
   const quantity = wish.quantity ?? 1;
   if (!purchase) return null;
   if (quantity === 1) {
+    const mine = purchase.yours > 0;
     return (
-      <button
-        id={`purchase-${wish.id}`}
-        className="quiet-button"
-        type="button"
-        aria-disabled={pending || undefined}
-        onClick={() => onPurchase({ purchased: purchase.yours === 0 })}
-      >
-        {purchase.yours > 0 ? "Undo purchased" : "Mark purchased"}<span className="visually-hidden">: {wish.title}</span>
-      </button>
+      <>
+        {(mine || unitsLeft(wish) > 0) && (
+          <button
+            id={`purchase-${wish.id}`}
+            className="quiet-button"
+            type="button"
+            aria-disabled={pending || undefined}
+            onClick={() => onPurchase({ purchased: !mine })}
+          >
+            {mine ? "Undo purchased" : "Mark purchased"}<span className="visually-hidden">: {wish.title}</span>
+          </button>
+        )}
+        <HoldControl wish={wish} pending={pending} onHold={onHold} />
+      </>
     );
   }
-  return <PurchaseCount wish={wish} purchase={purchase} quantity={quantity} pending={pending} onPurchase={onPurchase} />;
+  return (
+    <>
+      <PurchaseCount wish={wish} purchase={purchase} pending={pending} onPurchase={onPurchase} />
+      <HoldControl wish={wish} pending={pending} onHold={onHold} />
+    </>
+  );
 }
 
-function PurchaseCount({ wish, purchase, quantity, pending, onPurchase }: {
+function HoldControl({ wish, pending, onHold }: { wish: Wish; pending: boolean; onHold?: (action: HoldAction) => void }) {
+  const holder = wish.purchase?.holdEnds !== undefined;
+  if (!onHold || !holder && !canHold(wish)) return null;
+  return (
+    <button
+      id={`hold-${wish.id}`}
+      className="quiet-button"
+      type="button"
+      aria-disabled={pending || undefined}
+      onClick={() => onHold(holder ? "release" : "reserve")}
+    >
+      {holder ? "Release hold" : "Hold for 24 hours"}<span className="visually-hidden">: {wish.title}</span>
+    </button>
+  );
+}
+
+function PurchaseCount({ wish, purchase, pending, onPurchase }: {
   wish: Wish;
   purchase: Purchase;
-  quantity: number;
   pending: boolean;
   onPurchase: (change: PurchaseChange) => void;
 }) {
   const { yours } = purchase;
-  const most = yours + Math.max(0, quantity - purchase.total);
+  const most = yours + unitsLeft(wish);
   const [picked, setPicked] = useState({ yours, most, count: yours || 1 });
   const count = picked.yours === yours && picked.most === most ? picked.count : yours || 1;
   // The button stays, and does nothing until the count changes, so a save
@@ -454,7 +505,7 @@ export function ReceivedWishes({ wishes, busy, editing, slot }: {
 //
 // An editor reorders in a mode of its own, where each wish offers only its
 // moves. The mode is offered while the list is in its saved order.
-export function WishCollection({ wishes, quiet = false, busy = false, board = false, headingLevel, foundWishID, returned, onPurchase, editing, slot }: {
+export function WishCollection({ wishes, quiet = false, busy = false, board = false, headingLevel, foundWishID, returned, onPurchase, onHold, editing, slot }: {
   wishes: Wish[] | null;
   // Says nothing of the last change or refusal, which name wishes the reader
   // may no longer see.
@@ -465,6 +516,8 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
   foundWishID?: string;
   returned: string | null;
   onPurchase?: (wish: Wish, change: PurchaseChange) => Promise<Outcome>;
+  // Offered where onPurchase is, and only on a list the page knows by its ID.
+  onHold?: (wish: Wish, action: HoldAction) => Promise<Outcome>;
   editing?: Editing;
   slot?: Slot;
 }) {
@@ -551,7 +604,10 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
       if (ask) focusAfterChange.current = `purchase-${wish.id}`;
       void act(wish, () => buy(wish, change), `purchase-${wish.id}`);
     }
-    const control = <PurchaseControl wish={wish} pending={locked} onPurchase={send} />;
+    function sendHold(action: HoldAction) {
+      if (!locked && onHold) void act(wish, () => onHold(wish, action), `hold-${wish.id}`);
+    }
+    const control = <PurchaseControl wish={wish} pending={locked} onPurchase={send} onHold={onHold && sendHold} />;
     if (!one) return control;
     return (
       <div className="wish-store">

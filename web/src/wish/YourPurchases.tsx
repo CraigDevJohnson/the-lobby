@@ -1,12 +1,13 @@
 import { useState } from "react";
-import type { PurchaseChange, Wish, WishList } from "./api";
+import type { HoldAction, PurchaseChange, Wish, WishList } from "./api";
 import { canChangePurchase, yourPurchases, type Outcome } from "./purchases";
 import { ProblemLine, PurchaseControl, useFocusProblem, WishItem, type Failed } from "./WishCollection";
 
-export function YourPurchases({ lists, busy, onPurchase, onOpenList, onDone }: {
+export function YourPurchases({ lists, busy, onPurchase, onHold, onOpenList, onDone }: {
   lists: WishList[];
   busy: boolean;
   onPurchase: (list: WishList, wish: Wish, change: PurchaseChange) => Promise<Outcome>;
+  onHold: (list: WishList, wish: Wish, action: HoldAction) => Promise<Outcome>;
   onOpenList: (listID: string) => void;
   onDone: (message: string) => void;
 }) {
@@ -15,12 +16,12 @@ export function YourPurchases({ lists, busy, onPurchase, onOpenList, onDone }: {
   useFocusProblem(failed);
   const groups = yourPurchases(lists);
 
-  async function act(list: WishList, wish: Wish, change: PurchaseChange) {
+  async function act(wish: Wish, send: () => Promise<Outcome>) {
     if (pending || busy) return;
     setPending(wish.id);
     setFailed(null);
     onDone("");
-    const outcome = await onPurchase(list, wish, change);
+    const outcome = await send();
     setPending("");
     if (outcome.ok) onDone(outcome.message);
     else setFailed({ id: wish.id, message: outcome.message });
@@ -32,7 +33,7 @@ export function YourPurchases({ lists, busy, onPurchase, onOpenList, onDone }: {
         <ProblemLine id={failed.id} message={failed.message} />
       )}
       {groups.length === 0 ? (
-        <p className="wish-empty">You haven’t marked any wishes purchased yet. When you mark a wish on a family list, it shows up here.</p>
+        <p className="wish-empty">You haven’t held or marked any wishes yet. A wish you hold or mark purchased on a family list shows up here.</p>
       ) : (
         <div className="wish-purchase-groups">
           {groups.map(({ list, wishes }) => (
@@ -54,7 +55,8 @@ export function YourPurchases({ lists, busy, onPurchase, onOpenList, onDone }: {
                       <PurchaseControl
                         wish={wish}
                         pending={busy || pending === wish.id}
-                        onPurchase={(change) => void act(list, wish, change)}
+                        onPurchase={(change) => void act(wish, () => onPurchase(list, wish, change))}
+                        onHold={(action) => void act(wish, () => onHold(list, wish, action))}
                       />
                     )}
                   />

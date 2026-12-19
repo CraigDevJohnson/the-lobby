@@ -1,6 +1,7 @@
 # The site table holds Members, Sign-in sessions, soccer records (Remembered
-# teams and Member links), Connected calendars and wish lists. Only Sign-in
-# sessions expire by TTL.
+# teams and Member links), Connected calendars and wish lists. Sign-in sessions
+# and the item holding a wish list's holds expire by TTL, which only cleans up:
+# the site stops counting a hold at its end, whatever the table has removed.
 
 resource "aws_dynamodb_table" "sessions" {
   name         = "${local.name}-sessions"

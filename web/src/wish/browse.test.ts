@@ -317,3 +317,18 @@ test("when none of the wishes the list had is shown, focus goes to the first wis
 test("no wish takes focus when none is shown", () => {
   assert.equal(focusAfterEdit(board[0].id, ordered(board), []), null);
 });
+
+test("a unit on hold is not available, but it is not purchased either", () => {
+  const ends = new Date("2026-12-11T09:00:00Z");
+  const holds = [
+    wish("held", { purchase: { purchased: false, total: 0, yours: 0, held: 1 } }),
+    wish("held-for-me", { purchase: { purchased: false, total: 0, yours: 0, held: 1, holdEnds: ends } }),
+    wish("one-left", { quantity: 3, purchase: { purchased: false, total: 1, yours: 0, held: 1 } }),
+    wish("all-held", { quantity: 3, purchase: { purchased: false, total: 1, yours: 0, held: 2 } }),
+    wish("open", { purchase: open }),
+  ];
+  assert.equal(titles(byPurchase(holds, "available").shown), "one-left open");
+  assert.equal(titles(byPurchase(holds, "purchased").shown), "");
+  assert.equal(titles(byPurchase(holds, "yours").shown), "");
+  assert.equal(wishCount(holds, holds), "5 wishes, 2 still available.");
+});

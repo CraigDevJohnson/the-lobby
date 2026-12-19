@@ -37,6 +37,8 @@ type wishTable struct {
 	sent   [][]string
 	put    map[string]json.RawMessage
 	puts   map[string]map[string]json.RawMessage
+	// holds is the last holds item put.
+	holds map[string]json.RawMessage
 }
 
 func newWishTable(t *testing.T) (*Dynamo, *wishTable) {
@@ -127,6 +129,9 @@ func (tab *wishTable) record(t *testing.T, body []byte) {
 				tab.put = a.Item
 				tab.puts[id.S] = a.Item
 			}
+			if kind == "Put" && strings.HasPrefix(id.S, "wishholds#") {
+				tab.holds = a.Item
+			}
 			line := kind + " " + id.S
 			if a.ConditionExpression != "" {
 				line += " if " + placeholder.ReplaceAllStringFunc(a.ConditionExpression, func(p string) string {
@@ -170,7 +175,7 @@ func TestWishLinkLookupChangesWithItsList(t *testing.T) {
 			return err
 		}, []string{"Put " + kidList + held + " AND share_token = a AND attribute_not_exists(purchase_revision)"}},
 		"deleted": {"a", func(d *Dynamo) error { return d.DeleteWishList(context.Background(), kid, target) },
-			[]string{"Delete " + kidList + held + " AND share_token = a", "Delete " + wishLinkKey("a")}},
+			[]string{"Delete " + kidList + held + " AND share_token = a", "Delete " + wishHoldsKey(kidList), "Delete " + wishLinkKey("a")}},
 		"the same again": {"a", share("a", false), nil},
 	} {
 		d, tab := newWishTable(t)

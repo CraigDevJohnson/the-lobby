@@ -1,4 +1,4 @@
-import type { Budget, Priority, Purchase, Wish } from "./api";
+import type { Budget, Priority, Wish } from "./api";
 
 export type Tag = "priority" | "budget" | "occasion" | "category";
 export type PurchaseFilter = "any" | "available" | "purchased" | "yours";
@@ -14,11 +14,12 @@ export const purchaseFilters: readonly PurchaseFilter[] = ["any", "available", "
 export const purchaseFilterNames: Record<PurchaseFilter, string> = { any: "Any", available: "Available", purchased: "Purchased", yours: "Marked by you" };
 export const savedOrder: Browse = { sort: "saved", purchase: "any", query: "", filters: {} };
 
-const purchaseShows: Record<PurchaseFilter, (purchase?: Purchase) => boolean> = {
+// Available is a unit neither bought nor on hold.
+const purchaseShows: Record<PurchaseFilter, (wish: Wish) => boolean> = {
   any: () => true,
-  available: (purchase) => purchase !== undefined && !purchase.purchased,
-  purchased: (purchase) => Boolean(purchase?.purchased),
-  yours: (purchase) => (purchase?.yours ?? 0) > 0,
+  available: ({ purchase, quantity = 1 }) => purchase !== undefined && purchase.total + (purchase.held ?? 0) < quantity,
+  purchased: ({ purchase }) => Boolean(purchase?.purchased),
+  yours: ({ purchase }) => (purchase?.yours ?? 0) > 0,
 };
 
 // Each table lists its values in sort order.
@@ -75,7 +76,7 @@ export function wishCount(wishes: readonly Wish[], shown: readonly Wish[]): stri
   const total = wishes.length === 1 ? "1 wish" : `${wishes.length} wishes`;
   const count = shown.length < wishes.length ? `Showing ${shown.length} of ${total}` : total;
   if (!hasPurchaseState(wishes)) return `${count}.`;
-  return `${count}, ${shown.filter((wish) => purchaseShows.available(wish.purchase)).length} still available.`;
+  return `${count}, ${shown.filter((wish) => purchaseShows.available(wish)).length} still available.`;
 }
 
 export function linkHost(url: string | undefined): string {
@@ -142,7 +143,7 @@ export function matchesWish({ purchase, query, filters }: WishFilters): (wish: W
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const filtered = tags.filter((tag) => filters[tag] !== undefined);
   return (wish) => {
-    if (!purchaseShows[purchase](wish.purchase)) return false;
+    if (!purchaseShows[purchase](wish)) return false;
     if (filtered.some((tag) => choiceOf(wish, tag)?.value !== filters[tag])) return false;
     if (words.length === 0) return true;
     const fields = searchFields(wish);

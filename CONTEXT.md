@@ -129,3 +129,8 @@ An address the list editor can give to anyone who should be able to open that wi
 **Purchase mark**
 
 A shopper's record of how many units they bought for a wish. Other shoppers see how many units have been purchased in total. The site hides purchase counts when the recipient is signed in.
+
+**Hold**
+
+A signed-in shopper's reservation of one unit of a wish for 24 hours, until a time the shopper sees. Other shoppers see how many units are on hold and never who holds them. The holder can release it or buy with it, which spends the hold on one unit. A hold that ends keeps nothing. The recipient never learns of one.
+_Avoid_: Reservation, claim (in anything a Member reads)

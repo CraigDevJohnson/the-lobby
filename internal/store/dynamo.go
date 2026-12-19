@@ -2,9 +2,12 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,14 +21,16 @@ import (
 
 // Dynamo keeps Members, Sign-in sessions, Members' Let's Plan Soccer
 // calendars and the family's wish lists in one DynamoDB table, told apart by
-// a prefix on the key. Sessions carry expires_at, which the table's TTL
-// setting uses to remove them; nothing else expires. A Member's calendar is
-// items of its own, soccer#<email>, soccerlink#<secret>, google#<email> and
-// icloud#<email>, separate from member#<email>, which `site member add`
-// writes whole. DeleteMember also removes the reverse lookup of any legacy
-// Member link. Each wish list is one item, wish#managed#<id> or
-// wish#personal#<generation>#<email> (wishKey). A list with a public link
-// also has wishlink#<digest of the link's token>, its lookup.
+// a prefix on the key. Sessions and the holds on a wish list carry expires_at,
+// which the table's TTL setting uses to remove them, and nothing else
+// expires. A Member's calendar is items of its own, soccer#<email>,
+// soccerlink#<secret>, google#<email> and icloud#<email>, separate from
+// member#<email>, which `site member add` writes whole. DeleteMember also
+// removes the reverse lookup of any legacy Member link. Each wish list is one
+// item, wish#managed#<id> or wish#personal#<generation>#<email> (wishKey). A
+// list with a public link also has wishlink#<digest of the link's token>, its
+// lookup, and a list with holds has wishholds#<digest of the list's key>,
+// which holds them.
 type Dynamo struct {
 	client *dynamodb.Client
 	table  string
@@ -385,7 +390,7 @@ func (d *Dynamo) DeleteMember(ctx context.Context, email string, unless ...strin
 	// its last. The link's lookup goes before the list that names it, so a
 	// removal tried again still finds both.
 	key := personalWishKey(email, was.Generation)
-	l, err := d.getWish(ctx, key)
+	l, err := d.getWishList(ctx, key)
 	if err != nil {
 		return err
 	}
@@ -396,6 +401,10 @@ func (d *Dynamo) DeleteMember(ctx context.Context, email string, unless ...strin
 	}
 	if err := d.del(ctx, key); err != nil {
 		return fmt.Errorf("delete wish: %w", err)
+	}
+	// After the list, which no hold can be made on once it is gone.
+	if err := d.del(ctx, wishHoldsKey(key)); err != nil {
+		return fmt.Errorf("delete wishholds: %w", err)
 	}
 	return d.deleteMarkedMember(ctx, email, was.Generation)
 }
@@ -903,6 +912,38 @@ func purchasesFrom(item map[string]string) (map[string]map[string]int, error) {
 	return out, nil
 }
 
+// wishHoldsItem is the holds on one wish list's wishes, by wish ID and then
+// by the shopper's opaque key, each the time the hold ends in Unix seconds.
+// It is an item of its own, so the list's item stays at its size (ADR 0019),
+// and it is written in the same transaction as the list's whenever the holds
+// change. A list has at most MaxWishes wishes with at most MaxWishQuantity
+// holds each. ExpiresAt, the latest of those times, is the table's TTL
+// attribute: it removes the item some time after every hold on it has ended,
+// and only to clean up, since nothing reads the time it removes it.
+type wishHoldsItem struct {
+	ID        string                      `dynamodbav:"id"`
+	Kind      string                      `dynamodbav:"kind"`
+	Holds     map[string]map[string]int64 `dynamodbav:"holds"`
+	ExpiresAt int64                       `dynamodbav:"expires_at"`
+}
+
+// wishHoldsKey is where the holds on the list kept at listKey are. It holds
+// the digest of the list's key, which names a personal list's Member.
+func wishHoldsKey(listKey string) string {
+	digest := sha256.Sum256([]byte(listKey))
+	return "wishholds#" + hex.EncodeToString(digest[:])
+}
+
+func newWishHoldsItem(listKey string, holds map[string]map[string]int64) wishHoldsItem {
+	last := int64(0)
+	for _, each := range holds {
+		for _, until := range each {
+			last = max(last, until)
+		}
+	}
+	return wishHoldsItem{ID: wishHoldsKey(listKey), Kind: "wishholds", Holds: holds, ExpiresAt: last}
+}
+
 // ListWishLists reads the Members with the lists in one strongly consistent
 // scan, so a personal list shows only beside the live membership it was made
 // under: never one whose Member is being removed, or one left from an
@@ -914,10 +955,11 @@ func (d *Dynamo) ListWishLists(ctx context.Context) ([]WishList, error) {
 	p := dynamodb.NewScanPaginator(d.client, &dynamodb.ScanInput{
 		TableName:                 aws.String(d.table),
 		ConsistentRead:            aws.Bool(true),
-		FilterExpression:          aws.String("#kind = :member OR #kind = :wish"),
+		FilterExpression:          aws.String("#kind = :member OR #kind = :wish OR #kind = :holds"),
 		ExpressionAttributeNames:  map[string]string{"#kind": "kind"},
-		ExpressionAttributeValues: map[string]types.AttributeValue{":member": &types.AttributeValueMemberS{Value: "member"}, ":wish": &types.AttributeValueMemberS{Value: "wish"}},
+		ExpressionAttributeValues: map[string]types.AttributeValue{":member": &types.AttributeValueMemberS{Value: "member"}, ":wish": &types.AttributeValueMemberS{Value: "wish"}, ":holds": &types.AttributeValueMemberS{Value: "wishholds"}},
 	})
+	holds := map[string]map[string]map[string]int64{}
 	for p.HasMorePages() {
 		page, err := p.NextPage(ctx)
 		if err != nil {
@@ -945,6 +987,12 @@ func (d *Dynamo) ListWishLists(ctx context.Context) ([]WishList, error) {
 					return nil, fmt.Errorf("list wish: %w", err)
 				}
 				lists = append(lists, l)
+			case kind.Value == "wishholds":
+				var it wishHoldsItem
+				if err := attributevalue.UnmarshalMap(raw, &it); err != nil {
+					return nil, fmt.Errorf("list wish: %w", err)
+				}
+				holds[it.ID] = it.Holds
 			}
 		}
 	}
@@ -955,6 +1003,9 @@ func (d *Dynamo) ListWishLists(ctx context.Context) ([]WishList, error) {
 			if !ok || m.generation != l.OwnerGeneration {
 				continue
 			}
+		}
+		if key, err := wishKey(l.Kind, l.ID, l.Owner, l.OwnerGeneration); err == nil {
+			l.Holds = holds[wishHoldsKey(key)]
 		}
 		out = append(out, l)
 	}
@@ -970,13 +1021,32 @@ type wishLinkItem struct {
 	ListID  string `dynamodbav:"list_id"`
 }
 
-// getWish is the list kept at key, or the zero WishList for none.
-func (d *Dynamo) getWish(ctx context.Context, key string) (WishList, error) {
+// getWishList is the list kept at key without its holds, or the zero WishList
+// for none.
+func (d *Dynamo) getWishList(ctx context.Context, key string) (WishList, error) {
 	var it wishItem
 	if err := d.get(ctx, key, &it); err != nil && !errors.Is(err, ErrNotFound) {
 		return WishList{}, err
 	}
 	return it.list()
+}
+
+// getWish is the list kept at key with its holds, or the zero WishList for
+// none. Its holds are read after it, and only for a list that is there.
+func (d *Dynamo) getWish(ctx context.Context, key string) (WishList, error) {
+	l, err := d.getWishList(ctx, key)
+	if err != nil || l.ID == "" {
+		return l, err
+	}
+	var held wishHoldsItem
+	switch err := d.get(ctx, wishHoldsKey(key), &held); {
+	case errors.Is(err, ErrNotFound):
+	case err != nil:
+		return WishList{}, err
+	default:
+		l.Holds = held.Holds
+	}
+	return l, nil
 }
 
 // allowed reads each fence's Member, for an answer no transaction checked.
@@ -1030,6 +1100,16 @@ func (d *Dynamo) SetWishPurchase(ctx context.Context, target WishList, token str
 	return d.changeWish(ctx, "purchase wish", c, err)
 }
 
+func (d *Dynamo) HoldWish(ctx context.Context, target WishList, shopper WishEditor, h WishHold) (WishList, error) {
+	c, err := holdChange(target, shopper, h, WishList.held)
+	return d.changeWish(ctx, "hold wish", c, err)
+}
+
+func (d *Dynamo) ReleaseWishHold(ctx context.Context, target WishList, shopper WishEditor, h WishHold) (WishList, error) {
+	c, err := holdChange(target, shopper, h, WishList.released)
+	return d.changeWish(ctx, "release wish hold", c, err)
+}
+
 func (d *Dynamo) GetSharedWishList(ctx context.Context, token string) (WishList, error) {
 	if token == "" {
 		return WishList{}, ErrNotFound
@@ -1072,7 +1152,9 @@ func (d *Dynamo) changeWishes(ctx context.Context, operation string, c wishChang
 				return nil, err
 			}
 		}
-		next, err := c.apply(stored)
+		// A change edits the copies it is given, so what was read stays what
+		// the write is held to.
+		next, err := c.apply(cloneLists(stored))
 		if err != nil || !anyChanged(stored, next) {
 			if denied := d.allowed(ctx, c.fences); denied != nil {
 				return nil, denied
@@ -1133,9 +1215,13 @@ func (d *Dynamo) writeWish(ctx context.Context, operation string, c wishChange, 
 
 func (d *Dynamo) writeList(add func(action types.TransactWriteItem, why error), key string, stored, next WishList) error {
 	condition, names, values := wishCondition(stored)
+	holdsKey := wishHoldsKey(key)
 	if next.ID == "" {
 		add(types.TransactWriteItem{Delete: &types.Delete{TableName: aws.String(d.table), Key: itemKey(key),
 			ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, ErrConflict)
+		// Always, since a hold made after the list was read does not stop the
+		// delete, and the holds must not outlive their list.
+		add(types.TransactWriteItem{Delete: &types.Delete{TableName: aws.String(d.table), Key: itemKey(holdsKey)}}, nil)
 	} else {
 		var links []string
 		if next.Links != nil && len(*next.Links) > 0 {
@@ -1150,6 +1236,20 @@ func (d *Dynamo) writeList(add func(action types.TransactWriteItem, why error), 
 		condition += purchaseCondition(stored, names, values)
 		add(types.TransactWriteItem{Put: &types.Put{TableName: aws.String(d.table), Item: item,
 			ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, ErrConflict)
+		// The holds ride on the list's conditions: a change to them also
+		// advances one of the list's two revisions, so a write made from an
+		// older read of either item fails on the list's.
+		if !maps.EqualFunc(stored.Holds, next.Holds, maps.Equal) {
+			if len(next.Holds) == 0 {
+				add(types.TransactWriteItem{Delete: &types.Delete{TableName: aws.String(d.table), Key: itemKey(holdsKey)}}, nil)
+			} else {
+				held, err := attributevalue.MarshalMap(newWishHoldsItem(key, next.Holds))
+				if err != nil {
+					return err
+				}
+				add(types.TransactWriteItem{Put: &types.Put{TableName: aws.String(d.table), Item: held}}, nil)
+			}
+		}
 	}
 
 	if stored.Share.Token != next.Share.Token {

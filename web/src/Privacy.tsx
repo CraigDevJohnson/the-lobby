@@ -111,6 +111,12 @@ const TOPICS = [
           identifies the browser. The cookie lasts up to a year and renews when you use a share link. Shoppers see
           the mark without the buyer’s identity. The recipient’s signed-in view hides purchase marks.
         </p>
+        <p>
+          A signed-in shopper can hold one unit of a wish for 24 hours. The Lobby keeps an identifier with the hold
+          and the time it ends, so the shopper can release it or buy with it. Other shoppers and anyone with a share
+          link see how many units are on hold and never who holds them. A hold that has ended keeps nothing, and The
+          Lobby’s table removes its record within a few days. The recipient’s signed-in view hides holds.
+        </p>
       </>
     ),
     control: {

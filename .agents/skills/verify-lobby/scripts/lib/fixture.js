@@ -68,4 +68,27 @@ async function setWishAdded(run, email, title, seconds) {
   await call(run, "PutItem", { Item: list });
 }
 
-module.exports = { addMemberLink, addedAt, setWishAdded };
+// A hold's end moved to a time in the past, as the day it was made for going by
+// would. The holds item is wishholds# and the digest of the list's key
+// (wishHoldsKey in internal/store/dynamo.go). The run cannot wait a day, and
+// its table stand-in removes nothing by time, so the item stays, as it does
+// until the table gets to it.
+async function setHoldEnds(run, email, title, seconds) {
+  const { Item: member } = await call(run, "GetItem", { Key: { id: { S: `member#${email}` } }, ConsistentRead: true });
+  if (!member) fail(`${email} is not a Member of this run`);
+  const generation = member.generation ? member.generation.S : "";
+  const listKey = `wish#personal#${generation}#${email}`;
+  const { Item: list } = await call(run, "GetItem", { Key: { id: { S: listKey } }, ConsistentRead: true });
+  if (!list) fail(`${email} has no Wish list yet. Start one on /wish first`);
+  const found = list.wishes.L.filter((wish) => wish.M.title.S === title);
+  if (found.length !== 1) fail(`${email}'s list has ${found.length} wishes titled "${title}", and the fixture needs exactly one`);
+  const holdsKey = `wishholds#${crypto.createHash("sha256").update(listKey).digest("hex")}`;
+  const { Item: holds } = await call(run, "GetItem", { Key: { id: { S: holdsKey } }, ConsistentRead: true });
+  const own = holds && holds.holds.M[found[0].M.id.S];
+  if (!own) fail(`"${title}" on ${email}'s list has no hold. Hold it from another Member's /wish first`);
+  for (const buyer of Object.keys(own.M)) own.M[buyer] = { N: String(seconds) };
+  holds.expires_at = { N: String(Math.max(...Object.values(holds.holds.M).flatMap((each) => Object.values(each.M).map((end) => Number(end.N))))) };
+  await call(run, "PutItem", { Item: holds });
+}
+
+module.exports = { addMemberLink, addedAt, setHoldEnds, setWishAdded };

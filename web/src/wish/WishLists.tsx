@@ -11,6 +11,7 @@ import {
   removeList,
   saveList,
   saveProblem,
+  setHold,
   setPurchase,
   setReceived,
   setShare,
@@ -19,6 +20,7 @@ import {
   type ListKind,
   type MovedWish,
   type Problem,
+  type HoldAction,
   type PurchaseChange,
   type ReceivedAction,
   type ShareAction,
@@ -33,7 +35,7 @@ import { defaultGiftSearch, type GiftSearch } from "./find";
 import { FindGift, showInListID } from "./FindGift";
 import { useViewRise } from "./Moves";
 import { MoveWish } from "./MoveWish";
-import { isOwnPersonalList, purchaseOutcome, sortLists, type Outcome } from "./purchases";
+import { holdOutcome, isOwnPersonalList, purchaseOutcome, sortLists, type Outcome } from "./purchases";
 import { ShareWishList } from "./ShareWishList";
 import { refreshedVisit, returningVisit } from "./storeVisit";
 import { ExternalWishLists } from "./StoreLogo";
@@ -418,6 +420,10 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     return purchaseOutcome(wish, asked, await change(() => setPurchase(target.id, wish.id, asked)));
   }
 
+  async function hold(target: WishList, wish: Wish, action: HoldAction): Promise<Outcome> {
+    return holdOutcome(wish, action, await change(() => setHold(target.id, wish.id, action)));
+  }
+
   async function move(target: WishList, wish: Wish, toIndex: number): Promise<Outcome> {
     const next = moveWish(target, wish.id, toIndex);
     if (!next) return { ok: true, message: "" };
@@ -712,6 +718,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
               lists={sorted}
               busy={busy}
               onPurchase={(targetList, wish, asked) => purchase(targetList, wish, asked)}
+              onHold={(targetList, wish, action) => hold(targetList, wish, action)}
               onOpenList={(id) => choose({ kind: "list", id }, "wish-detail-heading")}
               onDone={(message) => {
                 setStatus(message);
@@ -747,6 +754,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
                 foundWishID={foundWishID}
                 returned={returned}
                 onPurchase={open || isOwnPersonalList(list) ? undefined : (wish, asked) => purchase(list, wish, asked)}
+                onHold={open || isOwnPersonalList(list) ? undefined : (wish, action) => hold(list, wish, action)}
                 editing={list.editable && !open ? {
                   revision: list.revision,
                   onMove: (wish, toIndex) => move(list, wish, toIndex),
