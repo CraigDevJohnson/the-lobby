@@ -1237,8 +1237,8 @@ func (d *Dynamo) writeList(add func(action types.TransactWriteItem, why error), 
 		add(types.TransactWriteItem{Put: &types.Put{TableName: aws.String(d.table), Item: item,
 			ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, ErrConflict)
 		// The holds ride on the list's conditions: a change to them also
-		// advances the list's purchase revision, so a write made from an older
-		// read of either fails on the list's item.
+		// advances one of the list's two revisions, so a write made from an
+		// older read of either item fails on the list's.
 		if !maps.EqualFunc(stored.Holds, next.Holds, maps.Equal) {
 			if len(next.Holds) == 0 {
 				add(types.TransactWriteItem{Delete: &types.Delete{TableName: aws.String(d.table), Key: itemKey(holdsKey)}}, nil)

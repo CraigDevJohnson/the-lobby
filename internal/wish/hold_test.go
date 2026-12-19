@@ -423,6 +423,11 @@ func TestHoldsFollowTheQuantityAndNeverTheWish(t *testing.T) {
 	if got := s.seenShared(token, guest, wish1); got != (purchaseJSON{Held: 1}) {
 		t.Fatalf("the guest, with the quantity lowered: %+v", got)
 	}
+	// The second shopper's hold keeps nothing now, so asking for one again is
+	// refused, not answered as though a unit were theirs.
+	if a := s.hold(owner, l, wish1, "reserve"); a.status != http.StatusConflict || a.code() != "held" {
+		t.Fatalf("holding again past the quantity: %d %s", a.status, a.body)
+	}
 	l = requireList(t, s.save(kid, input{ID: l.ID, Kind: l.Kind, Name: l.Name, Revision: l.Revision, Wishes: []wishJSON{kites(2), {ID: wish2, Title: "A book"}}}))
 	both(purchaseJSON{Held: 2, HoldEnds: first}, purchaseJSON{Held: 2, HoldEnds: second})
 

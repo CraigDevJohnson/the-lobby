@@ -490,9 +490,11 @@ type Store interface {
 	// membership must still be there (else ErrNotFound), and the list must
 	// have target's revision (else ErrConflict). It needs a unit that is
 	// neither purchased nor held: ErrWishPurchased when every unit is
-	// purchased, ErrWishHeld when the rest are held. A shopper who already
-	// holds the wish keeps that hold, ending when it did, whatever the
-	// revision. A hold that has ended is not in the way: it keeps no unit.
+	// purchased, ErrWishHeld when the rest are held. A shopper whose
+	// hold keeps a unit already keeps that hold, ending when it did, whatever
+	// the revision. One whose hold keeps none, because the quantity was
+	// lowered, is refused like anyone else. A hold that has ended is not in
+	// the way.
 	HoldWish(ctx context.Context, target WishList, shopper WishEditor, h WishHold) (WishList, error)
 	// ReleaseWishHold ends the shopper's hold on the wish, on the same
 	// conditions as HoldWish. A shopper with no hold on it leaves the list as

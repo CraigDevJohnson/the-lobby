@@ -78,7 +78,8 @@ func (l WishList) held(h WishHold) (WishList, error) {
 		return WishList{}, ErrWishNotBuyer
 	}
 	now := clock(h.Now)
-	if until, ok := l.Holds[h.WishID][h.Buyer]; ok && until > now {
+	active := l.activeHolds(i, now)
+	if slices.ContainsFunc(active, func(a Hold) bool { return a.Buyer == h.Buyer }) {
 		return l, nil
 	}
 	room := l.Wishes[i].Wanted()
@@ -88,7 +89,7 @@ func (l WishList) held(h WishHold) (WishList, error) {
 	switch {
 	case room < 1:
 		return WishList{}, ErrWishPurchased
-	case room-len(l.activeHolds(i, now)) < 1:
+	case room-len(active) < 1:
 		return WishList{}, ErrWishHeld
 	}
 	l.dropEndedHolds(now)
