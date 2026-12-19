@@ -870,11 +870,11 @@ async function cmdGuards(args) {
     fail(`the checkout has changed since run ${run.run} was launched, so the guards would check another store than the run's site has. Clean up and launch again`);
   }
   const step = nextStep(run);
-  const { ok, lines } = await guards(run, Boolean(values.mutate), (line) => console.log(line));
+  const { ok, lines, pictures } = await guards(run, step, Boolean(values.mutate), (line) => console.log(line));
   const file = path.join(evidenceDir(run), `${step}-guards.txt`);
   fs.writeFileSync(file, `${lines.join("\n")}\n`);
-  console.log(`saved: ${rel(file)}`);
-  record(run, step, { ok, did: `guards${values.mutate ? " --mutate" : ""}: ${lines[lines.length - 1]}`, files: [rel(file)] });
+  console.log(`saved: ${rel(file)} and ${rel(pictures)}/`);
+  record(run, step, { ok, did: `guards${values.mutate ? " --mutate" : ""}: ${lines[lines.length - 1]}`, files: [rel(file), rel(pictures)] });
   return ok ? 0 : 1;
 }
 

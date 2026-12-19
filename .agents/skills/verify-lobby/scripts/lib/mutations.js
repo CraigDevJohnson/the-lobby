@@ -1,9 +1,10 @@
 "use strict";
 
 // The guards `lobby-verify guards --mutate` breaks, one at a time, in a
-// scratch copy of the scripts: the file, the text as it stands there, what it
-// becomes, and the check that must then fail. The check's name begins with
-// the section that is run (lib/checks.js). The text must be in the file once.
+// scratch copy of the scripts, or of the site's source for a file in web/: the
+// file, the text as it stands there, what it becomes, and the check that must
+// then fail. The check's name begins with the section that is run
+// (lib/checks.js). The text must be in the file once.
 // No mutation can send anything off this computer. That holds in two places.
 // The stand-ins: the checks aim one only at this computer or at an address that
 // leads nowhere, and refuse anything else before it starts (harmless in
@@ -24,6 +25,7 @@ const FOUNDRY = "foundry-stand-in.js";
 const CLOSED = "lib/closed.js";
 const RUN = "lib/run.js";
 const EVIDENCE = "lib/evidence.js";
+const STYLES = "web/src/styles.css";
 
 const ALIKE = "store: both stores answer the same calls alike";
 
@@ -36,6 +38,11 @@ const shared = ["table", "soccer", "minecraft", "foundry"].flatMap((name) => [
 ]);
 
 const MUTATIONS = [
+  // ---- the screens. Each is built and every page opened, which takes longest, so they go first.
+  [STYLES, ".page {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n", ".page {\n  display: grid;\n", "fit: /foundry as a Member fits 390 by 844 with 32 px text"],
+  [STYLES, "@container (min-width: 14rem) {", "@container (min-width: 1rem) {", "fit: /lobby/admin as a Member fits 390 by 844 with 32 px text"],
+  [STYLES, "  min-height: 1.5rem;\n  margin-top: 0.375rem;\n", "  margin-top: 0.375rem;\n", "fit: /minecraft/admin as a Member fits 320 by 640 with 16 px text"],
+
   ...shared,
 
   // ---- the Access stand-in

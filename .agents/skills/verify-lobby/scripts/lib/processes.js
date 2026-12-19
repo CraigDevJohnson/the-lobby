@@ -52,13 +52,15 @@ function processes() {
 }
 
 // Is this command line a process the run started? Its program is the run's
-// own site binary or its check of the store, it is a browser on the run's own profile folder, or it is
-// one of the stand-ins writing its port into the run's scratch folder.
+// own site binary, its check of the store or a site the guards broke, it is a
+// browser on a profile in the run's scratch folder, or it is one of the
+// stand-ins writing its port there.
 function startedBy(run, command) {
   return (
     command.startsWith(run.site.binary) ||
     command.startsWith(path.join(run.scratch, "storecheck")) ||
-    command.includes(`--user-data-dir=${path.join(run.scratch, "browser")}`) ||
+    command.startsWith(path.join(run.scratch, "guards") + path.sep) ||
+    command.includes(`--user-data-dir=${run.scratch}${path.sep}`) ||
     (command.includes(run.scratch + path.sep) && /-stand-in\.js .*-stand-in\.port/.test(command))
   );
 }

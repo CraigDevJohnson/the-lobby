@@ -146,9 +146,10 @@ class Page {
     return this.pending.get(requestId) || "(unknown request)";
   }
 
-  // Reads one value from the page. Used only to look, never to act.
+  // Reads one value from the page, or what a promise of one gives. Used only
+  // to look, never to act.
   async read(expression) {
-    const { result } = await this.send("Runtime.evaluate", { expression, returnByValue: true });
+    const { result } = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     return result.value;
   }
 
@@ -343,7 +344,8 @@ class Page {
   }
 
   async screenshot(file, fullPage = false) {
-    const params = { format: "png" };
+    // Compressed for speed: a round of guards takes one of every page at every size.
+    const params = { format: "png", optimizeForSpeed: true };
     if (fullPage) {
       const { cssContentSize } = await this.send("Page.getLayoutMetrics");
       params.captureBeyondViewport = true;
