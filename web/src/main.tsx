@@ -12,6 +12,7 @@ const screens: Record<Page, () => Promise<ReactNode>> = {
       <WelcomePage notice={signInNotice(new URLSearchParams(window.location.search))} />
     )),
   checking: () => import("./App").then(({ App }) => <App />),
+  "not-found": () => import("./NotFound").then(({ NotFound }) => <NotFound />),
   privacy: () => import("./Privacy").then(({ Privacy }) => <Privacy />),
   soccer: () => import("./soccer/LetsPlanSoccer").then(({ LetsPlanSoccer }) => <LetsPlanSoccer />),
   minecraft: () => import("./minecraft/Launcher").then(({ Launcher }) => <Launcher />),

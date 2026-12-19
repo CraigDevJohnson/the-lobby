@@ -57,6 +57,7 @@ Keep implementation details out of the map. Name only the person's paths, stable
 
 - [Landing page](./landing-page.md) covers the public welcome, Home Screen icons and sign-in guidance, sign-in failures, the footer's links and Privacy.
 - [Let's Plan Soccer](./lets-plan-soccer.md) covers finding Teams three ways, choosing games, the final score of an earlier game, the calendar download, the Session link, the links that open Google Calendar or Outlook.com with it, a Team link opened and shared, the Next Session card, the outage notices, and the refusal of a Member link the site does not know.
+- [Not found](./not-found.md) covers the page an unknown address gets, the redirect of a page address with a slash or the wrong case, the addresses that must not redirect, and the answers that keep their plain or JSON form.
 - [Tool pages for a Visitor](./tool-pages-for-a-visitor.md) covers the pages and routes of the Tools behind sign-in, which must ask a Visitor to sign in and give nothing away.
 - [Shared wish list](./shared-wish-list.md) covers what a Share link's page shows when the link is not active.
 - [Family devices](./family-devices.md) covers the page at `/admin`, both profile downloads, the Owner command that writes the same files, and the page before the profiles are configured.

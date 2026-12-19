@@ -83,6 +83,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/signin", h.signin)
 	r.Post("/signout", h.signout)
 	r.Get("/signed-out", h.signedOut)
+	r.NotFound(h.notFound)
 }
 
 func (h *Handler) healthz(w http.ResponseWriter, _ *http.Request) {
