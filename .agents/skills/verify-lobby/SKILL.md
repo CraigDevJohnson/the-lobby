@@ -92,9 +92,10 @@ Rules for a run with sign-in:
 - `http --as-browser` sends the cookies the run's browser would send with that route, so the answer is the site's view of whoever is signed in there. The cookies are sent and never printed or saved.
 - `/admin` asks for an address first. The stand-in's list for it holds one: `adult@example.test`.
 - After a sign-out the site holds Sign in for a minute in that browser, and the signed-out page shows Sign in as `[disabled]` until the hold ends.
-- A fixture writes straight into the table stand-in a state the site cannot make in a run. It proves nothing about how its state came to be. Say in your report that you used it, and for what. There are two:
+- A fixture writes straight into the table stand-in a state the site cannot make in a run. It proves nothing about how its state came to be. Say in your report that you used it, and for what. There are three:
   - `lobby-verify fixture member-link EMAIL` writes an old Member link, because the site no longer makes one.
   - `lobby-verify fixture wish-added EMAIL TITLE WHEN` sets when the wish with that title on the Member's own list was added. `WHEN` is an RFC 3339 instant, such as `2025-06-15T12:00:00Z`, or `none` for a wish saved before the site kept dates. A run dates every wish it adds today, so it can make neither. Nothing else in the list changes, its revision included.
+  - `lobby-verify fixture wish-hold-ends EMAIL TITLE WHEN` sets the end of every hold on the wish with that title on the Member's own list, to a past instant such as `2026-12-01T00:00:00Z`. A hold lasts 24 hours and a run cannot wait that long. The list and its revision do not change.
 
 `lobby-verify cli -- site member ...` writes this run's stand-in and nothing else. `task member:add` changes a deployed environment and needs Craig's go-ahead.
 

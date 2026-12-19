@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { addMissingScheme, loadFamily, loadShared, moveWishToList, normalizeLinks, readQuantity, saveList, saveProblem, setPurchase, setReceived, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput, type Problem } from "./api.ts";
+import { addMissingScheme, loadFamily, loadShared, moveWishToList, normalizeLinks, readQuantity, saveList, saveProblem, setHold, setPurchase, setReceived, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput, type Problem } from "./api.ts";
 
 const list: ListInput = {
   id: "11111111111111111111111111111111",
@@ -421,4 +421,49 @@ test("a share link keeps its token in the fragment and reads back from it", () =
 test("quantity defaults to one and accepts whole numbers from one to ten", () => {
   for (const [entered, quantity] of [[null, 1], ["", 1], ["1", 1], ["10", 10], [" 3 ", 3], ["03", 3]] as const) assert.equal(readQuantity(entered), quantity);
   for (const entered of ["0", "11", "1.5", "-2", "1e1", "three"]) assert.equal(readQuantity(entered), 0, entered);
+});
+
+test("a wish's holds read as how many units are held and when the reader's own hold ends", async (t) => {
+  const ends = "2026-12-11T09:00:00Z";
+  const wishes = [
+    { quantity: undefined, purchase: { purchased: false, can_undo: false, total: 0, yours: 0, held: 1 } },
+    { quantity: 3, purchase: { purchased: false, can_undo: true, total: 1, yours: 1, held: 2, hold_ends: ends } },
+    { quantity: undefined, purchase: { purchased: false, can_undo: false } },
+  ];
+  server(t, { name: "Robin", wishes: wishes.map((item, i) => ({ id: String(i).repeat(32), title: "A wish", ...item })) });
+  const result = await loadShared(token);
+  assert.equal(result.kind, "ok");
+  assert.deepEqual(result.value.wishes.map(({ quantity, purchase }) => ({ quantity, purchase })), [
+    { quantity: 1, purchase: { purchased: false, total: 0, yours: 0, held: 1 } },
+    { quantity: 3, purchase: { purchased: false, total: 1, yours: 1, held: 2, holdEnds: new Date(ends) } },
+    { quantity: 1, purchase: { purchased: false, total: 0, yours: 0 } },
+  ]);
+});
+
+test("an answer with an unreadable hold is refused", async (t) => {
+  const marks = { purchased: false, can_undo: false, total: 0, yours: 0 };
+  for (const bad of [
+    { ...marks, held: 0 },
+    { ...marks, held: 11 },
+    { ...marks, held: 1.5 },
+    { ...marks, held: "1" },
+    { ...marks, hold_ends: "2026-12-11T09:00:00Z" },
+    { ...marks, held: 1, hold_ends: "soon" },
+    { ...marks, held: 1, hold_ends: 1765443600 },
+  ]) {
+    server(t, { ...list, editable: true, wishes: [{ ...wish, purchase: bad }] });
+    const result = await setPurchase(list.id, wish.id, { purchased: true });
+    assert.equal(result.kind === "problem" && result.code, "unavailable", JSON.stringify(bad));
+    t.mock.restoreAll();
+  }
+});
+
+test("a hold sends the list, the wish and whether to reserve or release", async (t) => {
+  const sent = server(t, { ...list, editable: true });
+  await setHold(list.id, wish.id, "reserve");
+  await setHold(list.id, wish.id, "release");
+  assert.deepEqual(sent.map(({ path, method, credentials, body }) => ({ path, method, credentials, body })), [
+    { path: "/api/wish/hold", method: "POST", credentials: "same-origin", body: { id: list.id, wish_id: wish.id, action: "reserve" } },
+    { path: "/api/wish/hold", method: "POST", credentials: "same-origin", body: { id: list.id, wish_id: wish.id, action: "release" } },
+  ]);
 });

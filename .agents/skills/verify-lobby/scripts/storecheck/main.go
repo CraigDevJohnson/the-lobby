@@ -49,6 +49,10 @@ var (
 	calIDs   = []string{"primary", "calendar-two", "calendar-three"}
 	teamIDs  = []string{"910101", "910102", "910201"}
 	base     = time.Now().UTC().Truncate(time.Second)
+	// instants are when calls on holds say they are made: a day apart at most,
+	// so that holds come to their ends between calls, and never in the past,
+	// so that the table has no reason to remove a hold's item by its time.
+	instants = []time.Time{base, base.Add(time.Hour), base.Add(24 * time.Hour), base.Add(24*time.Hour + time.Second), base.Add(49 * time.Hour)}
 	added    = time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 )
 
@@ -124,7 +128,7 @@ func class(err error) string {
 		name string
 	}{
 		{store.ErrRemoving, "removing"}, {store.ErrNotFound, "not found"}, {store.ErrConflict, "conflict"},
-		{store.ErrAccessChanged, "access changed"}, {store.ErrWishPurchased, "purchased"}, {store.ErrWishNotBuyer, "not buyer"},
+		{store.ErrAccessChanged, "access changed"}, {store.ErrWishPurchased, "purchased"}, {store.ErrWishHeld, "held"}, {store.ErrWishNotBuyer, "not buyer"},
 	} {
 		if errors.Is(err, each.err) {
 			return each.name
@@ -346,10 +350,10 @@ func (p *pair) one() {
 	// The wish lists' rules are most of the store's, and the connections' come
 	// next, so most calls go there. A Member who is not there, or is marked,
 	// can have none of it, so most calls are on one who is.
-	what := p.r.Intn(28)
+	what := p.r.Intn(30)
 	switch p.r.Intn(6) {
 	case 0, 1:
-		what = 22 + p.r.Intn(6)
+		what = 22 + p.r.Intn(8)
 	case 2:
 		what = 14 + p.r.Intn(8)
 	case 3:
@@ -492,7 +496,7 @@ func (p *pair) one() {
 		p.same("SetWishShare", func(s store.Store) (any, error) { return s.SetWishShare(p.ctx, by, l, share) })
 	case 24:
 		l, token := p.list(), pick(p, tokens)
-		purchase := store.WishPurchase{WishID: pick(p, wishIDs), Buyers: []string{pick(p, buyers)}, Units: p.r.Intn(4), AtLeast: p.r.Intn(3) == 0}
+		purchase := store.WishPurchase{WishID: pick(p, wishIDs), Buyers: []string{pick(p, buyers)}, Units: p.r.Intn(4), AtLeast: p.r.Intn(3) == 0, Now: pick(p, instants)}
 		if p.r.Intn(3) == 0 {
 			purchase.Buyers = append(purchase.Buyers, pick(p, buyers))
 		}
@@ -531,6 +535,21 @@ func (p *pair) one() {
 			source, destination, err := s.MoveWish(p.ctx, by, from, to, id)
 			return []store.WishList{source, destination}, err
 		})
+	case 28, 29:
+		l := p.list()
+		h := store.WishHold{WishID: pick(p, wishIDs), Buyer: pick(p, buyers), Now: pick(p, instants)}
+		if len(l.Wishes) > 0 && p.often() {
+			h.WishID = pick(p, l.Wishes).ID
+		}
+		by := p.editor(email, store.WishGrant)
+		if p.r.Intn(4) == 0 {
+			by = p.editor(p.ownerOf(l, email), store.WishGrant)
+		}
+		if what == 28 {
+			p.same("HoldWish", func(s store.Store) (any, error) { return s.HoldWish(p.ctx, l, by, h) })
+		} else {
+			p.same("ReleaseWishHold", func(s store.Store) (any, error) { return s.ReleaseWishHold(p.ctx, l, by, h) })
+		}
 	}
 }
 
@@ -713,4 +732,4 @@ func (p *pair) everything() {
 }
 
 // storeMethods is how many methods store.Store has that storecheck knows of.
-const storeMethods = 37
+const storeMethods = 39

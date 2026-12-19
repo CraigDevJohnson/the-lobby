@@ -304,7 +304,8 @@ func TestWishListWritesAreOneConditionalTransaction(t *testing.T) {
 		if err := json.Unmarshal([]byte((*bodies)[len(*bodies)-1]), &tx); err != nil {
 			t.Fatal(err)
 		}
-		if len(tx.TransactItems) != 2 {
+		// A delete also deletes the holds, whether or not there are any.
+		if len(tx.TransactItems) != 2 && !(len(tx.TransactItems) == 3 && tx.TransactItems[1]["Delete"].Key != nil) {
 			t.Fatalf("sent %s", (*bodies)[len(*bodies)-1])
 		}
 		return tx.TransactItems[0]["Update"], tx.TransactItems[1]
@@ -373,6 +374,9 @@ func TestWishListWritesAreOneConditionalTransaction(t *testing.T) {
 	if del := write["Delete"]; del.Key["id"]["S"] != "wish#personal#first#kid@example.com" || del.ConditionExpression != "#list = :list AND #revision = :revision" ||
 		del.ExpressionAttributeValues[":list"]["S"] != listA || del.ExpressionAttributeValues[":revision"]["N"] != "2" {
 		t.Fatalf("the delete sent %s", (*bodies)[len(*bodies)-1])
+	}
+	if !strings.Contains((*bodies)[len(*bodies)-1], `"Delete":{"Key":{"id":{"S":"`+wishHoldsKey("wish#personal#first#kid@example.com")+`"}},"TableName":"site-test-sessions"}`) {
+		t.Fatalf("the delete left the list's holds: %s", (*bodies)[len(*bodies)-1])
 	}
 	n := len(*bodies)
 	if err := d.DeleteWishList(ctx, editor("kid@example.com", "first", "wish"), WishList{ID: listA, Kind: WishPersonal}); !errors.Is(err, ErrConflict) || len(*bodies) != n {
@@ -457,8 +461,8 @@ func TestListWishListsShowsLiveMembershipsLists(t *testing.T) {
 	if err := json.Unmarshal([]byte((*bodies)[0]), &scan); err != nil {
 		t.Fatal(err)
 	}
-	if len(ops) != 1 || ops[0] != "Scan" || !scan.ConsistentRead || scan.FilterExpression != "#kind = :member OR #kind = :wish" ||
-		scan.ExpressionAttributeValues[":member"]["S"] != "member" || scan.ExpressionAttributeValues[":wish"]["S"] != "wish" {
+	if len(ops) != 1 || ops[0] != "Scan" || !scan.ConsistentRead || scan.FilterExpression != "#kind = :member OR #kind = :wish OR #kind = :holds" ||
+		scan.ExpressionAttributeValues[":member"]["S"] != "member" || scan.ExpressionAttributeValues[":wish"]["S"] != "wish" || scan.ExpressionAttributeValues[":holds"]["S"] != "wishholds" {
 		t.Fatalf("sent %v %s", ops, (*bodies)[0])
 	}
 

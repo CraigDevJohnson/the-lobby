@@ -87,7 +87,7 @@ export function MoveWish({ source, wish, destinations, saving, onMove, onCancel 
       </fieldset>
       <p id={notice}>
         {firstOpen
-          ? "The wish moves to the end of the new list. Any purchase marks on it will be cleared."
+          ? "The wish moves to the end of the new list. Any purchase marks and holds on it will be cleared."
           : "None of these lists can take this wish right now."}
       </p>
       <p role="status">{to && moveSharing(wish, source, to)}</p>

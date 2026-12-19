@@ -109,6 +109,8 @@ test("only a linked wish with units left can start a visit or add a mark", (t) =
     { ...wish, purchase: undefined },
     { ...wish, purchase: { purchased: true, total: 1, yours: 1 } },
     { ...wish, quantity: 2, purchase: { purchased: true, total: 3, yours: 0 } },
+    { ...wish, purchase: { purchased: false, total: 0, yours: 0, held: 1 } },
+    { ...wish, quantity: 3, purchase: { purchased: false, total: 1, yours: 0, held: 2 } },
   ]) {
     assert.equal(rememberVisit("list", item), null);
     assert.equal(markOne(item), null);
@@ -117,4 +119,9 @@ test("only a linked wish with units left can start a visit or add a mark", (t) =
   assert.deepEqual(markOne(wish), { purchased: true });
   assert.deepEqual(markOne({ ...wish, quantity: 3 }), { quantity: 1 });
   assert.deepEqual(markOne({ ...wish, quantity: 4, purchase: { purchased: false, total: 3, yours: 2 } }), { quantity: 3 });
+  // A hold the shopper has is a unit that is theirs to mark, and one another has is not.
+  const mine = { purchased: false, total: 0, yours: 0, held: 1, holdEnds: new Date("2026-12-11T09:00:00Z") };
+  assert.deepEqual(markOne({ ...wish, purchase: mine }), { purchased: true });
+  assert.deepEqual(markOne({ ...wish, quantity: 3, purchase: { ...mine, held: 3 } }), { quantity: 1 });
+  assert.deepEqual(markOne({ ...wish, quantity: 3, purchase: { purchased: false, total: 1, yours: 0, held: 1 } }), { quantity: 1 });
 });

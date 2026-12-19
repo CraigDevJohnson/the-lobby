@@ -21,12 +21,15 @@ export type WishInput = {
 };
 
 // How many of a wish shoppers have marked purchased in all, and how many of
-// those are the reader's. Purchased says every one asked for is marked.
-export type Purchase = { purchased: boolean; total: number; yours: number };
+// those are the reader's. Purchased says every one asked for is marked. Held
+// is how many of the rest are on hold now, by anyone, and holdEnds when the
+// reader's own hold ends. Both are left out when there is no hold.
+export type Purchase = { purchased: boolean; total: number; yours: number; held?: number; holdEnds?: Date };
 export type Wish = WishInput & { purchase?: Purchase; addedAt?: Date };
 // A purchase change is purchased, for a wish asking for one, or how many of
 // it the shopper bought, none to undo.
 export type PurchaseChange = { purchased: boolean } | { quantity: number };
+export type HoldAction = "reserve" | "release";
 
 type ListDetails = {
   id: string;
@@ -151,15 +154,25 @@ function parseDate(value: unknown): Date | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
+function parseHeld({ held, hold_ends }: Record<string, unknown>): Pick<Purchase, "held" | "holdEnds"> | null {
+  if (held === undefined) return hold_ends === undefined ? {} : null;
+  if (!count(held) || held < 1) return null;
+  if (hold_ends === undefined) return { held };
+  const holdEnds = parseDate(hold_ends);
+  return holdEnds ? { held, holdEnds } : null;
+}
+
 function parsePurchase(value: unknown): Purchase | null {
   if (!record(value) || typeof value.purchased !== "boolean" || typeof value.can_undo !== "boolean") return null;
   const { purchased, can_undo, total, yours } = value;
+  const held = parseHeld(value);
+  if (!held) return null;
   if (total === undefined && yours === undefined) {
     if (can_undo && !purchased) return null;
-    return { purchased, total: Number(purchased), yours: Number(can_undo) };
+    return { purchased, total: Number(purchased), yours: Number(can_undo), ...held };
   }
   if (!count(total) || !count(yours) || can_undo !== (yours > 0) || yours > total) return null;
-  return { purchased, total, yours };
+  return { purchased, total, yours, ...held };
 }
 
 function parseWishInput(value: Record<string, unknown>): WishInput | null {
@@ -312,6 +325,10 @@ export function moveWishToList(from: ListDetails, to: ListDetails, wishID: strin
 
 export function setPurchase(listID: string, wishID: string, change: PurchaseChange) {
   return request("/api/wish/purchase", json("POST", { id: listID, wish_id: wishID, ...change }), parseList);
+}
+
+export function setHold(listID: string, wishID: string, action: HoldAction) {
+  return request("/api/wish/hold", json("POST", { id: listID, wish_id: wishID, action }), parseList);
 }
 
 export function loadShared(token: string, signal?: AbortSignal) {

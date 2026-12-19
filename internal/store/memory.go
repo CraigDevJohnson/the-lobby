@@ -582,6 +582,14 @@ func (m *Memory) SetWishPurchase(_ context.Context, target WishList, token strin
 	return m.changeWish(purchaseWish(target, token, shopper, p))
 }
 
+func (m *Memory) HoldWish(_ context.Context, target WishList, shopper WishEditor, h WishHold) (WishList, error) {
+	return m.changeWish(holdChange(target, shopper, h, WishList.held))
+}
+
+func (m *Memory) ReleaseWishHold(_ context.Context, target WishList, shopper WishEditor, h WishHold) (WishList, error) {
+	return m.changeWish(holdChange(target, shopper, h, WishList.released))
+}
+
 func (m *Memory) GetSharedWishList(_ context.Context, token string) (WishList, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

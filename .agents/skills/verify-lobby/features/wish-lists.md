@@ -6,7 +6,7 @@ A Member with the Wish Lists grant keeps a list of gift ideas, sees the family's
 
 - `wish-start` starts the Member's own list.
 - `wish-add` adds a wish, and `wish-remove` removes one. Both are read again from the site.
-- `wish-move` moves an active wish between editable lists, including the editor’s own list, and clears its purchase marks after confirmation.
+- `wish-move` moves an active wish between editable lists, including the editor’s own list, and clears its purchase marks and holds after confirmation.
 - `wish-added` shows when each wish was added, to its editor, to the family and on a Share link, and the share panel says so. An edit, a move and every later save keep the date. A wish saved before the site kept dates shows none, and Your purchases shows no dates.
 - `wish-conflict` refuses a change made on a page that is behind, when the list was saved from somewhere else since, and keeps what was typed.
 - `wish-family` shows one Member's list, with its wishes, to another Member.
@@ -17,6 +17,7 @@ A Member with the Wish Lists grant keeps a list of gift ideas, sees the family's
 - `wish-shopper` opens an active Share link for someone who is not signed in: the list that link was made for and no other. A link nobody made opens none, while lists are shared.
 - `wish-purchase` marks a wish purchased for other shoppers, lets the same browser undo it, and hides the mark from the list's owner on `/wish` and on the Share link. What the owner's page reads from the site, and the dates the family and the shoppers see, stay as they were.
 - `wish-external-links` links a list to wish lists at other stores and removes the links. Each shows as that store's logo, or as a globe and the address for a store the site does not know, linked to the store's list, to the editor, to the family and on a Share link, under the words "External wish lists". A list without any shows nothing about them. A link typed without its scheme, such as `lists.shop.example/two`, is saved with `https://`. The browser refuses a link that is not a web address before it sends anything.
+- `wish-hold` holds one unit of a wish for 24 hours for a signed-in shopper: other shoppers and a Share link see it held and never by whom, the recipient's answer does not change, the holder releases it in Your purchases or spends it with **Mark purchased**, and a hold that has ended keeps no unit back. With two wanted, the hold keeps its own unit while the guest buys the other.
 - `wish-purchase-taken` refuses to mark a wish that another shopper has marked since the page was opened.
 - `wish-find` shows a shopper, under **Find a gift** in the family picker, the active wishes they can buy on every list but their own, never a Received one, starting on Available. Budget, Occasion, search and purchase status hold across every list, so Under $25 leaves out untagged wishes even on a list with no match, and a wish for two with one bought stays. **Show in list** opens the right list, two lists holding one wish ID included, with focus on that wish, and **Back to Find a gift** brings back the same search, read again after a purchase, an empty match included. A list deleted with its Member never shows.
 - `wish-game` shows the family a wish, then reveals its list name. Keyboard play keeps purchase details off the shared screen.
@@ -123,6 +124,216 @@ lobby-verify browser expect --role heading --name "A drum"
 lobby-verify browser expect --role heading --name "A flute"
 lobby-verify browser expect --role button --text "Mark purchased" --absent
 lobby-verify file site.log --match '"path":"/api/wish/move"' --match '"status":200' --match 'Mozilla/' --count 2
+```
+
+- **Hold a wish** (`wish-hold`). Use a fresh signed-in run or continue after the steps above. The three new Members must be absent at the start. Gardener lists A trowel and Seed packets, which she wants two of, and shares the list. Holder holds one unit, and Buyer, the guest and Gardener each look. Every step goes through the page, except the guest's purchase requests and the fixture. Report those separately.
+
+```sh
+lobby-verify cli -- site member add gardener@example.test wish
+lobby-verify cli -- site member add holder@example.test wish
+lobby-verify cli -- site member add buyer@example.test wish
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "gardener@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Start your list"
+lobby-verify browser fill --role textbox --name "Name your family will see" --value "Gardener"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser expect --role status --text "List saved."
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "A trowel"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser expect --role heading --name "A trowel"
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "Seed packets"
+lobby-verify browser fill --role spinbutton --name "Quantity" --value "2"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser expect --role heading --name "Seed packets"
+lobby-verify browser click --role button --name "Share"
+lobby-verify browser click --role button --name "Turn on sharing"
+lobby-verify browser expect --role textbox --name "Share link" --value-contains "/wish/shared#"
+grep -ho "/wish/shared#[0-9a-f]\{64\}" "$(lobby-verify where)"/*.aria.txt | tail -n 1 | tee "$(lobby-verify where)/trowel.link" | grep -c shared
+lobby-verify browser click --role button --name "Done"
+lobby-verify http GET /api/wish --as-browser --expect-status 200 --save gardener-before.json
+```
+
+  Holder holds the trowel. Holding spends no unit: the wish is still Available to mark purchased, and focus goes to **Release hold**, the control that now answers the same wish.
+
+```sh
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "holder@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Gardener"
+lobby-verify browser expect --role button --name "Release hold : A trowel" --absent --timeout 1000
+lobby-verify browser expect --role button --name "Hold for 24 hours : A trowel"
+lobby-verify browser expect --role button --name "Hold for 24 hours : Seed packets"
+lobby-verify browser click --role button --name "Hold for 24 hours : A trowel"
+lobby-verify browser expect --role status --text "Holding one of A trowel for you for 24 hours."
+lobby-verify browser expect --role button --name "Release hold : A trowel" --state focused
+lobby-verify browser expect --role button --name "Mark purchased : A trowel"
+lobby-verify browser expect --role paragraph --text "Held for you until"
+```
+
+  Buyer, another Member, sees the trowel held and cannot buy it, hold it or release it. The list count and Find a gift both leave it out of Available, and **Any** brings it back, still held.
+
+```sh
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "buyer@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Gardener"
+lobby-verify browser expect --role paragraph --text "On hold for now." --in "region=Gardener's list"
+lobby-verify browser expect --role button --name "Mark purchased : A trowel" --absent --timeout 1000
+lobby-verify browser expect --role button --name "Hold for 24 hours : A trowel" --absent --timeout 1000
+lobby-verify browser expect --role button --name "Release hold : A trowel" --absent --timeout 1000
+lobby-verify browser expect --role button --name "Hold for 24 hours : Seed packets"
+lobby-verify browser expect --role paragraph --text "Held for you" --absent --timeout 1000
+lobby-verify browser expect --role status --text "2 wishes, 1 still available."
+lobby-verify browser click --role button --name "Find a gift"
+lobby-verify browser expect --role heading --name "A trowel" --absent --timeout 1000
+lobby-verify browser expect --role heading --name "Seed packets"
+lobby-verify browser select --role combobox --name "Purchase status" --option "Any"
+lobby-verify browser expect --role heading --name "A trowel"
+lobby-verify browser expect --role paragraph --text "On hold for now."
+```
+
+  A guest on the Share link sees it held, with no one named and no way to hold. Its purchase request, which a page would not offer, is refused as held.
+
+```sh
+lobby-verify browser fresh
+lobby-verify browser open /
+lobby-verify browser open "$(cat "$(lobby-verify where)/trowel.link")"
+lobby-verify browser expect --role heading --name "A trowel"
+lobby-verify browser expect --role paragraph --text "On hold for now." --in list
+lobby-verify browser expect --role button --name "Mark purchased : A trowel" --absent --timeout 1000
+lobby-verify browser expect --role button --text "Hold for 24 hours" --absent --timeout 1000
+lobby-verify browser expect --role button --name "Mark purchased : Seed packets"
+lobby-verify browser expect --role status --text "2 wishes, 1 still available."
+lobby-verify http POST /api/wish/shared --header "Content-Type: application/json" --data "{\"token\":\"$(cut -d '#' -f 2 "$(lobby-verify where)/trowel.link")\"}" --expect-status 200 --save trowel-shared.json
+lobby-verify http POST /api/wish/shared/purchase --header "Content-Type: application/json" --data "{\"token\":\"$(cut -d '#' -f 2 "$(lobby-verify where)/trowel.link")\",\"wish_id\":\"$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).wishes.find((wish) => wish.title === process.argv[2]).id' "$(lobby-verify where)/http/trowel-shared.json" "A trowel")\",\"purchased\":true}" --expect-status 409 --expect-body '"code":"held"'
+```
+
+  Gardener, the recipient, sees nothing: no hold on her list or on her own Share link, and the answer her page reads is the one it read before, byte for byte.
+
+```sh
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "gardener@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role heading --name "A trowel" --in "region=Gardener's list"
+lobby-verify browser expect --role paragraph --text "hold" --absent --timeout 1000
+lobby-verify browser expect --role button --text "hold" --absent --timeout 1000
+lobby-verify http GET /api/wish --as-browser --expect-status 200 --save gardener-after.json
+cmp "$(lobby-verify where)/http/gardener-before.json" "$(lobby-verify where)/http/gardener-after.json"
+lobby-verify browser open "$(cat "$(lobby-verify where)/trowel.link")"
+lobby-verify browser expect --role paragraph --text "This is your list, so purchase marks are hidden."
+lobby-verify browser expect --role paragraph --text "On hold" --absent --timeout 1000
+```
+
+  Holder finds the hold, and only the hold, under Your purchases, and releases it there. The wish leaves the page, focus goes to its heading, and the answer holds nothing.
+
+```sh
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "holder@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Your purchases"
+lobby-verify browser expect --role heading --name "A trowel" --in "region=Your purchases"
+lobby-verify browser expect --role paragraph --text "Held for you until" --in "region=Your purchases"
+lobby-verify browser expect --role heading --name "Seed packets" --in "region=Your purchases" --absent --timeout 1000
+lobby-verify browser click --role button --name "Release hold : A trowel"
+lobby-verify browser expect --role heading --name "A trowel" --in "region=Your purchases" --absent --timeout 1000
+lobby-verify browser expect --role status --text "Released your hold on A trowel."
+lobby-verify http GET /api/wish --as-browser --expect-status 200 --save holder-released.json
+lobby-verify file http/holder-released.json --match "held" --none
+```
+
+  The hold ends. A run cannot wait a day, so the fixture `wish-hold-ends` moves it to a past instant, as the day going by would. Buyer reads the list again with no trace of it, and buys the trowel. Holder, reading it again, sees it purchased and no hold.
+
+```sh
+lobby-verify browser click --role button --name "Gardener"
+lobby-verify browser click --role button --name "Hold for 24 hours : A trowel"
+lobby-verify browser expect --role status --text "Holding one of A trowel for you for 24 hours."
+lobby-verify fixture wish-hold-ends gardener@example.test "A trowel" 2026-12-01T00:00:00Z
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "buyer@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Gardener"
+lobby-verify browser expect --role paragraph --text "hold" --absent --timeout 1000
+lobby-verify browser expect --role status --text "2 wishes, 2 still available."
+lobby-verify browser click --role button --name "Mark purchased : A trowel"
+lobby-verify browser expect --role status --text "Marked A trowel purchased."
+lobby-verify browser expect --role paragraph --text "Purchased" --in "region=Gardener's list"
+lobby-verify http GET /api/wish --as-browser --expect-status 200 --save buyer-after.json
+lobby-verify file http/buyer-after.json --match "hold" --none
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "holder@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Gardener"
+lobby-verify browser expect --role paragraph --text "Held for you" --absent --timeout 1000
+lobby-verify browser expect --role button --name "Release hold : A trowel" --absent --timeout 1000
+lobby-verify browser expect --role paragraph --text "Purchased" --in "region=Gardener's list"
+```
+
+  Quantity two. Holder holds one of the Seed packets, which tells the wish how many are held without telling it who by. The guest buys one. The unit left is Holder's, so Buyer and the guest are refused it and Holder's own **Mark purchased** spends the hold on exactly one unit, not two.
+
+```sh
+lobby-verify browser click --role button --name "Hold for 24 hours : Seed packets"
+lobby-verify browser expect --role status --text "Holding one of Seed packets for you for 24 hours."
+lobby-verify browser expect --role paragraph --text "0 of 2 purchased"
+lobby-verify browser expect --role paragraph --text "Held for you until"
+lobby-verify browser expect --role button --name "Release hold : Seed packets" --state focused
+lobby-verify browser expect --role combobox --name "How many you bought of Seed packets" --value "1"
+lobby-verify browser fresh
+lobby-verify browser open /
+lobby-verify browser open "$(cat "$(lobby-verify where)/trowel.link")"
+lobby-verify browser expect --role paragraph --text "1 on hold for now." --in list
+lobby-verify browser click --role button --name "Mark purchased : Seed packets"
+lobby-verify browser expect --role status --text "You marked 1 purchased for Seed packets."
+lobby-verify browser expect --role paragraph --text "1 of 2 purchased, 1 by you"
+lobby-verify browser expect --role button --name "Hold for 24 hours" --absent --timeout 1000
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "buyer@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Gardener"
+lobby-verify browser expect --role paragraph --text "1 of 2 purchased"
+lobby-verify browser expect --role paragraph --text "1 on hold for now."
+lobby-verify browser expect --role button --name "Mark purchased : Seed packets" --absent --timeout 1000
+lobby-verify browser expect --role button --name "Hold for 24 hours : Seed packets" --absent --timeout 1000
+lobby-verify browser expect --role status --text "2 wishes, 0 still available."
+lobby-verify http POST /api/wish/shared --header "Content-Type: application/json" --data "{\"token\":\"$(cut -d '#' -f 2 "$(lobby-verify where)/trowel.link")\"}" --expect-status 200 --save trowel-shared-two.json
+lobby-verify http POST /api/wish/shared/purchase --header "Content-Type: application/json" --data "{\"token\":\"$(cut -d '#' -f 2 "$(lobby-verify where)/trowel.link")\",\"wish_id\":\"$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).wishes.find((wish) => wish.title === process.argv[2]).id' "$(lobby-verify where)/http/trowel-shared-two.json" "Seed packets")\",\"quantity\":1}" --expect-status 409 --expect-body '"code":"held"'
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "holder@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Gardener"
+lobby-verify browser expect --role paragraph --text "Held for you until"
+lobby-verify browser expect --role paragraph --text "1 of 2 purchased"
+lobby-verify browser click --role button --name "Mark purchased : Seed packets"
+lobby-verify browser expect --role status --text "You marked 1 purchased for Seed packets."
+lobby-verify browser expect --role paragraph --text "Purchased" --in "region=Gardener's list" --count 2
+lobby-verify browser expect --role paragraph --text "You marked 1." --in "region=Gardener's list"
+lobby-verify browser expect --role paragraph --text "hold" --absent --timeout 1000
+lobby-verify browser open /wish
+lobby-verify browser click --role button --name "Gardener"
+lobby-verify browser expect --role paragraph --text "You marked 1." --in "region=Gardener's list"
+lobby-verify browser expect --role paragraph --text "hold" --absent --timeout 1000
+lobby-verify http GET /api/wish --as-browser --expect-status 200 --save holder-final.json
+lobby-verify file http/holder-final.json --match "hold" --none
 ```
 
 - **Find a gift** (`wish-find`). Use a fresh signed-in run or continue after the steps above. The three new Members must be absent at the start. Niece adds five wishes and moves one to Received. Neither of Nephew’s two wishes has the Under $25 tag. Gifter creates a personal list and manages Cousin’s list. One fixture request saves a second Paint set on Cousin’s list with the same ID as Niece’s. Report this setup step separately. All shopping actions go through the page.
@@ -340,7 +551,7 @@ lobby-verify browser press --key Escape
 lobby-verify browser expect --role button --name "Play Whose wish?" --state focused
 ```
 
-- **Proof.** For each sub-feature, report the control's files and the files after the action. For `wish-purchase`, report both shoppers' files, the family's and the owner's on both pages. The owner's show nothing by themselves: the family's, with the mark on them, are their control. For `wish-added`, report the editor's files, the family's and the shopper's, the two answers the owner's page read and the four files of titles and dates that `cmp` compared. Say that the fixture `wish-added` wrote the dates of A yo-yo and A puzzle and took A ball's away. For `wish-external-links`, report the shopper's files before the links, the editor's, the family's and the shopper's with them, the editor's and the shopper's after the removal, and the answers saved as `book-links-before.json` and `links-removed.json`. For `wish-find`, report the files of the control on Gifter's own list, the default and Under $25 views, each `--state focused` check, the empty match after the purchase, Cousin's list opened from the same ID, the views after the removal, and `find-same-id.json` and `find-after-remove.json`. Say that a request saved Niece's Paint set ID on Cousin's list. For `wish-focus`, report the file of each check with `--state focused` and of the check beside it without, `puts-before.txt` and the `file` check of `site.log` after the slow save, and say that the slow save stopped the run's table stand-in with a signal.
+- **Proof.** For each sub-feature, report the control's files and the files after the action. For `wish-hold`, report Holder's files before and after the hold, Buyer's, the guest's and Gardener's, the `409` of the guest's purchase request, `gardener-before.json` and `gardener-after.json` with the result of `cmp`, the files of Your purchases before and after the release, and the files of the two quantities. Say that the fixture `wish-hold-ends` moved the hold to a past instant, and that a request, not the page, was the guest's refused purchase. For `wish-purchase`, report both shoppers' files, the family's and the owner's on both pages. The owner's show nothing by themselves: the family's, with the mark on them, are their control. For `wish-added`, report the editor's files, the family's and the shopper's, the two answers the owner's page read and the four files of titles and dates that `cmp` compared. Say that the fixture `wish-added` wrote the dates of A yo-yo and A puzzle and took A ball's away. For `wish-external-links`, report the shopper's files before the links, the editor's, the family's and the shopper's with them, the editor's and the shopper's after the removal, and the answers saved as `book-links-before.json` and `links-removed.json`. For `wish-find`, report the files of the control on Gifter's own list, the default and Under $25 views, each `--state focused` check, the empty match after the purchase, Cousin's list opened from the same ID, the views after the removal, and `find-same-id.json` and `find-after-remove.json`. Say that a request saved Niece's Paint set ID on Cousin's list. For `wish-focus`, report the file of each check with `--state focused` and of the check beside it without, `puts-before.txt` and the `file` check of `site.log` after the slow save, and say that the slow save stopped the run's table stand-in with a signal.
 
 ## Gotchas
 
@@ -349,6 +560,7 @@ lobby-verify browser expect --role button --name "Play Whose wish?" --state focu
 - A second `/wish/shared#...` address opened while the page is open changes only what follows the `#`. Open `/` in between, as the steps do.
 - The paragraph about marking says `Other shoppers see Purchased without your name.` It is not in the list, so `--in list` keeps it from being taken for a mark.
 - The two refusals here are the site's. That the store holds a write to what was read, when two writes race, is not driven: the browser has one tab. `lobby-verify guards` asks the store and the table stand-in the same questions one after the other, which does not show a race either.
+- A run cannot wait a day, so `lobby-verify fixture wish-hold-ends` writes a past instant over every hold on a wish, straight into the table stand-in. It proves nothing about how long the site holds for, which the Go tests prove with a clock they set, only what the site does with a hold that has ended. The table's own removal of an expired item (TTL) is not driven.
 - A run cannot make a wish added on another day, or one saved before the site kept dates, so `lobby-verify fixture wish-added` writes those dates straight into the table stand-in. It proves nothing about how a date came to be, only what the site does with it.
 - The fixtures' instants are at midday UTC, so the page shows the same day from UTC−11 to UTC+11. The recipe writes those days as the helper's browser shows them, in US English. Today's day differs between runs and between time zones, so a check finds it by the word `Added` alone.
 - From 2027 on, A puzzle shows its year too. `Added Nov 20` still matches it then, and the check for no year asks only for this year's.

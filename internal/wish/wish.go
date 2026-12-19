@@ -99,6 +99,7 @@ func (t *Tool) Routes(r chi.Router) {
 	r.Post(MovePath, t.move)
 	r.Post(SharePath, t.setShare)
 	r.Post(PurchasePath, t.purchase)
+	r.Post(HoldPath, t.hold)
 	r.Post(SharedPath, t.shared)
 	r.Post(SharedPurchasePath, t.sharedPurchase)
 }
@@ -140,11 +141,16 @@ func (q *quantity) UnmarshalJSON(b []byte) error {
 // purchaseJSON is a wish's purchases as a shopper sees them: how many units
 // are bought in all, and how many of them are the shopper's. Purchased says
 // every unit asked for is bought, and CanUndo that some are the shopper's.
+// Held is how many unbought units are held now, by anyone, and HoldEnds when
+// the shopper's own hold ends, when they have one. Who else holds is never
+// said.
 type purchaseJSON struct {
-	Purchased bool `json:"purchased"`
-	CanUndo   bool `json:"can_undo"`
-	Total     int  `json:"total"`
-	Yours     int  `json:"yours"`
+	Purchased bool   `json:"purchased"`
+	CanUndo   bool   `json:"can_undo"`
+	Total     int    `json:"total"`
+	Yours     int    `json:"yours"`
+	Held      int    `json:"held,omitempty"`
+	HoldEnds  string `json:"hold_ends,omitempty"`
 }
 
 // listJSON is one list as the page shows it. It never carries the owner's
@@ -186,24 +192,26 @@ func (t *Tool) family(w http.ResponseWriter, r *http.Request) {
 		Lists     []listJSON `json:"lists"`
 		CanManage bool       `json:"can_manage"`
 	}{Lists: make([]listJSON, 0, len(lists)), CanManage: slices.Contains(m.Tools, ManageGrant)}
+	now := t.now()
 	for _, l := range lists {
-		out.Lists = append(out.Lists, shown(l, m))
+		out.Lists = append(out.Lists, shown(l, m, now))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-// shown is a list as m sees it: a personal list is editable only by the
-// membership that made it, and a managed list by whoever may manage lists.
-func shown(l store.WishList, m store.Member) listJSON {
+// shown is a list as m sees it at now: a personal list is editable only by
+// the membership that made it, and a managed list by whoever may manage
+// lists.
+func shown(l store.WishList, m store.Member, now time.Time) listJSON {
 	isRecipient := recipient(l, m)
 	editable := isRecipient || l.Kind == store.WishManaged && slices.Contains(m.Tools, ManageGrant)
 	buyer := wishShopper{}
 	if !isRecipient {
 		buyer.key = memberBuyer(m)
 	}
-	out := listJSON{ID: l.ID, Kind: l.Kind, Name: l.Name, Notes: ptrOr(l.Notes, ""), Links: slices.Clone(ptrOr(l.Links, nil)), Revision: l.Revision, Wishes: shownWishes(l.Wishes, l.Purchases, buyer, true), Editable: editable}
+	out := listJSON{ID: l.ID, Kind: l.Kind, Name: l.Name, Notes: ptrOr(l.Notes, ""), Links: slices.Clone(ptrOr(l.Links, nil)), Revision: l.Revision, Wishes: shownWishes(l, l.Wishes, buyer, true, now), Editable: editable}
 	if editable {
-		out.Received = shownWishes(l.Received, nil, wishShopper{}, true)
+		out.Received = shownWishes(store.WishList{}, l.Received, wishShopper{}, true, now)
 	}
 	if editable && l.Share.Token != "" {
 		out.Share = &shareJSON{Token: l.Share.Token, ShowNotes: l.Share.ShowNotes, ShowListNotes: l.Share.ShowListNotes}
@@ -211,7 +219,10 @@ func shown(l store.WishList, m store.Member) listJSON {
 	return out
 }
 
-func shownWishes(list []store.Wish, purchases map[string]map[string]int, buyer wishShopper, showNotes bool) []wishJSON {
+// shownWishes is list as buyer sees it at now, with the purchases and holds
+// l keeps for them. Nobody is shown them when the buyer is nobody, as the
+// recipient is not.
+func shownWishes(l store.WishList, list []store.Wish, buyer wishShopper, showNotes bool, now time.Time) []wishJSON {
 	wishes := make([]wishJSON, 0, len(list))
 	mine := buyer.buyers()
 	for _, x := range list {
@@ -228,13 +239,18 @@ func shownWishes(list []store.Wish, purchases map[string]map[string]int, buyer w
 		}
 		if buyer.key != "" {
 			total, yours := 0, 0
-			for key, n := range purchases[x.ID] {
+			for key, n := range l.Purchases[x.ID] {
 				total += n
 				if slices.Contains(mine, key) {
 					yours += n
 				}
 			}
 			item.Purchase = &purchaseJSON{Purchased: total >= wanted, CanUndo: yours > 0, Total: total, Yours: yours}
+			held := l.ActiveHolds(x.ID, now)
+			item.Purchase.Held = len(held)
+			if i := slices.IndexFunc(held, func(h store.Hold) bool { return slices.Contains(mine, h.Buyer) }); i >= 0 {
+				item.Purchase.HoldEnds = time.Unix(held[i].Until, 0).UTC().Format(time.RFC3339)
+			}
 		}
 		wishes = append(wishes, item)
 	}
@@ -285,7 +301,7 @@ func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.Log.Info("wish lists: list saved", "kind", saved.Kind)
-	writeJSON(w, http.StatusOK, shown(saved, m))
+	writeJSON(w, http.StatusOK, shown(saved, m, t.now()))
 }
 
 func createdListID(l store.WishList, m store.Member) string {
@@ -371,7 +387,7 @@ func (t *Tool) received(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.Log.Info("wish lists: received changed", "action", action, "kind", saved.Kind)
-	writeJSON(w, http.StatusOK, shown(saved, m))
+	writeJSON(w, http.StatusOK, shown(saved, m, t.now()))
 }
 
 func (t *Tool) editor(w http.ResponseWriter, m store.Member, kinds ...string) (store.WishEditor, bool) {
