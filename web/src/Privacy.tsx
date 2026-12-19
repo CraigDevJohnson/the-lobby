@@ -142,6 +142,10 @@ const TOPICS = [
           Google account.
         </p>
         <p>
+          <strong>Add to Google Calendar</strong> under a Session link gives Google the link when you open it, as pasting
+          it there does. <strong>Add to Outlook.com</strong> gives Microsoft the link and your Teams’ names.
+        </p>
+        <p>
           If you sign in or connect Google Calendar with Teams chosen, this tab remembers those Teams and which games
           you checked, so they’re there when you come back.
         </p>

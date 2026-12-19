@@ -13,12 +13,14 @@ import {
   earlierName,
   fieldName,
   gameWhen,
+  googleAddLink,
   hasActiveDailyUpdate,
   hasNoGamesLeft,
   matchup,
   MAX_TEAMS,
   nextSummary,
   NO_PICKS,
+  outlookAddLink,
   reduce,
   teamIDs,
   teamLink,
@@ -162,6 +164,24 @@ test("a game names the other side", () => {
 test("Apple Calendar opens a webcal address", () => {
   assert.equal(webcal("https://lobby.example/soccer/link/abc.ics"), "webcal://lobby.example/soccer/link/abc.ics");
   assert.equal(webcal("http://127.0.0.1:8080/soccer/link/abc.ics"), "webcal://127.0.0.1:8080/soccer/link/abc.ics");
+});
+
+test("Google Calendar's add page gets the link's webcal address whole", () => {
+  const add = new URL(googleAddLink("https://lobby.example/soccer/link/a!b%21.ics?x=1&y=2#top"));
+  assert.equal(add.origin + add.pathname, "https://calendar.google.com/calendar/r");
+  assert.deepEqual([...add.searchParams], [["cid", "webcal://lobby.example/soccer/link/a!b%21.ics?x=1&y=2#top"]]);
+  assert.equal(add.hash, "");
+  assert.match(add.search, /^\?cid=webcal%3A%2F%2Flobby\.example%2Fsoccer%2Flink%2F/);
+});
+
+test("Outlook.com's add page gets the link and the Teams' names whole", () => {
+  const link = "https://lobby.example/soccer/link/a!b%21.ics?x=1&y=2#top";
+  const add = new URL(outlookAddLink(link, "Red & Blue, Río #2 and A+B"));
+  assert.equal(add.origin + add.pathname, "https://outlook.live.com/calendar/0/addfromweb");
+  assert.deepEqual([...add.searchParams], [["url", link], ["name", "Red & Blue, Río #2 and A+B"]]);
+  assert.equal(add.hash, "");
+  // Spaces are %20: a page that decodes with decodeURIComponent keeps a "+".
+  assert.match(add.search, /&name=Red%20%26%20Blue/);
 });
 
 test("a field given as a bare number is named", () => {

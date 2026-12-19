@@ -191,3 +191,10 @@ These captures show the local site after opening a Team link to two fictional Te
 
 - [Desktop](soccer-team-link-desktop.png) shows **Team link copied** under Selected teams at 1280 × 900.
 - [Phone](soccer-team-link-phone.png) shows the same at 390 × 844, after the share sheet was refused.
+
+## Open a calendar with the Session link
+
+These captures show the local site after making a Session link for two fictional Teams. Local Chrome ran with the stand-in soccer backend. What Google Calendar and Outlook.com show after the press stays unverified here.
+
+- [Desktop](soccer-provider-links-desktop.png) shows **Add to Google Calendar** under the Session link at 1280 × 900.
+- [Phone](soccer-provider-links-phone.png) shows **Add to Outlook.com** at 390 × 844.

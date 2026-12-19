@@ -14,6 +14,7 @@ Let's Plan Soccer puts a Team's games in a person's calendar, with no sign-in. A
 - `soccer-games` checks a Team's remaining games, shows earlier ones under All games, counts what is selected, and shows a game between two chosen Teams once.
 - `soccer-download` downloads a calendar file with exactly the checked games.
 - `soccer-link` makes a Session link with every game of the chosen Teams, which a calendar app can fetch once the page has made it, and which the site's log records without its token.
+- `soccer-provider-links` offers Add to Google Calendar or Add to Outlook.com once a Session link is made, with the link in its address.
 - `soccer-member-link-unknown` refuses a calendar app that asks for a Member link the site does not know, without asking the backend, and logs the request without the link's secret.
 - `soccer-next-session` offers the Teams that may carry on a Team from an ended Session.
 - `soccer-team-link` opens the page from a Team link with its Teams chosen and their remaining games checked, and makes such a link with Share these teams.
@@ -69,6 +70,48 @@ Preconditions:
 - **No games left.** A Team from an ended Session, found by its Team ID. Run `lobby-verify browser open /soccer`, `lobby-verify browser click --role button --name "Use a Team ID"`, `lobby-verify browser fill --role textbox --name "Team ID" --value "900101"` and `lobby-verify browser click --role button --name "Find team"`, then `lobby-verify browser expect --text "No games left" --in "region=Find a team"`. Add it: `lobby-verify browser click --role button --name "Add team : Verify Rovers, Team ID 900101"`. The one match folds away and its line takes focus: `lobby-verify browser expect --role paragraph --name "Added Verify Rovers" --state focused`. Run `lobby-verify browser expect --text "No games left" --in "region=Selected teams"` and `lobby-verify browser expect --text "No remaining games. The Session may be finished."`. Control: `lobby-verify browser expect --role region --name "Next Session" --absent --timeout 1000` and `lobby-verify browser expect --text "has no games left right now" --absent --timeout 1000`. Ask for a Session link: `lobby-verify browser click --role radio --name "Apple Calendar"` and `lobby-verify browser click --role radio --name "Session link"`, then `lobby-verify browser expect --role status --text "Verify Rovers has no games left right now. If its Session is over, a Session link won't follow it into the next one."`. Follow it: `lobby-verify browser click --role button --name "Find next Session's team" --in "region=Get your calendar"`. The requests line shows `200 GET /api/soccer/teams/900101/next`. Run `lobby-verify browser expect --role heading --name "Next Session" --state focused --url "/soccer?after=900101"`.
 - **No backend.** This state needs a run of its own, launched without a backend. Run `lobby-verify launch --no-soccer`. If it exits 1, leave out the rest of this step, its cleanup too: commands still go to the first run, and the cleanup would stop it. Run `lobby-verify doctor`. Its `run` line gives the id that `launch` just printed and its `soccer backend` line reads `none, as launched`, so commands now reach the new run. The server says the same: `lobby-verify http GET /api/soccer/divisions --expect-status 503 --expect-body '"code":"tool_unavailable"'`. If that check fails with `got 200`, commands are reaching a run that has a backend: leave out the rest of this step, and read its last two sentences. Run `lobby-verify browser open /soccer` and `lobby-verify browser expect --role alert --absent --timeout 1000`, then `lobby-verify browser fill --role textbox --name "Team name" --value "rovers"` and `lobby-verify browser press --key Enter`. The requests line shows `503 GET /api/soccer/teams?q=rovers`. Run `lobby-verify browser expect --role alert --text "Let's Plan Soccer isn't answering right now."` and `lobby-verify browser click --role button --name "Retry"`, which asks again and gets the same answer: `lobby-verify browser expect --role alert --text "Let's Plan Soccer isn't answering right now."`. Divisions cannot load either: `lobby-verify browser click --role button --name "Browse divisions"` and `lobby-verify browser expect --role combobox --name "Division" --state disabled`. End that run with `lobby-verify cleanup`. Its last line names the run that commands with no run named go to now: the first run again, when no other run was launched since. If you name your run with `--run` or `LOBBY_VERIFY_RUN`, name the new run instead on every command of this step, the cleanup too. `launch` prints the new id and the option to use.
 - **Proof.** For `soccer-download`, report the click's saved files, the downloaded file and the checks that read it. For `soccer-link`, report four things: the files of the Link control step, where the field is absent and the fetch answers 404; the files of Make the Session link, where the field holds the link; the saved answer of Fetch the link with its five games; and the `/links` line in `soccer-stand-in.log` that carries `2000-01-01T00:00:00Z`. For `soccer-member-link-unknown`, report the two saved `http` answers and the three log checks. For the rest, report the files of the action and of the check after it. Say that the stand-in answered. For `soccer-no-games-left`, report the files of the warning and of the press that follows it.
+
+### Open Google Calendar or Outlook.com with the Session link
+
+Run `soccer-provider-links` in a plain run. No such link shows before the Session link is made.
+
+```sh
+lobby-verify browser open "/soccer?team=910101&team=910102"
+lobby-verify browser click --role radio --name "Google Calendar"
+lobby-verify browser click --role radio --name "Session link"
+lobby-verify browser expect --role link --text "Add to" --absent --timeout 1000
+lobby-verify browser click --role radio --name "Outlook"
+lobby-verify browser expect --role link --text "Add to" --absent --timeout 1000
+```
+
+Make the link. Each address holds it whole, and Outlook.com's holds the Teams' names. The numbered steps stay below.
+
+```sh
+lobby-verify browser click --role button --name "Copy Session link"
+site="$(sed -n 's/.*"SITE_ADDR": "\(.*\):\(.*\)".*/\1%3A\2/p' "$(lobby-verify where)/run.json")"
+link="%2F%2F$site%2Fsoccer%2Flink%2FWyI5MTAxMDEiLCI5MTAxMDIiXQ.ics"
+lobby-verify browser expect --role textbox --name "Session link for Verify Rovers and Verify Comets" --value-contains "/soccer/link/WyI5MTAxMDEiLCI5MTAxMDIiXQ.ics"
+lobby-verify browser expect --role link --name "Add to Outlook.com (opens in a new tab)" --href "https://outlook.live.com/calendar/0/addfromweb?url=http%3A$link&name=Verify%20Rovers%20and%20Verify%20Comets"
+lobby-verify browser expect --role listitem --text "Paste the Session link and finish adding it."
+lobby-verify browser click --role radio --name "Google Calendar"
+lobby-verify browser expect --role link --name "Add to Google Calendar (opens in a new tab)" --href "https://calendar.google.com/calendar/r?cid=webcal%3A$link"
+lobby-verify browser expect --role listitem --text "Paste the Session link and add the calendar."
+lobby-verify browser expect --text "The Google Calendar phone app cannot add a calendar from a link or import this file."
+```
+
+Neither shows for a one-time copy, for Apple Calendar, or once the Teams change.
+
+```sh
+lobby-verify browser click --role radio --name "Download .ics"
+lobby-verify browser expect --role link --text "Add to" --absent --timeout 1000
+lobby-verify browser click --role radio --name "Session link"
+lobby-verify browser expect --role link --text "Add to Google Calendar"
+lobby-verify browser click --role radio --name "Apple Calendar"
+lobby-verify browser expect --role link --text "Add to" --absent --timeout 1000
+lobby-verify browser click --role radio --name "Google Calendar"
+lobby-verify browser click --role button --name "Remove Verify Comets" --in "region=Selected teams"
+lobby-verify browser expect --role link --text "Add to" --absent --timeout 1000
+```
 
 ### Open and share a Team link
 
@@ -146,5 +189,6 @@ lobby-verify browser expect --role button --name "Remove Verify Comets" --absent
 - Copy Session link shows `Copying didn't work in this browser.` here, because the helper refuses the page the clipboard. The link is in the field below. The copied outcome is not covered.
 - Share these teams shows its link for copying by hand for the same reason. The copied outcome and a real share sheet are not covered.
 - `Open in Apple Calendar` hands a `webcal:` address to the computer. A headless browser has nothing to open it with. Not covered.
-- The steps under Your calendar differ for Apple Calendar, Google Calendar and Outlook. The recipe chooses Apple Calendar. The other two are not driven.
+- Add to Google Calendar and Add to Outlook.com lead to other sites, so a run checks only their addresses. What Google and Microsoft do with them is not covered.
+- The steps under Your calendar differ for Apple Calendar, Google Calendar and Outlook. The first recipe chooses Apple Calendar. The steps for a downloaded file in the other two are not driven.
 - What a Member gets here is in [Let's Plan Soccer for a Member](./soccer-my-calendar.md): Remembered teams and an old Member link. A Connected calendar and the daily update are not covered. The page for a Visitor has none of it. The recipe fetches only a Member link the site does not know, which shows the refusal and the log, not a Member's calendar.

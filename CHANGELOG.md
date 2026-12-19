@@ -5,6 +5,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 ## Unreleased
 
 - Keep Lobby Admin inside a phone’s screen at a large text size: its Tool boxes go one to a line when two no longer fit. **Invite a Member** there and **More** in Minecraft Admin are a little taller (#273).
+- Copy a Session link on Let’s Plan Soccer, then choose **Add to Google Calendar** or **Add to Outlook.com** to open that calendar with the link filled in. You still confirm there, on a computer. The numbered steps stay for copying by hand (#277).
 - Choose **Share these teams** on Let’s Plan Soccer to send a link that opens the page with the same Teams chosen and their remaining games checked. The link also works as a bookmark for the rest of the Session (#278).
 - Choose Teams on Let’s Plan Soccer, then sign in without losing them. The same Teams come back with the same games checked. Remembering a Team still takes a press (#238).
 - **Stop Foundry** in Foundry Admin now shows the number of people connected when Foundry reports it. You still confirm before stopping, even at zero (#264).
