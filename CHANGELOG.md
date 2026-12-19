@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- In Lobby Admin, choose **Copy invite** in the row of a Member who is signed in on no device to copy their sign-in instructions again, without removing them or sending another email. If the browser won’t copy, the line is selected under their row for you to copy yourself (#240).
 - An address the site has no page for now shows a page that says so and leads to The Lobby and Let’s Plan Soccer, instead of the bare text `404 page not found`. A page address with a slash on the end or the wrong case, such as `/soccer/` or `/Soccer`, goes to the page itself and keeps its query, so a Team link still opens with its Teams. Addresses under `/api/`, `/assets/` and `/soccer/link/` answer as before (#274).
 - On Let’s Plan Soccer, checked games that overlap in time are listed under the count, with each game’s time, teams and field. Choose one to jump to its checkbox. Both stay checked until you decide, and the notice covers only the games you’re copying now, not Session links or daily updates (#239).
 - In Wish Lists, a signed-in shopper can choose **Hold for 24 hours** to keep one unit of a wish while they decide. Other shoppers, **Find a gift** and the share link see how many units are on hold, never who holds them, and the recipient sees nothing. **Mark purchased** spends the hold, **Release hold** frees it, and a hold that runs out keeps nothing (#243, ADR 0019).

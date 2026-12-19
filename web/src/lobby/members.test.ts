@@ -14,6 +14,7 @@ import {
   lobbyAdminLine,
   normalEmail,
   offersAllowlist,
+  offersInvite,
   offersSignOut,
   outcomeSaid,
   otherGrants,
@@ -387,6 +388,24 @@ test("a sign-out is offered while the row has something to sign out, a Lobby Adm
   assert.equal(offersSignOut(roster(2, 0), "owner@example.com"), true);
   assert.equal(offersSignOut(roster(1, 0), "owner@example.com"), false);
   assert.equal(offersSignOut(roster(2, 2), "gone@example.com"), false);
+});
+
+test("Copy invite is offered for someone else signed in on no device, and says nothing of their history", () => {
+  const roster = (kid: Partial<Member> | null, owner: Partial<Member> = {}) => ({
+    you: "owner@example.com",
+    members: [member({ email: "owner@example.com", tools: ["lobby-admin"], ...owner }), ...(kid ? [member({ email: KID, ...kid })] : [])],
+  });
+  assert.equal(offersInvite(roster({ devices: 0 }), KID), true);
+  // A Member who signed in once and has since signed out, or been signed out, is offered it too.
+  assert.equal(offersInvite(roster({ devices: 0, lastHere: new Date("2026-12-01T00:00:00Z") }), KID), true);
+  assert.equal(offersInvite(roster({ devices: 1 }), KID), false);
+  assert.equal(offersInvite(roster({ devices: 3 }), KID), false);
+  // The Owner has no invite to send themselves, however many devices they are on.
+  assert.equal(offersInvite(roster(null, { devices: 0 }), "owner@example.com"), false);
+  assert.equal(offersInvite(roster(null, { devices: 2 }), "owner@example.com"), false);
+  // A removed Member, or one the list never had, has no row.
+  assert.equal(offersInvite(roster(null), KID), false);
+  assert.equal(offersInvite(roster({ devices: 0 }), "gone@example.com"), false);
 });
 
 test("an outcome stays while the Member's row is as the change left it", () => {

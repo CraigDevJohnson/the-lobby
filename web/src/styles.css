@@ -4462,7 +4462,7 @@ a:hover {
   gap: 0.5rem 0.75rem;
 }
 
-.la-member > :is(.la-tools, .la-asking, .la-said) {
+.la-member > :is(.la-tools, .la-asking, .la-said, .la-copy) {
   grid-column: 1 / -1;
 }
 
@@ -4473,7 +4473,7 @@ a:hover {
 /* Lobby Admin's live regions stay in the accessibility tree while they are
    empty, so what they say next is read out, and take no room until then:
    out of the grid, they leave no gap in a row or under Add Member. */
-.lobby-admin :is(.mcx-said, .la-added > p)[role="status"]:empty {
+.lobby-admin :is(.mcx-said, .la-added > p, .la-copy > p)[role="status"]:empty {
   display: block;
   position: absolute;
   width: 1px;
@@ -4705,8 +4705,20 @@ a:hover {
   margin-top: 1rem;
 }
 
-.la-added > :not(:empty) ~ :not(:empty) {
+.la-added > :not(:empty) ~ :not(:empty),
+.la-copy > :not(:empty) ~ :not(:empty) {
   margin-top: 0.75rem;
+}
+
+/* Copy invite, its line when it has to be copied by hand, and what it
+   said: in the add's result and in a Member's row. */
+.la-copy {
+  display: grid;
+  justify-items: start;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 /* The invite to send, in the notice's shell. */
