@@ -42,10 +42,11 @@ export function Games({
   // Teams the person has opened or closed; the rest follow the default.
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   // The checkbox an overlap link asked for. Each press is a new object, so
-  // pressing the same link twice moves focus twice.
+  // pressing the same link twice moves focus twice. The ring shows after a tap
+  // or a click too, or nothing would mark the row.
   const [jump, setJump] = useState<{ id: string } | null>(null);
   useEffect(() => {
-    if (jump) document.getElementById(jump.id)?.focus();
+    if (jump) document.getElementById(jump.id)?.focus({ focusVisible: true });
   }, [jump]);
 
   const games = allGames(picks.teams);
@@ -83,7 +84,7 @@ export function Games({
       {overlaps.length > 0 && (
         <div className="soccer-warning" aria-labelledby="overlap-title" role="group">
           <p id="overlap-title" className="soccer-notice-title">
-            {plural(overlaps.length, "pair")} of selected games overlap
+            {overlapCount(overlaps.length)}
           </p>
           <p>
             Both games in each pair stay selected until you uncheck one. This covers only the games being copied now, not Session
@@ -149,6 +150,8 @@ export function Games({
   );
 }
 
+const overlapCount = (n: number) => `${plural(n, "pair")} of selected games ${n === 1 ? "overlaps" : "overlap"}`;
+
 // What the overlap notice says about a game, which the list below shows under
 // the Team that plays in it.
 function overlapLabel(game: Game, team?: Chosen): string {
@@ -162,7 +165,7 @@ function useOverlapMessage(count: number): string {
   const [message, setMessage] = useState("");
   useEffect(() => {
     setMessage((was) =>
-      count > 0 ? `${plural(count, "pair")} of selected games overlap.` : was ? "No selected games overlap now." : "",
+      count > 0 ? `${overlapCount(count)}.` : was ? "No selected games overlap now." : "",
     );
   }, [count]);
   return message;

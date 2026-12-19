@@ -39,7 +39,7 @@ Preconditions:
 
 - A run from a plain `launch` is up and `lobby-verify doctor` exits 0. Its `soccer backend` line names the skill's stand-in.
 - Its played games end 7-5 (field 1, Rovers at home), 3-3 (field 2) and with a result the page cannot read (field 3). Field 4, still to play, has a score the real backend would never send. The ended Session's games have none. Only `GET /teams/{id}` carries a result, as the real backend does, goals by that Team first.
-- The stand-in knows four Teams: Verify Rovers (Team ID 910101) and Verify Comets (910102) in Stand-in Coed A, and Verify Rovers Two (910201) and Verify Newcomers (910299) in Stand-in Coed B. Stand-in Coed C has six more, none in the recipes above: Verify Falcons (910301), Herons (910302), Kestrels (910303), Larks (910304), Martins (910305) and Newts (910306).
+- The stand-in knows four Teams: Verify Rovers (Team ID 910101) and Verify Comets (910102) in Stand-in Coed A, and Verify Rovers Two (910201) and Verify Newcomers (910299) in Stand-in Coed B. Stand-in Coed C has six more, used only by Flag overlapping games: Verify Falcons (910301), Herons (910302), Kestrels (910303), Larks (910304), Martins (910305) and Newts (910306).
 - It knows seven games, each on a field of its own, so `Field 4` names one game whatever the date. Fields 1, 2 and 3 were played 14, 7 and 6 days ago. Fields 4, 5, 6 and 7 are played in 7, 14, 15 and 21 days. Rovers play on fields 1, 2, 4, 5 and 7, Comets on 1, 3, 4, 6 and 7, Rovers Two on 2, 3, 5 and 6, and Newcomers have no games. Stand-in Coed C has three more, 28 days out on one evening: Falcons v Herons on field 11 from 6:00 to 6:45 pm, Kestrels v Larks on field 12 from 6:30 to 7:15 pm and Martins v Newts on field 13 from 6:40 to 7:25 pm. Each overlaps the other two.
 - Team IDs 900101, 900102 and 900201 are from an ended Session. The league no longer lists those Teams, still answers for them by Team ID, and gives them games played 77 and 84 days ago. The Team name `league down` and the Team ID 999503 answer as the league's outage.
 - The stand-in serves a Session link only after the page has made it in this run. A run starts with none.
@@ -217,18 +217,18 @@ Run `soccer-overlap` in a plain run. Falcons and Herons play each other, so one 
 ```sh
 lobby-verify browser open "/soccer?team=910301&team=910302"
 lobby-verify browser expect --role status --text "1 of 1 game selected"
-lobby-verify browser expect --role group --name "1 pair of selected games overlap" --absent --timeout 1000
+lobby-verify browser expect --role group --name "1 pair of selected games overlaps" --absent --timeout 1000
 ```
 
 Falcons and Kestrels play different games at overlapping times. Close Kestrels' group first: the link opens it and moves focus to the checkbox, and the click's output has no requests line.
 
 ```sh
 lobby-verify browser open "/soccer?team=910301&team=910303"
-lobby-verify browser expect --role group --name "1 pair of selected games overlap"
-lobby-verify browser expect --role status --text "1 pair of selected games overlap."
+lobby-verify browser expect --role group --name "1 pair of selected games overlaps"
+lobby-verify browser expect --role status --text "1 pair of selected games overlaps."
 lobby-verify browser click --role button --name "Verify Kestrels 1 of 1 selected"
 lobby-verify browser expect --role checkbox --text "Field 12" --absent --timeout 1000
-lobby-verify browser click --role button --text "Field 12" --in "group=1 pair of selected games overlap"
+lobby-verify browser click --role button --text "Field 12" --in "group=1 pair of selected games overlaps"
 lobby-verify browser expect --role checkbox --text "Field 12" --state focused
 lobby-verify browser expect --role checkbox --text "Field 12" --state checked
 ```
@@ -237,10 +237,10 @@ Unchecking a game clears the notice and the status says so. Checking it again br
 
 ```sh
 lobby-verify browser click --role checkbox --text "Field 12"
-lobby-verify browser expect --role group --name "1 pair of selected games overlap" --absent --timeout 1000
+lobby-verify browser expect --role group --name "1 pair of selected games overlaps" --absent --timeout 1000
 lobby-verify browser expect --role status --text "No selected games overlap now."
 lobby-verify browser click --role checkbox --text "Field 12"
-lobby-verify browser expect --role status --text "1 pair of selected games overlap."
+lobby-verify browser expect --role status --text "1 pair of selected games overlaps."
 ```
 
 Three games that overlap one another make three pairs, and removing a Team recalculates them.
@@ -249,7 +249,7 @@ Three games that overlap one another make three pairs, and removing a Team recal
 lobby-verify browser open "/soccer?team=910301&team=910303&team=910305"
 lobby-verify browser expect --role group --name "3 pairs of selected games overlap"
 lobby-verify browser click --role button --name "Remove Verify Martins"
-lobby-verify browser expect --role group --name "1 pair of selected games overlap"
+lobby-verify browser expect --role group --name "1 pair of selected games overlaps"
 ```
 
 ## Gotchas

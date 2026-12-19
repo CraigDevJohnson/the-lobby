@@ -482,6 +482,14 @@ test("times are compared as instants, whatever offset they are written with", ()
     { ...owls, games: [b, c] },
   ];
   assert.deepEqual(ids(overlappingGames(...picked(teams, ["a", "b", "c"]))), ["a+b", "b+c"]);
+
+  // Reads later as text, yet starts first.
+  const early = { ...slot("early", "18:00", "18:45"), start: "2026-12-21T00:30:00Z", end: "2026-12-21T01:15:00Z" };
+  const mixed = [
+    { ...comets, games: [a] },
+    { ...owls, games: [early] },
+  ];
+  assert.deepEqual(ids(overlappingGames(...picked(mixed, ["a", "early"]))), ["early+a"]);
 });
 
 test("a game's span reads in Boise time, with its end only when it is usable", () => {
