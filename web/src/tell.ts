@@ -5,10 +5,24 @@ export type TellChannel = "share" | "copy";
 export type TellOutcome = { kind: "idle" } | { kind: "copied" } | { kind: "copy-failed"; message: string };
 export type TellActionResult = { channel: TellChannel; outcome: TellOutcome };
 export type TellEnv = {
-  share?: (data: { text: string }) => Promise<void>;
-  canShare?: (data: { text: string }) => boolean;
+  share?: (data: ShareData) => Promise<void>;
+  canShare?: (data: ShareData) => boolean;
   writeClipboard?: (text: string) => Promise<void>;
 };
+
+export function browserEnv(): TellEnv {
+  if (typeof navigator === "undefined") return {};
+  const env: TellEnv = {};
+  if (typeof navigator.share === "function") env.share = navigator.share.bind(navigator);
+  if (typeof navigator.canShare === "function") env.canShare = navigator.canShare.bind(navigator);
+  try {
+    const clipboard = navigator.clipboard;
+    if (typeof clipboard?.writeText === "function") env.writeClipboard = clipboard.writeText.bind(clipboard);
+  } catch {
+    // A browser that blocks access to the clipboard may still allow sharing.
+  }
+  return env;
+}
 
 export function tellPageUrl(origin: string, path: "/minecraft" | "/foundry"): string {
   try {
@@ -55,10 +69,17 @@ export function tellOutcomeText(outcome: TellOutcome): string {
   }
 }
 
-export async function deliverTell(message: string, channel: TellChannel, env: TellEnv): Promise<TellActionResult> {
+// The share sheet takes data, which is the message as text unless given. A copy
+// is always the message.
+export async function deliverTell(
+  message: string,
+  channel: TellChannel,
+  env: TellEnv,
+  data: ShareData = { text: message },
+): Promise<TellActionResult> {
   if (channel === "share" && typeof env.share === "function") {
     try {
-      await env.share({ text: message });
+      await env.share(data);
       return { channel, outcome: { kind: "idle" } };
     } catch (err) {
       if (isShareCancel(err)) return { channel, outcome: { kind: "idle" } };

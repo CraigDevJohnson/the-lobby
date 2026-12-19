@@ -61,6 +61,10 @@ A Team a Member has saved, so the Member can get its schedule each Session witho
 **Session link**:
 A calendar address for the Teams someone has chosen, good for one Session. Anyone who has it can use it. When a Team's Session ends, the link adds one all-day notice that leads to Let's Plan Soccer, where the person can add next Session's Team and get a new link.
 
+**Team link**:
+An address that opens Let's Plan Soccer with the Teams in it already chosen. It holds only their Team IDs and adds nothing to a calendar, so it is not a Session link.
+_Avoid_: Share link (a Wish Lists term)
+
 **Member link**:
 A previously issued secret calendar address that follows a Member's Remembered teams from Session to Session. The Member can revoke it.
 

@@ -20,6 +20,8 @@ import {
   nextSummary,
   NO_PICKS,
   reduce,
+  teamIDs,
+  teamLink,
   teamsKey,
   unchosenRememberedTeams,
   webcal,
@@ -180,6 +182,23 @@ test("an ended Session's Teams come from repeated after parameters", () => {
   const many = Array.from({ length: MAX_TEAMS + 3 }, (_, i) => `after=${100000 + i}`).join("&");
   assert.equal(afterTeamIDs(`?${many}`).length, MAX_TEAMS);
   assert.equal(afterTeamIDs(`?${many}`)[0], "100000");
+});
+
+test("a Team link's Teams come from repeated team parameters", () => {
+  assert.deepEqual(teamIDs("?team=222222&after=333333&team=012345"), ["222222", "012345"]);
+  // Repeats and anything not a six-digit Team ID are ignored, and don't use up a place.
+  const ids = Array.from({ length: MAX_TEAMS + 3 }, (_, i) => String(100000 + i));
+  const messy = ["12345", "1234567", "12ab56", "", ids[0], ...ids].map((id) => `team=${id}`).join("&");
+  assert.deepEqual(teamIDs(`?${messy}`), ids.slice(0, MAX_TEAMS));
+  assert.deepEqual(teamIDs("?after=111111"), []);
+  assert.deepEqual(teamIDs(""), []);
+});
+
+test("a Team link opens this site's page with the same Teams, in the same order", () => {
+  const ids = ["222222", "012345", "111111"];
+  const link = teamLink("https://lobby.test", ids);
+  assert.equal(link, "https://lobby.test/soccer?team=222222&team=012345&team=111111");
+  assert.deepEqual(teamIDs(new URL(link).search), ids);
 });
 
 test("what was found for an ended Session's Team is said in one line", () => {

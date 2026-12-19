@@ -167,12 +167,27 @@ export function checkTeamID(raw: string): TeamIDCheck {
 // parameters: six-digit Team IDs, each once, in the link's order, no more
 // than one calendar combines. Anything else in the address is ignored.
 export function afterTeamIDs(search: string): string[] {
+  return repeatedTeamIDs(search, "after");
+}
+
+// The Teams a Team link opens the page with, as repeated "team" parameters,
+// read the same way.
+export function teamIDs(search: string): string[] {
+  return repeatedTeamIDs(search, "team");
+}
+
+function repeatedTeamIDs(search: string, param: string): string[] {
   const ids: string[] = [];
-  for (const raw of new URLSearchParams(search).getAll("after")) {
+  for (const raw of new URLSearchParams(search).getAll(param)) {
     const id = raw.trim();
     if (/^[0-9]{6}$/.test(id) && !ids.includes(id)) ids.push(id);
   }
   return ids.slice(0, MAX_TEAMS);
+}
+
+// The address that opens the page with these Teams chosen.
+export function teamLink(origin: string, ids: readonly string[]): string {
+  return `${origin}/soccer?${new URLSearchParams(ids.map((id) => ["team", id]))}`;
 }
 
 // What the Next Session card calls a Team from an ended Session: its name

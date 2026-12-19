@@ -47,7 +47,8 @@ export function connectGoogle(picks: Picks) {
 export const takeGoogleTeams = (): Handoff => take(GOOGLE_TEAMS) ?? NOTHING;
 
 // Sign in's address: back to this page with its own query, plus the mark that
-// leaveForSignIn saved the Teams under. The Teams themselves stay out of it.
+// leaveForSignIn saved the Teams under. No Teams go in it but those of a Team
+// link the person opened.
 export function signInHref(search: string, mark?: string): string {
   const query = new URLSearchParams(search);
   if (mark) query.set("signin", mark);
