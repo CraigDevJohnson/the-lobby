@@ -12,7 +12,9 @@
 // Its routes, the bodies it refuses, its codes and its shapes are the soccer
 // repo's, checked against internal/api/api.go (bd4ea54, 2026-11-05),
 // internal/api/feed.go (6471e8f, 2026-11-05), internal/schedule/schedule.go
-// (12b9363, 2026-10-27) and internal/next/next.go (7f37ef2, 2026-10-13).
+// (12b9363, 2026-10-27) and internal/next/next.go (7f37ef2, 2026-10-13). A
+// game's result in GET /teams/{id} is checked against internal/schedule/
+// schedule.go (fb54e06, 2026-12-14).
 // SKILL.md says when to compare again. What it leaves out: POST /events, the
 // notice a calendar shows when a Session is over, and the calendar file's own
 // rules. X-TEAMS, which names the Teams a calendar was made of, is its own.
@@ -70,6 +72,11 @@ const GAMES = [
   ["760001", -84, "8", "900101", "900201"],
   ["760002", -77, "9", "900102", "900201"],
 ];
+
+// How the played games ended, goals home then away. Played games of the ended
+// Session have no score. 770003 has a result the page cannot read, and 770004,
+// still to play, a score the real backend would never send.
+const SCORES = { 770001: [7, 5], 770002: [3, 3], 770003: "unreadable", 770004: [2, 1] };
 
 // What GET /teams/{id}/next answers for a Team ID from an ended Session.
 const ENDED = {
@@ -144,6 +151,16 @@ function gamesOf(teamIDs) {
 // The games as the page reads them: without the stand-in's own fields.
 function publicGames(teamIDs) {
   return gamesOf(teamIDs).map(({ startsAt, endsAt, ...game }) => game);
+}
+
+// The game with its result for one Team, goals by that Team first
+// (schedule.Game.ResultForTeam). Only GET /teams/{id} carries it.
+function withResult(game, teamID) {
+  const score = SCORES[game.id];
+  if (!score || !game.team_ids.includes(teamID)) return game;
+  if (score === "unreadable") return { ...game, result: { for: "three", against: null, outcome: "won" } };
+  const [goals, against] = game.home_id === teamID ? score : [...score].reverse();
+  return { ...game, result: { for: goals, against, outcome: goals > against ? "won" : goals < against ? "lost" : "drew" } };
 }
 
 // The calendar of these Teams, with the games the choice keeps: those from
@@ -285,7 +302,7 @@ const ROUTES = [
     if (q === OUTAGE_SEARCH) return leagueDown();
     return json(200, { teams: TEAMS.filter((team) => team.name.toLowerCase().includes(q) || team.id === q).map(summary) });
   }],
-  ["GET", /^\/teams\/([^/]+)$/, ([id]) => schedule([id])],
+  ["GET", /^\/teams\/([^/]+)$/, ([id]) => schedule([id], true)],
   ["GET", /^\/teams\/([^/]+)\/next$/, ([id]) => {
     const { refused, found } = nextSession(id);
     return refused || json(200, found);
@@ -332,11 +349,12 @@ const ROUTES = [
   }],
 ];
 
-function schedule(ids) {
+function schedule(ids, withResults = false) {
   const all = combine(ids);
   if (all.refused) return all.refused;
   if (all.none) return all.unavailable ? leagueDown() : notFound();
-  return json(200, all.schedule);
+  if (!withResults) return json(200, all.schedule);
+  return json(200, { ...all.schedule, games: all.schedule.games.map((game) => withResult(game, all.ids[0])) });
 }
 
 // route answers one request as [status, headers, body].
