@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- An address the site has no page for now shows a page that says so and leads to The Lobby and Let’s Plan Soccer, instead of the bare text `404 page not found`. A page address with a slash on the end or the wrong case, such as `/soccer/` or `/Soccer`, goes to the page itself and keeps its query, so a Team link still opens with its Teams. Addresses under `/api/`, `/assets/` and `/soccer/link/` answer as before (#274).
 - In Wish Lists, a signed-in shopper can choose **Hold for 24 hours** to keep one unit of a wish while they decide. Other shoppers, **Find a gift** and the share link see how many units are on hold, never who holds them, and the recipient sees nothing. **Mark purchased** spends the hold, **Release hold** frees it, and a hold that runs out keeps nothing (#243, ADR 0019).
 - Choose **Your devices** beside Sign out to see how many other devices you’re signed in on and the day each was last used, and sign them all out with one press while this one stays signed in. Anyone signed in can use it, even with no Tools. Privacy now says so (#275, ADR 0021).
 - On Let’s Plan Soccer, an earlier game shows how it ended, such as **Won 7-5**, **Lost 5-7** or **Drew 3-3**, with the Team’s own goals first, when the league has reported a score. Games without one, and games still to play, look as before (#279).

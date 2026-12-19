@@ -836,7 +836,8 @@ async function fit(bench) {
 
   // Where a page shows most of what it can. The front page's two have no
   // address of their own: the site picks one by whether a session was sent.
-  const routes = { welcome: "/", checking: "/", soccer: "/soccer?team=910101", "wish-shared": `/wish/shared#${share?.token}` };
+  // The not-found page is what any address without a page of its own gets.
+  const routes = { welcome: "/", checking: "/", "not-found": "/nope", soccer: "/soccer?team=910101", "wish-shared": `/wish/shared#${share?.token}` };
   const visits = Object.entries(PAGES).map(([page, { path: at }]) => ({ page, at: at || routes[page], route: routes[page] || at }));
   const lost = visits.filter(({ route }) => !route).map(({ page }) => page);
   bench.is("fit: control, every page in pages.ts has an address to open", visits.length > 0 && !lost.length, `no address for ${lost}: give it one in fit() in checks.js`);
