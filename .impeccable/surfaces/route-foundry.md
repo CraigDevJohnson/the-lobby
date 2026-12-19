@@ -33,7 +33,7 @@ Success is a player opening Foundry's join page while Foundry is responding. A r
 
 ## Layout
 
-The Lobby's compact header retains The Lobby, Back to Tools and an outlined Sign out. The page title **Foundry** and a one-line lead introduce the task. The availability card includes the tabletop miniature; the shared stepped footer carries the decorative robot and Privacy.
+The Lobby's compact header retains The Lobby, Back to Tools, Your devices and an outlined Sign out. The page title **Foundry** and a one-line lead introduce the task. The availability card includes the tabletop miniature; the shared stepped footer carries the decorative robot and Privacy.
 
 On wide screens **Check availability** sits on the left: a 24rem column (20rem under 64rem) holding the status card. **Join in Foundry** takes the wider right column. It shares the Minecraft Launcher's status-beside-help layout, number tiles, framed controls and stepped terrace, with its own tabletop artwork. Under 45rem the two stack in that order, which is also the markup and keyboard order.
 

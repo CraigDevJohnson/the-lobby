@@ -178,12 +178,7 @@ func listOf(you string, members []store.Member, sessions []store.Session, now ti
 			continue
 		}
 		of := invitation{store.NormalizeEmail(s.Email), s.MemberGeneration}
-		// A session's expiry is pushed a whole Lifetime ahead each time it
-		// is renewed, so the Lifetime before it is when it was last used.
-		last := s.ExpiresAt.Add(-session.Lifetime)
-		if last.After(now) {
-			last = now
-		}
+		last := LastUsed(s, now)
 		b := by[of]
 		b.devices++
 		if last.After(b.last) {
@@ -206,6 +201,17 @@ func listOf(you string, members []store.Member, sessions []store.Session, now ti
 	}
 	sort.Slice(out.Members, func(i, j int) bool { return out.Members[i].Email < out.Members[j].Email })
 	return out
+}
+
+// LastUsed is when a Sign-in session was last used, right to the day. A
+// session's expiry is pushed a whole Lifetime ahead each time it is renewed,
+// so the Lifetime before it is when it was last used.
+func LastUsed(s store.Session, now time.Time) time.Time {
+	last := s.ExpiresAt.Add(-session.Lifetime)
+	if last.After(now) {
+		last = now
+	}
+	return last
 }
 
 // ordered puts a Member's grants in the page's order, any the site no longer
@@ -458,18 +464,13 @@ func (t *Tool) signOut(w http.ResponseWriter, r *http.Request) {
 			keep = c.Value
 		}
 	}
-	n, err := t.endSessions(ctx, email, keep)
+	n, err := EndSessions(ctx, t.Store, email, keep)
 	if err != nil {
 		t.unavailable(w, "sign out", err)
 		return
 	}
 	t.Log.Info("lobby admin: member signed out", "sessions", n)
 	t.answer(w, ctx, you, "")
-}
-
-// endSessions deletes email's Sign-in sessions but keep, and says how many.
-func (t *Tool) endSessions(ctx context.Context, email, keep string) (int, error) {
-	return endSessions(ctx, t.Store, email, keep)
 }
 
 // Remove deletes a Member's record and calendar data, then ends their
@@ -490,11 +491,13 @@ func Remove(ctx context.Context, st store.Store, email string, unless ...string)
 	if errors.Is(err, store.ErrConflict) || errors.Is(err, store.ErrMarkUnconfirmed) {
 		return err
 	}
-	_, ended := endSessions(ctx, st, email, "")
+	_, ended := EndSessions(ctx, st, email, "")
 	return errors.Join(err, ended)
 }
 
-func endSessions(ctx context.Context, st store.Store, email, keep string) (int, error) {
+// EndSessions deletes email's Sign-in sessions but keep, the ID of the one
+// to leave alone or empty for none, and says how many it deleted.
+func EndSessions(ctx context.Context, st store.Store, email, keep string) (int, error) {
 	email = store.NormalizeEmail(email)
 	sessions, err := st.ListSessions(ctx)
 	if err != nil {

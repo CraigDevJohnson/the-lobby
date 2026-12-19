@@ -23,6 +23,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/CraigDevJohnson/the-lobby/internal/access"
+	"github.com/CraigDevJohnson/the-lobby/internal/account"
 	"github.com/CraigDevJohnson/the-lobby/internal/backend"
 	"github.com/CraigDevJohnson/the-lobby/internal/devices"
 	"github.com/CraigDevJohnson/the-lobby/internal/foundry"
@@ -207,6 +208,8 @@ func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) 
 		{Tool: foundry.Grant, Configured: tabletop.Backend != "", Ping: tabletop.Ping},
 	}
 	owner.Routes(r)
+	// A Member's own page about the devices they are signed in on (ADR 0021).
+	(&account.Tool{Store: st, Current: h.CurrentMember, Log: log}).Routes(r)
 	// Wish Lists keeps the family's lists and their share settings in this
 	// environment's own table (ADR 0019).
 	newWish(h, st, log).Routes(r)

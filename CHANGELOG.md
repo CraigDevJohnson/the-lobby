@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Choose **Your devices** beside Sign out to see how many other devices you’re signed in on and the day each was last used, and sign them all out with one press while this one stays signed in. Anyone signed in can use it, even with no Tools. Privacy now says so (#275, ADR 0021).
 - On Let’s Plan Soccer, an earlier game shows how it ended, such as **Won 7-5**, **Lost 5-7** or **Drew 3-3**, with the Team’s own goals first, when the league has reported a score. Games without one, and games still to play, look as before (#279).
 - Keep Lobby Admin inside a phone’s screen at a large text size: its Tool boxes go one to a line when two no longer fit. **Invite a Member** there and **More** in Minecraft Admin are a little taller (#273).
 - Copy a Session link on Let’s Plan Soccer, then choose **Add to Google Calendar** or **Add to Outlook.com** to open that calendar with the link filled in. You still confirm there, on a computer. The numbered steps stay for copying by hand (#277).

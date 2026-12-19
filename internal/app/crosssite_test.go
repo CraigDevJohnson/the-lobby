@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/CraigDevJohnson/the-lobby/internal/account"
 	"github.com/CraigDevJohnson/the-lobby/internal/members"
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
@@ -106,5 +107,10 @@ func TestCrossSiteChangesAreRefused(t *testing.T) {
 	// who holds the grants. A refused sign-out has not ended the session.
 	if rec := ask(http.MethodGet, members.ListPath, "same-origin"); rec.Code != http.StatusOK {
 		t.Errorf("GET %s with the same session, from The Lobby itself: %d %s, want 200", members.ListPath, rec.Code, strings.TrimSpace(rec.Body.String()))
+	}
+	// And a Member's own devices route, which needs a Sign-in session and no
+	// grant: its refusal above was of where the request came from.
+	if rec := ask(http.MethodPost, account.SignOutOthersPath, "same-origin"); rec.Code != http.StatusOK {
+		t.Errorf("POST %s with the same session, from The Lobby itself: %d %s, want 200", account.SignOutOthersPath, rec.Code, strings.TrimSpace(rec.Body.String()))
 	}
 }

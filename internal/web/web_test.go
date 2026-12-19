@@ -40,6 +40,7 @@ var testUI = fstest.MapFS{
 	"welcome-unavailable.html": {Data: []byte("welcome unavailable")},
 	"checking.html":            {Data: []byte("checking")},
 	"privacy.html":             {Data: []byte("privacy")},
+	"account.html":             {Data: []byte("account")},
 	"soccer.html":              {Data: []byte("soccer")},
 	"minecraft.html":           {Data: []byte("minecraft")},
 	"minecraft-admin.html":     {Data: []byte("minecraft/admin")},
@@ -649,6 +650,25 @@ func TestPrivacyIsPublic(t *testing.T) {
 	}
 }
 
+// The devices page is one page for everyone, as a Tool's is: it holds nothing
+// private, and its own request, /api/me/devices, is what turns a Visitor away.
+// An expired session or a failing store doesn't stop it loading.
+func TestTheDevicesPageHoldsNothingPrivate(t *testing.T) {
+	srv, _ := newServer(t, nil)
+	for _, cookies := range [][]*http.Cookie{nil, {{Name: session.CookieName, Value: "expired"}}} {
+		res, body := get(t, srv, "/account", cookies...)
+		if res.StatusCode != http.StatusOK || body != "account" {
+			t.Fatalf("cookies %v: %d %q", cookies, res.StatusCode, body)
+		}
+		if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+			t.Fatalf("content-type %q", ct)
+		}
+		if cache := res.Header.Get("Cache-Control"); cache != "no-store" {
+			t.Fatalf("Cache-Control %q", cache)
+		}
+	}
+}
+
 // Let's Plan Soccer is public too: no Sign-in session is needed, and an
 // expired one or a failing session store does not get in the way.
 func TestLetsPlanSoccerIsPublic(t *testing.T) {
@@ -700,7 +720,8 @@ func TestSharedWishListPageIsNotIndexedOrCached(t *testing.T) {
 }
 
 // Sign-in comes back to the Minecraft Launcher, Minecraft Admin, Foundry,
-// Foundry Admin, Lobby Admin, Wish Lists or Let's Plan Soccer (with its
+// Foundry Admin, Lobby Admin, Wish Lists, a Member's devices at /account or
+// Let's Plan Soccer (with its
 // ?after=, from a Member link's notice, a Team link's ?team= and the ?signin=
 // mark) when it started there, and to The VIP Lobby for anything else, so
 // ?next= can never lead off the site.
@@ -722,6 +743,9 @@ func TestSigninReturnsToKnownPagesOnly(t *testing.T) {
 		"/lobby/admin":                  "/lobby/admin",
 		"/lobby/admin/x":                "/",
 		"/wish":                         "/wish",
+		"/account":                      "/account",
+		"/account/":                     "/",
+		"/account?x=1":                  "/",
 		"/wish/":                        "/",
 		"/wish?list=1":                  "/",
 		"//evil.example/wish":           "/",

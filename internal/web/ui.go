@@ -42,6 +42,7 @@ const (
 	checkingPage = "checking.html"
 	// The public privacy note, the same for Visitors and Members.
 	privacyPage    = "privacy.html"
+	accountPage    = "account.html"
 	sharedWishPage = "wish-shared.html"
 	// Where sign-out lands: the public welcome saying the Member is signed
 	// out, with a hidden frame that ends Cloudflare Access's sign-in too.
@@ -85,6 +86,13 @@ func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
 // cannot keep anyone from reading it.
 func (h *Handler) privacy(w http.ResponseWriter, _ *http.Request) {
 	h.page(w, privacyPage)
+}
+
+// account is the same page for everyone, as a Tool's is: the screen asks
+// /api/me/devices, which answers a Visitor 401, and the page then asks them
+// to sign in and comes back here. It holds nothing private.
+func (h *Handler) account(w http.ResponseWriter, _ *http.Request) {
+	h.page(w, accountPage)
 }
 
 func (h *Handler) sharedWish(w http.ResponseWriter, _ *http.Request) {
