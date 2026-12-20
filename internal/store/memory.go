@@ -22,11 +22,12 @@ type Memory struct {
 	links    map[string]string // Member link secret -> email
 	google   map[string]Google
 	icloud   map[string]ICloud
-	wishes   map[string]WishList // by wishKey
+	wishes   map[string]WishList      // by wishKey
+	goals    map[string]MinecraftGoal // by World
 }
 
 func NewMemory() *Memory {
-	return &Memory{members: map[string]Member{}, removing: map[string]bool{}, sessions: map[string]Session{}, soccer: map[string]Soccer{}, links: map[string]string{}, google: map[string]Google{}, icloud: map[string]ICloud{}, wishes: map[string]WishList{}}
+	return &Memory{members: map[string]Member{}, removing: map[string]bool{}, sessions: map[string]Session{}, soccer: map[string]Soccer{}, links: map[string]string{}, google: map[string]Google{}, icloud: map[string]ICloud{}, wishes: map[string]WishList{}, goals: map[string]MinecraftGoal{}}
 }
 
 func (m *Memory) GetMember(_ context.Context, email string) (Member, error) {

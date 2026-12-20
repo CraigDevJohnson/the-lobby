@@ -302,6 +302,11 @@ const TOPICS = [
           Craig adds your Minecraft account and Foundry player name on the game servers himself. The Lobby never asks
           for them. The game servers keep their own lists, logs and backups.
         </p>
+        <p>
+          A Minecraft family goal can list the usernames of the players who contributed and their scores. Only a
+          signed-in Member with Minecraft access sees them, and only while that goal’s leaderboard is on. The Lobby
+          keeps the goal’s settings, never the names or scores, and doesn’t log them.
+        </p>
       </>
     ),
     control: {

@@ -14,6 +14,7 @@ import { ToolFooter } from "../ToolChrome";
 import { getStatus, startWorld, stopWorld, type Problem, type StatusAnswer, type WorldAnswer } from "./api";
 import { StatusGlyph } from "./art";
 import { Settle, useRise } from "./BoardMotion";
+import { GoalsSection } from "./GoalsSection";
 import { DeviceTabs, JoinSteps, useDevice, WorldValues, type Device } from "./Join";
 import {
   allUnconfirmed,
@@ -666,6 +667,9 @@ export function Launcher() {
                 })}
               </Settle>
             </div>
+            {/* Each World's family goal, read apart from the status checks:
+                access lost there ends the page of worlds here too. */}
+            <GoalsSection worlds={worlds} onLost={() => void check()} say={say} />
             <Settle as="section" className="mc-guide" aria-labelledby="join-title">
               <h2 id="join-title" className="mc-guide-title">
                 Join from your device

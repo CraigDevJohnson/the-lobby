@@ -484,6 +484,8 @@ func newMinecraft(ctx context.Context, cfg Config, h *web.Handler, log *slog.Log
 		Client:  &http.Client{Timeout: 7 * time.Second},
 		Patient: &http.Client{Timeout: 23 * time.Second},
 		Log:     log,
+		Goals:   h.Store,
+		Current: h.CurrentMember,
 	}
 	local := cfg.Env == "local"
 	sign, err := signing("MINECRAFT_BACKEND_SIGNING", cfg.MinecraftSigning, local)

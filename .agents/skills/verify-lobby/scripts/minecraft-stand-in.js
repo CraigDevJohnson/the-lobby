@@ -9,6 +9,9 @@
 // It models the routes and responses the recipes use, checked against
 // lambda/launcher (launcher.go, server.go, allowlist.go, operators.go,
 // mods.go, archives.go, restore.go) at 262bfe0 in minecraft.
+// GET /server/totals follows the family goals contract in minecraft#282, which
+// is not in the minecraft repo yet, so it is checked against that contract and
+// not against a commit.
 // The fixture has only ordinary archives. SKILL.md says when to
 // compare again. The Launcher has no health check, so this stand-in's own is
 // at an address the Launcher could never have.
@@ -30,6 +33,14 @@
 // goes through. Like the health check, these are at addresses the Launcher
 // could never have, and the site never forwards a request to them.
 //
+// It also answers GET /server/totals, the family goals' counts, from
+// invented stops. Each world starts with one confirmed stop; POST
+// /cdn-cgi/stand-in/totals-stop adds a later one that raises every player's
+// score (AlexTest, Bedrock Two, BuilderTest and LoneMiner, who are invented
+// and never an account). totals-down makes the route answer the backend's 502
+// totals_unconfirmed until totals-up; totals-missing and totals-found make a
+// world answer 404 no_totals and stop.
+//
 // usage: minecraft-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
 
@@ -38,7 +49,8 @@ const { serve, target, log } = require("./lib/local");
 const HEALTH = "/cdn-cgi/stand-in/health";
 const CREATIVE = /^\/cdn-cgi\/stand-in\/creative-(empty|busy)$/;
 // What a recipe has made unreadable: "mods", "operators" or both.
-const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators)-(down|up)$/;
+const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators|totals)-(down|up)$/;
+const TOTALS = /^\/cdn-cgi\/stand-in\/totals-(stop|missing|found)$/;
 const down = new Set();
 const WORLDS = [
   { id: "survival", name: "Survival", state: "stopped", busy: false, operators: [] },
@@ -123,7 +135,76 @@ const BAD = refuse("bad_request", 400);
 // What the Launcher answers when it cannot read the mods.
 const UNREAD_MODS = [502, { code: "mods_unconfirmed" }];
 const UNREAD_OPERATORS = [502, { code: "operators_unconfirmed" }];
+
+// ---- Family goals: invented stops and counts ----
+const COUNTERS = ["diamond_ore", "logs", "mob_kills", "crafted", "ender_dragon"];
+// What one more stop adds for a player's base, by counter.
+const FACTOR = { diamond_ore: 1, logs: 10, mob_kills: 2, crafted: 5, ender_dragon: 0 };
+const PLAYERS = [
+  { edition: "java", name: "AlexTest", base: 40, first: 300 },
+  { edition: "bedrock", name: "Bedrock Two", base: 25, first: 200 },
+  // The same as Bedrock Two, so they share a place.
+  { edition: "java", name: "BuilderTest", base: 25, first: 150 },
+  { edition: "java", name: "LoneMiner", base: 3, first: 20 },
+];
+// A stop is taken on a whole second, as the backend stamps it.
+const whole = (ms) => Math.floor(ms / 1000) * 1000;
+const stamp = (ms) => new Date(whole(ms)).toISOString().replace(".000Z", "Z");
+const cumulative = (stops) => {
+  const scores = {};
+  const total = {};
+  for (const counter of COUNTERS) {
+    total[counter] = 100;
+    for (const p of PLAYERS) {
+      const score = (p.first + p.base * stops) * (FACTOR[counter] || 0);
+      (scores[p.name] ||= {})[counter] = score;
+      total[counter] += score;
+    }
+    total[counter] += 5 * stops * (FACTOR[counter] || 0);
+  }
+  return { scores, total };
+};
+// Each world's confirmed stops, oldest first: one an hour ago, then one more
+// for each totals-stop.
+const stops = Object.fromEntries(WORLDS.map(({ id }) => [id, [{ at: whole(Date.now() - 3600_000), n: 0 }]]));
+const missing = new Set();
+const SECOND = 1000;
+
+function totals(query) {
+  const world = worldOf(query.get("world") || "");
+  if (down.has("totals")) return [502, { code: "totals_unconfirmed" }];
+  if (!world) return query.get("world") ? refuse("unknown_world") : BAD;
+  if (missing.has(world.id)) return refuse("no_totals", 404);
+  const list = stops[world.id];
+  const last = list[list.length - 1];
+  const counter = query.get("counter");
+  if (counter === null) return [200, { world: world.id, taken_at: stamp(last.at), totals: cumulative(last.n).total }];
+  const start = Date.parse(query.get("start") || "");
+  const before = Date.parse(query.get("before") || "");
+  const board = query.get("leaderboard");
+  if (!COUNTERS.includes(counter) || Number.isNaN(start) || Number.isNaN(before) || !["0", "1", null].includes(board)) return BAD;
+  const first = [...list].reverse().find((each) => each.at <= start) || list[0];
+  const upTo = [...list].reverse().find((each) => each.at < before && each.at >= first.at) || first;
+  const from = cumulative(first.n);
+  const to = cumulative(upTo.n);
+  const result = { world: world.id, counter, start: query.get("start"), taken_at: stamp(Math.max(upTo.at, start)), total: to.total[counter] - from.total[counter] };
+  if (board !== "0") {
+    const rows = PLAYERS.map(({ edition, name }) => ({ edition, name, score: to.scores[name][counter] - from.scores[name][counter] }))
+      .filter((row) => row.score > 0)
+      .sort((a, b) => b.score - a.score || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    result.players = rows.map((row) => ({ ...row, rank: 1 + rows.filter((other) => other.score > row.score).length }));
+  }
+  return [200, result];
+}
+
+// A later confirmed stop: a second after the last, or now if that is later.
+function stopAgain(world) {
+  const list = stops[world.id];
+  const last = list[list.length - 1];
+  list.push({ at: Math.max(whole(Date.now()), last.at + SECOND), n: last.n + 1 });
+}
 const ROUTES = {
+  "GET /server/totals": ({ query }) => totals(query),
   "GET /server": ({ query, member }) => {
     const one = query.get("world");
     if (one && !worldOf(one)) return refuse("unknown_world");
@@ -212,11 +293,18 @@ function answer(req, res, body) {
   const route = ROUTES[`${req.method} ${pathname}`];
   const outage = OUTAGE.exec(pathname);
   const creative = CREATIVE.exec(pathname);
+  const totalsStep = TOTALS.exec(pathname);
   let code;
   let value;
   if (req.method === "GET" && pathname === HEALTH) code = 204;
   else if (req.method === "POST" && creative) {
     worldOf("creative").busy = creative[1] === "busy";
+    code = 204;
+  } else if (req.method === "POST" && totalsStep) {
+    const world = orFirst(url.searchParams.get("world"));
+    if (totalsStep[1] === "stop") stopAgain(world);
+    else if (totalsStep[1] === "missing") missing.add(world.id);
+    else missing.delete(world.id);
     code = 204;
   } else if (req.method === "POST" && outage) {
     if (outage[2] === "down") down.add(outage[1]);

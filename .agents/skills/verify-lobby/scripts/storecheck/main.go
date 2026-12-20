@@ -44,6 +44,8 @@ var (
 	buyers   = []string{"", "buyer-one", "buyer-two"}
 	sessions = []string{"session-one", "session-two", "session-three"}
 	secrets  = []string{"secret-one", "secret-two"}
+	worlds   = []string{"survival", "creative"}
+	counters = []string{"diamond_ore", "logs", "mob_kills"}
 	creds    = []string{"credential-one", "credential-two"}
 	connIDs  = []string{"", "connection-one", "connection-two", "connection-three"}
 	calIDs   = []string{"primary", "calendar-two", "calendar-three"}
@@ -365,7 +367,14 @@ func (p *pair) one() {
 			what = 5
 		}
 	}
+	// A World's goal is one record by its own key: reading, saving and
+	// clearing it hold to a revision and, for a change, to the Member.
+	if p.r.Intn(10) == 0 {
+		what = 30 + p.r.Intn(3)
+	}
 	switch what {
+	case 30, 31, 32:
+		p.goal(what, email)
 	case 0, 1:
 		if what == 1 && p.r.Intn(3) == 0 {
 			p.seedNoTools(email)
@@ -553,6 +562,28 @@ func (p *pair) one() {
 	}
 }
 
+// goal reads, saves or clears one World's goal. The revision is the one the
+// memory store holds most of the time and an older or newer one otherwise.
+func (p *pair) goal(what int, email string) {
+	world := pick(p, worlds)
+	held, _ := p.memory.GetMinecraftGoal(p.ctx, world)
+	revision := held.Revision
+	if !p.often() {
+		revision = int64(p.r.Intn(4))
+	}
+	by := p.editor(email, "soccer")
+	switch what {
+	case 30:
+		p.same("GetMinecraftGoal", func(s store.Store) (any, error) { return s.GetMinecraftGoal(p.ctx, world) })
+	case 31:
+		g := store.MinecraftGoal{World: world, Counter: pick(p, counters), Target: int64(1 + p.r.Intn(1000)), EndDate: "2027-01-02",
+			StartedAt: pick(p, instants), Leaderboard: p.r.Intn(2) == 0, Revision: revision}
+		p.same("SaveMinecraftGoal", func(s store.Store) (any, error) { return s.SaveMinecraftGoal(p.ctx, by, g) })
+	default:
+		p.same("ClearMinecraftGoal", func(s store.Store) (any, error) { return s.ClearMinecraftGoal(p.ctx, by, world, revision) })
+	}
+}
+
 func (p *pair) findOrCreateDestination(from store.WishList, email string) store.WishList {
 	to := p.list()
 	if to.ID != from.ID || !p.often() {
@@ -732,4 +763,4 @@ func (p *pair) everything() {
 }
 
 // storeMethods is how many methods store.Store has that storecheck knows of.
-const storeMethods = 39
+const storeMethods = 42

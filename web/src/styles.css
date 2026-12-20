@@ -3376,6 +3376,421 @@ a:hover {
   text-wrap: pretty;
 }
 
+/* ---------- Family goals: a card for each world with a goal, under the
+   board. Each is a navy-framed panel like the board: a navy bar with the
+   world's name, a seafoam hero with the family's total over a bar of
+   twenty lamps, and a seafoam-light leaderboard. A hidden section takes no
+   room, so a Member whose worlds have no goal sees nothing. */
+.mc-goals[hidden] {
+  display: none;
+}
+
+/* The page's own spacing sits in the rules below; the browser's margins on
+   headings, lines and the list would add to it. */
+:where(.mcg) :is(h3, h4, p, ol) {
+  margin: 0;
+}
+
+.mc-goals-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.mc-goals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.5rem;
+  margin-top: 1rem;
+}
+
+.mcg {
+  min-width: 0;
+  overflow: hidden;
+  border: 2.5px solid var(--navy);
+  border-radius: 1.25rem;
+  background: var(--seafoam-light);
+  color: var(--navy);
+  box-shadow: 0 1.25rem 2rem -1.25rem var(--ground-shadow);
+}
+
+.mcg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 1.25rem 0.625rem;
+  background: var(--navy);
+  color: var(--seafoam-light);
+}
+
+.mcg-world {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.mcg-kind {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.mcg-body {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  font-weight: 600;
+}
+
+.mcg-hero {
+  padding: 1.25rem 1.25rem 1.125rem;
+  background: var(--seafoam);
+  border-bottom: 2.5px solid var(--navy);
+}
+
+.mcg-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.mcg-due {
+  margin-top: 0.375rem;
+  font-weight: 700;
+}
+
+.mcg-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.875rem;
+  font-weight: 800;
+}
+
+.mcg-numbers strong {
+  font-family: var(--font-display);
+  font-size: 1.1875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mcg-lamps {
+  display: flex;
+  gap: 0.3125rem;
+  margin-top: 0.4375rem;
+  padding: 0.4375rem;
+  border-radius: 0.625rem;
+  background: var(--navy);
+}
+
+.mcg-lamps b {
+  flex: 1;
+  min-width: 0;
+  height: 0.875rem;
+  border-radius: 0.25rem;
+  background: #4e6482;
+}
+
+.mcg-lamps b[data-lit] {
+  background: var(--custard);
+}
+
+.mcg-unavailable {
+  display: grid;
+  justify-items: start;
+  gap: 0.625rem;
+  margin-top: 0.875rem;
+  font-weight: 700;
+}
+
+.mcg-ranks {
+  padding: 1.25rem 1.25rem 0.875rem;
+}
+
+.mcg-board-title {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.mcg-unit {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.mcg-note {
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.mcg-list {
+  display: grid;
+  margin: 0;
+  padding: 0.5rem 0 0;
+  list-style: none;
+}
+
+.mcg-list > li {
+  display: grid;
+  grid-template-columns: 1.875rem minmax(7rem, 1fr) minmax(3.5rem, 1.5fr) minmax(2.5rem, auto);
+  align-items: center;
+  column-gap: 0.625rem;
+  min-height: 2.75rem;
+  padding: 0.375rem 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.mcg-place {
+  display: grid;
+  place-items: center;
+  width: 1.8125rem;
+  height: 1.8125rem;
+  border: 2px solid var(--navy);
+  border-radius: 50%;
+  background: var(--limb);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.mcg-place[data-first] {
+  background: var(--custard);
+}
+
+.mcg-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mcg-track {
+  height: 0.6875rem;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: #bddfd8;
+}
+
+.mcg-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 0.5rem;
+  background: var(--navy);
+}
+
+.mcg-list > li:first-child .mcg-track > span {
+  background: #286c62;
+}
+
+.mcg-score {
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.mcg-stamp {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem 0 0.125rem;
+  border-top: 1.5px solid var(--navy);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.mcg-stamp svg {
+  flex: none;
+}
+
+.mcg .mcg-retry {
+  margin-top: 0.25rem;
+}
+
+@media (max-width: 30rem) {
+  .mcg-bar,
+  .mcg-ranks,
+  .mcg-hero,
+  .mcg-body {
+    padding-inline: 0.875rem;
+  }
+
+  /* The bar moves to a row of its own under the name, so a long username
+     keeps its room. */
+  .mcg-list > li {
+    grid-template-columns: 1.875rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      "place name score"
+      ". track track";
+    row-gap: 0.25rem;
+  }
+
+  .mcg-place {
+    grid-area: place;
+  }
+
+  .mcg-name {
+    grid-area: name;
+  }
+
+  .mcg-score {
+    grid-area: score;
+  }
+
+  .mcg-track {
+    grid-area: track;
+  }
+}
+
+@media (forced-colors: active) {
+  .mcg,
+  .mcg-lamps,
+  .mcg-place {
+    border: 2px solid CanvasText;
+  }
+
+  .mcg-lamps b {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .mcg-lamps b[data-lit] {
+    background: Highlight;
+  }
+
+  .mcg-track {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .mcg-track > span {
+    background: Highlight;
+  }
+}
+
+/* Minecraft Admin's goal form, in each world's block of the Goals section. */
+.mcg-current {
+  margin-top: 0.5rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.mcg-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  align-items: start;
+  gap: 1rem 1.25rem;
+  margin-top: 1rem;
+}
+
+.mcg-form > :is(.mcg-check, .mcg-restart, .mcx-error, .mcg-actions, .mcg-ask) {
+  grid-column: 1 / -1;
+}
+
+.mcg-field {
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.mcg-form .mcx-pick {
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+  margin-top: 0;
+}
+
+.mcg-field :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+
+.mcg-field input[type="date"] {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
+  background: var(--seafoam-light);
+  color: var(--navy);
+  font: 600 1.0625rem/1.2 var(--font-body);
+}
+
+.mcg-field input:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
+.mcg-field .mcx-error {
+  margin-top: 0.125rem;
+  font-size: 0.9375rem;
+}
+
+.mcg-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  font-weight: 700;
+}
+
+.mcg-check label {
+  display: block;
+  min-height: 1.5rem;
+  cursor: pointer;
+}
+
+.mcg-check input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--navy);
+}
+
+.mcg-check input:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
+.mcg-hint {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.mcg-restart {
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.mcg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
 /* The joining steps, under the board: the steps beside what to check
    before joining. */
 
