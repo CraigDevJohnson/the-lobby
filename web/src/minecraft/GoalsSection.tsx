@@ -6,6 +6,7 @@ import {
   barWidth,
   boardNote,
   dueLine,
+  expireGoal,
   GOAL_UNREADABLE,
   goalTitle,
   LAMPS,
@@ -25,24 +26,17 @@ import {
 } from "./goals";
 import type { World } from "./logic";
 
-// The family goals under the board (.impeccable/surfaces/route-minecraft.md,
-// "Family goals"): one card for each World that has a goal, with the family's
-// progress as a bar of lamps and, when the goal shows it, the contributors.
-// A card asks the site once when it arrives, again when its World finishes
-// a stop (the only time the numbers can move), and when asked, and never
-// with the status checks, so a slow or failed read changes nothing about
-// Start, Stop, Copy address or joining. A World with no goal draws nothing,
-// and a section with no card is not there.
+// Keep score requests independent of status checks so a slow reading never
+// blocks the World controls. See .impeccable/surfaces/route-minecraft.md.
+type LostAccess = (why: "signed-out" | "denied") => void;
 
-const AGAIN_AFTER = 5 * 60_000;
-
-export function GoalsSection({ worlds, onLost, say }: { worlds: World[]; onLost: () => void; say: (text: string) => void }) {
+export function GoalsSection({ worlds, onLost, say }: { worlds: World[]; onLost: LostAccess; say: (text: string) => void }) {
   // Which cards have something to show, so the section is there only then.
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const report = useCallback((id: string, visible: boolean) => setShown((s) => (s[id] === visible ? s : { ...s, [id]: visible })), []);
   const listed = worlds.filter((w): w is World & { id: string } => !!w.id);
   if (listed.length === 0) return null;
-  const any = listed.some((w) => shown[w.id]);
+  const any = listed.some((w) => shown[w.id] === true);
   return (
     <section className="mc-goals" aria-labelledby="goals-title" hidden={!any}>
       <h2 id="goals-title" className="mc-goals-title">
@@ -64,7 +58,7 @@ function GoalCard({
   say,
 }: {
   world: World & { id: string };
-  onLost: () => void;
+  onLost: LostAccess;
   onShown: (id: string, visible: boolean) => void;
   say: (text: string) => void;
 }) {
@@ -77,55 +71,72 @@ function GoalCard({
   // nothing read before or after can show anything again.
   const latest = useRef(0);
   const lost = useRef(false);
-  const lastRead = useRef(Date.now());
-  // The page passes a new function on every draw, and a read that followed
-  // it would run again at each status check.
-  const lostNow = useRef(onLost);
-  lostNow.current = onLost;
   const said = useRef("");
 
   const load = useCallback(async () => {
     if (lost.current) return;
     const mine = ++latest.current;
     const read = await getGoal(id);
-    lastRead.current = Date.now();
     if (read.kind === "lost") {
       lost.current = true;
       latest.current++;
       setView((prev) => afterRead(prev, read));
-      lostNow.current();
+      onLost(read.why);
       return;
     }
     if (mine !== latest.current) return;
-    setView((prev) => afterRead(prev, read));
-  }, [id]);
+    const now = Date.now();
+    setView((prev) => expireGoal(afterRead(prev, read), now));
+  }, [id, onLost]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  // A stop finishing is when the numbers can have moved.
   const before = useRef(world.state);
   useEffect(() => {
     if (stopped(before.current, world.state)) void load();
     before.current = world.state;
   }, [world.state, load]);
 
-  // A page left open in a background tab reads again when it is shown, if
-  // the last read was a while ago.
+  // A Member can lose access or an admin can hide the leaderboard while
+  // the page is in the background. Recheck before showing names again.
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === "visible" && Date.now() - lastRead.current > AGAIN_AFTER) void load();
+      if (document.visibilityState === "visible") {
+        void load();
+      } else {
+        ++latest.current;
+        setView({ kind: "loading" });
+      }
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [load]);
 
+  const cutoff = view.kind === "goal" && !view.goal.ended ? view.goal.endsAt : null;
+  useEffect(() => {
+    if (!cutoff) return;
+    let timer = 0;
+    const check = () => {
+      const now = Date.now();
+      const remaining = Date.parse(cutoff) - now;
+      if (remaining > 0) {
+        // Long goals exceed the browser's maximum timer delay.
+        timer = window.setTimeout(check, Math.min(remaining, 2_147_483_647));
+        return;
+      }
+      setView((prev) => expireGoal(prev, now));
+      void load();
+    };
+    check();
+    return () => window.clearTimeout(timer);
+  }, [cutoff, load]);
+
   useEffect(() => {
     onShown(id, view.kind === "goal" || view.kind === "failed");
   }, [id, view.kind, onShown]);
 
-  // What changes after the first reading is said, once.
   useEffect(() => {
     if (view.kind !== "goal") return;
     const text = announcement(world.name, view.goal, view.progress);
@@ -215,7 +226,7 @@ function Meter({ name, goal, total }: { name: string; goal: Goal; total: number 
     <>
       <p className="mcg-numbers">
         <strong>{totalLine(total, goal.target)}</strong>
-        <span data-reached={reached(total, goal.target) || undefined}>{leftLine(total, goal.target)}</span>
+        <span data-reached={reached(total, goal.target) || undefined}>{leftLine(total, goal.target, goal.ended)}</span>
       </p>
       <div
         className="mcg-lamps"

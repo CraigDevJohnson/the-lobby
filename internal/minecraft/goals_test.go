@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -65,6 +66,11 @@ func (l *logBuffer) String() string {
 
 func newGoalSite(t *testing.T, backend http.HandlerFunc) *goalSite {
 	t.Helper()
+	return goalSiteWithClock(t, backend, func() time.Time { return goalNow })
+}
+
+func goalSiteWithClock(t *testing.T, backend http.HandlerFunc, now func() time.Time) *goalSite {
+	t.Helper()
 	s := &goalSite{store: store.NewMemory(), logs: &logBuffer{}}
 	ctx := context.Background()
 	for email, tools := range map[string][]string{
@@ -112,7 +118,7 @@ func newGoalSite(t *testing.T, backend http.HandlerFunc) *goalSite {
 			return m, ok, nil
 		},
 		Goals: s.store,
-		Now:   func() time.Time { return goalNow },
+		Now:   now,
 		Log:   slog.New(slog.NewTextHandler(s.logs, nil)),
 	}
 	r := chi.NewRouter()
@@ -132,6 +138,9 @@ func (s *goalSite) send(t *testing.T, who, method, path, body string, header ...
 	req, err := http.NewRequest(method, s.url+path, reader)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	if who != "" {
 		req.Header.Set("X-Test-Member", who+"@example.test")
@@ -188,7 +197,8 @@ func totals(baseline, progress func() totalsAnswer) http.HandlerFunc {
 
 func seed(t *testing.T, m *store.Memory, g store.MinecraftGoal) {
 	t.Helper()
-	if err := m.PutMinecraftGoal(context.Background(), g); err != nil {
+	editor := store.GoalEditor{Email: "admin@example.test", Generation: "g1", Need: []string{AdminGrant}}
+	if _, err := m.SaveMinecraftGoal(context.Background(), editor, g); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -229,7 +239,7 @@ func TestAGoalStartsFromTheNewestStopAndKeepsNoGameData(t *testing.T) {
 			t.Errorf("settings say %q: %s", leak, body)
 		}
 	}
-	want := `{"world":"survival","revision":1,"goal":{"counter":"diamond_ore","target":200,"end_date":"2027-01-02","started_at":"2026-12-20T03:10:00Z","leaderboard":true,"ended":false}}`
+	want := `{"world":"survival","revision":1,"goal":{"counter":"diamond_ore","target":200,"end_date":"2027-01-02","ends_at":"2027-01-03T07:00:00Z","started_at":"2026-12-20T03:10:00Z","leaderboard":true,"ended":false}}`
 	if strings.TrimSpace(body) != want {
 		t.Errorf("settings\n got %s\nwant %s", body, want)
 	}
@@ -257,7 +267,7 @@ func TestTheLeaderboardRanksContributorsForThePeriod(t *testing.T) {
 		asked.Get("before") != "2027-01-03T07:00:00Z" || asked.Get("leaderboard") != "1" || len(asked) != 5 {
 		t.Errorf("the backend was asked %v", asked)
 	}
-	want := `{"world":"survival","goal":{"counter":"diamond_ore","target":200,"end_date":"2027-01-02","started_at":"2026-12-20T03:10:00Z","leaderboard":true,"ended":false},` +
+	want := `{"world":"survival","goal":{"counter":"diamond_ore","target":200,"end_date":"2027-01-02","ends_at":"2027-01-03T07:00:00Z","started_at":"2026-12-20T03:10:00Z","leaderboard":true,"ended":false},` +
 		`"progress":{"status":"ok","total":12,"taken_at":"2026-12-21T04:15:00Z","players":[` +
 		`{"edition":"java","name":"AlexTest","score":5,"rank":1},{"edition":"bedrock","name":"Bedrock Two","score":5,"rank":1},{"edition":"java","name":"BuilderTest","score":2,"rank":3}]}}`
 	if strings.TrimSpace(body) != want {
@@ -286,7 +296,7 @@ func TestAWorldWithNoGoalCostsNoBackendCall(t *testing.T) {
 	if calls := s.seen(); len(calls) != 0 {
 		t.Errorf("backend calls %v", calls)
 	}
-	// Also with no backend at all, as before the backend has totals.
+	// An unset backend still permits a World with no goal.
 	tool := &Tool{Backend: "", Check: func(http.ResponseWriter, *http.Request, ...string) (Access, string, error) {
 		return Granted, "player@example.test", nil
 	}, Goals: store.NewMemory(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
@@ -423,6 +433,7 @@ func TestAGoalNeedsAVerifiedStartingStop(t *testing.T) {
 		"world unknown":        {totalsAnswer{409, `{"code":"unknown_world"}`}, 409, "unknown_world"},
 		"unconfirmed":          {totalsAnswer{502, `{"code":"totals_unconfirmed"}`}, 503, "baseline_unavailable"},
 		"not JSON":             {ok(`<html>`), 503, "baseline_unavailable"},
+		"trailing brace":       {ok(baselineBody + "}"), 503, "baseline_unavailable"},
 		"another world":        {ok(strings.Replace(baselineBody, `"survival"`, `"creative"`, 1)), 503, "baseline_unavailable"},
 		"a counter is missing": {ok(strings.Replace(baselineBody, `"logs":100,`, "", 1)), 503, "baseline_unavailable"},
 		"a negative counter":   {ok(strings.Replace(baselineBody, `"logs":100`, `"logs":-1`, 1)), 503, "baseline_unavailable"},
@@ -455,7 +466,7 @@ func TestAnOldStartingStopIsExplainedNeverReset(t *testing.T) {
 	fresh := newGoalSite(t, totals(fixed(ok(baselineBody)), nil))
 	set(t, fresh, strings.Replace(newGoal, "2027-01-02", "2027-02-18", 1))
 	seed(t, fresh.store, store.MinecraftGoal{World: "survival", Set: true, Counter: "diamond_ore", Target: 200, EndDate: "2027-01-02",
-		StartedAt: time.Date(2026, 10, 1, 3, 0, 0, 0, time.UTC), Leaderboard: true, Revision: 2})
+		StartedAt: time.Date(2026, 10, 1, 3, 0, 0, 0, time.UTC), Leaderboard: true, Revision: 1})
 	status, body = fresh.send(t, "admin", http.MethodPost, AdminGoalPath, strings.Replace(newGoal, `"revision":0`, `"revision":2`, 1))
 	if status != http.StatusConflict || code(t, body) != "deadline_too_late" {
 		t.Errorf("%d %s", status, body)
@@ -508,7 +519,7 @@ func TestAnEndedGoalStartsAgainWhenSavedAndNeverScoresLater(t *testing.T) {
 		_, _ = io.WriteString(w, readingBody("logs", "2026-11-05T03:00:00Z", "2026-12-14T05:00:00Z", 80, `[{"edition":"java","name":"LateTest","score":1,"rank":1}]`))
 	})
 	seed(t, s.store, store.MinecraftGoal{World: "survival", Set: true, Counter: "logs", Target: 100, EndDate: "2026-12-13",
-		StartedAt: time.Date(2026, 11, 5, 3, 0, 0, 0, time.UTC), Leaderboard: true, Revision: 4})
+		StartedAt: time.Date(2026, 11, 5, 3, 0, 0, 0, time.UTC), Leaderboard: true})
 	status, body := s.send(t, "player", http.MethodGet, GoalPath+"?world=survival", "")
 	if status != http.StatusOK || !strings.Contains(body, `"ended":true`) {
 		t.Fatalf("%d %s", status, body)
@@ -521,8 +532,8 @@ func TestAnEndedGoalStartsAgainWhenSavedAndNeverScoresLater(t *testing.T) {
 		t.Errorf("an ended goal showed rows or lost its total: %s", body)
 	}
 	// Saving the same settings on an ended goal starts a new one from the newest stop.
-	got := set(t, s, `{"world":"survival","counter":"logs","target":100,"end_date":"2026-12-27","leaderboard":true,"revision":4}`)
-	if got.StartedAt.Format(time.RFC3339) != "2026-12-20T20:00:00Z" || got.Revision != 5 {
+	got := set(t, s, `{"world":"survival","counter":"logs","target":100,"end_date":"2026-12-27","leaderboard":true,"revision":1}`)
+	if got.StartedAt.Format(time.RFC3339) != "2026-12-20T20:00:00Z" || got.Revision != 2 {
 		t.Errorf("%+v", got)
 	}
 }
@@ -602,6 +613,7 @@ func TestAnUnreadableAnswerNeverShowsAGuessedProgress(t *testing.T) {
 		"unconfirmed":            {502, `{"code":"totals_unconfirmed"}`},
 		"unknown world":          {409, `{"code":"unknown_world"}`},
 		"not JSON":               ok(`<html>`),
+		"trailing bracket":       ok(good + "]"),
 		"a redirect":             {302, ``},
 		"another world":          ok(swap(`"world":"survival"`, `"world":"creative"`)),
 		"another counter":        ok(swap(`"counter":"diamond_ore"`, `"counter":"logs"`)),
@@ -751,5 +763,84 @@ func TestAMemberWhoLosesTheGrantMidReadGetsNoRows(t *testing.T) {
 	status, body := s.send(t, "player", http.MethodGet, GoalPath+"?world=survival", "")
 	if status != http.StatusForbidden || code(t, body) != "no_access" || strings.Contains(body, "AlexTest") {
 		t.Errorf("%d %s", status, body)
+	}
+}
+
+func TestAGoalChangeWhileTheLauncherIsReadingCannotRevealOldScores(t *testing.T) {
+	for _, action := range []string{"disable", "clear", "deadline"} {
+		t.Run(action, func(t *testing.T) {
+			var midnight atomic.Bool
+			now := func() time.Time {
+				if midnight.Load() {
+					return cutoff("2027-01-02")
+				}
+				return goalNow
+			}
+			var s *goalSite
+			s = goalSiteWithClock(t, totals(fixed(ok(baselineBody)), func() totalsAnswer {
+				ctx := context.Background()
+				editor := store.GoalEditor{Email: "admin@example.test", Generation: "g1", Need: []string{AdminGrant}}
+				g, err := s.store.GetMinecraftGoal(ctx, "survival")
+				if err != nil {
+					t.Error(err)
+				}
+				switch action {
+				case "disable":
+					g.Leaderboard = false
+					_, err = s.store.SaveMinecraftGoal(ctx, editor, g)
+				case "clear":
+					_, err = s.store.ClearMinecraftGoal(ctx, editor, g.World, g.Revision)
+				case "deadline":
+					midnight.Store(true)
+				}
+				if err != nil {
+					t.Error(err)
+				}
+				return ok(readingBody("diamond_ore", baselineStop, laterStop, 12, threePlayers))
+			}), now)
+			set(t, s, newGoal)
+			status, body := s.send(t, "player", http.MethodGet, GoalPath+"?world=survival", "")
+			if status != http.StatusOK || strings.Contains(body, "AlexTest") || strings.Contains(body, `"players"`) {
+				t.Fatalf("stale leaderboard after %s: %d %s", action, status, body)
+			}
+			switch action {
+			case "clear":
+				if !strings.Contains(body, `"goal":null`) || strings.Contains(body, `"total"`) {
+					t.Error(body)
+				}
+			case "disable":
+				if !strings.Contains(body, `"leaderboard":false`) {
+					t.Error(body)
+				}
+			case "deadline":
+				if !strings.Contains(body, `"ended":true`) || !strings.Contains(body, `"ends_at":"2027-01-03T07:00:00Z"`) || !strings.Contains(body, `"total":12`) {
+					t.Error(body)
+				}
+			}
+		})
+	}
+}
+
+func TestGoalRoutesRejectMalformedQueriesAndNonJSONChanges(t *testing.T) {
+	s := newGoalSite(t, totals(fixed(ok(baselineBody)), nil))
+	for _, path := range []string{GoalPath, AdminGoalPath} {
+		for _, query := range []string{"?world=survival&other=%zz", "?world=survival&world=%zz", "?world=survival&other=;"} {
+			if status, body := s.send(t, "both", http.MethodGet, path+query, ""); status != http.StatusBadRequest {
+				t.Errorf("%s%s: %d %s", path, query, status, body)
+			}
+		}
+	}
+	for _, path := range []string{AdminGoalPath, ClearGoalPath} {
+		for _, contentType := range []string{"text/plain", "", "application/json;bad"} {
+			if status, body := s.send(t, "admin", http.MethodPost, path, newGoal, "Content-Type", contentType); status != http.StatusUnsupportedMediaType {
+				t.Errorf("%s %q: %d %s", path, contentType, status, body)
+			}
+		}
+	}
+	if calls := s.seen(); len(calls) != 0 {
+		t.Errorf("unexpected request %v", calls)
+	}
+	if status, body := s.send(t, "admin", http.MethodPost, AdminGoalPath, newGoal, "Content-Type", "application/json; charset=utf-8"); status != http.StatusOK {
+		t.Errorf("JSON: %d %s", status, body)
 	}
 }

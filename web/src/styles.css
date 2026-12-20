@@ -3376,11 +3376,7 @@ a:hover {
   text-wrap: pretty;
 }
 
-/* ---------- Family goals: a card for each world with a goal, under the
-   board. Each is a navy-framed panel like the board: a navy bar with the
-   world's name, a seafoam hero with the family's total over a bar of
-   twenty lamps, and a seafoam-light leaderboard. A hidden section takes no
-   room, so a Member whose worlds have no goal sees nothing. */
+/* Keep the section out of the grid until a World has a goal to show. */
 .mc-goals[hidden] {
   display: none;
 }
@@ -3682,7 +3678,6 @@ a:hover {
   }
 }
 
-/* Minecraft Admin's goal form, in each world's block of the Goals section. */
 .mcg-current {
   margin-top: 0.5rem;
   font-weight: 600;

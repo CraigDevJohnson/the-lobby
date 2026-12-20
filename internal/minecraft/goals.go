@@ -1,12 +1,12 @@
 package minecraft
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -20,12 +20,8 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 )
 
-// Family goals (docs/minecraft-backend.md, "Family goals"). One goal per
-// World, set in Minecraft Admin and shown on the Launcher. The site keeps the
-// goal's settings; the Minecraft backend keeps what the players did and
-// answers the family's progress, and, when the goal shows it, each
-// contributor's score. Nothing the backend says about players is stored,
-// logged or sent to anyone without the Launcher's grant.
+// Family goals (docs/minecraft-backend.md). Only settings live here. Read
+// scores from the backend for the Launcher and keep names out of logs.
 //
 //	GET  /api/minecraft/goal?world=<id>          minecraft        -> GET /server/totals (only with a goal)
 //	GET  /api/minecraft/admin/goal?world=<id>    minecraft-admin  settings only
@@ -50,8 +46,7 @@ const (
 	MaxTarget = 1_000_000
 	// maxGoalDays is how far ahead a goal's last day may be, counting from today.
 	maxGoalDays = 60
-	// maxBaselineDays keeps a goal's last day within the lifetime of the
-	// backend's stop readings, counting from the stop the goal started at.
+	// Leave about a month to view the result before the 120-day starting reading expires.
 	maxBaselineDays = 90
 	// maxRows is the most contributors the site shows for one goal.
 	maxRows = 200
@@ -111,12 +106,11 @@ func cutoff(endDate string) time.Time {
 
 func ended(g store.MinecraftGoal, now time.Time) bool { return boiseDay(now) > g.EndDate }
 
-// ---- what the browser is told ----
-
 type goalView struct {
 	Counter     string `json:"counter"`
 	Target      int64  `json:"target"`
 	EndDate     string `json:"end_date"`
+	EndsAt      string `json:"ends_at"`
 	StartedAt   string `json:"started_at"`
 	Leaderboard bool   `json:"leaderboard"`
 	Ended       bool   `json:"ended"`
@@ -126,7 +120,8 @@ func viewOf(g store.MinecraftGoal, now time.Time) *goalView {
 	if !g.Set {
 		return nil
 	}
-	return &goalView{Counter: g.Counter, Target: g.Target, EndDate: g.EndDate, StartedAt: g.StartedAt.UTC().Format(stampLayout),
+	return &goalView{Counter: g.Counter, Target: g.Target, EndDate: g.EndDate,
+		EndsAt: cutoff(g.EndDate).Format(stampLayout), StartedAt: g.StartedAt.UTC().Format(stampLayout),
 		Leaderboard: g.Leaderboard, Ended: ended(g, now)}
 }
 
@@ -144,13 +139,11 @@ type progressView struct {
 	Players *[]rowView `json:"players,omitempty"`
 }
 
-// ---- reading a World's goal ----
-
 // worldParam is the one World a request names, and only it: another
 // parameter, a repeat or an id that isn't a World's is a bad request.
 func worldParam(w http.ResponseWriter, r *http.Request) (string, bool) {
-	q := r.URL.Query()
-	if ids := q["world"]; len(q) == 1 && len(ids) == 1 && worldID.MatchString(ids[0]) {
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if ids := q["world"]; err == nil && len(q) == 1 && len(ids) == 1 && worldID.MatchString(ids[0]) {
 		return ids[0], true
 	}
 	writeError(w, http.StatusBadRequest, "bad_request", "name one World")
@@ -191,33 +184,37 @@ func (t *Tool) goal(w http.ResponseWriter, r *http.Request) {
 		t.goalsUnavailable(w, err)
 		return
 	}
-	now := t.now()
 	if !g.Set {
 		writeJSON(w, http.StatusOK, map[string]any{"world": id, "goal": nil})
 		return
 	}
-	over := ended(g, now)
-	rows := g.Leaderboard && !over
-	read, err := t.goalReading(r.Context(), g, rows)
+	rows := g.Leaderboard && !ended(g, t.now())
+	read, readErr := t.goalReading(r.Context(), g, rows)
+	// A slow request can outlive the Member's grant, a change of settings,
+	// or the last day of the goal. Check before releasing the scores.
+	current, err := t.Goals.GetMinecraftGoal(r.Context(), id)
+	if err != nil {
+		t.goalsUnavailable(w, err)
+		return
+	}
+	if _, ok := t.allow(w, r, Grant); !ok {
+		return
+	}
+	if !current.Set {
+		writeJSON(w, http.StatusOK, map[string]any{"world": id, "goal": nil})
+		return
+	}
 	answer := struct {
 		World    string       `json:"world"`
 		Goal     *goalView    `json:"goal"`
 		Progress progressView `json:"progress"`
-	}{World: id, Goal: viewOf(g, now), Progress: progressView{Status: "unavailable"}}
-	if err != nil {
-		// Only that the backend could not give a reading is logged: nothing
-		// it said, since that may name players.
-		t.Log.Warn("minecraft goal progress unavailable", "world", id, "reason", reasonOf(err))
-	} else {
+	}{World: id, Goal: viewOf(current, t.now()), Progress: progressView{Status: "unavailable"}}
+	if readErr != nil {
+		t.Log.Warn("minecraft goal progress unavailable", "world", id, "reason", reasonOf(readErr))
+	} else if current.Revision == g.Revision {
 		answer.Progress = progressView{Status: "ok", Total: &read.total, TakenAt: read.takenAt.Format(stampLayout)}
-		if rows {
-			// The Member's grant is checked again, since the rows are about
-			// to leave and the backend took a while to answer.
-			if _, ok := t.allow(w, r, Grant); !ok {
-				return
-			}
-			players := read.rows
-			answer.Progress.Players = &players
+		if rows && !answer.Goal.Ended {
+			answer.Progress.Players = &read.rows
 		}
 	}
 	writeJSON(w, http.StatusOK, answer)
@@ -239,8 +236,6 @@ func reasonOf(err error) string {
 	return "unavailable"
 }
 
-// ---- asking the backend ----
-
 var (
 	errNoTotals       = errors.New("the backend has no stop reading for the World")
 	errBackendNoWorld = errors.New("the backend doesn't have the World")
@@ -248,9 +243,7 @@ var (
 	errUnconfirmed    = errors.New("the backend could not confirm the totals")
 )
 
-// read gets one totals answer: the status, and the body when it is JSON the
-// site can read, at most 64 KiB. A refusal comes back as an error that says
-// which.
+// Errors must omit response bodies because the backend can return names.
 func (t *Tool) read(ctx context.Context, path string) ([]byte, error) {
 	if t.Backend == "" {
 		return nil, errNotConnected
@@ -308,12 +301,6 @@ func stamp(s string) (time.Time, bool) {
 	return at, err == nil && at.Format(stampLayout) == s
 }
 
-// decode reads exactly one JSON object from body.
-func decode(body []byte, v any) bool {
-	d := json.NewDecoder(bytes.NewReader(body))
-	return d.Decode(v) == nil && !d.More()
-}
-
 // baseline is the time of the newest confirmed stop of the World, which a new
 // goal starts from. The totals themselves are checked and dropped: the site
 // keeps nothing the players did.
@@ -327,7 +314,7 @@ func (t *Tool) baseline(ctx context.Context, world string) (time.Time, error) {
 		TakenAt string           `json:"taken_at"`
 		Totals  map[string]count `json:"totals"`
 	}
-	if !decode(body, &answer) || answer.World != world {
+	if json.Unmarshal(body, &answer) != nil || answer.World != world {
 		return time.Time{}, errMalformed
 	}
 	for _, c := range counters {
@@ -348,10 +335,8 @@ type reading struct {
 	rows    []rowView
 }
 
-// goalReading asks for the World's progress on the goal's activity from the
-// goal's starting stop to the cutoff after its last day, with the
-// contributors' rows when asked. Every field is checked, and only the ones
-// the page needs are kept, with the ranks worked out here again.
+// The exclusive cutoff uses the goal's last day in Boise. Verify that the
+// backend used that interval and ranked the scores it returned consistently.
 func (t *Tool) goalReading(ctx context.Context, g store.MinecraftGoal, rows bool) (reading, error) {
 	start := g.StartedAt.UTC().Format(stampLayout)
 	before := cutoff(g.EndDate)
@@ -373,7 +358,7 @@ func (t *Tool) goalReading(ctx context.Context, g store.MinecraftGoal, rows bool
 		Total   *count          `json:"total"`
 		Players json.RawMessage `json:"players"`
 	}
-	if !decode(body, &answer) || answer.World != g.World || answer.Counter != g.Counter || answer.Start != start || answer.Total == nil {
+	if json.Unmarshal(body, &answer) != nil || answer.World != g.World || answer.Counter != g.Counter || answer.Start != start || answer.Total == nil {
 		return reading{}, errMalformed
 	}
 	at, ok := stamp(answer.TakenAt)
@@ -400,7 +385,7 @@ func checkedRows(raw json.RawMessage, total int64) ([]rowView, bool) {
 		Score   *count `json:"score"`
 		Rank    *count `json:"rank"`
 	}
-	if !decode(raw, &listed) || listed == nil || len(listed) > maxRows {
+	if json.Unmarshal(raw, &listed) != nil || listed == nil || len(listed) > maxRows {
 		return nil, false
 	}
 	rows := make([]rowView, 0, len(listed))
@@ -444,8 +429,6 @@ func checkedRows(raw json.RawMessage, total int64) ([]rowView, bool) {
 	return rows, true
 }
 
-// ---- Minecraft Admin ----
-
 // GET /api/minecraft/admin/goal?world=<id>: the World's settings and the
 // revision a write must name, never what any player did.
 func (t *Tool) adminGoal(w http.ResponseWriter, r *http.Request) {
@@ -476,15 +459,18 @@ func (t *Tool) writeSettings(w http.ResponseWriter, g store.MinecraftGoal) {
 	}{g.World, g.Revision, viewOf(g, t.now())})
 }
 
-// writer answers the request itself unless a change to a goal may go on: from
-// this site, by a Member who holds minecraft-admin, in a form the store can
-// hold to that membership.
+// Pass the membership generation to the store so it can reject a write if
+// the Member loses the grant while the site is getting a starting reading.
 func (t *Tool) writer(w http.ResponseWriter, r *http.Request, change string) (store.GoalEditor, bool) {
 	if !t.admin(w, r, change) {
 		return store.GoalEditor{}, false
 	}
 	if t.Goals == nil || t.Current == nil {
 		writeError(w, http.StatusServiceUnavailable, "not_configured", "the Minecraft Launcher has no goals configured")
+		return store.GoalEditor{}, false
+	}
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "bad_request", "send the goal as JSON")
 		return store.GoalEditor{}, false
 	}
 	m, ok, err := t.Current(w, r)
@@ -502,7 +488,6 @@ func (t *Tool) writer(w http.ResponseWriter, r *http.Request, change string) (st
 	return store.GoalEditor{}, false
 }
 
-// stale answers a write the store refused.
 func (t *Tool) stale(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrConflict):

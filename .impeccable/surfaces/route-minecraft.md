@@ -213,6 +213,14 @@ On a phone, put identity, current state and its next action before device help. 
 
 Use one h1, labelled sections, real buttons and links, proper tab or radio semantics for device selection, keyboard navigation and a persistent selected state. Status must be understandable without color. Announce status changes and copy feedback without stealing focus. Preserve the user's focus and device choice during polling; stop decorative motion under reduced-motion preferences. The mockups illustrate layout only; they do not prove interactive or assistive-technology behavior.
 
+## Family goals
+
+Show each configured World’s family goal below the World controls. Give the family total and target the most space, followed by the amount left, the last day in Boise and the stop the count came from. The lamps repeat the progress in words. Loading or retrying a goal leaves Start, Stop, Copy address and the joining guide usable.
+
+Only signed-in Members with Minecraft access can see a goal’s leaderboard. Show contributors by rank, username, edition and score while the goal is active and its leaderboard is on. Share ranks for ties. On a phone, let names wrap and put the score bar on its own line. Clear old scores when a read fails or access is lost.
+
+In Minecraft Admin, a Member with `minecraft-admin` chooses the activity, target, last day and leaderboard setting for one World at a time. Explain when a change starts over. Confirm before replacing an active goal or clearing one. See the [desktop and phone previews](../../docs/design/previews/README.md#family-goals).
+
 ## Scope and implementation boundaries
 
 The `minecraft` grant owns the Launcher. The separate `minecraft-admin` grant and `/minecraft/admin` surface do not automatically confer Launcher access. Members with the grant may stop a ready server; it is refused while anyone is online, and nobody is ever kicked. Restart, command console, backups, performance charts, activity feeds, player management, World management, invitations and Owner access controls are outside this brief.

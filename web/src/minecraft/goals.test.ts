@@ -8,6 +8,7 @@ import {
   boiseDay,
   check,
   dueLine,
+  expireGoal,
   goalTitle,
   isDay,
   leftLine,
@@ -28,11 +29,12 @@ import {
   type Goal,
   type GoalView,
   type Progress,
+  type Row,
 } from "./goals.ts";
 
 // Every name is invented.
-const goal = { counter: "diamond_ore", target: 200, end_date: "2027-01-02", started_at: "2026-12-20T03:10:00Z", leaderboard: true, ended: false };
-const rows = [
+const goal = { counter: "diamond_ore", target: 200, end_date: "2027-01-02", ends_at: "2027-01-03T07:00:00Z", started_at: "2026-12-20T03:10:00Z", leaderboard: true, ended: false };
+const rows: Row[] = [
   { edition: "java", name: "AlexTest", score: 5, rank: 1 },
   { edition: "bedrock", name: "Bedrock Two", score: 5, rank: 1 },
   { edition: "java", name: "BuilderTest", score: 2, rank: 3 },
@@ -70,6 +72,8 @@ test("rows are dropped when the goal hides them or has ended, whatever the answe
 
 test("an answer the page can't trust shows no numbers", () => {
   const bad: Record<string, unknown> = {
+    "a skipped rank": ok([{ ...rows[0], rank: 2 }]),
+    "a wrong tie": ok([rows[0], { ...rows[1], rank: 2 }]),
     "a zero score": ok([{ ...rows[0], score: 0 }]),
     "a fractional score": ok([{ ...rows[0], score: 1.5 }]),
     "a name with markup": ok([{ ...rows[0], name: "<b>Alex</b>" }]),
@@ -85,6 +89,8 @@ test("an answer the page can't trust shows no numbers", () => {
     assert.deepEqual(read && read.kind === "goal" ? read.progress : read, { kind: "unavailable" }, name);
   }
   for (const [name, progress] of Object.entries({
+    "after the cutoff": { ...ok(), taken_at: goal.ends_at },
+    "before the goal": { ...ok(), taken_at: "2026-12-18T07:00:00Z" },
     "a negative total": { ...ok(), total: -1 },
     "a total in text": { ...ok(), total: "12" },
     "a huge total": { ...ok(), total: 2 ** 53 },
@@ -105,6 +111,8 @@ test("the goal itself is read strictly", () => {
     "a bad day": { end_date: "2027-02-30" },
     "a bad start": { started_at: "2026-12-20" },
     "a leaderboard in text": { leaderboard: "yes" },
+    "no cutoff": { ends_at: undefined },
+    "cutoff before start": { ends_at: "2026-12-19T07:00:00Z" },
     "no ended": { ended: undefined },
   })) {
     assert.equal(parsed(answer(ok(), over)), null, name);
@@ -158,8 +166,8 @@ test("a contributor's bar is a share of the top score", () => {
 });
 
 test("the board says why it has no rows", () => {
-  const g = (over: Partial<Goal> = {}): Goal => ({ counter: "logs", target: 5, endDate: "2027-01-02", startedAt: "2026-12-20T03:10:00Z", leaderboard: true, ended: false, ...over });
-  assert.equal(boardNote(g(), 12, rows as never), null);
+  const g = (over: Partial<Goal> = {}): Goal => ({ counter: "logs", target: 5, endDate: "2027-01-02", endsAt: "2027-01-03T07:00:00Z", startedAt: "2026-12-20T03:10:00Z", leaderboard: true, ended: false, ...over });
+  assert.equal(boardNote(g(), 12, rows), null);
   assert.equal(boardNote(g({ leaderboard: false }), 12, null), "The family total is visible. The leaderboard is off.");
   assert.equal(boardNote(g({ ended: true }), 12, null), "This goal has ended, so there is no leaderboard.");
   assert.equal(boardNote(g(), 0, []), "The first contributions will appear after the World stops.");
@@ -182,7 +190,7 @@ test("a failed read drops the numbers and ranks it can't vouch for, and keeps th
 });
 
 test("losing access clears the goal and a read that was on its way can't bring it back", () => {
-  const cleared = afterRead(shown(1), { kind: "lost" });
+  const cleared = afterRead(shown(1), { kind: "lost", why: "denied" });
   assert.deepEqual(cleared, { kind: "lost" });
   const late = parsed(answer(ok()));
   assert.ok(late);
@@ -221,7 +229,7 @@ test("days are Boise's and are added across the days the clocks change", () => {
 });
 
 const NOW = new Date("2026-12-20T20:00:00Z");
-const set = (over: Partial<Goal> = {}): Goal => ({ counter: "diamond_ore", target: 200, endDate: "2027-01-02", startedAt: "2026-12-20T03:10:00Z", leaderboard: true, ended: false, ...over });
+const set = (over: Partial<Goal> = {}): Goal => ({ counter: "diamond_ore", target: 200, endDate: "2027-01-02", endsAt: "2027-01-03T07:00:00Z", startedAt: "2026-12-20T03:10:00Z", leaderboard: true, ended: false, ...over });
 
 test("the form starts from the goal, or from a suggestion", () => {
   assert.deepEqual(startingForm(set(), NOW), { counter: "diamond_ore", target: "200", endDate: "2027-01-02", leaderboard: true });
@@ -272,4 +280,20 @@ test("the admin's summary names the goal and says nothing a player did", () => {
 test("the progress type has no player data beyond what the board shows", () => {
   const p: Progress = { kind: "unavailable" };
   assert.deepEqual(Object.keys(p), ["kind"]);
+});
+
+test("an open page drops names at Boise midnight and waits for the final stop reading", () => {
+  const active = shown(1);
+  const end = Date.parse(goal.ends_at);
+  assert.equal(expireGoal(active, end - 1), active);
+  const expired = expireGoal(active, end);
+  assert.ok(expired.kind === "goal" && expired.goal.ended);
+  assert.deepEqual(expired.progress, { kind: "unavailable" });
+  assert.equal(JSON.stringify(expired).includes("AlexTest"), false);
+  const final = parsed(answer(ok(), { ended: true }));
+  assert.ok(final && final.kind === "goal" && final.progress.kind === "ok");
+  assert.equal(expireGoal(final, end + 1), final);
+  assert.equal(final.progress.rows, null);
+  assert.equal(leftLine(12, 200, true), "188 short of the goal");
+  assert.equal(leftLine(200, 200, true), "Goal reached!");
 });

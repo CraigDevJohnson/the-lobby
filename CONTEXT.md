@@ -94,6 +94,10 @@ _Avoid_: Server (when referring to the computer)
 A plugin from the reviewed list that a World's Server loads, such as GriefPrevention. Each World offers its own mods, each on or off by default; a Member with Minecraft Admin switches one for a World, and the switch applies at that World's next start (2026-11-10).
 _Avoid_: Plugin (in anything a Member reads), addon
 
+**Family goal**
+
+A shared target for one World and one activity, such as mining 200 diamond ore blocks by Sunday. Progress counts each player’s gains since the starting stop. The optional leaderboard shows current usernames and scores while the goal is active. Only Members with Minecraft access can see it.
+
 ### Wish Lists
 
 **Wish list**

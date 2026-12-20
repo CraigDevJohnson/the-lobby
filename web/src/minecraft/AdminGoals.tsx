@@ -13,7 +13,6 @@ import {
   startingForm,
   summary,
   today,
-  type CounterId,
   type Form,
   type Settings,
 } from "./goals.ts";
@@ -69,17 +68,16 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
     async (reset = false) => {
       const id = ++latest.current;
       const got = await getSettings(world.id);
-      if (id !== latest.current) return;
       if (got.kind === "lost") return onLost(lostCode(got.why));
+      // The form and its revision must always come from the same read.
+      if (id !== latest.current || (!reset && dirty.current)) return;
       if (got.kind === "failed") {
         setReading((r) => (r.kind === "settings" ? r : { kind: "failed" }));
         return;
       }
       setReading({ kind: "settings", settings: got.settings });
-      if (reset || !dirty.current) {
-        dirty.current = false;
-        setForm(startingForm(got.settings.goal));
-      }
+      dirty.current = false;
+      setForm(startingForm(got.settings.goal));
     },
     [world.id, onLost],
   );
@@ -89,7 +87,7 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
   }, [load]);
 
   useShownAgain(() => {
-    if (!busy) void load();
+    if (!busy && !asking) void load();
   });
 
   const say = (text: string) => {
@@ -105,7 +103,6 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
     setSaid("");
   };
 
-  // landed takes what a change answered.
   const landed = (answer: Change, done: string) => {
     ++latest.current;
     if (answer.kind === "lost") return onLost(lostCode(answer.why));
@@ -122,6 +119,7 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
     }
     // A conflict or an answer that can't be read: show what the site has.
     dirty.current = false;
+    setReading({ kind: "loading" });
     say(answer.kind === "conflict" ? answer.message : UNSURE);
     void load(true);
   };
@@ -201,7 +199,10 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
                 id={nameId}
                 value={form.counter}
                 aria-disabled={off || undefined}
-                onChange={(e) => !off && edit({ counter: e.target.value as CounterId })}
+                onChange={(e) => {
+                  const choice = COUNTERS.find((c) => c.id === e.target.value);
+                  if (!off && choice) edit({ counter: choice.id });
+                }}
               >
                 {COUNTERS.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -308,7 +309,11 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
                     className="quiet-button"
                     type="button"
                     aria-disabled={off || undefined}
-                    onClick={() => !off && setAsking("clear")}
+                    onClick={() => {
+                      if (off) return;
+                      ++latest.current;
+                      setAsking("clear");
+                    }}
                   >
                     Clear goal
                     <span className="visually-hidden"> in {world.name}</span>

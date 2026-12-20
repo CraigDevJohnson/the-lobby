@@ -13,16 +13,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
 
-// MinecraftGoal is one Minecraft World's family goal (ADR 0001, the Launcher's
-// goals in docs/minecraft-backend.md), kept as one record by World,
-// mcgoal#<world>. It holds the goal's settings and nothing the game reports:
-// no player's name, identifier, score or starting count. The backend answers
-// the family's progress each time from the stop StartedAt names.
-//
-// Revision advances with every save and every clear, and a clear leaves the
-// record in place as a World with no goal, so a write made from a read that
-// came before a clear and a new goal is refused like any other stale one.
-// A World that never had a goal reads as revision 0.
+// MinecraftGoal holds one World's settings at mcgoal#<world>. Player names,
+// scores and baseline counts stay in Minecraft. Revision starts at zero and
+// advances even on clear, which keeps stale edits from reviving a goal.
 type MinecraftGoal struct {
 	World   string
 	Set     bool
@@ -36,9 +29,7 @@ type MinecraftGoal struct {
 	Revision    int64
 }
 
-// GoalEditor is the Member changing a goal, as WishEditor is for a wish list:
-// the write holds only while their record is still that membership and holds
-// every grant in Need.
+// GoalEditor carries the membership the store checks in the same transaction.
 type GoalEditor = WishEditor
 
 func minecraftGoalKey(world string) string { return "mcgoal#" + world }
@@ -92,18 +83,11 @@ func (d *Dynamo) GetMinecraftGoal(ctx context.Context, world string) (MinecraftG
 	return it.goal()
 }
 
-// SaveMinecraftGoal writes g over the revision g.Revision, which the editor
-// read, and answers it as saved, one revision on. It holds only while the
-// editor is still the Member checked (else ErrAccessChanged) and the World's
-// record is still at that revision, none for revision 0 (else ErrConflict).
 func (d *Dynamo) SaveMinecraftGoal(ctx context.Context, by GoalEditor, g MinecraftGoal) (MinecraftGoal, error) {
 	g.Set = true
 	return d.writeMinecraftGoal(ctx, by, g)
 }
 
-// ClearMinecraftGoal removes the World's goal at the revision the editor read.
-// The record stays as a goal-less World one revision on, so an older read can
-// never write over what comes after.
 func (d *Dynamo) ClearMinecraftGoal(ctx context.Context, by GoalEditor, world string, revision int64) (MinecraftGoal, error) {
 	return d.writeMinecraftGoal(ctx, by, MinecraftGoal{World: world, Revision: revision})
 }
@@ -176,14 +160,4 @@ func (m *Memory) writeMinecraftGoal(by GoalEditor, g MinecraftGoal) (MinecraftGo
 	g.StartedAt = g.StartedAt.UTC()
 	m.goals[g.World] = g
 	return g, nil
-}
-
-// PutMinecraftGoal seeds a goal in tests, whatever is there. It is not part of
-// Store.
-func (m *Memory) PutMinecraftGoal(_ context.Context, g MinecraftGoal) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	g.StartedAt = g.StartedAt.UTC()
-	m.goals[g.World] = g
-	return nil
 }

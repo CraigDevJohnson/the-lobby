@@ -8,12 +8,10 @@ export type CounterId = "diamond_ore" | "logs" | "mob_kills" | "crafted" | "ende
 
 type Counter = {
   id: CounterId;
-  // The choice in Minecraft Admin.
   label: string;
   // "Mine 200 diamond ore blocks".
   verb: string;
   noun: string;
-  // The line over the leaderboard.
   unit: string;
 };
 
@@ -37,6 +35,7 @@ export type Goal = {
   target: number;
   // The goal's last day in Boise, YYYY-MM-DD.
   endDate: string;
+  endsAt: string;
   // When the confirmed stop the goal counts from was taken, as the site gave it.
   startedAt: string;
   leaderboard: boolean;
@@ -58,7 +57,7 @@ const PLAYER = /^[\p{L}\p{N} _]{1,16}$/u;
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const whole = (v: unknown, min: number, max = Number.MAX_SAFE_INTEGER): v is number =>
   typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max;
-const moment = (v: unknown): v is string => typeof v === "string" && STAMP.test(v) && !Number.isNaN(Date.parse(v));
+const moment = (v: unknown): v is string => typeof v === "string" && STAMP.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString() === v.slice(0, -1) + ".000Z";
 
 // isDay says whether s is a real calendar day, YYYY-MM-DD.
 export function isDay(s: unknown): s is string {
@@ -69,15 +68,15 @@ export function isDay(s: unknown): s is string {
 
 function parseGoal(raw: unknown): Goal | null {
   if (!isObject(raw)) return null;
-  const { counter, target, end_date: endDate, started_at: startedAt, leaderboard, ended } = raw;
-  if (typeof counter !== "string" || !counterOf(counter) || !whole(target, 1, MAX_TARGET) || !isDay(endDate) || !moment(startedAt)) return null;
+  const { target, end_date: endDate, ends_at: endsAt, started_at: startedAt, leaderboard, ended } = raw;
+  const counter = typeof raw.counter === "string" && counterOf(raw.counter);
+  if (!counter || !whole(target, 1, MAX_TARGET) || !isDay(endDate)) return null;
+  if (!moment(startedAt) || !moment(endsAt) || startedAt >= endsAt) return null;
   if (typeof leaderboard !== "boolean" || typeof ended !== "boolean") return null;
-  return { counter: counter as CounterId, target, endDate, startedAt, leaderboard, ended };
+  return { counter: counter.id, target, endDate, endsAt, startedAt, leaderboard, ended };
 }
 
-// parseRows reads the contributors a goal shows: players of a known edition,
-// a name the game allows, a positive score and a rank, none listed twice. Any
-// row that isn't is a reason to show none.
+// A bad contributor or an inconsistent rank invalidates the entire score.
 function parseRows(raw: unknown): Row[] | null {
   if (!Array.isArray(raw) || raw.length > 200) return null;
   const rows: Row[] = [];
@@ -89,15 +88,16 @@ function parseRows(raw: unknown): Row[] | null {
     const key = `${edition}:${name.toLowerCase()}`;
     if (seen.has(key)) return null;
     seen.add(key);
+    const previous = rows.at(-1);
+    if (previous && previous.score < score) return null;
+    if (rank !== (previous?.score === score ? previous.rank : rows.length + 1)) return null;
     rows.push({ edition, name, score, rank });
   }
   return rows;
 }
 
-// parseGoalAnswer reads GET /api/minecraft/goal for one World. It is null
-// when the answer is not the site's: another World, a goal the page can't
-// read, or progress it can't trust. Rows are kept only for a goal that shows
-// them and has not ended, whatever else the answer carries.
+// Reject an unrecognized response. If a valid goal has an invalid
+// leaderboard, keep the settings visible and hide the progress.
 export function parseGoalAnswer(raw: unknown, world: string): GoalAnswer | null {
   if (!isObject(raw) || raw.world !== world) return null;
   if (raw.goal === null) return { kind: "none" };
@@ -106,12 +106,12 @@ export function parseGoalAnswer(raw: unknown, world: string): GoalAnswer | null 
   const p = raw.progress;
   if (p.status === "unavailable") return { kind: "goal", goal, progress: { kind: "unavailable" } };
   if (p.status !== "ok" || !whole(p.total, 0) || !moment(p.taken_at)) return null;
+  if (p.taken_at < goal.startedAt || p.taken_at >= goal.endsAt) return null;
   let rows: Row[] | null = null;
   if (goal.leaderboard && !goal.ended) {
     rows = parseRows(p.players);
     if (rows === null) return { kind: "goal", goal, progress: { kind: "unavailable" } };
     if (rows.reduce((sum, r) => sum + r.score, 0) > p.total) return { kind: "goal", goal, progress: { kind: "unavailable" } };
-    rows = [...rows].sort((a, b) => a.rank - b.rank);
   }
   return { kind: "goal", goal, progress: { kind: "ok", total: p.total, takenAt: p.taken_at, rows } };
 }
@@ -126,8 +126,6 @@ export function parseSettings(raw: unknown, world: string): Settings | null {
   const goal = parseGoal(raw.goal);
   return goal ? { world, revision: raw.revision, goal } : null;
 }
-
-// ---- words ----
 
 const number = new Intl.NumberFormat("en-US");
 export const n = (v: number) => number.format(v);
@@ -149,7 +147,8 @@ export const dueLine = (g: Pick<Goal, "endDate" | "ended">) => (g.ended ? `Ended
 
 export const reached = (total: number, target: number) => total >= target;
 
-export const leftLine = (total: number, target: number) => (reached(total, target) ? "Goal reached!" : `${n(target - total)} to go`);
+export const leftLine = (total: number, target: number, ended = false) =>
+  reached(total, target) ? "Goal reached!" : `${n(target - total)} ${ended ? "short of the goal" : "to go"}`;
 
 export const totalLine = (total: number, target: number) => `${n(total)} of ${n(target)}`;
 
@@ -161,7 +160,6 @@ export function litLamps(total: number, target: number, lamps = LAMPS): number {
   return lit;
 }
 
-// rowLabel is what a screen reader hears for one contributor.
 export const rowLabel = (r: Row) => `Rank ${r.rank}, ${r.name}, ${r.edition === "java" ? "Java" : "Bedrock"}, ${n(r.score)}`;
 
 // barWidth is a contributor's bar as a share of the top score, in percent.
@@ -191,10 +189,8 @@ export const boardNote = (g: Goal, total: number, rows: Row[] | null): string | 
 export function announcement(world: string, g: Goal, p: Progress): string {
   const title = `${world}. ${goalTitle(g.counter, g.target)}.`;
   if (p.kind === "unavailable") return `${title} ${PROGRESS_UNAVAILABLE}`;
-  return `${title} ${totalLine(p.total, g.target)}. ${leftLine(p.total, g.target)}`;
+  return `${title} ${totalLine(p.total, g.target)}. ${leftLine(p.total, g.target, g.ended)}`;
 }
-
-// ---- what the Launcher shows for one World ----
 
 export type GoalView =
   | { kind: "loading" }
@@ -205,7 +201,14 @@ export type GoalView =
   | { kind: "lost" }
   | { kind: "failed" };
 
-export type GoalRead = { kind: "answer"; answer: GoalAnswer } | { kind: "lost" } | { kind: "failed" };
+export type GoalRead = { kind: "answer"; answer: GoalAnswer } | { kind: "lost"; why: "signed-out" | "denied" } | { kind: "failed" };
+
+// The last displayed reading may predate the final stop. Drop it and the
+// names together until the site confirms the final total.
+export function expireGoal(view: GoalView, now: number): GoalView {
+  if (view.kind !== "goal" || view.goal.ended || now < Date.parse(view.goal.endsAt)) return view;
+  return { kind: "goal", goal: { ...view.goal, ended: true }, progress: { kind: "unavailable" } };
+}
 
 // afterRead is what the Launcher shows once a read has answered, over what it
 // showed before. An answer that says access is gone clears the goal and stays
@@ -224,11 +227,8 @@ export function afterRead(prev: GoalView, read: GoalRead): GoalView {
   }
 }
 
-// refetches says whether a World's change of state is a stop finishing, which
-// is when the family's numbers can have moved.
+// A completed stop can change the family total.
 export const stopped = (before: string | undefined, now: string) => now === "stopped" && !!before && before !== "stopped" && before !== "unknown";
-
-// ---- Minecraft Admin's form ----
 
 export type Form = { counter: CounterId; target: string; endDate: string; leaderboard: boolean };
 
@@ -236,7 +236,10 @@ export const DEFAULT_TARGETS: Record<CounterId, number> = { diamond_ore: 200, lo
 
 // today is the day it is in Boise, whatever the viewer's time zone.
 export function today(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Boise", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Boise", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(now);
+  return ["year", "month", "day"].map((field) => parts.find((p) => p.type === field)?.value).join("-");
 }
 
 export function addDays(day: string, days: number): string {

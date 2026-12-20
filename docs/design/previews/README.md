@@ -207,4 +207,3 @@ Captured on 2026-12-20 with headless Chrome against the local site run by `lobby
 - [Launcher, phone](minecraft-family-goals-launcher-phone.png) shows the same at 390 × 844, with each bar on a row under its name.
 - [Minecraft Admin, desktop](minecraft-family-goals-admin-desktop.png) shows the Goals section at 1440 × 1000 with Survival's activity changed, so the form says that saving starts a new goal.
 - [Minecraft Admin, phone](minecraft-family-goals-admin-phone.png) shows the form at 390 × 844.
-

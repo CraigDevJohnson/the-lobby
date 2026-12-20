@@ -90,9 +90,8 @@ type Tool struct {
 	// seconds, or a minute or more. Nil means Client.
 	Patient *http.Client
 	Log     *slog.Logger
-	// Goals keeps each World's family goal, and Current says who is asking,
-	// with the generation of their membership, for the changes that must
-	// hold to it. Without them the goal routes answer not_configured.
+	// Goal reads need Goals. Writes also need Current to bind the change
+	// to the Member's current generation and grant.
 	Goals   GoalStore
 	Current func(w http.ResponseWriter, r *http.Request) (store.Member, bool, error)
 	// Now is the clock; nil means the real one.

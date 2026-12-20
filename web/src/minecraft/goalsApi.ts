@@ -38,7 +38,8 @@ function lost(reply: NonNullable<Reply>): "signed-out" | "denied" | null {
 export async function getGoal(world: string): Promise<GoalRead> {
   const reply = await call(`/api/minecraft/goal?world=${encodeURIComponent(world)}`, { signal: AbortSignal.timeout(12_000) });
   if (!reply) return { kind: "failed" };
-  if (lost(reply)) return { kind: "lost" };
+  const why = lost(reply);
+  if (why) return { kind: "lost", why };
   if (reply.status !== 200) return { kind: "failed" };
   const answer = parseGoalAnswer(reply.body, world);
   return answer ? { kind: "answer", answer } : { kind: "failed" };

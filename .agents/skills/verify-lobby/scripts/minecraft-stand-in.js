@@ -9,9 +9,9 @@
 // It models the routes and responses the recipes use, checked against
 // lambda/launcher (launcher.go, server.go, allowlist.go, operators.go,
 // mods.go, archives.go, restore.go) at 262bfe0 in minecraft.
-// GET /server/totals follows the family goals contract in minecraft#282, which
-// is not in the minecraft repo yet, so it is checked against that contract and
-// not against a commit.
+// The goal queries and response fields follow lambda/launcher/totals.go at
+// fcf3de5 in minecraft (PR #164 for the-lobby #282). This local stand-in
+// models scores with invented data. It does not check the AWS site role.
 // The fixture has only ordinary archives. SKILL.md says when to
 // compare again. The Launcher has no health check, so this stand-in's own is
 // at an address the Launcher could never have.
@@ -171,24 +171,31 @@ const missing = new Set();
 const SECOND = 1000;
 
 function totals(query) {
-  const world = worldOf(query.get("world") || "");
-  if (down.has("totals")) return [502, { code: "totals_unconfirmed" }];
-  if (!world) return query.get("world") ? refuse("unknown_world") : BAD;
-  if (missing.has(world.id)) return refuse("no_totals", 404);
-  const list = stops[world.id];
-  const last = list[list.length - 1];
+  const id = query.get("world");
   const counter = query.get("counter");
-  if (counter === null) return [200, { world: world.id, taken_at: stamp(last.at), totals: cumulative(last.n).total }];
+  const fields = counter === null ? ["world"] : ["world", "counter", "start", "before", "leaderboard"];
+  if (!id || !/^[a-z][a-z0-9-]{0,31}$/.test(id) || query.size !== fields.length || fields.some((field) => !query.has(field))) return BAD;
   const start = Date.parse(query.get("start") || "");
   const before = Date.parse(query.get("before") || "");
   const board = query.get("leaderboard");
-  if (!COUNTERS.includes(counter) || Number.isNaN(start) || Number.isNaN(before) || !["0", "1", null].includes(board)) return BAD;
-  const first = [...list].reverse().find((each) => each.at <= start) || list[0];
-  const upTo = [...list].reverse().find((each) => each.at < before && each.at >= first.at) || first;
+  if (counter !== null) {
+    if (!COUNTERS.includes(counter) || !["0", "1"].includes(board) || !(before > start) || before - start > 120 * 86400_000) return BAD;
+    if (stamp(start) !== query.get("start") || stamp(before) !== query.get("before")) return BAD;
+  }
+  if (down.has("totals")) return [502, { code: "totals_unconfirmed" }];
+  const world = worldOf(id);
+  if (!world) return refuse("unknown_world");
+  if (missing.has(world.id)) return refuse("no_totals", 404);
+  const list = stops[world.id];
+  const last = list[list.length - 1];
+  if (counter === null) return [200, { world: world.id, taken_at: stamp(last.at), totals: cumulative(last.n).total }];
+  const first = list.find((each) => each.at === start);
+  if (!first) return refuse("no_totals", 404);
+  const upTo = list.findLast((each) => each.at < before);
   const from = cumulative(first.n);
   const to = cumulative(upTo.n);
-  const result = { world: world.id, counter, start: query.get("start"), taken_at: stamp(Math.max(upTo.at, start)), total: to.total[counter] - from.total[counter] };
-  if (board !== "0") {
+  const result = { world: world.id, counter, start: query.get("start"), taken_at: stamp(upTo.at), total: to.total[counter] - from.total[counter] };
+  if (board === "1") {
     const rows = PLAYERS.map(({ edition, name }) => ({ edition, name, score: to.scores[name][counter] - from.scores[name][counter] }))
       .filter((row) => row.score > 0)
       .sort((a, b) => b.score - a.score || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
