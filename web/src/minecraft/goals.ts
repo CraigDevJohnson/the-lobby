@@ -203,11 +203,41 @@ export type GoalView =
 
 export type GoalRead = { kind: "answer"; answer: GoalAnswer } | { kind: "lost"; why: "signed-out" | "denied" } | { kind: "failed" };
 
+export function goalAt(goal: Goal | null, now: number): Goal | null {
+  if (!goal || goal.ended || now < Date.parse(goal.endsAt)) return goal;
+  return { ...goal, ended: true };
+}
+
+// Both pages use the site's Boise cutoff. A browser may suspend its timers
+// while hidden, and long goals exceed the maximum delay of a single timer.
+export function watchGoalDeadline(cutoff: string | null, onEnd: (now: number) => void) {
+  if (!cutoff) return;
+  let timer = 0;
+  const check = () => {
+    window.clearTimeout(timer);
+    const now = Date.now();
+    const remaining = Date.parse(cutoff) - now;
+    if (remaining > 0) timer = window.setTimeout(check, Math.min(remaining, 2_147_483_647));
+    else onEnd(now);
+  };
+  const onVisible = () => {
+    if (document.visibilityState === "visible") check();
+  };
+  document.addEventListener("visibilitychange", onVisible);
+  check();
+  return () => {
+    window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", onVisible);
+  };
+}
+
 // The last displayed reading may predate the final stop. Drop it and the
 // names together until the site confirms the final total.
 export function expireGoal(view: GoalView, now: number): GoalView {
-  if (view.kind !== "goal" || view.goal.ended || now < Date.parse(view.goal.endsAt)) return view;
-  return { kind: "goal", goal: { ...view.goal, ended: true }, progress: { kind: "unavailable" } };
+  if (view.kind !== "goal") return view;
+  const goal = goalAt(view.goal, now);
+  if (!goal || goal === view.goal) return view;
+  return { kind: "goal", goal, progress: { kind: "unavailable" } };
 }
 
 // afterRead is what the Launcher shows once a read has answered, over what it
@@ -227,8 +257,9 @@ export function afterRead(prev: GoalView, read: GoalRead): GoalView {
   }
 }
 
-// A completed stop can change the family total.
-export const stopped = (before: string | undefined, now: string) => now === "stopped" && !!before && before !== "stopped" && before !== "unknown";
+// A failed status check can hide a stop. Refresh once when "unknown"
+// resolves to "stopped", just as when we saw the shutdown.
+export const stopped = (before: string | undefined, now: string) => now === "stopped" && before !== undefined && before !== "stopped";
 
 export type Form = { counter: CounterId; target: string; endDate: string; leaderboard: boolean };
 

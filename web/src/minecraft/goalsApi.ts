@@ -101,7 +101,7 @@ const KNOWN = new Set([
   "unknown_world",
 ]);
 
-export type GoalInput = { world: string; counter: CounterId; target: number; endDate: string; leaderboard: boolean; revision: number };
+export type GoalInput = { world: string; counter: CounterId; target: number; endDate: string; leaderboard: boolean; revision: number; restartEnded: boolean };
 
 export const saveGoal = (g: GoalInput) =>
   change("/api/minecraft/admin/goal", g.world, {
@@ -111,6 +111,7 @@ export const saveGoal = (g: GoalInput) =>
     end_date: g.endDate,
     leaderboard: g.leaderboard,
     revision: g.revision,
+    restart_ended: g.restartEnded,
   });
 
 export const clearGoal = (world: string, revision: number) => change("/api/minecraft/admin/goal/clear", world, { world, revision });

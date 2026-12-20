@@ -531,8 +531,17 @@ func TestAnEndedGoalStartsAgainWhenSavedAndNeverScoresLater(t *testing.T) {
 	if strings.Contains(body, "LateTest") || strings.Contains(body, "players") || !strings.Contains(body, `"total":80`) {
 		t.Errorf("an ended goal showed rows or lost its total: %s", body)
 	}
-	// Saving the same settings on an ended goal starts a new one from the newest stop.
-	got := set(t, s, `{"world":"survival","counter":"logs","target":100,"end_date":"2026-12-27","leaderboard":true,"revision":1}`)
+	// An edit sent as "Save goal" just before midnight must never start over.
+	edit := `{"world":"survival","counter":"logs","target":100,"end_date":"2026-12-27","leaderboard":true,"revision":1}`
+	status, body = s.send(t, "admin", http.MethodPost, AdminGoalPath, edit)
+	if status != http.StatusConflict || code(t, body) != "conflict" || !strings.Contains(body, "ended") {
+		t.Fatalf("edit reached the site after midnight: %d %s", status, body)
+	}
+	if g, err := s.store.GetMinecraftGoal(context.Background(), "survival"); err != nil || g.Revision != 1 || g.StartedAt.Format(time.RFC3339) != "2026-11-05T03:00:00Z" || len(s.seen()) != 1 {
+		t.Fatalf("a stale edit started over: %+v %v calls %v", g, err, s.seen())
+	}
+	// Only the form that explained the restart may take a new baseline.
+	got := set(t, s, strings.Replace(edit, `"revision":1`, `"revision":1,"restart_ended":true`, 1))
 	if got.StartedAt.Format(time.RFC3339) != "2026-12-20T20:00:00Z" || got.Revision != 2 {
 		t.Errorf("%+v", got)
 	}

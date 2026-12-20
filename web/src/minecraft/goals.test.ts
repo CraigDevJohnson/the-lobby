@@ -10,6 +10,7 @@ import {
   dueLine,
   expireGoal,
   goalTitle,
+  goalAt,
   isDay,
   leftLine,
   litLamps,
@@ -211,8 +212,13 @@ test("a stop finishing is when the numbers are read again", () => {
   assert.equal(stopped("ready", "stopped"), true);
   assert.equal(stopped("stopped", "stopped"), false);
   assert.equal(stopped(undefined, "stopped"), false);
-  assert.equal(stopped("unknown", "stopped"), false);
+  assert.equal(stopped("unknown", "stopped"), true);
   assert.equal(stopped("ready", "stopping"), false);
+});
+
+test("a lost status check during shutdown still refreshes the totals once", () => {
+  const states = ["ready", "stopping", "unknown", "unknown", "stopped", "stopped"];
+  assert.deepEqual(states.filter((state, index) => stopped(states[index - 1], state)), ["stopped"]);
 });
 
 test("days are Boise's and are added across the days the clocks change", () => {
@@ -296,4 +302,21 @@ test("an open page drops names at Boise midnight and waits for the final stop re
   assert.equal(final.progress.rows, null);
   assert.equal(leftLine(12, 200, true), "188 short of the goal");
   assert.equal(leftLine(200, 200, true), "Goal reached!");
+});
+
+test("an open admin draft stops promising to keep progress at the end of the Boise day", () => {
+  const settings = set();
+  const draft = { ...startingForm(settings, NOW), endDate: "2027-01-15", target: "300" };
+  const midnight = Date.parse(settings.endsAt);
+  const before = goalAt(settings, midnight - 1);
+  assert.equal(before, settings);
+  assert.equal(saveLabel(before, draft), "Save goal");
+  assert.match(restartLine(before, draft, "Survival"), /keeps your progress/);
+  const ended = goalAt(settings, midnight);
+  assert.ok(ended?.ended);
+  assert.equal(saveLabel(ended, draft), "Start new goal");
+  assert.match(restartLine(ended, draft, "Survival"), /ended.*starts a new goal at zero/);
+  assert.equal(goalAt(ended, midnight - 1), ended);
+  assert.equal(goalAt(null, midnight), null);
+  assert.equal(check(draft, ended, new Date(midnight)).ok, true);
 });

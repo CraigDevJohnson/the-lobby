@@ -19,6 +19,7 @@ import {
   stopped,
   totalLine,
   unitLine,
+  watchGoalDeadline,
   type Goal,
   type GoalView,
   type Progress,
@@ -115,23 +116,13 @@ function GoalCard({
   }, [load]);
 
   const cutoff = view.kind === "goal" && !view.goal.ended ? view.goal.endsAt : null;
-  useEffect(() => {
-    if (!cutoff) return;
-    let timer = 0;
-    const check = () => {
-      const now = Date.now();
-      const remaining = Date.parse(cutoff) - now;
-      if (remaining > 0) {
-        // Long goals exceed the browser's maximum timer delay.
-        timer = window.setTimeout(check, Math.min(remaining, 2_147_483_647));
-        return;
-      }
+  useEffect(
+    () => watchGoalDeadline(cutoff, (now) => {
       setView((prev) => expireGoal(prev, now));
       void load();
-    };
-    check();
-    return () => window.clearTimeout(timer);
-  }, [cutoff, load]);
+    }),
+    [cutoff, load],
+  );
 
   useEffect(() => {
     onShown(id, view.kind === "goal" || view.kind === "failed");

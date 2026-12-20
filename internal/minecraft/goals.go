@@ -500,12 +500,13 @@ func (t *Tool) stale(w http.ResponseWriter, err error) {
 }
 
 type goalRequest struct {
-	World       *string `json:"world"`
-	Counter     *string `json:"counter"`
-	Target      *int64  `json:"target"`
-	EndDate     *string `json:"end_date"`
-	Leaderboard *bool   `json:"leaderboard"`
-	Revision    *int64  `json:"revision"`
+	World        *string `json:"world"`
+	Counter      *string `json:"counter"`
+	Target       *int64  `json:"target"`
+	EndDate      *string `json:"end_date"`
+	Leaderboard  *bool   `json:"leaderboard"`
+	Revision     *int64  `json:"revision"`
+	RestartEnded bool    `json:"restart_ended"`
 }
 
 // POST /api/minecraft/admin/goal: set or change a World's goal. The first
@@ -547,9 +548,16 @@ func (t *Tool) setGoal(w http.ResponseWriter, r *http.Request) {
 		t.stale(w, store.ErrConflict)
 		return
 	}
+	// The last day can pass while an edit is on its way. The revision
+	// alone cannot tell whether the admin saw the restart notice.
+	wasOver := cur.Set && ended(cur, t.now())
+	if wasOver != in.RestartEnded {
+		writeError(w, http.StatusConflict, "conflict", "The goal’s status changed. Check whether it has ended before saving again.")
+		return
+	}
 	next := store.MinecraftGoal{World: *in.World, Counter: *in.Counter, Target: *in.Target, EndDate: *in.EndDate,
 		Leaderboard: *in.Leaderboard, StartedAt: cur.StartedAt, Revision: cur.Revision}
-	fresh := !cur.Set || cur.Counter != next.Counter || ended(cur, now)
+	fresh := !cur.Set || cur.Counter != next.Counter || wasOver
 	if fresh {
 		if next.StartedAt, err = t.baseline(r.Context(), next.World); err != nil {
 			t.baselineRefused(w, err)

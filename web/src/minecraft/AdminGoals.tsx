@@ -6,6 +6,7 @@ import {
   addDays,
   check,
   COUNTERS,
+  goalAt,
   MAX_DAYS_AHEAD,
   restartLine,
   restarts,
@@ -13,10 +14,12 @@ import {
   startingForm,
   summary,
   today,
+  watchGoalDeadline,
   type Form,
   type Settings,
 } from "./goals.ts";
 import { useShownAgain } from "./AdminToolsPanel";
+import { useMedia } from "./useMedia";
 
 // Minecraft Admin's Goals section: one goal for each World, with its
 // activity, target, last day and whether the family sees who contributed.
@@ -53,6 +56,7 @@ type Reading = { kind: "loading" } | { kind: "failed" } | { kind: "settings"; se
 
 function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => void }) {
   const ids = useId();
+  const narrow = useMedia("(max-width: 24rem)");
   const [reading, setReading] = useState<Reading>({ kind: "loading" });
   const [form, setForm] = useState<Form>(() => startingForm(null));
   const [problem, setProblem] = useState<{ field: "target" | "endDate" | "form"; message: string } | null>(null);
@@ -124,10 +128,25 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
     void load(true);
   };
 
-  const goal = reading.kind === "settings" ? reading.settings.goal : null;
+  const [observedAt, setObservedAt] = useState(Date.now);
+  const goal = goalAt(reading.kind === "settings" ? reading.settings.goal : null, observedAt);
+  const cutoff = goal && !goal.ended ? goal.endsAt : null;
+  useEffect(
+    () => watchGoalDeadline(cutoff, (now) => {
+      setObservedAt(now);
+      setAsking(null);
+    }),
+    [cutoff],
+  );
   const revision = reading.kind === "settings" ? reading.settings.revision : 0;
 
   const send = async () => {
+    const now = Date.now();
+    if (goalAt(goal, now) !== goal) {
+      setObservedAt(now);
+      setAsking(null);
+      return setProblem({ field: "form", message: "This goal just ended. Review the new goal before starting it." });
+    }
     const checked = check(form, goal);
     if (!checked.ok) {
       setAsking(null);
@@ -140,6 +159,7 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
       target: checked.target,
       endDate: form.endDate,
       leaderboard: form.leaderboard,
+      restartEnded: goal?.ended ?? false,
       revision,
     });
     setBusy(null);
@@ -193,24 +213,42 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
         <>
           <p className="mcg-current">{summary(goal)}</p>
           <form className="mcg-form" aria-label={`${world.name} goal`} onSubmit={submit} noValidate>
-            <label className="mcx-pick mcg-field" htmlFor={nameId}>
-              <span className="mca-find-label">What counts</span>
-              <select
-                id={nameId}
-                value={form.counter}
-                aria-disabled={off || undefined}
-                onChange={(e) => {
-                  const choice = COUNTERS.find((c) => c.id === e.target.value);
-                  if (!off && choice) edit({ counter: choice.id });
-                }}
-              >
+            {narrow ? (
+              <fieldset className="mcx-edition mcg-counters" disabled={off}>
+                <legend className="mca-find-label">What counts</legend>
                 {COUNTERS.map((c) => (
-                  <option key={c.id} value={c.id}>
+                  <label key={c.id}>
+                    <input
+                      type="radio"
+                      name={nameId}
+                      value={c.id}
+                      checked={form.counter === c.id}
+                      onChange={() => edit({ counter: c.id })}
+                    />
                     {c.label}
-                  </option>
+                  </label>
                 ))}
-              </select>
-            </label>
+              </fieldset>
+            ) : (
+              <label className="mcx-pick mcg-field" htmlFor={nameId}>
+                <span className="mca-find-label">What counts</span>
+                <select
+                  id={nameId}
+                  value={form.counter}
+                  aria-disabled={off || undefined}
+                  onChange={(e) => {
+                    const choice = COUNTERS.find((c) => c.id === e.target.value);
+                    if (!off && choice) edit({ counter: choice.id });
+                  }}
+                >
+                  {COUNTERS.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
             <label className="mca-search mcg-field" htmlFor={targetId}>
               <span className="mca-find-label">Target</span>
