@@ -38,8 +38,30 @@ const (
 	ClearGoalPath = "/api/minecraft/admin/goal/clear"
 )
 
-// The activities a goal can count, by the backend's counter key.
+// The activities every World's goal can count, by the backend's counter key.
 var counters = []string{"diamond_ore", "logs", "mob_kills", "crafted", "ender_dragon"}
+
+// blocksPlaced counts blocks players place by hand, never by a command. The
+// backend reports it only for a World with placement tracking, so the site
+// offers it in that World alone and asks for its starting reading only when
+// a goal begins counting it.
+const blocksPlaced = "blocks_placed"
+
+// onlyIn names the one World that offers a counter beyond the five above.
+var onlyIn = map[string]string{blocksPlaced: "creative"}
+
+func knownCounter(counter string) bool {
+	_, extra := onlyIn[counter]
+	return extra || slices.Contains(counters, counter)
+}
+
+// countedIn says whether a goal in the World can count the activity.
+func countedIn(world, counter string) bool {
+	if only, extra := onlyIn[counter]; extra {
+		return only == world
+	}
+	return slices.Contains(counters, counter)
+}
 
 const (
 	// MaxTarget is the largest target a goal may have.
@@ -241,6 +263,7 @@ var (
 	errBackendNoWorld = errors.New("the backend doesn't have the World")
 	errMalformed      = errors.New("the backend's totals could not be read")
 	errUnconfirmed    = errors.New("the backend could not confirm the totals")
+	errNoPlacement    = errors.New("the backend's stop has no placement reading")
 )
 
 // Errors must omit response bodies because the backend can return names.
@@ -303,22 +326,35 @@ func stamp(s string) (time.Time, bool) {
 
 // baseline is the time of the newest confirmed stop of the World, which a new
 // goal starts from. The totals themselves are checked and dropped: the site
-// keeps nothing the players did.
-func (t *Tool) baseline(ctx context.Context, world string) (time.Time, error) {
+// keeps nothing the players did. The five original counters must all be
+// there. The placement reading is required only to start a goal that counts
+// blocks placed, where a missing one is errNoPlacement and 0 is a reading.
+// Every other goal ignores it, so an older or newer backend changes nothing
+// for them.
+func (t *Tool) baseline(ctx context.Context, world, counter string) (time.Time, error) {
 	body, err := t.read(ctx, "/server/totals?world="+url.QueryEscape(world))
 	if err != nil {
 		return time.Time{}, err
 	}
 	var answer struct {
-		World   string           `json:"world"`
-		TakenAt string           `json:"taken_at"`
-		Totals  map[string]count `json:"totals"`
+		World   string                     `json:"world"`
+		TakenAt string                     `json:"taken_at"`
+		Totals  map[string]json.RawMessage `json:"totals"`
 	}
 	if json.Unmarshal(body, &answer) != nil || answer.World != world {
 		return time.Time{}, errMalformed
 	}
-	for _, c := range counters {
-		if _, ok := answer.Totals[c]; !ok {
+	needed := counters
+	if counter == blocksPlaced {
+		needed = append(slices.Clone(counters), blocksPlaced)
+	}
+	for _, c := range needed {
+		raw, ok := answer.Totals[c]
+		if !ok && c == blocksPlaced {
+			return time.Time{}, errNoPlacement
+		}
+		var n count
+		if !ok || n.UnmarshalJSON(raw) != nil {
 			return time.Time{}, errMalformed
 		}
 	}
@@ -338,6 +374,9 @@ type reading struct {
 // The exclusive cutoff uses the goal's last day in Boise. Verify that the
 // backend used that interval and ranked the scores it returned consistently.
 func (t *Tool) goalReading(ctx context.Context, g store.MinecraftGoal, rows bool) (reading, error) {
+	if !countedIn(g.World, g.Counter) {
+		return reading{}, errMalformed
+	}
 	start := g.StartedAt.UTC().Format(stampLayout)
 	before := cutoff(g.EndDate)
 	board := 0
@@ -520,9 +559,13 @@ func (t *Tool) setGoal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in goalRequest
-	if !asked(r, &in) || in.World == nil || !worldID.MatchString(*in.World) || in.Counter == nil || !slices.Contains(counters, *in.Counter) ||
+	if !asked(r, &in) || in.World == nil || !worldID.MatchString(*in.World) || in.Counter == nil || !knownCounter(*in.Counter) ||
 		in.Target == nil || in.EndDate == nil || in.Leaderboard == nil || in.Revision == nil || *in.Revision < 0 {
 		writeError(w, http.StatusBadRequest, "bad_request", "send a World, what to count, a target, a last day, whether to show the leaderboard and the revision you read")
+		return
+	}
+	if !countedIn(*in.World, *in.Counter) {
+		writeError(w, http.StatusBadRequest, "bad_request", "Blocks placed can only be counted in Creative.")
 		return
 	}
 	if *in.Target < 1 || *in.Target > MaxTarget {
@@ -559,7 +602,7 @@ func (t *Tool) setGoal(w http.ResponseWriter, r *http.Request) {
 		Leaderboard: *in.Leaderboard, StartedAt: cur.StartedAt, Revision: cur.Revision}
 	fresh := !cur.Set || cur.Counter != next.Counter || wasOver
 	if fresh {
-		if next.StartedAt, err = t.baseline(r.Context(), next.World); err != nil {
+		if next.StartedAt, err = t.baseline(r.Context(), next.World, next.Counter); err != nil {
 			t.baselineRefused(w, err)
 			return
 		}
@@ -589,6 +632,8 @@ func (t *Tool) baselineRefused(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errBackendNoWorld):
 		writeError(w, http.StatusConflict, "unknown_world", "The backend doesn't have that World.")
+	case errors.Is(err, errNoPlacement):
+		writeError(w, http.StatusConflict, "no_placement", "Blocks placed needs a recorded Creative stop with placement tracking, and the server has none yet, so no goal was saved and the current goal is unchanged. Start Creative, let it stop with tracking on, then try again.")
 	case errors.Is(err, errNoTotals):
 		writeError(w, http.StatusConflict, "no_baseline", "This World has no confirmed stop yet, so a goal has nowhere to start from. Start it, let it stop, then set the goal.")
 	default:

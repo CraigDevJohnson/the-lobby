@@ -96,7 +96,7 @@ _Avoid_: Plugin (in anything a Member reads), addon
 
 **Family goal**
 
-A shared target for one World and one activity, such as mining 200 diamond ore blocks by Sunday. Progress counts each player’s gains since the starting stop. The optional leaderboard shows current usernames and scores while the goal is active. Only Members with Minecraft access can see it.
+A shared target for one World and one activity, such as mining 200 diamond ore blocks by Sunday. Progress counts each player’s gains since the starting stop. The optional leaderboard shows current usernames and scores while the goal is active. Only Members with Minecraft access can see it. Creative alone can also count blocks players place by hand.
 
 ### Wish Lists
 
