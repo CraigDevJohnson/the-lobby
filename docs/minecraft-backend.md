@@ -142,6 +142,41 @@ The page shows a world's archives five at a time, with "Show 5 more" (or the exa
 
 `GET /server/operators` answers `{"worlds": [{"id": "survival", "operators": [{"edition": "java", "name": "SomeName"}]}]}`. `POST /server/operators` takes `{"world": "survival", "operation": "add", "edition": "java", "name": "SomeName"}` and answers `200`, or `409` with `not_allowlisted` (only a player on the allowlist can be an operator) or `unknown_world`.
 
+## Family goals
+
+A World can have one family goal. Minecraft Admin sets the activity, target, last day and leaderboard switch. The Lobby saves these settings, the starting stop and a revision. [Minecraft PR #164](https://github.com/CraigDevJohnson/minecraft/pull/164) implements the counters for [The Lobby #282](https://github.com/CraigDevJohnson/the-lobby/issues/282).
+
+### What the backend answers
+
+`GET /server/totals?world=survival` gives the counters at the latest confirmed ordinary stop. The site saves only the time of that stop, `taken_at`, as the starting point.
+
+```json
+{"world":"survival","taken_at":"2026-12-20T20:00:00Z","totals":{"diamond_ore":770,"logs":6800,"mob_kills":1440,"crafted":3450,"ender_dragon":3}}
+```
+
+For progress the site sends all four additional fields together. The request below counts gains through the last stop before December 28 at midnight in Boise. The stop at `start` supplies the baseline. The family total includes contributions from players who are no longer on the allowlist. Only the signed site role can request names. With `leaderboard=0` the backend omits `players`.
+
+```http
+GET /server/totals?world=survival&counter=diamond_ore&start=2026-12-20T20:00:00Z&before=2026-12-28T07:00:00Z&leaderboard=1
+```
+
+```json
+{"world":"survival","counter":"diamond_ore","start":"2026-12-20T20:00:00Z","taken_at":"2026-12-22T04:15:00Z","total":45,"players":[{"edition":"java","name":"AlexTest","score":40,"rank":1}]}
+```
+
+The site checks the World, counter, start, timestamps, scores and ranks. It accepts whole numbers up to 2^53 − 1 and at most 200 named contributors. The scores together cannot exceed the family total. Equal scores share a rank, ordered by lowercase name and then edition. The next rank counts every player ahead.
+
+The backend returns `400 bad_request` for invalid queries, `403 forbidden` for unauthorized name requests, `409 unknown_world` for an unknown World, `404 no_totals` for a missing baseline and `502 totals_unconfirmed` when it cannot confirm the reading. The [backend contract](https://github.com/CraigDevJohnson/minecraft/blob/fcf3de52bb55c213b540e3be8d8ca941b1a5a166/docs/operations/launcher.md#family-goals) covers permissions and rollout.
+
+### What the site offers
+
+- `GET /api/minecraft/goal?world=survival` requires `minecraft`. With no goal, the site returns `{"world":"survival","goal":null}` without calling Minecraft. Otherwise the response includes the goal and its progress. When the backend can’t confirm the score, `progress.status` is `unavailable` and there are no numbers or names. The site checks the grant, current goal revision and deadline again before sending scores.
+- `GET /api/minecraft/admin/goal?world=survival` requires `minecraft-admin` and returns settings and a revision only. `POST /api/minecraft/admin/goal` saves a JSON body with `world`, `counter`, `target`, `end_date`, `leaderboard` and `revision`. `POST /api/minecraft/admin/goal/clear` needs `world` and `revision`. Both writes require the admin grant. Clearing advances the revision. Any stale write returns `409 conflict`. Starting again after the last day also requires `restart_ended: true`. If midnight passes in transit, an ordinary save returns a conflict and leaves the previous starting stop in place.
+
+Choose `diamond_ore`, `logs`, `mob_kills`, `crafted` or `ender_dragon`. Set a target from 1 to 1,000,000. The last day must be today or later in Boise, at most 60 days ahead and within 90 calendar days of the starting stop. Starting a goal, changing activity or saving an ended goal uses the latest confirmed stop. Changing the target, last day or leaderboard switch keeps the original starting stop. If no suitable reading exists the site explains why and leaves the previous goal intact.
+
+The response includes `ends_at`, the UTC instant of midnight after the last day in Boise. At that instant, the Launcher hides names and requests the final count. The backend retains each reading for 120 days from its stop, even if it prunes the matching backup. An old goal can still show its settings after a reading expires, but its total becomes unavailable. The Lobby never stores or logs player names or scores from the leaderboard.
+
 ## What the page does with it
 
 The page shows a column per world, in the backend's order, each with that world's address for the device the Member picks. One status check serves every card: the page asks every 5 seconds while any world is starting or stopping, or was when a check got no answer, and every 30 seconds otherwise, only while it is visible. The browser allows 12 seconds for each status GET, including the response body. A timeout leaves the status unconfirmed and lets the Member check again. The browser applies this deadline only to status reads. If the first check gets no answer, the page says it can't confirm the server status and shows no world until one is heard from. A start's or stop's answer goes in the card of the world it was sent for. Start is offered only while a world can be started, and Stop only while a world is `ready`. Stop asks the Member to confirm in its card before anything is sent; a `409` is shown in that card with its reason and changes nothing. If a start or stop request gets no answer, that card says it couldn't tell whether the request arrived and offers a status check, never the same request again. After four minutes in `starting` a card says the start is slow and that nothing needs pressing; it never calls a slow start failed.

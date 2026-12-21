@@ -299,8 +299,13 @@ const TOPICS = [
           aren’t shown who it was.
         </p>
         <p>
-          Craig adds your Minecraft account and Foundry player name on the game servers himself. The Lobby never asks
-          for them. The game servers keep their own lists, logs and backups.
+          Minecraft Admin uses Java usernames and Bedrock gamertags to manage who can play. Craig adds your Foundry
+          player name on the game server. The game servers keep their own lists, logs and backups.
+        </p>
+        <p>
+          A Minecraft family goal can list the usernames of the players who contributed and their scores. Only a
+          signed-in Member with Minecraft access can see those names, editions and scores, and only while the goal is
+          active and its leaderboard is on. The Lobby saves the goal’s settings. It doesn’t save or log the rankings.
         </p>
       </>
     ),

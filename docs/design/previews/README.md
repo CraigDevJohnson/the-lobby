@@ -198,3 +198,12 @@ These captures show the local site after making a Session link for two fictional
 
 - [Desktop](soccer-provider-links-desktop.png) shows **Add to Google Calendar** under the Session link at 1280 × 900.
 - [Phone](soccer-provider-links-phone.png) shows **Add to Outlook.com** at 390 × 844.
+
+## Family goals
+
+Captured on 2026-12-20 with headless Chrome against the local site run by `lobby-verify launch --sign-in`, with the Minecraft stand-in. Every name is invented (AlexTest, Bedrock Two, BuilderTest, LoneMiner) and every Member is on `example.test`. No real server, account or player is involved.
+
+- [Launcher, desktop](minecraft-family-goals-launcher-desktop.png) shows Survival and Creative goals at 1440 × 1000, each with the family total against its target, twenty lamps, and a leaderboard in which two players share rank 2.
+- [Launcher, phone](minecraft-family-goals-launcher-phone.png) shows the same at 390 × 844, with each bar on a row under its name.
+- [Minecraft Admin, desktop](minecraft-family-goals-admin-desktop.png) shows the Goals section at 1440 × 1000 with Survival's activity changed, so the form says that saving starts a new goal.
+- [Minecraft Admin, phone](minecraft-family-goals-admin-phone.png) shows the form at 390 × 844.

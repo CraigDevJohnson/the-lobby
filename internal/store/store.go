@@ -500,6 +500,19 @@ type Store interface {
 	// conditions as HoldWish. A shopper with no hold on it leaves the list as
 	// it is, whatever the revision.
 	ReleaseWishHold(ctx context.Context, target WishList, shopper WishEditor, h WishHold) (WishList, error)
+	// GetMinecraftGoal is one Minecraft World's goal, read by its own key. A
+	// World that never had one, or whose goal was cleared, answers Set false
+	// with the revision a later write must name.
+	GetMinecraftGoal(ctx context.Context, world string) (MinecraftGoal, error)
+	// SaveMinecraftGoal writes g over the revision g.Revision, which the
+	// editor read, and answers it as saved, one revision on. It holds only
+	// while by is still the Member checked with every grant by.Need (else
+	// ErrAccessChanged) and the World's record is still at that revision,
+	// none for 0 (else ErrConflict).
+	SaveMinecraftGoal(ctx context.Context, by GoalEditor, g MinecraftGoal) (MinecraftGoal, error)
+	// ClearMinecraftGoal removes the World's goal on the same conditions. The
+	// record stays, one revision on, so a stale write can't follow a clear.
+	ClearMinecraftGoal(ctx context.Context, by GoalEditor, world string, revision int64) (MinecraftGoal, error)
 }
 
 // wishKey is where a wish list's record is kept: a managed list by its ID,
