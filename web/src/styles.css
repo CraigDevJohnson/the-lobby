@@ -3678,22 +3678,72 @@ a:hover {
   }
 }
 
-.mcg-current {
+.mcg-admin {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+
+.mcg-admin button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.mcg-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem 1rem;
+}
+
+.mcg-summary > div {
+  flex: 1 1 6.25rem;
+  min-width: 0;
+}
+
+.mcg-unsaved {
   margin-top: 0.5rem;
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.mcg-current {
+  margin-top: 0.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1.4;
   text-wrap: pretty;
 }
 
 .mcg-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 1rem 1.25rem;
   margin-top: 1rem;
 }
 
-.mcg-form > :is(.mcg-check, .mcg-restart, .mcx-error, .mcg-actions, .mcg-ask) {
+@container (min-width: 28rem) {
+  .mcg-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .mcg-form > .mcx-pick {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (min-width: 40rem) {
+  .mcg-form {
+    grid-template-columns: minmax(17rem, 1.4fr) minmax(7rem, 0.75fr) minmax(13rem, 1fr);
+  }
+
+  .mcg-form > .mcx-pick {
+    grid-column: auto;
+  }
+}
+
+.mcg-form > :is(.mcg-board, .mcg-restart, .mcx-error, .mcg-actions, .mcg-ask) {
   grid-column: 1 / -1;
 }
 
@@ -3713,6 +3763,7 @@ a:hover {
 }
 
 .mcg-field :is(input, select) {
+  scroll-margin-block: 5rem;
   width: 100%;
   min-width: 0;
 }
@@ -3732,17 +3783,14 @@ a:hover {
   outline-offset: 3px;
 }
 
+.mcg-form > .mcx-error:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
 .mcg-field .mcx-error {
   margin-top: 0.125rem;
   font-size: 0.9375rem;
-}
-
-.mcg-check {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.625rem;
-  min-height: 2.75rem;
-  font-weight: 700;
 }
 
 /* A native menu clips long activity names when text is enlarged. */
@@ -3752,12 +3800,18 @@ a:hover {
   gap: 0.25rem;
 }
 
-.mcg-counters label,
-.mcg-check > div {
+.mcg-board,
+.mcg-board label,
+.mcg-counters label {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
+.mcg-form .mcg-board label {
+  width: 100%;
+}
+
+.mcg-board input,
 .mcg-counters input {
   flex: none;
 }
@@ -3765,46 +3819,22 @@ a:hover {
 @media (max-width: 24rem) {
   .mcg-field input[type="date"] {
     padding-inline: 0.25rem;
-    font-size: 0.9375rem;
-  }
-
-  .mcg-check {
-    gap: 0.375rem;
+    font-size: 1rem;
   }
 }
 
-.mcg-check label {
-  display: block;
-  min-height: 1.5rem;
-  cursor: pointer;
-}
-
-.mcg-check input {
-  flex: none;
-  width: 1.5rem;
-  height: 1.5rem;
-  margin: 0.125rem 0 0;
-  accent-color: var(--navy);
-}
-
-.mcg-check input:focus-visible {
-  outline: 3px solid var(--navy);
-  outline-offset: 3px;
-}
-
+.mcg-restart,
 .mcg-hint {
   display: block;
   margin-top: 0.125rem;
   font-size: 0.9375rem;
-  font-weight: 600;
+  font-weight: 400;
   line-height: 1.35;
   text-wrap: pretty;
 }
 
-.mcg-restart {
-  font-weight: 600;
-  line-height: 1.4;
-  text-wrap: pretty;
+.mcg-field input[aria-invalid="true"] {
+  border-width: 3px;
 }
 
 .mcg-actions {
@@ -4305,8 +4335,8 @@ a:hover {
   align-items: flex-start;
   gap: 0.75rem;
   width: fit-content;
-  max-width: min(44rem, 100%);
-  margin-block: 1.25rem 1rem;
+  max-width: min(44rem, calc(100% - 2 * var(--mcx-pad)));
+  margin: 1.25rem var(--mcx-pad) 1rem;
   padding: 0.5rem 0.5rem 0.5rem 1.25rem;
   border: 2px solid var(--navy);
   border-radius: 1rem;
@@ -4365,8 +4395,8 @@ a:hover {
   scroll-padding-bottom: 7rem;
 }
 
-:root:has(.mca-grid:not([data-stacked])) {
-  scroll-padding-top: 7rem;
+.mca-grid:not([data-stacked]) :is(a, input, button) {
+  scroll-margin-top: 7rem;
 }
 
 /* The actions on a panel with two: Retry beside a quiet Back to Tools. */
@@ -4415,18 +4445,39 @@ a:hover {
 /* The links to each section under the lead, like Let's Plan Soccer's jump:
    600-weight links whose touch target reaches past their line. */
 .mca-jump ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1.5rem;
   margin: 0.5rem 0 0;
   padding: 0;
   list-style: none;
+  text-wrap: balance;
+}
+
+.mca-jump li {
+  display: inline-block;
+  margin-right: 1.5rem;
 }
 
 .mca-jump a {
   display: inline-block;
+  min-width: 2.75rem;
   padding-block: 0.65rem;
   font-weight: 600;
+}
+
+.mca-jump {
+  scroll-margin-top: 1rem;
+}
+
+#retry-mods {
+  scroll-margin-block-start: 6rem;
+}
+
+.mca-jump:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.mca-jump:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 6px;
 }
 
 /* A section's title takes focus when its link is followed, and shows the
@@ -4435,11 +4486,61 @@ a:hover {
   scroll-margin-top: 2rem;
 }
 
-/* The Mods section's own notice: the problem panel at the cards' width, in
-   the section instead of in place of the page. */
-.lobby-problem.mca-notice {
-  max-width: var(--mc-admin-width);
+.mcx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.mcx-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.mcx-back-mark {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mcx.mca-mods {
+  padding-inline: 0;
+  padding-bottom: 0;
+}
+
+.mcx.mca-mods:not(:has(.mca-grid)) {
+  padding-bottom: var(--mcx-pad);
+}
+
+.mca-mods > :is(.mcx-head, .mcx-lead, .mcx-quiet),
+.mca-mods .mca-find {
+  padding-inline: var(--mcx-pad);
+}
+
+.mca-mods > .mcx-lead + .mca {
   margin-top: 1.25rem;
+}
+
+.mca-jump + .mca-mods {
+  margin-top: 1.5rem;
+}
+
+.mca-mods .lobby-problem.mca-notice {
+  max-width: none;
+  margin: 1.25rem var(--mcx-pad) 0;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .mcx-title {
@@ -4448,10 +4549,6 @@ a:hover {
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.15;
-}
-
-.mcx-mods-title {
-  margin-top: 1.5rem;
 }
 
 .mcx-lead {
@@ -4463,14 +4560,11 @@ a:hover {
   text-wrap: pretty;
 }
 
-.mcx-mods-title + .mcx-lead + .mca {
-  margin-top: 1.25rem;
-}
-
 .mcx {
+  --mcx-pad: 1.5rem;
   max-width: 44rem;
   margin-top: 2.5rem;
-  padding: 1.5rem;
+  padding: var(--mcx-pad);
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--card);
@@ -4549,12 +4643,14 @@ a:hover {
   grid-template-columns: auto minmax(13rem, 1fr) auto;
   grid-template-areas:
     "edition field add"
-    ". error .";
+    ". error ."
+    ". help .";
   gap: 0 1.25rem;
 }
 
 .mcx-add .mcx-edition {
   grid-area: edition;
+  align-self: start;
 }
 
 .mcx-add .mca-search {
@@ -4570,8 +4666,21 @@ a:hover {
   grid-area: error;
 }
 
+.mcx-add .mcx-help {
+  grid-area: help;
+}
+
 .mcx-add .mca-search input {
   min-height: 3rem;
+  scroll-margin-block-start: 10rem;
+}
+
+.mcx-help {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .mcx-pick {
@@ -4715,6 +4824,13 @@ a:hover {
   text-wrap: pretty;
 }
 
+.mcx-next {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 2.75rem;
+}
+
 .mcx-said:empty {
   margin-top: 0;
 }
@@ -4743,7 +4859,7 @@ a:hover {
 
 @media (max-width: 45rem) {
   .mcx {
-    padding: 1.25rem;
+    --mcx-pad: 1.25rem;
   }
 
   .mcx-add {
@@ -4752,6 +4868,7 @@ a:hover {
       "edition"
       "field"
       "error"
+      "help"
       "add";
     justify-items: start;
   }
@@ -5256,24 +5373,15 @@ a:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* The grid: the card shell, a column for the mod and one per world. Rows
-   share its columns through subgrid, divided by 1.5px navy rules. The mod
-   column stops at 28rem and the card is only as wide as its columns, so a
-   world's switches sit beside the words they belong to on a wide window.
-   The world columns stay at 9.25rem until the mod's words have their 28rem,
-   so a narrow window's room goes to the words first. */
+/* Give the mod description its 28rem before widening the world columns. */
 .mca-grid {
-  --mca-pad: 1.25rem;
+  --mca-pad: var(--mcx-pad);
   --mca-room: calc(min(100vw, var(--page-max)) - 2 * var(--gutter) - 28rem - 4px);
   display: grid;
   grid-template-columns:
     minmax(15rem, 28rem)
     repeat(var(--worlds, 1), clamp(9.25rem, var(--mca-room) / var(--worlds, 1), 11.5rem));
-  width: fit-content;
-  max-width: min(100%, var(--mc-admin-width, 100%));
-  border: 2px solid var(--navy);
-  border-radius: 1rem;
-  background: var(--card);
+  width: 100%;
 }
 
 /* The row groups are for assistive technology and make no box, so the header
@@ -5290,35 +5398,11 @@ a:hover {
   column-gap: 0;
 }
 
-/* The world headers stay in view while a long list scrolls. The header
-   draws the card's top edge itself, over the card's own: a square of the
-   page's seafoam hides the rows passing behind its corners, and the rounded
-   top goes over that. So it still looks like the top of the card once the
-   card's own top has scrolled away. */
 .mca-head {
   position: sticky;
-  top: 2px;
+  top: 0;
   z-index: 1;
-  border-bottom: 2px solid var(--navy);
-}
-
-.mca-head::before,
-.mca-head::after {
-  content: "";
-  position: absolute;
-  inset: -2px -2px 0;
-}
-
-.mca-head::before {
-  z-index: -2;
-  background: var(--seafoam);
-}
-
-.mca-head::after {
-  z-index: -1;
-  border: 2px solid var(--navy);
-  border-bottom: 0;
-  border-radius: 1rem 1rem 0 0;
+  border-block: 2px solid var(--navy);
   background: var(--card);
 }
 
@@ -5327,7 +5411,7 @@ a:hover {
 }
 
 .mca-head-mod {
-  align-self: end;
+  align-self: start;
   font-family: var(--font-display);
   font-size: 1.0625rem;
   font-weight: 600;
@@ -5644,10 +5728,7 @@ a:hover {
    world name on the left and its switch on the right. The headers become
    a small strip of each world's count. */
 .mca-grid[data-stacked] {
-  --mca-pad: 1rem;
   display: block;
-  width: auto;
-  max-width: var(--mc-admin-width, 36rem);
 }
 
 .mca-grid[data-stacked] .mca-head {
@@ -5657,12 +5738,6 @@ a:hover {
   flex-wrap: wrap;
   gap: 0.125rem 1.125rem;
   padding: 0.625rem var(--mca-pad);
-}
-
-/* The strip doesn't stick, so the card's own top edge does the job. */
-.mca-grid[data-stacked] .mca-head::before,
-.mca-grid[data-stacked] .mca-head::after {
-  content: none;
 }
 
 .mca-grid[data-stacked] .mca-head > * {

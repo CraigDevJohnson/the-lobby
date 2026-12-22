@@ -36,15 +36,16 @@ import {
   type ModsAnswer,
 } from "./mods";
 import { STILL_NO_ACCESS } from "./logic";
-import { AdminGoals } from "./AdminGoals";
-import { AdminTools, useShownAgain } from "./AdminToolsPanel";
+import { AdminSection, arrivalSection, SECTIONS } from "./AdminSection";
+import { AdminTools } from "./AdminToolsPanel";
+import { useShownAgain } from "./useShownAgain";
 import type { Lost } from "./adminTools";
 import { useFocusNext } from "./focusNext";
 import { useMedia } from "./useMedia";
 
 // Minecraft Admin (.impeccable/surfaces/route-minecraft.md, "Mods, 2026-11-10"): each
 // world's mods, each switched on or off for that world from its next start,
-// then the players, operators and backups. It is for Members with the
+// then family goals, players, operators and backups. It is for Members with the
 // minecraft-admin grant, which doesn't include the Launcher's. The page
 // arrives as a checking state with nothing private in it; the sections
 // appear only once the site has confirmed the grant, and a failure to read
@@ -63,15 +64,6 @@ type Outcome = { world: string; mod: string; text: string; went?: boolean };
 const switchId = (world: string, mod: string) => `mod-${world}.${mod}`;
 
 const STILL_UNAVAILABLE = "Checked just now. We still can’t load the mods.";
-
-// The page's sections, linked under the lead. Each id is its heading's.
-const SECTIONS = [
-  ["mods", "Mods"],
-  ["goals", "Goals"],
-  ["players", "Players"],
-  ["operators", "Operators"],
-  ["backups", "Backups"],
-] as const;
 
 export function MinecraftAdmin() {
   const [state, setState] = useState<AdminState>(START);
@@ -162,6 +154,19 @@ export function MinecraftAdmin() {
     document.title = "Minecraft Admin · The Lobby";
   }, []);
 
+  // The browser looks for the fragment before the grant check has rendered its target.
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (!granted || arrived.current) return;
+    arrived.current = true;
+    if (document.activeElement !== document.body) return;
+    const id = arrivalSection(window.location.hash);
+    if (!id) return;
+    const section = document.getElementById(id);
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView();
+  }, [granted]);
+
   // Retry reads the mods again and keeps focus where it is, saying so when
   // nothing changed. When something else takes its place, focus goes to the
   // title of a panel that replaced the page, or else to the Mods heading,
@@ -239,6 +244,7 @@ export function MinecraftAdmin() {
 
   const retryButton = (tactile: boolean) => (
     <button
+      id={tactile ? undefined : "retry-mods"}
       className={tactile ? "tactile tactile-small" : "quiet-button"}
       type="button"
       aria-disabled={retry === "checking" ? true : undefined}
@@ -282,11 +288,11 @@ export function MinecraftAdmin() {
           Minecraft Admin
         </h1>
         {(scene === "checking" || scene === "signed-out" || granted) && (
-          <p className="mc-lead">Each world’s mods, the players who can join, operators and backups.</p>
+          <p className="mc-lead">Every world shares one player list. Choose mods, goals, operators and backups for each world.</p>
         )}
 
         <noscript>
-          <p className="mc-problem-inline">Minecraft Admin needs JavaScript to load and switch the mods.</p>
+          <p className="mc-problem-inline">Turn on JavaScript to use Minecraft Admin.</p>
         </noscript>
 
         {scene === "checking" && (
@@ -344,9 +350,9 @@ export function MinecraftAdmin() {
         )}
 
         {granted && (
-          <nav className="mca-jump" aria-label="Sections">
+          <nav id="sections" className="mca-jump" aria-label="Sections" tabIndex={-1}>
             <ul role="list">
-              {SECTIONS.map(([id, name]) => (
+              {Object.entries(SECTIONS).map(([id, name]) => (
                 <li key={id}>
                   <a href={`#${id}`}>{name}</a>
                 </li>
@@ -356,12 +362,12 @@ export function MinecraftAdmin() {
         )}
 
         {granted && (
-          <section className="mca-mods" aria-labelledby="mods">
-            <h2 ref={modsTitle} id="mods" className="mcx-title mcx-mods-title" tabIndex={-1}>
-              Mods
-            </h2>
-            <p className="mcx-lead">Turn mods on or off for each world. A change applies the next time that world starts.</p>
-
+          <AdminSection
+            id="mods"
+            lead="Turn mods on or off for each world. A change applies the next time that world starts."
+            titleRef={modsTitle}
+            className="mca-mods"
+          >
             {scene === "mods-unavailable" && (
               <Problem
                 className="mca-notice"
@@ -396,10 +402,8 @@ export function MinecraftAdmin() {
                 onToggle={(w, m) => void toggle(w, m)}
               />
             )}
-          </section>
+          </AdminSection>
         )}
-
-        {granted && <AdminGoals worlds={known} onLost={lost} />}
 
         {/* The other sections need only the grant, so a failure to read the
             mods leaves them be. They list the worlds the mods last listed,

@@ -1,14 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-  type Ref,
-} from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Confirm } from "../Confirm";
 import {
   afterRead,
@@ -22,6 +12,7 @@ import {
   getPlayers,
   lostAccess,
   madeAt,
+  nameHelp,
   nameProblem,
   operatorLine,
   operatorWorlds,
@@ -52,6 +43,9 @@ import {
 } from "./adminTools";
 import { NO_WORLDS } from "./mods";
 import { register, useFocusNext } from "./focusNext";
+import { AdminSection, WorldHeading } from "./AdminSection";
+import { AdminGoals } from "./AdminGoals";
+import { useShownAgain } from "./useShownAgain";
 
 // Minecraft Admin's sections under the mods (.impeccable/surfaces/route-minecraft.md,
 // "Players, operators and backups, 2026-11-14"): the allowlist every world
@@ -62,6 +56,8 @@ import { register, useFocusNext } from "./focusNext";
 // One change is sent at a time in a section, and the list is read again
 // after it, so the page shows what the server has rather than what was
 // asked.
+
+const ADD_PLAYER = "add-player";
 
 const key = (p: Player) => `${p.edition}:${p.name.toLowerCase()}`;
 
@@ -87,27 +83,6 @@ function useReader<T>(get: () => Promise<Got<T>>, onLost: (code: Lost) => void) 
     return { got, id, applied };
   }, [get, onLost]);
   return [listing, read, setListing] as const;
-}
-
-// useShownAgain calls again when the page is shown again: from another tab,
-// or restored from the browser's history.
-export function useShownAgain(again: () => void) {
-  const latest = useRef(again);
-  latest.current = again;
-  useEffect(() => {
-    const visible = () => {
-      if (document.visibilityState === "visible") latest.current();
-    };
-    const restored = (e: PageTransitionEvent) => {
-      if (e.persisted) latest.current();
-    };
-    document.addEventListener("visibilitychange", visible);
-    window.addEventListener("pageshow", restored);
-    return () => {
-      document.removeEventListener("visibilitychange", visible);
-      window.removeEventListener("pageshow", restored);
-    };
-  }, []);
 }
 
 // useSlow is true once a change has been on its way for SLOW_AFTER.
@@ -171,9 +146,11 @@ export function AdminTools({
   });
 
   const worlds = useMemo(() => sectionWorlds(listed, operators.list), [listed, operators.list]);
+  const loadingWorlds = !worlds.length && operators.list === undefined && !operators.failed;
 
   return (
     <>
+      <AdminGoals worlds={loadingWorlds ? null : worlds} onLost={onLost} />
       <Players
         players={players}
         read={readPlayers}
@@ -185,7 +162,7 @@ export function AdminTools({
       />
       <Operators
         worlds={worlds}
-        players={players.list ?? []}
+        allowlist={players}
         listed={operators}
         read={readOperators}
         onLost={onLost}
@@ -203,30 +180,16 @@ export function AdminTools({
   );
 }
 
-// id: the heading's, which the page's section links lead to. The heading
-// takes focus when one is followed.
-function Section({
-  id,
-  title,
-  lead,
-  titleRef,
-  children,
-}: {
-  id: string;
-  title: string;
-  lead: string;
-  titleRef?: Ref<HTMLHeadingElement>;
-  children: ReactNode;
-}) {
-  return (
-    <section className="mcx" aria-labelledby={id}>
-      <h2 ref={titleRef} id={id} className="mcx-title" tabIndex={-1}>
-        {title}
-      </h2>
-      <p className="mcx-lead">{lead}</p>
-      {children}
-    </section>
-  );
+type RetryResult = "loaded" | "failed" | "superseded";
+
+function retryList(read: () => Promise<Reading<unknown>>, focusTitle: () => void) {
+  return async (pressed: HTMLElement): Promise<RetryResult> => {
+    const { got, applied } = await read();
+    if (!applied) return "superseded";
+    if (!got.ok) return "failed";
+    if (document.activeElement === pressed) focusTitle();
+    return "loaded";
+  };
 }
 
 // A list that couldn't be read, with a way to read it again. It is there
@@ -234,10 +197,7 @@ function Section({
 // already exists and sections that fail together are read out in turn.
 // stale: a list read earlier this visit is still shown, so this is one
 // quiet line over it rather than a status in its place. A Retry that still
-// fails is the alert. retry answers null when a newer read overtook it,
-// which settles the list instead, so it says nothing. Retry stays in place
-// while it asks, and its own words sit outside both, so they are never
-// read out as news.
+// fails is the alert. Retry stays outside both live regions.
 function Unread({
   failed,
   what,
@@ -247,20 +207,20 @@ function Unread({
   failed: boolean;
   what: string;
   stale?: boolean;
-  retry: () => Promise<boolean | null>;
+  retry: (pressed: HTMLElement) => Promise<RetryResult>;
 }) {
   const [checking, setChecking] = useState(false);
   const [said, setSaid] = useState("");
   // What a Retry said belongs to the failure it was pressed on. Once the
   // list is read, by any path, a later failure starts as a status again.
   if (!failed && said) setSaid("");
-  const again = async () => {
+  const again = async (pressed: HTMLElement) => {
     if (checking) return;
     setChecking(true);
     setSaid("");
-    const read = await retry();
+    const read = await retry(pressed);
     setChecking(false);
-    if (read === false) setSaid(`Checked just now. We still can’t ${stale ? "read" : "load"} ${what}.`);
+    if (read === "failed") setSaid(`Checked just now. We still can’t ${stale ? "read" : "load"} ${what}.`);
   };
   return (
     <div className="mcx-unread" data-stale={(failed && stale) || undefined}>
@@ -272,7 +232,7 @@ function Unread({
           type="button"
           aria-disabled={checking || undefined}
           data-busy={checking || undefined}
-          onClick={() => void again()}
+          onClick={(e) => void again(e.currentTarget)}
         >
           {checking ? "Checking…" : "Retry"}
         </button>
@@ -313,8 +273,9 @@ function Players({
   // server's rules, or the server has no such player.
   const [problem, setProblem] = useState("");
   const [asking, setAsking] = useState("");
-  const field = useId();
+  const editionGroup = useId();
   const problemId = useId();
+  const helpId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
   const saidLine = useRef<HTMLParagraphElement>(null);
@@ -399,17 +360,11 @@ function Players({
     focusNext(() => removeButtons.current.get(k));
   };
 
-  // Focus moves only for an answer the section shows.
-  const retry = async () => {
-    const { got, applied } = await read();
-    if (!applied) return null;
-    if (got.ok) focusNext(() => title.current);
-    return got.ok;
-  };
+  const retry = retryList(read, () => focusNext(() => title.current));
 
   const list = players.list;
   return (
-    <Section id="players" title="Players" lead="Who can join. Every world shares this one allowlist." titleRef={title}>
+    <AdminSection id="players" lead="Who can join. Every world shares this one allowlist." titleRef={title}>
       {list === undefined && !players.failed && <p className="mcx-quiet">Loading the players…</p>}
       <Unread failed={players.failed} what="the players" stale={list !== undefined} retry={retry} />
       {list && list.length === 0 && <p className="mcx-quiet">Nobody is on the allowlist yet.</p>}
@@ -460,7 +415,7 @@ function Players({
               <label key={e}>
                 <input
                   type="radio"
-                  name={`${field}-edition`}
+                  name={editionGroup}
                   checked={edition === e}
                   aria-disabled={adding || undefined}
                   onChange={() => {
@@ -473,10 +428,10 @@ function Players({
               </label>
             ))}
           </fieldset>
-          <label className="mca-search" htmlFor={field}>
+          <label className="mca-search" htmlFor={ADD_PLAYER}>
             <span className="mca-find-label">{edition === "java" ? "Java account name" : "Bedrock gamertag"}</span>
             <input
-              id={field}
+              id={ADD_PLAYER}
               type="text"
               value={name}
               readOnly={adding}
@@ -485,7 +440,7 @@ function Players({
               spellCheck={false}
               maxLength={32}
               aria-invalid={problem ? true : undefined}
-              aria-describedby={problem ? problemId : undefined}
+              aria-describedby={problem ? `${problemId} ${helpId}` : helpId}
               onChange={(e) => {
                 setName(e.target.value);
                 settle();
@@ -495,19 +450,20 @@ function Players({
           <button className="tactile tactile-small" type="submit" aria-disabled={busy} data-busy={adding || undefined}>
             {adding ? "Adding…" : "Add player"}
           </button>
-          {/* Under the field on every width: the form's grid gives it a row
-              of its own in the field's column. */}
           {problem && (
             <p id={problemId} className="mcx-error" role="alert">
               {problem}
             </p>
           )}
+          <p id={helpId} className="mcx-help">
+            {nameHelp(edition)}
+          </p>
         </form>
       )}
       <p ref={saidLine} className="mcx-said" role="status" tabIndex={-1}>
         {(done && playerLine(done, players)) || (slow ? SLOW_CHANGE : "")}
       </p>
-    </Section>
+    </AdminSection>
   );
 }
 
@@ -520,14 +476,14 @@ const operatorRow = (w: World, p: Player) => `${w.id} ${key(p)}`;
 
 function Operators({
   worlds,
-  players,
+  allowlist,
   listed,
   read,
   onLost,
   changing,
 }: {
   worlds: World[];
-  players: Player[];
+  allowlist: Listing<Player[]>;
   listed: Listing<WorldOperators[]>;
   read: () => Promise<Reading<WorldOperators[]>>;
   onLost: (code: Lost) => void;
@@ -608,36 +564,35 @@ function Operators({
     });
   };
 
-  // Focus moves only for an answer the section shows.
-  const retry = async () => {
-    const { got, applied } = await read();
-    if (!applied) return null;
-    if (got.ok) focusNext(() => title.current);
-    return got.ok;
-  };
+  const retry = retryList(read, () => focusNext(() => title.current));
 
   const list = listed.list;
 
   return (
-    <Section
+    <AdminSection
       id="operators"
-      title="Operators"
       lead="An operator can change game rules, give items and stop the game from inside it. Only players on the allowlist can be one."
       titleRef={title}
     >
       {list === undefined && !listed.failed && <p className="mcx-quiet">Loading the operators…</p>}
       <Unread failed={listed.failed} what="the operators" stale={list !== undefined} retry={retry} />
       {list && worlds.length === 0 && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
+      {list && worlds.length > 0 && current(allowlist)?.length === 0 && (
+        <p className="mcx-quiet">
+          Nobody is on the allowlist yet.
+          <a className="mcx-next" href={`#${ADD_PLAYER}`}>Add a player first</a>
+        </p>
+      )}
       {list &&
         worlds.map((w) => {
           const ops = list.find((l) => l.id === w.id)?.operators ?? [];
-          const offer = players.filter((p) => !ops.some((o) => samePlayer(o, p)));
+          const offer = (allowlist.list ?? []).filter((p) => !ops.some((o) => samePlayer(o, p)));
           const choice = offer.find((p) => key(p) === picked.get(w.id));
           const mine = pending?.world === w.id;
           const making = mine && pending.operation === "add";
           return (
             <div key={w.id} className="mcx-world">
-              <h3 className="mcx-world-name">{w.name}</h3>
+              <WorldHeading name={w.name} scope="operators" />
               {ops.length === 0 ? (
                 <p className="mcx-quiet">No operators.</p>
               ) : (
@@ -716,7 +671,7 @@ function Operators({
             </div>
           );
         })}
-    </Section>
+    </AdminSection>
   );
 }
 
@@ -740,18 +695,11 @@ function Backups({
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const focusNext = useFocusNext();
-  // Focus moves only for an answer the section shows.
-  const retry = async () => {
-    const { got, applied } = await readWorlds();
-    if (!applied) return null;
-    if (got.ok) focusNext(() => title.current);
-    return got.ok;
-  };
+  const retry = retryList(readWorlds, () => focusNext(() => title.current));
   const unread = operators.list === undefined;
   return (
-    <Section
+    <AdminSection
       id="backups"
-      title="Backups"
       lead="Every stop saves a backup of the world. Restoring one replaces the world as it is now, and only works while the world is stopped."
       titleRef={title}
     >
@@ -759,57 +707,63 @@ function Backups({
       <Unread failed={worlds.length === 0 && unread && operators.failed} what="the worlds" retry={retry} />
       {worlds.length === 0 && !unread && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {worlds.map((w) => (
-        <WorldBackups key={w.id} world={w} locked={restored.has(w.id)} onRestored={onRestored} onLost={onLost} />
+        <WorldBackups key={w.id} world={w} restoreAccepted={restored.has(w.id)} onRestored={onRestored} onLost={onLost} />
       ))}
-    </Section>
+    </AdminSection>
   );
 }
 
-// locked: a restore of this world was accepted this visit, so none of its
-// backups takes another, and the line under them says so.
 function WorldBackups({
   world,
-  locked,
+  restoreAccepted,
   onRestored,
   onLost,
 }: {
   world: World;
-  locked: boolean;
+  restoreAccepted: boolean;
   onRestored: (world: string) => void;
   onLost: (code: Lost) => void;
 }) {
-  // "closed": not asked for yet, so a visit that never opens it asks nothing.
-  const [archives, setArchives] = useState<Archive[] | null | "closed" | "loading">("closed");
+  const [archives, setArchives] = useState<Archive[] | "failed" | "closed" | "loading">("closed");
   const [count, setCount] = useState(BACKUPS_PAGE);
   // The backup whose Restore is asking first, and the one on its way.
   const [asking, setAsking] = useState("");
   const [restoring, setRestoring] = useState("");
-  // What the last restore that wasn't accepted answered.
-  const [said, setSaid] = useState("");
+  const [refused, setRefused] = useState("");
   const saidId = useId();
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
   const saidLine = useRef<HTMLParagraphElement>(null);
   const restoreButtons = useRef(new Map<string, HTMLButtonElement>());
+  const latestRead = useRef(0);
   const focusNext = useFocusNext();
   const loading = archives === "loading";
+  const open = archives !== "closed" && !loading;
 
-  // read hands focus to what it brought: the first Restore, the line saying
-  // there are none, or Retry.
-  const read = async () => {
+  const read = async (pressed: HTMLElement): Promise<RetryResult> => {
+    const request = ++latestRead.current;
     const got = await getArchives(world.id);
+    const waiting = document.activeElement === pressed;
     if (!got.ok && lostAccess(got.code)) onLost(got.code);
-    setArchives(got.ok ? got.list : null);
-    focusNext(() => box.current?.querySelector<HTMLElement>(".mcx-list button, .mcx-quiet, .mcx-unread button"));
-    return got.ok;
+    if (request !== latestRead.current) return "superseded";
+    setArchives(got.ok ? got.list : "failed");
+    if (waiting) focusNext(() => box.current?.querySelector<HTMLElement>(".mcx-list button, .mcx-quiet, .mcx-unread button"));
+    return got.ok ? "loaded" : "failed";
   };
 
-  // Show backups stays in place, waiting, until the backups come.
-  const open = () => {
+  const show = (pressed: HTMLButtonElement) => {
     if (archives !== "closed") return;
     setArchives("loading");
-    void read();
+    void read(pressed);
+  };
+
+  const hide = () => {
+    if (loading || restoring) return;
+    ++latestRead.current;
+    setArchives("closed");
+    setCount(BACKUPS_PAGE);
+    setAsking("");
   };
 
   // The backups Show more brings in start at the first one it revealed.
@@ -821,9 +775,9 @@ function WorldBackups({
 
   // A question is a new step, so the last answer's line goes.
   const ask = (name: string) => {
-    if (restoring || locked) return;
+    if (restoring || restoreAccepted) return;
     setAsking(name);
-    setSaid("");
+    setRefused("");
     focusNext(() => question.current);
   };
 
@@ -834,44 +788,44 @@ function WorldBackups({
   };
 
   const restore = async (a: Archive) => {
-    if (restoring || locked) return;
+    if (restoring || restoreAccepted) return;
     setRestoring(a.name);
-    setSaid("");
+    setRefused("");
     const code = await restoreArchive(world.id, a.name);
     setRestoring("");
     if (lostAccess(code)) return onLost(code);
     setAsking("");
     if (code === "") onRestored(world.id);
-    else setSaid(restoreOutcome(world.name, code));
+    else setRefused(code);
     // The question and its buttons are gone, so focus goes to what happened.
     focusNext(() => saidLine.current);
   };
 
   const shown = Array.isArray(archives) ? archives.slice(0, count) : [];
-  const busy = restoring !== "" || locked || undefined;
-  const line = locked ? restoreOutcome(world.name, "") : said;
+  const busy = restoring !== "" || restoreAccepted || undefined;
+  const line = restoreAccepted ? restoreOutcome(world.name, "") : refused ? restoreOutcome(world.name, refused) : "";
 
   return (
     <div ref={box} className="mcx-world">
-      <h3 className="mcx-world-name">{world.name}</h3>
-      {(archives === "closed" || loading) && (
-        <button
-          className="quiet-button"
-          type="button"
-          aria-disabled={loading || undefined}
-          data-busy={loading || undefined}
-          onClick={open}
-        >
-          {loading ? (
-            "Loading the backups…"
-          ) : (
-            <>
-              Show backups<span className="visually-hidden"> of {world.name}</span>
-            </>
-          )}
-        </button>
-      )}
-      <Unread failed={archives === null} what={`${world.name}’s backups`} retry={read} />
+      <WorldHeading name={world.name} scope="backups" />
+      <button
+        className="quiet-button"
+        type="button"
+        aria-expanded={open}
+        aria-disabled={loading || restoring !== "" || undefined}
+        data-busy={loading || undefined}
+        onClick={(e) => (open ? hide() : show(e.currentTarget))}
+      >
+        {loading ? (
+          "Loading the backups…"
+        ) : (
+          <>
+            {open ? "Hide backups" : "Show backups"}
+            <span className="visually-hidden"> of {world.name}</span>
+          </>
+        )}
+      </button>
+      <Unread failed={archives === "failed"} what={`${world.name}’s backups`} retry={read} />
       {Array.isArray(archives) && archives.length === 0 && (
         <p className="mcx-quiet" tabIndex={-1}>
           No backups yet.
@@ -887,7 +841,7 @@ function WorldBackups({
               {asking === a.name ? (
                 <Confirm
                   className="mcx-confirm"
-                  question={restoreQuestion(world.name)}
+                  question={restoreQuestion(world.name, madeAt(a.made))}
                   keep={`Keep ${world.name} as it is`}
                   confirm="Yes, restore"
                   waiting="Restoring…"
@@ -902,7 +856,7 @@ function WorldBackups({
                   className="quiet-button"
                   type="button"
                   aria-disabled={busy}
-                  aria-describedby={locked ? saidId : undefined}
+                  aria-describedby={restoreAccepted ? saidId : undefined}
                   onClick={() => ask(a.name)}
                 >
                   Restore<span className="visually-hidden"> the backup from {madeAt(a.made)}</span>
@@ -921,7 +875,8 @@ function WorldBackups({
       <p ref={saidLine} id={saidId} className="mcx-said" role="status" tabIndex={-1}>
         {line && (
           <>
-            {line} <a href="/minecraft">Open the Launcher</a>
+            {line}
+            {refused !== "unknown_world" && <a className="mcx-next" href="/minecraft">Open the Launcher</a>}
           </>
         )}
       </p>

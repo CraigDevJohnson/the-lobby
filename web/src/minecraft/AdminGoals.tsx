@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Confirm } from "../Confirm";
+import { AdminSection, WorldHeading } from "./AdminSection";
+import { useFocusNext } from "./focusNext";
 import type { Lost, World } from "./adminTools";
 import { clearGoal, getSettings, saveGoal, type Change } from "./goalsApi";
 import {
@@ -7,182 +9,258 @@ import {
   check,
   counterNote,
   countersFor,
+  editDraft,
   goalAt,
+  goalDetails,
+  goalTitle,
+  hasChanges,
   MAX_DAYS_AHEAD,
+  replacementQuestion,
   restartLine,
   restarts,
+  reviewDraft,
   saveLabel,
   startingForm,
-  summary,
   today,
   watchGoalDeadline,
+  type Draft,
   type Form,
   type Settings,
 } from "./goals.ts";
-import { useShownAgain } from "./AdminToolsPanel";
 import { useMedia } from "./useMedia";
-
-// Minecraft Admin's Goals section: one goal for each World, with its
-// activity, target, last day and whether the family sees who contributed.
-// It needs the minecraft-admin grant only. It never reads or shows scores,
-// so what it says about a goal is the settings alone. The site decides what
-// is allowed; the form says most mistakes before anything is sent.
-
-const UNREADABLE = "We can’t load this World’s goal right now.";
-const UNSURE = "We couldn’t confirm that change. The goal shown is what the site has now.";
+import { useShownAgain } from "./useShownAgain";
 
 const lostCode = (why: "signed-out" | "denied"): Lost => (why === "signed-out" ? "signed_out" : "no_access");
 
-export function AdminGoals({ worlds, onLost }: { worlds: readonly World[] | null; onLost: (code: Lost) => void }) {
-  const title = useRef<HTMLHeadingElement>(null);
+type Props = { worlds: readonly World[] | null; onLost: (code: Lost) => void };
+
+export function AdminGoals({ worlds, onLost }: Props) {
+  const [active, setActive] = useState<string | null>(null);
   return (
-    <section className="mcx" aria-labelledby="goals">
-      <h2 ref={title} id="goals" className="mcx-title" tabIndex={-1}>
-        Goals
-      </h2>
-      <p className="mcx-lead">
-        Set a goal for the family to reach together in a world. Players see the family’s progress on the Minecraft page, and
-        the leaderboard of usernames only if you leave it on.
-      </p>
-      {worlds === null && <p className="mcx-quiet">The worlds are listed once the mods load.</p>}
-      {worlds?.length === 0 && <p className="mcx-quiet">No worlds are listed yet.</p>}
-      {worlds?.map((w) => (
-        <GoalForm key={w.id} world={w} onLost={onLost} />
+    <AdminSection id="goals" lead="Set one family goal per world. Progress updates on the Launcher when that world stops.">
+      {worlds === null && <p className="mcx-quiet">Loading the worlds…</p>}
+      {worlds?.length === 0 && (
+        <p className="mcx-quiet">
+          No worlds are listed yet.
+          <a className="mcx-next" href="#retry-mods">Go to Retry in Mods</a>
+        </p>
+      )}
+      {worlds?.map((world) => (
+        <GoalRow
+          key={world.id}
+          world={world}
+          onLost={onLost}
+          open={active === world.id}
+          onOpen={() => setActive(world.id)}
+          onClose={() => setActive((id) => (id === world.id ? null : id))}
+        />
       ))}
-    </section>
+    </AdminSection>
   );
 }
 
-type Reading = { kind: "loading" } | { kind: "failed" } | { kind: "settings"; settings: Settings };
+type RowProps = {
+  world: World;
+  onLost: Props["onLost"];
+  open: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+};
 
-function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => void }) {
+type Problem = { field: "target" | "endDate" | "leaderboard" | "form"; message: string };
+
+function GoalRow({ world, onLost, open, onOpen, onClose }: RowProps) {
   const ids = useId();
   const narrow = useMedia("(max-width: 24rem)");
-  const [reading, setReading] = useState<Reading>({ kind: "loading" });
-  const [form, setForm] = useState<Form>(() => startingForm(null));
-  const [problem, setProblem] = useState<{ field: "target" | "endDate" | "form"; message: string } | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [read, setRead] = useState<"loading" | "ready" | "failed" | "retrying">("loading");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const changed = draft !== null && draft.revision !== settings?.revision;
+  const dirty = changed || (draft !== null && hasChanges(draft));
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [asking, setAsking] = useState<"restart" | "clear" | null>(null);
   const [busy, setBusy] = useState<"save" | "clear" | null>(null);
   const [said, setSaid] = useState("");
-  const dirty = useRef(false);
   const latest = useRef(0);
+  const focusNext = useFocusNext();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const retry = useRef<HTMLButtonElement>(null);
+  const editor = useRef<HTMLFormElement>(null);
+  const question = useRef<HTMLParagraphElement>(null);
+  const save = useRef<HTMLButtonElement>(null);
+  const clear = useRef<HTMLButtonElement>(null);
+  const target = useRef<HTMLInputElement>(null);
+  const day = useRef<HTMLInputElement>(null);
+  const audience = useRef<HTMLInputElement>(null);
+  const error = useRef<HTMLParagraphElement>(null);
 
-  // load reads the goal's settings. The newest read wins. The form takes the
-  // goal it reads unless the admin has started editing it.
-  const load = useCallback(
-    async (reset = false) => {
-      const id = ++latest.current;
-      const got = await getSettings(world.id);
-      if (got.kind === "lost") return onLost(lostCode(got.why));
-      // The form and its revision must always come from the same read.
-      if (id !== latest.current || (!reset && dirty.current)) return;
-      if (got.kind === "failed") {
-        setReading((r) => (r.kind === "settings" ? r : { kind: "failed" }));
-        return;
-      }
-      setReading({ kind: "settings", settings: got.settings });
-      dirty.current = false;
-      setForm(startingForm(got.settings.goal));
-    },
-    [world.id, onLost],
-  );
+  const load = useCallback(async (manual = false) => {
+    const id = ++latest.current;
+    if (manual) {
+      setRead("retrying");
+      setSaid(`Checking the goal in ${world.name}…`);
+    }
+    const got = await getSettings(world.id);
+    if (got.kind === "lost") return onLost(lostCode(got.why));
+    if (id !== latest.current) return;
+    if (got.kind === "failed") {
+      setRead("failed");
+      setSaid(manual ? `Checked just now. We still can’t load the goal in ${world.name}.` : `We couldn’t load the goal in ${world.name}.`);
+      return;
+    }
+    if (retry.current && retry.current === document.activeElement) focusNext(() => toggle.current);
+    setSettings(got.settings);
+    setRead("ready");
+    setSaid(manual ? `Checked the goal in ${world.name}.` : "");
+  }, [world.id, world.name, onLost, focusNext]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   useShownAgain(() => {
-    if (!busy && !asking) void load();
+    if (!busy && !asking && read !== "retrying") void load();
   });
 
-  const say = (text: string) => {
-    setSaid("");
-    requestAnimationFrame(() => setSaid(text));
-  };
-
-  const edit = (next: Partial<Form>) => {
-    dirty.current = true;
-    setForm((f) => ({ ...f, ...next }));
-    setProblem(null);
-    setAsking(null);
-    setSaid("");
-  };
-
-  const landed = (answer: Change, done: string) => {
-    ++latest.current;
-    if (answer.kind === "lost") return onLost(lostCode(answer.why));
-    if (answer.kind === "saved") {
-      dirty.current = false;
-      setReading({ kind: "settings", settings: answer.settings });
-      setForm(startingForm(answer.settings.goal));
-      setProblem(null);
-      return say(done);
+  useEffect(() => {
+    if (!open) {
+      setAsking(null);
+      if (!dirty) {
+        setDraft(null);
+        setProblem(null);
+      }
     }
-    if (answer.kind === "refused") {
-      setProblem({ field: "form", message: answer.message });
-      return say("");
-    }
-    // A conflict or an answer that can't be read: show what the site has.
-    dirty.current = false;
-    setReading({ kind: "loading" });
-    say(answer.kind === "conflict" ? answer.message : UNSURE);
-    void load(true);
-  };
+  }, [open, dirty]);
 
   const [observedAt, setObservedAt] = useState(Date.now);
-  const goal = goalAt(reading.kind === "settings" ? reading.settings.goal : null, observedAt);
+  const goal = goalAt(settings?.goal ?? null, observedAt);
   const cutoff = goal && !goal.ended ? goal.endsAt : null;
   useEffect(
     () => watchGoalDeadline(cutoff, (now) => {
       setObservedAt(now);
-      setAsking(null);
+      if (asking === "restart" && !busy) {
+        const here = question.current?.parentElement?.contains(document.activeElement);
+        setAsking(null);
+        if (here) focusNext(() => save.current);
+      }
     }),
-    [cutoff],
+    [cutoff, asking, busy, focusNext],
   );
-  const revision = reading.kind === "settings" ? reading.settings.revision : 0;
 
-  const send = async () => {
+  const form = draft?.form ?? startingForm(goal);
+  const edit = (next: Partial<Form>) => {
+    if (busy || !settings) return;
+    setDraft(editDraft(draft, settings, next));
+    setProblem(null);
+    setAsking(null);
+    if (read === "ready") setSaid("");
+  };
+
+  const openEditor = () => {
+    onOpen();
+    focusNext(() => editor.current?.querySelector<HTMLElement>("select, input:checked"));
+  };
+
+  const discard = () => {
+    setDraft(null);
+    setProblem(null);
+    setSaid(`Discarded changes in ${world.name}.`);
+    onClose();
+    focusNext(() => toggle.current);
+  };
+
+  const showProblem = (issue: Problem, moveFocus: boolean) => {
+    setProblem(issue);
+    if (!moveFocus) return;
+    const fields = { target, endDate: day, leaderboard: audience, form: error };
+    focusNext(() => fields[issue.field].current);
+  };
+
+  const landed = (answer: Change, done: string) => {
+    setBusy(null);
+    setAsking(null);
+    if (answer.kind === "lost") return onLost(lostCode(answer.why));
+    const here = editor.current?.contains(document.activeElement) ?? false;
+    if (answer.kind === "saved") {
+      setDraft(null);
+      setSettings(answer.settings);
+      setProblem(null);
+      setSaid(done);
+      if (here) focusNext(() => toggle.current);
+      onClose();
+      return;
+    }
+    if (answer.kind === "refused") {
+      let field: Problem["field"] = "form";
+      if (answer.code === "bad_target") field = "target";
+      if (answer.code === "bad_end_date" || answer.code === "deadline_too_late") field = "endDate";
+      return showProblem({ field, message: answer.message }, here);
+    }
+    if (here) focusNext(() => error.current);
+    setProblem({
+      field: "form",
+      message: answer.kind === "conflict"
+        ? "The goal changed. Review the saved settings before trying again."
+        : "We couldn’t confirm the change. Check the saved settings before trying again.",
+    });
+    setRead("loading");
+    void load();
+  };
+
+  const ask = (action: "restart" | "clear") => {
+    ++latest.current;
+    setProblem(null);
+    setSaid("");
+    setAsking(action);
+    focusNext(() => question.current);
+  };
+
+  const keep = () => {
+    focusNext(() => (asking === "clear" ? clear.current : save.current));
+    setAsking(null);
+  };
+
+  const off = busy !== null;
+  const blocked = off || read !== "ready" || changed;
+  const send = async (confirmed = false) => {
+    if (!settings || blocked) return;
     const now = Date.now();
     if (goalAt(goal, now) !== goal) {
       setObservedAt(now);
       setAsking(null);
-      return setProblem({ field: "form", message: "This goal just ended. Review the new goal before starting it." });
+      return showProblem({ field: "form", message: "This goal just ended. Review the new goal before starting it." }, true);
     }
     const checked = check(form, goal);
     if (!checked.ok) {
       setAsking(null);
-      return setProblem({ field: checked.field, message: checked.message });
+      return showProblem(checked, true);
     }
+    if (!confirmed && goal && !goal.ended && restarts(goal, form)) return ask("restart");
+    ++latest.current;
     setBusy("save");
+    setSaid("");
+    setProblem(null);
     const answer = await saveGoal({
       world: world.id,
       counter: form.counter,
       target: checked.target,
       endDate: form.endDate,
-      leaderboard: form.leaderboard,
+      leaderboard: checked.leaderboard,
       restartEnded: goal?.ended ?? false,
-      revision,
+      revision: draft?.revision ?? settings.revision,
     });
-    setBusy(null);
-    setAsking(null);
     landed(answer, restarts(goal, form) ? `A new goal started in ${world.name}.` : `The goal in ${world.name} was saved.`);
   };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy || reading.kind !== "settings") return;
-    const checked = check(form, goal);
-    if (!checked.ok) return setProblem({ field: checked.field, message: checked.message });
-    // Replacing a goal still running throws its progress away, so it asks.
-    if (goal && !goal.ended && restarts(goal, form)) return setAsking("restart");
-    void send();
+    if (!asking) void send();
   };
 
   const remove = async () => {
+    if (!settings || blocked) return;
     setBusy("clear");
-    const answer = await clearGoal(world.id, revision);
-    setBusy(null);
-    setAsking(null);
+    const answer = await clearGoal(world.id, settings.revision);
     landed(answer, `The goal in ${world.name} was cleared.`);
   };
 
@@ -197,186 +275,238 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
   const targetProblem = problem?.field === "target" ? problem.message : "";
   const dayProblem = problem?.field === "endDate" ? problem.message : "";
   const formProblem = problem?.field === "form" ? problem.message : "";
-  const off = busy !== null;
+  const boardProblem = problem?.field === "leaderboard" ? problem.message : "";
+  const action = open ? "Close" : dirty ? "Resume" : goal ? "Edit goal" : "Set goal";
 
   return (
     <div className="mcx-world mcg-admin">
-      <h3 className="mcx-world-name">{world.name}</h3>
-
-      {reading.kind === "loading" && <p className="mcx-quiet">Loading the goal…</p>}
-      {reading.kind === "failed" && (
-        <div className="mcx-unread">
-          <p role="alert">{UNREADABLE}</p>
-          <button className="quiet-button" type="button" onClick={() => void load(true)}>
-            Try again
+      <div className="mcg-summary">
+        <div>
+          <WorldHeading name={world.name} scope="goal" />
+          {settings && !goal && <p className="mcg-hint">No goal set</p>}
+        </div>
+        {settings && (
+          <button
+            ref={toggle}
+            className="quiet-button"
+            type="button"
+            aria-expanded={open}
+            aria-controls={open ? ids : undefined}
+            onClick={open ? onClose : openEditor}
+          >
+            {action}<span className="visually-hidden">{open || dirty ? ` ${world.name} goal editor` : ` in ${world.name}`}</span>
+          </button>
+        )}
+      </div>
+      {goal && (
+        <>
+          <p className="mcg-current">{goalTitle(goal.counter, goal.target)}</p>
+          <p className="mcg-hint">{goalDetails(goal)}</p>
+        </>
+      )}
+      {dirty && <p className="mcg-unsaved">Unsaved changes</p>}
+      {read === "loading" && <p className="mcx-quiet">Checking the goal…</p>}
+      {(read === "failed" || read === "retrying") && (
+        <div className="mcx-unread" data-stale={settings ? true : undefined}>
+          {settings && <p>The saved settings shown may be out of date.</p>}
+          <button
+            ref={retry}
+            className="quiet-button"
+            type="button"
+            aria-disabled={read === "retrying" || undefined}
+            onClick={() => read === "failed" && void load(true)}
+          >
+            {read === "retrying" ? "Checking…" : "Retry"}<span className="visually-hidden"> for {world.name}</span>
           </button>
         </div>
       )}
-
-      {reading.kind === "settings" && (
-        <>
-          <p className="mcg-current">{summary(goal)}</p>
-          <form className="mcg-form" aria-label={`${world.name} goal`} onSubmit={submit} noValidate>
-            {narrow ? (
-              <fieldset className="mcx-edition mcg-counters" disabled={off} aria-describedby={note ? noteId : undefined}>
-                <legend className="mca-find-label">What counts</legend>
+      <p className="mcx-said" role="status">
+        {!open && busy ? (busy === "clear" ? "Clearing the goal…" : "Saving the goal…") : said}
+      </p>
+      {!open && problem && <p className="mcx-error" role="alert">{problem.message}</p>}
+      {settings && open && (
+        <form id={ids} ref={editor} className="mcg-form" aria-label={`${world.name} goal`} onSubmit={submit} noValidate>
+          {narrow ? (
+            <fieldset className="mcx-edition mcg-counters" aria-disabled={off || undefined} aria-describedby={note ? noteId : undefined}>
+              <legend className="mca-find-label">What counts</legend>
+              {offered.map((c) => (
+                <label key={c.id}>
+                  <input
+                    type="radio"
+                    name={nameId}
+                    value={c.id}
+                    checked={form.counter === c.id}
+                    onChange={() => edit({ counter: c.id })}
+                  />
+                  {c.label}
+                </label>
+              ))}
+              {note && <p id={noteId} className="mcg-hint">{note}</p>}
+            </fieldset>
+          ) : (
+            <div className="mcx-pick mcg-field">
+              <label className="mca-find-label" htmlFor={nameId}>What counts</label>
+              <select
+                id={nameId}
+                value={form.counter}
+                aria-disabled={off || undefined}
+                aria-describedby={note ? noteId : undefined}
+                onChange={(e) => {
+                  const choice = offered.find((c) => c.id === e.target.value);
+                  if (!off && choice) edit({ counter: choice.id });
+                }}
+              >
                 {offered.map((c) => (
-                  <label key={c.id}>
-                    <input
-                      type="radio"
-                      name={nameId}
-                      value={c.id}
-                      checked={form.counter === c.id}
-                      onChange={() => edit({ counter: c.id })}
-                    />
+                  <option key={c.id} value={c.id}>
                     {c.label}
-                  </label>
+                  </option>
                 ))}
-              </fieldset>
-            ) : (
-              <label className="mcx-pick mcg-field" htmlFor={nameId}>
-                <span className="mca-find-label">What counts</span>
-                <select
-                  id={nameId}
-                  value={form.counter}
-                  aria-disabled={off || undefined}
-                  aria-describedby={note ? noteId : undefined}
-                  onChange={(e) => {
-                    const choice = offered.find((c) => c.id === e.target.value);
-                    if (!off && choice) edit({ counter: choice.id });
+              </select>
+              {note && <span id={noteId} className="mcg-hint">{note}</span>}
+            </div>
+          )}
+
+          <div className="mca-search mcg-field">
+            <label className="mca-find-label" htmlFor={targetId}>Target</label>
+            <input
+              id={targetId}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              ref={target}
+              value={form.target}
+              readOnly={off}
+              aria-invalid={targetProblem ? true : undefined}
+              aria-describedby={targetProblem ? `${targetId}-problem` : undefined}
+              onChange={(e) => edit({ target: e.target.value })}
+            />
+            {targetProblem && (
+              <span id={`${targetId}-problem`} className="mcx-error" role="alert">
+                {targetProblem}
+              </span>
+            )}
+          </div>
+
+          <div className="mca-search mcg-field">
+            <label className="mca-find-label" htmlFor={dayId}>Last day (Boise time)</label>
+            <input
+              ref={day}
+              id={dayId}
+              type="date"
+              value={form.endDate}
+              min={first}
+              max={addDays(first, MAX_DAYS_AHEAD)}
+              readOnly={off}
+              aria-invalid={dayProblem ? true : undefined}
+              aria-describedby={dayProblem ? `${dayId}-problem` : undefined}
+              onChange={(e) => edit({ endDate: e.target.value })}
+            />
+            {dayProblem && (
+              <span id={`${dayId}-problem`} className="mcx-error" role="alert">
+                {dayProblem}
+              </span>
+            )}
+          </div>
+
+          <fieldset className="mcx-edition mcg-board" aria-disabled={off || undefined} aria-describedby={boardProblem ? boardId : undefined}>
+            <legend className="mca-find-label">What can signed-in Members with Minecraft access see?</legend>
+            <label>
+              <input
+                ref={audience}
+                type="radio"
+                name={boardId}
+                checked={form.leaderboard === false}
+                aria-invalid={boardProblem ? true : undefined}
+                aria-describedby={boardProblem ? boardId : undefined}
+                onChange={() => edit({ leaderboard: false })}
+              />
+              Family total only
+            </label>
+            <label>
+              <input type="radio" name={boardId} checked={form.leaderboard === true} onChange={() => edit({ leaderboard: true })} />
+              Family total, usernames and scores
+            </label>
+            {boardProblem && <p id={boardId} className="mcx-error" role="alert">{boardProblem}</p>}
+          </fieldset>
+
+          <p className="mcg-restart">{restartLine(goal, form, world.name)}</p>
+
+          {formProblem && (
+            <p ref={error} className="mcx-error" role="alert" tabIndex={-1}>
+              {formProblem}
+            </p>
+          )}
+
+          {changed && !formProblem && (
+            <p className="mcx-error" role="alert">
+              The saved goal changed while you were editing. Compare it with your draft before continuing.
+            </p>
+          )}
+
+          {asking && goal ? (
+            <Confirm
+              className="mcg-ask"
+              questionRef={question}
+              question={asking === "restart"
+                ? replacementQuestion(goal, form, world.name)
+                : `Clear “${goalTitle(goal.counter, goal.target)}” in ${world.name}? Players no longer see it.${dirty ? " This also discards your draft." : ""}`}
+              keep={asking === "restart" ? "Keep current goal" : "Keep goal"}
+              confirm={asking === "restart" ? "Yes, replace goal" : "Yes, clear goal"}
+              waiting={asking === "restart" ? "Starting…" : "Clearing…"}
+              pending={off}
+              onKeep={keep}
+              onConfirm={() => (asking === "restart" ? void send(true) : void remove())}
+            />
+          ) : (
+            <div className="mcg-actions">
+              {changed ? (
+                <button
+                  key="review"
+                  className="quiet-button"
+                  type="button"
+                  disabled={read !== "ready"}
+                  onClick={() => {
+                    setDraft(reviewDraft(draft, settings));
+                    setProblem(null);
+                    setSaid("Kept your edits and updated the other settings. Review them before saving.");
+                    focusNext(() => save.current);
                   }}
                 >
-                  {offered.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            <label className="mca-search mcg-field" htmlFor={targetId}>
-              <span className="mca-find-label">Target</span>
-              <input
-                id={targetId}
-                type="text"
-                inputMode="numeric"
-                autoComplete="off"
-                value={form.target}
-                readOnly={off}
-                aria-invalid={targetProblem ? true : undefined}
-                aria-describedby={targetProblem ? `${targetId}-problem` : undefined}
-                onChange={(e) => edit({ target: e.target.value })}
-              />
-              {targetProblem && (
-                <span id={`${targetId}-problem`} className="mcx-error" role="alert">
-                  {targetProblem}
-                </span>
-              )}
-            </label>
-
-            <label className="mca-search mcg-field" htmlFor={dayId}>
-              <span className="mca-find-label">Last day (Boise time)</span>
-              <input
-                id={dayId}
-                type="date"
-                value={form.endDate}
-                min={first}
-                max={addDays(first, MAX_DAYS_AHEAD)}
-                readOnly={off}
-                aria-invalid={dayProblem ? true : undefined}
-                aria-describedby={dayProblem ? `${dayId}-problem` : undefined}
-                onChange={(e) => edit({ endDate: e.target.value })}
-              />
-              {dayProblem && (
-                <span id={`${dayId}-problem`} className="mcx-error" role="alert">
-                  {dayProblem}
-                </span>
-              )}
-            </label>
-
-            <div className="mcg-check">
-              <input
-                id={boardId}
-                type="checkbox"
-                checked={form.leaderboard}
-                aria-describedby={`${boardId}-hint`}
-                aria-disabled={off || undefined}
-                onChange={(e) => !off && edit({ leaderboard: e.target.checked })}
-              />
-              <div>
-                <label htmlFor={boardId}>Show who contributed</label>
-                <p id={`${boardId}-hint`} className="mcg-hint">
-                  Signed-in members with Minecraft access see player usernames and scores. Off shows only the family total.
-                </p>
-              </div>
-            </div>
-
-            {note && (
-              <p id={noteId} className="mcg-restart">
-                {note}
-              </p>
-            )}
-
-            <p className="mcg-restart">{restartLine(goal, form, world.name)}</p>
-
-            {formProblem && (
-              <p className="mcx-error" role="alert">
-                {formProblem}
-              </p>
-            )}
-
-            {asking === "restart" ? (
-              <Confirm
-                className="mcg-ask"
-                question={`Start a new goal in ${world.name}? The goal now running stops counting.`}
-                keep="Keep it"
-                confirm="Yes, start new"
-                waiting="Starting…"
-                pending={busy === "save"}
-                onKeep={() => setAsking(null)}
-                onConfirm={() => void send()}
-              />
-            ) : asking === "clear" ? (
-              <Confirm
-                className="mcg-ask"
-                question={`Clear the goal in ${world.name}? Players no longer see it.`}
-                keep="Keep it"
-                confirm="Yes, clear"
-                waiting="Clearing…"
-                pending={busy === "clear"}
-                onKeep={() => setAsking(null)}
-                onConfirm={() => void remove()}
-              />
-            ) : (
-              <div className="mcg-actions">
-                <button className="tactile tactile-small" type="submit" aria-disabled={off || undefined} data-busy={busy === "save" || undefined}>
+                  Keep editing my draft
+                </button>
+              ) : (
+                <button
+                  key="save"
+                  ref={save}
+                  className="tactile tactile-small"
+                  type="submit"
+                  aria-disabled={blocked || undefined}
+                  data-busy={busy === "save" || undefined}
+                >
                   {busy === "save" ? "Saving…" : saveLabel(goal, form)}
                 </button>
-                {goal && (
-                  <button
-                    className="quiet-button"
-                    type="button"
-                    aria-disabled={off || undefined}
-                    onClick={() => {
-                      if (off) return;
-                      ++latest.current;
-                      setAsking("clear");
-                    }}
-                  >
-                    Clear goal
-                    <span className="visually-hidden"> in {world.name}</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </form>
-        </>
+              )}
+              {dirty && (
+                <button className="quiet-button" type="button" disabled={off} onClick={discard}>
+                  Discard changes
+                </button>
+              )}
+              {goal && !changed && (
+                <button
+                  ref={clear}
+                  className="quiet-button"
+                  type="button"
+                  aria-disabled={blocked || undefined}
+                  onClick={() => !blocked && ask("clear")}
+                >
+                  Clear goal
+                  <span className="visually-hidden"> in {world.name}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </form>
       )}
-
-      <p className="mcx-said" role="status">
-        {said}
-      </p>
     </div>
   );
 }

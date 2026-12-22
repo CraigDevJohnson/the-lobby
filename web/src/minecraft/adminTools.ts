@@ -168,6 +168,12 @@ export function nameProblem(edition: Edition, name: string): string {
 
 export const EDITION: Record<Edition, string> = { java: "Java", bedrock: "Bedrock" };
 
+export function nameHelp(edition: Edition): string {
+  return edition === "java"
+    ? "Use 3 to 16 letters, digits or underscores, like Pixel_Miner42."
+    : "Use up to 16 letters, digits, spaces or underscores, like Pixel Miner 42.";
+}
+
 // Where a list stands after a change the page couldn't confirm: read again
 // on this page, not read again because that read failed, or not on this
 // page at all, as on Lobby Admin, which has no allowlist to read.
@@ -277,10 +283,8 @@ export const SLOW_CHANGE = "A running world can take up to half a minute to take
 // How long a change is on its way before SLOW_CHANGE shows, in ms.
 export const SLOW_AFTER = 3000;
 
-// The question before a restore. The page never knows which world is
-// running, so it says up front what a restore needs and what follows it.
-export function restoreQuestion(world: string): string {
-  return `Replace ${world} with this backup? This only works while ${world} is stopped. The world as it is now is replaced, and ${world} then starts by itself, which can take up to an hour.`;
+export function restoreQuestion(world: string, when: string): string {
+  return `Replace ${world} with the backup from ${when}? ${world} must be stopped. You’ll lose changes since this backup. The world starts again automatically, which can take up to an hour.`;
 }
 
 // What the page says after asking for a restore. Once one is accepted, the
@@ -291,11 +295,11 @@ export function restoreOutcome(world: string, code: string): string {
     case "":
       return `The restore of ${world} was accepted. ${world} starts by itself once the backup is in place, which can take up to an hour, and the Launcher shows how it is going. Restore for ${world} stays off on this page until it is reloaded.`;
     case "not_stopped":
-      return `${world} has to be stopped first. Stop it on the Launcher, which also saves a backup of how it is now.`;
+      return `${world} has to be stopped first. Stop it on the Launcher or ask someone with Launcher access to stop ${world}, then try again. Stopping saves a backup.`;
     case "unknown_world":
       return `The server doesn’t have ${world} any more.`;
     default:
-      return `We couldn’t tell whether the restore of ${world} started. Check the Launcher before trying again.`;
+      return `We couldn’t tell whether the restore of ${world} started. Check the Launcher or ask someone with access to check ${world} before trying again.`;
   }
 }
 

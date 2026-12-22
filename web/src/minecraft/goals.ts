@@ -18,7 +18,7 @@ type Counter = {
 };
 
 const BLOCKS_NOTE =
-  "Ledger counts blocks placed by hand when Creative stops. Commands don’t count.";
+  "Creative must stop with Ledger on before you start this goal. Only blocks placed by hand count. Commands don’t count.";
 
 const COUNTERS: readonly Counter[] = [
   { id: "diamond_ore", label: "Diamond ore mined", verb: "Mine", noun: "diamond ore block", unit: "Diamond ore blocks mined" },
@@ -270,7 +270,7 @@ export function afterRead(prev: GoalView, read: GoalRead): GoalView {
 // resolves to "stopped", just as when we saw the shutdown.
 export const stopped = (before: string | undefined, now: string) => now === "stopped" && before !== undefined && before !== "stopped";
 
-export type Form = { counter: CounterId; target: string; endDate: string; leaderboard: boolean };
+export type Form = { counter: CounterId; target: string; endDate: string; leaderboard: boolean | null };
 
 export const DEFAULT_TARGETS: Record<CounterId, number> = { diamond_ore: 200, logs: 500, mob_kills: 100, crafted: 300, ender_dragon: 1, blocks_placed: 1000 };
 
@@ -295,7 +295,47 @@ export const boiseDay = (iso: string) => today(new Date(iso));
 // goal as set, or a suggestion for a World with none.
 export function startingForm(goal: Goal | null, now = new Date()): Form {
   if (goal) return { counter: goal.counter, target: String(goal.target), endDate: goal.endDate, leaderboard: goal.leaderboard };
-  return { counter: "diamond_ore", target: String(DEFAULT_TARGETS.diamond_ore), endDate: addDays(today(now), 14), leaderboard: true };
+  return { counter: "diamond_ore", target: String(DEFAULT_TARGETS.diamond_ore), endDate: addDays(today(now), 14), leaderboard: null };
+}
+
+export type Draft = { form: Form; initial: Form; revision: number; typedTarget: boolean };
+
+export function editDraft(draft: Draft | null, settings: Settings, change: Partial<Form>, now = new Date()): Draft {
+  const initial = draft?.initial ?? startingForm(settings.goal, now);
+  const form = { ...(draft?.form ?? initial), ...change };
+  const typedTarget = change.target !== undefined || draft?.typedTarget === true;
+  if (change.counter !== undefined && !typedTarget) {
+    form.target = form.counter === initial.counter ? initial.target : String(DEFAULT_TARGETS[form.counter]);
+  }
+  return { form, initial, typedTarget, revision: draft?.revision ?? settings.revision };
+}
+
+export function hasChanges({ form, initial }: Draft): boolean {
+  return form.counter !== initial.counter || form.target !== initial.target ||
+    form.endDate !== initial.endDate || form.leaderboard !== initial.leaderboard;
+}
+
+export function reviewDraft(draft: Draft, settings: Settings): Draft {
+  const initial = startingForm(settings.goal);
+  const form = { ...draft.form };
+  if (settings.goal) {
+    // Keep a typed target with its activity. A different activity needs confirmation.
+    if (form.counter === draft.initial.counter && form.target === draft.initial.target) {
+      form.counter = initial.counter;
+      form.target = initial.target;
+    }
+    if (form.endDate === draft.initial.endDate) form.endDate = initial.endDate;
+    if (form.leaderboard === draft.initial.leaderboard) form.leaderboard = initial.leaderboard;
+  } else {
+    form.leaderboard = null;
+  }
+  return { ...draft, form, initial, revision: settings.revision };
+}
+
+export function replacementQuestion(goal: Goal, form: Form, world: string): string {
+  const from = goalTitle(goal.counter, goal.target);
+  const to = goalTitle(form.counter, Number(form.target));
+  return `Replace “${from}” with “${to}” in ${world}? Progress starts over.`;
 }
 
 // restarts says whether saving the form starts the goal again at zero from
@@ -314,12 +354,15 @@ export function restartLine(goal: Goal | null, form: Pick<Form, "counter">, worl
 
 export const saveLabel = (goal: Goal | null, form: Pick<Form, "counter">) => (restarts(goal, form) ? "Start new goal" : "Save goal");
 
-export type Checked = { ok: true; target: number } | { ok: false; field: "target" | "endDate"; message: string };
+export type Checked =
+  | { ok: true; target: number; leaderboard: boolean }
+  | { ok: false; field: "target" | "endDate" | "leaderboard"; message: string };
 
 // check holds the form to the rules the site holds it to, so most mistakes are
 // said before anything is sent. The site decides.
 export function check(form: Form, goal: Goal | null, now = new Date()): Checked {
-  const target = /^\d{1,7}$/.test(form.target.trim()) ? Number(form.target.trim()) : NaN;
+  const text = form.target.trim();
+  const target = /^\d{1,7}$/.test(text) ? Number(text) : NaN;
   if (!Number.isSafeInteger(target) || target < 1 || target > MAX_TARGET)
     return { ok: false, field: "target", message: `Enter a whole number from 1 to ${n(MAX_TARGET)}.` };
   const first = today(now);
@@ -331,13 +374,13 @@ export function check(form: Form, goal: Goal | null, now = new Date()): Checked 
     if (form.endDate > latest)
       return { ok: false, field: "endDate", message: `This goal can’t end after ${shortDay(latest)}, ${MAX_DAYS_FROM_START} days after the stop it started from. Choose an earlier day, or clear it and start a new goal.` };
   }
-  return { ok: true, target };
+  if (form.leaderboard === null)
+    return { ok: false, field: "leaderboard", message: "Choose whether to show usernames and scores." };
+  return { ok: true, target, leaderboard: form.leaderboard };
 }
 
-// summary is the goal as Minecraft Admin states it, with no numbers from play.
-export function summary(goal: Goal | null): string {
-  if (!goal) return "No goal is set.";
+export function goalDetails(goal: Goal): string {
   const board = goal.leaderboard ? "Leaderboard on" : "Leaderboard off";
   const when = goal.ended ? `Ended ${shortDay(goal.endDate)}` : `Ends ${shortDay(goal.endDate)}`;
-  return `${goalTitle(goal.counter, goal.target)}. ${when}. ${board}. Counting from the stop on ${shortDay(boiseDay(goal.startedAt))}.`;
+  return `${when}. ${board}. Counting from ${shortDay(boiseDay(goal.startedAt))}.`;
 }

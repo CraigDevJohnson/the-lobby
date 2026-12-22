@@ -67,7 +67,7 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
     file: "minecraft-admin.html",
     path: "/minecraft/admin",
     title: "Minecraft Admin · The Lobby",
-    description: "Turn mods on or off for each Minecraft world.",
+    description: "Manage Minecraft mods, family goals, players, operators and backups.",
     module: "src/minecraft/Admin.tsx",
   },
   foundry: {

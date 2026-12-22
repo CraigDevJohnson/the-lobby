@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { runnerImport } from "vite";
 import {
   afterRead,
   current,
   listOf,
   lostAccess,
+  madeAt,
+  nameHelp,
   nameProblem,
   operatorLine,
   operatorOutcome,
@@ -195,9 +200,56 @@ test("removing a player says first, and after, that they stop being an operator"
 
 test("a restore says up front that the world must be stopped and starts by itself", () => {
   assert.equal(
-    restoreQuestion("Survival"),
-    "Replace Survival with this backup? This only works while Survival is stopped. The world as it is now is replaced, and Survival then starts by itself, which can take up to an hour.",
+    restoreQuestion("Survival", "Dec 22, 2026, 9:30 AM"),
+    "Replace Survival with the backup from Dec 22, 2026, 9:30 AM? Survival must be stopped. You’ll lose changes since this backup. The world starts again automatically, which can take up to an hour.",
   );
+});
+
+test("the restore question names the backup by the time the list shows, in the reader's own time", () => {
+  const [archive] = parseArchives({ archives: [{ name: "20261222T173000Z.tar.gz", size: 1 }] })!;
+  const asked = restoreQuestion("Creative", madeAt(archive.made));
+  assert.ok(asked.startsWith(`Replace Creative with the backup from ${madeAt(archive.made)}? `));
+  const [newer] = parseArchives({
+    archives: [{ name: "20261222T173000Z.tar.gz" }, { name: "20261223T020000Z.tar.gz" }],
+  })!;
+  assert.notEqual(newer.made.getTime(), archive.made.getTime());
+  assert.notEqual(asked, restoreQuestion("Creative", madeAt(newer.made)));
+});
+
+test("an admin without Launcher access can tell a player what to do after a refused or uncertain restore", () => {
+  assert.match(restoreOutcome("Creative", "not_stopped"), /ask someone with Launcher access to stop Creative/);
+  assert.match(restoreOutcome("Survival", "unavailable"), /ask someone with access to check Survival/);
+  assert.doesNotMatch(restoreOutcome("Survival", "unknown_world"), /ask someone/);
+});
+
+test("the example for each edition passes its name check", () => {
+  for (const edition of ["java", "bedrock"] as const) {
+    const example = /like (.+)\.$/.exec(nameHelp(edition))![1];
+    assert.equal(nameProblem(edition, example), "");
+    if (edition === "bedrock") assert.match(example, / /);
+  }
+});
+
+test("admin links resolve to labelled, focusable sections with a way back", async () => {
+  const { module: { SECTIONS, arrivalSection, AdminSection } } = await runnerImport(import.meta.dirname + "/AdminSection.tsx");
+  for (const [id, title] of Object.entries(SECTIONS)) {
+    assert.equal(arrivalSection(`#${id}`), id);
+    const html = renderToStaticMarkup(createElement(AdminSection, { id, lead: "Help" }));
+    assert.match(html, new RegExp(`<section[^>]*aria-labelledby="${id}"`));
+    assert.match(html, new RegExp(`<h2[^>]*id="${id}"[^>]*tabindex="-1">${title}</h2>`));
+    assert.match(html, /href="#sections"/);
+  }
+  assert.equal(arrivalSection("#%70layers"), "players");
+  assert.equal(arrivalSection("#sections"), "sections");
+  for (const hash of ["", "#", "#unknown", "#constructor", "#%E0%A4%A"]) assert.equal(arrivalSection(hash), null);
+});
+
+test("each world's headings name the task for heading navigation", async () => {
+  const { module: { WorldHeading } } = await runnerImport(import.meta.dirname + "/AdminSection.tsx");
+  for (const scope of ["goal", "operators", "backups"]) {
+    const html = renderToStaticMarkup(createElement(WorldHeading, { name: "Creative", scope }));
+    assert.equal(html.replace(/<[^>]+>/g, ""), `Creative ${scope}`);
+  }
 });
 
 test("showMore offers five more backups, or the exact rest", () => {

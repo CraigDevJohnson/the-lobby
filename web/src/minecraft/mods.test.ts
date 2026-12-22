@@ -424,9 +424,9 @@ test("a note about an unconfirmed switch stays in the Mods section until the mod
   const noted: AdminState = { access: "granted", mods: { kind: "unavailable", note: "Unsure." }, known: worlds };
   const failed = afterMods(noted, { kind: "unavailable", confirmed: true });
   assert.deepEqual(page(failed), { scene: "mods-unavailable", worlds: ["creative"] });
-  assert.equal(modsNotice(failed.mods), "Unsure. Retry to see what the server has. Players, Operators and Backups below don’t need the mods.");
+  assert.equal(modsNotice(failed.mods), "Unsure. Retry to see what the server has. Goals, Players, Operators and Backups can still load separately.");
   assert.deepEqual(page(afterMods(noted, { kind: "mods", worlds })), { scene: "grid", worlds: ["creative"] });
-  assert.equal(modsNotice({ kind: "unavailable" }), "Nothing has been switched. Players, Operators and Backups below don’t need the mods.");
+  assert.equal(modsNotice({ kind: "unavailable" }), "Nothing has been switched. Goals, Players, Operators and Backups can still load separately.");
 });
 
 test("adminScene tells a server with no worlds from worlds with no mods", () => {

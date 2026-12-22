@@ -391,7 +391,7 @@ export function needsGrantCheck(access: Access, answer: ModsAnswer): boolean {
 // read.
 export function modsNotice(view: ModsView | null): string {
   const first = view?.kind === "unavailable" && view.note ? `${view.note} Retry to see what the server has.` : "Nothing has been switched.";
-  return `${first} Players, Operators and Backups below don’t need the mods.`;
+  return `${first} Goals, Players, Operators and Backups can still load separately.`;
 }
 
 // One answer from the site: its status and its body, or null when the body
