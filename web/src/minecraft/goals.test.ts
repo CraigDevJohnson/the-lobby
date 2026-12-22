@@ -341,8 +341,8 @@ test("Blocks placed is offered in Creative alone, with the original five kept in
 test("Blocks placed says it counts hand placements, not commands, and needs a Creative stop with tracking", () => {
   const note = counterNote("blocks_placed") ?? "";
   assert.match(note, /by hand/);
-  assert.match(note, /commands don’t count/);
-  assert.match(note, /recorded Creative stop with placement tracking/);
+  assert.match(note, /Commands don’t count/);
+  assert.match(note, /Ledger .*when Creative stops/);
   assert.equal(counterNote("crafted"), undefined);
 });
 
@@ -355,7 +355,6 @@ test("a Blocks placed goal reads and is worded like the others, and only in Crea
   assert.equal(goalTitle("blocks_placed", 1), "Place 1 block");
   assert.equal(unitLine("blocks_placed"), "Blocks placed since this goal began");
   assert.equal(summary(read.goal), "Place 300 blocks. Ends Sat, Jan 2. Leaderboard on. Counting from the stop on Sat, Dec 19.");
-  // Every other World refuses it, however it is asked.
   for (const world of ["survival", "adventure", "creative-two"]) {
     assert.equal(parseGoalAnswer({ world, goal: placed, progress: ok() }, world), null, world);
     assert.equal(parseSettings({ world, revision: 2, goal: placed }, world), null, world);
@@ -370,7 +369,6 @@ test("choosing Blocks placed in a World with a running goal starts a new one and
   assert.equal(saveLabel(running, form), "Start new goal");
   assert.match(restartLine(running, form, "Creative"), /^Changing what counts starts a new goal at zero from Creative’s latest stop\.$/);
   assert.deepEqual(check(form, running, new Date("2026-12-20T20:00:00Z")), { ok: true, target: 300 });
-  // Editing a Blocks placed goal keeps its progress.
   const mine = parseSettings({ world: "creative", revision: 1, goal: placed }, "creative")!.goal!;
   assert.equal(restarts(mine, { counter: "blocks_placed" }), false);
 });

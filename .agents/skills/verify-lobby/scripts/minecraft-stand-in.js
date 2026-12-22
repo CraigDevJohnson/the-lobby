@@ -9,7 +9,7 @@
 // It models the routes and responses the recipes use, checked against
 // lambda/launcher (launcher.go, server.go, allowlist.go, operators.go,
 // mods.go, archives.go, restore.go) at 262bfe0 in minecraft.
-// The goal queries and response fields follow lambda/launcher/totals.go at
+// The five shared goal counters follow lambda/launcher/totals.go at
 // fcf3de5 in minecraft (PR #164 for the-lobby #282). This local stand-in
 // models scores with invented data. It does not check the AWS site role.
 // The fixture has only ordinary archives. SKILL.md says when to
@@ -41,13 +41,10 @@
 // totals_unconfirmed until totals-up; totals-missing and totals-found make a
 // world answer 404 no_totals and stop.
 //
-// blocks_placed follows docs/minecraft-backend.md in this repo, not a released
-// commit of the minecraft repo. Creative reports it: each player's hand placements, which a
-// stop adds to (AlexTest 5, BuilderTest 5, LoneMiner 2, so a stop gains 12
-// and ranks 1, 1, 3). The first stop reads 0. placement-down makes the
-// stand-in an older backend: its totals carry no blocks_placed and it answers
-// blocks_placed progress with 400 bad_request, until placement-up. Any other
-// world refuses blocks_placed with 400 bad_request.
+// The Creative-only blocks_placed counter follows docs/minecraft-backend.md.
+// The first stop reports zero. From placement-down until placement-up the
+// stand-in mimics the older Launcher, which omits the key from totals and
+// answers placement queries with 400 bad_request.
 //
 // usage: minecraft-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
@@ -146,10 +143,8 @@ const UNREAD_OPERATORS = [502, { code: "operators_unconfirmed" }];
 
 // ---- Family goals: invented stops and counts ----
 const COUNTERS = ["diamond_ore", "logs", "mob_kills", "crafted", "ender_dragon"];
-// Hand placements are reported for Creative alone.
 const PLACED = "blocks_placed";
 const PLACED_WORLD = "creative";
-// What one more stop adds to a player's placements.
 const PLACED_BY_STOP = { AlexTest: 5, "Bedrock Two": 0, BuilderTest: 5, LoneMiner: 2 };
 // What one more stop adds for a player's base, by counter.
 const FACTOR = { diamond_ore: 1, logs: 10, mob_kills: 2, crafted: 5, ender_dragon: 0 };

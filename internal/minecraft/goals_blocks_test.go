@@ -13,9 +13,6 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 )
 
-// Blocks placed is offered in Creative alone and needs a placement reading to
-// start. Every name is invented.
-
 func creativeBody(placement string) string {
 	body := `{"world":"creative","taken_at":"` + baselineStop + `","totals":{"diamond_ore":42,"logs":100,"mob_kills":12,"crafted":31,"ender_dragon":0`
 	if placement != "" {
@@ -81,10 +78,9 @@ func TestBlocksPlacedWithoutAReadingKeepsTheCurrentGoal(t *testing.T) {
 			t.Errorf("%s: the saved goal changed: %+v", name, got)
 		}
 	}
-	// The refusal says what the server needs.
 	s := newGoalSite(t, totals(fixed(ok(creativeBody(""))), nil))
 	_, body := s.send(t, "admin", http.MethodPost, AdminGoalPath, creativeGoal("blocks_placed", 0))
-	for _, want := range []string{"Creative stop", "placement tracking", "no goal was saved"} {
+	for _, want := range []string{"Nothing changed", "Creative stop", "Ledger on"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the refusal lacks %q: %s", want, body)
 		}
@@ -175,7 +171,6 @@ func TestBlocksPlacedRanksThePlacingPlayersAndRepeatsExactly(t *testing.T) {
 	if len(asked) != 2 || asked[0].Get("counter") != "blocks_placed" || asked[0].Get("world") != "creative" || asked[0].Get("leaderboard") != "1" || len(asked[0]) != 5 {
 		t.Errorf("the backend was asked %v", asked)
 	}
-	// Turning the names off drops the rows and keeps the total.
 	if status, body := s.send(t, "admin", http.MethodPost, AdminGoalPath, strings.Replace(creativeGoal("blocks_placed", 1), `"leaderboard":true`, `"leaderboard":false`, 1)); status != http.StatusOK {
 		t.Fatalf("%d %s", status, body)
 	}
@@ -193,6 +188,6 @@ func TestBlocksPlacedRanksThePlacingPlayersAndRepeatsExactly(t *testing.T) {
 	})
 	missing.send(t, "admin", http.MethodPost, AdminGoalPath, creativeGoal("blocks_placed", 0))
 	if _, body := missing.send(t, "player", http.MethodGet, GoalPath+"?world=creative", ""); !strings.Contains(body, `"status":"unavailable"`) || strings.Contains(body, "total") {
-		t.Errorf("no placement reading at the start: %s", body)
+		t.Errorf("no_totals on progress read: %s", body)
 	}
 }

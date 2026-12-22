@@ -13,16 +13,14 @@ type Counter = {
   verb: string;
   noun: string;
   unit: string;
-  // The one World that offers it, when not every World does.
   only?: string;
-  // What the admin needs to know before choosing it.
   note?: string;
 };
 
 const BLOCKS_NOTE =
-  "Blocks placed counts blocks players place by hand. Blocks placed by commands don’t count. It needs a recorded Creative stop with placement tracking to start.";
+  "Ledger counts blocks placed by hand when Creative stops. Commands don’t count.";
 
-export const COUNTERS: readonly Counter[] = [
+const COUNTERS: readonly Counter[] = [
   { id: "diamond_ore", label: "Diamond ore mined", verb: "Mine", noun: "diamond ore block", unit: "Diamond ore blocks mined" },
   { id: "logs", label: "Logs mined", verb: "Mine", noun: "log", unit: "Logs mined" },
   { id: "mob_kills", label: "Mobs defeated", verb: "Defeat", noun: "mob", unit: "Mobs defeated" },
@@ -33,8 +31,6 @@ export const COUNTERS: readonly Counter[] = [
 
 const counterOf = (id: string) => COUNTERS.find((c) => c.id === id);
 
-// countersFor is every activity a World's goal can count, the one list the
-// form offers and the reads accept.
 export const countersFor = (world: string) => COUNTERS.filter((c) => !c.only || c.only === world);
 export const counterNote = (counter: CounterId) => counterOf(counter)?.note;
 
