@@ -40,7 +40,9 @@ The Minecraft Launcher shows an approximate shutdown time on a ready world’s c
 
 When a World is ready, choose **Tell someone** or **Copy message** to share its name and a link to the Launcher. Tick **Include the address** to add the Java address or the Bedrock address and port. Console help shares only the name and link.
 
-In Minecraft Admin, **Goals** sets one family goal per World. Creative also offers **Blocks placed**. Start it after Creative stops with Ledger on. Blocks placed by hand count toward the goal, and the optional leaderboard shows usernames and scores to signed-in Members with Minecraft access.
+In Minecraft Admin at `/minecraft/admin`, **Goals** shows the family goal for each World. Open one World to set or edit its goal. Choose what counts, the target, the last day in Boise and whether signed-in Members with Minecraft access can see players’ usernames and scores. Changing the activity starts a new count. Changing the target, date or leaderboard keeps an active goal’s count.
+
+Creative also offers **Blocks placed**. Start it after Creative stops with Ledger on. Only blocks placed by hand count.
 
 The Minecraft Launcher's page and access check are here; each world's status, and starting and stopping it, belong to the [minecraft](https://github.com/CraigDevJohnson/minecraft) repo's launcher backend. [docs/minecraft-backend.md](docs/minecraft-backend.md) is the contract the site calls at `MINECRAFT_BACKEND_URL` (signed like the soccer backend, overridden by `MINECRAFT_BACKEND_SIGNING`). Until it is set, the page says no server is set up for the Launcher. Minecraft Admin at `/minecraft/admin` switches each world's mods on or off through the same backend; it needs the `minecraft-admin` grant, which the Launcher's routes don't accept, just as the Launcher's `minecraft` grant doesn't reach the mods.
 

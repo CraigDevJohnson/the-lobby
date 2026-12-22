@@ -221,6 +221,16 @@ Only signed-in Members with Minecraft access can see a goal’s leaderboard. Sho
 
 In Minecraft Admin, a Member with `minecraft-admin` chooses the activity, target, last day and leaderboard setting for one World at a time. Explain when a change starts over. Only Creative offers Blocks placed: say it counts hand placements, not commands, and needs a Creative stop with placement tracking, and keep the saved goal when that reading is missing. Confirm before replacing an active goal or clearing one. See the [desktop and phone previews](../../docs/design/previews/README.md#family-goals).
 
+## Minecraft Admin, 2026-12-22
+
+The admin page keeps the mod grid. Its five sections are Mods, Goals, Players, Operators and Backups. Each has a heading and a way back to the section links. A link to a section also works when the page has to check access before it can show that heading. World headings include the section in their accessible names.
+
+**Goals** shows a summary per World. Open one editor at a time. Keep the saved goal visible, identify unsaved changes and let the admin discard them. A new goal suggests a target for the activity until the admin types one. The admin chooses whether Members with Minecraft access see just the family total or also the contributors’ usernames and scores. Keep an existing goal’s choice when editing. Show the Ledger requirement with Blocks placed.
+
+Name both goals before replacing one. Move focus to the question, and return it to the button that asked when the admin cancels. Bring the first invalid field into view. A failed refresh marks old settings as possibly out of date and offers Retry.
+
+**Players** gives an example for the selected edition. **Operators** points to adding a player when the allowlist is empty. **Backups** can be folded away. When backups arrive, move focus to the first result only if the admin is still waiting there. The restore question includes the backup’s time. Explain who can stop a World if the admin can’t use the Launcher. Hiding backups never releases the restore lock.
+
 ## Scope and implementation boundaries
 
 The `minecraft` grant owns the Launcher. The separate `minecraft-admin` grant and `/minecraft/admin` surface do not automatically confer Launcher access. Members with the grant may stop a ready server; it is refused while anyone is online, and nobody is ever kicked. Restart, command console, backups, performance charts, activity feeds, player management, World management, invitations and Owner access controls are outside this brief.
