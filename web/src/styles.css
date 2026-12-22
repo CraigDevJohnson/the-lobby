@@ -2200,12 +2200,10 @@ a:hover {
 }
 
 .soccer-notice,
-.soccer-requires,
+.soccer-warning,
 .soccer-done {
   margin-top: 0.75rem;
   padding: 0.75rem 1rem;
-  border: 2px solid var(--navy);
-  border-radius: 0.75rem;
   background: var(--seafoam-light);
 }
 
@@ -2213,10 +2211,6 @@ a:hover {
    from information. Navy text, no shadow. */
 .soccer-warning,
 .soccer-notice.soccer-alert {
-  margin-top: 0.75rem;
-  padding: 0.75rem 1rem;
-  border: 2px solid var(--navy);
-  border-radius: 0.75rem;
   background: color-mix(in srgb, var(--coral) 18%, var(--seafoam-light));
   font-weight: 600;
 }
@@ -2430,51 +2424,37 @@ a:hover {
 /* Games */
 
 .soccer-view {
-  display: inline-flex;
-  max-width: 100%;
-  margin-top: 1rem;
-  border: 2px solid var(--navy);
-  border-radius: 0.75rem;
-  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
+  margin-top: 0.5rem;
 }
 
 .soccer-view-option {
   min-height: 2.75rem;
-  padding: 0.4rem 1rem;
+  padding: 0.5rem 0;
   border: 0;
   background: transparent;
   color: var(--navy);
-  font: 600 1rem/1.1 var(--font-display);
+  font: 600 1rem/1.4 var(--font-display);
+  text-align: start;
   cursor: pointer;
 }
 
-.soccer-view-option + .soccer-view-option {
-  border-left: 2px solid var(--navy);
-}
-
 .soccer-view-option[aria-pressed="true"] {
-  background: var(--navy);
-  color: var(--seafoam-light);
+  text-decoration: underline 0.2em;
+  text-underline-offset: 0.35em;
+  text-decoration-skip-ink: none;
 }
 
 @media (hover: hover) {
-  .soccer-view-option:not([aria-pressed="true"]):hover {
-    background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
-  }
-
+  .soccer-view-option[aria-pressed="false"]:hover,
+  .soccer-option:hover:not(:has(input:disabled)) .soccer-option-name,
   .soccer-team-toggle:hover .soccer-team-name {
     text-decoration: underline;
     text-decoration-thickness: 0.09em;
     text-underline-offset: 0.22em;
   }
-}
-
-.soccer-view-option:focus-visible {
-  outline-offset: -4px;
-}
-
-.soccer-view-option[aria-pressed="true"]:focus-visible {
-  outline-color: var(--custard);
 }
 
 .soccer-team {
@@ -2611,7 +2591,12 @@ a:hover {
 .soccer-options {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.625rem;
+  column-gap: 0.875rem;
+}
+
+.soccer-options,
+.soccer-option-tall + .soccer-option-tall {
+  border-top: 1px solid color-mix(in srgb, var(--navy) 30%, transparent);
 }
 
 /* The words drop under the radio only when their longest won't fit beside
@@ -2622,15 +2607,8 @@ a:hover {
   align-items: center;
   gap: 0.75rem;
   min-height: 3rem;
-  padding: 0.625rem 0.875rem;
-  border: 2px solid var(--navy);
-  border-radius: 0.75rem;
+  padding-block: 0.625rem;
   cursor: pointer;
-  transition: background-color 160ms var(--ease-out);
-}
-
-.soccer-option:hover:not(:has(input:disabled)) {
-  background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
 }
 
 /* While a calendar request is on its way, the choices wait for it. */
@@ -2641,21 +2619,6 @@ a:hover {
 .soccer-option:has(input:disabled),
 .soccer-option input:disabled {
   cursor: not-allowed;
-}
-
-/* The chosen option is filled and its outline doubles. */
-.soccer-option:has(input:checked) {
-  background: var(--seafoam-light);
-  box-shadow: inset 0 0 0 2px var(--navy);
-}
-
-.soccer-option:has(input:focus-visible) {
-  outline: 3px solid var(--navy);
-  outline-offset: 3px;
-}
-
-.soccer-option input:focus-visible {
-  outline: none;
 }
 
 .soccer-option > span {
@@ -2681,9 +2644,13 @@ a:hover {
   display: block;
   font-family: var(--font-display);
   font-size: 1.0625rem;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.3;
-  cursor: pointer;
+  cursor: inherit;
+}
+
+.soccer-option:has(input:checked) .soccer-option-name {
+  font-weight: 700;
 }
 
 .soccer-option-about {
@@ -2824,6 +2791,8 @@ a:hover {
 .soccer-noscript {
   max-width: 42rem;
   margin: 1.25rem auto 0;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
   font-weight: 600;
 }
 
@@ -2840,7 +2809,7 @@ a:hover {
   }
 
   .soccer-options-calendars {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 3fr 3fr 2fr;
   }
 }
 
@@ -6655,7 +6624,6 @@ a:hover {
 
   .soccer-option {
     gap: 0.5rem;
-    padding-inline: 0.5rem;
   }
 
   .soccer-also-action {

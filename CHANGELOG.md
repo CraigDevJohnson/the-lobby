@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- On Let’s Plan Soccer, an underline marks **Remaining games** or **All games**. The calendar choices now appear in rows, with the selected choice in bold.
 - Creative’s family goal can now count **Blocks placed** by hand. Commands don’t count. Until Creative stops with Ledger on and reports a placement count, Minecraft Admin keeps the current goal and explains how to try again.
 - The Minecraft Launcher shows a family goal for each World that has one, such as “Mine 200 diamond ore blocks”, with the family’s total against its target and when it ends, and, when the goal’s leaderboard is on, a leaderboard of who contributed with each player’s username and score. Only signed-in Members with Minecraft access see it. In Minecraft Admin, **Goals** sets what counts, the target, the last day and whether the leaderboard shows, and clears a goal. Privacy says who sees the names (#281).
 - In Lobby Admin, choose **Copy invite** in the row of a Member who is signed in on no device to copy their sign-in instructions again, without removing them or sending another email. If the browser won’t copy, the line is selected under their row for you to copy yourself (#240).
