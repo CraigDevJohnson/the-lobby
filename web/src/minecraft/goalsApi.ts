@@ -95,6 +95,7 @@ const KNOWN = new Set([
   "bad_target",
   "bad_end_date",
   "no_baseline",
+  "no_placement",
   "baseline_unavailable",
   "baseline_too_old",
   "deadline_too_late",

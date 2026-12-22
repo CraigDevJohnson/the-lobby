@@ -219,7 +219,7 @@ Show each configured World’s family goal below the World controls. Give the fa
 
 Only signed-in Members with Minecraft access can see a goal’s leaderboard. Show contributors by rank, username, edition and score while the goal is active and its leaderboard is on. Share ranks for ties. On a phone, let names wrap and put the score bar on its own line. Clear old scores when a read fails or access is lost.
 
-In Minecraft Admin, a Member with `minecraft-admin` chooses the activity, target, last day and leaderboard setting for one World at a time. Explain when a change starts over. Confirm before replacing an active goal or clearing one. See the [desktop and phone previews](../../docs/design/previews/README.md#family-goals).
+In Minecraft Admin, a Member with `minecraft-admin` chooses the activity, target, last day and leaderboard setting for one World at a time. Explain when a change starts over. Only Creative offers Blocks placed: say it counts hand placements, not commands, and needs a Creative stop with placement tracking, and keep the saved goal when that reading is missing. Confirm before replacing an active goal or clearing one. See the [desktop and phone previews](../../docs/design/previews/README.md#family-goals).
 
 ## Scope and implementation boundaries
 

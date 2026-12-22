@@ -4,7 +4,7 @@
 // isn't exactly what the site sends is treated as no answer, so a number or
 // a name is never guessed.
 
-export type CounterId = "diamond_ore" | "logs" | "mob_kills" | "crafted" | "ender_dragon";
+export type CounterId = "diamond_ore" | "logs" | "mob_kills" | "crafted" | "ender_dragon" | "blocks_placed";
 
 type Counter = {
   id: CounterId;
@@ -13,17 +13,26 @@ type Counter = {
   verb: string;
   noun: string;
   unit: string;
+  only?: string;
+  note?: string;
 };
 
-export const COUNTERS: readonly Counter[] = [
+const BLOCKS_NOTE =
+  "Ledger counts blocks placed by hand when Creative stops. Commands don’t count.";
+
+const COUNTERS: readonly Counter[] = [
   { id: "diamond_ore", label: "Diamond ore mined", verb: "Mine", noun: "diamond ore block", unit: "Diamond ore blocks mined" },
   { id: "logs", label: "Logs mined", verb: "Mine", noun: "log", unit: "Logs mined" },
   { id: "mob_kills", label: "Mobs defeated", verb: "Defeat", noun: "mob", unit: "Mobs defeated" },
   { id: "crafted", label: "Items crafted", verb: "Craft", noun: "item", unit: "Items crafted" },
   { id: "ender_dragon", label: "Ender Dragons defeated", verb: "Defeat", noun: "Ender Dragon", unit: "Ender Dragons defeated" },
+  { id: "blocks_placed", label: "Blocks placed", verb: "Place", noun: "block", unit: "Blocks placed", only: "creative", note: BLOCKS_NOTE },
 ];
 
 const counterOf = (id: string) => COUNTERS.find((c) => c.id === id);
+
+export const countersFor = (world: string) => COUNTERS.filter((c) => !c.only || c.only === world);
+export const counterNote = (counter: CounterId) => counterOf(counter)?.note;
 
 export const MAX_TARGET = 1_000_000;
 export const MAX_DAYS_AHEAD = 60;
@@ -66,10 +75,10 @@ export function isDay(s: unknown): s is string {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
-function parseGoal(raw: unknown): Goal | null {
+function parseGoal(raw: unknown, world: string): Goal | null {
   if (!isObject(raw)) return null;
   const { target, end_date: endDate, ends_at: endsAt, started_at: startedAt, leaderboard, ended } = raw;
-  const counter = typeof raw.counter === "string" && counterOf(raw.counter);
+  const counter = typeof raw.counter === "string" && countersFor(world).find((c) => c.id === raw.counter);
   if (!counter || !whole(target, 1, MAX_TARGET) || !isDay(endDate)) return null;
   if (!moment(startedAt) || !moment(endsAt) || startedAt >= endsAt) return null;
   if (typeof leaderboard !== "boolean" || typeof ended !== "boolean") return null;
@@ -101,7 +110,7 @@ function parseRows(raw: unknown): Row[] | null {
 export function parseGoalAnswer(raw: unknown, world: string): GoalAnswer | null {
   if (!isObject(raw) || raw.world !== world) return null;
   if (raw.goal === null) return { kind: "none" };
-  const goal = parseGoal(raw.goal);
+  const goal = parseGoal(raw.goal, world);
   if (!goal || !isObject(raw.progress)) return null;
   const p = raw.progress;
   if (p.status === "unavailable") return { kind: "goal", goal, progress: { kind: "unavailable" } };
@@ -123,7 +132,7 @@ export type Settings = { world: string; revision: number; goal: Goal | null };
 export function parseSettings(raw: unknown, world: string): Settings | null {
   if (!isObject(raw) || raw.world !== world || !whole(raw.revision, 0)) return null;
   if (raw.goal === null) return { world, revision: raw.revision, goal: null };
-  const goal = parseGoal(raw.goal);
+  const goal = parseGoal(raw.goal, world);
   return goal ? { world, revision: raw.revision, goal } : null;
 }
 
@@ -263,7 +272,7 @@ export const stopped = (before: string | undefined, now: string) => now === "sto
 
 export type Form = { counter: CounterId; target: string; endDate: string; leaderboard: boolean };
 
-export const DEFAULT_TARGETS: Record<CounterId, number> = { diamond_ore: 200, logs: 500, mob_kills: 100, crafted: 300, ender_dragon: 1 };
+export const DEFAULT_TARGETS: Record<CounterId, number> = { diamond_ore: 200, logs: 500, mob_kills: 100, crafted: 300, ender_dragon: 1, blocks_placed: 1000 };
 
 // today is the day it is in Boise, whatever the viewer's time zone.
 export function today(now = new Date()): string {

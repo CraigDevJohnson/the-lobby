@@ -207,3 +207,13 @@ Captured on 2026-12-20 with headless Chrome against the local site run by `lobby
 - [Launcher, phone](minecraft-family-goals-launcher-phone.png) shows the same at 390 × 844, with each bar on a row under its name.
 - [Minecraft Admin, desktop](minecraft-family-goals-admin-desktop.png) shows the Goals section at 1440 × 1000 with Survival's activity changed, so the form says that saving starts a new goal.
 - [Minecraft Admin, phone](minecraft-family-goals-admin-phone.png) shows the form at 390 × 844.
+
+## Blocks placed
+
+Captured on 2026-12-21 with headless Chrome against the local site run by `lobby-verify launch --sign-in`, with the Minecraft stand-in and invented players only (AlexTest, BuilderTest, LoneMiner) and Members on `example.test`. No real server, account or player is involved.
+
+- [Launcher, desktop](minecraft-blocks-placed-launcher-desktop.png) shows Creative's goal “Place 300 blocks” at 1440 × 1000, 12 of 300, with ranks 1, 1 and 3.
+- [Launcher, phone](minecraft-blocks-placed-launcher-phone.png) shows the same at 390 × 844.
+- [Minecraft Admin, desktop](minecraft-blocks-placed-admin-desktop.png) shows Creative's form at 1440 × 1000 after choosing **Blocks placed** while the stand-in acts as an older backend: the note on what counts, and the refusal that leaves the saved “Craft 300 items” goal in place.
+- [Minecraft Admin, phone](minecraft-blocks-placed-admin-phone.png) shows the same at 390 × 844.
+- [Minecraft Admin, narrow](minecraft-blocks-placed-admin-narrow.png) shows the Goals section at 360 × 740, where the activities are radios: Survival offers five and Creative six.

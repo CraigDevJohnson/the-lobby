@@ -9,7 +9,7 @@
 // It models the routes and responses the recipes use, checked against
 // lambda/launcher (launcher.go, server.go, allowlist.go, operators.go,
 // mods.go, archives.go, restore.go) at 262bfe0 in minecraft.
-// The goal queries and response fields follow lambda/launcher/totals.go at
+// The five shared goal counters follow lambda/launcher/totals.go at
 // fcf3de5 in minecraft (PR #164 for the-lobby #282). This local stand-in
 // models scores with invented data. It does not check the AWS site role.
 // The fixture has only ordinary archives. SKILL.md says when to
@@ -41,6 +41,11 @@
 // totals_unconfirmed until totals-up; totals-missing and totals-found make a
 // world answer 404 no_totals and stop.
 //
+// The Creative-only blocks_placed counter follows docs/minecraft-backend.md.
+// The first stop reports zero. From placement-down until placement-up the
+// stand-in mimics the older Launcher, which omits the key from totals and
+// answers placement queries with 400 bad_request.
+//
 // usage: minecraft-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
 
@@ -49,7 +54,7 @@ const { serve, target, log } = require("./lib/local");
 const HEALTH = "/cdn-cgi/stand-in/health";
 const CREATIVE = /^\/cdn-cgi\/stand-in\/creative-(empty|busy)$/;
 // What a recipe has made unreadable: "mods", "operators" or both.
-const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators|totals)-(down|up)$/;
+const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators|totals|placement)-(down|up)$/;
 const TOTALS = /^\/cdn-cgi\/stand-in\/totals-(stop|missing|found)$/;
 const down = new Set();
 const WORLDS = [
@@ -138,6 +143,9 @@ const UNREAD_OPERATORS = [502, { code: "operators_unconfirmed" }];
 
 // ---- Family goals: invented stops and counts ----
 const COUNTERS = ["diamond_ore", "logs", "mob_kills", "crafted", "ender_dragon"];
+const PLACED = "blocks_placed";
+const PLACED_WORLD = "creative";
+const PLACED_BY_STOP = { AlexTest: 5, "Bedrock Two": 0, BuilderTest: 5, LoneMiner: 2 };
 // What one more stop adds for a player's base, by counter.
 const FACTOR = { diamond_ore: 1, logs: 10, mob_kills: 2, crafted: 5, ender_dragon: 0 };
 const PLAYERS = [
@@ -162,6 +170,11 @@ const cumulative = (stops) => {
     }
     total[counter] += 5 * stops * (FACTOR[counter] || 0);
   }
+  total[PLACED] = 0;
+  for (const { name } of PLAYERS) {
+    scores[name][PLACED] = PLACED_BY_STOP[name] * stops;
+    total[PLACED] += scores[name][PLACED];
+  }
   return { scores, total };
 };
 // Each world's confirmed stops, oldest first: one an hour ago, then one more
@@ -179,7 +192,8 @@ function totals(query) {
   const before = Date.parse(query.get("before") || "");
   const board = query.get("leaderboard");
   if (counter !== null) {
-    if (!COUNTERS.includes(counter) || !["0", "1"].includes(board) || !(before > start) || before - start > 120 * 86400_000) return BAD;
+    const placed = counter === PLACED && id === PLACED_WORLD && !down.has("placement");
+    if (!(COUNTERS.includes(counter) || placed) || !["0", "1"].includes(board) || !(before > start) || before - start > 120 * 86400_000) return BAD;
     if (stamp(start) !== query.get("start") || stamp(before) !== query.get("before")) return BAD;
   }
   if (down.has("totals")) return [502, { code: "totals_unconfirmed" }];
@@ -188,7 +202,11 @@ function totals(query) {
   if (missing.has(world.id)) return refuse("no_totals", 404);
   const list = stops[world.id];
   const last = list[list.length - 1];
-  if (counter === null) return [200, { world: world.id, taken_at: stamp(last.at), totals: cumulative(last.n).total }];
+  if (counter === null) {
+    const read = cumulative(last.n).total;
+    if (world.id !== PLACED_WORLD || down.has("placement")) delete read[PLACED];
+    return [200, { world: world.id, taken_at: stamp(last.at), totals: read }];
+  }
   const first = list.find((each) => each.at === start);
   if (!first) return refuse("no_totals", 404);
   const upTo = list.findLast((each) => each.at < before);

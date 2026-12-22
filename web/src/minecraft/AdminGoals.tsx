@@ -5,7 +5,8 @@ import { clearGoal, getSettings, saveGoal, type Change } from "./goalsApi";
 import {
   addDays,
   check,
-  COUNTERS,
+  counterNote,
+  countersFor,
   goalAt,
   MAX_DAYS_AHEAD,
   restartLine,
@@ -187,6 +188,9 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
 
   const first = today();
   const nameId = `${ids}-counter`;
+  const noteId = `${ids}-note`;
+  const offered = countersFor(world.id);
+  const note = counterNote(form.counter);
   const targetId = `${ids}-target`;
   const dayId = `${ids}-day`;
   const boardId = `${ids}-board`;
@@ -214,9 +218,9 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
           <p className="mcg-current">{summary(goal)}</p>
           <form className="mcg-form" aria-label={`${world.name} goal`} onSubmit={submit} noValidate>
             {narrow ? (
-              <fieldset className="mcx-edition mcg-counters" disabled={off}>
+              <fieldset className="mcx-edition mcg-counters" disabled={off} aria-describedby={note ? noteId : undefined}>
                 <legend className="mca-find-label">What counts</legend>
-                {COUNTERS.map((c) => (
+                {offered.map((c) => (
                   <label key={c.id}>
                     <input
                       type="radio"
@@ -236,12 +240,13 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
                   id={nameId}
                   value={form.counter}
                   aria-disabled={off || undefined}
+                  aria-describedby={note ? noteId : undefined}
                   onChange={(e) => {
-                    const choice = COUNTERS.find((c) => c.id === e.target.value);
+                    const choice = offered.find((c) => c.id === e.target.value);
                     if (!off && choice) edit({ counter: choice.id });
                   }}
                 >
-                  {COUNTERS.map((c) => (
+                  {offered.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.label}
                     </option>
@@ -306,6 +311,12 @@ function GoalForm({ world, onLost }: { world: World; onLost: (code: Lost) => voi
                 </p>
               </div>
             </div>
+
+            {note && (
+              <p id={noteId} className="mcg-restart">
+                {note}
+              </p>
+            )}
 
             <p className="mcg-restart">{restartLine(goal, form, world.name)}</p>
 
