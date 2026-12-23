@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findModShortcut, sectionAt, stickyNav, type Section } from "./adminNav.ts";
+import { countsFit, findModShortcut, sectionAt, stickyNav, type Section } from "./adminNav.ts";
 
 const titles: [Section, number][] = [["mods", 300], ["goals", 5000], ["players", 5600], ["operators", 5800], ["backups", 6000]];
 function reading(y: number, target: string | null = null) {
@@ -14,6 +14,27 @@ test("section links stick as a picker or a row, and stay in the page where neith
   assert.equal(stickyNav({ narrow: false, rowFits: true, popover: true }), "row");
   assert.equal(stickyNav({ narrow: false, rowFits: true, popover: false }), "row");
   assert.equal(stickyNav({ narrow: false, rowFits: false, popover: true }), undefined);
+});
+
+test("world counts stay in view only while they leave the mod rows enough of the window", () => {
+  const picker = 60;
+  // The strip's height with the three worlds on one line, two or three.
+  const [one, two, three] = [64, 110, 156];
+  const fits = (counts: number, height: number, rem = 16) => countsFit({ covered: picker + counts, height, rem });
+
+  assert.equal(fits(one, 844), true);
+  assert.equal(fits(two, 844), true);
+  assert.equal(fits(two, 640), true);
+  assert.equal(fits(three, 640), true);
+
+  // A phone on its side, and a short window.
+  assert.equal(fits(one, 375), false);
+  assert.equal(fits(two, 480), false);
+
+  // The same phone with the browser's text at 200%, then with its text
+  // enlarged while the rem stays put.
+  assert.equal(countsFit({ covered: 104 + 304, height: 844, rem: 32 }), false);
+  assert.equal(countsFit({ covered: picker + 288, height: 844, rem: 16 }), false);
 });
 
 test("the current section follows all five sections, including those too short to reach the top", () => {

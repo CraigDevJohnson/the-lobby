@@ -39,7 +39,7 @@ import {
   type ModsAnswer,
 } from "./mods";
 import { STILL_NO_ACCESS } from "./logic";
-import { arrivalSection, FIND_KEYS, findModShortcut } from "./adminNav";
+import { arrivalSection, countsFit, FIND_KEYS, findModShortcut } from "./adminNav";
 import { AdminSection, DisclosureMark, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
 import { useShownAgain } from "./useShownAgain";
@@ -483,6 +483,7 @@ function ModGrid({
 
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
+  usePinnedCounts(grid, stacked);
   const cue = launcherCue();
 
   useEffect(() => {
@@ -892,6 +893,34 @@ function useStacked(worlds: number) {
     return () => resize.disconnect();
   }, [needsStack]);
   return stacked;
+}
+
+function usePinnedCounts(grid: React.RefObject<HTMLDivElement | null>, stacked: boolean) {
+  useLayoutEffect(() => {
+    const table = grid.current;
+    const head = table?.querySelector(".mca-head");
+    const nav = document.getElementById("sections");
+    if (!stacked || !table || !head || !nav) return;
+    const root = document.documentElement;
+    const measure = () => {
+      const counts = head.getBoundingClientRect().height;
+      const covered = nav.getBoundingClientRect().height + counts;
+      const rem = parseFloat(getComputedStyle(root).fontSize);
+      const pin = nav.dataset.sticky === "picker" && countsFit({ covered, height: root.clientHeight, rem });
+      table.toggleAttribute("data-pinned", pin);
+      table.style.setProperty("--mca-head-height", `${counts}px`);
+    };
+    const resize = new ResizeObserver(measure);
+    for (const bar of [head, nav]) resize.observe(bar, { box: "border-box" });
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("resize", measure);
+      table.removeAttribute("data-pinned");
+      table.style.removeProperty("--mca-head-height");
+    };
+  }, [grid, stacked]);
 }
 
 // The glyph on a mod's link: an arrow leaving a box, in the Tool glyphs'
