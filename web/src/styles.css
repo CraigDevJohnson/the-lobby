@@ -3850,16 +3850,12 @@ a:hover {
   gap: 0.375rem;
 }
 
-/* Target's error is a row of the form, drawn up to the field it is about. */
 .mcg-form > .mcg-target-problem {
   grid-column: 1 / -1;
   margin-top: -0.5rem;
   font-size: 0.9375rem;
 }
 
-/* Beside other fields it sits right under the controls, and the notes under
-   those fields move below it. It crosses every column, so each field needs
-   its own named. */
 @container (28rem <= width < 40rem) {
   .mcg-form > :is(.mcg-field:has(+ .mcg-target-problem), .mcg-target-problem + .mcg-field) {
     grid-area: 2 / 1 / span 4;
@@ -4550,16 +4546,11 @@ a:hover {
   text-decoration: none;
 }
 
-/* The sections without a grid keep one reading width, so they hold still
-   when the mods fail or come back. Only the section links and the Mods card
-   follow the grid: the mod column's 28rem and 11.5rem for each world (the
-   page sets --worlds from the grid), or 36rem stacked. */
 .mc-admin .mc-main {
   --mc-admin-reading: 44rem;
   --mc-admin-width: var(--mc-admin-reading);
 }
 
-/* Every grid stacks here (stackUnder), so every card takes its width. */
 @media (max-width: 48rem) {
   .mc-admin .mc-main {
     --mc-admin-reading: 36rem;
@@ -4758,7 +4749,6 @@ a:hover {
   text-decoration-thickness: 0.14em;
 }
 
-/* With less room the label sits over the section in view. */
 @container (width < 19rem) {
   .mca-picker {
     display: grid;
@@ -5060,8 +5050,6 @@ a:hover {
   text-wrap: pretty;
 }
 
-/* The result takes focus when the button goes. The card's padding holds its
-   ring, and the margin keeps both clear of the section links. */
 .mca-failed .mcx-said {
   margin-top: 0;
   scroll-margin-top: 1.5rem;
@@ -5409,8 +5397,6 @@ a:hover {
   font-weight: 600;
 }
 
-/* A world's last restore, and what an admin can do about it on one line
-   under it. */
 .mcx-record {
   display: flex;
   flex-wrap: wrap;
@@ -5484,7 +5470,6 @@ a:hover {
   margin-top: 0;
 }
 
-/* Out of the row while empty, so it adds no gap. */
 .mcx-backup > .mcx-said:empty {
   position: absolute;
 }
@@ -6092,7 +6077,6 @@ a:hover {
   caret-color: var(--navy);
 }
 
-/* The browser's own clear button, with its mark in navy. */
 .mca-find input::-webkit-search-cancel-button {
   appearance: none;
   width: 1.5rem;
@@ -6295,7 +6279,6 @@ a:hover {
   scrollbar-color: var(--navy) transparent;
 }
 
-/* The mods scroll over the comparison, which stays in reach. */
 .mca-on:popover-open {
   display: flex;
   flex-direction: column;
@@ -6360,8 +6343,6 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-/* A note under the name says why the mod differs. Only the name is
-   underlined. */
 .mca-on a > :first-child {
   text-decoration: underline;
   text-decoration-thickness: inherit;
@@ -6427,9 +6408,6 @@ a:hover {
   line-height: 1.2;
 }
 
-/* The name wraps beside its link down to its longest word. Past that the
-   link takes the next line, so a word is broken only when it is wider than
-   the whole row. */
 .mca-mod-title {
   flex: 1 1 min-content;
   min-width: 0;

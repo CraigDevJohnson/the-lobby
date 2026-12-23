@@ -18,8 +18,6 @@ export function RetryButton({ what, checking, ...button }: { what: string; check
   );
 }
 
-// Goals and Backups take their worlds from the Mods and Operators reads.
-// With both down, each points to the one Retry that reads the two again.
 export function WorldsUnread({ section, found }: { section: "goals" | "backups"; found: WorldsRead }) {
   const keepFocus = useFocusOnRemoval(() => document.getElementById(section));
   if (found !== "unavailable" && found !== "was-empty") return null;

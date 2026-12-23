@@ -364,7 +364,6 @@ test("clearing says what Members lose, that a later goal starts over, and when a
     consequence: "This removes the goal and its leaderboard for Members. A later goal starts at zero.",
   });
   assert.match(clearQuestion(board, "Survival", true).consequence, /starts at zero\. This also discards your draft\.$/);
-  // A goal that shows no leaderboard has none to lose.
   for (const without of [set({ leaderboard: false }), set({ leaderboard: true, ended: true })]) {
     assert.equal(clearQuestion(without, "Survival", false).consequence, "This removes the goal for Members. A later goal starts at zero.");
   }

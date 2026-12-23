@@ -111,8 +111,7 @@ function useSlow(waiting: boolean) {
 
 // worlds: the worlds the mods last listed this visit, or null when they
 // haven't been read. onLost: a read or a change was answered signed out or
-// no access, which the page takes at once. say reads a line out from the
-// page's own status.
+// no access, which the page takes at once.
 export function AdminTools({
   worlds: listed,
   modsFailed,
@@ -813,8 +812,6 @@ function WorldBackups({
     focusNext(() => list.current?.children[from]?.querySelector("button"));
   };
 
-  // The question takes the pressed button's place, and an answer the
-  // question's. Focus follows only while the admin is still there.
   const ask = async ({ name, made }: Archive) => {
     await requests.review(world.id, { name, made });
     focusNext(() => (document.activeElement === document.body ? question.current : null), "start");
@@ -829,7 +826,7 @@ function WorldBackups({
   const confirm = async () => {
     const sent = await requests.restore(world.id);
     focusNext(() => {
-      if (document.activeElement === document.body) return refusal.current ?? known.newest();
+      if (document.activeElement === document.body) return refusal.current ?? known.resultLine();
       if (sent) say(sentWords(world.name, sent));
     });
   };
@@ -864,13 +861,13 @@ function WorldBackups({
           </>
         )}
       </button>
-      <div ref={known.loose}>
+      <div ref={known.summary}>
         <Unread
           failed={known.failed}
           what={`${world.name}’s last restore`}
           stale={last !== null}
           retry={known.retry}
-          focusLoaded={() => known.newest() ?? toggle.current}
+          focusLoaded={() => known.resultLine() ?? toggle.current}
         />
         {known.records.map(({ backup, record }) => !shown.some((a) => a.name === backup) && record)}
       </div>

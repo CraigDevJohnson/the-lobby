@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
-import { madeAt, type World } from "./adminTools";
+import { madeAt, type Lost, type World } from "./adminTools";
 import { useFailedRead, useRetry } from "./failedReads";
 import { useFocusOnRemoval } from "./focusNext";
 import {
+  createRestoreRequests,
   receiptWords,
   refusalWords,
   restoreQuestion,
@@ -10,10 +11,17 @@ import {
   unsureWords,
   waitingWords,
   type RestoreRequests,
+  type Restores,
   type Review,
   type WorldRestore,
 } from "./restores";
 import { useShownAgain } from "./useShownAgain";
+
+export function usePageRestores(onLost: (code: Lost) => void) {
+  const [restores, setRestores] = useState<Restores>(() => new Map());
+  const [requests] = useState(() => createRestoreRequests(setRestores, onLost));
+  return { restores, requests };
+}
 
 export function RestoreQuestion({ world, made }: { world: string; made: Date }) {
   const { question, notes } = restoreQuestion(world, madeAt(made));
@@ -78,27 +86,49 @@ export function ReviewRefusal({ world, review, lineRef }: { world: string; revie
   );
 }
 
-// useRestoreRecords is what the page knows of a world's last restore, and a
-// request whose answer never came, each with the backup it belongs beside.
-// They are no live region: they are there from one visit to the next, and
-// take focus when they answer what the admin just did. The receipt is read
-// when the world is first shown, when the page is shown again and when an
-// admin asks, never on a timer.
-export function useRestoreRecords({
-  world,
-  restore,
-  requests,
-  say,
-}: {
+type RecordProps = {
   world: World;
   restore: WorldRestore;
   requests: RestoreRequests;
   say: (text: string) => void;
-}) {
-  const [rechecked, setRechecked] = useState(false);
+};
+
+function useReceiptCheck({ world, restore, requests, say }: RecordProps) {
+  const [recheckedAt, setRecheckedAt] = useState<number | null>(null);
+  const retry = useRetry(() => requests.read(world.id));
+  useFailedRead("backups", restore.read.failed ? retry.start : undefined);
+  useEffect(() => {
+    void requests.read(world.id);
+    return () => requests.close(world.id);
+  }, [requests, world.id]);
+  useShownAgain(() => {
+    setRecheckedAt(null);
+    void retry.start();
+  });
+
+  const recheck = async (pressed: HTMLButtonElement) => {
+    if (retry.checking) return;
+    setRecheckedAt(null);
+    const result = await retry.start();
+    if (result === "superseded") return;
+    if (result === "failed") return say(`We couldn’t read ${world.name}’s last restore again just now.`);
+    const updated = requests.current(world.id);
+    const now = restoreView(updated);
+    const still = waitingWords(world.name, now);
+    if (still) {
+      setRecheckedAt(updated.read.at);
+      say(still);
+    } else if (now.last && document.activeElement !== pressed) say(receiptWords(world.name, now.last).lead);
+  };
+  return { retry, recheck, rechecked: recheckedAt === restore.read.at };
+}
+
+export function useRestoreRecords(props: RecordProps) {
+  const { world, restore } = props;
+  const { retry, recheck, rechecked } = useReceiptCheck(props);
   const receiptId = useId();
   const recheckId = useId();
-  const loose = useRef<HTMLDivElement>(null);
+  const summary = useRef<HTMLDivElement>(null);
   const receiptLine = useRef<HTMLParagraphElement>(null);
   const unsureLine = useRef<HTMLParagraphElement>(null);
   const link = useRef<HTMLAnchorElement>(null);
@@ -106,36 +136,9 @@ export function useRestoreRecords({
   const view = restoreView(restore);
   const { last, unsure } = view;
   const waiting = waitingWords(world.name, view);
-
-  const retry = useRetry(() => requests.read(world.id));
-  useFailedRead("backups", failed ? retry.start : undefined);
-  useEffect(() => {
-    void requests.read(world.id);
-    return () => requests.close(world.id);
-  }, [requests, world.id]);
-  useShownAgain(() => {
-    setRechecked(false);
-    void retry.start();
-  });
-
-  // The button goes when the result is in or the check fails, and moves with
-  // its record when a newer receipt names another backup.
   const keepFocus = useFocusOnRemoval(
-    () => document.getElementById(recheckId) ?? loose.current?.querySelector("button") ?? receiptLine.current,
+    () => document.getElementById(recheckId) ?? summary.current?.querySelector("button") ?? receiptLine.current,
   );
-  const recheck = async (pressed: HTMLButtonElement) => {
-    if (retry.checking) return;
-    setRechecked(false);
-    const result = await retry.start();
-    if (result === "superseded") return;
-    if (result === "failed") return say(`We couldn’t read ${world.name}’s last restore again just now.`);
-    const now = restoreView(requests.current(world.id));
-    const still = waitingWords(world.name, now);
-    if (still) {
-      setRechecked(true);
-      say(still);
-    } else if (now.last && document.activeElement !== pressed) say(receiptWords(world.name, now.last).lead);
-  };
 
   const recheckButton = waiting && !failed && (
     <button
@@ -151,7 +154,6 @@ export function useRestoreRecords({
       <span className="visually-hidden"> of {world.name}’s restore</span>
     </button>
   );
-  // The page's own status reads this out.
   const recheckedLine = rechecked && waiting && (
     <p className="mc-rechecked" aria-hidden="true">
       {waiting}
@@ -195,12 +197,9 @@ export function useRestoreRecords({
     records,
     retry,
     failed,
-    // Holds the records whose backups the list isn't showing.
-    loose,
+    summary,
     receiptId,
-    // The line that answers a restore just sent.
-    newest: () => unsureLine.current ?? receiptLine.current,
-    // What holds focus among the records, to give it back once they move.
+    resultLine: () => unsureLine.current ?? receiptLine.current,
     focused: () => [receiptLine, unsureLine, link].find((r) => r.current && r.current === document.activeElement),
   };
 }

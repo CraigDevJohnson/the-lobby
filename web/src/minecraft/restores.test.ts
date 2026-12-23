@@ -26,7 +26,6 @@ const [newer, older] = parseArchives({ archives: [{ name: NEWER }, { name: OLDER
 const receipt = (outcome: Outcome, accepted_at = "2026-12-23T10:00:00Z", archive = OLDER) => ({ archive, accepted_at, outcome });
 const LAST_WEEK = receipt("restored", "2026-12-16T10:00:00Z");
 
-// The site, answering each request when the test says so.
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
@@ -70,7 +69,6 @@ function page() {
 const recorded = (r: unknown, world = "survival") => ({ world, receipt: r });
 const checked = (eligible: unknown, r: unknown = null) => ({ ...recorded(r), eligible });
 
-// A page whose restore of backup the server has just been asked for.
 async function sending(backup = older, known: unknown = null) {
   const p = page();
   void p.requests.review("survival", backup);
@@ -121,7 +119,6 @@ test("Review restore asks the server each time and opens its question only on a 
   void p.requests.review("survival", older);
   assert.equal(p.last().what, "GET ?world=survival&check=1");
   assert.equal(p.world().review.step, "checking");
-  // A second press while it checks sends nothing.
   void p.requests.review("survival", newer);
   assert.equal(p.calls.length, 1);
   await p.last().answer(200, checked(true));
@@ -153,7 +150,6 @@ test("a refused, failed or unreadable check never leads to a restore", async () 
     assert.deepEqual(p.world().review, { step: "refused", backup: older, why }, name);
     await p.requests.restore("survival");
     assert.deepEqual(p.posts(), [], name);
-    // Only a restore that is still in progress holds the world.
     assert.equal(p.view().held, why === "unfinished", name);
     p.requests.close("survival");
     assert.equal(p.world().review.step, "idle", name);
@@ -177,7 +173,6 @@ test("a check that answers after its list closed opens nothing but still brings 
 test("an accepted restore shows its backup at once, then the server's receipt", async () => {
   const p = await sending(older, LAST_WEEK);
   assert.deepEqual(p.post.body, { world: "survival", archive: OLDER });
-  // Pressed twice, or closed while on its way: one restore, still on its way.
   void p.requests.restore("survival");
   p.requests.close("survival");
   assert.equal(p.posts().length, 1);
@@ -202,7 +197,6 @@ test("a read that is late or behind never takes away a newer acceptance", async 
   const accepted = { backup: older, acceptedAt: null, outcome: "accepted" };
   await early.answer(200, recorded(null));
   assert.deepEqual(p.view().last, accepted);
-  // The same backup's restore from last week is not this one's result.
   await followUp.answer(200, recorded(LAST_WEEK));
   assert.deepEqual(p.view().last, accepted);
   void p.requests.read("survival");

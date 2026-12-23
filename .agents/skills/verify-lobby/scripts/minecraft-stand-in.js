@@ -16,8 +16,7 @@
 // at an address the Launcher could never have.
 //
 // It holds two invented worlds. Survival is stopped at first, and starts and
-// stops. Creative starts ready with somebody playing. Nobody has restored
-// either.
+// stops. Creative starts ready with somebody playing.
 // A start or a stop is under way until the next status check that names a
 // Member; that check still says starting or stopping, and the one after it
 // says ready or stopped. Lobby Admin's Site card names no Member, so it moves
@@ -64,7 +63,6 @@ const { serve, target, log } = require("./lib/local");
 
 const HEALTH = "/cdn-cgi/stand-in/health";
 const CREATIVE = /^\/cdn-cgi\/stand-in\/creative-(empty|busy)$/;
-// What a recipe has made unreadable, such as "mods" or "operators".
 const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators|totals|placement|restore)-(down|up)$/;
 const TOTALS = /^\/cdn-cgi\/stand-in\/totals-(stop|missing|found)$/;
 const RESTORE = /^\/cdn-cgi\/stand-in\/restore-(restored|failed|unconfirmed)$/;
@@ -154,13 +152,9 @@ const BAD = refuse("bad_request", 400);
 const UNREAD_MODS = [502, { code: "mods_unconfirmed" }];
 const UNREAD_OPERATORS = [502, { code: "operators_unconfirmed" }];
 
-// ---- Restores: each world's last accepted one, by its id ----
 const receipts = new Map();
-// The Launcher starts a world that is stopped or failed, and restores one.
 const startable = (world) => ["stopped", "failed"].includes(world.state);
 
-// accept records a restore as the world's last. Its time is always later than
-// the one before, so two restores of one backup can be told apart.
 function accept(world, archive) {
   const last = receipts.get(world.id);
   const at = Math.max(Date.now(), last ? Date.parse(last.accepted_at) + 1 : 0);
@@ -168,7 +162,6 @@ function accept(world, archive) {
   world.state = "starting";
 }
 
-// settle ends a restore that is under way, and says whether one was.
 function settle(world, outcome) {
   const receipt = receipts.get(world.id);
   if (!receipt || receipt.outcome !== "accepted") return false;
@@ -187,7 +180,6 @@ function lastRestore(query) {
   return [200, { world: id, receipt: receipts.get(id) || null, ...(check ? { eligible: startable(world) } : {}) }];
 }
 
-// A status check that names a Member moves each start and stop on.
 function moveOn(world) {
   if (world.state === "starting") {
     settle(world, "restored");
@@ -308,7 +300,6 @@ const ROUTES = {
     if (sent.force) return refuse("forbidden", 403);
     if (!world) return refuse("unknown_world");
     if (world.state === "starting") return refuse("starting");
-    // Its game answers nobody, so nothing says that nobody is playing.
     if (world.state === "failed") return refuse("players_unknown");
     if (world.state !== "ready") return [200, status(world)];
     if (world.busy) return refuse("players_online", 409, { players: 1 });

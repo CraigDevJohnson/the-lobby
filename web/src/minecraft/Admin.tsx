@@ -51,7 +51,7 @@ import { FailedSections, RetryButton } from "./FailedSections";
 import { useRetry, type RetryResult } from "./failedReads";
 import { useShownAgain } from "./useShownAgain";
 import { SLOW_AFTER, type Lost } from "./adminTools";
-import { createRestoreRequests, type Restores } from "./restores";
+import { usePageRestores } from "./RestoreRecord";
 import { beginSignOut, confirmSignOut, watchSignOut } from "./draftGuard";
 import { useFocusNext } from "./focusNext";
 
@@ -226,12 +226,7 @@ export function MinecraftAdmin() {
     [focusNext],
   );
 
-  // What is known of each world's restores. A restore this page sent holds
-  // back another until it has a result, whatever is drawn again, so it is kept
-  // here: the sections go while a panel takes the page and come back with
-  // nothing of their own.
-  const [restores, setRestores] = useState<Restores>(() => new Map());
-  const [requests] = useState(() => createRestoreRequests(setRestores, lost));
+  const { restores, requests } = usePageRestores(lost);
 
   useEffect(() => {
     void load();
@@ -362,21 +357,16 @@ export function MinecraftAdmin() {
   );
 
   const columns = mods?.kind === "listed" ? mods.worlds.length : 0;
+  const skipToMods = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    modsTitle.current?.focus();
+  };
 
   return (
     <div className="page minecraft mc-admin">
       {granted && (
-        // Past the header and the section links. Focus moves without a
-        // fragment, so the address keeps the last section chosen.
-        <a
-          className="mca-skip"
-          href="#mods"
-          onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-            e.preventDefault();
-            modsTitle.current?.focus();
-          }}
-        >
+        <a className="mca-skip" href="#mods" onClick={skipToMods}>
           Skip to Mods
         </a>
       )}
@@ -803,9 +793,6 @@ function ModGrid({
   );
 }
 
-// A world's count opens the list of its mods that are on. The list can
-// compare them with another world's, and keeps that choice when it closes, so
-// an admin can follow one difference and come back for the next.
 function WorldHead({
   world,
   worlds,
@@ -852,7 +839,6 @@ function WorldHead({
 
   const links = (
     <div ref={list} id={`${id}-on`} className="mca-on" popover={popover ? "auto" : undefined}>
-      {/* Another comparison is another list, read from its top. */}
       <div key={other?.id} className="mca-on-mods">
         {lists.map(({ title, mods }, i) => (
           <Fragment key={i}>

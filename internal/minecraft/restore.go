@@ -11,12 +11,6 @@ import (
 	"time"
 )
 
-// restore and lastRestore build their own answers. The backend answers an
-// accepted restore with the world's status, which minecraft-admin alone does
-// not give access to, so nothing it sends is passed on as it came.
-
-// The reasons the backend gives for refusing, by status. One that isn't
-// listed is trouble: its text could say something about the world.
 var (
 	restoreRefusals = map[int][]string{
 		http.StatusNotFound: {"archive_not_found", "no_server"},
@@ -43,7 +37,7 @@ func (t *Tool) restore(w http.ResponseWriter, r *http.Request) {
 	status, answer, err := t.ask(r.Context(), http.MethodPost, "/server/restore", "", body)
 	switch {
 	case err != nil:
-		t.trouble(w, err)
+		t.writeBackendError(w, err)
 	case status == http.StatusAccepted:
 		writeJSON(w, http.StatusAccepted, map[string]bool{"accepted": true})
 	default:
@@ -51,8 +45,6 @@ func (t *Tool) restore(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// receipt is the last restore of a world the backend accepted, and the
-// latest it knows of how that went.
 type receipt struct {
 	Archive    string    `json:"archive"`
 	AcceptedAt time.Time `json:"accepted_at"`
@@ -81,9 +73,7 @@ type restoreView struct {
 }
 
 // GET /api/minecraft/admin/restore?world=<id>: the world's receipt. With
-// &check=1 the backend also checks whether the world may be restored. A
-// backend from before this route answers 405, which is trouble like any
-// other: never no receipt, and never a world that may be restored.
+// &check=1 the backend also checks whether the world may be restored.
 func (t *Tool) lastRestore(w http.ResponseWriter, r *http.Request) {
 	if !t.admin(w, r, "") {
 		return
@@ -100,7 +90,7 @@ func (t *Tool) lastRestore(w http.ResponseWriter, r *http.Request) {
 	status, answer, err := t.ask(r.Context(), http.MethodGet, path, "", nil)
 	switch {
 	case err != nil:
-		t.trouble(w, err)
+		t.writeBackendError(w, err)
 	case status == http.StatusOK:
 		view, ok := readRestore(answer, world, check)
 		if !ok {
@@ -113,7 +103,6 @@ func (t *Tool) lastRestore(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// receiptQuery reads a query of one world's id and, at most, one check=1.
 func receiptQuery(raw string) (world string, check, ok bool) {
 	q, err := url.ParseQuery(raw)
 	world, check = q.Get("world"), q.Has("check")
@@ -124,9 +113,6 @@ func receiptQuery(raw string) (world string, check, ok bool) {
 	return world, check, err == nil && worldID.MatchString(world) && maps.EqualFunc(q, want, slices.Equal)
 }
 
-// readRestore reads the backend's answer about world into the site's own
-// view, which drops every field it doesn't name. A receipt that is left out
-// is not the same as none, and nor is a check left out the same as a no.
 func readRestore(answer []byte, world string, check bool) (restoreView, bool) {
 	var sent struct {
 		World    string          `json:"world"`

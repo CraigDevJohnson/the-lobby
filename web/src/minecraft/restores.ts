@@ -1,21 +1,11 @@
 import { afterRead, archiveTime, ask, got, lostAccess, madeAt, UNREAD, type Archive, type Got, type Listing, type Lost } from "./adminTools.ts";
 import type { RetryResult } from "./failedReads.ts";
 
-// Each world's last restore as the server records it, and the steps from
-// Review restore to the server's answer. The server says whether a world may
-// be restored and what became of a restore; the page works out neither. A
-// restore is sent once, and only from a question the server just allowed.
-
-// accepted: the server took the request and has no result yet. restored: the
-// backup was put in place, whether or not the world started afterwards.
-// unconfirmed: the server stopped waiting without a result.
 const OUTCOMES = ["accepted", "restored", "failed", "unconfirmed"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 export type Backup = Pick<Archive, "name" | "made">;
 export type Receipt = { backup: Backup; acceptedAt: string; outcome: Outcome };
 
-// The two answers of GET restore. receipt is null when the server has
-// recorded no restore. Only check=1 is answered with eligible.
 export type Recorded = { receipt: Receipt | null };
 export type Checked = Recorded & { eligible: boolean };
 
@@ -23,8 +13,6 @@ const UTC_STAMP = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d{1,9})?Z$/;
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-// parseRecorded reads one world's receipt. A part the page can't read makes
-// the whole answer unreadable, which is null, never "no restore".
 export function parseRecorded(answer: unknown, world: string): Recorded | null {
   if (!isObject(answer) || answer.world !== world) return null;
   if (answer.receipt === null) return { receipt: null };
@@ -55,13 +43,8 @@ async function getRestore<T>(path: string, parse: (raw: unknown) => T | null): P
   return got(answer, parse);
 }
 
-// Why a review or a restore stopped with nothing restored. unfinished: the
-// server won't take another while its last one has no result. unchecked: the
-// page couldn't learn whether the world may be restored.
 export type Refusal = "not_stopped" | "unfinished" | "unknown_world" | "bad_backup" | "unchecked" | "changed";
 
-// sendRestore answers "unknown" for anything that isn't a clear yes or no:
-// the request may have reached the server.
 async function sendRestore(world: string, archive: string): Promise<"accepted" | "unknown" | Refusal | Lost> {
   const answer = await ask("restore", { world, archive }, AbortSignal.timeout(RESTORE_TIMEOUT_MS));
   if (answer.ok) return answer.status === 202 ? "accepted" : "unknown";
@@ -83,10 +66,7 @@ export type Review =
   | { step: "checking" | "asking" | "restoring"; backup: Backup }
   | { step: "refused"; backup: Backup; why: Refusal };
 
-// A restore this page sent and no read has shown yet. from is its place
-// among the reads, and after the receipt known when it was sent, so a read
-// that started earlier or still gives that receipt is not mistaken for it.
-type Sent = { backup: Backup; answer: "accepted" | "unknown"; from: number; after: Receipt | null };
+type Sent = { backup: Backup; answer: "accepted" | "unknown"; requestId: number; previousReceipt: Receipt | null };
 
 export type WorldRestore = { read: Listing<Recorded>; sent: Sent | null; review: Review };
 export type Restores = ReadonlyMap<string, WorldRestore>;
@@ -100,7 +80,7 @@ export type RestoreView = { last: LastRestore | null; unsure: Backup | null; hel
 
 export function restoreView({ read, sent }: WorldRestore): RestoreView {
   const receipt = read.list?.receipt ?? null;
-  if (!sent || (receipt && read.at > sent.from && (!sent.after || later(receipt, sent.after)))) {
+  if (!sent || (receipt && read.at > sent.requestId && (!sent.previousReceipt || later(receipt, sent.previousReceipt)))) {
     return { last: receipt, unsure: null, held: receipt?.outcome === "accepted" };
   }
   if (sent.answer === "unknown") return { last: receipt, unsure: sent.backup, held: false };
@@ -119,9 +99,6 @@ function consistent(before: Receipt, next: Receipt | null) {
   return before.outcome === "accepted" || before.outcome === next.outcome;
 }
 
-// createRestoreRequests makes the page's restore requests and keeps what they said,
-// passing each change to show. onLost hears that the Member is signed out or
-// has lost the grant.
 export function createRestoreRequests(show: (restores: Restores) => void, onLost: (code: Lost) => void) {
   let restores: Restores = new Map();
   let started = 0;
@@ -155,9 +132,6 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
     return record(world, answer, id);
   };
 
-  // review asks the server whether the world may be restored now, and opens
-  // the question only on a yes. An answer that comes after close opens
-  // nothing.
   const review = async (world: string, backup: Backup) => {
     const { step } = current(world).review;
     if (step === "checking" || step === "restoring" || restoreView(current(world)).held) return;
@@ -179,19 +153,16 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
     change(world, { review: { step: "asking", backup }, sent: null });
   };
 
-  // close ends a check, a question or a refusal. A restore on its way stays.
   const close = (world: string) => {
     const { step } = current(world).review;
     if (step !== "idle" && step !== "restoring") change(world, { review: IDLE });
   };
 
-  // restore sends the restore being asked about and reads the receipt once
-  // after any answer. It gives what was sent, unless the server refused it.
   const restore = async (world: string): Promise<Sent | null> => {
     const { review, read: { list } } = current(world);
     if (review.step !== "asking") return null;
     const { backup } = review;
-    const from = ++started;
+    const requestId = ++started;
     change(world, { review: { step: "restoring", backup } });
     const answer = await sendRestore(world, backup.name);
     if (lostAccess(answer)) {
@@ -201,7 +172,7 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
     }
     let sent: Sent | null = null;
     if (answer === "accepted" || answer === "unknown") {
-      sent = { backup, answer, from, after: list?.receipt ?? null };
+      sent = { backup, answer, requestId, previousReceipt: list?.receipt ?? null };
       change(world, { review: IDLE, sent });
     } else {
       change(world, { review: { step: "refused", backup, why: answer } });
@@ -268,8 +239,6 @@ export function unsureWords(world: string, { made }: Backup): { lead: string; no
   };
 }
 
-// sentWords says how a restore just sent was answered, for an admin whose
-// focus has moved on.
 export const sentWords = (world: string, { backup, answer }: Sent) =>
   answer === "accepted"
     ? receiptWords(world, { backup, acceptedAt: null, outcome: "accepted" }).lead
@@ -292,8 +261,6 @@ export function refusalWords(world: string, why: Refusal): string {
   }
 }
 
-// waitingWords is what a check that found no result says, or "" once there
-// is nothing left to wait for.
 export function waitingWords(world: string, { last, unsure }: RestoreView): string {
   if (unsure) return `Checked just now. The server shows no new restore of ${world}.`;
   if (last?.outcome === "accepted") return "Checked just now. There’s no result yet.";

@@ -14,7 +14,6 @@ import (
 // world's archives and restoring one, and each world's operators. All need
 // minecraft-admin, name no Member to the backend, and send it only bodies
 // the site builds itself from checked values. The site logs no player name.
-// The two restore routes are in restore.go.
 //
 //	GET  /api/minecraft/admin/players    -> GET  /server/allowlist
 //	POST /api/minecraft/admin/players    -> POST /server/allowlist

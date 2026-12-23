@@ -14,11 +14,10 @@ import (
 const (
 	restorePath = "/api/minecraft/admin/restore"
 	aReceipt    = `{"archive":"20261129T120000Z.tar.gz","accepted_at":"2026-12-23T10:00:00Z","outcome":"accepted"}`
-	// What the backend answers an accepted restore with: the world's status.
+
 	startingStatus = `{"name":"Family server","state":"starting","connection":{"java":{"address":"mc.example.net"}}}`
 )
 
-// answers is a backend that always gives the same answer.
 func answers(status int, body string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -27,9 +26,6 @@ func answers(status int, body string) http.HandlerFunc {
 	}
 }
 
-// The receipt reaches the page in the site's own shape, with whether the
-// world may be restored only when the page asked. The backend is asked the
-// same question and told no Member.
 func TestTheLastRestoreReachesTheAdmin(t *testing.T) {
 	for _, c := range []struct {
 		name, query, answer, want string
@@ -81,8 +77,6 @@ func TestABadReceiptQueryIsRefusedBeforeTheBackend(t *testing.T) {
 	}
 }
 
-// An answer that doesn't say what was asked is trouble. It never reads as a
-// world without a receipt, or as one that may be restored.
 func TestAnUnreadableReceiptIsReportedNotGuessed(t *testing.T) {
 	with := func(old, new string) string {
 		return `{"world":"creative","eligible":true,"receipt":` + strings.Replace(aReceipt, old, new, 1) + `}`
@@ -118,8 +112,6 @@ func TestAnUnreadableReceiptIsReportedNotGuessed(t *testing.T) {
 	}
 }
 
-// Only a world the backend doesn't have is a refusal the page can read. A
-// backend from before the route answers 405 in words.
 func TestReceiptTroubleIsReported(t *testing.T) {
 	for _, c := range []struct {
 		status     int
@@ -144,8 +136,6 @@ func TestReceiptTroubleIsReported(t *testing.T) {
 	}
 }
 
-// An accepted restore is acknowledged without the world's status, which the
-// backend answers it with, and a refusal is its reason alone.
 func TestARestoreNeverAnswersWithTheWorldsStatus(t *testing.T) {
 	const (
 		accepted    = `{"accepted":true}`
@@ -163,7 +153,6 @@ func TestARestoreNeverAnswersWithTheWorldsStatus(t *testing.T) {
 		{http.StatusConflict, `{"code":"archive_incomplete"}`, http.StatusConflict, `{"code":"archive_incomplete"}`},
 		{http.StatusNotFound, `{"code":"archive_not_found","connection":{"java":{"address":"mc.example.net"}}}`, http.StatusNotFound, `{"code":"archive_not_found"}`},
 		{http.StatusNotFound, `{"code":"no_server","message":"mc.example.net is gone"}`, http.StatusNotFound, `{"code":"no_server"}`},
-		// Nothing below says the restore began, or why it didn't.
 		{http.StatusOK, startingStatus, http.StatusServiceUnavailable, unavailable},
 		{http.StatusOK, `{"code":"not_stopped"}`, http.StatusServiceUnavailable, unavailable},
 		{http.StatusAccepted, startingStatus[:30], http.StatusServiceUnavailable, unavailable},

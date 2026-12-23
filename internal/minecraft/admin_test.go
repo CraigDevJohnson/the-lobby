@@ -29,7 +29,6 @@ var adminRoutes = []adminRoute{
 		"/server/operators", `{"world":"creative","operation":"remove","edition":"bedrock","name":"Blocky Kid 7"}`},
 }
 
-// The restore routes, whose answers the site builds itself (restore_test.go).
 var restoreRoutes = []adminRoute{
 	{http.MethodGet, "/api/minecraft/admin/restore?world=creative&check=1", "", "/server/restore", ""},
 	{http.MethodPost, "/api/minecraft/admin/restore", `{"archive":"20261016T031500Z.tar.gz","world":"creative","force":true}`,
@@ -44,8 +43,6 @@ func adminCall(t *testing.T, base string, r adminRoute) (*http.Response, string)
 	return call(t, r.method, base+r.path, nil)
 }
 
-// Only minecraft-admin reaches the players, archives, restore and operators
-// routes.
 func TestOnlyAdminsReachTheAdminRoutes(t *testing.T) {
 	for _, c := range []struct {
 		name   string

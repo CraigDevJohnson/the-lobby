@@ -317,12 +317,10 @@ func (t *Tool) Ping(ctx context.Context) error {
 	return nil
 }
 
-// forward passes the backend's answer on: the status, no server, or a
-// refusal to change it (409 with its reason, such as unknown_world).
 func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path, email string, body []byte) {
 	status, answer, err := t.ask(r.Context(), method, path, email, body)
 	if err != nil {
-		t.trouble(w, err)
+		t.writeBackendError(w, err)
 		return
 	}
 	if status == http.StatusConflict {
@@ -334,9 +332,6 @@ func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path, ema
 	_, _ = w.Write(answer)
 }
 
-// ask sends one request to the backend and gives its answer when it is one
-// the page knows how to read: a 200, 202, 404 or 409 with JSON. Anything
-// else is an error, the backend not answering.
 func (t *Tool) ask(ctx context.Context, method, path, email string, body []byte) (int, []byte, error) {
 	if t.Backend == "" {
 		return 0, nil, errNotConnected
@@ -367,7 +362,6 @@ func (t *Tool) ask(ctx context.Context, method, path, email string, body []byte)
 	return res.StatusCode, answer, nil
 }
 
-// refusalCode is the reason in a refusal, or "" when it gives none.
 func refusalCode(answer []byte) string {
 	var reason struct {
 		Code string `json:"code"`
@@ -390,7 +384,6 @@ func (t *Tool) refused(w http.ResponseWriter, answer []byte) {
 	writeJSON(w, http.StatusConflict, map[string]string{"code": code})
 }
 
-// knownRefusal passes on only a reason that known lists for the status.
 func (t *Tool) knownRefusal(w http.ResponseWriter, status int, answer []byte, known map[int][]string) {
 	code := refusalCode(answer)
 	if !slices.Contains(known[status], code) {
@@ -448,8 +441,7 @@ func (t *Tool) do(ctx context.Context, method, path, email string, body []byte) 
 	return res, nil
 }
 
-// trouble answers for an error from ask.
-func (t *Tool) trouble(w http.ResponseWriter, err error) {
+func (t *Tool) writeBackendError(w http.ResponseWriter, err error) {
 	if errors.Is(err, errNotConnected) {
 		writeError(w, http.StatusServiceUnavailable, "not_configured", "the Minecraft Launcher has no server configured")
 		return
