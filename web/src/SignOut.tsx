@@ -1,3 +1,5 @@
+import type { Ref } from "react";
+
 // Cloudflare Access's logout address on this same site. Cloudflare answers it
 // itself: it ends the Member's Access sign-in and clears its cookie, so the
 // next Sign in asks for a new code. It never reaches the site's server.
@@ -13,7 +15,15 @@ export const ACCESS_LOGOUT = "/cdn-cgi/access/logout";
 // Beside it, a link to Your devices, where a Member signs out their other
 // devices. It sits in the form so the header has the one control it always
 // had. Your devices itself leaves it out.
-export function SignOut({ devices = true, mayLeave }: { devices?: boolean; mayLeave?: () => boolean }) {
+export function SignOut({
+  devices = true,
+  mayLeave,
+  buttonRef,
+}: {
+  devices?: boolean;
+  mayLeave?: () => boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
+}) {
   const signOut = (event: React.SubmitEvent) => {
     if (mayLeave && !mayLeave()) {
       event.preventDefault();
@@ -29,7 +39,7 @@ export function SignOut({ devices = true, mayLeave }: { devices?: boolean; mayLe
           Your devices
         </a>
       )}
-      <button className="quiet-button" type="submit">
+      <button ref={buttonRef} className="quiet-button" type="submit">
         Sign out
       </button>
     </form>

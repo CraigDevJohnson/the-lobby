@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runnerImport } from "vite";
-import { holdDraft, maySignOut } from "./draftGuard.ts";
+import { confirmSignOut, holdDraft, maySignOut, watchSignOut } from "./draftGuard.ts";
 
 // Node can't read JSX, so Vite loads the header's own form.
 const { SignOut, ACCESS_LOGOUT } = (
@@ -12,25 +12,15 @@ const { SignOut, ACCESS_LOGOUT } = (
   })
 ).module;
 
-let questions = 0;
-let answer = false;
 let sent: string[] = [];
 let held: (() => void)[] = [];
 
 const real = { window: globalThis.window, fetch: globalThis.fetch };
 
 beforeEach(() => {
-  questions = 0;
-  answer = false;
   sent = [];
   held = [];
-  const page = Object.assign(new EventTarget(), {
-    confirm: () => {
-      questions++;
-      return answer;
-    },
-  });
-  Object.assign(globalThis, { window: page });
+  Object.assign(globalThis, { window: new EventTarget() });
   globalThis.fetch = async (url) => {
     sent.push(String(url));
     return new Response();
@@ -72,36 +62,65 @@ test("the browser asks before leaving only while a World has a draft", () => {
   assert.equal(browserAsks(), true, "a later draft is guarded too");
 });
 
-test("keeping a draft at Sign out sends nothing and leaves it guarded", () => {
+// The question as the header has it: up from the press until it goes stale.
+const ask = () => {
+  const question = { up: true };
+  held.push(watchSignOut(() => (question.up = false)));
+  return question;
+};
+
+test("Sign out with a draft sends nothing until it is confirmed", () => {
   edit();
   assert.equal(postsSignOut(maySignOut), false);
-  assert.equal(questions, 1);
   assert.deepEqual(sent, []);
-  assert.equal(browserAsks(), true);
-});
-
-test("agreeing at Sign out asks once, for that departure alone", () => {
-  edit();
-  answer = true;
+  assert.equal(browserAsks(), true, "the draft is still guarded");
+  confirmSignOut();
   assert.equal(postsSignOut(maySignOut), true);
   assert.deepEqual(sent, [ACCESS_LOGOUT]);
+});
+
+test("a confirmed sign-out leaves once without the browser asking too", () => {
+  edit();
+  confirmSignOut();
+  postsSignOut(maySignOut);
   assert.equal(browserAsks(), false);
-  assert.equal(questions, 1);
   assert.equal(browserAsks(), true, "a page that stays is guarded again");
+  assert.equal(postsSignOut(maySignOut), false, "and Sign out asks again");
 });
 
 test("an earlier yes doesn't cover a draft started afterwards", () => {
   const release = edit();
-  answer = true;
-  postsSignOut(maySignOut);
+  confirmSignOut();
   release();
   edit();
+  assert.equal(postsSignOut(maySignOut), false);
   assert.equal(browserAsks(), true);
 });
 
-test("Sign out asks nothing with no draft, and on the pages that keep none", () => {
+for (const event of ["input", "pageshow"]) {
+  test(`the question and an unused yes are withdrawn on ${event}`, () => {
+    edit();
+    const question = ask();
+    confirmSignOut();
+    window.dispatchEvent(new Event(event));
+    assert.equal(question.up, false);
+    assert.equal(postsSignOut(maySignOut), false);
+    assert.equal(browserAsks(), true);
+  });
+}
+
+test("the question stands while any World has a draft, and goes with the last", () => {
+  const survival = edit();
+  const creative = edit();
+  const question = ask();
+  survival();
+  assert.equal(question.up, true);
+  creative();
+  assert.equal(question.up, false);
+});
+
+test("Sign out posts at once with no draft, and on the pages that keep none", () => {
   assert.equal(postsSignOut(maySignOut), true);
   assert.equal(postsSignOut(), true);
-  assert.equal(questions, 0);
   assert.deepEqual(sent, [ACCESS_LOGOUT, ACCESS_LOGOUT]);
 });

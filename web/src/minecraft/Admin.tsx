@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Confirm } from "../Confirm";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
@@ -46,7 +47,7 @@ import { AdminSection, DisclosureMark, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
 import { useShownAgain } from "./useShownAgain";
 import type { Lost } from "./adminTools";
-import { maySignOut } from "./draftGuard";
+import { confirmSignOut, maySignOut, watchSignOut } from "./draftGuard";
 import { useFocusNext } from "./focusNext";
 
 // Minecraft Admin (.impeccable/surfaces/route-minecraft.md, "Mods, 2026-11-10"): each
@@ -78,6 +79,73 @@ function focusSwitch(id: string) {
 }
 
 const STILL_UNAVAILABLE = "Checked just now. We still can’t load the mods.";
+
+// Sign out is there from the start, so the header doesn't shift when the
+// first answer lands; only a signed-out answer takes it away. With unsaved
+// goal changes it asks first, on a row of its own under the header's links.
+// Its button keeps its place there unseen, so no link moves under the
+// pointer. The yes goes through the same form.
+function AdminHeader({ signedOut }: { signedOut: boolean }) {
+  const [leaving, setLeaving] = useState<"asking" | "confirmed" | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const question = useRef<HTMLParagraphElement>(null);
+  const focusNext = useFocusNext();
+
+  const mayLeave = () => {
+    if (maySignOut()) return true;
+    setLeaving("asking");
+    focusNext(() => question.current);
+    return false;
+  };
+
+  const keep = useCallback(() => {
+    setLeaving(null);
+    focusNext(() => button.current);
+  }, [focusNext]);
+
+  useEffect(() => {
+    if (!leaving) return;
+    return watchSignOut(() => {
+      if (question.current?.parentElement?.contains(document.activeElement)) keep();
+      else setLeaving(null);
+    });
+  }, [leaving, keep]);
+
+  return (
+    <header className="page-header">
+      <div className="page-header-inner">
+        <a className="identity identity-compact" href="/">
+          The Lobby
+        </a>
+        {!signedOut && (
+          <nav className="mc-header-nav" aria-label="Account and Tools">
+            <a className="page-back mca-back-to-tools" href="/">
+              Back to Tools
+            </a>
+            <SignOut mayLeave={mayLeave} buttonRef={button} />
+          </nav>
+        )}
+        {!signedOut && leaving && (
+          <Confirm
+            className="mcx-confirm mca-leave"
+            questionRef={question}
+            question="Sign out and discard unsaved goal changes?"
+            keep="Stay signed in"
+            confirm="Yes, sign out"
+            waiting="Signing out…"
+            pending={leaving === "confirmed"}
+            onKeep={keep}
+            onConfirm={() => {
+              setLeaving("confirmed");
+              confirmSignOut();
+              button.current?.form?.requestSubmit();
+            }}
+          />
+        )}
+      </div>
+    </header>
+  );
+}
 
 export function MinecraftAdmin() {
   const [state, setState] = useState<AdminState>(START);
@@ -289,29 +357,12 @@ export function MinecraftAdmin() {
     </button>
   );
 
-  // Sign out is there from the start, so the header doesn't shift when the
-  // first answer lands; only a signed-out answer takes it away.
-  const member = scene !== "signed-out";
   // The worlds the grid has, for the width the page's cards share.
   const columns = mods?.kind === "listed" ? mods.worlds.length : 0;
 
   return (
     <div className="page minecraft mc-admin">
-      <header className="page-header">
-        <div className="page-header-inner">
-          <a className="identity identity-compact" href="/">
-            The Lobby
-          </a>
-          {scene !== "signed-out" && (
-            <nav className="mc-header-nav" aria-label="Account and Tools">
-              <a className="page-back mca-back-to-tools" href="/">
-                Back to Tools
-              </a>
-              {member && <SignOut mayLeave={maySignOut} />}
-            </nav>
-          )}
-        </div>
-      </header>
+      <AdminHeader signedOut={scene === "signed-out"} />
 
       <main
         className="mc-main"

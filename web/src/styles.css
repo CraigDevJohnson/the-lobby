@@ -4676,7 +4676,6 @@ a:hover {
   border-radius: 1rem;
   color: var(--navy);
   background: var(--card);
-  box-shadow: 0 0.5rem 1.5rem var(--ground-shadow);
 }
 
 @supports (top: anchor(bottom)) {
@@ -4728,6 +4727,34 @@ a:hover {
 
 .mc-admin .page-header {
   container-type: inline-size;
+}
+
+/* Sign out's question takes a row under the header's links. The button keeps
+   its room and the links their row, so nothing moves under the pointer. */
+.mc-admin .page-header-inner:has(.mca-leave) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.mca-leave {
+  flex: 1 0 100%;
+  min-width: 0;
+  padding-block: 0.5rem 1rem;
+}
+
+@container (width > 48rem) {
+  .page-header-inner:has(.mca-leave) .mc-header-nav {
+    min-height: 4.75rem;
+  }
+
+  .mca-leave {
+    justify-content: flex-end;
+    padding-top: 0;
+  }
+}
+
+.mc-admin .page-header-inner:has(.mca-leave) .signout .quiet-button {
+  visibility: hidden;
 }
 
 @container (max-width: 48rem) {
@@ -4876,6 +4903,16 @@ a:hover {
 
 .mcx-quiet {
   margin-top: 1rem;
+  font-weight: 600;
+}
+
+/* On Minecraft Admin, leads and quiet states read at body weight, so the
+   headings and actions stand out. A link among them is still an action. */
+.mc-admin :is(.mcx-lead, .mcx-quiet) {
+  font-weight: 400;
+}
+
+.mc-admin .mcx-quiet .mcx-next {
   font-weight: 600;
 }
 
@@ -5796,7 +5833,6 @@ a:hover {
 .mca-count {
   flex-basis: 100%;
   min-height: 1lh;
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -5877,7 +5913,6 @@ a:hover {
 
 .mca-head-count {
   font-size: 0.875rem;
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -5901,6 +5936,7 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 0.25em;
+  font-weight: 600;
   text-decoration: underline;
   text-decoration-thickness: 0.09em;
   text-underline-offset: 0.22em;
@@ -5920,7 +5956,6 @@ a:hover {
   border-radius: 1rem;
   color: var(--navy);
   background: var(--card);
-  box-shadow: 0 0.5rem 1.5rem var(--ground-shadow);
   scrollbar-color: var(--navy) transparent;
 }
 
