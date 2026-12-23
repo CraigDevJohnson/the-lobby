@@ -594,11 +594,11 @@ func (t *Tool) setGoal(w http.ResponseWriter, r *http.Request) {
 	}
 	if latest := addDays(boiseDay(next.StartedAt), maxBaselineDays); next.EndDate > latest {
 		if fresh {
-			writeError(w, http.StatusConflict, "baseline_too_old", "The newest confirmed stop of this World was on "+boiseDay(next.StartedAt)+
-				", and a goal must end within "+strconv.Itoa(maxBaselineDays)+" days of the stop it starts from. Choose a last day on or before "+latest+
+			writeError(w, http.StatusConflict, "baseline_too_old", "This World’s last recorded totals are from "+boiseDay(next.StartedAt)+
+				". A goal must end within "+strconv.Itoa(maxBaselineDays)+" days of that date. Choose a last day on or before "+latest+
 				", or start and stop the World, then set the goal again.")
 		} else {
-			writeError(w, http.StatusConflict, "deadline_too_late", "This goal started at the stop on "+boiseDay(next.StartedAt)+
+			writeError(w, http.StatusConflict, "deadline_too_late", "This goal counts from "+boiseDay(next.StartedAt)+
 				" and can't end after "+latest+". Choose an earlier day, or clear it and start a new goal.")
 		}
 		return
@@ -618,12 +618,12 @@ func (t *Tool) baselineRefused(w http.ResponseWriter, err error) {
 	case errors.Is(err, errBackendNoWorld):
 		writeError(w, http.StatusConflict, "unknown_world", "The backend doesn't have that World.")
 	case errors.Is(err, errNoPlacement):
-		writeError(w, http.StatusConflict, "no_placement", "Nothing changed. The latest Creative stop has no placement count. Try again after Creative stops with Ledger on.")
+		writeError(w, http.StatusConflict, "no_placement", "Nothing changed. There’s no placement count from the last time Creative stopped. Try again after Creative stops with Ledger on.")
 	case errors.Is(err, errNoTotals):
-		writeError(w, http.StatusConflict, "no_baseline", "This World has no confirmed stop yet, so a goal has nowhere to start from. Start it, let it stop, then set the goal.")
+		writeError(w, http.StatusConflict, "no_baseline", "This World has no recorded totals yet. Start it, let it stop, then set the goal.")
 	default:
 		t.Log.Warn("minecraft goal baseline unavailable", "reason", reasonOf(err))
-		writeError(w, http.StatusServiceUnavailable, "baseline_unavailable", "The Minecraft backend couldn't confirm this World's latest stop, so no goal was saved. Nothing was changed. Try again in a moment.")
+		writeError(w, http.StatusServiceUnavailable, "baseline_unavailable", "We couldn’t check the totals from the last time this World stopped, so no goal was saved. Try again in a moment.")
 	}
 }
 

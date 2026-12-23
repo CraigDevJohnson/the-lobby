@@ -4,6 +4,8 @@
 // isn't exactly what the site sends is treated as no answer, so a number or
 // a name is never guessed.
 
+import type { LedgerSetting } from "./mods";
+
 export type CounterId = "diamond_ore" | "logs" | "mob_kills" | "crafted" | "ender_dragon" | "blocks_placed";
 
 type Counter = {
@@ -18,7 +20,7 @@ type Counter = {
 };
 
 const BLOCKS_NOTE =
-  "Creative must stop with Ledger on before you start this goal. Only blocks placed by hand count. Commands don’t count.";
+  "Only blocks placed by hand count. Commands don’t count. For a new goal, Ledger must have recorded a count when Creative last stopped.";
 
 const COUNTERS: readonly Counter[] = [
   { id: "diamond_ore", label: "Diamond ore mined", verb: "Mine", noun: "diamond ore block", unit: "Diamond ore blocks mined" },
@@ -33,6 +35,13 @@ const counterOf = (id: string) => COUNTERS.find((c) => c.id === id);
 
 export const countersFor = (world: string) => COUNTERS.filter((c) => !c.only || c.only === world);
 export const counterNote = (counter: CounterId) => counterOf(counter)?.note;
+
+export const ledgerLine: Record<LedgerSetting, string> = {
+  on: "Ledger is on for Creative’s next start.",
+  off: "Ledger is off for Creative’s next start.",
+  switching: "Ledger is being switched for Creative’s next start.",
+  unknown: "We can’t tell whether Ledger is on for Creative’s next start.",
+};
 
 export const MAX_TARGET = 1_000_000;
 export const MAX_DAYS_AHEAD = 60;
@@ -270,6 +279,8 @@ export function afterRead(prev: GoalView, read: GoalRead): GoalView {
 // resolves to "stopped", just as when we saw the shutdown.
 export const stopped = (before: string | undefined, now: string) => now === "stopped" && before !== undefined && before !== "stopped";
 
+export const AUDIENCE = { total: "Family total only", scores: "Family total, usernames and scores" };
+
 export type Form = { counter: CounterId; target: string; endDate: string; leaderboard: boolean | null };
 
 export const DEFAULT_TARGETS: Record<CounterId, number> = { diamond_ore: 200, logs: 500, mob_kills: 100, crafted: 300, ender_dragon: 1, blocks_placed: 1000 };
@@ -340,16 +351,16 @@ export function replacementQuestion(goal: Goal, form: Form, world: string): stri
 
 // restarts says whether saving the form starts the goal again at zero from
 // the World's latest stop: there is no goal, the activity changed, or the goal
-// has ended. A change of target, last day or leaderboard keeps the progress.
+// has ended. A change of target, last day or audience keeps the progress.
 export function restarts(goal: Goal | null, form: Pick<Form, "counter">): boolean {
   return !goal || goal.ended || goal.counter !== form.counter;
 }
 
 export function restartLine(goal: Goal | null, form: Pick<Form, "counter">, world: string): string {
-  if (!goal) return `A new goal starts at zero from ${world}’s latest stop.`;
-  if (goal.ended) return `This goal has ended. Saving starts a new goal at zero from ${world}’s latest stop.`;
-  if (goal.counter !== form.counter) return `Changing what counts starts a new goal at zero from ${world}’s latest stop.`;
-  return "Changing the target, last day or leaderboard keeps your progress.";
+  if (!goal) return `A new goal starts at zero, counting from the last time ${world} stopped.`;
+  if (goal.ended) return `This goal has ended. Saving starts a new goal at zero, counting from the last time ${world} stopped.`;
+  if (goal.counter !== form.counter) return `Changing what counts starts a new goal at zero, counting from the last time ${world} stopped.`;
+  return "You keep your progress if you change the target, last day or who can see scores.";
 }
 
 export const saveLabel = (goal: Goal | null, form: Pick<Form, "counter">) => (restarts(goal, form) ? "Start new goal" : "Save goal");
@@ -372,15 +383,15 @@ export function check(form: Form, goal: Goal | null, now = new Date()): Checked 
   if (goal && !restarts(goal, form)) {
     const latest = addDays(boiseDay(goal.startedAt), MAX_DAYS_FROM_START);
     if (form.endDate > latest)
-      return { ok: false, field: "endDate", message: `This goal can’t end after ${shortDay(latest)}, ${MAX_DAYS_FROM_START} days after the stop it started from. Choose an earlier day, or clear it and start a new goal.` };
+      return { ok: false, field: "endDate", message: `This goal can’t end after ${shortDay(latest)}, ${MAX_DAYS_FROM_START} days after it started counting. Choose an earlier day, or clear it and start a new goal.` };
   }
   if (form.leaderboard === null)
-    return { ok: false, field: "leaderboard", message: "Choose whether to show usernames and scores." };
+    return { ok: false, field: "leaderboard", message: `Choose “${AUDIENCE.total}” or “${AUDIENCE.scores}”.` };
   return { ok: true, target, leaderboard: form.leaderboard };
 }
 
 export function goalDetails(goal: Goal): string {
-  const board = goal.leaderboard ? "Leaderboard on" : "Leaderboard off";
+  const audience = goal.leaderboard ? AUDIENCE.scores : AUDIENCE.total;
   const when = goal.ended ? `Ended ${shortDay(goal.endDate)}` : `Ends ${shortDay(goal.endDate)}`;
-  return `${when}. ${board}. Counting from ${shortDay(boiseDay(goal.startedAt))}.`;
+  return `${when}. ${audience}. Counting from ${shortDay(boiseDay(goal.startedAt))}.`;
 }

@@ -44,7 +44,7 @@ import {
 import { NO_WORLDS } from "./mods";
 import { register, useFocusNext } from "./focusNext";
 import { AdminSection, WorldHeading } from "./AdminSection";
-import { AdminGoals } from "./AdminGoals";
+import { AdminGoals, type Ledger } from "./AdminGoals";
 import { useShownAgain } from "./useShownAgain";
 
 // Minecraft Admin's sections under the mods (.impeccable/surfaces/route-minecraft.md,
@@ -107,14 +107,17 @@ type Changing = { players: boolean; operators: boolean };
 // haven't been read. onLost: a read or a change was answered signed out or
 // no access, which the page takes at once. restored: the worlds whose
 // restore was accepted this visit, which the page keeps, so the lock
-// outlasts these sections being taken away and shown again.
+// outlasts these sections being taken away and shown again. ledger: what
+// Creative's Blocks placed goal says about its mod.
 export function AdminTools({
   worlds: listed,
   onLost,
   restored,
   onRestored,
+  ledger,
 }: {
   worlds: World[] | null;
+  ledger: Ledger;
   onLost: (code: Lost) => void;
   restored: ReadonlySet<string>;
   onRestored: (world: string) => void;
@@ -150,7 +153,7 @@ export function AdminTools({
 
   return (
     <>
-      <AdminGoals worlds={loadingWorlds ? null : worlds} onLost={onLost} />
+      <AdminGoals worlds={loadingWorlds ? null : worlds} ledger={ledger} onLost={onLost} />
       <Players
         players={players}
         read={readPlayers}
@@ -675,6 +678,21 @@ function Operators({
   );
 }
 
+function RestoreQuestion({ world, made }: { world: string; made: Date }) {
+  const { question, notes } = restoreQuestion(world, madeAt(made));
+  return (
+    <>
+      {question}
+      {notes.map(({ lead, detail }) => (
+        <span key={lead} className="mcx-restore-note">
+          {" "}
+          <strong>{lead}</strong> {detail}
+        </span>
+      ))}
+    </>
+  );
+}
+
 // readWorlds reads the operators again, which list every world, for when
 // the page has no worlds from the mods either. restored: the worlds whose
 // restore was accepted this visit.
@@ -700,7 +718,7 @@ function Backups({
   return (
     <AdminSection
       id="backups"
-      lead="Every stop saves a backup of the world. Restoring one replaces the world as it is now, and only works while the world is stopped."
+      lead="Each world saves a backup when it stops. You can restore a backup only while the world is stopped."
       titleRef={title}
     >
       {worlds.length === 0 && unread && !operators.failed && <p className="mcx-quiet">Loading the worlds…</p>}
@@ -840,8 +858,8 @@ function WorldBackups({
               </span>
               {asking === a.name ? (
                 <Confirm
-                  className="mcx-confirm"
-                  question={restoreQuestion(world.name, madeAt(a.made))}
+                  className="mcx-confirm mcx-restore"
+                  question={<RestoreQuestion world={world.name} made={a.made} />}
                   keep={`Keep ${world.name} as it is`}
                   confirm="Yes, restore"
                   waiting="Restoring…"

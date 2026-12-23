@@ -4769,6 +4769,28 @@ a:hover {
   gap: 0.5rem 0.75rem;
 }
 
+/* A restore's question is long, so it has the row to itself, and what must
+   be true first and what follows are lines of their own under it. */
+.mcx-restore,
+.mcx-restore > .confirm-question {
+  flex-basis: 100%;
+}
+
+.mcx-restore {
+  row-gap: 0.875rem;
+}
+
+.mcx-restore-note {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.mcx-restore-note strong {
+  font-weight: 600;
+}
+
 .mcx-add,
 .mcx-pick {
   display: flex;

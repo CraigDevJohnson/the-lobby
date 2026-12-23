@@ -6,6 +6,7 @@ import type { Lost, World } from "./adminTools";
 import { clearGoal, getSettings, saveGoal, type Change } from "./goalsApi";
 import {
   addDays,
+  AUDIENCE,
   check,
   counterNote,
   countersFor,
@@ -14,6 +15,7 @@ import {
   goalDetails,
   goalTitle,
   hasChanges,
+  ledgerLine,
   MAX_DAYS_AHEAD,
   replacementQuestion,
   restartLine,
@@ -27,14 +29,18 @@ import {
   type Form,
   type Settings,
 } from "./goals.ts";
+import type { LedgerSetting } from "./mods";
 import { useMedia } from "./useMedia";
 import { useShownAgain } from "./useShownAgain";
 
 const lostCode = (why: "signed-out" | "denied"): Lost => (why === "signed-out" ? "signed_out" : "no_access");
 
-type Props = { worlds: readonly World[] | null; onLost: (code: Lost) => void };
+// onShow goes to Ledger's switch for Creative in Mods, and never presses it.
+export type Ledger = { setting: LedgerSetting; onShow: () => void };
 
-export function AdminGoals({ worlds, onLost }: Props) {
+type Props = { worlds: readonly World[] | null; ledger: Ledger; onLost: (code: Lost) => void };
+
+export function AdminGoals({ worlds, ledger, onLost }: Props) {
   const [active, setActive] = useState<string | null>(null);
   return (
     <AdminSection id="goals" lead="Set one family goal per world. Progress updates on the Launcher when that world stops.">
@@ -49,6 +55,7 @@ export function AdminGoals({ worlds, onLost }: Props) {
         <GoalRow
           key={world.id}
           world={world}
+          ledger={ledger}
           onLost={onLost}
           open={active === world.id}
           onOpen={() => setActive(world.id)}
@@ -61,6 +68,7 @@ export function AdminGoals({ worlds, onLost }: Props) {
 
 type RowProps = {
   world: World;
+  ledger: Ledger;
   onLost: Props["onLost"];
   open: boolean;
   onOpen: () => void;
@@ -69,7 +77,7 @@ type RowProps = {
 
 type Problem = { field: "target" | "endDate" | "leaderboard" | "form"; message: string };
 
-function GoalRow({ world, onLost, open, onOpen, onClose }: RowProps) {
+function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const ids = useId();
   const narrow = useMedia("(max-width: 24rem)");
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -269,6 +277,28 @@ function GoalRow({ world, onLost, open, onOpen, onClose }: RowProps) {
   const noteId = `${ids}-note`;
   const offered = countersFor(world.id);
   const note = counterNote(form.counter);
+  const ledgerId = `${ids}-ledger`;
+  const needsLedger = form.counter === "blocks_placed";
+  const described = [note && noteId, needsLedger && ledgerId].filter(Boolean).join(" ") || undefined;
+  const hints = (
+    <>
+      {note && <p id={noteId} className="mcg-hint">{note}</p>}
+      {needsLedger && <p id={ledgerId} className="mcg-hint" role="status">{ledgerLine[ledger.setting]}</p>}
+      {needsLedger && ledger.setting === "off" && (
+        <a
+          className="mcx-next"
+          href="#mods"
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            ledger.onShow();
+          }}
+        >
+          Go to Ledger in Mods
+        </a>
+      )}
+    </>
+  );
   const targetId = `${ids}-target`;
   const dayId = `${ids}-day`;
   const boardId = `${ids}-board`;
@@ -327,7 +357,7 @@ function GoalRow({ world, onLost, open, onOpen, onClose }: RowProps) {
       {settings && open && (
         <form id={ids} ref={editor} className="mcg-form" aria-label={`${world.name} goal`} onSubmit={submit} noValidate>
           {narrow ? (
-            <fieldset className="mcx-edition mcg-counters" aria-disabled={off || undefined} aria-describedby={note ? noteId : undefined}>
+            <fieldset className="mcx-edition mcg-counters" aria-disabled={off || undefined} aria-describedby={described}>
               <legend className="mca-find-label">What counts</legend>
               {offered.map((c) => (
                 <label key={c.id}>
@@ -341,7 +371,7 @@ function GoalRow({ world, onLost, open, onOpen, onClose }: RowProps) {
                   {c.label}
                 </label>
               ))}
-              {note && <p id={noteId} className="mcg-hint">{note}</p>}
+              {hints}
             </fieldset>
           ) : (
             <div className="mcx-pick mcg-field">
@@ -350,7 +380,7 @@ function GoalRow({ world, onLost, open, onOpen, onClose }: RowProps) {
                 id={nameId}
                 value={form.counter}
                 aria-disabled={off || undefined}
-                aria-describedby={note ? noteId : undefined}
+                aria-describedby={described}
                 onChange={(e) => {
                   const choice = offered.find((c) => c.id === e.target.value);
                   if (!off && choice) edit({ counter: choice.id });
@@ -362,7 +392,7 @@ function GoalRow({ world, onLost, open, onOpen, onClose }: RowProps) {
                   </option>
                 ))}
               </select>
-              {note && <span id={noteId} className="mcg-hint">{note}</span>}
+              {hints}
             </div>
           )}
 
@@ -409,7 +439,9 @@ function GoalRow({ world, onLost, open, onOpen, onClose }: RowProps) {
           </div>
 
           <fieldset className="mcx-edition mcg-board" aria-disabled={off || undefined} aria-describedby={boardProblem ? boardId : undefined}>
-            <legend className="mca-find-label">What can signed-in Members with Minecraft access see?</legend>
+            <legend className="mca-find-label">
+              What can signed-in Members with Minecraft access see?{!goal && " Choose one."}
+            </legend>
             <label>
               <input
                 ref={audience}
@@ -420,11 +452,11 @@ function GoalRow({ world, onLost, open, onOpen, onClose }: RowProps) {
                 aria-describedby={boardProblem ? boardId : undefined}
                 onChange={() => edit({ leaderboard: false })}
               />
-              Family total only
+              {AUDIENCE.total}
             </label>
             <label>
               <input type="radio" name={boardId} checked={form.leaderboard === true} onChange={() => edit({ leaderboard: true })} />
-              Family total, usernames and scores
+              {AUDIENCE.scores}
             </label>
             {boardProblem && <p id={boardId} className="mcx-error" role="alert">{boardProblem}</p>}
           </fieldset>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
@@ -13,6 +13,8 @@ import {
   firstSeen,
   getMods,
   launcherCue,
+  LEDGER,
+  ledgerSetting,
   LISTED,
   lostAnswer,
   modGrid,
@@ -89,6 +91,7 @@ export function MinecraftAdmin() {
   const latest = useRef(0);
   const problemTitle = useRef<HTMLParagraphElement>(null);
   const modsTitle = useRef<HTMLHeadingElement>(null);
+  const modGridHandle = useRef<ModGridHandle>(null);
   const scene = adminScene(state);
   const { mods, known } = state;
   const granted = state.access === "granted";
@@ -388,6 +391,7 @@ export function MinecraftAdmin() {
 
             {scene === "grid" && mods?.kind === "listed" && (
               <ModGrid
+                ref={modGridHandle}
                 worlds={mods.worlds}
                 first={first}
                 pending={pending}
@@ -402,7 +406,18 @@ export function MinecraftAdmin() {
         {/* The other sections need only the grant, so a failure to read the
             mods leaves them be. They list the worlds the mods last listed,
             and any the operators list adds. */}
-        {granted && <AdminTools worlds={known} onLost={lost} restored={restored} onRestored={accepted} />}
+        {granted && (
+          <AdminTools
+            worlds={known}
+            ledger={{
+              setting: ledgerSetting(mods, pending),
+              onShow: () => modGridHandle.current?.reveal(LEDGER.world, LEDGER.mod),
+            }}
+            onLost={lost}
+            restored={restored}
+            onRestored={accepted}
+          />
+        )}
 
         <p className="visually-hidden" role="status">
           {said}
@@ -414,6 +429,8 @@ export function MinecraftAdmin() {
   );
 }
 
+type ModGridHandle = { reveal: (world: string, mod: string) => void };
+
 // Past this many mods the grid offers a search.
 const FIND_FROM = 6;
 
@@ -424,6 +441,7 @@ const FIND_FROM = 6;
 // too narrow for the columns each row becomes the mod's name over a line per
 // world that offers it.
 function ModGrid({
+  ref,
   worlds,
   first,
   pending,
@@ -431,6 +449,7 @@ function ModGrid({
   onDismiss,
   onToggle,
 }: {
+  ref: React.Ref<ModGridHandle>;
   worlds: ModWorld[];
   first: Settings | null;
   pending: Pending | null;
@@ -475,6 +494,19 @@ function ModGrid({
     setQuery(q);
     onDismiss();
   };
+
+  const focusNext = useFocusNext();
+  useImperativeHandle(ref, () => ({
+    reveal(world, mod) {
+      const id = switchId(world, mod);
+      if (!document.getElementById(id)) refine("");
+      focusNext(() => {
+        const control = document.getElementById(id);
+        control?.scrollIntoView({ block: "center" });
+        return control;
+      });
+    },
+  }));
 
   // Dismissing the note hands focus back to the switch it was about. If that
   // switch is gone, the search takes it, or failing that the first switch.

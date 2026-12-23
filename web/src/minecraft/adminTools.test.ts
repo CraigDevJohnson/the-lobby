@@ -199,22 +199,24 @@ test("removing a player says first, and after, that they stop being an operator"
   assert.doesNotMatch(playerOutcome("remove", steve, "unavailable", true, ["Survival"]), /operator/);
 });
 
-test("a restore says up front that the world must be stopped and starts by itself", () => {
-  assert.equal(
-    restoreQuestion("Survival", "Dec 22, 2026, 9:30 AM"),
-    "Replace Survival with the backup from Dec 22, 2026, 9:30 AM? Survival must be stopped. You’ll lose changes since this backup. The world starts again automatically, which can take up to an hour.",
-  );
+test("a restore names the selected time, who can stop the world, and what changes", () => {
+  const [{ made }] = parseArchives({ archives: [{ name: "20261222T173000Z.tar.gz", size: 1 }] })!;
+  const { question, notes } = restoreQuestion("Survival", madeAt(made));
+  assert.equal(question, `Replace Survival with the backup from ${madeAt(made)}?`);
+  assert.deepEqual(notes.map(({ lead, detail }) => `${lead} ${detail}`), [
+    "Survival must be stopped. Use the Launcher or ask someone with Launcher access to stop it.",
+    "You’ll lose changes since this backup. Survival starts again automatically, which can take up to an hour.",
+  ]);
 });
 
-test("the restore question names the backup by the time the list shows, in the reader's own time", () => {
-  const [archive] = parseArchives({ archives: [{ name: "20261222T173000Z.tar.gz", size: 1 }] })!;
-  const asked = restoreQuestion("Creative", madeAt(archive.made));
-  assert.ok(asked.startsWith(`Replace Creative with the backup from ${madeAt(archive.made)}? `));
-  const [newer] = parseArchives({
+test("the restore question tells two backups of a world apart by when they were made", () => {
+  const [newer, older] = parseArchives({
     archives: [{ name: "20261222T173000Z.tar.gz" }, { name: "20261223T020000Z.tar.gz" }],
   })!;
-  assert.notEqual(newer.made.getTime(), archive.made.getTime());
-  assert.notEqual(asked, restoreQuestion("Creative", madeAt(newer.made)));
+  assert.notEqual(
+    restoreQuestion("Creative", madeAt(newer.made)).question,
+    restoreQuestion("Creative", madeAt(older.made)).question,
+  );
 });
 
 test("an admin without Launcher access can tell a player what to do after a refused or uncertain restore", () => {

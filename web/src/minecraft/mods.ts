@@ -264,6 +264,23 @@ export type Access = "checking" | "signed-out" | "denied" | "access-failed" | "n
 // confirm, kept until the mods can be read again.
 export type ModsView = { kind: "listed"; worlds: ModWorld[] } | { kind: "unavailable"; note?: string };
 
+// Ledger is the mod that counts blocks placed in Creative, for its goal.
+export const LEDGER = { world: "creative", mod: "ledger" };
+
+// Whether Ledger is on from Creative's next start. It says nothing about
+// Creative's last stop.
+export type LedgerSetting = "on" | "off" | "switching" | "unknown";
+
+// ledgerSetting reads only the newest mods answer, never the worlds kept from
+// an older one. A Creative that doesn't list Ledger is unknown, not off.
+export function ledgerSetting(mods: ModsView | null, pending: { world: string; mod: string } | null): LedgerSetting {
+  if (pending?.world === LEDGER.world && pending.mod === LEDGER.mod) return "switching";
+  if (mods?.kind !== "listed") return "unknown";
+  const ledger = mods.worlds.find((w) => w.id === LEDGER.world)?.mods.find((m) => m.id === LEDGER.mod);
+  if (!ledger) return "unknown";
+  return ledger.enabled ? "on" : "off";
+}
+
 // What the page knows from the mods answers: access, the mods once read,
 // and the worlds the mods last listed this visit, which Operators and
 // Backups keep while the mods can't be read.

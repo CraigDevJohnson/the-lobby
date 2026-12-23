@@ -11,6 +11,7 @@ import {
   findMods,
   grantReply,
   launcherCue,
+  ledgerSetting,
   lostAnswer,
   modGrid,
   modsNotice,
@@ -427,6 +428,37 @@ test("a note about an unconfirmed switch stays in the Mods section until the mod
   assert.equal(modsNotice(failed.mods), "Unsure. Retry to see what the server has. Goals, Players, Operators and Backups can still load separately.");
   assert.deepEqual(page(afterMods(noted, { kind: "mods", worlds })), { scene: "grid", worlds: ["creative"] });
   assert.equal(modsNotice({ kind: "unavailable" }), "Nothing has been switched. Goals, Players, Operators and Backups can still load separately.");
+});
+
+const ledger = (enabled: boolean) => ({ ...fawe, id: "ledger", name: "Ledger", enabled });
+const listing = (...worlds: [id: string, ...mods: (typeof fawe)[]][]): AdminState =>
+  afterMods(START, { kind: "mods", worlds: worlds.map(([id, ...mods]) => ({ id, name: id, mods })) });
+
+test("ledgerSetting is Creative's own Ledger, whatever another world has", () => {
+  assert.equal(ledgerSetting(listing(["survival", ledger(false)], ["creative", ledger(true)]).mods, null), "on");
+  assert.equal(ledgerSetting(listing(["survival", ledger(true)], ["creative", ledger(false)]).mods, null), "off");
+});
+
+test("ledgerSetting is unknown, not off, when Creative or its Ledger isn't listed", () => {
+  assert.equal(ledgerSetting(START.mods, null), "unknown");
+  assert.equal(ledgerSetting(listing().mods, null), "unknown");
+  assert.equal(ledgerSetting(listing(["survival", ledger(true)]).mods, null), "unknown");
+  assert.equal(ledgerSetting(listing(["survival", ledger(true)], ["creative", fawe]).mods, null), "unknown");
+});
+
+test("ledgerSetting forgets an older answer once the mods can't be read, and has the new one after", () => {
+  const failed = afterMods(listing(["creative", ledger(true)]), { kind: "unavailable", confirmed: true });
+  assert.deepEqual(page(failed), { scene: "mods-unavailable", worlds: ["creative"] });
+  assert.equal(ledgerSetting(failed.mods, null), "unknown");
+  const read = afterMods(failed, { kind: "mods", worlds: [{ id: "creative", name: "Creative", mods: [ledger(false)] }] });
+  assert.equal(ledgerSetting(read.mods, null), "off");
+});
+
+test("ledgerSetting is switching only while Creative's Ledger is on its way", () => {
+  const { mods } = listing(["survival", ledger(true)], ["creative", ledger(false), fawe]);
+  assert.equal(ledgerSetting(mods, { world: "creative", mod: "ledger" }), "switching");
+  assert.equal(ledgerSetting(mods, { world: "survival", mod: "ledger" }), "off");
+  assert.equal(ledgerSetting(mods, { world: "creative", mod: "fawe" }), "off");
 });
 
 test("adminScene tells a server with no worlds from worlds with no mods", () => {

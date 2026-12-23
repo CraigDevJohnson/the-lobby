@@ -283,8 +283,20 @@ export const SLOW_CHANGE = "A running world can take up to half a minute to take
 // How long a change is on its way before SLOW_CHANGE shows, in ms.
 export const SLOW_AFTER = 3000;
 
-export function restoreQuestion(world: string, when: string): string {
-  return `Replace ${world} with the backup from ${when}? ${world} must be stopped. You’ll lose changes since this backup. The world starts again automatically, which can take up to an hour.`;
+export function restoreQuestion(world: string, when: string) {
+  return {
+    question: `Replace ${world} with the backup from ${when}?`,
+    notes: [
+      {
+        lead: `${world} must be stopped.`,
+        detail: "Use the Launcher or ask someone with Launcher access to stop it.",
+      },
+      {
+        lead: "You’ll lose changes since this backup.",
+        detail: `${world} starts again automatically, which can take up to an hour.`,
+      },
+    ],
+  };
 }
 
 // What the page says after asking for a restore. Once one is accepted, the

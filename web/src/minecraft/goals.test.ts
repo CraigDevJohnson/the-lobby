@@ -14,6 +14,7 @@ import {
   goalTitle,
   goalAt,
   isDay,
+  ledgerLine,
   leftLine,
   litLamps,
   parseGoalAnswer,
@@ -315,6 +316,7 @@ test("starting a goal requires an audience choice and editing keeps either saved
   const first = startingForm(null, NOW);
   const result = check(first, null, NOW);
   assert.ok(!result.ok && result.field === "leaderboard");
+  assert.equal(result.message, "Choose “Family total only” or “Family total, usernames and scores”.");
   for (const leaderboard of [true, false]) {
     assert.deepEqual(check({ ...first, leaderboard }, null, NOW), { ok: true, target: 200, leaderboard });
     assert.equal(startingForm(set({ leaderboard }), NOW).leaderboard, leaderboard);
@@ -328,10 +330,15 @@ test("saving says, before it does, whether progress starts again", () => {
   assert.equal(restarts(set({ ended: true }), { counter: "diamond_ore" }), true);
   assert.equal(saveLabel(null, { counter: "logs" }), "Start new goal");
   assert.equal(saveLabel(set(), { counter: "diamond_ore" }), "Save goal");
-  assert.match(restartLine(set(), { counter: "diamond_ore" }, "Survival"), /keeps your progress/);
-  assert.match(restartLine(set(), { counter: "logs" }, "Survival"), /starts a new goal at zero/);
-  assert.match(restartLine(null, { counter: "logs" }, "Survival"), /new goal starts at zero/);
-  assert.match(restartLine(set({ ended: true }), { counter: "logs" }, "Survival"), /has ended/);
+  assert.equal(
+    restartLine(set(), { counter: "diamond_ore" }, "Survival"),
+    "You keep your progress if you change the target, last day or who can see scores.",
+  );
+  assert.equal(restartLine(null, { counter: "logs" }, "Survival"), "A new goal starts at zero, counting from the last time Survival stopped.");
+  assert.equal(
+    restartLine(set({ ended: true }), { counter: "logs" }, "Survival"),
+    "This goal has ended. Saving starts a new goal at zero, counting from the last time Survival stopped.",
+  );
 });
 
 test("the form is held to the site's rules", () => {
@@ -357,8 +364,8 @@ test("the form is held to the site's rules", () => {
 });
 
 test("the admin's summary names the goal and says nothing a player did", () => {
-  assert.equal(goalDetails(set()), "Ends Sat, Jan 2. Leaderboard on. Counting from Sat, Dec 19.");
-  assert.match(goalDetails(set({ ended: true, leaderboard: false })), /^Ended Sat, Jan 2\. Leaderboard off\./);
+  assert.equal(goalDetails(set()), "Ends Sat, Jan 2. Family total, usernames and scores. Counting from Sat, Dec 19.");
+  assert.match(goalDetails(set({ ended: true, leaderboard: false })), /^Ended Sat, Jan 2\. Family total only\./);
 });
 
 test("the progress type has no player data beyond what the board shows", () => {
@@ -389,7 +396,7 @@ test("an open admin draft stops promising to keep progress at the end of the Boi
   const before = goalAt(settings, midnight - 1);
   assert.equal(before, settings);
   assert.equal(saveLabel(before, draft), "Save goal");
-  assert.match(restartLine(before, draft, "Survival"), /keeps your progress/);
+  assert.match(restartLine(before, draft, "Survival"), /keep your progress/);
   const ended = goalAt(settings, midnight);
   assert.ok(ended?.ended);
   assert.equal(saveLabel(ended, draft), "Start new goal");
@@ -413,12 +420,20 @@ test("Blocks placed is offered in Creative alone, with the original five kept in
   );
 });
 
-test("Blocks placed says it counts hand placements, not commands, and needs a Creative stop with tracking", () => {
+test("Blocks placed says it counts hand placements, not commands, and needs a count from Creative's last stop", () => {
   const note = counterNote("blocks_placed") ?? "";
   assert.match(note, /by hand/);
   assert.match(note, /Commands don’t count/);
-  assert.match(note, /Creative must stop with Ledger on/);
+  assert.match(note, /Ledger must have recorded a count when Creative last stopped/);
   assert.equal(counterNote("crafted"), undefined);
+});
+
+test("Ledger's setting is said for Creative's next start, and never as proof of a count", () => {
+  assert.match(ledgerLine.on, /^Ledger is on for Creative’s next start\./);
+  assert.match(ledgerLine.off, /^Ledger is off for Creative’s next start\./);
+  assert.equal(ledgerLine.switching, "Ledger is being switched for Creative’s next start.");
+  assert.equal(ledgerLine.unknown, "We can’t tell whether Ledger is on for Creative’s next start.");
+  for (const line of Object.values(ledgerLine)) assert.doesNotMatch(line, /can(’t|not)? start|ready|must/i);
 });
 
 test("a Blocks placed goal reads and is worded like the others, and only in Creative", () => {
@@ -429,7 +444,7 @@ test("a Blocks placed goal reads and is worded like the others, and only in Crea
   assert.equal(goalTitle("blocks_placed", 300), "Place 300 blocks");
   assert.equal(goalTitle("blocks_placed", 1), "Place 1 block");
   assert.equal(unitLine("blocks_placed"), "Blocks placed since this goal began");
-  assert.equal(goalDetails(read.goal), "Ends Sat, Jan 2. Leaderboard on. Counting from Sat, Dec 19.");
+  assert.equal(goalDetails(read.goal), "Ends Sat, Jan 2. Family total, usernames and scores. Counting from Sat, Dec 19.");
   for (const world of ["survival", "adventure", "creative-two"]) {
     assert.equal(parseGoalAnswer({ world, goal: placed, progress: ok() }, world), null, world);
     assert.equal(parseSettings({ world, revision: 2, goal: placed }, world), null, world);
@@ -442,7 +457,7 @@ test("choosing Blocks placed in a World with a running goal starts a new one and
   const form = { ...startingForm(running), counter: "blocks_placed" as const };
   assert.equal(restarts(running, form), true);
   assert.equal(saveLabel(running, form), "Start new goal");
-  assert.match(restartLine(running, form, "Creative"), /^Changing what counts starts a new goal at zero from Creative’s latest stop\.$/);
+  assert.equal(restartLine(running, form, "Creative"), "Changing what counts starts a new goal at zero, counting from the last time Creative stopped.");
   assert.deepEqual(check(form, running, new Date("2026-12-20T20:00:00Z")), { ok: true, target: 300, leaderboard: true });
   const mine = parseSettings({ world: "creative", revision: 1, goal: placed }, "creative")!.goal!;
   assert.equal(restarts(mine, { counter: "blocks_placed" }), false);
