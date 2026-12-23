@@ -374,7 +374,10 @@ export function MinecraftAdmin() {
   };
 
   return (
-    <div className="page minecraft mc-admin">
+    <div
+      className="page minecraft mc-admin"
+      style={columns ? ({ "--worlds": columns } as React.CSSProperties) : undefined}
+    >
       {granted && (
         <a className="mca-skip" href="#mods" onClick={skipToMods}>
           Skip to Mods
@@ -382,11 +385,7 @@ export function MinecraftAdmin() {
       )}
       <AdminHeader signedOut={scene === "signed-out"} />
 
-      <main
-        className="mc-main"
-        aria-busy={scene === "checking" ? true : undefined}
-        style={columns ? ({ "--worlds": columns } as React.CSSProperties) : undefined}
-      >
+      <main className="mc-main" aria-busy={scene === "checking" ? true : undefined}>
         <h1 className="mc-title" tabIndex={-1}>
           Minecraft Admin
         </h1>
@@ -688,7 +687,6 @@ function ModGrid({
         role="table"
         aria-label="Mods by world"
         data-stacked={stacked ? true : undefined}
-        style={{ "--worlds": worlds.length } as React.CSSProperties}
       >
         <div className="mca-group" role="rowgroup">
           <div className="mca-head" role="row">

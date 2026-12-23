@@ -4546,22 +4546,22 @@ a:hover {
   text-decoration: none;
 }
 
-.mc-admin .mc-main {
+.mc-admin {
   --mc-admin-reading: 44rem;
   --mc-admin-width: var(--mc-admin-reading);
 }
 
 @media (max-width: 48rem) {
-  .mc-admin .mc-main {
+  .mc-admin {
     --mc-admin-reading: 36rem;
   }
 }
 
-.mc-admin .mc-main:has(.mca-grid) {
+.mc-admin:has(.mca-grid) {
   --mc-admin-width: calc(28rem + var(--worlds, 1) * 11.5rem + 4px);
 }
 
-.mc-admin .mc-main:has(.mca-grid[data-stacked]) {
+.mc-admin:has(.mca-grid[data-stacked]) {
   --mc-admin-width: 36rem;
 }
 
@@ -4867,6 +4867,11 @@ a:hover {
 
 .mc-admin .page-header {
   container-type: inline-size;
+}
+
+.mc-admin .page-header-inner {
+  max-width: min(var(--page-max), var(--mc-admin-width) + 2 * var(--gutter));
+  margin-inline-start: max(0px, (100% - var(--page-max)) / 2);
 }
 
 .mc-admin .page-header-inner:has(.mca-leave) {
