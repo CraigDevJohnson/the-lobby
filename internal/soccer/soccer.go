@@ -7,6 +7,8 @@ package soccer
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -45,6 +47,10 @@ type Tool struct {
 	// on, and which the daily update's email names. Empty means the address
 	// the request came to.
 	BaseURL string
+	// RetiredSessionLinkSHA256 is the hex SHA-256 of one Session link's token,
+	// without its .ics ending. The site answers that link 410 Gone itself and
+	// never issues it again. Empty means no Session link is retired.
+	RetiredSessionLinkSHA256 string
 	// Client sends requests to the backend; nil means a plain client. Its
 	// redirect policy is ignored: a redirect is never followed.
 	Client *http.Client
@@ -94,6 +100,19 @@ var (
 // without the .ics ending calendar apps expect. The length is the backend's.
 func validToken(s string) bool {
 	return len(s) <= 4096+len(".ics") && tokenPattern.MatchString(s)
+}
+
+func (t *Tool) refuseRetiredSessionLink(w http.ResponseWriter, token string) bool {
+	if t.RetiredSessionLinkSHA256 == "" {
+		return false
+	}
+	sum := sha256.Sum256([]byte(strings.TrimSuffix(token, ".ics")))
+	if hex.EncodeToString(sum[:]) != t.RetiredSessionLinkSHA256 {
+		return false
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeError(w, http.StatusGone, "link_retired", "this calendar link has been retired")
+	return true
 }
 
 const (
@@ -199,6 +218,9 @@ func (t *Tool) createLink(w http.ResponseWriter, r *http.Request) {
 		t.unavailable(w, errors.New("the backend's answer to POST /links could not be read"))
 		return
 	}
+	if t.refuseRetiredSessionLink(w, made.Token) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"url":   t.base(r) + "/soccer/link/" + strings.TrimSuffix(made.Token, ".ics") + ".ics",
@@ -213,6 +235,9 @@ func (t *Tool) serveLink(w http.ResponseWriter, r *http.Request) {
 	token := chi.URLParam(r, "token")
 	if !validToken(token) {
 		writeError(w, http.StatusNotFound, "invalid_link", "this calendar link is not valid")
+		return
+	}
+	if t.refuseRetiredSessionLink(w, token) {
 		return
 	}
 	res, err := t.do(r, r.Method, "/links/"+token, nil)
