@@ -1,6 +1,7 @@
-// The Tools The VIP Lobby can show, in their fixed display order. A Member's
-// grants come from /api/me; the server checks access again on every Member
-// action, so this list decides presentation only (ADR 0003).
+import type { PrivacyTopic } from "./Privacy";
+
+// The Tools in display order. Go uses these entries for grants, invitations,
+// page routes and sign-in returns. Each API checks its own access (ADR 0003).
 //
 // `ready` keeps a Tool out of The VIP Lobby until its destination exists:
 // a grant alone never shows a card that leads nowhere.
@@ -19,18 +20,48 @@ export type ToolEntry = {
   tagline?: string; // shown under the name on its card
   href: string;
   section: Section;
+  privacyTopic: PrivacyTopic;
+  apiPrefix: `/api/${string}` | null;
   glyph: "calendar" | "cube" | "foundry" | "gift" | "cube-admin" | "foundry-admin" | "lobby-admin";
   ready: boolean;
 };
 
 export const TOOLS: readonly ToolEntry[] = [
-  { id: "soccer", name: "Let’s Plan Soccer", tagline: "Link. Plan. Score", href: "/soccer", section: "yours", glyph: "calendar", ready: true },
-  { id: "minecraft", name: "Minecraft Launcher", href: "/minecraft", section: "yours", glyph: "cube", ready: true },
-  { id: "foundry", name: "Foundry", href: "/foundry", section: "yours", glyph: "foundry", ready: true },
-  { id: "wish", name: "Wish Lists", href: "/wish", section: "yours", glyph: "gift", ready: true },
-  { id: "minecraft-admin", name: "Minecraft Admin", href: "/minecraft/admin", section: "admin", glyph: "cube-admin", ready: true },
-  { id: "foundry-admin", name: "Foundry Admin", href: "/foundry/admin", section: "admin", glyph: "foundry-admin", ready: true },
-  { id: "lobby-admin", name: "Lobby Admin", href: "/lobby/admin", section: "admin", glyph: "lobby-admin", ready: true },
+  {
+    id: "soccer", name: "Let’s Plan Soccer", href: "/soccer", tagline: "Link. Plan. Score",
+    section: "yours", glyph: "calendar", ready: true,
+    privacyTopic: "Session links and downloads", apiPrefix: "/api/soccer",
+  },
+  {
+    id: "minecraft", name: "Minecraft Launcher", href: "/minecraft",
+    section: "yours", glyph: "cube", ready: true,
+    privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/minecraft/server",
+  },
+  {
+    id: "foundry", name: "Foundry", href: "/foundry",
+    section: "yours", glyph: "foundry", ready: true,
+    privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/foundry/server",
+  },
+  {
+    id: "wish", name: "Wish Lists", href: "/wish",
+    section: "yours", glyph: "gift", ready: true,
+    privacyTopic: "Wish Lists", apiPrefix: "/api/wish",
+  },
+  {
+    id: "minecraft-admin", name: "Minecraft Admin", href: "/minecraft/admin",
+    section: "admin", glyph: "cube-admin", ready: true,
+    privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/minecraft/admin",
+  },
+  {
+    id: "foundry-admin", name: "Foundry Admin", href: "/foundry/admin",
+    section: "admin", glyph: "foundry-admin", ready: true,
+    privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/foundry/admin",
+  },
+  {
+    id: "lobby-admin", name: "Lobby Admin", href: "/lobby/admin",
+    section: "admin", glyph: "lobby-admin", ready: true,
+    privacyTopic: "Signing in", apiPrefix: "/api/lobby",
+  },
 ];
 
 // Let's Plan Soccer is public, so every Member sees it whatever their grants.

@@ -5,9 +5,10 @@
 // what a table does, or that the DynamoDB store does not do what the memory
 // store does.
 //
-// `lobby-verify guards` builds and runs it. It is no part of the site: its
-// folder begins with a dot, so `go build ./...` and `go test ./...` pass over
-// it. It makes one call at a time, so it shows nothing about two calls racing.
+// `lobby-verify guards` and `task store:check` (check.sh) build and run it. It
+// is no part of the site: its folder begins with a dot, so `go build ./...`
+// and `go test ./...` pass over it. It makes one call at a time, so it shows
+// nothing about two calls racing.
 package main
 
 import (
@@ -43,11 +44,17 @@ var (
 	buyers   = []string{"", "buyer-one", "buyer-two"}
 	sessions = []string{"session-one", "session-two", "session-three"}
 	secrets  = []string{"secret-one", "secret-two"}
+	worlds   = []string{"survival", "creative"}
+	counters = []string{"diamond_ore", "logs", "mob_kills"}
 	creds    = []string{"credential-one", "credential-two"}
 	connIDs  = []string{"", "connection-one", "connection-two", "connection-three"}
 	calIDs   = []string{"primary", "calendar-two", "calendar-three"}
 	teamIDs  = []string{"910101", "910102", "910201"}
 	base     = time.Now().UTC().Truncate(time.Second)
+	// instants are when calls on holds say they are made: a day apart at most,
+	// so that holds come to their ends between calls, and never in the past,
+	// so that the table has no reason to remove a hold's item by its time.
+	instants = []time.Time{base, base.Add(time.Hour), base.Add(24 * time.Hour), base.Add(24*time.Hour + time.Second), base.Add(49 * time.Hour)}
 	added    = time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 )
 
@@ -123,7 +130,7 @@ func class(err error) string {
 		name string
 	}{
 		{store.ErrRemoving, "removing"}, {store.ErrNotFound, "not found"}, {store.ErrConflict, "conflict"},
-		{store.ErrAccessChanged, "access changed"}, {store.ErrWishPurchased, "purchased"}, {store.ErrWishNotBuyer, "not buyer"},
+		{store.ErrAccessChanged, "access changed"}, {store.ErrWishPurchased, "purchased"}, {store.ErrWishHeld, "held"}, {store.ErrWishNotBuyer, "not buyer"},
 	} {
 		if errors.Is(err, each.err) {
 			return each.name
@@ -345,10 +352,10 @@ func (p *pair) one() {
 	// The wish lists' rules are most of the store's, and the connections' come
 	// next, so most calls go there. A Member who is not there, or is marked,
 	// can have none of it, so most calls are on one who is.
-	what := p.r.Intn(28)
+	what := p.r.Intn(30)
 	switch p.r.Intn(6) {
 	case 0, 1:
-		what = 22 + p.r.Intn(6)
+		what = 22 + p.r.Intn(8)
 	case 2:
 		what = 14 + p.r.Intn(8)
 	case 3:
@@ -360,7 +367,14 @@ func (p *pair) one() {
 			what = 5
 		}
 	}
+	// A World's goal is one record by its own key: reading, saving and
+	// clearing it hold to a revision and, for a change, to the Member.
+	if p.r.Intn(10) == 0 {
+		what = 30 + p.r.Intn(3)
+	}
 	switch what {
+	case 30, 31, 32:
+		p.goal(what, email)
 	case 0, 1:
 		if what == 1 && p.r.Intn(3) == 0 {
 			p.seedNoTools(email)
@@ -491,7 +505,7 @@ func (p *pair) one() {
 		p.same("SetWishShare", func(s store.Store) (any, error) { return s.SetWishShare(p.ctx, by, l, share) })
 	case 24:
 		l, token := p.list(), pick(p, tokens)
-		purchase := store.WishPurchase{WishID: pick(p, wishIDs), Buyers: []string{pick(p, buyers)}, Units: p.r.Intn(4), AtLeast: p.r.Intn(3) == 0}
+		purchase := store.WishPurchase{WishID: pick(p, wishIDs), Buyers: []string{pick(p, buyers)}, Units: p.r.Intn(4), AtLeast: p.r.Intn(3) == 0, Now: pick(p, instants)}
 		if p.r.Intn(3) == 0 {
 			purchase.Buyers = append(purchase.Buyers, pick(p, buyers))
 		}
@@ -530,6 +544,43 @@ func (p *pair) one() {
 			source, destination, err := s.MoveWish(p.ctx, by, from, to, id)
 			return []store.WishList{source, destination}, err
 		})
+	case 28, 29:
+		l := p.list()
+		h := store.WishHold{WishID: pick(p, wishIDs), Buyer: pick(p, buyers), Now: pick(p, instants)}
+		if len(l.Wishes) > 0 && p.often() {
+			h.WishID = pick(p, l.Wishes).ID
+		}
+		by := p.editor(email, store.WishGrant)
+		if p.r.Intn(4) == 0 {
+			by = p.editor(p.ownerOf(l, email), store.WishGrant)
+		}
+		if what == 28 {
+			p.same("HoldWish", func(s store.Store) (any, error) { return s.HoldWish(p.ctx, l, by, h) })
+		} else {
+			p.same("ReleaseWishHold", func(s store.Store) (any, error) { return s.ReleaseWishHold(p.ctx, l, by, h) })
+		}
+	}
+}
+
+// goal reads, saves or clears one World's goal. The revision is the one the
+// memory store holds most of the time and an older or newer one otherwise.
+func (p *pair) goal(what int, email string) {
+	world := pick(p, worlds)
+	held, _ := p.memory.GetMinecraftGoal(p.ctx, world)
+	revision := held.Revision
+	if !p.often() {
+		revision = int64(p.r.Intn(4))
+	}
+	by := p.editor(email, "soccer")
+	switch what {
+	case 30:
+		p.same("GetMinecraftGoal", func(s store.Store) (any, error) { return s.GetMinecraftGoal(p.ctx, world) })
+	case 31:
+		g := store.MinecraftGoal{World: world, Counter: pick(p, counters), Target: int64(1 + p.r.Intn(1000)), EndDate: "2027-01-02",
+			StartedAt: pick(p, instants), Leaderboard: p.r.Intn(2) == 0, Revision: revision}
+		p.same("SaveMinecraftGoal", func(s store.Store) (any, error) { return s.SaveMinecraftGoal(p.ctx, by, g) })
+	default:
+		p.same("ClearMinecraftGoal", func(s store.Store) (any, error) { return s.ClearMinecraftGoal(p.ctx, by, world, revision) })
 	}
 }
 
@@ -712,4 +763,4 @@ func (p *pair) everything() {
 }
 
 // storeMethods is how many methods store.Store has that storecheck knows of.
-const storeMethods = 37
+const storeMethods = 42

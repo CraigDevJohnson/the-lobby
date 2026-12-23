@@ -1,8 +1,24 @@
-import { useState } from "react";
-import { allGames, fieldName, gameWhen, hasNoGamesLeft, listNames, matchup, plural, type Chosen, type Game, type Picks } from "./logic";
+import { useEffect, useState } from "react";
+import {
+  allGames,
+  fieldName,
+  gameSpan,
+  gameWhen,
+  hasNoGamesLeft,
+  listNames,
+  matchup,
+  overlappingGames,
+  plural,
+  resultText,
+  type Chosen,
+  type Game,
+  type Picks,
+} from "./logic";
 import { Dots, Icon } from "./parts";
 
 type View = "remaining" | "all";
+
+const checkboxId = (teamId: string, gameId: string) => `game-${teamId}-${gameId}`;
 
 // The checkboxes select games for a download or a manual calendar update.
 export function Games({
@@ -25,6 +41,13 @@ export function Games({
   const [view, setView] = useState<View>("remaining");
   // Teams the person has opened or closed; the rest follow the default.
   const [opened, setOpened] = useState<Record<string, boolean>>({});
+  // The checkbox an overlap link asked for. Each press is a new object, so
+  // pressing the same link twice moves focus twice. The ring shows after a tap
+  // or a click too, or nothing would mark the row.
+  const [jump, setJump] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    if (jump) document.getElementById(jump.id)?.focus({ focusVisible: true });
+  }, [jump]);
 
   const games = allGames(picks.teams);
   const selected = games.filter((g) => picks.checked.has(g.id));
@@ -32,6 +55,17 @@ export function Games({
   // Which chosen Teams play in each game, to say when one is shared.
   const players = new Map<string, string[]>();
   for (const t of picks.teams) for (const g of t.games) players.set(g.id, [...(players.get(g.id) ?? []), t.name]);
+  // The first chosen Team that plays in a game: the group an overlap link opens.
+  const group = new Map<string, Chosen>();
+  for (const t of picks.teams) for (const g of t.games) if (!group.has(g.id)) group.set(g.id, t);
+  const overlaps = overlappingGames(picks.teams, picks.checked);
+  const message = useOverlapMessage(overlaps.length);
+  const goTo = (game: Game) => {
+    const team = group.get(game.id);
+    if (!team) return;
+    setOpened((o) => ({ ...o, [team.id]: true }));
+    setJump({ id: checkboxId(team.id, game.id) });
+  };
 
   return (
     <section className="soccer-card" aria-labelledby="games-title">
@@ -44,6 +78,33 @@ export function Games({
           {selected.length} of {plural(games.length, "game")} selected
         </p>
       </div>
+      <p className="visually-hidden" role="status">
+        {message}
+      </p>
+      {overlaps.length > 0 && (
+        <div className="soccer-warning" aria-labelledby="overlap-title" role="group">
+          <p id="overlap-title" className="soccer-notice-title">
+            {overlapCount(overlaps.length)}
+          </p>
+          <p>
+            Both games in each pair stay selected until you uncheck one. This covers only the games being copied now, not Session
+            links or daily updates.
+          </p>
+          <ul className="soccer-overlaps">
+            {overlaps.map(({ first, second }) => (
+              <li key={`${first.id}+${second.id}`}>
+                <button type="button" className="soccer-link" onClick={() => goTo(first)}>
+                  {overlapLabel(first, group.get(first.id))}
+                </button>{" "}
+                <span>overlaps</span>{" "}
+                <button type="button" className="soccer-link" onClick={() => goTo(second)}>
+                  {overlapLabel(second, group.get(second.id))}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p className="soccer-help">
         {daily === "connected"
           ? "Choose games to copy now. Daily updates include every upcoming game for your remembered teams."
@@ -87,6 +148,27 @@ export function Games({
       <p className="soccer-footnote">Boise time · 45-minute games</p>
     </section>
   );
+}
+
+const overlapCount = (n: number) => `${plural(n, "pair")} of selected games ${n === 1 ? "overlaps" : "overlap"}`;
+
+// What the overlap notice says about a game, which the list below shows under
+// the Team that plays in it.
+function overlapLabel(game: Game, team?: Chosen): string {
+  const sides = game.home && game.away ? `${game.home} vs ${game.away}` : `${team?.name ?? ""} ${matchup(game, team?.name ?? "")}`.trim();
+  return `${gameSpan(game)}, ${sides}, ${fieldName(game.field)}`;
+}
+
+// What to tell a screen reader about overlaps: when their number changes, and
+// not when a toggle leaves it as it was.
+function useOverlapMessage(count: number): string {
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    setMessage((was) =>
+      count > 0 ? `${overlapCount(count)}.` : was ? "No selected games overlap now." : "",
+    );
+  }, [count]);
+  return message;
 }
 
 function TeamGames({
@@ -203,6 +285,7 @@ function TeamGames({
                 team={team}
                 others={(players.get(g.id) ?? []).filter((n) => n !== team.name)}
                 on={checked.has(g.id)}
+                inputId={checkboxId(team.id, g.id)}
                 onToggle={onToggle}
               />
             ))}
@@ -219,6 +302,7 @@ function GameRow({
   team,
   others,
   on,
+  inputId,
   onToggle,
 }: {
   game: Game;
@@ -226,13 +310,15 @@ function GameRow({
   // Other chosen Teams in this game: it is one game, checked once for both.
   others: string[];
   on: boolean;
+  inputId: string;
   onToggle: (id: string, on: boolean) => void;
 }) {
   const when = gameWhen(game.start);
+  const result = resultText(game);
   return (
     <li>
       <label className="soccer-game">
-        <input type="checkbox" checked={on} onChange={(e) => onToggle(game.id, e.target.checked)} />
+        <input id={inputId} type="checkbox" checked={on} onChange={(e) => onToggle(game.id, e.target.checked)} />
         <span className="soccer-game-text">
           <span className="soccer-game-when">
             {when ? (
@@ -244,6 +330,7 @@ function GameRow({
               <span>Time not posted</span>
             )}
             {!game.remaining && <span className="soccer-game-past">Earlier game</span>}
+            {result && <span className="soccer-game-past">{result}</span>}
           </span>
           <span className="soccer-game-detail">
             <span>{matchup(game, team.name)}</span>

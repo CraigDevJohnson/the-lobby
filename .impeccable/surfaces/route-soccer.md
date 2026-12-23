@@ -142,6 +142,8 @@ Design fixtures exercise zero, one, a few and many results; one, two and several
 | Link generation / download failure | Keep selection and chosen calendar; named error plus retry; no success claim |
 | Copy denied | Reveal a selectable URL with manual-copy instructions |
 | App handoff cancelled | Keep the page and selection usable; leave manual steps available |
+| Back from Sign in with Teams chosen | The same Teams and checked games, none checked included; nothing is remembered until the Member presses Remember |
+| Opened from a Team link | Its Teams under Selected teams with remaining games checked, as if found and added by hand; a Team ID the league doesn't know reads **No longer listed by the league**; nothing is remembered |
 | Sign-in expired or identity check failed | Public lookup and output remain available; private Member content must not leak |
 
 ## Member boundary
@@ -162,7 +164,13 @@ Do not imply that arbitrary Visitors can request access.
 
 **Session-link handoff chosen by Craig, 2026-10-13.** When a Team's Session ends, its Session link adds one all-day notice that links to `/soccer`, which suggests next Session's Team by the same name and coach; the person adds it and gets a new link. The link itself never follows.
 
-The baseline also leaves cache age, migration duplicates, Google calendar-list refusal, and missing Member calendars unresolved. This design does not approve those assumptions. Calendar event titles put the person's Team first, then its opponent, then the field (`ROVERS vs KICKERS - Field 3`), and the description repeats the field and the matchup, as the soccer backend sets since CraigDevJohnson/soccer#11; game-row sample copy is not that contract.
+**Team link, 2026-12-18 (#278).** **Share these teams** is a quiet button under Selected teams, after **Add another team**. It opens the device's share sheet with `/soccer?team=…`, one `team` for each chosen Team, and says nothing when the person cancels or shares. Where there is no share sheet it copies the link and announces it; if the clipboard refuses, it selects the link for the person to copy. The page keeps the link in its address until the person adds or removes a Team. Checking or unchecking games leaves it, because the link carries Teams and not game choices.
+
+**Overlap notice, 2026-12-18 (#239).** When two checked games still to play overlap in time, a coral-tinted group sits under the count in **Games in your download** and **Games to add now**: "N pairs of selected games overlap", one line saying both stay selected and that it covers only the games being copied now, not Session links or daily updates, then each pair as two link-styled buttons with the time span, matchup and field, joined by "overlaps". A button opens its Team's group if closed and moves focus to that game's checkbox. It never unchecks a game and never says the games can't both be attended. A game that ends as another starts is not an overlap; a game with no usable end is left out; a game two chosen Teams share never overlaps itself. A visually hidden polite status says the number of pairs when it changes, and says when the last overlap clears, not on other toggles.
+
+**Provider links, 2026-12-18 (#277).** Once a Session link exists, **Add to Google Calendar** or **Add to Outlook.com** shows under it, styled like **Open in Apple Calendar**. Each opens a new tab on that calendar's own add page with the link filled in; Outlook.com also gets the Teams' names as the calendar's name. The line under it says the person still finishes there. The steps, **Copy Session link** and the computer requirements stay as they were. Neither company documents these addresses, and a person who is signed out may have to open the link again after signing in. The Google phone copy changes only for a platform the Owner has tested.
+
+The baseline also leaves cache age, migration duplicates, Google calendar-list refusal, and missing Member calendars unresolved. This design does not approve those assumptions. Calendar event titles put the person's Team first, then its opponent, then the field (`ROVERS vs KICKERS - Field 3`), and the description repeats the field and the matchup, as the soccer backend sets since CraigDevJohnson/soccer#11. After kickoff a score from the league replaces `vs` (`ROVERS 3-5 BANDITS - Field 1`, CraigDevJohnson/soccer#83), and the game's row on the page reads **Won 7-5**, **Lost 5-7** or **Drew 3-3** beside **Earlier game**, the Team's goals first (#279). Game-row sample copy is not that contract.
 
 Before describing the experience as ready:
 

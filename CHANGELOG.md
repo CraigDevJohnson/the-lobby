@@ -4,6 +4,28 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- On Let’s Plan Soccer, an underline marks **Remaining games** or **All games**. The calendar choices now appear in rows, with the selected choice in bold (#323).
+- Creative’s family goal can now count **Blocks placed** by hand. Commands don’t count. Until Creative stops with Ledger on and reports a placement count, Minecraft Admin keeps the current goal and explains how to try again.
+- The Minecraft Launcher shows a family goal for each World that has one, such as “Mine 200 diamond ore blocks”, with the family’s total against its target and when it ends, and, when the goal’s leaderboard is on, a leaderboard of who contributed with each player’s username and score. Only signed-in Members with Minecraft access see it. In Minecraft Admin, **Goals** sets what counts, the target, the last day and whether the leaderboard shows, and clears a goal. Privacy says who sees the names (#281).
+- In Lobby Admin, choose **Copy invite** in the row of a Member who is signed in on no device to copy their sign-in instructions again, without removing them or sending another email. If the browser won’t copy, the line is selected under their row for you to copy yourself (#240).
+- An address the site has no page for now shows a page that says so and leads to The Lobby and Let’s Plan Soccer, instead of the bare text `404 page not found`. A page address with a slash on the end or the wrong case, such as `/soccer/` or `/Soccer`, goes to the page itself and keeps its query, so a Team link still opens with its Teams. Addresses under `/api/`, `/assets/` and `/soccer/link/` answer as before (#274).
+- On Let’s Plan Soccer, checked games that overlap in time are listed under the count, with each game’s time, teams and field. Choose one to jump to its checkbox. Both stay checked until you decide, and the notice covers only the games you’re copying now, not Session links or daily updates (#239).
+- In Wish Lists, a signed-in shopper can choose **Hold for 24 hours** to keep one unit of a wish while they decide. Other shoppers, **Find a gift** and the share link see how many units are on hold, never who holds them, and the recipient sees nothing. **Mark purchased** spends the hold, **Release hold** frees it, and a hold that runs out keeps nothing (#243, ADR 0019).
+- Choose **Your devices** beside Sign out to see how many other devices you’re signed in on and the day each was last used, and sign them all out with one press while this one stays signed in. Anyone signed in can use it, even with no Tools. Privacy now says so (#275, ADR 0021).
+- On Let’s Plan Soccer, an earlier game shows how it ended, such as **Won 7-5**, **Lost 5-7** or **Drew 3-3**, with the Team’s own goals first, when the league has reported a score. Games without one, and games still to play, look as before (#279).
+- Keep Lobby Admin inside a phone’s screen at a large text size: its Tool boxes go one to a line when two no longer fit. **Invite a Member** there and **More** in Minecraft Admin are a little taller (#273).
+- Copy a Session link on Let’s Plan Soccer, then choose **Add to Google Calendar** or **Add to Outlook.com** to open that calendar with the link filled in. You still confirm there, on a computer. The numbered steps stay for copying by hand (#277).
+- Choose **Share these teams** on Let’s Plan Soccer to send a link that opens the page with the same Teams chosen and their remaining games checked. The link also works as a bookmark for the rest of the Session (#278).
+- Choose Teams on Let’s Plan Soccer, then sign in without losing them. The same Teams come back with the same games checked. Remembering a Team still takes a press (#238).
+- **Stop Foundry** in Foundry Admin now shows the number of people connected when Foundry reports it. You still confirm before stopping, even at zero (#264).
+- When a Minecraft World is ready or Foundry is responding, choose **Tell someone** or **Copy message** to share the page link. The server address is optional (#269).
+- Add The Lobby to your Home Screen to open it from the robot icon. The app explains how to sign in with an emailed code (#267).
+- The Minecraft Launcher shows when an empty world will turn itself off, rounded to the nearest five minutes in your time zone (#261).
+- Choose **Play Whose wish?** in Wish Lists to guess whose list each gift is on. Play together on one screen, with purchase details hidden (#259).
+- Wish Lists asks **Did you buy it?** beside the wish when you return from a store within two hours. Choose **Mark purchased** or **Not yet** (#254).
+- **Open Foundry** now points to the current join page even when The Lobby can’t check the server’s status (#252).
+- The Landing page explains how to sign in with an emailed code and what to do if the address you used wasn’t invited (#251).
+- Protect the site table in dev and production against deletion and give the Owner up to 35 days to recover lost records, including wish lists (#250).
 - Dev and production use one private S3 list for Family devices access. A missing or invalid list stops the plan. Deploy checks that production uses the same version as dev (#289, ADR 0020).
 
 - On Let's Plan Soccer, a Member whose Google Calendar or iCloud Calendar status check fails or stalls for 12 seconds now gets **Retry Google Calendar** or **Retry iCloud Calendar** under Remembered teams, even before choosing a Team. A retry checks only that calendar and keeps the chosen Teams, checked games, the other calendar and daily update settings. A calendar that is turned off offers no retry (#230).

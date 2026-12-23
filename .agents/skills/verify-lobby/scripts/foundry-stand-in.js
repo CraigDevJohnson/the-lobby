@@ -7,7 +7,7 @@
 //
 // It answers what the controller answers, checked against internal/api/api.go,
 // internal/status/status.go and docs/status-api.md in the foundry repo at
-// 6e93745, 2026-10-31: the codes, and the checks, times and started_at of
+// d916820, 2026-12-15: the codes, and the checks, times and started_at of
 // each state. SKILL.md says when to compare again.
 //
 // It holds one invented server, stopped at first. A start or a stop is under
@@ -23,6 +23,7 @@
 const { serve, target, log } = require("./lib/local");
 
 const JOIN = "https://foundry.example.test/join";
+const USERS = "/cdn-cgi/stand-in/users/";
 const MAX_CONFIRMATION = 1 << 10;
 const now = () => `${new Date().toISOString().slice(0, 19)}Z`;
 
@@ -39,6 +40,7 @@ const PHASES = {
 };
 let phase = "stopped";
 let startedAt = "";
+let users = null;
 
 function status(of = phase) {
   const { state, checks } = PHASES[of];
@@ -60,17 +62,27 @@ function confirmed(body) {
   }
 }
 
+// A status check that names a Member moves a start or a stop on: the first
+// one after a start finds the host running, and the one after it ready.
+function readStatus({ member }, admin = false) {
+  if (member && (phase === "pending" || phase === "draining")) phase = PHASES[phase].next;
+  const seen = status();
+  if (admin && phase === "ready" && users !== null) seen.checks = { ...seen.checks, users };
+  if (member) phase = PHASES[phase].next || phase;
+  return [200, seen];
+}
+
+function setUsers(value) {
+  if (value === "none") users = null;
+  else if (/^[0-9]+$/.test(value) && Number.isSafeInteger(Number(value))) users = Number(value);
+  else return [400, { code: "bad_request" }];
+  return [204];
+}
+
 const ROUTES = {
   "GET /healthz": () => [204],
-  // A status check that names a Member moves a start or a stop on: the first
-  // one after a start finds the host running, and the one after it ready.
-  "GET /server": ({ member }) => {
-    if (!member) return [200, status()];
-    if (phase === "pending" || phase === "draining") phase = PHASES[phase].next;
-    const seen = status();
-    phase = PHASES[phase].next || phase;
-    return [200, seen];
-  },
+  "GET /server": readStatus,
+  "GET /admin/server": (request) => readStatus(request, true),
   "POST /server/start": () => {
     if (PHASES[phase].state === "stopping") return [409, { code: "stopping" }];
     if (phase !== "stopped") return [200, status()];
@@ -93,7 +105,9 @@ function answer(req, res, body) {
   const url = target(req);
   const pathname = url && !/\/\/|\/\.\.?(\/|$)/.test(req.url.split("?")[0]) ? url.pathname : "";
   const member = req.headers["x-lobby-member"] || "";
-  const route = ROUTES[`${req.method} ${pathname}`];
+  const route = req.method === "POST" && pathname.startsWith(USERS)
+    ? () => setUsers(pathname.slice(USERS.length))
+    : ROUTES[`${req.method} ${pathname}`];
   const known = Object.keys(ROUTES).filter((each) => each.endsWith(` ${pathname}`));
   const [code, value] = route ? route({ body, member }) : known.length ? [405, { code: "method_not_allowed" }] : [404, { code: "not_found" }];
   res.writeHead(code, {

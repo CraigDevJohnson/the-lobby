@@ -19,7 +19,7 @@ const { startSignIn, startBackends, ADULT } = require("./lib/signin");
 const { localBackend, inventedOnly, waysOut, noProxy } = require("./lib/closed");
 const { standIns, namedBackend } = require("./lib/stands");
 const { inspect } = require("./lib/evidence");
-const { addMemberLink, addedAt, setWishAdded } = require("./lib/fixture");
+const { addMemberLink, addedAt, setHoldEnds, setWishAdded } = require("./lib/fixture");
 const { guards } = require("./lib/guards");
 const {
   ROOT,
@@ -83,6 +83,9 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
   fixture wish-added EMAIL TITLE WHEN             set when the wish of that title on a Member's own list was added:
                                                   WHEN is an RFC 3339 instant, or none for a wish saved before the
                                                   site kept the date. A run dates every wish it adds today
+  fixture wish-hold-ends EMAIL TITLE WHEN         set when every hold on the wish of that title on a Member's own list
+                                                  ends, to a past instant as the day going by would. A run holds for
+                                                  24 hours, and cannot wait them out
   guards [--mutate]                               check what the run must refuse; --mutate breaks the guards it can and wants each noticed
   cleanup [--all]                                 stop what the run started; keep the evidence.
                                                   --all stops every run of this checkout, other agents' too
@@ -829,13 +832,14 @@ async function cmdFile(args) {
 
 // ---- fixture and guards --------------------------------------------------
 
-const FIXTURES = "the fixtures are: fixture member-link EMAIL [TEAM_ID], and fixture wish-added EMAIL TITLE WHEN";
+const FIXTURES = "the fixtures are: fixture member-link EMAIL [TEAM_ID], fixture wish-added EMAIL TITLE WHEN, and fixture wish-hold-ends EMAIL TITLE WHEN";
 
 async function cmdFixture(args) {
   const { values, positionals } = parse(args, {}, true);
   const run = liveRun(values.run);
   const [what, email, ...rest] = positionals;
   if (what === "wish-added") return fixtureWishAdded(run, email, rest);
+  if (what === "wish-hold-ends") return fixtureWishHoldEnds(run, email, rest);
   const [endedTeam] = rest;
   if (what !== "member-link" || !email || rest.length > 1 || (endedTeam && !/^\d{6}$/.test(endedTeam))) fail(FIXTURES);
   if (!run.options.signIn) fail("a fixture needs a run launched with --sign-in");
@@ -861,6 +865,19 @@ async function fixtureWishAdded(run, email, [title, when, ...extra]) {
   return 0;
 }
 
+async function fixtureWishHoldEnds(run, email, [title, when, ...extra]) {
+  if (!email || !title || !when || when === "none" || extra.length > 0) fail(FIXTURES);
+  if (!run.options.signIn) fail("a fixture needs a run launched with --sign-in");
+  inventedOnly([email, title]);
+  const seconds = addedAt(when);
+  const step = nextStep(run);
+  await setHoldEnds(run, email.toLowerCase(), title, seconds);
+  const end = new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
+  console.log(`FIXTURE, not something the site did: every hold on "${title}" on ${email}'s list now ends at ${end}`);
+  record(run, step, { ok: true, did: `FIXTURE: moved the end of every hold on "${title}" on ${email}'s list to ${end}, straight in the table stand-in` });
+  return 0;
+}
+
 async function cmdGuards(args) {
   const { values } = parse(args, { mutate: { type: "boolean" } });
   const run = liveRun(values.run);
@@ -870,11 +887,11 @@ async function cmdGuards(args) {
     fail(`the checkout has changed since run ${run.run} was launched, so the guards would check another store than the run's site has. Clean up and launch again`);
   }
   const step = nextStep(run);
-  const { ok, lines } = await guards(run, Boolean(values.mutate), (line) => console.log(line));
+  const { ok, lines, pictures } = await guards(run, step, Boolean(values.mutate), (line) => console.log(line));
   const file = path.join(evidenceDir(run), `${step}-guards.txt`);
   fs.writeFileSync(file, `${lines.join("\n")}\n`);
-  console.log(`saved: ${rel(file)}`);
-  record(run, step, { ok, did: `guards${values.mutate ? " --mutate" : ""}: ${lines[lines.length - 1]}`, files: [rel(file)] });
+  console.log(`saved: ${rel(file)} and ${rel(pictures)}/`);
+  record(run, step, { ok, did: `guards${values.mutate ? " --mutate" : ""}: ${lines[lines.length - 1]}`, files: [rel(file), rel(pictures)] });
   return ok ? 0 : 1;
 }
 

@@ -23,6 +23,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/CraigDevJohnson/the-lobby/internal/access"
+	"github.com/CraigDevJohnson/the-lobby/internal/account"
 	"github.com/CraigDevJohnson/the-lobby/internal/backend"
 	"github.com/CraigDevJohnson/the-lobby/internal/devices"
 	"github.com/CraigDevJohnson/the-lobby/internal/foundry"
@@ -130,6 +131,11 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
+	return newSite(ctx, cfg, st, log)
+}
+
+// newSite is the site that keeps its records in st.
+func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) (*Site, error) {
 	var verifier access.Verifier
 	if cfg.AccessTeamDomain != "" || cfg.AccessAUD != "" {
 		v, err := access.NewCloudflare(ctx, cfg.AccessTeamDomain, cfg.AccessAUD)
@@ -202,6 +208,8 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Site, error) {
 		{Tool: foundry.Grant, Configured: tabletop.Backend != "", Ping: tabletop.Ping},
 	}
 	owner.Routes(r)
+	// A Member's own page about the devices they are signed in on (ADR 0021).
+	(&account.Tool{Store: st, Current: h.CurrentMember, Log: log}).Routes(r)
 	// Wish Lists keeps the family's lists and their share settings in this
 	// environment's own table (ADR 0019).
 	newWish(h, st, log).Routes(r)
@@ -476,6 +484,8 @@ func newMinecraft(ctx context.Context, cfg Config, h *web.Handler, log *slog.Log
 		Client:  &http.Client{Timeout: 7 * time.Second},
 		Patient: &http.Client{Timeout: 23 * time.Second},
 		Log:     log,
+		Goals:   h.Store,
+		Current: h.CurrentMember,
 	}
 	local := cfg.Env == "local"
 	sign, err := signing("MINECRAFT_BACKEND_SIGNING", cfg.MinecraftSigning, local)

@@ -5,9 +5,18 @@ The site behind craigdevjohnson.com: a Go server on AWS Lambda, behind Cloudflar
 ## Commands
 
 - `task` lists them all.
-- `task ci` runs every pull-request check (gofmt, go vet, Go tests, typecheck and tests for the screens, offline OpenTofu checks). Run it before pushing.
+- `task ci` checks the generated Tool catalog, Go formatting, vet, Go tests with the race detector, that the memory store and the DynamoDB code answer alike (`task store:check`), screen types and tests, and offline OpenTofu checks. Run it before pushing. The [Go patch check](docs/pipeline.md#on-a-pull-request) runs separately with `task go:patch`, and the [vulnerability scan](docs/pipeline.md#on-a-pull-request) with `task vuln`.
+- `task tools:generate` updates the Go catalog. `task tools:check` checks it without writing. Both need Node 22.18 or later.
 - `task run` builds the screens and serves the site locally, with sign-in disabled.
 - The screens need Node 20.19 or later to build and Node 22.18 or later for `task ui:test`.
+
+## Adding a Tool
+
+1. Add the Tool in `web/src/tools.ts` and a page with the same ID and path in `web/src/pages.ts`. Set the page's `file` to its prerendered HTML filename.
+2. Register the screen in `web/src/main.tsx` and `web/src/entry-server.tsx`.
+3. Cover the Tool in `web/src/Privacy.tsx`. Use the topic's exact title for `privacyTopic` in the Tool entry.
+4. If the Tool has an API, mount it in `internal/app/app.go` and set `apiPrefix` to its route prefix. Set `apiPrefix` to `null` for a page alone.
+5. Run `go generate ./internal/tools`, then `task ci`. Commit `internal/tools/tools_gen.go` with the change.
 
 ## Rules
 
@@ -33,4 +42,4 @@ Use a single-context layout with root `CONTEXT.md` and `docs/adr/`. See [docs/ag
 
 ### Verifying a change in the running site
 
-Use the `verify-lobby` skill to show a change to the screens or the Go server working in the real site, or to look at a page as it renders. It builds this checkout, serves it on this computer, drives the pages in a headless browser, and keeps evidence under `.verify/`, which Git ignores. A plain launch is a Visitor's site with sign-in disabled. `lobby-verify launch --sign-in` adds local stand-ins for Cloudflare Access, the site's table and the Tools' backends, so invented Members (`.test` addresses only) can sign in and what needs a Sign-in session can be driven, with no change to the site. `lobby-verify guards` checks what the site itself must refuse there. It reaches no live system by itself, with one exception: saving a wish with a new or changed Product link makes the site ask that page for a picture, so a wish in a run has no Product link unless that request is what you are checking. It proves nothing about Cloudflare or AWS. Its `site member` commands write only the run's own stand-in. A backend named with `--soccer-backend`, `--minecraft-backend` or `--foundry-backend` is the exception: whatever that program can reach, the run can change, so name only one that holds no credentials. See [.agents/skills/verify-lobby/SKILL.md](.agents/skills/verify-lobby/SKILL.md). Project skills live in `.agents/skills/`, and `.claude/skills` is a link to that folder.
+Use the `verify-lobby` skill to show a change to the screens or the Go server working in the real site, or to look at a page as it renders. It builds this checkout, serves it on this computer, drives the pages in a headless browser, and keeps evidence under `.verify/`, which Git ignores. A plain launch is a Visitor's site with sign-in disabled. `lobby-verify launch --sign-in` adds local stand-ins for Cloudflare Access, the site's table and the Tools' backends, so invented Members (`.test` addresses only) can sign in and what needs a Sign-in session can be driven, with no change to the site. `lobby-verify guards` checks what the site itself must refuse there, and that every page fits a phone, with larger text too. It reaches no live system by itself, with one exception: saving a wish with a new or changed Product link makes the site ask that page for a picture, so a wish in a run has no Product link unless that request is what you are checking. It proves nothing about Cloudflare or AWS. Its `site member` commands write only the run's own stand-in. A backend named with `--soccer-backend`, `--minecraft-backend` or `--foundry-backend` is the exception: whatever that program can reach, the run can change, so name only one that holds no credentials. See [.agents/skills/verify-lobby/SKILL.md](.agents/skills/verify-lobby/SKILL.md). Project skills live in `.agents/skills/`, and `.claude/skills` is a link to that folder.

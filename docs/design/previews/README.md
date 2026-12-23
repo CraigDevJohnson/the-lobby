@@ -140,3 +140,87 @@ These captures show a fictional Member on the local Soccer page. The browser sim
 
 - [Desktop](soccer-retry-desktop.png) shows **Retry Google Calendar** while iCloud remains connected at 1030 × 820.
 - [Phone](soccer-retry-phone.png) shows separate Google and iCloud retry buttons in Chromium mobile emulation at 390 × 844.
+
+## Sign in with an emailed code
+
+These captures show the local Landing page with sign-in disabled.
+
+- [Desktop](signin-email-desktop.png) shows the invitation and emailed code guidance at 1280 × 900.
+- [Phone](signin-email-phone.png) shows the not-invited notice without an address at 390 × 844.
+
+## Returning from a store
+
+The local browser opened a fictional product link in another tab and came back to the list. Only the kite asks **Did you buy it?**
+
+- [Desktop](wish-store-return-desktop.png) shows a signed-in shopper on a family list at 1280 pixels wide.
+- [Phone](wish-store-return-phone.png) shows a guest on the same list’s share link at 390 pixels wide.
+
+## Whose wish?
+
+These captures use fictional family lists in the local site. The browser loaded a drawing of a kite from a test fixture. No store was contacted.
+
+- [Shared screen](whose-wish-desktop.png) shows a question at 1920 × 1080. The wish has a purchase mark that stays hidden.
+- [Phone](whose-wish-phone.png) shows the answer for a wish without a picture at 390 × 844.
+
+## When an empty Minecraft world turns off
+
+The signed-in local Launcher shows a fictional empty Creative world. The stand-in reports a time that falls at 7:40 PM in Boise. The stopped Survival world has no estimate.
+
+- [Desktop](minecraft-idle-desktop.png) shows both worlds at 1440 × 960.
+- [Phone](minecraft-idle-phone.png) shows Creative at 390 × 844 after following its link in the opening paragraph.
+
+## Home Screen sign-in
+
+Chrome opened the local Landing page in a standalone window. The guidance under **Sign in** asks the Member to type the emailed code in the app.
+
+- [Desktop](home-screen-desktop.png) shows the page at 1280 × 900.
+- [Phone](home-screen-phone.png) shows the full page in a 390 × 844 viewport. This is a Chrome preview. The Owner checks the sign-in flow on an iPhone after merge.
+
+## Tell someone
+
+These captures show the signed-in local site with stand-in backends, fictional Worlds, and a fictional Foundry host. Desktop and phone captures use local Chrome with simulated Web Share. Real iPhone and Android share sheets stay unverified here.
+
+- [Minecraft Launcher desktop](tell-someone-minecraft-desktop.png) shows stopped Survival without the control beside ready Creative with **Include the address** and **Tell someone** at 1280 × 980.
+- [Minecraft Launcher phone](tell-someone-minecraft-phone.png) shows Creative’s card and **Tell someone** above the joining steps at 390 × 844.
+- [Foundry desktop](tell-someone-foundry-desktop.png) shows responding Foundry with **Open Foundry**, its join address, **Include the address**, and **Tell someone** at 1280 × 900.
+- [Foundry phone](tell-someone-foundry-phone.png) shows the full player page with **Tell someone** at 390 pixels wide.
+
+## Share these teams
+
+These captures show the local site after opening a Team link to two fictional Teams and choosing **Share these teams**. Local Chrome ran with a stand-in clipboard. Real iPhone and Android share sheets stay unverified here.
+
+- [Desktop](soccer-team-link-desktop.png) shows **Team link copied** under Selected teams at 1280 × 900.
+- [Phone](soccer-team-link-phone.png) shows the same at 390 × 844, after the share sheet was refused.
+
+## Open a calendar with the Session link
+
+These captures show the local site after making a Session link for two fictional Teams. Local Chrome ran with the stand-in soccer backend. What Google Calendar and Outlook.com show after the press stays unverified here.
+
+- [Desktop](soccer-provider-links-desktop.png) shows **Add to Google Calendar** under the Session link at 1280 × 900.
+- [Phone](soccer-provider-links-phone.png) shows **Add to Outlook.com** at 390 × 844.
+
+## Family goals
+
+Captured on 2026-12-20 with headless Chrome against the local site run by `lobby-verify launch --sign-in`, with the Minecraft stand-in. Every name is invented (AlexTest, Bedrock Two, BuilderTest, LoneMiner) and every Member is on `example.test`. No real server, account or player is involved.
+
+- [Launcher, desktop](minecraft-family-goals-launcher-desktop.png) shows Survival and Creative goals at 1440 × 1000, each with the family total against its target, twenty lamps, and a leaderboard in which two players share rank 2.
+- [Launcher, phone](minecraft-family-goals-launcher-phone.png) shows the same at 390 × 844, with each bar on a row under its name.
+- [Minecraft Admin, desktop](minecraft-family-goals-admin-desktop.png) shows the Goals section at 1440 × 1000 with Survival's activity changed, so the form says that saving starts a new goal.
+- [Minecraft Admin, phone](minecraft-family-goals-admin-phone.png) shows the form at 390 × 844.
+
+## Blocks placed
+
+Captured on 2026-12-21 with headless Chrome against the local site run by `lobby-verify launch --sign-in`, with the Minecraft stand-in and invented players only (AlexTest, BuilderTest, LoneMiner) and Members on `example.test`. No real server, account or player is involved.
+
+- [Launcher, desktop](minecraft-blocks-placed-launcher-desktop.png) shows Creative's goal “Place 300 blocks” at 1440 × 1000, 12 of 300, with ranks 1, 1 and 3.
+- [Launcher, phone](minecraft-blocks-placed-launcher-phone.png) shows the same at 390 × 844.
+- [Minecraft Admin, desktop](minecraft-blocks-placed-admin-desktop.png) shows Creative's form at 1440 × 1000 after choosing **Blocks placed** while the stand-in acts as an older backend: the note on what counts, and the refusal that leaves the saved “Craft 300 items” goal in place.
+- [Minecraft Admin, phone](minecraft-blocks-placed-admin-phone.png) shows the same at 390 × 844.
+- [Minecraft Admin, narrow](minecraft-blocks-placed-admin-narrow.png) shows the Goals section at 360 × 740, where the activities are radios: Survival offers five and Creative six.
+
+## Game filters and calendar choices
+
+These captures show the local Let’s Plan Soccer page in Chrome with two games checked for the fictional Verify Rovers. The Visitor chose Google Calendar and **Download .ics**.
+
+- [Desktop](soccer-calendar-choices-desktop.png) shows the active **Remaining games** filter beside the calendar choices at 1280 × 900.
+- [Phone](soccer-calendar-choices-phone.png) shows the choices below the games at 390 × 844.

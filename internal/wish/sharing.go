@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"time"
 
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 )
@@ -16,6 +17,7 @@ import (
 const (
 	SharePath          = "/api/wish/share"
 	PurchasePath       = "/api/wish/purchase"
+	HoldPath           = "/api/wish/hold"
 	SharedPath         = "/api/wish/shared"
 	SharedPurchasePath = SharedPath + "/purchase"
 	guestCookie        = "wish_guest"
@@ -130,7 +132,7 @@ func (t *Tool) setShare(w http.ResponseWriter, r *http.Request) {
 		t.refused(w, r, by, "change sharing", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, shown(saved, m))
+	writeJSON(w, http.StatusOK, shown(saved, m, t.now()))
 }
 
 func (t *Tool) shared(w http.ResponseWriter, r *http.Request) {
@@ -154,7 +156,7 @@ func (t *Tool) shared(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	buyer := t.sharedBuyer(w, r, l, m)
-	writeJSON(w, http.StatusOK, showShared(l, buyer))
+	writeJSON(w, http.StatusOK, showShared(l, buyer, t.now()))
 }
 
 func (t *Tool) purchase(w http.ResponseWriter, r *http.Request) {
@@ -206,6 +208,7 @@ func (t *Tool) sharedPurchase(w http.ResponseWriter, r *http.Request) {
 func (t *Tool) setPurchase(w http.ResponseWriter, r *http.Request, resolve func() (store.WishList, error), m store.Member, token string, p store.WishPurchase) {
 	var buyer wishShopper
 	for range 3 {
+		p.Now = t.now()
 		l, err := resolve()
 		if err != nil {
 			t.wishReadError(w, err)
@@ -227,9 +230,9 @@ func (t *Tool) setPurchase(w http.ResponseWriter, r *http.Request, resolve func(
 		switch {
 		case err == nil:
 			if token == "" {
-				writeJSON(w, http.StatusOK, shown(saved, m))
+				writeJSON(w, http.StatusOK, shown(saved, m, p.Now))
 			} else {
-				writeJSON(w, http.StatusOK, showShared(saved, buyer))
+				writeJSON(w, http.StatusOK, showShared(saved, buyer, p.Now))
 			}
 			return
 		case errors.Is(err, store.ErrConflict):
@@ -240,6 +243,8 @@ func (t *Tool) setPurchase(w http.ResponseWriter, r *http.Request, resolve func(
 				message = "other shoppers already marked some of this wish purchased; check how many are left"
 			}
 			writeError(w, http.StatusConflict, "already_purchased", message)
+		case errors.Is(err, store.ErrWishHeld):
+			writeError(w, http.StatusConflict, "held", heldMessage)
 		case errors.Is(err, store.ErrWishNotBuyer):
 			writeError(w, http.StatusForbidden, "not_buyer", "only the shopper who marked this wish can undo it")
 		case errors.Is(err, store.ErrNotFound):
@@ -248,6 +253,63 @@ func (t *Tool) setPurchase(w http.ResponseWriter, r *http.Request, resolve func(
 			t.refused(w, r, *buyer.member, "change purchase", err)
 		default:
 			t.unavailable(w, "change purchase", err)
+		}
+		return
+	}
+	writeError(w, http.StatusConflict, "conflict", "that list has changed; refresh and try again")
+}
+
+const heldMessage = "other shoppers are holding the remaining units for now"
+
+// POST /api/wish/hold: the asking Member holds one unit of a wish for a
+// day, or lets their hold go. The recipient of a personal list shops for
+// nobody on it, so they are refused as a purchase is.
+func (t *Tool) hold(w http.ResponseWriter, r *http.Request) {
+	m, ok := t.change(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		ID     string `json:"id"`
+		WishID string `json:"wish_id"`
+		Action string `json:"action"`
+	}
+	if !decode(w, r, &body) || !opaqueID(body.ID) || !opaqueID(body.WishID) || body.Action != "reserve" && body.Action != "release" {
+		writeError(w, http.StatusBadRequest, "bad_request", "send the list, wish, and whether to reserve or release")
+		return
+	}
+	buyer := memberShopper(m)
+	h := store.WishHold{WishID: body.WishID, Buyer: buyer.key}
+	for range 3 {
+		l, err := t.familyList(r.Context(), body.ID)
+		if err != nil {
+			t.wishReadError(w, err)
+			return
+		}
+		if recipient(l, m) {
+			writeError(w, http.StatusForbidden, "not_shopper", "purchase marks are hidden on your own list")
+			return
+		}
+		h.Now = t.now()
+		var saved store.WishList
+		if body.Action == "reserve" {
+			saved, err = t.Store.HoldWish(r.Context(), l, *buyer.member, h)
+		} else {
+			saved, err = t.Store.ReleaseWishHold(r.Context(), l, *buyer.member, h)
+		}
+		switch {
+		case err == nil:
+			writeJSON(w, http.StatusOK, shown(saved, m, h.Now))
+		case errors.Is(err, store.ErrConflict):
+			continue
+		case errors.Is(err, store.ErrWishPurchased):
+			writeError(w, http.StatusConflict, "already_purchased", "every unit of this wish is already marked purchased")
+		case errors.Is(err, store.ErrWishHeld):
+			writeError(w, http.StatusConflict, "held", heldMessage)
+		case errors.Is(err, store.ErrNotFound):
+			t.wishReadError(w, err)
+		default:
+			t.refused(w, r, *buyer.member, "change hold", err)
 		}
 		return
 	}
@@ -297,8 +359,8 @@ func (t *Tool) sharedMember(w http.ResponseWriter, r *http.Request) (store.Membe
 	return store.Member{}, false
 }
 
-func showShared(l store.WishList, buyer wishShopper) sharedJSON {
-	out := sharedJSON{Name: l.Name, Links: slices.Clone(ptrOr(l.Links, nil)), Wishes: shownWishes(l.Wishes, l.Purchases, buyer, l.Share.ShowNotes)}
+func showShared(l store.WishList, buyer wishShopper, now time.Time) sharedJSON {
+	out := sharedJSON{Name: l.Name, Links: slices.Clone(ptrOr(l.Links, nil)), Wishes: shownWishes(l, l.Wishes, buyer, l.Share.ShowNotes, now)}
 	if l.Share.ShowListNotes {
 		out.Notes = ptrOr(l.Notes, "")
 	}

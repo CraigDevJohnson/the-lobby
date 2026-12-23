@@ -1,0 +1,374 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  addDays,
+  afterRead,
+  barWidth,
+  boardNote,
+  boiseDay,
+  check,
+  counterNote,
+  countersFor,
+  dueLine,
+  expireGoal,
+  goalTitle,
+  goalAt,
+  isDay,
+  leftLine,
+  litLamps,
+  parseGoalAnswer,
+  parseSettings,
+  restartLine,
+  restarts,
+  rowLabel,
+  saveLabel,
+  shortDay,
+  startingForm,
+  stopLine,
+  stopped,
+  summary,
+  unitLine,
+  today,
+  totalLine,
+  type Goal,
+  type GoalView,
+  type Progress,
+  type Row,
+} from "./goals.ts";
+
+// Every name is invented.
+const goal = { counter: "diamond_ore", target: 200, end_date: "2027-01-02", ends_at: "2027-01-03T07:00:00Z", started_at: "2026-12-20T03:10:00Z", leaderboard: true, ended: false };
+const rows: Row[] = [
+  { edition: "java", name: "AlexTest", score: 5, rank: 1 },
+  { edition: "bedrock", name: "Bedrock Two", score: 5, rank: 1 },
+  { edition: "java", name: "BuilderTest", score: 2, rank: 3 },
+];
+const answer = (progress: unknown, over: object = {}) => ({ world: "survival", goal: { ...goal, ...over }, progress });
+const ok = (players: unknown = rows, total = 12) => ({ status: "ok", total, taken_at: "2026-12-21T04:15:00Z", players });
+
+const parsed = (raw: unknown) => parseGoalAnswer(raw, "survival");
+
+test("a World with no goal reads as none, and only for its own World", () => {
+  assert.deepEqual(parsed({ world: "survival", goal: null }), { kind: "none" });
+  assert.equal(parseGoalAnswer({ world: "creative", goal: null }, "survival"), null);
+  assert.equal(parsed(null), null);
+  assert.equal(parsed({ goal: null }), null);
+});
+
+test("progress and the board are read as the site sends them, ties sharing a rank", () => {
+  const read = parsed(answer(ok()));
+  assert.ok(read && read.kind === "goal" && read.progress.kind === "ok");
+  assert.equal(read.progress.total, 12);
+  assert.deepEqual(
+    read.progress.rows?.map((r) => [r.rank, r.name, r.score]),
+    [[1, "AlexTest", 5], [1, "Bedrock Two", 5], [3, "BuilderTest", 2]],
+  );
+});
+
+test("rows are dropped when the goal hides them or has ended, whatever the answer carries", () => {
+  for (const over of [{ leaderboard: false }, { ended: true }]) {
+    const read = parsed(answer(ok(), over));
+    assert.ok(read && read.kind === "goal" && read.progress.kind === "ok");
+    assert.equal(read.progress.rows, null, JSON.stringify(over));
+    assert.equal(read.progress.total, 12);
+  }
+});
+
+test("an answer the page can't trust shows no numbers", () => {
+  const bad: Record<string, unknown> = {
+    "a skipped rank": ok([{ ...rows[0], rank: 2 }]),
+    "a wrong tie": ok([rows[0], { ...rows[1], rank: 2 }]),
+    "a zero score": ok([{ ...rows[0], score: 0 }]),
+    "a fractional score": ok([{ ...rows[0], score: 1.5 }]),
+    "a name with markup": ok([{ ...rows[0], name: "<b>Alex</b>" }]),
+    "a long name": ok([{ ...rows[0], name: "A".repeat(17) }]),
+    "an unknown edition": ok([{ ...rows[0], edition: "console" }]),
+    "the same player twice": ok([rows[0], { ...rows[0], name: "alextest" }]),
+    "no rows where they are shown": { status: "ok", total: 12, taken_at: "2026-12-21T04:15:00Z" },
+    "scores beyond the total": ok(rows, 11),
+    "rows that aren't a list": ok({}),
+  };
+  for (const [name, progress] of Object.entries(bad)) {
+    const read = parsed(answer(progress));
+    assert.deepEqual(read && read.kind === "goal" ? read.progress : read, { kind: "unavailable" }, name);
+  }
+  for (const [name, progress] of Object.entries({
+    "after the cutoff": { ...ok(), taken_at: goal.ends_at },
+    "before the goal": { ...ok(), taken_at: "2026-12-18T07:00:00Z" },
+    "a negative total": { ...ok(), total: -1 },
+    "a total in text": { ...ok(), total: "12" },
+    "a huge total": { ...ok(), total: 2 ** 53 },
+    "a bad time": { ...ok(), taken_at: "yesterday" },
+    "an unknown status": { status: "fine" },
+    "no progress": undefined,
+  })) {
+    assert.equal(parsed(answer(progress)), null, name);
+  }
+});
+
+test("the goal itself is read strictly", () => {
+  for (const [name, over] of Object.entries({
+    "an unknown counter": { counter: "emeralds" },
+    "a zero target": { target: 0 },
+    "a target beyond the limit": { target: 1_000_001 },
+    "a fractional target": { target: 2.5 },
+    "a bad day": { end_date: "2027-02-30" },
+    "a bad start": { started_at: "2026-12-20" },
+    "a leaderboard in text": { leaderboard: "yes" },
+    "no cutoff": { ends_at: undefined },
+    "cutoff before start": { ends_at: "2026-12-19T07:00:00Z" },
+    "no ended": { ended: undefined },
+  })) {
+    assert.equal(parsed(answer(ok(), over)), null, name);
+  }
+  assert.equal(parsed({ world: "survival", goal: goal, progress: "ok" }), null);
+});
+
+test("the admin's settings carry a revision and no progress", () => {
+  assert.deepEqual(parseSettings({ world: "survival", revision: 0, goal: null }, "survival"), { world: "survival", revision: 0, goal: null });
+  const read = parseSettings({ world: "survival", revision: 3, goal }, "survival");
+  assert.equal(read?.revision, 3);
+  assert.equal(read?.goal?.counter, "diamond_ore");
+  assert.equal(parseSettings({ world: "survival", revision: -1, goal: null }, "survival"), null);
+  assert.equal(parseSettings({ world: "survival", goal: null }, "survival"), null);
+  assert.equal(parseSettings({ world: "creative", revision: 0, goal: null }, "survival"), null);
+});
+
+test("the words", () => {
+  assert.equal(goalTitle("diamond_ore", 200), "Mine 200 diamond ore blocks");
+  assert.equal(goalTitle("ender_dragon", 1), "Defeat 1 Ender Dragon");
+  assert.equal(goalTitle("crafted", 1500), "Craft 1,500 items");
+  assert.equal(shortDay("2027-01-02"), "Sat, Jan 2");
+  assert.equal(dueLine({ endDate: "2027-01-02", ended: false }), "Together by Sat, Jan 2");
+  assert.equal(dueLine({ endDate: "2027-01-02", ended: true }), "Ended Sat, Jan 2");
+  assert.equal(totalLine(12, 200), "12 of 200");
+  assert.equal(leftLine(12, 200), "188 to go");
+  assert.equal(leftLine(200, 200), "Goal reached!");
+  assert.equal(leftLine(260, 200), "Goal reached!");
+  assert.equal(rowLabel({ edition: "bedrock", name: "Bedrock Two", score: 1234, rank: 1 }), "Rank 1, Bedrock Two, Bedrock, 1,234");
+  assert.equal(stopLine("2026-12-21T04:15:00Z", "Survival", false, "America/Boise"), "Latest stop used: Dec 20, 9:15 PM · Updates when Survival stops");
+  assert.equal(stopLine("2027-01-03T05:00:00Z", "Survival", true, "America/Boise"), "Final count from the stop on Jan 2, 10:00 PM");
+});
+
+test("a lamp lights only once its share of the target is done", () => {
+  assert.equal(litLamps(0, 200), 0);
+  assert.equal(litLamps(9, 200), 0);
+  assert.equal(litLamps(10, 200), 1);
+  assert.equal(litLamps(99, 200), 9);
+  assert.equal(litLamps(100, 200), 10);
+  assert.equal(litLamps(199, 200), 19);
+  assert.equal(litLamps(200, 200), 20);
+  assert.equal(litLamps(5000, 200), 20);
+  assert.equal(litLamps(1, 1), 20);
+  assert.equal(litLamps(0, 1), 0);
+});
+
+test("a contributor's bar is a share of the top score", () => {
+  assert.equal(barWidth(5, 5), 100);
+  assert.equal(barWidth(2, 5), 40);
+  assert.ok(barWidth(1, 1000) >= 2);
+});
+
+test("the board says why it has no rows", () => {
+  const g = (over: Partial<Goal> = {}): Goal => ({ counter: "logs", target: 5, endDate: "2027-01-02", endsAt: "2027-01-03T07:00:00Z", startedAt: "2026-12-20T03:10:00Z", leaderboard: true, ended: false, ...over });
+  assert.equal(boardNote(g(), 12, rows), null);
+  assert.equal(boardNote(g({ leaderboard: false }), 12, null), "The family total is visible. The leaderboard is off.");
+  assert.equal(boardNote(g({ ended: true }), 12, null), "This goal has ended, so there is no leaderboard.");
+  assert.equal(boardNote(g(), 0, []), "The first contributions will appear after the World stops.");
+  assert.equal(boardNote(g(), 12, []), "No contributors are listed for this goal.");
+});
+
+const shown = (rank: number): GoalView => {
+  const read = parsed(answer(ok()));
+  assert.ok(read && read.kind === "goal");
+  return rank ? { kind: "goal", goal: read.goal, progress: read.progress } : { kind: "loading" };
+};
+
+test("a failed read drops the numbers and ranks it can't vouch for, and keeps the goal", () => {
+  const next = afterRead(shown(1), { kind: "failed" });
+  assert.ok(next.kind === "goal");
+  assert.deepEqual(next.progress, { kind: "unavailable" });
+  assert.equal(next.goal.target, 200);
+  assert.deepEqual(afterRead({ kind: "loading" }, { kind: "failed" }), { kind: "failed" });
+  assert.deepEqual(afterRead({ kind: "none" }, { kind: "failed" }), { kind: "failed" });
+});
+
+test("losing access clears the goal and a read that was on its way can't bring it back", () => {
+  const cleared = afterRead(shown(1), { kind: "lost", why: "denied" });
+  assert.deepEqual(cleared, { kind: "lost" });
+  const late = parsed(answer(ok()));
+  assert.ok(late);
+  assert.deepEqual(afterRead(cleared, { kind: "answer", answer: late }), { kind: "lost" });
+  assert.deepEqual(afterRead(cleared, { kind: "failed" }), { kind: "lost" });
+});
+
+test("a later answer replaces the goal: changed, cleared or a different activity", () => {
+  const changed = parsed(answer(ok(rows.slice(0, 1), 5), { target: 300 }));
+  assert.ok(changed);
+  const next = afterRead(shown(1), { kind: "answer", answer: changed });
+  assert.ok(next.kind === "goal" && next.goal.target === 300 && next.progress.kind === "ok" && next.progress.total === 5);
+  assert.deepEqual(afterRead(shown(1), { kind: "answer", answer: { kind: "none" } }), { kind: "none" });
+});
+
+test("a stop finishing is when the numbers are read again", () => {
+  assert.equal(stopped("stopping", "stopped"), true);
+  assert.equal(stopped("ready", "stopped"), true);
+  assert.equal(stopped("stopped", "stopped"), false);
+  assert.equal(stopped(undefined, "stopped"), false);
+  assert.equal(stopped("unknown", "stopped"), true);
+  assert.equal(stopped("ready", "stopping"), false);
+});
+
+test("a lost status check during shutdown still refreshes the totals once", () => {
+  const states = ["ready", "stopping", "unknown", "unknown", "stopped", "stopped"];
+  assert.deepEqual(states.filter((state, index) => stopped(states[index - 1], state)), ["stopped"]);
+});
+
+test("days are Boise's and are added across the days the clocks change", () => {
+  assert.equal(today(new Date("2026-12-20T20:00:00Z")), "2026-12-20");
+  assert.equal(today(new Date("2026-12-21T06:59:00Z")), "2026-12-20");
+  assert.equal(today(new Date("2026-12-21T07:00:00Z")), "2026-12-21");
+  assert.equal(boiseDay("2026-12-20T03:10:00Z"), "2026-12-19");
+  assert.equal(addDays("2027-03-13", 1), "2027-03-14");
+  assert.equal(addDays("2026-12-20", 60), "2027-02-18");
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+  assert.equal(isDay("2027-02-30"), false);
+  assert.equal(isDay("2027-2-3"), false);
+  assert.equal(isDay("2027-02-28"), true);
+});
+
+const NOW = new Date("2026-12-20T20:00:00Z");
+const set = (over: Partial<Goal> = {}): Goal => ({ counter: "diamond_ore", target: 200, endDate: "2027-01-02", endsAt: "2027-01-03T07:00:00Z", startedAt: "2026-12-20T03:10:00Z", leaderboard: true, ended: false, ...over });
+
+test("the form starts from the goal, or from a suggestion", () => {
+  assert.deepEqual(startingForm(set(), NOW), { counter: "diamond_ore", target: "200", endDate: "2027-01-02", leaderboard: true });
+  assert.deepEqual(startingForm(null, NOW), { counter: "diamond_ore", target: "200", endDate: "2027-01-03", leaderboard: true });
+});
+
+test("saving says, before it does, whether progress starts again", () => {
+  assert.equal(restarts(null, { counter: "logs" }), true);
+  assert.equal(restarts(set(), { counter: "diamond_ore" }), false);
+  assert.equal(restarts(set(), { counter: "logs" }), true);
+  assert.equal(restarts(set({ ended: true }), { counter: "diamond_ore" }), true);
+  assert.equal(saveLabel(null, { counter: "logs" }), "Start new goal");
+  assert.equal(saveLabel(set(), { counter: "diamond_ore" }), "Save goal");
+  assert.match(restartLine(set(), { counter: "diamond_ore" }, "Survival"), /keeps your progress/);
+  assert.match(restartLine(set(), { counter: "logs" }, "Survival"), /starts a new goal at zero/);
+  assert.match(restartLine(null, { counter: "logs" }, "Survival"), /new goal starts at zero/);
+  assert.match(restartLine(set({ ended: true }), { counter: "logs" }, "Survival"), /has ended/);
+});
+
+test("the form is held to the site's rules", () => {
+  const form = (over: object = {}) => ({ counter: "diamond_ore" as const, target: "200", endDate: "2027-01-02", leaderboard: true, ...over });
+  assert.deepEqual(check(form(), set(), NOW), { ok: true, target: 200 });
+  for (const target of ["", "0", "-4", "1.5", "1e3", "abc", "1000001", "12345678"]) {
+    const got = check(form({ target }), null, NOW);
+    assert.ok(!got.ok && got.field === "target", target);
+  }
+  assert.deepEqual(check(form({ target: "1000000" }), null, NOW), { ok: true, target: 1_000_000 });
+  assert.ok(!check(form({ endDate: "" }), null, NOW).ok);
+  assert.ok(!check(form({ endDate: "2026-12-19" }), null, NOW).ok);
+  assert.ok(check(form({ endDate: "2026-12-20" }), null, NOW).ok);
+  assert.ok(check(form({ endDate: "2027-02-18" }), null, NOW).ok);
+  const far = check(form({ endDate: "2027-02-19" }), null, NOW);
+  assert.ok(!far.ok && far.field === "endDate" && /60 days/.test(far.message));
+  // A kept starting stop that is too old for the day asked: ninety days on from 30 September.
+  const old = set({ startedAt: "2026-10-01T03:00:00Z", endDate: "2026-12-25" });
+  const late = check(form({ endDate: "2027-01-02" }), old, NOW);
+  assert.ok(!late.ok && late.field === "endDate" && /90 days/.test(late.message));
+  // Starting again takes a new stop, so the old one is no limit.
+  assert.ok(check(form({ endDate: "2027-01-02", counter: "logs" }), old, NOW).ok);
+});
+
+test("the admin's summary names the goal and says nothing a player did", () => {
+  assert.equal(summary(null), "No goal is set.");
+  assert.equal(summary(set()), "Mine 200 diamond ore blocks. Ends Sat, Jan 2. Leaderboard on. Counting from the stop on Sat, Dec 19.");
+  assert.match(summary(set({ ended: true, leaderboard: false })), /^Mine 200 diamond ore blocks\. Ended Sat, Jan 2\. Leaderboard off\./);
+});
+
+test("the progress type has no player data beyond what the board shows", () => {
+  const p: Progress = { kind: "unavailable" };
+  assert.deepEqual(Object.keys(p), ["kind"]);
+});
+
+test("an open page drops names at Boise midnight and waits for the final stop reading", () => {
+  const active = shown(1);
+  const end = Date.parse(goal.ends_at);
+  assert.equal(expireGoal(active, end - 1), active);
+  const expired = expireGoal(active, end);
+  assert.ok(expired.kind === "goal" && expired.goal.ended);
+  assert.deepEqual(expired.progress, { kind: "unavailable" });
+  assert.equal(JSON.stringify(expired).includes("AlexTest"), false);
+  const final = parsed(answer(ok(), { ended: true }));
+  assert.ok(final && final.kind === "goal" && final.progress.kind === "ok");
+  assert.equal(expireGoal(final, end + 1), final);
+  assert.equal(final.progress.rows, null);
+  assert.equal(leftLine(12, 200, true), "188 short of the goal");
+  assert.equal(leftLine(200, 200, true), "Goal reached!");
+});
+
+test("an open admin draft stops promising to keep progress at the end of the Boise day", () => {
+  const settings = set();
+  const draft = { ...startingForm(settings, NOW), endDate: "2027-01-15", target: "300" };
+  const midnight = Date.parse(settings.endsAt);
+  const before = goalAt(settings, midnight - 1);
+  assert.equal(before, settings);
+  assert.equal(saveLabel(before, draft), "Save goal");
+  assert.match(restartLine(before, draft, "Survival"), /keeps your progress/);
+  const ended = goalAt(settings, midnight);
+  assert.ok(ended?.ended);
+  assert.equal(saveLabel(ended, draft), "Start new goal");
+  assert.match(restartLine(ended, draft, "Survival"), /ended.*starts a new goal at zero/);
+  assert.equal(goalAt(ended, midnight - 1), ended);
+  assert.equal(goalAt(null, midnight), null);
+  assert.equal(check(draft, ended, new Date(midnight)).ok, true);
+});
+
+const placed = { ...goal, counter: "blocks_placed", target: 300 };
+
+test("Blocks placed is offered in Creative alone, with the original five kept in every World", () => {
+  const five = ["diamond_ore", "logs", "mob_kills", "crafted", "ender_dragon"];
+  assert.deepEqual(countersFor("survival").map((c) => c.id), five);
+  assert.deepEqual(countersFor("adventure").map((c) => c.id), five);
+  assert.deepEqual(countersFor("creative-two").map((c) => c.id), five);
+  assert.deepEqual(countersFor("creative").map((c) => c.id), [...five, "blocks_placed"]);
+  assert.deepEqual(
+    countersFor("creative").map((c) => c.label),
+    ["Diamond ore mined", "Logs mined", "Mobs defeated", "Items crafted", "Ender Dragons defeated", "Blocks placed"],
+  );
+});
+
+test("Blocks placed says it counts hand placements, not commands, and needs a Creative stop with tracking", () => {
+  const note = counterNote("blocks_placed") ?? "";
+  assert.match(note, /by hand/);
+  assert.match(note, /Commands don’t count/);
+  assert.match(note, /Ledger .*when Creative stops/);
+  assert.equal(counterNote("crafted"), undefined);
+});
+
+test("a Blocks placed goal reads and is worded like the others, and only in Creative", () => {
+  const read = parseGoalAnswer({ world: "creative", goal: placed, progress: ok() }, "creative");
+  assert.ok(read && read.kind === "goal" && read.progress.kind === "ok");
+  assert.equal(read.goal.counter, "blocks_placed");
+  assert.equal(parseSettings({ world: "creative", revision: 2, goal: placed }, "creative")?.goal?.counter, "blocks_placed");
+  assert.equal(goalTitle("blocks_placed", 300), "Place 300 blocks");
+  assert.equal(goalTitle("blocks_placed", 1), "Place 1 block");
+  assert.equal(unitLine("blocks_placed"), "Blocks placed since this goal began");
+  assert.equal(summary(read.goal), "Place 300 blocks. Ends Sat, Jan 2. Leaderboard on. Counting from the stop on Sat, Dec 19.");
+  for (const world of ["survival", "adventure", "creative-two"]) {
+    assert.equal(parseGoalAnswer({ world, goal: placed, progress: ok() }, world), null, world);
+    assert.equal(parseSettings({ world, revision: 2, goal: placed }, world), null, world);
+  }
+  assert.equal(parseSettings({ world: "creative", revision: 2, goal: { ...placed, counter: "placed" } }, "creative"), null);
+});
+
+test("choosing Blocks placed in a World with a running goal starts a new one and asks first", () => {
+  const running = parseSettings({ world: "creative", revision: 1, goal: { ...goal, counter: "crafted", target: 300 } }, "creative")!.goal!;
+  const form = { ...startingForm(running), counter: "blocks_placed" as const };
+  assert.equal(restarts(running, form), true);
+  assert.equal(saveLabel(running, form), "Start new goal");
+  assert.match(restartLine(running, form, "Creative"), /^Changing what counts starts a new goal at zero from Creative’s latest stop\.$/);
+  assert.deepEqual(check(form, running, new Date("2026-12-20T20:00:00Z")), { ok: true, target: 300 });
+  const mine = parseSettings({ world: "creative", revision: 1, goal: placed }, "creative")!.goal!;
+  assert.equal(restarts(mine, { counter: "blocks_placed" }), false);
+});

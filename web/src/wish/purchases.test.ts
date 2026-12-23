@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Purchase, Wish, WishList } from "./api.ts";
-import { canChangePurchase, purchaseOutcome, yourPurchases } from "./purchases.ts";
+import { canChangePurchase, canHold, holdEnd, holdOutcome, purchaseOutcome, unitsLeft, yourPurchases } from "./purchases.ts";
 
 const mark = (yours: number, total = yours, purchased = total >= 1): Purchase => ({ purchased, total, yours });
 const wish = (title: string, extras: Partial<Wish> = {}): Wish => ({ id: title.padEnd(32, "0"), title, ...extras });
@@ -108,4 +108,70 @@ test("a refused purchase says why, in words for a count when the wish asks for s
   assert.equal(purchaseOutcome(wish("A kite", { quantity: 3 }), { quantity: 2 }, taken).message, "Other shoppers already marked some of these. Check how many are left, then try again.");
   const odd = { kind: "problem", code: "teapot", message: "" } as const;
   assert.deepEqual(purchaseOutcome(wish("A ball"), { purchased: true }, odd), { ok: false, message: "We couldn’t save that. Check the wish, then try again." });
+});
+
+const ends = new Date("2026-12-11T09:00:00Z");
+const held = (n: number, total = 0, yours = 0, holdEnds?: Date): Purchase => ({ purchased: false, total, yours, held: n, ...(holdEnds && { holdEnds }) });
+
+test("units on hold are not left to buy, except the one that is the reader's own", () => {
+  const left = (extras: Partial<Wish>) => unitsLeft(wish("kite", extras));
+  assert.equal(left({}), 0, "no purchase state");
+  assert.equal(left({ purchase: mark(0, 0, false) }), 1);
+  assert.equal(left({ purchase: held(1) }), 0, "the only one is held by someone");
+  assert.equal(left({ purchase: held(1, 0, 0, ends) }), 1, "the only one is held for the reader");
+  assert.equal(left({ quantity: 3, purchase: held(2, 1) }), 0);
+  assert.equal(left({ quantity: 3, purchase: held(1, 1) }), 1);
+  assert.equal(left({ quantity: 3, purchase: held(2, 0, 0, ends) }), 2, "one held by someone else, one for the reader");
+  assert.equal(left({ quantity: 2, purchase: held(2, 3) }), 0, "never below none");
+});
+
+test("a shopper holds a unit only while one is neither bought nor held, and they hold none", () => {
+  const can = (extras: Partial<Wish>) => canHold(wish("kite", extras));
+  assert.equal(can({}), false, "no purchase state: the recipient or nothing to shop");
+  assert.equal(can({ purchase: mark(0, 0, false) }), true);
+  assert.equal(can({ purchase: held(1) }), false, "someone holds the only one");
+  assert.equal(can({ purchase: held(1, 0, 0, ends) }), false, "the reader already holds");
+  assert.equal(can({ purchase: mark(0, 1) }), false, "someone bought the only one");
+  assert.equal(can({ quantity: 3, purchase: held(1, 1) }), true, "one is left");
+  assert.equal(can({ quantity: 3, purchase: held(2, 1) }), false, "all are bought or held");
+  assert.equal(can({ quantity: 3, purchase: held(1, 1, 1) }), true, "the reader bought one, and may hold another");
+});
+
+test("a shopper changes a purchase or a hold while one is theirs or a unit is free to buy", () => {
+  const can = (extras: Partial<Wish>) => canChangePurchase(wish("kite", extras));
+  assert.equal(can({ purchase: held(1) }), false, "someone else holds the only one");
+  assert.equal(can({ purchase: held(1, 0, 0, ends) }), true, "held for the reader, to buy or release");
+  assert.equal(can({ quantity: 3, purchase: held(2, 1) }), false, "the rest are held");
+  assert.equal(can({ quantity: 3, purchase: held(1, 1) }), true, "one is free");
+  assert.equal(can({ quantity: 3, purchase: held(2, 1, 1) }), true, "the reader's purchase can be undone");
+});
+
+test("a hold on a family list appears among the reader's purchases until it ends", () => {
+  const lists = [
+    list("a", "Alex", [wish("theirs", { purchase: held(1) }), wish("mine", { purchase: held(1, 0, 0, ends) }), wish("both", { quantity: 3, purchase: held(1, 1, 1, ends) })]),
+    list("b", "Sam", [wish("open", { purchase: mark(0, 0, false) })]),
+  ];
+  assert.deepEqual(yourPurchases(lists).map((group) => `${group.list.name}: ${group.wishes.map((item) => item.title).join(" ")}`), ["Alex: mine both"]);
+});
+
+test("a hold reads as held for 24 hours or released, and a refused one says why", () => {
+  const kite = wish("A kite");
+  assert.deepEqual(holdOutcome(kite, "reserve", null), { ok: true, message: "Holding one of A kite for you for 24 hours." });
+  assert.deepEqual(holdOutcome(kite, "release", null), { ok: true, message: "Released your hold on A kite." });
+  const refused = (code: string) => holdOutcome(kite, "reserve", { kind: "problem", code, message: "" }).message;
+  assert.equal(refused("held"), "Other shoppers are holding the remaining units for now. Try again after their holds end.");
+  assert.equal(refused("already_purchased"), "Every unit of this wish is already marked purchased.");
+  assert.equal(refused("not_shopper"), "Holds are hidden on your own list.");
+  assert.equal(refused("teapot"), "We couldn’t save that. Check the wish, then try again.");
+  const taken = { kind: "problem", code: "held", message: "" } as const;
+  assert.equal(purchaseOutcome(kite, { purchased: true }, taken).message, refused("held"));
+  assert.equal(purchaseOutcome(wish("A kite", { quantity: 3 }), { quantity: 2 }, taken).message, refused("held"));
+});
+
+test("a hold's end names the day and the time, whichever the reader's language", () => {
+  const text = holdEnd(ends, "UTC");
+  assert.match(text, /11/, "the day of the month");
+  assert.match(text, /9/, "the hour");
+  assert.notEqual(text, holdEnd(new Date(ends.getTime() + 60 * 60 * 1000), "UTC"), "an hour later");
+  assert.notEqual(text, holdEnd(new Date(ends.getTime() + 24 * 60 * 60 * 1000), "UTC"), "a day later");
 });

@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"image/png"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -38,6 +40,7 @@ var testUI = fstest.MapFS{
 	"welcome-unavailable.html": {Data: []byte("welcome unavailable")},
 	"checking.html":            {Data: []byte("checking")},
 	"privacy.html":             {Data: []byte("privacy")},
+	"account.html":             {Data: []byte("account")},
 	"soccer.html":              {Data: []byte("soccer")},
 	"minecraft.html":           {Data: []byte("minecraft")},
 	"minecraft-admin.html":     {Data: []byte("minecraft/admin")},
@@ -47,6 +50,7 @@ var testUI = fstest.MapFS{
 	"wish.html":                {Data: []byte("wish")},
 	"wish-shared.html":         {Data: []byte("shared wish list")},
 	"signed-out.html":          {Data: []byte("signed out")},
+	"not-found.html":           {Data: []byte("page not found")},
 	"favicon.svg":              {Data: []byte("<svg/>")},
 	"assets/index-abc123.js":   {Data: []byte("app")},
 }
@@ -647,6 +651,25 @@ func TestPrivacyIsPublic(t *testing.T) {
 	}
 }
 
+// The devices page is one page for everyone, as a Tool's is: it holds nothing
+// private, and its own request, /api/me/devices, is what turns a Visitor away.
+// An expired session or a failing store doesn't stop it loading.
+func TestTheDevicesPageHoldsNothingPrivate(t *testing.T) {
+	srv, _ := newServer(t, nil)
+	for _, cookies := range [][]*http.Cookie{nil, {{Name: session.CookieName, Value: "expired"}}} {
+		res, body := get(t, srv, "/account", cookies...)
+		if res.StatusCode != http.StatusOK || body != "account" {
+			t.Fatalf("cookies %v: %d %q", cookies, res.StatusCode, body)
+		}
+		if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+			t.Fatalf("content-type %q", ct)
+		}
+		if cache := res.Header.Get("Cache-Control"); cache != "no-store" {
+			t.Fatalf("Cache-Control %q", cache)
+		}
+	}
+}
+
 // Let's Plan Soccer is public too: no Sign-in session is needed, and an
 // expired one or a failing session store does not get in the way.
 func TestLetsPlanSoccerIsPublic(t *testing.T) {
@@ -698,9 +721,11 @@ func TestSharedWishListPageIsNotIndexedOrCached(t *testing.T) {
 }
 
 // Sign-in comes back to the Minecraft Launcher, Minecraft Admin, Foundry,
-// Foundry Admin, Lobby Admin, Wish Lists or Let's Plan Soccer (with its
-// ?after=, from a Member link's notice) when it started there, and to The
-// VIP Lobby for anything else, so ?next= can never lead off the site.
+// Foundry Admin, Lobby Admin, Wish Lists, a Member's devices at /account or
+// Let's Plan Soccer (with its
+// ?after=, from a Member link's notice, a Team link's ?team= and the ?signin=
+// mark) when it started there, and to The VIP Lobby for anything else, so
+// ?next= can never lead off the site.
 func TestSigninReturnsToKnownPagesOnly(t *testing.T) {
 	srv, st := newServer(t, fakeAccess{emails: map[string]string{"good": "kid@example.com"}})
 	_ = st.PutMember(context.Background(), store.Member{Email: "kid@example.com", Tools: []string{"minecraft"}})
@@ -719,11 +744,16 @@ func TestSigninReturnsToKnownPagesOnly(t *testing.T) {
 		"/lobby/admin":                  "/lobby/admin",
 		"/lobby/admin/x":                "/",
 		"/wish":                         "/wish",
+		"/account":                      "/account",
+		"/account/":                     "/",
+		"/account?x=1":                  "/",
 		"/wish/":                        "/",
 		"/wish?list=1":                  "/",
 		"//evil.example/wish":           "/",
 		"/soccer":                       "/soccer",
 		"/soccer?after=311111":          "/soccer?after=311111",
+		"/soccer?after=311111&signin=1": "/soccer?after=311111&signin=1",
+		"/soccer?team=2&team=1":         "/soccer?team=2&team=1",
 		"//evil.example/soccer?after=1": "/",
 		"https://evil.example/soccer":   "/",
 		"/soccer/admin":                 "/",
@@ -750,6 +780,59 @@ func TestIndexWithoutBuiltScreens(t *testing.T) {
 	t.Cleanup(srv.Close)
 	if res, _ := get(t, srv, "/"); res.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("got %d", res.StatusCode)
+	}
+}
+
+func TestHomeScreenAssets(t *testing.T) {
+	h := &Handler{UI: os.DirFS("../../web/public")}
+	r := chi.NewRouter()
+	h.Routes(r)
+	getAsset := func(path, contentType string) io.Reader {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET %s: status %d", path, w.Code)
+		}
+		if got := w.Header().Get("Content-Type"); got != contentType {
+			t.Errorf("%s: Content-Type %q, want %q", path, got, contentType)
+		}
+		if got := w.Header().Get("Cache-Control"); got != "public, max-age=3600" {
+			t.Errorf("%s: Cache-Control %q", path, got)
+		}
+		return w.Body
+	}
+
+	var manifest struct {
+		Icons []struct{ Src, Sizes, Type, Purpose string }
+	}
+	if err := json.NewDecoder(getAsset("/manifest.webmanifest", "application/manifest+json")).Decode(&manifest); err != nil {
+		t.Fatal(err)
+	}
+	checkPNG := func(path string, size int) {
+		t.Helper()
+		cfg, err := png.DecodeConfig(getAsset(path, "image/png"))
+		if err != nil {
+			t.Fatalf("%s: decode PNG: %v", path, err)
+		}
+		if cfg.Width != size || cfg.Height != size {
+			t.Errorf("%s: want %dx%d PNG, got %dx%d", path, size, size, cfg.Width, cfg.Height)
+		}
+	}
+	checkPNG("/apple-touch-icon.png", 180)
+	want := map[string]int{"192x192": 192, "512x512": 512, "512x512 maskable": 512}
+	for _, icon := range manifest.Icons {
+		key := icon.Sizes
+		if icon.Purpose != "" && icon.Purpose != "any" {
+			key += " " + icon.Purpose
+		}
+		if size, ok := want[key]; ok && icon.Type == "image/png" {
+			checkPNG(icon.Src, size)
+			delete(want, key)
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("manifest missing PNGs: %v", want)
 	}
 }
 

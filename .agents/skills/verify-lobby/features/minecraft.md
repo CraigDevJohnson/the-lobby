@@ -5,7 +5,9 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 ## Sub-features
 
 - `mc-status` shows each World with its state and its address.
+- `mc-idle` shows the empty Creative world’s estimated stop time and drops it when someone joins.
 - `mc-join` chooses a device from a radio group, and names each Copy button by its own words first.
+- `mc-tell` offers a ready World’s message on all three devices. Only Java and Bedrock offer to include the address.
 - `mc-start` starts a stopped World, and shows it ready once the backend says so.
 - `mc-stop` stops a World after a confirmation.
 - `mc-stop-refused` says someone is playing, and changes nothing.
@@ -18,6 +20,10 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 - `mc-operators` makes a player an operator in each World.
 - `mc-restore` shows backups five at a time, restores a backup of a stopped World after a confirmation that says what will happen, and takes no second restore of that World.
 - `mc-jump` follows the links under the lead to each section's title.
+- `mc-goal-set` sets, edits, restarts, switches the leaderboard off and clears a family goal in Minecraft Admin's Goals section, and says when another change got there first.
+- `mc-goal-read` shows each World's goal on the Launcher: the total against the target, shared ranks, and the line for the stop it was read at. Only a Member with `minecraft` sees it; `minecraft-admin` alone sees settings and no scores.
+- `mc-goal-placed` chooses **Blocks placed** in Creative's goal: the old-backend refusal that keeps a saved goal, a present reading of 0, a start that gains 12 with ranks 1, 1, 3, and no such choice in any other World.
+- `mc-goal-down` keeps the goal and says it can't confirm progress when the backend's totals can't be read, and refuses a new goal with no confirmed stop.
 
 ## How to get to it (user POV)
 
@@ -35,10 +41,79 @@ Preconditions:
 - **Control.** miner@example.test is a Member, and the browser is nobody's. Run `lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin`, `lobby-verify browser fresh` and `lobby-verify browser open /minecraft`, then `lobby-verify browser expect --role alert --text "Sign in to use the Minecraft Launcher."`.
 - **An error page settles nothing.** The Access stand-in stands for Cloudflare, and its control route is at the run's own address: `CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"`. Run `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-page?status=200"`, which answers `204`, and `lobby-verify browser open /minecraft/admin`. The requests line shows `200 GET /api/minecraft/mods` and then `401 GET /api/minecraft/admin/players`: the page asked the players route, which checks the grant. Run `lobby-verify browser expect --role alert --text "Sign in to use Minecraft Admin."` and `lobby-verify browser expect --role heading --name "Players" --absent --timeout 1000`. Then `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-forwarded"` and `lobby-verify browser open /minecraft`.
 - **Sign in.** Press Sign in, say who is signing in, and come back to the page. Run `lobby-verify browser click --role link --name "Sign in"`, `lobby-verify browser fill --role textbox --name "Email" --value "miner@example.test"` and `lobby-verify browser click --role button --name "Sign in"`, then `lobby-verify browser expect --role button --name "Start Survival" --url /minecraft` and `lobby-verify browser expect --role button --name "Stop Creative"`.
+- **Idle stop** (`mc-idle`). After signing in, Creative is ready with a player. Check that it has no time. Have the last player leave, then have someone join again. Only the local stand-in accepts these controls.
+
+```sh
+MC="$(node -p 'require(process.argv[1]).minecraft.url' "$(lobby-verify where)/run.json")"
+lobby-verify browser expect --text "turns itself off around" --absent --timeout 600
+AT="$(node -p 'new Date("2030-01-16T02:40:00Z").toLocaleTimeString("en-US", {hour:"numeric",minute:"2-digit",hour12:true})')"
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/creative-empty"
+lobby-verify browser open /minecraft
+lobby-verify browser expect --text "turns itself off around $AT." --in "region=Creative"
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/creative-busy"
+lobby-verify browser expect --text "turns itself off around" --absent --timeout 40000
+lobby-verify browser expect --role button --name "Stop Creative"
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/creative-empty"
+lobby-verify browser open /minecraft
+lobby-verify browser expect --text "turns itself off around $AT." --in "region=Creative"
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/creative-busy"
+lobby-verify browser click --role button --name "Stop Creative"
+lobby-verify browser expect --role button --name "Keep playing"
+lobby-verify browser click --role button --name "Stop Creative"
+lobby-verify browser expect --role status --text "Someone is still playing in Creative. Ask them to leave first."
+lobby-verify browser click --role button --name "Stop Creative"
+lobby-verify browser expect --text "turns itself off around" --absent --timeout 600
+lobby-verify browser click --role button --name "Keep playing"
+lobby-verify browser expect --text "turns itself off around" --absent --timeout 600
+lobby-verify browser open /minecraft
+lobby-verify browser expect --role button --name "Stop Creative"
+lobby-verify browser expect --text "turns itself off around" --absent --timeout 600
+```
+
+The fixture sends `2030-01-16T02:40:00Z`. Expect **7:40 PM** in Boise or the equivalent in the browser’s time zone. On the first join, leave the page open. The next regular check clears the time and Creative stays ready. On the second join, try to stop Creative before that check. The refusal clears the time, even when you open the confirmation again.
+
+- **Tell someone** (`mc-tell`). Start on Java Edition. The browser offers **Copy message** and refuses the clipboard, so the page selects the message for manual copying. Check that only Creative offers it. The first message has just the Launcher link. Tick **Include the address** and copy again to add the Java address.
+
+```sh
+SITE="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"
+lobby-verify browser expect --role button --name "Start Survival"
+lobby-verify browser expect --role button --name "Copy message, Survival" --absent --timeout 600
+lobby-verify browser expect --role button --name "Copy message, Creative"
+lobby-verify browser expect --role checkbox --name "Include the address, Creative" --state unchecked
+lobby-verify browser expect --role paragraph --text "Creative is up. Join from The Lobby:" --absent --timeout 600
+lobby-verify browser click --role button --name "Copy message, Creative"
+lobby-verify browser expect --role status --text "The message is selected below"
+lobby-verify browser expect --role paragraph --text "Creative is up. Join from The Lobby: $SITE/minecraft"
+lobby-verify browser expect --role paragraph --text "Address: " --absent --timeout 600
+lobby-verify browser click --role checkbox --name "Include the address, Creative"
+lobby-verify browser expect --role paragraph --text "Creative is up. Join from The Lobby:" --absent --timeout 600
+lobby-verify browser click --role button --name "Copy message, Creative"
+lobby-verify browser expect --role paragraph --text "Address: creative.mc.example.test"
+lobby-verify browser expect --role paragraph --text ", port " --absent --timeout 600
+```
+
+Bedrock starts unchecked and includes its port when ticked. Console help has no address option. Return to Java Edition for the next step.
+
+```sh
+lobby-verify browser click --role radio --name "Bedrock"
+lobby-verify browser expect --role checkbox --name "Include the address, Creative" --state unchecked
+lobby-verify browser click --role checkbox --name "Include the address, Creative"
+lobby-verify browser click --role button --name "Copy message, Creative"
+lobby-verify browser expect --role paragraph --text "Creative is up. Join from The Lobby: $SITE/minecraft Address: creative.mc.example.test, port 19132"
+lobby-verify browser click --role radio --name "Console help"
+lobby-verify browser expect --role checkbox --name "Include the address, Creative" --absent --timeout 600
+lobby-verify browser click --role button --name "Copy message, Creative"
+lobby-verify browser expect --role paragraph --text "Creative is up. Join from The Lobby: $SITE/minecraft"
+lobby-verify browser expect --role paragraph --text "Address: " --absent --timeout 600
+lobby-verify browser click --role radio --name "Java Edition"
+```
+
 - **Join.** The device choice is a radio group: `lobby-verify browser expect --role radio --name "Java Edition" --state checked`. Each Copy button's name starts with its own words: `lobby-verify browser expect --role button --name "Copy address, Java, Creative"`. Run `lobby-verify browser click --role radio --name "Bedrock"`, `lobby-verify browser expect --role radio --name "Bedrock" --state checked` and `lobby-verify browser expect --role button --name "Copy port, Creative"`.
 - **Start.** First the control: `lobby-verify file minecraft-stand-in.log --match '"path":"/server/start"' --none`. Run `lobby-verify browser click --role button --name "Start Survival"`. The requests line shows `202 POST /api/minecraft/server/start`. Run `lobby-verify browser expect --role button --name "Stop Survival" --timeout 20000`: the page asks again every 5 seconds until the World is ready. The backend was asked for that World, in the Member's name: `lobby-verify file minecraft-stand-in.log --match '"path":"/server/start"' --match '"member":"miner@example.test"' --match survival`.
+- **Survival is ready** (`mc-tell`). Both Worlds now offer a message. Run `lobby-verify browser expect --role button --name "Copy message, Survival"`, `lobby-verify browser expect --role checkbox --name "Include the address, Survival" --state unchecked` and `lobby-verify browser expect --role button --name "Copy message, Creative"`.
 - **Stop refused.** Run `lobby-verify browser click --role button --name "Stop Creative"`, `lobby-verify browser expect --text "Stop Creative? It stops only if nobody is playing in it."`, `lobby-verify browser click --role button --name "Stop Creative"` (the question's own button, in the first one's place) and `lobby-verify browser expect --role status --text "Someone is still playing in Creative. Ask them to leave first."`. The requests line shows `409 POST /api/minecraft/server/stop`. The World is as it was: `lobby-verify browser expect --role button --name "Stop Creative"`.
-- **Stop.** First the control, that a press alone sends nothing: `lobby-verify browser click --role button --name "Stop Survival"` and `lobby-verify file minecraft-stand-in.log --match '"path":"/server/stop"' --match survival --none`. Run `lobby-verify browser click --role button --name "Stop Survival"` again, which is now the question's own button. The requests line shows `202 POST /api/minecraft/server/stop`. Run `lobby-verify browser expect --role button --name "Start Survival" --timeout 20000`.
+- **Stop.** First the control, that a press alone sends nothing: `lobby-verify browser click --role button --name "Stop Survival"` and `lobby-verify file minecraft-stand-in.log --match '"path":"/server/stop"' --match survival --none`. Run `lobby-verify browser click --role button --name "Stop Survival"` again, which is now the question's own button. The requests line shows `202 POST /api/minecraft/server/stop`. Run `lobby-verify browser expect --role button --name "Copy message, Survival" --absent --timeout 600` as Survival shuts down, then `lobby-verify browser expect --role button --name "Start Survival" --timeout 20000`.
+- **Survival has stopped** (`mc-tell`). Only Creative still offers a message. Run `lobby-verify browser expect --role button --name "Copy message, Survival" --absent --timeout 600` and `lobby-verify browser expect --role button --name "Copy message, Creative"`.
 - **Mods.** Run `lobby-verify browser open /minecraft/admin`, `lobby-verify browser expect --role switch --name "Stand-in Builder in Survival" --state checked` and `lobby-verify browser click --role switch --name "Stand-in Builder in Survival"`. The requests line shows `200 POST /api/minecraft/mods`. Run `lobby-verify browser expect --role status --text "Stand-in Builder is off in Survival from its next start."` and `lobby-verify browser expect --text "Changed this visit" --count 1`, `lobby-verify browser open /minecraft/admin` and `lobby-verify browser expect --role switch --name "Stand-in Builder in Survival" --state unchecked`. Creative keeps it: `lobby-verify browser expect --role switch --name "Stand-in Builder in Creative" --state checked`. A reload starts a new visit: `lobby-verify browser expect --text "Changed this visit" --absent --timeout 1000`. The row's header is the mod's name alone: `lobby-verify browser expect --role rowheader --name "Stand-in Builder"`. More folds a long summary only where the grid stacks, under 48rem with two Worlds. lobby-verify's window is wider, so the recipe doesn't drive it.
 - **Mods down.** The stand-in answers `GET /mods` as the Launcher does when it can't read them, until told otherwise. Its control route is at its own address, which the run records: `MC="$(node -p 'require(process.argv[1]).minecraft.url' "$(lobby-verify where)/run.json")"`, then `curl -sS -X POST "$MC/cdn-cgi/stand-in/mods-down"`, which answers `204`. Run `lobby-verify browser open /minecraft/admin`. The requests line shows `503 GET /api/minecraft/mods`. Run `lobby-verify browser expect --role alert --text "We can’t load the mods right now."`, `lobby-verify browser expect --role heading --name "Players"`, `lobby-verify browser expect --role heading --name "Operators"`, `lobby-verify browser expect --role heading --name "Backups"`, `lobby-verify browser expect --role button --name "Add player"` and `lobby-verify browser expect --role switch --absent --timeout 1000`. The worlds come from the operators, by id: `lobby-verify browser expect --role heading --name "survival" --count 2`. Run `lobby-verify browser click --role button --name "Retry"` and `lobby-verify browser expect --text "Checked just now. We still can’t load the mods."`. Then `curl -sS -X POST "$MC/cdn-cgi/stand-in/mods-up"`, `lobby-verify browser click --role button --name "Retry"`, `lobby-verify browser expect --role heading --name "Mods" --state focused` and `lobby-verify browser expect --role switch --name "Stand-in Builder in Survival"`. The stand-in's log shows both answers: `lobby-verify file minecraft-stand-in.log --match '"path":"/mods"' --match '"status":502'`.
 - **Mods behind an error page.** Run `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-page?status=502"` and `lobby-verify browser open /minecraft/admin`. The requests line shows `502 GET /api/minecraft/mods` and `200 GET /api/minecraft/admin/players`. Run `lobby-verify browser expect --role alert --text "We can’t load the mods right now." --in "region=Mods"`, `lobby-verify browser expect --role heading --name "Players"` and `lobby-verify browser expect --role button --name "Remove VerifyPlayer"`. The stand-in for Cloudflare answered, not the site: `lobby-verify file access-stand-in.log --match "answered in place of the site" --match '"status":502'`. Then `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-forwarded"`, `lobby-verify browser click --role button --name "Retry" --in "region=Mods"` and `lobby-verify browser expect --role switch --name "Stand-in Builder in Survival"`.
@@ -55,10 +130,29 @@ Preconditions:
 - **Jump links.** For each of Mods, Players, Operators and Backups, run `lobby-verify browser click --role link --name "Players" --in "navigation=Sections"` and `lobby-verify browser expect --role heading --name "Players" --state focused --url /minecraft/admin#players`.
 - **The grant taken away, with the mods behind an error page.** The page has the grant, and the mods go behind an error page: `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-page?status=502"`. miner@example.test loses minecraft-admin: `lobby-verify cli -- site member add miner@example.test minecraft`. Run `lobby-verify browser fill --role textbox --name "Java account name" --value "SecondPlayer"` and `lobby-verify browser click --role button --name "Add player"`. The requests line shows `403 POST /api/minecraft/admin/players` and no read of the mods after it. The section's answer takes the page at once: `lobby-verify browser expect --role alert --text "You don’t have access to this Tool."`, `lobby-verify browser expect --role paragraph --text "You don’t have access to this Tool." --state focused` and `lobby-verify browser expect --role heading --name "Players" --absent --timeout 1000`. The error page answered only the read in **Mods behind an error page**: `lobby-verify file access-stand-in.log --match "answered in place of the site" --match '"status":502' --count 1`. Then `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-forwarded"`, give the grant back with `lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin`, and run `lobby-verify browser open /minecraft/admin` and `lobby-verify browser expect --role heading --name "Players"`.
 - **The grant taken away.** miner@example.test loses minecraft-admin while the page is open: `lobby-verify cli -- site member add miner@example.test minecraft`. Run `lobby-verify browser fill --role textbox --name "Java account name" --value "SecondPlayer"` and `lobby-verify browser click --role button --name "Add player"`. The requests line shows `403 POST /api/minecraft/admin/players` and no read of the mods after it. The page's own panel takes over, and no section says it couldn't confirm the change: `lobby-verify browser expect --role alert --text "You don’t have access to this Tool."`, `lobby-verify browser expect --text "couldn’t confirm" --absent --timeout 1000` and `lobby-verify browser expect --role heading --name "Players" --absent --timeout 1000`. Give the grant back: `lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin`.
+
+### Family goals (`mc-goal-*`)
+
+The stand-in also answers `GET /server/totals` from invented stops of AlexTest, Bedrock Two, BuilderTest and LoneMiner (Bedrock Two and BuilderTest tie). Each World has one confirmed stop an hour old. `POST "$MC/cdn-cgi/stand-in/totals-stop?world=survival"` adds a later stop for that World. Four counters increase and Ender Dragons stay at zero. `totals-down` and `totals-up` make the route answer `502` `totals_unconfirmed` and recover; `totals-missing?world=` and `totals-found?world=` make a World answer `404` `no_totals`. The clock tests in `internal/minecraft/goals_test.go` and `web/src/minecraft/goals.test.ts` cover the end of the last Boise day.
+
+Members: owner@example.test with `minecraft` and `minecraft-admin`, player@example.test with `minecraft`, builder@example.test with `minecraft-admin`. Scope a control to one World with `--in "form=Survival goal"` and a card with `--in "article=Mine 100 diamond ore blocks"`.
+
+- **Set** (`mc-goal-set`). On `/minecraft/admin`, `lobby-verify browser fill --role textbox --name "Target" --value "100" --in "form=Survival goal"`, then `click --role button --name "Start new goal"`. The requests line shows `200 POST /api/minecraft/admin/goal`; `expect --role status --text "A new goal started in Survival."`. A target of `0` says `Enter a whole number from 1 to 1,000,000.` and sends nothing.
+- **Read before and after a stop** (`mc-goal-read`). `/minecraft` shows `The first contributions will appear after the World stops.`. After `totals-stop`, reopen the page. It shows `98 of 100`, `2 to go` and the list `Contributors` with `Rank 1, AlexTest, Java, 40`, two `Rank 2` rows and `Rank 4, LoneMiner, Java, 3`. The requests line holds one `GET /api/minecraft/goal?world=survival`, not two.
+- **Edit keeps progress, a new activity asks.** Changing the target shows `Save goal`; saving keeps `98 of 60` and `Goal reached!`. Changing what counts shows `Start new goal` and asks `Start a new goal in Survival?` before anything is sent; `Keep it` sends nothing; `Yes, start new` starts at zero.
+- **Narrow screens.** With two goals and at least one later stop, verify both `Contributors` lists at 320 and 390 px, including with double text. Check the activity and full date in Admin. At a width of 24 rem or less, use the `Ender Dragons defeated` radio in `form=Survival goal`. Check that starting over asks first, then keep the current goal.
+- **Leaderboard off.** Uncheck `Show who contributed` and save. The card says `The family total is visible. The leaderboard is off.`, has no `Contributors` list, `GET /api/minecraft/goal` has no `players`, and `minecraft-stand-in.log` shows `leaderboard=0` for it.
+- **Clear.** `Clear goal in Survival` asks, `Keep it` sends nothing, `Yes, clear` sends `POST /api/minecraft/admin/goal/clear`, and the Launcher card goes.
+- **Another change got there first.** Read `revision` from `GET /api/minecraft/admin/goal?world=creative --as-browser`, send a valid `POST` with it by `lobby-verify http`, then press Save in the open page. Send JSON writes with `--header "Content-Type: application/json"`. It shows `409 POST` and `This goal was changed by someone else. Its latest settings are shown.`, the form holds the latest target, and a second Save works. The same revision sent twice by `http` answers `409` `conflict`.
+- **Failed reads** (`mc-goal-down`). After `totals-down`, the card names the goal but says `We can’t confirm the family’s progress right now.` with `Try again` and no rows, and `GET /api/minecraft/goal` answers `200` with `"status":"unavailable"`. After `totals-up`, `Try again` brings the rows back. With `totals-down`, `Start new goal` on a World with no goal answers `503` and `no goal was saved`; with `totals-missing?world=survival` it answers `409` and says the World has no confirmed stop yet.
+- **Grants.** player@: `GET /api/minecraft/goal` is `200` with `players`, and `GET`/`POST /api/minecraft/admin/goal` and `/clear` are `403` `no_access`. builder@: the goal read is `403`, the settings read is `200` with `revision` and no `progress`, `total`, `players` or `score`, and the Launcher shows no `Family goals`. Signed out, both are `401` `signed_out`. Taking `minecraft` from owner@ with `site member add` makes the next goal read `403`; giving it back makes it `200`.
+- **Privacy and logs.** `/privacy` says `A Minecraft family goal can list the usernames of the players who contributed and their scores.` `site.log`, `table-stand-in.log` and `minecraft-stand-in.log` hold no `AlexTest` and no `Bedrock Two`.
+
 - **Proof.** For each action, report its control, the files of the action and of the check after it, and the request in `minecraft-stand-in.log`.
 
 ## Gotchas
 
+- This browser can show the selected message. It cannot verify a phone’s share sheet or a successful clipboard write.
 - The stand-in is not the Launcher. The recipe shows what the pages and the site ask for and what they do with the answers. The real Launcher is the minecraft repo's, and its own verification skill drives it. `--minecraft-backend` names one you already run on this computer. Doctor then checks only that it answers, and warns that whatever that program can reach, the run can change.
 - The stand-in moves a start or a stop on with each status check that names a Member. An `http GET /api/minecraft/server --as-browser` in between is one of them.
 - The `/mods` and Minecraft Admin requests name no Member to the backend, on purpose.
@@ -67,3 +161,8 @@ Preconditions:
 - The site never passes a backend's error page on, so a page that isn't the site's comes from the Access stand-in, which is Cloudflare in a run. `POST /cdn-cgi/stand-in/mods-page?status=N` on its address makes it answer `/api/minecraft/mods` with an HTML page of that status in place of the site, until `mods-forwarded`. It takes the request only with no `Origin`, and nothing else is answered that way.
 - The stand-in answers the players and the operators at once. A removal whose operators are slow to read, as a busy Launcher's can be, is not driven.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.
+- **Blocks placed** (`mc-goal-placed`). Creative's goal alone offers `Blocks placed` in `What counts`. The stand-in reports `blocks_placed` for Creative only, and a stop adds 5 for AlexTest, 5 for BuilderTest and 2 for LoneMiner, so every stop gains 12, with ranks 1, 1, 3. The first stop reads 0, so a goal started at once begins at a present zero.
+  - **Old backend.** `POST "$MC/cdn-cgi/stand-in/placement-down"` makes the stand-in an older backend: no `blocks_placed` in its totals and `400 bad_request` for the counter. Save `Items crafted` in `form=Creative goal` first. Choose `Blocks placed`, press `Start new goal`, then `Yes, start new`. The requests line shows `409 POST /api/minecraft/admin/goal`, the page's alert starts `Nothing changed. The latest Creative stop has no placement count.`, the summary still says `Craft 300 items`, and `GET /api/minecraft/admin/goal?world=creative --as-browser` shows the same `revision` and `"counter":"crafted"`. `placement-up` ends it, and the same save then answers `200` and starts the goal at `0 of 300`.
+  - **Rankings.** After `POST "$MC/cdn-cgi/stand-in/totals-stop?world=creative"` and a reload, `/minecraft` shows `Place 300 blocks`, `12 of 300`, and `Rank 1, AlexTest, Java, 5`, `Rank 1, BuilderTest, Java, 5` and `Rank 3, LoneMiner, Java, 2`. Two reads of `GET /api/minecraft/goal?world=creative --as-browser` give the same body. Switching `Show who contributed` off drops the rows and keeps the total, and taking `minecraft` from owner@ makes the read `403`.
+  - **Other Worlds.** `form=Survival goal` has no `Blocks placed` in the menu. At 384 px wide or less the activities are radios: `form=Survival goal` has five and no `Blocks placed`, `form=Creative goal` has six. The helper's window is 1280 px, so resize a copy of the page with `Emulation.setDeviceMetricsOverride` on the run's own browser. `lobby-verify http` sends `POST /api/minecraft/admin/goal` with `world` `survival` and `counter` `blocks_placed` and gets `400` `bad_request` with `Blocks placed can only be counted in Creative.`, and `minecraft-stand-in.log` shows no totals request for it.
+  - **Words.** With `Blocks placed` chosen the form says `Ledger counts blocks placed by hand when Creative stops. Commands don’t count.`

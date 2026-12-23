@@ -12,6 +12,7 @@ const screens: Record<Page, () => Promise<ReactNode>> = {
       <WelcomePage notice={signInNotice(new URLSearchParams(window.location.search))} />
     )),
   checking: () => import("./App").then(({ App }) => <App />),
+  "not-found": () => import("./NotFound").then(({ NotFound }) => <NotFound />),
   privacy: () => import("./Privacy").then(({ Privacy }) => <Privacy />),
   soccer: () => import("./soccer/LetsPlanSoccer").then(({ LetsPlanSoccer }) => <LetsPlanSoccer />),
   minecraft: () => import("./minecraft/Launcher").then(({ Launcher }) => <Launcher />),
@@ -22,6 +23,7 @@ const screens: Record<Page, () => Promise<ReactNode>> = {
   wish: () => import("./wish/WishLists").then(({ WishLists }) => <WishLists />),
   "wish-shared": () => import("./wish/SharedWishList").then(({ SharedWishList }) => <SharedWishList />),
   "signed-out": () => import("./SignedOut").then(({ SignedOut }) => <SignedOut />),
+  account: () => import("./Account").then(({ Account }) => <Account />),
   devices: () => import("./Devices").then(({ FamilyDevices }) => <FamilyDevices />),
 };
 

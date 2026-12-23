@@ -156,6 +156,14 @@ export function offersSignOut(r: Roster, email: string): boolean {
   return !!m && m.devices > (m.email === r.you ? 1 : 0);
 }
 
+// offersInvite says whether that row offers Copy invite: someone else who is
+// signed in on no device, so the line to send may still be needed. The page
+// can't tell that they never signed in, only that they are not now.
+export function offersInvite(r: Roster, email: string): boolean {
+  const m = r.members.find((m) => m.email === email);
+  return !!m && m.email !== r.you && m.devices === 0;
+}
+
 // What a change's outcome says about a Member's row, as the list it answered
 // with had it: their Tools and devices, or null once they have no row.
 export type Seen = { tools: readonly string[]; devices: number } | null;

@@ -6,16 +6,18 @@
 // real backend is the minecraft repo's Launcher, and nothing here shows
 // anything about it, Crafty Controller or any game.
 //
-// It answers what the Launcher answers, checked against lambda/launcher
-// (server.go, allowlist.go, operators.go, mods.go, archives.go, restore.go)
-// in the minecraft repo at e67e296, 2026-11-29: its routes, the bodies it
-// refuses, its codes and its shapes. The site's contract,
-// docs/minecraft-backend.md, leaves some of those out. SKILL.md says when to
+// It models the routes and responses the recipes use, checked against
+// lambda/launcher (launcher.go, server.go, allowlist.go, operators.go,
+// mods.go, archives.go, restore.go) at 262bfe0 in minecraft.
+// The five shared goal counters follow lambda/launcher/totals.go at
+// fcf3de5 in minecraft (PR #164 for the-lobby #282). This local stand-in
+// models scores with invented data. It does not check the AWS site role.
+// The fixture has only ordinary archives. SKILL.md says when to
 // compare again. The Launcher has no health check, so this stand-in's own is
 // at an address the Launcher could never have.
 //
 // It holds two invented worlds. Survival is stopped at first, and starts and
-// stops. Creative is ready and somebody is playing there, so it will not stop.
+// stops. Creative starts ready with somebody playing.
 // A start or a stop is under way until the next status check that names a
 // Member; that check still says starting or stopping, and the one after it
 // says ready or stopped. Lobby Admin's Site card names no Member, so it moves
@@ -31,14 +33,29 @@
 // goes through. Like the health check, these are at addresses the Launcher
 // could never have, and the site never forwards a request to them.
 //
+// It also answers GET /server/totals, the family goals' counts, from
+// invented stops. Each world starts with one confirmed stop; POST
+// /cdn-cgi/stand-in/totals-stop adds a later one that raises every player's
+// score (AlexTest, Bedrock Two, BuilderTest and LoneMiner, who are invented
+// and never an account). totals-down makes the route answer the backend's 502
+// totals_unconfirmed until totals-up; totals-missing and totals-found make a
+// world answer 404 no_totals and stop.
+//
+// The Creative-only blocks_placed counter follows docs/minecraft-backend.md.
+// The first stop reports zero. From placement-down until placement-up the
+// stand-in mimics the older Launcher, which omits the key from totals and
+// answers placement queries with 400 bad_request.
+//
 // usage: minecraft-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
 
 const { serve, target, log } = require("./lib/local");
 
 const HEALTH = "/cdn-cgi/stand-in/health";
+const CREATIVE = /^\/cdn-cgi\/stand-in\/creative-(empty|busy)$/;
 // What a recipe has made unreadable: "mods", "operators" or both.
-const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators)-(down|up)$/;
+const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators|totals|placement)-(down|up)$/;
+const TOTALS = /^\/cdn-cgi\/stand-in\/totals-(stop|missing|found)$/;
 const down = new Set();
 const WORLDS = [
   { id: "survival", name: "Survival", state: "stopped", busy: false, operators: [] },
@@ -67,9 +84,11 @@ const OLDER = [1, 2, 3, 4, 5, 6].map((day) => ({
 // The one name no account has.
 const NOBODY = "nobodybythatname";
 
-const status = ({ id, name, state }) => {
+const status = ({ id, name, state, busy }) => {
   const address = `${id}.mc.example.test`;
-  return { name, state, connection: { java: { address }, bedrock: { address, port: 19132 } } };
+  const result = { name, state, connection: { java: { address }, bedrock: { address, port: 19132 } } };
+  if (id === "creative" && state === "ready" && !busy) result.idle_stop_at = "2030-01-16T02:40:00Z";
+  return result;
 };
 const mods = () => ({ worlds: WORLDS.map(({ id, name }) => ({ id, name, mods: [{ ...MOD, enabled: enabled[id] }] })) });
 const same = (a, b) => a.edition === b.edition && a.name.toLowerCase() === b.name.toLowerCase();
@@ -121,7 +140,96 @@ const BAD = refuse("bad_request", 400);
 // What the Launcher answers when it cannot read the mods.
 const UNREAD_MODS = [502, { code: "mods_unconfirmed" }];
 const UNREAD_OPERATORS = [502, { code: "operators_unconfirmed" }];
+
+// ---- Family goals: invented stops and counts ----
+const COUNTERS = ["diamond_ore", "logs", "mob_kills", "crafted", "ender_dragon"];
+const PLACED = "blocks_placed";
+const PLACED_WORLD = "creative";
+const PLACED_BY_STOP = { AlexTest: 5, "Bedrock Two": 0, BuilderTest: 5, LoneMiner: 2 };
+// What one more stop adds for a player's base, by counter.
+const FACTOR = { diamond_ore: 1, logs: 10, mob_kills: 2, crafted: 5, ender_dragon: 0 };
+const PLAYERS = [
+  { edition: "java", name: "AlexTest", base: 40, first: 300 },
+  { edition: "bedrock", name: "Bedrock Two", base: 25, first: 200 },
+  // The same as Bedrock Two, so they share a place.
+  { edition: "java", name: "BuilderTest", base: 25, first: 150 },
+  { edition: "java", name: "LoneMiner", base: 3, first: 20 },
+];
+// A stop is taken on a whole second, as the backend stamps it.
+const whole = (ms) => Math.floor(ms / 1000) * 1000;
+const stamp = (ms) => new Date(whole(ms)).toISOString().replace(".000Z", "Z");
+const cumulative = (stops) => {
+  const scores = {};
+  const total = {};
+  for (const counter of COUNTERS) {
+    total[counter] = 100;
+    for (const p of PLAYERS) {
+      const score = (p.first + p.base * stops) * (FACTOR[counter] || 0);
+      (scores[p.name] ||= {})[counter] = score;
+      total[counter] += score;
+    }
+    total[counter] += 5 * stops * (FACTOR[counter] || 0);
+  }
+  total[PLACED] = 0;
+  for (const { name } of PLAYERS) {
+    scores[name][PLACED] = PLACED_BY_STOP[name] * stops;
+    total[PLACED] += scores[name][PLACED];
+  }
+  return { scores, total };
+};
+// Each world's confirmed stops, oldest first: one an hour ago, then one more
+// for each totals-stop.
+const stops = Object.fromEntries(WORLDS.map(({ id }) => [id, [{ at: whole(Date.now() - 3600_000), n: 0 }]]));
+const missing = new Set();
+const SECOND = 1000;
+
+function totals(query) {
+  const id = query.get("world");
+  const counter = query.get("counter");
+  const fields = counter === null ? ["world"] : ["world", "counter", "start", "before", "leaderboard"];
+  if (!id || !/^[a-z][a-z0-9-]{0,31}$/.test(id) || query.size !== fields.length || fields.some((field) => !query.has(field))) return BAD;
+  const start = Date.parse(query.get("start") || "");
+  const before = Date.parse(query.get("before") || "");
+  const board = query.get("leaderboard");
+  if (counter !== null) {
+    const placed = counter === PLACED && id === PLACED_WORLD && !down.has("placement");
+    if (!(COUNTERS.includes(counter) || placed) || !["0", "1"].includes(board) || !(before > start) || before - start > 120 * 86400_000) return BAD;
+    if (stamp(start) !== query.get("start") || stamp(before) !== query.get("before")) return BAD;
+  }
+  if (down.has("totals")) return [502, { code: "totals_unconfirmed" }];
+  const world = worldOf(id);
+  if (!world) return refuse("unknown_world");
+  if (missing.has(world.id)) return refuse("no_totals", 404);
+  const list = stops[world.id];
+  const last = list[list.length - 1];
+  if (counter === null) {
+    const read = cumulative(last.n).total;
+    if (world.id !== PLACED_WORLD || down.has("placement")) delete read[PLACED];
+    return [200, { world: world.id, taken_at: stamp(last.at), totals: read }];
+  }
+  const first = list.find((each) => each.at === start);
+  if (!first) return refuse("no_totals", 404);
+  const upTo = list.findLast((each) => each.at < before);
+  const from = cumulative(first.n);
+  const to = cumulative(upTo.n);
+  const result = { world: world.id, counter, start: query.get("start"), taken_at: stamp(upTo.at), total: to.total[counter] - from.total[counter] };
+  if (board === "1") {
+    const rows = PLAYERS.map(({ edition, name }) => ({ edition, name, score: to.scores[name][counter] - from.scores[name][counter] }))
+      .filter((row) => row.score > 0)
+      .sort((a, b) => b.score - a.score || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    result.players = rows.map((row) => ({ ...row, rank: 1 + rows.filter((other) => other.score > row.score).length }));
+  }
+  return [200, result];
+}
+
+// A later confirmed stop: a second after the last, or now if that is later.
+function stopAgain(world) {
+  const list = stops[world.id];
+  const last = list[list.length - 1];
+  list.push({ at: Math.max(whole(Date.now()), last.at + SECOND), n: last.n + 1 });
+}
 const ROUTES = {
+  "GET /server/totals": ({ query }) => totals(query),
   "GET /server": ({ query, member }) => {
     const one = query.get("world");
     if (one && !worldOf(one)) return refuse("unknown_world");
@@ -209,10 +317,21 @@ function answer(req, res, body) {
   const pathname = url ? url.pathname : "";
   const route = ROUTES[`${req.method} ${pathname}`];
   const outage = OUTAGE.exec(pathname);
+  const creative = CREATIVE.exec(pathname);
+  const totalsStep = TOTALS.exec(pathname);
   let code;
   let value;
   if (req.method === "GET" && pathname === HEALTH) code = 204;
-  else if (req.method === "POST" && outage) {
+  else if (req.method === "POST" && creative) {
+    worldOf("creative").busy = creative[1] === "busy";
+    code = 204;
+  } else if (req.method === "POST" && totalsStep) {
+    const world = orFirst(url.searchParams.get("world"));
+    if (totalsStep[1] === "stop") stopAgain(world);
+    else if (totalsStep[1] === "missing") missing.add(world.id);
+    else missing.delete(world.id);
+    code = 204;
+  } else if (req.method === "POST" && outage) {
     if (outage[2] === "down") down.add(outage[1]);
     else down.delete(outage[1]);
     code = 204;

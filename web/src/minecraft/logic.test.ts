@@ -6,6 +6,7 @@ import {
   announcements,
   canStart,
   canStop,
+  canTellWorld,
   cardId,
   describe,
   hasDetails,
@@ -24,6 +25,7 @@ import {
   unconfirmed,
   UNNAMED,
   worldKey,
+  worldTellAddress,
   type ServerState,
   type World,
 } from "./logic.ts";
@@ -58,6 +60,55 @@ test("parseStatus drops connection values it can't use rather than guessing", ()
   assert.deepEqual(badPort?.connection, { java: { address: "mc.example.net" } });
 });
 
+test("only the ready world with an idle stop reports its approximate local time", () => {
+  const ready = { id: "creative", state: "ready" };
+  const local = new Date(2026, 9, 11, 19, 40);
+  const worlds = parseWorlds({
+    worlds: [{ ...ready, idle_stop_at: local.toISOString() }, { id: "survival", state: "ready" }],
+  })!;
+  assert.equal(worlds[0].idleStopAt, local.getTime());
+  assert.equal(describe(worlds[0]).idleMessage, "Nobody's playing. It turns itself off around 7:40 PM.");
+  assert.equal(describe(worlds[1]).idleMessage, undefined);
+  assert.equal(allUnconfirmed(worlds)[0].idleStopAt, undefined);
+  assert.equal(parseWorlds({ worlds: [ready] })![0].idleStopAt, undefined);
+});
+
+test("the idle estimate rounds to the nearest five minutes, including across midnight", () => {
+  const message = (hour: number, minute: number, second: number) => {
+    const idle_stop_at = new Date(2026, 9, 11, hour, minute, second).toISOString();
+    return describe(parseStatus({ state: "ready", idle_stop_at })!).idleMessage;
+  };
+  assert.match(message(19, 42, 29)!, /around 7:40 PM\.$/);
+  assert.match(message(19, 42, 30)!, /around 7:45 PM\.$/);
+  assert.match(message(23, 59, 0)!, /around 12:00 AM\.$/);
+});
+
+test("a UTC estimate uses the viewer's clock even when the calendar day differs", () => {
+  const previous = process.env.TZ;
+  try {
+    process.env.TZ = "America/Boise";
+    const status = parseStatus({ state: "ready", idle_stop_at: "2030-01-16t02:40:00z" })!;
+    assert.equal(describe(status).idleMessage, "Nobody's playing. It turns itself off around 7:40 PM.");
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});
+
+test("an idle stop needs a valid instant and a confirmed ready state", () => {
+  const at = "2026-10-11T19:40:00.123456789-06:00";
+  assert.equal(parseStatus({ state: "ready", idle_stop_at: at })?.idleStopAt, Date.UTC(2026, 9, 12, 1, 40, 0, 123));
+  for (const state of STATES.filter((s) => s !== "ready")) {
+    assert.equal(parseStatus({ state, idle_stop_at: at })!.idleStopAt, undefined);
+  }
+  for (const idle_stop_at of [
+    null, 42, "now", "2026-10-11", "2026-10-11T19:40:00", "2026-02-30T19:40:00Z",
+    "2026-10-11T24:00:00Z", "0001-01-01T00:00:00Z", "2026-10-11T19:40:00+24:00",
+  ]) {
+    assert.deepEqual(parseStatus({ state: "ready", idle_stop_at }), parseStatus({ state: "ready" }));
+  }
+});
+
 test("a last-known state is kept only beside unknown", () => {
   assert.equal(parseStatus({ state: "unknown", last_known: "ready" })?.lastKnown, "ready");
   assert.equal(parseStatus({ state: "stopped", last_known: "ready" })?.lastKnown, undefined);
@@ -83,6 +134,22 @@ test("javaAddress adds a port only when there is one", () => {
   assert.equal(javaAddress({ address: "mc.example.net" }), "mc.example.net");
   assert.equal(javaAddress({ address: "mc.example.net", port: 25570 }), "mc.example.net:25570");
   assert.equal(javaAddress({ address: "2001:db8::1", port: 25570 }), "[2001:db8::1]:25570");
+});
+
+test("only a ready World can be announced", () => {
+  assert.deepEqual(STATES.filter(canTellWorld), ["ready"]);
+});
+
+test("a World message can include only the selected device's connection details", () => {
+  const connection = {
+    java: { address: "2001:db8::1", port: 25570 },
+    bedrock: { address: "bedrock.example.test", port: 19132 },
+  };
+  assert.equal(worldTellAddress(connection, "java"), "[2001:db8::1]:25570");
+  assert.equal(worldTellAddress(connection, "bedrock"), "bedrock.example.test, port 19132");
+  assert.equal(worldTellAddress(connection, "console"), undefined);
+  assert.equal(worldTellAddress({ java: connection.java }, "bedrock"), undefined);
+  assert.equal(worldTellAddress({ bedrock: connection.bedrock }, "java"), undefined);
 });
 
 test("only a stopped or failed server offers Start", () => {

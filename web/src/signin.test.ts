@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { signInHeld, signInNotice } from "./signin.ts";
+import { isStandaloneDisplay, signInHeld, signInNotice } from "./signin.ts";
 
 const notice = (query: string) => signInNotice(new URLSearchParams(query));
 const addressIn = (as: string) => notice(`signin=not-invited&as=${encodeURIComponent(as)}`);
@@ -55,6 +55,15 @@ test("a masked address is at most 29 characters", () => {
 
 test("as= counts only with not-invited", () => {
   assert.deepEqual(notice("signin=failed&as=j%E2%80%A6%40example.test"), { kind: "failed" });
+});
+
+test("either the display mode or the iPhone Home Screen flag selects the app guidance", () => {
+  const match = (mode: string) => (query: string) => ({ matches: query === `(display-mode: ${mode})` });
+  assert.equal(isStandaloneDisplay({}), false);
+  assert.equal(isStandaloneDisplay({ matchMedia: match("browser"), navigator: { standalone: false } }), false);
+  assert.equal(isStandaloneDisplay({ matchMedia: match("standalone"), navigator: { standalone: false } }), true);
+  assert.equal(isStandaloneDisplay({ matchMedia: match("browser"), navigator: { standalone: true } }), true);
+  assert.equal(isStandaloneDisplay({ navigator: { standalone: true } }), true);
 });
 
 test("Sign in is held while the cookie holds the site's copy of the hold", () => {

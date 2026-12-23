@@ -14,6 +14,7 @@ import { ToolFooter } from "../ToolChrome";
 import { getStatus, startWorld, stopWorld, type Problem, type StatusAnswer, type WorldAnswer } from "./api";
 import { StatusGlyph } from "./art";
 import { Settle, useRise } from "./BoardMotion";
+import { GoalsSection } from "./GoalsSection";
 import { DeviceTabs, JoinSteps, useDevice, WorldValues, type Device } from "./Join";
 import {
   allUnconfirmed,
@@ -190,16 +191,16 @@ export function Launcher() {
   // question, or the whole page of worlds when access is gone), focus moves
   // to the state it changed, or to the problem that replaced it, rather than
   // falling to the page.
-  const rememberFocus = (key: string | null) => {
+  const rememberFocus = useCallback((key: string | null) => {
     const active = document.activeElement;
     hadFocus.current =
       active && active !== document.body ? { el: active, seen: inView(active), key: cardOf(active) ?? key } : null;
-  };
+  }, []);
 
   // Signed out, no access, no server, or no status before any world was
   // shown: nothing private stays on screen, and no answer still on its way
   // can put it back.
-  const showProblem = (answer: Problem) => {
+  const showProblem = useCallback((answer: Problem) => {
     const id = ++seq.current;
     lastCheck.current = id;
     for (const key of Object.keys(lastFor.current)) lastFor.current[key] = id;
@@ -210,7 +211,12 @@ export function Launcher() {
         ? { kind: answer.kind, retrying: false }
         : { kind: answer.kind },
     );
-  };
+  }, []);
+
+  const lostGoalAccess = useCallback((kind: "signed-out" | "denied") => {
+    rememberFocus(null);
+    showProblem({ kind });
+  }, [rememberFocus, showProblem]);
 
   // show puts worlds on screen. A refusal was true when it was given; a
   // later answer about its world is newer, so it goes, and a stop question
@@ -268,7 +274,7 @@ export function Launcher() {
       show(worlds, (key) => !newer(key));
       return true;
     },
-    [show],
+    [show, rememberFocus, showProblem],
   );
 
   // applyWorld shows a start's or stop's answer in the card of the world it
@@ -294,7 +300,7 @@ export function Launcher() {
       const worlds = prev ? before.map((w) => (worldKey(w) === key ? world : w)) : [...before, world];
       show(worlds, (k) => k === key);
     },
-    [show],
+    [show, rememberFocus, showProblem],
   );
 
   // check also says whether its answer was shown. It is sent once no start
@@ -438,8 +444,9 @@ export function Launcher() {
       const answer = await send(stopWorld(w.id));
       if (answer.kind === "refused") {
         if (answer.code === "unknown_world") return gone(key, answer);
-        // Nothing changed. The reason takes the question's place, and Stop
-        // is back for when it no longer applies.
+        if (w.idleStopAt !== undefined) {
+          applyWorld(key, { kind: "status", status: { ...w, idleStopAt: undefined } }, id);
+        }
         const message = refusalMessage(answer, named(w));
         focusNext.current = { key, to: "stop" };
         setRequest(key, { kind: "refused", message });
@@ -542,6 +549,8 @@ export function Launcher() {
                 </a>
               ),
             )}
+            {worlds &&
+              (listsWorlds ? " Empty worlds turn themselves off after a while." : " An empty server turns itself off after a while.")}
           </Settle>
         )}
 
@@ -663,6 +672,9 @@ export function Launcher() {
                 })}
               </Settle>
             </div>
+            {/* Each World's family goal, read apart from the status checks:
+                access lost there ends the page of worlds here too. */}
+            <GoalsSection worlds={worlds} onLost={lostGoalAccess} say={say} />
             <Settle as="section" className="mc-guide" aria-labelledby="join-title">
               <h2 id="join-title" className="mc-guide-title">
                 Join from your device
@@ -820,6 +832,7 @@ function WorldCard({
           <span className="mc-state-words">{shown.label}</span>
         </p>
         {showMessage && <p className="mc-message">{message}</p>}
+        {described.idleMessage && <p className="mc-message">{described.idleMessage}</p>}
       </div>
 
       <div className="mc-server-act">

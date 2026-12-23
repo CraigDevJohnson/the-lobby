@@ -5,6 +5,7 @@ import { ToolFooter } from "../ToolChrome";
 import { loadShared, setSharedPurchase, tokenFrom, type Answer, type Problem, type PurchaseChange, type SharedList, type Wish } from "./api";
 import { ExternalWishLists } from "./StoreLogo";
 import { purchaseOutcome, type Outcome } from "./purchases";
+import { refreshedVisit, returningVisit } from "./storeVisit";
 import { ListNotes, WishCollection } from "./WishCollection";
 import "./wish.css";
 
@@ -76,7 +77,8 @@ function OpenList({ token, onChecking, onName }: {
   onName: (name: string | null) => void;
 }) {
   const [view, setView] = useState<View>({ kind: "checking" });
-  const [check, setCheck] = useState(0);
+  const [check, setCheck] = useState<{ visit: string | null }>({ visit: null });
+  const [returned, setReturned] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const current = useRef(0);
   const purchasing = useRef<Promise<unknown>>(Promise.resolve());
@@ -98,15 +100,15 @@ function OpenList({ token, onChecking, onName }: {
   }, []);
   const recheck = useCallback(() => {
     drop();
-    setCheck((id) => id + 1);
+    setCheck({ visit: null });
   }, [drop]);
   // A return to the tab, or a purchase the site refused, checks again behind
   // the list, which stays in place, and purchases wait until the answer
   // replaces it.
-  const refresh = useCallback(() => {
+  const refresh = useCallback((visit: string | null = null) => {
     current.current += 1;
     setRefreshing(true);
-    setCheck((id) => id + 1);
+    setCheck({ visit });
   }, []);
 
   useEffect(() => {
@@ -117,6 +119,7 @@ function OpenList({ token, onChecking, onName }: {
       .then((answer) => {
         if (controller.signal.aborted || started !== current.current) return;
         setView(answer);
+        setReturned(answer.kind === "ok" ? refreshedVisit(check.visit, document.visibilityState) : null);
         setRefreshing(false);
       });
     return () => controller.abort();
@@ -127,7 +130,8 @@ function OpenList({ token, onChecking, onName }: {
       if (event.persisted) recheck();
     }
     function onReturn() {
-      if (document.visibilityState === "visible") refresh();
+      setReturned(null);
+      if (document.visibilityState === "visible") refresh(returningVisit());
     }
     window.addEventListener("pagehide", drop);
     window.addEventListener("pageshow", onShow);
@@ -183,7 +187,7 @@ function OpenList({ token, onChecking, onName }: {
             )}
           </>
         )}
-        <WishCollection wishes={list?.wishes ?? null} busy={refreshing} headingLevel="h2" onPurchase={purchase} />
+        <WishCollection wishes={list?.wishes ?? null} busy={refreshing} returned={returned} headingLevel="h2" onPurchase={purchase} />
       </section>
     </>
   );

@@ -21,6 +21,12 @@ export type NextSessionAnswer = {
   similar: TeamSummary[];
 };
 
+// The score of a played game as the Team's own answer gives it (GET
+// /teams/{id}): the Team's goals first, and whether it won, lost or drew.
+// The answer leaves it out while a game is still to play, when the league
+// gives no number or when the Team's side is unclear.
+export type GameResult = { for: number; against: number; outcome: "won" | "lost" | "drew" };
+
 export type Game = {
   id: string;
   start: string; // Boise time, with its offset
@@ -29,18 +35,22 @@ export type Game = {
   home: string;
   away: string;
   remaining: boolean;
+  result?: GameResult;
 };
 
 export type Problem = "league" | "tool" | "gone";
+
+// Whether each game was checked, by game ID.
+export type GameChoices = Readonly<Record<string, boolean>>;
 
 // A Team someone has added, with its games once they have loaded.
 export type Chosen = TeamSummary & {
   state: "loading" | "ready" | "failed";
   problem?: Problem;
   games: Game[];
-  // The games to check once loaded, instead of the remaining ones: the
-  // choice made before leaving for Google's consent screen.
-  keep?: readonly string[];
+  // The choices made before leaving to sign in or connect Google Calendar.
+  // Once loaded, a game without one is checked if it remains.
+  keep?: GameChoices;
 };
 
 export type Picks = {
@@ -50,7 +60,7 @@ export type Picks = {
 };
 
 export type Action =
-  | { type: "add"; team: TeamSummary; keep?: readonly string[] }
+  | { type: "add"; team: TeamSummary; keep?: GameChoices }
   | { type: "loaded"; id: string; team: TeamSummary; games: Game[] }
   | { type: "failed"; id: string; problem: Problem }
   | { type: "retry"; id: string }
@@ -80,13 +90,13 @@ export function reduce(picks: Picks, action: Action): Picks {
     case "loaded": {
       const team = picks.teams.find((t) => t.id === action.id);
       if (!team) return picks; // removed while its games were loading
-      // Remaining games start checked, or the ones kept from before Google's
-      // consent screen. A game already on screen, under this Team or another
+      // Remaining games start checked, unless a choice was kept from before
+      // leaving the page. A game already on screen, under this Team or another
       // chosen one, keeps whatever the person left it at.
       const seen = gameIds(picks.teams);
       const checked = new Set(picks.checked);
       for (const g of action.games) {
-        if (!seen.has(g.id) && (team.keep ? team.keep.includes(g.id) : g.remaining)) checked.add(g.id);
+        if (!seen.has(g.id) && (team.keep?.[g.id] ?? g.remaining)) checked.add(g.id);
       }
       const teams = picks.teams.map((t) =>
         t.id === action.id ? { ...t, ...action.team, state: "ready" as const, problem: undefined, games: action.games } : t,
@@ -124,6 +134,32 @@ export function allGames(teams: readonly Chosen[]): Game[] {
   const byId = new Map<string, Game>();
   for (const t of teams) for (const g of t.games) if (!byId.has(g.id)) byId.set(g.id, g);
   return [...byId.values()].sort((a, b) => a.start.localeCompare(b.start));
+}
+
+export type Overlap = { first: Game; second: Game };
+
+// Pairs of checked games still to play, across the chosen Teams, whose times
+// overlap, in start order. Times are compared as instants. A game that ends as
+// another starts does not overlap it, and a game with no usable start and end
+// is left out. A game two chosen Teams share is one game, so it never overlaps
+// itself.
+export function overlappingGames(teams: readonly Chosen[], checked: ReadonlySet<string>): Overlap[] {
+  const timed: { game: Game; from: number; to: number }[] = [];
+  for (const game of allGames(teams)) {
+    if (!game.remaining || !checked.has(game.id)) continue;
+    const from = Date.parse(game.start);
+    const to = Date.parse(game.end);
+    if (Number.isFinite(from) && Number.isFinite(to) && to > from) timed.push({ game, from, to });
+  }
+  timed.sort((a, b) => a.from - b.from || a.to - b.to || a.game.id.localeCompare(b.game.id));
+  const pairs: Overlap[] = [];
+  timed.forEach((first, i) => {
+    for (const second of timed.slice(i + 1)) {
+      if (second.from >= first.to) break;
+      pairs.push({ first: first.game, second: second.game });
+    }
+  });
+  return pairs;
 }
 
 // The body of a download request. The backend puts every game starting at or
@@ -164,12 +200,27 @@ export function checkTeamID(raw: string): TeamIDCheck {
 // parameters: six-digit Team IDs, each once, in the link's order, no more
 // than one calendar combines. Anything else in the address is ignored.
 export function afterTeamIDs(search: string): string[] {
+  return repeatedTeamIDs(search, "after");
+}
+
+// The Teams a Team link opens the page with, as repeated "team" parameters,
+// read the same way.
+export function teamIDs(search: string): string[] {
+  return repeatedTeamIDs(search, "team");
+}
+
+function repeatedTeamIDs(search: string, param: string): string[] {
   const ids: string[] = [];
-  for (const raw of new URLSearchParams(search).getAll("after")) {
+  for (const raw of new URLSearchParams(search).getAll(param)) {
     const id = raw.trim();
     if (/^[0-9]{6}$/.test(id) && !ids.includes(id)) ids.push(id);
   }
   return ids.slice(0, MAX_TEAMS);
+}
+
+// The address that opens the page with these Teams chosen.
+export function teamLink(origin: string, ids: readonly string[]): string {
+  return `${origin}/soccer?${new URLSearchParams(ids.map((id) => ["team", id]))}`;
 }
 
 // What the Next Session card calls a Team from an ended Session: its name
@@ -274,6 +325,16 @@ export function gameWhen(start: string): { date: string; time: string } | null {
   };
 }
 
+// When a game is played as Boise reads it, such as "Sun 20 Dec 6:00 pm to
+// 6:45 pm", or just its start when it has no usable end.
+export function gameSpan(game: Game): string {
+  const from = gameWhen(game.start);
+  if (!from) return "Time not posted";
+  const to = Date.parse(game.end) > Date.parse(game.start) ? gameWhen(game.end) : null;
+  if (!to) return `${from.date} ${from.time}`;
+  return `${from.date} ${from.time} to ${to.date === from.date ? to.time : `${to.date} ${to.time}`}`;
+}
+
 // Who a Team plays, when its own name is one side of the game.
 export function matchup(game: Game, teamName: string): string {
   const mine = teamName.trim().toLowerCase();
@@ -281,6 +342,21 @@ export function matchup(game: Game, teamName: string): string {
   if (game.away.trim().toLowerCase() === mine && game.home) return `vs ${game.home}`;
   if (game.home && game.away) return `${game.home} vs ${game.away}`;
   return "Opponent not posted";
+}
+
+const OUTCOMES = { won: "Won", lost: "Lost", drew: "Drew" } as const;
+
+const isGoals = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
+
+// How an earlier game ended, such as "Won 7-5", or null when the answer has
+// no result or one that does not hold together. An upcoming game has none.
+export function resultText(game: Game): string | null {
+  const result: unknown = game.result;
+  if (game.remaining || typeof result !== "object" || result === null) return null;
+  const { for: goals, against, outcome } = result as Record<string, unknown>;
+  if (!isGoals(goals) || !isGoals(against)) return null;
+  const read = goals > against ? "won" : goals < against ? "lost" : "drew";
+  return outcome === read ? `${OUTCOMES[read]} ${goals}-${against}` : null;
 }
 
 // The league gives a field as a bare number; say what the number is.
@@ -311,4 +387,16 @@ export function listNames(names: readonly string[]): string {
 // The address Apple Calendar opens to offer a subscription.
 export function webcal(url: string): string {
   return url.replace(/^https?:/, "webcal:");
+}
+
+// The calendar's own page for adding a calendar from a link, with the link
+// filled in. The person still confirms there. Neither company documents its
+// address (docs/baseline.md), so the numbered steps stay as the way back.
+export function googleAddLink(url: string): string {
+  return `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal(url))}`;
+}
+
+// For a personal Outlook.com account. A work or school one has another address.
+export function outlookAddLink(url: string, name: string): string {
+  return `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}`;
 }

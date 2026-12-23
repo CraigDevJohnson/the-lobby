@@ -14,8 +14,12 @@ Let's Plan Soccer puts a Team's games in a person's calendar, with no sign-in. A
 - `soccer-games` checks a Team's remaining games, shows earlier ones under All games, counts what is selected, and shows a game between two chosen Teams once.
 - `soccer-download` downloads a calendar file with exactly the checked games.
 - `soccer-link` makes a Session link with every game of the chosen Teams, which a calendar app can fetch once the page has made it, and which the site's log records without its token.
+- `soccer-provider-links` offers Add to Google Calendar or Add to Outlook.com once a Session link is made, with the link in its address.
 - `soccer-member-link-unknown` refuses a calendar app that asks for a Member link the site does not know, without asking the backend, and logs the request without the link's secret.
 - `soccer-next-session` offers the Teams that may carry on a Team from an ended Session.
+- `soccer-team-link` opens the page from a Team link with its Teams chosen and their remaining games checked, and makes such a link with Share these teams.
+- `soccer-results` shows Won, Lost or Drew with the score on an earlier game whose answer carries a result, and leaves a game without one, with one the page cannot read, or still to play as it was.
+- `soccer-overlap` lists checked games that overlap in time under the count, opens each one's group and focuses its checkbox, leaves every game checked, and clears when a game is unchecked or its Team removed.
 - `soccer-no-games-left` marks a chosen Team whose games are all played, warns before a Session link for it, and looks up next Session's team.
 - `soccer-league-down` says the league's schedule service is not answering, for a name search and for a Team ID, and keeps what was chosen.
 - `soccer-tool-down` says Let's Plan Soccer is not answering when the site cannot reach its backend.
@@ -24,6 +28,7 @@ Let's Plan Soccer puts a Team's games in a person's calendar, with no sign-in. A
 
 - Choose `Let's Plan Soccer` in the Landing page's footer, or open `/soccer`.
 - Follow the notice an ended Session's calendar shows. It opens `/soccer?after=` with the Team ID, once for each Team.
+- Open a Team link that someone shared. It opens `/soccer?team=` with the Team ID, once for each Team.
 - Add a Session link to a calendar app, which then fetches `/soccer/link/` and the link's token.
 - Add a Member link to a calendar app, which then fetches `/soccer/link/member/` and the link's secret. In a plain launch the only Member link it can fetch is one the site does not know.
 - Choose the Let's Plan Soccer card in The VIP Lobby. [Let's Plan Soccer for a Member](./soccer-my-calendar.md) covers it.
@@ -33,8 +38,9 @@ Let's Plan Soccer puts a Team's games in a person's calendar, with no sign-in. A
 Preconditions:
 
 - A run from a plain `launch` is up and `lobby-verify doctor` exits 0. Its `soccer backend` line names the skill's stand-in.
-- The stand-in knows four Teams: Verify Rovers (Team ID 910101) and Verify Comets (910102) in Stand-in Coed A, and Verify Rovers Two (910201) and Verify Newcomers (910299) in Stand-in Coed B.
-- It knows seven games, each on a field of its own, so `Field 4` names one game whatever the date. Fields 1, 2 and 3 were played 14, 7 and 6 days ago. Fields 4, 5, 6 and 7 are played in 7, 14, 15 and 21 days. Rovers play on fields 1, 2, 4, 5 and 7, Comets on 1, 3, 4, 6 and 7, Rovers Two on 2, 3, 5 and 6, and Newcomers have no games.
+- Its played games end 7-5 (field 1, Rovers at home), 3-3 (field 2) and with a result the page cannot read (field 3). Field 4, still to play, has a score the real backend would never send. The ended Session's games have none. Only `GET /teams/{id}` carries a result, as the real backend does, goals by that Team first.
+- The stand-in knows four Teams: Verify Rovers (Team ID 910101) and Verify Comets (910102) in Stand-in Coed A, and Verify Rovers Two (910201) and Verify Newcomers (910299) in Stand-in Coed B. Stand-in Coed C has six more, used only by Flag overlapping games: Verify Falcons (910301), Herons (910302), Kestrels (910303), Larks (910304), Martins (910305) and Newts (910306).
+- It knows seven games, each on a field of its own, so `Field 4` names one game whatever the date. Fields 1, 2 and 3 were played 14, 7 and 6 days ago. Fields 4, 5, 6 and 7 are played in 7, 14, 15 and 21 days. Rovers play on fields 1, 2, 4, 5 and 7, Comets on 1, 3, 4, 6 and 7, Rovers Two on 2, 3, 5 and 6, and Newcomers have no games. Stand-in Coed C has three more, 28 days out on one evening: Falcons v Herons on field 11 from 6:00 to 6:45 pm, Kestrels v Larks on field 12 from 6:30 to 7:15 pm and Martins v Newts on field 13 from 6:40 to 7:25 pm. Each overlaps the other two.
 - Team IDs 900101, 900102 and 900201 are from an ended Session. The league no longer lists those Teams, still answers for them by Team ID, and gives them games played 77 and 84 days ago. The Team name `league down` and the Team ID 999503 answer as the league's outage.
 - The stand-in serves a Session link only after the page has made it in this run. A run starts with none.
 
@@ -44,7 +50,7 @@ Preconditions:
 - **Find by name.** Search for `rovers` and press Enter. Run `lobby-verify browser fill --role textbox --name "Team name" --value "rovers"` and `lobby-verify browser press --key Enter`. The requests line shows `200 GET /api/soccer/teams?q=rovers`. Run `lobby-verify browser expect --role status --text "2 teams found"`, `lobby-verify browser expect --role button --name "Add team : Verify Rovers, Team ID 910101"` and `lobby-verify browser expect --role button --name "Add team : Verify Rovers Two, Team ID 910201"`. The backend saw the search: `lobby-verify file soccer-stand-in.log --match '"path":"/teams?q=rovers"'`.
 - **Add a Team.** Run `lobby-verify browser click --role button --name "Add team : Verify Rovers, Team ID 910101"`. The requests line shows `200 GET /api/soccer/teams/910101`. Run `lobby-verify browser expect --role status --text "Verify Rovers added with 5 games."`, `lobby-verify browser expect --role region --name "Selected teams"`, `lobby-verify browser expect --text "5 games, 3 remaining"`, `lobby-verify browser expect --role paragraph --text "Added Verify Rovers" --in "region=Find a team"`, `lobby-verify browser expect --role button --name "Show 2 matching teams" --state focused` and `lobby-verify browser expect --role region --name "Get your calendar"`. Focus went on from the pressed button, which folded away, to the way back to the matches.
 - **Remaining games are checked.** Run `lobby-verify browser expect --role status --text "3 of 5 games selected"`, `lobby-verify browser expect --role checkbox --text "Field 4" --state checked`, `lobby-verify browser expect --role checkbox --text "Field 5" --state checked`, `lobby-verify browser expect --role checkbox --text "Field 7" --state checked` and `lobby-verify browser expect --role checkbox --text "Field 1" --absent --timeout 1000`.
-- **All games.** Show the earlier games too. Run `lobby-verify browser click --role button --name "All games"`, then `lobby-verify browser expect --role checkbox --text "Earlier game vs Verify Comets" --state unchecked` and `lobby-verify browser expect --role checkbox --text "Field 2" --state unchecked`.
+- **All games.** Show the earlier games too. Run `lobby-verify browser click --role button --name "All games"`, then `lobby-verify browser expect --role checkbox --text "Earlier game Won 7-5 vs Verify Comets" --state unchecked` and `lobby-verify browser expect --role checkbox --text "Field 2" --state unchecked`.
 - **Uncheck a game.** Run `lobby-verify browser click --role checkbox --text "Field 4"`, then `lobby-verify browser expect --role status --text "2 of 5 games selected"` and `lobby-verify browser expect --role checkbox --text "Field 4" --state unchecked`.
 - **Choose a calendar.** Run `lobby-verify browser click --role radio --name "Apple Calendar"`, then `lobby-verify browser expect --text "Choose how you want your games added."`.
 - **Download control.** No file yet. Run `lobby-verify file downloads/verify-rovers.ics --missing`.
@@ -68,6 +74,184 @@ Preconditions:
 - **No backend.** This state needs a run of its own, launched without a backend. Run `lobby-verify launch --no-soccer`. If it exits 1, leave out the rest of this step, its cleanup too: commands still go to the first run, and the cleanup would stop it. Run `lobby-verify doctor`. Its `run` line gives the id that `launch` just printed and its `soccer backend` line reads `none, as launched`, so commands now reach the new run. The server says the same: `lobby-verify http GET /api/soccer/divisions --expect-status 503 --expect-body '"code":"tool_unavailable"'`. If that check fails with `got 200`, commands are reaching a run that has a backend: leave out the rest of this step, and read its last two sentences. Run `lobby-verify browser open /soccer` and `lobby-verify browser expect --role alert --absent --timeout 1000`, then `lobby-verify browser fill --role textbox --name "Team name" --value "rovers"` and `lobby-verify browser press --key Enter`. The requests line shows `503 GET /api/soccer/teams?q=rovers`. Run `lobby-verify browser expect --role alert --text "Let's Plan Soccer isn't answering right now."` and `lobby-verify browser click --role button --name "Retry"`, which asks again and gets the same answer: `lobby-verify browser expect --role alert --text "Let's Plan Soccer isn't answering right now."`. Divisions cannot load either: `lobby-verify browser click --role button --name "Browse divisions"` and `lobby-verify browser expect --role combobox --name "Division" --state disabled`. End that run with `lobby-verify cleanup`. Its last line names the run that commands with no run named go to now: the first run again, when no other run was launched since. If you name your run with `--run` or `LOBBY_VERIFY_RUN`, name the new run instead on every command of this step, the cleanup too. `launch` prints the new id and the option to use.
 - **Proof.** For `soccer-download`, report the click's saved files, the downloaded file and the checks that read it. For `soccer-link`, report four things: the files of the Link control step, where the field is absent and the fetch answers 404; the files of Make the Session link, where the field holds the link; the saved answer of Fetch the link with its five games; and the `/links` line in `soccer-stand-in.log` that carries `2000-01-01T00:00:00Z`. For `soccer-member-link-unknown`, report the two saved `http` answers and the three log checks. For the rest, report the files of the action and of the check after it. Say that the stand-in answered. For `soccer-no-games-left`, report the files of the warning and of the press that follows it.
 
+### Open Google Calendar or Outlook.com with the Session link
+
+Run `soccer-provider-links` in a plain run. No such link shows before the Session link is made.
+
+```sh
+lobby-verify browser open "/soccer?team=910101&team=910102"
+lobby-verify browser click --role radio --name "Google Calendar"
+lobby-verify browser click --role radio --name "Session link"
+lobby-verify browser expect --role link --text "Add to" --absent --timeout 1000
+lobby-verify browser click --role radio --name "Outlook"
+lobby-verify browser expect --role link --text "Add to" --absent --timeout 1000
+```
+
+Make the link. Each address holds it whole, and Outlook.com's holds the Teams' names. The numbered steps stay below.
+
+```sh
+lobby-verify browser click --role button --name "Copy Session link"
+site="$(sed -n 's/.*"SITE_ADDR": "\(.*\):\(.*\)".*/\1%3A\2/p' "$(lobby-verify where)/run.json")"
+link="%2F%2F$site%2Fsoccer%2Flink%2FWyI5MTAxMDEiLCI5MTAxMDIiXQ.ics"
+lobby-verify browser expect --role textbox --name "Session link for Verify Rovers and Verify Comets" --value-contains "/soccer/link/WyI5MTAxMDEiLCI5MTAxMDIiXQ.ics"
+lobby-verify browser expect --role link --name "Add to Outlook.com (opens in a new tab)" --href "https://outlook.live.com/calendar/0/addfromweb?url=http%3A$link&name=Verify%20Rovers%20and%20Verify%20Comets"
+lobby-verify browser expect --role listitem --text "Paste the Session link and finish adding it."
+lobby-verify browser click --role radio --name "Google Calendar"
+lobby-verify browser expect --role link --name "Add to Google Calendar (opens in a new tab)" --href "https://calendar.google.com/calendar/r?cid=webcal%3A$link"
+lobby-verify browser expect --role listitem --text "Paste the Session link and add the calendar."
+lobby-verify browser expect --text "The Google Calendar phone app cannot add a calendar from a link or import this file."
+```
+
+Neither shows for a one-time copy, for Apple Calendar, or once the Teams change.
+
+```sh
+lobby-verify browser click --role radio --name "Download .ics"
+lobby-verify browser expect --role link --text "Add to" --absent --timeout 1000
+lobby-verify browser click --role radio --name "Session link"
+lobby-verify browser expect --role link --text "Add to Google Calendar"
+lobby-verify browser click --role radio --name "Apple Calendar"
+lobby-verify browser expect --role link --text "Add to" --absent --timeout 1000
+lobby-verify browser click --role radio --name "Google Calendar"
+lobby-verify browser click --role button --name "Remove Verify Comets" --in "region=Selected teams"
+lobby-verify browser expect --role link --text "Add to" --absent --timeout 1000
+```
+
+### Open and share a Team link
+
+Run `soccer-team-link` in any run, with or without sign-in. The first link names two Teams, with a repeat and a word that is no Team ID, and one Team ID the league doesn't list.
+
+```sh
+lobby-verify browser open "/soccer?team=910102&team=12ab&team=910101&team=910102&team=123456"
+lobby-verify browser expect --role status --text "4 of 7 games selected"
+lobby-verify browser expect --role button --text "Remove" --in "region=Selected teams" --count 3
+lobby-verify browser expect --role button --name "Remove Verify Comets" --in "region=Selected teams"
+lobby-verify browser expect --role button --name "Remove Verify Rovers" --in "region=Selected teams"
+lobby-verify browser expect --role listitem --text "Team ID 123456 No longer listed by the league" --in "region=Selected teams"
+```
+
+Checking a game leaves the link in the address. Removing a Team takes it out.
+
+```sh
+lobby-verify browser click --role checkbox --text "Field 6"
+lobby-verify browser expect --role status --text "3 of 7 games selected" --url "/soccer?team=910102&team=12ab&team=910101&team=910102&team=123456"
+lobby-verify browser click --role button --name "Remove Team ID 123456" --in "region=Selected teams"
+lobby-verify browser expect --role heading --name "Selected teams" --state focused --url /soccer
+```
+
+Share the two Teams left. The browser refuses the clipboard, so the page selects the link.
+
+```sh
+lobby-verify browser expect --role textbox --name "Team link" --absent --timeout 1000
+lobby-verify browser click --role button --name "Share these teams"
+lobby-verify browser expect --role status --text "Copying didn't work in this browser. The Team link is selected below"
+lobby-verify browser expect --role textbox --name "Team link" --value-contains "/soccer?team=910102&team=910101" --state focused
+```
+
+Open the link from the field as another person. The same Teams are chosen, with all their remaining games checked.
+
+```sh
+lobby-verify browser fresh
+lobby-verify browser open "/soccer?team=910102&team=910101"
+lobby-verify browser expect --role status --text "4 of 7 games selected"
+lobby-verify browser expect --role button --text "Remove" --in "region=Selected teams" --count 2
+lobby-verify browser expect --role button --name "Remove Verify Comets" --in "region=Selected teams"
+lobby-verify browser expect --role button --name "Remove Verify Rovers" --in "region=Selected teams"
+```
+
+Adding a Team takes the link out of the address and leaves an `after` there.
+
+```sh
+lobby-verify browser open "/soccer?after=900101&team=910102"
+lobby-verify browser expect --role button --name "Remove Verify Comets" --in "region=Selected teams" --url "/soccer?after=900101&team=910102"
+lobby-verify browser click --role button --name "Add team : Verify Rovers, Team ID 910101" --in "region=Next Session"
+lobby-verify browser expect --role button --name "Remove Verify Rovers" --in "region=Selected teams" --url "/soccer?after=900101"
+```
+
+A link with eleven Teams opens with the first ten.
+
+```sh
+lobby-verify browser open "/soccer?team=910101&team=100001&team=100002&team=100003&team=100004&team=100005&team=100006&team=100007&team=100008&team=100009&team=910102"
+lobby-verify browser expect --role button --text "Remove" --in "region=Selected teams" --count 10
+lobby-verify browser expect --role button --name "Remove Verify Rovers" --in "region=Selected teams"
+lobby-verify browser expect --role button --name "Remove Verify Comets" --absent --timeout 1000
+```
+
+### Show the final score of an earlier game
+
+Run `soccer-results` in a plain run. The Teams are added one at a time, since each Team's answer gives the score from its own side.
+
+```sh
+lobby-verify browser open "/soccer?team=910101"
+lobby-verify browser click --role button --name "All games"
+lobby-verify browser expect --role checkbox --text "Earlier game Won 7-5 vs Verify Comets"
+lobby-verify browser expect --role checkbox --text "Earlier game Drew 3-3 vs Verify Rovers Two"
+lobby-verify browser expect --role checkbox --text "Field 4" --state checked
+lobby-verify browser expect --role checkbox --text "Won 2-1" --absent --timeout 1000
+```
+
+Field 4 is still to play and the stand-in gives it a score, which the row ignores. Verify Comets, the other side of field 1, reads the score from its own side. Field 3 has a result the page cannot read, so its row stays as it was.
+
+```sh
+lobby-verify browser open "/soccer?team=910102"
+lobby-verify browser click --role button --name "All games"
+lobby-verify browser expect --role checkbox --text "Earlier game Lost 5-7 vs Verify Rovers"
+lobby-verify browser expect --role checkbox --text "Earlier game vs Verify Rovers Two Field 3"
+```
+
+A played game the answer gives no result for reads as it always did.
+
+```sh
+lobby-verify browser open "/soccer"
+lobby-verify browser click --role button --name "Use a Team ID"
+lobby-verify browser fill --role textbox --name "Team ID" --value "900101"
+lobby-verify browser click --role button --name "Find team"
+lobby-verify browser click --role button --name "Add team : Verify Rovers, Team ID 900101"
+lobby-verify browser click --role button --name "All games"
+lobby-verify browser expect --role checkbox --text "Earlier game vs Verify Meteors"
+```
+
+### Flag overlapping games
+
+Run `soccer-overlap` in a plain run. Falcons and Herons play each other, so one chosen game never overlaps itself.
+
+```sh
+lobby-verify browser open "/soccer?team=910301&team=910302"
+lobby-verify browser expect --role status --text "1 of 1 game selected"
+lobby-verify browser expect --role group --name "1 pair of selected games overlaps" --absent --timeout 1000
+```
+
+Falcons and Kestrels play different games at overlapping times. Close Kestrels' group first: the link opens it and moves focus to the checkbox, and the click's output has no requests line.
+
+```sh
+lobby-verify browser open "/soccer?team=910301&team=910303"
+lobby-verify browser expect --role group --name "1 pair of selected games overlaps"
+lobby-verify browser expect --role status --text "1 pair of selected games overlaps."
+lobby-verify browser click --role button --name "Verify Kestrels 1 of 1 selected"
+lobby-verify browser expect --role checkbox --text "Field 12" --absent --timeout 1000
+lobby-verify browser click --role button --text "Field 12" --in "group=1 pair of selected games overlaps"
+lobby-verify browser expect --role checkbox --text "Field 12" --state focused
+lobby-verify browser expect --role checkbox --text "Field 12" --state checked
+```
+
+Unchecking a game clears the notice and the status says so. Checking it again brings both back.
+
+```sh
+lobby-verify browser click --role checkbox --text "Field 12"
+lobby-verify browser expect --role group --name "1 pair of selected games overlaps" --absent --timeout 1000
+lobby-verify browser expect --role status --text "No selected games overlap now."
+lobby-verify browser click --role checkbox --text "Field 12"
+lobby-verify browser expect --role status --text "1 pair of selected games overlaps."
+```
+
+Three games that overlap one another make three pairs, and removing a Team recalculates them.
+
+```sh
+lobby-verify browser open "/soccer?team=910301&team=910303&team=910305"
+lobby-verify browser expect --role group --name "3 pairs of selected games overlap"
+lobby-verify browser click --role button --name "Remove Verify Martins"
+lobby-verify browser expect --role group --name "1 pair of selected games overlaps"
+```
+
 ## Gotchas
 
 - The stand-in is not the soccer backend. This recipe proves what the page and the site do with a backend's answers: what they ask for, what they show, what they pass on. It proves nothing about the league lookups, the real calendar files or real link tokens. Those belong to the soccer repo.
@@ -82,6 +266,8 @@ Preconditions:
 - The name of an Add team button has a space before its colon: `Add team : Verify Rovers, Team ID 910101`. Copy it from the snapshot.
 - Under Next Session, Verify Rovers is offered twice, once for each ended Team ID, so its Add team button is not one. Verify Comets is offered once.
 - Copy Session link shows `Copying didn't work in this browser.` here, because the helper refuses the page the clipboard. The link is in the field below. The copied outcome is not covered.
+- Share these teams shows its link for copying by hand for the same reason. The copied outcome and a real share sheet are not covered.
 - `Open in Apple Calendar` hands a `webcal:` address to the computer. A headless browser has nothing to open it with. Not covered.
-- The steps under Your calendar differ for Apple Calendar, Google Calendar and Outlook. The recipe chooses Apple Calendar. The other two are not driven.
+- Add to Google Calendar and Add to Outlook.com lead to other sites, so a run checks only their addresses. What Google and Microsoft do with them is not covered.
+- The steps under Your calendar differ for Apple Calendar, Google Calendar and Outlook. The first recipe chooses Apple Calendar. The steps for a downloaded file in the other two are not driven.
 - What a Member gets here is in [Let's Plan Soccer for a Member](./soccer-my-calendar.md): Remembered teams and an old Member link. A Connected calendar and the daily update are not covered. The page for a Visitor has none of it. The recipe fetches only a Member link the site does not know, which shows the refusal and the log, not a Member's calendar.

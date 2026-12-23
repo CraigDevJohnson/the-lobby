@@ -11,6 +11,7 @@ import {
   removeList,
   saveList,
   saveProblem,
+  setHold,
   setPurchase,
   setReceived,
   setShare,
@@ -19,6 +20,7 @@ import {
   type ListKind,
   type MovedWish,
   type Problem,
+  type HoldAction,
   type PurchaseChange,
   type ReceivedAction,
   type ShareAction,
@@ -33,10 +35,12 @@ import { defaultGiftSearch, type GiftSearch } from "./find";
 import { FindGift, showInListID } from "./FindGift";
 import { useViewRise } from "./Moves";
 import { MoveWish } from "./MoveWish";
-import { isOwnPersonalList, purchaseOutcome, sortLists, type Outcome } from "./purchases";
+import { holdOutcome, isOwnPersonalList, purchaseOutcome, sortLists, type Outcome } from "./purchases";
 import { ShareWishList } from "./ShareWishList";
+import { refreshedVisit, returningVisit } from "./storeVisit";
 import { ExternalWishLists } from "./StoreLogo";
 import { activeListFull, wishHeadingID, ListName, ListNotes, ReceivedWishes, WishCollection, type Slot } from "./WishCollection";
+import { WhoseWish } from "./WhoseWish";
 import { YourPurchases } from "./YourPurchases";
 import "./wish.css";
 
@@ -217,6 +221,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   onProblem: (problem: Problem) => void;
 }) {
   const [family, setFamily] = useState(initial);
+  const [returned, setReturned] = useState<string | null>(null);
   const [target, setTarget] = useState<Target>({ kind: "default" });
   const [giftSearch, setGiftSearch] = useState<GiftSearch>(defaultGiftSearch);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -292,8 +297,9 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   // and reads the lists. The check lasts as long as the board, not the panel
   // open when it began, and its answer meets whatever is on screen when it
   // lands: a problem other than access replaces the board only without a form.
-  const checked = useEffectEvent((answer: Answer<Family>, began: number) => {
+  const checked = useEffectEvent((answer: Answer<Family>, began: number, visit: string | null) => {
     if (answer.kind === "ok") {
+      setReturned(refreshedVisit(visit, document.visibilityState));
       setFamily(answer.value);
       found(began);
     } else if (accessLost(answer)) {
@@ -326,10 +332,11 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     checking.current?.abort();
     const pending = new AbortController();
     checking.current = pending;
+    const visit = returningVisit();
     const began = ++asked.current;
     void loadFamily(pending.signal).then((answer) => {
       if (pending.signal.aborted) return;
-      if (began === asked.current || (answer.kind === "problem" && accessLost(answer))) checked(answer, began);
+      if (began === asked.current || (answer.kind === "problem" && accessLost(answer))) checked(answer, began, visit);
       else if (answer.kind === "ok") check();
     });
   });
@@ -338,6 +345,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   }, [busy]);
   useEffect(() => {
     function refreshOnReturn() {
+      setReturned(null);
       if (document.visibilityState === "visible") check();
     }
     document.addEventListener("visibilitychange", refreshOnReturn);
@@ -410,6 +418,10 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
 
   async function purchase(target: WishList, wish: Wish, asked: PurchaseChange): Promise<Outcome> {
     return purchaseOutcome(wish, asked, await change(() => setPurchase(target.id, wish.id, asked)));
+  }
+
+  async function hold(target: WishList, wish: Wish, action: HoldAction): Promise<Outcome> {
+    return holdOutcome(wish, action, await change(() => setHold(target.id, wish.id, action)));
   }
 
   async function move(target: WishList, wish: Wish, toIndex: number): Promise<Outcome> {
@@ -622,6 +634,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
           </div>
         </div>
         <div className="wish-directory-actions">
+          {!lost && <WhoseWish lists={family.lists} disabled={open || busy} />}
           {!personal && sorted.length > 0 && <button id="start-list" className="quiet-button" type="button" disabled={open} onClick={() => start("personal")}>Start your list</button>}
           {family.canManage && <button id="add-managed-list" className="quiet-button" type="button" disabled={open} onClick={() => start("managed")}>Add a managed list</button>}
         </div>
@@ -705,6 +718,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
               lists={sorted}
               busy={busy}
               onPurchase={(targetList, wish, asked) => purchase(targetList, wish, asked)}
+              onHold={(targetList, wish, action) => hold(targetList, wish, action)}
               onOpenList={(id) => choose({ kind: "list", id }, "wish-detail-heading")}
               onDone={(message) => {
                 setStatus(message);
@@ -732,13 +746,15 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
                 <p className="wish-empty">This list has {limit.wishes} active wishes. Mark one received or remove one to add another.</p>
               )}
               <WishCollection
-                key={list.id}
+                key={`${list.id}-${personal?.id ?? ""}`}
                 wishes={lost ? [] : list.wishes}
                 quiet={lost !== null}
                 busy={busy}
                 board
                 foundWishID={foundWishID}
-                onPurchase={open ? undefined : (wish, asked) => purchase(list, wish, asked)}
+                returned={returned}
+                onPurchase={open || isOwnPersonalList(list) ? undefined : (wish, asked) => purchase(list, wish, asked)}
+                onHold={open || isOwnPersonalList(list) ? undefined : (wish, action) => hold(list, wish, action)}
                 editing={list.editable && !open ? {
                   revision: list.revision,
                   onMove: (wish, toIndex) => move(list, wish, toIndex),

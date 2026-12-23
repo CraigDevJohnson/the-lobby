@@ -38,7 +38,7 @@ flowchart TB
 
     subgraph cf["Cloudflare"]
         dns["DNS + TLS + cache"]
-        acc["Access: proves identity on sign-in paths and /admin<br/>emailed code or Google"]
+        acc["Access: proves identity on sign-in paths and /admin<br/>emailed one-time code"]
         bots["Bot Fight Mode off<br/>Browser Integrity Check off on link paths"]
     end
 

@@ -186,34 +186,6 @@ export const addToGoogle = (choice: object, calendarID: string) =>
 
 export const disconnectGoogle = () => json<CalendarStatus>("/google/disconnect", { method: "POST" });
 
-// Connecting leaves the page for Google's consent screen; the Teams picked
-// and the games checked go with the tab and come back when Google sends the
-// Member home.
-const GOOGLE_TEAMS = "soccer-google-teams";
-
-export function connectGoogle(teams: TeamSummary[], checked: Iterable<string>) {
-  try {
-    sessionStorage.setItem(GOOGLE_TEAMS, JSON.stringify({ teams, checked: [...checked] }));
-  } catch {
-    // The Teams are picked again by hand.
-  }
-  window.location.href = "/soccer/google/connect";
-}
-
-export function takeGoogleTeams(): { teams: TeamSummary[]; checked?: string[] } {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(GOOGLE_TEAMS) ?? "{}") as { teams?: TeamSummary[]; checked?: string[] };
-    sessionStorage.removeItem(GOOGLE_TEAMS);
-    const teams = Array.isArray(saved.teams)
-      ? saved.teams.filter((t) => t && typeof t.id === "string" && typeof t.name === "string")
-      : [];
-    const checked = Array.isArray(saved.checked) ? saved.checked.filter((id) => typeof id === "string") : undefined;
-    return { teams, checked };
-  } catch {
-    return { teams: [] };
-  }
-}
-
 // Add to iCloud Calendar (ADR 0012), for a Member with Let's Plan Soccer
 // access: whether it's set up here, and their connection when they have one.
 // Apple has no consent screen, so connecting sends the Apple Account address

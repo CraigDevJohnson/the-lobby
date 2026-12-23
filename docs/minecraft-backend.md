@@ -34,6 +34,7 @@ The site checks the Member's grant first: `minecraft` for the `/server` routes a
       "id": "creative",
       "name": "Creative",
       "state": "ready",
+      "idle_stop_at": "2030-01-16T02:40:00Z",
       "connection": {
         "java": { "address": "creative.mc.example.net" },
         "bedrock": { "address": "creative.mc.example.net", "port": 19132 }
@@ -58,6 +59,7 @@ Each world's status:
   - `maintenance`: not available to Members; the page offers nothing.
   - `failed`: a start was confirmed to have failed; the page offers to start again.
   - `unknown`: the backend can't confirm the state. It may add `last_known` (any state but `unknown`), which the page labels as not confirmed now.
+- The optional `idle_stop_at` gives the RFC 3339 time when an empty, ready world can begin shutting down. The backend uses the first empty observation for this host launch plus the configured idle period. It omits the time if someone is playing, the idle stop is off, the record is missing or stale, or a drain is active or blocked. The page rounds to five minutes in the viewer’s time zone. In Boise, the example above reads “Nobody's playing. It turns itself off around 7:40 PM.” The check runs every five minutes. A missing or invalid time leaves the card unchanged. The next status without the field or a refused stop clears the line.
 - `connection.java`: the Java address, with `port` only when it is not Java's default. Leave it out when there is no verified value; the page then says connection details are unavailable.
 - `connection.bedrock`: the Bedrock address and port, both required. Leave it out when either is unverified.
 
@@ -139,6 +141,43 @@ The page shows a world's archives five at a time, with "Show 5 more" (or the exa
 ### Operators
 
 `GET /server/operators` answers `{"worlds": [{"id": "survival", "operators": [{"edition": "java", "name": "SomeName"}]}]}`. `POST /server/operators` takes `{"world": "survival", "operation": "add", "edition": "java", "name": "SomeName"}` and answers `200`, or `409` with `not_allowlisted` (only a player on the allowlist can be an operator) or `unknown_world`.
+
+## Family goals
+
+A World can have one family goal. Minecraft Admin sets the activity, target, last day and leaderboard switch. The Lobby saves these settings, the starting stop and a revision. [Minecraft PR #164](https://github.com/CraigDevJohnson/minecraft/pull/164) implements the counters for [The Lobby #282](https://github.com/CraigDevJohnson/the-lobby/issues/282).
+
+### What the backend answers
+
+`GET /server/totals?world=survival` gives the counters at the latest confirmed ordinary stop. The site saves only the time of that stop, `taken_at`, as the starting point.
+
+```json
+{"world":"survival","taken_at":"2026-12-20T20:00:00Z","totals":{"diamond_ore":770,"logs":6800,"mob_kills":1440,"crafted":3450,"ender_dragon":3}}
+```
+
+For progress the site sends all four additional fields together. The request below counts gains through the last stop before December 28 at midnight in Boise. The stop at `start` supplies the baseline. The family total includes contributions from players who are no longer on the allowlist. Only the signed site role can request names. With `leaderboard=0` the backend omits `players`.
+
+```http
+GET /server/totals?world=survival&counter=diamond_ore&start=2026-12-20T20:00:00Z&before=2026-12-28T07:00:00Z&leaderboard=1
+```
+
+```json
+{"world":"survival","counter":"diamond_ore","start":"2026-12-20T20:00:00Z","taken_at":"2026-12-22T04:15:00Z","total":45,"players":[{"edition":"java","name":"AlexTest","score":40,"rank":1}]}
+```
+
+The site checks the World, counter, start, timestamps, scores and ranks. It accepts whole numbers up to 2^53 − 1 and at most 200 named contributors. The scores together cannot exceed the family total. Equal scores share a rank, ordered by lowercase name and then edition. The next rank counts every player ahead.
+
+Creative adds one more counter, `blocks_placed`: blocks players place by hand, never by a command. The unfiltered answer for `world=creative` may carry `"blocks_placed"` inside `totals`, a whole number from 0 up to 2^53 − 1, only when the backend has a trustworthy Creative placement reading. A missing key means no valid starting reading, as from a backend that predates the counter. `0` is a valid reading. The five original counters never depend on it. Asking for `counter=blocks_placed` in any other World is `400 bad_request`. With no placement reading at `start`, the answer is `404 no_totals`, and a later reading that is missing, unreadable or inconsistent is `502 totals_unconfirmed`. Rankings, ties, the cutoff and the allowlist filter are the same as for every counter. The site can ship before the backend: until the backend sends the key, a Blocks placed goal can't start and every other goal works as before.
+
+The backend returns `400 bad_request` for invalid queries, `403 forbidden` for unauthorized name requests, `409 unknown_world` for an unknown World, `404 no_totals` for a missing baseline and `502 totals_unconfirmed` when it cannot confirm the reading. The [backend contract](https://github.com/CraigDevJohnson/minecraft/blob/fcf3de52bb55c213b540e3be8d8ca941b1a5a166/docs/operations/launcher.md#family-goals) covers permissions and rollout.
+
+### What the site offers
+
+- `GET /api/minecraft/goal?world=survival` requires `minecraft`. With no goal, the site returns `{"world":"survival","goal":null}` without calling Minecraft. Otherwise the response includes the goal and its progress. When the backend can’t confirm the score, `progress.status` is `unavailable` and there are no numbers or names. The site checks the grant, current goal revision and deadline again before sending scores.
+- `GET /api/minecraft/admin/goal?world=survival` requires `minecraft-admin` and returns settings and a revision only. `POST /api/minecraft/admin/goal` saves a JSON body with `world`, `counter`, `target`, `end_date`, `leaderboard` and `revision`. `POST /api/minecraft/admin/goal/clear` needs `world` and `revision`. Both writes require the admin grant. Clearing advances the revision. Any stale write returns `409 conflict`. Starting again after the last day also requires `restart_ended: true`. If midnight passes in transit, an ordinary save returns a conflict and leaves the previous starting stop in place.
+
+Choose `diamond_ore`, `logs`, `mob_kills`, `crafted` or `ender_dragon`, or in Creative alone `blocks_placed`. The site refuses `blocks_placed` in any other World with `400 bad_request` before it asks the backend anything. Starting a Blocks placed goal needs the backend's placement reading at the latest stop. Without one the site answers `409 no_placement`, saves nothing and leaves the World's current goal and revision as they were, and Minecraft Admin says that Creative needs a recorded stop with placement tracking. Editing the target, last day or leaderboard of a running Blocks placed goal needs no reading. Set a target from 1 to 1,000,000. The last day must be today or later in Boise, at most 60 days ahead and within 90 calendar days of the starting stop. Starting a goal, changing activity or saving an ended goal uses the latest confirmed stop. Changing the target, last day or leaderboard switch keeps the original starting stop. If no suitable reading exists the site explains why and leaves the previous goal intact.
+
+The response includes `ends_at`, the UTC instant of midnight after the last day in Boise. At that instant, the Launcher hides names and requests the final count. The backend retains each reading for 120 days from its stop, even if it prunes the matching backup. An old goal can still show its settings after a reading expires, but its total becomes unavailable. The Lobby never stores or logs player names or scores from the leaderboard.
 
 ## What the page does with it
 

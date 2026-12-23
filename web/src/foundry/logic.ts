@@ -12,9 +12,10 @@ export type Status = {
   checkedAt?: number; // when the backend finished looking, in ms
   stopFailed?: boolean; // the latest stop sent since the host started failed, so the host stayed on
   agent?: "online" | "offline"; // whether the host's agent is connected, when the backend could tell; a stop needs it
+  users?: number;
 };
 
-// What one call to /api/foundry/server came back with.
+// What one status check came back with.
 export type Answer =
   | { kind: "status"; status: Status }
   | { kind: "no-server" } // the backend found no host, as in a rebuild
@@ -54,22 +55,21 @@ function time(v: unknown): number | undefined {
 // null, which the page treats like a backend that did not answer.
 export function parseStatus(raw: unknown): Status | null {
   if (!raw || typeof raw !== "object") return null;
-  const r = raw as { state?: unknown; join_url?: unknown; checked_at?: unknown };
+  const r = raw as { state?: unknown; join_url?: unknown; checked_at?: unknown; checks?: unknown };
   if (!isState(r.state)) return null;
   const status: Status = { state: r.state };
   const link = joinLink(r.join_url);
   if (link) status.joinUrl = link;
   const checked = time(r.checked_at);
   if (checked !== undefined) status.checkedAt = checked;
-  // The backend's checks.stop is "failed" when the latest stop sent since
-  // the host last started did not finish, so the host is still on (and
-  // Craig was alerted). Nothing else in checks changes what the page says.
-  const checks = (raw as { checks?: unknown }).checks;
-  if (checks && typeof checks === "object" && (checks as { stop?: unknown }).stop === "failed") status.stopFailed = true;
-  // checks.agent says whether a stop can be taken, which only the notice
-  // after a refused stop reads.
-  const agent = checks && typeof checks === "object" ? (checks as { agent?: unknown }).agent : undefined;
-  if (agent === "online" || agent === "offline") status.agent = agent;
+  if (r.checks && typeof r.checks === "object") {
+    const { stop, agent, users } = r.checks as Record<string, unknown>;
+    if (stop === "failed") status.stopFailed = true;
+    if (agent === "online" || agent === "offline") status.agent = agent;
+    if (typeof users === "number" && Number.isSafeInteger(users) && users >= 0 && !Object.is(users, -0)) {
+      status.users = users;
+    }
+  }
   return status;
 }
 
@@ -108,6 +108,7 @@ export type Reading = {
   checkedAt: number; // when it was checked, as shown on the page
   receivedAt: number; // when this page got it, by this browser's clock
   stopFailed?: boolean; // a stop sent earlier failed and the host is still on
+  users?: number; // only for Foundry Admin's stop question
 };
 
 // Everything the page knows about Foundry on this visit.
@@ -128,28 +129,36 @@ export function forget(p: Picture, a: Answer): Picture {
   return a.kind === "access-failed" ? p : EMPTY;
 }
 
+// A failed check leaves the last confirmed state on the card, but the
+// count belongs only to the check that reported it.
+function withoutCount(last: Reading | null): Reading | null {
+  if (last?.users === undefined) return last;
+  const { users: _, ...reading } = last;
+  return reading;
+}
+
 // take folds an answer into what the page knows. Null means the answer was
 // about access or setup, and nothing about Foundry stays on screen. Only
-// Foundry Admin keeps a failed stop: players can't start or stop Foundry, so
-// on their page it is nothing they can act on.
+// Foundry Admin keeps a failed stop or a count.
 export function take(p: Picture, a: Answer, at: number, admin = false): Picture | null {
   switch (a.kind) {
     case "status": {
       const link = a.status.joinUrl ?? p.link;
       if (a.status.state === "unknown") {
-        return { last: p.last, failedAt: at, failedCheckedAt: a.status.checkedAt, link };
+        return { last: withoutCount(p.last), failedAt: at, failedCheckedAt: a.status.checkedAt, link };
       }
       const last: Reading = { state: a.status.state, checkedAt: a.status.checkedAt ?? at, receivedAt: at };
       // A failed stop is only news while the server is on: it is what Stop
       // Foundry is offered again for. A host that stopped some other way
       // may still carry the record.
       if (admin && a.status.stopFailed && (last.state === "ready" || last.state === "unresponsive")) last.stopFailed = true;
+      if (admin && last.state === "ready" && a.status.users !== undefined) last.users = a.status.users;
       return { last, failedAt: null, link };
     }
     case "no-server":
       return { last: { state: "gone", checkedAt: at, receivedAt: at }, failedAt: null, link: p.link };
     case "unavailable":
-      return { last: p.last, failedAt: at, link: a.joinUrl ?? p.link };
+      return { last: withoutCount(p.last), failedAt: at, link: a.joinUrl ?? p.link };
     default:
       return null;
   }
@@ -349,6 +358,10 @@ export function when(at: number, now: number, locale?: string, timeZone?: string
       ? new Intl.DateTimeFormat(locale, { weekday: "long", timeZone }).format(at)
       : new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone }).format(at);
   return `on ${d} at ${t}`;
+}
+
+export function canTellFoundry(a: Availability | null): boolean {
+  return a !== null && a.kind === "confirmed" && a.reading.state === "ready";
 }
 
 // Open Foundry takes the custard face when opening it is the sensible next
@@ -590,9 +603,13 @@ export function refusalNotice(r: Refusal, after: Availability | null, agent?: St
   return PASSED[r.code];
 }
 
-// The stop's question. Pressing "Nobody is, stop" is the Member's word that
-// nobody is playing or preparing, which the backend requires because it
-// can't see who is; foundry counts a GM preparing alone as a session.
+// The Member must confirm even at zero. Someone could have joined since the check.
 export const STOP_QUESTION = "Is anyone playing or preparing a game in Foundry? Stopping disconnects them.";
 export const STOP_CONFIRM = "Nobody is, stop";
 export const STOP_KEEP = "Keep it running";
+
+export function stopQuestion(a: Availability | null): string {
+  if (a?.kind !== "confirmed" || a.reading.state !== "ready" || a.reading.users === undefined) return STOP_QUESTION;
+  const connected = a.reading.users === 0 ? "nobody" : a.reading.users;
+  return `Foundry reports ${connected} connected. ${STOP_QUESTION}`;
+}

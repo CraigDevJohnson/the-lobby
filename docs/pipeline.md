@@ -4,14 +4,19 @@ How a change gets from a pull request to `craigdevjohnson.com`. Everything runs 
 
 ## On a pull request
 
-Two things can happen.
-
 **Tests, always.** The `CI` workflow runs on every pull request, whoever opened it, and again on every push to `main`. It has no secrets, no cloud role, and a read-only token, so it cannot touch an account:
 
-- Go: the tests, `go vet`, and a check that every file is formatted with `gofmt`.
+- Go: the tests with the race detector, `go vet`, and a check that every file is formatted with `gofmt`. One of the tests, `internal/app/crosssite_test.go`, sends every `POST`, `PUT`, `PATCH` and `DELETE` route a request from another site and fails unless the route refuses it or is on the test's short list of exceptions.
+- Store: `task store:check` makes the same 9,000 calls on the memory store, which the Go tests use, and on the DynamoDB code, against a local stand-in for the table. It fails if an answer differs or if `store.Store` has a method it does not know. Add a new method's calls to `.agents/skills/verify-lobby/scripts/storecheck/main.go`.
 - Infrastructure: OpenTofu formatting, validation of every root, and the site module's tests, which mock both providers.
 
 `task ci` runs the same checks on a computer, with no credentials.
+
+**Go patch.** The `Security` workflow runs `task go:patch` on pull requests, pushes to `main`, every Monday and on request. It compares the `go` line in `go.mod` with [Go’s stable releases](https://go.dev/dl/?mode=json). It fails if the latest stable patch on that line is newer than the pin. A newer line alone, such as Go 1.28 when the site uses Go 1.27, does not trigger an update.
+
+Dependabot leaves the `go` line to the Owner. When a newer patch is available, run the `go mod edit` command from the check, then `task go:patch` and `task ci`. If the feed is unavailable, retry later. If it no longer lists the selected line, check [Go’s release policy](https://go.dev/doc/devel/release) before choosing a supported line.
+
+**Go vulnerabilities.** The `Security` workflow runs `task vuln` at the same times. It scans the site with [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck), using the Go version in `go.mod`. It fails if the site's code can reach a known vulnerability, and it names each `GO-` ID and the version that fixes it. For a finding in the standard library, raise the `go` line. For a finding in a module, update that module. A vulnerable function that the code never calls does not fail the check. A pull request cannot merge while this check fails.
 
 **A plan, for Craig's own branches only.** The `Plan` workflow checks that the repository secret `CLOUDFLARE_API_TOKEN_READ_ONLY` is present before the build or AWS sign-in. A missing secret fails the job. When present, the workflow builds the Lambda zip from the pull request's code, signs in to AWS as the read-only planner role, and runs `tofu plan` for dev. Production is never planned from a pull request: its origin secret and Cloudflare token exist only in the `production` environment, which only the approved deploy job can reach. It changes nothing. The result is a short summary on the run's page: which resources would be created, changed or destroyed, and the totals. The full plan is kept out of the log on purpose: the repository is public, so its logs are public, and the full plan would show the family devices page's addresses.
 
@@ -20,7 +25,7 @@ Two things can happen.
 A push to `main` (normally a merged pull request) starts the `Deploy` workflow:
 
 1. **Build**, once. The tests run, `task lambda` makes `dist/site.zip`, and the zip is saved as a workflow artifact named after the commit.
-2. **dev**, with no approval. The same zip is downloaded, the dev deployer role is assumed, and `tofu apply` runs for `infra/environments/dev`. The smoke test expects `200 ok` at `/healthz` and `403` at the raw API Gateway address. It requires a Family devices audience and checks that `/admin` and a profile download both redirect to Access.
+2. **dev**, with no approval. The same zip is downloaded, the dev deployer role is assumed, and `tofu apply` runs for `infra/environments/dev`. The smoke test expects `200 ok` at `/healthz` and `403` at the raw API Gateway address. It requires a Family devices audience and checks that `/admin` and a profile download both redirect to Access. It also loads the home page and the `/assets/index-*.js` script it names, which must be cacheable for good. Last, it asks for a malformed calendar link as Google Calendar would and expects the site's own `404`. A Cloudflare challenge there would stop every subscribed calendar and leave nothing in the site's log. The smoke test's log names only the site's own hostname.
 3. **production**, after approval. Only after dev succeeded, and only once `infra/environments/prod` exists. The job waits for Craig to approve it, then does the same against production with the production role and secret, and checks production at `craigdevjohnson.com`.
 
 A push that changes only `CHANGELOG.md` starts no deploy: nothing in it reaches the site, so there is nothing to build or approve.
@@ -88,6 +93,16 @@ Revert. `git revert` the commit on `main` and push. The pipeline builds the reve
 There is no deploying an older commit by hand. Run workflow takes a branch or tag, and the `dev` environment takes only `main`: allowing a tag would let anyone who can push a branch put that tag on unmerged code and deploy it with the dev role and the Cloudflare token. "Run workflow" on `main` still deploys `main` again.
 
 A revert rolls back the infrastructure too, since each commit carries its own OpenTofu. For a code-only problem that is harmless. If the bad change added resources, the revert removes them, which is usually what is wanted, but read the plan summary on the run before approving production.
+
+## Restore the table
+
+A revert cannot recover lost data. The live site keeps its original table. Never point it at the restored table.
+
+1. Use the Owner's `workloads-admin` profile in `us-west-2`. Run `aws dynamodb describe-continuous-backups --table-name <table>` for `site-dev-sessions` or `site-prod-sessions`. Choose a UTC second before the loss within the reported window of up to 35 days.
+2. With the Owner's approval, run [`aws dynamodb restore-table-to-point-in-time`](https://docs.aws.amazon.com/cli/latest/reference/dynamodb/restore-table-to-point-in-time.html) with `--source-table-name <table>`, `--restore-date-time YYYY-MM-DDThh:mm:ssZ` and a new `--target-table-name`. Wait for the side table to become `ACTIVE`.
+3. Compare only the named items in both tables. Keep keys and values private. For a deleted wish list, use `wish#managed#<id>` or `wish#personal#<generation>#<normalized-email>`. Omit `share_token`, `share_notes` and `share_list_notes` from the copy. Never restore Sign-in sessions, credentials or revoked links.
+4. Get the Owner's approval for the exact items. Copy missing items back with conditional `Put` actions in `TransactWriteItems`. Require `attribute_not_exists(id)` to protect newer edits and purchase marks. For a personal list, add a `ConditionCheck` to the same transaction. The live `member#<normalized-email>` must exist with the same generation and no `removing` flag. Stop if any condition fails.
+5. Read back the live items. For a wish list, verify the wishes, purchase marks and sharing in Wish Lists. With the Owner's approval, delete only the side table.
 
 ## The one Cloudflare token
 

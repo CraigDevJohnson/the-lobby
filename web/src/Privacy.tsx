@@ -12,7 +12,7 @@ import { Robot } from "./Robot";
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-12-09", label: "9 December 2026" };
+const UPDATED = { iso: "2026-12-18", label: "18 December 2026" };
 
 type Topic = {
   id: string;
@@ -21,7 +21,7 @@ type Topic = {
   control: { title: string; body: ReactNode };
 };
 
-const TOPICS: Topic[] = [
+const TOPICS = [
   {
     id: "signing-in",
     title: "Signing in",
@@ -38,7 +38,8 @@ const TOPICS: Topic[] = [
           Cloudflare emails you a one-time code and sets a sign-in cookie of its own. The Lobby then sets a cookie
           holding a random code, not your address, and keeps a sign-in record with your address. You stay signed in
           for up to 90 days, renewed while you keep using the site. Craig can see the day you were last here and how
-          many devices you’re signed in on, and can sign those devices out.
+          many devices you’re signed in on, and can sign those devices out. You can see the other devices you’re
+          signed in on, and the day each was last used, under <a href="/account">Your devices</a>.
         </p>
       </>
     ),
@@ -49,7 +50,8 @@ const TOPICS: Topic[] = [
           <p>
             Signing out ends your sign-in to The Lobby on that browser and deletes its record. It also ends
             Cloudflare’s sign-in, so signing in again needs a new code. Your other devices stay signed in to The
-            Lobby. You stay a Member.
+            Lobby until you or Craig signs them out. You can sign out all your other devices yourself under{" "}
+            <a href="/account">Your devices</a>, and that keeps the one you’re using signed in. You stay a Member.
           </p>
           <p>
             You can ask for your membership to be removed. That deletes your Member record and ends your access at
@@ -90,14 +92,30 @@ const TOPICS: Topic[] = [
           earlier, as with any picture on the web. It isn’t told which page showed the picture.
         </p>
         <p>
+          In <strong>Whose wish?</strong>, everyone watching your screen can see wish titles and pictures.
+          Revealing an answer shows the list’s name. The game uses the lists already in your browser.
+          It hides purchase details and saves nothing.
+        </p>
+        <p>
           Anyone with an active share link can see that list’s name, wishes, product links, pictures, tags, when each
           wish was added, and whether a wish was purchased. The link hides list notes and individual wish notes by
           default. The editor chooses separately whether to share each kind of note.
         </p>
         <p>
+          If you open a product link for a wish you can mark purchased, this tab remembers the wish and when
+          you opened it. If you return within two hours, it can ask whether you bought it. The Lobby can’t see
+          what you do at the store.
+        </p>
+        <p>
           The Lobby keeps an identifier with each purchase mark so the shopper can undo it. For guests, a cookie
           identifies the browser. The cookie lasts up to a year and renews when you use a share link. Shoppers see
           the mark without the buyer’s identity. The recipient’s signed-in view hides purchase marks.
+        </p>
+        <p>
+          A signed-in shopper can hold one unit of a wish for 24 hours. The Lobby keeps an identifier with the hold
+          and the time it ends, so the shopper can release it or buy with it. Other shoppers and anyone with a share
+          link see how many units are on hold and never who holds them. A hold that has ended keeps nothing, and The
+          Lobby’s table removes its record within a few days. The recipient’s signed-in view hides holds.
         </p>
       </>
     ),
@@ -123,9 +141,21 @@ const TOPICS: Topic[] = [
           address, and carries nothing about you. A downloaded calendar file is made when you ask and isn’t kept.
         </p>
         <p>
+          <strong>Share these teams</strong> makes a link to the page with the Team IDs you chose. It carries nothing
+          about you either, and The Lobby keeps no copy.
+        </p>
+        <p>
           To show games, Let’s Plan Soccer sends the league only those Team IDs. Picking a calendar on the page only
           changes the steps it shows. A Session link or a download gives The Lobby no access to your calendar or your
           Google account.
+        </p>
+        <p>
+          <strong>Add to Google Calendar</strong> under a Session link gives Google the link when you open it, as pasting
+          it there does. <strong>Add to Outlook.com</strong> gives Microsoft the link and your Teams’ names.
+        </p>
+        <p>
+          If you sign in or connect Google Calendar with Teams chosen, this tab remembers those Teams and which games
+          you checked, so they’re there when you come back.
         </p>
       </>
     ),
@@ -269,8 +299,13 @@ const TOPICS: Topic[] = [
           aren’t shown who it was.
         </p>
         <p>
-          Craig adds your Minecraft account and Foundry player name on the game servers himself. The Lobby never asks
-          for them. The game servers keep their own lists, logs and backups.
+          Minecraft Admin uses Java usernames and Bedrock gamertags to manage who can play. Craig adds your Foundry
+          player name on the game server. The game servers keep their own lists, logs and backups.
+        </p>
+        <p>
+          A Minecraft family goal can list the usernames of the players who contributed and their scores. Only a
+          signed-in Member with Minecraft access can see those names, editions and scores, and only while the goal is
+          active and its leaderboard is on. The Lobby saves the goal’s settings. It doesn’t save or log the rankings.
         </p>
       </>
     ),
@@ -290,7 +325,9 @@ const TOPICS: Topic[] = [
       ),
     },
   },
-];
+] as const satisfies readonly Topic[];
+
+export type PrivacyTopic = (typeof TOPICS)[number]["title"];
 
 export function Privacy() {
   return (

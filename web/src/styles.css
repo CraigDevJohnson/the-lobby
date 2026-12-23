@@ -395,13 +395,16 @@ a:hover {
   height: auto;
 }
 
-/* Two balanced lines, clear of the robot beside Sign in. */
 .welcome-guidance {
   margin-top: 1.25rem;
   max-width: 26rem;
   font-size: 1.1875rem;
   font-weight: 600;
   text-wrap: balance;
+}
+
+.welcome-guidance[data-standalone] {
+  max-width: 37rem;
 }
 
 /* A notice gets its room from the welcome's spacing, so the footer stays in
@@ -556,6 +559,67 @@ a:hover {
 .quiet-button:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.7;
   cursor: not-allowed;
+}
+
+.tell-someone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  min-width: 0;
+  padding-top: 0.5rem;
+  border-top: 1.5px solid color-mix(in srgb, var(--navy) 35%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.tell-check {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  margin-bottom: 0.375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.tell-check input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--navy);
+  cursor: pointer;
+}
+
+.tell-action {
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.2;
+}
+
+.mc-tell .tell-action,
+.fd-tell {
+  width: 100%;
+}
+
+.fd-tell .tell-action {
+  width: auto;
+}
+
+.tell-outcome {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.tell-outcome:not(:empty),
+.tell-fallback {
+  margin-top: 0.625rem;
+}
+
+.tell-fallback {
+  white-space: pre-wrap;
+  user-select: all;
 }
 
 /* Ink: the irreversible answer to a question. A navy face with a pale
@@ -2136,12 +2200,10 @@ a:hover {
 }
 
 .soccer-notice,
-.soccer-requires,
+.soccer-warning,
 .soccer-done {
   margin-top: 0.75rem;
   padding: 0.75rem 1rem;
-  border: 2px solid var(--navy);
-  border-radius: 0.75rem;
   background: var(--seafoam-light);
 }
 
@@ -2149,16 +2211,27 @@ a:hover {
    from information. Navy text, no shadow. */
 .soccer-warning,
 .soccer-notice.soccer-alert {
-  margin-top: 0.75rem;
-  padding: 0.75rem 1rem;
-  border: 2px solid var(--navy);
-  border-radius: 0.75rem;
   background: color-mix(in srgb, var(--coral) 18%, var(--seafoam-light));
   font-weight: 600;
 }
 
 .soccer-warning .soccer-link {
   display: block;
+}
+
+.soccer-overlaps {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.soccer-overlaps li {
+  padding-block: 0.25rem;
+}
+
+.soccer-overlaps .soccer-link {
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .soccer-notice {
@@ -2351,51 +2424,37 @@ a:hover {
 /* Games */
 
 .soccer-view {
-  display: inline-flex;
-  max-width: 100%;
-  margin-top: 1rem;
-  border: 2px solid var(--navy);
-  border-radius: 0.75rem;
-  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
+  margin-top: 0.5rem;
 }
 
 .soccer-view-option {
   min-height: 2.75rem;
-  padding: 0.4rem 1rem;
+  padding: 0.5rem 0;
   border: 0;
   background: transparent;
   color: var(--navy);
-  font: 600 1rem/1.1 var(--font-display);
+  font: 600 1rem/1.4 var(--font-display);
+  text-align: start;
   cursor: pointer;
 }
 
-.soccer-view-option + .soccer-view-option {
-  border-left: 2px solid var(--navy);
-}
-
 .soccer-view-option[aria-pressed="true"] {
-  background: var(--navy);
-  color: var(--seafoam-light);
+  text-decoration: underline 0.2em;
+  text-underline-offset: 0.35em;
+  text-decoration-skip-ink: none;
 }
 
 @media (hover: hover) {
-  .soccer-view-option:not([aria-pressed="true"]):hover {
-    background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
-  }
-
+  .soccer-view-option[aria-pressed="false"]:hover,
+  .soccer-option:hover:not(:has(input:disabled)) .soccer-option-name,
   .soccer-team-toggle:hover .soccer-team-name {
     text-decoration: underline;
     text-decoration-thickness: 0.09em;
     text-underline-offset: 0.22em;
   }
-}
-
-.soccer-view-option:focus-visible {
-  outline-offset: -4px;
-}
-
-.soccer-view-option[aria-pressed="true"]:focus-visible {
-  outline-color: var(--custard);
 }
 
 .soccer-team {
@@ -2532,7 +2591,12 @@ a:hover {
 .soccer-options {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.625rem;
+  column-gap: 0.875rem;
+}
+
+.soccer-options,
+.soccer-option-tall + .soccer-option-tall {
+  border-top: 1px solid color-mix(in srgb, var(--navy) 30%, transparent);
 }
 
 /* The words drop under the radio only when their longest won't fit beside
@@ -2543,15 +2607,8 @@ a:hover {
   align-items: center;
   gap: 0.75rem;
   min-height: 3rem;
-  padding: 0.625rem 0.875rem;
-  border: 2px solid var(--navy);
-  border-radius: 0.75rem;
+  padding-block: 0.625rem;
   cursor: pointer;
-  transition: background-color 160ms var(--ease-out);
-}
-
-.soccer-option:hover:not(:has(input:disabled)) {
-  background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
 }
 
 /* While a calendar request is on its way, the choices wait for it. */
@@ -2562,21 +2619,6 @@ a:hover {
 .soccer-option:has(input:disabled),
 .soccer-option input:disabled {
   cursor: not-allowed;
-}
-
-/* The chosen option is filled and its outline doubles. */
-.soccer-option:has(input:checked) {
-  background: var(--seafoam-light);
-  box-shadow: inset 0 0 0 2px var(--navy);
-}
-
-.soccer-option:has(input:focus-visible) {
-  outline: 3px solid var(--navy);
-  outline-offset: 3px;
-}
-
-.soccer-option input:focus-visible {
-  outline: none;
 }
 
 .soccer-option > span {
@@ -2602,9 +2644,13 @@ a:hover {
   display: block;
   font-family: var(--font-display);
   font-size: 1.0625rem;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.3;
-  cursor: pointer;
+  cursor: inherit;
+}
+
+.soccer-option:has(input:checked) .soccer-option-name {
+  font-weight: 700;
 }
 
 .soccer-option-about {
@@ -2729,6 +2775,7 @@ a:hover {
   justify-content: center;
   gap: 0.5rem;
   width: 100%;
+  text-decoration: none;
 }
 
 .soccer-done {
@@ -2744,6 +2791,8 @@ a:hover {
 .soccer-noscript {
   max-width: 42rem;
   margin: 1.25rem auto 0;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
   font-weight: 600;
 }
 
@@ -2760,7 +2809,7 @@ a:hover {
   }
 
   .soccer-options-calendars {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 3fr 3fr 2fr;
   }
 }
 
@@ -2830,7 +2879,8 @@ a:hover {
    they fit. */
 .mc-header-nav,
 .fd-header-nav,
-.la-header-nav {
+.la-header-nav,
+.ac-header-nav {
   display: flex;
   align-items: center;
   gap: 1.5rem;
@@ -2839,19 +2889,20 @@ a:hover {
 @media (max-width: 45rem) {
   .mc-header-nav,
   .fd-header-nav,
-  .la-header-nav {
+  .la-header-nav,
+  .ac-header-nav {
     flex-wrap: wrap;
     gap: 0.25rem 0.875rem;
   }
 
-  :is(.mc-header-nav, .fd-header-nav, .la-header-nav) .page-back {
+  :is(.mc-header-nav, .fd-header-nav, .la-header-nav, .ac-header-nav) .page-back {
     display: inline-flex;
     align-items: center;
     min-height: 2.75rem;
     font-size: 0.9375rem;
   }
 
-  :is(.mc-header-nav, .fd-header-nav, .la-header-nav) .quiet-button {
+  :is(.mc-header-nav, .fd-header-nav, .la-header-nav, .ac-header-nav) .quiet-button {
     padding-inline: 0.8rem;
     font-size: 0.9375rem;
   }
@@ -3292,6 +3343,444 @@ a:hover {
   font-weight: 600;
   line-height: 1.4;
   text-wrap: pretty;
+}
+
+/* Keep the section out of the grid until a World has a goal to show. */
+.mc-goals[hidden] {
+  display: none;
+}
+
+/* The page's own spacing sits in the rules below; the browser's margins on
+   headings, lines and the list would add to it. */
+:where(.mcg) :is(h3, h4, p, ol) {
+  margin: 0;
+}
+
+.mc-goals-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.mc-goals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.5rem;
+  margin-top: 1rem;
+}
+
+.mcg {
+  min-width: 0;
+  overflow: hidden;
+  border: 2.5px solid var(--navy);
+  border-radius: 1.25rem;
+  background: var(--seafoam-light);
+  color: var(--navy);
+  box-shadow: 0 1.25rem 2rem -1.25rem var(--ground-shadow);
+}
+
+.mcg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 1.25rem 0.625rem;
+  background: var(--navy);
+  color: var(--seafoam-light);
+}
+
+.mcg-world {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.mcg-kind {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.mcg-body {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  font-weight: 600;
+}
+
+.mcg-hero {
+  padding: 1.25rem 1.25rem 1.125rem;
+  background: var(--seafoam);
+  border-bottom: 2.5px solid var(--navy);
+}
+
+.mcg-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.mcg-due {
+  margin-top: 0.375rem;
+  font-weight: 700;
+}
+
+.mcg-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.875rem;
+  font-weight: 800;
+}
+
+.mcg-numbers strong {
+  font-family: var(--font-display);
+  font-size: 1.1875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mcg-lamps {
+  display: flex;
+  gap: 0.3125rem;
+  margin-top: 0.4375rem;
+  padding: 0.4375rem;
+  border-radius: 0.625rem;
+  background: var(--navy);
+}
+
+.mcg-lamps b {
+  flex: 1;
+  min-width: 0;
+  height: 0.875rem;
+  border-radius: 0.25rem;
+  background: #4e6482;
+}
+
+.mcg-lamps b[data-lit] {
+  background: var(--custard);
+}
+
+.mcg-unavailable {
+  display: grid;
+  justify-items: start;
+  gap: 0.625rem;
+  margin-top: 0.875rem;
+  font-weight: 700;
+}
+
+.mcg-ranks {
+  padding: 1.25rem 1.25rem 0.875rem;
+}
+
+.mcg-board-title {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.mcg-unit {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.mcg-note {
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.mcg-list {
+  display: grid;
+  margin: 0;
+  padding: 0.5rem 0 0;
+  list-style: none;
+}
+
+.mcg-list > li {
+  display: grid;
+  grid-template-columns: 1.875rem minmax(7rem, 1fr) minmax(3.5rem, 1.5fr) minmax(2.5rem, auto);
+  align-items: center;
+  column-gap: 0.625rem;
+  min-height: 2.75rem;
+  padding: 0.375rem 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.mcg-place {
+  display: grid;
+  place-items: center;
+  width: 1.8125rem;
+  height: 1.8125rem;
+  border: 2px solid var(--navy);
+  border-radius: 50%;
+  background: var(--limb);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.mcg-place[data-first] {
+  background: var(--custard);
+}
+
+.mcg-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mcg-track {
+  height: 0.6875rem;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: #bddfd8;
+}
+
+.mcg-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 0.5rem;
+  background: var(--navy);
+}
+
+.mcg-list > li:first-child .mcg-track > span {
+  background: #286c62;
+}
+
+.mcg-score {
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.mcg-stamp {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem 0 0.125rem;
+  border-top: 1.5px solid var(--navy);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.mcg-stamp svg {
+  flex: none;
+}
+
+.mcg .mcg-retry {
+  margin-top: 0.25rem;
+}
+
+@media (max-width: 30rem) {
+  .mcg-bar,
+  .mcg-ranks,
+  .mcg-hero,
+  .mcg-body {
+    padding-inline: 0.875rem;
+  }
+
+  /* The bar moves to a row of its own under the name, so a long username
+     keeps its room. */
+  .mcg-list > li {
+    grid-template-columns: 1.875rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      "place name score"
+      ". track track";
+    row-gap: 0.25rem;
+  }
+
+  .mcg-place {
+    grid-area: place;
+  }
+
+  .mcg-name {
+    grid-area: name;
+  }
+
+  .mcg-score {
+    grid-area: score;
+  }
+
+  .mcg-track {
+    grid-area: track;
+  }
+}
+
+@media (forced-colors: active) {
+  .mcg,
+  .mcg-lamps,
+  .mcg-place {
+    border: 2px solid CanvasText;
+  }
+
+  .mcg-lamps b {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .mcg-lamps b[data-lit] {
+    background: Highlight;
+  }
+
+  .mcg-track {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .mcg-track > span {
+    background: Highlight;
+  }
+}
+
+.mcg-current {
+  margin-top: 0.5rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.mcg-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  align-items: start;
+  gap: 1rem 1.25rem;
+  margin-top: 1rem;
+}
+
+.mcg-form > :is(.mcg-check, .mcg-restart, .mcx-error, .mcg-actions, .mcg-ask) {
+  grid-column: 1 / -1;
+}
+
+.mcg-field {
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.mcg-form .mcx-pick {
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+  margin-top: 0;
+}
+
+.mcg-field :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+
+.mcg-field input[type="date"] {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
+  background: var(--seafoam-light);
+  color: var(--navy);
+  font: 600 1.0625rem/1.2 var(--font-body);
+}
+
+.mcg-field input:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
+.mcg-field .mcx-error {
+  margin-top: 0.125rem;
+  font-size: 0.9375rem;
+}
+
+.mcg-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  font-weight: 700;
+}
+
+/* A native menu clips long activity names when text is enlarged. */
+.mcg-form .mcg-counters {
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.mcg-counters label,
+.mcg-check > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mcg-counters input {
+  flex: none;
+}
+
+@media (max-width: 24rem) {
+  .mcg-field input[type="date"] {
+    padding-inline: 0.25rem;
+    font-size: 0.9375rem;
+  }
+
+  .mcg-check {
+    gap: 0.375rem;
+  }
+}
+
+.mcg-check label {
+  display: block;
+  min-height: 1.5rem;
+  cursor: pointer;
+}
+
+.mcg-check input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--navy);
+}
+
+.mcg-check input:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
+.mcg-hint {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.mcg-restart {
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.mcg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
 }
 
 /* The joining steps, under the board: the steps beside what to check
@@ -4352,6 +4841,11 @@ a:hover {
   font-weight: 600;
 }
 
+/* As tall as its line, not its letters, which are under 24px. */
+.la-jump a {
+  display: inline-block;
+}
+
 .la-member {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -4375,7 +4869,7 @@ a:hover {
   gap: 0.5rem 0.75rem;
 }
 
-.la-member > :is(.la-tools, .la-asking, .la-said) {
+.la-member > :is(.la-tools, .la-asking, .la-said, .la-copy) {
   grid-column: 1 / -1;
 }
 
@@ -4386,7 +4880,7 @@ a:hover {
 /* Lobby Admin's live regions stay in the accessibility tree while they are
    empty, so what they say next is read out, and take no room until then:
    out of the grid, they leave no gap in a row or under Add Member. */
-.lobby-admin :is(.mcx-said, .la-added > p)[role="status"]:empty {
+.lobby-admin :is(.mcx-said, .la-added > p, .la-copy > p)[role="status"]:empty {
   display: block;
   position: absolute;
   width: 1px;
@@ -4417,8 +4911,9 @@ a:hover {
 /* The Tools, in The VIP Lobby's sections: Your Tools, then Admin Tools.
    Where a row is narrow, as on a phone or beside the list, each section's
    name sits over its boxes two to a line, a long name wrapping under its
-   box. Where there is room, the name sits to the left of its boxes, which
-   keep their own widths. */
+   box, or one to a line where larger text leaves no room for two. Where
+   there is room, the name sits to the left of its boxes, which keep their
+   own widths. */
 .la-tools {
   container-type: inline-size;
   display: grid;
@@ -4454,7 +4949,7 @@ a:hover {
 
 .la-tool-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 0 1rem;
 }
 
@@ -4466,6 +4961,13 @@ a:hover {
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
+}
+
+/* Two of the longest word, Minecraft, with their boxes and the gap. */
+@container (min-width: 14rem) {
+  .la-tool-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @container (min-width: 36rem) {
@@ -4610,8 +5112,20 @@ a:hover {
   margin-top: 1rem;
 }
 
-.la-added > :not(:empty) ~ :not(:empty) {
+.la-added > :not(:empty) ~ :not(:empty),
+.la-copy > :not(:empty) ~ :not(:empty) {
   margin-top: 0.75rem;
+}
+
+/* Copy invite, its line when it has to be copied by hand, and what it
+   said: in the add's result and in a Member's row. */
+.la-copy {
+  display: grid;
+  justify-items: start;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 /* The invite to send, in the notice's shell. */
@@ -5173,7 +5687,7 @@ a:hover {
   overflow: hidden;
 }
 
-/* More: a link's look, the height of its word, taking presses across a
+/* More: a link's look, at least 24px tall, taking presses across a
    full-size target like the mod's own link, and scrolling into view the
    same way. Its chevron turns over while the summary is open. */
 .mca-grid[data-stacked] .mca-more {
@@ -5183,6 +5697,7 @@ a:hover {
   align-items: center;
   gap: 0.125rem;
   width: fit-content;
+  min-height: 1.5rem;
   margin-top: 0.375rem;
   padding: 0;
   border: 0;
@@ -5217,7 +5732,7 @@ a:hover {
 .mca-grid[data-stacked] .mca-more::after {
   content: "";
   position: absolute;
-  inset: -0.8125rem -0.5rem;
+  inset: -0.625rem -0.5rem;
 }
 
 .mca-grid[data-stacked] .mca-cell {
@@ -6109,7 +6624,11 @@ a:hover {
 
   .soccer-option {
     gap: 0.5rem;
-    padding-inline: 0.5rem;
+  }
+
+  .soccer-also-action {
+    flex-direction: column;
+    text-align: center;
   }
 
   .mcx-pick select {
@@ -6146,4 +6665,164 @@ a:hover {
   .mc-tabs[data-marker] .mc-tab[aria-checked="true"]::after {
     border-top: 4px solid var(--seafoam);
   }
+}
+
+/* ---------- Your devices: a Member's own sign-ins, and the header's link to
+   it beside Sign out. ---------- */
+
+.signout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+}
+
+@media (max-width: 45rem) {
+  /* Narrow enough that The VIP Lobby's header stays one row at 390px. */
+  .signout {
+    column-gap: 0.75rem;
+  }
+}
+
+.signout-devices {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.lobby-cabinet .lobby-header .signout-devices {
+  color: var(--seafoam-light);
+}
+
+.ac-main {
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: clamp(2rem, 4.5vh, 3rem) var(--gutter) clamp(2.5rem, 6vh, 4rem);
+}
+
+.ac-title {
+  font-size: clamp(2.25rem, 1.6rem + 2vw, 2.875rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+.ac-title:focus:not(:focus-visible),
+.ac-said:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.ac-title:focus-visible,
+.ac-said:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 6px;
+}
+
+.ac-lead {
+  margin-top: 0.5rem;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+.ac-inline {
+  margin-top: 1.5rem;
+  font-weight: 600;
+}
+
+.ac-checking {
+  min-height: 12rem;
+}
+
+.ac-problem-says {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.ac-board {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 44rem;
+  margin-top: 2.5rem;
+}
+
+.ac-card {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1.5rem;
+  border: 2px solid var(--navy);
+  border-radius: 1rem;
+  background: var(--card);
+}
+
+.ac-card h2 {
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+
+.ac-card p {
+  text-wrap: pretty;
+}
+
+.ac-list {
+  margin: 0;
+  padding: 0 0 0 1.25rem;
+  font-weight: 600;
+}
+
+.ac-said {
+  max-width: 44rem;
+  margin-top: 1rem;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+.ac-said:empty {
+  margin-top: 0;
+}
+
+/* A phone at a large text size: the cards give their side padding to the words. */
+@media (max-width: 22rem) {
+  .ac-card {
+    padding-inline: 0.75rem;
+  }
+}
+
+/* ---------- Not found: the reading ground and its two ways home. ---------- */
+
+.nf-ground {
+  background: var(--seafoam-light);
+}
+
+.nf-main {
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: clamp(2.5rem, 8vh, 5rem) var(--gutter) clamp(3rem, 10vh, 6rem);
+}
+
+.nf-title {
+  font-size: clamp(2.25rem, 1.6rem + 2vw, 2.875rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.nf-lead {
+  max-width: 40ch;
+  margin-top: 0.75rem;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+.nf-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin-top: 2rem;
 }

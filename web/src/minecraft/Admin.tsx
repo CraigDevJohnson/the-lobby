@@ -36,6 +36,7 @@ import {
   type ModsAnswer,
 } from "./mods";
 import { STILL_NO_ACCESS } from "./logic";
+import { AdminGoals } from "./AdminGoals";
 import { AdminTools, useShownAgain } from "./AdminToolsPanel";
 import type { Lost } from "./adminTools";
 import { useFocusNext } from "./focusNext";
@@ -66,6 +67,7 @@ const STILL_UNAVAILABLE = "Checked just now. We still can’t load the mods.";
 // The page's sections, linked under the lead. Each id is its heading's.
 const SECTIONS = [
   ["mods", "Mods"],
+  ["goals", "Goals"],
   ["players", "Players"],
   ["operators", "Operators"],
   ["backups", "Backups"],
@@ -396,6 +398,8 @@ export function MinecraftAdmin() {
             )}
           </section>
         )}
+
+        {granted && <AdminGoals worlds={known} onLost={lost} />}
 
         {/* The other sections need only the grant, so a failure to read the
             mods leaves them be. They list the worlds the mods last listed,

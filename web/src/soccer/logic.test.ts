@@ -12,14 +12,21 @@ import {
   earlierHeadingMeta,
   earlierName,
   fieldName,
+  gameSpan,
   gameWhen,
+  googleAddLink,
   hasActiveDailyUpdate,
   hasNoGamesLeft,
   matchup,
   MAX_TEAMS,
   nextSummary,
   NO_PICKS,
+  outlookAddLink,
+  overlappingGames,
   reduce,
+  resultText,
+  teamIDs,
+  teamLink,
   teamsKey,
   unchosenRememberedTeams,
   webcal,
@@ -53,12 +60,13 @@ test("remaining games start checked and played games do not", () => {
   assert.equal(picks.teams[0].state, "ready");
 });
 
-test("a Team back from Google's consent screen keeps the games checked before", () => {
+test("a Team back from signing in or Google's consent screen keeps the choices made before", () => {
   const picks = run(
-    { type: "add", team: comets, keep: ["old"] },
+    { type: "add", team: comets, keep: { old: true, a: false } },
     { type: "loaded", id: comets.id, team: comets, games: [game("old", false), game("a", true), game("b", true)] },
   );
-  assert.deepEqual([...picks.checked], ["old"]);
+  // Nothing was chosen for "b", so it starts checked as a remaining game.
+  assert.deepEqual([...picks.checked], ["old", "b"]);
 });
 
 test("adding another Team keeps the choices already made", () => {
@@ -156,9 +164,62 @@ test("a game names the other side", () => {
   assert.equal(matchup({ ...g, home: "", away: "" }, "Boise Comets"), "Opponent not posted");
 });
 
+test("an earlier game with a result says won, lost or drew, the Team's goals first", () => {
+  const played = game("a", false);
+  assert.equal(resultText({ ...played, result: { for: 7, against: 5, outcome: "won" } }), "Won 7-5");
+  assert.equal(resultText({ ...played, result: { for: 5, against: 7, outcome: "lost" } }), "Lost 5-7");
+  assert.equal(resultText({ ...played, result: { for: 3, against: 3, outcome: "drew" } }), "Drew 3-3");
+  assert.equal(resultText({ ...played, result: { for: 0, against: 0, outcome: "drew" } }), "Drew 0-0");
+});
+
+test("a game without a result, or with one the page cannot read, says nothing", () => {
+  const played = game("a", false);
+  assert.equal(resultText(played), null);
+  const unreadable: unknown[] = [
+    null,
+    "7-5",
+    [7, 5],
+    {},
+    { for: 7, against: 5 },
+    { for: 7, against: 5, outcome: "forfeit" },
+    { for: "7", against: 5, outcome: "won" },
+    { for: 7, against: null, outcome: "won" },
+    { for: -1, against: 5, outcome: "lost" },
+    { for: 7.5, against: 5, outcome: "won" },
+    { for: 7, against: 5, outcome: "lost" },
+    { for: 5, against: 5, outcome: "won" },
+  ];
+  for (const result of unreadable) {
+    assert.equal(resultText({ ...played, result } as unknown as Game), null, JSON.stringify(result));
+  }
+});
+
+test("an upcoming game never shows a result", () => {
+  const result = { for: 7, against: 5, outcome: "won" as const };
+  assert.equal(resultText({ ...game("a", true), result }), null);
+});
+
 test("Apple Calendar opens a webcal address", () => {
   assert.equal(webcal("https://lobby.example/soccer/link/abc.ics"), "webcal://lobby.example/soccer/link/abc.ics");
   assert.equal(webcal("http://127.0.0.1:8080/soccer/link/abc.ics"), "webcal://127.0.0.1:8080/soccer/link/abc.ics");
+});
+
+test("Google Calendar's add page gets the link's webcal address whole", () => {
+  const add = new URL(googleAddLink("https://lobby.example/soccer/link/a!b%21.ics?x=1&y=2#top"));
+  assert.equal(add.origin + add.pathname, "https://calendar.google.com/calendar/r");
+  assert.deepEqual([...add.searchParams], [["cid", "webcal://lobby.example/soccer/link/a!b%21.ics?x=1&y=2#top"]]);
+  assert.equal(add.hash, "");
+  assert.match(add.search, /^\?cid=webcal%3A%2F%2Flobby\.example%2Fsoccer%2Flink%2F/);
+});
+
+test("Outlook.com's add page gets the link and the Teams' names whole", () => {
+  const link = "https://lobby.example/soccer/link/a!b%21.ics?x=1&y=2#top";
+  const add = new URL(outlookAddLink(link, "Red & Blue, Río #2 and A+B"));
+  assert.equal(add.origin + add.pathname, "https://outlook.live.com/calendar/0/addfromweb");
+  assert.deepEqual([...add.searchParams], [["url", link], ["name", "Red & Blue, Río #2 and A+B"]]);
+  assert.equal(add.hash, "");
+  // Spaces are %20: a page that decodes with decodeURIComponent keeps a "+".
+  assert.match(add.search, /&name=Red%20%26%20Blue/);
 });
 
 test("a field given as a bare number is named", () => {
@@ -179,6 +240,23 @@ test("an ended Session's Teams come from repeated after parameters", () => {
   const many = Array.from({ length: MAX_TEAMS + 3 }, (_, i) => `after=${100000 + i}`).join("&");
   assert.equal(afterTeamIDs(`?${many}`).length, MAX_TEAMS);
   assert.equal(afterTeamIDs(`?${many}`)[0], "100000");
+});
+
+test("a Team link's Teams come from repeated team parameters", () => {
+  assert.deepEqual(teamIDs("?team=222222&after=333333&team=012345"), ["222222", "012345"]);
+  // Repeats and anything not a six-digit Team ID are ignored, and don't use up a place.
+  const ids = Array.from({ length: MAX_TEAMS + 3 }, (_, i) => String(100000 + i));
+  const messy = ["12345", "1234567", "12ab56", "", ids[0], ...ids].map((id) => `team=${id}`).join("&");
+  assert.deepEqual(teamIDs(`?${messy}`), ids.slice(0, MAX_TEAMS));
+  assert.deepEqual(teamIDs("?after=111111"), []);
+  assert.deepEqual(teamIDs(""), []);
+});
+
+test("a Team link opens this site's page with the same Teams, in the same order", () => {
+  const ids = ["222222", "012345", "111111"];
+  const link = teamLink("https://lobby.test", ids);
+  assert.equal(link, "https://lobby.test/soccer?team=222222&team=012345&team=111111");
+  assert.deepEqual(teamIDs(new URL(link).search), ids);
 });
 
 test("what was found for an ended Session's Team is said in one line", () => {
@@ -301,4 +379,122 @@ test("Remembered teams not yet chosen are offered by their newest Team ID, each 
     { id: "333333", name: "Boise Comets" },
   ]);
   assert.deepEqual(unchosenRememberedTeams([], new Set()), []);
+});
+
+// Games at the same Facility on one evening, written the way the league does,
+// with Boise's offset.
+const slot = (id: string, from: string, to: string, remaining = true): Game => ({
+  ...game(id, remaining, `2026-12-20T${from}:00-07:00`),
+  end: `2026-12-20T${to}:00-07:00`,
+});
+
+const picked = (teams: { id: string; name: string; games: Game[] }[], checkedIds: string[]): Parameters<typeof overlappingGames> => [
+  teams.map((t) => ({ ...t, state: "ready" as const })),
+  new Set(checkedIds),
+];
+
+const ids = (pairs: { first: Game; second: Game }[]) => pairs.map((p) => `${p.first.id}+${p.second.id}`);
+
+test("two games on different Teams that overlap in time are one overlap", () => {
+  const args = picked(
+    [
+      { ...comets, games: [slot("a", "18:00", "18:45")] },
+      { ...owls, games: [slot("b", "18:30", "19:15")] },
+    ],
+    ["a", "b"],
+  );
+  assert.deepEqual(ids(overlappingGames(...args)), ["a+b"]);
+});
+
+test("a game that starts as the other ends is compatible, and unchecking one ends the overlap", () => {
+  const teams = (second: string) => [
+    { ...comets, games: [slot("a", "18:00", "18:45")] },
+    { ...owls, games: [slot("b", second, "19:30")] },
+  ];
+  assert.deepEqual(overlappingGames(...picked(teams("18:45"), ["a", "b"])), []);
+  assert.equal(overlappingGames(...picked(teams("18:44"), ["a", "b"])).length, 1);
+  assert.deepEqual(overlappingGames(...picked(teams("18:30"), ["a"])), []);
+});
+
+test("three games that overlap one another give each pair once, in start order", () => {
+  const teams = [
+    { ...comets, games: [slot("a", "18:00", "19:00"), slot("c", "18:30", "19:30")] },
+    { ...owls, games: [slot("b", "18:15", "18:45")] },
+  ];
+  assert.deepEqual(ids(overlappingGames(...picked(teams, ["a", "b", "c"]))), ["a+b", "a+c", "b+c"]);
+});
+
+test("a chain of games overlaps only where two of them do", () => {
+  const teams = [
+    { ...comets, games: [slot("a", "18:00", "18:45"), slot("c", "19:00", "19:45")] },
+    { ...owls, games: [slot("b", "18:30", "19:15")] },
+  ];
+  assert.deepEqual(ids(overlappingGames(...picked(teams, ["a", "b", "c"]))), ["a+b", "b+c"]);
+});
+
+test("a game two chosen Teams share never overlaps itself", () => {
+  const shared = slot("shared", "18:00", "18:45");
+  const teams = [
+    { ...comets, games: [shared] },
+    { ...owls, games: [{ ...shared }] },
+  ];
+  assert.deepEqual(overlappingGames(...picked(teams, ["shared"])), []);
+  const withOther = [
+    { ...comets, games: [shared, slot("x", "18:30", "19:15")] },
+    { ...owls, games: [{ ...shared }] },
+  ];
+  assert.deepEqual(ids(overlappingGames(...picked(withOther, ["shared", "x"]))), ["shared+x"]);
+});
+
+test("only checked games still to play are compared", () => {
+  const teams = [
+    { ...comets, games: [slot("played", "18:00", "18:45", false), slot("a", "18:00", "18:45")] },
+    { ...owls, games: [slot("b", "18:30", "19:15", false), slot("c", "18:30", "19:15")] },
+  ];
+  assert.deepEqual(ids(overlappingGames(...picked(teams, ["played", "a", "b"]))), []);
+  assert.deepEqual(ids(overlappingGames(...picked(teams, ["played", "a", "b", "c"]))), ["a+c"]);
+});
+
+test("a game with no usable start or end is left out, not guessed at", () => {
+  const unusable = (id: string, start: string, end: string): Game => ({ ...slot(id, "18:00", "18:45"), start, end });
+  const teams = [
+    { ...comets, games: [slot("a", "18:00", "18:45")] },
+    {
+      ...owls,
+      games: [
+        unusable("noEnd", "2026-12-20T18:10:00-07:00", ""),
+        unusable("junkEnd", "2026-12-20T18:10:00-07:00", "later"),
+        unusable("backwards", "2026-12-20T18:40:00-07:00", "2026-12-20T18:10:00-07:00"),
+        unusable("empty", "2026-12-20T18:10:00-07:00", "2026-12-20T18:10:00-07:00"),
+        unusable("noStart", "", "2026-12-20T18:30:00-07:00"),
+      ],
+    },
+  ];
+  assert.deepEqual(overlappingGames(...picked(teams, ["a", "noEnd", "junkEnd", "backwards", "empty", "noStart"])), []);
+});
+
+test("times are compared as instants, whatever offset they are written with", () => {
+  const a = { ...slot("a", "18:00", "18:45"), start: "2026-12-20T18:00:00-07:00", end: "2026-12-20T18:45:00-07:00" };
+  const b = { ...slot("b", "18:00", "18:45"), start: "2026-12-21T01:30:00Z", end: "2026-12-21T02:15:00Z" };
+  const c = { ...slot("c", "18:00", "18:45"), start: "2026-12-21T01:45:00Z", end: "2026-12-21T02:30:00Z" };
+  const teams = [
+    { ...comets, games: [a] },
+    { ...owls, games: [b, c] },
+  ];
+  assert.deepEqual(ids(overlappingGames(...picked(teams, ["a", "b", "c"]))), ["a+b", "b+c"]);
+
+  // Reads later as text, yet starts first.
+  const early = { ...slot("early", "18:00", "18:45"), start: "2026-12-21T00:30:00Z", end: "2026-12-21T01:15:00Z" };
+  const mixed = [
+    { ...comets, games: [a] },
+    { ...owls, games: [early] },
+  ];
+  assert.deepEqual(ids(overlappingGames(...picked(mixed, ["a", "early"]))), ["early+a"]);
+});
+
+test("a game's span reads in Boise time, with its end only when it is usable", () => {
+  assert.equal(gameSpan(slot("a", "18:00", "18:45")), "Sun 20 Dec 6:00 pm to 6:45 pm");
+  assert.equal(gameSpan({ ...slot("a", "23:30", "23:59"), end: "2026-12-21T00:15:00-07:00" }), "Sun 20 Dec 11:30 pm to Mon 21 Dec 12:15 am");
+  assert.equal(gameSpan({ ...slot("a", "18:00", "18:45"), end: "" }), "Sun 20 Dec 6:00 pm");
+  assert.equal(gameSpan({ ...slot("a", "18:00", "18:45"), start: "" }), "Time not posted");
 });

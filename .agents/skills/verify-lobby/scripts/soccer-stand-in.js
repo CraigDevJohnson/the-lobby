@@ -12,7 +12,9 @@
 // Its routes, the bodies it refuses, its codes and its shapes are the soccer
 // repo's, checked against internal/api/api.go (bd4ea54, 2026-11-05),
 // internal/api/feed.go (6471e8f, 2026-11-05), internal/schedule/schedule.go
-// (12b9363, 2026-10-27) and internal/next/next.go (7f37ef2, 2026-10-13).
+// (12b9363, 2026-10-27) and internal/next/next.go (7f37ef2, 2026-10-13). A
+// game's result in GET /teams/{id} is checked against internal/schedule/
+// schedule.go (fb54e06, 2026-12-14).
 // SKILL.md says when to compare again. What it leaves out: POST /events, the
 // notice a calendar shows when a Session is over, and the calendar file's own
 // rules. X-TEAMS, which names the Teams a calendar was made of, is its own.
@@ -32,6 +34,9 @@ const SESSION = "7";
 const DIVISIONS = [
   { id: "9101", name: "Stand-in Coed A", code: "SCA", season: SESSION },
   { id: "9102", name: "Stand-in Coed B", code: "SCB", season: SESSION },
+  // Its Teams play on one evening at overlapping times, apart from the Teams
+  // above, whose games a recipe counts.
+  { id: "9103", name: "Stand-in Coed C", code: "SCC", season: SESSION },
 ];
 
 const TEAMS = [
@@ -40,6 +45,12 @@ const TEAMS = [
   { id: "910201", name: "Verify Rovers Two", division: "9102" },
   // Signed up, with no games posted yet.
   { id: "910299", name: "Verify Newcomers", division: "9102" },
+  { id: "910301", name: "Verify Falcons", division: "9103" },
+  { id: "910302", name: "Verify Herons", division: "9103" },
+  { id: "910303", name: "Verify Kestrels", division: "9103" },
+  { id: "910304", name: "Verify Larks", division: "9103" },
+  { id: "910305", name: "Verify Martins", division: "9103" },
+  { id: "910306", name: "Verify Newts", division: "9103" },
 ];
 
 // Teams of an ended Session, which the league still answers for by their Team
@@ -56,8 +67,9 @@ const MAX_TEAMS = 10;
 const MAX_REMEMBERED = MAX_TEAMS / 2;
 
 // Each game: its id, how many days from today it is played, its field, and
-// the two Teams. Three are over and four are still to play. Every game has a
-// field of its own, so "Field 4" names one game on any day.
+// the two Teams, then the hour and minute it starts when that is not 7:00 pm.
+// A game lasts 45 minutes. Three are over and the rest are still to play.
+// Every game has a field of its own, so "Field 4" names one game on any day.
 const GAMES = [
   ["770001", -14, "1", "910101", "910102"],
   ["770002", -7, "2", "910101", "910201"],
@@ -66,10 +78,20 @@ const GAMES = [
   ["770005", 14, "5", "910201", "910101"],
   ["770006", 15, "6", "910102", "910201"],
   ["770007", 21, "7", "910101", "910102"],
+  // Of Stand-in Coed C, all on one evening: 6:00 to 6:45, 6:30 to 7:15 and
+  // 6:40 to 7:25 pm, so each overlaps the others.
+  ["780001", 28, "11", "910301", "910302", 18, 0],
+  ["780002", 28, "12", "910303", "910304", 18, 30],
+  ["780003", 28, "13", "910305", "910306", 18, 40],
   // Of the ended Session.
   ["760001", -84, "8", "900101", "900201"],
   ["760002", -77, "9", "900102", "900201"],
 ];
+
+// How the played games ended, goals home then away. Played games of the ended
+// Session have no score. 770003 has a result the page cannot read, and 770004,
+// still to play, a score the real backend would never send.
+const SCORES = { 770001: [7, 5], 770002: [3, 3], 770003: "unreadable", 770004: [2, 1] };
 
 // What GET /teams/{id}/next answers for a Team ID from an ended Session.
 const ENDED = {
@@ -121,9 +143,9 @@ function teamByID(id) {
 
 function gamesOf(teamIDs) {
   const now = Date.now();
-  return GAMES.filter(([, , , home, away]) => teamIDs.includes(home) || teamIDs.includes(away)).map(([id, days, field, home, away]) => {
-    const start = boiseTime(days, 19, 0);
-    const end = boiseTime(days, 19, 45);
+  return GAMES.filter(([, , , home, away]) => teamIDs.includes(home) || teamIDs.includes(away)).map(([id, days, field, home, away, hour = 19, minute = 0]) => {
+    const start = boiseTime(days, hour, minute);
+    const end = boiseTime(days, hour + Math.floor((minute + 45) / 60), (minute + 45) % 60);
     return {
       id,
       start: start.text,
@@ -144,6 +166,16 @@ function gamesOf(teamIDs) {
 // The games as the page reads them: without the stand-in's own fields.
 function publicGames(teamIDs) {
   return gamesOf(teamIDs).map(({ startsAt, endsAt, ...game }) => game);
+}
+
+// The game with its result for one Team, goals by that Team first
+// (schedule.Game.ResultForTeam). Only GET /teams/{id} carries it.
+function withResult(game, teamID) {
+  const score = SCORES[game.id];
+  if (!score || !game.team_ids.includes(teamID)) return game;
+  if (score === "unreadable") return { ...game, result: { for: "three", against: null, outcome: "won" } };
+  const [goals, against] = game.home_id === teamID ? score : [...score].reverse();
+  return { ...game, result: { for: goals, against, outcome: goals > against ? "won" : goals < against ? "lost" : "drew" } };
 }
 
 // The calendar of these Teams, with the games the choice keeps: those from
@@ -285,7 +317,7 @@ const ROUTES = [
     if (q === OUTAGE_SEARCH) return leagueDown();
     return json(200, { teams: TEAMS.filter((team) => team.name.toLowerCase().includes(q) || team.id === q).map(summary) });
   }],
-  ["GET", /^\/teams\/([^/]+)$/, ([id]) => schedule([id])],
+  ["GET", /^\/teams\/([^/]+)$/, ([id]) => schedule([id], true)],
   ["GET", /^\/teams\/([^/]+)\/next$/, ([id]) => {
     const { refused, found } = nextSession(id);
     return refused || json(200, found);
@@ -332,11 +364,12 @@ const ROUTES = [
   }],
 ];
 
-function schedule(ids) {
+function schedule(ids, withResults = false) {
   const all = combine(ids);
   if (all.refused) return all.refused;
   if (all.none) return all.unavailable ? leagueDown() : notFound();
-  return json(200, all.schedule);
+  if (!withResults) return json(200, all.schedule);
+  return json(200, { ...all.schedule, games: all.schedule.games.map((game) => withResult(game, all.ids[0])) });
 }
 
 // route answers one request as [status, headers, body].

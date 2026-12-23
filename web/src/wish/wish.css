@@ -452,6 +452,67 @@
   font-size: 0.9375rem;
 }
 
+.wish-item:has(.wish-store) {
+  container-type: inline-size;
+}
+
+.wish-item > .wish-actions:has(.wish-store) {
+  min-width: min(100%, 14rem);
+  max-width: 100%;
+}
+
+.wish-store {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-width: min(100%, 14rem);
+  min-height: 4.125rem;
+  max-width: 100%;
+}
+
+.wish-store > * {
+  grid-area: 1 / 1;
+}
+
+.wish-store .quiet-button:only-child {
+  flex: 1;
+}
+
+.wish-store > [inert] {
+  visibility: hidden;
+}
+
+.wish-reminder {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: 0.25rem 0.5rem;
+  width: min(100%, 14rem);
+  overflow-wrap: anywhere;
+}
+
+.wish-reminder strong {
+  grid-column: 1 / -1;
+  line-height: 1.125rem;
+}
+
+.wish-item .wish-reminder button {
+  min-width: 0;
+  padding: 0.25rem;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+@container (width < 11rem) {
+  .wish-store {
+    min-height: 8.5rem;
+  }
+
+  .wish-reminder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .wish-list-settings {
   flex-basis: 100%;
 }
@@ -1189,6 +1250,19 @@
   background: var(--navy);
   padding: 0.125rem 0.5rem;
   color: var(--seafoam-light);
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+/* Held, not purchased: the same badge, outlined rather than filled. */
+.wish-item .wish-held {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  border: 2px solid var(--navy);
+  border-radius: 0.4rem;
+  padding: 0.0625rem 0.5rem;
   font-family: var(--font-display);
   font-size: 0.9375rem;
   font-weight: 700;

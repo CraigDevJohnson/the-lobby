@@ -7,9 +7,27 @@ tasks:
     silent: true
 
   test:
-    desc: Run the Go tests
+    desc: Run the Go tests with the race detector (on Linux it needs a C compiler)
     cmds:
-      - go test ./...
+      - go test -race ./...
+
+  store:check:
+    desc: Fail if the memory store and the DynamoDB code answer differently (Node 22 or later)
+    cmds:
+      - bash .agents/skills/verify-lobby/scripts/storecheck/check.sh
+
+  go:patch:
+    desc: Check go.mod for a newer stable patch on the same Go release line
+    cmds:
+      # Build the checker even if a missing go directive breaks module loading.
+      - GO111MODULE=off go run ./cmd/gopatch
+
+  vuln:
+    desc: Fail if the site's code can reach a known vulnerability in Go or a module
+    cmds:
+      # Scan with the Go version in go.mod, which Deploy ships. A newer Go on
+      # this computer would otherwise hide the pinned version's findings.
+      - GOTOOLCHAIN="$(awk '$1 == "go" { print "go" $2 }' go.mod)" go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   fmt:
     desc: Format Go code
@@ -33,12 +51,25 @@ tasks:
     cmds:
       - go vet ./...
 
-  ci:
-    desc: Everything the pull-request checks run; needs no credentials
+  tools:generate:
+    desc: Generate the Go Tool catalog from tools.ts and pages.ts (Node 22.18 or later)
     cmds:
+      - go generate ./internal/tools
+
+  tools:check:
+    desc: Check the generated Tool catalog without changing it (Node 22.18 or later)
+    dir: internal/tools
+    cmds:
+      - go run ./generate -check
+
+  ci:
+    desc: Run the CI workflow checks without credentials
+    cmds:
+      - task: tools:check
       - task: fmt:check
       - task: vet
       - task: test
+      - task: store:check
       - task: ui:check
       - task: ui:test
       - task: infra:check

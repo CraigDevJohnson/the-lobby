@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Confirm } from "../Confirm";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
+import { TellSomeone } from "../TellSomeone";
 import { ToolFooter } from "../ToolChrome";
 import { getStatus, holdsFoundryAdmin, startServer, stopServer } from "./api";
 import { Tabletop } from "./art";
@@ -11,6 +12,7 @@ import {
   announcement,
   askingMessage,
   availability,
+  canTellFoundry,
   caveat,
   control,
   describe,
@@ -30,7 +32,7 @@ import {
   STILL_NO_ACCESS,
   STOP_CONFIRM,
   STOP_KEEP,
-  STOP_QUESTION,
+  stopQuestion,
   take,
   unsureMessage,
   when,
@@ -666,6 +668,7 @@ function CheckAvailability({
         {d && (offered || request.kind === "refused") && (
           <ChangeControls
             offered={offered}
+            question={stopQuestion(avail)}
             request={request}
             refreshing={refreshing}
             onStart={onStart}
@@ -705,6 +708,7 @@ function CheckAvailability({
 // still be answered with Keep it running.
 function ChangeControls({
   offered,
+  question,
   request,
   refreshing,
   onStart,
@@ -715,6 +719,7 @@ function ChangeControls({
   questionRef,
 }: {
   offered: Control;
+  question: string;
   request: Request;
   refreshing: boolean;
   onStart: () => void;
@@ -755,7 +760,7 @@ function ChangeControls({
       )}
       {confirming && (
         <Confirm
-          question={STOP_QUESTION}
+          question={question}
           keep={STOP_KEEP}
           confirm={STOP_CONFIRM}
           waiting="Stopping…"
@@ -777,6 +782,7 @@ function ChangeControls({
 function Join({ avail, link }: { avail: Availability | null; link: string | null }) {
   const primary = avail ? openIsPrimary(avail) : false;
   const note = avail && link ? caveat(avail) : "";
+  const canTell = canTellFoundry(avail);
   return (
     <section className="fd-join" aria-labelledby="join-title">
       <h2 id="join-title" className="fd-section-title">
@@ -808,9 +814,13 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
               </span>
             </span>
           </p>
+          {canTell && <TellSomeone className="fd-tell" target={{ kind: "foundry", address: link }} pagePath="/foundry" />}
         </div>
       ) : (
-        <p className="fd-no-link">{noLink(avail)}</p>
+        <>
+          <p className="fd-no-link">{noLink(avail)}</p>
+          {canTell && <TellSomeone className="fd-tell" target={{ kind: "foundry" }} pagePath="/foundry" />}
+        </>
       )}
 
       <h3 className="fd-steps-title">In Foundry</h3>

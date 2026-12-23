@@ -22,11 +22,12 @@ type Memory struct {
 	links    map[string]string // Member link secret -> email
 	google   map[string]Google
 	icloud   map[string]ICloud
-	wishes   map[string]WishList // by wishKey
+	wishes   map[string]WishList      // by wishKey
+	goals    map[string]MinecraftGoal // by World
 }
 
 func NewMemory() *Memory {
-	return &Memory{members: map[string]Member{}, removing: map[string]bool{}, sessions: map[string]Session{}, soccer: map[string]Soccer{}, links: map[string]string{}, google: map[string]Google{}, icloud: map[string]ICloud{}, wishes: map[string]WishList{}}
+	return &Memory{members: map[string]Member{}, removing: map[string]bool{}, sessions: map[string]Session{}, soccer: map[string]Soccer{}, links: map[string]string{}, google: map[string]Google{}, icloud: map[string]ICloud{}, wishes: map[string]WishList{}, goals: map[string]MinecraftGoal{}}
 }
 
 func (m *Memory) GetMember(_ context.Context, email string) (Member, error) {
@@ -580,6 +581,14 @@ func (m *Memory) SetWishShare(_ context.Context, by WishEditor, target WishList,
 
 func (m *Memory) SetWishPurchase(_ context.Context, target WishList, token string, shopper *WishEditor, p WishPurchase) (WishList, error) {
 	return m.changeWish(purchaseWish(target, token, shopper, p))
+}
+
+func (m *Memory) HoldWish(_ context.Context, target WishList, shopper WishEditor, h WishHold) (WishList, error) {
+	return m.changeWish(holdChange(target, shopper, h, WishList.held))
+}
+
+func (m *Memory) ReleaseWishHold(_ context.Context, target WishList, shopper WishEditor, h WishHold) (WishList, error) {
+	return m.changeWish(holdChange(target, shopper, h, WishList.released))
 }
 
 func (m *Memory) GetSharedWishList(_ context.Context, token string) (WishList, error) {

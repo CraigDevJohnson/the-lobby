@@ -40,7 +40,9 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"time"
 
+	"github.com/CraigDevJohnson/the-lobby/internal/store"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -88,6 +90,12 @@ type Tool struct {
 	// seconds, or a minute or more. Nil means Client.
 	Patient *http.Client
 	Log     *slog.Logger
+	// Goal reads need Goals. Writes also need Current to bind the change
+	// to the Member's current generation and grant.
+	Goals   GoalStore
+	Current func(w http.ResponseWriter, r *http.Request) (store.Member, bool, error)
+	// Now is the clock; nil means the real one.
+	Now func() time.Time
 }
 
 func (t *Tool) Routes(r chi.Router) {
@@ -96,6 +104,10 @@ func (t *Tool) Routes(r chi.Router) {
 	r.Post("/api/minecraft/server/stop", t.stop)
 	r.Get("/api/minecraft/mods", t.mods)
 	r.Post("/api/minecraft/mods", t.switchMod)
+	r.Get(GoalPath, t.goal)
+	r.Get(AdminGoalPath, t.adminGoal)
+	r.Post(AdminGoalPath, t.setGoal)
+	r.Post(ClearGoalPath, t.clearGoal)
 	r.Get(PlayersPath, t.players)
 	r.Post(PlayersPath, t.changePlayer)
 	r.Get("/api/minecraft/admin/archives", t.archives)

@@ -58,6 +58,10 @@ var ErrWishPurchased = errors.New("the wish is already purchased")
 // or an undo refused because every unit purchased is another buyer's.
 var ErrWishNotBuyer = errors.New("not the wish's buyer")
 
+// ErrWishHeld is a purchase or a hold refused because every unit that is not
+// purchased is held by shoppers whose holds have not ended.
+var ErrWishHeld = errors.New("the wish's remaining units are held")
+
 // ErrReceivedFull is a wish received refused because the list's Received
 // archive already holds MaxReceived wishes.
 var ErrReceivedFull = errors.New("the received wishes are full")
@@ -206,10 +210,18 @@ const (
 // Purchases is how many units of each wish each buyer holds, by wish ID and
 // then by the buyer's opaque key. Every count is at least one: a buyer who
 // holds none has no entry, and a wish nobody bought has none either.
-// PurchaseRevision counts changes to the purchases apart from Revision, so a
-// purchase never shows in what a recipient reads or refuses their save.
-// Share, Received, Purchases, PurchaseRevision and the AddedAt of each wish
-// already on the list are the store's own: SaveWishList keeps what is
+// PurchaseRevision counts changes to the purchases and the holds apart from
+// Revision, so neither shows in what a recipient reads or refuses their save.
+//
+// Holds is the time each hold ends, in Unix seconds, by wish ID and then by
+// the shopper's opaque key: one unit each, and one hold for each shopper and
+// wish. It may still carry holds that have ended, since nothing removes one
+// until a write changes the holds, or the list's holds record expires. Only
+// ActiveHolds says which still keep a unit. A hold is never moved with a
+// wish: removing, receiving, restoring or moving it drops the wish's holds.
+//
+// Share, Received, Purchases, Holds, PurchaseRevision and the AddedAt of each
+// wish already on the list are the store's own: SaveWishList keeps what is
 // stored, whatever its argument holds.
 type WishList struct {
 	ID               string
@@ -224,6 +236,7 @@ type WishList struct {
 	OwnerGeneration  string
 	Share            WishShare
 	Purchases        map[string]map[string]int
+	Holds            map[string]map[string]int64
 	PurchaseRevision int64
 }
 
@@ -271,11 +284,37 @@ func (w Wish) Wanted() int { return max(w.Quantity, 1) }
 // shopper holds afterwards, all under the first key that holds some already,
 // or the first key, and none to undo. AtLeast, a mark as made before
 // quantities, keeps what the shopper holds when that is more.
+//
+// A shopper who holds a unit of the wish uses the hold first: a purchase that
+// adds units takes the hold's for the first, and the holds of other shoppers
+// stay out of the units it can add. Now is when the shopper asked, which
+// decides which holds have ended; zero means the clock.
 type WishPurchase struct {
 	WishID  string
 	Buyers  []string
 	Units   int
 	AtLeast bool
+	Now     time.Time
+}
+
+// WishHoldFor is how long a hold keeps its unit.
+const WishHoldFor = 24 * time.Hour
+
+// WishHold is a shopper's request to hold one unit of a wish, or to release
+// it. Buyer is the shopper's opaque key, the one their purchase marks use.
+// Now is when the shopper asked, which decides which holds have ended and
+// when a new one ends, WishHoldFor later; zero means the clock.
+type WishHold struct {
+	WishID string
+	Buyer  string
+	Now    time.Time
+}
+
+// Hold is a hold that keeps a unit: whose it is, and when it ends in Unix
+// seconds.
+type Hold struct {
+	Buyer string
+	Until int64
 }
 
 // WishEditor is the Member changing a wish list, or shopping from it, as the
@@ -438,10 +477,42 @@ type Store interface {
 	// caller's link still works, as in GetSharedWishList (else ErrNotFound),
 	// and while the list has target's revision (else ErrConflict). More
 	// units than the buyer holds need the other buyers' units and these to
-	// fit in the units the wish asks for now (else ErrWishPurchased). Fewer
-	// always fit. A count the buyer already holds is left as it is, whatever
-	// the revision.
+	// fit in the units the wish asks for now (else ErrWishPurchased), and, but
+	// for the unit the buyer's own hold keeps, in the units nobody holds
+	// (else ErrWishHeld). Fewer always fit. A count the buyer already holds
+	// is left as it is, whatever the revision.
 	SetWishPurchase(ctx context.Context, target WishList, token string, shopper *WishEditor, p WishPurchase) (WishList, error)
+	// HoldWish keeps one unit of target's wish for the shopper until WishHoldFor
+	// after h.Now, and leaves the list's Revision alone. It holds as
+	// SetWishPurchase does for a private caller: the shopper must still be the
+	// Member checked with the grants they need and not the list's recipient
+	// (else ErrAccessChanged), the list, the wish and the recipient's
+	// membership must still be there (else ErrNotFound), and the list must
+	// have target's revision (else ErrConflict). It needs a unit that is
+	// neither purchased nor held: ErrWishPurchased when every unit is
+	// purchased, ErrWishHeld when the rest are held. A shopper whose
+	// hold keeps a unit already keeps that hold, ending when it did, whatever
+	// the revision. One whose hold keeps none, because the quantity was
+	// lowered, is refused like anyone else. A hold that has ended is not in
+	// the way.
+	HoldWish(ctx context.Context, target WishList, shopper WishEditor, h WishHold) (WishList, error)
+	// ReleaseWishHold ends the shopper's hold on the wish, on the same
+	// conditions as HoldWish. A shopper with no hold on it leaves the list as
+	// it is, whatever the revision.
+	ReleaseWishHold(ctx context.Context, target WishList, shopper WishEditor, h WishHold) (WishList, error)
+	// GetMinecraftGoal is one Minecraft World's goal, read by its own key. A
+	// World that never had one, or whose goal was cleared, answers Set false
+	// with the revision a later write must name.
+	GetMinecraftGoal(ctx context.Context, world string) (MinecraftGoal, error)
+	// SaveMinecraftGoal writes g over the revision g.Revision, which the
+	// editor read, and answers it as saved, one revision on. It holds only
+	// while by is still the Member checked with every grant by.Need (else
+	// ErrAccessChanged) and the World's record is still at that revision,
+	// none for 0 (else ErrConflict).
+	SaveMinecraftGoal(ctx context.Context, by GoalEditor, g MinecraftGoal) (MinecraftGoal, error)
+	// ClearMinecraftGoal removes the World's goal on the same conditions. The
+	// record stays, one revision on, so a stale write can't follow a clear.
+	ClearMinecraftGoal(ctx context.Context, by GoalEditor, world string, revision int64) (MinecraftGoal, error)
 }
 
 // wishKey is where a wish list's record is kept: a managed list by its ID,
@@ -551,6 +622,14 @@ func (l WishList) changed(next WishList) bool {
 	return l.Revision != next.Revision || l.PurchaseRevision != next.PurchaseRevision
 }
 
+func cloneLists(lists []WishList) []WishList {
+	out := make([]WishList, len(lists))
+	for i, l := range lists {
+		out[i] = l.clone()
+	}
+	return out
+}
+
 func anyChanged(stored, next []WishList) bool {
 	for i, l := range stored {
 		if l.changed(next[i]) {
@@ -619,6 +698,7 @@ func (l WishList) received(wishID string, action ReceivedAction) (WishList, erro
 		return WishList{}, fmt.Errorf("received action %q", action)
 	}
 	delete(l.Purchases, wishID)
+	delete(l.Holds, wishID)
 	l.Revision++
 	return l, nil
 }
@@ -660,6 +740,8 @@ func (l WishList) movedTo(to WishList, wishID string) ([]WishList, error) {
 	l.Wishes = slices.Delete(slices.Clone(l.Wishes), i, i+1)
 	delete(l.Purchases, wishID)
 	delete(to.Purchases, wishID)
+	delete(l.Holds, wishID)
+	delete(to.Holds, wishID)
 	l.Revision++
 	to.Revision++
 	return []WishList{l, to}, nil
@@ -755,13 +837,24 @@ func (l WishList) purchased(p WishPurchase) (WishList, error) {
 	if p.AtLeast {
 		units = max(units, own)
 	}
+	now := clock(p.Now)
+	holds := l.activeHolds(i, now)
+	// The buyer's own hold keeps one of the units they add.
+	spent := slices.IndexFunc(holds, func(h Hold) bool { return slices.Contains(p.Buyers, h.Buyer) })
+	covered := 0
+	if spent >= 0 {
+		covered = 1
+	}
+	wanted := l.Wishes[i].Wanted()
 	switch {
 	case units == 0 && own == 0 && total > 0:
 		return WishList{}, ErrWishNotBuyer
 	case units == own:
 		return l, nil
-	case units > own && total-own+units > l.Wishes[i].Wanted():
+	case units > own && total-own+units > wanted:
 		return WishList{}, ErrWishPurchased
+	case units > own && units-own-covered > wanted-total-len(holds):
+		return WishList{}, ErrWishHeld
 	}
 	next := maps.Clone(marks)
 	for _, b := range p.Buyers {
@@ -780,6 +873,10 @@ func (l WishList) purchased(p WishPurchase) (WishList, error) {
 			l.Purchases = map[string]map[string]int{}
 		}
 		l.Purchases[p.WishID] = next
+	}
+	if units > own && spent >= 0 {
+		l.endHold(p.WishID, holds[spent].Buyer)
+		l.dropEndedHolds(now)
 	}
 	l.PurchaseRevision++
 	return l, nil
@@ -823,8 +920,11 @@ func (l WishList) saved(by WishEditor, stored WishList) WishList {
 			l.Wishes[i].Quantity = stored.Wishes[prev].Quantity
 		}
 	}
-	l.Share, l.Received, l.Purchases, l.PurchaseRevision = stored.Share, stored.Received, stored.Purchases, stored.PurchaseRevision
+	l.Share, l.Received, l.Purchases, l.Holds, l.PurchaseRevision = stored.Share, stored.Received, stored.Purchases, stored.Holds, stored.PurchaseRevision
 	maps.DeleteFunc(l.Purchases, func(id string, _ map[string]int) bool {
+		return !slices.ContainsFunc(l.Wishes, func(w Wish) bool { return w.ID == id })
+	})
+	maps.DeleteFunc(l.Holds, func(id string, _ map[string]int64) bool {
 		return !slices.ContainsFunc(l.Wishes, func(w Wish) bool { return w.ID == id })
 	})
 	return l
@@ -839,9 +939,12 @@ func (l WishList) clone() WishList {
 	if l.Links != nil {
 		l.Links = new(slices.Clone(*l.Links))
 	}
-	l.Wishes, l.Received, l.Purchases = slices.Clone(l.Wishes), slices.Clone(l.Received), maps.Clone(l.Purchases)
+	l.Wishes, l.Received, l.Purchases, l.Holds = slices.Clone(l.Wishes), slices.Clone(l.Received), maps.Clone(l.Purchases), maps.Clone(l.Holds)
 	for id, marks := range l.Purchases {
 		l.Purchases[id] = maps.Clone(marks)
+	}
+	for id, holds := range l.Holds {
+		l.Holds[id] = maps.Clone(holds)
 	}
 	return l
 }

@@ -328,4 +328,4 @@ async function startSite(run) {
   }
 }
 
-module.exports = { sourceState, build, provenance, startSoccer, startSite, freePort, request, addressOf, statusOf, answersAsOurs, servesScreens };
+module.exports = { SOURCES, GO_ENV, sourceState, build, provenance, startSoccer, startSite, freePort, request, addressOf, statusOf, answersAsOurs, servesScreens };

@@ -1,16 +1,13 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
 import { emailProblem, MINECRAFT, type Pending, type Roster } from "./members";
+import { CopyInvite } from "./CopyInvite";
 import { Jump, PlayerFields, rowOf, ToolBoxes } from "./parts";
 
 // What the last add did (text), with the address it found already a Member
 // (listed), the line to send a new Member (invite) and their player's trip
-// to the allowlist (player).
-export type Added = { text: string; listed?: string; player?: ReactNode; invite?: string };
-
-const COPY_FAILED = "Copying didn’t work here. The invite is selected above, so you can copy it yourself.";
-
-const COPIED_MS = 4000;
+// to the allowlist (player). invitee is the address the invite is for.
+export type Added = { text: string; listed?: string; player?: ReactNode; invite?: string; invitee?: string };
 
 export function Invite({
   roster,
@@ -33,8 +30,6 @@ export function Invite({
   const [edition, setEdition] = useState<Edition>("java");
   const [name, setName] = useState("");
   const [nameSaid, setNameSaid] = useState("");
-  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
-  const inviteLine = useRef<HTMLParagraphElement>(null);
   const field = useId();
   const adding = pending?.kind === "add";
   // The player is asked for, and sent, only while Minecraft Launcher is
@@ -50,7 +45,6 @@ export function Invite({
     const q = typed ? nameProblem(edition, typed) : "";
     setProblem("");
     setNameSaid("");
-    setCopied("idle");
     if (p || q) {
       // Cleared first, so pressing Add Member again says it again.
       requestAnimationFrame(() => {
@@ -64,31 +58,6 @@ export function Invite({
       setTools([]);
       setEdition("java");
       setName("");
-    }
-  };
-
-  useEffect(() => {
-    if (copied !== "copied") return;
-    const t = window.setTimeout(() => setCopied("idle"), COPIED_MS);
-    return () => window.clearTimeout(t);
-  }, [copied]);
-
-  // Where the clipboard can't be written, the invite is selected for the
-  // Owner to copy themselves, and the page says so.
-  const copy = async (text: string) => {
-    setCopied("idle");
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied("copied");
-    } catch {
-      setCopied("failed");
-      const line = inviteLine.current;
-      const selection = window.getSelection();
-      if (!line || !selection) return;
-      const range = document.createRange();
-      range.selectNodeContents(line);
-      selection.removeAllRanges();
-      selection.addRange(range);
     }
   };
 
@@ -173,17 +142,7 @@ export function Invite({
             </>
           )}
         </p>
-        {added?.invite && (
-          <>
-            <p ref={inviteLine} className="la-invite-text">
-              {added.invite}
-            </p>
-            <button className="quiet-button" type="button" onClick={() => void copy(added.invite!)}>
-              {copied === "copied" ? "Copied" : "Copy invite"}
-            </button>
-          </>
-        )}
-        <p role="status">{copied === "failed" && added?.invite ? COPY_FAILED : ""}</p>
+        {added?.invite && <CopyInvite key={added.invite} text={added.invite} shown />}
         <p role="status">{added?.player}</p>
       </div>
     </section>

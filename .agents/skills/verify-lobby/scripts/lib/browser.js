@@ -61,10 +61,13 @@ function findBrowser() {
   return found || fail("no Chromium-family browser found. Set LOBBY_VERIFY_BROWSER to the path of one");
 }
 
-async function startBrowser(run) {
+// launchBrowser starts a browser that keeps what it has in one folder, and
+// connects to it. started is told of the process before it is waited for, so
+// that one which never answers can still be stopped.
+async function launchBrowser(folder, logFile, started) {
   const binary = findBrowser();
-  const profile = path.join(run.scratch, "browser");
-  const downloads = path.join(run.scratch, "downloads");
+  const profile = path.join(folder, "browser");
+  const downloads = path.join(folder, "downloads");
   fs.mkdirSync(path.join(profile, "Default"), { recursive: true });
   fs.mkdirSync(downloads, { recursive: true });
   // A download nobody asked for with --download lands in the scratch folder, never in ~/Downloads.
@@ -91,6 +94,9 @@ async function startBrowser(run) {
     "--disable-extensions",
     "--disable-breakpad",
     "--no-proxy-server",
+    // Chrome on a Mac has a share sheet, which never answers without a window.
+    // Without one, a page offers a copy, as it does in a browser that has none.
+    "--disable-blink-features=WebShare",
     // The browser can reach this computer and nothing else, so no link on a
     // page can take a run to a live site. localhost, where the Access
     // stand-in asks who is signing in, is 127.0.0.1 and never ::1, where
@@ -100,15 +106,13 @@ async function startBrowser(run) {
   // Chromium refuses to run as root inside a container without this.
   if (process.platform === "linux" && process.getuid && process.getuid() === 0) args.push("--no-sandbox");
   args.push("about:blank");
-  const logFile = path.join(evidenceDir(run), "browser.log");
   const out = fs.openSync(logFile, "a");
   // Only what a program needs to start: nothing else of this shell's environment.
   const env = Object.fromEntries(["PATH", "HOME", "TMPDIR"].filter((name) => process.env[name]).map((name) => [name, process.env[name]]));
-  const child = spawn(binary, args, { cwd: run.scratch, env, detached: true, stdio: ["ignore", out, out] });
+  const child = spawn(binary, args, { cwd: folder, env, detached: true, stdio: ["ignore", out, out] });
   fs.closeSync(out);
   child.unref();
-  run.browser = { pid: child.pid, path: binary };
-  saveRun(run);
+  started({ pid: child.pid, path: binary });
 
   const deadline = Date.now() + 20000;
   while (!fs.existsSync(portFile)) {
@@ -117,8 +121,16 @@ async function startBrowser(run) {
     await sleep(50);
   }
   const [port, wsPath] = fs.readFileSync(portFile, "utf8").split("\n");
-  run.browser.ws = `ws://127.0.0.1:${port}${wsPath}`;
-  const cdp = await CDP.connect(run.browser.ws);
+  const ws = `ws://127.0.0.1:${port}${wsPath}`;
+  return { cdp: await CDP.connect(ws), ws };
+}
+
+async function startBrowser(run) {
+  const { cdp, ws } = await launchBrowser(run.scratch, path.join(evidenceDir(run), "browser.log"), (browser) => {
+    run.browser = browser;
+    saveRun(run);
+  });
+  run.browser.ws = ws;
   run.browser.product = (await cdp.send("Browser.getVersion")).product;
   const { targetInfos } = await cdp.send("Target.getTargets");
   const tab = targetInfos.find((target) => target.type === "page") || (await cdp.send("Target.createTarget", { url: "about:blank" }));
@@ -209,4 +221,4 @@ async function answers(run) {
   return (await statusOf(`http://127.0.0.1:${new URL(run.browser.ws).port}/json/version`)) === 200;
 }
 
-module.exports = { forget, withPage, capture, browserCookies, covers, drop, answers };
+module.exports = { launchBrowser, forget, withPage, capture, browserCookies, covers, drop, answers };

@@ -33,7 +33,7 @@ Success is a player opening Foundry's join page while Foundry is responding. A r
 
 ## Layout
 
-The Lobby's compact header retains The Lobby, Back to Tools and an outlined Sign out. The page title **Foundry** and a one-line lead introduce the task. The availability card includes the tabletop miniature; the shared stepped footer carries the decorative robot and Privacy.
+The Lobby's compact header retains The Lobby, Back to Tools, Your devices and an outlined Sign out. The page title **Foundry** and a one-line lead introduce the task. The availability card includes the tabletop miniature; the shared stepped footer carries the decorative robot and Privacy.
 
 On wide screens **Check availability** sits on the left: a 24rem column (20rem under 64rem) holding the status card. **Join in Foundry** takes the wider right column. It shares the Minecraft Launcher's status-beside-help layout, number tiles, framed controls and stepped terrace, with its own tabletop artwork. Under 45rem the two stack in that order, which is also the markup and keyboard order.
 
@@ -78,7 +78,7 @@ One h1, two labelled sections in reading order, real links and buttons, 44px tar
 
 ## Scope and implementation boundaries
 
-As first built, player access only. Since 2026-10-27 the page also starts and stops Foundry ("Start and stop" below); otherwise no restart, no world or campaign picker, no player counts, no backups, no admin features. The page shows only what the backend says: `ready` means the join page answered, so it is shown as responding. A claim that a game is open needs new backend evidence first.
+The player page shows the status and the way in, with no player counts. Only Foundry Admin offers start and stop and can show a count in the stop question. Neither page offers restart, a world or campaign picker, or backups. A `ready` status means the join page answered. A claim that a game is open needs new backend evidence first.
 
 The site owns the page, Sign-in sessions and the `foundry` grant check; the Foundry backend owns the status. The browser never calls the backend or AWS directly.
 
@@ -211,3 +211,17 @@ Status: fixes for [the-lobby #204](https://github.com/CraigDevJohnson/the-lobby/
 - **Steps inside Foundry.** Their numerals are outlined in navy, so they read apart from the page's filled section tiles.
 - **Phones.** Below 45rem the tabletop is 5.5rem wide, so Open Foundry stays in the first viewport at 390x844 while Responding. The order (Check availability, then Join in Foundry) is Craig's and stays; at 320x568 Open Foundry is still below the fold.
 - **Tabletop lamp.** Drawn about twice as long along the table's edge, with its rays moved to match, so the lit state reads at the card's size.
+
+## Tell someone, 2026-12-15 (#269)
+
+Only a current **Foundry is responding** check offers **Tell someone** on the player page. A stale check can keep **Open Foundry** in custard, but the message option goes away. Foundry Admin has no message option.
+
+Keep **Open Foundry** and its address together. Below them, a quiet button as wide as its words opens the device’s share sheet. “The table is up” means the join page answered. Players still check inside Foundry for an open game. The message links to `/foundry` on this site. **Include the address** starts unchecked and adds the full join link. Without that link, omit the checkbox.
+
+Cancelling copies nothing. Where sharing is unavailable or refused, **Copy message** copies the text and announces “Message copied.” If the clipboard refuses, the page selects the text for the Member to copy.
+
+## Foundry Admin's stop question, 2026-12-16 (#264)
+
+For [#264](https://github.com/CraigDevJohnson/the-lobby/issues/264), a confirmed `ready` status with `checks.users` adds **Foundry reports 2 connected.** or **Foundry reports nobody connected.** before the question. Without a current count, the question stands alone. Even at zero, the Member must choose **Keep it running** or **Nobody is, stop**.
+
+[foundry#78](https://github.com/CraigDevJohnson/foundry/issues/78) shipped no world field. The player page stays unchanged.

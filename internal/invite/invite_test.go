@@ -1,11 +1,10 @@
 package invite
 
 import (
-	"os"
-	"regexp"
-	"slices"
 	"strings"
 	"testing"
+
+	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 )
 
 const base = "https://next.example.com"
@@ -72,6 +71,17 @@ func TestTheInviteListsOnlyTheirTools(t *testing.T) {
 	}
 }
 
+func TestRetiredGamesLeaveNoJoiningInstructions(t *testing.T) {
+	original := tools.All
+	t.Cleanup(func() { tools.All = original })
+	tools.All = []tools.Tool{{ID: "soccer", Name: "Let’s Plan Soccer", Path: "/soccer"}}
+
+	got := New(base, "a@example.com", []string{"minecraft", "foundry"}, nil).Body
+	if !strings.Contains(got, "Let’s Plan Soccer") || strings.Contains(got, "Minecraft") || strings.Contains(got, "Foundry") {
+		t.Errorf("the invitation should list only the public Tool:\n%s", got)
+	}
+}
+
 // Without the worlds' addresses, because the backend couldn't be read, the
 // Minecraft section links to the Launcher, which shows them.
 func TestTheInviteLinksToTheLauncherWithoutTheWorlds(t *testing.T) {
@@ -99,21 +109,5 @@ func TestEachWorldSaysWhatToAdd(t *testing.T) {
 		if got := c.world.join(); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.world, got, c.want)
 		}
-	}
-}
-
-// The email names each Tool as The VIP Lobby does, with the same link, in
-// the same order: the entries in web/src/tools.ts.
-func TestToolsMatchThePagesTools(t *testing.T) {
-	src, err := os.ReadFile("../../web/src/tools.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var page []tool
-	for _, m := range regexp.MustCompile(`\{ id: "([a-z-]+)", name: "([^"]+)",[^}]*href: "([^"]+)"`).FindAllStringSubmatch(string(src), -1) {
-		page = append(page, tool{m[1], m[2], m[3]})
-	}
-	if !slices.Equal(page, tools) {
-		t.Errorf("web/src/tools.ts has %v; the email names %v", page, tools)
 	}
 }

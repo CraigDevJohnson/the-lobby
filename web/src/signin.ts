@@ -50,6 +50,21 @@ export function takeSignInNotice(): SignInNotice | undefined {
   return notice;
 }
 
+const standaloneMode = "(display-mode: standalone)";
+
+export function isStandaloneDisplay(browser: {
+  navigator?: Partial<Navigator> & { standalone?: boolean };
+  matchMedia?(query: string): { matches: boolean } | null;
+}): boolean {
+  return browser.navigator?.standalone === true || browser.matchMedia?.(standaloneMode)?.matches === true;
+}
+
+export function watchStandaloneDisplay(onChange: () => void) {
+  const mode = window.matchMedia?.(standaloneMode);
+  mode?.addEventListener("change", onChange);
+  return () => mode?.removeEventListener("change", onChange);
+}
+
 // The signed-out page's copy of the site's hold on Sign in (internal/web,
 // signedOutHoldCookie), which the browser drops when the hold ends.
 const HOLD_COOKIE = "site_signed_out_hold";

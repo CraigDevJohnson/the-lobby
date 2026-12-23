@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,9 +21,33 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
 	"github.com/CraigDevJohnson/the-lobby/internal/soccer"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 	"github.com/CraigDevJohnson/the-lobby/internal/web"
 	"github.com/CraigDevJohnson/the-lobby/internal/wish"
 )
+
+func TestToolAPIMounts(t *testing.T) {
+	site, err := New(t.Context(), Config{Env: "local"}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	err = chi.Walk(site.Handler.(chi.Routes), func(_, path string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		paths = append(paths, path)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.All {
+		prefix := tool.APIPrefix
+		if prefix != "" && !slices.ContainsFunc(paths, func(path string) bool {
+			return path == prefix || strings.HasPrefix(path, prefix+"/")
+		}) {
+			t.Errorf("%s: no route under %s. Check internal/app/app.go and web/src/tools.ts", tool.ID, prefix)
+		}
+	}
+}
 
 // A calendar link's token stays out of the request log whether or not the
 // request matched a route: a wrong method or a longer path is logged as the

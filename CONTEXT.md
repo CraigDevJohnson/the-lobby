@@ -33,6 +33,7 @@ The Owner's page at `/lobby/admin` for inviting and removing Members and choosin
 
 **Sign-in session**:
 The stretch of time during which the site keeps recognising a Member after they sign in.
+A Member sees their other Sign-in sessions as devices on Your devices (`/account`), which is a page, not a Tool, and can sign them out (ADR 0021).
 _Avoid_: Session (on its own), login
 
 ### Soccer
@@ -61,6 +62,13 @@ A Team a Member has saved, so the Member can get its schedule each Session witho
 **Session link**:
 A calendar address for the Teams someone has chosen, good for one Session. Anyone who has it can use it. When a Team's Session ends, the link adds one all-day notice that leads to Let's Plan Soccer, where the person can add next Session's Team and get a new link.
 
+**Team link**:
+An address that opens Let's Plan Soccer with the Teams in it already chosen. It holds only their Team IDs and adds nothing to a calendar, so it is not a Session link.
+_Avoid_: Share link (a Wish Lists term)
+
+**Result**:
+How a played game ended, as the league reports it. The Team's own answer gives it with that Team's goals first, and earlier games on Let's Plan Soccer read "Won 7-5", "Lost 5-7" or "Drew 3-3" beside "Earlier game". A game without a result, or with one the page cannot read, shows no score. In calendar events a score replaces "vs" in the title, with the person's Team first (`ROVERS 3-5 BANDITS - Field 1`), and the description ends with `Final: BANDITS 5, ROVERS 3`, Home first.
+
 **Member link**:
 A previously issued secret calendar address that follows a Member's Remembered teams from Session to Session. The Member can revoke it.
 
@@ -85,6 +93,10 @@ _Avoid_: Server (when referring to the computer)
 **Mod**:
 A plugin from the reviewed list that a World's Server loads, such as GriefPrevention. Each World offers its own mods, each on or off by default; a Member with Minecraft Admin switches one for a World, and the switch applies at that World's next start (2026-11-10).
 _Avoid_: Plugin (in anything a Member reads), addon
+
+**Family goal**
+
+A shared target for one World and one activity, such as mining 200 diamond ore blocks by Sunday. Progress counts each player’s gains since the starting stop. The optional leaderboard shows current usernames and scores while the goal is active. Only Members with Minecraft access can see it. Creative alone can also count blocks players place by hand.
 
 ### Wish Lists
 
@@ -121,3 +133,8 @@ An address the list editor can give to anyone who should be able to open that wi
 **Purchase mark**
 
 A shopper's record of how many units they bought for a wish. Other shoppers see how many units have been purchased in total. The site hides purchase counts when the recipient is signed in.
+
+**Hold**
+
+A signed-in shopper's reservation of one unit of a wish for 24 hours, until a time the shopper sees. Other shoppers see how many units are on hold and never who holds them. The holder can release it or buy with it, which spends the hold on one unit. A hold that ends keeps nothing. The recipient never learns of one.
+_Avoid_: Reservation, claim (in anything a Member reads)

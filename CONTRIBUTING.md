@@ -7,10 +7,10 @@ The rest of this page is how changes get made here, by Craig or an agent working
 ## Making a change
 
 1. Branch from `main`.
-2. Run `task` to list the commands. `task ci` runs everything the pull-request checks run, and needs no credentials.
+2. Run `task` to list the commands. `task ci` runs the CI workflow checks without credentials. Run [`task go:patch`](docs/pipeline.md#on-a-pull-request) separately to check for a new Go patch, and `task vuln` to scan for known vulnerabilities.
 3. Open a pull request into `main`. The template asks what changes, what was checked (with screenshots for a change to the screens), and what happens after merge.
-4. CI (the Go and Infrastructure checks) must pass before `main` takes the change, and Codex reviews Craig's pull requests. A pull request from a branch in this repository (not Dependabot's) also gets a Plan of dev, showing what deploying it would change in AWS and Cloudflare. If its read-only Cloudflare token is missing, the Plan fails before the build. Restore the repository secret `CLOUDFLARE_API_TOKEN_READ_ONLY` and rerun the job.
-5. Pull requests are squash-merged. A merge to `main` deploys dev at once; production waits for Craig's approval in that Deploy run ([docs/pipeline.md](docs/pipeline.md)).
+4. CI (the Go and Infrastructure checks) must pass before `main` takes the change. It runs the Go tests with the race detector, compares the memory store with the DynamoDB code, and checks that every route that changes something refuses a request from another site. Codex reviews Craig's pull requests. A pull request from a branch in this repository (not Dependabot's) also gets a Plan of dev, showing what deploying it would change in AWS and Cloudflare. If its read-only Cloudflare token is missing, the Plan fails before the build. Restore the repository secret `CLOUDFLARE_API_TOKEN_READ_ONLY` and rerun the job.
+5. Pull requests are squash-merged. A merge to `main` deploys dev at once; production waits for Craig's approval in that Deploy run ([docs/pipeline.md](docs/pipeline.md)). After each deploy, a smoke test checks the site's health, that nothing reaches it around Cloudflare, the Access redirects, the home page and its script, and that a calendar app gets a calendar link's answer without a Cloudflare challenge.
 
 ## Conventions
 
