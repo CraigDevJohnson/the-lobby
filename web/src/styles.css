@@ -5880,6 +5880,7 @@ a:hover {
 /* Find a mod: a search and, on a row of its own under it, how many rows
    show. */
 .mca-find {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -5928,12 +5929,23 @@ a:hover {
 }
 
 .mca-find .mcx-help {
+  display: none;
   margin-top: 0;
 }
 
 .mca-search input::placeholder {
   color: var(--navy);
   opacity: 0.72;
+}
+
+@container (width < 14rem) {
+  .mca-search input::placeholder {
+    opacity: 0;
+  }
+
+  .mca-find .mcx-help {
+    display: block;
+  }
 }
 
 .mca-search input:focus-visible {

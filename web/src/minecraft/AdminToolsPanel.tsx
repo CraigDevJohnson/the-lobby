@@ -51,7 +51,7 @@ import {
 } from "./adminTools";
 import { useFailedRead, useRetry, type Retry, type RetryResult } from "./failedReads";
 import { NO_WORLDS } from "./mods";
-import { register, useFocusNext } from "./focusNext";
+import { register, useFocusNext, useFocusOnRemoval } from "./focusNext";
 import { AdminQuestion, AdminSection, DisclosureMark, WorldHeading } from "./AdminSection";
 import { AdminGoals, type Ledger } from "./AdminGoals";
 import { useMedia } from "./useMedia";
@@ -220,18 +220,18 @@ function Unread({
   what: string;
   stale?: boolean;
   retry: Retry;
-  focusLoaded: () => void;
+  focusLoaded: () => HTMLElement | null | undefined;
 }) {
   const [said, setSaid] = useState("");
   // What a Retry said belongs to the failure it was pressed on. Once the
   // list is read or checked again, by any path, a later failure starts as a
   // status again.
   if ((!failed || checking) && said) setSaid("");
-  const again = async (pressed: HTMLElement) => {
+  const keepFocus = useFocusOnRemoval(focusLoaded);
+  const again = async () => {
     if (checking) return;
     const result = await start();
     if (result === "failed") setSaid(`Checked just now. We still can’t ${stale ? "read" : "load"} ${what}.`);
-    if (result === "loaded" && document.activeElement === pressed) focusLoaded();
   };
   return (
     <div className="mcx-unread" data-stale={(failed && stale) || undefined}>
@@ -243,7 +243,8 @@ function Unread({
           type="button"
           aria-disabled={checking || undefined}
           data-busy={checking || undefined}
-          onClick={(e) => void again(e.currentTarget)}
+          ref={keepFocus}
+          onClick={() => void again()}
         >
           {checking ? "Checking…" : "Retry"}
           <span className="visually-hidden"> {what}</span>
@@ -391,7 +392,7 @@ function Players({
         what="the players"
         stale={list !== undefined}
         retry={retry}
-        focusLoaded={() => focusNext(() => title.current)}
+        focusLoaded={() => title.current}
       />
       {list && list.length === 0 && <p className="mcx-quiet">Nobody is on the player list yet.</p>}
       {list && list.length > 0 && (
@@ -613,7 +614,7 @@ function Operators({
         what="the operators"
         stale={list !== undefined}
         retry={retry}
-        focusLoaded={() => focusNext(() => title.current)}
+        focusLoaded={() => title.current}
       />
       {current(listed) && worlds.length === 0 && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {list && worlds.length > 0 && current(allowlist)?.length === 0 && (
@@ -751,7 +752,6 @@ function Backups({
   onLost: (code: Lost) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
-  const focusNext = useFocusNext();
   return (
     <AdminSection
       id="backups"
@@ -763,7 +763,7 @@ function Backups({
         failed={found === "unavailable"}
         what="the worlds"
         retry={retryOperators}
-        focusLoaded={() => focusNext(() => title.current)}
+        focusLoaded={() => title.current}
       />
       {found === "stale" && <p className="mcx-quiet">The world list may be out of date.</p>}
       {found === "empty" && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
@@ -824,14 +824,13 @@ function WorldBackups({
   const retry = useRetry(read);
   useFailedRead("backups", archives === "failed" ? retry.start : undefined);
 
-  const focusResult = () =>
-    focusNext(() => box.current?.querySelector<HTMLElement>(".mcx-list button, .mcx-quiet, .mcx-unread button"));
+  const firstResult = () => box.current?.querySelector<HTMLElement>(".mcx-list button, .mcx-quiet, .mcx-unread button");
 
   const show = async (pressed: HTMLButtonElement) => {
     if (archives !== "closed") return;
     setArchives("loading");
     const result = await read();
-    if (result !== "superseded" && document.activeElement === pressed) focusResult();
+    if (result !== "superseded" && document.activeElement === pressed) focusNext(firstResult);
   };
 
   const hide = () => {
@@ -924,7 +923,7 @@ function WorldBackups({
         )}
       </button>
       {position === "world" && resultLine}
-      <Unread failed={archives === "failed"} what={`${world.name}’s backups`} retry={retry} focusLoaded={focusResult} />
+      <Unread failed={archives === "failed"} what={`${world.name}’s backups`} retry={retry} focusLoaded={firstResult} />
       {Array.isArray(archives) && archives.length === 0 && (
         <p className="mcx-quiet" tabIndex={-1}>
           No backups yet.

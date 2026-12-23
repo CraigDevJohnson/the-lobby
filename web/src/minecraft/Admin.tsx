@@ -46,7 +46,6 @@ import { arrivalSection, countsFit, FIND_KEYS, findModShortcut } from "./adminNa
 import { AdminSection, DisclosureMark, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
 import { announcer } from "./announce";
-import { useMedia } from "./useMedia";
 import { FailedSections } from "./FailedSections";
 import { useRetry, type RetryResult } from "./failedReads";
 import { useShownAgain } from "./useShownAgain";
@@ -192,7 +191,7 @@ export function MinecraftAdmin() {
   // dropped.
   const show = useCallback((answer: ModsAnswer, id: number) => {
     if (id !== latest.current) return false;
-    if (document.activeElement?.closest(".mca")) {
+    if (document.activeElement?.closest(".mca-mods")) {
       focusNext(() => document.activeElement === document.body ? problemTitle.current ?? modsTitle.current : null);
     }
     setState((s) => afterMods(s, answer));
@@ -549,7 +548,6 @@ function ModGrid({
   const lines = useMemo(() => modGrid(worlds), [worlds]);
   const shown = useMemo(() => findMods(lines, query), [lines, query]);
   const finding = lines.length >= FIND_FROM;
-  const shortField = useMedia("(max-width: 19rem)");
   const hint = useId();
   const mac = navigator.platform.startsWith("Mac");
 
@@ -634,14 +632,14 @@ function ModGrid({
               aria-keyshortcuts={FIND_KEYS}
               type="search"
               value={query}
-              placeholder={shortField ? undefined : "Name or what it does"}
-              aria-describedby={shortField ? hint : undefined}
+              placeholder="Name or what it does"
+              aria-describedby={hint}
               autoComplete="off"
               spellCheck={false}
               onChange={(e) => refine(e.target.value)}
             />
           </label>
-          {shortField && <p id={hint} className="mcx-help">By name or what it does.</p>}
+          <p id={hint} className="mcx-help">By name or what it does.</p>
           <p className="mca-count" aria-live="polite">
             {countLine({ total: lines.length, matching: shown.length, query })}
           </p>

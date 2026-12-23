@@ -1,6 +1,6 @@
-import { useCallback, useContext, useId, useReducer, useRef, type ReactNode } from "react";
+import { useContext, useId, useReducer, useRef, type ReactNode } from "react";
 import { afterFailure, FailureReport, failuresLine, NO_FAILURES, retryFailed, useFailedRead, type Failures, type Retry } from "./failedReads";
-import { useFocusNext } from "./focusNext";
+import { useFocusOnRemoval } from "./focusNext";
 import { useShownAgain } from "./useShownAgain";
 
 type Mods = { retryMods?: Retry["start"] };
@@ -23,17 +23,7 @@ export function RetryNotice({ failures, retryMods }: Mods & { failures: Failures
   const line = failuresLine(failures);
   const lineId = useId();
   const status = useRef<HTMLParagraphElement>(null);
-  const focusNext = useFocusNext();
-
-  const keepFocus = useCallback(
-    (button: HTMLButtonElement | null) => {
-      if (!button) return;
-      return () => {
-        if (document.activeElement === button) focusNext(() => status.current);
-      };
-    },
-    [focusNext],
-  );
+  const keepFocus = useFocusOnRemoval(() => status.current?.textContent ? status.current : document.getElementById("sections"));
 
   useShownAgain(() => {
     if (document.activeElement !== status.current) report({ type: "clear" });
