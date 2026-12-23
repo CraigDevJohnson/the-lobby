@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
+import { arrivalSection, SECTIONS } from "./adminNav.ts";
 import {
   afterRead,
   current,
@@ -231,13 +232,16 @@ test("the example for each edition passes its name check", () => {
 });
 
 test("admin links resolve to labelled, focusable sections with a way back", async () => {
-  const { module: { SECTIONS, arrivalSection, AdminSection } } = await runnerImport(import.meta.dirname + "/AdminSection.tsx");
+  const { module: { AdminSection, SectionLinks } } = await runnerImport(import.meta.dirname + "/AdminSection.tsx");
+  const nav = renderToStaticMarkup(createElement(SectionLinks));
+  assert.match(nav, /<nav[^>]*aria-label="Sections"/);
   for (const [id, title] of Object.entries(SECTIONS)) {
+    assert.match(nav, new RegExp(`<a href="#${id}">${title}</a>`));
     assert.equal(arrivalSection(`#${id}`), id);
     const html = renderToStaticMarkup(createElement(AdminSection, { id, lead: "Help" }));
     assert.match(html, new RegExp(`<section[^>]*aria-labelledby="${id}"`));
     assert.match(html, new RegExp(`<h2[^>]*id="${id}"[^>]*tabindex="-1">${title}</h2>`));
-    assert.match(html, /href="#sections"/);
+    assert.match(html, /href="#sections".*Back to sections<\/a>/);
   }
   assert.equal(arrivalSection("#%70layers"), "players");
   assert.equal(arrivalSection("#sections"), "sections");

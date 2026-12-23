@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { findModShortcut, sectionAt, type Section } from "./adminNav.ts";
+
+const titles: [Section, number][] = [["mods", 300], ["goals", 5000], ["players", 5600], ["operators", 5800], ["backups", 6000]];
+function reading(y: number, target: string | null = null) {
+  const headings = titles.map(([id, top]) => ({ id, top: top - y + 100 }));
+  return sectionAt(headings, { edge: 100, height: 800, remaining: 5400 - y }, target);
+}
+
+test("the picker follows all five sections, including those too short to reach the top", () => {
+  const seen: Section[] = [];
+  for (let y = 0; y <= 5400; y += 10) {
+    const section = reading(y);
+    if (section !== seen.at(-1)) seen.push(section);
+  }
+  assert.deepEqual(seen, ["mods", "goals", "players", "operators", "backups"]);
+  assert.equal(reading(4400), "mods");
+});
+
+test("a direct jump to a short section stays marked until the reader scrolls away", () => {
+  for (const id of ["players", "operators", "backups"]) assert.equal(reading(5400, id), id);
+  assert.equal(reading(5400, "mods"), "backups");
+  assert.equal(reading(5000, "backups"), "goals");
+  assert.equal(reading(3000, "operators"), "mods");
+});
+
+test("showing the keyboard return link keeps the nearby heading current", () => {
+  const headings = [{ id: "mods", top: -4000 }, { id: "goals", top: 99 }] as const;
+  assert.equal(sectionAt(headings, { edge: 92, height: 844, remaining: 1686 }, "goals"), "goals");
+});
+
+test("Find a mod accepts Alt+/ including Option on a Mac and layouts that need Shift for /", () => {
+  const keys = {
+    key: "/", code: "Slash", altKey: true, ctrlKey: false, shiftKey: false, metaKey: false,
+    repeat: false, isComposing: false, defaultPrevented: false, getModifierState: () => false,
+  };
+  assert.equal(findModShortcut(keys), true);
+  assert.equal(findModShortcut({ ...keys, key: "÷" }), true);
+  assert.equal(findModShortcut({ ...keys, shiftKey: true, code: "Digit7" }), true);
+  for (const other of [
+    { altKey: false }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true, key: "?" },
+    { getModifierState: () => true }, { isComposing: true }, { repeat: true }, { defaultPrevented: true },
+    { key: "x", code: "KeyX" },
+  ]) {
+    assert.equal(findModShortcut({ ...keys, ...other }), false);
+  }
+});

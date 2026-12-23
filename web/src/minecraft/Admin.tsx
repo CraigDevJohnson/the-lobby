@@ -36,7 +36,8 @@ import {
   type ModsAnswer,
 } from "./mods";
 import { STILL_NO_ACCESS } from "./logic";
-import { AdminSection, arrivalSection, SECTIONS } from "./AdminSection";
+import { arrivalSection, FIND_KEYS, findModShortcut } from "./adminNav";
+import { AdminSection, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
 import { useShownAgain } from "./useShownAgain";
 import type { Lost } from "./adminTools";
@@ -154,17 +155,20 @@ export function MinecraftAdmin() {
     document.title = "Minecraft Admin · The Lobby";
   }, []);
 
-  // The browser looks for the fragment before the grant check has rendered its target.
-  const arrived = useRef(false);
+  // The first fragment may arrive before the grant check renders its heading.
+  // History can restore scroll position without restoring keyboard focus.
   useEffect(() => {
-    if (!granted || arrived.current) return;
-    arrived.current = true;
-    if (document.activeElement !== document.body) return;
-    const id = arrivalSection(window.location.hash);
-    if (!id) return;
-    const section = document.getElementById(id);
-    section?.focus({ preventScroll: true });
-    section?.scrollIntoView();
+    if (!granted) return;
+    const focusFragment = () => {
+      const id = arrivalSection(window.location.hash);
+      const section = id && document.getElementById(id);
+      if (!section) return;
+      section.focus({ preventScroll: true });
+      return section;
+    };
+    if (document.activeElement === document.body) focusFragment()?.scrollIntoView();
+    window.addEventListener("hashchange", focusFragment);
+    return () => window.removeEventListener("hashchange", focusFragment);
   }, [granted]);
 
   // Retry reads the mods again and keeps focus where it is, saying so when
@@ -288,7 +292,7 @@ export function MinecraftAdmin() {
           Minecraft Admin
         </h1>
         {(scene === "checking" || scene === "signed-out" || granted) && (
-          <p className="mc-lead">Every world shares one player list. Choose mods, goals, operators and backups for each world.</p>
+          <p className="mc-lead">All worlds share one player list.</p>
         )}
 
         <noscript>
@@ -349,22 +353,12 @@ export function MinecraftAdmin() {
           </Problem>
         )}
 
-        {granted && (
-          <nav id="sections" className="mca-jump" aria-label="Sections" tabIndex={-1}>
-            <ul role="list">
-              {Object.entries(SECTIONS).map(([id, name]) => (
-                <li key={id}>
-                  <a href={`#${id}`}>{name}</a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
+        {granted && <SectionLinks />}
 
         {granted && (
           <AdminSection
             id="mods"
-            lead="Turn mods on or off for each world. A change applies the next time that world starts."
+            lead="Changes apply the next time each world starts."
             titleRef={modsTitle}
             className="mca-mods"
           >
@@ -458,6 +452,23 @@ function ModGrid({
   const grid = useRef<HTMLDivElement>(null);
   const cue = launcherCue();
 
+  useEffect(() => {
+    if (!finding) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!findModShortcut(event) || !search.current) return;
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        if (target.isContentEditable || target.closest("input:not([role=switch]), textarea, select, [role=textbox]")) return;
+      }
+      event.preventDefault();
+      search.current.focus({ preventScroll: true });
+      search.current.select();
+      search.current.scrollIntoView({ block: "center" });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [finding]);
+
   // A new search is a new question, so the last switch's note goes rather
   // than sit over rows it has nothing to do with.
   const refine = (q: string) => {
@@ -481,9 +492,13 @@ function ModGrid({
       {finding && (
         <div className="mca-find" role="search">
           <label className="mca-search">
-            <span className="mca-find-label">Find a mod</span>
+            <span className="mca-find-label">
+              Find a mod
+              <kbd aria-hidden="true">{navigator.platform.startsWith("Mac") ? "Option+/" : FIND_KEYS}</kbd>
+            </span>
             <input
               ref={search}
+              aria-keyshortcuts={FIND_KEYS}
               type="search"
               value={query}
               placeholder="Name or what it does"
