@@ -308,7 +308,7 @@ export function MinecraftAdmin() {
           Minecraft Admin
         </h1>
         {(scene === "checking" || scene === "signed-out" || granted) && (
-          <p className="mc-lead">Manage worlds or restore a backup.</p>
+          <p className="mc-lead">Choose mods, set family goals, manage player access and restore backups.</p>
         )}
 
         <noscript>

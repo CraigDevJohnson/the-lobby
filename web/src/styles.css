@@ -3702,9 +3702,12 @@ a:hover {
   min-width: 0;
 }
 
+/* A reminder, not a problem: the weight and the mark are left to errors. */
 .mcg-unsaved {
   margin-top: 0.5rem;
-  font-weight: 700;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  text-wrap: pretty;
 }
 
 .mcg-current {
@@ -3803,6 +3806,17 @@ a:hover {
 
 .mcg-notice[data-conflict] > * + :not(:empty) {
   margin-top: 0.5rem;
+}
+
+/* Goal errors lead with the same mark as Lobby Admin's (.la-problem-line). */
+.mcg-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.mcx-error.mcg-problem::before {
+  margin-top: calc((1lh - 1.375rem) / 2);
 }
 
 .mcg-field .mcx-error {
@@ -5575,7 +5589,8 @@ a:hover {
   line-height: 1.4;
 }
 
-.la-problem-line::before {
+.la-problem-line::before,
+.mcg-problem::before {
   content: "";
   flex: none;
   width: 1.375rem;
@@ -5590,7 +5605,8 @@ a:hover {
 
 /* Forced colours would paint the mark in the page's own background. */
 @media (forced-colors: active) {
-  .la-problem-line::before {
+  .la-problem-line::before,
+  .mcg-problem::before {
     forced-color-adjust: none;
     background-color: CanvasText;
   }

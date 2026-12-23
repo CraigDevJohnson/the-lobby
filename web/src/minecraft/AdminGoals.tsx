@@ -33,6 +33,7 @@ import {
   saveLabel,
   startingForm,
   today,
+  unsavedLine,
   watchGoalDeadline,
   type Draft,
   type Field,
@@ -377,6 +378,8 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const boardId = `${ids}-board`;
   const { target: targetProblem, endDate: dayProblem, leaderboard: boardProblem, form: formProblem } = problems;
   const saved = conflict ? savedNow(read, goal) : null;
+  const submitLabel = saveLabel(goal, form);
+  const nextAction = !open ? "Resume" : (asking || blocked ? null : submitLabel);
   const keepId = `${ids}-keep`;
   const closedLines = closedProblems(problems);
   if (conflict) closedLines.push(GOAL_CHANGED);
@@ -419,7 +422,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
           <p className="mcg-hint">{goalDetails(goal)}</p>
         </>
       )}
-      {dirty && <p className="mcg-unsaved">Unsaved changes. Save before leaving this page.</p>}
+      {dirty && <p className="mcg-unsaved">{unsavedLine(nextAction)}</p>}
       {read === "loading" && <p className="mcx-quiet">Checking the goal…{settings && " The saved settings shown may be out of date."}</p>}
       {(read === "failed" || read === "retrying") && (
         <div className="mcx-unread" data-stale={settings ? true : undefined}>
@@ -430,7 +433,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
       <p className="mcx-said" role="status">
         {!open && busy ? (busy === "clear" ? "Clearing the goal…" : "Saving the goal…") : said}
       </p>
-      {!open && closedLines.map((line) => <p key={line} className="mcx-error" role="alert">{line}</p>)}
+      {!open && closedLines.map((line) => <p key={line} className="mcx-error mcg-problem" role="alert">{line}</p>)}
       {settings && open && (
         <form id={ids} ref={editor} className="mcg-form" aria-label={`${world.name} goal`} onSubmit={submit} noValidate>
           {narrow ? (
@@ -489,7 +492,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
               onBlur={leave}
             />
             {targetProblem && (
-              <span id={`${targetId}-problem`} className="mcx-error" role="alert">
+              <span id={`${targetId}-problem`} className="mcx-error mcg-problem" role="alert">
                 {targetProblem}
               </span>
             )}
@@ -511,7 +514,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
               onBlur={leave}
             />
             {dayProblem ? (
-              <span id={`${dayId}-problem`} className="mcx-error" role="alert">
+              <span id={`${dayId}-problem`} className="mcx-error mcg-problem" role="alert">
                 {dayProblem}
               </span>
             ) : (
@@ -541,14 +544,14 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
               <input type="radio" name={boardId} checked={form.leaderboard === true} onChange={() => edit({ leaderboard: true })} />
               {AUDIENCE.scores}
             </label>
-            {boardProblem && <p id={boardId} className="mcx-error" role="alert">{boardProblem}</p>}
+            {boardProblem && <p id={boardId} className="mcx-error mcg-problem" role="alert">{boardProblem}</p>}
           </fieldset>
 
           <p className="mcg-restart">{restartLine(goal, form, world.name)}</p>
 
           {(formProblem || conflict) && (
             <div className="mcg-notice" data-conflict={conflict || undefined}>
-              <p ref={error} className="mcx-error" role="alert" tabIndex={-1}>
+              <p ref={error} className="mcx-error mcg-problem" role="alert" tabIndex={-1}>
                 {formProblem ?? GOAL_CHANGED}
               </p>
               {conflict && (
@@ -619,7 +622,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                   aria-disabled={blocked || undefined}
                   data-busy={busy === "save" || undefined}
                 >
-                  {busy === "save" ? "Saving…" : saveLabel(goal, form)}
+                  {busy === "save" ? "Saving…" : submitLabel}
                 </button>
               )}
               {dirty ? (

@@ -444,14 +444,20 @@ export function savedNow(read: Reading, goal: Goal | null): { title: string; det
 
 // keepNote says what reviewDraft does to the fields, before it does it.
 export function keepNote(goal: Goal | null): string {
-  if (!goal) return "You keep the activity, target and last day. Choose who can see scores again before saving.";
-  return "You keep your edits and get the latest values for other fields. The activity and target stay together. Nothing is saved yet.";
+  if (!goal) return "Your activity, target and last day stay in the draft. Choose who can see scores before saving.";
+  return "“Keep editing my draft” updates untouched fields without saving. The activity and target stay together.";
 }
 
 export const keptLine = (goal: Goal | null) =>
   goal
     ? "Kept your edits and updated the other settings. Review them before saving."
     : "Kept your activity, target and last day. Choose what Members can see before starting a new goal.";
+
+export function unsavedLine(action: ReturnType<typeof saveLabel> | "Resume" | null): string {
+  if (!action) return "Unsaved changes.";
+  if (action === "Resume") return "Unsaved changes. Resume to finish or discard them.";
+  return `Unsaved changes. Choose “${action}” before leaving this page.`;
+}
 
 const endsOn = (day: string) => `Ends ${shortDay(day)}`;
 

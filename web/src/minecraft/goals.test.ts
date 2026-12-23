@@ -43,6 +43,7 @@ import {
   unitLine,
   today,
   totalLine,
+  unsavedLine,
   type Form,
   type Goal,
   type GoalView,
@@ -464,15 +465,23 @@ test("what keeping a draft is said to do is what it does", () => {
   const later = set({ counter: "logs", target: 900, endDate: "2027-01-08", leaderboard: false });
   const keep = (change: Partial<Form>, goal: Goal | null) => reviewDraft(editDraft(null, original, change, NOW), { world: "survival", revision: 2, goal }).form;
 
-  assert.match(keepNote(later), /keep your edits.*latest values.*activity and target stay together.*Nothing is saved yet/);
+  assert.match(keepNote(later), /updates untouched fields without saving.*activity and target stay together/);
   assert.deepEqual(keep({ endDate: "2027-01-05" }, later), { counter: "logs", target: "900", endDate: "2027-01-05", leaderboard: false });
   assert.deepEqual(keep({ target: "600" }, later), { counter: "diamond_ore", target: "600", endDate: "2027-01-08", leaderboard: false });
   assert.deepEqual(keep({ counter: "mob_kills" }, later), { counter: "mob_kills", target: "100", endDate: "2027-01-08", leaderboard: false });
 
-  assert.match(keepNote(null), /keep the activity, target and last day.*Choose who can see scores again/);
+  assert.match(keepNote(null), /activity, target and last day stay in the draft.*Choose who can see scores/);
   assert.deepEqual(keep({ target: "600" }, null), { counter: "diamond_ore", target: "600", endDate: "2027-01-02", leaderboard: null });
   assert.match(keptLine(later), /updated the other settings/);
   assert.match(keptLine(null), /Choose what Members can see/);
+});
+
+test("a draft names the available action and never points to a blocked save", () => {
+  assert.equal(unsavedLine(saveLabel(set(), { counter: "diamond_ore" })), "Unsaved changes. Choose “Save goal” before leaving this page.");
+  assert.equal(unsavedLine(saveLabel(set(), { counter: "logs" })), "Unsaved changes. Choose “Start new goal” before leaving this page.");
+  assert.match(unsavedLine(saveLabel(null, { counter: "logs" })), /“Start new goal”/);
+  assert.match(unsavedLine("Resume"), /Resume/);
+  assert.equal(unsavedLine(null), "Unsaved changes.");
 });
 
 test("the admin's summary names the goal and says nothing a player did", () => {
