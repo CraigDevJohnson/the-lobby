@@ -115,6 +115,8 @@ test("nameProblem applies the server's rules for each edition", () => {
   assert.notEqual(nameProblem("bedrock", ""), "");
 });
 
+const NO_JAVA_STEVE = "No Java account is named Steve. Check the spelling, or choose Bedrock if they play that edition.";
+
 test("outcomes say what happened, or that the page can't tell", () => {
   const steve = { edition: "java" as const, name: "Steve" };
   assert.equal(
@@ -126,14 +128,18 @@ test("outcomes say what happened, or that the page can't tell", () => {
     "Steve is on the allowlist and can join running and stopped worlds now. A world that is starting takes the change at its next start.",
   );
   assert.equal(playerOutcome("remove", steve, ""), "Steve is off the player list.");
-  assert.equal(playerOutcome("add", steve, "player_not_found"), "No Java account is named Steve.");
+  assert.equal(playerOutcome("add", steve, "player_not_found"), NO_JAVA_STEVE);
+  assert.equal(
+    playerOutcome("add", { edition: "bedrock", name: "Kid" }, "player_not_found"),
+    "No Bedrock player has the gamertag Kid. Check the spelling, or choose Java if they play that edition.",
+  );
   assert.match(playerOutcome("add", { edition: "bedrock", name: "Kid" }, "linked_account"), /Java account/);
   assert.match(playerOutcome("remove", steve, "unavailable"), /couldn’t confirm that Steve was removed/);
   assert.match(playerOutcome("add", steve, "unavailable"), /read again/);
   // A page without the allowlist on it points to the one that has it.
   assert.match(playerOutcome("add", steve, "unavailable", "elsewhere"), /couldn’t confirm that Steve was added\. Players on Minecraft Admin shows/);
   assert.doesNotMatch(playerOutcome("add", steve, "unavailable", "elsewhere"), /read again/);
-  assert.equal(playerOutcome("add", steve, "player_not_found", "elsewhere"), "No Java account is named Steve.");
+  assert.equal(playerOutcome("add", steve, "player_not_found", "elsewhere"), NO_JAVA_STEVE);
   assert.equal(operatorOutcome("add", steve, "Survival", ""), "Steve is an operator in Survival.");
   assert.match(operatorOutcome("add", steve, "Survival", "not_allowlisted"), /isn’t on the player list/);
   const accepted = restoreAccepted("Creative", "Oct 15, 2026, 9:15 PM");
@@ -416,7 +422,7 @@ test("an unconfirmed change says whether the list was read again", () => {
   assert.doesNotMatch(op, /has been read again/);
   // An answer that went through or was refused says the same either way.
   assert.equal(operatorOutcome("add", steve, "Survival", "", false), "Steve is an operator in Survival.");
-  assert.equal(playerOutcome("add", steve, "player_not_found", "unread"), "No Java account is named Steve.");
+  assert.equal(playerOutcome("add", steve, "player_not_found", "unread"), NO_JAVA_STEVE);
 });
 
 test("a world's operator line holds only while the operators as last read agree with it", () => {

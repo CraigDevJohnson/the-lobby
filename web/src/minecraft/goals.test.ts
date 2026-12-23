@@ -8,6 +8,7 @@ import {
   boardNote,
   boiseDay,
   check,
+  clearQuestion,
   closedDraftLine,
   closedProblems,
   counterNote,
@@ -354,6 +355,19 @@ test("saving says, before it does, whether progress starts again", () => {
     restartLine(set({ ended: true }), { counter: "logs" }, "Survival"),
     "This goal has ended. Saving starts a new goal at zero, counting from the last time Survival stopped.",
   );
+});
+
+test("clearing says what Members lose, that a later goal starts over, and when a draft goes too", () => {
+  const board = set({ leaderboard: true });
+  assert.deepEqual(clearQuestion(board, "Survival", false), {
+    ask: `Clear “${goalTitle(board.counter, board.target)}” in Survival?`,
+    consequence: "This removes the goal and its leaderboard for Members. A later goal starts at zero.",
+  });
+  assert.match(clearQuestion(board, "Survival", true).consequence, /starts at zero\. This also discards your draft\.$/);
+  // A goal that shows no leaderboard has none to lose.
+  for (const without of [set({ leaderboard: false }), set({ leaderboard: true, ended: true })]) {
+    assert.equal(clearQuestion(without, "Survival", false).consequence, "This removes the goal for Members. A later goal starts at zero.");
+  }
 });
 
 test("the form is held to the site's rules", () => {

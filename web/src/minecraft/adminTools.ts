@@ -236,7 +236,9 @@ export function playerOutcome(
         ? `${p.name} is off the player list.`
         : `${p.name} is off the player list and is no longer an operator in ${listOf(operatorIn)}.`;
     case "player_not_found":
-      return p.edition === "java" ? `No Java account is named ${p.name}.` : `No Bedrock player has the gamertag ${p.name}.`;
+      return p.edition === "java"
+        ? `No Java account is named ${p.name}. Check the spelling, or choose Bedrock if they play that edition.`
+        : `No Bedrock player has the gamertag ${p.name}. Check the spelling, or choose Java if they play that edition.`;
     case "linked_account":
       return `${p.name} is linked to a Java account. Add that Java account’s name instead.`;
     // The backend keeps the change before any world takes it, and answers

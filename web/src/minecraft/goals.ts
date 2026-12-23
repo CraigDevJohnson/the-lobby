@@ -385,6 +385,14 @@ export function replacementQuestion(goal: Goal, form: Form, world: string) {
   return { ask: `Replace “${from}” with “${to}” in ${world}?`, consequence: "Progress starts over." };
 }
 
+export function clearQuestion(goal: Goal, world: string, drafted: boolean) {
+  const removed = goal.leaderboard && !goal.ended ? "the goal and its leaderboard" : "the goal";
+  return {
+    ask: `Clear “${goalTitle(goal.counter, goal.target)}” in ${world}?`,
+    consequence: `This removes ${removed} for Members. A later goal starts at zero.${drafted ? " This also discards your draft." : ""}`,
+  };
+}
+
 // restarts says whether saving the form starts the goal again at zero from
 // the World's latest stop: there is no goal, the activity changed, or the goal
 // has ended. A change of target, last day or audience keeps the progress.

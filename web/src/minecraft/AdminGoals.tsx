@@ -11,6 +11,7 @@ import {
   AUDIENCE,
   audienceLine,
   check,
+  clearQuestion,
   closedDraftLine,
   closedProblems,
   counterNote,
@@ -327,7 +328,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     setProblems((shown) => ({ ...shown, form: undefined }));
     setSaid("");
     setAsking(action);
-    focusNext(() => question.current);
+    focusNext(() => question.current, "start");
   };
 
   const backToSave = () => {
@@ -526,7 +527,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                   </option>
                 ))}
               </select>
-              {hints}
+              {described && <div className="mcg-hints">{hints}</div>}
             </div>
           )}
 
@@ -545,12 +546,12 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
               onChange={(e) => edit({ target: e.target.value })}
               onBlur={leave}
             />
-            {targetProblem && (
-              <span id={`${targetId}-problem`} className="mcx-error mcg-problem" role="alert">
-                {targetProblem}
-              </span>
-            )}
           </div>
+          {targetProblem && (
+            <p id={`${targetId}-problem`} className="mcx-error mcg-problem mcg-target-problem" role="alert">
+              {`${GOAL_LABELS.target}: ${targetProblem}`}
+            </p>
+          )}
 
           <div className="mca-search mcg-field">
             <label className="mca-find-label" htmlFor={dayId}>{GOAL_LABELS.endDate} (Boise time)</label>
@@ -602,7 +603,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
             {boardProblem && <p id={boardId} className="mcx-error mcg-problem" role="alert">{boardProblem}</p>}
           </fieldset>
 
-          <p className="mcg-restart">{restartLine(goal, form, world.name)}</p>
+          {asking !== "clear" && <p className="mcg-restart">{restartLine(goal, form, world.name)}</p>}
 
           {(formProblem || conflict) && (
             <div className="mcg-notice" data-conflict={conflict || undefined}>
@@ -655,9 +656,11 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
             <Confirm
               className="mcg-ask"
               questionRef={question}
-              question={asking === "restart"
-                ? <AdminQuestion {...replacementQuestion(goal, form, world.name)} />
-                : `Clear “${goalTitle(goal.counter, goal.target)}” in ${world.name}? Players no longer see it.${dirty ? " This also discards your draft." : ""}`}
+              question={
+                <AdminQuestion
+                  {...(asking === "restart" ? replacementQuestion(goal, form, world.name) : clearQuestion(goal, world.name, dirty))}
+                />
+              }
               keep={asking === "restart" ? "Keep current goal" : "Keep goal"}
               confirm={asking === "restart" ? "Yes, replace goal" : "Yes, clear goal"}
               waiting={asking === "restart" ? "Starting…" : "Clearing…"}

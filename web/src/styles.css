@@ -3845,6 +3845,66 @@ a:hover {
   font-size: 0.9375rem;
 }
 
+.mcg-hints {
+  display: grid;
+  gap: 0.375rem;
+}
+
+/* Target's error is a row of the form, drawn up to the field it is about. */
+.mcg-form > .mcg-target-problem {
+  grid-column: 1 / -1;
+  margin-top: -0.5rem;
+  font-size: 0.9375rem;
+}
+
+/* Beside other fields it sits right under the controls, and the notes under
+   those fields move below it. It crosses every column, so each field needs
+   its own named. */
+@container (28rem <= width < 40rem) {
+  .mcg-form > :is(.mcg-field:has(+ .mcg-target-problem), .mcg-target-problem + .mcg-field) {
+    grid-area: 2 / 1 / span 4;
+    grid-template-rows: subgrid;
+  }
+
+  .mcg-form > .mcg-target-problem + .mcg-field {
+    grid-column: 2;
+  }
+
+  .mcg-form > .mcg-target-problem + .mcg-field > :last-child {
+    grid-row: 4;
+  }
+
+  .mcg-form > .mcg-target-problem {
+    grid-row: 4;
+    margin-top: 0;
+  }
+}
+
+@container (min-width: 40rem) {
+  .mcg-form:has(> .mcg-target-problem) > .mcg-field {
+    grid-area: 1 / 1 / span 4;
+    grid-template-rows: subgrid;
+  }
+
+  .mcg-form > .mcg-field:has(+ .mcg-target-problem) {
+    grid-column: 2;
+  }
+
+  .mcg-form > .mcg-target-problem + .mcg-field {
+    grid-column: 3;
+  }
+
+  .mcg-form > .mcg-target-problem + .mcg-field > :last-child,
+  .mcg-form:has(> .mcg-target-problem) .mcg-hints {
+    grid-row: 4;
+  }
+
+  .mcg-form > .mcg-target-problem {
+    grid-row: 3;
+    margin-top: 0;
+  }
+}
+
 /* A native menu clips long activity names when text is enlarged. */
 .mcg-form .mcg-counters {
   display: grid;
@@ -5047,6 +5107,10 @@ a:hover {
   font-weight: 800;
 }
 
+.mcg-ask > .confirm-question {
+  scroll-margin-block: 0.75rem;
+}
+
 .mcx-restore,
 .mcx-restore > .confirm-question {
   flex-basis: 100%;
@@ -5209,6 +5273,14 @@ a:hover {
 .mcx-edition input:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 3px;
+}
+
+/* A mouse press on Save can move focus to this choice, which browsers don't
+   count as :focus-visible. */
+.mcg-board input[aria-invalid="true"]:focus {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+  border-radius: 6px;
 }
 
 /* The drawn navy chevron vanishes on a dark forced-colours canvas, so the

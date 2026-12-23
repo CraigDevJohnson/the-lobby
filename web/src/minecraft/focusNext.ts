@@ -1,15 +1,21 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
+type FocusTarget = () => HTMLElement | null | undefined;
+
 // useFocusNext moves focus in the commit that renders the change it was
 // asked with, to what find returns then, so a control that went with the
 // change never leaves focus on the page. The request is state, so it lands
 // in the same commit as the updates made beside it.
 export function useFocusNext() {
-  const [next, setNext] = useState<{ find: () => HTMLElement | null | undefined } | null>(null);
+  const [next, setNext] = useState<{ find: FocusTarget; block?: ScrollLogicalPosition } | null>(null);
   useLayoutEffect(() => {
-    next?.find()?.focus();
+    if (!next) return;
+    const target = next.find();
+    if (!target) return;
+    if (next.block) target.scrollIntoView({ block: next.block });
+    target.focus({ preventScroll: !!next.block });
   }, [next]);
-  return useCallback((find: () => HTMLElement | null | undefined) => setNext({ find }), []);
+  return useCallback((find: FocusTarget, block?: ScrollLogicalPosition) => setNext({ find, block }), []);
 }
 
 // A different control or a returning tab can finish the read. Check focus

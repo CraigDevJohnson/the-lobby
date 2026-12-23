@@ -666,10 +666,10 @@ function Operators({
                             aria-disabled={pending !== null || undefined}
                             onClick={() => ask(row)}
                           >
-                            Remove
+                            Remove operator
                             <span className="visually-hidden">
                               {" "}
-                              {p.name} as an operator in {w.name}
+                              {p.name} in {w.name}
                             </span>
                           </button>
                         )}
