@@ -1,7 +1,35 @@
-import { useContext, useId, useReducer, useRef, type ReactNode } from "react";
+import { useContext, useId, useReducer, useRef, type ComponentProps, type ReactNode } from "react";
+import { WERE_NO_WORLDS, type WorldsRead } from "./adminTools";
 import { afterFailure, FailureReport, failuresLine, NO_FAILURES, retryFailed, useFailedRead, type Failures, type Retry } from "./failedReads";
 import { useFocusOnRemoval } from "./focusNext";
 import { useShownAgain } from "./useShownAgain";
+
+export function RetryButton({ what, checking, ...button }: { what: string; checking: boolean } & ComponentProps<"button">) {
+  return (
+    <button
+      className="quiet-button"
+      type="button"
+      aria-disabled={checking || undefined}
+      data-busy={checking || undefined}
+      {...button}
+    >
+      {checking ? `Checking ${what}…` : `Retry ${what}`}
+    </button>
+  );
+}
+
+// Goals and Backups take their worlds from the Mods and Operators reads.
+// With both down, each points to the one Retry that reads the two again.
+export function WorldsUnread({ section, found }: { section: "goals" | "backups"; found: WorldsRead }) {
+  const keepFocus = useFocusOnRemoval(() => document.getElementById(section));
+  if (found !== "unavailable" && found !== "was-empty") return null;
+  return (
+    <p className="mcx-quiet">
+      {found === "unavailable" ? "We can’t load the worlds right now." : WERE_NO_WORLDS}
+      <a ref={keepFocus} className="mcx-next" href="#retry-failed">Go to Retry failed sections</a>
+    </p>
+  );
+}
 
 type Mods = { retryMods?: Retry["start"] };
 

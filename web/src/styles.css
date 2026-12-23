@@ -4550,12 +4550,20 @@ a:hover {
   text-decoration: none;
 }
 
-/* One width for every card on Minecraft Admin: the grid's own, so their
-   right edges line up. Wide, that is the mod column's 28rem and 11.5rem for
-   each world (the page sets --worlds from the grid); stacked, the grid's
-   36rem. With no grid on the page, 44rem. */
+/* The sections without a grid keep one reading width, so they hold still
+   when the mods fail or come back. Only the section links and the Mods card
+   follow the grid: the mod column's 28rem and 11.5rem for each world (the
+   page sets --worlds from the grid), or 36rem stacked. */
 .mc-admin .mc-main {
-  --mc-admin-width: 44rem;
+  --mc-admin-reading: 44rem;
+  --mc-admin-width: var(--mc-admin-reading);
+}
+
+/* Every grid stacks here (stackUnder), so every card takes its width. */
+@media (max-width: 48rem) {
+  .mc-admin .mc-main {
+    --mc-admin-reading: 36rem;
+  }
 }
 
 .mc-admin .mc-main:has(.mca-grid) {
@@ -4567,6 +4575,10 @@ a:hover {
 }
 
 .mc-admin .mcx {
+  max-width: var(--mc-admin-reading);
+}
+
+.mc-admin .mcx.mca-mods {
   max-width: var(--mc-admin-width);
 }
 
@@ -4976,12 +4988,12 @@ a:hover {
 }
 
 .mca-failed {
-  max-width: var(--mc-admin-width);
+  max-width: var(--mc-admin-reading);
   font-weight: 600;
   line-height: 1.4;
 }
 
-.mca-failed:has(> button) {
+.mca-failed:has(> button, .mcx-said:not(:empty)) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -4993,15 +5005,18 @@ a:hover {
   background: var(--seafoam-light);
 }
 
-.mca-failed:has(> button) > div {
+.mca-failed:has(> button, .mcx-said:not(:empty)) > div {
   flex: 1 1 16rem;
   min-width: 0;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 
-.mca-failed:has(> button) .mcx-said {
+/* The result takes focus when the button goes. The card's padding holds its
+   ring, and the margin keeps both clear of the section links. */
+.mca-failed .mcx-said {
   margin-top: 0;
+  scroll-margin-top: 1.5rem;
 }
 
 .mca-mods .lobby-problem.mca-notice {

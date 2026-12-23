@@ -3,7 +3,8 @@ import { Confirm } from "../Confirm";
 import { AdminQuestion, AdminSection, WorldHeading } from "./AdminSection";
 import { holdDraft } from "./draftGuard";
 import { useFocusNext } from "./focusNext";
-import { WERE_NO_WORLDS, type Lost, type World, type WorldsRead } from "./adminTools";
+import type { Lost, World, WorldsRead } from "./adminTools";
+import { RetryButton, WorldsUnread } from "./FailedSections";
 import { useFailedRead, useRetry, type RetryResult } from "./failedReads";
 import { clearGoal, getSettings, saveGoal, type Change } from "./goalsApi";
 import {
@@ -70,18 +71,13 @@ export function AdminGoals({ worlds, found, ledger, onLost }: Props) {
     <AdminSection id="goals" lead="Set one family goal per world. Progress updates on the Launcher when that world stops.">
       {found === "loading" && <p className="mcx-quiet">Loading the worlds…</p>}
       {found === "stale" && <p className="mcx-quiet">The world list may be out of date.</p>}
-      {(found === "empty" || found === "was-empty") && (
+      {found === "empty" && (
         <p className="mcx-quiet">
-          {found === "empty" ? "No worlds are listed yet." : WERE_NO_WORLDS}
-          <a className="mcx-next" href="#retry-mods">Go to Retry in Mods</a>
+          No worlds are listed yet.
+          <a className="mcx-next" href="#retry-mods">Go to Retry the mods</a>
         </p>
       )}
-      {found === "unavailable" && (
-        <p className="mcx-quiet">
-          We can’t load the worlds right now.
-          <a className="mcx-next" href="#retry-failed">Go to Retry failed sections</a>
-        </p>
-      )}
+      <WorldsUnread section="goals" found={found} />
       {worlds.map((world) => (
         <GoalRow
           key={world.id}
@@ -433,15 +429,12 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const closedLines = closedProblems(problems);
   if (conflict) closedLines.push(GOAL_CHANGED);
   const retryButton = (
-    <button
+    <RetryButton
       ref={retry}
-      className="quiet-button"
-      type="button"
-      aria-disabled={read === "retrying" || undefined}
+      what={`the goal in ${world.name}`}
+      checking={read === "retrying"}
       onClick={() => void retryGoal()}
-    >
-      {read === "retrying" ? "Checking…" : "Retry"}<span className="visually-hidden"> the goal in {world.name}</span>
-    </button>
+    />
   );
   const action = open ? "Close" : dirty ? "Resume" : goal ? "Edit goal" : "Set goal";
 

@@ -19,7 +19,7 @@ export function useFocusNext() {
 }
 
 // A different control or a returning tab can finish the read. Check focus
-// when React detaches this button, before the browser drops it to the body.
+// when React detaches this control, before the browser drops it to the body.
 export function useFocusOnRemoval(find: () => HTMLElement | null | undefined) {
   const focusNext = useFocusNext();
   const latest = useRef(find);
@@ -27,10 +27,10 @@ export function useFocusOnRemoval(find: () => HTMLElement | null | undefined) {
     latest.current = find;
   }, [find]);
   return useCallback(
-    (button: HTMLButtonElement | null) => {
-      if (!button) return;
+    (control: HTMLElement | null) => {
+      if (!control) return;
       return () => {
-        if (document.activeElement === button) {
+        if (document.activeElement === control) {
           focusNext(() => {
             if (document.activeElement !== document.body) return null;
             const target = latest.current();

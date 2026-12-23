@@ -46,7 +46,7 @@ import { arrivalSection, countsFit, FIND_KEYS, findModShortcut } from "./adminNa
 import { AdminSection, DisclosureMark, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
 import { announcer } from "./announce";
-import { FailedSections } from "./FailedSections";
+import { FailedSections, RetryButton } from "./FailedSections";
 import { useRetry, type RetryResult } from "./failedReads";
 import { useShownAgain } from "./useShownAgain";
 import { SLOW_AFTER, type Lost } from "./adminTools";
@@ -351,20 +351,15 @@ export function MinecraftAdmin() {
   };
 
   const retryButton = (tactile: boolean) => (
-    <button
+    <RetryButton
       id={tactile ? undefined : "retry-mods"}
       className={tactile ? "tactile tactile-small" : "quiet-button"}
-      type="button"
-      aria-disabled={checking || undefined}
-      data-busy={checking || undefined}
+      what={scene === "access-failed" ? "the access check" : "the mods"}
+      checking={checking}
       onClick={(e) => void again(e.currentTarget)}
-    >
-      {checking ? "Checking…" : "Retry"}
-      <span className="visually-hidden">{scene === "access-failed" ? " the access check" : " the mods"}</span>
-    </button>
+    />
   );
 
-  // The worlds the grid has, for the width the page's cards share.
   const columns = mods?.kind === "listed" ? mods.worlds.length : 0;
 
   return (

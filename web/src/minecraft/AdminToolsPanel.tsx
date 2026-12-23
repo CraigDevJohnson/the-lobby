@@ -28,7 +28,6 @@ import {
   SLOW_AFTER,
   SLOW_CHANGE,
   UNREAD,
-  WERE_NO_WORLDS,
   worldsRead,
   type Archive,
   type Edition,
@@ -42,6 +41,7 @@ import {
   type WorldOperators,
   type WorldsRead,
 } from "./adminTools";
+import { RetryButton, WorldsUnread } from "./FailedSections";
 import { useFailedRead, useRetry, type Retry, type RetryResult } from "./failedReads";
 import { NO_WORLDS } from "./mods";
 import { RestoreQuestion, ReviewButton, ReviewRefusal, useRestoreRecords } from "./RestoreRecord";
@@ -163,7 +163,8 @@ export function AdminTools({
   const worlds = useMemo(() => sectionWorlds(listed, operators.list), [listed, operators.list]);
   const found = worldsRead({ list: listed, failed: modsFailed }, operators);
   useFailedRead("players", players.failed ? retryPlayers.start : undefined, !!playerChange);
-  useFailedRead(found === "unavailable" ? "worlds" : "operators", operators.failed ? retryOperators.start : undefined, operatorsBusy);
+  const missingWorlds = found === "unavailable" || found === "was-empty";
+  useFailedRead(missingWorlds ? "worlds" : "operators", operators.failed ? retryOperators.start : undefined, operatorsBusy);
 
   return (
     <>
@@ -192,7 +193,6 @@ export function AdminTools({
       <Backups
         worlds={worlds}
         found={found}
-        retryOperators={checkOperators}
         restores={restores}
         requests={requests}
         say={say}
@@ -237,17 +237,7 @@ function Unread({
       <p role="status">{failed && !stale && `We can’t load ${what} right now.`}</p>
       {failed && stale && <p>We couldn’t read {what} again just now, so this may be out of date.</p>}
       {failed && (
-        <button
-          className="quiet-button"
-          type="button"
-          aria-disabled={checking || undefined}
-          data-busy={checking || undefined}
-          ref={keepFocus}
-          onClick={() => void again()}
-        >
-          {checking ? "Checking…" : "Retry"}
-          <span className="visually-hidden"> {what}</span>
-        </button>
+        <RetryButton ref={keepFocus} what={what} checking={checking} onClick={() => void again()} />
       )}
       <p role="alert">{failed && said}</p>
     </div>
@@ -723,7 +713,6 @@ function Operators({
 function Backups({
   worlds,
   found,
-  retryOperators,
   restores,
   requests,
   say,
@@ -731,29 +720,20 @@ function Backups({
 }: {
   worlds: World[];
   found: WorldsRead;
-  retryOperators: Retry;
   restores: Restores;
   requests: RestoreRequests;
   say: (text: string) => void;
   onLost: (code: Lost) => void;
 }) {
-  const title = useRef<HTMLHeadingElement>(null);
   return (
     <AdminSection
       id="backups"
       lead="Each world saves a backup when it stops. You can restore a backup only while the world is stopped. Dates and times are local to this device."
-      titleRef={title}
     >
       {found === "loading" && <p className="mcx-quiet">Loading the worlds…</p>}
-      <Unread
-        failed={found === "unavailable"}
-        what="the worlds"
-        retry={retryOperators}
-        focusLoaded={() => title.current}
-      />
+      <WorldsUnread section="backups" found={found} />
       {found === "stale" && <p className="mcx-quiet">The world list may be out of date.</p>}
       {found === "empty" && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
-      {found === "was-empty" && <p className="mcx-quiet">{WERE_NO_WORLDS}</p>}
       {worlds.map((w) => (
         <WorldBackups key={w.id} world={w} restore={restoreOf(restores, w.id)} requests={requests} say={say} onLost={onLost} />
       ))}

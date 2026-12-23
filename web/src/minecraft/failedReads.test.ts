@@ -94,7 +94,7 @@ test("each eligible failure gets one read and a closed list or pending change ge
 });
 
 test("Goals distinguishes unreadable, old and empty lists and links to the shared action", async () => {
-  const [{ module: { AdminGoals } }, { module: { RetryNotice } }] = await Promise.all([
+  const [{ module: { AdminGoals } }, { module: { RetryNotice, WorldsUnread } }] = await Promise.all([
     runnerImport(import.meta.dirname + "/AdminGoals.tsx"),
     runnerImport(import.meta.dirname + "/FailedSections.tsx"),
   ]);
@@ -106,4 +106,19 @@ test("Goals distinguishes unreadable, old and empty lists and links to the share
   const [, target] = /We can’t load the worlds right now\.<a[^>]*href="#([^"]+)"/.exec(goals("unavailable"))!;
   const notice = renderToStaticMarkup(createElement(RetryNotice, { failures: after(mods, operators) }));
   assert.match(notice, new RegExp(`<button id="${target}"[^>]*>Retry failed sections</button>`));
+  for (const found of ["unavailable", "was-empty"]) {
+    const backups = renderToStaticMarkup(createElement(WorldsUnread, { section: "backups", found }));
+    assert.match(backups, new RegExp(`href="#${target}"[^>]*>Go to Retry failed sections</a>`));
+    assert.ok(goals(found).includes(backups), `Goals and Backups say the same when the list is ${found}`);
+  }
+  for (const found of ["loading", "listed", "stale", "empty"]) {
+    assert.equal(renderToStaticMarkup(createElement(WorldsUnread, { section: "backups", found })), "");
+  }
+});
+
+test("each local Retry shows the list it reads, before and during the check", async () => {
+  const { module: { RetryButton } } = await runnerImport(import.meta.dirname + "/FailedSections.tsx");
+  const button = (checking: boolean) => renderToStaticMarkup(createElement(RetryButton, { what: "Survival’s backups", checking }));
+  assert.match(button(false), /^<button[^>]*>Retry Survival’s backups<\/button>$/);
+  assert.match(button(true), /^<button[^>]*aria-disabled="true"[^>]*>Checking Survival’s backups…<\/button>$/);
 });
