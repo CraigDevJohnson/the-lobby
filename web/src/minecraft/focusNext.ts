@@ -28,7 +28,7 @@ export function useFocusOnRemoval(find: () => HTMLElement | null | undefined) {
           focusNext(() => {
             if (document.activeElement !== document.body) return null;
             const target = latest.current();
-            target?.scrollIntoView({ block: "start" });
+            target?.scrollIntoView({ block: target instanceof HTMLButtonElement ? "center" : "start" });
             return target;
           });
         }
