@@ -42,6 +42,8 @@ When a World is ready, choose **Tell someone** or **Copy message** to share its 
 
 Minecraft Admin at `/minecraft/admin` marks the current section as you scroll. Use **Sections** on a phone or the section links on a wider screen. The marker follows the control you’re using until you scroll or move focus elsewhere.
 
+If several lists fail to load, choose **Retry failed sections**. Minecraft Admin checks only the failed lists. It keeps your edits and never resends a change. Each list also has its own **Retry**.
+
 In **Mods**, open a World’s count to see which mods are on for its next start. On phones with room, the counts stay under **Sections** as you scroll through the grid. Choose a name to jump to that World’s switch without changing it. If a search hides the switch, the link clears the search. Press **Alt+/** (**Option+/** on a Mac) to reach **Find a mod** when it’s available. From the search field, press Tab for **Skip to Goals**.
 
 **Mod page** opens the mod’s own site in a new tab. When Worlds use different versions, choose **Compare versions**. If the description is cut short, **Details and versions** opens both. Wait for one switch to finish before changing another.

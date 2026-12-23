@@ -106,6 +106,18 @@ export function sectionWorlds(mods: World[] | null, operators: WorldOperators[] 
   return worlds;
 }
 
+// worldsRead is what the page knows of the worlds, which come from the mods
+// and the operators. Only a list its newest read gave can say there are none.
+export type WorldsRead = "listed" | "stale" | "loading" | "empty" | "was-empty" | "unavailable";
+export function worldsRead(mods: { list: World[] | null; failed: boolean }, operators: Listing<WorldOperators[]>): WorldsRead {
+  if (mods.list?.length || operators.list?.length) return mods.failed && operators.failed ? "stale" : "listed";
+  if (operators.list === undefined && !operators.failed) return "loading";
+  if (current(operators) || (mods.list && !mods.failed)) return "empty";
+  return mods.list || operators.list ? "was-empty" : "unavailable";
+}
+
+export const WERE_NO_WORLDS = "The server listed no worlds when we last checked.";
+
 // operatorWorlds names the worlds where a player is an operator, in the
 // sections' order, or null when the operators couldn't be read.
 export function operatorWorlds(p: Player, worlds: World[], operators: WorldOperators[] | null | undefined): string[] | null {

@@ -47,6 +47,8 @@ import { AdminSection, DisclosureMark, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
 import { announcer } from "./announce";
 import { useMedia } from "./useMedia";
+import { FailedSections } from "./FailedSections";
+import { useRetry, type RetryResult } from "./failedReads";
 import { useShownAgain } from "./useShownAgain";
 import { SLOW_AFTER, type AcceptedRestores, type Archive, type Lost } from "./adminTools";
 import { beginSignOut, confirmSignOut, watchSignOut } from "./draftGuard";
@@ -163,8 +165,8 @@ export function MinecraftAdmin() {
   const [first, setFirst] = useState<Settings | null>(null);
   const [said, setSaid] = useState("");
   // The Retry in view, on a panel in place of the page or in the Mods
-  // section: on its way, or back with the same answer.
-  const [retry, setRetry] = useState<"idle" | "checking" | "same">("idle");
+  // section, came back with the same answer.
+  const [same, setSame] = useState(false);
   // The backup each world's accepted restore named this visit. Every Restore
   // of such a world stays off until the page is reloaded, whatever is drawn
   // again, so the lock is kept here: the sections go while a panel takes the
@@ -198,7 +200,7 @@ export function MinecraftAdmin() {
     }
     setState((s) => afterMods(s, answer));
     if (answer.kind === "mods") setFirst((f) => firstSeen(f, answer.worlds));
-    setRetry("idle");
+    setSame(false);
     return true;
   }, [focusNext]);
 
@@ -216,16 +218,19 @@ export function MinecraftAdmin() {
     if (needsGrantCheck(access.current, answer)) answer = await checkGrant();
     return { answer, shown: show(answer, id) };
   }, [show]);
+  const { checking, start } = useRetry(load);
 
   // A section was answered signed out or no access. That is the site's own
   // answer about the grant, so the page takes it at once, as it would from
   // the mods: its panel replaces the sections and takes focus, and a mods
-  // read still on its way is dropped.
+  // read still on its way is dropped. Reads sent together can each say so,
+  // and only the first may take focus.
   const lost = useCallback(
     (code: Lost) => {
+      if (access.current !== "granted") return;
       ++latest.current;
       setState((s) => afterMods(s, lostAnswer(code)));
-      setRetry("idle");
+      setSame(false);
       focusNext(() => problemTitle.current);
     },
     [focusNext],
@@ -241,7 +246,7 @@ export function MinecraftAdmin() {
   const switching = useRef(false);
   switching.current = pending !== null;
   useShownAgain(() => {
-    if (!switching.current) void load();
+    if (!switching.current) void start();
   });
 
   useEffect(() => {
@@ -272,29 +277,34 @@ export function MinecraftAdmin() {
   // Retry reads the mods again and keeps focus where it is, saying so when
   // nothing changed. When something else takes its place, focus goes to the
   // title of a panel that replaced the page, or else to the Mods heading,
-  // and the page says so when the mods are listed. A late answer that was
-  // dropped moves nothing.
-  const again = useCallback(async () => {
-    if (retry === "checking") return;
+  // unless the admin has moved on, and the page says so when the mods are
+  // listed. A late answer that was dropped moves nothing.
+  const again = async (pressed: HTMLElement) => {
+    if (checking) return;
     const was = adminScene(state);
-    setRetry("checking");
-    const { answer, shown } = await load();
+    const { answer, shown } = await start();
     if (!shown) return;
     const now = adminScene(afterMods(state, answer));
     if (now === was) {
-      setRetry("same");
+      setSame(true);
       say(was === "access-failed" ? STILL_NO_ACCESS : was === "no-worlds" ? NO_WORLDS.still : STILL_UNAVAILABLE);
       return;
     }
-    hush();
-    requestAnimationFrame(() => {
-      if (problemTitle.current) problemTitle.current.focus();
-      else {
-        modsTitle.current?.focus();
-        if (now === "grid") say(LISTED);
-      }
-    });
-  }, [retry, state, load, say, hush]);
+    const waiting = document.activeElement === pressed;
+    focusNext(() => (waiting || document.activeElement === document.body ? (problemTitle.current ?? modsTitle.current) : null));
+    if (now === "grid") say(LISTED);
+    else hush();
+  };
+
+  const retryMods = async (): Promise<RetryResult> => {
+    const { answer, shown } = await start();
+    if (!shown) return "superseded";
+    if (afterMods(state, answer).access !== "granted") {
+      focusNext(() => problemTitle.current);
+      return "superseded";
+    }
+    return answer.kind === "mods" ? "loaded" : "failed";
+  };
 
   const refreshAfterFailure = async (world: ModWorld, mod: Mod, reason: Parameters<typeof unswitched>[0]) => {
     const { answer, shown } = await load();
@@ -349,11 +359,12 @@ export function MinecraftAdmin() {
       id={tactile ? undefined : "retry-mods"}
       className={tactile ? "tactile tactile-small" : "quiet-button"}
       type="button"
-      aria-disabled={retry === "checking" ? true : undefined}
-      data-busy={retry === "checking" || undefined}
-      onClick={() => void again()}
+      aria-disabled={checking || undefined}
+      data-busy={checking || undefined}
+      onClick={(e) => void again(e.currentTarget)}
     >
-      {retry === "checking" ? "Checking…" : "Retry"}
+      {checking ? "Checking…" : "Retry"}
+      <span className="visually-hidden">{scene === "access-failed" ? " the access check" : " the mods"}</span>
     </button>
   );
 
@@ -431,7 +442,7 @@ export function MinecraftAdmin() {
             detail={scene === "access-failed" ? "This doesn’t mean your access has changed." : "Nothing has been switched."}
           >
             {retryButton(true)}
-            {retry === "same" && (
+            {same && !checking && (
               <p className="mc-rechecked" aria-hidden="true">{scene === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
             )}
           </Problem>
@@ -440,65 +451,63 @@ export function MinecraftAdmin() {
         {granted && <SectionLinks />}
 
         {granted && (
-          <AdminSection
-            id="mods"
-            lead="Changes apply the next time each world starts."
-            titleRef={modsTitle}
-            className="mca-mods"
-          >
-            {scene === "mods-unavailable" && (
-              <Problem
-                titleRef={problemTitle}
-                className="mca-notice"
-                title="We can’t load the mods right now."
-                detail={modsNotice(mods)}
-              >
-                {retryButton(false)}
-                {retry === "same" && <p className="mc-rechecked" aria-hidden="true">{STILL_UNAVAILABLE}</p>}
-              </Problem>
-            )}
+          <FailedSections retryMods={scene === "mods-unavailable" && !pending ? retryMods : undefined}>
+            <AdminSection
+              id="mods"
+              lead="Changes apply the next time each world starts."
+              titleRef={modsTitle}
+              className="mca-mods"
+            >
+              {scene === "mods-unavailable" && (
+                <Problem
+                  titleRef={problemTitle}
+                  className="mca-notice"
+                  title="We can’t load the mods right now."
+                  detail={modsNotice(mods)}
+                >
+                  {retryButton(false)}
+                  {same && !checking && <p className="mc-rechecked" aria-hidden="true">{STILL_UNAVAILABLE}</p>}
+                </Problem>
+              )}
 
-            {scene === "no-worlds" && (
-              <Problem titleRef={problemTitle} className="mca-notice" title={NO_WORLDS.title} detail={NO_WORLDS.detail} calm>
-                {retryButton(false)}
-                {retry === "same" && <p className="mc-rechecked" aria-hidden="true">{NO_WORLDS.still}</p>}
-              </Problem>
-            )}
+              {scene === "no-worlds" && (
+                <Problem titleRef={problemTitle} className="mca-notice" title={NO_WORLDS.title} detail={NO_WORLDS.detail} calm>
+                  {retryButton(false)}
+                  {same && !checking && <p className="mc-rechecked" aria-hidden="true">{NO_WORLDS.still}</p>}
+                </Problem>
+              )}
 
-            {scene === "no-mods" && (
-              <p className="mcx-quiet">
-                {NO_MODS.title} {NO_MODS.detail}
-              </p>
-            )}
+              {scene === "no-mods" && (
+                <p className="mcx-quiet">
+                  {NO_MODS.title} {NO_MODS.detail}
+                </p>
+              )}
 
-            {scene === "grid" && mods?.kind === "listed" && (
-              <ModGrid
-                ref={modGridHandle}
-                worlds={mods.worlds}
-                first={first}
-                pending={pending}
-                outcome={outcome}
-                onDismiss={() => setOutcome(null)}
-                onToggle={(w, m) => void toggle(w, m)}
-              />
-            )}
-          </AdminSection>
-        )}
+              {scene === "grid" && mods?.kind === "listed" && (
+                <ModGrid
+                  ref={modGridHandle}
+                  worlds={mods.worlds}
+                  first={first}
+                  pending={pending}
+                  outcome={outcome}
+                  onDismiss={() => setOutcome(null)}
+                  onToggle={(w, m) => void toggle(w, m)}
+                />
+              )}
+            </AdminSection>
 
-        {/* The other sections need only the grant, so a failure to read the
-            mods leaves them be. They list the worlds the mods last listed,
-            and any the operators list adds. */}
-        {granted && (
-          <AdminTools
-            worlds={known}
-            ledger={{
-              nextStart: ledgerSetting(mods, pending),
-              revealSwitch: () => modGridHandle.current?.reveal(LEDGER.world, LEDGER.mod),
-            }}
-            onLost={lost}
-            restored={restored}
-            onRestored={accepted}
-          />
+            <AdminTools
+              worlds={known}
+              modsFailed={scene === "mods-unavailable"}
+              ledger={{
+                nextStart: ledgerSetting(mods, pending),
+                revealSwitch: () => modGridHandle.current?.reveal(LEDGER.world, LEDGER.mod),
+              }}
+              onLost={lost}
+              restored={restored}
+              onRestored={accepted}
+            />
+          </FailedSections>
         )}
 
         <p className="visually-hidden" role="status">

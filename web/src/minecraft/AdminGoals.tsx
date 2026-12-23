@@ -3,7 +3,8 @@ import { Confirm } from "../Confirm";
 import { AdminQuestion, AdminSection, WorldHeading } from "./AdminSection";
 import { holdDraft } from "./draftGuard";
 import { useFocusNext } from "./focusNext";
-import type { Lost, World } from "./adminTools";
+import { WERE_NO_WORLDS, type Lost, type World, type WorldsRead } from "./adminTools";
+import { useFailedRead, useRetry, type RetryResult } from "./failedReads";
 import { clearGoal, getSettings, saveGoal, type Change } from "./goalsApi";
 import {
   addDays,
@@ -37,6 +38,7 @@ import {
   saveLabel,
   startingForm,
   today,
+  unreadLine,
   unsavedLine,
   watchGoalDeadline,
   type Draft,
@@ -54,20 +56,32 @@ const lostCode = (why: "signed-out" | "denied"): Lost => (why === "signed-out" ?
 
 export type Ledger = { nextStart: LedgerSetting; revealSwitch: () => void };
 
-type Props = { worlds: readonly World[] | null; ledger: Ledger; onLost: (code: Lost) => void };
+type Props = {
+  worlds: readonly World[];
+  found: WorldsRead;
+  ledger: Ledger;
+  onLost: (code: Lost) => void;
+};
 
-export function AdminGoals({ worlds, ledger, onLost }: Props) {
+export function AdminGoals({ worlds, found, ledger, onLost }: Props) {
   const [active, setActive] = useState<string | null>(null);
   return (
     <AdminSection id="goals" lead="Set one family goal per world. Progress updates on the Launcher when that world stops.">
-      {worlds === null && <p className="mcx-quiet">Loading the worlds…</p>}
-      {worlds?.length === 0 && (
+      {found === "loading" && <p className="mcx-quiet">Loading the worlds…</p>}
+      {found === "stale" && <p className="mcx-quiet">The world list may be out of date.</p>}
+      {(found === "empty" || found === "was-empty") && (
         <p className="mcx-quiet">
-          No worlds are listed yet.
+          {found === "empty" ? "No worlds are listed yet." : WERE_NO_WORLDS}
           <a className="mcx-next" href="#retry-mods">Go to Retry in Mods</a>
         </p>
       )}
-      {worlds?.map((world) => (
+      {found === "unavailable" && (
+        <p className="mcx-quiet">
+          We can’t load the worlds right now.
+          <a className="mcx-next" href="#retry-failed">Go to Retry failed sections</a>
+        </p>
+      )}
+      {worlds.map((world) => (
         <GoalRow
           key={world.id}
           world={world}
@@ -129,6 +143,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const narrow = useMedia("(max-width: 24rem)");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [read, setRead] = useState<Reading>("loading");
+  const [asked, setAsked] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const staleDraft = draft !== null && draft.revision !== settings?.revision;
   const dirty = staleDraft || (draft !== null && hasChanges(draft));
@@ -158,19 +173,18 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     setWriteConflict(false);
   };
 
-  const load = useCallback(async (manual = false) => {
+  // Mods can recover and rename the World. That must not read its goal again.
+  const load = useCallback(async (): Promise<RetryResult> => {
     const id = ++latest.current;
-    if (manual) {
-      setRead("retrying");
-      setSaid(`Checking the goal in ${world.name}…`);
-    }
     const got = await getSettings(world.id);
-    if (got.kind === "lost") return onLost(lostCode(got.why));
-    if (id !== latest.current) return;
+    if (got.kind === "lost") {
+      onLost(lostCode(got.why));
+      return "superseded";
+    }
+    if (id !== latest.current) return "superseded";
     if (got.kind === "failed") {
       setRead("failed");
-      setSaid(manual ? `Checked just now. We still can’t load the goal in ${world.name}.` : `We couldn’t load the goal in ${world.name}.`);
-      return;
+      return "failed";
     }
     const active = document.activeElement;
     if (active && (active === retry.current || editor.current?.contains(active))) {
@@ -182,8 +196,26 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     }
     setSettings(got.settings);
     setRead("ready");
-    setSaid(manual ? `Checked the goal in ${world.name}.` : "");
-  }, [world.id, world.name, onLost, focusNext]);
+    setAsked(false);
+    setSaid("");
+    return "loaded";
+  }, [world.id, onLost, focusNext]);
+
+  const { checking, start } = useRetry(() => {
+    setRead("retrying");
+    return load();
+  });
+  const retryGoal = async () => {
+    if (checking) return;
+    setAsked(true);
+    if ((await start()) === "loaded") setSaid(`Checked the goal in ${world.name}.`);
+  };
+  const unread = read === "failed" || read === "retrying";
+  const retryTogether = () => {
+    if (!checking) setAsked(false);
+    return start();
+  };
+  useFailedRead("goals", unread ? retryTogether : undefined, !!busy || !!asking);
 
   useEffect(() => {
     void load();
@@ -192,7 +224,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   useShownAgain(() => {
     if (busy || asking || read === "retrying") return;
     if (conflict && read === "ready") setRead("loading");
-    void load();
+    void (read === "failed" ? retryTogether() : load());
   });
 
   useEffect(() => {
@@ -405,9 +437,9 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
       className="quiet-button"
       type="button"
       aria-disabled={read === "retrying" || undefined}
-      onClick={() => read === "failed" && void load(true)}
+      onClick={() => void retryGoal()}
     >
-      {read === "retrying" ? "Checking…" : "Retry"}<span className="visually-hidden"> for {world.name}</span>
+      {read === "retrying" ? "Checking…" : "Retry"}<span className="visually-hidden"> the goal in {world.name}</span>
     </button>
   );
   const action = open ? "Close" : dirty ? "Resume" : goal ? "Edit goal" : "Set goal";
@@ -444,14 +476,16 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
         </p>
       )}
       {read === "loading" && <p className="mcx-quiet">Checking the goal…{settings && " The saved settings shown may be out of date."}</p>}
-      {(read === "failed" || read === "retrying") && (
+      {unread && (
         <div className="mcx-unread" data-stale={settings ? true : undefined}>
           {settings && <p>The saved settings shown may be out of date.</p>}
           {!(open && conflict) && retryButton}
         </div>
       )}
       <p className="mcx-said" role="status">
-        {!open && busy ? (busy === "clear" ? "Clearing the goal…" : "Saving the goal…") : said}
+        {!open && busy
+          ? busy === "clear" ? "Clearing the goal…" : "Saving the goal…"
+          : unread ? unreadLine(world.name, read, asked) : said}
       </p>
       {!open && closedLines.map((line) => <p key={line} className="mcx-error mcg-problem" role="alert">{line}</p>)}
       {settings && open && (
@@ -587,7 +621,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                     )}
                   </div>
                   {read === "loading" && <p className="mcg-hint">Checking what is saved now…</p>}
-                  {(read === "failed" || read === "retrying") && (
+                  {unread && (
                     <>
                       <p className="mcg-hint">We couldn’t check the latest goal.</p>
                       {retryButton}

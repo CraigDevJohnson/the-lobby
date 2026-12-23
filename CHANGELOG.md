@@ -5,6 +5,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 ## Unreleased
 
 - Minecraft Admin marks the backup accepted for restore and keeps its date with the World when the list is closed.
+- **Retry failed sections** checks the lists Minecraft Admin couldn’t load. Each list keeps its own retry. Goals and Backups now distinguish unavailable worlds from an empty list.
 - After you keep a goal draft, Minecraft Admin shows who will see scores beside Save. The page highlights when a change resets progress or removes operator access. It also explains how to check a delayed sign-out.
 - Minecraft Admin follows keyboard focus between sections and returns you to a refused player name. The operator menu explains when you need to choose a player.
 - Keyboard users can skip the mod grid from the search field. With larger phone text, the section picker appears sooner and long mod names have more room.

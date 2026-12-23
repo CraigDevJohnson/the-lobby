@@ -34,6 +34,8 @@ import {
   SLOW_AFTER,
   SLOW_CHANGE,
   UNREAD,
+  WERE_NO_WORLDS,
+  worldsRead,
   type AcceptedRestores,
   type Archive,
   type Edition,
@@ -45,7 +47,9 @@ import {
   type PlayerChange,
   type World,
   type WorldOperators,
+  type WorldsRead,
 } from "./adminTools";
+import { useFailedRead, useRetry, type Retry, type RetryResult } from "./failedReads";
 import { NO_WORLDS } from "./mods";
 import { register, useFocusNext } from "./focusNext";
 import { AdminQuestion, AdminSection, DisclosureMark, WorldHeading } from "./AdminSection";
@@ -88,7 +92,12 @@ function useReader<T>(get: () => Promise<Got<T>>, onLost: (code: Lost) => void) 
     if (!got.ok && lostAccess(got.code)) onLost(got.code);
     return { got, id, applied };
   }, [get, onLost]);
-  return [listing, read, setListing] as const;
+  const retry = useRetry(async (): Promise<RetryResult> => {
+    const { got, applied } = await read();
+    if (!applied) return "superseded";
+    return got.ok ? "loaded" : "failed";
+  });
+  return [listing, read, retry, setListing] as const;
 }
 
 // useSlow is true once a change has been on its way for SLOW_AFTER.
@@ -105,10 +114,6 @@ function useSlow(waiting: boolean) {
   return waiting && slow;
 }
 
-// Whether Players or Operators has a change on its way, so a page shown
-// again doesn't read that list from under it.
-type Changing = { players: boolean; operators: boolean };
-
 // worlds: the worlds the mods last listed this visit, or null when they
 // haven't been read. onLost: a read or a change was answered signed out or
 // no access, which the page takes at once. restored: the backups whose
@@ -116,12 +121,14 @@ type Changing = { players: boolean; operators: boolean };
 // outlasts these sections being taken away and shown again.
 export function AdminTools({
   worlds: listed,
+  modsFailed,
   onLost,
   restored,
   onRestored,
   ledger,
 }: {
   worlds: World[] | null;
+  modsFailed: boolean;
   ledger: Ledger;
   onLost: (code: Lost) => void;
   restored: AcceptedRestores;
@@ -130,8 +137,8 @@ export function AdminTools({
   // The allowlist and the operators are read here: the operators section
   // offers the allowlist's players, and a player taken off the allowlist is
   // taken off every world's operators too.
-  const [players, readPlayers] = useReader(getPlayers, onLost);
-  const [operators, readOperators, keepOperators] = useReader(getOperators, onLost);
+  const [players, readPlayers, retryPlayers] = useReader(getPlayers, onLost);
+  const [operators, readOperators, retryOperators, keepOperators] = useReader(getOperators, onLost);
   // A player taken off the allowlist: the operators are read again, and when
   // the removal went through, a list kept from before that read drops them,
   // since the backend has ended their operator status in every world.
@@ -143,43 +150,53 @@ export function AdminTools({
     },
     [readOperators, keepOperators],
   );
-  const changing = useRef<Changing>({ players: false, operators: false });
+  const [playerChange, setPlayerChange] = useState<PlayersPending>(null);
+  const [operatorChange, setOperatorChange] = useState<OperatorPending>(null);
+  // A removal also refreshes the operator list after the write.
+  const operatorsBusy = !!operatorChange || (!!playerChange && playerChange !== "adding");
+  const checkOperators = { ...retryOperators, checking: retryOperators.checking || operatorsBusy };
   useEffect(() => {
     void readPlayers();
     void readOperators();
   }, [readPlayers, readOperators]);
   useShownAgain(() => {
-    if (!changing.current.players) void readPlayers();
-    if (!changing.current.operators) void readOperators();
+    if (!playerChange) void retryPlayers.start();
+    if (!operatorsBusy) void retryOperators.start();
   });
 
   const worlds = useMemo(() => sectionWorlds(listed, operators.list), [listed, operators.list]);
-  const loadingWorlds = !worlds.length && operators.list === undefined && !operators.failed;
+  const found = worldsRead({ list: listed, failed: modsFailed }, operators);
+  useFailedRead("players", players.failed ? retryPlayers.start : undefined, !!playerChange);
+  useFailedRead(found === "unavailable" ? "worlds" : "operators", operators.failed ? retryOperators.start : undefined, operatorsBusy);
 
   return (
     <>
-      <AdminGoals worlds={loadingWorlds ? null : worlds} ledger={ledger} onLost={onLost} />
+      <AdminGoals worlds={worlds} found={found} ledger={ledger} onLost={onLost} />
       <Players
         players={players}
         read={readPlayers}
+        retry={{ ...retryPlayers, checking: retryPlayers.checking || !!playerChange }}
         worlds={worlds}
         operators={operators}
         onRemoved={removed}
         onLost={onLost}
-        changing={changing.current}
+        pending={playerChange}
+        setPending={setPlayerChange}
       />
       <Operators
         worlds={worlds}
         allowlist={players}
         listed={operators}
         read={readOperators}
+        retry={checkOperators}
         onLost={onLost}
-        changing={changing.current}
+        pending={operatorChange}
+        setPending={setOperatorChange}
       />
       <Backups
         worlds={worlds}
-        operators={operators}
-        readWorlds={readOperators}
+        found={found}
+        retryWorlds={checkOperators}
         restored={restored}
         onRestored={onRestored}
         onLost={onLost}
@@ -188,47 +205,36 @@ export function AdminTools({
   );
 }
 
-type RetryResult = "loaded" | "failed" | "superseded";
-
-function retryList(read: () => Promise<Reading<unknown>>, focusTitle: () => void) {
-  return async (pressed: HTMLElement): Promise<RetryResult> => {
-    const { got, applied } = await read();
-    if (!applied) return "superseded";
-    if (!got.ok) return "failed";
-    if (document.activeElement === pressed) focusTitle();
-    return "loaded";
-  };
-}
-
 // A list that couldn't be read, with a way to read it again. It is there
 // from the start, empty, so the first failure arrives in a status that
 // already exists and sections that fail together are read out in turn.
 // stale: a list read earlier this visit is still shown, so this is one
 // quiet line over it rather than a status in its place. A Retry that still
-// fails is the alert. Retry stays outside both live regions.
+// fails is the alert. Retry stays outside both live regions. focusLoaded
+// takes focus from this Retry when it brings the list.
 function Unread({
   failed,
   what,
   stale,
-  retry,
+  retry: { checking, start },
+  focusLoaded,
 }: {
   failed: boolean;
   what: string;
   stale?: boolean;
-  retry: (pressed: HTMLElement) => Promise<RetryResult>;
+  retry: Retry;
+  focusLoaded: () => void;
 }) {
-  const [checking, setChecking] = useState(false);
   const [said, setSaid] = useState("");
   // What a Retry said belongs to the failure it was pressed on. Once the
-  // list is read, by any path, a later failure starts as a status again.
-  if (!failed && said) setSaid("");
+  // list is read or checked again, by any path, a later failure starts as a
+  // status again.
+  if ((!failed || checking) && said) setSaid("");
   const again = async (pressed: HTMLElement) => {
     if (checking) return;
-    setChecking(true);
-    setSaid("");
-    const read = await retry(pressed);
-    setChecking(false);
-    if (read === "failed") setSaid(`Checked just now. We still can’t ${stale ? "read" : "load"} ${what}.`);
+    const result = await start();
+    if (result === "failed") setSaid(`Checked just now. We still can’t ${stale ? "read" : "load"} ${what}.`);
+    if (result === "loaded" && document.activeElement === pressed) focusLoaded();
   };
   return (
     <div className="mcx-unread" data-stale={(failed && stale) || undefined}>
@@ -243,6 +249,7 @@ function Unread({
           onClick={(e) => void again(e.currentTarget)}
         >
           {checking ? "Checking…" : "Retry"}
+          <span className="visually-hidden"> {what}</span>
         </button>
       )}
       <p role="alert">{failed && said}</p>
@@ -257,23 +264,26 @@ type PlayersPending = "adding" | { removing: string } | null;
 function Players({
   players,
   read,
+  retry,
   worlds,
   operators,
   onRemoved,
   onLost,
-  changing,
+  pending,
+  setPending,
 }: {
   players: Listing<Player[]>;
   read: () => Promise<Reading<Player[]>>;
+  retry: Retry;
   worlds: World[];
   operators: Listing<WorldOperators[]>;
   onRemoved: (p: Player, confirmed: boolean) => Promise<Reading<WorldOperators[]>>;
   onLost: (code: Lost) => void;
-  changing: Changing;
+  pending: PlayersPending;
+  setPending: (pending: PlayersPending) => void;
 }) {
   const [edition, setEdition] = useState<Edition>("java");
   const [name, setName] = useState("");
-  const [pending, setPending] = useState<PlayersPending>(null);
   // The last change, whose line is drawn from it and the players as last
   // read, never kept as words.
   const [done, setDone] = useState<PlayerChange | null>(null);
@@ -293,7 +303,6 @@ function Players({
   const adding = pending === "adding";
   const removing = typeof pending === "object" && pending ? pending.removing : "";
   const busy = pending !== null || undefined;
-  changing.players = pending !== null;
   const slow = useSlow(pending !== null);
 
   // The name takes focus only if focus hasn't moved since Add player was pressed.
@@ -377,13 +386,17 @@ function Players({
     focusNext(() => removeButtons.current.get(k));
   };
 
-  const retry = retryList(read, () => focusNext(() => title.current));
-
   const list = players.list;
   return (
     <AdminSection id="players" lead="The player list (allowlist) controls who can join. All worlds share it." titleRef={title}>
       {list === undefined && !players.failed && <p className="mcx-quiet">Loading the players…</p>}
-      <Unread failed={players.failed} what="the players" stale={list !== undefined} retry={retry} />
+      <Unread
+        failed={players.failed}
+        what="the players"
+        stale={list !== undefined}
+        retry={retry}
+        focusLoaded={() => focusNext(() => title.current)}
+      />
       {list && list.length === 0 && <p className="mcx-quiet">Nobody is on the player list yet.</p>}
       {list && list.length > 0 && (
         <ul className="mcx-list" role="list">
@@ -497,17 +510,20 @@ function Operators({
   allowlist,
   listed,
   read,
+  retry,
   onLost,
-  changing,
+  pending,
+  setPending,
 }: {
   worlds: World[];
   allowlist: Listing<Player[]>;
   listed: Listing<WorldOperators[]>;
   read: () => Promise<Reading<WorldOperators[]>>;
+  retry: Retry;
   onLost: (code: Lost) => void;
-  changing: Changing;
+  pending: OperatorPending;
+  setPending: (pending: OperatorPending) => void;
 }) {
-  const [pending, setPending] = useState<OperatorPending>(null);
   // The last change in each world, by world id. Its line is drawn from it
   // and the operators as last read, never kept as words. Both are Maps: a
   // world's id comes from the server, and an object would answer an id
@@ -523,7 +539,6 @@ function Operators({
   const saidLines = useRef(new Map<string, HTMLParagraphElement>());
   const removeButtons = useRef(new Map<string, HTMLButtonElement>());
   const focusNext = useFocusNext();
-  changing.operators = pending !== null;
   const slow = useSlow(pending !== null);
 
   // A later read can empty the world's line that holds focus, and an empty
@@ -584,8 +599,6 @@ function Operators({
     });
   };
 
-  const retry = retryList(read, () => focusNext(() => title.current));
-
   const list = listed.list;
   const onlyAdd =
     pending === null &&
@@ -599,8 +612,14 @@ function Operators({
       titleRef={title}
     >
       {list === undefined && !listed.failed && <p className="mcx-quiet">Loading the operators…</p>}
-      <Unread failed={listed.failed} what="the operators" stale={list !== undefined} retry={retry} />
-      {list && worlds.length === 0 && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
+      <Unread
+        failed={listed.failed}
+        what="the operators"
+        stale={list !== undefined}
+        retry={retry}
+        focusLoaded={() => focusNext(() => title.current)}
+      />
+      {current(listed) && worlds.length === 0 && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {list && worlds.length > 0 && current(allowlist)?.length === 0 && (
         <p className="mcx-quiet">
           <a className="mcx-next" href={`#${ADD_PLAYER}`}>Add a player first</a>
@@ -720,39 +739,50 @@ function RestoreQuestion({ world, made }: { world: string; made: Date }) {
   );
 }
 
-// readWorlds reads the operators again, which list every world, for when
-// the page has no worlds from the mods either. restored: the backups whose
-// restore was accepted this visit.
+// retryWorlds reads the operators again, which list every world, for when
+// the page has no worlds from the mods either. Operators reports that read's
+// failure for both. restored: the backups whose restore was accepted this visit.
 function Backups({
   worlds,
-  operators,
-  readWorlds,
+  found,
+  retryWorlds,
   restored,
   onRestored,
   onLost,
 }: {
   worlds: World[];
-  operators: Listing<WorldOperators[]>;
-  readWorlds: () => Promise<Reading<WorldOperators[]>>;
+  found: WorldsRead;
+  retryWorlds: Retry;
   restored: AcceptedRestores;
   onRestored: (world: string, backup: Archive) => void;
   onLost: (code: Lost) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const focusNext = useFocusNext();
-  const retry = retryList(readWorlds, () => focusNext(() => title.current));
-  const unread = operators.list === undefined;
   return (
     <AdminSection
       id="backups"
       lead="Each world saves a backup when it stops. You can restore a backup only while the world is stopped. Dates and times are local to this device."
       titleRef={title}
     >
-      {worlds.length === 0 && unread && !operators.failed && <p className="mcx-quiet">Loading the worlds…</p>}
-      <Unread failed={worlds.length === 0 && unread && operators.failed} what="the worlds" retry={retry} />
-      {worlds.length === 0 && !unread && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
+      {found === "loading" && <p className="mcx-quiet">Loading the worlds…</p>}
+      <Unread
+        failed={found === "unavailable"}
+        what="the worlds"
+        retry={retryWorlds}
+        focusLoaded={() => focusNext(() => title.current)}
+      />
+      {found === "stale" && <p className="mcx-quiet">The world list may be out of date.</p>}
+      {found === "empty" && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
+      {found === "was-empty" && <p className="mcx-quiet">{WERE_NO_WORLDS}</p>}
       {worlds.map((w) => (
-        <WorldBackups key={w.id} world={w} accepted={restored.get(w.id)} onRestored={onRestored} onLost={onLost} />
+        <WorldBackups
+          key={w.id}
+          world={w}
+          accepted={restored.get(w.id)}
+          onRestored={onRestored}
+          onLost={onLost}
+        />
       ))}
     </AdminSection>
   );
@@ -789,25 +819,29 @@ function WorldBackups({
   const loading = archives === "loading";
   const open = archives !== "closed" && !loading;
 
-  const read = async (pressed: HTMLElement): Promise<RetryResult> => {
+  const read = async (): Promise<RetryResult> => {
     const request = ++latestRead.current;
     const got = await getArchives(world.id);
     const focused = document.activeElement;
-    const waiting = focused === pressed;
     const onResult = [saidLine, saidLink].find((r) => r.current && r.current === focused);
     if (!got.ok && lostAccess(got.code)) onLost(got.code);
     if (request !== latestRead.current) return "superseded";
     setArchives(got.ok ? got.list : "failed");
-    if (waiting) focusNext(() => box.current?.querySelector<HTMLElement>(".mcx-list button, .mcx-quiet, .mcx-unread button"));
     // The result moves into its row when the list brings that row back.
     if (onResult) focusNext(() => onResult.current);
     return got.ok ? "loaded" : "failed";
   };
+  const retry = useRetry(read);
+  useFailedRead("backups", archives === "failed" ? retry.start : undefined);
 
-  const show = (pressed: HTMLButtonElement) => {
+  const focusResult = () =>
+    focusNext(() => box.current?.querySelector<HTMLElement>(".mcx-list button, .mcx-quiet, .mcx-unread button"));
+
+  const show = async (pressed: HTMLButtonElement) => {
     if (archives !== "closed") return;
     setArchives("loading");
-    void read(pressed);
+    const result = await read();
+    if (result !== "superseded" && document.activeElement === pressed) focusResult();
   };
 
   const hide = () => {
@@ -886,7 +920,7 @@ function WorldBackups({
         aria-expanded={open}
         aria-disabled={loading || restoring !== "" || undefined}
         data-busy={loading || undefined}
-        onClick={(e) => (open ? hide() : show(e.currentTarget))}
+        onClick={(e) => (open ? hide() : void show(e.currentTarget))}
       >
         <DisclosureMark />
         {loading ? (
@@ -899,7 +933,7 @@ function WorldBackups({
         )}
       </button>
       {accepted && !hasRow(shown, accepted) && said}
-      <Unread failed={archives === "failed"} what={`${world.name}’s backups`} retry={read} />
+      <Unread failed={archives === "failed"} what={`${world.name}’s backups`} retry={retry} focusLoaded={focusResult} />
       {Array.isArray(archives) && archives.length === 0 && (
         <p className="mcx-quiet" tabIndex={-1}>
           No backups yet.

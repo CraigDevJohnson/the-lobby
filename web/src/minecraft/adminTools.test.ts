@@ -34,8 +34,10 @@ import {
   sizeOf,
   UNREAD,
   type AcceptedRestores,
+  worldsRead,
   type OperatorChange,
   type World,
+  type WorldOperators,
 } from "./adminTools.ts";
 
 // The last change in a world, as Operators keeps it: by the world's id.
@@ -168,6 +170,22 @@ test("sectionWorlds keeps the mods' worlds and adds any only the operators list"
   assert.deepEqual(sectionWorlds([survival, creative], undefined), [survival, creative]);
   assert.deepEqual(sectionWorlds(null, null), []);
   assert.deepEqual(sectionWorlds(null, []), []);
+});
+
+test("only a list its newest read gave says there are no worlds", () => {
+  const worlds = [{ id: "survival", name: "Survival" }];
+  const mods = { unread: { list: null, failed: true }, none: { list: [], failed: false }, stale: { list: [], failed: true } };
+  const none = afterRead<WorldOperators[]>(UNREAD, { ok: true, list: [] }, 1);
+  const down = { ok: false, code: "unavailable" } as const;
+  const failed = afterRead<WorldOperators[]>(UNREAD, down, 1);
+  assert.equal(worldsRead(mods.unread, UNREAD), "loading");
+  assert.equal(worldsRead(mods.unread, failed), "unavailable");
+  assert.equal(worldsRead(mods.unread, none), "empty");
+  assert.equal(worldsRead(mods.none, failed), "empty");
+  assert.equal(worldsRead(mods.stale, failed), "was-empty");
+  assert.equal(worldsRead(mods.unread, afterRead(none, down, 2)), "was-empty");
+  assert.equal(worldsRead({ list: worlds, failed: true }, failed), "stale");
+  assert.equal(worldsRead({ list: worlds, failed: false }, failed), "listed");
 });
 
 test("Operators needs only the add-player link when both current lists are empty for every world", () => {

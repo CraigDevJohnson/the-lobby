@@ -470,6 +470,12 @@ export const GOAL_CHANGED = "The saved goal changed. Review it before continuing
 
 export type Reading = "loading" | "ready" | "failed" | "retrying";
 
+// asked: the World's own Retry was pressed on this failure.
+export function unreadLine(world: string, read: "failed" | "retrying", asked: boolean): string {
+  if (!asked) return `We couldn’t load the goal in ${world}.`;
+  return read === "retrying" ? `Checking the goal in ${world}…` : `Checked just now. We still can’t load the goal in ${world}.`;
+}
+
 export function savedNow(read: Reading, goal: Goal | null): { title: string; details: string } | null {
   if (read !== "ready") return null;
   if (!goal) return { title: "The goal was cleared.", details: "" };

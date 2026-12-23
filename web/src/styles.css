@@ -4750,7 +4750,7 @@ a:hover {
     padding-top: 1rem;
   }
 
-  .mc-admin .mca-jump + .mca-mods {
+  .mc-admin .mca-failed + .mca-mods {
     margin-top: 0.5rem;
   }
 }
@@ -4837,7 +4837,7 @@ a:hover {
   }
 }
 
-#retry-mods {
+:is(#retry-mods, #retry-failed) {
   scroll-margin-block-start: 6rem;
 }
 
@@ -4911,8 +4911,37 @@ a:hover {
   margin-top: 1.25rem;
 }
 
-.mca-jump + .mca-mods {
+.mca-failed + .mca-mods {
   margin-top: 1.5rem;
+}
+
+.mca-failed {
+  max-width: var(--mc-admin-width);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.mca-failed:has(> button) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1.25rem 1rem;
+  border: 2px solid var(--navy);
+  border-radius: 1rem;
+  background: var(--seafoam-light);
+}
+
+.mca-failed:has(> button) > div {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.mca-failed:has(> button) .mcx-said {
+  margin-top: 0;
 }
 
 .mca-mods .lobby-problem.mca-notice {
