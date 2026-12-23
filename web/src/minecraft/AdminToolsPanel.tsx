@@ -14,6 +14,7 @@ import {
   madeAt,
   nameHelp,
   nameProblem,
+  emptyPlayerAndOperatorLists,
   operatorLine,
   operatorWorlds,
   playerLine,
@@ -367,10 +368,10 @@ function Players({
 
   const list = players.list;
   return (
-    <AdminSection id="players" lead="Who can join. Every world shares this one allowlist." titleRef={title}>
+    <AdminSection id="players" lead="The player list (allowlist) controls who can join. All worlds share it." titleRef={title}>
       {list === undefined && !players.failed && <p className="mcx-quiet">Loading the players…</p>}
       <Unread failed={players.failed} what="the players" stale={list !== undefined} retry={retry} />
-      {list && list.length === 0 && <p className="mcx-quiet">Nobody is on the allowlist yet.</p>}
+      {list && list.length === 0 && <p className="mcx-quiet">Nobody is on the player list yet.</p>}
       {list && list.length > 0 && (
         <ul className="mcx-list" role="list">
           {list.map((p) => {
@@ -570,11 +571,15 @@ function Operators({
   const retry = retryList(read, () => focusNext(() => title.current));
 
   const list = listed.list;
+  const onlyAdd =
+    pending === null &&
+    emptyPlayerAndOperatorLists(allowlist, worlds, listed) &&
+    worlds.every((w) => !operatorLine(w, changes, listed));
 
   return (
     <AdminSection
       id="operators"
-      lead="An operator can change game rules, give items and stop the game from inside it. Only players on the allowlist can be one."
+      lead="Operators can change game rules, give items and stop the game. Choose them from the player list."
       titleRef={title}
     >
       {list === undefined && !listed.failed && <p className="mcx-quiet">Loading the operators…</p>}
@@ -582,7 +587,6 @@ function Operators({
       {list && worlds.length === 0 && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {list && worlds.length > 0 && current(allowlist)?.length === 0 && (
         <p className="mcx-quiet">
-          Nobody is on the allowlist yet.
           <a className="mcx-next" href={`#${ADD_PLAYER}`}>Add a player first</a>
         </p>
       )}
@@ -594,7 +598,7 @@ function Operators({
           const mine = pending?.world === w.id;
           const making = mine && pending.operation === "add";
           return (
-            <div key={w.id} className="mcx-world">
+            <div key={w.id} className="mcx-world" hidden={onlyAdd}>
               <WorldHeading name={w.name} scope="operators" />
               {ops.length === 0 ? (
                 <p className="mcx-quiet">No operators.</p>

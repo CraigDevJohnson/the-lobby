@@ -86,6 +86,12 @@ export function retireOperator(operators: Listing<WorldOperators[]>, p: Player, 
   return { ...operators, list };
 }
 
+export function emptyPlayerAndOperatorLists(players: Listing<Player[]>, worlds: World[], operators: Listing<WorldOperators[]>): boolean {
+  const listed = current(operators);
+  if (current(players)?.length !== 0 || !listed || !worlds.length) return false;
+  return worlds.every((w) => listed.find((l) => l.id === w.id)?.operators.length === 0);
+}
+
 // sectionWorlds is the worlds Operators and Backups list: the mods' worlds,
 // in their order and by their names, then any world the operators answer
 // has that the mods didn't list, named by its id. With no mods' worlds it is
@@ -189,6 +195,8 @@ const REREAD: Record<Reread, string> = {
 // went through. reread says where the list stands if it didn't. operatorIn
 // names the worlds where a player taken off was an operator until then, or
 // is null when the operators couldn't be read before, so no world is named.
+// Minecraft Admin calls the allowlist the player list. Lobby Admin, the page
+// "elsewhere", asks its question about the allowlist, so its answer does too.
 export function playerOutcome(
   operation: "add" | "remove",
   p: Player,
@@ -199,11 +207,11 @@ export function playerOutcome(
   switch (code) {
     case "":
       if (operation === "add")
-        return `${p.name} is on the allowlist and can join running and stopped worlds now. A world that is starting takes the change at its next start.`;
-      if (operatorIn === null) return `${p.name} is off the allowlist and is no longer an operator in any world.`;
+        return `${p.name} is on the ${reread === "elsewhere" ? "allowlist" : "player list"} and can join running and stopped worlds now. A world that is starting takes the change at its next start.`;
+      if (operatorIn === null) return `${p.name} is off the player list and is no longer an operator in any world.`;
       return operatorIn.length === 0
-        ? `${p.name} is off the allowlist.`
-        : `${p.name} is off the allowlist and is no longer an operator in ${listOf(operatorIn)}.`;
+        ? `${p.name} is off the player list.`
+        : `${p.name} is off the player list and is no longer an operator in ${listOf(operatorIn)}.`;
     case "player_not_found":
       return p.edition === "java" ? `No Java account is named ${p.name}.` : `No Bedrock player has the gamertag ${p.name}.`;
     case "linked_account":
@@ -239,7 +247,7 @@ export function operatorOutcome(operation: "add" | "remove", p: Player, world: s
     case "":
       return operation === "add" ? `${p.name} is an operator in ${world}.` : `${p.name} is no longer an operator in ${world}.`;
     case "not_allowlisted":
-      return `${p.name} isn’t on the allowlist, so can’t be an operator.`;
+      return `${p.name} isn’t on the player list, so can’t be an operator.`;
     case "unknown_world":
       return `The server doesn’t have ${world} any more.`;
     default:
