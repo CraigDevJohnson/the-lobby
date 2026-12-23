@@ -303,7 +303,7 @@ Chunky, tactile and unmistakably pressable.
 ### Navigation
 - **Identity:** "The Lobby" in Rubik 700, no underline, top left on both surfaces; navy on the public welcome and seafoam-light on the VIP Lobby's navy header.
 - **Links:** inherit navy, underlined with a 0.09em line offset 0.22em that thickens to 0.14em on hover. On the navy ground, links are custard 700 and focus rings turn custard.
-- **Lobby header and footer** sit on the same navy field as the title and surround the pale cabinet. The header carries the identity and secondary Sign out. The footer is at least 5rem tall with the 40px robot and a custard Privacy link.
+- **Lobby header and footer** sit on the same navy field as the title and surround the pale cabinet. The header places the identity on the left and Your devices beside Sign out on the right. The footer is at least 5rem tall with the 40px robot and a custard Privacy link.
 
 ### Loading status
 Three navy dots (0.55rem) that pulse and rise 3px in sequence beside a Nunito Sans 600 sentence; the area reserves 11rem so the page does not jump when Tools arrive. The VIP launch screen shows them under the Tool's name once a page takes more than 0.9s.
