@@ -15,6 +15,7 @@ import {
   lostAnswer,
   modGrid,
   modsNotice,
+  modsOn,
   modsReply,
   needsGrantCheck,
   notOffered,
@@ -162,6 +163,47 @@ test("modGrid sorts by name whatever the case, numbers in counting order", () =>
     lines.map((l) => l.name),
     ["antiXray", "GSit", "Maps 2", "Maps 10", "voicechat"],
   );
+});
+
+test("modsOn lists only the mods that are on, in the order the grid shows them", () => {
+  const named = (id: string, name: string, enabled = true) => ({ ...fawe, id, name, enabled });
+  const survival = {
+    id: "survival",
+    name: "Survival",
+    mods: [named("z", "voicechat"), named("m10", "Maps 10"), named("off", "Chunky", false), named("m2", "Maps 2"), named("a", "antiXray")],
+  };
+  assert.deepEqual(modsOn(survival), [
+    { id: "a", label: "antiXray" },
+    { id: "m2", label: "Maps 2" },
+    { id: "m10", label: "Maps 10" },
+    { id: "z", label: "voicechat" },
+  ]);
+  assert.deepEqual(
+    survival.mods.map((m) => m.id),
+    ["z", "m10", "off", "m2", "a"],
+  );
+  assert.deepEqual(modsOn({ ...survival, mods: [named("off", "Chunky", false)] }), []);
+  assert.deepEqual(modsOn({ ...survival, mods: [] }), []);
+});
+
+test("an enabled link uses the current world's build even if another world supplies the row", () => {
+  const flan = { ...fawe, id: "flan", name: "Flan", enabled: true };
+  const survival = { id: "survival", name: "Survival", mods: [flan] };
+  const adventure = { id: "adventure", name: "Adventure", mods: [{ ...flan, id: "flan-neoforge" }] };
+  assert.equal(modGrid([survival, adventure]).length, 1);
+  assert.deepEqual(modsOn(adventure), [{ id: "flan-neoforge", label: "Flan" }]);
+  assert.deepEqual(modsOn({ ...adventure, mods: [{ ...adventure.mods[0], enabled: false }] }), []);
+  assert.deepEqual(modsOn(survival), [{ id: "flan", label: "Flan" }]);
+});
+
+test("modsOn tells apart two mods of one name, even when only one is on", () => {
+  const named = (id: string, name: string, enabled: boolean) => ({ ...fawe, id, name, enabled });
+  const labels = (b: boolean) =>
+    modsOn({ id: "survival", name: "Survival", mods: [named("b", "shared", b), named("a", "Shared", true), named("c", "Other", true)] }).map(
+      (m) => m.label,
+    );
+  assert.deepEqual(labels(true), ["Other", "Shared (a)", "shared (b)"]);
+  assert.deepEqual(labels(false), ["Other", "Shared (a)"]);
 });
 
 test("findMods matches every word typed against the name, id and summary", () => {

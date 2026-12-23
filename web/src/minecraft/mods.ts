@@ -113,11 +113,26 @@ export function modGrid(worlds: ModWorld[]): ModLine[] {
       line.cells[i] = m;
     }
   });
-  return lines.sort((a, b) => byName.compare(a.name, b.name) || (a.id < b.id ? -1 : 1));
+  return lines.sort(rowOrder);
 }
 
 // Rows run A to Z by name whatever the case, with numbers in counting order.
 const byName = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+const rowOrder = (a: { id: string; name: string }, b: { id: string; name: string }) =>
+  byName.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+// A world can offer two builds of one name even if only one is on.
+export function modsOn({ mods }: ModWorld): { id: string; label: string }[] {
+  const names = new Map<string, number>();
+  for (const mod of mods) {
+    const name = mod.name.toLowerCase();
+    names.set(name, (names.get(name) ?? 0) + 1);
+  }
+  return mods
+    .filter((m) => m.enabled)
+    .sort(rowOrder)
+    .map(({ id, name }) => ({ id, label: names.get(name.toLowerCase()) === 1 ? name : `${name} (${id})` }));
+}
 
 // findMods narrows the grid to what was typed: lines whose name, id or
 // summary contain every word.

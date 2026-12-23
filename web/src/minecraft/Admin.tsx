@@ -19,6 +19,7 @@ import {
   lostAnswer,
   modGrid,
   modsNotice,
+  modsOn,
   needsGrantCheck,
   NEW_TAB,
   NO_MODS,
@@ -498,17 +499,17 @@ function ModGrid({
   };
 
   const focusNext = useFocusNext();
-  useImperativeHandle(ref, () => ({
-    reveal(world, mod) {
-      const id = switchId(world, mod);
-      if (!document.getElementById(id)) refine("");
-      focusNext(() => {
-        const control = document.getElementById(id);
-        control?.scrollIntoView({ block: "center" });
-        return control;
-      });
-    },
-  }));
+  const reveal = (world: string, mod: string) => {
+    const id = switchId(world, mod);
+    if (!document.getElementById(id)) refine("");
+    focusNext(() => {
+      const control = document.getElementById(id);
+      control?.scrollIntoView({ block: "center" });
+      control?.focus({ preventScroll: true, focusVisible: true });
+      return undefined;
+    });
+  };
+  useImperativeHandle(ref, () => ({ reveal }));
 
   // Dismissing the note hands focus back to the switch it was about. If that
   // switch is gone, the search takes it, or failing that the first switch.
@@ -563,21 +564,9 @@ function ModGrid({
             <span className="mca-head-mod" role="columnheader">
               Mod
             </span>
-            {worlds.map((w) => {
-              const on = w.mods.filter((m) => m.enabled).length;
-              return (
-                <span key={w.id} className="mca-head-world" role="columnheader">
-                  {/* A long name keeps to two lines so the header stays
-                      short; the whole name is still there to read. */}
-                  <span className="mca-head-name" title={w.name}>
-                    {w.name}
-                  </span>
-                  <span className="mca-head-count">
-                    {w.mods.length === 0 ? "No mods" : `${on} of ${w.mods.length} on`}
-                  </span>
-                </span>
-              );
-            })}
+            {worlds.map((w) => (
+              <WorldHead key={w.id} world={w} onReveal={(mod) => reveal(w.id, mod)} />
+            ))}
           </div>
         </div>
         <div className="mca-group" role="rowgroup">
@@ -693,6 +682,95 @@ function ModGrid({
             </svg>
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+function WorldHead({ world, onReveal }: { world: ModWorld; onReveal: (mod: string) => void }) {
+  const id = useId();
+  const head = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const inline = useRef<HTMLDetailsElement>(null);
+  const on = useMemo(() => modsOn(world), [world]);
+  const popover = typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype;
+  const close = () => {
+    if (popover) list.current?.hidePopover();
+    else if (inline.current) inline.current.open = false;
+  };
+
+  // A refresh can remove the focused link, or the count button itself.
+  const focusNext = useFocusNext();
+  const followFocus = useCallback((item: HTMLElement | null) => {
+    if (!item) return;
+    return () => {
+      if (document.activeElement === item) focusNext(() => head.current?.querySelector<HTMLElement>("button, summary") ?? head.current);
+    };
+  }, [focusNext]);
+
+  const words = (
+    <>
+      <span className="mca-head-name" title={world.name}>{world.name}</span>
+      <span className="mca-head-count">
+        {world.mods.length === 0 ? "No mods" : `${on.length} of ${world.mods.length} on`}
+      </span>
+    </>
+  );
+
+  const links = (
+    <div ref={list} id={`${id}-on`} className="mca-on" popover={popover ? "auto" : undefined}>
+      <p id={`${id}-title`}>On in {world.name}</p>
+      <ul role="list" aria-labelledby={`${id}-title`}>
+        {on.map((m) => (
+          <li key={m.id}>
+            <a
+              ref={followFocus}
+              href={`#${switchId(world.id, m.id)}`}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                close();
+                onReveal(m.id);
+              }}
+            >
+              {m.label}<span className="visually-hidden"> in {world.name}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+  return (
+    <div
+      ref={head}
+      className="mca-head-world"
+      role="columnheader"
+      tabIndex={-1}
+      aria-labelledby={on.length ? id : undefined}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close();
+      }}
+    >
+      {!on.length ? words : popover ? (
+        <>
+          <button ref={followFocus} id={id} className="mca-head-open" type="button" popoverTarget={`${id}-on`}>
+            {words}
+          </button>
+          {links}
+        </>
+      ) : (
+        <details
+          ref={inline}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || !e.currentTarget.open) return;
+            close();
+            e.currentTarget.querySelector("summary")?.focus();
+          }}
+        >
+          <summary ref={followFocus} id={id} className="mca-head-open">{words}</summary>
+          {links}
+        </details>
       )}
     </div>
   );

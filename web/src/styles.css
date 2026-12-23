@@ -5595,10 +5595,16 @@ a:hover {
 
 /* A name may run closer to the next column than a switch does, which
    keeps a two-word line whole in the narrowest column. */
-.mca-head-world {
+.mca-head-world,
+.mca-head-open {
   display: grid;
+  min-width: 0;
   align-content: end;
   gap: 0.125rem;
+}
+
+.mca-head-world {
+  anchor-scope: --mca-on;
   padding-right: 0.25rem;
 }
 
@@ -5622,6 +5628,121 @@ a:hover {
   font-size: 0.875rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* A world with mods on: its name and count are one button, a full-size
+   target in the height they already take. */
+.mca-head-open {
+  anchor-name: --mca-on;
+  justify-items: start;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mca-head-open .mca-head-count {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  text-decoration: underline;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.22em;
+}
+
+.mca-head-open .mca-head-count::after {
+  content: "";
+  width: 1.125em;
+  height: 1.125em;
+  flex: none;
+  background: var(--select-chevron) no-repeat center / contain;
+}
+
+.mca-head-world:has(:popover-open) .mca-head-count::after,
+.mca-head-world details[open] .mca-head-count::after {
+  transform: rotate(180deg);
+}
+
+.mca-head-open:hover .mca-head-count {
+  text-decoration-thickness: 0.14em;
+}
+
+/* The header stays in view, so focus in it never needs the page to scroll
+   clear of it. */
+.mca-grid .mca-head :is(a, button) {
+  scroll-margin-top: 0;
+}
+
+/* The list opens next to its count where it fits, or in the center. */
+.mca-on[popover] {
+  --mca-on-width: min(15rem, 100vw - 2 * var(--gutter));
+  width: var(--mca-on-width);
+  max-height: 90dvh;
+  margin: auto;
+  padding: 0.5rem;
+  border: 2px solid var(--navy);
+  border-radius: 1rem;
+  color: var(--navy);
+  background: var(--card);
+  box-shadow: 0 0.5rem 1.5rem var(--ground-shadow);
+  scrollbar-color: var(--navy) transparent;
+}
+
+.mca-on p {
+  padding: 0.5rem 0.75rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.mca-on ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mca-head-world details {
+  min-width: 0;
+}
+
+.mca-head-world details .mca-on {
+  max-height: 40dvh;
+  overflow-y: auto;
+}
+
+@supports (anchor-scope: --mca-on) {
+  @media (min-height: 36rem) {
+    .mca-on[popover] {
+      position-anchor: --mca-on;
+      position-try-fallbacks: flip-block;
+      inset: anchor(bottom) auto auto min(anchor(left), 100% - var(--mca-on-width) - var(--gutter));
+      max-height: 40dvh;
+      margin: 0.25rem 0;
+    }
+  }
+}
+
+.mca-on a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.mca-on a:hover,
+.mca-on a:focus-visible {
+  background: var(--limb);
+  outline-offset: -3px;
 }
 
 .mca-row + .mca-row {
@@ -5912,8 +6033,8 @@ a:hover {
   top: auto;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.125rem 1.125rem;
-  padding: 0.625rem var(--mca-pad);
+  gap: 0.125rem 0.75rem;
+  padding: 0.5rem var(--mca-pad);
 }
 
 .mca-grid[data-stacked] .mca-head > * {
@@ -5931,13 +6052,6 @@ a:hover {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.mca-grid[data-stacked] .mca-head-world {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.375rem;
 }
 
 .mca-grid[data-stacked] .mca-head-name {
