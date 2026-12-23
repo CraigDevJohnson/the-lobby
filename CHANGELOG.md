@@ -4,6 +4,9 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Minecraft Admin shows Launcher links to Members with access and tells other admins whom to ask for a stop. Backups explains the check before confirmation and marks restore results **Waiting**, **Restored**, **Failed** or **Unconfirmed**.
+- Admins can reuse a player’s name to grant operator access one World at a time. Name corrections have more room, mod comparisons use the available screen height, and confirmations keep the draft or backup date in view when it fits.
+
 - Minecraft Admin checks whether a World can be restored before asking for confirmation. Backups marks the newest backup and shows every admin the last restore’s date and outcome across visits. This needs the updated Minecraft Launcher backend.
 - Compare two Worlds’ enabled mods from either enabled count. Keyboard users can skip to Mods. The phone picker shows which section is open and how to reach the others.
 - Clear goal explains what Members lose. Operator removal and retry buttons name what they change or read. Field errors stay visible when focus moves.
