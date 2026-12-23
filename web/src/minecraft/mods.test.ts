@@ -19,6 +19,8 @@ import {
   modsReply,
   needsGrantCheck,
   notOffered,
+  enabledLists,
+  type ModWorld,
   parseMods,
   stackUnder,
   switched,
@@ -271,6 +273,79 @@ test("modsOn tells apart two mods of one name, even when only one is on", () => 
     );
   assert.deepEqual(labels(true), ["Other", "Shared (a)", "shared (b)"]);
   assert.deepEqual(labels(false), ["Other", "Shared (a)"]);
+});
+
+function world(id: string, name: string, mods: [id: string, name: string, enabled: boolean][]) {
+  return { id, name, mods: mods.map(([id, name, enabled]) => ({ ...fawe, id, name, enabled })) };
+}
+function onLists(first: ModWorld, second?: ModWorld) {
+  const worlds = second ? [first, second] : [first];
+  return enabledLists({ worlds, lines: modGrid(worlds) }, first, second);
+}
+
+const read = (lists: ReturnType<typeof enabledLists>) =>
+  lists.map(({ title, mods }) => [title, mods.map((m) => [m.world.id, m.id, m.label, m.note].filter(Boolean).join(" | "))]);
+
+test("a count lists its own world until another is picked", () => {
+  const survival = world("survival", "Survival", [["sit", "Sit", true], ["flan", "Flan", true], ["ledger", "Ledger", false]]);
+  assert.deepEqual(read(onLists(survival)), [["On in Survival", ["survival | flan | Flan", "survival | sit | Sit"]]]);
+});
+
+test("comparing two worlds puts their differences first and tells a mod that is off from one not offered", () => {
+  const survival = world("survival", "Survival", [["sit", "Sit", true], ["graves", "Graves", true], ["flan", "flan", true], ["chunky", "Chunky", false], ["ledger", "Ledger", true]]);
+  const creative = world("creative", "Creative", [["ledger", "Ledger", true], ["worldedit", "WorldEdit", true], ["chunky", "Chunky", true], ["sit", "Sit", false], ["flan", "Flan", true]]);
+  assert.deepEqual(read(onLists(survival, creative)), [
+    ["On only in Survival: 2", ["survival | graves | Graves | Not offered in Creative", "survival | sit | Sit | Off in Creative"]],
+    ["On only in Creative: 2", ["creative | chunky | Chunky | Off in Survival", "creative | worldedit | WorldEdit | Not offered in Survival"]],
+    ["On in both: 2", ["survival | flan | flan", "survival | ledger | Ledger"]],
+  ]);
+  assert.deepEqual(read(onLists(creative, survival))[2], ["On in both: 2", ["creative | flan | Flan", "creative | ledger | Ledger"]]);
+});
+
+test("comparing with a world that has nothing on, or the same mods on, says none", () => {
+  const survival = world("survival", "Survival", [["sit", "Sit", true]]);
+  assert.deepEqual(read(onLists(survival, world("empty", "Empty", []))), [
+    ["On only in Survival: 1", ["survival | sit | Sit | Not offered in Empty"]],
+    ["On only in Empty: none", []],
+    ["On in both: none", []],
+  ]);
+  assert.deepEqual(read(onLists(survival, { ...survival, id: "copy", name: "Copy" })), [
+    ["On only in Survival: none", []],
+    ["On only in Copy: none", []],
+    ["On in both: 1", ["survival | sit | Sit"]],
+  ]);
+});
+
+test("comparing takes a build for another loader as the same mod, as the grid does", () => {
+  const survival = world("survival", "Survival", [["flan", "Flan", true], ["spark", "spark", true]]);
+  const adventure = world("adventure", "Adventure", [["flan-neoforge", "Flan", true], ["spark-neoforge", "spark", false]]);
+  assert.deepEqual(read(onLists(survival, adventure)), [
+    ["On only in Survival: 1", ["survival | spark | spark | Off in Adventure"]],
+    ["On only in Adventure: none", []],
+    ["On in both: 1", ["survival | flan | Flan"]],
+  ]);
+});
+
+test("comparing pairs two builds of one name by id before name", () => {
+  const survival = world("survival", "Survival", [["sit-old", "Sit", true], ["sit", "Sit", false]]);
+  const creative = world("creative", "Creative", [["sit", "Sit", true]]);
+  assert.deepEqual(read(onLists(survival, creative)), [
+    ["On only in Survival: 1", ["survival | sit-old | Sit (sit-old) | Not offered in Creative"]],
+    ["On only in Creative: 1", ["creative | sit | Sit | Off in Survival"]],
+    ["On in both: none", []],
+  ]);
+  assert.deepEqual(read(onLists(creative, survival)).map(([, mods]) => mods.length), [1, 1, 0]);
+});
+
+test("one enabled build cannot account for two different mods with the same name", () => {
+  const survival = world("survival", "Survival", [["a", "Sit", true], ["b", "Sit", true]]);
+  const creative = world("creative", "Creative", [["c", "Sit", true]]);
+  for (const [left, right] of [[survival, creative], [creative, survival]]) {
+    const [onlyHere, onlyThere, shared] = onLists(left, right);
+    assert.equal(onlyHere.mods.length + shared.mods.length, modsOn(left).length);
+    assert.equal(onlyThere.mods.length + shared.mods.length, modsOn(right).length);
+    assert.deepEqual(shared.mods, []);
+  }
 });
 
 test("findMods matches every word typed against the name, id and summary", () => {

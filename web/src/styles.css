@@ -4743,18 +4743,49 @@ a:hover {
 }
 
 .mca-picker strong {
-  margin-left: auto;
   font: 600 1.0625rem/1.2 var(--font-display);
 }
 
-@container (width < 16rem) {
-  .mca-picker span {
-    position: absolute;
-    clip-path: inset(50%);
+.mca-picker-all {
+  margin-left: auto;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.22em;
+}
+
+.mca-picker:hover .mca-picker-all {
+  text-decoration-thickness: 0.14em;
+}
+
+/* With less room the label sits over the section in view. */
+@container (width < 19rem) {
+  .mca-picker {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-content: center;
+    justify-items: start;
+    row-gap: 0;
+  }
+
+  .mca-picker > :first-child {
+    font-size: 0.875rem;
   }
 
   .mca-picker strong {
-    margin-left: 0;
+    grid-column: 1;
+  }
+
+  .mca-picker-all {
+    grid-area: 1 / 2 / 3;
+    align-self: center;
+  }
+}
+
+@container (width < 14rem) {
+  .mca-picker-all {
+    position: absolute;
+    clip-path: inset(50%);
   }
 
   .mca-picker {
@@ -4805,8 +4836,25 @@ a:hover {
   min-height: 2.75rem;
 }
 
+.mca-skip {
+  position: absolute;
+  top: 0.5rem;
+  left: var(--gutter);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.4rem 1.25rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
+  background: var(--seafoam-light);
+  font: 600 1.0625rem/1 var(--font-display);
+  text-decoration: none;
+}
+
 .mca-jump[data-sticky] ~ .mcx .mcx-back:not(:focus-visible),
-.mca-past:not(:focus-visible) {
+.mca-past:not(:focus-visible),
+.mca-skip:not(:focus) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -6002,24 +6050,20 @@ a:hover {
 }
 
 .mca-find-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
   font-family: var(--font-display);
   font-size: 1.0625rem;
   font-weight: 600;
 }
 
 .mca-find .mca-find-label kbd {
-  display: inline-block;
-  margin-left: 0.75rem;
   padding-inline: 0.375rem;
   border: 1px solid var(--navy);
   border-radius: 0.375rem;
   font: 700 0.9375rem/1.4 var(--font-body);
-}
-
-@media (pointer: coarse), (max-width: 48rem) {
-  .mca-find .mca-find-label kbd {
-    display: none;
-  }
 }
 
 .mca-search input {
@@ -6208,7 +6252,7 @@ a:hover {
 }
 
 .mca-on[popover] {
-  --mca-on-width: min(15rem, 100vw - 2 * var(--gutter));
+  --mca-on-width: min(18rem, 100vw - 2 * var(--gutter));
   width: var(--mca-on-width);
   max-height: 90dvh;
   margin: auto;
@@ -6220,7 +6264,27 @@ a:hover {
   scrollbar-color: var(--navy) transparent;
 }
 
-.mca-on p {
+/* The mods scroll over the comparison, which stays in reach. */
+.mca-on:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.mca-on-mods {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-color: inherit;
+}
+
+@media (max-height: 18rem) {
+  .mca-on-mods {
+    flex: none;
+    overflow: visible;
+  }
+}
+
+.mca-on-mods p {
   padding: 0.5rem 0.75rem;
   font-weight: 800;
   overflow-wrap: anywhere;
@@ -6254,20 +6318,51 @@ a:hover {
 }
 
 .mca-on a {
-  display: flex;
-  align-items: center;
+  display: grid;
+  align-content: center;
   min-height: 2.75rem;
   padding: 0.375rem 0.75rem;
   border-radius: 0.75rem;
   font-weight: 600;
   line-height: 1.25;
+  text-decoration-line: none;
   overflow-wrap: anywhere;
+}
+
+/* A note under the name says why the mod differs. Only the name is
+   underlined. */
+.mca-on a > :first-child {
+  text-decoration: underline;
+  text-decoration-thickness: inherit;
 }
 
 .mca-on a:hover,
 .mca-on a:focus-visible {
   background: var(--limb);
   outline-offset: -3px;
+}
+
+.mca-on-note {
+  font-size: 0.875rem;
+}
+
+.mca-compare {
+  flex: none;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.25rem 0.25rem 0.75rem;
+  border-top: 1.5px solid var(--navy);
+  font-weight: 600;
+}
+
+.mca-compare select {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.5rem 2.25rem 0.5rem 0.625rem;
+  background-position: right 0.5rem center;
+  font-size: 1rem;
+  text-overflow: ellipsis;
 }
 
 .mca-row + .mca-row {
@@ -7614,6 +7709,10 @@ a:hover {
 
   .mca-grid[data-stacked] .mca-cell {
     flex-wrap: wrap;
+  }
+
+  .mca-compare {
+    padding-inline: 0;
   }
 
   .mc-state,

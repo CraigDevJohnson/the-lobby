@@ -92,13 +92,21 @@ export type ModLine = {
 export function modGrid(worlds: ModWorld[]): ModLine[] {
   const lines: ModLine[] = [];
   const rows = new Map<string, ModLine>();
+  const ambiguous = new Set<string>();
+  for (const world of worlds) {
+    const seen = new Set<string>();
+    for (const mod of world.mods) {
+      const name = mod.name.toLowerCase();
+      if (seen.has(name)) ambiguous.add(name);
+      seen.add(name);
+    }
+  }
   worlds.forEach((w, i) => {
     for (const m of w.mods) {
       // A mod with a build per loader has an id per build and one name, so
       // rows go by name. Two of a name in one world keep a row each.
       const named = m.name.toLowerCase();
-      const own = `${named}\n${m.id}`;
-      const key = rows.has(own) || rows.get(named)?.cells[i] ? own : named;
+      const key = ambiguous.has(named) ? `${named}\n${m.id}` : named;
       let line = rows.get(key);
       if (!line) {
         const { id, name, version, summary, source } = m;
@@ -145,6 +153,42 @@ export function modsOn({ mods }: ModWorld): { id: string; label: string }[] {
     .filter((m) => m.enabled)
     .sort(rowOrder)
     .map(({ id, name }) => ({ id, label: names.get(name.toLowerCase()) === 1 ? name : `${name} (${id})` }));
+}
+
+export type OnList = { title: string; mods: { id: string; label: string; world: ModWorld; note: string }[] };
+
+export function enabledLists(
+  { worlds, lines }: { worlds: ModWorld[]; lines: ModLine[] },
+  world: ModWorld,
+  other?: ModWorld,
+): OnList[] {
+  if (!other) return [{ title: `On in ${world.name}`, mods: modsOn(world).map((m) => ({ ...m, world, note: "" })) }];
+  const here = worlds.indexOf(world);
+  const there = worlds.indexOf(other);
+  const labels = (w: ModWorld) => new Map(modsOn(w).map((m) => [m.id, m.label]));
+  const left = labels(world);
+  const right = labels(other);
+  const onlyHere: OnList["mods"] = [];
+  const onlyThere: OnList["mods"] = [];
+  const shared: OnList["mods"] = [];
+  const reason = (w: ModWorld, mod: Mod | null) => mod ? `Off in ${w.name}` : notOffered([w.name]);
+  for (const { cells } of lines) {
+    const a = cells[here];
+    const b = cells[there];
+    if (a?.enabled) {
+      const link = { id: a.id, label: left.get(a.id) ?? a.name, world };
+      if (b?.enabled) shared.push({ ...link, note: "" });
+      else onlyHere.push({ ...link, note: reason(other, b) });
+    } else if (b?.enabled) {
+      onlyThere.push({ id: b.id, label: right.get(b.id) ?? b.name, world: other, note: reason(world, a) });
+    }
+  }
+  const list = (title: string, mods: OnList["mods"]) => ({ title: `${title}: ${mods.length || "none"}`, mods });
+  return [
+    list(`On only in ${world.name}`, onlyHere),
+    list(`On only in ${other.name}`, onlyThere),
+    list("On in both", shared),
+  ];
 }
 
 // findMods narrows the grid to what was typed: lines whose name, id or

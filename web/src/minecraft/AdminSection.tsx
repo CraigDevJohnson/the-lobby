@@ -125,6 +125,7 @@ export function SectionLinks() {
         <button type="button" className="mca-picker" popoverTarget="section-links">
           <span>Sections</span>
           <strong>{current && SECTIONS[current]}</strong>
+          <span className="mca-picker-all">See all {sectionIds.length}</span>
           <DisclosureMark />
         </button>
       )}

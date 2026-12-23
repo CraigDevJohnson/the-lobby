@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Confirm } from "../Confirm";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
@@ -12,6 +12,7 @@ import {
   countLine,
   detailsLabel,
   differingVersions,
+  enabledLists,
   findMods,
   firstSeen,
   getMods,
@@ -22,7 +23,6 @@ import {
   lostAnswer,
   modGrid,
   modsNotice,
-  modsOn,
   needsGrantCheck,
   NEW_TAB,
   NO_MODS,
@@ -37,6 +37,7 @@ import {
   waitFor,
   type AdminState,
   type Mod,
+  type ModLine,
   type Settings,
   type ModWorld,
   type ModsAnswer,
@@ -364,6 +365,21 @@ export function MinecraftAdmin() {
 
   return (
     <div className="page minecraft mc-admin">
+      {granted && (
+        // Past the header and the section links. Focus moves without a
+        // fragment, so the address keeps the last section chosen.
+        <a
+          className="mca-skip"
+          href="#mods"
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            modsTitle.current?.focus();
+          }}
+        >
+          Skip to Mods
+        </a>
+      )}
       <AdminHeader signedOut={scene === "signed-out"} />
 
       <main
@@ -665,7 +681,7 @@ function ModGrid({
               Mod
             </span>
             {worlds.map((w) => (
-              <WorldHead key={w.id} world={w} onReveal={(mod) => reveal(w.id, mod)} />
+              <WorldHead key={w.id} world={w} worlds={worlds} lines={lines} onReveal={reveal} />
             ))}
           </div>
         </div>
@@ -783,12 +799,29 @@ function ModGrid({
   );
 }
 
-function WorldHead({ world, onReveal }: { world: ModWorld; onReveal: (mod: string) => void }) {
+// A world's count opens the list of its mods that are on. The list can
+// compare them with another world's, and keeps that choice when it closes, so
+// an admin can follow one difference and come back for the next.
+function WorldHead({
+  world,
+  worlds,
+  lines,
+  onReveal,
+}: {
+  world: ModWorld;
+  worlds: ModWorld[];
+  lines: ModLine[];
+  onReveal: (world: string, mod: string) => void;
+}) {
   const id = useId();
   const head = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const inline = useRef<HTMLDetailsElement>(null);
-  const on = useMemo(() => modsOn(world), [world]);
+  const [compared, setCompared] = useState("");
+  const others = worlds.filter((w) => w.id !== world.id);
+  const other = others.find((w) => w.id === compared);
+  const on = world.mods.filter((m) => m.enabled).length;
+  const lists = useMemo(() => enabledLists({ worlds, lines }, world, other), [worlds, lines, world, other]);
   const popover = typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype;
   const close = () => {
     if (popover) list.current?.hidePopover();
@@ -807,33 +840,63 @@ function WorldHead({ world, onReveal }: { world: ModWorld; onReveal: (mod: strin
     <>
       <span className="mca-head-name" title={world.name}>{world.name}</span>
       <span className="mca-head-count">
-        {world.mods.length === 0 ? "No mods" : `${on.length} of ${world.mods.length} on`}
-        {on.length > 0 && <DisclosureMark />}
+        {world.mods.length === 0 ? "No mods" : `${on} of ${world.mods.length} on`}
+        {on > 0 && <DisclosureMark />}
       </span>
     </>
   );
 
   const links = (
     <div ref={list} id={`${id}-on`} className="mca-on" popover={popover ? "auto" : undefined}>
-      <p id={`${id}-title`}>On in {world.name}</p>
-      <ul role="list" aria-labelledby={`${id}-title`}>
-        {on.map((m) => (
-          <li key={m.id}>
-            <a
-              ref={returnFocusOnRemoval}
-              href={`#${switchId(world.id, m.id)}`}
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                e.preventDefault();
-                close();
-                onReveal(m.id);
-              }}
-            >
-              {m.label}<span className="visually-hidden"> in {world.name}</span>
-            </a>
-          </li>
+      {/* Another comparison is another list, read from its top. */}
+      <div key={other?.id} className="mca-on-mods">
+        {lists.map(({ title, mods }, i) => (
+          <Fragment key={i}>
+            <p id={`${id}-title-${i}`}>{title}</p>
+            {mods.length > 0 && (
+              <ul role="list" aria-labelledby={`${id}-title-${i}`}>
+                {mods.map((m) => (
+                  <li key={m.id}>
+                    <a
+                      ref={returnFocusOnRemoval}
+                      href={`#${switchId(m.world.id, m.id)}`}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                        e.preventDefault();
+                        close();
+                        onReveal(m.world.id, m.id);
+                      }}
+                    >
+                      <span>
+                        {m.label}<span className="visually-hidden"> in {m.world.name}{m.note && ","}</span>
+                      </span>
+                      {m.note && <span className="mca-on-note">{m.note}</span>}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Fragment>
         ))}
-      </ul>
+      </div>
+      {others.length > 0 && (
+        <label className="mcx-pick mca-compare">
+          <span>
+            <span className="visually-hidden">{world.name}: </span>Compare with
+          </span>
+          <select ref={returnFocusOnRemoval} value={other?.id ?? ""} onChange={(e) => setCompared(e.target.value)}>
+            <option value="">None</option>
+            {others.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <p className="visually-hidden" role="status">
+        {other && lists.map(({ title }) => title).join(". ")}
+      </p>
     </div>
   );
 
@@ -843,12 +906,12 @@ function WorldHead({ world, onReveal }: { world: ModWorld; onReveal: (mod: strin
       className="mca-head-world"
       role="columnheader"
       tabIndex={-1}
-      aria-labelledby={on.length ? id : undefined}
+      aria-labelledby={on ? id : undefined}
       onBlur={(e) => {
         if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close();
       }}
     >
-      {!on.length ? words : popover ? (
+      {!on ? words : popover ? (
         <>
           <button ref={returnFocusOnRemoval} id={id} className="mca-head-open" type="button" popoverTarget={`${id}-on`}>
             {words}
