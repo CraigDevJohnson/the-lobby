@@ -28,9 +28,7 @@ export function confirmSignOut() {
   if (drafts) signOut = "confirmed";
 }
 
-// watchSignOut calls stale when the question, or a yes that hasn't left the
-// page, no longer stands: the admin goes on editing, the last draft goes, or
-// the browser's history brings the page back.
+// Chromium reports Stop as navigateerror on the current page.
 export function watchSignOut(stale: () => void): () => void {
   const withdraw = () => {
     signOut = "guarded";
@@ -39,9 +37,11 @@ export function watchSignOut(stale: () => void): () => void {
   released.add(withdraw);
   window.addEventListener("input", withdraw);
   window.addEventListener("pageshow", withdraw);
+  window.navigation?.addEventListener("navigateerror", withdraw);
   return () => {
     released.delete(withdraw);
     window.removeEventListener("input", withdraw);
     window.removeEventListener("pageshow", withdraw);
+    window.navigation?.removeEventListener("navigateerror", withdraw);
   };
 }

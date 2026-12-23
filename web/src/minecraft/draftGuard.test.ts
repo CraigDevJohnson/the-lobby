@@ -116,6 +116,19 @@ for (const event of ["input", "pageshow"]) {
   });
 }
 
+test("stopping a confirmed sign-out dismisses the question and leaves the draft guarded", () => {
+  Object.assign(window, { navigation: new EventTarget() });
+  edit();
+  const question = watchQuestion();
+  confirmSignOut();
+  assert.equal(postsSignOut(beginSignOut), true);
+  assert.equal(browserAsks(), false);
+  window.navigation.dispatchEvent(new Event("navigateerror"));
+  assert.equal(question.up, false);
+  assert.equal(postsSignOut(beginSignOut), false);
+  assert.equal(browserAsks(), true);
+});
+
 test("the question stands while any World has a draft, and goes with the last", () => {
   const survival = edit();
   const creative = edit();
