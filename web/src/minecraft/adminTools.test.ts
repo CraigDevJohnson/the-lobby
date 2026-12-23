@@ -256,9 +256,12 @@ test("each world says how to check it has stopped before its backups are shown",
       onRestored() {},
     }),
   );
-  for (const world of ["Survival", "Creative"]) {
-    assert.match(html, new RegExp(`<a[^>]*href="/minecraft"[^>]*>Check ${world} on the Launcher</a>`));
-    assert.ok(html.includes(`Ask someone with Launcher access if ${world} has stopped.`));
+  const checks = [...html.matchAll(/<a([^>]*)>Check (\w+) on the Launcher<\/a>(.*?)<\/p>/g)];
+  assert.deepEqual(checks.map(([, , name]) => name), ["Survival", "Creative"]);
+  for (const [, link, , help] of checks) {
+    assert.match(link, /href="\/minecraft"/);
+    assert.doesNotMatch(link, /target=/);
+    assert.match(help, /Or ask someone with Launcher access\./);
   }
 });
 

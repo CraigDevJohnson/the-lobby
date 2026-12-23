@@ -832,7 +832,7 @@ function WorldBackups({
       {!line && (
         <p className="mcx-check">
           <a className="mcx-next" href="/minecraft">Check {world.name} on the Launcher</a>{" "}
-          <span>Can’t open it? Ask someone with Launcher access if {world.name} has stopped.</span>
+          <span>Or ask someone with Launcher access.</span>
         </p>
       )}
       <button
