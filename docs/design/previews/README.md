@@ -217,3 +217,10 @@ Captured on 2026-12-21 with headless Chrome against the local site run by `lobby
 - [Minecraft Admin, desktop](minecraft-blocks-placed-admin-desktop.png) shows Creative's form at 1440 × 1000 after choosing **Blocks placed** while the stand-in acts as an older backend: the note on what counts, and the refusal that leaves the saved “Craft 300 items” goal in place.
 - [Minecraft Admin, phone](minecraft-blocks-placed-admin-phone.png) shows the same at 390 × 844.
 - [Minecraft Admin, narrow](minecraft-blocks-placed-admin-narrow.png) shows the Goals section at 360 × 740, where the activities are radios: Survival offers five and Creative six.
+
+## Game filters and calendar choices
+
+These captures show the local Let’s Plan Soccer page in Chrome with two games checked for the fictional Verify Rovers. The Visitor chose Google Calendar and **Download .ics**.
+
+- [Desktop](soccer-calendar-choices-desktop.png) shows the active **Remaining games** filter beside the calendar choices at 1280 × 900.
+- [Phone](soccer-calendar-choices-phone.png) shows the choices below the games at 390 × 844.
