@@ -329,7 +329,7 @@ test("each world's headings name the task for heading navigation", async () => {
   const { module: { WorldHeading } } = await runnerImport(import.meta.dirname + "/AdminSection.tsx");
   for (const scope of ["goal", "operators", "backups"]) {
     const html = renderToStaticMarkup(createElement(WorldHeading, { name: "Creative", scope }));
-    assert.equal(html.replace(/<[^>]+>/g, ""), `Creative ${scope}`);
+    assert.match(html, new RegExp(`^<h3[^>]*>Creative<span class="visually-hidden"> ${scope}</span></h3>$`));
   }
 });
 

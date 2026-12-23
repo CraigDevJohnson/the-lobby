@@ -405,8 +405,9 @@ test("losing access ends the step and is the page's to say", async () => {
   }
 });
 
-const text = (html: string) => html.replace(/<[^>]+>/g, "").replaceAll("&#x27;", "'");
 const launcherLinks = (html: string) => [...html.matchAll(/<a[^>]*href="\/minecraft"[^>]*>(.*?)<\/a>/g)].map(([, words]) => words);
+const receiptRows = (html: string) => [...html.matchAll(/<div class="mcx-record">(.*?)<\/div>/g)].map(([, record]) => record);
+const recheckSurvival = /<button[^>]*>Check for a result<span class="visually-hidden"> of Survival’s restore<\/span><\/button>/;
 
 async function drawRestores(restores: Restores, requests: ReturnType<typeof createRestoreRequests>, launcher: boolean, worlds: World[]) {
   const { module: { AdminTools } } = await runnerImport(import.meta.dirname + "/AdminToolsPanel.tsx");
@@ -438,10 +439,10 @@ test("each world keeps its own dated receipt beside a closed list, apart from it
   }
   const worlds = [{ id: "survival", name: "Survival" }, { id: "creative", name: "Creative" }, { id: "constructor", name: "Skyblock" }];
   const html = await drawRestores(restores, requests, true, worlds);
-  const records = [...html.matchAll(/<div class="mcx-record">(.*?)<\/div>/g)].map(([, record]) => record);
+  const records = receiptRows(html);
   assert.equal(records.length, 2);
-  assert.match(text(records[0]), /^Waiting Restore accepted/);
-  assert.match(text(records[1]), /^Restored Creative/);
+  assert.match(records[0], /^<p[^>]*><strong[^>]*>Waiting<\/strong> Restore accepted/);
+  assert.match(records[1], /^<p[^>]*><strong[^>]*>Restored<\/strong> Creative/);
   assert.ok(records[0].includes(`Restore accepted for Survival with the backup from ${madeAt(older.made)}.`));
   assert.ok(records[0].includes(`Accepted ${madeAt(new Date("2026-12-23T10:00:00Z"))}.`));
   assert.match(records[0], /Check progress on the Launcher/);
@@ -451,7 +452,9 @@ test("each world keeps its own dated receipt beside a closed list, apart from it
 
   const denied = await drawRestores(restores, requests, false, worlds);
   assert.deepEqual(launcherLinks(denied), []);
-  assert.match(text(denied), /Restore accepted for Survival.*Check for a result of Survival’s restore/);
+  const [pending] = receiptRows(denied);
+  assert.match(pending, /Restore accepted for Survival/);
+  assert.match(pending, recheckSurvival);
 });
 
 test("an uncertain restore links to the Launcher only with its grant", async () => {
@@ -461,13 +464,13 @@ test("an uncertain restore links to the Launcher only with its grant", async () 
 
   const granted = await draw(true);
   assert.deepEqual(launcherLinks(granted), ["Open the Launcher"]);
-  assert.match(text(granted), /Check Survival on the Launcher before trying again\./);
+  assert.match(granted, /Check Survival on the Launcher before trying again\./);
   assert.doesNotMatch(granted, /someone with Launcher access/);
 
   const denied = await draw(false);
   assert.deepEqual(launcherLinks(denied), []);
-  assert.match(text(denied), /Ask someone with Launcher access to check Survival before trying again\./);
-  assert.match(text(denied), /Check for a result of Survival’s restore/);
+  assert.match(denied, /Ask someone with Launcher access to check Survival before trying again\./);
+  assert.match(denied, recheckSurvival);
 });
 
 test("a refusal to restore a world that isn't stopped links to the Launcher only with its grant", async () => {
@@ -477,9 +480,9 @@ test("a refusal to restore a world that isn't stopped links to the Launcher only
   assert.deepEqual(launcherLinks(draw(true, "not_stopped")), ["Open the Launcher"]);
   assert.deepEqual(launcherLinks(draw(true, "bad_backup")), []);
   assert.deepEqual(launcherLinks(draw(false, "not_stopped")), []);
-  assert.equal(
-    text(draw(false, "not_stopped")),
-    "Creative has to be stopped first. Ask someone with Launcher access to stop Creative, then try again. Stopping saves a backup.",
+  assert.match(
+    draw(false, "not_stopped"),
+    /^<p[^>]*>Creative has to be stopped first\. Ask someone with Launcher access to stop Creative, then try again\. Stopping saves a backup\.<\/p>$/,
   );
 });
 
