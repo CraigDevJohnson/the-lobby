@@ -13,6 +13,8 @@ import {
   restoreOf,
   restoreQuestion,
   restoreView,
+  sentWords,
+  unsureWords,
   waitingWords,
   type LastRestore,
   type Outcome,
@@ -438,6 +440,8 @@ test("each world keeps its own dated receipt beside a closed list, apart from it
   const html = await drawRestores(restores, requests, true, worlds);
   const records = [...html.matchAll(/<div class="mcx-record">(.*?)<\/div>/g)].map(([, record]) => record);
   assert.equal(records.length, 2);
+  assert.match(text(records[0]), /^Waiting Restore accepted/);
+  assert.match(text(records[1]), /^Restored Creative/);
   assert.ok(records[0].includes(`Restore accepted for Survival with the backup from ${madeAt(older.made)}.`));
   assert.ok(records[0].includes(`Accepted ${madeAt(new Date("2026-12-23T10:00:00Z"))}.`));
   assert.match(records[0], /Check progress on the Launcher/);
@@ -493,7 +497,7 @@ test("no receipt says more than the server confirmed", () => {
     const { lead, notes } = receiptWords("Survival", { backup: older, acceptedAt: "2026-12-23T10:00:00Z", outcome });
     return [lead, ...notes].join(" ");
   };
-  assert.match(words("accepted"), /Waiting for the server to confirm the backup is in place/);
+  assert.match(words("accepted"), /hasn’t confirmed that the backup is in place/);
   assert.match(words("restored"), /in place\..*doesn’t show whether Survival started/);
   assert.match(words("failed"), /can’t tell whether Survival changed/);
   assert.match(words("unconfirmed"), /can’t tell whether Survival’s last restore finished/);
@@ -502,6 +506,33 @@ test("no receipt says more than the server confirmed", () => {
     assert.ok(words(outcome).includes(madeAt(older.made)));
   }
   assert.match(words("accepted"), /can’t restore Survival again until/);
+});
+
+test("every receipt leads with its state, and an unclear answer never reads as accepted", async () => {
+  const accepted = { backup: older, acceptedAt: "2026-12-23T10:00:00Z" };
+  const shown = (["accepted", "restored", "failed", "unconfirmed"] as const).map((outcome) => {
+    const { label, problem } = receiptWords("Survival", { ...accepted, outcome });
+    return [outcome, label, problem];
+  });
+  assert.deepEqual(shown, [
+    ["accepted", "Waiting", false],
+    ["restored", "Restored", false],
+    ["failed", "Failed", true],
+    ["unconfirmed", "Unconfirmed", true],
+  ]);
+
+  const unsure = unsureWords("Survival", older);
+  assert.deepEqual([unsure.label, unsure.problem], ["Unconfirmed", true]);
+  assert.match(unsure.lead, /couldn’t tell whether the server accepted/);
+  assert.doesNotMatch([unsure.lead, ...unsure.notes].join(" "), /Restore accepted|Accepted /);
+
+  for (const [status, said] of [[202, /^Waiting\. Restore accepted for Survival/], [502, /^Unconfirmed\. We couldn’t tell whether the server accepted/]] as const) {
+    const p = await sending();
+    await p.post.answer(status, {});
+    const sent = p.world().sent;
+    assert.ok(sent);
+    assert.match(sentWords("Survival", sent), said);
+  }
 });
 
 test("a refusal says what to do with the Launcher's grant, and what else can be done", () => {

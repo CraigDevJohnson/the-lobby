@@ -732,7 +732,12 @@ function Backups({
   return (
     <AdminSection
       id="backups"
-      lead="Each world saves a backup when it stops. You can restore a backup only while the world is stopped. Dates and times are local to this device."
+      lead={
+        <>
+          Each world saves a backup when it stops. <strong>Review restore</strong> checks whether the world can be
+          restored and tells you if it needs to stop first. Nothing changes until you confirm. Dates and times are local to this device.
+        </>
+      }
     >
       {found === "loading" && <p className="mcx-quiet">Loading the worlds…</p>}
       <WorldsUnread section="backups" found={found} />

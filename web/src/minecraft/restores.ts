@@ -212,38 +212,52 @@ export function restoreQuestion(world: string, when: string) {
   };
 }
 
-export function receiptWords(world: string, { backup, acceptedAt, outcome }: LastRestore): { lead: string; notes: string[] } {
+const STATES: Record<Outcome, { label: string; problem: boolean }> = {
+  accepted: { label: "Waiting", problem: false },
+  restored: { label: "Restored", problem: false },
+  failed: { label: "Failed", problem: true },
+  unconfirmed: { label: "Unconfirmed", problem: true },
+};
+
+export type ReceiptWords = { label: string; problem: boolean; lead: string; notes: string[] };
+
+export function receiptWords(world: string, { backup, acceptedAt, outcome }: LastRestore): ReceiptWords {
   const from = `the backup from ${madeAt(backup.made)}`;
   const accepted = acceptedAt ? [`Accepted ${madeAt(new Date(acceptedAt))}.`] : [];
   switch (outcome) {
     case "accepted":
       return {
+        ...STATES[outcome],
         lead: `Restore accepted for ${world} with ${from}.`,
         notes: [
           ...accepted,
-          `Waiting for the server to confirm the backup is in place. You can’t restore ${world} again until there’s a result.`,
+          `The server hasn’t confirmed that the backup is in place. You can’t restore ${world} again until there’s a result.`,
         ],
       };
     case "restored":
       return {
+        ...STATES[outcome],
         lead: `${world}’s last restore put ${from} in place.`,
         notes: [...accepted, `This doesn’t show whether ${world} started afterwards.`],
       };
     case "failed":
       return {
-        lead: `${world}’s last restore failed. The request was for ${from}.`,
+        ...STATES[outcome],
+        lead: `The request was to restore ${world} with ${from}.`,
         notes: [...accepted, `We can’t tell whether ${world} changed. Check it before you restore again.`],
       };
     case "unconfirmed":
       return {
+        ...STATES[outcome],
         lead: `We can’t tell whether ${world}’s last restore finished. The request was for ${from}.`,
         notes: [...accepted, `Check ${world} before you restore again.`],
       };
   }
 }
 
-export function unsureWords(world: string, { made }: Backup, launcher = false): { lead: string; notes: string[] } {
+export function unsureWords(world: string, { made }: Backup, launcher = false): ReceiptWords {
   return {
+    ...STATES.unconfirmed,
     lead: `We couldn’t tell whether the server accepted the restore of ${world} with the backup from ${madeAt(made)}.`,
     notes: [
       launcher
@@ -253,10 +267,14 @@ export function unsureWords(world: string, { made }: Backup, launcher = false): 
   };
 }
 
+export const spokenWords = ({ label, lead }: ReceiptWords) => `${label}. ${lead}`;
+
 export const sentWords = (world: string, { backup, answer }: Sent) =>
-  answer === "accepted"
-    ? receiptWords(world, { backup, acceptedAt: null, outcome: "accepted" }).lead
-    : unsureWords(world, backup).lead;
+  spokenWords(
+    answer === "accepted"
+      ? receiptWords(world, { backup, acceptedAt: null, outcome: "accepted" })
+      : unsureWords(world, backup),
+  );
 
 export function refusalWords(world: string, why: Refusal, launcher = false): string {
   switch (why) {

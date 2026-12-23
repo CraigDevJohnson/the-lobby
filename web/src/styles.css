@@ -5410,6 +5410,12 @@ a:hover {
   margin-top: 0;
 }
 
+.mcx-state {
+  display: block;
+  margin-bottom: 0.125rem;
+  font: 700 1.125rem/1.25 var(--font-display);
+}
+
 .mcx-toggle {
   display: flex;
   align-items: center;

@@ -8,8 +8,10 @@ import {
   refusalWords,
   restoreQuestion,
   restoreView,
+  spokenWords,
   unsureWords,
   waitingWords,
+  type ReceiptWords,
   type RestoreRequests,
   type Restores,
   type Review,
@@ -125,7 +127,7 @@ function useReceiptCheck({ world, restore, requests, say }: RecordProps) {
     if (still) {
       setRecheckedAt(updated.read.at);
       say(still);
-    } else if (now.last && document.activeElement !== pressed) say(receiptWords(world.name, now.last).lead);
+    } else if (now.last && document.activeElement !== pressed) say(spokenWords(receiptWords(world.name, now.last)));
   };
   return { retry, recheck, rechecked: recheckedAt === restore.read.at };
 }
@@ -219,18 +221,19 @@ export function useRestoreRecords(props: RecordProps) {
 
 function RestoreRecord({
   id,
-  words: { lead, notes },
+  words: { label, problem, lead, notes },
   lineRef,
   children,
 }: {
   id?: string;
-  words: { lead: string; notes: string[] };
+  words: ReceiptWords;
   lineRef: Ref<HTMLParagraphElement>;
   children: ReactNode;
 }) {
   return (
     <div className="mcx-record">
       <p ref={lineRef} id={id} className="mcx-said" tabIndex={-1}>
+        <strong className={problem ? "mcx-state mcg-problem" : "mcx-state"}>{label}</strong>{" "}
         {lead}
         {notes.map((note) => (
           <span key={note} className="mcx-restore-note">
