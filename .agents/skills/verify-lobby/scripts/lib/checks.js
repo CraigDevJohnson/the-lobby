@@ -643,6 +643,7 @@ async function minecraft(bench) {
   bench.is("minecraft: a player off the allowlist is no operator any more", (await operators()) === "", await operators());
   await is("an operator may be taken away without the allowlist", op("remove", "Steve_1"), 200, "", (v) => v.operators === "unchanged");
   await is("a restore takes only an archive's name", call("POST", "/server/restore", { world: "survival", archive: "../../etc" }), 400, "bad_request");
+  await is("a missing archive cannot start a restore", call("POST", "/server/restore", { world: "survival", archive: "20261104T000000Z.tar.gz" }), 404, "archive_not_found");
   await is("a restore of a world that is not stopped is refused", call("POST", "/server/restore", { world: "creative", archive: "20261016T031500Z.tar.gz" }), 409, "not_stopped", (v) => v.state === "ready");
   await is("a mod switch that says neither on nor off is refused", call("POST", "/mods", { world: "survival", mod: "fawe" }), 400, "bad_request");
   const last = (query) => call("GET", `/server/restore?${query}`);
@@ -660,11 +661,11 @@ async function minecraft(bench) {
   const again = () => call("POST", "/server/restore", { world: "survival", archive: "20261016T031500Z.tar.gz" });
   await is("control, a restore of a stopped world begins", again(), 202, "", (v) => v.state === "starting");
   const first = (await last("world=survival&check=1")).value;
-  bench.is("minecraft: an accepted restore has its receipt, and holds the world", first.receipt.archive === "20261016T031500Z.tar.gz" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(first.receipt.accepted_at) && first.receipt.outcome === "accepted" && first.eligible === false, JSON.stringify(first));
+  bench.is("minecraft: an accepted restore has its receipt, and holds the world", first.receipt.archive === "20261016T031500Z.tar.gz" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(first.receipt.accepted_at) && first.receipt.outcome === "accepted" && first.eligible === false, JSON.stringify(first));
   await call("GET", "/server");
   await is("a check that names no Member ends no restore", last("world=survival"), 200, "", ended("accepted"));
   await call("POST", "/cdn-cgi/stand-in/restore-down");
-  await is("a receipt that cannot be read is no receipt", last("world=survival&check=1"), 502, "restore_unconfirmed", (v) => v.receipt === undefined && v.eligible === undefined);
+  await is("an unavailable receipt returns no eligibility", last("world=survival&check=1"), 502, "restore_unconfirmed", (v) => v.receipt === undefined && v.eligible === undefined);
   await call("POST", "/cdn-cgi/stand-in/restore-up");
   await end("failed");
   await is("a failed restore says so, and may be tried again", last("world=survival&check=1"), 200, "", (v) => v.receipt.outcome === "failed" && v.receipt.accepted_at === first.receipt.accepted_at && v.eligible === true);

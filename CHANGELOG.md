@@ -4,6 +4,9 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Minecraft Admin checks whether a World can be restored before asking for confirmation. Backups marks the newest backup and shows every admin the last restore’s date and outcome across visits. This needs the updated Minecraft Launcher backend.
+- Compare two Worlds’ enabled mods from either enabled count. Keyboard users can skip to Mods. The phone picker shows which section is open and how to reach the others.
+- Clear goal explains what Members lose. Operator removal and retry buttons name what they change or read. Field errors stay visible when focus moves.
 - Minecraft Admin marks the backup accepted for restore and keeps its date with the World when the list is closed.
 - **Retry failed sections** checks the lists Minecraft Admin couldn’t load. Each list keeps its own retry. Goals and Backups now distinguish unavailable worlds from an empty list.
 - After you keep a goal draft, Minecraft Admin shows who will see scores beside Save. The page highlights when a change resets progress or removes operator access. It also explains how to check a delayed sign-out.

@@ -8,10 +8,9 @@
 //
 // It models the routes and responses the recipes use, checked against
 // lambda/launcher (launcher.go, server.go, allowlist.go, operators.go,
-// mods.go, archives.go, restore.go) at 262bfe0 in minecraft.
-// The five shared goal counters follow lambda/launcher/totals.go at
-// fcf3de5 in minecraft (PR #164 for the-lobby #282). This local stand-in
-// models scores with invented data. It does not check the AWS site role.
+// mods.go, totals.go, archives.go, restore.go and receipt.go) at d71c861
+// in minecraft. It models scores with invented data. It does not check
+// the AWS site role.
 // The fixture has only ordinary archives. SKILL.md says when to
 // compare again. The Launcher has no health check, so this stand-in's own is
 // at an address the Launcher could never have.
@@ -48,8 +47,7 @@
 // answers placement queries with 400 bad_request.
 //
 // GET /server/restore answers each world's last accepted restore, and with
-// &check=1 whether it may be restored now. It follows the contract agreed for
-// that route, which the Launcher did not have at 262bfe0. A restore is
+// &check=1 whether it may be restored now. A restore is
 // accepted until the status check that ends its start, which finds the backup
 // in place: restored. To end it another way, or without that check, POST
 // /cdn-cgi/stand-in/restore-restored, restore-failed or restore-unconfirmed,
@@ -95,6 +93,7 @@ const OLDER = [1, 2, 3, 4, 5, 6].map((day) => ({
   size: 120000000 + day,
   modified: `2026-10-${String(day).padStart(2, "0")}T03:15:42Z`,
 }));
+const archives = (world) => world.id === "survival" ? [ARCHIVE, ...OLDER] : [ARCHIVE];
 // The one name no account has.
 const NOBODY = "nobodybythatname";
 
@@ -164,8 +163,8 @@ const startable = (world) => ["stopped", "failed"].includes(world.state);
 // the one before, so two restores of one backup can be told apart.
 function accept(world, archive) {
   const last = receipts.get(world.id);
-  const at = Math.max(whole(Date.now()), last ? Date.parse(last.accepted_at) + SECOND : 0);
-  receipts.set(world.id, { archive, accepted_at: stamp(at), outcome: "accepted" });
+  const at = Math.max(Date.now(), last ? Date.parse(last.accepted_at) + 1 : 0);
+  receipts.set(world.id, { archive, accepted_at: new Date(at).toISOString(), outcome: "accepted" });
   world.state = "starting";
 }
 
@@ -342,7 +341,7 @@ const ROUTES = {
   "GET /server/archives": ({ query }) => {
     const world = orFirst(query.get("world"));
     if (!world) return refuse("unknown_world");
-    return [200, { world: world.id, archives: world.id === "survival" ? [ARCHIVE, ...OLDER] : [ARCHIVE] }];
+    return [200, { world: world.id, archives: archives(world) }];
   },
   "GET /server/restore": ({ query }) => lastRestore(query),
   "POST /server/restore": ({ body }) => {
@@ -351,6 +350,7 @@ const ROUTES = {
     const world = orFirst(sent.world);
     if (!world) return refuse("unknown_world");
     if (!startable(world)) return refuse("not_stopped", 409, { state: world.state });
+    if (!archives(world).some((a) => a.name === sent.archive)) return refuse("archive_not_found", 404);
     accept(world, sent.archive);
     return [202, status(world)];
   },
