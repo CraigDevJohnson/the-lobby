@@ -120,7 +120,9 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
     const receipt = refreshed.list?.receipt;
     const waiting = review.step === "refused" && review.why === "unfinished";
     const needsReview = review.step === "asking" || (review.step === "refused" && review.why === "not_stopped");
-    if (waiting && receipt && receipt.outcome !== "accepted") {
+    if (review.step === "refused" && review.why === "unchecked" && receipt?.outcome === "accepted") {
+      change(world, { read: refreshed, review: { ...review, why: "unfinished" } });
+    } else if (waiting && receipt && receipt.outcome !== "accepted") {
       change(world, { read: refreshed, review: IDLE });
     } else if (needsReview && newerRestore(receipt, before)) {
       change(world, { read: refreshed, review: { step: "refused", backup: review.backup, why: "changed" } });
@@ -152,9 +154,9 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
     const recorded = answer.ok && record(world, { ok: true, list: { receipt: answer.list.receipt } }, id);
     if (current(world).review !== checking) return;
     const refuse = (why: Refusal) => change(world, { review: { step: "refused", backup, why } });
+    if (restoreView(current(world)).held) return refuse("unfinished");
     if (!answer.ok) return refuse(answer.code === "unknown_world" ? "unknown_world" : "unchecked");
     if (recorded !== "loaded") return refuse("unchecked");
-    if (answer.list.receipt?.outcome === "accepted") return refuse("unfinished");
     if (!answer.list.eligible) return refuse("not_stopped");
     change(world, { review: { step: "asking", backup }, sent: null });
   };

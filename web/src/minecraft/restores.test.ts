@@ -297,17 +297,27 @@ test("a receipt can arrive before the refusal of a second restore", async () => 
   assert.equal(p.view().held, true);
 });
 
-test("a newer receipt arriving before the eligibility answer prevents stale confirmation", async () => {
-  const p = page();
-  void p.requests.review("survival", older);
-  const slowCheck = p.last();
-  void p.requests.read("survival");
-  await p.last().answer(200, recorded(receipt("accepted")));
-  await slowCheck.answer(200, checked(true));
-  assert.equal(p.world().review.step, "refused");
-  await p.requests.restore("survival");
-  assert.deepEqual(p.posts(), []);
-  assert.equal(p.view().last?.outcome, "accepted");
+test("a pending receipt takes priority over a failed or superseded eligibility check", async () => {
+  for (const order of ["check failed first", "check failed last", "old check succeeded last"]) {
+    const p = page();
+    void p.requests.review("survival", older);
+    const slowCheck = p.last();
+    if (order === "check failed first") {
+      await slowCheck.drop();
+      assert.deepEqual(p.world().review, { step: "refused", backup: older, why: "unchecked" });
+    }
+    void p.requests.read("survival");
+    await p.last().answer(200, recorded(receipt("accepted")));
+    if (order === "check failed last") await slowCheck.drop();
+    if (order === "old check succeeded last") await slowCheck.answer(200, checked(true));
+    assert.deepEqual(p.world().review, { step: "refused", backup: older, why: "unfinished" }, order);
+    await p.requests.restore("survival");
+    assert.deepEqual(p.posts(), []);
+    assert.equal(p.view().last?.outcome, "accepted");
+    void p.requests.read("survival");
+    await p.last().answer(200, recorded(receipt("failed")));
+    assert.equal(p.world().review.step, "idle");
+  }
 });
 
 test("the same backup can be restored twice, and old answers never undo a confirmed result", async () => {
