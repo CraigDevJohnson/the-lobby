@@ -6308,7 +6308,7 @@ a:hover {
   scrollbar-color: var(--navy) transparent;
 }
 
-.mca-on:popover-open {
+.mca-on:is(:popover-open, :not([popover])) {
   display: flex;
   flex-direction: column;
 }
@@ -6344,17 +6344,20 @@ a:hover {
 }
 
 .mca-head-world details .mca-on {
-  max-height: 40dvh;
+  max-height: max(40dvh, 90dvh - var(--mca-nav-height, 0px) - 6rem);
   overflow-y: auto;
 }
 
-@supports (anchor-scope: --mca-on) {
+@supports (anchor-scope: --mca-on) and (position-try-order: most-height) {
   @media (min-height: 36rem) {
     .mca-on[popover] {
       position-anchor: --mca-on;
+      position-area: block-end span-all;
       position-try-fallbacks: flip-block;
-      inset: anchor(bottom) auto auto min(anchor(left), 100% - var(--mca-on-width) - var(--gutter));
-      max-height: 40dvh;
+      position-try-order: most-height;
+      inset: 0 auto 0 min(anchor(left), 100% - var(--mca-on-width) - var(--gutter));
+      justify-self: start;
+      max-height: calc(100% - 0.5rem);
       margin: 0.25rem 0;
     }
   }
