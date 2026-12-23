@@ -694,20 +694,24 @@ function ModGrid({
               <div key={line.id} className="mca-row" role="row">
                 <div className="mca-mod" role="rowheader" aria-labelledby={nameId}>
                   <p className="mca-mod-name">
-                    <span id={nameId}>{line.name}</span>
-                    {(line.version || line.source) && (
-                      <span className="mca-mod-facts">
-                        {line.version && <span className="mca-mod-version">{line.version}</span>}
-                        {line.source && (
-                          <a className="mca-mod-page" href={line.source} target="_blank" rel="noopener noreferrer">
-                            Mod page
-                            <span className="visually-hidden"> for {line.name} ({NEW_TAB})</span>
-                            {/* A word joiner, so the glyph never wraps away from the words. */}
-                            {"\u2060"}
-                            <NewTabGlyph />
-                          </a>
-                        )}
-                      </span>
+                    <span className="mca-mod-title">
+                      <span id={nameId}>{line.name}</span>
+                      {line.version && (
+                        <>
+                          {/* A no-break space and a word joiner keep the version with the name's last word. */}
+                          {"\u00a0\u2060"}
+                          <span className="mca-mod-version">{line.version}</span>
+                        </>
+                      )}
+                    </span>
+                    {line.source && (
+                      <a className="mca-mod-page" href={line.source} target="_blank" rel="noopener noreferrer">
+                        Mod page
+                        <span className="visually-hidden"> for {line.name} ({NEW_TAB})</span>
+                        {/* A word joiner, so the glyph never wraps away from the words. */}
+                        {"\u2060"}
+                        <NewTabGlyph />
+                      </a>
                     )}
                   </p>
                   <ModDetails name={line.name} summary={line.summary} versions={versions} stacked={stacked} />

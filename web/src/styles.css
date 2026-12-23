@@ -5193,6 +5193,7 @@ a:hover {
 
 .mcx-restore-note {
   display: block;
+  max-width: 52ch;
   margin-top: 0.5rem;
   font: 400 1rem/1.4 var(--font-body);
 }
@@ -5455,6 +5456,13 @@ a:hover {
   margin-top: 0.25rem;
 }
 
+/* The end padding limits the line. A narrower box would fit beside the
+   row's button instead of under it. */
+.mcx-record > .mcx-said,
+.mcx-backup > .mcx-said {
+  padding-inline-end: max(0px, 100% - 52ch);
+}
+
 .mcx-backup {
   row-gap: 0.75rem;
 }
@@ -5488,6 +5496,11 @@ a:hover {
 .mcx-backup .mcx-tag {
   display: block;
   margin-left: 0;
+}
+
+.mcx-backup .mcx-tag strong {
+  margin-right: 0.25rem;
+  font-weight: 800;
 }
 
 /* An empty live region stays in the accessibility tree, so what it says
@@ -6079,6 +6092,24 @@ a:hover {
   caret-color: var(--navy);
 }
 
+/* The browser's own clear button, with its mark in navy. */
+.mca-find input::-webkit-search-cancel-button {
+  appearance: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-inline-start: 0.5rem;
+  background: var(--navy);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='round'%3E%3Cpath d='M9 9l14 14M23 9 9 23'/%3E%3C/svg%3E") center / 1.25rem no-repeat;
+  cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  .mca-find input::-webkit-search-cancel-button {
+    forced-color-adjust: none;
+    background: FieldText;
+  }
+}
+
 .mca-find .mcx-help {
   display: none;
   margin-top: 0;
@@ -6387,22 +6418,23 @@ a:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  align-items: last baseline;
   gap: 0.25rem 0.625rem;
   font-family: var(--font-display);
   font-size: 1.25rem;
   font-weight: 650;
   letter-spacing: -0.01em;
   line-height: 1.2;
-  overflow-wrap: anywhere;
 }
 
-.mca-mod-facts {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: inherit;
+/* The name wraps beside its link down to its longest word. Past that the
+   link takes the next line, so a word is broken only when it is wider than
+   the whole row. */
+.mca-mod-title {
+  flex: 1 1 min-content;
   min-width: 0;
+  text-wrap: balance;
+  overflow-wrap: break-word;
 }
 
 .mca-mod-version,
@@ -6414,11 +6446,12 @@ a:hover {
 }
 
 .mca-mod-version {
+  display: inline-block;
+  max-width: 100%;
   font-variant-numeric: tabular-nums;
 }
 
 .mca-mod-page {
-  margin-inline-start: auto;
   line-height: 1.5rem;
 }
 

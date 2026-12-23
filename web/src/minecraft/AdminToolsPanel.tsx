@@ -882,7 +882,7 @@ function WorldBackups({
       )}
       {shown.length > 0 && (
         <ul ref={list} className="mcx-list" role="list">
-          {shown.map((a) => (
+          {shown.map((a, i) => (
             <li key={a.name} className="mcx-item mcx-backup" data-accepted={a.name === last?.backup.name || undefined}>
               <span className="mcx-name">
                 {madeParts(a.made).map((part) => (
@@ -890,7 +890,9 @@ function WorldBackups({
                     <span className="mcx-made">{part}</span>{" "}
                   </Fragment>
                 ))}
-                {sizeOf(a.size) && <span className="mcx-tag">{sizeOf(a.size)}</span>}
+                <span className="mcx-tag">
+                  {i === 0 && <strong>Newest</strong>} {sizeOf(a.size)}
+                </span>
               </span>
               {reviewed === a.name && (review.step === "asking" || restoring) ? (
                 <Confirm

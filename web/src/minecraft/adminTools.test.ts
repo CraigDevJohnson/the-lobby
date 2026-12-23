@@ -73,7 +73,7 @@ test("parseOperators keeps each world with a usable id", () => {
   assert.equal(parseOperators({ players: [] }), null);
 });
 
-test("parseArchives reads the time from the name, newest first", () => {
+test("parseArchives reads the time from the name, newest ordinary backup first", () => {
   const got = parseArchives({
     world: "survival",
     archives: [
@@ -81,6 +81,7 @@ test("parseArchives reads the time from the name, newest first", () => {
       { name: "20261101T120000Z.tar.gz", size: "big" },
       { name: "20261016T031500Z.tar.gz.sha256", size: 64 },
       { name: "../20261016T031500Z.tar.gz" },
+      { name: "keep/20261201T120000Z.tar.gz", size: 1500000 },
     ],
   })!;
   assert.deepEqual(
