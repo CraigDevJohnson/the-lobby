@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { Confirm } from "../Confirm";
 import { AdminSection, WorldHeading } from "./AdminSection";
 import { holdDraft } from "./draftGuard";
@@ -9,7 +9,7 @@ import {
   addDays,
   AUDIENCE,
   check,
-  closedProblem,
+  closedProblems,
   counterNote,
   countersFor,
   editDraft,
@@ -17,8 +17,11 @@ import {
   goalDetails,
   goalTitle,
   hasChanges,
+  lastDayLine,
   ledgerLine,
   MAX_DAYS_AHEAD,
+  problemsIn,
+  recheck,
   replacementQuestion,
   restartLine,
   restarts,
@@ -28,8 +31,9 @@ import {
   today,
   watchGoalDeadline,
   type Draft,
+  type Field,
   type Form,
-  type Problem,
+  type Problems,
   type Settings,
 } from "./goals.ts";
 import type { LedgerSetting } from "./mods";
@@ -68,6 +72,39 @@ export function AdminGoals({ worlds, ledger, onLost }: Props) {
   );
 }
 
+// Mouse focus changes on press. Moving the next control before release
+// can cost the user that click. Keyboard navigation needs no delay.
+function useFieldBlur(edited: boolean, check: () => void) {
+  const press = useRef<"down" | "left" | null>(null);
+  const checkAfterClick = useEffectEvent(check);
+  useEffect(() => {
+    if (!edited) return;
+    let timer = 0;
+    const down = (e: MouseEvent) => {
+      // A native select can consume the release in its own menu.
+      press.current = e.target instanceof HTMLSelectElement ? null : "down";
+    };
+    const up = () => {
+      if (press.current === "left") timer = window.setTimeout(checkAfterClick);
+      press.current = null;
+    };
+    const ends = ["mouseup", "dragend", "contextmenu"] as const;
+    window.addEventListener("mousedown", down, true);
+    for (const end of ends) window.addEventListener(end, up, true);
+    return () => {
+      window.clearTimeout(timer);
+      press.current = null;
+      window.removeEventListener("mousedown", down, true);
+      for (const end of ends) window.removeEventListener(end, up, true);
+    };
+  }, [edited]);
+
+  return () => {
+    if (press.current) press.current = "left";
+    else check();
+  };
+}
+
 type RowProps = {
   world: World;
   ledger: Ledger;
@@ -85,7 +122,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const changed = draft !== null && draft.revision !== settings?.revision;
   const dirty = changed || (draft !== null && hasChanges(draft));
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const [problems, setProblems] = useState<Problems>({});
   const [asking, setAsking] = useState<"restart" | "clear" | null>(null);
   const [busy, setBusy] = useState<"save" | "clear" | null>(null);
   const [said, setSaid] = useState("");
@@ -101,6 +138,11 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const day = useRef<HTMLInputElement>(null);
   const audience = useRef<HTMLInputElement>(null);
   const error = useRef<HTMLParagraphElement>(null);
+
+  const dropDraft = () => {
+    setDraft(null);
+    setProblems({});
+  };
 
   const load = useCallback(async (manual = false) => {
     const id = ++latest.current;
@@ -133,10 +175,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   useEffect(() => {
     if (!open) {
       setAsking(null);
-      if (!dirty) {
-        setDraft(null);
-        setProblem(null);
-      }
+      if (!dirty) dropDraft();
     }
   }, [open, dirty]);
 
@@ -160,11 +199,20 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const form = draft?.form ?? startingForm(goal);
   const edit = (next: Partial<Form>) => {
     if (busy || !settings) return;
-    setDraft(editDraft(draft, settings, next));
-    setProblem(null);
+    const edited = editDraft(draft, settings, next);
+    setDraft(edited);
+    setProblems(recheck(problems, next, edited, goal));
     setAsking(null);
     if (read === "ready") setSaid("");
   };
+
+  const leave = useFieldBlur(!!draft?.edited.length, () => {
+    const inputs = { target, endDate: day };
+    const left = draft?.edited.filter((field) => inputs[field].current !== document.activeElement) ?? [];
+    const found = problemsIn(left, form, goal);
+    // What is already shown may be the site's own answer, so it stays.
+    if (Object.keys(found).length > 0) setProblems((shown) => ({ ...found, ...shown }));
+  });
 
   const openEditor = () => {
     onOpen();
@@ -172,19 +220,20 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     focusNext(() => editor.current?.querySelector<HTMLElement>("select, input:checked"));
   };
 
-  const discard = () => {
-    setDraft(null);
-    setProblem(null);
-    if (read === "ready") setSaid(`Discarded changes in ${world.name}.`);
+  const close = () => {
     onClose();
     focusNext(() => toggle.current);
   };
 
-  const showProblem = (issue: Problem, moveFocus: boolean) => {
-    setProblem(issue);
-    if (!moveFocus) return;
+  const discard = () => {
+    dropDraft();
+    if (read === "ready") setSaid(`Discarded changes in ${world.name}.`);
+    close();
+  };
+
+  const focusProblem = (field: Field | "form") => {
     const fields = { target, endDate: day, leaderboard: audience, form: error };
-    focusNext(() => fields[issue.field].current);
+    focusNext(() => fields[field].current);
   };
 
   const landed = (answer: Change, done: string) => {
@@ -193,34 +242,35 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     if (answer.kind === "lost") return onLost(lostCode(answer.why));
     const here = editor.current?.contains(document.activeElement) ?? false;
     if (answer.kind === "saved") {
-      setDraft(null);
+      dropDraft();
       setSettings(answer.settings);
-      setProblem(null);
       setSaid(done);
       if (here) focusNext(() => toggle.current);
       onClose();
       return;
     }
     if (answer.kind === "refused") {
-      let field: Problem["field"] = "form";
+      let field: Field | "form" = "form";
       if (answer.code === "bad_target") field = "target";
       if (answer.code === "bad_end_date" || answer.code === "deadline_too_late") field = "endDate";
-      return showProblem({ field, message: answer.message }, here);
+      setProblems((shown) => ({ ...shown, [field]: answer.message }));
+      if (here) focusProblem(field);
+      return;
     }
-    if (here) focusNext(() => error.current);
-    setProblem({
-      field: "form",
-      message: answer.kind === "conflict"
+    if (here) focusProblem("form");
+    setProblems((shown) => ({
+      ...shown,
+      form: answer.kind === "conflict"
         ? "The goal changed. Review the saved settings before trying again."
         : "We couldn’t confirm the change. Check the saved settings before trying again.",
-    });
+    }));
     setRead("loading");
     void load();
   };
 
   const ask = (action: "restart" | "clear") => {
     ++latest.current;
-    setProblem(null);
+    setProblems((shown) => ({ ...shown, form: undefined }));
     setSaid("");
     setAsking(action);
     focusNext(() => question.current);
@@ -239,18 +289,20 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     if (goalAt(goal, now) !== goal) {
       setObservedAt(now);
       setAsking(null);
-      return showProblem({ field: "form", message: "This goal just ended. Review the new goal before starting it." }, true);
+      setProblems((shown) => ({ ...shown, form: "This goal just ended. Review the new goal before starting it." }));
+      return focusProblem("form");
     }
     const checked = check(form, goal);
     if (!checked.ok) {
       setAsking(null);
-      return showProblem(checked, true);
+      setProblems(checked.problems);
+      return focusProblem(checked.first);
     }
     if (!confirmed && goal && !goal.ended && restarts(goal, form)) return ask("restart");
     ++latest.current;
     setBusy("save");
     setSaid("");
-    setProblem(null);
+    setProblems({});
     const answer = await saveGoal({
       world: world.id,
       counter: form.counter,
@@ -305,10 +357,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const targetId = `${ids}-target`;
   const dayId = `${ids}-day`;
   const boardId = `${ids}-board`;
-  const targetProblem = problem?.field === "target" ? problem.message : "";
-  const dayProblem = problem?.field === "endDate" ? problem.message : "";
-  const formProblem = problem?.field === "form" ? problem.message : "";
-  const boardProblem = problem?.field === "leaderboard" ? problem.message : "";
+  const { target: targetProblem, endDate: dayProblem, leaderboard: boardProblem, form: formProblem } = problems;
   const action = open ? "Close" : dirty ? "Resume" : goal ? "Edit goal" : "Set goal";
 
   return (
@@ -356,7 +405,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
       <p className="mcx-said" role="status">
         {!open && busy ? (busy === "clear" ? "Clearing the goal…" : "Saving the goal…") : said}
       </p>
-      {!open && problem && <p className="mcx-error" role="alert">{closedProblem(problem)}</p>}
+      {!open && closedProblems(problems).map((line) => <p key={line} className="mcx-error" role="alert">{line}</p>)}
       {settings && open && (
         <form id={ids} ref={editor} className="mcg-form" aria-label={`${world.name} goal`} onSubmit={submit} noValidate>
           {narrow ? (
@@ -412,6 +461,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
               aria-invalid={targetProblem ? true : undefined}
               aria-describedby={targetProblem ? `${targetId}-problem` : undefined}
               onChange={(e) => edit({ target: e.target.value })}
+              onBlur={leave}
             />
             {targetProblem && (
               <span id={`${targetId}-problem`} className="mcx-error" role="alert">
@@ -431,12 +481,17 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
               max={addDays(first, MAX_DAYS_AHEAD)}
               readOnly={off}
               aria-invalid={dayProblem ? true : undefined}
-              aria-describedby={dayProblem ? `${dayId}-problem` : undefined}
+              aria-describedby={dayProblem ? `${dayId}-problem` : `${dayId}-ends`}
               onChange={(e) => edit({ endDate: e.target.value })}
+              onBlur={leave}
             />
-            {dayProblem && (
+            {dayProblem ? (
               <span id={`${dayId}-problem`} className="mcx-error" role="alert">
                 {dayProblem}
+              </span>
+            ) : (
+              <span id={`${dayId}-ends`} className="mcg-hint mcg-ends">
+                {lastDayLine(form, goal)}
               </span>
             )}
           </div>
@@ -501,8 +556,9 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                   type="button"
                   disabled={read !== "ready"}
                   onClick={() => {
-                    setDraft(reviewDraft(draft, settings));
-                    setProblem(null);
+                    const reviewed = reviewDraft(draft, settings);
+                    setDraft(reviewed);
+                    setProblems(recheck(problems, reviewed.form, reviewed, goal));
                     setSaid("Kept your edits and updated the other settings. Review them before saving.");
                     focusNext(() => save.current);
                   }}
@@ -521,9 +577,13 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                   {busy === "save" ? "Saving…" : saveLabel(goal, form)}
                 </button>
               )}
-              {dirty && (
-                <button className="quiet-button" type="button" disabled={off} onClick={discard}>
+              {dirty ? (
+                <button key="discard" className="quiet-button" type="button" disabled={off} onClick={discard}>
                   Discard changes
+                </button>
+              ) : (
+                <button key="close" className="quiet-button" type="button" onClick={close}>
+                  Close<span className="visually-hidden"> {world.name} goal editor</span>
                 </button>
               )}
               {goal && !changed && (

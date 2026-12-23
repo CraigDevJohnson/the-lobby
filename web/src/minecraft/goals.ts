@@ -309,16 +309,18 @@ export function startingForm(goal: Goal | null, now = new Date()): Form {
   return { counter: "diamond_ore", target: String(DEFAULT_TARGETS.diamond_ore), endDate: addDays(today(now), 14), leaderboard: null };
 }
 
-export type Draft = { form: Form; initial: Form; revision: number; typedTarget: boolean };
+type Typed = "target" | "endDate";
+// edited lists the fields the admin has changed that are checked once left.
+export type Draft = { form: Form; initial: Form; revision: number; edited: readonly Typed[] };
 
 export function editDraft(draft: Draft | null, settings: Settings, change: Partial<Form>, now = new Date()): Draft {
   const initial = draft?.initial ?? startingForm(settings.goal, now);
   const form = { ...(draft?.form ?? initial), ...change };
-  const typedTarget = change.target !== undefined || draft?.typedTarget === true;
-  if (change.counter !== undefined && !typedTarget) {
+  const edited = (["target", "endDate"] as const).filter((field) => change[field] !== undefined || draft?.edited.includes(field));
+  if (change.counter !== undefined && !edited.includes("target")) {
     form.target = form.counter === initial.counter ? initial.target : String(DEFAULT_TARGETS[form.counter]);
   }
-  return { form, initial, typedTarget, revision: draft?.revision ?? settings.revision };
+  return { form, initial, edited, revision: draft?.revision ?? settings.revision };
 }
 
 export function hasChanges({ form, initial }: Draft): boolean {
@@ -365,41 +367,77 @@ export function restartLine(goal: Goal | null, form: Pick<Form, "counter">, worl
 
 export const saveLabel = (goal: Goal | null, form: Pick<Form, "counter">) => (restarts(goal, form) ? "Start new goal" : "Save goal");
 
+const FIELDS = ["target", "endDate", "leaderboard"] as const;
+export type Field = (typeof FIELDS)[number];
+export type Problems = Partial<Record<Field | "form", string>>;
+
+function fieldProblem(field: Field, form: Form, goal: Goal | null, now = new Date()): string | undefined {
+  if (field === "target") {
+    const text = form.target.trim();
+    if (!/^\d{1,7}$/.test(text) || Number(text) < 1 || Number(text) > MAX_TARGET) return `Enter a whole number from 1 to ${n(MAX_TARGET)}.`;
+    return;
+  }
+  if (field === "leaderboard") return form.leaderboard === null ? `Choose “${AUDIENCE.total}” or “${AUDIENCE.scores}”.` : undefined;
+  const first = today(now);
+  const last = addDays(first, MAX_DAYS_AHEAD);
+  if (!isDay(form.endDate) || form.endDate < first) return "Choose a last day that is today or later, in Boise.";
+  if (form.endDate > last) return `A goal can end at most ${MAX_DAYS_AHEAD} days from today, on ${shortDay(last)}.`;
+  if (goal && !restarts(goal, form)) {
+    const latest = addDays(boiseDay(goal.startedAt), MAX_DAYS_FROM_START);
+    if (form.endDate > latest)
+      return `This goal can’t end after ${shortDay(latest)}, ${MAX_DAYS_FROM_START} days after it started counting. Choose an earlier day, or clear it and start a new goal.`;
+  }
+}
+
+export function problemsIn(fields: readonly Field[], form: Form, goal: Goal | null, now = new Date()): Problems {
+  const problems: Problems = {};
+  for (const field of fields) {
+    const message = fieldProblem(field, form, goal, now);
+    if (message) problems[field] = message;
+  }
+  return problems;
+}
+
 export type Checked =
   | { ok: true; target: number; leaderboard: boolean }
-  | { ok: false; field: "target" | "endDate" | "leaderboard"; message: string };
+  | { ok: false; first: Field; problems: Problems };
 
 // check holds the form to the rules the site holds it to, so most mistakes are
 // said before anything is sent. The site decides.
 export function check(form: Form, goal: Goal | null, now = new Date()): Checked {
-  const text = form.target.trim();
-  const target = /^\d{1,7}$/.test(text) ? Number(text) : NaN;
-  if (!Number.isSafeInteger(target) || target < 1 || target > MAX_TARGET)
-    return { ok: false, field: "target", message: `Enter a whole number from 1 to ${n(MAX_TARGET)}.` };
-  const first = today(now);
-  const last = addDays(first, MAX_DAYS_AHEAD);
-  if (!isDay(form.endDate) || form.endDate < first) return { ok: false, field: "endDate", message: "Choose a last day that is today or later, in Boise." };
-  if (form.endDate > last) return { ok: false, field: "endDate", message: `A goal can end at most ${MAX_DAYS_AHEAD} days from today, on ${shortDay(last)}.` };
-  if (goal && !restarts(goal, form)) {
-    const latest = addDays(boiseDay(goal.startedAt), MAX_DAYS_FROM_START);
-    if (form.endDate > latest)
-      return { ok: false, field: "endDate", message: `This goal can’t end after ${shortDay(latest)}, ${MAX_DAYS_FROM_START} days after it started counting. Choose an earlier day, or clear it and start a new goal.` };
-  }
-  if (form.leaderboard === null)
-    return { ok: false, field: "leaderboard", message: `Choose “${AUDIENCE.total}” or “${AUDIENCE.scores}”.` };
-  return { ok: true, target, leaderboard: form.leaderboard };
+  const problems = problemsIn(FIELDS, form, goal, now);
+  const first = FIELDS.find((field) => problems[field]);
+  if (first) return { ok: false, first, problems };
+  return { ok: true, target: Number(form.target), leaderboard: form.leaderboard === true };
 }
 
-export type Problem = { field: "target" | "endDate" | "leaderboard" | "form"; message: string };
-
-export function closedProblem({ field, message }: Problem): string {
-  if (field === "form") return message;
-  const label = { target: "Target", endDate: "Last day", leaderboard: "What Members can see" };
-  return `${label[field]}: ${message}`;
+// recheck is what is still wrong after a change. A mistake already shown goes
+// once its value is right, and a new one waits until its field is left. What
+// counts can change which last days are allowed, so it checks those edited too.
+export function recheck(shown: Problems, change: Partial<Form>, draft: Draft, goal: Goal | null, now = new Date()): Problems {
+  const recount = change.counter !== undefined;
+  const again = FIELDS.filter((field) => {
+    if (shown[field]) return recount || change[field] !== undefined;
+    return recount && draft.edited.some((each) => each === field);
+  });
+  const kept: Problems = { ...shown };
+  for (const field of [...again, "form"] as const) delete kept[field];
+  return { ...kept, ...problemsIn(again, draft.form, goal, now) };
 }
+
+export function lastDayLine(form: Form, goal: Goal | null, now = new Date()): string {
+  return fieldProblem("endDate", form, goal, now) ? "" : `${endsOn(form.endDate)}.`;
+}
+
+export function closedProblems(problems: Problems): string[] {
+  const labels = { target: "Target: ", endDate: "Last day: ", leaderboard: "What Members can see: ", form: "" };
+  return ([...FIELDS, "form"] as const).flatMap((field) => (problems[field] ? [labels[field] + problems[field]] : []));
+}
+
+const endsOn = (day: string) => `Ends ${shortDay(day)}`;
 
 export function goalDetails(goal: Goal): string {
   const audience = goal.leaderboard ? AUDIENCE.scores : AUDIENCE.total;
-  const when = goal.ended ? `Ended ${shortDay(goal.endDate)}` : `Ends ${shortDay(goal.endDate)}`;
+  const when = goal.ended ? `Ended ${shortDay(goal.endDate)}` : endsOn(goal.endDate);
   return `${when}. ${audience}. Counting from ${shortDay(boiseDay(goal.startedAt))}.`;
 }

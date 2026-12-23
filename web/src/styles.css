@@ -3833,6 +3833,11 @@ a:hover {
   text-wrap: pretty;
 }
 
+/* The line keeps its place while a date is half typed. */
+.mcg-ends {
+  min-height: 1lh;
+}
+
 .mcg-field input[aria-invalid="true"] {
   border-width: 3px;
 }

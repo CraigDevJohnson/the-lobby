@@ -7,7 +7,7 @@ import {
   boardNote,
   boiseDay,
   check,
-  closedProblem,
+  closedProblems,
   counterNote,
   countersFor,
   dueLine,
@@ -15,6 +15,7 @@ import {
   goalTitle,
   goalAt,
   isDay,
+  lastDayLine,
   ledgerLine,
   leftLine,
   litLamps,
@@ -30,6 +31,8 @@ import {
   hasChanges,
   reviewDraft,
   goalDetails,
+  problemsIn,
+  recheck,
   replacementQuestion,
   stopLine,
   stopped,
@@ -316,8 +319,7 @@ test("the activity and its target stay together when another admin replaces the 
 test("starting a goal requires an audience choice and editing keeps either saved preference", () => {
   const first = startingForm(null, NOW);
   const result = check(first, null, NOW);
-  assert.ok(!result.ok && result.field === "leaderboard");
-  assert.equal(result.message, "Choose “Family total only” or “Family total, usernames and scores”.");
+  assert.deepEqual(result, { ok: false, first: "leaderboard", problems: { leaderboard: "Choose “Family total only” or “Family total, usernames and scores”." } });
   for (const leaderboard of [true, false]) {
     assert.deepEqual(check({ ...first, leaderboard }, null, NOW), { ok: true, target: 200, leaderboard });
     assert.equal(startingForm(set({ leaderboard }), NOW).leaderboard, leaderboard);
@@ -347,7 +349,7 @@ test("the form is held to the site's rules", () => {
   assert.deepEqual(check(form(), set(), NOW), { ok: true, target: 200, leaderboard: true });
   for (const target of ["", "0", "-4", "1.5", "1e3", "abc", "1000001", "12345678"]) {
     const got = check(form({ target }), null, NOW);
-    assert.ok(!got.ok && got.field === "target", target);
+    assert.ok(!got.ok && got.first === "target", target);
   }
   assert.deepEqual(check(form({ target: "1000000" }), null, NOW), { ok: true, target: 1_000_000, leaderboard: true });
   assert.ok(!check(form({ endDate: "" }), null, NOW).ok);
@@ -355,27 +357,84 @@ test("the form is held to the site's rules", () => {
   assert.ok(check(form({ endDate: "2026-12-20" }), null, NOW).ok);
   assert.ok(check(form({ endDate: "2027-02-18" }), null, NOW).ok);
   const far = check(form({ endDate: "2027-02-19" }), null, NOW);
-  assert.ok(!far.ok && far.field === "endDate" && /60 days/.test(far.message));
+  assert.ok(!far.ok && far.first === "endDate" && /60 days/.test(far.problems.endDate ?? ""));
   // A kept starting stop that is too old for the day asked: ninety days on from 30 September.
   const old = set({ startedAt: "2026-10-01T03:00:00Z", endDate: "2026-12-25" });
   const late = check(form({ endDate: "2027-01-02" }), old, NOW);
-  assert.ok(!late.ok && late.field === "endDate" && /90 days/.test(late.message));
+  assert.ok(!late.ok && late.first === "endDate" && /90 days/.test(late.problems.endDate ?? ""));
   // Starting again takes a new stop, so the old one is no limit.
   assert.ok(check(form({ endDate: "2027-01-02", counter: "logs" }), old, NOW).ok);
 });
 
-test("a problem shown under a closed editor names its field", () => {
-  const form = { ...startingForm(null, NOW), leaderboard: true };
-  const said = (over: object) => {
-    const got = check({ ...form, ...over }, null, NOW);
-    assert.ok(!got.ok);
-    return closedProblem(got);
-  };
-  assert.equal(said({ target: "0" }), "Target: Enter a whole number from 1 to 1,000,000.");
-  assert.equal(said({ endDate: "" }), "Last day: Choose a last day that is today or later, in Boise.");
-  assert.equal(said({ leaderboard: null }), "What Members can see: Choose “Family total only” or “Family total, usernames and scores”.");
+const WHOLE = "Enter a whole number from 1 to 1,000,000.";
+const LATER = "Choose a last day that is today or later, in Boise.";
+const CHOOSE = "Choose “Family total only” or “Family total, usernames and scores”.";
+
+test("submitting names every field that is wrong and the first to go to", () => {
+  const form = startingForm(null, NOW);
+  assert.deepEqual(check({ ...form, target: "0", endDate: "" }, null, NOW), {
+    ok: false, first: "target", problems: { target: WHOLE, endDate: LATER, leaderboard: CHOOSE },
+  });
+  assert.deepEqual(check({ ...form, endDate: "" }, null, NOW), { ok: false, first: "endDate", problems: { endDate: LATER, leaderboard: CHOOSE } });
+});
+
+test("a draft lists only the fields to check once left", () => {
+  const fresh = { world: "survival", revision: 0, goal: null };
+  const audience = editDraft(null, fresh, { leaderboard: true }, NOW);
+  assert.deepEqual(audience.edited, []);
+  assert.deepEqual(editDraft(audience, fresh, { counter: "logs" }).edited, []);
+  const both = editDraft(editDraft(audience, fresh, { endDate: "" }), fresh, { target: "0" });
+  assert.deepEqual(both.edited, ["target", "endDate"]);
+  assert.deepEqual(problemsIn(["endDate"], both.form, null, NOW), { endDate: LATER });
+  assert.deepEqual(problemsIn(both.edited, both.form, null, NOW), { target: WHOLE, endDate: LATER });
+});
+
+test("correcting a value clears its own message, and a new mistake waits until the field is left", () => {
+  const fresh = { world: "survival", revision: 0, goal: null };
+  const wrong = editDraft(editDraft(null, fresh, { target: "0" }, NOW), fresh, { endDate: "" });
+  const shown = { target: WHOLE, endDate: LATER, form: "The goal changed." };
+  const type = (target: string, said: object) => recheck(said, { target }, editDraft(wrong, fresh, { target }), null, NOW);
+  assert.deepEqual(type("", shown), { target: WHOLE, endDate: LATER });
+  const right = type("2", shown);
+  assert.deepEqual(right, { endDate: LATER });
+  assert.deepEqual(type("2x", right), { endDate: LATER });
+  assert.deepEqual({ ...problemsIn(["target"], { ...wrong.form, target: "2x" }, null, NOW), ...right }, { target: WHOLE, endDate: LATER });
+  const refused = { endDate: "This goal can't end after 2027-01-01." };
+  assert.deepEqual(type("5", refused), refused);
+});
+
+test("changing what counts checks again an edited last day it makes too late", () => {
+  const old = { world: "survival", revision: 1, goal: set({ startedAt: "2026-10-01T03:00:00Z", endDate: "2026-12-25" }) };
+  const logs = editDraft(editDraft(null, old, { counter: "logs" }, NOW), old, { endDate: "2027-01-02" });
+  assert.deepEqual(problemsIn(logs.edited, logs.form, old.goal, NOW), {});
+  const back = editDraft(logs, old, { counter: "diamond_ore" });
+  const late = recheck({}, { counter: "diamond_ore" }, back, old.goal, NOW);
+  assert.match(late.endDate ?? "", /90 days/);
+  assert.deepEqual(recheck(late, { counter: "logs" }, logs, old.goal, NOW), {});
+  const untouched = editDraft(null, { ...old, goal: set({ endDate: "2026-12-01", ended: true }) }, { counter: "logs" }, NOW);
+  assert.deepEqual(recheck({}, { counter: "logs" }, untouched, old.goal, NOW), {});
+});
+
+test("the chosen last day is repeated in the summary's words, or not at all", () => {
+  const line = (endDate: string, goal: Goal | null = null, now = NOW) => lastDayLine({ ...startingForm(goal, now), endDate }, goal, now);
+  assert.equal(line("2027-01-02"), "Ends Sat, Jan 2.");
+  assert.ok(goalDetails(set()).startsWith("Ends Sat, Jan 2."));
+  assert.equal(line("2026-12-20"), "Ends Sun, Dec 20.");
+  assert.equal(line("2027-02-18"), "Ends Thu, Feb 18.");
+  for (const day of ["", "2026-12-19", "2027-02-19", "2027-02-30", "0002-01-05", "soon"]) assert.equal(line(day), "", day);
+  // One minute apart, across midnight in Boise.
+  assert.equal(line("2026-12-20", null, new Date("2026-12-21T06:59:00Z")), "Ends Sun, Dec 20.");
+  assert.equal(line("2026-12-20", null, new Date("2026-12-21T07:00:00Z")), "");
+  assert.equal(line("2027-01-02", set({ startedAt: "2026-10-01T03:00:00Z", endDate: "2026-12-25" })), "");
+});
+
+test("problems shown under a closed editor name their fields", () => {
+  assert.deepEqual(closedProblems({ leaderboard: CHOOSE, endDate: LATER, target: WHOLE }), [
+    `Target: ${WHOLE}`, `Last day: ${LATER}`, `What Members can see: ${CHOOSE}`,
+  ]);
   const conflict = "The goal changed. Review the saved settings before trying again.";
-  assert.equal(closedProblem({ field: "form", message: conflict }), conflict);
+  assert.deepEqual(closedProblems({ form: conflict }), [conflict]);
+  assert.deepEqual(closedProblems({}), []);
 });
 
 test("the admin's summary names the goal and says nothing a player did", () => {
