@@ -273,8 +273,7 @@ export function switched(world: ModWorld, m: Mod): string {
 // launcherCue follows a switch that went through: where a world's next start
 // happens. The Launcher starts worlds and can stop a ready one; it has no
 // restart, so none is promised. The cue is the same whatever any world is
-// doing, because this page doesn't know. It links only for a Member the site
-// has confirmed holds the Launcher's own grant.
+// doing, because this page doesn't know.
 export function launcherCue(launcher: boolean) {
   return launcher
     ? { before: "Worlds start and stop on ", link: "the Launcher", after: "." }

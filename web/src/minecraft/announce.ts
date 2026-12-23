@@ -3,12 +3,16 @@
 // still waiting for their frame.
 export function announcer(show: (text: string) => void) {
   let frame = 0;
-  const clear = () => {
+  let topic: "launcher" | undefined;
+  const clear = (only?: "launcher") => {
+    if (only && only !== topic) return;
     cancelAnimationFrame(frame);
+    topic = undefined;
     show("");
   };
-  const say = (text: string) => {
+  const say = (text: string, about?: "launcher") => {
     clear();
+    topic = about;
     frame = requestAnimationFrame(() => show(text));
   };
   return { say, clear };

@@ -5209,8 +5209,7 @@ a:hover {
 
 /* The name takes the room Add player leaves, so the edition, the name and
    Add player share a row on a wide card, and the field stands as tall as
-   the button's face and base. What is wrong with the name spans the form
-   under them. */
+   the button's face and base. */
 .mcx-add {
   display: grid;
   grid-template-columns: auto minmax(13rem, 1fr) auto;
@@ -5273,7 +5272,6 @@ a:hover {
   text-overflow: ellipsis;
 }
 
-/* The player just made an operator, offered to each other world. */
 .mcx-reuse {
   display: flex;
   flex-wrap: wrap;

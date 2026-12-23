@@ -201,9 +201,7 @@ export function nameProblem(edition: Edition, name: string): string {
     : "A gamertag is up to 16 letters, digits, spaces or underscores.";
 }
 
-// malformed is a name the field's help already says how to fix, so the two
-// aren't shown together. No name at all isn't one.
-export const malformed = (edition: Edition, name: string) => name !== "" && nameProblem(edition, name) !== "";
+export const hasNameFormatError = (edition: Edition, name: string) => name !== "" && nameProblem(edition, name) !== "";
 
 export const EDITION: Record<Edition, string> = { java: "Java", bedrock: "Bedrock" };
 
@@ -318,18 +316,16 @@ export function operatorLine(
   return operatorOutcome(operation, player, world.name, code, reread);
 }
 
-// operatorOffer is the player the newest change made an operator, the world
-// it was made in, and the other worlds where they could be made one, or null.
-// changes runs oldest answer first. Only lists the newest reads gave count,
-// the operators' from after the change, and a world that answer left out is
-// not offered.
 export function operatorOffer(
   worlds: World[],
   changes: ReadonlyMap<string, OperatorChange>,
   allowlist: Listing<Player[]>,
   operators: Listing<WorldOperators[]>,
 ): { from: string; player: Player; worlds: World[] } | null {
-  const newest = [...changes].at(-1);
+  let newest: [string, OperatorChange] | undefined;
+  for (const entry of changes) {
+    if (!newest || entry[1].after > newest[1].after) newest = entry;
+  }
   if (!newest) return null;
   const [from, change] = newest;
   const listed = current(operators);

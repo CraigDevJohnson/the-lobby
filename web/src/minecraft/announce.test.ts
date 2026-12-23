@@ -50,3 +50,24 @@ test("only the newest words are said", (t) => {
   nextFrame();
   assert.equal(line(), "Newer.");
 });
+
+test("losing Launcher access clears its guidance without silencing a restore result", (t) => {
+  const { say, clear, nextFrame, line } = page(t);
+  say("Open the Launcher.", "launcher");
+  clear("launcher");
+  nextFrame();
+  assert.equal(line(), "");
+  say("Open the Launcher.", "launcher");
+  nextFrame();
+  clear("launcher");
+  assert.equal(line(), "");
+  say("Open the Launcher.", "launcher");
+  say("Restored.");
+  clear("launcher");
+  nextFrame();
+  assert.equal(line(), "Restored.");
+  clear("launcher");
+  assert.equal(line(), "Restored.");
+  clear();
+  assert.equal(line(), "");
+});

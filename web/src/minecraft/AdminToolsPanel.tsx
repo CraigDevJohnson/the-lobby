@@ -11,9 +11,9 @@ import {
   getArchives,
   getOperators,
   getPlayers,
+  hasNameFormatError,
   lostAccess,
   madeParts,
-  malformed,
   nameHelp,
   nameProblem,
   operatorLine,
@@ -377,7 +377,7 @@ function Players({
   };
 
   const list = players.list;
-  const helped = !problem || !malformed(edition, name.trim());
+  const showNameHelp = !problem || !hasNameFormatError(edition, name.trim());
   return (
     <AdminSection id="players" lead="The player list (allowlist) controls who can join. All worlds share it." titleRef={title}>
       {list === undefined && !players.failed && <p className="mcx-quiet">Loading the players…</p>}
@@ -462,7 +462,7 @@ function Players({
               spellCheck={false}
               maxLength={32}
               aria-invalid={problem ? true : undefined}
-              aria-describedby={[problem && problemId, helped && helpId].filter(Boolean).join(" ")}
+              aria-describedby={[problem && problemId, showNameHelp && helpId].filter(Boolean).join(" ")}
               onChange={(e) => {
                 setName(e.target.value);
                 settle();
@@ -472,7 +472,7 @@ function Players({
           <button className="tactile tactile-small" type="submit" aria-disabled={busy} data-busy={adding || undefined}>
             {adding ? "Adding…" : "Add player"}
           </button>
-          {helped && (
+          {showNameHelp && (
             <p id={helpId} className="mcx-help">
               {nameHelp(edition)}
             </p>
@@ -517,9 +517,8 @@ function Operators({
   pending: OperatorPending;
   setPending: (pending: OperatorPending) => void;
 }) {
-  // The last change in each world, by world id, oldest answer first. Its
-  // line is drawn from it and the operators as last read, never kept as
-  // words, and so is the offer after the newest. Both are Maps: a
+  // The last change in each world, by world id. Its line is drawn from it
+  // and the operators as last read, never kept as words. Both are Maps: a
   // world's id comes from the server, and an object would answer an id
   // such as "constructor" with what it inherits.
   const [changes, setChanges] = useState<ReadonlyMap<string, OperatorChange>>(() => new Map());
@@ -577,16 +576,8 @@ function Operators({
     const { id } = await read();
     setPending(null);
     if (operation === "remove") setAsking("");
-    // Another player chosen in that world's menu stays chosen.
     setPicked((k) => (k.get(world.id) === key(p) ? new Map(k).set(world.id, "") : k));
-    setChanges((c) => {
-      const next = new Map(c);
-      next.delete(world.id);
-      return next.set(world.id, { player: p, operation, code, after: id });
-    });
-    // A row, a menu or an offer that went took the pressed button with it, so
-    // focus goes to what happened in that world, or to the section's title
-    // when that world has gone too. Focus the admin moved elsewhere stays.
+    setChanges((c) => new Map(c).set(world.id, { player: p, operation, code, after: id }));
     focusNext(() => {
       if (pressed?.isConnected || document.activeElement !== document.body) return null;
       const line = saidLines.current.get(world.id);

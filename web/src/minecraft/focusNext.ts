@@ -45,6 +45,7 @@ export function useFocusNext() {
 }
 
 function focusReplacement(target: HTMLElement) {
+  if (target.closest(".mca-outcome")) return target.focus({ preventScroll: true });
   if (target.closest(".mcx-record, .mcx-backup > .mcx-said")) return focusAction(target);
   target.scrollIntoView({ block: target instanceof HTMLButtonElement ? "center" : "start" });
   target.focus();

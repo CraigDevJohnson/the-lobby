@@ -54,7 +54,7 @@ import { useLauncherAccess } from "./launcherAccess";
 import { SLOW_AFTER, type Lost } from "./adminTools";
 import { usePageRestores } from "./RestoreRecord";
 import { beginSignOut, confirmSignOut, watchSignOut } from "./draftGuard";
-import { useFocusNext } from "./focusNext";
+import { useFocusNext, useFocusOnRemoval } from "./focusNext";
 
 // Minecraft Admin (.impeccable/surfaces/route-minecraft.md, "Mods, 2026-11-10"): each
 // world's mods, each switched on or off for that world from its next start,
@@ -182,13 +182,11 @@ export function MinecraftAdmin() {
     if (state.access !== "granted") hush();
   }, [state.access, hush]);
 
-  // A switch's announcement can point to the Launcher, so it goes when the
-  // Launcher's grant does.
   const launcher = useLauncherAccess(granted);
   const launcherNow = useRef(launcher);
   launcherNow.current = launcher;
   useLayoutEffect(() => {
-    if (!launcher) hush();
+    if (!launcher) hush("launcher");
   }, [launcher, hush]);
 
   // show puts the newest answer on screen; an older one arriving late is
@@ -352,8 +350,9 @@ export function MinecraftAdmin() {
     const after = now?.mods.find((m) => m.id === mod.id);
     const text = now && after ? switched(now, after) : unswitched("unknown_mod", mod.name);
     setOutcome({ kind: after ? "changed" : "failed", world: world.id, mod: mod.id, text });
+    if (!after) return say(text);
     const cue = launcherCue(launcherNow.current);
-    say(after ? `${text} ${cue.before}${cue.link}${cue.after}` : text);
+    say(`${text} ${cue.before}${cue.link}${cue.after}`, "launcher");
   };
 
   const retryButton = (tactile: boolean) => (
@@ -613,16 +612,7 @@ function ModGrid({
   };
 
   const focusNext = useFocusNext();
-  // The note stays when its link goes, so focus moves to its words without
-  // scrolling the grid.
-  const trackCue = useCallback((link: HTMLAnchorElement | null) => {
-    if (!link) return;
-    return () => {
-      if (document.activeElement === link) {
-        focusNext(() => (document.activeElement === document.body ? noticeText.current : null));
-      }
-    };
-  }, [focusNext]);
+  const trackCue = useFocusOnRemoval<HTMLAnchorElement>(() => noticeText.current);
   const reveal = (world: string, mod: string) => {
     const id = switchId(world, mod);
     if (!document.getElementById(id)) refine("");
