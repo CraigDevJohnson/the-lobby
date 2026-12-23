@@ -17,7 +17,8 @@
 // at an address the Launcher could never have.
 //
 // It holds two invented worlds. Survival is stopped at first, and starts and
-// stops. Creative starts ready with somebody playing.
+// stops. Creative starts ready with somebody playing. Nobody has restored
+// either.
 // A start or a stop is under way until the next status check that names a
 // Member; that check still says starting or stopping, and the one after it
 // says ready or stopped. Lobby Admin's Site card names no Member, so it moves
@@ -46,6 +47,18 @@
 // stand-in mimics the older Launcher, which omits the key from totals and
 // answers placement queries with 400 bad_request.
 //
+// GET /server/restore answers each world's last accepted restore, and with
+// &check=1 whether it may be restored now. It follows the contract agreed for
+// that route, which the Launcher did not have at 262bfe0. A restore is
+// accepted until the status check that ends its start, which finds the backup
+// in place: restored. To end it another way, or without that check, POST
+// /cdn-cgi/stand-in/restore-restored, restore-failed or restore-unconfirmed,
+// with ?world=<id>, while it is still accepted; with none accepted, each
+// answers 409 no_restore. After the last two the world is failed, which may be
+// restored or started again. A later start or stop leaves the receipt as it
+// was, and so does a refused restore. restore-down makes the read answer 502
+// restore_unconfirmed until restore-up; a restore itself still goes through.
+//
 // usage: minecraft-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
 
@@ -53,9 +66,10 @@ const { serve, target, log } = require("./lib/local");
 
 const HEALTH = "/cdn-cgi/stand-in/health";
 const CREATIVE = /^\/cdn-cgi\/stand-in\/creative-(empty|busy)$/;
-// What a recipe has made unreadable: "mods", "operators" or both.
-const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators|totals|placement)-(down|up)$/;
+// What a recipe has made unreadable, such as "mods" or "operators".
+const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators|totals|placement|restore)-(down|up)$/;
 const TOTALS = /^\/cdn-cgi\/stand-in\/totals-(stop|missing|found)$/;
+const RESTORE = /^\/cdn-cgi\/stand-in\/restore-(restored|failed|unconfirmed)$/;
 const down = new Set();
 const WORLDS = [
   { id: "survival", name: "Survival", state: "stopped", busy: false, operators: [] },
@@ -140,6 +154,47 @@ const BAD = refuse("bad_request", 400);
 // What the Launcher answers when it cannot read the mods.
 const UNREAD_MODS = [502, { code: "mods_unconfirmed" }];
 const UNREAD_OPERATORS = [502, { code: "operators_unconfirmed" }];
+
+// ---- Restores: each world's last accepted one, by its id ----
+const receipts = new Map();
+// The Launcher starts a world that is stopped or failed, and restores one.
+const startable = (world) => ["stopped", "failed"].includes(world.state);
+
+// accept records a restore as the world's last. Its time is always later than
+// the one before, so two restores of one backup can be told apart.
+function accept(world, archive) {
+  const last = receipts.get(world.id);
+  const at = Math.max(whole(Date.now()), last ? Date.parse(last.accepted_at) + SECOND : 0);
+  receipts.set(world.id, { archive, accepted_at: stamp(at), outcome: "accepted" });
+  world.state = "starting";
+}
+
+// settle ends a restore that is under way, and says whether one was.
+function settle(world, outcome) {
+  const receipt = receipts.get(world.id);
+  if (!receipt || receipt.outcome !== "accepted") return false;
+  receipt.outcome = outcome;
+  if (outcome !== "restored") world.state = "failed";
+  return true;
+}
+
+function lastRestore(query) {
+  const id = query.get("world");
+  const check = query.has("check");
+  if (!id || !/^[a-z][a-z0-9-]{0,31}$/.test(id) || query.size !== (check ? 2 : 1) || (check && query.get("check") !== "1")) return BAD;
+  const world = worldOf(id);
+  if (!world) return refuse("unknown_world");
+  if (down.has("restore")) return [502, { code: "restore_unconfirmed" }];
+  return [200, { world: id, receipt: receipts.get(id) || null, ...(check ? { eligible: startable(world) } : {}) }];
+}
+
+// A status check that names a Member moves each start and stop on.
+function moveOn(world) {
+  if (world.state === "starting") {
+    settle(world, "restored");
+    world.state = "ready";
+  } else if (world.state === "stopping") world.state = "stopped";
+}
 
 // ---- Family goals: invented stops and counts ----
 const COUNTERS = ["diamond_ore", "logs", "mob_kills", "crafted", "ender_dragon"];
@@ -234,7 +289,7 @@ const ROUTES = {
     const one = query.get("world");
     if (one && !worldOf(one)) return refuse("unknown_world");
     const seen = one ? status(worldOf(one)) : { ...status(WORLDS[0]), worlds: WORLDS.map((each) => ({ id: each.id, ...status(each) })) };
-    if (member) for (const each of WORLDS) each.state = { starting: "ready", stopping: "stopped" }[each.state] || each.state;
+    if (member) WORLDS.forEach(moveOn);
     return [200, seen];
   },
   "POST /server/start": ({ body }) => {
@@ -242,7 +297,7 @@ const ROUTES = {
     if (!sent) return BAD;
     const world = orFirst(sent.world);
     if (!world) return refuse("unknown_world");
-    if (world.state !== "stopped") return [200, status(world)];
+    if (!startable(world)) return [200, status(world)];
     world.state = "starting";
     return [202, status(world)];
   },
@@ -254,6 +309,8 @@ const ROUTES = {
     if (sent.force) return refuse("forbidden", 403);
     if (!world) return refuse("unknown_world");
     if (world.state === "starting") return refuse("starting");
+    // Its game answers nobody, so nothing says that nobody is playing.
+    if (world.state === "failed") return refuse("players_unknown");
     if (world.state !== "ready") return [200, status(world)];
     if (world.busy) return refuse("players_online", 409, { players: 1 });
     world.state = "stopping";
@@ -287,13 +344,14 @@ const ROUTES = {
     if (!world) return refuse("unknown_world");
     return [200, { world: world.id, archives: world.id === "survival" ? [ARCHIVE, ...OLDER] : [ARCHIVE] }];
   },
+  "GET /server/restore": ({ query }) => lastRestore(query),
   "POST /server/restore": ({ body }) => {
     const sent = read(body, { world: "string", archive: "string" });
     if (!sent || !ARCHIVE_NAME.test(sent.archive || "")) return BAD;
     const world = orFirst(sent.world);
     if (!world) return refuse("unknown_world");
-    if (world.state !== "stopped") return refuse("not_stopped", 409, { state: world.state });
-    world.state = "starting";
+    if (!startable(world)) return refuse("not_stopped", 409, { state: world.state });
+    accept(world, sent.archive);
     return [202, status(world)];
   },
   "GET /server/operators": () =>
@@ -319,6 +377,7 @@ function answer(req, res, body) {
   const outage = OUTAGE.exec(pathname);
   const creative = CREATIVE.exec(pathname);
   const totalsStep = TOTALS.exec(pathname);
+  const ending = RESTORE.exec(pathname);
   let code;
   let value;
   if (req.method === "GET" && pathname === HEALTH) code = 204;
@@ -331,6 +390,11 @@ function answer(req, res, body) {
     else if (totalsStep[1] === "missing") missing.add(world.id);
     else missing.delete(world.id);
     code = 204;
+  } else if (req.method === "POST" && ending) {
+    const world = orFirst(url.searchParams.get("world"));
+    if (!world) [code, value] = refuse("unknown_world");
+    else if (settle(world, ending[1])) code = 204;
+    else [code, value] = refuse("no_restore");
   } else if (req.method === "POST" && outage) {
     if (outage[2] === "down") down.add(outage[1]);
     else down.delete(outage[1]);
