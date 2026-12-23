@@ -2,7 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 
 import { Confirm } from "../Confirm";
 import { AdminQuestion, AdminSection, WorldHeading } from "./AdminSection";
 import { holdDraft } from "./draftGuard";
-import { useFocusNext } from "./focusNext";
+import { focusAction, useFocusNext } from "./focusNext";
 import type { Lost, World, WorldsRead } from "./adminTools";
 import { RetryButton, WorldsUnread } from "./FailedSections";
 import { useFailedRead, useRetry, type RetryResult } from "./failedReads";
@@ -324,7 +324,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     setProblems((shown) => ({ ...shown, form: undefined }));
     setSaid("");
     setAsking(action);
-    focusNext(() => question.current, "start");
+    focusNext(() => question.current, focusAction);
   };
 
   const backToSave = () => {
@@ -333,7 +333,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   };
 
   const keep = () => {
-    focusNext(asking === "clear" ? () => clear.current : backToSave);
+    focusNext(asking === "clear" ? () => clear.current : backToSave, focusAction);
     setAsking(null);
   };
 

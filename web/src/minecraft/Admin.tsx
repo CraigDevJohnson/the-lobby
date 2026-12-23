@@ -837,6 +837,11 @@ function WorldHead({
   const on = world.mods.filter((m) => m.enabled).length;
   const lists = useMemo(() => enabledLists({ worlds, lines }, world, other), [worlds, lines, world, other]);
   const popover = typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype;
+  useLayoutEffect(() => {
+    const picker = inline.current?.querySelector("select");
+    if (picker && picker === document.activeElement) picker.scrollIntoView({ block: "nearest" });
+  }, [compared]);
+
   const close = () => {
     if (popover) list.current?.hidePopover();
     else if (inline.current) inline.current.open = false;

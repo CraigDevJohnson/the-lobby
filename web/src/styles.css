@@ -5163,6 +5163,9 @@ a:hover {
   font-weight: 800;
 }
 
+:is(.mcg-ask, .mcg-actions, .mcx-restore, .mcx-record),
+.mcx-backup > .quiet-button,
+:is(.mcx-record, .mcx-backup) > .mcx-said,
 :is(.mcg-ask, .mcx-restore) > .confirm-question {
   scroll-margin-block: 0.75rem;
 }
@@ -6320,7 +6323,7 @@ a:hover {
   scrollbar-color: inherit;
 }
 
-@media (max-height: 18rem) {
+@media (max-height: 14rem) {
   .mca-on-mods {
     flex: none;
     overflow: visible;
@@ -6344,7 +6347,7 @@ a:hover {
 }
 
 .mca-head-world details .mca-on {
-  max-height: max(40dvh, 90dvh - var(--mca-nav-height, 0px) - 6rem);
+  max-height: max(40dvh, 100dvh - var(--mca-nav-height, 0px) - 5rem);
   overflow-y: auto;
 }
 
@@ -6403,6 +6406,7 @@ a:hover {
 .mca-compare select {
   flex: 1 1 auto;
   min-width: 0;
+  scroll-margin-block: 0.5rem;
   padding: 0.5rem 2.25rem 0.5rem 0.625rem;
   background-position: right 0.5rem center;
   font-size: 1rem;

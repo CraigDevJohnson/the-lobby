@@ -48,7 +48,7 @@ import { useFailedRead, useRetry, type Retry, type RetryResult } from "./failedR
 import { NO_WORLDS } from "./mods";
 import { RestoreQuestion, ReviewButton, ReviewRefusal, useRestoreRecords } from "./RestoreRecord";
 import { restoreOf, sentWords, type RestoreRequests, type Restores, type WorldRestore } from "./restores";
-import { register, useFocusNext, useFocusOnRemoval } from "./focusNext";
+import { register, focusAction, useFocusNext, useFocusOnRemoval } from "./focusNext";
 import { AdminQuestion, AdminSection, DisclosureMark, WorldHeading } from "./AdminSection";
 import { AdminGoals, type Ledger } from "./AdminGoals";
 import { useMedia } from "./useMedia";
@@ -834,7 +834,7 @@ function WorldBackups({
     if (request !== latestRead.current) return "superseded";
     setArchives(got.ok ? got.list : "failed");
     // The result moves into its row when the list brings that row back.
-    if (focused) focusNext(() => focused.current);
+    if (focused) focusNext(() => (document.activeElement === document.body ? focused.current : null), focusAction);
     return got.ok ? "loaded" : "failed";
   };
   const retry = useRetry(read);
@@ -867,13 +867,13 @@ function WorldBackups({
 
   const ask = async ({ name, made }: Archive) => {
     await requests.review(world.id, { name, made });
-    focusNext(() => (document.activeElement === document.body ? question.current : null), "start");
+    focusNext(() => (document.activeElement === document.body ? question.current : null), focusAction);
   };
 
   const keep = (name: string) => {
     if (restoring) return;
     requests.close(world.id);
-    focusNext(() => restoreButtons.current.get(name));
+    focusNext(() => restoreButtons.current.get(name), focusAction);
   };
 
   const confirm = async () => {
@@ -881,7 +881,7 @@ function WorldBackups({
     focusNext(() => {
       if (document.activeElement === document.body) return refusal.current ?? known.resultLine();
       if (sent) say(sentWords(world.name, sent));
-    });
+    }, focusAction);
   };
 
   const shown = Array.isArray(archives) ? archives.slice(0, count) : [];
