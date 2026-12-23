@@ -262,6 +262,41 @@ test("returning to a newer request withdraws an open confirmation", async () => 
   assert.deepEqual(p.posts(), []);
 });
 
+test("a completed receipt clears the earlier wait message", async () => {
+  const p = page();
+  void p.requests.review("survival", newer);
+  await p.last().answer(200, checked(false, receipt("accepted")));
+  assert.equal(p.world().review.step, "refused");
+  void p.requests.read("survival");
+  await p.last().drop();
+  assert.deepEqual(p.world().review, { step: "refused", why: "unfinished", backup: newer });
+  assert.equal(p.view().held, true);
+  void p.requests.read("survival");
+  await p.last().answer(200, recorded(receipt("restored")));
+  assert.equal(p.world().review.step, "idle");
+  assert.equal(p.view().last?.outcome, "restored");
+  assert.equal(p.view().held, false);
+});
+
+test("a competing restore replaces the advice to stop the world", async () => {
+  const p = await sending(newer, LAST_WEEK);
+  await p.post.answer(409, { code: "not_stopped" });
+  await p.last().answer(200, recorded(receipt("accepted")));
+  assert.deepEqual(p.world().review, { step: "refused", why: "changed", backup: newer });
+  assert.equal(p.view().held, true);
+  assert.equal(p.posts().length, 1);
+});
+
+test("a receipt can arrive before the refusal of a second restore", async () => {
+  const p = await sending(newer, LAST_WEEK);
+  void p.requests.read("survival");
+  await p.last().answer(200, recorded(receipt("accepted")));
+  await p.post.answer(409, { code: "not_stopped" });
+  await p.last().drop();
+  assert.deepEqual(p.world().review, { step: "refused", why: "changed", backup: newer });
+  assert.equal(p.view().held, true);
+});
+
 test("a newer receipt arriving before the eligibility answer prevents stale confirmation", async () => {
   const p = page();
   void p.requests.review("survival", older);

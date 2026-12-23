@@ -80,7 +80,7 @@ export type RestoreView = { last: LastRestore | null; unsure: Backup | null; hel
 
 export function restoreView({ read, sent }: WorldRestore): RestoreView {
   const receipt = read.list?.receipt ?? null;
-  if (!sent || (receipt && read.at > sent.requestId && (!sent.previousReceipt || later(receipt, sent.previousReceipt)))) {
+  if (!sent || (read.at > sent.requestId && newerRestore(receipt, sent.previousReceipt))) {
     return { last: receipt, unsure: null, held: receipt?.outcome === "accepted" };
   }
   if (sent.answer === "unknown") return { last: receipt, unsure: sent.backup, held: false };
@@ -90,6 +90,8 @@ export function restoreView({ read, sent }: WorldRestore): RestoreView {
 // The site sends UTC timestamps with up to nine fractional digits. Converting
 // to a Date before comparing would merge attempts in the same millisecond.
 const later = (a: Receipt, b: Receipt) => a.acceptedAt.slice(0, -1) > b.acceptedAt.slice(0, -1);
+const newerRestore = (next: Receipt | null | undefined, before: Receipt | null | undefined) =>
+  !!next && (!before || later(next, before));
 
 function consistent(before: Receipt, next: Receipt | null) {
   if (!next || later(before, next)) return false;
@@ -116,7 +118,11 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
     }
     const refreshed = afterRead(read, answer, id);
     const receipt = refreshed.list?.receipt;
-    if (review.step === "asking" && receipt && (!before || later(receipt, before))) {
+    const waiting = review.step === "refused" && review.why === "unfinished";
+    const needsReview = review.step === "asking" || (review.step === "refused" && review.why === "not_stopped");
+    if (waiting && receipt && receipt.outcome !== "accepted") {
+      change(world, { read: refreshed, review: IDLE });
+    } else if (needsReview && newerRestore(receipt, before)) {
       change(world, { read: refreshed, review: { step: "refused", backup: review.backup, why: "changed" } });
     } else change(world, { read: refreshed });
     return answer.ok ? "loaded" : "failed";
@@ -175,7 +181,9 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
       sent = { backup, answer, requestId, previousReceipt: list?.receipt ?? null };
       change(world, { review: IDLE, sent });
     } else {
-      change(world, { review: { step: "refused", backup, why: answer } });
+      const latest = current(world).read.list?.receipt;
+      const why = answer === "not_stopped" && newerRestore(latest, list?.receipt) ? "changed" : answer;
+      change(world, { review: { step: "refused", backup, why } });
     }
     void read(world);
     return sent;

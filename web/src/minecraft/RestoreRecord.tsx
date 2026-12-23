@@ -73,12 +73,17 @@ export function ReviewButton({
 
 // The reviewed backup's status line is there from the press on, empty, so a
 // refusal arrives in a status that already exists.
-export function ReviewRefusal({ world, review, lineRef }: { world: string; review: Review; lineRef: Ref<HTMLParagraphElement> }) {
+export function ReviewRefusal({ world, review, lineRef, linkRef }: {
+  world: string;
+  review: Review;
+  lineRef: Ref<HTMLParagraphElement>;
+  linkRef: Ref<HTMLAnchorElement>;
+}) {
   return (
     <p ref={lineRef} className="mcx-said" role="status" tabIndex={-1}>
       {review.step === "refused" && refusalWords(world, review.why)}
       {review.step === "refused" && review.why === "not_stopped" && (
-        <a className="mcx-next" href="/minecraft">
+        <a ref={linkRef} className="mcx-next" href="/minecraft">
           Open the Launcher
         </a>
       )}
@@ -136,6 +141,10 @@ export function useRestoreRecords(props: RecordProps) {
   const view = restoreView(restore);
   const { last, unsure } = view;
   const waiting = waitingWords(world.name, view);
+  const resultLine = () => unsureLine.current ?? receiptLine.current;
+  const trackReceipt = useFocusOnRemoval(resultLine, receiptLine);
+  const trackUnsure = useFocusOnRemoval(resultLine, unsureLine);
+  const trackLink = useFocusOnRemoval(resultLine, link);
   const keepFocus = useFocusOnRemoval(
     () => document.getElementById(recheckId) ?? summary.current?.querySelector("button") ?? receiptLine.current,
   );
@@ -165,9 +174,9 @@ export function useRestoreRecords(props: RecordProps) {
     records.push({
       backup: last.backup.name,
       record: (
-        <RestoreRecord key="receipt" id={receiptId} words={receiptWords(world.name, last)} lineRef={receiptLine}>
+        <RestoreRecord key="receipt" id={receiptId} words={receiptWords(world.name, last)} lineRef={trackReceipt}>
           {last.outcome === "accepted" && !unsure && (
-            <a ref={link} className="mcx-next" href="/minecraft">
+            <a ref={trackLink} className="mcx-next" href="/minecraft">
               Check progress on the Launcher
             </a>
           )}
@@ -181,8 +190,8 @@ export function useRestoreRecords(props: RecordProps) {
     records.push({
       backup: unsure.name,
       record: (
-        <RestoreRecord key="unsure" words={unsureWords(world.name, unsure)} lineRef={unsureLine}>
-          <a ref={link} className="mcx-next" href="/minecraft">
+        <RestoreRecord key="unsure" words={unsureWords(world.name, unsure)} lineRef={trackUnsure}>
+          <a ref={trackLink} className="mcx-next" href="/minecraft">
             Open the Launcher
           </a>
           {recheckButton}
@@ -199,7 +208,7 @@ export function useRestoreRecords(props: RecordProps) {
     failed,
     summary,
     receiptId,
-    resultLine: () => unsureLine.current ?? receiptLine.current,
+    resultLine,
     focused: () => [receiptLine, unsureLine, link].find((r) => r.current && r.current === document.activeElement),
   };
 }

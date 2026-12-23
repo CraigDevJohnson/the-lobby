@@ -771,6 +771,11 @@ function WorldBackups({
   const restoring = review.step === "restoring";
   const known = useRestoreRecords({ world, restore, requests, say });
   const { last, unsure, held } = known.view;
+  const changed = () => review.step === "refused" ? refusal.current : null;
+  const trackQuestion = useFocusOnRemoval(changed, question);
+  const trackAnswer = useFocusOnRemoval(changed);
+  const trackRefusal = useFocusOnRemoval(known.resultLine, refusal);
+  const trackLauncher = useFocusOnRemoval(() => changed() ?? known.resultLine());
 
   const read = async (): Promise<RetryResult> => {
     const request = ++latestRead.current;
@@ -838,7 +843,7 @@ function WorldBackups({
       <WorldHeading name={world.name} scope="backups" />
       {last?.outcome !== "accepted" && !unsure && (
         <p className="mcx-check">
-          <a className="mcx-next" href="/minecraft">Check {world.name} on the Launcher</a>{" "}
+          <a ref={trackLauncher} className="mcx-next" href="/minecraft">Check {world.name} on the Launcher</a>{" "}
           <span>Or ask someone with Launcher access.</span>
         </p>
       )}
@@ -901,7 +906,9 @@ function WorldBackups({
                   pending={restoring}
                   onKeep={() => keep(a.name)}
                   onConfirm={() => void confirm()}
-                  questionRef={question}
+                  questionRef={trackQuestion}
+                  keepRef={trackAnswer}
+                  confirmRef={trackAnswer}
                 />
               ) : (
                 <ReviewButton
@@ -913,7 +920,9 @@ function WorldBackups({
                   onPress={() => void ask(a)}
                 />
               )}
-              {reviewed === a.name && <ReviewRefusal world={world.name} review={review} lineRef={refusal} />}
+              {reviewed === a.name && (
+                <ReviewRefusal world={world.name} review={review} lineRef={trackRefusal} linkRef={trackLauncher} />
+              )}
               {known.records.map(({ backup, record }) => backup === a.name && record)}
             </li>
           ))}

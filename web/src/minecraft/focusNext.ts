@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 type FocusTarget = () => HTMLElement | null | undefined;
 
@@ -20,16 +20,18 @@ export function useFocusNext() {
 
 // A different control or a returning tab can finish the read. Check focus
 // when React detaches this control, before the browser drops it to the body.
-export function useFocusOnRemoval(find: () => HTMLElement | null | undefined) {
+export function useFocusOnRemoval<T extends HTMLElement>(find: FocusTarget, track?: RefObject<T | null>) {
   const focusNext = useFocusNext();
   const latest = useRef(find);
   useLayoutEffect(() => {
     latest.current = find;
   }, [find]);
   return useCallback(
-    (control: HTMLElement | null) => {
+    (control: T | null) => {
       if (!control) return;
+      if (track) track.current = control;
       return () => {
+        if (track?.current === control) track.current = null;
         if (document.activeElement === control) {
           focusNext(() => {
             if (document.activeElement !== document.body) return null;
@@ -40,7 +42,7 @@ export function useFocusOnRemoval(find: () => HTMLElement | null | undefined) {
         }
       };
     },
-    [focusNext],
+    [focusNext, track],
   );
 }
 

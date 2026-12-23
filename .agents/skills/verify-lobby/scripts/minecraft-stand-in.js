@@ -8,7 +8,7 @@
 //
 // It models the routes and responses the recipes use, checked against
 // lambda/launcher (launcher.go, server.go, allowlist.go, operators.go,
-// mods.go, totals.go, archives.go, restore.go and receipt.go) at d71c861
+// mods.go, totals.go, archives.go, restore.go and receipt.go) at f06b9d5
 // in minecraft. It models scores with invented data. It does not check
 // the AWS site role.
 // The fixture has only ordinary archives. SKILL.md says when to
