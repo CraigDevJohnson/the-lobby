@@ -5201,15 +5201,15 @@ a:hover {
 
 /* The name takes the room Add player leaves, so the edition, the name and
    Add player share a row on a wide card, and the field stands as tall as
-   the button's face and base. What is wrong with the name gets a row of its
-   own under the field. */
+   the button's face and base. What is wrong with the name spans the form
+   under them. */
 .mcx-add {
   display: grid;
   grid-template-columns: auto minmax(13rem, 1fr) auto;
   grid-template-areas:
     "edition field add"
-    ". error ."
-    ". help .";
+    ". help ."
+    "error error error";
   gap: 0 1.25rem;
 }
 
@@ -5263,6 +5263,24 @@ a:hover {
 
 .mcx-world .mcx-pick select {
   text-overflow: ellipsis;
+}
+
+/* The player just made an operator, offered to each other world. */
+.mcx-reuse {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.75rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mcx-reuse > p {
+  flex-basis: 100%;
+}
+
+.mcx-reuse > .quiet-button {
+  line-height: 1.2;
 }
 
 @media (max-width: 24rem) {
@@ -5570,8 +5588,8 @@ a:hover {
     grid-template-areas:
       "edition"
       "field"
-      "error"
       "help"
+      "error"
       "add";
     justify-items: start;
   }

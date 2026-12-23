@@ -13,9 +13,11 @@ import {
   getPlayers,
   lostAccess,
   madeParts,
+  malformed,
   nameHelp,
   nameProblem,
   operatorLine,
+  operatorOffer,
   operatorWorlds,
   playerLine,
   playerOutcome,
@@ -375,6 +377,7 @@ function Players({
   };
 
   const list = players.list;
+  const helped = !problem || !malformed(edition, name.trim());
   return (
     <AdminSection id="players" lead="The player list (allowlist) controls who can join. All worlds share it." titleRef={title}>
       {list === undefined && !players.failed && <p className="mcx-quiet">Loading the players…</p>}
@@ -459,7 +462,7 @@ function Players({
               spellCheck={false}
               maxLength={32}
               aria-invalid={problem ? true : undefined}
-              aria-describedby={problem ? `${problemId} ${helpId}` : helpId}
+              aria-describedby={[problem && problemId, helped && helpId].filter(Boolean).join(" ")}
               onChange={(e) => {
                 setName(e.target.value);
                 settle();
@@ -469,14 +472,16 @@ function Players({
           <button className="tactile tactile-small" type="submit" aria-disabled={busy} data-busy={adding || undefined}>
             {adding ? "Adding…" : "Add player"}
           </button>
+          {helped && (
+            <p id={helpId} className="mcx-help">
+              {nameHelp(edition)}
+            </p>
+          )}
           {problem && (
             <p id={problemId} className="mcx-error mcg-problem" role="alert">
               {problem}
             </p>
           )}
-          <p id={helpId} className="mcx-help">
-            {nameHelp(edition)}
-          </p>
         </form>
       )}
       <p ref={saidLine} className="mcx-said" role="status" tabIndex={-1}>
@@ -512,8 +517,9 @@ function Operators({
   pending: OperatorPending;
   setPending: (pending: OperatorPending) => void;
 }) {
-  // The last change in each world, by world id. Its line is drawn from it
-  // and the operators as last read, never kept as words. Both are Maps: a
+  // The last change in each world, by world id, oldest answer first. Its
+  // line is drawn from it and the operators as last read, never kept as
+  // words, and so is the offer after the newest. Both are Maps: a
   // world's id comes from the server, and an object would answer an id
   // such as "constructor" with what it inherits.
   const [changes, setChanges] = useState<ReadonlyMap<string, OperatorChange>>(() => new Map());
@@ -527,6 +533,7 @@ function Operators({
   const saidLines = useRef(new Map<string, HTMLParagraphElement>());
   const removeButtons = useRef(new Map<string, HTMLButtonElement>());
   const focusNext = useFocusNext();
+  const keepOfferFocus = useFocusOnRemoval<HTMLButtonElement>(() => title.current);
   const slow = useSlow(pending !== null);
 
   // A later read can empty the world's line that holds focus, and an empty
@@ -562,11 +569,6 @@ function Operators({
     if (pending) return;
     const pressed = document.activeElement;
     setPending({ world: world.id, key: key(p), operation });
-    setChanges((c) => {
-      const next = new Map(c);
-      next.delete(world.id);
-      return next;
-    });
     const code = await changeOperator(world.id, operation, p);
     if (lostAccess(code)) {
       setPending(null);
@@ -575,13 +577,18 @@ function Operators({
     const { id } = await read();
     setPending(null);
     if (operation === "remove") setAsking("");
-    setPicked((k) => new Map(k).set(world.id, ""));
-    setChanges((c) => new Map(c).set(world.id, { player: p, operation, code, after: id }));
-    // A row or a menu that went took the pressed button with it, so focus
-    // goes to what happened in that world, or to the section's title when
-    // that world has gone too.
+    // Another player chosen in that world's menu stays chosen.
+    setPicked((k) => (k.get(world.id) === key(p) ? new Map(k).set(world.id, "") : k));
+    setChanges((c) => {
+      const next = new Map(c);
+      next.delete(world.id);
+      return next.set(world.id, { player: p, operation, code, after: id });
+    });
+    // A row, a menu or an offer that went took the pressed button with it, so
+    // focus goes to what happened in that world, or to the section's title
+    // when that world has gone too. Focus the admin moved elsewhere stays.
     focusNext(() => {
-      if (pressed?.isConnected) return null;
+      if (pressed?.isConnected || document.activeElement !== document.body) return null;
       const line = saidLines.current.get(world.id);
       return line?.textContent ? line : title.current;
     });
@@ -592,6 +599,8 @@ function Operators({
     pending === null &&
     emptyPlayerAndOperatorLists(allowlist, worlds, listed) &&
     worlds.every((w) => !operatorLine(w, changes, listed));
+  const reuse = operatorOffer(worlds, changes, allowlist, listed);
+  const sending = (w: World, p: Player) => pending?.operation === "add" && pending.world === w.id && pending.key === key(p);
 
   return (
     <AdminSection
@@ -620,7 +629,6 @@ function Operators({
           const choice = offer.find((p) => key(p) === picked.get(w.id));
           const hint = choice ? (compact ? `${choice.name} (${EDITION[choice.edition]})` : "") : "Choose a player first.";
           const mine = pending?.world === w.id;
-          const making = mine && pending.operation === "add";
           return (
             <div key={w.id} className="mcx-world" hidden={onlyAdd}>
               <WorldHeading name={w.name} scope="operators" />
@@ -695,7 +703,7 @@ function Operators({
                     type="button"
                     aria-disabled={pending !== null || !choice || undefined}
                     aria-describedby={hint ? `${hintId}-${w.id}` : undefined}
-                    data-busy={making || undefined}
+                    data-busy={(choice && sending(w, choice)) || undefined}
                     onClick={() => choice && void change(w, "add", choice)}
                   >
                     Make operator
@@ -703,8 +711,32 @@ function Operators({
                 </div>
               )}
               <p ref={register(saidLines.current, w.id)} className="mcx-said" role="status" tabIndex={-1}>
-                {operatorLine(w, changes, listed) || (mine && slow ? SLOW_CHANGE : "")}
+                {mine ? slow && SLOW_CHANGE : operatorLine(w, changes, listed)}
               </p>
+              {reuse?.from === w.id && (
+                <div className="mcx-reuse" role="group" aria-labelledby={`${hintId}-reuse`}>
+                  <p id={`${hintId}-reuse`}>
+                    Make {reuse.player.name} ({EDITION[reuse.player.edition]}) an operator in another world?
+                  </p>
+                  {reuse.worlds.map((other) => (
+                    <button
+                      key={other.id}
+                      ref={keepOfferFocus}
+                      className="quiet-button"
+                      type="button"
+                      aria-disabled={pending !== null || undefined}
+                      data-busy={sending(other, reuse.player) || undefined}
+                      onClick={() => void change(other, "add", reuse.player)}
+                    >
+                      Make operator in {other.name}
+                      <span className="visually-hidden">
+                        {" "}
+                        for {reuse.player.name} ({EDITION[reuse.player.edition]})
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}

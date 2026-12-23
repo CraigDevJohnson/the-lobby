@@ -12,9 +12,11 @@ import {
   lostAccess,
   madeAt,
   madeParts,
+  malformed,
   nameHelp,
   nameProblem,
   operatorLine,
+  operatorOffer,
   operatorOutcome,
   operatorWorlds,
   parseArchives,
@@ -30,6 +32,7 @@ import {
   UNREAD,
   worldsRead,
   type OperatorChange,
+  type Player,
   type World,
   type WorldOperators,
 } from "./adminTools.ts";
@@ -109,6 +112,15 @@ test("nameProblem applies the server's rules for each edition", () => {
   assert.notEqual(nameProblem("bedrock", "semi;colon"), "");
   assert.notEqual(nameProblem("bedrock", "x".repeat(17)), "");
   assert.notEqual(nameProblem("bedrock", ""), "");
+});
+
+test("only a name in the wrong format is one its field's help says how to fix", () => {
+  assert.equal(malformed("java", "has space"), true);
+  assert.equal(malformed("bedrock", "has space"), false);
+  assert.equal(malformed("bedrock", "semi;colon"), true);
+  // No name yet, or a good name no account has: the help still helps.
+  assert.equal(malformed("java", ""), false);
+  assert.equal(malformed("java", "Steve"), false);
 });
 
 const NO_JAVA_STEVE = "No Java account is named Steve. Check the spelling, or choose Bedrock if they play that edition.";
@@ -408,6 +420,65 @@ test("a world's operator line says a refusal as answered, and whether the list w
   assert.match(read, /The list has been read again/);
   const unread = operatorLine(world, lastIn(world, unsure), { list: [{ id: "survival", operators: [] }], failed: true, at: 1 });
   assert.match(unread, /The list couldn’t be read again just now/);
+});
+
+const read = <T>(list: T, at = 2) => ({ list, failed: false, at });
+const steve: Player = { edition: "java", name: "Steve" };
+const alex: Player = { edition: "java", name: "Alex" };
+const three: World[] = [survival, creative, { id: "sky", name: "Sky" }];
+const ops = (by: Record<string, Player[]>) => Object.entries(by).map(([id, operators]) => ({ id, operators }));
+const add = (player: Player, code = ""): OperatorChange => ({ player, operation: "add", code, after: 2 });
+
+test("the player just made an operator is offered to each world where they aren't one", () => {
+  const offer = operatorOffer(
+    three,
+    lastIn(survival, add({ edition: "java", name: "STEVE" })),
+    read([alex, steve]),
+    read(ops({ survival: [steve], creative: [alex], sky: [{ edition: "java", name: "steve" }] })),
+  );
+  assert.deepEqual(offer, { from: "survival", player: steve, worlds: [creative] });
+});
+
+test("the other edition's player of the same name is another player", () => {
+  const twin: Player = { edition: "bedrock", name: "Steve" };
+  const operators = read(ops({ survival: [steve], creative: [twin] }));
+  const changes = lastIn(survival, add(steve));
+  assert.deepEqual(operatorOffer([survival, creative], changes, read([steve, twin]), operators)?.worlds, [creative]);
+  assert.equal(operatorOffer([survival, creative], changes, read([twin]), operators), null);
+});
+
+test("only the newest change makes an offer, and only when it went through", () => {
+  const everyone = read([alex, steve]);
+  const operators = read(ops({ survival: [steve], creative: [alex], sky: [] }));
+  const offer = (...changes: [string, OperatorChange][]) => operatorOffer(three, new Map(changes), everyone, operators);
+  assert.equal(offer(), null);
+  assert.deepEqual(offer(["survival", add(steve)], ["creative", add(alex)]), {
+    from: "creative",
+    player: alex,
+    worlds: [survival, three[2]],
+  });
+  for (const code of ["unavailable", "not_allowlisted", "unknown_world"]) {
+    assert.equal(offer(["survival", add(steve)], ["sky", add(steve, code)]), null, code);
+    assert.equal(offer(["survival", add(steve, code)]), null, code);
+  }
+  assert.equal(offer(["survival", add(steve)], ["sky", { ...add(alex), operation: "remove" }]), null);
+});
+
+test("no offer rests on a list that may be out of date, or a player or world that has gone", () => {
+  const changes = lastIn(survival, add(steve));
+  const listed = ops({ survival: [steve], creative: [] });
+  const worlds = [survival, creative];
+  assert.notEqual(operatorOffer(worlds, changes, read([steve]), read(listed)), null);
+  assert.equal(operatorOffer(worlds, changes, { ...read([steve]), failed: true }, read(listed)), null);
+  assert.equal(operatorOffer(worlds, changes, UNREAD, read(listed)), null);
+  assert.equal(operatorOffer(worlds, changes, read([steve]), { ...read(listed), failed: true }), null);
+  assert.equal(operatorOffer(worlds, changes, read([steve]), read(listed, 1)), null);
+  // Off the player list, or no longer an operator where they were made one.
+  assert.equal(operatorOffer(worlds, changes, read([alex]), read(listed)), null);
+  assert.equal(operatorOffer(worlds, changes, read([steve]), read(ops({ survival: [], creative: [] }))), null);
+  // The operators' answer has nothing on Creative, or lists them there already.
+  assert.equal(operatorOffer(worlds, changes, read([steve]), read(ops({ survival: [steve] }))), null);
+  assert.equal(operatorOffer(worlds, changes, read([steve]), read(ops({ survival: [steve], creative: [steve] }))), null);
 });
 
 test("only signed out and no access are the page's to settle", () => {
