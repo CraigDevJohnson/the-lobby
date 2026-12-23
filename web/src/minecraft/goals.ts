@@ -42,8 +42,6 @@ export const ledgerLine: Record<LedgerSetting, string> = {
   unknown: "We can’t tell whether Ledger is on for Creative’s next start.",
 };
 
-// Only a new Blocks placed goal needs a count from the last stop, and only
-// the site can tell whether there is one.
 export function lastStopLine(goal: Goal | null, form: Pick<Form, "counter">): string | null {
   if (form.counter !== "blocks_placed" || !restarts(goal, form)) return null;
   const missing = goal ? "the saved goal stays in place" : "the goal won’t start";
@@ -286,7 +284,6 @@ export function afterRead(prev: GoalView, read: GoalRead): GoalView {
 // resolves to "stopped", just as when we saw the shutdown.
 export const stopped = (before: string | undefined, now: string) => now === "stopped" && before !== undefined && before !== "stopped";
 
-// The editor's name for each setting, in its labels, problems and previews.
 export const GOAL_LABELS = { counter: "Activity", target: "Target", endDate: "Last day", leaderboard: "What Members see" } as const;
 
 export const AUDIENCE = { total: "Family total only", scores: "Family total, usernames and scores" };

@@ -47,7 +47,7 @@ import { AdminSection, DisclosureMark, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
 import { useShownAgain } from "./useShownAgain";
 import type { Lost } from "./adminTools";
-import { confirmSignOut, maySignOut, watchSignOut } from "./draftGuard";
+import { beginSignOut, confirmSignOut, watchSignOut } from "./draftGuard";
 import { useFocusNext } from "./focusNext";
 
 // Minecraft Admin (.impeccable/surfaces/route-minecraft.md, "Mods, 2026-11-10"): each
@@ -62,11 +62,7 @@ import { useFocusNext } from "./focusNext";
 // A switch on its way: which world and mod, and the setting asked for.
 type Pending = { world: string; mod: string; enabled: boolean; wait: string };
 
-// What the last switch did, or what a press made too soon waits for, and
-// which switch it was, so dismissing the note can hand focus back to it.
-// went: the switch went through, so the note ends with where a world's next
-// start happens.
-type Outcome = { world: string; mod: string; text: string; went?: boolean };
+type SwitchNotice = { kind: "waiting" | "changed" | "failed"; world: string; mod: string; text: string };
 
 // A switch's element id. An id can't hold ".", so two cells never share one.
 const switchId = (world: string, mod: string) => `mod-${world}.${mod}`;
@@ -80,11 +76,6 @@ function focusSwitch(id: string) {
 
 const STILL_UNAVAILABLE = "Checked just now. We still can’t load the mods.";
 
-// Sign out is there from the start, so the header doesn't shift when the
-// first answer lands; only a signed-out answer takes it away. With unsaved
-// goal changes it asks first, on a row of its own under the header's links.
-// Its button keeps its place there unseen, so no link moves under the
-// pointer. The yes goes through the same form.
 function AdminHeader({ signedOut }: { signedOut: boolean }) {
   const [leaving, setLeaving] = useState<"asking" | "confirmed" | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -92,7 +83,7 @@ function AdminHeader({ signedOut }: { signedOut: boolean }) {
   const focusNext = useFocusNext();
 
   const mayLeave = () => {
-    if (maySignOut()) return true;
+    if (beginSignOut()) return true;
     setLeaving("asking");
     focusNext(() => question.current);
     return false;
@@ -150,7 +141,7 @@ function AdminHeader({ signedOut }: { signedOut: boolean }) {
 export function MinecraftAdmin() {
   const [state, setState] = useState<AdminState>(START);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [outcome, setOutcome] = useState<SwitchNotice | null>(null);
   // The setting each cell had when the page first showed it this visit. A
   // cell that differs from its own is marked "Changed this visit" until it
   // is switched back or the page reloads.
@@ -285,64 +276,47 @@ export function MinecraftAdmin() {
     });
   }, [retry, state, load, say]);
 
-  // One switch at a time. A press on another meanwhile sends nothing and is
-  // not kept: the note says what to wait for. The answer is every world's
-  // mods as the backend now has them, so the page shows that rather than what
-  // was asked. When a switch doesn't go through, the page reads the list
-  // again, so it never shows a setting the backend doesn't have. If that read
-  // fails too, the page says it can't tell whether the switch went through.
-  const toggle = useCallback(
-    async (world: ModWorld, mod: Mod) => {
-      if (pending) {
-        if (pending.world === world.id && pending.mod === mod.id) return;
-        setOutcome({ world: world.id, mod: mod.id, text: pending.wait });
-        say(pending.wait);
-        return;
-      }
-      // The note goes with the wait it describes, whatever the answer is.
-      const settle = () => {
-        setPending(null);
-        setOutcome(null);
-      };
-      const enabled = !mod.enabled;
-      setPending({ world: world.id, mod: mod.id, enabled, wait: waitFor(world, mod) });
-      setOutcome(null);
-      const id = ++latest.current;
-      const answer = await switchMod(world.id, mod.id, enabled);
-      if (answer.kind === "mods") {
-        settle();
-        show(answer, id);
-        const now = answer.worlds.find((w) => w.id === world.id);
-        const after = now?.mods.find((m) => m.id === mod.id);
-        const went = Boolean(now && after);
-        const text = now && after ? switched(now, after) : unswitched("unknown_mod", mod.name);
-        setOutcome({ world: world.id, mod: mod.id, text, went });
-        const cue = launcherCue();
-        say(went ? `${text} ${cue.before}${cue.link}${cue.after}` : text);
-        return;
-      }
-      if (answer.kind !== "refused" && answer.kind !== "unavailable") {
-        settle();
-        show(answer, id);
-        return;
-      }
-      // Every switch stays locked until the list has been read again, so
-      // none is pressed against a setting that may be out of date.
-      const text = unswitched(answer.kind === "refused" ? answer.code : "unavailable", mod.name);
-      const { answer: reread, shown } = await load();
-      settle();
-      if (!shown) return;
-      if (reread.kind === "mods") {
-        setOutcome({ world: world.id, mod: mod.id, text });
-        say(text);
-      } else if (reread.kind === "unavailable" && answer.kind === "unavailable") {
-        const note = `We couldn’t tell whether ${mod.name} was switched in ${world.name}.`;
-        setState((s) => ({ ...s, mods: { kind: "unavailable", note } }));
-        say(note);
-      }
-    },
-    [pending, show, load, say],
-  );
+  const refreshAfterFailure = async (world: ModWorld, mod: Mod, reason: Parameters<typeof unswitched>[0]) => {
+    const { answer, shown } = await load();
+    setPending(null);
+    setOutcome(null);
+    if (!shown) return;
+    if (answer.kind === "mods") {
+      const text = unswitched(reason, mod.name);
+      setOutcome({ kind: "failed", world: world.id, mod: mod.id, text });
+      say(text);
+    } else if (answer.kind === "unavailable" && reason === "unavailable") {
+      const note = `We couldn’t tell whether ${mod.name} was switched in ${world.name}.`;
+      setState((s) => ({ ...s, mods: { kind: "unavailable", note } }));
+      say(note);
+    }
+  };
+
+  const toggle = async (world: ModWorld, mod: Mod) => {
+    if (pending) {
+      if (pending.world === world.id && pending.mod === mod.id) return;
+      setOutcome({ kind: "waiting", world: world.id, mod: mod.id, text: pending.wait });
+      say(pending.wait);
+      return;
+    }
+    const enabled = !mod.enabled;
+    setPending({ world: world.id, mod: mod.id, enabled, wait: waitFor(world, mod) });
+    setOutcome(null);
+    const id = ++latest.current;
+    const answer = await switchMod(world.id, mod.id, enabled);
+    if (answer.kind === "refused" || answer.kind === "unavailable") {
+      return refreshAfterFailure(world, mod, answer.kind === "refused" ? answer.code : "unavailable");
+    }
+    setPending(null);
+    setOutcome(null);
+    if (!show(answer, id) || answer.kind !== "mods") return;
+    const now = answer.worlds.find((w) => w.id === world.id);
+    const after = now?.mods.find((m) => m.id === mod.id);
+    const text = now && after ? switched(now, after) : unswitched("unknown_mod", mod.name);
+    setOutcome({ kind: after ? "changed" : "failed", world: world.id, mod: mod.id, text });
+    const cue = launcherCue();
+    say(after ? `${text} ${cue.before}${cue.link}${cue.after}` : text);
+  };
 
   const retryButton = (tactile: boolean) => (
     <button
@@ -531,7 +505,7 @@ function ModGrid({
   worlds: ModWorld[];
   first: Settings | null;
   pending: Pending | null;
-  outcome: Outcome | null;
+  outcome: SwitchNotice | null;
   onDismiss: () => void;
   onToggle: (world: ModWorld, mod: Mod) => void;
 }) {
@@ -745,16 +719,11 @@ function ModGrid({
 
       {pending && <span id="mca-waiting" hidden>{pending.wait}</span>}
 
-      {/* What the last switch did, or what a press made too soon waits for.
-          It sits under the grid and stays at the foot of the view while a
-          long list scrolls, so it never pushes the rows and is in sight
-          wherever the switch was. It goes at the next switch, at a new
-          search, or when dismissed. */}
       {outcome && (
         <div ref={notice} className="mca-outcome">
           <p>
             {outcome.text}
-            {outcome.went && (
+            {outcome.kind === "changed" && (
               <>
                 {" "}
                 {cue.before}
@@ -863,14 +832,6 @@ function WorldHead({ world, onReveal }: { world: ModWorld; onReveal: (mod: strin
   );
 }
 
-// A mod's switch in one world. It is a native checkbox with the switch role,
-// so it is reached and changed like any other; On or Off is written beside
-// it, never said by colour alone. While its own switch is on its way it shows
-// the setting asked for, says "Switching…" under it and takes no presses;
-// every other switch waits too, and the page answers a press on one. A switch
-// whose setting differs from the one the page first showed this visit says
-// CHANGED in the same place. The backend keeps no such mark, so a reload
-// clears it; the lead says when a change applies.
 function Switch({
   world,
   mod,

@@ -605,7 +605,6 @@ test("a new Blocks placed goal says what a missing count does and how to record 
   assert.match(replacing, /Start Creative with Ledger on, let it stop, then try again\.$/);
   assert.match(lastStopLine(null, blocks) ?? "", /If it’s missing, the goal won’t start\./);
   assert.ok(lastStopLine(set({ ...blocks, ended: true }), blocks));
-  // Editing a goal that is already counting needs no new reading.
   assert.equal(lastStopLine(set(blocks), blocks), null);
   assert.equal(lastStopLine(null, { counter: "crafted" }), null);
 });

@@ -1,10 +1,10 @@
 let drafts = 0;
-let signOutConfirmed = false;
+let signOut: "guarded" | "confirmed" | "submitted" = "guarded";
 const released = new Set<() => void>();
 
 const beforeUnload = (e: BeforeUnloadEvent) => {
-  if (signOutConfirmed) signOutConfirmed = false;
-  else e.preventDefault();
+  if (signOut !== "submitted") e.preventDefault();
+  signOut = "guarded";
 };
 
 export function holdDraft(): () => void {
@@ -12,18 +12,20 @@ export function holdDraft(): () => void {
   return () => {
     if (--drafts > 0) return;
     window.removeEventListener("beforeunload", beforeUnload);
-    signOutConfirmed = false;
+    signOut = "guarded";
     for (const stale of released) stale();
   };
 }
 
-export function maySignOut(): boolean {
-  return drafts === 0 || signOutConfirmed;
+export function beginSignOut(): boolean {
+  if (!drafts) return true;
+  if (signOut !== "confirmed") return false;
+  signOut = "submitted";
+  return true;
 }
 
-// The yes covers the sign-out sent with it, and the one leave that follows.
 export function confirmSignOut() {
-  signOutConfirmed = true;
+  if (drafts) signOut = "confirmed";
 }
 
 // watchSignOut calls stale when the question, or a yes that hasn't left the
@@ -31,7 +33,7 @@ export function confirmSignOut() {
 // the browser's history brings the page back.
 export function watchSignOut(stale: () => void): () => void {
   const withdraw = () => {
-    signOutConfirmed = false;
+    signOut = "guarded";
     stale();
   };
   released.add(withdraw);

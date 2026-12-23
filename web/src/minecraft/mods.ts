@@ -124,8 +124,6 @@ export function differingVersions(worlds: ModWorld[], { cells, version }: ModLin
   return named.size > 1 ? offered : [];
 }
 
-// detailsLabel names a row's one disclosure for what it opens: the rest of a
-// cut summary, the versions, or both. Empty when it would open nothing.
 export function detailsLabel(opens: { cut: boolean; differ: boolean }): string {
   if (opens.differ) return opens.cut ? "Details and versions" : "Compare versions";
   return opens.cut ? "More" : "";

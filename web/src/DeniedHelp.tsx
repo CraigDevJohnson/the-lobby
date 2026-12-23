@@ -2,12 +2,9 @@ import { useEffect, useState } from "react";
 import { fetchMe, type Me } from "./me";
 import { recovery, type Instead } from "./denied";
 
-// What a Denied panel says under its title: who to ask, which address is
-// signed in, and a Tool this Member can open instead when the page names
-// one. The header still offers Back to Tools. The address and the
-// grants are read when the panel shows and arrive after it, so this stands
-// outside the panel's alert and is never read out as a new one. A read that
-// fails, or finds nobody signed in, leaves the first line on its own.
+// The address and the grants are read when the panel shows and arrive after
+// it, so this stands outside the panel's alert and is never read out as a new
+// one.
 export function DeniedHelp({ instead }: { instead?: Instead }) {
   const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {

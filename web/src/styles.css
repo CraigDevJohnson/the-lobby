@@ -4729,8 +4729,6 @@ a:hover {
   container-type: inline-size;
 }
 
-/* Sign out's question takes a row under the header's links. The button keeps
-   its room and the links their row, so nothing moves under the pointer. */
 .mc-admin .page-header-inner:has(.mca-leave) {
   flex-wrap: wrap;
   row-gap: 0;
@@ -4744,7 +4742,7 @@ a:hover {
 
 @container (width > 48rem) {
   .page-header-inner:has(.mca-leave) .mc-header-nav {
-    min-height: 4.75rem;
+    min-height: inherit;
   }
 
   .mca-leave {
@@ -4906,8 +4904,6 @@ a:hover {
   font-weight: 600;
 }
 
-/* On Minecraft Admin, leads and quiet states read at body weight, so the
-   headings and actions stand out. A link among them is still an action. */
 .mc-admin :is(.mcx-lead, .mcx-quiet) {
   font-weight: 400;
 }
@@ -4975,8 +4971,6 @@ a:hover {
   row-gap: 0.875rem;
 }
 
-/* The question outranks its row's date and the notes under it, and the open
-   row ends well clear of the next backup. */
 .mcx-restore > .confirm-question {
   font: 700 1.1875rem/1.25 var(--font-display);
 }
@@ -5133,7 +5127,7 @@ a:hover {
   cursor: not-allowed;
 }
 
-.mcx [aria-disabled="true"] {
+.mcx [aria-disabled="true"]:where(:not([role="switch"])) {
   opacity: 0.7;
 }
 
@@ -5839,6 +5833,7 @@ a:hover {
 /* Give the mod description its 28rem before widening the world columns. */
 .mca-grid {
   --mca-pad: var(--mcx-pad);
+  --mca-tap-padding: 0.625rem;
   --mca-room: calc(min(100vw, var(--page-max)) - 2 * var(--gutter) - 28rem - 4px);
   display: grid;
   grid-template-columns:
@@ -6040,8 +6035,6 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-/* The version and the link wrap under a long name together, and apart only
-   where one line can't hold the two. */
 .mca-mod-facts {
   display: flex;
   flex: 1 1 auto;
@@ -6078,7 +6071,7 @@ a:hover {
 .mca-more::after {
   content: "";
   position: absolute;
-  inset: -0.625rem 0;
+  inset: calc(-1 * var(--mca-tap-padding)) 0;
 }
 
 .mca-newtab {
@@ -6232,9 +6225,7 @@ a:hover {
   cursor: pointer;
 }
 
-/* Named under the grid so a card's dimming of what can't be pressed never
-   shows the native checkbox while its switch waits. */
-.mca-grid .mca-switch input {
+.mca-switch input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -6426,15 +6417,12 @@ a:hover {
   padding: 0.5rem var(--mca-pad);
 }
 
-/* The 0.625rem over the name, and under More, is how far a link's or More's
-   tap area reaches past its words, so none runs into the row above or the
-   switch below. The switches' own 2.75rem keeps their lines apart. */
 .mca-grid[data-stacked] .mca-row > .mca-mod {
-  padding-block: 0.625rem 0.25rem;
+  padding-block: var(--mca-tap-padding) 0.25rem;
 }
 
 .mca-grid[data-stacked] .mca-row > .mca-mod:has(> :is(.mca-more, .mca-mod-name):last-child) {
-  padding-bottom: 0.625rem;
+  padding-bottom: var(--mca-tap-padding);
 }
 
 /* A summary found longer than two lines is cut to two until More is
