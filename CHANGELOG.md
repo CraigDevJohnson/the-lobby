@@ -4,6 +4,8 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Minecraft Admin marks the backup accepted for restore and keeps its date with the World when the list is closed.
+
 - Minecraft Admin shows which draft values will change after another admin saves a goal. It asks before signing out with unsaved edits. Backup times use your device’s time zone, and admins without Launcher access can return directly to Backups.
 - Minecraft Admin keeps enabled mod counts in reach on phones with room. The grid has tighter rows and a single button to compare versions across Worlds. **Mod page** opens the mod’s site. If a goal changes while you edit it, you can see the latest saved goal beside your draft options.
 - Minecraft Admin links each World’s enabled mod count to its switches. Backups explains how to check a World before a restore. Goals checks edited fields as you leave them and shows the last day in words. Section links stay in reach on wide screens, and the phone header takes less space.

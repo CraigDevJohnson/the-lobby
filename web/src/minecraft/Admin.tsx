@@ -46,7 +46,7 @@ import { arrivalSection, countsFit, FIND_KEYS, findModShortcut } from "./adminNa
 import { AdminSection, DisclosureMark, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
 import { useShownAgain } from "./useShownAgain";
-import type { Lost } from "./adminTools";
+import type { AcceptedRestores, Archive, Lost } from "./adminTools";
 import { beginSignOut, confirmSignOut, watchSignOut } from "./draftGuard";
 import { useFocusNext } from "./focusNext";
 
@@ -150,13 +150,13 @@ export function MinecraftAdmin() {
   // The Retry in view, on a panel in place of the page or in the Mods
   // section: on its way, or back with the same answer.
   const [retry, setRetry] = useState<"idle" | "checking" | "same">("idle");
-  // The worlds whose restore was accepted this visit. Every Restore of such
-  // a world stays off until the page is reloaded, whatever is drawn again,
-  // so the lock is kept here: the sections go while a panel takes the page
-  // and come back with nothing of their own.
-  const [restored, setRestored] = useState<ReadonlySet<string>>(() => new Set());
-  const accepted = useCallback((world: string) => {
-    setRestored((r) => (r.has(world) ? r : new Set(r).add(world)));
+  // The backup each world's accepted restore named this visit. Every Restore
+  // of such a world stays off until the page is reloaded, whatever is drawn
+  // again, so the lock is kept here: the sections go while a panel takes the
+  // page and come back with nothing of their own.
+  const [restored, setRestored] = useState<AcceptedRestores>(() => new Map());
+  const accepted = useCallback((world: string, backup: Archive) => {
+    setRestored((r) => (r.has(world) ? r : new Map(r).set(world, backup)));
   }, []);
   const latest = useRef(0);
   const problemTitle = useRef<HTMLParagraphElement>(null);
