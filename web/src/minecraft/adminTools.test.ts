@@ -11,6 +11,7 @@ import {
   listOf,
   lostAccess,
   madeAt,
+  madeParts,
   nameHelp,
   nameProblem,
   operatorLine,
@@ -130,7 +131,7 @@ test("outcomes say what happened, or that the page can't tell", () => {
   assert.match(operatorOutcome("add", steve, "Survival", "not_allowlisted"), /isn’t on the player list/);
   assert.equal(
     restoreOutcome("Creative", ""),
-    "The restore of Creative was accepted. Creative starts by itself once the backup is in place, which can take up to an hour, and the Launcher shows how it is going. Restore for Creative stays off on this page until it is reloaded.",
+    "The restore of Creative was accepted. Creative starts automatically once the backup is in place. This can take up to an hour. You can’t restore Creative again until you reload this page.",
   );
   // An accepted restore claims nothing about how it is going now.
   assert.doesNotMatch(restoreOutcome("Creative", ""), /under way|in progress|restoring/i);
@@ -229,6 +230,36 @@ test("a restore names the selected time, who can stop the world, and what change
     "Survival must be stopped. Use the Launcher or ask someone with Launcher access to stop it.",
     "You’ll lose changes since this backup. Survival starts again automatically, which can take up to an hour.",
   ]);
+});
+
+test("a backup's time reads as the reader's locale writes it, and never breaks before AM or PM", () => {
+  const made = new Date(2026, 10, 29, 18, 0);
+  assert.deepEqual(madeParts(made, "en-US"), ["Nov 29, 2026,", "6:00\u00a0PM"]);
+  // Vietnamese puts the time first, and Korean puts the day period before the hour.
+  assert.match(madeParts(made, "vi")[0], /^18:00/);
+  assert.match(madeParts(made, "ko")[1], /^\S+\u00a06:00$/);
+  const spaces = (text: string) => text.replace(/\s/g, " ");
+  for (const locale of [undefined, "en-US", "en-GB", "de", "fr-CA", "vi", "ko", "ja"]) {
+    const whole = made.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+    assert.equal(spaces(madeAt(made, locale)), spaces(whole));
+  }
+});
+
+test("each world says how to check it has stopped before its backups are shown", async () => {
+  const { module: { AdminTools } } = await runnerImport(import.meta.dirname + "/AdminToolsPanel.tsx");
+  const html = renderToStaticMarkup(
+    createElement(AdminTools, {
+      worlds: [{ id: "survival", name: "Survival" }, { id: "creative", name: "Creative" }],
+      ledger: { nextStart: "unknown", revealSwitch() {} },
+      onLost() {},
+      restored: new Set(),
+      onRestored() {},
+    }),
+  );
+  for (const world of ["Survival", "Creative"]) {
+    assert.match(html, new RegExp(`<a[^>]*href="/minecraft"[^>]*>Check ${world} on the Launcher</a>`));
+    assert.ok(html.includes(`Ask someone with Launcher access if ${world} has stopped.`));
+  }
 });
 
 test("the restore question tells two backups of a world apart by when they were made", () => {

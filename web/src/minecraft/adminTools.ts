@@ -155,10 +155,22 @@ export function sizeOf(bytes: number): string {
   return `${(bytes / 1e9).toFixed(1)} GB`;
 }
 
-// When an archive was made, in the reader's own time.
-export function madeAt(made: Date): string {
-  return made.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const CLOCK = new Set(["hour", "minute", "dayPeriod"]);
+
+// When an archive was made, in the reader's own time: the date and the
+// clock time, in the order their locale puts them. A line may break between
+// the two, and never inside the clock time.
+export function madeParts(made: Date, locale?: string): string[] {
+  const parts = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).formatToParts(made);
+  const clock = parts.map((p) => CLOCK.has(p.type));
+  const from = clock.indexOf(true);
+  const to = clock.lastIndexOf(true) + 1;
+  const text = (start: number, end?: number) => parts.slice(start, end).map((p) => p.value).join("").trim();
+  return [text(0, from), text(from, to).replace(/\s/g, "\u00a0"), text(to)].filter(Boolean);
 }
+
+// The same words on one line, for a sentence or a control's name.
+export const madeAt = (made: Date, locale?: string) => madeParts(made, locale).join(" ");
 
 // nameProblem says what is wrong with a name before the server is asked, by
 // the server's own rules. Empty when it could be a player's name.
@@ -313,7 +325,7 @@ export function restoreQuestion(world: string, when: string) {
 export function restoreOutcome(world: string, code: string): string {
   switch (code) {
     case "":
-      return `The restore of ${world} was accepted. ${world} starts by itself once the backup is in place, which can take up to an hour, and the Launcher shows how it is going. Restore for ${world} stays off on this page until it is reloaded.`;
+      return `The restore of ${world} was accepted. ${world} starts automatically once the backup is in place. This can take up to an hour. You can’t restore ${world} again until you reload this page.`;
     case "not_stopped":
       return `${world} has to be stopped first. Stop it on the Launcher or ask someone with Launcher access to stop ${world}, then try again. Stopping saves a backup.`;
     case "unknown_world":

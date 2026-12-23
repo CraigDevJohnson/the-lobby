@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Confirm } from "../Confirm";
 import {
   afterRead,
@@ -13,6 +13,7 @@ import {
   getPlayers,
   lostAccess,
   madeAt,
+  madeParts,
   nameHelp,
   nameProblem,
   operatorLine,
@@ -747,7 +748,7 @@ function WorldBackups({
 }) {
   const [archives, setArchives] = useState<Archive[] | "failed" | "closed" | "loading">("closed");
   const [count, setCount] = useState(BACKUPS_PAGE);
-  // The backup whose Restore is asking first, and the one on its way.
+  // The backup whose restore is under review, and the one on its way.
   const [asking, setAsking] = useState("");
   const [restoring, setRestoring] = useState("");
   const [refused, setRefused] = useState("");
@@ -829,14 +830,23 @@ function WorldBackups({
   return (
     <div ref={box} className="mcx-world">
       <WorldHeading name={world.name} scope="backups" />
+      {!line && (
+        <p className="mcx-check">
+          <a className="mcx-next" href="/minecraft">Check {world.name} on the Launcher</a>{" "}
+          <span>Can’t open it? Ask someone with Launcher access if {world.name} has stopped.</span>
+        </p>
+      )}
       <button
-        className="quiet-button"
+        className="mcx-toggle"
         type="button"
         aria-expanded={open}
         aria-disabled={loading || restoring !== "" || undefined}
         data-busy={loading || undefined}
         onClick={(e) => (open ? hide() : show(e.currentTarget))}
       >
+        <svg className="mcx-toggle-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M6 9.5l6 6 6-6" />
+        </svg>
         {loading ? (
           "Loading the backups…"
         ) : (
@@ -855,9 +865,14 @@ function WorldBackups({
       {shown.length > 0 && (
         <ul ref={list} className="mcx-list" role="list">
           {shown.map((a) => (
-            <li key={a.name} className="mcx-item">
+            <li key={a.name} className="mcx-item mcx-backup">
               <span className="mcx-name">
-                {madeAt(a.made)} {sizeOf(a.size) && <span className="mcx-tag">{sizeOf(a.size)}</span>}
+                {madeParts(a.made).map((part) => (
+                  <Fragment key={part}>
+                    <span className="mcx-made">{part}</span>{" "}
+                  </Fragment>
+                ))}
+                {sizeOf(a.size) && <span className="mcx-tag">{sizeOf(a.size)}</span>}
               </span>
               {asking === a.name ? (
                 <Confirm
@@ -880,7 +895,7 @@ function WorldBackups({
                   aria-describedby={restoreAccepted ? saidId : undefined}
                   onClick={() => ask(a.name)}
                 >
-                  Restore<span className="visually-hidden"> the backup from {madeAt(a.made)}</span>
+                  Review restore<span className="visually-hidden"> of the backup from {madeAt(a.made)}</span>
                 </button>
               )}
             </li>
@@ -897,7 +912,11 @@ function WorldBackups({
         {line && (
           <>
             {line}
-            {refused !== "unknown_world" && <a className="mcx-next" href="/minecraft">Open the Launcher</a>}
+            {refused !== "unknown_world" && (
+              <a className="mcx-next" href="/minecraft">
+                {restoreAccepted ? "Check progress on the Launcher" : "Open the Launcher"}
+              </a>
+            )}
           </>
         )}
       </p>

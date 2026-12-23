@@ -4952,6 +4952,96 @@ a:hover {
   margin-top: 0.75rem;
 }
 
+/* How to tell that a world has stopped, over its backups whether or not
+   they are shown: the way to the Launcher, and what to do without it. */
+.mcx-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-top: 0.25rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mcx-check .mcx-next {
+  font-weight: 600;
+}
+
+/* Shows and hides a world's backups. It has no outline, so it reads as
+   lighter than the buttons that act on a backup, and its chevron turns when
+   the list is open. The chevron lines up with the words over it. */
+.mcx-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  margin-left: -0.625rem;
+  padding: 0.4rem 0.75rem 0.4rem 0.375rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--navy);
+  font: 600 1.0625rem/1.2 var(--font-display);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+}
+
+.mcx-toggle:hover:where(:not([aria-disabled="true"])) {
+  background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
+}
+
+.mcx-toggle[aria-disabled="true"]:not([data-busy]) {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.mcx-toggle-mark {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 160ms var(--ease-out);
+}
+
+.mcx-toggle[aria-expanded="true"] .mcx-toggle-mark {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mcx-toggle-mark {
+    transition: none;
+  }
+}
+
+/* The toggle's own height already parts it from the list. */
+.mcx-toggle ~ .mcx-list {
+  margin-top: 0.25rem;
+}
+
+/* The question's focus ring stays clear of the size over it. */
+.mcx-backup {
+  row-gap: 0.75rem;
+}
+
+/* A backup's date and its time each keep to one line while they fit, so the
+   line breaks between them, and its size goes under both. */
+.mcx-made {
+  display: inline-block;
+}
+
+.mcx-backup .mcx-tag {
+  display: block;
+  margin-left: 0;
+}
+
 /* An empty live region stays in the accessibility tree, so what it says
    later is read out, and takes no room: the space between lines is a
    margin only a line with words has, where a grid gap would also part the
@@ -5054,6 +5144,11 @@ a:hover {
 
   .mc-admin .mcx-item > :not(.mcx-name) {
     margin-left: auto;
+  }
+
+  /* Room for a date on one line, or the button goes under it. */
+  .mc-admin .mcx-backup > .mcx-name {
+    flex-basis: 6.75em;
   }
 
   .mc-admin .mcx-item > .mcx-confirm {
