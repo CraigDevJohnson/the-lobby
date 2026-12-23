@@ -4387,6 +4387,7 @@ a:hover {
    ---------- */
 
 .mca {
+  position: relative;
   margin-top: 2rem;
 }
 
@@ -4507,6 +4508,26 @@ a:hover {
 
 .mc-admin .mcx {
   max-width: var(--mc-admin-width);
+}
+
+/* Where larger text leaves room for only a few words a line, the lead is cut
+   to a few words so the section picker stays on the first screen. */
+.mca-lead {
+  container-type: inline-size;
+}
+
+.mca-lead-short {
+  display: none;
+}
+
+@container (width < 16rem) {
+  .mca-lead-full {
+    display: none;
+  }
+
+  .mca-lead-short {
+    display: inline;
+  }
 }
 
 .mca-jump:not([data-sticky="picker"]) {
@@ -4712,11 +4733,14 @@ a:hover {
   min-height: 2.75rem;
 }
 
-.mca-jump[data-sticky] ~ .mcx .mcx-back:not(:focus-visible) {
+.mca-jump[data-sticky] ~ .mcx .mcx-back:not(:focus-visible),
+.mca-past:not(:focus-visible) {
   position: absolute;
   width: 1px;
   height: 1px;
   min-height: 0;
+  padding: 0;
+  border: 0;
   overflow: hidden;
   clip-path: inset(50%);
 }
@@ -4834,6 +4858,11 @@ a:hover {
    ring only to a keyboard; the card's top edge stays in view above it. */
 .mc-admin .mcx .mcx-title {
   scroll-margin-top: 2rem;
+}
+
+/* The row's taller heads need more, so its rule stays off the card's edge. */
+.mca-jump[data-sticky="row"] ~ .mcx .mcx-title {
+  scroll-margin-top: 2.75rem;
 }
 
 .mcx-head {
@@ -5873,6 +5902,10 @@ a:hover {
   caret-color: var(--navy);
 }
 
+.mca-find .mcx-help {
+  margin-top: 0;
+}
+
 .mca-search input::placeholder {
   color: var(--navy);
   opacity: 0.72;
@@ -5895,6 +5928,28 @@ a:hover {
   flex-basis: 100%;
   min-height: 1lh;
   font-variant-numeric: tabular-nums;
+}
+
+.mca-past {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  width: fit-content;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.mca-past:focus-visible {
+  margin: 0 var(--mcx-pad) 1rem;
+}
+
+@media (min-width: 32rem) {
+  .mca-find + .mca-past:focus-visible {
+    position: absolute;
+    right: 0;
+    margin-bottom: 0;
+    transform: translateY(calc(-100% - 0.5rem));
+  }
 }
 
 /* Give the mod description its 28rem before widening the world columns. */
@@ -6161,9 +6216,7 @@ a:hover {
 }
 
 .mca-more {
-  display: flex;
-  align-items: center;
-  gap: 0.125rem;
+  display: block;
   width: fit-content;
   min-height: 1.5rem;
   margin-top: 0.375rem;
@@ -6172,6 +6225,7 @@ a:hover {
   background: none;
   color: var(--navy);
   font: 600 0.9375rem/1.2 var(--font-body);
+  text-align: start;
   text-decoration: underline;
   text-decoration-thickness: 0.09em;
   text-underline-offset: 0.22em;
@@ -6180,6 +6234,11 @@ a:hover {
 
 .mca-more:hover {
   text-decoration-thickness: 0.14em;
+}
+
+.mca-more .mca-chevron {
+  margin-left: 0.125rem;
+  vertical-align: -0.25em;
 }
 
 .mca-more::after {
@@ -7402,6 +7461,11 @@ a:hover {
     padding: 0.5rem 2.25rem 0.5rem 0.625rem;
     background-position: right 0.5rem center;
     background-size: 1.25rem;
+  }
+
+  .mcx.mca-mods {
+    --mcx-pad: 0.5rem;
+    padding-top: 1.25rem;
   }
 
   .mca-grid[data-stacked] .mca-cell {

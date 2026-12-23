@@ -46,6 +46,7 @@ import { arrivalSection, countsFit, FIND_KEYS, findModShortcut } from "./adminNa
 import { AdminSection, DisclosureMark, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
 import { announcer } from "./announce";
+import { useMedia } from "./useMedia";
 import { useShownAgain } from "./useShownAgain";
 import { SLOW_AFTER, type AcceptedRestores, type Archive, type Lost } from "./adminTools";
 import { beginSignOut, confirmSignOut, watchSignOut } from "./draftGuard";
@@ -372,7 +373,10 @@ export function MinecraftAdmin() {
           Minecraft Admin
         </h1>
         {(scene === "checking" || scene === "signed-out" || granted) && (
-          <p className="mc-lead">Choose mods, set family goals, manage player access and restore backups.</p>
+          <p className="mc-lead mca-lead">
+            <span className="mca-lead-full">Choose mods, set family goals, manage player access and restore backups.</span>
+            <span className="mca-lead-short">Manage your worlds.</span>
+          </p>
         )}
 
         <noscript>
@@ -539,6 +543,8 @@ function ModGrid({
   const lines = useMemo(() => modGrid(worlds), [worlds]);
   const shown = useMemo(() => findMods(lines, query), [lines, query]);
   const finding = lines.length >= FIND_FROM;
+  const shortField = useMedia("(max-width: 19rem)");
+  const hint = useId();
   const mac = navigator.platform.startsWith("Mac");
 
   const stacked = useStacked(worlds.length);
@@ -622,17 +628,25 @@ function ModGrid({
               aria-keyshortcuts={FIND_KEYS}
               type="search"
               value={query}
-              placeholder="Name or what it does"
+              placeholder={shortField ? undefined : "Name or what it does"}
+              aria-describedby={shortField ? hint : undefined}
               autoComplete="off"
               spellCheck={false}
               onChange={(e) => refine(e.target.value)}
             />
           </label>
+          {shortField && <p id={hint} className="mcx-help">By name or what it does.</p>}
           <p className="mca-count" aria-live="polite">
             {countLine({ total: lines.length, matching: shown.length, query })}
           </p>
         </div>
       )}
+
+      {/* The way past the grid's many Tab stops: next after the search, so
+          Alt+/ then Tab reaches it from any row. */}
+      <a className="mca-past" href="#goals">
+        Skip to Goals
+      </a>
 
       {/* The table is built from divs so each row can share the card's
           columns. The two row groups are there for assistive technology only
@@ -943,7 +957,8 @@ function ModDetails({
       {label && (
         <button className="mca-more" type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           {label}<span className="visually-hidden"> {differ ? "for" : "about"} {name}</span>
-          <DisclosureMark />
+          {/* As on the mod's link, a word joiner keeps the mark with the last word. */}
+          <span aria-hidden="true">{"\u2060"}<DisclosureMark /></span>
         </button>
       )}
       {differ && open && (
