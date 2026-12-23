@@ -143,7 +143,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const narrow = useMedia("(max-width: 24rem)");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [read, setRead] = useState<Reading>("loading");
-  const [asked, setAsked] = useState(false);
+  const [retriedHere, setRetriedHere] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const staleDraft = draft !== null && draft.revision !== settings?.revision;
   const dirty = staleDraft || (draft !== null && hasChanges(draft));
@@ -196,7 +196,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     }
     setSettings(got.settings);
     setRead("ready");
-    setAsked(false);
+    setRetriedHere(false);
     setSaid("");
     return "loaded";
   }, [world.id, onLost, focusNext]);
@@ -207,12 +207,12 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   });
   const retryGoal = async () => {
     if (checking) return;
-    setAsked(true);
+    setRetriedHere(true);
     if ((await start()) === "loaded") setSaid(`Checked the goal in ${world.name}.`);
   };
   const unread = read === "failed" || read === "retrying";
   const retryTogether = () => {
-    if (!checking) setAsked(false);
+    if (!checking) setRetriedHere(false);
     return start();
   };
   useFailedRead("goals", unread ? retryTogether : undefined, !!busy || !!asking);
@@ -427,7 +427,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const preview = reviewed ? keepPreview(form, reviewed, goal) : [];
   const submitLabel = saveLabel(goal, form);
   const keepId = `${ids}-keep`;
-  const keptAudience = draft?.kept && !conflict && asking !== "clear" ? audienceLine(form) : null;
+  const keptAudience = draft?.keptAfterConflict && !conflict && asking !== "clear" ? audienceLine(form) : null;
   const keptAudienceId = `${ids}-kept-audience`;
   const closedLines = closedProblems(problems);
   if (conflict) closedLines.push(GOAL_CHANGED);
@@ -485,7 +485,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
       <p className="mcx-said" role="status">
         {!open && busy
           ? busy === "clear" ? "Clearing the goal…" : "Saving the goal…"
-          : unread ? unreadLine(world.name, read, asked) : said}
+          : unread ? unreadLine(world.name, read, retriedHere) : said}
       </p>
       {!open && closedLines.map((line) => <p key={line} className="mcx-error mcg-problem" role="alert">{line}</p>)}
       {settings && open && (
@@ -676,7 +676,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                   aria-describedby={reviewed ? keepId : undefined}
                   onClick={() => {
                     if (!reviewed) return;
-                    setDraft({ ...reviewed, kept: true });
+                    setDraft({ ...reviewed, keptAfterConflict: true });
                     setProblems(recheck(problems, reviewed.form, reviewed, goal));
                     setWriteConflict(false);
                     setSaid(keptLine(goal));

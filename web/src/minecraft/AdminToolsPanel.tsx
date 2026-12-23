@@ -11,7 +11,6 @@ import {
   getArchives,
   getOperators,
   getPlayers,
-  hasRow,
   lostAccess,
   madeAt,
   madeParts,
@@ -24,8 +23,9 @@ import {
   removeQuestion,
   restoreAccepted,
   restoreArchive,
+  restorePosition,
   restoreQuestion,
-  restoreRefused,
+  restoreProblem,
   retireOperator,
   samePlayer,
   sectionWorlds,
@@ -116,9 +116,7 @@ function useSlow(waiting: boolean) {
 
 // worlds: the worlds the mods last listed this visit, or null when they
 // haven't been read. onLost: a read or a change was answered signed out or
-// no access, which the page takes at once. restored: the backups whose
-// restore was accepted this visit, which the page keeps, so the lock
-// outlasts these sections being taken away and shown again.
+// no access, which the page takes at once.
 export function AdminTools({
   worlds: listed,
   modsFailed,
@@ -196,7 +194,7 @@ export function AdminTools({
       <Backups
         worlds={worlds}
         found={found}
-        retryWorlds={checkOperators}
+        retryOperators={checkOperators}
         restored={restored}
         onRestored={onRestored}
         onLost={onLost}
@@ -210,8 +208,7 @@ export function AdminTools({
 // already exists and sections that fail together are read out in turn.
 // stale: a list read earlier this visit is still shown, so this is one
 // quiet line over it rather than a status in its place. A Retry that still
-// fails is the alert. Retry stays outside both live regions. focusLoaded
-// takes focus from this Retry when it brings the list.
+// fails is the alert. Retry stays outside both live regions.
 function Unread({
   failed,
   what,
@@ -305,7 +302,6 @@ function Players({
   const busy = pending !== null || undefined;
   const slow = useSlow(pending !== null);
 
-  // The name takes focus only if focus hasn't moved since Add player was pressed.
   const refuse = (why: string, pressed: Element | null) => {
     setProblem(why);
     if (document.activeElement === pressed) focusNext(() => field.current);
@@ -739,20 +735,17 @@ function RestoreQuestion({ world, made }: { world: string; made: Date }) {
   );
 }
 
-// retryWorlds reads the operators again, which list every world, for when
-// the page has no worlds from the mods either. Operators reports that read's
-// failure for both. restored: the backups whose restore was accepted this visit.
 function Backups({
   worlds,
   found,
-  retryWorlds,
+  retryOperators,
   restored,
   onRestored,
   onLost,
 }: {
   worlds: World[];
   found: WorldsRead;
-  retryWorlds: Retry;
+  retryOperators: Retry;
   restored: AcceptedRestores;
   onRestored: (world: string, backup: Archive) => void;
   onLost: (code: Lost) => void;
@@ -769,7 +762,7 @@ function Backups({
       <Unread
         failed={found === "unavailable"}
         what="the worlds"
-        retry={retryWorlds}
+        retry={retryOperators}
         focusLoaded={() => focusNext(() => title.current)}
       />
       {found === "stale" && <p className="mcx-quiet">The world list may be out of date.</p>}
@@ -788,9 +781,6 @@ function Backups({
   );
 }
 
-// accepted: the backup whose restore of this world was accepted this visit.
-// What came of a restore is one status. An accepted one is said in its
-// backup's row, or under the world's name while that row isn't shown.
 function WorldBackups({
   world,
   accepted,
@@ -806,7 +796,7 @@ function WorldBackups({
   const [count, setCount] = useState(BACKUPS_PAGE);
   const [asking, setAsking] = useState("");
   const [restoring, setRestoring] = useState("");
-  const [refused, setRefused] = useState("");
+  const [problemCode, setProblemCode] = useState("");
   const saidId = useId();
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -863,7 +853,7 @@ function WorldBackups({
   const ask = (name: string) => {
     if (restoring || accepted) return;
     setAsking(name);
-    setRefused("");
+    setProblemCode("");
     focusNext(() => question.current);
   };
 
@@ -876,26 +866,27 @@ function WorldBackups({
   const restore = async (a: Archive) => {
     if (restoring || accepted) return;
     setRestoring(a.name);
-    setRefused("");
+    setProblemCode("");
     const code = await restoreArchive(world.id, a.name);
     setRestoring("");
     if (lostAccess(code)) return onLost(code);
     setAsking("");
     if (code === "") onRestored(world.id, a);
-    else setRefused(code);
+    else setProblemCode(code);
     // The question and its buttons are gone, so focus goes to what happened.
     focusNext(() => saidLine.current);
   };
 
   const shown = Array.isArray(archives) ? archives.slice(0, count) : [];
   const busy = restoring !== "" || accepted !== undefined || undefined;
-  const line = accepted ? restoreAccepted(world.name, madeAt(accepted.made)) : refused ? restoreRefused(world.name, refused) : "";
-  const said = (
+  const position = restorePosition(shown, accepted);
+  const line = accepted ? restoreAccepted(world.name, madeAt(accepted.made)) : problemCode ? restoreProblem(world.name, problemCode) : "";
+  const resultLine = (
     <p ref={saidLine} id={saidId} className="mcx-said" role="status" tabIndex={-1}>
       {line && (
         <>
           {line}
-          {refused !== "unknown_world" && (
+          {problemCode !== "unknown_world" && (
             <a ref={saidLink} className="mcx-next" href="/minecraft">
               {accepted ? "Check progress on the Launcher" : "Open the Launcher"}
             </a>
@@ -932,7 +923,7 @@ function WorldBackups({
           </>
         )}
       </button>
-      {accepted && !hasRow(shown, accepted) && said}
+      {position === "world" && resultLine}
       <Unread failed={archives === "failed"} what={`${world.name}’s backups`} retry={retry} focusLoaded={focusResult} />
       {Array.isArray(archives) && archives.length === 0 && (
         <p className="mcx-quiet" tabIndex={-1}>
@@ -975,7 +966,7 @@ function WorldBackups({
                   Review restore<span className="visually-hidden"> of the backup from {madeAt(a.made)}</span>
                 </button>
               )}
-              {a.name === accepted?.name && said}
+              {position === "row" && a.name === accepted?.name && resultLine}
             </li>
           ))}
         </ul>
@@ -986,7 +977,7 @@ function WorldBackups({
           <span className="visually-hidden"> backups of {world.name}</span>
         </button>
       )}
-      {!accepted && said}
+      {position === "after-list" && resultLine}
     </div>
   );
 }

@@ -164,9 +164,7 @@ export function MinecraftAdmin() {
   // is switched back or the page reloads.
   const [first, setFirst] = useState<Settings | null>(null);
   const [said, setSaid] = useState("");
-  // The Retry in view, on a panel in place of the page or in the Mods
-  // section, came back with the same answer.
-  const [same, setSame] = useState(false);
+  const [retryUnchanged, setRetryUnchanged] = useState(false);
   // The backup each world's accepted restore named this visit. Every Restore
   // of such a world stays off until the page is reloaded, whatever is drawn
   // again, so the lock is kept here: the sections go while a panel takes the
@@ -186,7 +184,6 @@ export function MinecraftAdmin() {
 
   const [{ say, clear: hush }] = useState(() => announcer(setSaid));
 
-  // Whatever took the grant away, words about the sections go with them.
   useLayoutEffect(() => {
     if (state.access !== "granted") hush();
   }, [state.access, hush]);
@@ -200,7 +197,7 @@ export function MinecraftAdmin() {
     }
     setState((s) => afterMods(s, answer));
     if (answer.kind === "mods") setFirst((f) => firstSeen(f, answer.worlds));
-    setSame(false);
+    setRetryUnchanged(false);
     return true;
   }, [focusNext]);
 
@@ -230,7 +227,7 @@ export function MinecraftAdmin() {
       if (access.current !== "granted") return;
       ++latest.current;
       setState((s) => afterMods(s, lostAnswer(code)));
-      setSame(false);
+      setRetryUnchanged(false);
       focusNext(() => problemTitle.current);
     },
     [focusNext],
@@ -286,7 +283,7 @@ export function MinecraftAdmin() {
     if (!shown) return;
     const now = adminScene(afterMods(state, answer));
     if (now === was) {
-      setSame(true);
+      setRetryUnchanged(true);
       say(was === "access-failed" ? STILL_NO_ACCESS : was === "no-worlds" ? NO_WORLDS.still : STILL_UNAVAILABLE);
       return;
     }
@@ -442,7 +439,7 @@ export function MinecraftAdmin() {
             detail={scene === "access-failed" ? "This doesn’t mean your access has changed." : "Nothing has been switched."}
           >
             {retryButton(true)}
-            {same && !checking && (
+            {retryUnchanged && !checking && (
               <p className="mc-rechecked" aria-hidden="true">{scene === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
             )}
           </Problem>
@@ -466,14 +463,14 @@ export function MinecraftAdmin() {
                   detail={modsNotice(mods)}
                 >
                   {retryButton(false)}
-                  {same && !checking && <p className="mc-rechecked" aria-hidden="true">{STILL_UNAVAILABLE}</p>}
+                  {retryUnchanged && !checking && <p className="mc-rechecked" aria-hidden="true">{STILL_UNAVAILABLE}</p>}
                 </Problem>
               )}
 
               {scene === "no-worlds" && (
                 <Problem titleRef={problemTitle} className="mca-notice" title={NO_WORLDS.title} detail={NO_WORLDS.detail} calm>
                   {retryButton(false)}
-                  {same && !checking && <p className="mc-rechecked" aria-hidden="true">{NO_WORLDS.still}</p>}
+                  {retryUnchanged && !checking && <p className="mc-rechecked" aria-hidden="true">{NO_WORLDS.still}</p>}
                 </Problem>
               )}
 

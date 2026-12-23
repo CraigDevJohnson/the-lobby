@@ -9,7 +9,6 @@ import {
   BACKUPS_PAGE,
   current,
   emptyPlayerAndOperatorLists,
-  hasRow,
   listOf,
   lostAccess,
   madeAt,
@@ -26,8 +25,9 @@ import {
   playerOutcome,
   removeQuestion,
   restoreAccepted,
+  restorePosition,
   restoreQuestion,
-  restoreRefused,
+  restoreProblem,
   retireOperator,
   sectionWorlds,
   showMore,
@@ -143,8 +143,8 @@ test("outcomes say what happened, or that the page can't tell", () => {
   );
   // An accepted restore claims nothing about how it is going now.
   assert.doesNotMatch(accepted, /under way|in progress|restoring/i);
-  assert.match(restoreRefused("Creative", "not_stopped"), /has to be stopped first/);
-  assert.match(restoreRefused("Creative", "unavailable"), /couldn’t tell/);
+  assert.match(restoreProblem("Creative", "not_stopped"), /has to be stopped first/);
+  assert.match(restoreProblem("Creative", "unavailable"), /couldn’t tell/);
 });
 
 const survival = { id: "survival", name: "Survival" };
@@ -272,7 +272,6 @@ test("a backup's time reads as the reader's locale writes it, and never breaks b
   }
 });
 
-// Minecraft Admin's sections as they first draw, with every backup list closed.
 async function sections(worlds: World[], restored: AcceptedRestores = new Map()) {
   const { module: { AdminTools } } = await runnerImport(import.meta.dirname + "/AdminToolsPanel.tsx");
   return renderToStaticMarkup(
@@ -317,11 +316,11 @@ test("an accepted backup has its row only while a read lists it and enough backu
     parseArchives({ archives: days.map((day) => ({ name: `202610${String(day).padStart(2, "0")}T031500Z.tar.gz` })) })!;
   const [accepted] = read([1]);
   const again = read([1, 2, 3, 4, 5, 16]);
-  assert.equal(hasRow(again.slice(0, BACKUPS_PAGE), accepted), false);
-  assert.equal(hasRow(again, accepted), true);
-  assert.equal(hasRow(read([2, 3]), accepted), false);
-  assert.equal(hasRow([], accepted), false);
-  assert.equal(hasRow(again, undefined), false);
+  assert.equal(restorePosition(again.slice(0, BACKUPS_PAGE), accepted), "world");
+  assert.equal(restorePosition(again, accepted), "row");
+  assert.equal(restorePosition(read([2, 3]), accepted), "world");
+  assert.equal(restorePosition([], accepted), "world");
+  assert.equal(restorePosition(again, undefined), "after-list");
 });
 
 test("the restore question tells two backups of a world apart by when they were made", () => {
@@ -335,9 +334,9 @@ test("the restore question tells two backups of a world apart by when they were 
 });
 
 test("an admin without Launcher access can tell a player what to do after a refused or uncertain restore", () => {
-  assert.match(restoreRefused("Creative", "not_stopped"), /ask someone with Launcher access to stop Creative/);
-  assert.match(restoreRefused("Survival", "unavailable"), /ask someone with access to check Survival/);
-  assert.doesNotMatch(restoreRefused("Survival", "unknown_world"), /ask someone/);
+  assert.match(restoreProblem("Creative", "not_stopped"), /ask someone with Launcher access to stop Creative/);
+  assert.match(restoreProblem("Survival", "unavailable"), /ask someone with access to check Survival/);
+  assert.doesNotMatch(restoreProblem("Survival", "unknown_world"), /ask someone/);
 });
 
 test("the example for each edition passes its name check", () => {

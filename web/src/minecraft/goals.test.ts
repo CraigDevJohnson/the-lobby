@@ -528,9 +528,9 @@ test("a kept draft says what Members see, or that it needs choosing, until the n
   assert.equal(audienceLine(reviewDraft(draft, later).form), "What Members see: Family total, usernames and scores.");
   assert.equal(audienceLine(reviewDraft(draft, original).form), "What Members see: Family total only.");
   assert.equal(audienceLine(reviewDraft(draft, cleared).form), "What Members see: Not chosen yet.");
-  const kept = { ...reviewDraft(draft, later), kept: true };
+  const kept = { ...reviewDraft(draft, later), keptAfterConflict: true };
   for (const change of [{ target: "601" }, { endDate: "2027-01-04" }, { leaderboard: false }, { counter: "logs" as const }]) {
-    assert.equal(editDraft(kept, later, change).kept, undefined);
+    assert.equal(editDraft(kept, later, change).keptAfterConflict, undefined);
   }
 });
 

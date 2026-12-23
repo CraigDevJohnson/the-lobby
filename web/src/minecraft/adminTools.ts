@@ -12,7 +12,6 @@ export type World = { id: string; name: string };
 export type WorldOperators = { id: string; operators: Player[] };
 export type Archive = { name: string; size: number; made: Date };
 
-// The backup whose restore was accepted this visit, by its world's id.
 export type AcceptedRestores = ReadonlyMap<string, Archive>;
 
 const byName = new Intl.Collator("en", { sensitivity: "base", numeric: true });
@@ -106,8 +105,6 @@ export function sectionWorlds(mods: World[] | null, operators: WorldOperators[] 
   return worlds;
 }
 
-// worldsRead is what the page knows of the worlds, which come from the mods
-// and the operators. Only a list its newest read gave can say there are none.
 export type WorldsRead = "listed" | "stale" | "loading" | "empty" | "was-empty" | "unavailable";
 export function worldsRead(mods: { list: World[] | null; failed: boolean }, operators: Listing<WorldOperators[]>): WorldsRead {
   if (mods.list?.length || operators.list?.length) return mods.failed && operators.failed ? "stale" : "listed";
@@ -333,19 +330,16 @@ export function restoreQuestion(world: string, when: string) {
   };
 }
 
-// What the page says once a restore is accepted. The world's backups take no
-// restore until the page is reloaded, and the line stays. The page reads no
-// status, so it says only what it was told.
 export function restoreAccepted(world: string, when: string): string {
   return `Restore accepted for ${world} with the backup from ${when}. ${world} starts on its own once the backup is in place. This can take up to an hour. You can’t restore ${world} again until you reload this page.`;
 }
 
-// Whether a backup has a row among those shown. Each read makes its own
-// entries, so a backup is known by its name.
-export const hasRow = (shown: Archive[], backup: Archive | undefined) => shown.some((a) => a.name === backup?.name);
+export function restorePosition(shown: Archive[], accepted: Archive | undefined) {
+  if (!accepted) return "after-list";
+  return shown.some((a) => a.name === accepted.name) ? "row" : "world";
+}
 
-// What the page says after asking for a restore it wasn't told was accepted.
-export function restoreRefused(world: string, code: string): string {
+export function restoreProblem(world: string, code: string): string {
   switch (code) {
     case "not_stopped":
       return `${world} has to be stopped first. Stop it on the Launcher or ask someone with Launcher access to stop ${world}, then try again. Stopping saves a backup.`;

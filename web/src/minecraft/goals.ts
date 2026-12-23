@@ -317,8 +317,7 @@ export function startingForm(goal: Goal | null, now = new Date()): Form {
 }
 
 type Typed = "target" | "endDate";
-// kept marks a draft kept over a changed goal, until its next edit.
-export type Draft = { form: Form; initial: Form; revision: number; edited: readonly Typed[]; kept?: boolean };
+export type Draft = { form: Form; initial: Form; revision: number; edited: readonly Typed[]; keptAfterConflict?: boolean };
 
 export function editDraft(draft: Draft | null, settings: Settings, change: Partial<Form>, now = new Date()): Draft {
   const initial = draft?.initial ?? startingForm(settings.goal, now);
@@ -470,9 +469,8 @@ export const GOAL_CHANGED = "The saved goal changed. Review it before continuing
 
 export type Reading = "loading" | "ready" | "failed" | "retrying";
 
-// asked: the World's own Retry was pressed on this failure.
-export function unreadLine(world: string, read: "failed" | "retrying", asked: boolean): string {
-  if (!asked) return `We couldn’t load the goal in ${world}.`;
+export function unreadLine(world: string, read: "failed" | "retrying", retriedHere: boolean): string {
+  if (!retriedHere) return `We couldn’t load the goal in ${world}.`;
   return read === "retrying" ? `Checking the goal in ${world}…` : `Checked just now. We still can’t load the goal in ${world}.`;
 }
 
