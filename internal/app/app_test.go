@@ -73,6 +73,18 @@ func TestRequestLogLeavesOutLinkTokens(t *testing.T) {
 	}
 }
 
+func TestSessionLinkRetirementOnlyInDev(t *testing.T) {
+	for _, env := range []string{"dev", "prod", "local", ""} {
+		tool, err := newSoccer(t.Context(), Config{Env: env, SoccerURL: "https://backend.example", SoccerSigning: "off"}, nil, nil, nil, slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatalf("env %q: %v", env, err)
+		}
+		if retired := tool.RetiredSessionLinkSHA256 != ""; retired != (env == "dev") {
+			t.Errorf("env %q: retirement enabled = %t", env, retired)
+		}
+	}
+}
+
 // Requests to the soccer backend are signed everywhere but a developer's
 // computer unless SOCCER_BACKEND_SIGNING says otherwise: "lambda" signs even
 // locally, "off" never signs, and anything else stops the site from starting.
