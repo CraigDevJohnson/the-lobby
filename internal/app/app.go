@@ -342,6 +342,8 @@ func newDevices(ctx context.Context, cfg Config, log *slog.Logger) (*devices.Han
 // localSoccerURL is where the soccer repo's `task run` listens.
 const localSoccerURL = "http://127.0.0.1:8081"
 
+const retiredDevSessionLinkSHA256 = "54b1c0926f7649a14f194d875c80eed7e5aa23ec8c535e511938af720c18a5c8"
+
 // newSoccer connects the Let's Plan Soccer backend. On a developer's
 // computer that is the backend's local server, called plainly; anywhere else
 // it is the backend's Lambda address, called with signed requests (ADR 0006).
@@ -361,6 +363,9 @@ func newSoccer(ctx context.Context, cfg Config, h *web.Handler, st store.Store, 
 		Check:  soccerAccess(h),
 		Store:  st,
 		Email:  send,
+	}
+	if cfg.Env == "dev" {
+		tool.RetiredSessionLinkSHA256 = retiredDevSessionLinkSHA256
 	}
 	if cfg.GoogleParameters != "" {
 		tool.Google = google.New(&http.Client{Timeout: 10 * time.Second})

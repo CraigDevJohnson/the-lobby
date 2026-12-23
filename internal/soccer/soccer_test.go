@@ -3,6 +3,8 @@ package soccer
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -274,6 +276,93 @@ func TestCalendarAppFetchesALink(t *testing.T) {
 	res, body := do(t, http.MethodGet, site.URL+"/soccer/link/not%20a%20token", "")
 	if res.StatusCode != http.StatusNotFound || errorCode(t, body) != "invalid_link" {
 		t.Fatalf("%d %q", res.StatusCode, body)
+	}
+}
+
+func retire(token string) func(*Tool) {
+	sum := sha256.Sum256([]byte(token))
+	return func(tool *Tool) { tool.RetiredSessionLinkSHA256 = hex.EncodeToString(sum[:]) }
+}
+
+func TestARetiredSessionLinkIsGone(t *testing.T) {
+	const retired = "aW52ZW50ZWQ"
+	for _, c := range []struct {
+		name      string
+		configure func(*Tool)
+		link      string
+		gone      bool
+	}{
+		{"the retired link", retire(retired), retired + ".ics", true},
+		{"without its ending", retire(retired), retired, true},
+		{"with a query", retire(retired), retired + ".ics?refresh=1", true},
+		{"without its ending, with a query", retire(retired), retired + "?refresh=1", true},
+		{"a link one character away", retire(retired), "aW52ZW50ZWR.ics", false},
+		{"a longer link that starts the same", retire(retired), retired + "A.ics", false},
+		{"no link retired", nil, retired + ".ics", false},
+	} {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			t.Run(method+" "+c.name, func(t *testing.T) {
+				site, calls := newSite(t, func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+					w.Header().Set("Cache-Control", "private, max-age=900")
+				}, c.configure)
+				res, body := do(t, method, site.URL+"/soccer/link/"+c.link, "")
+				if !c.gone {
+					path, _, _ := strings.Cut(c.link, "?")
+					if res.StatusCode != http.StatusOK || res.Header.Get("Cache-Control") != "private, max-age=900" {
+						t.Fatalf("%d %v, want the backend's answer", res.StatusCode, res.Header)
+					}
+					if len(*calls) != 1 || (*calls)[0].method != method || (*calls)[0].path != "/links/"+path {
+						t.Fatalf("backend saw %v", *calls)
+					}
+					return
+				}
+				if res.StatusCode != http.StatusGone || res.Header.Get("Cache-Control") != "no-store" {
+					t.Fatalf("%d, Cache-Control %q; want 410 and no-store", res.StatusCode, res.Header.Get("Cache-Control"))
+				}
+				if method == http.MethodGet && errorCode(t, body) != "link_retired" {
+					t.Fatalf("body %q", body)
+				}
+				if len(*calls) != 0 {
+					t.Fatal("the retired link reached the backend")
+				}
+			})
+		}
+	}
+}
+
+func TestARetiredSessionLinkIsNotIssuedAgain(t *testing.T) {
+	const retired = "aW52ZW50ZWQ"
+	for _, c := range []struct {
+		name      string
+		configure func(*Tool)
+		token     string
+		status    int
+	}{
+		{"the retired link", retire(retired), retired, http.StatusGone},
+		{"with its ending", retire(retired), retired + ".ics", http.StatusGone},
+		{"another link", retire(retired), "aW52ZW50ZWR", http.StatusCreated},
+		{"no link retired", nil, retired, http.StatusCreated},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			site, _ := newSite(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusCreated)
+				_ = json.NewEncoder(w).Encode(map[string]any{"token": c.token, "teams": []any{}})
+			}, c.configure)
+			res, body := do(t, http.MethodPost, site.URL+"/api/soccer/links", `{"team_ids":["123456"]}`)
+			if res.StatusCode != c.status || res.Header.Get("Cache-Control") != "no-store" {
+				t.Fatalf("%d, Cache-Control %q %q; want %d and no-store", res.StatusCode, res.Header.Get("Cache-Control"), body, c.status)
+			}
+			if c.status == http.StatusCreated {
+				if want := "https://lobby.example/soccer/link/" + c.token + ".ics"; !strings.Contains(body, want) {
+					t.Fatalf("%q, want the link %s", body, want)
+				}
+				return
+			}
+			if errorCode(t, body) != "link_retired" || strings.Contains(body, retired) {
+				t.Fatalf("body %q", body)
+			}
+		})
 	}
 }
 
