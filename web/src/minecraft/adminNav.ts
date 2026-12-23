@@ -1,3 +1,5 @@
+import type { Instead } from "../denied";
+
 export const SECTIONS = {
   mods: "Mods",
   goals: "Goals",
@@ -42,6 +44,12 @@ export function sectionAt(
   const readingLine = Math.max(edge, height / 4, height - remaining);
   return headings.filter(({ top }) => top <= readingLine + 1).at(-1)?.id ?? "mods";
 }
+
+export const BACK_TO_ADMIN: Instead = {
+  grant: "minecraft-admin",
+  href: "/minecraft/admin#backups",
+  label: "Back to Minecraft Admin",
+};
 
 export const FIND_KEYS = "Alt+/";
 

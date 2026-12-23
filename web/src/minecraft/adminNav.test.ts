@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { countsFit, findModShortcut, sectionAt, stickyNav, type Section } from "./adminNav.ts";
+import { recovery } from "../denied.ts";
+import {
+  arrivalSection,
+  BACK_TO_ADMIN,
+  countsFit,
+  findModShortcut,
+  sectionAt,
+  stickyNav,
+  type Section,
+} from "./adminNav.ts";
 
 const titles: [Section, number][] = [["mods", 300], ["goals", 5000], ["players", 5600], ["operators", 5800], ["backups", 6000]];
 function reading(y: number, target: string | null = null) {
@@ -53,6 +62,15 @@ test("a direct jump to a short section stays marked until the reader scrolls awa
 test("showing the keyboard return link keeps the nearby heading current", () => {
   const headings = [{ id: "mods", top: -4000 }, { id: "goals", top: 99 }] as const;
   assert.equal(sectionAt(headings, { edge: 92, height: 844, remaining: 1686 }, "goals"), "goals");
+});
+
+test("the Launcher offers the way back to Backups only with the Minecraft Admin grant", () => {
+  const member = { role: "member", email: "sam@family.test" } as const;
+  assert.equal(recovery({ ...member, tools: ["minecraft-admin"] }, BACK_TO_ADMIN).instead, BACK_TO_ADMIN);
+  assert.equal(recovery({ ...member, tools: ["wish", "foundry-admin"] }, BACK_TO_ADMIN).instead, null);
+  const { pathname, hash } = new URL(BACK_TO_ADMIN.href, "http://lobby.test");
+  assert.equal(pathname, "/minecraft/admin");
+  assert.equal(arrivalSection(hash), "backups");
 });
 
 test("Find a mod accepts Alt+/ including Option on a Mac and layouts that need Shift for /", () => {

@@ -31,6 +31,8 @@ export function SectionLinks() {
     const headings = sectionIds.map((id) => ({ id, title: document.getElementById(id)! }));
     let covered = 0;
     let frame = 0;
+    let field: Element | null = null;
+    let editorAt: number | null = null;
 
     const updateNavHeight = () => {
       covered = sticky ? bar.getBoundingClientRect().height : 0;
@@ -38,6 +40,18 @@ export function SectionLinks() {
     };
     const update = () => {
       frame = 0;
+      const active = document.activeElement;
+      // Measure after focus has scrolled the field into view. Opening Sections
+      // leaves the current choice in place until the reader moves on.
+      if (!bar.contains(active) && field !== active) {
+        field = active;
+        editorAt = active?.closest(".mcg-form") ? window.scrollY : null;
+      }
+      if (editorAt === window.scrollY) {
+        setCurrent("goals");
+        return;
+      }
+      editorAt = null;
       const edge = covered + parseFloat(getComputedStyle(headings[0].title).scrollMarginTop);
       const height = root.clientHeight;
       const remaining = root.scrollHeight - height - window.scrollY;
@@ -56,6 +70,8 @@ export function SectionLinks() {
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     window.addEventListener("hashchange", schedule);
+    document.addEventListener("focusin", schedule);
+    document.addEventListener("focusout", schedule);
     updateNavHeight();
     update();
     return () => {
@@ -65,6 +81,8 @@ export function SectionLinks() {
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
       window.removeEventListener("hashchange", schedule);
+      document.removeEventListener("focusin", schedule);
+      document.removeEventListener("focusout", schedule);
     };
   }, [sticky]);
 

@@ -40,7 +40,7 @@ The Minecraft Launcher shows an approximate shutdown time on a ready world’s c
 
 When a World is ready, choose **Tell someone** or **Copy message** to share its name and a link to the Launcher. Tick **Include the address** to add the Java address or the Bedrock address and port. Console help shares only the name and link.
 
-Minecraft Admin at `/minecraft/admin` marks the current section as you scroll. Use **Sections** on a phone or the section links on a wider screen.
+Minecraft Admin at `/minecraft/admin` marks the current section as you scroll. Use **Sections** on a phone or the section links on a wider screen. When you open a goal editor, **Goals** stays marked until you scroll or leave the editor.
 
 In **Mods**, open a World’s count to see which mods are on for its next start. On phones with room, the counts stay under **Sections** as you scroll through the grid. Choose a name to jump to that World’s switch without changing it. If a search hides the switch, the link clears the search. Press **Alt+/** (**Option+/** on a Mac) to reach **Find a mod** when it’s available.
 
@@ -52,7 +52,7 @@ If someone changes a goal while you edit it, compare your draft with the saved g
 
 For **Blocks placed**, Creative needs a count from Ledger when it last stopped. Only blocks placed by hand count. The editor shows Ledger’s setting for the next start separately.
 
-In **Backups**, check the World on the Launcher or ask someone with access to confirm it has stopped. The Launcher opens in the same tab. When you return, choose **Show backups**, then **Review restore**. Check the World and the local date and time before you confirm. A restore replaces the World and starts it again.
+In **Backups**, check the World on the Launcher or ask someone with access to confirm it has stopped. The Launcher opens in the same tab. Your browser’s Back button returns to the section you last selected. If you don’t have Launcher access, **Back to Minecraft Admin** takes you straight to Backups. When you return, choose **Show backups**, then **Review restore**. Check the World and the local date and time before you confirm. A restore replaces the World and starts it again.
 
 The Minecraft Launcher's page and access check are here; each world's status, and starting and stopping it, belong to the [minecraft](https://github.com/CraigDevJohnson/minecraft) repo's launcher backend. [docs/minecraft-backend.md](docs/minecraft-backend.md) is the contract the site calls at `MINECRAFT_BACKEND_URL` (signed like the soccer backend, overridden by `MINECRAFT_BACKEND_SIGNING`). Until it is set, the page says no server is set up for the Launcher. Minecraft Admin at `/minecraft/admin` switches each world's mods on or off through the same backend; it needs the `minecraft-admin` grant, which the Launcher's routes don't accept, just as the Launcher's `minecraft` grant doesn't reach the mods.
 

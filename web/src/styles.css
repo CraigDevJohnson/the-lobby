@@ -2970,6 +2970,17 @@ a:hover {
   font-weight: 600;
 }
 
+.minecraft .lobby-problem:has(.denied-address) {
+  padding-inline: min(1.5rem, var(--gutter));
+}
+
+.minecraft .lobby-problem:has(.denied-address) .tactile {
+  max-width: 100%;
+  padding-inline: min(1.5rem, 5vw);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
 /* The board is one navy-framed panel. Its navy shows through the 2px gaps
    between the world columns as their rules. */
 .mc-workspace {
