@@ -136,11 +136,13 @@ Lobby Admin also adds a player through `POST /api/minecraft/admin/players`, for 
 
 `GET /server/archives?world=<id>` answers `{"world": "survival", "archives": [{"name": "20261016T031500Z.tar.gz", "size": 123456789, "modified": "2026-10-16T03:15:42Z"}]}`. A name is the UTC time the archive was made, which is the time the page shows. `POST /server/restore` takes `{"world": "survival", "archive": "20261016T031500Z.tar.gz"}` and answers `202` with the world's status once the restore has begun, or `409` with `not_stopped` or `unknown_world`. Only a stopped world is restored, and the world starts when the archive is in place.
 
-**Show backups** lists a World’s archives five at a time. Focus moves to the first new Restore button only if the Member is still waiting there. The question names the World and the backup’s local date and time. It explains that the World must be stopped and will be replaced, then start by itself. This can take up to an hour. If the backend answers `not_stopped`, someone with Launcher access needs to stop the World first.
+**Show backups** lists a World’s archives five at a time. Focus moves to the first new Restore button only if the Member is still waiting there. The question names the World and the backup’s local date and time. Before confirmation, it explains how to stop the World, who can help if the admin lacks Launcher access, and which changes will be lost. The World starts automatically after the restore. This can take up to an hour.
 
 An accepted restore (`202`) keeps Restore unavailable for that World until the page reloads, even if the Member hides and reopens its backups or loses and regains access. The page links to the Launcher for progress. Minecraft Admin does not read server status. A refused restore leaves Restore available.
 
 ### Operators
+
+Minecraft Admin calls the shared allowlist the **player list**. If the latest reads confirm the player list and every World’s operator list are empty, Operators offers one link to add a player. A failed read, a missing World or a pending operator change keeps the individual World rows when available.
 
 `GET /server/operators` answers `{"worlds": [{"id": "survival", "operators": [{"edition": "java", "name": "SomeName"}]}]}`. `POST /server/operators` takes `{"world": "survival", "operation": "add", "edition": "java", "name": "SomeName"}` and answers `200`, or `409` with `not_allowlisted` (only a player on the allowlist can be an operator) or `unknown_world`.
 
@@ -148,7 +150,11 @@ An accepted restore (`202`) keeps Restore unavailable for that World until the p
 
 A World can have one family goal. Minecraft Admin sets the activity, target, last day and leaderboard choice. The Lobby saves these settings, the starting stop and a revision. [Minecraft PR #164](https://github.com/CraigDevJohnson/minecraft/pull/164) implements the counters for [The Lobby #282](https://github.com/CraigDevJohnson/the-lobby/issues/282).
 
-The editor keeps a draft for each World in memory while the page is open. A failed refresh leaves the last settings visible with a warning. If a later read or a rejected save reveals a newer revision, the editor keeps the draft separate from the newer settings. The admin can discard the draft or choose **Keep editing my draft** to keep their edits and pick up changes to untouched settings. An activity and its target stay together. A World without a saved goal needs an explicit leaderboard choice.
+The editor keeps a draft for each World in memory while the page is open. With any unsaved draft, including a closed one, the page asks the browser to warn before navigation or reload. Sign out checks first, before it sends either logout request. A draft does not survive leaving the page.
+
+A failed refresh leaves the last settings visible with a warning. If a later read or a rejected save reveals a newer revision, the editor keeps the draft separate from the newer settings. The admin can discard the draft or choose **Keep editing my draft** to keep their edits and pick up changes to untouched settings. An activity and its target stay together. A World without a saved goal needs an explicit choice about showing usernames and scores.
+
+**Blocks placed** shows Ledger’s setting for Creative’s next start from the latest successful mods response. A failed read leaves the setting unknown. The editor can reveal the switch in Mods without changing it. The settings and the placement reading answer different questions. Only the backend can confirm the reading needed to start a goal.
 
 ### What the backend answers
 

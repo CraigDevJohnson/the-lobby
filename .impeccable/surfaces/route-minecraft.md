@@ -225,11 +225,15 @@ In Minecraft Admin, a Member with `minecraft-admin` chooses the activity, target
 
 The admin page keeps the mod grid. Its five sections are Mods, Goals, Players, Operators and Backups. Each has a heading and a way back to the section links. A link to a section also works when the page has to check access before it can show that heading. World headings include the section in their accessible names.
 
+On phones, a compact **Sections** picker stays at the top as the admin scrolls. Mark the section in view. Keep headings and keyboard focus clear of the picker. At 390 × 844 with default text, the first switch fits on screen before scrolling. Wider windows keep the five links. When the mod search is present, Alt+/ (Option+/ on a Mac) focuses it without interrupting typing.
+
 **Goals** shows a summary per World. Open one editor at a time. Keep the saved goal visible, identify unsaved changes and let the admin discard them. A new goal suggests a target for the activity until the admin types one. The admin chooses whether Members with Minecraft access see just the family total or also the contributors’ usernames and scores. Keep an existing goal’s choice when editing. Show the Ledger requirement with Blocks placed.
 
-Name both goals before replacing one. Move focus to the question, and return it to the button that asked when the admin cancels. Bring the first invalid field into view. A failed refresh marks old settings as possibly out of date and offers Retry.
+Name both goals before replacing one. Move focus to the question, and return it to the button that asked when the admin cancels. Bring the first invalid field into view. Name the field if the editor closes. Clear completed-action notices when it reopens. A failed refresh marks old settings as possibly out of date and offers Retry.
 
-**Players** gives an example for the selected edition. **Operators** points to adding a player when the allowlist is empty. **Backups** can be folded away. When backups arrive, move focus to the first result only if the admin is still waiting there. The restore question includes the backup’s time. Explain who can stop a World if the admin can’t use the Launcher. Hiding backups never releases the restore lock.
+The summary uses the same audience wording as the choices. Show that the admin must pick one before starting a goal. For Creative, distinguish Ledger’s setting for the next start from the count required when Creative last stopped. Reveal Ledger’s switch on request, even when a search hides it. Keep drafts across section changes and warn before leaving with unsaved edits.
+
+**Players** names the shared player list and gives an example for the selected edition. When the latest player and operator lists are all empty, **Operators** gives one next step to add a player. **Backups** can be folded away. When backups arrive, move focus to the first result only if the admin is still waiting there. The restore question includes the backup’s time. Before confirmation, explain who can stop a World if the admin can’t use the Launcher. Hiding backups never releases the restore lock.
 
 ## Scope and implementation boundaries
 

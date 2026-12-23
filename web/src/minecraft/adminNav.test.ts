@@ -37,6 +37,9 @@ test("Find a mod accepts Alt+/ including Option on a Mac and layouts that need S
   };
   assert.equal(findModShortcut(keys), true);
   assert.equal(findModShortcut({ ...keys, key: "÷" }), true);
+  const option = { ...keys, code: "Slash", key: "÷", getModifierState: (key: string) => key === "AltGraph" };
+  assert.equal(findModShortcut(option, true), true);
+  assert.equal(findModShortcut(option, false), false);
   assert.equal(findModShortcut({ ...keys, shiftKey: true, code: "Digit7" }), true);
   for (const other of [
     { altKey: false }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true, key: "?" },

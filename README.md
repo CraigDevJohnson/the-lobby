@@ -40,9 +40,13 @@ The Minecraft Launcher shows an approximate shutdown time on a ready world’s c
 
 When a World is ready, choose **Tell someone** or **Copy message** to share its name and a link to the Launcher. Tick **Include the address** to add the Java address or the Bedrock address and port. Console help shares only the name and link.
 
-In Minecraft Admin at `/minecraft/admin`, **Goals** shows the family goal for each World. Open one World to set or edit its goal. Choose what counts, the target, the last day in Boise and whether signed-in Members with Minecraft access can see players’ usernames and scores. Changing the activity starts a new count. Changing the target, date or leaderboard keeps an active goal’s count.
+In Minecraft Admin at `/minecraft/admin`, use **Sections** on a phone to move between Mods, Goals, Players, Operators and Backups. When **Find a mod** is available, press **Alt+/** (**Option+/** on a Mac) to focus it. The shortcut leaves typing alone.
 
-Creative also offers **Blocks placed**. Start it after Creative stops with Ledger on. Only blocks placed by hand count.
+**Goals** shows the family goal for each World. Open one editor at a time. Choose what counts, the target, the last day in Boise and who can see scores. Signed-in Members with Minecraft access see either the family total alone or the total with usernames and scores. Changing the activity starts a new count. Changing the target, date or sharing choice keeps an active goal’s count. You can switch Worlds without losing a draft. Save before leaving the page.
+
+For **Blocks placed**, Creative needs a count from Ledger when it last stopped. Only blocks placed by hand count. The editor shows Ledger’s setting for the next start separately.
+
+To restore a backup, first stop the World on the Launcher or ask someone with Launcher access to stop it. Check the World and the backup time before you confirm. Restoring replaces the World and starts it again.
 
 The Minecraft Launcher's page and access check are here; each world's status, and starting and stopping it, belong to the [minecraft](https://github.com/CraigDevJohnson/minecraft) repo's launcher backend. [docs/minecraft-backend.md](docs/minecraft-backend.md) is the contract the site calls at `MINECRAFT_BACKEND_URL` (signed like the soccer backend, overridden by `MINECRAFT_BACKEND_SIGNING`). Until it is set, the page says no server is set up for the Launcher. Minecraft Admin at `/minecraft/admin` switches each world's mods on or off through the same backend; it needs the `minecraft-admin` grant, which the Launcher's routes don't accept, just as the Launcher's `minecraft` grant doesn't reach the mods.
 

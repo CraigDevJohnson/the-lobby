@@ -195,8 +195,6 @@ const REREAD: Record<Reread, string> = {
 // went through. reread says where the list stands if it didn't. operatorIn
 // names the worlds where a player taken off was an operator until then, or
 // is null when the operators couldn't be read before, so no world is named.
-// Minecraft Admin calls the allowlist the player list. Lobby Admin, the page
-// "elsewhere", asks its question about the allowlist, so its answer does too.
 export function playerOutcome(
   operation: "add" | "remove",
   p: Player,
@@ -206,8 +204,10 @@ export function playerOutcome(
 ): string {
   switch (code) {
     case "":
-      if (operation === "add")
-        return `${p.name} is on the ${reread === "elsewhere" ? "allowlist" : "player list"} and can join running and stopped worlds now. A world that is starting takes the change at its next start.`;
+      if (operation === "add") {
+        const listName = reread === "elsewhere" ? "allowlist" : "player list";
+        return `${p.name} is on the ${listName} and can join running and stopped worlds now. A world that is starting takes the change at its next start.`;
+      }
       if (operatorIn === null) return `${p.name} is off the player list and is no longer an operator in any world.`;
       return operatorIn.length === 0
         ? `${p.name} is off the player list.`

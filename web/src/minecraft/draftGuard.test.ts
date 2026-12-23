@@ -30,7 +30,7 @@ beforeEach(() => {
       return answer;
     },
   });
-  globalThis.window = page as unknown as typeof window;
+  Object.assign(globalThis, { window: page });
   globalThis.fetch = async (url) => {
     sent.push(String(url));
     return new Response();
@@ -51,11 +51,9 @@ const edit = () => {
   };
 };
 
-// Whether the browser would ask before leaving or reloading.
 const browserAsks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
 
-// Presses Sign out, and says whether the form is posted.
-const signOut = (mayLeave?: () => boolean) => {
+const postsSignOut = (mayLeave?: () => boolean) => {
   const press = new Event("submit", { cancelable: true });
   SignOut({ mayLeave }).props.onSubmit(press);
   return !press.defaultPrevented;
@@ -76,7 +74,7 @@ test("the browser asks before leaving only while a World has a draft", () => {
 
 test("keeping a draft at Sign out sends nothing and leaves it guarded", () => {
   edit();
-  assert.equal(signOut(maySignOut), false);
+  assert.equal(postsSignOut(maySignOut), false);
   assert.equal(questions, 1);
   assert.deepEqual(sent, []);
   assert.equal(browserAsks(), true);
@@ -85,7 +83,7 @@ test("keeping a draft at Sign out sends nothing and leaves it guarded", () => {
 test("agreeing at Sign out asks once, for that departure alone", () => {
   edit();
   answer = true;
-  assert.equal(signOut(maySignOut), true);
+  assert.equal(postsSignOut(maySignOut), true);
   assert.deepEqual(sent, [ACCESS_LOGOUT]);
   assert.equal(browserAsks(), false);
   assert.equal(questions, 1);
@@ -95,15 +93,15 @@ test("agreeing at Sign out asks once, for that departure alone", () => {
 test("an earlier yes doesn't cover a draft started afterwards", () => {
   const release = edit();
   answer = true;
-  signOut(maySignOut);
+  postsSignOut(maySignOut);
   release();
   edit();
   assert.equal(browserAsks(), true);
 });
 
 test("Sign out asks nothing with no draft, and on the pages that keep none", () => {
-  assert.equal(signOut(maySignOut), true);
-  assert.equal(signOut(), true);
+  assert.equal(postsSignOut(maySignOut), true);
+  assert.equal(postsSignOut(), true);
   assert.equal(questions, 0);
   assert.deepEqual(sent, [ACCESS_LOGOUT, ACCESS_LOGOUT]);
 });

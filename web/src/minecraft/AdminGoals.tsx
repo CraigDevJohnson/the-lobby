@@ -38,8 +38,7 @@ import { useShownAgain } from "./useShownAgain";
 
 const lostCode = (why: "signed-out" | "denied"): Lost => (why === "signed-out" ? "signed_out" : "no_access");
 
-// onShow goes to Ledger's switch for Creative in Mods, and never presses it.
-export type Ledger = { setting: LedgerSetting; onShow: () => void };
+export type Ledger = { nextStart: LedgerSetting; revealSwitch: () => void };
 
 type Props = { worlds: readonly World[] | null; ledger: Ledger; onLost: (code: Lost) => void };
 
@@ -287,15 +286,15 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const hints = (
     <>
       {note && <p id={noteId} className="mcg-hint">{note}</p>}
-      {needsLedger && <p id={ledgerId} className="mcg-hint" role="status">{ledgerLine[ledger.setting]}</p>}
-      {needsLedger && ledger.setting === "off" && (
+      {needsLedger && <p id={ledgerId} className="mcg-hint" role="status">{ledgerLine[ledger.nextStart]}</p>}
+      {needsLedger && ledger.nextStart === "off" && (
         <a
           className="mcx-next"
           href="#mods"
           onClick={(e) => {
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
-            ledger.onShow();
+            ledger.revealSwitch();
           }}
         >
           Go to Ledger in Mods

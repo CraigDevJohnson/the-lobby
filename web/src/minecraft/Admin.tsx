@@ -411,8 +411,8 @@ export function MinecraftAdmin() {
           <AdminTools
             worlds={known}
             ledger={{
-              setting: ledgerSetting(mods, pending),
-              onShow: () => modGridHandle.current?.reveal(LEDGER.world, LEDGER.mod),
+              nextStart: ledgerSetting(mods, pending),
+              revealSwitch: () => modGridHandle.current?.reveal(LEDGER.world, LEDGER.mod),
             }}
             onLost={lost}
             restored={restored}
@@ -462,6 +462,7 @@ function ModGrid({
   const lines = useMemo(() => modGrid(worlds), [worlds]);
   const shown = useMemo(() => findMods(lines, query), [lines, query]);
   const finding = lines.length >= FIND_FROM;
+  const mac = navigator.platform.startsWith("Mac");
 
   const stacked = useStacked(worlds.length);
   // Each row's header is named by the mod's name alone, so moving across a
@@ -475,7 +476,7 @@ function ModGrid({
   useEffect(() => {
     if (!finding) return;
     const onKey = (event: KeyboardEvent) => {
-      if (!findModShortcut(event) || !search.current) return;
+      if (!findModShortcut(event, mac) || !search.current) return;
       const target = event.target;
       if (target instanceof HTMLElement) {
         if (target.isContentEditable || target.closest("input:not([role=switch]), textarea, select, [role=textbox]")) return;
@@ -487,7 +488,7 @@ function ModGrid({
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [finding]);
+  }, [finding, mac]);
 
   // A new search is a new question, so the last switch's note goes rather
   // than sit over rows it has nothing to do with.
@@ -527,7 +528,7 @@ function ModGrid({
           <label className="mca-search">
             <span className="mca-find-label">
               Find a mod
-              <kbd aria-hidden="true">{navigator.platform.startsWith("Mac") ? "Option+/" : FIND_KEYS}</kbd>
+              <kbd aria-hidden="true">{mac ? "Option+/" : FIND_KEYS}</kbd>
             </span>
             <input
               ref={search}

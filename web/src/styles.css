@@ -4463,14 +4463,11 @@ a:hover {
   scroll-margin-top: 1rem;
 }
 
-/* Below the header the picker stays in reach. Leave the same space for
-   fragment jumps, keyboard focus and the wide table's column headings. */
 :root:has(.mca-picker) {
-  --picker-height: calc(2.75rem + 16px);
-  scroll-padding-top: var(--picker-height);
+  --mca-picker-height: calc(2.75rem + 16px);
+  scroll-padding-top: var(--mca-picker-height);
 }
 
-/* Keep a long switch result clear of the picker at large text sizes. */
 .mc-admin:has(.mca-picker) .mca-outcome p {
   max-height: min(6rem, 25dvh);
   overflow: auto;
@@ -4769,8 +4766,6 @@ a:hover {
   gap: 0.5rem 0.75rem;
 }
 
-/* A restore's question is long, so it has the row to itself, and what must
-   be true first and what follows are lines of their own under it. */
 .mcx-restore,
 .mcx-restore > .confirm-question {
   flex-basis: 100%;
@@ -5581,7 +5576,7 @@ a:hover {
 
 .mca-head {
   position: sticky;
-  top: var(--picker-height, 0);
+  top: var(--mca-picker-height, 0);
   z-index: 1;
   border-block: 2px solid var(--navy);
   background: var(--card);

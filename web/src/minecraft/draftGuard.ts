@@ -17,7 +17,6 @@ export function holdDraft(): () => void {
 
 export function maySignOut(): boolean {
   if (drafts === 0) return true;
-  // Sign out ends the Access session before the browser fires beforeunload.
   signOutConfirmed = window.confirm("You have unsaved goal changes. Sign out and discard them?");
   return signOutConfirmed;
 }

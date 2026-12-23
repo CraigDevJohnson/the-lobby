@@ -113,7 +113,6 @@ test("outcomes say what happened, or that the page can't tell", () => {
     playerOutcome("add", steve, ""),
     "Steve is on the player list and can join running and stopped worlds now. A world that is starting takes the change at its next start.",
   );
-  // Lobby Admin says the same in the word its own question uses.
   assert.equal(
     playerOutcome("add", steve, "", "elsewhere"),
     "Steve is on the allowlist and can join running and stopped worlds now. A world that is starting takes the change at its next start.",

@@ -7,6 +7,7 @@ import {
   current,
   changePlayer,
   EDITION,
+  emptyPlayerAndOperatorLists,
   getArchives,
   getOperators,
   getPlayers,
@@ -14,7 +15,6 @@ import {
   madeAt,
   nameHelp,
   nameProblem,
-  emptyPlayerAndOperatorLists,
   operatorLine,
   operatorWorlds,
   playerLine,
@@ -108,8 +108,7 @@ type Changing = { players: boolean; operators: boolean };
 // haven't been read. onLost: a read or a change was answered signed out or
 // no access, which the page takes at once. restored: the worlds whose
 // restore was accepted this visit, which the page keeps, so the lock
-// outlasts these sections being taken away and shown again. ledger: what
-// Creative's Blocks placed goal says about its mod.
+// outlasts these sections being taken away and shown again.
 export function AdminTools({
   worlds: listed,
   onLost,
