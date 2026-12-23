@@ -157,6 +157,15 @@ export function AdminSection({
   );
 }
 
+export function AdminQuestion({ ask, consequence }: { ask: string; consequence?: string }) {
+  return (
+    <>
+      {ask}
+      {consequence && <> <strong>{consequence}</strong></>}
+    </>
+  );
+}
+
 export function WorldHeading({ name, scope }: { name: string; scope: "goal" | "operators" | "backups" }) {
   return (
     <h3 className="mcx-world-name">

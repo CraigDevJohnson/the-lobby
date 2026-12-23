@@ -317,7 +317,8 @@ export function startingForm(goal: Goal | null, now = new Date()): Form {
 }
 
 type Typed = "target" | "endDate";
-export type Draft = { form: Form; initial: Form; revision: number; edited: readonly Typed[] };
+// kept marks a draft kept over a changed goal, until its next edit.
+export type Draft = { form: Form; initial: Form; revision: number; edited: readonly Typed[]; kept?: boolean };
 
 export function editDraft(draft: Draft | null, settings: Settings, change: Partial<Form>, now = new Date()): Draft {
   const initial = draft?.initial ?? startingForm(settings.goal, now);
@@ -351,6 +352,11 @@ export function reviewDraft(draft: Draft, settings: Settings): Draft {
   return { ...draft, form, initial, revision: settings.revision };
 }
 
+export function audienceLine({ leaderboard }: Pick<Form, "leaderboard">): string {
+  const choice = leaderboard === null ? "Not chosen yet" : leaderboard ? AUDIENCE.scores : AUDIENCE.total;
+  return `${GOAL_LABELS.leaderboard}: ${choice}.`;
+}
+
 export function keepPreview(before: Form, reviewed: Draft, goal: Goal | null, now = new Date()) {
   const { form, initial } = reviewed;
   const kept: string[] = [];
@@ -365,7 +371,7 @@ export function keepPreview(before: Form, reviewed: Draft, goal: Goal | null, no
   const day = isDay(form.endDate) ? shortDay(form.endDate) : "No date";
   describe(["endDate"], `${GOAL_LABELS.endDate}: ${day}${problems.endDate ? " (needs fixing)" : ""}.`);
   if (form.leaderboard !== null) {
-    describe(["leaderboard"], `${GOAL_LABELS.leaderboard}: ${form.leaderboard ? AUDIENCE.scores : AUDIENCE.total}.`);
+    describe(["leaderboard"], audienceLine(form));
   }
   const groups = [];
   if (kept.length) groups.push({ heading: "Stays in your draft", lines: kept });
@@ -374,10 +380,10 @@ export function keepPreview(before: Form, reviewed: Draft, goal: Goal | null, no
   return groups;
 }
 
-export function replacementQuestion(goal: Goal, form: Form, world: string): string {
+export function replacementQuestion(goal: Goal, form: Form, world: string) {
   const from = goalTitle(goal.counter, goal.target);
   const to = goalTitle(form.counter, Number(form.target));
-  return `Replace “${from}” with “${to}” in ${world}? Progress starts over.`;
+  return { ask: `Replace “${from}” with “${to}” in ${world}?`, consequence: "Progress starts over." };
 }
 
 // restarts says whether saving the form starts the goal again at zero from

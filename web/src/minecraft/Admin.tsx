@@ -46,7 +46,7 @@ import { arrivalSection, countsFit, FIND_KEYS, findModShortcut } from "./adminNa
 import { AdminSection, DisclosureMark, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
 import { useShownAgain } from "./useShownAgain";
-import type { AcceptedRestores, Archive, Lost } from "./adminTools";
+import { SLOW_AFTER, type AcceptedRestores, type Archive, type Lost } from "./adminTools";
 import { beginSignOut, confirmSignOut, watchSignOut } from "./draftGuard";
 import { useFocusNext } from "./focusNext";
 
@@ -76,8 +76,12 @@ function focusSwitch(id: string) {
 
 const STILL_UNAVAILABLE = "Checked just now. We still can’t load the mods.";
 
+// A sent sign-out can finish on the server even if this page never hears back.
+const SLOW_SIGN_OUT =
+  "You may already be signed out. Keep this page open and check The Lobby in a new tab.";
+
 function AdminHeader({ signedOut }: { signedOut: boolean }) {
-  const [leaving, setLeaving] = useState<"asking" | "confirmed" | null>(null);
+  const [leaving, setLeaving] = useState<"asking" | "confirmed" | "slow" | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
   const focusNext = useFocusNext();
@@ -102,6 +106,12 @@ function AdminHeader({ signedOut }: { signedOut: boolean }) {
     });
   }, [leaving, keep]);
 
+  useEffect(() => {
+    if (leaving !== "confirmed") return;
+    const timer = window.setTimeout(() => setLeaving("slow"), SLOW_AFTER);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
+
   return (
     <header className="page-header">
       <div className="page-header-inner">
@@ -117,21 +127,24 @@ function AdminHeader({ signedOut }: { signedOut: boolean }) {
           </nav>
         )}
         {!signedOut && leaving && (
-          <Confirm
-            className="mcx-confirm mca-leave"
-            questionRef={question}
-            question="Sign out and discard unsaved goal changes?"
-            keep="Stay signed in"
-            confirm="Yes, sign out"
-            waiting="Signing out…"
-            pending={leaving === "confirmed"}
-            onKeep={keep}
-            onConfirm={() => {
-              setLeaving("confirmed");
-              confirmSignOut();
-              button.current?.form?.requestSubmit();
-            }}
-          />
+          <>
+            <Confirm
+              className="mcx-confirm mca-leave"
+              questionRef={question}
+              question="Sign out and discard unsaved goal changes?"
+              keep="Stay signed in"
+              confirm="Yes, sign out"
+              waiting="Signing out…"
+              pending={leaving !== "asking"}
+              onKeep={keep}
+              onConfirm={() => {
+                setLeaving("confirmed");
+                confirmSignOut();
+                button.current?.form?.requestSubmit();
+              }}
+            />
+            <p className="mca-leave-slow" role="status">{leaving === "slow" && SLOW_SIGN_OUT}</p>
+          </>
         )}
       </div>
     </header>

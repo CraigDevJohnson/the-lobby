@@ -48,7 +48,7 @@ import {
 } from "./adminTools";
 import { NO_WORLDS } from "./mods";
 import { register, useFocusNext } from "./focusNext";
-import { AdminSection, DisclosureMark, WorldHeading } from "./AdminSection";
+import { AdminQuestion, AdminSection, DisclosureMark, WorldHeading } from "./AdminSection";
 import { AdminGoals, type Ledger } from "./AdminGoals";
 import { useShownAgain } from "./useShownAgain";
 
@@ -387,7 +387,7 @@ function Players({
                 {asking === k ? (
                   <Confirm
                     className="mcx-confirm"
-                    question={removeQuestion(p, operatorWorlds(p, worlds, current(operators)))}
+                    question={<AdminQuestion {...removeQuestion(p, operatorWorlds(p, worlds, current(operators)))} />}
                     keep="Keep"
                     confirm="Yes, remove"
                     waiting="Removing…"

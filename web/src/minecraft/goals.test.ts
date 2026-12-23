@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   addDays,
   afterRead,
+  audienceLine,
   barWidth,
   boardNote,
   boiseDay,
@@ -284,8 +285,10 @@ test("returning to the saved activity restores its own target unless the admin e
   assert.equal(hasChanges(back), false);
   const custom = editDraft(changed, current, { target: "20" });
   assert.equal(editDraft(custom, current, { counter: "crafted" }).form.target, "20");
-  assert.equal(replacementQuestion(current.goal, changed.form, "Creative"),
-    "Replace “Craft 321 items” with “Defeat 1 Ender Dragon” in Creative? Progress starts over.");
+  assert.deepEqual(replacementQuestion(current.goal, changed.form, "Creative"), {
+    ask: "Replace “Craft 321 items” with “Defeat 1 Ender Dragon” in Creative?",
+    consequence: "Progress starts over.",
+  });
 });
 
 test("a draft keeps its original revision until reviewed and requires a fresh audience if the goal disappeared", () => {
@@ -515,6 +518,20 @@ test("a cleared goal requires a fresh audience choice in the preview and in the 
   }
   assert.match(keptLine(null), /Choose what Members see/);
   assert.match(keptLine(set()), /Kept your edits/);
+});
+
+test("a kept draft says what Members see, or that it needs choosing, until the next edit", () => {
+  const original = { world: "survival", revision: 1, goal: set({ leaderboard: false }) };
+  const draft = editDraft(null, original, { target: "600" }, NOW);
+  const later = { ...original, revision: 2, goal: set({ leaderboard: true }) };
+  const cleared = { ...original, revision: 2, goal: null };
+  assert.equal(audienceLine(reviewDraft(draft, later).form), "What Members see: Family total, usernames and scores.");
+  assert.equal(audienceLine(reviewDraft(draft, original).form), "What Members see: Family total only.");
+  assert.equal(audienceLine(reviewDraft(draft, cleared).form), "What Members see: Not chosen yet.");
+  const kept = { ...reviewDraft(draft, later), kept: true };
+  for (const change of [{ target: "601" }, { endDate: "2027-01-04" }, { leaderboard: false }, { counter: "logs" as const }]) {
+    assert.equal(editDraft(kept, later, change).kept, undefined);
+  }
 });
 
 test("a closed draft names the goal and the first field that needs attention", () => {

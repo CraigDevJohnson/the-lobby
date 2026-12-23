@@ -124,11 +124,11 @@ export function listOf(names: string[]): string {
 // removeQuestion asks before a player leaves the allowlist. Leaving it ends
 // their operator status in every world, so the question names the worlds
 // where they are one, or says so plainly when the operators are unread.
-export function removeQuestion(p: Player, operatorIn: string[] | null): string {
+export function removeQuestion(p: Player, operatorIn: string[] | null): { ask: string; consequence?: string } {
   const ask = `Remove ${p.name}?`;
-  if (operatorIn === null) return `${ask} If ${p.name} is an operator in any world, they stop being one.`;
-  if (operatorIn.length === 0) return ask;
-  return `${ask} ${p.name} is also an operator in ${listOf(operatorIn)}, and stops being one.`;
+  if (operatorIn === null) return { ask, consequence: `This also removes any operator roles ${p.name} has.` };
+  if (operatorIn.length === 0) return { ask };
+  return { ask, consequence: `${p.name} will also lose operator status in ${listOf(operatorIn)}.` };
 }
 
 // parseArchives reads one world's archives, newest first. An archive's name

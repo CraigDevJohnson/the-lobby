@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { Confirm } from "../Confirm";
-import { AdminSection, WorldHeading } from "./AdminSection";
+import { AdminQuestion, AdminSection, WorldHeading } from "./AdminSection";
 import { holdDraft } from "./draftGuard";
 import { useFocusNext } from "./focusNext";
 import type { Lost, World } from "./adminTools";
@@ -8,6 +8,7 @@ import { clearGoal, getSettings, saveGoal, type Change } from "./goalsApi";
 import {
   addDays,
   AUDIENCE,
+  audienceLine,
   check,
   closedDraftLine,
   closedProblems,
@@ -144,6 +145,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const editor = useRef<HTMLFormElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
   const save = useRef<HTMLButtonElement>(null);
+  const reminder = useRef<HTMLParagraphElement>(null);
   const clear = useRef<HTMLButtonElement>(null);
   const target = useRef<HTMLInputElement>(null);
   const day = useRef<HTMLInputElement>(null);
@@ -296,8 +298,13 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     focusNext(() => question.current);
   };
 
+  const backToSave = () => {
+    reminder.current?.scrollIntoView({ block: "nearest" });
+    return save.current;
+  };
+
   const keep = () => {
-    focusNext(() => (asking === "clear" ? clear.current : save.current));
+    focusNext(asking === "clear" ? () => clear.current : backToSave);
     setAsking(null);
   };
 
@@ -388,6 +395,8 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const preview = reviewed ? keepPreview(form, reviewed, goal) : [];
   const submitLabel = saveLabel(goal, form);
   const keepId = `${ids}-keep`;
+  const keptAudience = draft?.kept && !conflict && asking !== "clear" ? audienceLine(form) : null;
+  const keptAudienceId = `${ids}-kept-audience`;
   const closedLines = closedProblems(problems);
   if (conflict) closedLines.push(GOAL_CHANGED);
   const retryButton = (
@@ -606,12 +615,14 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
             </div>
           )}
 
+          {keptAudience && <p ref={reminder} id={keptAudienceId} className="mcg-kept">{keptAudience}</p>}
+
           {asking && goal ? (
             <Confirm
               className="mcg-ask"
               questionRef={question}
               question={asking === "restart"
-                ? replacementQuestion(goal, form, world.name)
+                ? <AdminQuestion {...replacementQuestion(goal, form, world.name)} />
                 : `Clear “${goalTitle(goal.counter, goal.target)}” in ${world.name}? Players no longer see it.${dirty ? " This also discards your draft." : ""}`}
               keep={asking === "restart" ? "Keep current goal" : "Keep goal"}
               confirm={asking === "restart" ? "Yes, replace goal" : "Yes, clear goal"}
@@ -631,11 +642,11 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                   aria-describedby={reviewed ? keepId : undefined}
                   onClick={() => {
                     if (!reviewed) return;
-                    setDraft(reviewed);
+                    setDraft({ ...reviewed, kept: true });
                     setProblems(recheck(problems, reviewed.form, reviewed, goal));
                     setWriteConflict(false);
                     setSaid(keptLine(goal));
-                    focusNext(() => save.current);
+                    focusNext(backToSave);
                   }}
                 >
                   Keep editing my draft
@@ -647,6 +658,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                   className="tactile tactile-small"
                   type="submit"
                   aria-disabled={blocked || undefined}
+                  aria-describedby={keptAudience ? keptAudienceId : undefined}
                   data-busy={busy === "save" || undefined}
                 >
                   {busy === "save" ? "Saving…" : submitLabel}

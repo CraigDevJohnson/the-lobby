@@ -212,12 +212,15 @@ test("listOf joins names the way the page writes them", () => {
 
 test("removing a player says first, and after, that they stop being an operator", () => {
   const steve = { edition: "java" as const, name: "Steve" };
-  assert.equal(removeQuestion(steve, []), "Remove Steve?");
-  assert.equal(
-    removeQuestion(steve, ["Survival", "Creative"]),
-    "Remove Steve? Steve is also an operator in Survival and Creative, and stops being one.",
-  );
-  assert.equal(removeQuestion(steve, null), "Remove Steve? If Steve is an operator in any world, they stop being one.");
+  assert.deepEqual(removeQuestion(steve, []), { ask: "Remove Steve?" });
+  assert.deepEqual(removeQuestion(steve, ["Survival", "Creative"]), {
+    ask: "Remove Steve?",
+    consequence: "Steve will also lose operator status in Survival and Creative.",
+  });
+  assert.deepEqual(removeQuestion(steve, null), {
+    ask: "Remove Steve?",
+    consequence: "This also removes any operator roles Steve has.",
+  });
   assert.equal(
     playerOutcome("remove", steve, "", true, ["Survival", "Creative"]),
     "Steve is off the player list and is no longer an operator in Survival and Creative.",
