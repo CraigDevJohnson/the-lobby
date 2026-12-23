@@ -126,12 +126,10 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [read, setRead] = useState<Reading>("loading");
   const [draft, setDraft] = useState<Draft | null>(null);
-  const changed = draft !== null && draft.revision !== settings?.revision;
-  const dirty = changed || (draft !== null && hasChanges(draft));
-  // The site refused a change because the goal had changed. It stays until a
-  // read says what is saved now, even if the draft is edited meanwhile.
-  const [rejected, setRejected] = useState(false);
-  const conflict = rejected || changed;
+  const staleDraft = draft !== null && draft.revision !== settings?.revision;
+  const dirty = staleDraft || (draft !== null && hasChanges(draft));
+  const [writeConflict, setWriteConflict] = useState(false);
+  const conflict = writeConflict || staleDraft;
   const [problems, setProblems] = useState<Problems>({});
   const [asking, setAsking] = useState<"restart" | "clear" | null>(null);
   const [busy, setBusy] = useState<"save" | "clear" | null>(null);
@@ -152,7 +150,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const dropDraft = () => {
     setDraft(null);
     setProblems({});
-    setRejected(false);
+    setWriteConflict(false);
   };
 
   const load = useCallback(async (manual = false) => {
@@ -186,7 +184,6 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
 
   useShownAgain(() => {
     if (busy || asking || read === "retrying") return;
-    // The goal shown for comparison waits for this check too.
     if (conflict && read === "ready") setRead("loading");
     void load();
   });
@@ -224,7 +221,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     setAsking(null);
     if (read === "ready") {
       setSaid("");
-      setRejected(false);
+      setWriteConflict(false);
     }
   };
 
@@ -279,7 +276,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
       return;
     }
     if (here) focusProblem("form");
-    if (answer.kind === "conflict") setRejected(true);
+    if (answer.kind === "conflict") setWriteConflict(true);
     else setProblems((shown) => ({ ...shown, form: "We couldn’t confirm the change. Check the saved settings before trying again." }));
     setRead("loading");
     void load();
@@ -287,7 +284,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
 
   const ask = (action: "restart" | "clear") => {
     ++latest.current;
-    setRejected(false);
+    setWriteConflict(false);
     setProblems((shown) => ({ ...shown, form: undefined }));
     setSaid("");
     setAsking(action);
@@ -300,7 +297,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   };
 
   const off = busy !== null;
-  const blocked = off || read !== "ready" || changed;
+  const blocked = off || read !== "ready" || staleDraft;
   const send = async (confirmed = false) => {
     if (!settings || blocked) return;
     const now = Date.now();
@@ -321,7 +318,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     setBusy("save");
     setSaid("");
     setProblems({});
-    setRejected(false);
+    setWriteConflict(false);
     const answer = await saveGoal({
       world: world.id,
       counter: form.counter,
@@ -572,7 +569,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                       {retryButton}
                     </>
                   )}
-                  {saved && changed && <p id={keepId} className="mcg-hint">{keepNote(goal)}</p>}
+                  {saved && staleDraft && <p id={keepId} className="mcg-hint">{keepNote(goal)}</p>}
                 </>
               )}
             </div>
@@ -594,7 +591,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
             />
           ) : (
             <div className="mcg-actions">
-              {changed ? (
+              {staleDraft ? (
                 <button
                   key="review"
                   className="quiet-button"
@@ -606,7 +603,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                     const reviewed = reviewDraft(draft, settings);
                     setDraft(reviewed);
                     setProblems(recheck(problems, reviewed.form, reviewed, goal));
-                    setRejected(false);
+                    setWriteConflict(false);
                     setSaid(keptLine(goal));
                     focusNext(() => save.current);
                   }}
@@ -634,7 +631,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                   Close<span className="visually-hidden"> {world.name} goal editor</span>
                 </button>
               )}
-              {goal && !changed && (
+              {goal && !staleDraft && (
                 <button
                   ref={clear}
                   className="quiet-button"

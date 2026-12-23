@@ -32,6 +32,7 @@ import {
   switched,
   switchMod,
   unswitched,
+  differingVersions,
   type AdminState,
   type Mod,
   type Settings,
@@ -478,7 +479,7 @@ function ModGrid({
 
   const stacked = useStacked(worlds.length);
   // Each row's header is named by the mod's name alone, so moving across a
-  // row says the name, not the version, summary or More with it.
+  // row says the name, not the version, link, summary or More with it.
   const names = useId();
 
   const search = useRef<HTMLInputElement>(null);
@@ -583,24 +584,25 @@ function ModGrid({
           {shown.map((line) => {
             const missing = notOffered(worlds.filter((_, i) => !line.cells[i]).map((w) => w.name));
             const nameId = `${names}-${line.id}`;
+            const versions = differingVersions(worlds, line);
+            const version = versions.length > 0 ? "Versions differ" : line.version;
             return (
               <div key={line.id} className="mca-row" role="row">
                 <div className="mca-mod" role="rowheader" aria-labelledby={nameId}>
                   <p className="mca-mod-name">
-                    {line.source ? (
-                      <a href={line.source} target="_blank" rel="noopener noreferrer">
-                        <span id={nameId}>{line.name}</span>
-                        <span className="visually-hidden"> ({NEW_TAB})</span>
-                        {/* A word joiner, so the glyph never wraps away from the name. */}
+                    <span id={nameId}>{line.name}</span>
+                    {version && <span className="mca-mod-version">{version}</span>}
+                    {line.source && (
+                      <a className="mca-mod-page" href={line.source} target="_blank" rel="noopener noreferrer">
+                        Mod page
+                        <span className="visually-hidden"> for {line.name} ({NEW_TAB})</span>
+                        {/* A word joiner, so the glyph never wraps away from the words. */}
                         {"\u2060"}
                         <NewTabGlyph />
                       </a>
-                    ) : (
-                      <span id={nameId}>{line.name}</span>
                     )}
-                    {line.version && <span className="mca-mod-version">{line.version}</span>}
                   </p>
-                  {line.summary && <Summary name={line.name} text={line.summary} />}
+                  <ModDetails name={line.name} summary={line.summary} versions={versions} stacked={stacked} />
                 </div>
                 {worlds.map((w, i) => {
                   const m = line.cells[i];
@@ -843,15 +845,21 @@ function Switch({
   );
 }
 
-// What a mod does. In the stacked layout a summary longer than two lines is
-// cut to two, with More to read the rest. More keeps its name whether open
-// or not, and says which through aria-expanded; its chevron turns to show
-// it. The summary is measured when its box changes size, not on every
-// render, and until it has been measured it shows whole.
-function Summary({ name, text }: { name: string; text: string }) {
+function ModDetails({
+  name,
+  summary,
+  versions,
+  stacked,
+}: {
+  name: string;
+  summary: string;
+  versions: ReturnType<typeof differingVersions>;
+  stacked: boolean;
+}) {
   const words = useRef<HTMLParagraphElement>(null);
   const [long, setLong] = useState(false);
   const [open, setOpen] = useState(false);
+  const differ = versions.length > 0;
 
   useEffect(() => {
     const el = words.current;
@@ -862,18 +870,29 @@ function Summary({ name, text }: { name: string; text: string }) {
     });
     seen.observe(el);
     return () => seen.disconnect();
-  }, []);
+  }, [summary]);
 
   return (
     <>
-      <p ref={words} className="mca-mod-summary" data-long={long ? true : undefined} data-open={open ? true : undefined}>
-        {text}
-      </p>
-      {long && (
+      {summary && (
+        <p ref={words} className="mca-mod-summary" data-long={long ? true : undefined} data-open={open ? true : undefined}>
+          {summary}
+        </p>
+      )}
+      {(differ || (stacked && summary && long)) && (
         <button className="mca-more" type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           More<span className="visually-hidden"> about {name}</span>
           <DisclosureMark />
         </button>
+      )}
+      {differ && open && (
+        <ul className="mca-versions" role="list" aria-label={`${name} version in each world`}>
+          {versions.map((v) => (
+            <li key={v.id}>
+              <span>{v.name}</span> <span>{v.version || "Version not listed"}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </>
   );
@@ -927,7 +946,7 @@ function usePinnedCounts(grid: React.RefObject<HTMLDivElement | null>, stacked: 
 // stroke. The link's own words say it opens a new tab.
 function NewTabGlyph() {
   return (
-    <svg className="mca-newtab" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+    <svg className="mca-newtab" viewBox="0 0 32 32" strokeWidth="4" aria-hidden="true" focusable="false">
       <path d="M14 8H9a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5M19 6h7v7M26 6 15 17" />
     </svg>
   );

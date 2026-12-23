@@ -18,23 +18,19 @@ test("section links stick as a picker or a row, and stay in the page where neith
 
 test("world counts stay in view only while they leave the mod rows enough of the window", () => {
   const picker = 60;
-  // The strip's height with the three worlds on one line, two or three.
-  const [one, two, three] = [64, 110, 156];
+  const [oneLine, twoLines, threeLines] = [64, 110, 156];
   const fits = (counts: number, height: number, rem = 16) => countsFit({ covered: picker + counts, height, rem });
 
-  assert.equal(fits(one, 844), true);
-  assert.equal(fits(two, 844), true);
-  assert.equal(fits(two, 640), true);
-  assert.equal(fits(three, 640), true);
+  assert.equal(fits(oneLine, 844), true);
+  assert.equal(fits(twoLines, 844), true);
+  assert.equal(fits(twoLines, 640), true);
+  assert.equal(fits(threeLines, 640), true);
 
-  // A phone on its side, and a short window.
-  assert.equal(fits(one, 375), false);
-  assert.equal(fits(two, 480), false);
+  assert.equal(fits(oneLine, 375), false, "landscape");
+  assert.equal(fits(twoLines, 480), false, "short window");
 
-  // The same phone with the browser's text at 200%, then with its text
-  // enlarged while the rem stays put.
-  assert.equal(countsFit({ covered: 104 + 304, height: 844, rem: 32 }), false);
-  assert.equal(countsFit({ covered: picker + 288, height: 844, rem: 16 }), false);
+  assert.equal(countsFit({ covered: 104 + 304, height: 844, rem: 32 }), false, "double text");
+  assert.equal(countsFit({ covered: picker + 288, height: 844, rem: 16 }), false, "wrapped counts");
 });
 
 test("the current section follows all five sections, including those too short to reach the top", () => {

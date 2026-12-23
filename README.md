@@ -42,13 +42,17 @@ When a World is ready, choose **Tell someone** or **Copy message** to share its 
 
 Minecraft Admin at `/minecraft/admin` marks the current section as you scroll. Use **Sections** on a phone or the section links on a wider screen.
 
-In **Mods**, open a World’s count to see which mods are on for its next start. Choose a name to jump to that World’s switch without changing it. If a search hides the switch, the link clears the search. Press **Alt+/** (**Option+/** on a Mac) to reach **Find a mod** when it’s available.
+In **Mods**, open a World’s count to see which mods are on for its next start. On phones with room, the counts stay under **Sections** as you scroll through the grid. Choose a name to jump to that World’s switch without changing it. If a search hides the switch, the link clears the search. Press **Alt+/** (**Option+/** on a Mac) to reach **Find a mod** when it’s available.
+
+**Mod page** opens the mod’s own site in a new tab. When you see **Versions differ**, choose **More** to compare the versions each World uses.
 
 **Goals** shows the family goal for each World. Open one editor at a time. Choose what counts, the target, the last day in Boise and who can see scores. Signed-in Members with Minecraft access see either the family total alone or the total with usernames and scores. Changing the activity starts a new count. Changing the target, date or sharing choice keeps an active goal’s count. The editor checks the target and last day when you leave each edited field. Use **Close** to switch Worlds without losing a draft. Save before leaving the page.
 
+If someone changes a goal while you edit it, compare your draft with the saved goal beside the notice. **Keep editing my draft** keeps your edits and updates untouched fields. The activity and target stay together. Review who can see scores before saving. **Discard changes** leaves the saved goal in place.
+
 For **Blocks placed**, Creative needs a count from Ledger when it last stopped. Only blocks placed by hand count. The editor shows Ledger’s setting for the next start separately.
 
-In **Backups**, check the World on the Launcher or ask someone with access to confirm it has stopped. Choose **Show backups**, then **Review restore**. Check the World and the local date and time before you confirm. A restore replaces the World and starts it again.
+In **Backups**, check the World on the Launcher or ask someone with access to confirm it has stopped. The Launcher opens in the same tab. When you return, choose **Show backups**, then **Review restore**. Check the World and the local date and time before you confirm. A restore replaces the World and starts it again.
 
 The Minecraft Launcher's page and access check are here; each world's status, and starting and stopping it, belong to the [minecraft](https://github.com/CraigDevJohnson/minecraft) repo's launcher backend. [docs/minecraft-backend.md](docs/minecraft-backend.md) is the contract the site calls at `MINECRAFT_BACKEND_URL` (signed like the soccer backend, overridden by `MINECRAFT_BACKEND_SIGNING`). Until it is set, the page says no server is set up for the Launcher. Minecraft Admin at `/minecraft/admin` switches each world's mods on or off through the same backend; it needs the `minecraft-admin` grant, which the Launcher's routes don't accept, just as the Launcher's `minecraft` grant doesn't reach the mods.
 

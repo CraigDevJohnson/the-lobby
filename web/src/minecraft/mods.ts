@@ -24,14 +24,12 @@ export type ModWorld = { id: string; name: string; mods: Mod[] };
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
-// A mod's page is linked only when it is an https address on a site the
-// catalog uses; anything else is left out, so the name stays plain text.
-const SOURCES = ["modrinth.com", "github.com"];
+const MOD_PAGE_HOSTS = ["modrinth.com", "github.com"];
 
 function source(v: unknown): string {
   try {
     const url = new URL(text(v));
-    return url.protocol === "https:" && SOURCES.includes(url.hostname) ? url.href : "";
+    return url.protocol === "https:" && MOD_PAGE_HOSTS.includes(url.hostname) ? url.href : "";
   } catch {
     return "";
   }
@@ -114,6 +112,16 @@ export function modGrid(worlds: ModWorld[]): ModLine[] {
     }
   });
   return lines.sort(rowOrder);
+}
+
+export function differingVersions(worlds: ModWorld[], { cells, version }: ModLine): { id: string; name: string; version: string }[] {
+  if (version) return [];
+  const offered = worlds.flatMap(({ id, name }, i) => {
+    const m = cells[i];
+    return m ? [{ id, name, version: m.version }] : [];
+  });
+  const named = new Set(offered.map((o) => o.version).filter(Boolean));
+  return named.size > 1 ? offered : [];
 }
 
 // Rows run A to Z by name whatever the case, with numbers in counting order.
@@ -245,7 +253,6 @@ export const CHANGED = "Changed this visit";
 // technology; the dimmed switches and the wait pointer say it to the eye.
 export const WAITING = "Waiting for another switch to finish";
 
-// A mod's name links to its own page in a new tab, which the link says.
 export const NEW_TAB = "opens in a new tab";
 
 // unswitched is what the page says when a switch didn't go through. The page

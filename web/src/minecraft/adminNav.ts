@@ -26,10 +26,7 @@ export function stickyNav(view: { narrow: boolean; rowFits: boolean; popover: bo
   return view.rowFits ? "row" : undefined;
 }
 
-// Whether the stacked world counts can stay in view. The rows keep 20rem,
-// about one mod with three worlds, and most of the window, since text can be
-// enlarged without changing the rem. covered: the sticky section links and
-// the counts, as measured.
+// Text can grow without changing the rem.
 export function countsFit({ covered, height, rem }: { covered: number; height: number; rem: number }): boolean {
   return height - covered >= Math.max(20 * rem, 0.6 * height);
 }

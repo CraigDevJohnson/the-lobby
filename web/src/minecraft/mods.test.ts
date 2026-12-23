@@ -24,6 +24,7 @@ import {
   switched,
   switchReply,
   unswitched,
+  differingVersions,
 } from "./mods.ts";
 
 const fawe = {
@@ -135,6 +136,57 @@ test("modGrid gives a mod with a build per loader one row", () => {
     lines.map((l) => [l.id, l.cells.map((m) => m?.id)]),
     [["flan", ["flan", "flan-neoforge"]]],
   );
+});
+
+function versionsAcross(...versions: (string | null)[]) {
+  const worlds = versions.map((version, i) => ({
+    id: `w${i}`,
+    name: `World ${i}`,
+    mods: version === null ? [] : [{ ...fawe, version }],
+  }));
+  const [line] = modGrid(worlds);
+  return { shown: line.version, listed: differingVersions(worlds, line).map((v) => [v.id, v.name, v.version]) };
+}
+
+test("differingVersions lists each world's version when they differ, leaving out a world without the mod", () => {
+  assert.deepEqual(versionsAcross("2.15.0", null, "2.16.2", "2.15.0"), {
+    shown: "",
+    listed: [
+      ["w0", "World 0", "2.15.0"],
+      ["w2", "World 2", "2.16.2"],
+      ["w3", "World 3", "2.15.0"],
+    ],
+  });
+});
+
+test("differingVersions lists nothing when every world with the mod has the same version", () => {
+  assert.deepEqual(versionsAcross("2.16.2", null, "2.16.2"), { shown: "2.16.2", listed: [] });
+  assert.deepEqual(versionsAcross(null, "2.16.2"), { shown: "2.16.2", listed: [] });
+});
+
+test("differingVersions never takes a version the backend left out for a different one", () => {
+  assert.deepEqual(versionsAcross("2.16.2", ""), { shown: "", listed: [] });
+  assert.deepEqual(versionsAcross("", "2.16.2", "2.16.2"), { shown: "", listed: [] });
+  assert.deepEqual(versionsAcross("", ""), { shown: "", listed: [] });
+  assert.deepEqual(versionsAcross("2.15.0", "", "2.16.2").listed, [
+    ["w0", "World 0", "2.15.0"],
+    ["w1", "World 1", ""],
+    ["w2", "World 2", "2.16.2"],
+  ]);
+});
+
+test("differingVersions compares a mod's builds per loader, and still does after a search", () => {
+  const flan = { ...fawe, id: "flan", name: "Flan", version: "1.12.4" };
+  const worlds = [
+    { id: "survival", name: "Survival", mods: [flan, fawe] },
+    { id: "adventure", name: "Adventure", mods: [{ ...flan, id: "flan-neoforge", version: "1.12.1" }] },
+  ];
+  const [line, ...rest] = findMods(modGrid(worlds), "flan");
+  assert.equal(rest.length, 0);
+  assert.deepEqual(differingVersions(worlds, line), [
+    { id: "survival", name: "Survival", version: "1.12.4" },
+    { id: "adventure", name: "Adventure", version: "1.12.1" },
+  ]);
 });
 
 test("modGrid keeps two mods of one name in a world apart, and from a mod named like an id", () => {

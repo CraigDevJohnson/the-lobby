@@ -428,21 +428,16 @@ export function closedProblems(problems: Problems): string[] {
   return ([...FIELDS, "form"] as const).flatMap((field) => (problems[field] ? [labels[field] + problems[field]] : []));
 }
 
-// Both a refused change and a later read can find another admin's change.
-// One line serves both, so a second one isn't read out when they meet.
 export const GOAL_CHANGED = "The saved goal changed. Review it before continuing.";
 
 export type Reading = "loading" | "ready" | "failed" | "retrying";
 
-// savedNow is the saved goal to compare a draft with. Settings read before a
-// check that is still under way, or that failed, are not what is saved now.
 export function savedNow(read: Reading, goal: Goal | null): { title: string; details: string } | null {
   if (read !== "ready") return null;
   if (!goal) return { title: "The goal was cleared.", details: "" };
   return { title: goalTitle(goal.counter, goal.target), details: goalDetails(goal) };
 }
 
-// keepNote says what reviewDraft does to the fields, before it does it.
 export function keepNote(goal: Goal | null): string {
   if (!goal) return "Your activity, target and last day stay in the draft. Choose who can see scores before saving.";
   return "“Keep editing my draft” updates untouched fields without saving. The activity and target stay together.";
