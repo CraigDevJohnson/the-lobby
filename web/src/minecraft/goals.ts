@@ -310,7 +310,6 @@ export function startingForm(goal: Goal | null, now = new Date()): Form {
 }
 
 type Typed = "target" | "endDate";
-// edited lists the fields the admin has changed that are checked once left.
 export type Draft = { form: Form; initial: Form; revision: number; edited: readonly Typed[] };
 
 export function editDraft(draft: Draft | null, settings: Settings, change: Partial<Form>, now = new Date()): Draft {
@@ -402,8 +401,6 @@ export type Checked =
   | { ok: true; target: number; leaderboard: boolean }
   | { ok: false; first: Field; problems: Problems };
 
-// check holds the form to the rules the site holds it to, so most mistakes are
-// said before anything is sent. The site decides.
 export function check(form: Form, goal: Goal | null, now = new Date()): Checked {
   const problems = problemsIn(FIELDS, form, goal, now);
   const first = FIELDS.find((field) => problems[field]);
@@ -411,14 +408,11 @@ export function check(form: Form, goal: Goal | null, now = new Date()): Checked 
   return { ok: true, target: Number(form.target), leaderboard: form.leaderboard === true };
 }
 
-// recheck is what is still wrong after a change. A mistake already shown goes
-// once its value is right, and a new one waits until its field is left. What
-// counts can change which last days are allowed, so it checks those edited too.
 export function recheck(shown: Problems, change: Partial<Form>, draft: Draft, goal: Goal | null, now = new Date()): Problems {
-  const recount = change.counter !== undefined;
+  const activityChanged = change.counter !== undefined;
   const again = FIELDS.filter((field) => {
-    if (shown[field]) return recount || change[field] !== undefined;
-    return recount && draft.edited.some((each) => each === field);
+    if (shown[field]) return activityChanged || change[field] !== undefined;
+    return activityChanged && field !== "leaderboard" && draft.edited.includes(field);
   });
   const kept: Problems = { ...shown };
   for (const field of [...again, "form"] as const) delete kept[field];

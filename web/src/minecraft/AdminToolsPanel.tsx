@@ -45,7 +45,7 @@ import {
 } from "./adminTools";
 import { NO_WORLDS } from "./mods";
 import { register, useFocusNext } from "./focusNext";
-import { AdminSection, WorldHeading } from "./AdminSection";
+import { AdminSection, DisclosureMark, WorldHeading } from "./AdminSection";
 import { AdminGoals, type Ledger } from "./AdminGoals";
 import { useShownAgain } from "./useShownAgain";
 
@@ -748,7 +748,6 @@ function WorldBackups({
 }) {
   const [archives, setArchives] = useState<Archive[] | "failed" | "closed" | "loading">("closed");
   const [count, setCount] = useState(BACKUPS_PAGE);
-  // The backup whose restore is under review, and the one on its way.
   const [asking, setAsking] = useState("");
   const [restoring, setRestoring] = useState("");
   const [refused, setRefused] = useState("");
@@ -844,9 +843,7 @@ function WorldBackups({
         data-busy={loading || undefined}
         onClick={(e) => (open ? hide() : show(e.currentTarget))}
       >
-        <svg className="mcx-toggle-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M6 9.5l6 6 6-6" />
-        </svg>
+        <DisclosureMark />
         {loading ? (
           "Loading the backups…"
         ) : (

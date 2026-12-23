@@ -422,7 +422,6 @@ test("the chosen last day is repeated in the summary's words, or not at all", ()
   assert.equal(line("2026-12-20"), "Ends Sun, Dec 20.");
   assert.equal(line("2027-02-18"), "Ends Thu, Feb 18.");
   for (const day of ["", "2026-12-19", "2027-02-19", "2027-02-30", "0002-01-05", "soon"]) assert.equal(line(day), "", day);
-  // One minute apart, across midnight in Boise.
   assert.equal(line("2026-12-20", null, new Date("2026-12-21T06:59:00Z")), "Ends Sun, Dec 20.");
   assert.equal(line("2026-12-20", null, new Date("2026-12-21T07:00:00Z")), "");
   assert.equal(line("2027-01-02", set({ startedAt: "2026-10-01T03:00:00Z", endDate: "2026-12-25" })), "");

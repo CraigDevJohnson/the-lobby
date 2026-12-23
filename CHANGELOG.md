@@ -4,6 +4,8 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Minecraft Admin links each World’s enabled mod count to its switches. Backups explains how to check a World before a restore. Goals checks edited fields as you leave them and shows the last day in words. Section links stay in reach on wide screens, and the phone header takes less space.
+
 - Minecraft Admin keeps **Sections** in reach on phones. **Alt+/** focuses **Find a mod**. Goal drafts warn before you leave, Creative shows Ledger’s next setting, and the restore question explains who can stop the World.
 - Minecraft Admin shows each World’s family goal before you open its editor. New goals suggest a target for the activity and ask whether to show usernames and scores. Section links work on arrival, and a restore asks you to confirm the World and backup time.
 - Creative’s family goal can now count **Blocks placed** by hand. Commands don’t count. Until Creative stops with Ledger on and reports a placement count, Minecraft Admin keeps the current goal and explains how to try again.

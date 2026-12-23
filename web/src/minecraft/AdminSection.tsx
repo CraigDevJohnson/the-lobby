@@ -2,6 +2,14 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "rea
 import { arrivalSection, NARROW, ROW_FITS, sectionAt, sectionIds, SECTIONS, stickyNav, type Section } from "./adminNav";
 import { useMedia } from "./useMedia";
 
+export function DisclosureMark() {
+  return (
+    <svg className="mca-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M6 9.5l6 6 6-6" />
+    </svg>
+  );
+}
+
 export function SectionLinks() {
   const sticky = stickyNav({
     narrow: useMedia(NARROW),
@@ -24,8 +32,7 @@ export function SectionLinks() {
     let covered = 0;
     let frame = 0;
 
-    // The links can wrap, so the stylesheet takes their height from here.
-    const measure = () => {
+    const updateNavHeight = () => {
       covered = sticky ? bar.getBoundingClientRect().height : 0;
       root.style.setProperty("--mca-nav-height", `${covered}px`);
     };
@@ -41,7 +48,7 @@ export function SectionLinks() {
       frame ||= requestAnimationFrame(update);
     };
     const resize = new ResizeObserver(() => {
-      measure();
+      updateNavHeight();
       schedule();
     });
     resize.observe(bar);
@@ -49,7 +56,7 @@ export function SectionLinks() {
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     window.addEventListener("hashchange", schedule);
-    measure();
+    updateNavHeight();
     update();
     return () => {
       cancelAnimationFrame(frame);
@@ -77,6 +84,7 @@ export function SectionLinks() {
         <button type="button" className="mca-picker" popoverTarget="section-links">
           <span>Sections</span>
           <strong>{current && SECTIONS[current]}</strong>
+          <DisclosureMark />
         </button>
       )}
       <ul ref={links} role="list" id="section-links" popover={compact ? "auto" : undefined}>

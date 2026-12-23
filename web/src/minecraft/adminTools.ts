@@ -169,7 +169,6 @@ export function madeParts(made: Date, locale?: string): string[] {
   return [text(0, from), text(from, to).replace(/\s/g, "\u00a0"), text(to)].filter(Boolean);
 }
 
-// The same words on one line, for a sentence or a control's name.
 export const madeAt = (made: Date, locale?: string) => madeParts(made, locale).join(" ");
 
 // nameProblem says what is wrong with a name before the server is asked, by

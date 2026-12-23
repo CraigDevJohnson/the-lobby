@@ -3833,7 +3833,6 @@ a:hover {
   text-wrap: pretty;
 }
 
-/* The line keeps its place while a date is half typed. */
 .mcg-ends {
   min-height: 1lh;
 }
@@ -4400,8 +4399,6 @@ a:hover {
   scroll-padding-bottom: 7rem;
 }
 
-/* Only the rows pass under the world headings; a control in the headings
-   themselves is already in view. */
 .mca-grid:not([data-stacked]) .mca-row :is(a, input, button) {
   scroll-margin-top: 8.5rem;
 }
@@ -4445,8 +4442,6 @@ a:hover {
   max-width: var(--mc-admin-width);
 }
 
-/* The links to each section under the lead: a row that wraps, or the phone
-   picker's list. */
 .mca-jump:not([data-sticky="picker"]) {
   margin-top: 0.5rem;
 }
@@ -4477,7 +4472,6 @@ a:hover {
   text-decoration: none;
 }
 
-/* The outline takes the place of padding, so the row never shifts. */
 .mca-jump ul:not([popover]) a[aria-current] {
   padding: calc(0.375rem - 2px) calc(1rem - 2px);
   border: 2px solid var(--navy);
@@ -4491,8 +4485,6 @@ a:hover {
   scroll-margin-top: 1rem;
 }
 
-/* AdminSection.tsx measures the sticky links, so everything that has to stay
-   clear of them reads this one height. It is 0 while they scroll away. */
 :root:has(.mca-jump) {
   scroll-padding-top: var(--mca-nav-height, 0);
 }
@@ -4531,12 +4523,36 @@ a:hover {
   container-type: inline-size;
 }
 
-/* The world headings tuck under this rule when both are stuck. */
 .mca-jump[data-sticky="row"] {
   border-bottom: 2px solid var(--navy);
 }
 
+.mca-chevron {
+  flex: none;
+  width: 1.125em;
+  height: 1.125em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 160ms var(--ease-out);
+}
+
+.mca-picker .mca-chevron,
+.mcx-toggle .mca-chevron {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+:is(.mcx-toggle, .mca-more)[aria-expanded="true"] .mca-chevron,
+.mca-head-world details[open] .mca-chevron,
+:is(.mca-jump, .mca-head-world):has(:popover-open) .mca-chevron {
+  transform: rotate(180deg);
+}
+
 .mca-picker {
+  position: relative;
   anchor-name: --mc-sections;
   display: flex;
   align-items: center;
@@ -4547,9 +4563,14 @@ a:hover {
   border: 2px solid var(--navy);
   border-radius: 0.875rem;
   color: var(--navy);
-  background: var(--card) var(--select-chevron) no-repeat right 0.625rem center / 1.25rem;
+  background: var(--card);
   font: 600 1rem/1.2 var(--font-body);
   cursor: pointer;
+}
+
+.mca-picker .mca-chevron {
+  position: absolute;
+  right: 0.625rem;
 }
 
 .mca-picker:hover,
@@ -4574,7 +4595,10 @@ a:hover {
 
   .mca-picker {
     padding-inline: 0.375rem 1.625rem;
-    background-position: right 0.25rem center;
+  }
+
+  .mca-picker .mca-chevron {
+    right: 0.25rem;
   }
 }
 
@@ -4618,8 +4642,6 @@ a:hover {
   min-height: 2.75rem;
 }
 
-/* With the links always in view, the way back to them shows only to a
-   keyboard. */
 .mca-jump[data-sticky] ~ .mcx .mcx-back:not(:focus-visible) {
   position: absolute;
   width: 1px;
@@ -4634,7 +4656,18 @@ a:hover {
     padding-top: 1rem;
   }
 
+  .mc-admin .mca-jump + .mca-mods {
+    margin-top: 0.5rem;
+  }
+}
+
+.mc-admin .page-header {
+  container-type: inline-size;
+}
+
+@container (max-width: 48rem) {
   .mc-admin .page-header-inner {
+    flex-wrap: wrap;
     gap: 0 0.75rem;
     min-height: 0;
     padding-block: 0.25rem;
@@ -4644,15 +4677,10 @@ a:hover {
     gap: 0.5rem;
   }
 
-  .mc-admin .mca-jump + .mca-mods {
-    margin-top: 0.5rem;
-  }
-
   .mc-admin .mca-back-to-tools {
     display: none;
   }
 
-  /* In px, so larger text wraps the row without also doubling its height. */
   .mc-admin .page-header-inner :is(a, button) {
     min-height: 44px;
   }
@@ -5021,8 +5049,6 @@ a:hover {
   margin-top: 0.75rem;
 }
 
-/* How to tell that a world has stopped, over its backups whether or not
-   they are shown: the way to the Launcher, and what to do without it. */
 .mcx-check {
   display: flex;
   flex-wrap: wrap;
@@ -5037,9 +5063,6 @@ a:hover {
   font-weight: 600;
 }
 
-/* Shows and hides a world's backups. It has no outline, so it reads as
-   lighter than the buttons that act on a backup, and its chevron turns when
-   the list is open. The chevron lines up with the words over it. */
 .mcx-toggle {
   display: flex;
   align-items: center;
@@ -5068,40 +5091,14 @@ a:hover {
   cursor: not-allowed;
 }
 
-.mcx-toggle-mark {
-  flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform 160ms var(--ease-out);
-}
-
-.mcx-toggle[aria-expanded="true"] .mcx-toggle-mark {
-  transform: rotate(180deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mcx-toggle-mark {
-    transition: none;
-  }
-}
-
-/* The toggle's own height already parts it from the list. */
 .mcx-toggle ~ .mcx-list {
   margin-top: 0.25rem;
 }
 
-/* The question's focus ring stays clear of the size over it. */
 .mcx-backup {
   row-gap: 0.75rem;
 }
 
-/* A backup's date and its time each keep to one line while they fit, so the
-   line breaks between them, and its size goes under both. */
 .mcx-made {
   display: inline-block;
 }
@@ -5221,7 +5218,6 @@ a:hover {
     margin-left: auto;
   }
 
-  /* Room for a date on one line, or the button goes under it. */
   .mc-admin .mcx-backup > .mcx-name {
     flex-basis: 6.75em;
   }
@@ -5800,8 +5796,6 @@ a:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* A world with mods on: its name and count are one button, a full-size
-   target in the height they already take. */
 .mca-head-open {
   anchor-name: --mca-on;
   justify-items: start;
@@ -5827,24 +5821,10 @@ a:hover {
   text-underline-offset: 0.22em;
 }
 
-.mca-head-open .mca-head-count::after {
-  content: "";
-  width: 1.125em;
-  height: 1.125em;
-  flex: none;
-  background: var(--select-chevron) no-repeat center / contain;
-}
-
-.mca-head-world:has(:popover-open) .mca-head-count::after,
-.mca-head-world details[open] .mca-head-count::after {
-  transform: rotate(180deg);
-}
-
 .mca-head-open:hover .mca-head-count {
   text-decoration-thickness: 0.14em;
 }
 
-/* The list opens next to its count where it fits, or in the center. */
 .mca-on[popover] {
   --mca-on-width: min(15rem, 100vw - 2 * var(--gutter));
   width: var(--mca-on-width);
@@ -6178,7 +6158,7 @@ a:hover {
   .mca-switch-track,
   .mca-switch-knob,
   .mca-dismiss,
-  .mca-more-mark {
+  .mca-chevron {
     transition: none;
   }
 }
@@ -6272,21 +6252,6 @@ a:hover {
 
 .mca-grid[data-stacked] .mca-more:hover {
   text-decoration-thickness: 0.14em;
-}
-
-.mca-more-mark {
-  width: 1.125em;
-  height: 1.125em;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform 160ms var(--ease-out);
-}
-
-.mca-more[aria-expanded="true"] .mca-more-mark {
-  transform: rotate(180deg);
 }
 
 .mca-grid[data-stacked] .mca-more::after {

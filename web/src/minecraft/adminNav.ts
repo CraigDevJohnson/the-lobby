@@ -19,7 +19,6 @@ export type Section = keyof typeof SECTIONS;
 export const sectionIds = Object.keys(SECTIONS) as Section[];
 
 export const NARROW = "(max-width: 48rem) and (min-height: 20rem), (max-width: 60rem) and (20rem <= height <= 30rem)";
-// The grid's world headings stick too, so a short window keeps only those.
 export const ROW_FITS = "(min-height: 36rem)";
 
 export function stickyNav(view: { narrow: boolean; rowFits: boolean; popover: boolean }): "picker" | "row" | undefined {

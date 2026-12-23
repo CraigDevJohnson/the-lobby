@@ -206,11 +206,10 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     if (read === "ready") setSaid("");
   };
 
-  const leave = useFieldBlur(!!draft?.edited.length, () => {
+  const leave = useFieldBlur(Boolean(draft?.edited.length), () => {
     const inputs = { target, endDate: day };
-    const left = draft?.edited.filter((field) => inputs[field].current !== document.activeElement) ?? [];
-    const found = problemsIn(left, form, goal);
-    // What is already shown may be the site's own answer, so it stays.
+    const unchecked = draft?.edited.filter((field) => !problems[field] && inputs[field].current !== document.activeElement) ?? [];
+    const found = problemsIn(unchecked, form, goal);
     if (Object.keys(found).length > 0) setProblems((shown) => ({ ...found, ...shown }));
   });
 

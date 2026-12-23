@@ -40,7 +40,7 @@ import {
 } from "./mods";
 import { STILL_NO_ACCESS } from "./logic";
 import { arrivalSection, FIND_KEYS, findModShortcut } from "./adminNav";
-import { AdminSection, SectionLinks } from "./AdminSection";
+import { AdminSection, DisclosureMark, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
 import { useShownAgain } from "./useShownAgain";
 import type { Lost } from "./adminTools";
@@ -66,6 +66,13 @@ type Outcome = { world: string; mod: string; text: string; went?: boolean };
 
 // A switch's element id. An id can't hold ".", so two cells never share one.
 const switchId = (world: string, mod: string) => `mod-${world}.${mod}`;
+
+function focusSwitch(id: string) {
+  const control = document.getElementById(id);
+  if (!control?.matches(".mca-switch input")) return;
+  control.scrollIntoView({ block: "center" });
+  control.focus({ preventScroll: true, focusVisible: true });
+}
 
 const STILL_UNAVAILABLE = "Checked just now. We still can’t load the mods.";
 
@@ -164,7 +171,12 @@ export function MinecraftAdmin() {
   useEffect(() => {
     if (!granted) return;
     const focusFragment = () => {
-      const id = arrivalSection(window.location.hash);
+      const { hash } = window.location;
+      if (hash.startsWith("#mod-")) {
+        focusSwitch(hash.slice(1));
+        return;
+      }
+      const id = arrivalSection(hash);
       const section = id && document.getElementById(id);
       if (!section) return;
       section.focus({ preventScroll: true });
@@ -502,9 +514,7 @@ function ModGrid({
     const id = switchId(world, mod);
     if (!document.getElementById(id)) refine("");
     focusNext(() => {
-      const control = document.getElementById(id);
-      control?.scrollIntoView({ block: "center" });
-      control?.focus({ preventScroll: true, focusVisible: true });
+      focusSwitch(id);
       return undefined;
     });
   };
@@ -698,9 +708,8 @@ function WorldHead({ world, onReveal }: { world: ModWorld; onReveal: (mod: strin
     else if (inline.current) inline.current.open = false;
   };
 
-  // A refresh can remove the focused link, or the count button itself.
   const focusNext = useFocusNext();
-  const followFocus = useCallback((item: HTMLElement | null) => {
+  const returnFocusOnRemoval = useCallback((item: HTMLElement | null) => {
     if (!item) return;
     return () => {
       if (document.activeElement === item) focusNext(() => head.current?.querySelector<HTMLElement>("button, summary") ?? head.current);
@@ -712,6 +721,7 @@ function WorldHead({ world, onReveal }: { world: ModWorld; onReveal: (mod: strin
       <span className="mca-head-name" title={world.name}>{world.name}</span>
       <span className="mca-head-count">
         {world.mods.length === 0 ? "No mods" : `${on.length} of ${world.mods.length} on`}
+        {on.length > 0 && <DisclosureMark />}
       </span>
     </>
   );
@@ -723,7 +733,7 @@ function WorldHead({ world, onReveal }: { world: ModWorld; onReveal: (mod: strin
         {on.map((m) => (
           <li key={m.id}>
             <a
-              ref={followFocus}
+              ref={returnFocusOnRemoval}
               href={`#${switchId(world.id, m.id)}`}
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -753,7 +763,7 @@ function WorldHead({ world, onReveal }: { world: ModWorld; onReveal: (mod: strin
     >
       {!on.length ? words : popover ? (
         <>
-          <button ref={followFocus} id={id} className="mca-head-open" type="button" popoverTarget={`${id}-on`}>
+          <button ref={returnFocusOnRemoval} id={id} className="mca-head-open" type="button" popoverTarget={`${id}-on`}>
             {words}
           </button>
           {links}
@@ -767,7 +777,7 @@ function WorldHead({ world, onReveal }: { world: ModWorld; onReveal: (mod: strin
             e.currentTarget.querySelector("summary")?.focus();
           }}
         >
-          <summary ref={followFocus} id={id} className="mca-head-open">{words}</summary>
+          <summary ref={returnFocusOnRemoval} id={id} className="mca-head-open">{words}</summary>
           {links}
         </details>
       )}
@@ -861,9 +871,7 @@ function Summary({ name, text }: { name: string; text: string }) {
       {long && (
         <button className="mca-more" type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           More<span className="visually-hidden"> about {name}</span>
-          <svg className="mca-more-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M6 9.5l6 6 6-6" />
-          </svg>
+          <DisclosureMark />
         </button>
       )}
     </>
@@ -872,15 +880,17 @@ function Summary({ name, text }: { name: string; text: string }) {
 
 // Text-only zoom can enlarge the columns without changing media queries.
 function useStacked(worlds: number) {
-  const [stacked, setStacked] = useState(false);
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    const fit = () => setStacked(window.innerWidth <= stackUnder(worlds) * parseFloat(getComputedStyle(root).fontSize));
-    const resize = new ResizeObserver(fit);
-    resize.observe(root);
-    fit();
-    return () => resize.disconnect();
+  const needsStack = useCallback(() => {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return window.innerWidth <= stackUnder(worlds) * rem;
   }, [worlds]);
+  const [stacked, setStacked] = useState(needsStack);
+  useLayoutEffect(() => {
+    const resize = new ResizeObserver(() => setStacked(needsStack()));
+    resize.observe(document.documentElement);
+    setStacked(needsStack());
+    return () => resize.disconnect();
+  }, [needsStack]);
   return stacked;
 }
 
