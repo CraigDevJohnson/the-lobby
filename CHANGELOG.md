@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- The dev site returns `410 Gone` for one retired Session link. Other links and the production site are unchanged.
 - On Let’s Plan Soccer, an underline marks **Remaining games** or **All games**. The calendar choices now appear in rows, with the selected choice in bold.
 - Creative’s family goal can now count **Blocks placed** by hand. Commands don’t count. Until Creative stops with Ledger on and reports a placement count, Minecraft Admin keeps the current goal and explains how to try again.
 - The Minecraft Launcher shows a family goal for each World that has one, such as “Mine 200 diamond ore blocks”, with the family’s total against its target and when it ends, and, when the goal’s leaderboard is on, a leaderboard of who contributed with each player’s username and score. Only signed-in Members with Minecraft access see it. In Minecraft Admin, **Goals** sets what counts, the target, the last day and whether the leaderboard shows, and clears a goal. Privacy says who sees the names (#281).
