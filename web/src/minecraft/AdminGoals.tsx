@@ -168,10 +168,12 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
       return;
     }
     const active = document.activeElement;
-    if (active && active === retry.current) {
-      focusNext(() => error.current ?? toggle.current);
-    } else if (active && (active === save.current || active === clear.current)) {
-      focusNext(() => active.isConnected ? null : error.current ?? save.current);
+    if (active && (active === retry.current || editor.current?.contains(active))) {
+      focusNext(() => {
+        if (active.isConnected) return;
+        error.current?.scrollIntoView({ block: "center" });
+        return error.current ?? toggle.current;
+      });
     }
     setSettings(got.settings);
     setRead("ready");
