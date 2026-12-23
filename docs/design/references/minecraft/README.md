@@ -6,4 +6,4 @@ Craig supplied these three examples for the `/minecraft` brief on 2026-10-10. Co
 - `mc-pg2.png`: Foundry readiness-to-play sequence.
 - `mc-pg3.png`: Foundry operations and service details.
 
-These are inspiration, not proof of current products, server inventory, health, player counts, features or approved visual-system changes. [The brief](../../minecraft-brief.md) records what carries forward. DESIGN.md remains The Lobby's visual authority.
+These are inspiration, not proof of current products, server inventory, health, player counts, features or approved visual-system changes. [The brief](../../../../.impeccable/surfaces/route-minecraft.md) records what carries forward. DESIGN.md remains The Lobby's visual authority.

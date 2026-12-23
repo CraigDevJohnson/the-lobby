@@ -11,6 +11,7 @@ import { Confirm } from "../Confirm";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
+import { BACK_TO_ADMIN } from "./adminNav";
 import { getStatus, startWorld, stopWorld, type Problem, type StatusAnswer, type WorldAnswer } from "./api";
 import { StatusGlyph } from "./art";
 import { Settle, useRise } from "./BoardMotion";
@@ -579,7 +580,7 @@ export function Launcher() {
 
         {view.kind === "denied" && (
           <ProblemPanel titleRef={problemTitle} title="You don’t have access to this Tool.">
-            <DeniedHelp />
+            <DeniedHelp instead={BACK_TO_ADMIN} />
           </ProblemPanel>
         )}
 

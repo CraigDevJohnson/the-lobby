@@ -24,14 +24,12 @@ export type ModWorld = { id: string; name: string; mods: Mod[] };
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
-// A mod's page is linked only when it is an https address on a site the
-// catalog uses; anything else is left out, so the name stays plain text.
-const SOURCES = ["modrinth.com", "github.com"];
+const MOD_PAGE_HOSTS = ["modrinth.com", "github.com"];
 
 function source(v: unknown): string {
   try {
     const url = new URL(text(v));
-    return url.protocol === "https:" && SOURCES.includes(url.hostname) ? url.href : "";
+    return url.protocol === "https:" && MOD_PAGE_HOSTS.includes(url.hostname) ? url.href : "";
   } catch {
     return "";
   }
@@ -94,13 +92,21 @@ export type ModLine = {
 export function modGrid(worlds: ModWorld[]): ModLine[] {
   const lines: ModLine[] = [];
   const rows = new Map<string, ModLine>();
+  const ambiguous = new Set<string>();
+  for (const world of worlds) {
+    const seen = new Set<string>();
+    for (const mod of world.mods) {
+      const name = mod.name.toLowerCase();
+      if (seen.has(name)) ambiguous.add(name);
+      seen.add(name);
+    }
+  }
   worlds.forEach((w, i) => {
     for (const m of w.mods) {
       // A mod with a build per loader has an id per build and one name, so
       // rows go by name. Two of a name in one world keep a row each.
       const named = m.name.toLowerCase();
-      const own = `${named}\n${m.id}`;
-      const key = rows.has(own) || rows.get(named)?.cells[i] ? own : named;
+      const key = ambiguous.has(named) ? `${named}\n${m.id}` : named;
       let line = rows.get(key);
       if (!line) {
         const { id, name, version, summary, source } = m;
@@ -113,11 +119,77 @@ export function modGrid(worlds: ModWorld[]): ModLine[] {
       line.cells[i] = m;
     }
   });
-  return lines.sort((a, b) => byName.compare(a.name, b.name) || (a.id < b.id ? -1 : 1));
+  return lines.sort(rowOrder);
+}
+
+export function differingVersions(worlds: ModWorld[], { cells, version }: ModLine): { id: string; name: string; version: string }[] {
+  if (version) return [];
+  const offered = worlds.flatMap(({ id, name }, i) => {
+    const m = cells[i];
+    return m ? [{ id, name, version: m.version }] : [];
+  });
+  const named = new Set(offered.map((o) => o.version).filter(Boolean));
+  return named.size > 1 ? offered : [];
+}
+
+export function detailsLabel(opens: { cut: boolean; differ: boolean }): string {
+  if (opens.differ) return opens.cut ? "Details and versions" : "Compare versions";
+  return opens.cut ? "More" : "";
 }
 
 // Rows run A to Z by name whatever the case, with numbers in counting order.
 const byName = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+const rowOrder = (a: { id: string; name: string }, b: { id: string; name: string }) =>
+  byName.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+// A world can offer two builds of one name even if only one is on.
+export function modsOn({ mods }: ModWorld): { id: string; label: string }[] {
+  const names = new Map<string, number>();
+  for (const mod of mods) {
+    const name = mod.name.toLowerCase();
+    names.set(name, (names.get(name) ?? 0) + 1);
+  }
+  return mods
+    .filter((m) => m.enabled)
+    .sort(rowOrder)
+    .map(({ id, name }) => ({ id, label: names.get(name.toLowerCase()) === 1 ? name : `${name} (${id})` }));
+}
+
+export type OnList = { title: string; mods: { id: string; label: string; world: ModWorld; note: string }[] };
+
+export function enabledLists(
+  { worlds, lines }: { worlds: ModWorld[]; lines: ModLine[] },
+  world: ModWorld,
+  other?: ModWorld,
+): OnList[] {
+  if (!other) return [{ title: `On in ${world.name}`, mods: modsOn(world).map((m) => ({ ...m, world, note: "" })) }];
+  const here = worlds.indexOf(world);
+  const there = worlds.indexOf(other);
+  const labels = (w: ModWorld) => new Map(modsOn(w).map((m) => [m.id, m.label]));
+  const left = labels(world);
+  const right = labels(other);
+  const onlyHere: OnList["mods"] = [];
+  const onlyThere: OnList["mods"] = [];
+  const shared: OnList["mods"] = [];
+  const reason = (w: ModWorld, mod: Mod | null) => mod ? `Off in ${w.name}` : notOffered([w.name]);
+  for (const { cells } of lines) {
+    const a = cells[here];
+    const b = cells[there];
+    if (a?.enabled) {
+      const link = { id: a.id, label: left.get(a.id) ?? a.name, world };
+      if (b?.enabled) shared.push({ ...link, note: "" });
+      else onlyHere.push({ ...link, note: reason(other, b) });
+    } else if (b?.enabled) {
+      onlyThere.push({ id: b.id, label: right.get(b.id) ?? b.name, world: other, note: reason(world, a) });
+    }
+  }
+  const list = (title: string, mods: OnList["mods"]) => ({ title: `${title}: ${mods.length || "none"}`, mods });
+  return [
+    list(`On only in ${world.name}`, onlyHere),
+    list(`On only in ${other.name}`, onlyThere),
+    list("On in both", shared),
+  ];
+}
 
 // findMods narrows the grid to what was typed: lines whose name, id or
 // summary contain every word.
@@ -201,10 +273,11 @@ export function switched(world: ModWorld, m: Mod): string {
 // launcherCue follows a switch that went through: where a world's next start
 // happens. The Launcher starts worlds and can stop a ready one; it has no
 // restart, so none is promised. The cue is the same whatever any world is
-// doing, because this page doesn't know, and it is only a link: the Launcher
-// checks its own grant.
-export function launcherCue() {
-  return { before: "Worlds start and stop on ", link: "the Launcher", after: ".", href: "/minecraft" };
+// doing, because this page doesn't know.
+export function launcherCue(launcher: boolean) {
+  return launcher
+    ? { before: "Worlds start and stop on ", link: "the Launcher", after: "." }
+    : { before: "Someone with Launcher access can start or stop the world.", link: "", after: "" };
 }
 
 // What the page says in place of a list it has nothing to put in.
@@ -226,11 +299,10 @@ export const NO_MODS = {
 // showed this visit. It says only what the page saw: a reload clears it.
 export const CHANGED = "Changed this visit";
 
-// Why a switch takes no presses while another is on its way, for assistive
-// technology; the dimmed switches and the wait pointer say it to the eye.
-export const WAITING = "Waiting for another switch to finish";
+export function waitFor(world: ModWorld, mod: Mod): string {
+  return `Try again when ${mod.name} in ${world.name} finishes switching.`;
+}
 
-// A mod's name links to its own page in a new tab, which the link says.
 export const NEW_TAB = "opens in a new tab";
 
 // unswitched is what the page says when a switch didn't go through. The page
@@ -263,6 +335,18 @@ export type Access = "checking" | "signed-out" | "denied" | "access-failed" | "n
 // The mods as the last read found them. note: a switch the page couldn't
 // confirm, kept until the mods can be read again.
 export type ModsView = { kind: "listed"; worlds: ModWorld[] } | { kind: "unavailable"; note?: string };
+
+export const LEDGER = { world: "creative", mod: "ledger" };
+
+export type LedgerSetting = "on" | "off" | "switching" | "unknown";
+
+export function ledgerSetting(mods: ModsView | null, pending: { world: string; mod: string } | null): LedgerSetting {
+  if (pending?.world === LEDGER.world && pending.mod === LEDGER.mod) return "switching";
+  if (mods?.kind !== "listed") return "unknown";
+  const ledger = mods.worlds.find((w) => w.id === LEDGER.world)?.mods.find((m) => m.id === LEDGER.mod);
+  if (!ledger) return "unknown";
+  return ledger.enabled ? "on" : "off";
+}
 
 // What the page knows from the mods answers: access, the mods once read,
 // and the worlds the mods last listed this visit, which Operators and
@@ -391,7 +475,7 @@ export function needsGrantCheck(access: Access, answer: ModsAnswer): boolean {
 // read.
 export function modsNotice(view: ModsView | null): string {
   const first = view?.kind === "unavailable" && view.note ? `${view.note} Retry to see what the server has.` : "Nothing has been switched.";
-  return `${first} Players, Operators and Backups below don’t need the mods.`;
+  return `${first} Goals, Players, Operators and Backups can still load separately.`;
 }
 
 // One answer from the site: its status and its body, or null when the body

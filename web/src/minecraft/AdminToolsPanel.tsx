@@ -1,14 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-  type Ref,
-} from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Confirm } from "../Confirm";
 import {
   afterRead,
@@ -17,20 +7,21 @@ import {
   current,
   changePlayer,
   EDITION,
+  emptyPlayerAndOperatorLists,
   getArchives,
   getOperators,
   getPlayers,
+  hasNameFormatError,
   lostAccess,
-  madeAt,
+  madeParts,
+  nameHelp,
   nameProblem,
   operatorLine,
+  operatorOffer,
   operatorWorlds,
   playerLine,
   playerOutcome,
   removeQuestion,
-  restoreArchive,
-  restoreOutcome,
-  restoreQuestion,
   retireOperator,
   samePlayer,
   sectionWorlds,
@@ -39,6 +30,7 @@ import {
   SLOW_AFTER,
   SLOW_CHANGE,
   UNREAD,
+  worldsRead,
   type Archive,
   type Edition,
   type Got,
@@ -49,9 +41,18 @@ import {
   type PlayerChange,
   type World,
   type WorldOperators,
+  type WorldsRead,
 } from "./adminTools";
+import { RetryButton, WorldsUnread } from "./FailedSections";
+import { useFailedRead, useRetry, type Retry, type RetryResult } from "./failedReads";
 import { NO_WORLDS } from "./mods";
-import { register, useFocusNext } from "./focusNext";
+import { RestoreQuestion, ReviewButton, ReviewRefusal, useRestoreRecords } from "./RestoreRecord";
+import { restoreOf, sentWords, type RestoreRequests, type Restores, type WorldRestore } from "./restores";
+import { register, focusAction, useFocusNext, useFocusOnRemoval } from "./focusNext";
+import { AdminQuestion, AdminSection, DisclosureMark, WorldHeading } from "./AdminSection";
+import { AdminGoals, type Ledger } from "./AdminGoals";
+import { useMedia } from "./useMedia";
+import { useShownAgain } from "./useShownAgain";
 
 // Minecraft Admin's sections under the mods (.impeccable/surfaces/route-minecraft.md,
 // "Players, operators and backups, 2026-11-14"): the allowlist every world
@@ -62,6 +63,8 @@ import { register, useFocusNext } from "./focusNext";
 // One change is sent at a time in a section, and the list is read again
 // after it, so the page shows what the server has rather than what was
 // asked.
+
+const ADD_PLAYER = "add-player";
 
 const key = (p: Player) => `${p.edition}:${p.name.toLowerCase()}`;
 
@@ -86,28 +89,12 @@ function useReader<T>(get: () => Promise<Got<T>>, onLost: (code: Lost) => void) 
     if (!got.ok && lostAccess(got.code)) onLost(got.code);
     return { got, id, applied };
   }, [get, onLost]);
-  return [listing, read, setListing] as const;
-}
-
-// useShownAgain calls again when the page is shown again: from another tab,
-// or restored from the browser's history.
-export function useShownAgain(again: () => void) {
-  const latest = useRef(again);
-  latest.current = again;
-  useEffect(() => {
-    const visible = () => {
-      if (document.visibilityState === "visible") latest.current();
-    };
-    const restored = (e: PageTransitionEvent) => {
-      if (e.persisted) latest.current();
-    };
-    document.addEventListener("visibilitychange", visible);
-    window.addEventListener("pageshow", restored);
-    return () => {
-      document.removeEventListener("visibilitychange", visible);
-      window.removeEventListener("pageshow", restored);
-    };
-  }, []);
+  const retry = useRetry(async (): Promise<RetryResult> => {
+    const { got, applied } = await read();
+    if (!applied) return "superseded";
+    return got.ok ? "loaded" : "failed";
+  });
+  return [listing, read, retry, setListing] as const;
 }
 
 // useSlow is true once a change has been on its way for SLOW_AFTER.
@@ -124,31 +111,33 @@ function useSlow(waiting: boolean) {
   return waiting && slow;
 }
 
-// Whether Players or Operators has a change on its way, so a page shown
-// again doesn't read that list from under it.
-type Changing = { players: boolean; operators: boolean };
-
 // worlds: the worlds the mods last listed this visit, or null when they
 // haven't been read. onLost: a read or a change was answered signed out or
-// no access, which the page takes at once. restored: the worlds whose
-// restore was accepted this visit, which the page keeps, so the lock
-// outlasts these sections being taken away and shown again.
+// no access, which the page takes at once.
 export function AdminTools({
   worlds: listed,
+  modsFailed,
+  launcher,
   onLost,
-  restored,
-  onRestored,
+  restores,
+  requests,
+  say,
+  ledger,
 }: {
   worlds: World[] | null;
+  modsFailed: boolean;
+  launcher: boolean;
+  ledger: Ledger;
   onLost: (code: Lost) => void;
-  restored: ReadonlySet<string>;
-  onRestored: (world: string) => void;
+  restores: Restores;
+  requests: RestoreRequests;
+  say: (text: string) => void;
 }) {
   // The allowlist and the operators are read here: the operators section
   // offers the allowlist's players, and a player taken off the allowlist is
   // taken off every world's operators too.
-  const [players, readPlayers] = useReader(getPlayers, onLost);
-  const [operators, readOperators, keepOperators] = useReader(getOperators, onLost);
+  const [players, readPlayers, retryPlayers] = useReader(getPlayers, onLost);
+  const [operators, readOperators, retryOperators, keepOperators] = useReader(getOperators, onLost);
   // A player taken off the allowlist: the operators are read again, and when
   // the removal went through, a list kept from before that read drops them,
   // since the backend has ended their operator status in every world.
@@ -160,72 +149,60 @@ export function AdminTools({
     },
     [readOperators, keepOperators],
   );
-  const changing = useRef<Changing>({ players: false, operators: false });
+  const [playerChange, setPlayerChange] = useState<PlayersPending>(null);
+  const [operatorChange, setOperatorChange] = useState<OperatorPending>(null);
+  // A removal also refreshes the operator list after the write.
+  const operatorsBusy = !!operatorChange || (!!playerChange && playerChange !== "adding");
+  const checkOperators = { ...retryOperators, checking: retryOperators.checking || operatorsBusy };
   useEffect(() => {
     void readPlayers();
     void readOperators();
   }, [readPlayers, readOperators]);
   useShownAgain(() => {
-    if (!changing.current.players) void readPlayers();
-    if (!changing.current.operators) void readOperators();
+    if (!playerChange) void retryPlayers.start();
+    if (!operatorsBusy) void retryOperators.start();
   });
 
   const worlds = useMemo(() => sectionWorlds(listed, operators.list), [listed, operators.list]);
+  const found = worldsRead({ list: listed, failed: modsFailed }, operators);
+  useFailedRead("players", players.failed ? retryPlayers.start : undefined, !!playerChange);
+  const missingWorlds = found === "unavailable" || found === "was-empty";
+  useFailedRead(missingWorlds ? "worlds" : "operators", operators.failed ? retryOperators.start : undefined, operatorsBusy);
 
   return (
     <>
+      <AdminGoals worlds={worlds} found={found} ledger={ledger} onLost={onLost} />
       <Players
         players={players}
         read={readPlayers}
+        retry={{ ...retryPlayers, checking: retryPlayers.checking || !!playerChange }}
         worlds={worlds}
         operators={operators}
         onRemoved={removed}
         onLost={onLost}
-        changing={changing.current}
+        pending={playerChange}
+        setPending={setPlayerChange}
       />
       <Operators
         worlds={worlds}
-        players={players.list ?? []}
+        allowlist={players}
         listed={operators}
         read={readOperators}
+        retry={checkOperators}
         onLost={onLost}
-        changing={changing.current}
+        pending={operatorChange}
+        setPending={setOperatorChange}
       />
       <Backups
         worlds={worlds}
-        operators={operators}
-        readWorlds={readOperators}
-        restored={restored}
-        onRestored={onRestored}
+        found={found}
+        launcher={launcher}
+        restores={restores}
+        requests={requests}
+        say={say}
         onLost={onLost}
       />
     </>
-  );
-}
-
-// id: the heading's, which the page's section links lead to. The heading
-// takes focus when one is followed.
-function Section({
-  id,
-  title,
-  lead,
-  titleRef,
-  children,
-}: {
-  id: string;
-  title: string;
-  lead: string;
-  titleRef?: Ref<HTMLHeadingElement>;
-  children: ReactNode;
-}) {
-  return (
-    <section className="mcx" aria-labelledby={id}>
-      <h2 ref={titleRef} id={id} className="mcx-title" tabIndex={-1}>
-        {title}
-      </h2>
-      <p className="mcx-lead">{lead}</p>
-      {children}
-    </section>
   );
 }
 
@@ -234,48 +211,37 @@ function Section({
 // already exists and sections that fail together are read out in turn.
 // stale: a list read earlier this visit is still shown, so this is one
 // quiet line over it rather than a status in its place. A Retry that still
-// fails is the alert. retry answers null when a newer read overtook it,
-// which settles the list instead, so it says nothing. Retry stays in place
-// while it asks, and its own words sit outside both, so they are never
-// read out as news.
+// fails is the alert. Retry stays outside both live regions.
 function Unread({
   failed,
   what,
   stale,
-  retry,
+  retry: { checking, start },
+  focusLoaded,
 }: {
   failed: boolean;
   what: string;
   stale?: boolean;
-  retry: () => Promise<boolean | null>;
+  retry: Retry;
+  focusLoaded: () => HTMLElement | null | undefined;
 }) {
-  const [checking, setChecking] = useState(false);
   const [said, setSaid] = useState("");
   // What a Retry said belongs to the failure it was pressed on. Once the
-  // list is read, by any path, a later failure starts as a status again.
-  if (!failed && said) setSaid("");
+  // list is read or checked again, by any path, a later failure starts as a
+  // status again.
+  if ((!failed || checking) && said) setSaid("");
+  const keepFocus = useFocusOnRemoval(focusLoaded);
   const again = async () => {
     if (checking) return;
-    setChecking(true);
-    setSaid("");
-    const read = await retry();
-    setChecking(false);
-    if (read === false) setSaid(`Checked just now. We still can’t ${stale ? "read" : "load"} ${what}.`);
+    const result = await start();
+    if (result === "failed") setSaid(`Checked just now. We still can’t ${stale ? "read" : "load"} ${what}.`);
   };
   return (
     <div className="mcx-unread" data-stale={(failed && stale) || undefined}>
       <p role="status">{failed && !stale && `We can’t load ${what} right now.`}</p>
       {failed && stale && <p>We couldn’t read {what} again just now, so this may be out of date.</p>}
       {failed && (
-        <button
-          className="quiet-button"
-          type="button"
-          aria-disabled={checking || undefined}
-          data-busy={checking || undefined}
-          onClick={() => void again()}
-        >
-          {checking ? "Checking…" : "Retry"}
-        </button>
+        <RetryButton ref={keepFocus} what={what} checking={checking} onClick={() => void again()} />
       )}
       <p role="alert">{failed && said}</p>
     </div>
@@ -289,23 +255,26 @@ type PlayersPending = "adding" | { removing: string } | null;
 function Players({
   players,
   read,
+  retry,
   worlds,
   operators,
   onRemoved,
   onLost,
-  changing,
+  pending,
+  setPending,
 }: {
   players: Listing<Player[]>;
   read: () => Promise<Reading<Player[]>>;
+  retry: Retry;
   worlds: World[];
   operators: Listing<WorldOperators[]>;
   onRemoved: (p: Player, confirmed: boolean) => Promise<Reading<WorldOperators[]>>;
   onLost: (code: Lost) => void;
-  changing: Changing;
+  pending: PlayersPending;
+  setPending: (pending: PlayersPending) => void;
 }) {
   const [edition, setEdition] = useState<Edition>("java");
   const [name, setName] = useState("");
-  const [pending, setPending] = useState<PlayersPending>(null);
   // The last change, whose line is drawn from it and the players as last
   // read, never kept as words.
   const [done, setDone] = useState<PlayerChange | null>(null);
@@ -313,9 +282,11 @@ function Players({
   // server's rules, or the server has no such player.
   const [problem, setProblem] = useState("");
   const [asking, setAsking] = useState("");
-  const field = useId();
+  const editionGroup = useId();
   const problemId = useId();
+  const helpId = useId();
   const title = useRef<HTMLHeadingElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
   const saidLine = useRef<HTMLParagraphElement>(null);
   const removeButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -323,11 +294,16 @@ function Players({
   const adding = pending === "adding";
   const removing = typeof pending === "object" && pending ? pending.removing : "";
   const busy = pending !== null || undefined;
-  changing.players = pending !== null;
   const slow = useSlow(pending !== null);
+
+  const refuse = (why: string, pressed: Element | null) => {
+    setProblem(why);
+    if (document.activeElement === pressed) focusNext(() => field.current);
+  };
 
   const change = async (operation: "add" | "remove", p: Player) => {
     if (pending) return;
+    const pressed = document.activeElement;
     // The worlds where a player taken off is an operator until then, or
     // null when the operators couldn't be read.
     const before = operation === "remove" ? operatorWorlds(p, worlds, current(operators)) : [];
@@ -346,7 +322,7 @@ function Players({
     // The field's error was cleared when the add was sent, so the same
     // refusal again is a new alert.
     if (operation === "add" && (code === "player_not_found" || code === "linked_account")) {
-      setProblem(playerOutcome(operation, p, code));
+      refuse(playerOutcome(operation, p, code), pressed);
       return;
     }
     // What the operators now list says which of them went. If they can't
@@ -376,7 +352,8 @@ function Players({
     setDone(null);
     // Cleared first, so pressing Add player again says it again.
     setProblem("");
-    requestAnimationFrame(() => setProblem(wrong));
+    const pressed = document.activeElement;
+    requestAnimationFrame(() => refuse(wrong, pressed));
   };
 
   // A new name or edition is a new question, so what was wrong with the
@@ -399,20 +376,19 @@ function Players({
     focusNext(() => removeButtons.current.get(k));
   };
 
-  // Focus moves only for an answer the section shows.
-  const retry = async () => {
-    const { got, applied } = await read();
-    if (!applied) return null;
-    if (got.ok) focusNext(() => title.current);
-    return got.ok;
-  };
-
   const list = players.list;
+  const showNameHelp = !problem || !hasNameFormatError(edition, name.trim());
   return (
-    <Section id="players" title="Players" lead="Who can join. Every world shares this one allowlist." titleRef={title}>
+    <AdminSection id="players" lead="The player list (allowlist) controls who can join. All worlds share it." titleRef={title}>
       {list === undefined && !players.failed && <p className="mcx-quiet">Loading the players…</p>}
-      <Unread failed={players.failed} what="the players" stale={list !== undefined} retry={retry} />
-      {list && list.length === 0 && <p className="mcx-quiet">Nobody is on the allowlist yet.</p>}
+      <Unread
+        failed={players.failed}
+        what="the players"
+        stale={list !== undefined}
+        retry={retry}
+        focusLoaded={() => title.current}
+      />
+      {list && list.length === 0 && <p className="mcx-quiet">Nobody is on the player list yet.</p>}
       {list && list.length > 0 && (
         <ul className="mcx-list" role="list">
           {list.map((p) => {
@@ -425,7 +401,7 @@ function Players({
                 {asking === k ? (
                   <Confirm
                     className="mcx-confirm"
-                    question={removeQuestion(p, operatorWorlds(p, worlds, current(operators)))}
+                    question={<AdminQuestion {...removeQuestion(p, operatorWorlds(p, worlds, current(operators)))} />}
                     keep="Keep"
                     confirm="Yes, remove"
                     waiting="Removing…"
@@ -460,7 +436,7 @@ function Players({
               <label key={e}>
                 <input
                   type="radio"
-                  name={`${field}-edition`}
+                  name={editionGroup}
                   checked={edition === e}
                   aria-disabled={adding || undefined}
                   onChange={() => {
@@ -473,10 +449,11 @@ function Players({
               </label>
             ))}
           </fieldset>
-          <label className="mca-search" htmlFor={field}>
+          <label className="mca-search" htmlFor={ADD_PLAYER}>
             <span className="mca-find-label">{edition === "java" ? "Java account name" : "Bedrock gamertag"}</span>
             <input
-              id={field}
+              ref={field}
+              id={ADD_PLAYER}
               type="text"
               value={name}
               readOnly={adding}
@@ -485,7 +462,7 @@ function Players({
               spellCheck={false}
               maxLength={32}
               aria-invalid={problem ? true : undefined}
-              aria-describedby={problem ? problemId : undefined}
+              aria-describedby={[problem && problemId, showNameHelp && helpId].filter(Boolean).join(" ")}
               onChange={(e) => {
                 setName(e.target.value);
                 settle();
@@ -495,10 +472,13 @@ function Players({
           <button className="tactile tactile-small" type="submit" aria-disabled={busy} data-busy={adding || undefined}>
             {adding ? "Adding…" : "Add player"}
           </button>
-          {/* Under the field on every width: the form's grid gives it a row
-              of its own in the field's column. */}
+          {showNameHelp && (
+            <p id={helpId} className="mcx-help">
+              {nameHelp(edition)}
+            </p>
+          )}
           {problem && (
-            <p id={problemId} className="mcx-error" role="alert">
+            <p id={problemId} className="mcx-error mcg-problem" role="alert">
               {problem}
             </p>
           )}
@@ -507,7 +487,7 @@ function Players({
       <p ref={saidLine} className="mcx-said" role="status" tabIndex={-1}>
         {(done && playerLine(done, players)) || (slow ? SLOW_CHANGE : "")}
       </p>
-    </Section>
+    </AdminSection>
   );
 }
 
@@ -520,34 +500,39 @@ const operatorRow = (w: World, p: Player) => `${w.id} ${key(p)}`;
 
 function Operators({
   worlds,
-  players,
+  allowlist,
   listed,
   read,
+  retry,
   onLost,
-  changing,
+  pending,
+  setPending,
 }: {
   worlds: World[];
-  players: Player[];
+  allowlist: Listing<Player[]>;
   listed: Listing<WorldOperators[]>;
   read: () => Promise<Reading<WorldOperators[]>>;
+  retry: Retry;
   onLost: (code: Lost) => void;
-  changing: Changing;
+  pending: OperatorPending;
+  setPending: (pending: OperatorPending) => void;
 }) {
-  const [pending, setPending] = useState<OperatorPending>(null);
   // The last change in each world, by world id. Its line is drawn from it
   // and the operators as last read, never kept as words. Both are Maps: a
   // world's id comes from the server, and an object would answer an id
   // such as "constructor" with what it inherits.
   const [changes, setChanges] = useState<ReadonlyMap<string, OperatorChange>>(() => new Map());
   const [picked, setPicked] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const compact = useMedia("(max-width: 24rem)");
   // The row whose Remove is asking first: one question for the section.
   const [asking, setAsking] = useState("");
+  const hintId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
   const saidLines = useRef(new Map<string, HTMLParagraphElement>());
   const removeButtons = useRef(new Map<string, HTMLButtonElement>());
   const focusNext = useFocusNext();
-  changing.operators = pending !== null;
+  const keepOfferFocus = useFocusOnRemoval<HTMLButtonElement>(() => title.current);
   const slow = useSlow(pending !== null);
 
   // A later read can empty the world's line that holds focus, and an empty
@@ -583,11 +568,6 @@ function Operators({
     if (pending) return;
     const pressed = document.activeElement;
     setPending({ world: world.id, key: key(p), operation });
-    setChanges((c) => {
-      const next = new Map(c);
-      next.delete(world.id);
-      return next;
-    });
     const code = await changeOperator(world.id, operation, p);
     if (lostAccess(code)) {
       setPending(null);
@@ -596,48 +576,53 @@ function Operators({
     const { id } = await read();
     setPending(null);
     if (operation === "remove") setAsking("");
-    setPicked((k) => new Map(k).set(world.id, ""));
+    setPicked((k) => (k.get(world.id) === key(p) ? new Map(k).set(world.id, "") : k));
     setChanges((c) => new Map(c).set(world.id, { player: p, operation, code, after: id }));
-    // A row or a menu that went took the pressed button with it, so focus
-    // goes to what happened in that world, or to the section's title when
-    // that world has gone too.
     focusNext(() => {
-      if (pressed?.isConnected) return null;
+      if (pressed?.isConnected || document.activeElement !== document.body) return null;
       const line = saidLines.current.get(world.id);
       return line?.textContent ? line : title.current;
     });
   };
 
-  // Focus moves only for an answer the section shows.
-  const retry = async () => {
-    const { got, applied } = await read();
-    if (!applied) return null;
-    if (got.ok) focusNext(() => title.current);
-    return got.ok;
-  };
-
   const list = listed.list;
+  const onlyAdd =
+    pending === null &&
+    emptyPlayerAndOperatorLists(allowlist, worlds, listed) &&
+    worlds.every((w) => !operatorLine(w, changes, listed));
+  const reuse = operatorOffer(worlds, changes, allowlist, listed);
+  const sending = (w: World, p: Player) => pending?.operation === "add" && pending.world === w.id && pending.key === key(p);
 
   return (
-    <Section
+    <AdminSection
       id="operators"
-      title="Operators"
-      lead="An operator can change game rules, give items and stop the game from inside it. Only players on the allowlist can be one."
+      lead="Operators can change game rules, give items and stop the game. Choose them from the player list."
       titleRef={title}
     >
       {list === undefined && !listed.failed && <p className="mcx-quiet">Loading the operators…</p>}
-      <Unread failed={listed.failed} what="the operators" stale={list !== undefined} retry={retry} />
-      {list && worlds.length === 0 && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
+      <Unread
+        failed={listed.failed}
+        what="the operators"
+        stale={list !== undefined}
+        retry={retry}
+        focusLoaded={() => title.current}
+      />
+      {current(listed) && worlds.length === 0 && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
+      {list && worlds.length > 0 && current(allowlist)?.length === 0 && (
+        <p className="mcx-quiet">
+          <a className="mcx-next" href={`#${ADD_PLAYER}`}>Add a player first</a>
+        </p>
+      )}
       {list &&
         worlds.map((w) => {
           const ops = list.find((l) => l.id === w.id)?.operators ?? [];
-          const offer = players.filter((p) => !ops.some((o) => samePlayer(o, p)));
+          const offer = (allowlist.list ?? []).filter((p) => !ops.some((o) => samePlayer(o, p)));
           const choice = offer.find((p) => key(p) === picked.get(w.id));
+          const hint = choice ? (compact ? `${choice.name} (${EDITION[choice.edition]})` : "") : "Choose a player first.";
           const mine = pending?.world === w.id;
-          const making = mine && pending.operation === "add";
           return (
-            <div key={w.id} className="mcx-world">
-              <h3 className="mcx-world-name">{w.name}</h3>
+            <div key={w.id} className="mcx-world" hidden={onlyAdd}>
+              <WorldHeading name={w.name} scope="operators" />
               {ops.length === 0 ? (
                 <p className="mcx-quiet">No operators.</p>
               ) : (
@@ -671,10 +656,10 @@ function Operators({
                             aria-disabled={pending !== null || undefined}
                             onClick={() => ask(row)}
                           >
-                            Remove
+                            Remove operator
                             <span className="visually-hidden">
                               {" "}
-                              {p.name} as an operator in {w.name}
+                              {p.name} in {w.name}
                             </span>
                           </button>
                         )}
@@ -691,7 +676,7 @@ function Operators({
                       value={picked.get(w.id) ?? ""}
                       onChange={(e) => setPicked((k) => new Map(k).set(w.id, e.target.value))}
                     >
-                      <option value="">Player</option>
+                      <option value="">{compact ? "Choose…" : "Choose a player"}</option>
                       {offer.map((p) => (
                         <option key={key(p)} value={key(p)}>
                           {p.name} ({EDITION[p.edition]})
@@ -699,11 +684,17 @@ function Operators({
                       ))}
                     </select>
                   </label>
+                  {hint && (
+                    <p id={`${hintId}-${w.id}`} className="mcx-help">
+                      {hint}
+                    </p>
+                  )}
                   <button
                     className="quiet-button"
                     type="button"
                     aria-disabled={pending !== null || !choice || undefined}
-                    data-busy={making || undefined}
+                    aria-describedby={hint ? `${hintId}-${w.id}` : undefined}
+                    data-busy={(choice && sending(w, choice)) || undefined}
                     onClick={() => choice && void change(w, "add", choice)}
                   >
                     Make operator
@@ -711,105 +702,151 @@ function Operators({
                 </div>
               )}
               <p ref={register(saidLines.current, w.id)} className="mcx-said" role="status" tabIndex={-1}>
-                {operatorLine(w, changes, listed) || (mine && slow ? SLOW_CHANGE : "")}
+                {mine ? slow && SLOW_CHANGE : operatorLine(w, changes, listed)}
               </p>
+              {reuse?.from === w.id && (
+                <div className="mcx-reuse" role="group" aria-labelledby={`${hintId}-reuse`}>
+                  <p id={`${hintId}-reuse`}>
+                    Make {reuse.player.name} ({EDITION[reuse.player.edition]}) an operator in another world?
+                  </p>
+                  {reuse.worlds.map((other) => (
+                    <button
+                      key={other.id}
+                      ref={keepOfferFocus}
+                      className="quiet-button"
+                      type="button"
+                      aria-disabled={pending !== null || undefined}
+                      data-busy={sending(other, reuse.player) || undefined}
+                      onClick={() => void change(other, "add", reuse.player)}
+                    >
+                      Make operator in {other.name}
+                      <span className="visually-hidden">
+                        {" "}
+                        for {reuse.player.name} ({EDITION[reuse.player.edition]})
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}
-    </Section>
+    </AdminSection>
   );
 }
 
-// readWorlds reads the operators again, which list every world, for when
-// the page has no worlds from the mods either. restored: the worlds whose
-// restore was accepted this visit.
 function Backups({
   worlds,
-  operators,
-  readWorlds,
-  restored,
-  onRestored,
+  found,
+  launcher,
+  restores,
+  requests,
+  say,
   onLost,
 }: {
   worlds: World[];
-  operators: Listing<WorldOperators[]>;
-  readWorlds: () => Promise<Reading<WorldOperators[]>>;
-  restored: ReadonlySet<string>;
-  onRestored: (world: string) => void;
+  found: WorldsRead;
+  launcher: boolean;
+  restores: Restores;
+  requests: RestoreRequests;
+  say: (text: string) => void;
   onLost: (code: Lost) => void;
 }) {
-  const title = useRef<HTMLHeadingElement>(null);
-  const focusNext = useFocusNext();
-  // Focus moves only for an answer the section shows.
-  const retry = async () => {
-    const { got, applied } = await readWorlds();
-    if (!applied) return null;
-    if (got.ok) focusNext(() => title.current);
-    return got.ok;
-  };
-  const unread = operators.list === undefined;
   return (
-    <Section
+    <AdminSection
       id="backups"
-      title="Backups"
-      lead="Every stop saves a backup of the world. Restoring one replaces the world as it is now, and only works while the world is stopped."
-      titleRef={title}
+      lead={
+        <>
+          Each world saves a backup when it stops. <strong>Review restore</strong> checks whether the world can be
+          restored and tells you if it needs to stop first. Nothing changes until you confirm. Dates and times are local to this device.
+        </>
+      }
     >
-      {worlds.length === 0 && unread && !operators.failed && <p className="mcx-quiet">Loading the worlds…</p>}
-      <Unread failed={worlds.length === 0 && unread && operators.failed} what="the worlds" retry={retry} />
-      {worlds.length === 0 && !unread && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
+      {found === "loading" && <p className="mcx-quiet">Loading the worlds…</p>}
+      <WorldsUnread section="backups" found={found} />
+      {found === "stale" && <p className="mcx-quiet">The world list may be out of date.</p>}
+      {found === "empty" && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {worlds.map((w) => (
-        <WorldBackups key={w.id} world={w} locked={restored.has(w.id)} onRestored={onRestored} onLost={onLost} />
+        <WorldBackups key={w.id} world={w} launcher={launcher} restore={restoreOf(restores, w.id)} requests={requests} say={say} onLost={onLost} />
       ))}
-    </Section>
+    </AdminSection>
   );
 }
 
-// locked: a restore of this world was accepted this visit, so none of its
-// backups takes another, and the line under them says so.
 function WorldBackups({
   world,
-  locked,
-  onRestored,
+  launcher,
+  restore,
+  requests,
+  say,
   onLost,
 }: {
   world: World;
-  locked: boolean;
-  onRestored: (world: string) => void;
+  launcher: boolean;
+  restore: WorldRestore;
+  requests: RestoreRequests;
+  say: (text: string) => void;
   onLost: (code: Lost) => void;
 }) {
-  // "closed": not asked for yet, so a visit that never opens it asks nothing.
-  const [archives, setArchives] = useState<Archive[] | null | "closed" | "loading">("closed");
+  const [archives, setArchives] = useState<Archive[] | "failed" | "closed" | "loading">("closed");
   const [count, setCount] = useState(BACKUPS_PAGE);
-  // The backup whose Restore is asking first, and the one on its way.
-  const [asking, setAsking] = useState("");
-  const [restoring, setRestoring] = useState("");
-  // What the last restore that wasn't accepted answered.
-  const [said, setSaid] = useState("");
-  const saidId = useId();
   const box = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
-  const saidLine = useRef<HTMLParagraphElement>(null);
+  const refusal = useRef<HTMLParagraphElement>(null);
+  const check = useRef<HTMLParagraphElement>(null);
   const restoreButtons = useRef(new Map<string, HTMLButtonElement>());
+  const latestRead = useRef(0);
   const focusNext = useFocusNext();
   const loading = archives === "loading";
+  const open = archives !== "closed" && !loading;
 
-  // read hands focus to what it brought: the first Restore, the line saying
-  // there are none, or Retry.
-  const read = async () => {
+  const { review } = restore;
+  const reviewed = review.step === "idle" ? "" : review.backup.name;
+  const restoring = review.step === "restoring";
+  const known = useRestoreRecords({ world, restore, requests, launcher, say });
+  const { last, unsure, held } = known.view;
+  const changed = () => review.step === "refused" ? refusal.current : null;
+  const trackQuestion = useFocusOnRemoval(changed, question);
+  const trackAnswer = useFocusOnRemoval(changed);
+  const trackRefusal = useFocusOnRemoval(known.resultLine, refusal);
+  const outcomeLine = () => changed() ?? known.resultLine();
+  const trackLauncher = useFocusOnRemoval(outcomeLine);
+  const trackCheck = useFocusOnRemoval(outcomeLine, check);
+  const trackCheckLink = useFocusOnRemoval(() => check.current ?? outcomeLine());
+
+  const read = async (): Promise<RetryResult> => {
+    const request = ++latestRead.current;
+    requests.close(world.id);
     const got = await getArchives(world.id);
+    const focused = known.focused();
     if (!got.ok && lostAccess(got.code)) onLost(got.code);
-    setArchives(got.ok ? got.list : null);
-    focusNext(() => box.current?.querySelector<HTMLElement>(".mcx-list button, .mcx-quiet, .mcx-unread button"));
-    return got.ok;
+    if (request !== latestRead.current) return "superseded";
+    setArchives(got.ok ? got.list : "failed");
+    // The result moves into its row when the list brings that row back.
+    if (focused) focusNext(() => (document.activeElement === document.body ? focused.current : null), focusAction);
+    return got.ok ? "loaded" : "failed";
   };
+  const retry = useRetry(read);
+  useFailedRead("backups", archives === "failed" ? retry.start : undefined);
 
-  // Show backups stays in place, waiting, until the backups come.
-  const open = () => {
+  const firstResult = () =>
+    box.current?.querySelector<HTMLElement>(":scope > .mcx-list button, :scope > .mcx-quiet, :scope > .mcx-unread button");
+
+  const show = async (pressed: HTMLButtonElement) => {
     if (archives !== "closed") return;
     setArchives("loading");
-    void read();
+    const result = await read();
+    if (result !== "superseded" && document.activeElement === pressed) focusNext(firstResult);
+  };
+
+  const hide = () => {
+    if (loading || restoring) return;
+    ++latestRead.current;
+    setArchives("closed");
+    setCount(BACKUPS_PAGE);
+    requests.close(world.id);
   };
 
   // The backups Show more brings in start at the first one it revealed.
@@ -819,59 +856,69 @@ function WorldBackups({
     focusNext(() => list.current?.children[from]?.querySelector("button"));
   };
 
-  // A question is a new step, so the last answer's line goes.
-  const ask = (name: string) => {
-    if (restoring || locked) return;
-    setAsking(name);
-    setSaid("");
-    focusNext(() => question.current);
+  const ask = async ({ name, made }: Archive) => {
+    await requests.review(world.id, { name, made });
+    focusNext(() => (document.activeElement === document.body ? question.current : null), focusAction);
   };
 
   const keep = (name: string) => {
     if (restoring) return;
-    setAsking("");
-    focusNext(() => restoreButtons.current.get(name));
+    requests.close(world.id);
+    focusNext(() => restoreButtons.current.get(name), focusAction);
   };
 
-  const restore = async (a: Archive) => {
-    if (restoring || locked) return;
-    setRestoring(a.name);
-    setSaid("");
-    const code = await restoreArchive(world.id, a.name);
-    setRestoring("");
-    if (lostAccess(code)) return onLost(code);
-    setAsking("");
-    if (code === "") onRestored(world.id);
-    else setSaid(restoreOutcome(world.name, code));
-    // The question and its buttons are gone, so focus goes to what happened.
-    focusNext(() => saidLine.current);
+  const confirm = async () => {
+    const sent = await requests.restore(world.id);
+    focusNext(() => {
+      if (document.activeElement === document.body) return refusal.current ?? known.resultLine();
+      if (sent) say(sentWords(world.name, sent));
+    }, focusAction);
   };
 
   const shown = Array.isArray(archives) ? archives.slice(0, count) : [];
-  const busy = restoring !== "" || locked || undefined;
-  const line = locked ? restoreOutcome(world.name, "") : said;
 
   return (
     <div ref={box} className="mcx-world">
-      <h3 className="mcx-world-name">{world.name}</h3>
-      {(archives === "closed" || loading) && (
-        <button
-          className="quiet-button"
-          type="button"
-          aria-disabled={loading || undefined}
-          data-busy={loading || undefined}
-          onClick={open}
-        >
-          {loading ? (
-            "Loading the backups…"
+      <WorldHeading name={world.name} scope="backups" />
+      {last?.outcome !== "accepted" && !unsure && (
+        <p ref={trackCheck} className="mcx-check" tabIndex={-1}>
+          {launcher ? (
+            <a ref={trackCheckLink} className="mcx-next" href="/minecraft">Check {world.name} on the Launcher</a>
           ) : (
-            <>
-              Show backups<span className="visually-hidden"> of {world.name}</span>
-            </>
+            `If ${world.name} needs to stop, ask someone with Launcher access.`
           )}
-        </button>
+        </p>
       )}
-      <Unread failed={archives === null} what={`${world.name}’s backups`} retry={read} />
+      <button
+        ref={toggle}
+        className="mcx-toggle"
+        type="button"
+        aria-expanded={open}
+        aria-disabled={loading || (open && restoring) || undefined}
+        data-busy={loading || undefined}
+        onClick={(e) => (open ? hide() : void show(e.currentTarget))}
+      >
+        <DisclosureMark />
+        {loading ? (
+          "Loading the backups…"
+        ) : (
+          <>
+            {open ? "Hide backups" : "Show backups"}
+            <span className="visually-hidden"> of {world.name}</span>
+          </>
+        )}
+      </button>
+      <div ref={known.summary}>
+        <Unread
+          failed={known.failed}
+          what={`${world.name}’s last restore`}
+          stale={last !== null}
+          retry={known.retry}
+          focusLoaded={() => known.resultLine() ?? toggle.current}
+        />
+        {known.records.map(({ backup, record }) => !shown.some((a) => a.name === backup) && record)}
+      </div>
+      <Unread failed={archives === "failed"} what={`${world.name}’s backups`} retry={retry} focusLoaded={firstResult} />
       {Array.isArray(archives) && archives.length === 0 && (
         <p className="mcx-quiet" tabIndex={-1}>
           No backups yet.
@@ -879,35 +926,46 @@ function WorldBackups({
       )}
       {shown.length > 0 && (
         <ul ref={list} className="mcx-list" role="list">
-          {shown.map((a) => (
-            <li key={a.name} className="mcx-item">
+          {shown.map((a, i) => (
+            <li key={a.name} className="mcx-item mcx-backup" data-accepted={a.name === last?.backup.name || undefined}>
               <span className="mcx-name">
-                {madeAt(a.made)} {sizeOf(a.size) && <span className="mcx-tag">{sizeOf(a.size)}</span>}
+                {madeParts(a.made).map((part) => (
+                  <Fragment key={part}>
+                    <span className="mcx-made">{part}</span>{" "}
+                  </Fragment>
+                ))}
+                <span className="mcx-tag">
+                  {i === 0 && <strong>Newest</strong>} {sizeOf(a.size)}
+                </span>
               </span>
-              {asking === a.name ? (
+              {reviewed === a.name && (review.step === "asking" || restoring) ? (
                 <Confirm
-                  className="mcx-confirm"
-                  question={restoreQuestion(world.name)}
+                  className="mcx-confirm mcx-restore"
+                  question={<RestoreQuestion world={world.name} made={a.made} />}
                   keep={`Keep ${world.name} as it is`}
                   confirm="Yes, restore"
                   waiting="Restoring…"
-                  pending={restoring === a.name}
+                  pending={restoring}
                   onKeep={() => keep(a.name)}
-                  onConfirm={() => void restore(a)}
-                  questionRef={question}
+                  onConfirm={() => void confirm()}
+                  questionRef={trackQuestion}
+                  keepRef={trackAnswer}
+                  confirmRef={trackAnswer}
                 />
               ) : (
-                <button
-                  ref={register(restoreButtons.current, a.name)}
-                  className="quiet-button"
-                  type="button"
-                  aria-disabled={busy}
-                  aria-describedby={locked ? saidId : undefined}
-                  onClick={() => ask(a.name)}
-                >
-                  Restore<span className="visually-hidden"> the backup from {madeAt(a.made)}</span>
-                </button>
+                <ReviewButton
+                  made={a.made}
+                  checking={review.step === "checking" && reviewed === a.name}
+                  held={held || restoring || review.step === "checking"}
+                  describedBy={held ? known.receiptId : undefined}
+                  buttonRef={register(restoreButtons.current, a.name)}
+                  onPress={() => void ask(a)}
+                />
               )}
+              {reviewed === a.name && (
+                <ReviewRefusal world={world.name} review={review} launcher={launcher} lineRef={trackRefusal} linkRef={trackLauncher} />
+              )}
+              {known.records.map(({ backup, record }) => backup === a.name && record)}
             </li>
           ))}
         </ul>
@@ -918,13 +976,6 @@ function WorldBackups({
           <span className="visually-hidden"> backups of {world.name}</span>
         </button>
       )}
-      <p ref={saidLine} id={saidId} className="mcx-said" role="status" tabIndex={-1}>
-        {line && (
-          <>
-            {line} <a href="/minecraft">Open the Launcher</a>
-          </>
-        )}
-      </p>
     </div>
   );
 }

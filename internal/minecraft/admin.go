@@ -18,6 +18,7 @@ import (
 //	GET  /api/minecraft/admin/players    -> GET  /server/allowlist
 //	POST /api/minecraft/admin/players    -> POST /server/allowlist
 //	GET  /api/minecraft/admin/archives   -> GET  /server/archives?world=<id>
+//	GET  /api/minecraft/admin/restore    -> GET  /server/restore?world=<id>[&check=1]
 //	POST /api/minecraft/admin/restore    -> POST /server/restore
 //	GET  /api/minecraft/admin/operators  -> GET  /server/operators
 //	POST /api/minecraft/admin/operators  -> POST /server/operators
@@ -129,24 +130,6 @@ func (t *Tool) archives(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.forward(w, r, http.MethodGet, "/server/archives?world="+id, "", nil)
-}
-
-// POST /api/minecraft/admin/restore: put one archive in place of a stopped
-// world, which then starts. The backend answers 409 not_stopped otherwise.
-func (t *Tool) restore(w http.ResponseWriter, r *http.Request) {
-	if !t.admin(w, r, "restore a world") {
-		return
-	}
-	var a struct {
-		World   string `json:"world"`
-		Archive string `json:"archive"`
-	}
-	if !asked(r, &a) || !worldID.MatchString(a.World) || !archiveName.MatchString(a.Archive) {
-		writeError(w, http.StatusBadRequest, "bad_request", "send a world and one of its archives")
-		return
-	}
-	body, _ := json.Marshal(a)
-	t.forward(w, r, http.MethodPost, "/server/restore", "", body)
 }
 
 // GET /api/minecraft/admin/operators: each world's operators.
