@@ -162,6 +162,7 @@ export function MinecraftAdmin() {
   const problemTitle = useRef<HTMLParagraphElement>(null);
   const modsTitle = useRef<HTMLHeadingElement>(null);
   const modGridHandle = useRef<ModGridHandle>(null);
+  const focusNext = useFocusNext();
   const scene = adminScene(state);
   const { mods, known } = state;
   const granted = state.access === "granted";
@@ -175,11 +176,14 @@ export function MinecraftAdmin() {
   // dropped.
   const show = useCallback((answer: ModsAnswer, id: number) => {
     if (id !== latest.current) return false;
+    if (document.activeElement?.closest(".mca")) {
+      focusNext(() => document.activeElement === document.body ? problemTitle.current ?? modsTitle.current : null);
+    }
     setState((s) => afterMods(s, answer));
     if (answer.kind === "mods") setFirst((f) => firstSeen(f, answer.worlds));
     setRetry("idle");
     return true;
-  }, []);
+  }, [focusNext]);
 
   // Whether the grant is known, as the page last drew it.
   const access = useRef(state.access);
@@ -200,7 +204,6 @@ export function MinecraftAdmin() {
   // answer about the grant, so the page takes it at once, as it would from
   // the mods: its panel replaces the sections and takes focus, and a mods
   // read still on its way is dropped.
-  const focusNext = useFocusNext();
   const lost = useCallback(
     (code: Lost) => {
       ++latest.current;
@@ -419,6 +422,7 @@ export function MinecraftAdmin() {
           >
             {scene === "mods-unavailable" && (
               <Problem
+                titleRef={problemTitle}
                 className="mca-notice"
                 title="We can’t load the mods right now."
                 detail={modsNotice(mods)}
@@ -429,7 +433,7 @@ export function MinecraftAdmin() {
             )}
 
             {scene === "no-worlds" && (
-              <Problem className="mca-notice" title={NO_WORLDS.title} detail={NO_WORLDS.detail} calm>
+              <Problem titleRef={problemTitle} className="mca-notice" title={NO_WORLDS.title} detail={NO_WORLDS.detail} calm>
                 {retryButton(false)}
                 {retry === "same" && <p className="mc-rechecked" aria-hidden="true">{NO_WORLDS.still}</p>}
               </Problem>
