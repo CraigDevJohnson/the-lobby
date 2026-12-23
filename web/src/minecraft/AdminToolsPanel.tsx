@@ -115,6 +115,7 @@ function useSlow(waiting: boolean) {
 export function AdminTools({
   worlds: listed,
   modsFailed,
+  launcher,
   onLost,
   restores,
   requests,
@@ -123,6 +124,7 @@ export function AdminTools({
 }: {
   worlds: World[] | null;
   modsFailed: boolean;
+  launcher: boolean;
   ledger: Ledger;
   onLost: (code: Lost) => void;
   restores: Restores;
@@ -192,6 +194,7 @@ export function AdminTools({
       <Backups
         worlds={worlds}
         found={found}
+        launcher={launcher}
         restores={restores}
         requests={requests}
         say={say}
@@ -712,6 +715,7 @@ function Operators({
 function Backups({
   worlds,
   found,
+  launcher,
   restores,
   requests,
   say,
@@ -719,6 +723,7 @@ function Backups({
 }: {
   worlds: World[];
   found: WorldsRead;
+  launcher: boolean;
   restores: Restores;
   requests: RestoreRequests;
   say: (text: string) => void;
@@ -734,7 +739,7 @@ function Backups({
       {found === "stale" && <p className="mcx-quiet">The world list may be out of date.</p>}
       {found === "empty" && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {worlds.map((w) => (
-        <WorldBackups key={w.id} world={w} restore={restoreOf(restores, w.id)} requests={requests} say={say} onLost={onLost} />
+        <WorldBackups key={w.id} world={w} launcher={launcher} restore={restoreOf(restores, w.id)} requests={requests} say={say} onLost={onLost} />
       ))}
     </AdminSection>
   );
@@ -742,12 +747,14 @@ function Backups({
 
 function WorldBackups({
   world,
+  launcher,
   restore,
   requests,
   say,
   onLost,
 }: {
   world: World;
+  launcher: boolean;
   restore: WorldRestore;
   requests: RestoreRequests;
   say: (text: string) => void;
@@ -760,6 +767,7 @@ function WorldBackups({
   const list = useRef<HTMLUListElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
   const refusal = useRef<HTMLParagraphElement>(null);
+  const check = useRef<HTMLParagraphElement>(null);
   const restoreButtons = useRef(new Map<string, HTMLButtonElement>());
   const latestRead = useRef(0);
   const focusNext = useFocusNext();
@@ -769,13 +777,16 @@ function WorldBackups({
   const { review } = restore;
   const reviewed = review.step === "idle" ? "" : review.backup.name;
   const restoring = review.step === "restoring";
-  const known = useRestoreRecords({ world, restore, requests, say });
+  const known = useRestoreRecords({ world, restore, requests, launcher, say });
   const { last, unsure, held } = known.view;
   const changed = () => review.step === "refused" ? refusal.current : null;
   const trackQuestion = useFocusOnRemoval(changed, question);
   const trackAnswer = useFocusOnRemoval(changed);
   const trackRefusal = useFocusOnRemoval(known.resultLine, refusal);
-  const trackLauncher = useFocusOnRemoval(() => changed() ?? known.resultLine());
+  const outcomeLine = () => changed() ?? known.resultLine();
+  const trackLauncher = useFocusOnRemoval(outcomeLine);
+  const trackCheck = useFocusOnRemoval(outcomeLine, check);
+  const trackCheckLink = useFocusOnRemoval(() => check.current ?? outcomeLine());
 
   const read = async (): Promise<RetryResult> => {
     const request = ++latestRead.current;
@@ -842,9 +853,12 @@ function WorldBackups({
     <div ref={box} className="mcx-world">
       <WorldHeading name={world.name} scope="backups" />
       {last?.outcome !== "accepted" && !unsure && (
-        <p className="mcx-check">
-          <a ref={trackLauncher} className="mcx-next" href="/minecraft">Check {world.name} on the Launcher</a>{" "}
-          <span>Or ask someone with Launcher access.</span>
+        <p ref={trackCheck} className="mcx-check" tabIndex={-1}>
+          {launcher ? (
+            <a ref={trackCheckLink} className="mcx-next" href="/minecraft">Check {world.name} on the Launcher</a>
+          ) : (
+            `If ${world.name} needs to stop, ask someone with Launcher access.`
+          )}
         </p>
       )}
       <button
@@ -921,7 +935,7 @@ function WorldBackups({
                 />
               )}
               {reviewed === a.name && (
-                <ReviewRefusal world={world.name} review={review} lineRef={trackRefusal} linkRef={trackLauncher} />
+                <ReviewRefusal world={world.name} review={review} launcher={launcher} lineRef={trackRefusal} linkRef={trackLauncher} />
               )}
               {known.records.map(({ backup, record }) => backup === a.name && record)}
             </li>

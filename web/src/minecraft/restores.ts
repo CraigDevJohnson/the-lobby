@@ -242,10 +242,14 @@ export function receiptWords(world: string, { backup, acceptedAt, outcome }: Las
   }
 }
 
-export function unsureWords(world: string, { made }: Backup): { lead: string; notes: string[] } {
+export function unsureWords(world: string, { made }: Backup, launcher = false): { lead: string; notes: string[] } {
   return {
     lead: `We couldn’t tell whether the server accepted the restore of ${world} with the backup from ${madeAt(made)}.`,
-    notes: [`Check the Launcher or ask someone with access to check ${world} before trying again.`],
+    notes: [
+      launcher
+        ? `Check ${world} on the Launcher before trying again.`
+        : `Ask someone with Launcher access to check ${world} before trying again.`,
+    ],
   };
 }
 
@@ -254,10 +258,12 @@ export const sentWords = (world: string, { backup, answer }: Sent) =>
     ? receiptWords(world, { backup, acceptedAt: null, outcome: "accepted" }).lead
     : unsureWords(world, backup).lead;
 
-export function refusalWords(world: string, why: Refusal): string {
+export function refusalWords(world: string, why: Refusal, launcher = false): string {
   switch (why) {
-    case "not_stopped":
-      return `${world} has to be stopped first. Stop it on the Launcher or ask someone with Launcher access to stop ${world}, then try again. Stopping saves a backup.`;
+    case "not_stopped": {
+      const stop = launcher ? "Stop it on the Launcher" : `Ask someone with Launcher access to stop ${world}`;
+      return `${world} has to be stopped first. ${stop}, then try again. Stopping saves a backup.`;
+    }
     case "unfinished":
       return `${world} can’t be restored again yet. The server has no result for its last restore.`;
     case "unknown_world":

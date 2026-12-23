@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
-import { madeAt, parseArchives, type Lost } from "./adminTools.ts";
+import { madeAt, parseArchives, type Lost, type World } from "./adminTools.ts";
 import {
   parseChecked,
   parseRecorded,
@@ -13,10 +13,10 @@ import {
   restoreOf,
   restoreQuestion,
   restoreView,
-  unsureWords,
   waitingWords,
   type LastRestore,
   type Outcome,
+  type Refusal,
   type Restores,
 } from "./restores.ts";
 
@@ -59,6 +59,7 @@ function page() {
     requests,
     calls,
     lost,
+    all: () => restores,
     world: (id = "survival") => restoreOf(restores, id),
     view: (id = "survival") => restoreView(restoreOf(restores, id)),
     posts: () => calls.filter((c) => c.what.startsWith("POST")),
@@ -402,8 +403,25 @@ test("losing access ends the step and is the page's to say", async () => {
   }
 });
 
-test("each world keeps its own dated receipt beside a closed list, apart from its status lines", async () => {
+const text = (html: string) => html.replace(/<[^>]+>/g, "").replaceAll("&#x27;", "'");
+const launcherLinks = (html: string) => [...html.matchAll(/<a[^>]*href="\/minecraft"[^>]*>(.*?)<\/a>/g)].map(([, words]) => words);
+
+async function drawRestores(restores: Restores, requests: ReturnType<typeof createRestoreRequests>, launcher: boolean, worlds: World[]) {
   const { module: { AdminTools } } = await runnerImport(import.meta.dirname + "/AdminToolsPanel.tsx");
+  return renderToStaticMarkup(
+    createElement(AdminTools, {
+      worlds,
+      launcher,
+      ledger: { nextStart: "unknown", revealSwitch() {} },
+      onLost() {},
+      restores,
+      requests,
+      say() {},
+    }),
+  );
+}
+
+test("each world keeps its own dated receipt beside a closed list, apart from its status lines", async () => {
   const p = page();
   const answers: [string, unknown][] = [
     ["survival", receipt("accepted")],
@@ -416,16 +434,8 @@ test("each world keeps its own dated receipt beside a closed list, apart from it
     void requests.read(world);
     await p.last().answer(200, recorded(r, world));
   }
-  const html = renderToStaticMarkup(
-    createElement(AdminTools, {
-      worlds: [{ id: "survival", name: "Survival" }, { id: "creative", name: "Creative" }, { id: "constructor", name: "Skyblock" }],
-      ledger: { nextStart: "unknown", revealSwitch() {} },
-      onLost() {},
-      restores,
-      requests,
-      say() {},
-    }),
-  );
+  const worlds = [{ id: "survival", name: "Survival" }, { id: "creative", name: "Creative" }, { id: "constructor", name: "Skyblock" }];
+  const html = await drawRestores(restores, requests, true, worlds);
   const records = [...html.matchAll(/<div class="mcx-record">(.*?)<\/div>/g)].map(([, record]) => record);
   assert.equal(records.length, 2);
   assert.ok(records[0].includes(`Restore accepted for Survival with the backup from ${madeAt(older.made)}.`));
@@ -434,6 +444,39 @@ test("each world keeps its own dated receipt beside a closed list, apart from it
   assert.ok(records[1].includes(`Creative’s last restore put the backup from ${madeAt(newer.made)} in place.`));
   for (const record of records) assert.doesNotMatch(record, /role="(status|alert)"/);
   assert.deepEqual([...html.matchAll(/>Check ([A-Z]\w+) on the Launcher</g)].map(([, name]) => name), ["Creative", "Skyblock"]);
+
+  const denied = await drawRestores(restores, requests, false, worlds);
+  assert.deepEqual(launcherLinks(denied), []);
+  assert.match(text(denied), /Restore accepted for Survival.*Check for a result of Survival’s restore/);
+});
+
+test("an uncertain restore links to the Launcher only with its grant", async () => {
+  const p = await sending();
+  await p.post.drop();
+  const draw = (launcher: boolean) => drawRestores(p.all(), p.requests, launcher, [{ id: "survival", name: "Survival" }]);
+
+  const granted = await draw(true);
+  assert.deepEqual(launcherLinks(granted), ["Open the Launcher"]);
+  assert.match(text(granted), /Check Survival on the Launcher before trying again\./);
+  assert.doesNotMatch(granted, /someone with Launcher access/);
+
+  const denied = await draw(false);
+  assert.deepEqual(launcherLinks(denied), []);
+  assert.match(text(denied), /Ask someone with Launcher access to check Survival before trying again\./);
+  assert.match(text(denied), /Check for a result of Survival’s restore/);
+});
+
+test("a refusal to restore a world that isn't stopped links to the Launcher only with its grant", async () => {
+  const { module: { ReviewRefusal } } = await runnerImport(import.meta.dirname + "/RestoreRecord.tsx");
+  const draw = (launcher: boolean, why: Refusal) =>
+    renderToStaticMarkup(createElement(ReviewRefusal, { world: "Creative", review: { step: "refused", backup: older, why }, launcher }));
+  assert.deepEqual(launcherLinks(draw(true, "not_stopped")), ["Open the Launcher"]);
+  assert.deepEqual(launcherLinks(draw(true, "bad_backup")), []);
+  assert.deepEqual(launcherLinks(draw(false, "not_stopped")), []);
+  assert.equal(
+    text(draw(false, "not_stopped")),
+    "Creative has to be stopped first. Ask someone with Launcher access to stop Creative, then try again. Stopping saves a backup.",
+  );
 });
 
 test("the restore question tells two backups apart and says what changes", () => {
@@ -461,9 +504,11 @@ test("no receipt says more than the server confirmed", () => {
   assert.match(words("accepted"), /can’t restore Survival again until/);
 });
 
-test("a refusal or a doubt says what to do, also without Launcher access", () => {
-  assert.match(refusalWords("Creative", "not_stopped"), /ask someone with Launcher access to stop Creative/);
-  assert.match(unsureWords("Survival", older).notes.join(" "), /ask someone with access to check Survival/);
+test("a refusal says what to do with the Launcher's grant, and what else can be done", () => {
+  assert.equal(
+    refusalWords("Creative", "not_stopped", true),
+    "Creative has to be stopped first. Stop it on the Launcher, then try again. Stopping saves a backup.",
+  );
   assert.match(refusalWords("Survival", "unchecked"), /nothing was restored.*Review restore/);
   assert.doesNotMatch(refusalWords("Survival", "unknown_world"), /ask someone/);
 });

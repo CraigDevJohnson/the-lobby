@@ -50,6 +50,7 @@ import { announcer } from "./announce";
 import { FailedSections, RetryButton } from "./FailedSections";
 import { useRetry, type RetryResult } from "./failedReads";
 import { useShownAgain } from "./useShownAgain";
+import { useLauncherAccess } from "./launcherAccess";
 import { SLOW_AFTER, type Lost } from "./adminTools";
 import { usePageRestores } from "./RestoreRecord";
 import { beginSignOut, confirmSignOut, watchSignOut } from "./draftGuard";
@@ -180,6 +181,15 @@ export function MinecraftAdmin() {
   useLayoutEffect(() => {
     if (state.access !== "granted") hush();
   }, [state.access, hush]);
+
+  // A switch's announcement can point to the Launcher, so it goes when the
+  // Launcher's grant does.
+  const launcher = useLauncherAccess(granted);
+  const launcherNow = useRef(launcher);
+  launcherNow.current = launcher;
+  useLayoutEffect(() => {
+    if (!launcher) hush();
+  }, [launcher, hush]);
 
   // show puts the newest answer on screen; an older one arriving late is
   // dropped.
@@ -342,7 +352,7 @@ export function MinecraftAdmin() {
     const after = now?.mods.find((m) => m.id === mod.id);
     const text = now && after ? switched(now, after) : unswitched("unknown_mod", mod.name);
     setOutcome({ kind: after ? "changed" : "failed", world: world.id, mod: mod.id, text });
-    const cue = launcherCue();
+    const cue = launcherCue(launcherNow.current);
     say(after ? `${text} ${cue.before}${cue.link}${cue.after}` : text);
   };
 
@@ -487,6 +497,7 @@ export function MinecraftAdmin() {
                   first={first}
                   pending={pending}
                   outcome={outcome}
+                  launcher={launcher}
                   onDismiss={() => setOutcome(null)}
                   onToggle={(w, m) => void toggle(w, m)}
                 />
@@ -496,6 +507,7 @@ export function MinecraftAdmin() {
             <AdminTools
               worlds={known}
               modsFailed={scene === "mods-unavailable"}
+              launcher={launcher}
               ledger={{
                 nextStart: ledgerSetting(mods, pending),
                 revealSwitch: () => modGridHandle.current?.reveal(LEDGER.world, LEDGER.mod),
@@ -535,6 +547,7 @@ function ModGrid({
   first,
   pending,
   outcome,
+  launcher,
   onDismiss,
   onToggle,
 }: {
@@ -543,6 +556,7 @@ function ModGrid({
   first: Settings | null;
   pending: Pending | null;
   outcome: SwitchNotice | null;
+  launcher: boolean;
   onDismiss: () => void;
   onToggle: (world: ModWorld, mod: Mod) => void;
 }) {
@@ -561,8 +575,9 @@ function ModGrid({
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const notice = useRef<HTMLDivElement>(null);
+  const noticeText = useRef<HTMLParagraphElement>(null);
   usePinnedCounts(grid, stacked);
-  const cue = launcherCue();
+  const cue = launcherCue(launcher);
 
   useLayoutEffect(() => {
     const control = document.activeElement;
@@ -599,6 +614,16 @@ function ModGrid({
   };
 
   const focusNext = useFocusNext();
+  // The note stays when its link goes, so focus moves to its words without
+  // scrolling the grid.
+  const trackCue = useCallback((link: HTMLAnchorElement | null) => {
+    if (!link) return;
+    return () => {
+      if (document.activeElement === link) {
+        focusNext(() => (document.activeElement === document.body ? noticeText.current : null));
+      }
+    };
+  }, [focusNext]);
   const reveal = (world: string, mod: string) => {
     const id = switchId(world, mod);
     if (!document.getElementById(id)) refine("");
@@ -771,13 +796,13 @@ function ModGrid({
 
       {outcome && (
         <div ref={notice} className="mca-outcome">
-          <p>
+          <p ref={noticeText} tabIndex={-1}>
             {outcome.text}
             {outcome.kind === "changed" && (
               <>
                 {" "}
                 {cue.before}
-                <a href={cue.href}>{cue.link}</a>
+                {cue.link && <a ref={trackCue} href="/minecraft">{cue.link}</a>}
                 {cue.after}
               </>
             )}

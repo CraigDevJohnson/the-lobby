@@ -255,11 +255,12 @@ test("a backup's time reads as the reader's locale writes it, and never breaks b
   }
 });
 
-async function sections(worlds: World[]) {
+async function sections(worlds: World[], launcher: boolean) {
   const { module: { AdminTools } } = await runnerImport(import.meta.dirname + "/AdminToolsPanel.tsx");
   return renderToStaticMarkup(
     createElement(AdminTools, {
       worlds,
+      launcher,
       ledger: { nextStart: "unknown", revealSwitch() {} },
       onLost() {},
       restores: new Map(),
@@ -269,16 +270,23 @@ async function sections(worlds: World[]) {
   );
 }
 
-test("Backups explains local times once and shows how to check each world has stopped", async () => {
-  const html = await sections([survival, creative]);
-  const checks = [...html.matchAll(/<a([^>]*)>Check (\w+) on the Launcher<\/a>(.*?)<\/p>/g)];
+test("Backups explains local times once and links each world's check to the Launcher with its grant", async () => {
+  const html = await sections([survival, creative], true);
+  const checks = [...html.matchAll(/<a([^>]*)>Check (\w+) on the Launcher<\/a>/g)];
   assert.deepEqual(checks.map(([, , name]) => name), ["Survival", "Creative"]);
-  for (const [, link, , help] of checks) {
+  for (const [, link] of checks) {
     assert.match(link, /href="\/minecraft"/);
     assert.doesNotMatch(link, /target=/);
-    assert.match(help, /Or ask someone with Launcher access\./);
   }
+  assert.doesNotMatch(html, /someone with Launcher access/);
   assert.equal(html.match(/Dates and times are local to this device\./g)?.length, 1);
+});
+
+test("without the Launcher's grant, Backups names each world to ask about and offers no Launcher link", async () => {
+  const html = await sections([survival, creative], false);
+  const asks = [...html.matchAll(/If (\w+) needs to stop, ask someone with Launcher access\./g)];
+  assert.deepEqual(asks.map(([, name]) => name), ["Survival", "Creative"]);
+  assert.doesNotMatch(html, /href="\/minecraft"/);
 });
 
 test("the example for each edition passes its name check", () => {

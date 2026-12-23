@@ -73,16 +73,17 @@ export function ReviewButton({
 
 // The reviewed backup's status line is there from the press on, empty, so a
 // refusal arrives in a status that already exists.
-export function ReviewRefusal({ world, review, lineRef, linkRef }: {
+export function ReviewRefusal({ world, review, launcher, lineRef, linkRef }: {
   world: string;
   review: Review;
+  launcher: boolean;
   lineRef: Ref<HTMLParagraphElement>;
   linkRef: Ref<HTMLAnchorElement>;
 }) {
   return (
     <p ref={lineRef} className="mcx-said" role="status" tabIndex={-1}>
-      {review.step === "refused" && refusalWords(world, review.why)}
-      {review.step === "refused" && review.why === "not_stopped" && (
+      {review.step === "refused" && refusalWords(world, review.why, launcher)}
+      {launcher && review.step === "refused" && review.why === "not_stopped" && (
         <a ref={linkRef} className="mcx-next" href="/minecraft">
           Open the Launcher
         </a>
@@ -95,6 +96,7 @@ type RecordProps = {
   world: World;
   restore: WorldRestore;
   requests: RestoreRequests;
+  launcher: boolean;
   say: (text: string) => void;
 };
 
@@ -129,7 +131,7 @@ function useReceiptCheck({ world, restore, requests, say }: RecordProps) {
 }
 
 export function useRestoreRecords(props: RecordProps) {
-  const { world, restore } = props;
+  const { world, restore, launcher } = props;
   const { retry, recheck, rechecked } = useReceiptCheck(props);
   const receiptId = useId();
   const recheckId = useId();
@@ -175,7 +177,7 @@ export function useRestoreRecords(props: RecordProps) {
       backup: last.backup.name,
       record: (
         <RestoreRecord key="receipt" id={receiptId} words={receiptWords(world.name, last)} lineRef={trackReceipt}>
-          {last.outcome === "accepted" && !unsure && (
+          {launcher && last.outcome === "accepted" && !unsure && (
             <a ref={trackLink} className="mcx-next" href="/minecraft">
               Check progress on the Launcher
             </a>
@@ -190,10 +192,12 @@ export function useRestoreRecords(props: RecordProps) {
     records.push({
       backup: unsure.name,
       record: (
-        <RestoreRecord key="unsure" words={unsureWords(world.name, unsure)} lineRef={trackUnsure}>
-          <a ref={trackLink} className="mcx-next" href="/minecraft">
-            Open the Launcher
-          </a>
+        <RestoreRecord key="unsure" words={unsureWords(world.name, unsure, launcher)} lineRef={trackUnsure}>
+          {launcher && (
+            <a ref={trackLink} className="mcx-next" href="/minecraft">
+              Open the Launcher
+            </a>
+          )}
           {recheckButton}
           {recheckedLine}
         </RestoreRecord>
