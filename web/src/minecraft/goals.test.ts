@@ -7,6 +7,7 @@ import {
   boardNote,
   boiseDay,
   check,
+  closedDraftLine,
   closedProblems,
   counterNote,
   countersFor,
@@ -16,6 +17,7 @@ import {
   goalAt,
   isDay,
   lastDayLine,
+  lastStopLine,
   ledgerLine,
   leftLine,
   litLamps,
@@ -32,7 +34,7 @@ import {
   reviewDraft,
   goalDetails,
   GOAL_CHANGED,
-  keepNote,
+  keepPreview,
   keptLine,
   savedNow,
   problemsIn,
@@ -342,7 +344,7 @@ test("saving says, before it does, whether progress starts again", () => {
   assert.equal(saveLabel(set(), { counter: "diamond_ore" }), "Save goal");
   assert.equal(
     restartLine(set(), { counter: "diamond_ore" }, "Survival"),
-    "You keep your progress if you change the target, last day or who can see scores.",
+    "You keep your progress if you change the target, last day or what Members see.",
   );
   assert.equal(restartLine(null, { counter: "logs" }, "Survival"), "A new goal starts at zero, counting from the last time Survival stopped.");
   assert.equal(
@@ -436,7 +438,7 @@ test("the chosen last day is repeated in the summary's words, or not at all", ()
 
 test("problems shown under a closed editor name their fields", () => {
   assert.deepEqual(closedProblems({ leaderboard: CHOOSE, endDate: LATER, target: WHOLE }), [
-    `Target: ${WHOLE}`, `Last day: ${LATER}`, `What Members can see: ${CHOOSE}`,
+    `Target: ${WHOLE}`, `Last day: ${LATER}`, `What Members see: ${CHOOSE}`,
   ]);
   assert.deepEqual(closedProblems({ form: GOAL_CHANGED }), [GOAL_CHANGED]);
   assert.deepEqual(closedProblems({}), []);
@@ -460,27 +462,76 @@ test("settings from before a check under way, or one that failed, are never what
   }
 });
 
-test("what keeping a draft is said to do is what it does", () => {
+test("the preview groups the values that stay in the draft and those that update", () => {
   const original = { world: "survival", revision: 1, goal: set() };
   const later = set({ counter: "logs", target: 900, endDate: "2027-01-08", leaderboard: false });
-  const keep = (change: Partial<Form>, goal: Goal | null) => reviewDraft(editDraft(null, original, change, NOW), { world: "survival", revision: 2, goal }).form;
+  const preview = (change: Partial<Form>, goal: Goal | null = later) => {
+    const draft = editDraft(null, original, change, NOW);
+    const reviewed = reviewDraft(draft, { ...original, revision: 2, goal });
+    return keepPreview(draft.form, reviewed, goal, NOW);
+  };
 
-  assert.match(keepNote(later), /updates untouched fields without saving.*activity and target stay together/);
-  assert.deepEqual(keep({ endDate: "2027-01-05" }, later), { counter: "logs", target: "900", endDate: "2027-01-05", leaderboard: false });
-  assert.deepEqual(keep({ target: "600" }, later), { counter: "diamond_ore", target: "600", endDate: "2027-01-08", leaderboard: false });
-  assert.deepEqual(keep({ counter: "mob_kills" }, later), { counter: "mob_kills", target: "100", endDate: "2027-01-08", leaderboard: false });
+  assert.deepEqual(preview({ target: "600" }), [
+    { heading: "Stays in your draft", lines: ["Activity and target: Mine 600 diamond ore blocks."] },
+    { heading: "Updates from the saved goal", lines: ["Last day: Fri, Jan 8.", "What Members see: Family total only."] },
+  ]);
+  assert.deepEqual(preview({ endDate: "2027-01-05" }), [
+    { heading: "Stays in your draft", lines: ["Last day: Tue, Jan 5."] },
+    { heading: "Updates from the saved goal", lines: ["Activity and target: Mine 900 logs.", "What Members see: Family total only."] },
+  ]);
+  assert.deepEqual(preview({ counter: "mob_kills" })[0].lines, ["Activity and target: Defeat 100 mobs."]);
+  assert.deepEqual(preview({ leaderboard: false }, set({ target: 600 }))[0].lines, ["What Members see: Family total only."]);
+  assert.deepEqual(preview({ target: "600" }, set({ target: 600 })), []);
+  assert.deepEqual(preview({ target: "200" }, set({ target: 600 })), [
+    { heading: "Updates from the saved goal", lines: ["Activity and target: Mine 600 diamond ore blocks."] },
+  ]);
+  assert.deepEqual(preview({ target: "0", endDate: "" })[0].lines, [
+    "Activity and target: Diamond ore mined. Check Target.", "Last day: No date (needs fixing).",
+  ]);
+  assert.match(preview({ target: "600" }, set({ endDate: "2026-12-19", ended: true }))[1].lines[0], /Sat, Dec 19 .*needs fixing/);
+});
 
-  assert.match(keepNote(null), /activity, target and last day stay in the draft.*Choose who can see scores/);
-  assert.deepEqual(keep({ target: "600" }, null), { counter: "diamond_ore", target: "600", endDate: "2027-01-02", leaderboard: null });
-  assert.match(keptLine(later), /updated the other settings/);
-  assert.match(keptLine(null), /Choose what Members can see/);
+test("the preview warns when a saved change will show usernames and scores", () => {
+  const original = { world: "survival", revision: 1, goal: set({ leaderboard: false }) };
+  const draft = editDraft(null, original, { target: "600" }, NOW);
+  const reviewed = reviewDraft(draft, { ...original, revision: 2, goal: set() });
+  assert.deepEqual(keepPreview(draft.form, reviewed, set(), NOW)[1], {
+    heading: "Updates from the saved goal", lines: ["What Members see: Family total, usernames and scores."],
+  });
+  assert.equal(reviewed.form.leaderboard, true);
+  assert.equal(draft.form.leaderboard, false);
+});
+
+test("a cleared goal requires a fresh audience choice in the preview and in the reviewed draft", () => {
+  const original = { world: "survival", revision: 1, goal: set() };
+  for (const leaderboard of [true, false]) {
+    const draft = editDraft(null, original, { target: "600", leaderboard }, NOW);
+    const reviewed = reviewDraft(draft, { ...original, revision: 2, goal: null });
+    assert.deepEqual(keepPreview(draft.form, reviewed, null, NOW), [
+      { heading: "Stays in your draft", lines: ["Activity and target: Mine 600 diamond ore blocks.", "Last day: Sat, Jan 2."] },
+      { heading: "Choose again before saving", lines: ["What Members see"] },
+    ]);
+    assert.equal(reviewed.form.leaderboard, null);
+  }
+  assert.match(keptLine(null), /Choose what Members see/);
+  assert.match(keptLine(set()), /Kept your edits/);
+});
+
+test("a closed draft names the goal and the first field that needs attention", () => {
+  const form = startingForm(set(), NOW);
+  const closed = (change: Partial<Form>) => closedDraftLine({ ...form, ...change }, set(), NOW);
+  assert.equal(closed({ target: "1600" }), "Unsaved draft: Mine 1,600 diamond ore blocks. Resume to finish or discard it.");
+  for (const target of ["", "0", "1e3", "many", "1000001"]) {
+    assert.equal(closed({ target, endDate: "" }), "Unsaved draft: Diamond ore mined. Resume to fix Target.");
+  }
+  assert.match(closed({ endDate: "2026-12-18" }), /Mine 200 diamond ore blocks.*Resume to fix Last day/);
+  assert.match(closed({ leaderboard: null }), /Resume to choose what Members see/);
 });
 
 test("a draft names the available action and never points to a blocked save", () => {
   assert.equal(unsavedLine(saveLabel(set(), { counter: "diamond_ore" })), "Unsaved changes. Choose “Save goal” before leaving this page.");
   assert.equal(unsavedLine(saveLabel(set(), { counter: "logs" })), "Unsaved changes. Choose “Start new goal” before leaving this page.");
   assert.match(unsavedLine(saveLabel(null, { counter: "logs" })), /“Start new goal”/);
-  assert.match(unsavedLine("Resume"), /Resume/);
   assert.equal(unsavedLine(null), "Unsaved changes.");
 });
 
@@ -541,12 +592,22 @@ test("Blocks placed is offered in Creative alone, with the original five kept in
   );
 });
 
-test("Blocks placed says it counts hand placements, not commands, and needs a count from Creative's last stop", () => {
-  const note = counterNote("blocks_placed") ?? "";
-  assert.match(note, /by hand/);
-  assert.match(note, /Commands don’t count/);
-  assert.match(note, /Ledger must have recorded a count when Creative last stopped/);
+test("Blocks placed says it counts hand placements, not commands", () => {
+  assert.equal(counterNote("blocks_placed"), "Only blocks placed by hand count. Commands don’t count.");
   assert.equal(counterNote("crafted"), undefined);
+});
+
+test("a new Blocks placed goal says what a missing count does and how to record one", () => {
+  const blocks = { counter: "blocks_placed" } as const;
+  const replacing = lastStopLine(set({ counter: "crafted" }), blocks) ?? "";
+  assert.match(replacing, /Ledger’s count from Creative’s last stop/);
+  assert.match(replacing, /If it’s missing, the saved goal stays in place\./);
+  assert.match(replacing, /Start Creative with Ledger on, let it stop, then try again\.$/);
+  assert.match(lastStopLine(null, blocks) ?? "", /If it’s missing, the goal won’t start\./);
+  assert.ok(lastStopLine(set({ ...blocks, ended: true }), blocks));
+  // Editing a goal that is already counting needs no new reading.
+  assert.equal(lastStopLine(set(blocks), blocks), null);
+  assert.equal(lastStopLine(null, { counter: "crafted" }), null);
 });
 
 test("Ledger's setting is said for Creative's next start, and never as proof of a count", () => {
@@ -578,7 +639,7 @@ test("choosing Blocks placed in a World with a running goal starts a new one and
   const form = { ...startingForm(running), counter: "blocks_placed" as const };
   assert.equal(restarts(running, form), true);
   assert.equal(saveLabel(running, form), "Start new goal");
-  assert.equal(restartLine(running, form, "Creative"), "Changing what counts starts a new goal at zero, counting from the last time Creative stopped.");
+  assert.equal(restartLine(running, form, "Creative"), "Changing the activity starts a new goal at zero, counting from the last time Creative stopped.");
   assert.deepEqual(check(form, running, new Date("2026-12-20T20:00:00Z")), { ok: true, target: 300, leaderboard: true });
   const mine = parseSettings({ world: "creative", revision: 1, goal: placed }, "creative")!.goal!;
   assert.equal(restarts(mine, { counter: "blocks_placed" }), false);

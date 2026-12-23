@@ -9,18 +9,21 @@ import {
   addDays,
   AUDIENCE,
   check,
+  closedDraftLine,
   closedProblems,
   counterNote,
   countersFor,
   editDraft,
   GOAL_CHANGED,
+  GOAL_LABELS,
   goalAt,
   goalDetails,
   goalTitle,
   hasChanges,
-  keepNote,
+  keepPreview,
   keptLine,
   lastDayLine,
+  lastStopLine,
   ledgerLine,
   MAX_DAYS_AHEAD,
   problemsIn,
@@ -352,10 +355,13 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const note = counterNote(form.counter);
   const ledgerId = `${ids}-ledger`;
   const needsLedger = form.counter === "blocks_placed";
-  const described = [note && noteId, needsLedger && ledgerId].filter(Boolean).join(" ") || undefined;
+  const lastStop = lastStopLine(goal, form);
+  const lastStopId = `${ids}-last-stop`;
+  const described = [note && noteId, lastStop && lastStopId, needsLedger && ledgerId].filter(Boolean).join(" ") || undefined;
   const hints = (
     <>
       {note && <p id={noteId} className="mcg-hint">{note}</p>}
+      {lastStop && <p id={lastStopId} className="mcg-hint">{lastStop}</p>}
       {needsLedger && <p id={ledgerId} className="mcg-hint" role="status">{ledgerLine[ledger.nextStart]}</p>}
       {needsLedger && ledger.nextStart === "off" && (
         <a
@@ -375,10 +381,12 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const targetId = `${ids}-target`;
   const dayId = `${ids}-day`;
   const boardId = `${ids}-board`;
+  const boardNoteId = `${ids}-board-note`;
   const { target: targetProblem, endDate: dayProblem, leaderboard: boardProblem, form: formProblem } = problems;
   const saved = conflict ? savedNow(read, goal) : null;
+  const reviewed = saved && staleDraft && settings ? reviewDraft(draft, settings) : null;
+  const preview = reviewed ? keepPreview(form, reviewed, goal) : [];
   const submitLabel = saveLabel(goal, form);
-  const nextAction = !open ? "Resume" : (asking || blocked ? null : submitLabel);
   const keepId = `${ids}-keep`;
   const closedLines = closedProblems(problems);
   if (conflict) closedLines.push(GOAL_CHANGED);
@@ -421,7 +429,11 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
           <p className="mcg-hint">{goalDetails(goal)}</p>
         </>
       )}
-      {dirty && <p className="mcg-unsaved">{unsavedLine(nextAction)}</p>}
+      {dirty && (
+        <p className="mcg-unsaved">
+          {open ? unsavedLine(asking || blocked ? null : submitLabel) : closedDraftLine(form, goal)}
+        </p>
+      )}
       {read === "loading" && <p className="mcx-quiet">Checking the goal…{settings && " The saved settings shown may be out of date."}</p>}
       {(read === "failed" || read === "retrying") && (
         <div className="mcx-unread" data-stale={settings ? true : undefined}>
@@ -437,7 +449,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
         <form id={ids} ref={editor} className="mcg-form" aria-label={`${world.name} goal`} onSubmit={submit} noValidate>
           {narrow ? (
             <fieldset className="mcx-edition mcg-counters" aria-disabled={off || undefined} aria-describedby={described}>
-              <legend className="mca-find-label">What counts</legend>
+              <legend className="mca-find-label">{GOAL_LABELS.counter}</legend>
               {offered.map((c) => (
                 <label key={c.id}>
                   <input
@@ -454,7 +466,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
             </fieldset>
           ) : (
             <div className="mcx-pick mcg-field">
-              <label className="mca-find-label" htmlFor={nameId}>What counts</label>
+              <label className="mca-find-label" htmlFor={nameId}>{GOAL_LABELS.counter}</label>
               <select
                 id={nameId}
                 value={form.counter}
@@ -476,7 +488,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
           )}
 
           <div className="mca-search mcg-field">
-            <label className="mca-find-label" htmlFor={targetId}>Target</label>
+            <label className="mca-find-label" htmlFor={targetId}>{GOAL_LABELS.target}</label>
             <input
               id={targetId}
               type="text"
@@ -498,7 +510,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
           </div>
 
           <div className="mca-search mcg-field">
-            <label className="mca-find-label" htmlFor={dayId}>Last day (Boise time)</label>
+            <label className="mca-find-label" htmlFor={dayId}>{GOAL_LABELS.endDate} (Boise time)</label>
             <input
               ref={day}
               id={dayId}
@@ -523,10 +535,11 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
             )}
           </div>
 
-          <fieldset className="mcx-edition mcg-board" aria-disabled={off || undefined} aria-describedby={boardProblem ? boardId : undefined}>
-            <legend className="mca-find-label">
-              What can signed-in Members with Minecraft access see?{!goal && " Choose one."}
-            </legend>
+          <fieldset className="mcx-edition mcg-board" aria-disabled={off || undefined} aria-describedby={boardProblem ? `${boardNoteId} ${boardId}` : boardNoteId}>
+            <legend className="mca-find-label">{GOAL_LABELS.leaderboard}</legend>
+            <p id={boardNoteId} className="mcg-hint">
+              Only signed-in Members with Minecraft access see the goal on the Launcher.{!goal && " Choose one."}
+            </p>
             <label>
               <input
                 ref={audience}
@@ -571,7 +584,23 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                       {retryButton}
                     </>
                   )}
-                  {saved && staleDraft && <p id={keepId} className="mcg-hint">{keepNote(goal)}</p>}
+                  {reviewed && (
+                    <div id={keepId} className="mcg-preview">
+                      {preview.length > 0 ? (
+                        <dl className="mcg-keep">
+                          {preview.map(({ heading, lines }) => (
+                            <div key={heading}>
+                              <dt>{heading}</dt>
+                              {lines.map((line) => <dd key={line}>{line}</dd>)}
+                            </div>
+                          ))}
+                        </dl>
+                      ) : (
+                        <p className="mcg-hint">Your draft matches the saved goal.</p>
+                      )}
+                      <p className="mcg-hint">Keeping the draft won’t save it.</p>
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -598,11 +627,10 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                   key="review"
                   className="quiet-button"
                   type="button"
-                  aria-disabled={read !== "ready" || undefined}
-                  aria-describedby={saved ? keepId : undefined}
+                  aria-disabled={!reviewed || undefined}
+                  aria-describedby={reviewed ? keepId : undefined}
                   onClick={() => {
-                    if (read !== "ready") return;
-                    const reviewed = reviewDraft(draft, settings);
+                    if (!reviewed) return;
                     setDraft(reviewed);
                     setProblems(recheck(problems, reviewed.form, reviewed, goal));
                     setWriteConflict(false);

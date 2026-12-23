@@ -19,8 +19,7 @@ type Counter = {
   note?: string;
 };
 
-const BLOCKS_NOTE =
-  "Only blocks placed by hand count. Commands don’t count. For a new goal, Ledger must have recorded a count when Creative last stopped.";
+const BLOCKS_NOTE = "Only blocks placed by hand count. Commands don’t count.";
 
 const COUNTERS: readonly Counter[] = [
   { id: "diamond_ore", label: "Diamond ore mined", verb: "Mine", noun: "diamond ore block", unit: "Diamond ore blocks mined" },
@@ -42,6 +41,14 @@ export const ledgerLine: Record<LedgerSetting, string> = {
   switching: "Ledger is being switched for Creative’s next start.",
   unknown: "We can’t tell whether Ledger is on for Creative’s next start.",
 };
+
+// Only a new Blocks placed goal needs a count from the last stop, and only
+// the site can tell whether there is one.
+export function lastStopLine(goal: Goal | null, form: Pick<Form, "counter">): string | null {
+  if (form.counter !== "blocks_placed" || !restarts(goal, form)) return null;
+  const missing = goal ? "the saved goal stays in place" : "the goal won’t start";
+  return `A new goal needs Ledger’s count from Creative’s last stop. If it’s missing, ${missing}. Start Creative with Ledger on, let it stop, then try again.`;
+}
 
 export const MAX_TARGET = 1_000_000;
 export const MAX_DAYS_AHEAD = 60;
@@ -279,6 +286,9 @@ export function afterRead(prev: GoalView, read: GoalRead): GoalView {
 // resolves to "stopped", just as when we saw the shutdown.
 export const stopped = (before: string | undefined, now: string) => now === "stopped" && before !== undefined && before !== "stopped";
 
+// The editor's name for each setting, in its labels, problems and previews.
+export const GOAL_LABELS = { counter: "Activity", target: "Target", endDate: "Last day", leaderboard: "What Members see" } as const;
+
 export const AUDIENCE = { total: "Family total only", scores: "Family total, usernames and scores" };
 
 export type Form = { counter: CounterId; target: string; endDate: string; leaderboard: boolean | null };
@@ -344,6 +354,29 @@ export function reviewDraft(draft: Draft, settings: Settings): Draft {
   return { ...draft, form, initial, revision: settings.revision };
 }
 
+export function keepPreview(before: Form, reviewed: Draft, goal: Goal | null, now = new Date()) {
+  const { form, initial } = reviewed;
+  const kept: string[] = [];
+  const updated: string[] = [];
+  const describe = (fields: (keyof Form)[], line: string) => {
+    if (fields.some((key) => form[key] !== before[key])) updated.push(line);
+    else if (!goal || fields.some((key) => form[key] !== initial[key])) kept.push(line);
+  };
+  const problems = problemsIn(["target", "endDate"], form, goal, now);
+  const title = problems.target ? `${counterLabel(form.counter)}. Check Target` : goalTitle(form.counter, Number(form.target));
+  describe(["counter", "target"], `${GOAL_LABELS.counter} and target: ${title}.`);
+  const day = isDay(form.endDate) ? shortDay(form.endDate) : "No date";
+  describe(["endDate"], `${GOAL_LABELS.endDate}: ${day}${problems.endDate ? " (needs fixing)" : ""}.`);
+  if (form.leaderboard !== null) {
+    describe(["leaderboard"], `${GOAL_LABELS.leaderboard}: ${form.leaderboard ? AUDIENCE.scores : AUDIENCE.total}.`);
+  }
+  const groups = [];
+  if (kept.length) groups.push({ heading: "Stays in your draft", lines: kept });
+  if (updated.length) groups.push({ heading: "Updates from the saved goal", lines: updated });
+  if (form.leaderboard === null) groups.push({ heading: "Choose again before saving", lines: [GOAL_LABELS.leaderboard] });
+  return groups;
+}
+
 export function replacementQuestion(goal: Goal, form: Form, world: string): string {
   const from = goalTitle(goal.counter, goal.target);
   const to = goalTitle(form.counter, Number(form.target));
@@ -360,8 +393,8 @@ export function restarts(goal: Goal | null, form: Pick<Form, "counter">): boolea
 export function restartLine(goal: Goal | null, form: Pick<Form, "counter">, world: string): string {
   if (!goal) return `A new goal starts at zero, counting from the last time ${world} stopped.`;
   if (goal.ended) return `This goal has ended. Saving starts a new goal at zero, counting from the last time ${world} stopped.`;
-  if (goal.counter !== form.counter) return `Changing what counts starts a new goal at zero, counting from the last time ${world} stopped.`;
-  return "You keep your progress if you change the target, last day or who can see scores.";
+  if (goal.counter !== form.counter) return `Changing the activity starts a new goal at zero, counting from the last time ${world} stopped.`;
+  return "You keep your progress if you change the target, last day or what Members see.";
 }
 
 export const saveLabel = (goal: Goal | null, form: Pick<Form, "counter">) => (restarts(goal, form) ? "Start new goal" : "Save goal");
@@ -424,8 +457,10 @@ export function lastDayLine(form: Form, goal: Goal | null, now = new Date()): st
 }
 
 export function closedProblems(problems: Problems): string[] {
-  const labels = { target: "Target: ", endDate: "Last day: ", leaderboard: "What Members can see: ", form: "" };
-  return ([...FIELDS, "form"] as const).flatMap((field) => (problems[field] ? [labels[field] + problems[field]] : []));
+  return [
+    ...FIELDS.flatMap((field) => (problems[field] ? [`${GOAL_LABELS[field]}: ${problems[field]}`] : [])),
+    ...(problems.form ? [problems.form] : []),
+  ];
 }
 
 export const GOAL_CHANGED = "The saved goal changed. Review it before continuing.";
@@ -438,20 +473,20 @@ export function savedNow(read: Reading, goal: Goal | null): { title: string; det
   return { title: goalTitle(goal.counter, goal.target), details: goalDetails(goal) };
 }
 
-export function keepNote(goal: Goal | null): string {
-  if (!goal) return "Your activity, target and last day stay in the draft. Choose who can see scores before saving.";
-  return "“Keep editing my draft” updates untouched fields without saving. The activity and target stay together.";
-}
-
 export const keptLine = (goal: Goal | null) =>
   goal
-    ? "Kept your edits and updated the other settings. Review them before saving."
-    : "Kept your activity, target and last day. Choose what Members can see before starting a new goal.";
+    ? "Kept your edits. Everything else matches the saved goal. Review your draft before saving."
+    : "Kept your activity, target and last day. Choose what Members see before starting a new goal.";
 
-export function unsavedLine(action: ReturnType<typeof saveLabel> | "Resume" | null): string {
-  if (!action) return "Unsaved changes.";
-  if (action === "Resume") return "Unsaved changes. Resume to finish or discard them.";
-  return `Unsaved changes. Choose “${action}” before leaving this page.`;
+export const unsavedLine = (action: ReturnType<typeof saveLabel> | null) =>
+  action ? `Unsaved changes. Choose “${action}” before leaving this page.` : "Unsaved changes.";
+
+export function closedDraftLine(form: Form, goal: Goal | null, now = new Date()): string {
+  const result = check(form, goal, now);
+  const title = !result.ok && result.first === "target" ? counterLabel(form.counter) : goalTitle(form.counter, Number(form.target));
+  if (result.ok) return `Unsaved draft: ${title}. Resume to finish or discard it.`;
+  const action = result.first === "leaderboard" ? "choose what Members see" : `fix ${GOAL_LABELS[result.first]}`;
+  return `Unsaved draft: ${title}. Resume to ${action}.`;
 }
 
 const endsOn = (day: string) => `Ends ${shortDay(day)}`;
