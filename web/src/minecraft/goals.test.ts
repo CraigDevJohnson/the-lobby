@@ -31,6 +31,10 @@ import {
   hasChanges,
   reviewDraft,
   goalDetails,
+  GOAL_CHANGED,
+  keepNote,
+  keptLine,
+  savedNow,
   problemsIn,
   recheck,
   replacementQuestion,
@@ -39,9 +43,11 @@ import {
   unitLine,
   today,
   totalLine,
+  type Form,
   type Goal,
   type GoalView,
   type Progress,
+  type Reading,
   type Row,
 } from "./goals.ts";
 
@@ -431,9 +437,42 @@ test("problems shown under a closed editor name their fields", () => {
   assert.deepEqual(closedProblems({ leaderboard: CHOOSE, endDate: LATER, target: WHOLE }), [
     `Target: ${WHOLE}`, `Last day: ${LATER}`, `What Members can see: ${CHOOSE}`,
   ]);
-  const conflict = "The goal changed. Review the saved settings before trying again.";
-  assert.deepEqual(closedProblems({ form: conflict }), [conflict]);
+  assert.deepEqual(closedProblems({ form: GOAL_CHANGED }), [GOAL_CHANGED]);
   assert.deepEqual(closedProblems({}), []);
+});
+
+test("a conflict shows the whole saved goal in the summary's words, or that there is none", () => {
+  const later = set({ counter: "logs", target: 1500, leaderboard: false });
+  assert.deepEqual(savedNow("ready", later), {
+    title: "Mine 1,500 logs",
+    details: "Ends Sat, Jan 2. Family total only. Counting from Sat, Dec 19.",
+  });
+  assert.equal(savedNow("ready", later)?.details, goalDetails(later));
+  assert.match(savedNow("ready", goalAt(later, Date.parse(later.endsAt)))?.details ?? "", /^Ended Sat, Jan 2\./);
+  assert.deepEqual(savedNow("ready", null), { title: "The goal was cleared.", details: "" });
+});
+
+test("settings from before a check under way, or one that failed, are never what is saved now", () => {
+  for (const read of ["loading", "retrying", "failed"] satisfies Reading[]) {
+    assert.equal(savedNow(read, set()), null, read);
+    assert.equal(savedNow(read, null), null, read);
+  }
+});
+
+test("what keeping a draft is said to do is what it does", () => {
+  const original = { world: "survival", revision: 1, goal: set() };
+  const later = set({ counter: "logs", target: 900, endDate: "2027-01-08", leaderboard: false });
+  const keep = (change: Partial<Form>, goal: Goal | null) => reviewDraft(editDraft(null, original, change, NOW), { world: "survival", revision: 2, goal }).form;
+
+  assert.match(keepNote(later), /keep your edits.*latest values.*activity and target stay together.*Nothing is saved yet/);
+  assert.deepEqual(keep({ endDate: "2027-01-05" }, later), { counter: "logs", target: "900", endDate: "2027-01-05", leaderboard: false });
+  assert.deepEqual(keep({ target: "600" }, later), { counter: "diamond_ore", target: "600", endDate: "2027-01-08", leaderboard: false });
+  assert.deepEqual(keep({ counter: "mob_kills" }, later), { counter: "mob_kills", target: "100", endDate: "2027-01-08", leaderboard: false });
+
+  assert.match(keepNote(null), /keep the activity, target and last day.*Choose who can see scores again/);
+  assert.deepEqual(keep({ target: "600" }, null), { counter: "diamond_ore", target: "600", endDate: "2027-01-02", leaderboard: null });
+  assert.match(keptLine(later), /updated the other settings/);
+  assert.match(keptLine(null), /Choose what Members can see/);
 });
 
 test("the admin's summary names the goal and says nothing a player did", () => {

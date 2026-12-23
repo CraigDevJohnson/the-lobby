@@ -13,10 +13,13 @@ import {
   counterNote,
   countersFor,
   editDraft,
+  GOAL_CHANGED,
   goalAt,
   goalDetails,
   goalTitle,
   hasChanges,
+  keepNote,
+  keptLine,
   lastDayLine,
   ledgerLine,
   MAX_DAYS_AHEAD,
@@ -26,6 +29,7 @@ import {
   restartLine,
   restarts,
   reviewDraft,
+  savedNow,
   saveLabel,
   startingForm,
   today,
@@ -34,6 +38,7 @@ import {
   type Field,
   type Form,
   type Problems,
+  type Reading,
   type Settings,
 } from "./goals.ts";
 import type { LedgerSetting } from "./mods";
@@ -118,10 +123,14 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const ids = useId();
   const narrow = useMedia("(max-width: 24rem)");
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [read, setRead] = useState<"loading" | "ready" | "failed" | "retrying">("loading");
+  const [read, setRead] = useState<Reading>("loading");
   const [draft, setDraft] = useState<Draft | null>(null);
   const changed = draft !== null && draft.revision !== settings?.revision;
   const dirty = changed || (draft !== null && hasChanges(draft));
+  // The site refused a change because the goal had changed. It stays until a
+  // read says what is saved now, even if the draft is edited meanwhile.
+  const [rejected, setRejected] = useState(false);
+  const conflict = rejected || changed;
   const [problems, setProblems] = useState<Problems>({});
   const [asking, setAsking] = useState<"restart" | "clear" | null>(null);
   const [busy, setBusy] = useState<"save" | "clear" | null>(null);
@@ -142,6 +151,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const dropDraft = () => {
     setDraft(null);
     setProblems({});
+    setRejected(false);
   };
 
   const load = useCallback(async (manual = false) => {
@@ -158,7 +168,12 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
       setSaid(manual ? `Checked just now. We still can’t load the goal in ${world.name}.` : `We couldn’t load the goal in ${world.name}.`);
       return;
     }
-    if (retry.current && retry.current === document.activeElement) focusNext(() => toggle.current);
+    const active = document.activeElement;
+    if (active && active === retry.current) {
+      focusNext(() => error.current ?? toggle.current);
+    } else if (active && (active === save.current || active === clear.current)) {
+      focusNext(() => active.isConnected ? null : error.current ?? save.current);
+    }
     setSettings(got.settings);
     setRead("ready");
     setSaid(manual ? `Checked the goal in ${world.name}.` : "");
@@ -169,7 +184,10 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   }, [load]);
 
   useShownAgain(() => {
-    if (!busy && !asking && read !== "retrying") void load();
+    if (busy || asking || read === "retrying") return;
+    // The goal shown for comparison waits for this check too.
+    if (conflict && read === "ready") setRead("loading");
+    void load();
   });
 
   useEffect(() => {
@@ -203,7 +221,10 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     setDraft(edited);
     setProblems(recheck(problems, next, edited, goal));
     setAsking(null);
-    if (read === "ready") setSaid("");
+    if (read === "ready") {
+      setSaid("");
+      setRejected(false);
+    }
   };
 
   const leave = useFieldBlur(Boolean(draft?.edited.length), () => {
@@ -257,18 +278,15 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
       return;
     }
     if (here) focusProblem("form");
-    setProblems((shown) => ({
-      ...shown,
-      form: answer.kind === "conflict"
-        ? "The goal changed. Review the saved settings before trying again."
-        : "We couldn’t confirm the change. Check the saved settings before trying again.",
-    }));
+    if (answer.kind === "conflict") setRejected(true);
+    else setProblems((shown) => ({ ...shown, form: "We couldn’t confirm the change. Check the saved settings before trying again." }));
     setRead("loading");
     void load();
   };
 
   const ask = (action: "restart" | "clear") => {
     ++latest.current;
+    setRejected(false);
     setProblems((shown) => ({ ...shown, form: undefined }));
     setSaid("");
     setAsking(action);
@@ -302,6 +320,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     setBusy("save");
     setSaid("");
     setProblems({});
+    setRejected(false);
     const answer = await saveGoal({
       world: world.id,
       counter: form.counter,
@@ -357,6 +376,21 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const dayId = `${ids}-day`;
   const boardId = `${ids}-board`;
   const { target: targetProblem, endDate: dayProblem, leaderboard: boardProblem, form: formProblem } = problems;
+  const saved = conflict ? savedNow(read, goal) : null;
+  const keepId = `${ids}-keep`;
+  const closedLines = closedProblems(problems);
+  if (conflict) closedLines.push(GOAL_CHANGED);
+  const retryButton = (
+    <button
+      ref={retry}
+      className="quiet-button"
+      type="button"
+      aria-disabled={read === "retrying" || undefined}
+      onClick={() => read === "failed" && void load(true)}
+    >
+      {read === "retrying" ? "Checking…" : "Retry"}<span className="visually-hidden"> for {world.name}</span>
+    </button>
+  );
   const action = open ? "Close" : dirty ? "Resume" : goal ? "Edit goal" : "Set goal";
 
   return (
@@ -386,25 +420,17 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
         </>
       )}
       {dirty && <p className="mcg-unsaved">Unsaved changes. Save before leaving this page.</p>}
-      {read === "loading" && <p className="mcx-quiet">Checking the goal…</p>}
+      {read === "loading" && <p className="mcx-quiet">Checking the goal…{settings && " The saved settings shown may be out of date."}</p>}
       {(read === "failed" || read === "retrying") && (
         <div className="mcx-unread" data-stale={settings ? true : undefined}>
           {settings && <p>The saved settings shown may be out of date.</p>}
-          <button
-            ref={retry}
-            className="quiet-button"
-            type="button"
-            aria-disabled={read === "retrying" || undefined}
-            onClick={() => read === "failed" && void load(true)}
-          >
-            {read === "retrying" ? "Checking…" : "Retry"}<span className="visually-hidden"> for {world.name}</span>
-          </button>
+          {!(open && conflict) && retryButton}
         </div>
       )}
       <p className="mcx-said" role="status">
         {!open && busy ? (busy === "clear" ? "Clearing the goal…" : "Saving the goal…") : said}
       </p>
-      {!open && closedProblems(problems).map((line) => <p key={line} className="mcx-error" role="alert">{line}</p>)}
+      {!open && closedLines.map((line) => <p key={line} className="mcx-error" role="alert">{line}</p>)}
       {settings && open && (
         <form id={ids} ref={editor} className="mcg-form" aria-label={`${world.name} goal`} onSubmit={submit} noValidate>
           {narrow ? (
@@ -520,16 +546,33 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
 
           <p className="mcg-restart">{restartLine(goal, form, world.name)}</p>
 
-          {formProblem && (
-            <p ref={error} className="mcx-error" role="alert" tabIndex={-1}>
-              {formProblem}
-            </p>
-          )}
-
-          {changed && !formProblem && (
-            <p className="mcx-error" role="alert">
-              The saved goal changed while you were editing. Compare it with your draft before continuing.
-            </p>
+          {(formProblem || conflict) && (
+            <div className="mcg-notice" data-conflict={conflict || undefined}>
+              <p ref={error} className="mcx-error" role="alert" tabIndex={-1}>
+                {formProblem ?? GOAL_CHANGED}
+              </p>
+              {conflict && (
+                <>
+                  <div role="status">
+                    {saved && (
+                      <>
+                        {formProblem && <p className="mcg-hint">{GOAL_CHANGED}</p>}
+                        <p className="mcg-current">{saved.title}</p>
+                        {saved.details && <p className="mcg-hint">{saved.details}</p>}
+                      </>
+                    )}
+                  </div>
+                  {read === "loading" && <p className="mcg-hint">Checking what is saved now…</p>}
+                  {(read === "failed" || read === "retrying") && (
+                    <>
+                      <p className="mcg-hint">We couldn’t check the latest goal.</p>
+                      {retryButton}
+                    </>
+                  )}
+                  {saved && changed && <p id={keepId} className="mcg-hint">{keepNote(goal)}</p>}
+                </>
+              )}
+            </div>
           )}
 
           {asking && goal ? (
@@ -553,12 +596,15 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
                   key="review"
                   className="quiet-button"
                   type="button"
-                  disabled={read !== "ready"}
+                  aria-disabled={read !== "ready" || undefined}
+                  aria-describedby={saved ? keepId : undefined}
                   onClick={() => {
+                    if (read !== "ready") return;
                     const reviewed = reviewDraft(draft, settings);
                     setDraft(reviewed);
                     setProblems(recheck(problems, reviewed.form, reviewed, goal));
-                    setSaid("Kept your edits and updated the other settings. Review them before saving.");
+                    setRejected(false);
+                    setSaid(keptLine(goal));
                     focusNext(() => save.current);
                   }}
                 >

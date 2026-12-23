@@ -3743,7 +3743,7 @@ a:hover {
   }
 }
 
-.mcg-form > :is(.mcg-board, .mcg-restart, .mcx-error, .mcg-actions, .mcg-ask) {
+.mcg-form > :is(.mcg-board, .mcg-restart, .mcg-notice, .mcg-actions, .mcg-ask) {
   grid-column: 1 / -1;
 }
 
@@ -3783,9 +3783,26 @@ a:hover {
   outline-offset: 3px;
 }
 
-.mcg-form > .mcx-error:focus-visible {
+.mcg-notice > .mcx-error:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 3px;
+}
+
+.mcg-notice[data-conflict] {
+  display: grid;
+  justify-items: start;
+  border-top: 2px solid var(--navy);
+  padding-top: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.mcg-notice[data-conflict] > .mcx-error,
+.mcg-notice [role="status"] > :first-child {
+  margin-top: 0;
+}
+
+.mcg-notice[data-conflict] > * + :not(:empty) {
+  margin-top: 0.5rem;
 }
 
 .mcg-field .mcx-error {
