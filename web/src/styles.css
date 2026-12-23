@@ -4400,8 +4400,10 @@ a:hover {
   scroll-padding-bottom: 7rem;
 }
 
-.mca-grid:not([data-stacked]) :is(a, input, button) {
-  scroll-margin-top: 7rem;
+/* Only the rows pass under the world headings; a control in the headings
+   themselves is already in view. */
+.mca-grid:not([data-stacked]) .mca-row :is(a, input, button) {
+  scroll-margin-top: 8.5rem;
 }
 
 /* The actions on a panel with two: Retry beside a quiet Back to Tools. */
@@ -4443,34 +4445,63 @@ a:hover {
   max-width: var(--mc-admin-width);
 }
 
-/* The links to each section under the lead, like Let's Plan Soccer's jump:
-   600-weight links whose touch target reaches past their line. */
-.mca-jump ul {
-  margin: 0.5rem 0 0;
-  padding: 0;
-  list-style: none;
-  text-wrap: balance;
+/* The links to each section under the lead: a row that wraps, or the phone
+   picker's list. */
+.mca-jump:not([data-sticky="picker"]) {
+  margin-top: 0.5rem;
 }
 
-.mca-jump li {
-  display: inline-block;
-  margin-right: 1.5rem;
+.mca-jump ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mca-jump ul:not([popover]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
 }
 
 .mca-jump a {
-  display: inline-block;
-  min-width: 2.75rem;
-  padding-block: 0.65rem;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.375rem 1rem;
+  border-radius: 0.75rem;
   font-weight: 600;
+}
+
+.mca-jump a[aria-current] {
+  background: var(--limb);
+  text-decoration: none;
+}
+
+/* The outline takes the place of padding, so the row never shifts. */
+.mca-jump ul:not([popover]) a[aria-current] {
+  padding: calc(0.375rem - 2px) calc(1rem - 2px);
+  border: 2px solid var(--navy);
+}
+
+.mca-jump ul:not([popover]) a:focus-visible {
+  outline-offset: 1px;
 }
 
 .mca-jump {
   scroll-margin-top: 1rem;
 }
 
-:root:has(.mca-picker) {
-  --mca-picker-height: calc(2.75rem + 16px);
-  scroll-padding-top: var(--mca-picker-height);
+/* AdminSection.tsx measures the sticky links, so everything that has to stay
+   clear of them reads this one height. It is 0 while they scroll away. */
+:root:has(.mca-jump) {
+  scroll-padding-top: var(--mca-nav-height, 0);
+}
+
+/* Focus inside links that are already stuck must not scroll the page back
+   by the height kept clear for them. */
+.mca-jump[data-sticky],
+.mca-jump[data-sticky] :is(a, button) {
+  scroll-margin-top: calc(-1 * var(--mca-nav-height, 0px));
 }
 
 .mc-admin:has(.mca-picker) .mca-outcome p {
@@ -4487,14 +4518,22 @@ a:hover {
   }
 }
 
-.mca-jump:has(.mca-picker) {
+.mca-jump[data-sticky] {
   position: sticky;
   top: 0;
   z-index: 3;
   max-width: var(--mc-admin-width);
   padding-block: 8px;
   background: var(--seafoam);
+}
+
+.mca-jump[data-sticky="picker"] {
   container-type: inline-size;
+}
+
+/* The world headings tuck under this rule when both are stuck. */
+.mca-jump[data-sticky="row"] {
+  border-bottom: 2px solid var(--navy);
 }
 
 .mca-picker {
@@ -4563,30 +4602,25 @@ a:hover {
   }
 }
 
-.mca-jump [popover] li {
-  display: block;
-  margin: 0;
-}
-
 .mca-jump [popover] a {
-  display: flex;
-  align-items: center;
-  min-height: 2.75rem;
-  padding: 0.375rem 0.75rem;
-  border-radius: 0.75rem;
+  padding-inline: 0.75rem;
 }
 
-.mca-jump a[aria-current] {
-  background: var(--limb);
+.mca-jump [popover] a[aria-current] {
   font-weight: 800;
-  text-decoration: none;
 }
 
 .mca-jump [popover] a:focus-visible {
   outline-offset: -3px;
 }
 
-.mca-jump:has(.mca-picker) ~ .mcx .mcx-back:not(:focus-visible) {
+.mca-jump[data-sticky="row"] ~ .mcx .mcx-head {
+  min-height: 2.75rem;
+}
+
+/* With the links always in view, the way back to them shows only to a
+   keyboard. */
+.mca-jump[data-sticky] ~ .mcx .mcx-back:not(:focus-visible) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -4601,7 +4635,9 @@ a:hover {
   }
 
   .mc-admin .page-header-inner {
-    row-gap: 0;
+    gap: 0 0.75rem;
+    min-height: 0;
+    padding-block: 0.25rem;
   }
 
   .mc-admin .mc-header-nav {
@@ -4610,6 +4646,30 @@ a:hover {
 
   .mc-admin .mca-jump + .mca-mods {
     margin-top: 0.5rem;
+  }
+
+  .mc-admin .mca-back-to-tools {
+    display: none;
+  }
+
+  /* In px, so larger text wraps the row without also doubling its height. */
+  .mc-admin .page-header-inner :is(a, button) {
+    min-height: 44px;
+  }
+
+  .mc-admin .signout .quiet-button {
+    min-width: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: 600 0.9375rem/1.5 var(--font-body);
+    text-decoration: underline;
+    text-decoration-thickness: 0.09em;
+    text-underline-offset: 0.22em;
+  }
+
+  .mc-admin .signout .quiet-button:hover {
+    text-decoration-thickness: 0.14em;
   }
 }
 
@@ -4624,6 +4684,10 @@ a:hover {
 .mca-jump:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 6px;
+}
+
+.mca-jump[data-sticky="row"]:focus-visible {
+  outline-offset: -3px;
 }
 
 /* A section's title takes focus when its link is followed, and shows the
@@ -5113,11 +5177,11 @@ a:hover {
   text-wrap: pretty;
 }
 
-@media (max-width: 45rem) {
-  .mcx {
-    --mcx-pad: 1.25rem;
-  }
+.mc-admin .mcx:has(.mcx-add) {
+  container-type: inline-size;
+}
 
+@container (max-width: 36rem) {
   .mcx-add {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
@@ -5136,6 +5200,12 @@ a:hover {
 
   .mcx-add .tactile {
     margin-top: 1.125rem;
+  }
+}
+
+@media (max-width: 45rem) {
+  .mcx {
+    --mcx-pad: 1.25rem;
   }
 
   /* On Minecraft Admin every Restore and Remove keeps to the right edge,
@@ -5676,7 +5746,7 @@ a:hover {
 
 .mca-head {
   position: sticky;
-  top: var(--mca-picker-height, 0);
+  top: max(0px, var(--mca-nav-height, 0px) - 2px);
   z-index: 1;
   border-block: 2px solid var(--navy);
   background: var(--card);
@@ -5772,12 +5842,6 @@ a:hover {
 
 .mca-head-open:hover .mca-head-count {
   text-decoration-thickness: 0.14em;
-}
-
-/* The header stays in view, so focus in it never needs the page to scroll
-   clear of it. */
-.mca-grid .mca-head :is(a, button) {
-  scroll-margin-top: 0;
 }
 
 /* The list opens next to its count where it fits, or in the center. */

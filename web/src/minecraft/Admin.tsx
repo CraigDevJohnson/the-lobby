@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
@@ -46,7 +46,6 @@ import { useShownAgain } from "./useShownAgain";
 import type { Lost } from "./adminTools";
 import { maySignOut } from "./draftGuard";
 import { useFocusNext } from "./focusNext";
-import { useMedia } from "./useMedia";
 
 // Minecraft Admin (.impeccable/surfaces/route-minecraft.md, "Mods, 2026-11-10"): each
 // world's mods, each switched on or off for that world from its next start,
@@ -279,7 +278,7 @@ export function MinecraftAdmin() {
           </a>
           {scene !== "signed-out" && (
             <nav className="mc-header-nav" aria-label="Account and Tools">
-              <a className="page-back" href="/">
+              <a className="page-back mca-back-to-tools" href="/">
                 Back to Tools
               </a>
               {member && <SignOut mayLeave={maySignOut} />}
@@ -871,10 +870,18 @@ function Summary({ name, text }: { name: string; text: string }) {
   );
 }
 
-// Whether the window is too narrow for a column per world, which depends on
-// how many worlds there are.
+// Text-only zoom can enlarge the columns without changing media queries.
 function useStacked(worlds: number) {
-  return useMedia(`(max-width: ${stackUnder(worlds)}rem)`);
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const fit = () => setStacked(window.innerWidth <= stackUnder(worlds) * parseFloat(getComputedStyle(root).fontSize));
+    const resize = new ResizeObserver(fit);
+    resize.observe(root);
+    fit();
+    return () => resize.disconnect();
+  }, [worlds]);
+  return stacked;
 }
 
 // The glyph on a mod's link: an arrow leaving a box, in the Tool glyphs'

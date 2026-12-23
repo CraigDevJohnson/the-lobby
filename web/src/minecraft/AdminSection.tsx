@@ -1,11 +1,15 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { arrivalSection, sectionAt, sectionIds, SECTIONS, type Section } from "./adminNav";
+import { arrivalSection, NARROW, ROW_FITS, sectionAt, sectionIds, SECTIONS, stickyNav, type Section } from "./adminNav";
 import { useMedia } from "./useMedia";
 
 export function SectionLinks() {
-  const narrow = useMedia("(max-width: 48rem) and (min-height: 20rem), (max-width: 60rem) and (20rem <= height <= 30rem)");
-  const compact = narrow && "showPopover" in HTMLElement.prototype;
-  const [current, setCurrent] = useState<Section>("mods");
+  const sticky = stickyNav({
+    narrow: useMedia(NARROW),
+    rowFits: useMedia(ROW_FITS),
+    popover: typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype,
+  });
+  const compact = sticky === "picker";
+  const [current, setCurrent] = useState<Section | null>(null);
   const nav = useRef<HTMLElement>(null);
   const links = useRef<HTMLUListElement>(null);
   const close = () => {
@@ -13,15 +17,21 @@ export function SectionLinks() {
   };
 
   useLayoutEffect(() => {
-    if (!compact || !nav.current) return;
+    if (!nav.current) return;
     const bar = nav.current;
     const root = document.documentElement;
     const headings = sectionIds.map((id) => ({ id, title: document.getElementById(id)! }));
+    let covered = 0;
     let frame = 0;
 
+    // The links can wrap, so the stylesheet takes their height from here.
+    const measure = () => {
+      covered = sticky ? bar.getBoundingClientRect().height : 0;
+      root.style.setProperty("--mca-nav-height", `${covered}px`);
+    };
     const update = () => {
       frame = 0;
-      const edge = bar.offsetHeight + parseFloat(getComputedStyle(headings[0].title).scrollMarginTop);
+      const edge = covered + parseFloat(getComputedStyle(headings[0].title).scrollMarginTop);
       const height = root.clientHeight;
       const remaining = root.scrollHeight - height - window.scrollY;
       const positions = headings.map(({ id, title }) => ({ id, top: title.getBoundingClientRect().top }));
@@ -30,27 +40,33 @@ export function SectionLinks() {
     const schedule = () => {
       frame ||= requestAnimationFrame(update);
     };
-    const resize = new ResizeObserver(schedule);
+    const resize = new ResizeObserver(() => {
+      measure();
+      schedule();
+    });
     resize.observe(bar);
     for (const { title } of headings) resize.observe(title.closest("section")!);
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     window.addEventListener("hashchange", schedule);
+    measure();
     update();
     return () => {
       cancelAnimationFrame(frame);
       resize.disconnect();
+      root.style.removeProperty("--mca-nav-height");
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
       window.removeEventListener("hashchange", schedule);
     };
-  }, [compact]);
+  }, [sticky]);
 
   return (
     <nav
       id="sections"
       ref={nav}
       className="mca-jump"
+      data-sticky={sticky}
       aria-label="Sections"
       tabIndex={-1}
       onBlur={(e) => {
@@ -60,7 +76,7 @@ export function SectionLinks() {
       {compact && (
         <button type="button" className="mca-picker" popoverTarget="section-links">
           <span>Sections</span>
-          <strong>{SECTIONS[current]}</strong>
+          <strong>{current && SECTIONS[current]}</strong>
         </button>
       )}
       <ul ref={links} role="list" id="section-links" popover={compact ? "auto" : undefined}>
@@ -68,7 +84,7 @@ export function SectionLinks() {
           <li key={id}>
             <a
               href={`#${id}`}
-              aria-current={compact && current === id ? "location" : undefined}
+              aria-current={current === id ? "location" : undefined}
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                 close();

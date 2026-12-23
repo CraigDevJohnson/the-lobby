@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findModShortcut, sectionAt, type Section } from "./adminNav.ts";
+import { findModShortcut, sectionAt, stickyNav, type Section } from "./adminNav.ts";
 
 const titles: [Section, number][] = [["mods", 300], ["goals", 5000], ["players", 5600], ["operators", 5800], ["backups", 6000]];
 function reading(y: number, target: string | null = null) {
@@ -8,7 +8,15 @@ function reading(y: number, target: string | null = null) {
   return sectionAt(headings, { edge: 100, height: 800, remaining: 5400 - y }, target);
 }
 
-test("the picker follows all five sections, including those too short to reach the top", () => {
+test("section links stick as a picker or a row, and stay in the page where neither fits", () => {
+  assert.equal(stickyNav({ narrow: true, rowFits: false, popover: true }), "picker");
+  assert.equal(stickyNav({ narrow: true, rowFits: false, popover: false }), undefined);
+  assert.equal(stickyNav({ narrow: false, rowFits: true, popover: true }), "row");
+  assert.equal(stickyNav({ narrow: false, rowFits: true, popover: false }), "row");
+  assert.equal(stickyNav({ narrow: false, rowFits: false, popover: true }), undefined);
+});
+
+test("the current section follows all five sections, including those too short to reach the top", () => {
   const seen: Section[] = [];
   for (let y = 0; y <= 5400; y += 10) {
     const section = reading(y);
