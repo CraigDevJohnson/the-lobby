@@ -5996,6 +5996,17 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
+/* The version and the link wrap under a long name together, and apart only
+   where one line can't hold the two. */
+.mca-mod-facts {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: inherit;
+  min-width: 0;
+}
+
 .mca-mod-version,
 .mca-mod-page {
   font-family: var(--font-body);
@@ -6009,7 +6020,6 @@ a:hover {
 }
 
 .mca-mod-page {
-  align-self: center;
   margin-inline-start: auto;
   line-height: 1.5rem;
 }
@@ -6178,7 +6188,9 @@ a:hover {
   cursor: pointer;
 }
 
-.mca-switch input {
+/* Named under the grid so a card's dimming of what can't be pressed never
+   shows the native checkbox while its switch waits. */
+.mca-grid .mca-switch input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -6363,15 +6375,22 @@ a:hover {
 
 .mca-grid[data-stacked] .mca-row {
   display: block;
-  padding-bottom: 0.625rem;
+  padding-bottom: 0.25rem;
 }
 
 .mca-grid[data-stacked] .mca-row > * {
   padding: 0.5rem var(--mca-pad);
 }
 
-.mca-grid[data-stacked] .mca-mod {
-  padding-top: 1rem;
+/* The 0.625rem over the name, and under More, is how far a link's or More's
+   tap area reaches past its words, so none runs into the row above or the
+   switch below. The switches' own 2.75rem keeps their lines apart. */
+.mca-grid[data-stacked] .mca-row > .mca-mod {
+  padding-block: 0.625rem 0.25rem;
+}
+
+.mca-grid[data-stacked] .mca-row > .mca-mod:has(> :is(.mca-more, .mca-mod-name):last-child) {
+  padding-bottom: 0.625rem;
 }
 
 /* A summary found longer than two lines is cut to two until More is
@@ -6402,7 +6421,7 @@ a:hover {
 }
 
 .mca-grid[data-stacked] .mca-row > .mca-cell {
-  padding-block: 0.125rem;
+  padding-block: 0;
 }
 
 /* A world that doesn't offer the mod gives up its line: its cell is kept
@@ -6421,7 +6440,7 @@ a:hover {
 
 .mca-grid[data-stacked] .mca-unoffered {
   display: block;
-  padding-block: 0.5rem 0.375rem;
+  padding-block: 0.125rem 0.5rem;
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.35;

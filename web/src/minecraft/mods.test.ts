@@ -25,6 +25,8 @@ import {
   switchReply,
   unswitched,
   differingVersions,
+  detailsLabel,
+  waitFor,
 } from "./mods.ts";
 
 const fawe = {
@@ -187,6 +189,19 @@ test("differingVersions compares a mod's builds per loader, and still does after
     { id: "survival", name: "Survival", version: "1.12.4" },
     { id: "adventure", name: "Adventure", version: "1.12.1" },
   ]);
+});
+
+test("detailsLabel names the versions whenever they differ, and is empty with nothing to open", () => {
+  assert.equal(detailsLabel({ cut: false, differ: false }), "");
+  assert.equal(detailsLabel({ cut: true, differ: false }), "More");
+  assert.equal(detailsLabel({ cut: false, differ: true }), "Compare versions");
+  assert.equal(detailsLabel({ cut: true, differ: true }), "Details and versions");
+});
+
+test("the wait message identifies the change to wait for and asks for another press", () => {
+  const sit = { ...fawe, id: "sit", name: "Sit" };
+  const survival = { id: "survival", name: "Survival", mods: [sit] };
+  assert.equal(waitFor(survival, sit), "Try again when Sit in Survival finishes switching.");
 });
 
 test("modGrid keeps two mods of one name in a world apart, and from a mod named like an id", () => {

@@ -4,7 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
-- Minecraft Admin keeps enabled mod counts in reach on phones with room. Use **More** to compare versions across Worlds and **Mod page** to visit the mod’s site. If a goal changes while you edit it, you can see the latest saved goal beside your draft options.
+- Minecraft Admin keeps enabled mod counts in reach on phones with room. The grid has tighter rows and a single button to compare versions across Worlds. **Mod page** opens the mod’s site. If a goal changes while you edit it, you can see the latest saved goal beside your draft options.
 - Minecraft Admin links each World’s enabled mod count to its switches. Backups explains how to check a World before a restore. Goals checks edited fields as you leave them and shows the last day in words. Section links stay in reach on wide screens, and the phone header takes less space.
 - Minecraft Admin keeps **Sections** in reach on phones. **Alt+/** focuses **Find a mod**. Goal drafts warn before you leave, Creative shows Ledger’s next setting, and the restore question explains who can stop the World.
 - Minecraft Admin shows each World’s family goal before you open its editor. New goals suggest a target for the activity and ask whether to show usernames and scores. Section links work on arrival, and a restore asks you to confirm the World and backup time.

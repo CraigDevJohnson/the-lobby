@@ -9,6 +9,8 @@ import {
   changedSince,
   checkGrant,
   countLine,
+  detailsLabel,
+  differingVersions,
   findMods,
   firstSeen,
   getMods,
@@ -28,11 +30,10 @@ import {
   notOffered,
   stackUnder,
   START,
-  WAITING,
   switched,
   switchMod,
   unswitched,
-  differingVersions,
+  waitFor,
   type AdminState,
   type Mod,
   type Settings,
@@ -58,11 +59,12 @@ import { useFocusNext } from "./focusNext";
 // running: the Launcher does that.
 
 // A switch on its way: which world and mod, and the setting asked for.
-type Pending = { world: string; mod: string; enabled: boolean };
+type Pending = { world: string; mod: string; enabled: boolean; wait: string };
 
-// What the last switch did, and which switch it was, so dismissing the note
-// can hand focus back to it. went: the switch went through, so the note ends
-// with where a world's next start happens.
+// What the last switch did, or what a press made too soon waits for, and
+// which switch it was, so dismissing the note can hand focus back to it.
+// went: the switch went through, so the note ends with where a world's next
+// start happens.
 type Outcome = { world: string; mod: string; text: string; went?: boolean };
 
 // A switch's element id. An id can't hold ".", so two cells never share one.
@@ -215,21 +217,32 @@ export function MinecraftAdmin() {
     });
   }, [retry, state, load, say]);
 
-  // One switch at a time. The answer is every world's mods as the backend
-  // now has them, so the page shows that rather than what was asked. When a
-  // switch doesn't go through, the page reads the list again, so it never
-  // shows a setting the backend doesn't have. If that read fails too, the
-  // page says it can't tell whether the switch went through.
+  // One switch at a time. A press on another meanwhile sends nothing and is
+  // not kept: the note says what to wait for. The answer is every world's
+  // mods as the backend now has them, so the page shows that rather than what
+  // was asked. When a switch doesn't go through, the page reads the list
+  // again, so it never shows a setting the backend doesn't have. If that read
+  // fails too, the page says it can't tell whether the switch went through.
   const toggle = useCallback(
     async (world: ModWorld, mod: Mod) => {
-      if (pending) return;
+      if (pending) {
+        if (pending.world === world.id && pending.mod === mod.id) return;
+        setOutcome({ world: world.id, mod: mod.id, text: pending.wait });
+        say(pending.wait);
+        return;
+      }
+      // The note goes with the wait it describes, whatever the answer is.
+      const settle = () => {
+        setPending(null);
+        setOutcome(null);
+      };
       const enabled = !mod.enabled;
-      setPending({ world: world.id, mod: mod.id, enabled });
+      setPending({ world: world.id, mod: mod.id, enabled, wait: waitFor(world, mod) });
       setOutcome(null);
       const id = ++latest.current;
       const answer = await switchMod(world.id, mod.id, enabled);
       if (answer.kind === "mods") {
-        setPending(null);
+        settle();
         show(answer, id);
         const now = answer.worlds.find((w) => w.id === world.id);
         const after = now?.mods.find((m) => m.id === mod.id);
@@ -241,7 +254,7 @@ export function MinecraftAdmin() {
         return;
       }
       if (answer.kind !== "refused" && answer.kind !== "unavailable") {
-        setPending(null);
+        settle();
         show(answer, id);
         return;
       }
@@ -249,7 +262,7 @@ export function MinecraftAdmin() {
       // none is pressed against a setting that may be out of date.
       const text = unswitched(answer.kind === "refused" ? answer.code : "unavailable", mod.name);
       const { answer: reread, shown } = await load();
-      setPending(null);
+      settle();
       if (!shown) return;
       if (reread.kind === "mods") {
         setOutcome({ world: world.id, mod: mod.id, text });
@@ -484,8 +497,19 @@ function ModGrid({
 
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const notice = useRef<HTMLDivElement>(null);
   usePinnedCounts(grid, stacked);
   const cue = launcherCue();
+
+  useLayoutEffect(() => {
+    const control = document.activeElement;
+    if (!notice.current || !control || !grid.current?.contains(control)) return;
+    const box = control.getBoundingClientRect();
+    const note = notice.current.getBoundingClientRect();
+    if (box.bottom > note.top && box.top < note.bottom && box.right > note.left && box.left < note.right) {
+      control.scrollIntoView({ block: "nearest" });
+    }
+  }, [outcome]);
 
   useEffect(() => {
     if (!finding) return;
@@ -585,21 +609,24 @@ function ModGrid({
             const missing = notOffered(worlds.filter((_, i) => !line.cells[i]).map((w) => w.name));
             const nameId = `${names}-${line.id}`;
             const versions = differingVersions(worlds, line);
-            const version = versions.length > 0 ? "Versions differ" : line.version;
             return (
               <div key={line.id} className="mca-row" role="row">
                 <div className="mca-mod" role="rowheader" aria-labelledby={nameId}>
                   <p className="mca-mod-name">
                     <span id={nameId}>{line.name}</span>
-                    {version && <span className="mca-mod-version">{version}</span>}
-                    {line.source && (
-                      <a className="mca-mod-page" href={line.source} target="_blank" rel="noopener noreferrer">
-                        Mod page
-                        <span className="visually-hidden"> for {line.name} ({NEW_TAB})</span>
-                        {/* A word joiner, so the glyph never wraps away from the words. */}
-                        {"\u2060"}
-                        <NewTabGlyph />
-                      </a>
+                    {(line.version || line.source) && (
+                      <span className="mca-mod-facts">
+                        {line.version && <span className="mca-mod-version">{line.version}</span>}
+                        {line.source && (
+                          <a className="mca-mod-page" href={line.source} target="_blank" rel="noopener noreferrer">
+                            Mod page
+                            <span className="visually-hidden"> for {line.name} ({NEW_TAB})</span>
+                            {/* A word joiner, so the glyph never wraps away from the words. */}
+                            {"\u2060"}
+                            <NewTabGlyph />
+                          </a>
+                        )}
+                      </span>
                     )}
                   </p>
                   <ModDetails name={line.name} summary={line.summary} versions={versions} stacked={stacked} />
@@ -665,18 +692,15 @@ function ModGrid({
         </div>
       </div>
 
-      {/* Why a switch takes no presses while another is on its way. Each
-          waiting switch is described by it; it is never shown. */}
-      <span id="mca-waiting" hidden>
-        {WAITING}
-      </span>
+      {pending && <span id="mca-waiting" hidden>{pending.wait}</span>}
 
-      {/* What the last switch did. It sits under the grid and stays at the
-          foot of the view while a long list scrolls, so it never pushes the
-          rows and is in sight wherever the switch was. It goes at the next
-          switch, at a new search, or when dismissed. */}
+      {/* What the last switch did, or what a press made too soon waits for.
+          It sits under the grid and stays at the foot of the view while a
+          long list scrolls, so it never pushes the rows and is in sight
+          wherever the switch was. It goes at the next switch, at a new
+          search, or when dismissed. */}
       {outcome && (
-        <div className="mca-outcome">
+        <div ref={notice} className="mca-outcome">
           <p>
             {outcome.text}
             {outcome.went && (
@@ -792,10 +816,10 @@ function WorldHead({ world, onReveal }: { world: ModWorld; onReveal: (mod: strin
 // so it is reached and changed like any other; On or Off is written beside
 // it, never said by colour alone. While its own switch is on its way it shows
 // the setting asked for, says "Switching…" under it and takes no presses;
-// every other switch waits too. A switch whose setting differs from the one
-// the page first showed this visit says CHANGED in the same place. The
-// backend keeps no such mark, so a reload clears it; the lead says when a
-// change applies.
+// every other switch waits too, and the page answers a press on one. A switch
+// whose setting differs from the one the page first showed this visit says
+// CHANGED in the same place. The backend keeps no such mark, so a reload
+// clears it; the lead says when a change applies.
 function Switch({
   world,
   mod,
@@ -827,9 +851,7 @@ function Switch({
           aria-label={`${mod.name} in ${world.name}`}
           aria-describedby={described || undefined}
           aria-disabled={pending ? true : undefined}
-          onChange={() => {
-            if (!pending) onToggle();
-          }}
+          onChange={onToggle}
         />
         <span className="mca-switch-track" aria-hidden="true">
           <span className="mca-switch-knob" />
@@ -860,6 +882,7 @@ function ModDetails({
   const [long, setLong] = useState(false);
   const [open, setOpen] = useState(false);
   const differ = versions.length > 0;
+  const label = detailsLabel({ cut: stacked && summary !== "" && long, differ });
 
   useEffect(() => {
     const el = words.current;
@@ -879,9 +902,9 @@ function ModDetails({
           {summary}
         </p>
       )}
-      {(differ || (stacked && summary && long)) && (
+      {label && (
         <button className="mca-more" type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          More<span className="visually-hidden"> about {name}</span>
+          {label}<span className="visually-hidden"> {differ ? "for" : "about"} {name}</span>
           <DisclosureMark />
         </button>
       )}

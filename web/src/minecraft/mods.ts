@@ -124,6 +124,13 @@ export function differingVersions(worlds: ModWorld[], { cells, version }: ModLin
   return named.size > 1 ? offered : [];
 }
 
+// detailsLabel names a row's one disclosure for what it opens: the rest of a
+// cut summary, the versions, or both. Empty when it would open nothing.
+export function detailsLabel(opens: { cut: boolean; differ: boolean }): string {
+  if (opens.differ) return opens.cut ? "Details and versions" : "Compare versions";
+  return opens.cut ? "More" : "";
+}
+
 // Rows run A to Z by name whatever the case, with numbers in counting order.
 const byName = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 const rowOrder = (a: { id: string; name: string }, b: { id: string; name: string }) =>
@@ -249,9 +256,9 @@ export const NO_MODS = {
 // showed this visit. It says only what the page saw: a reload clears it.
 export const CHANGED = "Changed this visit";
 
-// Why a switch takes no presses while another is on its way, for assistive
-// technology; the dimmed switches and the wait pointer say it to the eye.
-export const WAITING = "Waiting for another switch to finish";
+export function waitFor(world: ModWorld, mod: Mod): string {
+  return `Try again when ${mod.name} in ${world.name} finishes switching.`;
+}
 
 export const NEW_TAB = "opens in a new tab";
 
