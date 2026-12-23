@@ -45,6 +45,18 @@ export function sectionAt(
   return headings.filter(({ top }) => top <= readingLine + 1).at(-1)?.id ?? "mods";
 }
 
+type Page = { y: number; height: number };
+
+export type FocusHold = Page & { id: Section; settled: boolean };
+
+// Focus marks its section until the reader scrolls. The browser can also
+// move the page a frame after focus or a layout change, so neither counts
+// as a scroll until the next frame.
+export function keepHold(hold: FocusHold, page: Page): FocusHold | null {
+  if (hold.settled && hold.height === page.height) return hold.y === page.y ? hold : null;
+  return { id: hold.id, ...page, settled: !hold.settled };
+}
+
 export const BACK_TO_ADMIN: Instead = {
   grant: "minecraft-admin",
   href: "/minecraft/admin#backups",

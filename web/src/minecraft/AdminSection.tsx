@@ -1,5 +1,16 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { arrivalSection, NARROW, ROW_FITS, sectionAt, sectionIds, SECTIONS, stickyNav, type Section } from "./adminNav";
+import {
+  arrivalSection,
+  keepHold,
+  NARROW,
+  ROW_FITS,
+  sectionAt,
+  sectionIds,
+  SECTIONS,
+  stickyNav,
+  type FocusHold,
+  type Section,
+} from "./adminNav";
 import { useMedia } from "./useMedia";
 
 export function DisclosureMark() {
@@ -28,29 +39,42 @@ export function SectionLinks() {
     if (!nav.current) return;
     const bar = nav.current;
     const root = document.documentElement;
-    const headings = sectionIds.map((id) => ({ id, title: document.getElementById(id)! }));
+    const headings = sectionIds.map((id) => {
+      const title = document.getElementById(id)!;
+      return { id, title, section: title.closest("section")! };
+    });
     let covered = 0;
     let frame = 0;
     let focusedControl: Element | null = null;
-    let goalFocusScrollY: number | null = null;
+    let hold: FocusHold | null = null;
 
     const updateNavHeight = () => {
       covered = sticky ? bar.getBoundingClientRect().height : 0;
       root.style.setProperty("--mca-nav-height", `${covered}px`);
     };
+    const holdFor = (control: Element | null): FocusHold | null => {
+      const id = headings.find(({ section }) => section.contains(control))?.id;
+      if (!control || !id) return null;
+      // Back can restore a scroll position far from the heading it focuses.
+      const { top, bottom } = control.getBoundingClientRect();
+      if (bottom <= covered || top >= root.clientHeight) return null;
+      return { id, y: window.scrollY, height: root.scrollHeight, settled: false };
+    };
     const update = () => {
       frame = 0;
       const active = document.activeElement;
-      // Measure after focus has scrolled the field into view.
+      // Measure after focus has scrolled the control into view.
       if (!bar.contains(active) && focusedControl !== active) {
         focusedControl = active;
-        goalFocusScrollY = active?.closest(".mcg-form") ? window.scrollY : null;
+        hold = holdFor(active);
+      } else if (hold) {
+        hold = keepHold(hold, { y: window.scrollY, height: root.scrollHeight });
       }
-      if (goalFocusScrollY === window.scrollY) {
-        setCurrent("goals");
+      if (hold) {
+        setCurrent(hold.id);
+        if (!hold.settled) schedule();
         return;
       }
-      goalFocusScrollY = null;
       const edge = covered + parseFloat(getComputedStyle(headings[0].title).scrollMarginTop);
       const height = root.clientHeight;
       const remaining = root.scrollHeight - height - window.scrollY;
@@ -65,7 +89,7 @@ export function SectionLinks() {
       schedule();
     });
     resize.observe(bar);
-    for (const { title } of headings) resize.observe(title.closest("section")!);
+    for (const { section } of headings) resize.observe(section);
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     window.addEventListener("hashchange", schedule);

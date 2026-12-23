@@ -50,6 +50,7 @@ import { NO_WORLDS } from "./mods";
 import { register, useFocusNext } from "./focusNext";
 import { AdminQuestion, AdminSection, DisclosureMark, WorldHeading } from "./AdminSection";
 import { AdminGoals, type Ledger } from "./AdminGoals";
+import { useMedia } from "./useMedia";
 import { useShownAgain } from "./useShownAgain";
 
 // Minecraft Admin's sections under the mods (.impeccable/surfaces/route-minecraft.md,
@@ -284,6 +285,7 @@ function Players({
   const problemId = useId();
   const helpId = useId();
   const title = useRef<HTMLHeadingElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
   const saidLine = useRef<HTMLParagraphElement>(null);
   const removeButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -294,8 +296,15 @@ function Players({
   changing.players = pending !== null;
   const slow = useSlow(pending !== null);
 
+  // The name takes focus only if focus hasn't moved since Add player was pressed.
+  const refuse = (why: string, pressed: Element | null) => {
+    setProblem(why);
+    if (document.activeElement === pressed) focusNext(() => field.current);
+  };
+
   const change = async (operation: "add" | "remove", p: Player) => {
     if (pending) return;
+    const pressed = document.activeElement;
     // The worlds where a player taken off is an operator until then, or
     // null when the operators couldn't be read.
     const before = operation === "remove" ? operatorWorlds(p, worlds, current(operators)) : [];
@@ -314,7 +323,7 @@ function Players({
     // The field's error was cleared when the add was sent, so the same
     // refusal again is a new alert.
     if (operation === "add" && (code === "player_not_found" || code === "linked_account")) {
-      setProblem(playerOutcome(operation, p, code));
+      refuse(playerOutcome(operation, p, code), pressed);
       return;
     }
     // What the operators now list says which of them went. If they can't
@@ -344,7 +353,8 @@ function Players({
     setDone(null);
     // Cleared first, so pressing Add player again says it again.
     setProblem("");
-    requestAnimationFrame(() => setProblem(wrong));
+    const pressed = document.activeElement;
+    requestAnimationFrame(() => refuse(wrong, pressed));
   };
 
   // A new name or edition is a new question, so what was wrong with the
@@ -438,6 +448,7 @@ function Players({
           <label className="mca-search" htmlFor={ADD_PLAYER}>
             <span className="mca-find-label">{edition === "java" ? "Java account name" : "Bedrock gamertag"}</span>
             <input
+              ref={field}
               id={ADD_PLAYER}
               type="text"
               value={name}
@@ -458,7 +469,7 @@ function Players({
             {adding ? "Adding…" : "Add player"}
           </button>
           {problem && (
-            <p id={problemId} className="mcx-error" role="alert">
+            <p id={problemId} className="mcx-error mcg-problem" role="alert">
               {problem}
             </p>
           )}
@@ -503,8 +514,10 @@ function Operators({
   // such as "constructor" with what it inherits.
   const [changes, setChanges] = useState<ReadonlyMap<string, OperatorChange>>(() => new Map());
   const [picked, setPicked] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const compact = useMedia("(max-width: 24rem)");
   // The row whose Remove is asking first: one question for the section.
   const [asking, setAsking] = useState("");
+  const hintId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
   const saidLines = useRef(new Map<string, HTMLParagraphElement>());
@@ -598,6 +611,7 @@ function Operators({
           const ops = list.find((l) => l.id === w.id)?.operators ?? [];
           const offer = (allowlist.list ?? []).filter((p) => !ops.some((o) => samePlayer(o, p)));
           const choice = offer.find((p) => key(p) === picked.get(w.id));
+          const hint = choice ? (compact ? `${choice.name} (${EDITION[choice.edition]})` : "") : "Choose a player first.";
           const mine = pending?.world === w.id;
           const making = mine && pending.operation === "add";
           return (
@@ -656,7 +670,7 @@ function Operators({
                       value={picked.get(w.id) ?? ""}
                       onChange={(e) => setPicked((k) => new Map(k).set(w.id, e.target.value))}
                     >
-                      <option value="">Player</option>
+                      <option value="">{compact ? "Choose…" : "Choose a player"}</option>
                       {offer.map((p) => (
                         <option key={key(p)} value={key(p)}>
                           {p.name} ({EDITION[p.edition]})
@@ -664,10 +678,16 @@ function Operators({
                       ))}
                     </select>
                   </label>
+                  {hint && (
+                    <p id={`${hintId}-${w.id}`} className="mcx-help">
+                      {hint}
+                    </p>
+                  )}
                   <button
                     className="quiet-button"
                     type="button"
                     aria-disabled={pending !== null || !choice || undefined}
+                    aria-describedby={hint ? `${hintId}-${w.id}` : undefined}
                     data-busy={making || undefined}
                     onClick={() => choice && void change(w, "add", choice)}
                   >

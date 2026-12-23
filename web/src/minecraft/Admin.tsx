@@ -45,6 +45,7 @@ import { STILL_NO_ACCESS } from "./logic";
 import { arrivalSection, countsFit, FIND_KEYS, findModShortcut } from "./adminNav";
 import { AdminSection, DisclosureMark, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
+import { announcer } from "./announce";
 import { useShownAgain } from "./useShownAgain";
 import { SLOW_AFTER, type AcceptedRestores, type Archive, type Lost } from "./adminTools";
 import { beginSignOut, confirmSignOut, watchSignOut } from "./draftGuard";
@@ -180,10 +181,12 @@ export function MinecraftAdmin() {
   const { mods, known } = state;
   const granted = state.access === "granted";
 
-  const say = useCallback((text: string) => {
-    setSaid("");
-    requestAnimationFrame(() => setSaid(text));
-  }, []);
+  const [{ say, clear: hush }] = useState(() => announcer(setSaid));
+
+  // Whatever took the grant away, words about the sections go with them.
+  useLayoutEffect(() => {
+    if (state.access !== "granted") hush();
+  }, [state.access, hush]);
 
   // show puts the newest answer on screen; an older one arriving late is
   // dropped.
@@ -282,7 +285,7 @@ export function MinecraftAdmin() {
       say(was === "access-failed" ? STILL_NO_ACCESS : was === "no-worlds" ? NO_WORLDS.still : STILL_UNAVAILABLE);
       return;
     }
-    setSaid("");
+    hush();
     requestAnimationFrame(() => {
       if (problemTitle.current) problemTitle.current.focus();
       else {
@@ -290,7 +293,7 @@ export function MinecraftAdmin() {
         if (now === "grid") say(LISTED);
       }
     });
-  }, [retry, state, load, say]);
+  }, [retry, state, load, say, hush]);
 
   const refreshAfterFailure = async (world: ModWorld, mod: Mod, reason: Parameters<typeof unswitched>[0]) => {
     const { answer, shown } = await load();
@@ -320,6 +323,12 @@ export function MinecraftAdmin() {
     setOutcome(null);
     const id = ++latest.current;
     const answer = await switchMod(world.id, mod.id, enabled);
+    // A section lost the grant while the switch was on its way.
+    if (id !== latest.current) {
+      setPending(null);
+      setOutcome(null);
+      return;
+    }
     if (answer.kind === "refused" || answer.kind === "unavailable") {
       return refreshAfterFailure(world, mod, answer.kind === "refused" ? answer.code : "unavailable");
     }

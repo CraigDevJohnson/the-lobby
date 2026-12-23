@@ -40,7 +40,7 @@ The Minecraft Launcher shows an approximate shutdown time on a ready world’s c
 
 When a World is ready, choose **Tell someone** or **Copy message** to share its name and a link to the Launcher. Tick **Include the address** to add the Java address or the Bedrock address and port. Console help shares only the name and link.
 
-Minecraft Admin at `/minecraft/admin` marks the current section as you scroll. Use **Sections** on a phone or the section links on a wider screen. When you open a goal editor, **Goals** stays marked until you scroll or leave the editor.
+Minecraft Admin at `/minecraft/admin` marks the current section as you scroll. Use **Sections** on a phone or the section links on a wider screen. The marker follows the control you’re using until you scroll or move focus elsewhere.
 
 In **Mods**, open a World’s count to see which mods are on for its next start. On phones with room, the counts stay under **Sections** as you scroll through the grid. Choose a name to jump to that World’s switch without changing it. If a search hides the switch, the link clears the search. Press **Alt+/** (**Option+/** on a Mac) to reach **Find a mod** when it’s available.
 
@@ -51,6 +51,8 @@ In **Mods**, open a World’s count to see which mods are on for its next start.
 If another admin changes the goal, the notice shows the full saved goal and which values your draft will keep or take from it. **Keep editing my draft** applies those changes to the draft without saving. The resulting **What Members see** choice stays by **Save goal** or **Start new goal** until the next edit. The activity and target stay together. If the other admin cleared the goal, choose **What Members see** again. **Discard changes** leaves the saved goal in place.
 
 For **Blocks placed**, only blocks placed by hand count. To start this goal, Creative needs a count from Ledger at its last stop. If the count is missing, the saved goal stays in place. Start Creative with Ledger on, let it stop, then try again. The switch in Mods shows the setting for the next start.
+
+In **Players**, correct a name at the marked field. In **Operators**, choose a player for a World before selecting **Make operator**.
 
 In **Backups**, check the World on the Launcher or ask someone with access to confirm it has stopped. The Launcher opens in the same tab. Your browser’s Back button returns to the section you last selected. If you don’t have Launcher access, **Back to Minecraft Admin** takes you straight to Backups. When you return, choose **Show backups**, then **Review restore**. Check the World and backup time before you confirm. Backups use your device’s time zone. A restore replaces the World and starts it again. When a restore is accepted, the page marks the selected backup. Its date stays beside the World when you close the list. Check progress on the Launcher.
 

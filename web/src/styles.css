@@ -5083,6 +5083,25 @@ a:hover {
   min-width: 0;
 }
 
+.mcx-pick .mcx-help {
+  align-self: center;
+  margin-top: 0;
+}
+
+.mcx-world .mcx-pick select {
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 24rem) {
+  .mcx-world .mcx-pick {
+    row-gap: 0.5rem;
+  }
+
+  .mcx-pick .mcx-help {
+    flex-basis: 100%;
+  }
+}
+
 .mcx-edition {
   display: flex;
   flex-wrap: wrap;

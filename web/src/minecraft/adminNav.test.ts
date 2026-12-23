@@ -6,6 +6,7 @@ import {
   BACK_TO_ADMIN,
   countsFit,
   findModShortcut,
+  keepHold,
   sectionAt,
   stickyNav,
   type Section,
@@ -62,6 +63,24 @@ test("a direct jump to a short section stays marked until the reader scrolls awa
 test("showing the keyboard return link keeps the nearby heading current", () => {
   const headings = [{ id: "mods", top: -4000 }, { id: "goals", top: 99 }] as const;
   assert.equal(sectionAt(headings, { edge: 92, height: 844, remaining: 1686 }, "goals"), "goals");
+});
+
+test("a focused control keeps its section marked until the reader scrolls", () => {
+  for (const id of ["goals", "players"] as const) {
+    const focused = { id, y: 400, height: 3000, settled: false };
+    const settled = keepHold(focused, { y: 640, height: 3000 });
+    assert.deepEqual(settled, { id, y: 640, height: 3000, settled: true }, "the browser moved the page after focus");
+    assert.equal(keepHold(settled!, { y: 640, height: 3000 }), settled);
+    assert.equal(keepHold(settled!, { y: 641, height: 3000 }), null);
+  }
+});
+
+test("a layout change that moves the page doesn't count as a scroll", () => {
+  const focused = { id: "goals", y: 900, height: 3800, settled: true } as const;
+  const changed = keepHold(focused, { y: 900, height: 3100 });
+  const moved = keepHold(changed!, { y: 210, height: 3100 });
+  assert.deepEqual(moved, { id: "goals", y: 210, height: 3100, settled: true });
+  assert.equal(keepHold(moved!, { y: 150, height: 3100 }), null);
 });
 
 test("the Launcher offers the way back to Backups only with the Minecraft Admin grant", () => {
