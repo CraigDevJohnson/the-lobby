@@ -43,6 +43,7 @@ import { AdminSection, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
 import { useShownAgain } from "./useShownAgain";
 import type { Lost } from "./adminTools";
+import { maySignOut } from "./draftGuard";
 import { useFocusNext } from "./focusNext";
 import { useMedia } from "./useMedia";
 
@@ -280,7 +281,7 @@ export function MinecraftAdmin() {
               <a className="page-back" href="/">
                 Back to Tools
               </a>
-              {member && <SignOut />}
+              {member && <SignOut mayLeave={maySignOut} />}
             </nav>
           )}
         </div>

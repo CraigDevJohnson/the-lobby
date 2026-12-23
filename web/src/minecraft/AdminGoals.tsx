@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Confirm } from "../Confirm";
 import { AdminSection, WorldHeading } from "./AdminSection";
+import { holdDraft } from "./draftGuard";
 import { useFocusNext } from "./focusNext";
 import type { Lost, World } from "./adminTools";
 import { clearGoal, getSettings, saveGoal, type Change } from "./goalsApi";
@@ -8,6 +9,7 @@ import {
   addDays,
   AUDIENCE,
   check,
+  closedProblem,
   counterNote,
   countersFor,
   editDraft,
@@ -27,6 +29,7 @@ import {
   watchGoalDeadline,
   type Draft,
   type Form,
+  type Problem,
   type Settings,
 } from "./goals.ts";
 import type { LedgerSetting } from "./mods";
@@ -74,8 +77,6 @@ type RowProps = {
   onOpen: () => void;
   onClose: () => void;
 };
-
-type Problem = { field: "target" | "endDate" | "leaderboard" | "form"; message: string };
 
 function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   const ids = useId();
@@ -140,6 +141,8 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     }
   }, [open, dirty]);
 
+  useEffect(() => (dirty ? holdDraft() : undefined), [dirty]);
+
   const [observedAt, setObservedAt] = useState(Date.now);
   const goal = goalAt(settings?.goal ?? null, observedAt);
   const cutoff = goal && !goal.ended ? goal.endsAt : null;
@@ -166,13 +169,14 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
 
   const openEditor = () => {
     onOpen();
+    if (read === "ready") setSaid("");
     focusNext(() => editor.current?.querySelector<HTMLElement>("select, input:checked"));
   };
 
   const discard = () => {
     setDraft(null);
     setProblem(null);
-    setSaid(`Discarded changes in ${world.name}.`);
+    if (read === "ready") setSaid(`Discarded changes in ${world.name}.`);
     onClose();
     focusNext(() => toggle.current);
   };
@@ -334,7 +338,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
           <p className="mcg-hint">{goalDetails(goal)}</p>
         </>
       )}
-      {dirty && <p className="mcg-unsaved">Unsaved changes</p>}
+      {dirty && <p className="mcg-unsaved">Unsaved changes. Save before leaving this page.</p>}
       {read === "loading" && <p className="mcx-quiet">Checking the goal…</p>}
       {(read === "failed" || read === "retrying") && (
         <div className="mcx-unread" data-stale={settings ? true : undefined}>
@@ -353,7 +357,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
       <p className="mcx-said" role="status">
         {!open && busy ? (busy === "clear" ? "Clearing the goal…" : "Saving the goal…") : said}
       </p>
-      {!open && problem && <p className="mcx-error" role="alert">{problem.message}</p>}
+      {!open && problem && <p className="mcx-error" role="alert">{closedProblem(problem)}</p>}
       {settings && open && (
         <form id={ids} ref={editor} className="mcg-form" aria-label={`${world.name} goal`} onSubmit={submit} noValidate>
           {narrow ? (

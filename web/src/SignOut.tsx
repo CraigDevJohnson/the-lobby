@@ -13,9 +13,17 @@ export const ACCESS_LOGOUT = "/cdn-cgi/access/logout";
 // Beside it, a link to Your devices, where a Member signs out their other
 // devices. It sits in the form so the header has the one control it always
 // had. Your devices itself leaves it out.
-export function SignOut({ devices = true }: { devices?: boolean }) {
+export function SignOut({ devices = true, mayLeave }: { devices?: boolean; mayLeave?: () => boolean }) {
+  const signOut = (event: React.SubmitEvent) => {
+    if (mayLeave && !mayLeave()) {
+      event.preventDefault();
+      return;
+    }
+    endAccessSignIn();
+  };
+
   return (
-    <form className="signout" method="post" action="/signout" onSubmit={endAccessSignIn}>
+    <form className="signout" method="post" action="/signout" onSubmit={signOut}>
       {devices && (
         <a className="page-back signout-devices" href="/account">
           Your devices

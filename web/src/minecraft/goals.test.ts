@@ -7,6 +7,7 @@ import {
   boardNote,
   boiseDay,
   check,
+  closedProblem,
   counterNote,
   countersFor,
   dueLine,
@@ -361,6 +362,20 @@ test("the form is held to the site's rules", () => {
   assert.ok(!late.ok && late.field === "endDate" && /90 days/.test(late.message));
   // Starting again takes a new stop, so the old one is no limit.
   assert.ok(check(form({ endDate: "2027-01-02", counter: "logs" }), old, NOW).ok);
+});
+
+test("a problem shown under a closed editor names its field", () => {
+  const form = { ...startingForm(null, NOW), leaderboard: true };
+  const said = (over: object) => {
+    const got = check({ ...form, ...over }, null, NOW);
+    assert.ok(!got.ok);
+    return closedProblem(got);
+  };
+  assert.equal(said({ target: "0" }), "Target: Enter a whole number from 1 to 1,000,000.");
+  assert.equal(said({ endDate: "" }), "Last day: Choose a last day that is today or later, in Boise.");
+  assert.equal(said({ leaderboard: null }), "What Members can see: Choose “Family total only” or “Family total, usernames and scores”.");
+  const conflict = "The goal changed. Review the saved settings before trying again.";
+  assert.equal(closedProblem({ field: "form", message: conflict }), conflict);
 });
 
 test("the admin's summary names the goal and says nothing a player did", () => {

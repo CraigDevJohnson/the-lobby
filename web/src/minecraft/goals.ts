@@ -390,6 +390,14 @@ export function check(form: Form, goal: Goal | null, now = new Date()): Checked 
   return { ok: true, target, leaderboard: form.leaderboard };
 }
 
+export type Problem = { field: "target" | "endDate" | "leaderboard" | "form"; message: string };
+
+export function closedProblem({ field, message }: Problem): string {
+  if (field === "form") return message;
+  const label = { target: "Target", endDate: "Last day", leaderboard: "What Members can see" };
+  return `${label[field]}: ${message}`;
+}
+
 export function goalDetails(goal: Goal): string {
   const audience = goal.leaderboard ? AUDIENCE.scores : AUDIENCE.total;
   const when = goal.ended ? `Ended ${shortDay(goal.endDate)}` : `Ends ${shortDay(goal.endDate)}`;
