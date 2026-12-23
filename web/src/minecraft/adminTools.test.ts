@@ -6,7 +6,6 @@ import { runnerImport } from "vite";
 import { arrivalSection, SECTIONS } from "./adminNav.ts";
 import {
   afterRead,
-  BACKUPS_PAGE,
   current,
   emptyPlayerAndOperatorLists,
   listOf,
@@ -24,21 +23,17 @@ import {
   playerLine,
   playerOutcome,
   removeQuestion,
-  restoreAccepted,
-  restorePosition,
-  restoreQuestion,
-  restoreProblem,
   retireOperator,
   sectionWorlds,
   showMore,
   sizeOf,
   UNREAD,
-  type AcceptedRestores,
   worldsRead,
   type OperatorChange,
   type World,
   type WorldOperators,
 } from "./adminTools.ts";
+import { createRestoreRequests } from "./restores.ts";
 
 // The last change in a world, as Operators keeps it: by the world's id.
 const lastIn = (world: { id: string }, change: OperatorChange) => new Map([[world.id, change]]);
@@ -142,15 +137,6 @@ test("outcomes say what happened, or that the page can't tell", () => {
   assert.equal(playerOutcome("add", steve, "player_not_found", "elsewhere"), NO_JAVA_STEVE);
   assert.equal(operatorOutcome("add", steve, "Survival", ""), "Steve is an operator in Survival.");
   assert.match(operatorOutcome("add", steve, "Survival", "not_allowlisted"), /isn’t on the player list/);
-  const accepted = restoreAccepted("Creative", "Oct 15, 2026, 9:15 PM");
-  assert.equal(
-    accepted,
-    "Restore accepted for Creative with the backup from Oct 15, 2026, 9:15 PM. Creative starts on its own once the backup is in place. This can take up to an hour. You can’t restore Creative again until you reload this page.",
-  );
-  // An accepted restore claims nothing about how it is going now.
-  assert.doesNotMatch(accepted, /under way|in progress|restoring/i);
-  assert.match(restoreProblem("Creative", "not_stopped"), /has to be stopped first/);
-  assert.match(restoreProblem("Creative", "unavailable"), /couldn’t tell/);
 });
 
 const survival = { id: "survival", name: "Survival" };
@@ -255,16 +241,6 @@ test("removing a player says first, and after, that they stop being an operator"
   assert.doesNotMatch(playerOutcome("remove", steve, "unavailable", true, ["Survival"]), /operator/);
 });
 
-test("a restore names the selected time, who can stop the world, and what changes", () => {
-  const [{ made }] = parseArchives({ archives: [{ name: "20261222T173000Z.tar.gz", size: 1 }] })!;
-  const { question, notes } = restoreQuestion("Survival", madeAt(made));
-  assert.equal(question, `Replace Survival with the backup from ${madeAt(made)}?`);
-  assert.deepEqual(notes.map(({ lead, detail }) => `${lead} ${detail}`), [
-    "Survival must be stopped. Use the Launcher or ask someone with Launcher access to stop it.",
-    "You’ll lose changes since this backup. Survival starts again automatically, which can take up to an hour.",
-  ]);
-});
-
 test("a backup's time reads as the reader's locale writes it, and never breaks before AM or PM", () => {
   const made = new Date(2026, 10, 29, 18, 0);
   assert.deepEqual(madeParts(made, "en-US"), ["Nov 29, 2026,", "6:00\u00a0PM"]);
@@ -278,15 +254,16 @@ test("a backup's time reads as the reader's locale writes it, and never breaks b
   }
 });
 
-async function sections(worlds: World[], restored: AcceptedRestores = new Map()) {
+async function sections(worlds: World[]) {
   const { module: { AdminTools } } = await runnerImport(import.meta.dirname + "/AdminToolsPanel.tsx");
   return renderToStaticMarkup(
     createElement(AdminTools, {
       worlds,
       ledger: { nextStart: "unknown", revealSwitch() {} },
       onLost() {},
-      restored,
-      onRestored() {},
+      restores: new Map(),
+      requests: createRestoreRequests(() => {}, () => {}),
+      say() {},
     }),
   );
 }
@@ -301,48 +278,6 @@ test("Backups explains local times once and shows how to check each world has st
     assert.match(help, /Or ask someone with Launcher access\./);
   }
   assert.equal(html.match(/Dates and times are local to this device\./g)?.length, 1);
-});
-
-test("each world with an accepted restore keeps its own backup's date while its list is closed", async () => {
-  const [newer, older] = parseArchives({
-    archives: [{ name: "20261016T031500Z.tar.gz" }, { name: "20261001T031500Z.tar.gz" }],
-  })!;
-  const third = { id: "constructor", name: "Skyblock" };
-  const html = await sections([survival, creative, third], new Map([["survival", older], ["creative", newer]]));
-  const results = [...html.matchAll(/<p[^>]*role="status"[^>]*>(Restore accepted for [^<]*)<a[^>]*>Check progress on the Launcher<\/a>/g)];
-  assert.deepEqual(results.map(([, line]) => line), [
-    restoreAccepted("Survival", madeAt(older.made)),
-    restoreAccepted("Creative", madeAt(newer.made)),
-  ]);
-  assert.deepEqual([...html.matchAll(/>Check ([A-Z]\w+) on the Launcher</g)].map(([, name]) => name), ["Skyblock"]);
-});
-
-test("an accepted backup has its row only while a read lists it and enough backups are shown", () => {
-  const read = (days: number[]) =>
-    parseArchives({ archives: days.map((day) => ({ name: `202610${String(day).padStart(2, "0")}T031500Z.tar.gz` })) })!;
-  const [accepted] = read([1]);
-  const again = read([1, 2, 3, 4, 5, 16]);
-  assert.equal(restorePosition(again.slice(0, BACKUPS_PAGE), accepted), "world");
-  assert.equal(restorePosition(again, accepted), "row");
-  assert.equal(restorePosition(read([2, 3]), accepted), "world");
-  assert.equal(restorePosition([], accepted), "world");
-  assert.equal(restorePosition(again, undefined), "after-list");
-});
-
-test("the restore question tells two backups of a world apart by when they were made", () => {
-  const [newer, older] = parseArchives({
-    archives: [{ name: "20261222T173000Z.tar.gz" }, { name: "20261223T020000Z.tar.gz" }],
-  })!;
-  assert.notEqual(
-    restoreQuestion("Creative", madeAt(newer.made)).question,
-    restoreQuestion("Creative", madeAt(older.made)).question,
-  );
-});
-
-test("an admin without Launcher access can tell a player what to do after a refused or uncertain restore", () => {
-  assert.match(restoreProblem("Creative", "not_stopped"), /ask someone with Launcher access to stop Creative/);
-  assert.match(restoreProblem("Survival", "unavailable"), /ask someone with access to check Survival/);
-  assert.doesNotMatch(restoreProblem("Survival", "unknown_world"), /ask someone/);
 });
 
 test("the example for each edition passes its name check", () => {

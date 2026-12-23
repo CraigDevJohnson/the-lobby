@@ -49,7 +49,8 @@ import { announcer } from "./announce";
 import { FailedSections } from "./FailedSections";
 import { useRetry, type RetryResult } from "./failedReads";
 import { useShownAgain } from "./useShownAgain";
-import { SLOW_AFTER, type AcceptedRestores, type Archive, type Lost } from "./adminTools";
+import { SLOW_AFTER, type Lost } from "./adminTools";
+import { createRestoreRequests, type Restores } from "./restores";
 import { beginSignOut, confirmSignOut, watchSignOut } from "./draftGuard";
 import { useFocusNext } from "./focusNext";
 
@@ -164,14 +165,6 @@ export function MinecraftAdmin() {
   const [first, setFirst] = useState<Settings | null>(null);
   const [said, setSaid] = useState("");
   const [retryUnchanged, setRetryUnchanged] = useState(false);
-  // The backup each world's accepted restore named this visit. Every Restore
-  // of such a world stays off until the page is reloaded, whatever is drawn
-  // again, so the lock is kept here: the sections go while a panel takes the
-  // page and come back with nothing of their own.
-  const [restored, setRestored] = useState<AcceptedRestores>(() => new Map());
-  const accepted = useCallback((world: string, backup: Archive) => {
-    setRestored((r) => (r.has(world) ? r : new Map(r).set(world, backup)));
-  }, []);
   const latest = useRef(0);
   const problemTitle = useRef<HTMLParagraphElement>(null);
   const modsTitle = useRef<HTMLHeadingElement>(null);
@@ -231,6 +224,13 @@ export function MinecraftAdmin() {
     },
     [focusNext],
   );
+
+  // What is known of each world's restores. A restore this page sent holds
+  // back another until it has a result, whatever is drawn again, so it is kept
+  // here: the sections go while a panel takes the page and come back with
+  // nothing of their own.
+  const [restores, setRestores] = useState<Restores>(() => new Map());
+  const [requests] = useState(() => createRestoreRequests(setRestores, lost));
 
   useEffect(() => {
     void load();
@@ -500,8 +500,9 @@ export function MinecraftAdmin() {
                 revealSwitch: () => modGridHandle.current?.reveal(LEDGER.world, LEDGER.mod),
               }}
               onLost={lost}
-              restored={restored}
-              onRestored={accepted}
+              restores={restores}
+              requests={requests}
+              say={say}
             />
           </FailedSections>
         )}

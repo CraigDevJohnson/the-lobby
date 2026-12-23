@@ -12,7 +12,6 @@ import {
   getOperators,
   getPlayers,
   lostAccess,
-  madeAt,
   madeParts,
   nameHelp,
   nameProblem,
@@ -21,11 +20,6 @@ import {
   playerLine,
   playerOutcome,
   removeQuestion,
-  restoreAccepted,
-  restoreArchive,
-  restorePosition,
-  restoreQuestion,
-  restoreProblem,
   retireOperator,
   samePlayer,
   sectionWorlds,
@@ -36,7 +30,6 @@ import {
   UNREAD,
   WERE_NO_WORLDS,
   worldsRead,
-  type AcceptedRestores,
   type Archive,
   type Edition,
   type Got,
@@ -51,6 +44,8 @@ import {
 } from "./adminTools";
 import { useFailedRead, useRetry, type Retry, type RetryResult } from "./failedReads";
 import { NO_WORLDS } from "./mods";
+import { RestoreQuestion, ReviewButton, ReviewRefusal, useRestoreRecords } from "./RestoreRecord";
+import { restoreOf, sentWords, type RestoreRequests, type Restores, type WorldRestore } from "./restores";
 import { register, useFocusNext, useFocusOnRemoval } from "./focusNext";
 import { AdminQuestion, AdminSection, DisclosureMark, WorldHeading } from "./AdminSection";
 import { AdminGoals, type Ledger } from "./AdminGoals";
@@ -116,21 +111,24 @@ function useSlow(waiting: boolean) {
 
 // worlds: the worlds the mods last listed this visit, or null when they
 // haven't been read. onLost: a read or a change was answered signed out or
-// no access, which the page takes at once.
+// no access, which the page takes at once. say reads a line out from the
+// page's own status.
 export function AdminTools({
   worlds: listed,
   modsFailed,
   onLost,
-  restored,
-  onRestored,
+  restores,
+  requests,
+  say,
   ledger,
 }: {
   worlds: World[] | null;
   modsFailed: boolean;
   ledger: Ledger;
   onLost: (code: Lost) => void;
-  restored: AcceptedRestores;
-  onRestored: (world: string, backup: Archive) => void;
+  restores: Restores;
+  requests: RestoreRequests;
+  say: (text: string) => void;
 }) {
   // The allowlist and the operators are read here: the operators section
   // offers the allowlist's players, and a player taken off the allowlist is
@@ -195,8 +193,9 @@ export function AdminTools({
         worlds={worlds}
         found={found}
         retryOperators={checkOperators}
-        restored={restored}
-        onRestored={onRestored}
+        restores={restores}
+        requests={requests}
+        say={say}
         onLost={onLost}
       />
     </>
@@ -721,34 +720,21 @@ function Operators({
   );
 }
 
-function RestoreQuestion({ world, made }: { world: string; made: Date }) {
-  const { question, notes } = restoreQuestion(world, madeAt(made));
-  return (
-    <>
-      {question}
-      {notes.map(({ lead, detail }) => (
-        <span key={lead} className="mcx-restore-note">
-          {" "}
-          <strong>{lead}</strong> {detail}
-        </span>
-      ))}
-    </>
-  );
-}
-
 function Backups({
   worlds,
   found,
   retryOperators,
-  restored,
-  onRestored,
+  restores,
+  requests,
+  say,
   onLost,
 }: {
   worlds: World[];
   found: WorldsRead;
   retryOperators: Retry;
-  restored: AcceptedRestores;
-  onRestored: (world: string, backup: Archive) => void;
+  restores: Restores;
+  requests: RestoreRequests;
+  say: (text: string) => void;
   onLost: (code: Lost) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
@@ -769,13 +755,7 @@ function Backups({
       {found === "empty" && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {found === "was-empty" && <p className="mcx-quiet">{WERE_NO_WORLDS}</p>}
       {worlds.map((w) => (
-        <WorldBackups
-          key={w.id}
-          world={w}
-          accepted={restored.get(w.id)}
-          onRestored={onRestored}
-          onLost={onLost}
-        />
+        <WorldBackups key={w.id} world={w} restore={restoreOf(restores, w.id)} requests={requests} say={say} onLost={onLost} />
       ))}
     </AdminSection>
   );
@@ -783,48 +763,53 @@ function Backups({
 
 function WorldBackups({
   world,
-  accepted,
-  onRestored,
+  restore,
+  requests,
+  say,
   onLost,
 }: {
   world: World;
-  accepted: Archive | undefined;
-  onRestored: (world: string, backup: Archive) => void;
+  restore: WorldRestore;
+  requests: RestoreRequests;
+  say: (text: string) => void;
   onLost: (code: Lost) => void;
 }) {
   const [archives, setArchives] = useState<Archive[] | "failed" | "closed" | "loading">("closed");
   const [count, setCount] = useState(BACKUPS_PAGE);
-  const [asking, setAsking] = useState("");
-  const [restoring, setRestoring] = useState("");
-  const [problemCode, setProblemCode] = useState("");
-  const saidId = useId();
   const box = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
-  const saidLine = useRef<HTMLParagraphElement>(null);
-  const saidLink = useRef<HTMLAnchorElement>(null);
+  const refusal = useRef<HTMLParagraphElement>(null);
   const restoreButtons = useRef(new Map<string, HTMLButtonElement>());
   const latestRead = useRef(0);
   const focusNext = useFocusNext();
   const loading = archives === "loading";
   const open = archives !== "closed" && !loading;
 
+  const { review } = restore;
+  const reviewed = review.step === "idle" ? "" : review.backup.name;
+  const restoring = review.step === "restoring";
+  const known = useRestoreRecords({ world, restore, requests, say });
+  const { last, unsure, held } = known.view;
+
   const read = async (): Promise<RetryResult> => {
     const request = ++latestRead.current;
+    requests.close(world.id);
     const got = await getArchives(world.id);
-    const focused = document.activeElement;
-    const onResult = [saidLine, saidLink].find((r) => r.current && r.current === focused);
+    const focused = known.focused();
     if (!got.ok && lostAccess(got.code)) onLost(got.code);
     if (request !== latestRead.current) return "superseded";
     setArchives(got.ok ? got.list : "failed");
     // The result moves into its row when the list brings that row back.
-    if (onResult) focusNext(() => onResult.current);
+    if (focused) focusNext(() => focused.current);
     return got.ok ? "loaded" : "failed";
   };
   const retry = useRetry(read);
   useFailedRead("backups", archives === "failed" ? retry.start : undefined);
 
-  const firstResult = () => box.current?.querySelector<HTMLElement>(".mcx-list button, .mcx-quiet, .mcx-unread button");
+  const firstResult = () =>
+    box.current?.querySelector<HTMLElement>(":scope > .mcx-list button, :scope > .mcx-quiet, :scope > .mcx-unread button");
 
   const show = async (pressed: HTMLButtonElement) => {
     if (archives !== "closed") return;
@@ -838,7 +823,7 @@ function WorldBackups({
     ++latestRead.current;
     setArchives("closed");
     setCount(BACKUPS_PAGE);
-    setAsking("");
+    requests.close(world.id);
   };
 
   // The backups Show more brings in start at the first one it revealed.
@@ -848,67 +833,44 @@ function WorldBackups({
     focusNext(() => list.current?.children[from]?.querySelector("button"));
   };
 
-  // A question is a new step, so the last answer's line goes.
-  const ask = (name: string) => {
-    if (restoring || accepted) return;
-    setAsking(name);
-    setProblemCode("");
-    focusNext(() => question.current);
+  // The question takes the pressed button's place, and an answer the
+  // question's. Focus follows only while the admin is still there.
+  const ask = async ({ name, made }: Archive) => {
+    await requests.review(world.id, { name, made });
+    focusNext(() => (document.activeElement === document.body ? question.current : null), "start");
   };
 
   const keep = (name: string) => {
     if (restoring) return;
-    setAsking("");
+    requests.close(world.id);
     focusNext(() => restoreButtons.current.get(name));
   };
 
-  const restore = async (a: Archive) => {
-    if (restoring || accepted) return;
-    setRestoring(a.name);
-    setProblemCode("");
-    const code = await restoreArchive(world.id, a.name);
-    setRestoring("");
-    if (lostAccess(code)) return onLost(code);
-    setAsking("");
-    if (code === "") onRestored(world.id, a);
-    else setProblemCode(code);
-    // The question and its buttons are gone, so focus goes to what happened.
-    focusNext(() => saidLine.current);
+  const confirm = async () => {
+    const sent = await requests.restore(world.id);
+    focusNext(() => {
+      if (document.activeElement === document.body) return refusal.current ?? known.newest();
+      if (sent) say(sentWords(world.name, sent));
+    });
   };
 
   const shown = Array.isArray(archives) ? archives.slice(0, count) : [];
-  const busy = restoring !== "" || accepted !== undefined || undefined;
-  const position = restorePosition(shown, accepted);
-  const line = accepted ? restoreAccepted(world.name, madeAt(accepted.made)) : problemCode ? restoreProblem(world.name, problemCode) : "";
-  const resultLine = (
-    <p ref={saidLine} id={saidId} className="mcx-said" role="status" tabIndex={-1}>
-      {line && (
-        <>
-          {line}
-          {problemCode !== "unknown_world" && (
-            <a ref={saidLink} className="mcx-next" href="/minecraft">
-              {accepted ? "Check progress on the Launcher" : "Open the Launcher"}
-            </a>
-          )}
-        </>
-      )}
-    </p>
-  );
 
   return (
     <div ref={box} className="mcx-world">
       <WorldHeading name={world.name} scope="backups" />
-      {!line && (
+      {last?.outcome !== "accepted" && !unsure && (
         <p className="mcx-check">
           <a className="mcx-next" href="/minecraft">Check {world.name} on the Launcher</a>{" "}
           <span>Or ask someone with Launcher access.</span>
         </p>
       )}
       <button
+        ref={toggle}
         className="mcx-toggle"
         type="button"
         aria-expanded={open}
-        aria-disabled={loading || restoring !== "" || undefined}
+        aria-disabled={loading || (open && restoring) || undefined}
         data-busy={loading || undefined}
         onClick={(e) => (open ? hide() : void show(e.currentTarget))}
       >
@@ -922,7 +884,16 @@ function WorldBackups({
           </>
         )}
       </button>
-      {position === "world" && resultLine}
+      <div ref={known.loose}>
+        <Unread
+          failed={known.failed}
+          what={`${world.name}’s last restore`}
+          stale={last !== null}
+          retry={known.retry}
+          focusLoaded={() => known.newest() ?? toggle.current}
+        />
+        {known.records.map(({ backup, record }) => !shown.some((a) => a.name === backup) && record)}
+      </div>
       <Unread failed={archives === "failed"} what={`${world.name}’s backups`} retry={retry} focusLoaded={firstResult} />
       {Array.isArray(archives) && archives.length === 0 && (
         <p className="mcx-quiet" tabIndex={-1}>
@@ -932,7 +903,7 @@ function WorldBackups({
       {shown.length > 0 && (
         <ul ref={list} className="mcx-list" role="list">
           {shown.map((a) => (
-            <li key={a.name} className="mcx-item mcx-backup" data-accepted={a.name === accepted?.name || undefined}>
+            <li key={a.name} className="mcx-item mcx-backup" data-accepted={a.name === last?.backup.name || undefined}>
               <span className="mcx-name">
                 {madeParts(a.made).map((part) => (
                   <Fragment key={part}>
@@ -941,31 +912,30 @@ function WorldBackups({
                 ))}
                 {sizeOf(a.size) && <span className="mcx-tag">{sizeOf(a.size)}</span>}
               </span>
-              {asking === a.name ? (
+              {reviewed === a.name && (review.step === "asking" || restoring) ? (
                 <Confirm
                   className="mcx-confirm mcx-restore"
                   question={<RestoreQuestion world={world.name} made={a.made} />}
                   keep={`Keep ${world.name} as it is`}
                   confirm="Yes, restore"
                   waiting="Restoring…"
-                  pending={restoring === a.name}
+                  pending={restoring}
                   onKeep={() => keep(a.name)}
-                  onConfirm={() => void restore(a)}
+                  onConfirm={() => void confirm()}
                   questionRef={question}
                 />
               ) : (
-                <button
-                  ref={register(restoreButtons.current, a.name)}
-                  className="quiet-button"
-                  type="button"
-                  aria-disabled={busy}
-                  aria-describedby={accepted ? saidId : undefined}
-                  onClick={() => ask(a.name)}
-                >
-                  Review restore<span className="visually-hidden"> of the backup from {madeAt(a.made)}</span>
-                </button>
+                <ReviewButton
+                  made={a.made}
+                  checking={review.step === "checking" && reviewed === a.name}
+                  held={held || restoring || review.step === "checking"}
+                  describedBy={held ? known.receiptId : undefined}
+                  buttonRef={register(restoreButtons.current, a.name)}
+                  onPress={() => void ask(a)}
+                />
               )}
-              {position === "row" && a.name === accepted?.name && resultLine}
+              {reviewed === a.name && <ReviewRefusal world={world.name} review={review} lineRef={refusal} />}
+              {known.records.map(({ backup, record }) => backup === a.name && record)}
             </li>
           ))}
         </ul>
@@ -976,7 +946,6 @@ function WorldBackups({
           <span className="visually-hidden"> backups of {world.name}</span>
         </button>
       )}
-      {position === "after-list" && resultLine}
     </div>
   );
 }

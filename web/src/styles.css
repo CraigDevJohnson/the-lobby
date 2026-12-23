@@ -5107,7 +5107,7 @@ a:hover {
   font-weight: 800;
 }
 
-.mcg-ask > .confirm-question {
+:is(.mcg-ask, .mcx-restore) > .confirm-question {
   scroll-margin-block: 0.75rem;
 }
 
@@ -5341,8 +5341,23 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-.mcx-check .mcx-next {
+:is(.mcx-check, .mcx-record) .mcx-next {
   font-weight: 600;
+}
+
+/* A world's last restore, and what an admin can do about it on one line
+   under it. */
+.mcx-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1rem;
+  margin-top: 1rem;
+}
+
+.mcx-record > .mcx-said {
+  flex-basis: 100%;
+  margin-top: 0;
 }
 
 .mcx-toggle {
@@ -5393,9 +5408,14 @@ a:hover {
   border-top: 0;
 }
 
-.mcx-backup > .mcx-said {
+.mcx-backup > :is(.mcx-said, .mcx-record) {
   flex-basis: 100%;
   margin-top: 0;
+}
+
+/* Out of the row while empty, so it adds no gap. */
+.mcx-backup > .mcx-said:empty {
+  position: absolute;
 }
 
 .mcx-made {

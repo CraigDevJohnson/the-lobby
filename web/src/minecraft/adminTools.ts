@@ -12,8 +12,6 @@ export type World = { id: string; name: string };
 export type WorldOperators = { id: string; operators: Player[] };
 export type Archive = { name: string; size: number; made: Date };
 
-export type AcceptedRestores = ReadonlyMap<string, Archive>;
-
 const byName = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
 // A player is the same player whatever the case of their name.
@@ -140,21 +138,29 @@ export function removeQuestion(p: Player, operatorIn: string[] | null): { ask: s
   return { ask, consequence: `${p.name} will also lose operator status in ${listOf(operatorIn)}.` };
 }
 
-// parseArchives reads one world's archives, newest first. An archive's name
-// is the UTC time it was made, which is the time the page shows. Unreadable
-// is null.
+// archiveTime reads when an archive was made from its name, which is that
+// UTC time. A name that holds no real time is null.
+export function archiveTime(name: unknown): Date | null {
+  const at = typeof name === "string" ? ARCHIVE.exec(name) : null;
+  if (!at) return null;
+  const stamp = `${at[1]}-${at[2]}-${at[3]}T${at[4]}:${at[5]}:${at[6]}.000Z`;
+  const made = new Date(stamp);
+  return at[1] !== "0000" && Number.isFinite(made.getTime()) && made.toISOString() === stamp ? made : null;
+}
+
+// parseArchives reads one world's archives, newest first. Unreadable is null.
 export function parseArchives(raw: unknown): Archive[] | null {
   const listed = (raw as { archives?: unknown } | null)?.archives;
   if (!Array.isArray(listed)) return null;
   const archives: Archive[] = [];
   for (const entry of listed) {
     const e = (entry ?? {}) as { name?: unknown; size?: unknown };
-    const at = typeof e.name === "string" ? ARCHIVE.exec(e.name) : null;
-    if (!at || archives.some((a) => a.name === e.name)) continue;
-    const [y, mo, d, h, mi, s] = at.slice(1).map(Number);
-    const made = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+    const name = e.name;
+    if (typeof name !== "string" || archives.some((a) => a.name === name)) continue;
+    const made = archiveTime(name);
+    if (!made) continue;
     const size = typeof e.size === "number" && e.size >= 0 ? e.size : 0;
-    archives.push({ name: e.name as string, size, made });
+    archives.push({ name, size, made });
   }
   return archives.sort((a, b) => b.made.getTime() - a.made.getTime());
 }
@@ -316,42 +322,6 @@ export const SLOW_CHANGE = "A running world can take up to half a minute to take
 // How long a change is on its way before SLOW_CHANGE shows, in ms.
 export const SLOW_AFTER = 3000;
 
-export function restoreQuestion(world: string, when: string) {
-  return {
-    question: `Replace ${world} with the backup from ${when}?`,
-    notes: [
-      {
-        lead: `${world} must be stopped.`,
-        detail: "Use the Launcher or ask someone with Launcher access to stop it.",
-      },
-      {
-        lead: "You’ll lose changes since this backup.",
-        detail: `${world} starts again automatically, which can take up to an hour.`,
-      },
-    ],
-  };
-}
-
-export function restoreAccepted(world: string, when: string): string {
-  return `Restore accepted for ${world} with the backup from ${when}. ${world} starts on its own once the backup is in place. This can take up to an hour. You can’t restore ${world} again until you reload this page.`;
-}
-
-export function restorePosition(shown: Archive[], accepted: Archive | undefined) {
-  if (!accepted) return "after-list";
-  return shown.some((a) => a.name === accepted.name) ? "row" : "world";
-}
-
-export function restoreProblem(world: string, code: string): string {
-  switch (code) {
-    case "not_stopped":
-      return `${world} has to be stopped first. Stop it on the Launcher or ask someone with Launcher access to stop ${world}, then try again. Stopping saves a backup.`;
-    case "unknown_world":
-      return `The server doesn’t have ${world} any more.`;
-    default:
-      return `We couldn’t tell whether the restore of ${world} started. Check the Launcher or ask someone with access to check ${world} before trying again.`;
-  }
-}
-
 // How many backups a world shows at first, and how many more at a time.
 export const BACKUPS_PAGE = 5;
 
@@ -360,23 +330,24 @@ export const showMore = (left: number) => `Show ${Math.min(BACKUPS_PAGE, left)} 
 
 // One answer from the site: what it sent back, or the reason it gave. Any
 // trouble without a reason the page knows is "unavailable".
-export type Answer = { ok: true; body: unknown } | { ok: false; code: string };
+export type Answer = { ok: true; status: number; body: unknown } | { ok: false; code: string };
 
 // lostAccess: the site said the Member is signed out or no longer has the
 // grant, which is the page's to say, not a section's.
 export type Lost = "signed_out" | "no_access";
 export const lostAccess = (code: string): code is Lost => code === "signed_out" || code === "no_access";
 
-async function ask(path: string, body?: unknown): Promise<Answer> {
+export async function ask(path: string, body?: unknown, signal?: AbortSignal): Promise<Answer> {
   try {
     const res = await fetch(`/api/minecraft/admin/${path}`, {
       credentials: "same-origin",
       method: body === undefined ? "GET" : "POST",
       headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     });
     const answer: unknown = await res.json().catch(() => null);
-    if (res.ok) return { ok: true, body: answer };
+    if (res.ok) return { ok: true, status: res.status, body: answer };
     const code = (answer as { code?: unknown } | null)?.code;
     const known = typeof code === "string" && (res.status === 404 || res.status === 409 || lostAccess(code));
     return { ok: false, code: known ? code : "unavailable" };
@@ -385,7 +356,7 @@ async function ask(path: string, body?: unknown): Promise<Answer> {
   }
 }
 
-function got<T>(a: Answer, parse: (raw: unknown) => T | null): Got<T> {
+export function got<T>(a: Answer, parse: (raw: unknown) => T | null): Got<T> {
   if (!a.ok) return a;
   const list = parse(a.body);
   return list === null ? { ok: false, code: "unavailable" } : { ok: true, list };
@@ -405,5 +376,3 @@ export const changePlayer = async (operation: "add" | "remove", p: Player) =>
 
 export const changeOperator = async (world: string, operation: "add" | "remove", p: Player) =>
   reason(await ask("operators", { world, operation, edition: p.edition, name: p.name }));
-
-export const restoreArchive = async (world: string, archive: string) => reason(await ask("restore", { world, archive }));
