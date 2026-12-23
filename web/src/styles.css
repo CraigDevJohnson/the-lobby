@@ -4938,11 +4938,20 @@ a:hover {
   row-gap: 0.875rem;
 }
 
+/* The question outranks its row's date and the notes under it, and the open
+   row ends well clear of the next backup. */
+.mcx-restore > .confirm-question {
+  font: 700 1.1875rem/1.25 var(--font-display);
+}
+
+.mcx-backup:has(> .mcx-restore) {
+  padding-bottom: 1.5rem;
+}
+
 .mcx-restore-note {
   display: block;
   margin-top: 0.5rem;
-  font-size: 1rem;
-  font-weight: 400;
+  font: 400 1rem/1.4 var(--font-body);
 }
 
 .mcx-restore-note strong {

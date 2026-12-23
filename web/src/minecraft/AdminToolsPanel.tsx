@@ -722,7 +722,7 @@ function Backups({
   return (
     <AdminSection
       id="backups"
-      lead="Each world saves a backup when it stops. You can restore a backup only while the world is stopped."
+      lead="Each world saves a backup when it stops. You can restore a backup only while the world is stopped. Dates and times are local to this device."
       titleRef={title}
     >
       {worlds.length === 0 && unread && !operators.failed && <p className="mcx-quiet">Loading the worlds…</p>}

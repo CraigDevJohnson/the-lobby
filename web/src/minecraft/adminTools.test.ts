@@ -245,7 +245,7 @@ test("a backup's time reads as the reader's locale writes it, and never breaks b
   }
 });
 
-test("each world says how to check it has stopped before its backups are shown", async () => {
+test("Backups explains local times once and shows how to check each world has stopped", async () => {
   const { module: { AdminTools } } = await runnerImport(import.meta.dirname + "/AdminToolsPanel.tsx");
   const html = renderToStaticMarkup(
     createElement(AdminTools, {
@@ -263,6 +263,7 @@ test("each world says how to check it has stopped before its backups are shown",
     assert.doesNotMatch(link, /target=/);
     assert.match(help, /Or ask someone with Launcher access\./);
   }
+  assert.equal(html.match(/Dates and times are local to this device\./g)?.length, 1);
 });
 
 test("the restore question tells two backups of a world apart by when they were made", () => {
