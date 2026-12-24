@@ -106,13 +106,15 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
   let started = 0;
   const left = new Map<string, number>();
   const current = (world: string) => restoreOf(restores, world);
+  // A read sent before its section went says nothing of the Member now.
+  const gone = (world: string, id: number) => id <= (left.get(world) ?? 0);
   const change = (world: string, to: Partial<WorldRestore>) => {
     restores = new Map(restores).set(world, { ...current(world), ...to });
     show(restores);
   };
   const record = (world: string, answer: Got<Recorded>, id: number): RetryResult => {
     const { read, review } = current(world);
-    if (id <= read.at || id <= (left.get(world) ?? 0)) return "superseded";
+    if (id <= read.at || gone(world, id)) return "superseded";
     const before = read.list?.receipt;
     if (answer.ok && before && !consistent(before, answer.list.receipt)) {
       answer = { ok: false, code: "unavailable" };
@@ -135,7 +137,7 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
     const id = ++started;
     const answer = await getRestore(restorePath(world), (raw) => parseRecorded(raw, world));
     if (!answer.ok && lostAccess(answer.code)) {
-      onLost(answer.code);
+      if (!gone(world, id)) onLost(answer.code);
       return "superseded";
     }
     return record(world, answer, id);
@@ -149,6 +151,7 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
     const id = ++started;
     const answer = await getRestore(`${restorePath(world)}&check=1`, (raw) => parseChecked(raw, world));
     if (!answer.ok && lostAccess(answer.code)) {
+      if (gone(world, id)) return;
       change(world, { review: IDLE });
       return onLost(answer.code);
     }

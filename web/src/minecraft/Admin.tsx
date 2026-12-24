@@ -292,7 +292,11 @@ export function MinecraftAdmin() {
   const switching = useRef(false);
   switching.current = pending !== null;
   useShownAgain(() => {
-    if (!switching.current) void start();
+    if (switching.current) return;
+    // Under a sign-in or no-access panel nothing asks GET /api/me, so a mods
+    // read from an earlier return may be from before the Member signed in.
+    if (!["granted", "checking", "access-failed"].includes(access.current)) overtake();
+    void start();
   });
 
   useEffect(() => {

@@ -602,3 +602,18 @@ test("checking again is offered only while a result could still come", () => {
   for (const outcome of ["restored", "failed"] as const) assert.equal(waitingWords("Survival", view(outcome)), "");
   assert.equal(waitingWords("Survival", { last: null, unsure: null, held: false }), "");
 });
+
+test("a refusal from before a World's section went doesn't end the access that came back", async () => {
+  const p = page();
+  const stale = p.requests.read("survival");
+  void p.requests.review("creative", older);
+  p.requests.leave("survival");
+  p.requests.leave("creative");
+  const fresh = p.requests.read("survival");
+  await p.last().answer(200, recorded(receipt("restored")));
+  assert.equal(await fresh, "loaded");
+
+  await p.calls[0].answer(401, { code: "signed_out" });
+  await p.calls[1].answer(403, { code: "no_access" });
+  assert.deepEqual([await stale, p.lost], ["superseded", []]);
+});
