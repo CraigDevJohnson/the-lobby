@@ -182,7 +182,7 @@ func (m *Memory) updateGoogleSettings(current Google, calendarID string, daily *
 	if next.calendarID != live.CalendarID {
 		live.Written, live.Times = nil, nil
 	}
-	live.CalendarID, live.Daily, live.DailyRevision = next.calendarID, next.daily, next.dailyRevision
+	live.CalendarID, live.Daily, live.DailyRevision, live.DailyStopped = next.calendarID, next.daily, next.dailyRevision, next.dailyStopped
 	m.google[email] = live
 	return nil
 }
@@ -206,8 +206,21 @@ func (m *Memory) UpdateGoogleDaily(_ context.Context, g Google) error {
 	if !ok || !g.DailyCurrent(live) {
 		return ErrNotFound
 	}
-	live.Daily, live.Written, live.Times = g.Daily, slices.Clone(g.Written), maps.Clone(g.Times)
+	live.Daily, live.Written, live.Times, live.DailyStopped = g.Daily, slices.Clone(g.Written), maps.Clone(g.Times), g.DailyStopped
 	live.DailyRevision++
+	m.google[email] = live
+	return nil
+}
+
+func (m *Memory) ClearGoogleDailyStopped(_ context.Context, current Google) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	email := NormalizeEmail(current.Email)
+	live, ok := m.google[email]
+	if !ok || live.ConnectionID != current.ConnectionID || live.Token != current.Token || !live.DailyStopped {
+		return ErrNotFound
+	}
+	live.DailyStopped = false
 	m.google[email] = live
 	return nil
 }
@@ -268,7 +281,7 @@ func (m *Memory) updateICloudSettings(current ICloud, calendarID string, daily *
 	if next.calendarID != live.CalendarID {
 		live.Written, live.Times = nil, nil
 	}
-	live.CalendarID, live.Daily, live.DailyRevision = next.calendarID, next.daily, next.dailyRevision
+	live.CalendarID, live.Daily, live.DailyRevision, live.DailyStopped = next.calendarID, next.daily, next.dailyRevision, next.dailyStopped
 	m.icloud[email] = live
 	return nil
 }
@@ -305,9 +318,22 @@ func (m *Memory) UpdateICloudDaily(_ context.Context, c ICloud) error {
 	if !ok || !c.DailyCurrent(was) {
 		return ErrNotFound
 	}
-	was.Daily, was.Written, was.Times = c.Daily, append([]string(nil), c.Written...), maps.Clone(c.Times)
+	was.Daily, was.Written, was.Times, was.DailyStopped = c.Daily, append([]string(nil), c.Written...), maps.Clone(c.Times), c.DailyStopped
 	was.DailyRevision++
 	m.icloud[email] = was
+	return nil
+}
+
+func (m *Memory) ClearICloudDailyStopped(_ context.Context, current ICloud) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	email := NormalizeEmail(current.Email)
+	live, ok := m.icloud[email]
+	if !ok || live.ConnectionID != current.ConnectionID || live.Password != current.Password || !live.DailyStopped {
+		return ErrNotFound
+	}
+	live.DailyStopped = false
+	m.icloud[email] = live
 	return nil
 }
 

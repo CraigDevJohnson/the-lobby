@@ -695,8 +695,8 @@ func TestCalendarConnectionMutationsAreConditionalAndNarrow(t *testing.T) {
 		t.Fatalf("iCloud calendar update sent %s", (*bodies)[1])
 	}
 	switchUpdate := read(2)
-	if switchUpdate.UpdateExpression != "SET #daily = :daily, #calendar = :calendar, #written = :written, #times = :times ADD #revision :one" ||
-		switchUpdate.ConditionExpression != "#connection = :connection AND #credential = :credential AND #calendar = :current_calendar AND #daily = :current_daily" ||
+	if switchUpdate.UpdateExpression != "SET #daily = :daily, #calendar = :calendar, #written = :written, #times = :times REMOVE #stopped ADD #revision :one" ||
+		switchUpdate.ExpressionAttributeNames["#stopped"] != "daily_stopped" || switchUpdate.ConditionExpression != "#connection = :connection AND #credential = :credential AND #calendar = :current_calendar AND #daily = :current_daily" ||
 		switchUpdate.ExpressionAttributeNames["#revision"] != "daily_revision" || switchUpdate.ExpressionAttributeValues[":one"]["N"] != "1" ||
 		switchUpdate.ExpressionAttributeValues[":current_daily"]["BOOL"] != true || switchUpdate.ExpressionAttributeValues[":daily"]["BOOL"] != true {
 		t.Fatalf("iCloud switch update sent %s", (*bodies)[2])
@@ -755,7 +755,7 @@ func TestUpdateICloudDailyIsConditional(t *testing.T) {
 	names, values := sent.ExpressionAttributeNames, sent.ExpressionAttributeValues
 	const liveCalendar = "#connection = :connection AND #credential = :credential AND #calendar = :calendar AND #daily = :on"
 	if sent.Key["id"]["S"] != "icloud#player@example.com" ||
-		sent.UpdateExpression != "SET #daily = :daily, #written = :written, #times = :times ADD #revision :one" || names["#daily"] != "daily" || names["#written"] != "written" || names["#times"] != "times" ||
+		sent.UpdateExpression != "SET #daily = :daily, #written = :written, #times = :times REMOVE #stopped ADD #revision :one" || names["#stopped"] != "daily_stopped" || names["#daily"] != "daily" || names["#written"] != "written" || names["#times"] != "times" ||
 		sent.ConditionExpression != liveCalendar+" AND (attribute_not_exists(#revision) OR #revision = :revision)" ||
 		values[":on"]["BOOL"] != true || names["#connection"] != "connection_id" || names["#credential"] != "password" || names["#calendar"] != "calendar_id" ||
 		names["#revision"] != "daily_revision" || values[":revision"]["N"] != "0" || values[":one"]["N"] != "1" ||
@@ -947,7 +947,7 @@ func TestGoogleDailyConnectionAndLegacyRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"#connection = :connection AND #credential = :credential AND #calendar = :calendar AND #daily = :on AND #revision = :revision",
-		"SET #daily = :daily, #written = :written, #times = :times ADD #revision :one", `"#credential":"token"`, `":revision":{"N":"4"}`, `":one":{"N":"1"}`} {
+		"SET #daily = :daily, #written = :written, #times = :times REMOVE #stopped ADD #revision :one", `"#credential":"token"`, `":revision":{"N":"4"}`, `":one":{"N":"1"}`} {
 		if !strings.Contains((*bodies)[4], want) {
 			t.Errorf("daily save lacks %q: %s", want, (*bodies)[4])
 		}
@@ -955,6 +955,95 @@ func TestGoogleDailyConnectionAndLegacyRead(t *testing.T) {
 	status, body = http.StatusBadRequest, `{"__type":"com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException"}`
 	if err := d.UpdateGoogleDaily(ctx, g); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("stale save: %v", err)
+	}
+}
+
+// The save that turns the daily update off marks it as not told yet in the
+// same write, and the mark is cleared only on the connection that was read.
+// It is stored as daily_stopped, and an item without it reads as false.
+func TestDailyStoppedIsMarkedAndClearedConditionally(t *testing.T) {
+	ctx := context.Background()
+	for provider, c := range map[string]struct {
+		key, credential string
+		save, clear     func(*Dynamo) error
+		put             func(*Dynamo, bool) error
+		read            func(*Dynamo) (bool, error)
+	}{
+		"google": {"google#player@example.com", "token",
+			func(d *Dynamo) error {
+				return d.UpdateGoogleDaily(ctx, Google{Email: "Player@example.com", Token: "sealed", ConnectionID: "one", DailyRevision: 4, DailyStopped: true})
+			},
+			func(d *Dynamo) error {
+				return d.ClearGoogleDailyStopped(ctx, Google{Email: "Player@example.com", Token: "sealed", ConnectionID: "one"})
+			},
+			func(d *Dynamo, stopped bool) error {
+				return d.PutGoogle(ctx, Google{Email: "player@example.com", DailyStopped: stopped})
+			},
+			func(d *Dynamo) (bool, error) {
+				g, err := d.GetGoogle(ctx, "player@example.com")
+				return g.DailyStopped, err
+			}},
+		"icloud": {"icloud#player@example.com", "password",
+			func(d *Dynamo) error {
+				return d.UpdateICloudDaily(ctx, ICloud{Email: "Player@example.com", Password: "sealed", ConnectionID: "one", DailyRevision: 4, DailyStopped: true})
+			},
+			func(d *Dynamo) error {
+				return d.ClearICloudDailyStopped(ctx, ICloud{Email: "Player@example.com", Password: "sealed", ConnectionID: "one"})
+			},
+			func(d *Dynamo, stopped bool) error {
+				return d.PutICloud(ctx, ICloud{Email: "player@example.com", DailyStopped: stopped})
+			},
+			func(d *Dynamo) (bool, error) {
+				i, err := d.GetICloud(ctx, "player@example.com")
+				return i.DailyStopped, err
+			}},
+	} {
+		status, body := http.StatusOK, `{}`
+		d, bodies := fakeTable(t, func(string) (int, string) { return status, body })
+		if err := errors.Join(c.save(d), c.clear(d)); err != nil {
+			t.Fatalf("%s: %v", provider, err)
+		}
+		type sentUpdate struct {
+			Key                       map[string]map[string]string
+			UpdateExpression          string
+			ConditionExpression       string
+			ExpressionAttributeNames  map[string]string
+			ExpressionAttributeValues map[string]map[string]any
+		}
+		var saved, cleared sentUpdate
+		if err := errors.Join(json.Unmarshal([]byte((*bodies)[0]), &saved), json.Unmarshal([]byte((*bodies)[1]), &cleared)); err != nil {
+			t.Fatal(err)
+		}
+		if saved.UpdateExpression != "SET #daily = :daily, #written = :written, #times = :times, #stopped = :stopped ADD #revision :one" ||
+			saved.ConditionExpression != "#connection = :connection AND #credential = :credential AND #calendar = :calendar AND #daily = :on AND #revision = :revision" ||
+			saved.ExpressionAttributeNames["#stopped"] != "daily_stopped" || saved.ExpressionAttributeValues[":stopped"]["BOOL"] != true || saved.ExpressionAttributeValues[":daily"]["BOOL"] != false {
+			t.Errorf("%s: the save sent %s", provider, (*bodies)[0])
+		}
+		if cleared.Key["id"]["S"] != c.key || cleared.UpdateExpression != "REMOVE #stopped" ||
+			cleared.ConditionExpression != "#connection = :connection AND #credential = :credential AND #stopped = :stopped" ||
+			cleared.ExpressionAttributeNames["#credential"] != c.credential || cleared.ExpressionAttributeNames["#stopped"] != "daily_stopped" || len(cleared.ExpressionAttributeNames) != 3 ||
+			cleared.ExpressionAttributeValues[":connection"]["S"] != "one" || cleared.ExpressionAttributeValues[":credential"]["S"] != "sealed" ||
+			cleared.ExpressionAttributeValues[":stopped"]["BOOL"] != true || len(cleared.ExpressionAttributeValues) != 3 {
+			t.Errorf("%s: clearing the mark sent %s", provider, (*bodies)[1])
+		}
+
+		if err := errors.Join(c.put(d, true), c.put(d, false)); err != nil {
+			t.Fatal(err)
+		}
+		if marked, plain := (*bodies)[2], (*bodies)[3]; !strings.Contains(marked, `"daily_stopped":{"BOOL":true}`) || strings.Contains(plain, "daily_stopped") {
+			t.Errorf("%s: a connection with the mark was put as %s, and one without as %s", provider, marked, plain)
+		}
+		for item, want := range map[string]bool{`{"Item":{"daily_stopped":{"BOOL":true}}}`: true, `{"Item":{"daily":{"BOOL":false}}}`: false} {
+			body = item
+			if got, err := c.read(d); err != nil || got != want {
+				t.Errorf("%s: %s reads as %t, %v", provider, item, got, err)
+			}
+		}
+
+		status, body = http.StatusBadRequest, `{"__type":"com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException"}`
+		if err := c.clear(d); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: clearing a mark that is gone: %v, want ErrNotFound", provider, err)
+		}
 	}
 }
 
