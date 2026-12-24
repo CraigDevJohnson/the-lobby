@@ -33,7 +33,7 @@ Success is a player opening Foundry's join page while Foundry is responding. A r
 
 ## Layout
 
-The Lobby's compact header retains The Lobby, Back to Tools, Your devices and an outlined Sign out. The page title **Foundry** and a one-line lead introduce the task. The availability card includes the tabletop miniature; the shared stepped footer carries the decorative robot and Privacy.
+The Lobby's compact header retains the identity, Back to Tools, Your devices and an outlined Sign out. The identity reads The VIP Lobby for a signed-in Member, and The Lobby for a Visitor once the page knows nobody is signed in (#333). The page title **Foundry** and a one-line lead introduce the task. The availability card includes the tabletop miniature; the shared stepped footer carries the decorative robot and Privacy.
 
 On wide screens **Check availability** sits on the left: a 24rem column (20rem under 64rem) holding the status card. **Join in Foundry** takes the wider right column. It shares the Minecraft Launcher's status-beside-help layout, number tiles, framed controls and stepped terrace, with its own tabletop artwork. Under 45rem the two stack in that order, which is also the markup and keyboard order.
 
@@ -89,7 +89,7 @@ Development-only build contract, recorded 2026-10-14 for the code-led build of C
 - THESIS: Foundry's door, not its dashboard. One card says whether Foundry is responding and when that was checked, and the way in stays open beside it. It refuses a server console, a "game ready" claim, and any control that changes the server.
 - OWN-WORLD: The VIP Lobby's materials unchanged: seafoam field, 1.5px navy rules under the header and over the footer, a card-mint status card with a 2px navy outline and 1rem corners, the state in the Rubik state lettering beside a round navy mark from the Tool glyph stroke family, an outlined Check again, one custard Open Foundry on its coral base, the 40px robot in the footer.
 - STORY: A player sees whether Foundry is responding and how fresh that is, checks again if they doubt it, and opens Foundry to finish joining there.
-- FIRST VIEWPORT: Compact header (The Lobby; Back to Tools and outlined Sign out); "Foundry" with a one-line lead; on the left a 24rem column titled Check availability holding the status card (mark and state, checked time, meaning, Check again); on the right the wider Join in Foundry column with Open Foundry, the address it opens, and the steps inside Foundry. Phones stack the two in that order.
+- FIRST VIEWPORT: Compact header (The VIP Lobby for a Member, The Lobby for a Visitor; Back to Tools and outlined Sign out); "Foundry" with a one-line lead; on the left a 24rem column titled Check availability holding the status card (mark and state, checked time, meaning, Check again); on the right the wider Join in Foundry column with Open Foundry, the address it opens, and the steps inside Foundry. Phones stack the two in that order.
 - FORM: Craig's pinned two-column layout, in his words: "Keep The Lobby’s existing design. Place “Check availability” on the left and “Join in Foundry” on the right. Stack them in that order on phones." Structured like the Minecraft Launcher's status beside setup. A precisely specified request on the established world is shaped directly, so no concept roll ran: seed: none (layout pinned by Craig's brief, quoted here).
 - FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
 

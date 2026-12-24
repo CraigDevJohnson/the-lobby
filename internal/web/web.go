@@ -70,7 +70,11 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/privacy", h.privacy)
 	r.Get(AccountPath, h.account)
 	for _, tool := range tools.All {
-		r.Get(tool.Path, func(w http.ResponseWriter, _ *http.Request) {
+		r.Get(tool.Path, func(w http.ResponseWriter, r *http.Request) {
+			if tool.ID == "soccer" && sentSession(r) {
+				h.page(w, soccerMemberPage)
+				return
+			}
 			h.page(w, tool.File)
 		})
 	}

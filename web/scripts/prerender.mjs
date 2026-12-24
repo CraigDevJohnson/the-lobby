@@ -5,7 +5,7 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const dist = here("../../internal/web/dist/");
 const ssr = here("../dist-ssr/entry-server.js");
 
-const { PAGES, PRERENDERED_NOTICES, render, renderDocument, routeHeadLinks } = await import(ssr);
+const { PAGES, PRERENDERED_NOTICES, render, renderDocument, renderSoccerForMember, routeHeadLinks } = await import(ssr);
 const template = await readFile(dist + "index.html", "utf8");
 const manifest = JSON.parse(await readFile(dist + ".vite/manifest.json", "utf8"));
 
@@ -21,6 +21,14 @@ for (const [outcome, notice] of Object.entries(PRERENDERED_NOTICES)) {
   const html = renderDocument(template, "welcome", render("welcome", notice), welcomeLinks);
   await writeFile(dist + `welcome-${outcome}.html`, html);
 }
+
+// Let's Plan Soccer opening with a Member's header, which the server answers
+// /soccer with while a Sign-in session cookie is present (internal/web/ui.go).
+// data-signed-in tells the screen to hydrate the same way (src/main.tsx).
+const soccer = renderDocument(template, "soccer", renderSoccerForMember(), routeHeadLinks(manifest, "index.html", PAGES.soccer.module));
+const marked = soccer.replace('data-initial="soccer"', 'data-initial="soccer" data-signed-in');
+if (marked === soccer) throw new Error("index.html has no data-initial to mark the Member's Soccer page by");
+await writeFile(dist + "soccer-member.html", marked);
 
 // Keeps the embed directory present in git for builds without the UI. The
 // manifest has served its purpose, and the Go server embeds every file left in

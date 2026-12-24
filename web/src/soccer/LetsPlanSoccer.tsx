@@ -44,6 +44,7 @@ import {
 } from "./logic";
 import { Dots, Icon, LeagueDown, ToolDown } from "./parts";
 import "../ToolWorlds.css";
+import { Identity } from "../Identity";
 
 type TeamAnswer = TeamSchedule | { problem: Problem };
 
@@ -55,7 +56,10 @@ const readTeam = (id: string): Promise<TeamAnswer> =>
 // Session link. Visitors and Members see the same page, except that a Member
 // with Let's Plan Soccer access also gets My calendar: their Remembered teams
 // and optional daily updates in a connected calendar.
-export function LetsPlanSoccer() {
+// signedIn is who the page opens for: the server sends a browser with a
+// Sign-in session cookie the page opening with a Member's header
+// (internal/web/ui.go), so the header doesn't change size when /api/me answers.
+export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
   const [picks, dispatch] = useReducer(reduce, NO_PICKS);
   // Said to screen readers when the chosen Teams change.
   const [message, setMessage] = useState("");
@@ -66,7 +70,7 @@ export function LetsPlanSoccer() {
   }, []);
   // The header offers sign-in to Visitors and the way back to a Member. The
   // page itself is the same for both; if the check fails, nothing changes.
-  const [member, setMember] = useState(false);
+  const [member, setMember] = useState(signedIn);
   // The signed-in Member with Let's Plan Soccer access, or "" for none. My
   // calendar is read again whenever this changes, so a different Member
   // signing in from another tab never sees the last one's calendar.
@@ -439,9 +443,7 @@ export function LetsPlanSoccer() {
     <div className="page soccer">
       <header className="page-header">
         <div className="page-header-inner">
-          <a className="identity identity-compact" href="/">
-            The Lobby
-          </a>
+          <Identity member={member} />
           {member ? (
             <SignOut />
           ) : (

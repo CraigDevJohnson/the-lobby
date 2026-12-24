@@ -47,6 +47,7 @@ import {
 } from "./logic";
 import { StatusMark } from "./marks";
 import "../ToolWorlds.css";
+import { Identity } from "../Identity";
 
 // Foundry (.impeccable/surfaces/route-foundry.md): invited players check whether
 // Foundry is up, then open it and finish joining inside Foundry. Check
@@ -448,9 +449,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     <div className="page foundry">
       <header className="page-header">
         <div className="page-header-inner">
-          <a className="identity identity-compact" href="/">
-            The Lobby
-          </a>
+          <Identity member={member} />
           {member && (
             <nav className="fd-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">

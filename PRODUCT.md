@@ -76,7 +76,7 @@ Calendar events are titled with the person's Team first, then its opponent, then
 
 ## Brand Commitments
 
-The name is The Lobby. The approved shared-place framing is "The Lobby centers the people using it," with "Meet me in The Lobby" as a spoken invitation. Copy should welcome the people using the Tools and explain what they can do. "Welcome to The Lobby" is the public page's framing. "The VIP Lobby" is the confirmed name for the signed-in experience, recorded in the [landing-page brief](.impeccable/surfaces/route.md) on 2026-10-07.
+The name is The Lobby. The approved shared-place framing is "The Lobby centers the people using it," with "Meet me in The Lobby" as a spoken invitation. Copy should welcome the people using the Tools and explain what they can do. "Welcome to The Lobby" is the public page's framing. "The VIP Lobby" is the confirmed name for the signed-in experience, recorded in the [landing-page brief](.impeccable/surfaces/route.md) on 2026-10-07. Craig chose on 2026-12-24 that a signed-in Member's header reads The VIP Lobby on The VIP Lobby, every Tool page and Your devices (#333). Visitors' headers, tab titles and the Home Screen name stay The Lobby.
 
 [CONTEXT.md](CONTEXT.md) owns the vocabulary: Landing page, Tool, Visitor, Member, Owner, Sign-in session, and Connected calendar. A Soccer Session is one run of league play and is distinct from a Sign-in session. Preserve the meanings and avoided terms documented there.
 
