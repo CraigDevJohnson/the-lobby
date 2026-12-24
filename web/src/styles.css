@@ -1426,7 +1426,8 @@ a:hover {
    screen's edges, so the growing shape keeps the tile's 2px outline and 14px
    corners on every frame; the field starts in the tile's own fill. The
    Tool's glyph and name each grow out of the tile's own, in the tile's
-   lettering at twice its size (beside each other on phones, as in the tile).
+   lettering at twice its size (beside each other on phones, as in the tile;
+   one over the other again where the screen is too narrow for that).
    The house loading dots join in only if the load takes a moment. The screen
    takes the pointer and the focus, and the lobby underneath goes inert. */
 
@@ -1437,6 +1438,8 @@ a:hover {
   display: grid;
   place-items: center;
   color: var(--navy);
+  /* The scene's narrowest layout goes by the screen's own width. */
+  container-type: inline-size;
 }
 
 .cabinet-launch-edge,
@@ -1585,6 +1588,39 @@ a:hover {
   .cabinet-launch .lobby-status-dots {
     grid-column: 1 / -1;
     justify-self: center;
+  }
+}
+
+/* The longest word in a Tool's name is "Minecraft", about 8.3rem wide in
+   the launch's lettering. Beside the glyph it needs a screen of nearly 15rem,
+   more than a phone has at doubled text. On a screen of 15rem or less the
+   glyph goes back over the name and both sit in the middle. Narrower still,
+   the name shrinks with the screen at the tile's rate, and a word too wide
+   for the screen breaks. On a short screen the glyph and the gaps give up height
+   to the name. */
+@container (max-width: 15rem) {
+  .cabinet-launch-scene {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    row-gap: min(0.9375rem, 4vh);
+    min-width: 0;
+    max-width: 100%;
+    text-align: center;
+  }
+
+  .lobby-cabinet .cabinet-launch .tool-glyph {
+    width: min(3.75rem, 22vh);
+    height: min(3.75rem, 22vh);
+  }
+
+  .cabinet-launch-name {
+    min-width: 0;
+    font-size: min(1.75rem, 14.6cqi);
+    overflow-wrap: break-word;
+  }
+
+  .cabinet-launch .lobby-status-dots {
+    margin-top: min(0.5rem, 2vh);
   }
 }
 
