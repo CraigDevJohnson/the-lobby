@@ -205,6 +205,28 @@ async function within<T>(ms: number, stop: AbortSignal, read: (signal: AbortSign
   return Promise.race([read(AbortSignal.any([stop, deadline])), late]);
 }
 
+// The site's Lambda runs five requests at a time for everyone and refuses the
+// rest, and a Member can remember five Teams. So a check reads four schedules
+// at once and leaves one free.
+export const READS_AT_ONCE = 4;
+
+// Gives out that many turns. A read past them waits for one to end.
+function turns(limit: number) {
+  let free = limit;
+  const waiting: (() => void)[] = [];
+  return async <T>(read: () => Promise<T>): Promise<T> => {
+    if (free > 0) free--;
+    else await new Promise<void>((go) => waiting.push(go));
+    try {
+      return await read();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else free++;
+    }
+  };
+}
+
 export type WeekChecker = {
   get(): WeekCheck;
   subscribe(heard: () => void): () => void;
@@ -214,12 +236,14 @@ export type WeekChecker = {
 };
 
 // Holds the one check and sends its reads: the Remembered teams once, then
-// each Team ID once, and on Retry only what failed. Every read belongs to the
-// check that sent it. After clear(), or a new check(), an older read's answer
-// changes nothing.
+// each Team ID once, four at a time, and on Retry only what failed. Every
+// read belongs to the check that sent it. After clear(), or a new check(), an
+// older read's answer changes nothing, and one still waiting its turn is
+// never sent.
 export function weekChecker(reads: WeekReads, deadlineMs = READ_DEADLINE_MS): WeekChecker {
   let check = IDLE;
   let run = new AbortController();
+  let inTurn = turns(READS_AT_ONCE);
   const listeners = new Set<() => void>();
 
   function apply(action: WeekAction) {
@@ -245,7 +269,8 @@ export function weekChecker(reads: WeekReads, deadlineMs = READ_DEADLINE_MS): We
     const was = before.kind === "games" ? before.teams : [];
     for (const { id, read } of after.teams) {
       if (read.state !== "loading" || was.some((t) => t.id === id && t.read.state === "loading")) continue;
-      within(deadlineMs, signal, (s) => reads.games(id, s)).then(
+      // The deadline starts when the read is sent, not while it waits its turn.
+      inTurn(() => (signal.aborted ? Promise.reject(signal.reason) : within(deadlineMs, signal, (s) => reads.games(id, s)))).then(
         (games) => settle({ type: "games", id, games }),
         (err) => settle({ type: "games-failed", id, problem: problemOf(err) }),
       );
@@ -255,6 +280,7 @@ export function weekChecker(reads: WeekReads, deadlineMs = READ_DEADLINE_MS): We
   function restart() {
     run.abort();
     run = new AbortController();
+    inTurn = turns(READS_AT_ONCE);
   }
 
   return {

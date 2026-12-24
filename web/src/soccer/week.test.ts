@@ -318,6 +318,36 @@ test("one check reads the Remembered teams once, then each newest Team ID once",
   assert.equal(weekView(checker.get() as Exclude<WeekCheck, { kind: "idle" }>, NOW).says, `1 game ${SPAN}.`);
 });
 
+test("four schedules are read at once, and the fifth waits its turn", async () => {
+  const five = ["1", "2", "3", "4", "5"];
+  const io = fakeReads();
+  const checker = weekChecker(io.reads);
+  checker.check();
+  await io.answer("saved", five.map((id) => ({ name: `TEAM ${id}`, team_ids: [id] })));
+  assert.deepEqual(io.sent, ["saved", "1", "2", "3", "4"]);
+
+  await io.fail("2");
+  assert.deepEqual(io.sent, ["saved", "1", "2", "3", "4", "5"]);
+  assert.deepEqual(states(checker.get()), ["1 loading", "2 failed", "3 loading", "4 loading", "5 loading"]);
+
+  // A Retry takes its turn too: four are out again, so it waits for one to end.
+  checker.retry();
+  assert.deepEqual(io.sent.slice(6), []);
+  await io.answer("4", []);
+  assert.deepEqual(io.sent.slice(6), ["2"]);
+});
+
+test("a read still waiting its turn is never sent once the check is cleared", async () => {
+  const io = fakeReads();
+  const checker = weekChecker(io.reads);
+  checker.check();
+  await io.answer("saved", ["1", "2", "3", "4", "5"].map((id) => ({ name: `TEAM ${id}`, team_ids: [id] })));
+  checker.clear();
+  await io.answer("1", []);
+  assert.deepEqual(io.sent, ["saved", "1", "2", "3", "4"]);
+  assert.deepEqual(checker.get(), { kind: "idle" });
+});
+
 test("Retry reads only the Team that failed", async () => {
   const io = fakeReads();
   const checker = weekChecker(io.reads);
