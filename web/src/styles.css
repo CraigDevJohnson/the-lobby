@@ -6103,7 +6103,11 @@ a:hover {
   opacity: 0.72;
 }
 
-@container (width < 14rem) {
+/* The placeholder shows only where it fits whole. Its words take 10.4rem,
+   the field's padding 1.75rem and its clear mark, which keeps its room in an
+   empty field, 2rem. The border and the browser's own edge add 7px. The rest
+   is for small text and for the fallback font, whose words are wider. */
+@container (width < 16rem) {
   .mca-search input::placeholder {
     opacity: 0;
   }
