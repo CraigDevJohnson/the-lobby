@@ -5,20 +5,32 @@ import { listOf } from "./adminTools.ts";
 export type RetryResult = "loaded" | "failed" | "superseded";
 export type Retry<T = RetryResult> = { checking: boolean; start: () => Promise<T> };
 
-// Retry, Retry failed sections and returning to the tab can all ask at once.
-export function useRetry<T>(read: () => Promise<T>): Retry<T> {
-  const [checking, setChecking] = useState(false);
-  const going = useRef<Promise<T> | null>(null);
-  const start = () => {
-    if (going.current) return going.current;
-    setChecking(true);
-    going.current = read().finally(() => {
-      going.current = null;
-      setChecking(false);
-    });
-    return going.current;
+// sharedRead has one read on its way at a time, and asking again joins it.
+// drop is for a read whose answer the page will no longer take: the next one
+// asked for is sent.
+export function sharedRead<T>(show: (checking: boolean) => void) {
+  let going: Promise<T> | null = null;
+  const drop = () => {
+    going = null;
+    show(false);
   };
-  return { checking, start };
+  const start = (read: () => Promise<T>) => {
+    if (going) return going;
+    show(true);
+    const mine = read().finally(() => {
+      if (going === mine) drop();
+    });
+    going = mine;
+    return mine;
+  };
+  return { start, drop };
+}
+
+// Retry, Retry failed sections and returning to the tab can all ask at once.
+export function useRetry<T>(read: () => Promise<T>): Retry<T> & { drop: () => void } {
+  const [checking, setChecking] = useState(false);
+  const [{ start, drop }] = useState(() => sharedRead<T>(setChecking));
+  return { checking, start: () => start(read), drop };
 }
 
 // When neither list supplied worlds, one Operators read also gives Goals

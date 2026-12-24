@@ -226,20 +226,28 @@ export function MinecraftAdmin() {
     if (needsGrantCheck(access.current, answer)) answer = await checkGrant();
     return { answer, shown: show(answer, id) };
   }, [show]);
-  const { checking, start } = useRetry(load);
+  const { checking, start, drop } = useRetry(load);
+
+  // overtake drops the answer of a mods read still on its way. Nothing may
+  // join that read either: a Member who has signed in again and comes back
+  // needs an answer the page will take.
+  const overtake = useCallback(() => {
+    drop();
+    return ++latest.current;
+  }, [drop]);
 
   // The site itself said the Member is signed out or has no access, so the
   // page takes it at once: its panel replaces the sections and takes focus,
   // and a mods read still on its way is dropped.
   const end = useCallback(
     (answer: ModsAnswer) => {
-      ++latest.current;
+      overtake();
       if (access.current === "granted") focusNext(() => problemTitle.current);
       else keepFocus();
       setState((s) => afterMods(s, answer));
       setRetryUnchanged(false);
     },
-    [focusNext, keepFocus],
+    [overtake, focusNext, keepFocus],
   );
 
   // A section was answered signed out or no access. Reads sent together can
@@ -258,10 +266,9 @@ export function MinecraftAdmin() {
   }, [load]);
 
   // GET /api/me is answered by the site alone, so it settles the grant while
-  // the backend is still reading the mods. Each return sends a new one, but
-  // joins a list read still on its way, which may be from before a sign-out.
-  // It is asked for after the mods when the page opens, so they never wait
-  // behind it then.
+  // the backend is still reading the mods. Each return sends a new one, and
+  // the lists still on their way from before it wait for its answer. When the
+  // page opens it is asked for after the mods, so they never wait behind it.
   const heard = useCallback(
     (said: GrantAnswer) => {
       if (said === null || said === access.current) return;
@@ -391,7 +398,7 @@ export function MinecraftAdmin() {
     const enabled = !mod.enabled;
     setPending({ world: world.id, mod: mod.id, enabled, wait: waitFor(world, mod) });
     setOutcome(null);
-    const id = ++latest.current;
+    const id = overtake();
     const answer = await switchMod(world.id, mod.id, enabled);
     // A section lost the grant while the switch was on its way.
     if (id !== latest.current) {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { madeAt, type Lost, type World } from "./adminTools";
 import { useFailedRead, useRetry } from "./failedReads";
 import { useFocusOnRemoval } from "./focusNext";
@@ -108,8 +108,9 @@ function useReceiptCheck({ world, restore, requests, say }: RecordProps) {
   useFailedRead("backups", restore.read.failed ? retry.start : undefined);
   useEffect(() => {
     void requests.read(world.id);
-    return () => requests.close(world.id);
   }, [requests, world.id]);
+  // In the commit that takes the section away, so no answer lands in between.
+  useLayoutEffect(() => () => requests.leave(world.id), [requests, world.id]);
   useShownAgain(() => {
     setRecheckedAt(null);
     void retry.start();

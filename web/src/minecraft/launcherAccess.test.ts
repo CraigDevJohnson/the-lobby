@@ -92,7 +92,7 @@ test("an /api/me answer that fails or can't be read settles nothing", async (t) 
   const p = ownRead(t);
   const answers = [
     [{ error: "access could not be checked" }, 503],
-    // The grants count only from a 2xx answer.
+    // The grants count only from a 200, which is what the site sends.
     [member("minecraft-admin"), 500],
     [{ role: "visitor" }, 500],
     ["<!doctype html>", 200],
@@ -101,11 +101,29 @@ test("an /api/me answer that fails or can't be read settles nothing", async (t) 
     [{}, 200],
     [{ tools: ["minecraft", "minecraft-admin"] }, 200],
     [{ role: "admin", tools: ["minecraft-admin"] }, 200],
-    [{ role: "member", tools: "minecraft-admin" }, 200],
-    [{ role: "member", tools: { minecraft: true } }, 200],
-    [{ role: "member", tools: [["minecraft-admin"]] }, 200],
-    [{ role: "member", tools: ["minecraft", "minecraft-admin", null] }, 200],
-    [{ role: "member", tools: null }, 200],
+    [{ ...member(), tools: "minecraft-admin" }, 200],
+    [{ ...member(), tools: { minecraft: true } }, 200],
+    [{ ...member(), tools: [["minecraft-admin"]] }, 200],
+    [{ ...member(), tools: ["minecraft", "minecraft-admin", null] }, 200],
+    [{ ...member(), tools: null }, 200],
+    // The site leaves tools out for a Member who has none.
+    [member(), 200],
+    // A Member always has an address.
+    [{ role: "member" }, 200],
+    [{ role: "member", tools: ["minecraft"] }, 200],
+    [{ role: "member", tools: ["minecraft", "minecraft-admin"] }, 200],
+    [{ ...member("minecraft"), email: "" }, 200],
+    [{ ...member("minecraft"), email: 42 }, 200],
+    [{ ...member("minecraft"), email: null }, 200],
+    // A Visitor has a role and nothing else.
+    [{ role: "visitor", tools: ["minecraft-admin"] }, 200],
+    [{ role: "visitor", tools: [] }, 200],
+    [{ role: "visitor", email: "sam@family.test" }, 200],
+    [{ role: "visitor", error: "access could not be checked" }, 200],
+    [{ ...member("minecraft"), error: "access could not be checked" }, 200],
+    [{ role: ["visitor"] }, 200],
+    [{ role: "visitor" }, 206],
+    [member("minecraft"), 206],
   ] as const;
   const settlesNothing = async (scene: string) => {
     for (const [body, status] of answers) {

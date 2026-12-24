@@ -16,7 +16,7 @@ const { pathToFileURL } = require("node:url");
 const { ROOT, sleep } = require("./run");
 const { launchBrowser } = require("./browser");
 const { look } = require("./fit");
-const { stays, shown } = require("./waiting");
+const { stays, shown, left, returned } = require("./waiting");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
 const { open } = require("./local");
@@ -1005,6 +1005,26 @@ async function waiting(bench) {
   bench.is("waiting: control, a Member with the grant has the sections before the mods", granted.sections, granted);
   const refused = await shown(cdp, edge.url, player);
   bench.is("waiting: a Member without the grant is never shown a section", !refused.sections && refused.says.includes("You don’t have access to this Tool."), refused);
+
+  // Each page has a Sign-in session of its own, which ends while it is open.
+  const mine = () => session("owner@example.test", "minecraft", "minecraft-admin");
+  const away = (of) => ({ turn, signOut: () => ask(edge.url, "POST", "/signout", { headers: { Cookie: `site_session=${of}` } }) });
+  for (const [how, bySwitch] of [["a return", false], ["a switch", true]]) {
+    const first = await mine();
+    const again = await returned(cdp, edge.url, first, { ...away(first), signIn: mine, bySwitch });
+    bench.is(`waiting: control, ${how} after a sign-out asks the Member to sign in`, again.asked, again);
+    bench.is(`waiting: a Member who signed in again after ${how} has the mods before an older read of them answers`, again.listed && again.reads === 1, again);
+  }
+
+  await ask(minecraft.url, "POST", "/server/restore", json({ world: "survival", archive: "20261016T031500Z.tar.gz" }));
+  const add = (name) => ask(minecraft.url, "POST", "/server/allowlist", json({ operation: "add", edition: "java", name }));
+  // So that /api/me takes long enough for the lists to answer before it.
+  const slowSite = () => ask(edge.url, "POST", "/cdn-cgi/stand-in/limit?at=50&hold=300");
+  const last = await mine();
+  const gone = await left(cdp, edge.url, last, { ...away(last), add, slowSite });
+  bench.is("waiting: control, the lists answer before /api/me, and the restore check after it", gone.lists && gone.early && gone.asks, gone);
+  bench.is("waiting: no list from before a sign-out is drawn while /api/me is on its way", gone.asks && !gone.drawn, gone);
+  bench.is("waiting: a restore's result is not said once access has ended", gone.asks && !gone.said.length, gone);
 }
 
 const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper, fit, waiting };

@@ -50,6 +50,9 @@ const MUTATIONS = [
   [`${PAGE}/FailedSections.tsx`, "<HoldPlace on={[offered]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as two reads fail, 390 by 844"],
   [`${PAGE}/Admin.tsx`, "there && !movedOn.current", "there", "waiting: what is in use stays put as the mods arrive after a scroll from the address's section, 390 by 844"],
   [`${PAGE}/launcherAccess.ts`, "onAdmin(held.admin)", 'onAdmin("granted")', "waiting: a Member without the grant is never shown a section"],
+  [`${PAGE}/launcherAccess.ts`, "check(ask, true)", "check(ask)", "waiting: no list from before a sign-out is drawn while /api/me is on its way"],
+  [`${PAGE}/restores.ts`, "    left.set(world, started);\n", "", "waiting: a restore's result is not said once access has ended"],
+  [`${PAGE}/Admin.tsx`, "    drop();\n    return ++latest.current;", "    return ++latest.current;", "waiting: a Member who signed in again after a return has the mods before an older read of them answers"],
   [STYLES, "min-height: calc(100svh - 17rem);", "", "waiting: Goals is below the window until the mods arrive, 390 by 844"],
 
   ...shared,

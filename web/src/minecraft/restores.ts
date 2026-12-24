@@ -104,6 +104,7 @@ function consistent(before: Receipt, next: Receipt | null) {
 export function createRestoreRequests(show: (restores: Restores) => void, onLost: (code: Lost) => void) {
   let restores: Restores = new Map();
   let started = 0;
+  const left = new Map<string, number>();
   const current = (world: string) => restoreOf(restores, world);
   const change = (world: string, to: Partial<WorldRestore>) => {
     restores = new Map(restores).set(world, { ...current(world), ...to });
@@ -111,7 +112,7 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
   };
   const record = (world: string, answer: Got<Recorded>, id: number): RetryResult => {
     const { read, review } = current(world);
-    if (id <= read.at) return "superseded";
+    if (id <= read.at || id <= (left.get(world) ?? 0)) return "superseded";
     const before = read.list?.receipt;
     if (answer.ok && before && !consistent(before, answer.list.receipt)) {
       answer = { ok: false, code: "unavailable" };
@@ -166,6 +167,14 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
     if (step !== "idle" && step !== "restoring") change(world, { review: IDLE });
   };
 
+  // leave is for a World whose section has gone, as when access ends. A read
+  // still on its way then comes to nothing. A restore still on its way counts,
+  // so it holds the World if the section comes back.
+  const leave = (world: string) => {
+    left.set(world, started);
+    close(world);
+  };
+
   const restore = async (world: string): Promise<Sent | null> => {
     const { review, read: { list } } = current(world);
     if (review.step !== "asking") return null;
@@ -191,7 +200,7 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
     return sent;
   };
 
-  return { current, read, review, close, restore };
+  return { current, read, review, close, leave, restore };
 }
 
 export type RestoreRequests = ReturnType<typeof createRestoreRequests>;
