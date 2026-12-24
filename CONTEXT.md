@@ -57,7 +57,7 @@ A group of players that keeps its name from Session to Session.
 The number the league gives a Team for one Session. The same Team has a different Team ID in the next Session.
 
 **Remembered team**:
-A Team a Member has saved, so the Member can get its schedule each Session without looking up the new Team ID.
+A Team a Member has saved, so the Member can get its schedule each Session without looking up the new Team ID. It holds its newest Team ID and, once it has moved to its next Session, the one from the Session before. It can move while the Session before still has games, so both Team IDs count when its games are shown or chosen.
 
 **Session link**:
 A calendar address for the Teams someone has chosen, good for one Session. Anyone who has it can use it. When a Team's Session ends, the link adds one all-day notice that leads to Let's Plan Soccer, where the person can add next Session's Team and get a new link.
