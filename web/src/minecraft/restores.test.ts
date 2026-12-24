@@ -29,7 +29,11 @@ const receipt = (outcome: Outcome, accepted_at = "2026-12-23T10:00:00Z", archive
 const LAST_WEEK = receipt("restored", "2026-12-16T10:00:00Z");
 
 const realFetch = globalThis.fetch;
-afterEach(() => {
+// The page has four reads on their way at most, so one a test leaves unanswered
+// would hold up the next test's.
+const unanswered: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  while (unanswered.length) await unanswered.pop()!();
   globalThis.fetch = realFetch;
 });
 
@@ -53,6 +57,7 @@ function page() {
           return settled();
         },
       });
+      unanswered.push(calls[calls.length - 1].drop);
     })) as typeof fetch;
   let restores: Restores = new Map();
   const lost: Lost[] = [];

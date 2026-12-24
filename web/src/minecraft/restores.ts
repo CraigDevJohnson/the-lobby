@@ -1,4 +1,4 @@
-import { afterRead, archiveTime, ask, got, lostAccess, madeAt, UNREAD, type Archive, type Got, type Listing, type Lost } from "./adminTools.ts";
+import { afterRead, archiveTime, ask, got, look, lostAccess, madeAt, UNREAD, type Archive, type Got, type Listing, type Lost } from "./adminTools.ts";
 import type { RetryResult } from "./failedReads.ts";
 
 const OUTCOMES = ["accepted", "restored", "failed", "unconfirmed"] as const;
@@ -38,7 +38,7 @@ const RESTORE_TIMEOUT_MS = 12_000;
 const restorePath = (world: string) => `restore?world=${encodeURIComponent(world)}`;
 
 async function getRestore<T>(path: string, parse: (raw: unknown) => T | null): Promise<Got<T>> {
-  const answer = await ask(path, undefined, AbortSignal.timeout(RESTORE_TIMEOUT_MS));
+  const answer = await look(path);
   if (answer.ok && answer.status !== 200) return { ok: false, code: "unavailable" };
   return got(answer, parse);
 }

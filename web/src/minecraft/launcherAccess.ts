@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchMe } from "../me.ts";
+import { pageRead } from "./pageReads.ts";
 import { useShownAgain } from "./useShownAgain.ts";
 
 export function holdsLauncher(me: unknown): boolean {
@@ -12,8 +12,8 @@ export function launcherCheck(show: (launcher: boolean) => void) {
   let latest = 0;
   return async (admin: boolean) => {
     const id = ++latest;
-    const launcher = admin && await fetchMe().then(holdsLauncher, () => false);
-    if (id === latest) show(launcher);
+    const me = admin ? await pageRead("/api/me") : null;
+    if (id === latest) show(me !== null && me.status >= 200 && me.status < 300 && holdsLauncher(me.body));
   };
 }
 

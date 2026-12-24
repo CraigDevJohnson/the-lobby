@@ -70,7 +70,7 @@ Signed in, after `lobby-verify launch --sign-in`:
 - [Your devices](./your-devices.md) covers `/account`: a Visitor asked to sign in, the other devices a Member is signed in on, signing them out while this one stays signed in, the refusal from another site, and the header's link to it.
 - [Wish Lists](./wish-lists.md) covers a Member's list, moves between editable lists, a save from a page that is behind, list notes and their optional visibility on a Share link, when each wish was added and sorting newest first, with dates from other days through a fixture, a Member's Purchase mark from `/wish` and its undoing in Your purchases, a 24-hour hold on one unit with a fixture for its end, two active Share links, a shopper's Purchase marks and their undoing, what the owner does not see, turning sharing off, external wish lists shown as store logos to the editor, the family and a shopper, and where keyboard focus goes when a panel closes, while a save waits and after a refused Purchase mark.
 - [Let's Plan Soccer for a Member](./soccer-my-calendar.md) covers Remembered teams, chosen Teams that stay through sign-in, from a Team link too, who else sees a Member's Teams, an old Member link through a fixture, with Teams, with a Team that is gone and with none, remembering next Session's Team, and retrying a Google or iCloud Calendar status check that failed.
-- [Minecraft Launcher and Minecraft Admin](./minecraft.md) covers a World's start and stop, mods, players, operators and a restore, against the stand-in.
+- [Minecraft Launcher and Minecraft Admin](./minecraft.md) covers a World's start and stop, mods, players, operators and a restore, against the stand-in, and Minecraft Admin's reads when the site takes only a few requests at a time.
 - [Foundry and Foundry Admin](./foundry.md) covers the status, start and stop, against the stand-in.
 - [Family devices behind Access](./family-devices-access.md) covers who the stand-in lets through to `/admin`, and which token the site takes there.
 
@@ -103,5 +103,6 @@ Not covered by any local run. The Go tests (`task test`) and the screens' logic 
 - The invite email and the email about a moved game. The site sends them through Fastmail with a login from AWS.
 - A Sign-in session's renewal after a day and its end after 90 days.
 - The real soccer, minecraft and foundry backends, the league, the games and the hosts. Nothing tells a stand-in that its backend has changed: [../SKILL.md](../SKILL.md#sign-in) says when to compare them.
-- Any backend being slow, or answering in halves. The stand-ins answer at once. A change to the Minecraft allowlist or operators can take minutes while a World runs, and the site then gives up waiting.
+- One backend being slow, or any answering in halves. The backends' stand-ins answer at once. A change to the Minecraft allowlist or operators can take minutes while a World runs, and the site then gives up waiting.
+- The limit of the site's real Lambda, what API Gateway really answers past it, and how long a real answer takes. The Access stand-in can hold every request for a set time and refuse those past a limit, and `mc-busy` in [Minecraft](./minecraft.md) uses that.
 - Anything that exists only once deployed: signed requests to a Tool's backend, the API Gateway adapter, the Lambda runtime.

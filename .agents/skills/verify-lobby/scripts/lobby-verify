@@ -67,6 +67,7 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
   browser fill   --role R [--name N] ... --value TEXT
   browser select --role R [--name N] ... --option LABEL
   browser fresh                                   become another person's browser: no cookies, no storage, a blank page
+  browser return                                  go to another tab and come back, so the page is hidden and shown again
   browser press  --key KEY                        Enter, Tab, Escape, Shift+Tab, a character ...
   browser expect [--role R] [--name N] [--text T] [--in PART] [--state S] [--value V]
                  [--value-contains PART] [--href ADDRESS] [--url ROUTE] [--title T]
@@ -423,6 +424,7 @@ const VERBS = {
   fill: { ...LOCATOR, value: { type: "string" } },
   select: { ...LOCATOR, option: { type: "string" } },
   fresh: {},
+  return: {},
   press: { key: { type: "string" } },
   expect: {
     ...LOCATOR,
@@ -498,6 +500,10 @@ async function act(run, page, verb, values, positionals) {
   if (verb === "fresh") {
     await forget(page);
     return { did: "became a browser that has never been here", tag: "" };
+  }
+  if (verb === "return") {
+    await page.comeBack();
+    return { did: "went to another tab and came back: the page was hidden, and is shown again", tag: "" };
   }
   if (verb === "snapshot") return { did: "looked at the page", tag: "" };
   if (verb === "press") {

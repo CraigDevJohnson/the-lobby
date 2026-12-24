@@ -209,6 +209,31 @@ class Page {
     return this.settle();
   }
 
+  // comeBack goes to another tab and back, so the page is hidden and then
+  // shown again, as it is when a person does that. In a browser that keeps a
+  // page shown behind another tab, the page never notices, so that is an error
+  // and not a step done.
+  async comeBack() {
+    const becomes = async (wanted) => {
+      for (let i = 0; i < 40; i++) {
+        if ((await this.read("document.visibilityState")) === wanted) return;
+        await sleep(50);
+      }
+      throw new Error(`the page never became ${wanted}, so this browser does not hide a tab behind another. Name one that does in LOBBY_VERIFY_BROWSER, such as Google Chrome`);
+    };
+    // A tab that always counts as focused is never hidden.
+    await this.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+    const { targetId } = await this.cdp.send("Target.createTarget", { url: "about:blank" });
+    try {
+      await becomes("hidden");
+    } finally {
+      await this.cdp.send("Target.closeTarget", { targetId });
+    }
+    await this.send("Page.bringToFront");
+    await becomes("visible");
+    await this.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  }
+
   // point scrolls the element into view and returns where a person would
   // click it: its centre, when a click there reaches it. A field drawn by its
   // label, such as a styled radio button, is hidden and cannot be clicked, so

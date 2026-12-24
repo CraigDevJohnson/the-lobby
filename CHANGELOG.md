@@ -4,6 +4,8 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- The Minecraft Launcher’s device tabs keep their words inside each tab. In narrow windows, mostly at large text sizes, “PlayStation,” ran past the edge of **Console help** (#371).
+- Minecraft Admin’s sections load when you open the page and when you come back to its tab. The page asked the site for more lists at once than it answers, so some sections failed. It now asks for four at a time and tries a refused one again by itself (#368).
 - **Find a mod** shows its whole placeholder or the line under the field. In some window widths the placeholder was cut off at the right edge (#369).
 - Minecraft Admin shows Launcher links to Members with access and tells other admins whom to ask for a stop. Backups explains the check before confirmation and marks restore results **Waiting**, **Restored**, **Failed** or **Unconfirmed**.
 - Admins can reuse a player’s name to grant operator access one World at a time. Name corrections have more room, mod comparisons use the available screen height, and confirmations keep the draft or backup date in view when it fits.
