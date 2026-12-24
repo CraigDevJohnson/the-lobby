@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Foundry Admin shows when Foundry came on and, while nobody is connected, about when it will stop by itself. The Foundry page tells players that it stops after an hour with nobody in it. The stop time needs the updated Foundry backend (#265).
 - The Minecraft Launcher’s device tabs keep their words inside each tab. In narrow windows, mostly at large text sizes, “PlayStation,” ran past the edge of **Console help**.
 - Minecraft Admin’s sections load when you open the page and when you come back to its tab. The page asked the site for more lists at once than it answers, so some sections failed. It now asks for four at a time and tries a refused one again by itself (#368).
 - **Find a mod** shows its whole placeholder or the line under the field. In some window widths the placeholder was cut off at the right edge.
