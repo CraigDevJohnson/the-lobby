@@ -288,6 +288,29 @@ export function unchosenRememberedTeams(
   return teams;
 }
 
+// One Team ID of a Remembered team. previous says it is the Session before the
+// newest, and the name says so too.
+export type SessionTeam = TeamSummary & { previous: boolean };
+
+// The Team IDs to read for every game the Remembered teams still have to play,
+// each once. A team moves to its next Session while the Session before may
+// still have games, so both count. The newest come first, so an ID that is one
+// team's newest and another's Session before is the newest.
+export function teamsToRead(remembered: readonly { name: string; team_ids: readonly string[] }[]): SessionTeam[] {
+  const seen = new Set<string>();
+  const teams: SessionTeam[] = [];
+  for (const session of [0, 1]) {
+    for (const t of remembered) {
+      const id = t.team_ids[session];
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const previous = session === 1;
+      teams.push({ id, name: previous ? `${t.name} (previous Session)` : t.name, previous });
+    }
+  }
+  return teams;
+}
+
 // The line that says what was found for an ended Session's Team.
 export function nextSummary(answer: NextSessionAnswer): string {
   if (answer.match === "follow" && answer.teams.length === 1) return "Same name and coach as last Session";
