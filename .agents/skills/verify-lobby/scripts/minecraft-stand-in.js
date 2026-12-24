@@ -19,9 +19,9 @@
 // stops. Creative starts ready with somebody playing.
 // A start or a stop is under way until the next status check that names a
 // Member; that check still says starting or stopping, and the one after it
-// says ready or stopped. Lobby Admin's Site card names no Member, so it moves
-// nothing. A change to the allowlist or the operators takes no time here, and
-// no name is linked to another account.
+// says ready or stopped. Lobby Admin's Site card and The VIP Lobby's live
+// line name no Member, so they move nothing. A change to the allowlist or the
+// operators takes no time here, and no name is linked to another account.
 //
 // A recipe can make the mods unreadable, as when the Launcher cannot read
 // them: POST /cdn-cgi/stand-in/mods-down, sent to this stand-in's own

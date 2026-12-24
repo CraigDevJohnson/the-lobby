@@ -49,5 +49,5 @@ Preconditions:
 - The checks of the stand-ins' logs hold only while the Minecraft, Foundry and Let's Plan Soccer recipes have not run in this run.
 - The `browser console` line with `403 (Forbidden)` is the refused request, not a fault.
 - The Retry steps pause the table stand-in with `kill -STOP` and let it go on with `kill -CONT`. If a step stops in between, run `kill -CONT "$(node -p 'require(process.argv[1]).table.pid' "$(lobby-verify where)/run.json")"` before anything else: a paused stand-in answers nothing, and `lobby-verify cleanup` cannot stop it.
-- The VIP Lobby checks access again when its tab is shown again. `lobby-verify browser return` can show it again, and no recipe drives that check yet.
+- The VIP Lobby checks access again when its tab is shown again. `lobby-verify browser return` shows it again, and [Live lines](./lobby-lines.md) drives that check.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.
