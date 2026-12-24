@@ -81,6 +81,14 @@ class Page {
     return this.cdp.send(method, params, this.sessionId);
   }
 
+  // become makes the tab a device's: a window of that size, as a phone's is,
+  // a default text size, and a time zone. What is left out is the browser's own.
+  async become({ width, height, text, timeZone }) {
+    if (width) await this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+    if (text) await this.send("Page.setFontSizes", { fontSizes: { standard: text } });
+    if (timeZone) await this.send("Emulation.setTimezoneOverride", { timezoneId: timeZone });
+  }
+
   // The address as the snapshot shows it: without the instance's origin.
   short(url) {
     if (url === this.origin) return "/";

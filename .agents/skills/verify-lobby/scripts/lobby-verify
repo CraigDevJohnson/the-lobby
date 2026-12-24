@@ -68,6 +68,10 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
   browser select --role R [--name N] ... --option LABEL
   browser fresh                                   become another person's browser: no cookies, no storage, a blank page
   browser return                                  go to another tab and come back, so the page is hidden and shown again
+  browser device [--width W --height H] [--text PX] [--time-zone ZONE] | --reset
+                                                  be another device from here on: a window of that size, as on
+                                                  a phone, a default text size, a time zone such as
+                                                  Pacific/Auckland. --reset is the run's own again
   browser press  --key KEY                        Enter, Tab, Escape, Shift+Tab, a character ...
   browser expect [--role R] [--name N] [--text T] [--in PART] [--state S] [--value V]
                  [--value-contains PART] [--href ADDRESS] [--url ROUTE] [--title T]
@@ -425,6 +429,13 @@ const VERBS = {
   select: { ...LOCATOR, option: { type: "string" } },
   fresh: {},
   return: {},
+  device: {
+    width: { type: "string" },
+    height: { type: "string" },
+    text: { type: "string" },
+    "time-zone": { type: "string" },
+    reset: { type: "boolean" },
+  },
   press: { key: { type: "string" } },
   expect: {
     ...LOCATOR,
@@ -489,6 +500,38 @@ async function target(page, values) {
   return hits[0];
 }
 
+// The device the run's browser is from here on, as --width, --height, --text
+// and --time-zone give it. What is left out stays as it was, and --reset
+// leaves nothing. The record keeps it, because the browser forgets it when a
+// command's connection closes: every command says it again (lib/browser.js).
+function setDevice(run, values) {
+  const pixels = (name) => {
+    if (values[name] === undefined) return undefined;
+    const px = Number(values[name]);
+    if (!Number.isInteger(px) || px < 1 || px > 4096) fail(`--${name} ${values[name]} is not a number of pixels`);
+    return px;
+  };
+  const device = values.reset ? {} : { ...run.device };
+  const [width, height, text] = ["width", "height", "text"].map(pixels);
+  if ((width === undefined) !== (height === undefined)) fail("a window has a --width and a --height");
+  if (width !== undefined) Object.assign(device, { width, height });
+  if (text !== undefined) device.text = text;
+  const zone = values["time-zone"];
+  if (zone !== undefined) {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: zone });
+    } catch {
+      fail(`--time-zone ${zone} is not a time zone, such as Pacific/Auckland`);
+    }
+    device.timeZone = zone;
+  }
+  if (!values.reset && Object.keys(device).length === 0) fail("browser device needs --width and --height, --text, --time-zone or --reset");
+  run.device = device;
+  saveRun(run);
+  const parts = [device.width && `a window of ${device.width} by ${device.height}`, device.text && `${device.text} px text`, device.timeZone && `the time zone ${device.timeZone}`].filter(Boolean);
+  return parts.length ? `became a device with ${parts.join(", ")}` : "became the run's own browser again: 1280 by 900, 16 px text, this computer's time zone";
+}
+
 // act does one thing to the page and returns what it did, in words.
 async function act(run, page, verb, values, positionals) {
   if (verb === "open") {
@@ -506,6 +549,14 @@ async function act(run, page, verb, values, positionals) {
     return { did: "went to another tab and came back: the page was hidden, and is shown again", tag: "" };
   }
   if (verb === "snapshot") return { did: "looked at the page", tag: "" };
+  // The device was set before the page was handed over. What the page reads
+  // back shows that the browser took it.
+  if (verb === "device") {
+    const zone = await page.read("Intl.DateTimeFormat().resolvedOptions().timeZone");
+    if (run.device.timeZone && zone !== run.device.timeZone) fail(`the page reads the time zone ${zone}, not ${run.device.timeZone}: this browser did not take it`);
+    const [width, text] = [await page.read("innerWidth"), await page.read("getComputedStyle(document.documentElement).fontSize")];
+    return { did: `${values.did}. The page reads a window ${width} px wide, ${text} text and the time zone ${zone}`, tag: "" };
+  }
   if (verb === "press") {
     if (!values.key) fail("browser press needs --key");
     await page.press(values.key);
@@ -553,6 +604,7 @@ async function cmdBrowser(args) {
   const step = nextStep(run);
   if (verb === "expect") return expect(run, step, values);
   inventedOnly([values.value, values.key, ...positionals].filter(Boolean));
+  if (verb === "device") values.did = setDevice(run, values);
   try {
     return await withPage(run, async (page) => {
       const { did, tag, download = null } = await act(run, page, verb, values, positionals);
