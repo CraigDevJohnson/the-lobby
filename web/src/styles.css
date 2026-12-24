@@ -1662,12 +1662,7 @@ a:hover {
 
 /* ---------- Next games (#241): the week of a Member's Remembered teams, on a
    sheet over the cabinet. It is a panel, pale with a navy outline and no
-   shadow. The lobby behind it is dimmed with flat navy, and does not scroll.
-   ---------- */
-
-:root:has(.week-sheet[open]) {
-  overflow: hidden;
-}
+   shadow. The lobby behind it is dimmed with flat navy. ---------- */
 
 .week-sheet {
   width: min(100% - 1.5rem, 34rem);
