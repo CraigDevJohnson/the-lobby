@@ -122,6 +122,9 @@ type Google struct {
 	// DailyRevision binds a scheduled save to its settings and progress snapshot.
 	// Connections saved before daily updates start at zero.
 	DailyRevision int64
+	// DailyStopped says a run turned Daily off and the Member has not been
+	// told yet (ADR 0022).
+	DailyStopped bool
 }
 
 // ICloud is a Member's iCloud access for adding games to iCloud Calendar
@@ -136,6 +139,8 @@ type Google struct {
 // next run, and a Session-over notice never has one. ConnectionID changes
 // on every connection so work holding an older snapshot cannot change it.
 // DailyRevision starts at zero for records written before revisions were kept.
+// DailyStopped says a run turned Daily off and the Member has not been told
+// yet (ADR 0022).
 type ICloud struct {
 	Email         string
 	Account       string
@@ -147,6 +152,7 @@ type ICloud struct {
 	Written       []string
 	Times         map[string]GameTime
 	DailyRevision int64
+	DailyStopped  bool
 }
 
 // GameTime is a game's start and field as the backend's calendar file gives
@@ -390,13 +396,21 @@ type Store interface {
 	PutGoogle(ctx context.Context, g Google) error
 	// A manual copy remembers the destination only while daily updates are off.
 	UpdateGoogleCalendar(ctx context.Context, current Google, calendarID string) error
+	// UpdateGoogleDailySwitch and UpdateICloudDailySwitch are the Member's own
+	// choice, so they clear DailyStopped.
 	UpdateGoogleDailySwitch(ctx context.Context, current Google, on bool, calendarID string) error
 	ListGoogle(ctx context.Context) ([]Google, error)
-	// UpdateGoogleDaily and UpdateICloudDaily save the switch and game history
-	// only while the same connection and destination are enabled at the
-	// revision the run read. Success advances that revision in the same write.
-	// A superseded run gets ErrNotFound and leaves the current history intact.
+	// UpdateGoogleDaily and UpdateICloudDaily save the switch, DailyStopped and
+	// game history only while the same connection and destination are enabled at
+	// the revision the run read. Success advances that revision in the same
+	// write. A superseded run gets ErrNotFound and leaves the current history
+	// intact.
 	UpdateGoogleDaily(ctx context.Context, g Google) error
+	// ClearGoogleDailyStopped and ClearICloudDailyStopped record that the
+	// Member has been told. They change only current, the connection the
+	// caller read, while it still has the mark, and answer ErrNotFound
+	// otherwise.
+	ClearGoogleDailyStopped(ctx context.Context, current Google) error
 	// DeleteGoogleConnection deletes only current, the connection the caller
 	// read: one Google refused, or the one an explicit disconnect read before
 	// it asked Google to revoke the token. A connection made since is left as
@@ -417,6 +431,7 @@ type Store interface {
 	// ListICloud is every iCloud connection, for the daily update.
 	ListICloud(ctx context.Context) ([]ICloud, error)
 	UpdateICloudDaily(ctx context.Context, c ICloud) error
+	ClearICloudDailyStopped(ctx context.Context, current ICloud) error
 	// ListWishLists is every list the family sees: each managed list, and
 	// the personal list of each Member whose record is there, is not being
 	// removed and has the generation the list was made under.

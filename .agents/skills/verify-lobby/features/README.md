@@ -101,7 +101,7 @@ Not covered by any local run. The Go tests (`task test`) and the screens' logic 
 - How a Member link is made. The site no longer makes one, so a fixture does.
 - How a wish comes to be dated another day, or not at all. A run dates every wish it adds today, so a fixture writes those dates.
 - A wish's picture. The site asks the page at a wish's Product link for it and follows only a public address, so no stand-in can answer. The browser here cannot load a picture from another site. [wish-lists.md](./wish-lists.md) says why its wishes have no Product link.
-- The invite email and the email about a moved game. The site sends them through Fastmail with a login from AWS.
+- The invite email and the emails about a moved game and a stopped daily update. The site sends them through Fastmail with a login from AWS.
 - A Sign-in session's renewal after a day and its end after 90 days.
 - The real soccer, minecraft and foundry backends, the league, the games and the hosts. Nothing tells a stand-in that its backend has changed: [../SKILL.md](../SKILL.md#sign-in) says when to compare them.
 - One backend being slow, beyond a paused Foundry in [Live lines](./lobby-lines.md), or any answering in halves. The backends' stand-ins answer at once. A change to the Minecraft allowlist or operators can take minutes while a World runs, and the site then gives up waiting.
