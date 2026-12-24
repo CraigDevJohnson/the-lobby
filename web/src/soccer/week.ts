@@ -95,9 +95,13 @@ function isOver(game: Game, now: number): boolean {
   return end > Date.parse(game.start) ? end <= now : !game.remaining;
 }
 
+// Field 3 before Field 12, for games at one time.
+const byField = (a: Game, b: Game) => a.field.localeCompare(b.field, "en", { numeric: true });
+
 // The games still to finish on the seven dates, each once, in kickoff order.
 // A game belongs to the Boise date of its kickoff. Two games at one time are
-// two games. One with no usable kickoff has no date, and is left out.
+// two games, in field order. One with no usable kickoff has no date, and is
+// left out.
 export function weekOf(teams: readonly WeekTeam[], now: Date): Week {
   const dates = weekDates(now);
   const read = teams.flatMap((t) => (t.read.state === "ready" ? [t.read] : []));
@@ -106,7 +110,7 @@ export function weekOf(teams: readonly WeekTeam[], now: Date): Week {
     .filter(({ game, at }) => Number.isFinite(at) && !isOver(game, now.getTime()))
     .map(({ game, at }) => ({ game, at, date: today(new Date(at)) }))
     .filter(({ date }) => dates.includes(date))
-    .sort((a, b) => a.at - b.at || a.game.id.localeCompare(b.game.id));
+    .sort((a, b) => a.at - b.at || byField(a.game, b.game) || a.game.id.localeCompare(b.game.id));
   const days: { date: string; games: Game[] }[] = [];
   for (const { game, date } of timed) {
     if (days.at(-1)?.date !== date) days.push({ date, games: [] });
@@ -137,9 +141,21 @@ export function dayText(date: string, now: Date): string {
   return near + dateText(date);
 }
 
+// Both Teams of a game. The league lists some games before it names both.
+export function sidesText(game: Game): string {
+  const [home, away] = [game.home.trim(), game.away.trim()];
+  if (home && away) return `${home} vs ${away}`;
+  return home || away ? `${home || away}, opponent not posted` : "Teams not posted";
+}
+
+// Whether the league has dropped one of the Teams that could not be read.
+// Its new Team ID is found on Let's Plan Soccer, and a Retry here won't find it.
+export const anyGone = (failed: readonly WeekTeam[]): boolean =>
+  failed.some(({ read }) => read.state === "failed" && read.problem === "gone");
+
 // Why a Team's schedule could not be read, in Let's Plan Soccer's own words.
 export function whyNot(problem: Problem): string {
-  if (problem === "gone") return "The league no longer lists this Team.";
+  if (problem === "gone") return "The league no longer lists this Team. Find its current Team ID in Let’s Plan Soccer.";
   if (problem === "league") return "The league’s schedule service isn’t answering.";
   return "Let’s Plan Soccer isn’t answering right now.";
 }

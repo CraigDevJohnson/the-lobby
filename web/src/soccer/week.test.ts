@@ -4,8 +4,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { ToolError } from "./api.ts";
 import { gameWhen, type Game } from "./logic.ts";
 import {
+  anyGone,
   CHECKING,
   dayText,
+  sidesText,
   weekChecker,
   weekDates,
   weekOf,
@@ -89,12 +91,12 @@ test("a game two Remembered teams share shows once", () => {
   assert.deepEqual(shown(teams), [["2026-12-25", "shared"]]);
 });
 
-test("two different games at the same time both show", () => {
+test("two different games at the same time both show, in field order", () => {
   const teams = [
-    ready("1", [game("x", "2026-12-25T19:00:00-07:00", { field: "1" })]),
-    ready("2", [game("y", "2026-12-25T19:00:00-07:00", { field: "2" })]),
+    ready("1", [game("x", "2026-12-25T19:00:00-07:00", { field: "12" })]),
+    ready("2", [game("y", "2026-12-25T19:00:00-07:00", { field: "3" })]),
   ];
-  assert.deepEqual(shown(teams), [["2026-12-25", "x", "y"]]);
+  assert.deepEqual(shown(teams), [["2026-12-25", "y", "x"]]);
 });
 
 test("a finished game is left out, and one still being played stays", () => {
@@ -126,6 +128,14 @@ test("with no usable end, a game is over when the backend no longer counts it as
 
 test("a game with no usable kickoff has no date and is left out", () => {
   assert.deepEqual(shown([ready("1", [game("when", "soon")])]), []);
+});
+
+test("a game names both Teams, and says so when the league has not posted one", () => {
+  const at = "2026-12-25T19:00:00-07:00";
+  assert.equal(sidesText(game("g", at)), "OTTERS vs PIKES");
+  assert.equal(sidesText(game("g", at, { home: " " })), "PIKES, opponent not posted");
+  assert.equal(sidesText(game("g", at, { away: "" })), "OTTERS, opponent not posted");
+  assert.equal(sidesText(game("g", at, { home: "", away: "" })), "Teams not posted");
 });
 
 // ---------- Daylight-saving changes in America/Boise ----------
@@ -227,6 +237,13 @@ test("the week is called clear only when every Team was read", () => {
     assert.equal(v.outcome, outcome);
     assert.equal(v.says.includes("No games listed"), outcome === "clear", v.says);
   }
+});
+
+test("only a Team the league dropped sends the Member to Let’s Plan Soccer", () => {
+  const dropped: WeekTeam = { id: "2", name: "COMETS", read: { state: "failed", problem: "gone" } };
+  assert.equal(anyGone([failed("1"), dropped]), true);
+  assert.equal(anyGone([failed("1")]), false);
+  assert.equal(anyGone([]), false);
 });
 
 test("a partial check names the Teams that could not be read", () => {

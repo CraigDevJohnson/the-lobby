@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { getMyCalendar, loadTeam } from "./soccer/api";
-import { fieldName, gameWhen, matchup } from "./soccer/logic";
-import { dayText, weekChecker, weekView, whyNot, type WeekCheck, type WeekReads } from "./soccer/week";
+import { fieldName, gameWhen } from "./soccer/logic";
+import { anyGone, dayText, sidesText, weekChecker, weekView, whyNot, type WeekCheck, type WeekReads } from "./soccer/week";
 
 // The reads Let's Plan Soccer's own page makes: the Member's Remembered
 // teams, which need the Tool's grant, and one Team's schedule.
@@ -134,6 +134,11 @@ function WeekSheet({
               Retry
               <span className="visually-hidden"> {week.failed.map((team) => team.name).join(", ")}</span>
             </button>
+            {anyGone(week.failed) && (
+              <a className="quiet-button week-action" href="/soccer">
+                Open Let’s Plan Soccer
+              </a>
+            )}
           </div>
         )}
 
@@ -148,7 +153,7 @@ function WeekSheet({
                       <li key={game.id} className="week-game">
                         <span className="week-kickoff">{gameWhen(game.start)?.time}</span>
                         <span className="week-field">{fieldName(game.field)}</span>
-                        <span className="week-sides">{matchup(game, "")}</span>
+                        <span className="week-sides">{sidesText(game)}</span>
                       </li>
                     ))}
                   </ul>
