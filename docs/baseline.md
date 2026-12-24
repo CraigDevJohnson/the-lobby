@@ -44,6 +44,7 @@ Craig confirmed the Member link's build (#53). A Remembered team follows on to t
 - Added by Craig, 2026-11-14: the Connected calendar can also be an iCloud calendar, written the same way on each press. Apple has no consent screen, so the Member gives the site an app-specific password (ADR 0012).
 - Added by Craig, 2026-11-16 (#103): a Member can turn on a daily update for their iCloud calendar. Once a day the site adds the upcoming games of their Remembered teams that aren't in it yet, and the notice when a Team cannot be followed, and changes nothing already there (ADR 0015). A daily update for Google, and scores, still come later.
 - Changed by Craig, 2026-11-16 (#105): when the league moves a game the daily update added or found there, the update moves it in the iCloud calendar, replacing the game whole, and the site emails the Member what changed. A game the Member deleted stays deleted, and the email says so (ADR 0017).
+- Added by Craig, 2026-12-24 (#266): when Apple or Google no longer accepts a Member's connection, the daily update turns itself off and the site emails the Member once with the steps to connect again (ADR 0022).
 - Disconnecting or switching calendar leaves the games already added (#52). Disconnecting also gives up access at Google, which cancels the Member's Google sign-in consent too; they consent again at their next Google sign-in.
 - A one-day notice in the calendar, through the Member link or the Connected calendar, when a Team cannot be followed.
 
