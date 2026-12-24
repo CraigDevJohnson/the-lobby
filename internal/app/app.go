@@ -196,6 +196,13 @@ func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) 
 		return nil, err
 	}
 	tabletop.Routes(r)
+	// The live line on each Tool's tile, in The VIP Lobby's order (#280). The
+	// glance route checks the grant; a Tool here only says its line.
+	h.Glances = []web.Glance{
+		{Tool: soccer.Grant, Line: tool.Glance},
+		{Tool: minecraft.Grant, Line: anyMember(launcher.Glance)},
+		{Tool: foundry.Grant, Line: anyMember(tabletop.Glance)},
+	}
 	// Lobby Admin changes Member records in this environment's own table
 	// (ADR 0013), behind the lobby-admin grant, and emails a new Member their
 	// invite where the site sends email (ADR 0014). Its Site card asks each
@@ -220,6 +227,11 @@ func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) 
 	}
 	family.Routes(r)
 	return &Site{Handler: r, DailyICloud: tool.DailyICloud, DailyGoogle: tool.DailyGoogle}, nil
+}
+
+// anyMember is a line that is the same for every Member who holds the Tool.
+func anyMember(line func(context.Context) (string, bool)) func(context.Context, string) (string, bool) {
+	return func(ctx context.Context, _ string) (string, bool) { return line(ctx) }
 }
 
 // emailSender is how the site sends email, through Fastmail (ADR 0014):

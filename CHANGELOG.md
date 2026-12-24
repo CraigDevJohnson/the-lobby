@@ -5,6 +5,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 ## Unreleased
 
 - The Lobby emails you once when it has to turn off **Add new games every day** because Apple or Google no longer accepts your calendar connection, with the steps to connect again. Before, your calendar stopped getting games and you found out on your next visit. Privacy names the email (#266, ADR 0022).
+- The VIP Lobby shows how each Tool is doing now, in one line under its name: which Minecraft Worlds are running, whether Foundry is up, and the next game of your Remembered teams. The Tools appear first and the lines fill in after them. A Tool that can’t say shows its tile as before (#280).
 - The Minecraft Launcher’s device tabs keep their words inside each tab. In narrow windows, mostly at large text sizes, “PlayStation,” ran past the edge of **Console help**.
 - Minecraft Admin’s sections load when you open the page and when you come back to its tab. The page asked the site for more lists at once than it answers, so some sections failed. It now asks for four at a time and tries a refused one again by itself (#368).
 - **Find a mod** shows its whole placeholder or the line under the field. In some window widths the placeholder was cut off at the right edge.

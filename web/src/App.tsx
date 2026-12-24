@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { fetchGlance, NO_LINES } from "./glance";
 import { fetchMe } from "./me";
 import { PAGES } from "./pages";
 import { collectionFor } from "./tools";
@@ -35,7 +36,20 @@ export function App() {
       const notice = arrived.current;
       arrived.current = undefined;
       if (me.role === "member") {
-        setView({ kind: "lobby", lobby: { kind: "ready", collection: collectionFor(me.tools ?? []) }, refocus });
+        // A Member's lines already showing stay until this check's own arrive.
+        setView((was) => {
+          const before = was.kind === "lobby" && was.lobby.kind === "ready" && was.lobby.email === me.email ? was.lobby : null;
+          return {
+            kind: "lobby",
+            lobby: {
+              kind: "ready",
+              email: me.email,
+              collection: collectionFor(me.tools ?? []),
+              lines: before?.lines ?? NO_LINES,
+            },
+            refocus,
+          };
+        });
       } else {
         // Signed out or expired: no private content stays on screen.
         setView({ kind: "welcome", notice, refocus });
@@ -70,6 +84,22 @@ export function App() {
     arrived.current = takeSignInNotice();
     void check();
   }, [check]);
+
+  // Each check that puts a Member's Tools on screen then asks for their live
+  // lines, so the tiles never wait for them. Lines that come after a newer
+  // check has begun are dropped, as an older check's answer is. They leave
+  // refocus out: only the Tools' own arrival may move the focus.
+  const collection = view.kind === "lobby" && view.lobby.kind === "ready" ? view.lobby.collection : null;
+  useEffect(() => {
+    if (!collection) return;
+    const id = latestCheck.current;
+    void fetchGlance().then((lines) => {
+      if (id !== latestCheck.current) return;
+      setView((was) =>
+        was.kind === "lobby" && was.lobby.kind === "ready" ? { kind: "lobby", lobby: { ...was.lobby, lines } } : was,
+      );
+    });
+  }, [collection]);
 
   // Grants can change while the page sits open; re-check when it is shown again.
   const inLobby = view.kind === "lobby";

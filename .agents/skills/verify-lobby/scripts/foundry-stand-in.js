@@ -12,9 +12,10 @@
 //
 // It holds one invented server, stopped at first. A start or a stop is under
 // way until the next status check that names a Member; that check still says
-// starting or stopping, and the one after it says ready or stopped. Lobby
-// Admin's Site card asks only for the health check. A stop is refused while
-// the host is pending, which it is from a start to the first status check.
+// starting or stopping, and the one after it says ready or stopped. The VIP
+// Lobby's live line names no Member, so it moves nothing, and Lobby Admin's
+// Site card asks only for the health check. A stop is refused while the host
+// is pending, which it is from a start to the first status check.
 // unresponsive, unknown and a failed stop never happen here.
 //
 // usage: foundry-stand-in.js <file to write the chosen port to>

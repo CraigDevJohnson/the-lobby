@@ -984,6 +984,14 @@ a:hover {
   max-width: 15ch;
 }
 
+/* A Tool's line comes after its tile, so each of Your Tools keeps room for
+   three rows and nothing moves when it does. Three rows hold the longest line,
+   every World by name, once it has some of the tile's padding. */
+.lobby-cabinet .tool-card-tagline {
+  min-height: 3lh;
+  margin-inline: -0.625rem;
+}
+
 .lobby-cabinet .tool-glyph {
   width: 3.75rem;
   height: 3.75rem;
@@ -1555,6 +1563,16 @@ a:hover {
   .lobby-cabinet .tool-card-name h3 {
     max-width: none;
     overflow-wrap: break-word;
+  }
+
+  /* A line grows its own tile here, with no empty rows kept for it. */
+  .lobby-cabinet .tool-card-tagline {
+    min-height: 0;
+    margin-inline: 0;
+  }
+
+  .lobby-cabinet .tool-card-tagline:empty {
+    display: none;
   }
 
   .lobby-cabinet .tool-card .tactile {
