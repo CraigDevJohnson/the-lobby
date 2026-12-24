@@ -1673,12 +1673,15 @@ a:hover {
 
 /* ---------- Next games (#241): the week of a Member's Remembered teams, on a
    sheet over the cabinet. It is a panel, pale with a navy outline and no
-   shadow. The lobby behind it is dimmed with flat navy. ---------- */
+   shadow. The lobby behind it is dimmed with flat navy. It hangs from the
+   top, so the games that arrive below don't move its title or Close. ---------- */
 
 .week-sheet {
+  --drop: clamp(0.75rem, 8vh, 6rem);
   width: min(100% - 1.5rem, 34rem);
   max-width: none;
-  max-height: calc(100dvh - 1.5rem);
+  max-height: calc(100dvh - var(--drop) - 0.75rem);
+  margin: var(--drop) auto auto;
   padding: 0;
   border: 2px solid var(--navy);
   border-radius: 1rem;
@@ -1826,6 +1829,7 @@ a:hover {
    the words, and a game's kickoff goes above its field. */
 @media (max-width: 18rem) {
   .week-sheet {
+    --drop: 0.25rem;
     width: calc(100% - 0.5rem);
     max-height: calc(100dvh - 0.5rem);
   }
