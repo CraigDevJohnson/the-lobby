@@ -1,11 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { getMyCalendar, loadTeam } from "./soccer/api";
-import { fieldName, gameWhen } from "./soccer/logic";
-import { anyGone, dayText, sidesText, weekChecker, weekView, whyNot, type WeekCheck, type WeekReads } from "./soccer/week";
+import { fieldName, gameWhen, matchup } from "./soccer/logic";
+import { anyGone, dayText, weekChecker, weekView, whyNot, type WeekCheck, type WeekReads } from "./soccer/week";
 
-// The reads Let's Plan Soccer's own page makes: the Member's Remembered
-// teams, which need the Tool's grant, and one Team's schedule.
 const READS: WeekReads = {
   saved: async (signal) => (await getMyCalendar(signal)).teams,
   games: async (teamID, signal) => (await loadTeam(teamID, signal)).games,
@@ -59,7 +57,6 @@ function WeekSheet({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
-  // The week is worked out from the check and the clock each time it is drawn.
   const now = new Date();
   const { outcome, says, week } = weekView(check, now);
 
@@ -153,7 +150,7 @@ function WeekSheet({
                       <li key={game.id} className="week-game">
                         <span className="week-kickoff">{gameWhen(game.start)?.time}</span>
                         <span className="week-field">{fieldName(game.field)}</span>
-                        <span className="week-sides">{sidesText(game)}</span>
+                        <span className="week-sides">{matchup(game, "")}</span>
                       </li>
                     ))}
                   </ul>

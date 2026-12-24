@@ -7,7 +7,6 @@ import {
   anyGone,
   CHECKING,
   dayText,
-  sidesText,
   weekChecker,
   weekDates,
   weekOf,
@@ -33,8 +32,6 @@ const loading = (id: string, name = `TEAM ${id}`): WeekTeam => ({ id, name, read
 const failed = (id: string, name = `TEAM ${id}`): WeekTeam => ({ id, name, read: { state: "failed", problem: "league" } });
 
 const shown = (teams: WeekTeam[], now = NOW) => weekOf(teams, now).days.map((d) => [d.date, ...d.games.map((g) => g.id)]);
-
-// ---------- The seven dates ----------
 
 test("the week is today in Boise and the six dates after it", () => {
   assert.deepEqual(weekDates(NOW), ["2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"]);
@@ -83,8 +80,6 @@ test("the games are in kickoff order, grouped by day", () => {
   ]);
 });
 
-// ---------- Which games ----------
-
 test("a game two Remembered teams share shows once", () => {
   const shared = game("shared", "2026-12-25T19:00:00-07:00");
   const teams = [ready("1", [shared]), ready("2", [{ ...shared }])];
@@ -129,16 +124,6 @@ test("with no usable end, a game is over when the backend no longer counts it as
 test("a game with no usable kickoff has no date and is left out", () => {
   assert.deepEqual(shown([ready("1", [game("when", "soon")])]), []);
 });
-
-test("a game names both Teams, and says so when the league has not posted one", () => {
-  const at = "2026-12-25T19:00:00-07:00";
-  assert.equal(sidesText(game("g", at)), "OTTERS vs PIKES");
-  assert.equal(sidesText(game("g", at, { home: " " })), "PIKES, opponent not posted");
-  assert.equal(sidesText(game("g", at, { away: "" })), "OTTERS, opponent not posted");
-  assert.equal(sidesText(game("g", at, { home: "", away: "" })), "Teams not posted");
-});
-
-// ---------- Daylight-saving changes in America/Boise ----------
 
 test("the week the clocks go forward keeps each game on its own day", () => {
   // Fri 6 Mar 2026, 8:00 pm MST. The clocks go forward on Sun 8 Mar, so the
@@ -187,8 +172,6 @@ test("the week the clocks go back keeps each game on its own day", () => {
   assert.deepEqual(gameWhen("2026-11-01T01:30:00-07:00"), { date: "Sun 1 Nov", time: "1:30 am" });
   assert.deepEqual(gameWhen("2026-11-06T23:40:00-07:00"), { date: "Fri 6 Nov", time: "11:40 pm" });
 });
-
-// ---------- Each state, told apart ----------
 
 const view = (check: Exclude<WeekCheck, { kind: "idle" }>) => weekView(check, NOW);
 const SPAN = "from Thu 24 Dec to Wed 30 Dec";
@@ -253,8 +236,6 @@ test("a partial check names the Teams that could not be read", () => {
   assert.equal(all.says, `COMETS couldn’t be read, so your games ${SPAN} aren’t known yet.`);
 });
 
-// ---------- The reads a check sends ----------
-
 type Deferred<T> = { promise: Promise<T>; resolve(value: T): void; reject(err: unknown): void };
 
 function deferred<T>(): Deferred<T> {
@@ -267,7 +248,6 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-// Reads that answer when the test says so, and a log of every one sent.
 function fakeReads() {
   const sent: string[] = [];
   const waiting = new Map<string, Deferred<unknown>[]>();
@@ -450,14 +430,12 @@ test("after clear, an answer still on its way puts nothing back", async () => {
   let told = 0;
   checker.subscribe(() => told++);
 
-  // Cleared while the Remembered teams read is out.
   checker.check();
   checker.clear();
   await io.answer("saved", SAVED);
   assert.deepEqual(checker.get(), { kind: "idle" });
   assert.deepEqual(io.sent, ["saved"]);
 
-  // Cleared while the schedules are out.
   checker.check();
   await io.answer("saved", SAVED);
   checker.clear();
@@ -474,7 +452,6 @@ test("a new check takes nothing from the one before", async () => {
   checker.check();
   checker.check();
   assert.deepEqual(io.sent, ["saved", "saved"]);
-  // The first check's answer comes late.
   await io.answer("saved", SAVED);
   assert.deepEqual(checker.get(), { kind: "teams", state: "loading" });
   await io.answer("saved", SAVED.slice(0, 1));

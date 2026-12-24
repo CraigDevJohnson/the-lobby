@@ -8,7 +8,6 @@ import { allGames, listNames, plural, unchosenRememberedTeams, type Game, type P
 
 export type SavedTeam = { name: string; team_ids: readonly string[] };
 
-// One Remembered team's schedule read in this check.
 export type TeamRead =
   | { state: "loading" }
   | { state: "ready"; games: readonly Game[] }
@@ -17,7 +16,6 @@ export type TeamRead =
 // id is the Remembered team's newest Team ID.
 export type WeekTeam = { id: string; name: string; read: TeamRead };
 
-// The check from press to answer. Nothing else holds a copy.
 export type WeekCheck =
   | { kind: "idle" }
   | { kind: "teams"; state: "loading" | "failed" } // the Remembered teams read
@@ -69,8 +67,6 @@ function answered(check: WeekCheck, id: string, read: TeamRead): WeekCheck {
   return { kind: "games", teams: check.teams.map((t) => (t.id === id ? { ...t, read } : t)) };
 }
 
-// ---------- The week, from the check and the clock ----------
-
 export type WeekDay = { date: string; games: readonly Game[] }; // date as 2026-12-24, Boise's
 
 export type Week = {
@@ -95,7 +91,6 @@ function isOver(game: Game, now: number): boolean {
   return end > Date.parse(game.start) ? end <= now : !game.remaining;
 }
 
-// Field 3 before Field 12, for games at one time.
 const byField = (a: Game, b: Game) => a.field.localeCompare(b.field, "en", { numeric: true });
 
 // The games still to finish on the seven dates, each once, in kickoff order.
@@ -123,8 +118,6 @@ export function weekOf(teams: readonly WeekTeam[], now: Date): Week {
   };
 }
 
-// ---------- What the view says ----------
-
 const DATE_TEXT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
 
 // A date as the games' own times are written, such as "Thu 24 Dec".
@@ -141,19 +134,11 @@ export function dayText(date: string, now: Date): string {
   return near + dateText(date);
 }
 
-// Both Teams of a game. The league lists some games before it names both.
-export function sidesText(game: Game): string {
-  const [home, away] = [game.home.trim(), game.away.trim()];
-  if (home && away) return `${home} vs ${away}`;
-  return home || away ? `${home || away}, opponent not posted` : "Teams not posted";
-}
-
 // Whether the league has dropped one of the Teams that could not be read.
 // Its new Team ID is found on Let's Plan Soccer, and a Retry here won't find it.
 export const anyGone = (failed: readonly WeekTeam[]): boolean =>
   failed.some(({ read }) => read.state === "failed" && read.problem === "gone");
 
-// Why a Team's schedule could not be read, in Let's Plan Soccer's own words.
 export function whyNot(problem: Problem): string {
   if (problem === "gone") return "The league no longer lists this Team. Find its current Team ID in Let’s Plan Soccer.";
   if (problem === "league") return "The league’s schedule service isn’t answering.";
@@ -166,7 +151,7 @@ export type WeekOutcome = "checking" | "unread" | "no-teams" | "clear" | "games"
 
 export type WeekView = {
   outcome: WeekOutcome;
-  says: string; // the one line that tells the outcomes apart
+  says: string;
   week: Week;
 };
 
@@ -200,8 +185,6 @@ export function weekView(check: Exclude<WeekCheck, { kind: "idle" }>, now: Date)
   return { outcome: "partial", says: `${unread} couldn’t be read, so games may be missing. ${found} ${span}.`, week };
 }
 
-// ---------- The owner of a check ----------
-
 export type WeekReads = {
   saved(signal: AbortSignal): Promise<readonly SavedTeam[]>;
   games(teamID: string, signal: AbortSignal): Promise<readonly Game[]>;
@@ -226,7 +209,6 @@ async function within<T>(ms: number, stop: AbortSignal, read: (signal: AbortSign
 // at once and leaves one free.
 export const READS_AT_ONCE = 4;
 
-// Gives out that many turns. A read past them waits for one to end.
 function turns(limit: number) {
   let free = limit;
   const waiting: (() => void)[] = [];
