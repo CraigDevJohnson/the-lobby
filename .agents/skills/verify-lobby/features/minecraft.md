@@ -14,7 +14,7 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 - `mc-mods` switches a mod for one World, and says so under its switch for the rest of the visit.
 - `mc-mods-down` keeps Goals, Players, Operators and Backups when the mods can't be read, and says so in the Mods section.
 - `mc-access-page` settles who may see Minecraft Admin only on the site's own answers: an error page in front of the site neither shows a signed-out visitor the sections nor takes them from a Member who may see them.
-- `mc-busy` opens Minecraft Admin, and comes back to its tab, while the site takes five requests at a time. Sections the site refused say they can't load, and wait for Retry.
+- `mc-busy` opens Minecraft Admin, and comes back to its tab, while the site takes only a few requests at a time. Every section loads. A read the site refuses is sent once more without a press. A section refused twice keeps its own Retry.
 - `mc-stale` keeps a list that can't be read again, with a quiet line and Retry, and says so in the outcome.
 - `mc-access-lost` hands a section's signed-out or no-access answer to the page's own panel at once, without reading the mods again, so it holds when the mods are behind an error page.
 - `mc-players` adds and removes a player, says under the name field when no account has the name, says which operator status a removal ends, and takes a removed player out of operators it can't read again. After a removal, focus is on the line that says so.
@@ -160,8 +160,9 @@ lobby-verify browser click --role radio --name "Java Edition"
 
 The site's Lambda runs five requests at a time and refuses the rest. The Access stand-in can do the same. Use a fresh run, launched with `lobby-verify launch --sign-in`.
 
-- **How many reads.** After the mods answer, the page sends seven reads together here: `/api/me`, the players, the operators, and a goal and a restore for each of the stand-in's two Worlds. A return to the tab sends eight, the mods with them. Production has three Worlds, so nine and ten.
-- **The numbers.** `at=5` is the Lambda's own limit. The browser opens at most six connections to one address. A sixth read still reaches the stand-in and is refused, and its connection then carries the next read. `hold=1000` keeps the first five in their slots until every refusal is back, so the counts do not depend on how fast the computer is.
+- **How many reads.** After the mods answer, the page asks for seven reads together here: `/api/me`, the players, the operators, and a goal and a restore for each of the stand-in's two Worlds. A return to the tab asks for eight, the mods with them. Production has three Worlds, so nine and ten. The page has at most four of them on their way at once.
+- **The numbers.** `at=5` is the Lambda's own limit, and `hold=1000` keeps each read in its slot long enough for reads sent together to overlap. `at=3` refuses the fourth read, so it shows the second try. The page waits 1 to 1.5 seconds before that, and with `hold=60` the slots are free by then. All four second tries would have to arrive within 60 ms of each other for one to be refused again, which happens less than once in a hundred runs. `at=1&hold=2000` keeps the one slot past every second try, so all but one read is refused twice.
+- **Without the page's limit.** The browser opens at most six connections to one address, and that still shows the fault. With `at=5`, a page that sends every read at once has two refused on opening and three on the return.
 
 ```sh
 CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"
@@ -172,32 +173,55 @@ lobby-verify browser click --role link --name "Sign in"
 lobby-verify browser fill --role textbox --name "Email" --value "miner@example.test"
 lobby-verify browser click --role button --name "Sign in"
 lobby-verify browser expect --role button --name "Remove VerifyPlayer" --url /minecraft/admin
-# Control: with no limit, everything loads and nothing is refused.
-lobby-verify browser expect --role heading --name "Survival operators"
-lobby-verify browser expect --role link --text "on the Launcher" --count 2
-lobby-verify browser expect --role button --text "Retry" --absent --timeout 1000
-lobby-verify file access-stand-in.log --match "refused past the limit" --none
-# The page opens while the site takes five requests at a time.
+# The page opens while the site takes five requests at a time. Nothing is refused.
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=5&hold=1000"
 lobby-verify browser open /minecraft/admin
-lobby-verify browser expect --role button --name "Remove VerifyPlayer" --timeout 10000
+lobby-verify browser expect --role link --text "on the Launcher" --count 2 --timeout 10000
+lobby-verify browser expect --role button --name "Remove VerifyPlayer"
+lobby-verify browser expect --role heading --name "Creative operators"
 lobby-verify browser expect --role button --name "Set goal in Creative"
-lobby-verify browser expect --role status --text "We can’t load the operators right now."
-lobby-verify browser expect --role button --text "Retry" --count 1
-lobby-verify browser expect --role paragraph --text "ask someone with Launcher access" --count 2
+lobby-verify browser expect --role button --text "Retry" --absent --timeout 1000
 lobby-verify browser snapshot --full-page
-lobby-verify file access-stand-in.log --match "refused past the limit" --count 2
+lobby-verify file access-stand-in.log --match '"path":"/api/' --match '"taken"' --count 8
 # The Member goes to another tab and comes back.
 lobby-verify browser return
-lobby-verify browser expect --role link --text "on the Launcher" --count 2 --timeout 10000
-lobby-verify browser expect --role button --name "Retry failed sections"
-lobby-verify browser expect --role button --text "Retry" --count 4
+lobby-verify file access-stand-in.log --match '"path":"/api/' --match '"taken"' --count 16 --timeout 10000
+lobby-verify browser expect --role button --text "Retry" --absent --timeout 1000
+lobby-verify browser expect --text "may be out of date" --absent --timeout 1000
 lobby-verify browser snapshot --full-page
-lobby-verify file access-stand-in.log --match "refused past the limit" --count 5
+lobby-verify file access-stand-in.log --match "refused past the limit" --none
+lobby-verify file access-stand-in.log --match '"taken":4'
+lobby-verify file access-stand-in.log --match '"taken":5' --none
+# The site takes three at a time. The refused reads are sent once more, with no press.
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=3&hold=60"
+lobby-verify browser open /minecraft/admin
+lobby-verify browser expect --role link --text "on the Launcher" --count 2 --timeout 10000
+lobby-verify browser expect --role button --name "Remove VerifyPlayer"
+lobby-verify browser expect --role heading --name "Creative operators"
+lobby-verify file access-stand-in.log --match '"path":"/api/' --match '"did":"forwarded"' --match '"taken"' --count 24 --timeout 10000
+lobby-verify browser expect --role button --text "Retry" --absent --timeout 1000
+lobby-verify file access-stand-in.log --match "refused past the limit"
+# The site takes one at a time. Reads refused twice fail, and each section keeps its own Retry.
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=1&hold=2000"
+lobby-verify browser return
+lobby-verify browser expect --role button --name "Retry failed sections" --timeout 10000
+lobby-verify browser expect --role button --name "Retry the mods"
+lobby-verify browser expect --role button --name "Retry the players"
+lobby-verify browser expect --role button --name "Retry the operators"
+lobby-verify browser snapshot --full-page
+# One section's own Retry, and then the shared one, while the site takes five.
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=5&hold=1000"
+lobby-verify browser click --role button --name "Retry the players"
+lobby-verify browser expect --role heading --name "Players" --state focused --timeout 10000
+lobby-verify browser expect --role button --name "Retry the players" --absent --timeout 1000
+lobby-verify browser expect --role button --name "Retry the operators"
+lobby-verify browser click --role button --name "Retry failed sections"
+lobby-verify browser expect --role status --text "Operators and Backups loaded." --state focused --timeout 10000
+lobby-verify browser expect --role button --text "Retry" --absent --timeout 1000
+lobby-verify browser expect --role switch --name "Stand-in Builder in Survival"
+lobby-verify file access-stand-in.log --match '"method":"POST"' --match '"path":"/api/' --none
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit-off"
 ```
-
-On opening, two reads are refused: the operators and `/api/me`. Operators says it can't load. Nothing says that `/api/me` was refused. The links to the Launcher are missing, and Backups tells a Member who has the Launcher to ask someone else. On the return three are refused: the players, the operators and Creative's last restore. No read is sent again until the Member presses Retry.
 
 ### Family goals (`mc-goal-*`)
 

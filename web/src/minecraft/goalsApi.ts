@@ -3,8 +3,7 @@
 // minecraft-admin for Minecraft Admin's. Each answer is read strictly; one
 // that isn't the site's own is a failure, never a guess.
 import { parseGoalAnswer, parseSettings, type CounterId, type GoalRead, type Settings } from "./goals.ts";
-
-type Reply = { status: number; body: unknown } | null;
+import { pageRead, type Reply } from "./pageReads.ts";
 
 async function call(path: string, init?: RequestInit): Promise<Reply> {
   let res: Response;
@@ -48,7 +47,7 @@ export async function getGoal(world: string): Promise<GoalRead> {
 export type SettingsRead = { kind: "settings"; settings: Settings } | { kind: "lost"; why: "signed-out" | "denied" } | { kind: "failed" };
 
 export async function getSettings(world: string): Promise<SettingsRead> {
-  const reply = await call(`/api/minecraft/admin/goal?world=${encodeURIComponent(world)}`, { signal: AbortSignal.timeout(12_000) });
+  const reply = await pageRead(`/api/minecraft/admin/goal?world=${encodeURIComponent(world)}`);
   if (!reply) return { kind: "failed" };
   const why = lost(reply);
   if (why) return { kind: "lost", why };

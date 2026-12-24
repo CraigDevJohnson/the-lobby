@@ -2,6 +2,7 @@
 // the site's /api/minecraft/admin routes, which check the minecraft-admin
 // grant first (docs/minecraft-backend.md). Nothing here guesses: an entry the
 // page can't read is left out.
+import { pageRead } from "./pageReads.ts";
 
 const ID = /^[a-z][a-z0-9-]{0,31}$/;
 const ARCHIVE = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z\.tar\.gz$/;
@@ -361,20 +362,29 @@ export type Answer = { ok: true; status: number; body: unknown } | { ok: false; 
 export type Lost = "signed_out" | "no_access";
 export const lostAccess = (code: string): code is Lost => code === "signed_out" || code === "no_access";
 
-export async function ask(path: string, body?: unknown, signal?: AbortSignal): Promise<Answer> {
+function answered(status: number, body: unknown): Answer {
+  if (status >= 200 && status < 300) return { ok: true, status, body };
+  const code = (body as { code?: unknown } | null)?.code;
+  const known = typeof code === "string" && (status === 404 || status === 409 || lostAccess(code));
+  return { ok: false, code: known ? code : "unavailable" };
+}
+
+// look reads one of the admin routes, and ask sends one a change.
+export async function look(path: string): Promise<Answer> {
+  const reply = await pageRead(`/api/minecraft/admin/${path}`);
+  return reply ? answered(reply.status, reply.body) : { ok: false, code: "unavailable" };
+}
+
+export async function ask(path: string, body: unknown, signal?: AbortSignal): Promise<Answer> {
   try {
     const res = await fetch(`/api/minecraft/admin/${path}`, {
       credentials: "same-origin",
-      method: body === undefined ? "GET" : "POST",
-      headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
       signal,
     });
-    const answer: unknown = await res.json().catch(() => null);
-    if (res.ok) return { ok: true, status: res.status, body: answer };
-    const code = (answer as { code?: unknown } | null)?.code;
-    const known = typeof code === "string" && (res.status === 404 || res.status === 409 || lostAccess(code));
-    return { ok: false, code: known ? code : "unavailable" };
+    return answered(res.status, await res.json().catch(() => null));
   } catch {
     return { ok: false, code: "unavailable" };
   }
@@ -386,11 +396,11 @@ export function got<T>(a: Answer, parse: (raw: unknown) => T | null): Got<T> {
   return list === null ? { ok: false, code: "unavailable" } : { ok: true, list };
 }
 
-export const getPlayers = async () => got(await ask("players"), parsePlayers);
+export const getPlayers = async () => got(await look("players"), parsePlayers);
 
-export const getOperators = async () => got(await ask("operators"), parseOperators);
+export const getOperators = async () => got(await look("operators"), parseOperators);
 
-export const getArchives = async (world: string) => got(await ask(`archives?world=${encodeURIComponent(world)}`), parseArchives);
+export const getArchives = async (world: string) => got(await look(`archives?world=${encodeURIComponent(world)}`), parseArchives);
 
 // Each change answers the reason it didn't go through, or "" when it did.
 const reason = (a: Answer) => (a.ok ? "" : a.code);
