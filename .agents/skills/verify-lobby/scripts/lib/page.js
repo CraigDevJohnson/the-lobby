@@ -357,8 +357,9 @@ class Page {
     const base = {
       key: k.key,
       code: k.code,
+      // No native key code: with one, the Chrome app on a Mac takes Escape as
+      // its own and opens a tab in front of this one, which hides the page.
       windowsVirtualKeyCode: k.keyCode,
-      nativeVirtualKeyCode: k.keyCode,
       modifiers: k.modifiers,
     };
     this.nav = { started: false, done: false };
