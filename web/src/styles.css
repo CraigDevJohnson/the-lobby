@@ -698,12 +698,6 @@ a:hover {
   line-height: 1.05;
 }
 
-.lobby-lead {
-  margin-top: 0.4rem;
-  font-size: 1.1875rem;
-  font-weight: 600;
-}
-
 .lobby-status {
   display: flex;
   align-items: center;
@@ -907,12 +901,6 @@ a:hover {
 .lobby-cabinet .lobby-title {
   font-size: min(clamp(2.375rem, 6.2vw, 4.6rem), 19.75vw);
   font-weight: 760;
-}
-
-.lobby-cabinet .lobby-lead {
-  min-height: 1.5em;
-  margin-top: 0.75rem;
-  color: var(--seafoam);
 }
 
 /* The screen holds the selector (.cabinet-selector), drawn over its tiles. */
@@ -1523,8 +1511,8 @@ a:hover {
   }
 }
 
-/* A laptop's browser window is often shorter than 50rem. There the sign and
-   its lead give up some height, so Admin Tools start nearer the fold. */
+/* A laptop's browser window is often shorter than 50rem. There the sign gives
+   up some height, so Admin Tools start nearer the fold. */
 @media (max-height: 50rem) {
   .lobby-cabinet .lobby-intro {
     padding-block: 0.75rem 1rem;
@@ -1532,10 +1520,6 @@ a:hover {
 
   .lobby-cabinet .lobby-title {
     font-size: min(clamp(2.375rem, min(6.2vw, 8.5vh), 4.6rem), 19.75vw);
-  }
-
-  .lobby-cabinet .lobby-lead {
-    margin-top: 0.5rem;
   }
 }
 
