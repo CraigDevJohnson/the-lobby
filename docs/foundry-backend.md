@@ -35,7 +35,7 @@ The site checks the Member's grant first: `foundry` or `foundry-admin` to read t
   - `unresponsive`: the host is running but Foundry's join page has not answered, 10 minutes or more after the host started (or the backend can't tell when it started). The host is on but Foundry is not answering players: no world open, the license page after a rebuild, or a crash.
   - `unknown`: the backend could not read the host's state, or the host is running and the stop recorded on it could not be read, so a stop may be under way. It never guesses one.
 - `join_url`: the join page players open. Always present.
-- `started_at`: when the host last started, in UTC (RFC 3339). Present only while `checks.host` is `pending` or `running` and EC2 gave a start time; the page must not count on it.
+- `started_at`: when the host last started, in UTC (RFC 3339). Present only while `checks.host` is `pending` or `running` and EC2 gave a start time; the page must not count on it. Foundry Admin shows it as **On since 7:02 PM** while `state` is `ready` or `unresponsive`. The player page ignores it.
 - `checked_at`: when the backend finished looking, in UTC (RFC 3339).
 - `checks`: what the backend saw, for a detail line and for Craig:
   - `host`: the EC2 instance's state: `pending`, `running`, `stopping`, `stopped`, `shutting-down` or `unknown`.
@@ -53,9 +53,19 @@ The VIP Lobby's live line asks `GET /server` for a Member with the `foundry` gra
 
 ### `GET /admin/server`
 
-This route adds one optional field to the status from `GET /server`. When `state` is `ready`, `checks.users` counts people connected to the active world, including the GM. The controller omits the count unless it has a valid reading from this launch at most 30 seconds old. Start and stop responses never include it.
+This route adds two optional fields to the status from `GET /server`: `checks.users` and `idle_stop_at`. When `state` is `ready`, `checks.users` counts people connected to the active world, including the GM. The controller omits the count unless it has a valid reading from this launch at most 30 seconds old. Start and stop responses never include it.
 
 Foundry Admin uses the count only in the stop question. It accepts non-negative safe integers, including an explicit `0`. A missing or invalid count clears the previous one and leaves the original question.
+
+The backend stops the host after 60 minutes with nobody connected or no world open. `idle_stop_at`, at the top level, is when that is due, in UTC (RFC 3339, whole seconds):
+
+```json
+"idle_stop_at": "2026-10-13T19:40:00Z"
+```
+
+It is present only while the host is running, the backend's idle timer is counting, no stop is under way and nobody is connected. So its presence says that nobody is connected, which players are never told (foundry#78). `GET /server` and the start and stop responses never carry it.
+
+Foundry Admin shows it as **Stops by itself around 11:40 PM if nobody joins**, in the Member's time zone, rounded up to five minutes. A missing or invalid time, one before `started_at` or one that has passed shows no line. Without a confirmed `ready` or `unresponsive` status there is no line either.
 
 Only the configured site's IAM role session can read this route. The controller returns `404` with `{"code":"not_found"}` for other callers, including its local listener.
 
@@ -88,11 +98,11 @@ Every route always answers JSON with `Cache-Control: no-store`. Nothing about th
 
 ### `GET /api/foundry/server`
 
-The site calls `GET /server` for Members with the `foundry` or `foundry-admin` grant. The player page never receives a count, even for Members with both grants.
+The site calls `GET /server` for Members with the `foundry` or `foundry-admin` grant. The player page never receives a count or `idle_stop_at`, even for Members with both grants. The backend leaves both out of `GET /server`. The site also removes `idle_stop_at` from that answer, and from the answers to a start or stop, in case the backend sends it by mistake.
 
 | Answer | When |
 |---|---|
-| `200` with the backend's status | The backend answered `200` in full, as JSON within 64 KiB, with one of the states under `state` and a `join_url` that is exactly `https://host[:port]/join`, under those exact lowercase keys. Passed on as it is. Any other `200` is `tool_unavailable`. |
+| `200` with the backend's status | The backend answered `200` in full, as JSON within 64 KiB, with one of the states under `state` and a `join_url` that is exactly `https://host[:port]/join`, under those exact lowercase keys. Passed on as it is, less any `idle_stop_at`. Any other `200` is `tool_unavailable`. |
 | `404` `no_server` | The backend answered `404` with the code `no_server`. Only `{"code": "no_server"}` comes through; any other `404` is `tool_unavailable`. |
 | `401` `signed_out` | No Sign-in session, or one that no longer counts. |
 | `403` `no_access` | A Member with neither grant. |
@@ -106,7 +116,7 @@ Set `FOUNDRY_JOIN_URL` in both environments to the same `https://host[:port]/joi
 
 ### `GET /api/foundry/admin/server`
 
-The site checks the `foundry-admin` grant before calling `GET /admin/server`. A Member without it gets `403` `no_access`. The same response rules apply as for the player route. A valid status passes through with any `checks.users` intact. A backend `404` `not_found` becomes `503` `tool_unavailable` with the fallback `join_url` when configured.
+The site checks the `foundry-admin` grant before calling `GET /admin/server`. A Member without it gets `403` `no_access`. The same response rules apply as for the player route. A valid status passes through with any `checks.users` and `idle_stop_at` intact. A backend `404` `not_found` becomes `503` `tool_unavailable` with the fallback `join_url` when configured.
 
 ### `POST /api/foundry/server/start` and `POST /api/foundry/server/stop`
 
@@ -118,7 +128,7 @@ Starting and stopping, for Members with the `foundry-admin` grant, in this order
 | `401` `signed_out`, `403` `no_access`, `503` `access_unavailable` | As for the status. |
 | `400` `confirmation_required` | A stop whose body is not a JSON object of at most 1 KiB with `nobody_playing` set to `true`. The backend is never called. |
 | `503` `not_configured` | `FOUNDRY_BACKEND_URL` is unset. |
-| `202` or `200` with the backend's status | The backend began the change, or there was nothing to change. Passed on as it is, as JSON within 64 KiB, when it is a status: one of the states under `state` and a `join_url` that is exactly `https://host[:port]/join`, under those exact lowercase keys. A `202` must be in the change's own state, `starting` for a start and `stopping` for a stop. A `200` must be in a state with nothing to change: `starting`, `ready` or `unresponsive` for a start, `stopped` or `stopping` for a stop. Any other state is `tool_unavailable`. |
+| `202` or `200` with the backend's status | The backend began the change, or there was nothing to change. Passed on as it is, less any `idle_stop_at`, as JSON within 64 KiB, when it is a status: one of the states under `state` and a `join_url` that is exactly `https://host[:port]/join`, under those exact lowercase keys. A `202` must be in the change's own state, `starting` for a start and `stopping` for a stop. A `200` must be in a state with nothing to change: `starting`, `ready` or `unresponsive` for a start, `stopped` or `stopping` for a stop. Any other state is `tool_unavailable`. |
 | `404` `no_server` | As for the status. |
 | `409` with only the backend's `code` | The backend refused for a reason that route gives: `stopping` for a start, `starting` or `agent_offline` for a stop. Nothing else from the refusal comes through, and any other reason is `tool_unavailable`. |
 | `503` `tool_unavailable` | Anything else, as for the status, including a `409` without one of those codes, the backend's own `503`s and `400`. The message is "Foundry's server can't be changed right now". The page can't tell whether the change happened, so it reads the status rather than asking again. |

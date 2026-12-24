@@ -193,7 +193,7 @@ A notice goes with the next status answer, as before, and when the state it was 
 - Under 45rem the tabletop is left out and the space above the card and the controls is tighter. At 320×568, Start Foundry's label is in the first screen, with the foot of its face just below it.
 - For players is its heading and one line: **Players see this status on Foundry's page and open Foundry from there. They can't start or stop it.**, with "Foundry's page" linking to `/foundry`. No framed control.
 
-Not done here: an "On since" time and a quiet Open Foundry link on Foundry Admin, which #208 left to consider; the stop question's grouping and disabled answers, tracked in #199.
+Not done here: an "On since" time on Foundry Admin, which #208 left to consider and #265 added (below); a quiet Open Foundry link there, still open; the stop question's grouping and disabled answers, tracked in #199.
 
 ## Player page fixes, 2026-12-11 (#204)
 
@@ -225,3 +225,18 @@ Cancelling copies nothing. Where sharing is unavailable or refused, **Copy messa
 For [#264](https://github.com/CraigDevJohnson/the-lobby/issues/264), a confirmed `ready` status with `checks.users` adds **Foundry reports 2 connected.** or **Foundry reports nobody connected.** before the question. Without a current count, the question stands alone. Even at zero, the Member must choose **Keep it running** or **Nobody is, stop**.
 
 [foundry#78](https://github.com/CraigDevJohnson/foundry/issues/78) shipped no world field. The player page stays unchanged.
+
+## Foundry stops by itself, 2026-12-24 (#265)
+
+For [#265](https://github.com/CraigDevJohnson/the-lobby/issues/265), Craig chose on 2026-12-24 that the backend stops the host after 60 minutes with nobody connected, and after 60 minutes with no world open. A Member's own stop keeps its question and both answers.
+
+**Foundry Admin.** Under the meaning line, in the checked time's type, a confirmed Responding, Not answering or failed stop shows:
+
+- **On since 7:02 PM**, from `started_at`. On another day it reads **On since Tuesday at 7:02 PM**, then **On since Oct 13 at 7:02 PM**.
+- **Stops by itself around 11:40 PM if nobody joins**, from `idle_stop_at`, rounded up to five minutes because the stop comes at the backend's next look after that time.
+
+Each line needs its own field. Once the idle stop's time passes, its line goes, also while the page is open: the stop may be moments away or may not come. Both lines go when the state is stale or unconfirmed. A screen reader finds them in the card, but the page does not announce them.
+
+**Player page.** Stopped and Responding each say once **Foundry stops by itself after an hour with nobody in it.** The page never gives the time or says who is connected. On phones the space above Check availability is as tight as Foundry Admin's, so Open Foundry stays in the first screen at 390x844.
+
+Not done here: a "Keep it on until …" control.

@@ -7395,15 +7395,16 @@ a:hover {
 
 /* Until the first answer, the card keeps the room that answer takes in the
    usual states, so Check again and what follows the card stay put when it
-   lands: a state of two lines, when it was checked and a meaning of two
-   lines, and on Foundry Admin Start Foundry. A state on one line, or Stop
-   Foundry in place of Start, leaves the card a line or so shorter. */
+   lands: a state of two lines, when it was checked and the meaning, and on
+   Foundry Admin Start Foundry. A state on one line, or Stop Foundry in
+   place of Start, leaves the card a line or so shorter. On Foundry Admin
+   the host's times add their lines when they come. */
 .fd-state-checking {
   min-height: 2.1em;
 }
 
 .fd-answer-pending {
-  min-height: 5.8rem;
+  min-height: 8.875rem;
 }
 
 .fd-answer-pending-admin {
@@ -7459,6 +7460,21 @@ a:hover {
   font-weight: 600;
   line-height: 1.45;
   text-wrap: pretty;
+}
+
+/* When the host came on and when it will stop by itself, on Foundry Admin:
+   facts like the time above the meaning line, so they are set the same. */
+.fd-host-times {
+  margin-top: 0.75rem;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
+.fd-host-times p + p {
+  margin-top: 0.25rem;
 }
 
 /* A text link, not a button face: it goes to the page that starts Foundry

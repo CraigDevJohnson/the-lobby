@@ -2,6 +2,7 @@
 // backend say (docs/foundry-backend.md). Nothing here guesses: "ready" means
 // only that Foundry's join page answered, so the page says Foundry is
 // responding and never that a game is open.
+import { instant } from "../instant.ts";
 
 export const STATES = ["stopped", "starting", "ready", "stopping", "unresponsive", "unknown"] as const;
 export type BackendState = (typeof STATES)[number];
@@ -13,6 +14,8 @@ export type Status = {
   stopFailed?: boolean; // the latest stop sent since the host started failed, so the host stayed on
   agent?: "online" | "offline"; // whether the host's agent is connected, when the backend could tell; a stop needs it
   users?: number;
+  startedAt?: number; // when the host last started, in ms
+  idleStopAt?: number; // when the backend will stop the host if nobody joins, in ms
 };
 
 // What one status check came back with.
@@ -45,23 +48,28 @@ export function joinLink(v: unknown): string | undefined {
   return url.href;
 }
 
-function time(v: unknown): number | undefined {
-  if (typeof v !== "string") return undefined;
-  const t = Date.parse(v);
-  return Number.isFinite(t) ? t : undefined;
-}
-
 // parseStatus reads the backend's status. Anything without a known state is
 // null, which the page treats like a backend that did not answer.
 export function parseStatus(raw: unknown): Status | null {
   if (!raw || typeof raw !== "object") return null;
-  const r = raw as { state?: unknown; join_url?: unknown; checked_at?: unknown; checks?: unknown };
+  const r = raw as {
+    state?: unknown;
+    join_url?: unknown;
+    checked_at?: unknown;
+    started_at?: unknown;
+    idle_stop_at?: unknown;
+    checks?: unknown;
+  };
   if (!isState(r.state)) return null;
   const status: Status = { state: r.state };
   const link = joinLink(r.join_url);
   if (link) status.joinUrl = link;
-  const checked = time(r.checked_at);
+  const checked = instant(r.checked_at);
   if (checked !== undefined) status.checkedAt = checked;
+  const started = instant(r.started_at);
+  if (started !== undefined) status.startedAt = started;
+  const idleStop = instant(r.idle_stop_at);
+  if (idleStop !== undefined && (started === undefined || idleStop >= started)) status.idleStopAt = idleStop;
   if (r.checks && typeof r.checks === "object") {
     const { stop, agent, users } = r.checks as Record<string, unknown>;
     if (stop === "failed") status.stopFailed = true;
@@ -109,6 +117,8 @@ export type Reading = {
   receivedAt: number; // when this page got it, by this browser's clock
   stopFailed?: boolean; // a stop sent earlier failed and the host is still on
   users?: number; // only for Foundry Admin's stop question
+  startedAt?: number; // only for Foundry Admin's "On since"
+  idleStopAt?: number; // only for Foundry Admin's "Stops by itself"
 };
 
 // Everything the page knows about Foundry on this visit.
@@ -129,36 +139,41 @@ export function forget(p: Picture, a: Answer): Picture {
   return a.kind === "access-failed" ? p : EMPTY;
 }
 
-// A failed check leaves the last confirmed state on the card, but the
-// count belongs only to the check that reported it.
-function withoutCount(last: Reading | null): Reading | null {
-  if (last?.users === undefined) return last;
-  const { users: _, ...reading } = last;
+// A failed check leaves the last confirmed state on the card, but who was
+// connected belongs only to the check that reported it: the count, and the
+// idle stop, which the backend sends only while nobody is.
+function withoutConnected(last: Reading | null): Reading | null {
+  if (!last) return last;
+  const { users: _, idleStopAt: __, ...reading } = last;
   return reading;
 }
 
 // take folds an answer into what the page knows. Null means the answer was
 // about access or setup, and nothing about Foundry stays on screen. Only
-// Foundry Admin keeps a failed stop or a count.
+// Foundry Admin keeps a failed stop, a count, or the host's times.
 export function take(p: Picture, a: Answer, at: number, admin = false): Picture | null {
   switch (a.kind) {
     case "status": {
       const link = a.status.joinUrl ?? p.link;
       if (a.status.state === "unknown") {
-        return { last: withoutCount(p.last), failedAt: at, failedCheckedAt: a.status.checkedAt, link };
+        return { last: withoutConnected(p.last), failedAt: at, failedCheckedAt: a.status.checkedAt, link };
       }
       const last: Reading = { state: a.status.state, checkedAt: a.status.checkedAt ?? at, receivedAt: at };
-      // A failed stop is only news while the server is on: it is what Stop
-      // Foundry is offered again for. A host that stopped some other way
-      // may still carry the record.
-      if (admin && a.status.stopFailed && (last.state === "ready" || last.state === "unresponsive")) last.stopFailed = true;
+      if (admin && (last.state === "ready" || last.state === "unresponsive")) {
+        // A failed stop is only news while the server is on: it is what Stop
+        // Foundry is offered again for. A host that stopped some other way
+        // may still carry the record.
+        if (a.status.stopFailed) last.stopFailed = true;
+        if (a.status.startedAt !== undefined) last.startedAt = a.status.startedAt;
+        if (a.status.idleStopAt !== undefined) last.idleStopAt = a.status.idleStopAt;
+      }
       if (admin && last.state === "ready" && a.status.users !== undefined) last.users = a.status.users;
       return { last, failedAt: null, link };
     }
     case "no-server":
       return { last: { state: "gone", checkedAt: at, receivedAt: at }, failedAt: null, link: p.link };
     case "unavailable":
-      return { last: withoutCount(p.last), failedAt: at, link: a.joinUrl ?? p.link };
+      return { last: withoutConnected(p.last), failedAt: at, link: a.joinUrl ?? p.link };
     default:
       return null;
   }
@@ -228,14 +243,17 @@ const MARKS: Record<Shown, Mark> = {
   "stop-failed": "problem",
 };
 
+// The rule as players hear it. It says nothing of who is connected now, or
+// when: only Foundry Admin is told that.
+const STOPS_BY_ITSELF = "Foundry stops by itself after an hour with nobody in it.";
+
 // What each state means: on Foundry for joining, on Foundry Admin for the
 // Member who starts and stops it, with what to do next. Players can't start
 // Foundry, so they're told who does and how to reach him.
 const MEANINGS: { player: Record<Confirmed, string>; admin: Record<Shown, string> } = {
   player: {
-    ready: "Its join page is answering. Whether a game is open yet, you’ll see in Foundry.",
-    stopped:
-      "It isn’t running, so there’s no game to join yet. Craig starts it before a game, so message him if you’re expecting one.",
+    ready: `Its join page is answering. Whether a game is open yet, you’ll see in Foundry. ${STOPS_BY_ITSELF}`,
+    stopped: `It isn’t running, so there’s no game to join yet. ${STOPS_BY_ITSELF} Craig starts it before a game, so message him if you’re expecting one.`,
     starting: "It’s on its way up. This page checks again every few seconds.",
     stopping: "There’s no game to join while it shuts down.",
     unresponsive: "Its server is on, but Foundry’s join page isn’t answering. If this lasts, message Craig.",
@@ -341,10 +359,9 @@ const OPEN_ANYWAY = {
   admin: "Players can still try opening it from Foundry’s page.",
 };
 
-// when writes a moment for "Checked …": the time alone on the same day,
-// with the weekday within a week, and with the date beyond that. Foundry
-// Admin asks for `seconds`, so two checks a few seconds apart read apart.
-export function when(at: number, now: number, locale?: string, timeZone?: string, seconds = false): string {
+// dayAndTime writes a moment's time, and its day when that isn't today: the
+// weekday within a week, and the date beyond that.
+function dayAndTime(at: number, now: number, locale?: string, timeZone?: string, seconds = false) {
   const t = new Intl.DateTimeFormat(locale, {
     hour: "numeric",
     minute: "2-digit",
@@ -352,12 +369,48 @@ export function when(at: number, now: number, locale?: string, timeZone?: string
     timeZone,
   }).format(at);
   const day = (ms: number) => new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone }).format(ms);
-  if (day(at) === day(now)) return `at ${t}`;
+  if (day(at) === day(now)) return { time: t };
   const d =
     Math.abs(now - at) < 6 * 24 * 60 * 60_000
       ? new Intl.DateTimeFormat(locale, { weekday: "long", timeZone }).format(at)
       : new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone }).format(at);
-  return `on ${d} at ${t}`;
+  return { day: d, time: t };
+}
+
+// when writes a moment for "Checked …". Foundry Admin asks for `seconds`, so
+// two checks a few seconds apart read apart.
+export function when(at: number, now: number, locale?: string, timeZone?: string, seconds = false): string {
+  const { day, time } = dayAndTime(at, now, locale, timeZone, seconds);
+  return day ? `on ${day} at ${time}` : `at ${time}`;
+}
+
+const FIVE_MINUTES = 5 * 60_000;
+
+export type HostTime = { at: number; text: string };
+export type HostTimes = { onSince?: HostTime; stopsBy?: HostTime };
+
+// hostTimes is when the host came on and when it will stop by itself, for
+// Foundry Admin's card (take keeps neither for the player page). Only a
+// confirmed state has them. The backend looks every few minutes, so the stop
+// comes a little after its time: the estimate rounds up to five minutes, and
+// a time that has already passed is no longer said. It is under an hour away,
+// so it never names the day.
+export function hostTimes(a: Availability, now: number, locale?: string, timeZone?: string): HostTimes {
+  if (a.kind !== "confirmed") return {};
+  const { startedAt, idleStopAt } = a.reading;
+  const times: HostTimes = {};
+  if (startedAt !== undefined) {
+    const { day, time } = dayAndTime(startedAt, now, locale, timeZone);
+    times.onSince = { at: startedAt, text: `On since ${day ? `${day} at ` : ""}${time}` };
+  }
+  if (idleStopAt !== undefined && idleStopAt > now) {
+    const at = Math.ceil(idleStopAt / FIVE_MINUTES) * FIVE_MINUTES;
+    times.stopsBy = {
+      at: idleStopAt,
+      text: `Stops by itself around ${dayAndTime(at, at, locale, timeZone).time} if nobody joins`,
+    };
+  }
+  return times;
 }
 
 export function canTellFoundry(a: Availability | null): boolean {

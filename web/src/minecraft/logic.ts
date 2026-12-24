@@ -1,6 +1,7 @@
 // What the Minecraft Launcher shows, worked out from what the backend says
 // (docs/minecraft-backend.md). Nothing here guesses: a state the backend did
 // not send is "unknown", and a connection value it did not send is absent.
+import { instant } from "../instant.ts";
 
 export const STATES = ["stopped", "starting", "ready", "stopping", "maintenance", "failed", "unknown"] as const;
 export type ServerState = (typeof STATES)[number];
@@ -40,17 +41,6 @@ function endpoint(v: unknown): Endpoint | undefined {
   return n === undefined ? { address: a } : { address: a, port: n };
 }
 
-const RFC3339 = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i;
-
-function idleStopTime(value: unknown): number | undefined {
-  if (typeof value !== "string" || !RFC3339.test(value)) return undefined;
-  const instant = Date.parse(value);
-  // Date.parse rolls February 30 into March. Check the date before applying the offset.
-  const date = value.slice(0, 10);
-  if (!Number.isFinite(instant) || instant < 0 || !new Date(date).toISOString().startsWith(date)) return undefined;
-  return instant;
-}
-
 // parseStatus reads the backend's status. Anything unreadable is null, which
 // the page treats like a backend that did not answer.
 export function parseStatus(raw: unknown): ServerStatus | null {
@@ -60,7 +50,7 @@ export function parseStatus(raw: unknown): ServerStatus | null {
   const name = typeof r.name === "string" && r.name.trim() ? r.name.trim() : UNNAMED;
   const status: ServerStatus = { name, state: r.state, connection: {} };
   if (r.state === "ready") {
-    const at = idleStopTime(r.idle_stop_at);
+    const at = instant(r.idle_stop_at);
     if (at !== undefined) status.idleStopAt = at;
   }
   if (r.state === "unknown" && isState(r.last_known) && r.last_known !== "unknown") {
