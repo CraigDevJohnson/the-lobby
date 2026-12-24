@@ -39,6 +39,16 @@ const screens: Record<Page, ReactNode> = {
   devices: <FamilyDevices />,
 };
 
+// Let's Plan Soccer as it opens for a browser that sent a Sign-in session
+// cookie. The server sends it as soccer-member.html (internal/web/ui.go).
+export function renderSoccerForMember(): string {
+  return renderToString(
+    <StrictMode>
+      <LetsPlanSoccer signedIn />
+    </StrictMode>,
+  );
+}
+
 // A notice is a sign-in outcome for the welcome to explain.
 export function render(page: Page, notice?: SignInNotice): string {
   const screen = page === "welcome" && notice ? <WelcomePage notice={notice} /> : screens[page];

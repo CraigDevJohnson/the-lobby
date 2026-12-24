@@ -43,6 +43,7 @@ import { activeListFull, wishHeadingID, ListName, ListNotes, ReceivedWishes, Wis
 import { WhoseWish } from "./WhoseWish";
 import { YourPurchases } from "./YourPurchases";
 import "./wish.css";
+import { Identity } from "../Identity";
 
 // What the page shows: the check of access, the family's lists, or why they
 // can't show. lost is the site's answer that access is gone, kept while an
@@ -182,7 +183,7 @@ export function WishLists() {
       )}
       <header className="page-header">
         <div className="page-header-inner">
-          <a className="identity identity-compact" href="/">The Lobby</a>
+          <Identity member={!signedOut} />
           {!signedOut && (
             <nav className="wish-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">Back to Tools</a>

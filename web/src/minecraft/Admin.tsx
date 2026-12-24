@@ -58,6 +58,7 @@ import { SLOW_AFTER, type Lost } from "./adminTools";
 import { usePageRestores } from "./RestoreRecord";
 import { beginSignOut, confirmSignOut, watchSignOut } from "./draftGuard";
 import { useFocusNext, useFocusOnRemoval } from "./focusNext";
+import { Identity } from "../Identity";
 
 // Minecraft Admin (.impeccable/surfaces/route-minecraft.md, "Mods, 2026-11-10"): each
 // world's mods, each switched on or off for that world from its next start,
@@ -125,9 +126,7 @@ function AdminHeader({ signedOut }: { signedOut: boolean }) {
   return (
     <header className="page-header">
       <div className="page-header-inner">
-        <a className="identity identity-compact" href="/">
-          The Lobby
-        </a>
+        <Identity member={!signedOut} />
         {!signedOut && (
           <nav className="mc-header-nav" aria-label="Account and Tools">
             <a className="page-back mca-back-to-tools" href="/">

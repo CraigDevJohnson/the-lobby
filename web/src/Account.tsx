@@ -4,6 +4,7 @@ import { Confirm } from "./Confirm";
 import { useFocusNext } from "./minecraft/focusNext";
 import { SignOut } from "./SignOut";
 import { ToolFooter } from "./ToolChrome";
+import { Identity } from "./Identity";
 
 // Your devices: where a Member is signed in, and one button to sign out the
 // others. It is a page, not a Tool: no grant, and The VIP Lobby doesn't list
@@ -129,9 +130,7 @@ export function Account() {
     <div className="page account">
       <header className="page-header">
         <div className="page-header-inner">
-          <a className="identity identity-compact" href="/">
-            The Lobby
-          </a>
+          <Identity member={view.kind !== "signed-out"} />
           {/* Sign out is there from the start, so the header doesn't shift
               when the first answer lands. */}
           {view.kind !== "signed-out" && (

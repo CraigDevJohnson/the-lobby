@@ -4,6 +4,8 @@ import { pageFor, type Page } from "./pages";
 import { signInNotice } from "./signin";
 import "./styles.css";
 
+const root = document.getElementById("root")!;
+
 // Each page downloads only its own screen. PAGES names the same modules, so
 // the build can link their files from the prerendered HTML.
 const screens: Record<Page, () => Promise<ReactNode>> = {
@@ -14,7 +16,10 @@ const screens: Record<Page, () => Promise<ReactNode>> = {
   checking: () => import("./App").then(({ App }) => <App />),
   "not-found": () => import("./NotFound").then(({ NotFound }) => <NotFound />),
   privacy: () => import("./Privacy").then(({ Privacy }) => <Privacy />),
-  soccer: () => import("./soccer/LetsPlanSoccer").then(({ LetsPlanSoccer }) => <LetsPlanSoccer />),
+  soccer: () =>
+    import("./soccer/LetsPlanSoccer").then(({ LetsPlanSoccer }) => (
+      <LetsPlanSoccer signedIn={root.dataset.signedIn !== undefined} />
+    )),
   minecraft: () => import("./minecraft/Launcher").then(({ Launcher }) => <Launcher />),
   "minecraft-admin": () => import("./minecraft/Admin").then(({ MinecraftAdmin }) => <MinecraftAdmin />),
   foundry: () => import("./foundry/Foundry").then(({ Foundry }) => <Foundry />),
@@ -27,7 +32,6 @@ const screens: Record<Page, () => Promise<ReactNode>> = {
   devices: () => import("./Devices").then(({ FamilyDevices }) => <FamilyDevices />),
 };
 
-const root = document.getElementById("root")!;
 // The prerendered HTML stays on screen while the screen downloads, and React
 // takes it over in place once it has arrived (ADR 0003). In `npm run dev`
 // there is no prerender.

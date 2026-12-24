@@ -45,6 +45,7 @@ import {
 } from "./logic";
 import { variants, type Variant } from "./plot";
 import { WorldPlot } from "./WorldPlot";
+import { Identity } from "../Identity";
 
 // The Minecraft Launcher (.impeccable/surfaces/route-minecraft.md, "The board", in
 // the block motif of DESIGN.md): which worlds are up, start the one I want,
@@ -520,9 +521,7 @@ export function Launcher() {
     <div className="page minecraft">
       <header className="page-header">
         <div className="page-header-inner">
-          <a className="identity identity-compact" href="/">
-            The Lobby
-          </a>
+          <Identity member={member} />
           {view.kind !== "signed-out" && (
             <nav className="mc-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">

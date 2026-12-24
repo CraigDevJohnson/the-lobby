@@ -7,6 +7,7 @@ import { Robot } from "./Robot";
 import { SignOut } from "./SignOut";
 import { SECTIONS, type Collection, type ToolEntry } from "./tools";
 import { useCabinet } from "./useCabinet";
+import { Identity } from "./Identity";
 
 const [YOURS, ADMIN] = SECTIONS;
 
@@ -37,9 +38,7 @@ export function VipLobby({
     <div className="lobby lobby-cabinet" ref={root}>
       <header className="lobby-header">
         <div className="lobby-header-inner">
-          <a className="identity identity-compact" href="/">
-            The Lobby
-          </a>
+          <Identity member current />
           <SignOut />
         </div>
       </header>
