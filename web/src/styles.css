@@ -4070,9 +4070,14 @@ a:hover {
   height: 1.75rem;
 }
 
+/* A word too wide for its tab breaks, so no word runs past the tab. */
 .mc-tab-text {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.125rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .mc-tab-label {
@@ -4107,6 +4112,13 @@ a:hover {
   .mc-tab-label {
     font-size: 1rem;
     text-wrap: balance;
+  }
+
+  /* The last tab has no neighbour after it, so its words may use half of
+     its edge before one of them breaks. */
+  .mc-tab:last-of-type .mc-tab-text {
+    max-width: calc(100% + 0.1875rem);
+    margin-inline-end: -0.1875rem;
   }
 }
 
@@ -7741,6 +7753,14 @@ a:hover {
     white-space: normal;
   }
 
+}
+
+/* The longest word in the tabs is "PlayStation,", about 4.5rem wide and
+   4.8rem in the fallback font. Where the bar has 15rem or less, three
+   tabs side by side no longer hold it, so the tabs stack, each glyph beside
+   its words. This goes by the bar, not the window, so a scrollbar makes no
+   difference. */
+@container (max-width: 15rem) {
   .mc-tabs {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -7755,6 +7775,14 @@ a:hover {
 
   .mc-tabs[data-marker] .mc-tab[aria-checked="true"]::after {
     border-top: 4px solid var(--seafoam);
+  }
+}
+
+/* Where the bar is too narrow for a glyph beside that word, the glyph goes
+   back over the words. */
+@container (max-width: 6.5rem) {
+  .mc-tab {
+    flex-direction: column;
   }
 }
 
