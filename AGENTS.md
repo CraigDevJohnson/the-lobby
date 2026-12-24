@@ -25,6 +25,7 @@ The site behind craigdevjohnson.com: a Go server on AWS Lambda, behind Cloudflar
 - Deploys run in GitHub Actions: a merge to `main` deploys dev, and production waits for Craig's approval ([docs/pipeline.md](docs/pipeline.md)).
 - The repository and its Actions logs are public. Keep email addresses, tokens, calendar links (Session links and Member links) and other personal details out of code, issues, pull requests and logs.
 - Screen design follows [PRODUCT.md](PRODUCT.md), [DESIGN.md](DESIGN.md), the [surface briefs](.impeccable/surfaces/) and the mockups in `.impeccable/`. Give Impeccable a source file or a target like `route:/minecraft`. For `/`, use `web/src/Welcome.tsx` for the public welcome or `web/src/VipLobby.tsx` for the signed-in lobby.
+- Impeccable Live takes `web/` as the app and reads the component previews from there, so `web/.impeccable/design.json` is a link to `.impeccable/design.json`. Edit the file in the root and keep the link.
 - If your session starts in another repository, Impeccable's edit hook can skip files here. Before committing screen changes in that case, run `detect --changed` from this checkout's root with the Impeccable skill's `scripts/impeccable` launcher.
 
 ## Agent skills
