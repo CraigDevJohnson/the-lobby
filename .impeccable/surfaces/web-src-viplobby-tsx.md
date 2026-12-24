@@ -7,7 +7,7 @@ related_targets: ["route:/lobby/admin","web/src/lobby/Admin.tsx"]
 
 # The VIP Lobby design brief
 
-Craig approved access, grouping, and state behavior on 2026-10-08. On 2026-11-11, Craig selected **Arcade Cabinet** from five overdrive variants, and the same day chose **Attract Mode** from three overdrive directions to bring it to life. The accepted layout is implemented in `web/src/VipLobby.tsx` and `web/src/styles.css`; its living cabinet adds `web/src/useCabinet.ts`, `web/src/CabinetArt.tsx` and `web/src/cabinet.ts`.
+Craig approved access, grouping, and state behavior on 2026-10-08. On 2026-11-11, Craig selected **Arcade Cabinet** from five overdrive variants, and the same day chose **Attract Mode** from three overdrive directions to bring it to life. The accepted layout is implemented in `web/src/VipLobby.tsx` and `web/src/styles.css`; its living cabinet adds `web/src/useCabinet.ts`, `web/src/CabinetArt.tsx` and `web/src/cabinet.ts`. On 2026-12-24, Craig asked for one live line on each granted Tool's tile (#280), which amends this brief's rule against server status: see [Live lines](#live-lines-2026-12-24).
 
 Target: the signed-in state of `/`. Mode: Operate. This extends the confirmed [landing-page brief](route.md) and [product context](../../PRODUCT.md).
 
@@ -34,11 +34,11 @@ Only expose destinations that are ready to use. The [original Grouped Cards prev
 
 **Arcade Cabinet** keeps both Tool groups in one pale seafoam enclosure. A compact navy header contains The Lobby identity, a pale link to Your devices and a pale Sign out control (#275). The centred title uses Rubik 760 at up to 4.6rem, with “Choose a Tool.” in seafoam beneath it when there are Tools to choose between. Its line stays, empty, while access is checked, after a failed check and when there is one Tool, so the cabinet doesn't move when the Tools arrive. On a window under 50rem tall the title shrinks with the height, to no less than 2.375rem, and the space around it tightens.
 
-The cabinet, header, and footer content share a 67rem maximum width. Tiles use an auto-filling grid with a 12rem minimum column width and 0.875rem gaps, so both sections share the same columns and Admin Tools line up under Your Tools. Each seafoam tile pairs the full Tool name in bold Rubik, centred in the tile, with its glyph and a custard Open control, full width above 35rem. The Let’s Plan Soccer tile also carries its tagline, **Link. Plan. Score**, under the name. Section labels are 1.25rem at weight 650 with a navy rule underneath. The grid keeps its order after filtering and a single tile fills the row.
+The cabinet, header, and footer content share a 67rem maximum width. Tiles use an auto-filling grid with a 12rem minimum column width and 0.875rem gaps, so both sections share the same columns and Admin Tools line up under Your Tools. Each seafoam tile pairs the full Tool name in bold Rubik, centred in the tile, with its glyph and a custard Open control, full width above 35rem. The Let’s Plan Soccer tile also carries its tagline, **Link. Plan. Score**, under the name, until its live line takes that place. Section labels are 1.25rem at weight 650 with a navy rule underneath. The grid keeps its order after filtering and a single tile fills the row.
 
 Local Co-op's navy outlines and type, seafoam surfaces, and custard controls with coral bases carry the design. The navy footer holds a custard Privacy link and the decorative 40px robot. Glyphs are 3.75rem on desktop and 3rem at 40rem and below.
 
-Keep the recognizable glyphs and full labels together, especially for Minecraft Launcher versus Minecraft Admin and Foundry versus Foundry Admin. The signature interaction is the living cabinet: picking a tile closes a navy selector around it, plays its glyph's move, runs the marquee and leans the deck's joystick; pressing Open keeps its tactile sink, flashes the marquee and grows the tile into a launch screen while the Tool loads. The layout introduces no server status, activity feed, recent-use history, search, personalization controls, or Tool-specific operations.
+Keep the recognizable glyphs and full labels together, especially for Minecraft Launcher versus Minecraft Admin and Foundry versus Foundry Admin. The signature interaction is the living cabinet: picking a tile closes a navy selector around it, plays its glyph's move, runs the marquee and leans the deck's joystick; pressing Open keeps its tactile sink, flashes the marquee and grows the tile into a launch screen while the Tool loads. The layout introduces no activity feed, recent-use history, search, personalization controls, or Tool-specific operations, and no server status beyond the one read-only line on a granted Tool's tile.
 
 ## Attract Mode
 
@@ -46,12 +46,31 @@ Craig chose this direction on 2026-11-11, quoted as offered: "Stays in the flat 
 
 The build makes one deliberate change: the marquee rests with every other bulb lit instead of idling in a slow chase, because motion that starts on its own must stop within five seconds (WCAG 2.2.2) and this page carries no pause control. It adds three small things the option did not name: the tiles rise into place as the Member's Tools arrive (fully drawn from the first frame), the marquee chases on that arrival, and the host greets the first pick after 12 seconds without one, as well as jumping when Open is pressed. [DESIGN.md](../../DESIGN.md) records the measurements and timings under "The living cabinet".
 
+## Live lines, 2026-12-24
+
+Craig asked on 2026-12-24 for each granted Tool's tile to say how its Tool is now, before anyone opens it (#280). One short, read-only line per granted Tool is allowed on this page. It never blocks the tiles. The rest of the list above is still out: no count, no "New" line, no feed and no control on the tile.
+
+| Tool | Its line |
+| --- | --- |
+| Let's Plan Soccer | The next game of the Member's Remembered teams, such as "Next game Tue 7:15, Field 3", in Boise time. A game six or more days away also gives its date, "Next game Thu 31 Dec 7:00, Field 4". |
+| Minecraft Launcher | The Worlds that are running, such as "Survival and Creative are running", or else the ones that are starting, or else "All Worlds off". |
+| Foundry | "Up", "Off", "Starting" or "Stopping". |
+
+- PLACE: under the Tool's name, where a tagline goes, in the tagline's type. A line takes the tagline's place. It has no icon, dot, colour or motion of its own, so the words carry the state.
+- ORDER: the tiles, their Open controls and the arrival motion come first. The page asks for the lines once the Tools are on screen, and all of them arrive together.
+- TRUTH: a line says only what the Tool's backend confirms. Without that there is no line, and the tile doesn't say why: the Tool's own page does.
+- HEARD: one hidden status, there before the lines are, reads each Tool's name and line once, and again only when a line changes. The Open link's name stays as it was, and focus doesn't move.
+
 ## States and ranges
 
 - **Checking access:** show a stable, labelled loading state without private Tool names. Public `/soccer` remains available independently of sign-in.
 - **Normal access:** show Let's Plan Soccer and the eligible private entries. The all-five example is the current largest planned collection, not a fixed number of slots.
 - **No grants:** a Member Craig has given no Tools sees Let's Plan Soccer normally and a short line saying Craig hasn't given them any Tools yet. A Member whose only grant is Let's Plan Soccer, or whose grants are for Tools not ready yet, sees Let's Plan Soccer without it. Omit the Admin Tools section.
 - **Access check fails:** show a plain error and Retry. A check with no answer after 10 seconds fails too. A Retry that fails again says it checked just now, and from the second one it also suggests signing out and in again, or letting Craig know. Do not treat failure as an empty collection or reveal previously authorized private entries as if access were confirmed.
+- **Lines on their way:** the tiles are whole and Open works. Each shows its tagline, or nothing under its name, until the lines arrive, which takes up to six seconds.
+- **A backend is down or slow:** that Tool has no line and its tile stays as it was. The other Tools' lines still show, at six seconds at the latest.
+- **No line:** Wish Lists and the Admin Tools have none. Let's Plan Soccer has none without a Remembered team or a game to come, and Minecraft Launcher and Foundry have none in a state their backend can't confirm. The tile shows its tagline or nothing.
+- **Coming back to the page:** the lines on screen stay until the new ones arrive. A Tool whose line can't be read again loses it. A failed access check, a sign-out or another Member takes every line away.
 - **Access changes:** re-render the permitted collection when updated access is known. A removed grant must not remain usable through a stale screen; the server checks every protected action.
 - **Sign-out or expiry:** return to the public welcome and remove private Tool content. Preserve the recovery behavior described in the parent brief for sign-in failures.
 
@@ -63,7 +82,7 @@ Use standard links and buttons. Each Tool tile expands the hit area of its Open 
 
 Tab visits the tiles in order. Arrow keys also move between tiles, like a joystick: left and right stay in the row, up and down go to the next row that way even when it holds one tile, and an arrow with no tile that way scrolls as usual. With the cabinet's script running, its selector is the focus cursor and the tile's own ring steps aside; without script, or in forced colours, the ring outlines the focused tile. A page scrolled by the keyboard or assistive technology under a resting pointer does not move the selector off the focused tile, and while the script runs only the picked tile takes the leaf-mid fill. Open navigates at once. The launch screen only decorates the wait: it never delays or replaces the navigation, skips clicks that open a new tab or window, takes the focus so assistive technology hears "Opening" and the Tool's name (its drawing stays hidden), and makes the lobby underneath inert while it shows. Escape, a back/forward restore, the opened Tool disappearing, or 8 seconds without a navigation hand the lobby back, with focus where it was.
 
-On narrower screens, let the grid reduce its columns and finish with one tile per row. Above 35rem, tiles have a 13rem minimum height. At 35rem and below, each tile is one row, the glyph beside the name and Open at its end, and its height follows the content. Open drops below the name only when the name's longest word leaves it no room, and at 22rem and below it always takes a row of its own. Open controls remain at least 3rem tall. Keep Your Tools before Admin Tools and allow long names to wrap.
+On narrower screens, let the grid reduce its columns and finish with one tile per row. Above 35rem, tiles have a 13rem minimum height, and each of Your Tools keeps room for three rows under its name, so nothing moves when a line fills in. At 35rem and below, each tile is one row, the glyph beside the name and Open at its end, and its height follows the content, a line that wraps included. Open drops below the name only when the name's longest word leaves it no room, and at 22rem and below it always takes a row of its own. Open controls remain at least 3rem tall. Keep Your Tools before Admin Tools and allow long names to wrap.
 
 Keep focus visible and distinct, text contrast sufficient, and decorative glyphs or character art out of the accessibility tree when adjacent text already names their purpose. Motion answers the Tools arriving, a pick or a press, settles within 2.5 seconds, never delays the collection or a navigation, and stops entirely under reduced-motion preferences. These are acceptance conditions to verify during implementation, not completed accessibility tests.
 

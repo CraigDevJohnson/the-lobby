@@ -181,8 +181,9 @@ const TOPICS = [
           If Craig gives you Let’s Plan Soccer, The Lobby keeps the Teams you remember with your address.
         </p>
         <p>
-          Let’s Plan Soccer checks those Team IDs with the league for a daily update or when a calendar app fetches an
-          existing Member link. When a Team moves to its next Session, The Lobby keeps the new Team ID and the one before it.
+          Let’s Plan Soccer checks those Team IDs with the league for a daily update, when you open The VIP Lobby, or
+          when a calendar app fetches an existing Member link. When a Team moves to its next Session, The Lobby keeps
+          the new Team ID and the one before it.
         </p>
       </>
     ),

@@ -1,5 +1,6 @@
 import { useRef, type CSSProperties, type Ref } from "react";
 import { ControlDeck, LaunchScreen, Marquee, Selector } from "./CabinetArt";
+import { spokenLines, type Lines } from "./glance";
 import { ToolGlyph } from "./glyphs";
 import { Robot } from "./Robot";
 import { SignOut } from "./SignOut";
@@ -10,11 +11,12 @@ const [YOURS, ADMIN] = SECTIONS;
 
 // retries counts the checks that failed again after the first failure, so
 // the page can say the check ran again rather than look unchanged, and after
-// the second say what else to try.
+// the second say what else to try. email is whose Tools and lines these are.
+// lines come after the Tools, and a Tool without one shows its tagline.
 export type LobbyState =
   | { kind: "checking" }
   | { kind: "failed"; retrying: boolean; retries: number }
-  | { kind: "ready"; collection: Collection };
+  | { kind: "ready"; email: string; collection: Collection; lines: Lines };
 
 export function VipLobby({
   state,
@@ -65,6 +67,11 @@ export function VipLobby({
             )}
             {ready && "Your Tools are ready."}
           </p>
+          {/* Here before the lines are, so their arrival is read out, once: the
+              text changes only when a line does. */}
+          <p className="visually-hidden" role="status">
+            {ready && spokenLines(shown, state.lines)}
+          </p>
 
           {state.kind === "failed" && (
             <div ref={problemRef} className="lobby-problem" role="alert">
@@ -93,7 +100,7 @@ export function VipLobby({
 
           {state.kind === "ready" && (
             <>
-              <ToolSection id="your-tools" title={YOURS.title} tools={state.collection.yours} first={0}>
+              <ToolSection id="your-tools" title={YOURS.title} tools={state.collection.yours} lines={state.lines} first={0}>
                 {state.collection.noGrants && (
                   <p className="lobby-note">Craig hasn’t given you any Tools yet. Let’s Plan Soccer is open to everyone.</p>
                 )}
@@ -103,6 +110,7 @@ export function VipLobby({
                   id="admin-tools"
                   title={ADMIN.title}
                   tools={state.collection.admin}
+                  lines={state.lines}
                   first={state.collection.yours.length}
                 />
               )}
@@ -129,12 +137,14 @@ function ToolSection({
   id,
   title,
   tools,
+  lines,
   first,
   children,
 }: {
   id: string;
   title: string;
   tools: ToolEntry[];
+  lines: Lines;
   first: number; // this section's first tile in the whole collection, for the boot-up stagger
   children?: React.ReactNode;
 }) {
@@ -144,20 +154,24 @@ function ToolSection({
         {title}
       </h2>
       <ul className="tool-grid">
-        {tools.map((t, i) => (
-          <li key={t.id} className="tool-card" data-tool={t.id} style={{ "--n": first + i } as CSSProperties}>
-            <div className="tool-card-name">
-              <ToolGlyph glyph={t.glyph} />
-              <div>
-                <h3>{t.name}</h3>
-                {t.tagline && <p className="tool-card-tagline">{t.tagline}</p>}
+        {tools.map((t, i) => {
+          const under = lines[t.id] ?? t.tagline;
+          return (
+            <li key={t.id} className="tool-card" data-tool={t.id} style={{ "--n": first + i } as CSSProperties}>
+              <div className="tool-card-name">
+                <ToolGlyph glyph={t.glyph} />
+                <div>
+                  <h3>{t.name}</h3>
+                  {/* One of Your Tools keeps this when it is empty: a line may still come. */}
+                  {(under || t.section === "yours") && <p className="tool-card-tagline">{under}</p>}
+                </div>
               </div>
-            </div>
-            <a className="tactile tactile-small" href={t.href}>
-              Open<span className="visually-hidden"> {t.name}</span>
-            </a>
-          </li>
-        ))}
+              <a className="tactile tactile-small" href={t.href}>
+                Open<span className="visually-hidden"> {t.name}</span>
+              </a>
+            </li>
+          );
+        })}
       </ul>
       {children}
     </section>

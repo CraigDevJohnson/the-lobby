@@ -22,7 +22,8 @@
 // grant includes the other. The mods routes name no Member to the backend.
 // Minecraft Admin's players, archives and operators routes are in admin.go.
 // Lobby Admin also reads GET /server, naming no Member, for the worlds'
-// addresses in a new Member's invite email (worlds.go).
+// addresses in a new Member's invite email (worlds.go), and The VIP Lobby
+// reads it the same way for the Launcher's live line (glance.go).
 //
 // A start or stop names its world in a body the site builds itself,
 // {"world":"<id>"}, from the id the page sent; nothing else the browser
@@ -395,7 +396,7 @@ func (t *Tool) knownRefusal(w http.ResponseWriter, status int, answer []byte, kn
 
 // do sends one request to the backend, with the site-built body when there
 // is one, signed together with it. It names the Member when given one; the
-// mods routes, Ping and the invite's read of the worlds give none.
+// mods routes, Ping, Glance and the invite's read of the worlds give none.
 func (t *Tool) do(ctx context.Context, method, path, email string, body []byte) (*http.Response, error) {
 	var content io.Reader
 	if body != nil {
