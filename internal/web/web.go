@@ -32,6 +32,9 @@ type Handler struct {
 	Access   access.Verifier // nil when Access is not configured
 	UI       fs.FS           // the built screens; see UI()
 	Log      *slog.Logger
+	// Glances are the Tools' live lines for The VIP Lobby's tiles, in its
+	// order. A Tool without an entry has none.
+	Glances []Glance
 }
 
 const sessionCookie = session.CookieName
@@ -80,6 +83,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/icon-512.png", h.assets)
 	r.Get("/icon-maskable-512.png", h.assets)
 	r.Get("/api/me", h.me)
+	r.Get(GlancePath, h.glance)
 	r.Get("/signin", h.signin)
 	r.Post("/signout", h.signout)
 	r.Get("/signed-out", h.signedOut)

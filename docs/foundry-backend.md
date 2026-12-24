@@ -49,6 +49,8 @@ The site checks the Member's grant first: `foundry` or `foundry-admin` to read t
 
 The backend looks for at most 6 seconds. The site gives up on it after 7 and answers within 8, so a slow look is reported as unavailable, never cut off. The backend also answers `GET /healthz` with `204` for its own post-deploy check. Lobby Admin's Site card asks it too, signed and naming no Member, and shows only whether a `2xx` came back within 6 seconds.
 
+The VIP Lobby's live line asks `GET /server` for a Member with the `foundry` grant, signed and naming no Member. It says "Up" for `ready`, "Off" for `stopped`, "Starting" and "Stopping". Any other state, a refusal, or no answer within 6 seconds gives no line, and Foundry's tile stays as it was. So a backend that uses all its 6 seconds to look gives no line, though the player page still waits for it.
+
 ### `GET /admin/server`
 
 This route adds two optional fields to the status from `GET /server`: `checks.users` and `idle_stop_at`. When `state` is `ready`, `checks.users` counts people connected to the active world, including the GM. The controller omits the count unless it has a valid reading from this launch at most 30 seconds old. Start and stop responses never include it.

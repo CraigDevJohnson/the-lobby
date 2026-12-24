@@ -14,6 +14,9 @@
 //	POST /server/stop   shut Foundry down and stop the host
 //	GET  /healthz       204, for Lobby Admin's Site card (Ping)
 //
+// The VIP Lobby's live line also reads GET /server, naming no Member
+// (glance.go).
+//
 // Reading the status needs the foundry or foundry-admin grant. Starting and
 // stopping, and Foundry Admin's own status route, need foundry-admin.
 package foundry
@@ -269,21 +272,9 @@ func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path, ema
 		trouble(w, errors.New("the backend answered "+res.Status))
 		return
 	}
-	// The whole answer is read and checked before any of it is sent or
-	// believed, so one that breaks off, runs longer than the page could need
-	// or carries more than one JSON value is reported like any other trouble
-	// rather than passed on half-written.
-	answer, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBody+1))
+	answer, err := read(res)
 	if err != nil {
 		trouble(w, err)
-		return
-	}
-	if len(answer) > maxResponseBody {
-		trouble(w, errors.New("the backend answered more than 64 KiB"))
-		return
-	}
-	if !json.Valid(answer) {
-		trouble(w, errors.New("the backend answered "+res.Status+" without JSON"))
 		return
 	}
 	switch res.StatusCode {
@@ -304,11 +295,8 @@ func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path, ema
 		}
 		writeJSON(w, http.StatusConflict, map[string]string{"code": code})
 	default:
-		// Only a status the page can show: one of its states, with the join
-		// page, so a status that came through never hides the link.
-		state := text(answer, "state")
-		joinURL := text(answer, "join_url")
-		if !slices.Contains(states, state) || !ValidJoinURL(joinURL) {
+		state, joinURL, ok := readStatus(answer)
+		if !ok {
 			trouble(w, errors.New("the backend answered "+res.Status+" without a status"))
 			return
 		}
@@ -334,8 +322,33 @@ func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path, ema
 	}
 }
 
+// read takes the backend's whole answer and checks it before any of it is
+// sent or believed, so one that breaks off, runs longer than the page could
+// need or carries more than one JSON value is reported like any other trouble
+// rather than passed on half-written.
+func read(res *http.Response) ([]byte, error) {
+	answer, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBody+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(answer) > maxResponseBody {
+		return nil, errors.New("the backend answered more than 64 KiB")
+	}
+	if !json.Valid(answer) {
+		return nil, errors.New("the backend answered " + res.Status + " without JSON")
+	}
+	return answer, nil
+}
+
 // states are the status's states (docs/foundry-backend.md).
 var states = []string{"stopped", "starting", "ready", "stopping", "unresponsive", "unknown"}
+
+// readStatus takes only a status the page can show: one of its states, with
+// the join page, so a status that came through never hides the link.
+func readStatus(answer []byte) (state, joinURL string, ok bool) {
+	state, joinURL = text(answer, "state"), text(answer, "join_url")
+	return state, joinURL, slices.Contains(states, state) && ValidJoinURL(joinURL)
+}
 
 // reason is the code in a JSON answer, or "" when it has none.
 func reason(answer []byte) string {
@@ -393,7 +406,7 @@ func (t *Tool) Ping(ctx context.Context) error {
 }
 
 // do sends one request to the backend, signed together with its body. It
-// names the Member when given one, which every route but Ping is.
+// names the Member when given one, which every caller but Ping and Glance does.
 func (t *Tool) do(ctx context.Context, method, path, email string, body []byte) (*http.Response, error) {
 	var content io.Reader
 	if body != nil {
