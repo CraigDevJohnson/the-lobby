@@ -72,14 +72,14 @@ The site is not changed for this and has no test sign-in. The launch gives the s
 
 | Stand-in | What it replaces | How the site is pointed at it | What it proves nothing about |
 |---|---|---|---|
-| `scripts/access-stand-in.js` | Cloudflare in front of the site, and Cloudflare Access on `/signin` and `/admin` | `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `ACCESS_ADMIN_AUD`, `ORIGIN_SECRET` | Cloudflare, its sign-in page, its emailed code, its policies, its own sign-in behind both applications, a change of its keys |
+| `scripts/access-stand-in.js` | Cloudflare in front of the site, and Cloudflare Access on `/signin` and `/admin` | `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `ACCESS_ADMIN_AUD`, `ORIGIN_SECRET` | Cloudflare, its sign-in page, its emailed code, its policies, its own sign-in behind both applications, a change of its keys, the limit of the site's real Lambda |
 | `scripts/table-stand-in.js` | The site's DynamoDB table | `SESSIONS_TABLE`, `AWS_ENDPOINT_URL`, `AWS_ENDPOINT_URL_DYNAMODB` | DynamoDB, AWS, the site role's permissions |
 | `scripts/minecraft-stand-in.js` | The minecraft repo's Launcher | `MINECRAFT_BACKEND_URL` | The Launcher, Crafty Controller, any game |
 | `scripts/foundry-stand-in.js` | The foundry repo's controller | `FOUNDRY_BACKEND_URL` | The controller, the Foundry host |
 
 What runs for real is the site: its check of the token, its Sign-in session, its DynamoDB code, and everything behind them.
 
-- **The Access stand-in** is the address pages and requests use, as Cloudflare is for the deployed site. It asks who the person is, with a page of its own that takes an address and no code, and passes the site a token the site checks against the stand-in's keys. The page is at `http://localhost`, another site than the run's own `http://127.0.0.1`, so the browser comes back to `/signin` from elsewhere, as it does from Cloudflare. It also ends the Access sign-in when a person signs out.
+- **The Access stand-in** is the address pages and requests use, as Cloudflare is for the deployed site. It asks who the person is, with a page of its own that takes an address and no code, and passes the site a token the site checks against the stand-in's keys. The page is at `http://localhost`, another site than the run's own `http://127.0.0.1`, so the browser comes back to `/signin` from elsewhere, as it does from Cloudflare. It also ends the Access sign-in when a person signs out. A recipe can make it forward only a few requests at a time and refuse the rest, as the site's Lambda does. The [Minecraft gotchas](features/minecraft.md#gotchas) describe that control.
 - **The table stand-in** holds the table in memory, so the running instance and `lobby-verify cli` share one store. `site member add` makes the Owner exist, as `task member:add` does for a deployed environment. From there the Owner invites Members in Lobby Admin. It answers a Scan in a hash order and two items a page, and a read that does not ask to be strong misses the last write to an item once, as DynamoDB's may. It refuses the operations, parameters and expressions `internal/store/dynamo.go` does not send, and what DynamoDB refuses: an empty map of placeholders, a key or an item that is too large, a number that is not one, an empty set. It does not know every rule DynamoDB has. A change to the store that sends something new is refused here first, with the reason in `table-stand-in.log`. Add it to the stand-in with DynamoDB's own behavior.
 - **The backends' stand-ins** answer what the soccer, minecraft and foundry repos' own code answers: the routes, what is refused, the codes and the shapes. Each names at its top the files it was checked against and their commit. A change in one of those repos changes nothing here, so a stand-in goes out of date without a sound. After a change to `internal/soccer`, `internal/minecraft`, `internal/foundry`, `docs/minecraft-backend.md` or `docs/foundry-backend.md`, and before you rely on an answer that matters, compare the named files with that repo's newest (`git log <commit>.. -- <files>` there), change the stand-in, and write the new commit at its top.
 
@@ -109,7 +109,7 @@ lobby-verify guards --mutate
 `guards` starts stand-ins and a site of its own beside the run, on a copy of the scripts, and checks:
 
 - what the stand-ins must refuse: a target that is not this computer, a request made to another name or sent by a page, an address off the `/admin` list or not ending in `.test`, an AWS call to any other service, and what the table stand-in does not implement or DynamoDB refuses;
-- what they must answer as the real thing does: a read that is not strong, a Scan's pages, and each backend's codes and shapes;
+- what they must answer as the real thing does: a read that is not strong, a Scan's pages, each backend's codes and shapes, and a request past the limit a recipe sets;
 - what the **site** must refuse. A token with the wrong audience, another key's signature or none, at `/signin`, and on `/admin`, a profile's address and `/api/devices/profiles`. A Sign-in session it has ended, and one its store does not know. A request that went around the stand-in. A recipe can show few of these, because there the stand-in refuses first, or the browser no longer holds the cookie;
 - that the site it starts stays on this computer. It asks another AWS service, Parameter Store, for the Google settings, and the call must arrive at the table stand-in. Its proxy is a server of the checks' own, which names a request to another computer, refuses it and sends nothing on, and there must be none. Adding a Member must try to send no email;
 - that the **store** does on the table stand-in what it does in memory. `scripts/storecheck` makes the same 9000 calls, chosen at random from fixed seeds, on `internal/store`'s memory store and on its DynamoDB code, and compares every answer and, every 20 calls, all that both hold. It notices a condition, an update or a transaction that is wrong, in the store or in the stand-in. It makes one call at a time, so it shows nothing about two writes racing;
@@ -166,6 +166,7 @@ Each browser command prints the page as it is afterwards, one node a line: `role
 | `browser fill --value TEXT` | Clicks the field and types the text over what it holds. |
 | `browser select --option LABEL` | Chooses an option of a dropdown by its label. |
 | `browser fresh` | Becomes another person's browser: no cookies, no storage, a blank page. |
+| `browser return` | Goes to another tab and comes back, so the page is hidden and then shown again. It fails in a browser that does not hide a tab behind another. |
 | `browser press --key KEY` | Presses `Enter`, `Tab`, `Escape`, `Space`, an arrow key, one character, or one with a modifier, as in `Shift+Tab`. |
 | `browser expect` | Checks the page and exits 0 or 1. It waits up to `--timeout` milliseconds (5000 unless set) for the page to get there. |
 
@@ -187,7 +188,7 @@ Where the helper is not quite a person, so you can judge a proof:
 - A field that the page draws through its label, such as the radio buttons under Get your calendar, is clicked on that label. The output says "through its label".
 - A Copy button never reaches this computer's clipboard: the page is refused it and shows what it shows when copying fails.
 - The browser has no share sheet, so a Share button copies, and that copy is refused too.
-- There is one tab. A link to another site cannot be followed. Check its address in the snapshot.
+- There is one tab to drive. `browser return` opens a blank one in front of it and closes it again. A link to another site cannot be followed. Check its address in the snapshot.
 - No command runs script in the page. A proof made by calling the page's code is not a user's path.
 
 Three more surfaces, for what a page cannot show:
@@ -274,7 +275,7 @@ The helper talks only to the address in its own run record, and `doctor` proves 
 
 - `scripts/lobby-verify` is the one command. It is executable. `lobby-verify help` lists its commands and options.
 - `scripts/soccer-stand-in.js` is the stand-in soccer backend. `launch` starts it as `node scripts/soccer-stand-in.js <file to write its port to>`. Do not start it yourself. The Teams, games and Team IDs it knows are listed in [features/lets-plan-soccer.md](features/lets-plan-soccer.md). It serves a Session link only after the site has asked it to make that link in the same run. It does not answer `POST /events`, which the site asks for only with a Connected calendar.
-- `scripts/access-stand-in.js`, `scripts/table-stand-in.js`, `scripts/minecraft-stand-in.js` and `scripts/foundry-stand-in.js` are what `launch --sign-in` starts. Do not start them yourself. Each says at its top what it answers.
+- `scripts/access-stand-in.js`, `scripts/table-stand-in.js`, `scripts/minecraft-stand-in.js` and `scripts/foundry-stand-in.js` are what `launch --sign-in` starts. Do not start them yourself. Each says at its top what it answers, and which controls a recipe has over it.
 - `scripts/lib/` holds the helper's parts: the run record, the site, sign-in, what keeps a run closed off, what the stand-ins share, the guard checks, the measure of a page on a phone, the mutations that show the checks notice, the browser, the page, the snapshot, the checks of a file.
 - `scripts/storecheck/` is the Go program that `guards` builds to compare the site's two stores. Its `check.sh` makes the same calls without a run: `task store:check` runs it, in `task ci` and in CI. Its folder is under one that begins with a dot, so `go build ./...`, `go vet ./...` and `go test ./...` pass over it. It has no dependency the site does not have.
 

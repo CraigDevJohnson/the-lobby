@@ -175,7 +175,11 @@ async function edgeFor(bench, originFile, secrets, extra = []) {
 const madeUp = () => `verify-lobby-guards-${crypto.randomBytes(16).toString("hex")}`;
 
 async function access(bench) {
-  const echo = http.createServer((req, res) => res.end(JSON.stringify({ ...req.headers, path: req.url })));
+  let reached = 0;
+  const echo = http.createServer((req, res) => {
+    reached += 1;
+    res.end(JSON.stringify({ ...req.headers, path: req.url }));
+  });
   const echoPort = await open(echo);
   bench.closing.push(() => {
     echo.close();
@@ -254,6 +258,33 @@ async function access(bench) {
     if (!to.startsWith(`${edge.url}/`) || new URL(to).origin !== edge.url) gone.push(`${JSON.stringify(back)} -> ${to}`);
   }
   bench.is("access: a sign-in leads nowhere but the site", gone.length === 0, gone);
+
+  // The limit a recipe can set on requests at a time.
+  const HOLD = 400;
+  const turn = (name) => ask(edge.url, "POST", `/cdn-cgi/stand-in/${name}`);
+  const timed = async () => {
+    const began = Date.now();
+    return { ...(await ask(edge.url, "GET", "/x")), ms: Date.now() - began };
+  };
+  const together = async () => {
+    const before = reached;
+    const answers = await Promise.all([timed(), timed(), timed(), timed()]);
+    return { admitted: answers.filter((each) => each.status === 200), refused: answers.filter((each) => each.status === 503), reached: reached - before };
+  };
+  const short = ({ admitted, refused, reached: asked }) => `${admitted.length} answered in ${admitted.map((each) => each.ms)} ms, ${refused.length} refused in ${refused.map((each) => each.ms)} ms, ${asked} reached the site`;
+  const set = await turn(`limit?at=2&hold=${HOLD}`);
+  const burst = await together();
+  bench.is("access: control, a limit of two lets two of four through", set.status === 204 && burst.admitted.length === 2, `${set.status}, ${short(burst)}`);
+  bench.is("access: a limit refuses the rest, and the site never sees them", burst.refused.length === 2 && burst.reached === 2, short(burst));
+  bench.is("access: a limit refuses at once, as API Gateway does", burst.refused.length > 0 && burst.refused.every((each) => each.ms < HOLD && each.headers["content-type"] === "application/json" && each.body === '{"message":"Service Unavailable"}'), burst.refused);
+  bench.is("access: a limit holds each request it lets through", burst.admitted.length > 0 && burst.admitted.every((each) => each.ms >= HOLD - 5), short(burst));
+  const next = await timed();
+  bench.is("access: a limit's slot is free once its answer is sent", next.status === 200, next.status);
+  const nonsense = await Promise.all(["limit", "limit?at=0&hold=1", "limit?at=2.5&hold=1", "limit?at=2&hold=soon"].map(turn));
+  bench.is("access: refuses a limit it cannot read", nonsense.every((each) => each.status === 404), nonsense.map((each) => each.status));
+  await turn("limit-off");
+  const freed = await together();
+  bench.is("access: limit-off forwards every request again", freed.admitted.length === 4 && freed.admitted.every((each) => each.ms < HOLD), short(freed));
 }
 
 // ---- the table stand-in -------------------------------------------------------
