@@ -14,6 +14,7 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 - `mc-mods` switches a mod for one World, and says so under its switch for the rest of the visit.
 - `mc-mods-down` keeps Goals, Players, Operators and Backups when the mods can't be read, and says so in the Mods section.
 - `mc-access-page` settles who may see Minecraft Admin only on the site's own answers: an error page in front of the site neither shows a signed-out visitor the sections nor takes them from a Member who may see them.
+- `mc-busy` opens Minecraft Admin, and comes back to its tab, while the site takes only a few requests at a time. Every section loads. A read the site refuses is sent once more without a press. A section refused twice keeps its own Retry.
 - `mc-stale` keeps a list that can't be read again, with a quiet line and Retry, and says so in the outcome.
 - `mc-access-lost` hands a section's signed-out or no-access answer to the page's own panel at once, without reading the mods again, so it holds when the mods are behind an error page.
 - `mc-players` adds and removes a player, says under the name field when no account has the name, says which operator status a removal ends, and takes a removed player out of operators it can't read again. After a removal, focus is on the line that says so.
@@ -155,6 +156,73 @@ lobby-verify browser click --role radio --name "Java Edition"
 - **The grant taken away, with the mods behind an error page.** The page has the grant, and the mods go behind an error page: `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-page?status=502"`. miner@example.test loses minecraft-admin: `lobby-verify cli -- site member add miner@example.test minecraft`. Run `lobby-verify browser fill --role textbox --name "Java account name" --value "SecondPlayer"` and `lobby-verify browser click --role button --name "Add player"`. The requests line shows `403 POST /api/minecraft/admin/players` and no read of the mods after it. The section's answer takes the page at once: `lobby-verify browser expect --role alert --text "You don’t have access to this Tool."`, `lobby-verify browser expect --role paragraph --text "You don’t have access to this Tool." --state focused` and `lobby-verify browser expect --role heading --name "Players" --absent --timeout 1000`. The error page answered only the read in **Mods behind an error page**: `lobby-verify file access-stand-in.log --match "answered in place of the site" --match '"status":502' --count 1`. Then `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-forwarded"`, give the grant back with `lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin`, and run `lobby-verify browser open /minecraft/admin` and `lobby-verify browser expect --role heading --name "Players"`.
 - **The grant taken away.** miner@example.test loses minecraft-admin while the page is open: `lobby-verify cli -- site member add miner@example.test minecraft`. Run `lobby-verify browser fill --role textbox --name "Java account name" --value "SecondPlayer"` and `lobby-verify browser click --role button --name "Add player"`. The requests line shows `403 POST /api/minecraft/admin/players` and no read of the mods after it. The page's own panel takes over, and no section says it couldn't confirm the change: `lobby-verify browser expect --role alert --text "You don’t have access to this Tool."`, `lobby-verify browser expect --text "couldn’t confirm" --absent --timeout 1000` and `lobby-verify browser expect --role heading --name "Players" --absent --timeout 1000`. Give the grant back: `lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin`. To check for an old announcement, restore a failed mods read first. Confirm “The mods are listed now.” disappears from the accessibility tree when the denial appears.
 
+### Many reads at once (`mc-busy`)
+
+The site's Lambda runs five requests at a time and refuses the rest. The Access stand-in can do the same. Use a fresh run, launched with `lobby-verify launch --sign-in`.
+
+- **How many reads.** After the mods answer, the page asks for seven reads together here: `/api/me`, the players, the operators, and a goal and a restore for each of the stand-in's two Worlds. A return to the tab asks for eight, the mods with them. Production has three Worlds, so nine and ten. The page has at most four of them on their way at once.
+- **The numbers.** `at=5` is the Lambda's own limit, and `hold=1000` keeps each read in its slot long enough for reads sent together to overlap. `at=3` refuses the fourth read, so it shows the second try. The page waits 1 to 1.5 seconds before that, and with `hold=60` the slots are free by then. All four second tries would have to arrive within 60 ms of each other for one to be refused again, which happens less than once in a hundred runs. `at=1&hold=2000` keeps the one slot past every second try, so all but one read is refused twice.
+- **Without the page's limit.** The browser opens at most six connections to one address, and that still shows the fault. With `at=5`, a page that sends every read at once has two refused on opening and three on the return.
+
+```sh
+CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"
+lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin
+lobby-verify browser fresh
+lobby-verify browser open /minecraft/admin
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "miner@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role button --name "Remove VerifyPlayer" --url /minecraft/admin
+# The page opens while the site takes five requests at a time. Nothing is refused.
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=5&hold=1000"
+lobby-verify browser open /minecraft/admin
+lobby-verify browser expect --role link --text "on the Launcher" --count 2 --timeout 10000
+lobby-verify browser expect --role button --name "Remove VerifyPlayer"
+lobby-verify browser expect --role heading --name "Creative operators"
+lobby-verify browser expect --role button --name "Set goal in Creative"
+lobby-verify browser expect --role button --text "Retry" --absent --timeout 1000
+lobby-verify browser snapshot --full-page
+lobby-verify file access-stand-in.log --match '"path":"/api/' --match '"taken"' --count 8
+# The Member goes to another tab and comes back.
+lobby-verify browser return
+lobby-verify file access-stand-in.log --match '"path":"/api/' --match '"taken"' --count 16 --timeout 10000
+lobby-verify browser expect --role button --text "Retry" --absent --timeout 1000
+lobby-verify browser expect --text "may be out of date" --absent --timeout 1000
+lobby-verify browser snapshot --full-page
+lobby-verify file access-stand-in.log --match "refused past the limit" --none
+lobby-verify file access-stand-in.log --match '"taken":4'
+lobby-verify file access-stand-in.log --match '"taken":5' --none
+# The site takes three at a time. The refused reads are sent once more, with no press.
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=3&hold=60"
+lobby-verify browser open /minecraft/admin
+lobby-verify browser expect --role link --text "on the Launcher" --count 2 --timeout 10000
+lobby-verify browser expect --role button --name "Remove VerifyPlayer"
+lobby-verify browser expect --role heading --name "Creative operators"
+lobby-verify file access-stand-in.log --match '"path":"/api/' --match '"did":"forwarded"' --match '"taken"' --count 24 --timeout 10000
+lobby-verify browser expect --role button --text "Retry" --absent --timeout 1000
+lobby-verify file access-stand-in.log --match "refused past the limit"
+# The site takes one at a time. Reads refused twice fail, and each section keeps its own Retry.
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=1&hold=2000"
+lobby-verify browser return
+lobby-verify browser expect --role button --name "Retry failed sections" --timeout 10000
+lobby-verify browser expect --role button --name "Retry the mods"
+lobby-verify browser expect --role button --name "Retry the players"
+lobby-verify browser expect --role button --name "Retry the operators"
+lobby-verify browser snapshot --full-page
+# One section's own Retry, and then the shared one, while the site takes five.
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=5&hold=1000"
+lobby-verify browser click --role button --name "Retry the players"
+lobby-verify browser expect --role heading --name "Players" --state focused --timeout 10000
+lobby-verify browser expect --role button --name "Retry the players" --absent --timeout 1000
+lobby-verify browser expect --role button --name "Retry the operators"
+lobby-verify browser click --role button --name "Retry failed sections"
+lobby-verify browser expect --role status --text "Operators and Backups loaded." --state focused --timeout 10000
+lobby-verify browser expect --role button --text "Retry" --absent --timeout 1000
+lobby-verify browser expect --role switch --name "Stand-in Builder in Survival"
+lobby-verify file access-stand-in.log --match '"method":"POST"' --match '"path":"/api/' --none
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit-off"
+```
+
 ### Family goals (`mc-goal-*`)
 
 The stand-in also answers `GET /server/totals` from invented stops of AlexTest, Bedrock Two, BuilderTest and LoneMiner (Bedrock Two and BuilderTest tie). Each World has one confirmed stop an hour old. `POST "$MC/cdn-cgi/stand-in/totals-stop?world=survival"` adds a later stop for that World. Four counters increase and Ender Dragons stay at zero. `totals-down` and `totals-up` make the route answer `502` `totals_unconfirmed` and recover; `totals-missing?world=` and `totals-found?world=` make a World answer `404` `no_totals`. The clock tests in `internal/minecraft/goals_test.go` and `web/src/minecraft/goals.test.ts` cover the end of the last Boise day.
@@ -191,9 +259,10 @@ Members: owner@example.test with `minecraft` and `minecraft-admin`, player@examp
 - The stand-in is not the Launcher. The recipe shows what the pages and the site ask for and what they do with the answers. The real Launcher is the minecraft repo's, and its own verification skill drives it. `--minecraft-backend` names one you already run on this computer. Doctor then checks only that it answers, and warns that whatever that program can reach, the run can change.
 - The stand-in moves a start or a stop on with each status check that names a Member. An `http GET /api/minecraft/server --as-browser` in between is one of them.
 - The `/mods` and Minecraft Admin requests name no Member to the backend, on purpose.
-- A slow start, `failed`, `maintenance`, `unknown`, Bedrock players, removing an operator, the wait note after 3 seconds, a page shown again, a refused name sent again unchanged, an unconfirmed change, a Retry that a newer read overtakes, a restore's lock after its world is drawn again or after the grant is lost and given back, focus leaving a world's operator line that a later read empties, a world whose id is `constructor`, and an operator line made untrue in another tab or by a late answer are not driven. Several need the page shown again, which `lobby-verify` can do only with a reload, and a reload starts a new visit. Their words and choices are the unit tests' (`web/src/minecraft/*.test.ts`), and the pure functions that decide them are tested there.
+- A slow start, `failed`, `maintenance`, `unknown`, Bedrock players, removing an operator, the wait note after 3 seconds, a refused name sent again unchanged, an unconfirmed change, a Retry that a newer read overtakes, a restore's lock after its world is drawn again or after the grant is lost and given back, focus leaving a world's operator line that a later read empties, a world whose id is `constructor`, and an operator line made untrue in another tab or by a late answer are not driven. Several need the page shown again at the right moment. `lobby-verify browser return` shows it again, and only `mc-busy` uses it. Their words and choices are the unit tests' (`web/src/minecraft/*.test.ts`), and the pure functions that decide them are tested there.
 - `POST /cdn-cgi/stand-in/mods-down` and `mods-up` on the Minecraft stand-in's own address turn its `GET /mods` and `POST /mods` into the Launcher's `502` with `mods_unconfirmed`, and back. `operators-down` and `operators-up` do the same for `GET /server/operators`, with `operators_unconfirmed`; a change to the operators still goes through. The site answers the page `503` with `tool_unavailable` for either. A run starts with both up. Like every stand-in route, they answer only a request to `127.0.0.1` with no `Origin`.
 - The site never passes a backend's error page on, so a page that isn't the site's comes from the Access stand-in, which is Cloudflare in a run. `POST /cdn-cgi/stand-in/mods-page?status=N` on its address makes it answer `/api/minecraft/mods` with an HTML page of that status in place of the site, until `mods-forwarded`. It takes the request only with no `Origin`, and nothing else is answered that way.
+- `POST /cdn-cgi/stand-in/limit?at=N&hold=MS` on the Access stand-in's address makes it forward N requests at a time and answer none of them before MS milliseconds have passed, until `limit-off`. It refuses any other request at once with `503` and `{"message":"Service Unavailable"}`, which stands for API Gateway in front of a Lambda at its limit. AWS documents that status. The body is not confirmed on the deployed site. Every request it forwards takes a slot, the page itself and the screens' files too, so open the page once before setting a limit: the browser then has the files. It takes the request only with no `Origin`. Its log says `refused past the limit` for each refusal, and `taken` for how many slots were in use.
 - The stand-in answers the players and the operators at once. A removal whose operators are slow to read, as a busy Launcher's can be, is not driven.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.
 - **Blocks placed** (`mc-goal-placed`). Creative's goal alone offers `Blocks placed` in `Activity`. The stand-in reports `blocks_placed` for Creative only, and a stop adds 5 for AlexTest, 5 for BuilderTest and 2 for LoneMiner, so every stop gains 12, with ranks 1, 1, 3. The first stop reads 0, so a goal started at once begins at a present zero.

@@ -12,7 +12,7 @@ function standIns(run) {
   const lines = [];
   const say = (what, replaces, proves) => lines.push(`${what} replaces ${replaces}. It proves nothing about ${proves}.`);
   if (run.options.signIn) {
-    say("scripts/access-stand-in.js", "Cloudflare in front of the site and Cloudflare Access on /signin and /admin", "Cloudflare, its sign-in page, its emailed code or its policies");
+    say("scripts/access-stand-in.js", "Cloudflare in front of the site and Cloudflare Access on /signin and /admin", "Cloudflare, its sign-in page, its emailed code, its policies or the limit of the site's real Lambda");
     say("scripts/table-stand-in.js", "the site's DynamoDB table, and refuses calls to every other AWS service", "DynamoDB, AWS or the site role's permissions");
   } else {
     say("the memory store", "the site's DynamoDB table", "the site's DynamoDB code, DynamoDB or AWS");

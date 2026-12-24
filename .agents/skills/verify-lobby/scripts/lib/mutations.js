@@ -67,6 +67,12 @@ const MUTATIONS = [
   [ACCESS, "  codes.delete(code);\n", "", "access: a code works once"],
   [ACCESS, "if (url.origin === ISSUER) return url.href;", "return url.href;", "access: a sign-in leads nowhere but the site"],
   [ACCESS, "if (url.origin === ISSUER) return url.href;", "if (url.origin === ISSUER) return url.pathname + url.search;", "access: a sign-in leads nowhere but the site"],
+  [ACCESS, "slots.taken >= slots.at", "false", "access: a limit refuses the rest, and the site never sees them"],
+  [ACCESS, '{"message":"Service Unavailable"}', '{"code":"tool_unavailable"}', "access: a limit refuses at once, as API Gateway does"],
+  [ACCESS, "slots.hold - (Date.now() - began)", "0", "access: a limit holds each request it lets through"],
+  [ACCESS, "if (held) slots.taken -= 1;", "", "access: a limit's slot is free once its answer is sent"],
+  [ACCESS, "!Number.isInteger(at) || at < 1 || ", "", "access: refuses a limit it cannot read"],
+  [ACCESS, 'if (name === "limit-off") {\n    limit = null;', 'if (name === "limit-off") {', "access: limit-off forwards every request again"],
 
   // ---- the table stand-in
   [TABLE, "if (!Object.hasOwn(OPERATIONS, operation)) throw notImplemented(`the operation ${operation}`);", "if (!Object.hasOwn(OPERATIONS, operation)) return answer(res, 200, {});", "table: refuses the operation Query"],

@@ -5,6 +5,7 @@
 // read is left out rather than shown with made-up values.
 import type { Problem } from "./api";
 import { parsePlayers, type Lost } from "./adminTools.ts";
+import { pageRead } from "./pageReads.ts";
 
 // The ids the site proxy accepts for a world or a mod. Written out here, as
 // in logic.ts, so the tests can load this file on its own.
@@ -478,15 +479,15 @@ export function modsNotice(view: ModsView | null): string {
   return `${first} Goals, Players, Operators and Backups can still load separately.`;
 }
 
-// One answer from the site: its status and its body, or null when the body
-// wasn't JSON. No answer at all is null.
-async function reply(path: string, init?: RequestInit): Promise<{ status: number; body: unknown } | null> {
+// The site's answer to a switch: its status and its body, or null when the
+// body wasn't JSON. No answer at all is null.
+async function reply(path: string, init: RequestInit): Promise<{ status: number; body: unknown } | null> {
   let res: Response;
   try {
     res = await fetch(path, {
       credentials: "same-origin",
       ...init,
-      headers: { Accept: "application/json", ...init?.headers },
+      headers: { Accept: "application/json", ...init.headers },
     });
   } catch {
     return null;
@@ -501,7 +502,7 @@ async function reply(path: string, init?: RequestInit): Promise<{ status: number
 }
 
 export async function getMods(): Promise<ModsAnswer> {
-  const r = await reply("/api/minecraft/mods");
+  const r = await pageRead("/api/minecraft/mods");
   return r ? modsReply(r.status, r.body) : UNSETTLED;
 }
 
@@ -517,6 +518,6 @@ export async function switchMod(world: string, mod: string, enabled: boolean): P
 // checkGrant asks the players route, which checks the grant first, for when
 // a mods answer settled nothing.
 export async function checkGrant(): Promise<ModsAnswer> {
-  const r = await reply("/api/minecraft/admin/players");
+  const r = await pageRead("/api/minecraft/admin/players");
   return r ? grantReply(r.status, r.body) : UNSETTLED;
 }

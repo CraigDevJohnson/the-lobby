@@ -25,6 +25,16 @@
 // 200 to 599 will do. Nothing else is answered that way, and the site never
 // sees those requests.
 //
+// A recipe can also make it take only a few requests at a time, as the site's
+// Lambda does: POST /cdn-cgi/stand-in/limit?at=5&hold=1000, sent the same way,
+// until POST /cdn-cgi/stand-in/limit-off. It then forwards five requests at a
+// time and answers none of them before 1000 ms have passed, so that a burst
+// overlaps here as it does in front of a real backend. A slot is free again
+// when its answer is sent. Any request past the five is refused at once with
+// the 503 API Gateway gives for a Lambda at its limit, and the site never sees
+// it. The log has a line for each refusal, and each line under a limit says how
+// many slots were taken.
+//
 // The page that asks is on another site than The Lobby, as Cloudflare's is:
 // http://localhost:<port>, where The Lobby is http://127.0.0.1:<port>. Like
 // Cloudflare's, it sends the browser back to /cdn-cgi/access/authorized at
@@ -365,26 +375,53 @@ function logout(req, res) {
 const routeByKnob = { mods: "/api/minecraft/mods", google: "/api/soccer/google", icloud: "/api/soccer/icloud" };
 const errorStatusByRoute = new Map();
 
+// The limit a recipe set, and how many of its slots are taken, or null.
+let limit = null;
+
+// turn does what a knob asks and gives the words and the values for the log, or
+// null when there is no such knob.
+function turn(name, query) {
+  if (name === "limit-off") {
+    limit = null;
+    return { did: "forwards every request again" };
+  }
+  if (name === "limit") {
+    const at = Number(query.get("at"));
+    const hold = Number(query.get("hold"));
+    if (!Number.isInteger(at) || at < 1 || !Number.isInteger(hold) || hold < 0) return null;
+    limit = { at, hold, taken: 0 };
+    return { did: "forwards only so many requests at a time", at, hold };
+  }
+  const [, which, action] = /^([a-z]+)-(page|forwarded)$/.exec(name) || [];
+  const path = Object.hasOwn(routeByKnob, which || "") ? routeByKnob[which] : null;
+  const status = Number(query.get("status"));
+  if (path && action === "page" && Number.isInteger(status) && status >= 200 && status <= 599) {
+    errorStatusByRoute.set(path, status);
+    return { did: `answers ${path} with its own page`, status };
+  }
+  if (path && action === "forwarded") {
+    errorStatusByRoute.delete(path);
+    return { did: `forwards ${path} again` };
+  }
+  return null;
+}
+
 function knob(req, res, url) {
   if (req.headers.origin !== undefined) {
     refuse(res, "this stand-in takes a recipe's knob only from the helper, and no page");
     log(req, "refused a knob sent from a page");
     return;
   }
-  const [, which, action] = /^([a-z]+)-(page|forwarded)$/.exec(url.pathname.slice("/cdn-cgi/stand-in/".length)) || [];
-  const path = Object.hasOwn(routeByKnob, which || "") ? routeByKnob[which] : null;
-  const status = Number(url.searchParams.get("status"));
-  if (path && action === "page" && Number.isInteger(status) && status >= 200 && status <= 599) errorStatusByRoute.set(path, status);
-  else if (path && action === "forwarded") errorStatusByRoute.delete(path);
-  else {
+  const turned = turn(url.pathname.slice("/cdn-cgi/stand-in/".length), url.searchParams);
+  if (!turned) {
     page(res, 404, "Not found", "<h1>The stand-in has no such knob</h1>");
     log(req, "has no such knob");
     return;
   }
   res.writeHead(204, { "Cache-Control": "no-store" });
   res.end();
-  const now = errorStatusByRoute.get(path);
-  log(req, now ? `answers ${path} with its own page` : `forwards ${path} again`, { status: now });
+  const { did, ...values } = turned;
+  log(req, did, values);
 }
 
 // ---- everything else: forwarded to the site --------------------------------
@@ -410,6 +447,20 @@ function forward(req, res, token) {
     log(req, "had no site to forward to");
     return;
   }
+  const slots = limit;
+  if (slots && slots.taken >= slots.at) {
+    res.writeHead(503, { "Content-Type": "application/json" });
+    res.end('{"message":"Service Unavailable"}');
+    log(req, "refused past the limit", { status: 503, taken: slots.taken });
+    return;
+  }
+  const taken = slots ? ++slots.taken : undefined;
+  const began = Date.now();
+  let held = Boolean(slots);
+  const free = () => {
+    if (held) slots.taken -= 1;
+    held = false;
+  };
   const headers = {};
   for (const [name, value] of Object.entries(req.headers)) {
     if (!DROPPED.has(name)) headers[name] = value;
@@ -419,11 +470,17 @@ function forward(req, res, token) {
   // It is this computer that is dialed, and never what the target names: were
   // a target ever taken that should not be, nothing of it is used but its port.
   const upstream = http.request({ host: "127.0.0.1", port: to.port, method: req.method, path: req.url, headers, agent: false }, (answer) => {
-    res.writeHead(answer.statusCode, answer.headers);
-    answer.pipe(res);
-    log(req, token ? "forwarded with the Access token" : "forwarded", { status: answer.statusCode });
+    const send = () => {
+      free();
+      res.writeHead(answer.statusCode, answer.headers);
+      answer.pipe(res);
+      log(req, token ? "forwarded with the Access token" : "forwarded", { status: answer.statusCode, taken });
+    };
+    if (slots) setTimeout(send, slots.hold - (Date.now() - began));
+    else send();
   });
   upstream.on("error", (error) => {
+    free();
     if (!res.headersSent) page(res, 502, "The site is not answering", `<h1>The site is not answering</h1><p>${escapeHtml(error.code || error.message)}</p>`);
     else res.destroy();
     log(req, "could not reach the site", { error: error.code || error.message });
