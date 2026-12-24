@@ -167,6 +167,7 @@ Each browser command prints the page as it is afterwards, one node a line: `role
 | `browser select --option LABEL` | Chooses an option of a dropdown by its label. |
 | `browser fresh` | Becomes another person's browser: no cookies, no storage, a blank page. |
 | `browser return` | Goes to another tab and comes back, so the page is hidden and then shown again. It fails in a browser that does not hide a tab behind another. |
+| `browser device` | Becomes another device from here on: `--width 320 --height 640` is a phone's window, `--text 32` a larger default text size, `--time-zone Pacific/Auckland` a device set to that zone. What is left out stays as it was. `--reset` is the run's own browser again: 1280 by 900, 16 px text, this computer's zone. The page loads again as that device, and the command prints what the page then reads. |
 | `browser press --key KEY` | Presses `Enter`, `Tab`, `Escape`, `Space`, an arrow key, one character, or one with a modifier, as in `Shift+Tab`. |
 | `browser expect` | Checks the page and exits 0 or 1. It waits up to `--timeout` milliseconds (5000 unless set) for the page to get there. |
 
@@ -189,6 +190,7 @@ Where the helper is not quite a person, so you can judge a proof:
 - A Copy button never reaches this computer's clipboard: the page is refused it and shows what it shows when copying fails.
 - The browser has no share sheet, so a Share button copies, and that copy is refused too.
 - There is one tab to drive. `browser return` opens a blank one in front of it and closes it again. A link to another site cannot be followed. Check its address in the snapshot.
+- `browser device` sets the window, the text size and the time zone the way a browser's own device mode does. Take a plain `snapshot` of a phone: `--full-page` makes the window as tall as the page, which moves anything held to the window, such as a sheet over the page.
 - No command runs script in the page. A proof made by calling the page's code is not a user's path.
 
 Three more surfaces, for what a page cannot show:
@@ -274,7 +276,7 @@ The helper talks only to the address in its own run record, and `doctor` proves 
 ## Helpers
 
 - `scripts/lobby-verify` is the one command. It is executable. `lobby-verify help` lists its commands and options.
-- `scripts/soccer-stand-in.js` is the stand-in soccer backend. `launch` starts it as `node scripts/soccer-stand-in.js <file to write its port to>`. Do not start it yourself. The Teams, games and Team IDs it knows are listed in [features/lets-plan-soccer.md](features/lets-plan-soccer.md). It serves a Session link only after the site has asked it to make that link in the same run. It does not answer `POST /events`, which the site asks for only with a Connected calendar.
+- `scripts/soccer-stand-in.js` is the stand-in soccer backend. `launch` starts it as `node scripts/soccer-stand-in.js <file to write its port to>`. Do not start it yourself. The Teams, games and Team IDs it knows are listed in [features/lets-plan-soccer.md](features/lets-plan-soccer.md). It serves a Session link only after the site has asked it to make that link in the same run. It does not answer `POST /events`, which the site asks for only with a Connected calendar. A recipe can make it fail for one Team it knows, as the league's outage does: `POST /cdn-cgi/stand-in/team-down?team=910403` to the stand-in's own address, which `run.json` holds as `soccer.url`, and `team-up` to end it. The site never forwards a request there.
 - `scripts/access-stand-in.js`, `scripts/table-stand-in.js`, `scripts/minecraft-stand-in.js` and `scripts/foundry-stand-in.js` are what `launch --sign-in` starts. Do not start them yourself. Each says at its top what it answers, and which controls a recipe has over it.
 - `scripts/lib/` holds the helper's parts: the run record, the site, sign-in, what keeps a run closed off, what the stand-ins share, the guard checks, the measure of a page on a phone, the mutations that show the checks notice, the browser, the page, the snapshot, the checks of a file.
 - `scripts/storecheck/` is the Go program that `guards` builds to compare the site's two stores. Its `check.sh` makes the same calls without a run: `task store:check` runs it, in `task ci` and in CI. Its folder is under one that begins with a dot, so `go build ./...`, `go vet ./...` and `go test ./...` pass over it. It has no dependency the site does not have.

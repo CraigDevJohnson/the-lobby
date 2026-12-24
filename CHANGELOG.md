@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- **Next games** on the Let’s Plan Soccer tile of The VIP Lobby shows the games of all your Remembered teams on the next seven days, in Boise time, in one list. A game two of your Teams share shows once. If a Team can’t be read, the list says which one and **Retry** asks for that Team alone. Members with Let’s Plan Soccer get it, and nothing is asked of the league until you press it. Privacy names the press (#241).
 - The VIP Lobby no longer says **Choose a Tool.** under its title, and the Tools sit higher by the space the line held (#335).
 - The VIP Lobby’s launch screen keeps the Tool’s name inside the window. At large text sizes in narrow windows, names such as “Minecraft Launcher” ran past the edge.
 - The Lobby emails you once when it has to turn off **Add new games every day** because Apple or Google no longer accepts your calendar connection, with the steps to connect again. Before, your calendar stopped getting games and you found out on your next visit. Privacy names the email (#266, ADR 0022).

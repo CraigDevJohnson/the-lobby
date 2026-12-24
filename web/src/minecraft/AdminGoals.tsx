@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { addDays, today } from "../boiseDay";
 import { Confirm } from "../Confirm";
 import { AdminQuestion, AdminSection, WorldHeading } from "./AdminSection";
 import { holdDraft } from "./draftGuard";
@@ -8,7 +9,6 @@ import { RetryButton, WorldsUnread } from "./FailedSections";
 import { useFailedRead, useRetry, type RetryResult } from "./failedReads";
 import { clearGoal, getSettings, saveGoal, type Change } from "./goalsApi";
 import {
-  addDays,
   AUDIENCE,
   audienceLine,
   check,
@@ -39,7 +39,6 @@ import {
   savedNow,
   saveLabel,
   startingForm,
-  today,
   unreadLine,
   unsavedLine,
   watchGoalDeadline,

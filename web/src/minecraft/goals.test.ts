@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  addDays,
   afterRead,
   audienceLine,
   barWidth,
   boardNote,
-  boiseDay,
   check,
   clearQuestion,
   closedDraftLine,
@@ -45,7 +43,6 @@ import {
   stopLine,
   stopped,
   unitLine,
-  today,
   totalLine,
   unsavedLine,
   type Form,
@@ -244,14 +241,7 @@ test("a lost status check during shutdown still refreshes the totals once", () =
   assert.deepEqual(states.filter((state, index) => stopped(states[index - 1], state)), ["stopped"]);
 });
 
-test("days are Boise's and are added across the days the clocks change", () => {
-  assert.equal(today(new Date("2026-12-20T20:00:00Z")), "2026-12-20");
-  assert.equal(today(new Date("2026-12-21T06:59:00Z")), "2026-12-20");
-  assert.equal(today(new Date("2026-12-21T07:00:00Z")), "2026-12-21");
-  assert.equal(boiseDay("2026-12-20T03:10:00Z"), "2026-12-19");
-  assert.equal(addDays("2027-03-13", 1), "2027-03-14");
-  assert.equal(addDays("2026-12-20", 60), "2027-02-18");
-  assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+test("a day has to be one the calendar has", () => {
   assert.equal(isDay("2027-02-30"), false);
   assert.equal(isDay("2027-2-3"), false);
   assert.equal(isDay("2027-02-28"), true);

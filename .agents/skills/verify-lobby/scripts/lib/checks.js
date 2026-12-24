@@ -647,6 +647,16 @@ async function soccer(bench) {
   await is("/teams of a Team ID of five digits is refused", call("GET", "/teams/91010"), 400, "invalid_team_id");
   await is("a link nobody made is refused", call("GET", "/links/WyI5MTAxMDIiXQ.ics"), 404, "invalid_link");
   await is("another method is refused", call("POST", "/schedule", {}), 405, "method_not_allowed");
+  // The games Next games is driven with (features/lobby-next-games.md), and a recipe's control over one Team.
+  const fields = (v) => v.games.map((game) => game.field).join();
+  await is("control, a Team in the next seven days answers with its games", call("GET", "/teams/910403"), 200, "", (v) => fields(v) === "22,23");
+  await is("two Teams share one game in the week", call("GET", "/schedule?team=910401&team=910402"), 200, "", (v) => fields(v) === "21,23,24" && v.games[0].team_ids.join() === "910401,910402");
+  await is("a Team nobody has cannot be turned down", call("POST", "/cdn-cgi/stand-in/team-down?team=123456"), 404, "team_not_found");
+  await is("turning a Team down answers nothing more", call("POST", "/cdn-cgi/stand-in/team-down?team=910403"), 204);
+  await is("a Team turned down answers as the league's outage", call("GET", "/teams/910403"), 503, "league_unavailable");
+  await is("a Team turned down leaves the others answering", call("GET", "/teams/910401"), 200, "", (v) => fields(v) === "21,23");
+  await call("POST", "/cdn-cgi/stand-in/team-up?team=910403");
+  await is("a Team turned up answers again", call("GET", "/teams/910403"), 200, "", (v) => fields(v) === "22,23");
 }
 
 async function minecraft(bench) {

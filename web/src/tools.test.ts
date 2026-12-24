@@ -19,3 +19,14 @@ test("a grant the page has no ready Tool for is still a grant", () => {
   assert.deepEqual(ids(c.yours), ["soccer"]);
   assert.equal(c.noGrants, false);
 });
+
+test("Next games is offered only to a Member who holds the Let’s Plan Soccer grant", () => {
+  // Every Member sees the tile, so the tile alone says nothing about the grant.
+  for (const grants of [[], ["minecraft"], ["wish", "foundry", "lobby-admin"], ["retired"], ["Soccer"], ["soccer-admin"]]) {
+    const c = collectionFor(grants);
+    assert.deepEqual(ids(c.yours).includes("soccer"), true);
+    assert.equal(c.nextGames, false, grants.join(" "));
+  }
+  assert.equal(collectionFor(["soccer"]).nextGames, true);
+  assert.equal(collectionFor(["minecraft", "soccer", "wish"]).nextGames, true);
+});
