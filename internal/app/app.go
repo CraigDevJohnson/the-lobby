@@ -125,6 +125,9 @@ func NewStore(ctx context.Context, cfg Config) (store.Store, error) {
 type Site struct {
 	http.Handler
 	DailyICloud, DailyGoogle func(context.Context) error
+	// Connect opens the connections a Member's first Minecraft request needs.
+	// The Lambda calls it before it takes a request.
+	Connect func(context.Context)
 }
 
 func New(ctx context.Context, cfg Config, log *slog.Logger) (*Site, error) {
@@ -226,7 +229,54 @@ func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) 
 		return nil, err
 	}
 	family.Routes(r)
-	return &Site{Handler: r, DailyICloud: tool.DailyICloud, DailyGoogle: tool.DailyGoogle}, nil
+	return &Site{Handler: r, DailyICloud: tool.DailyICloud, DailyGoogle: tool.DailyGoogle, Connect: connect(st, launcher, log)}, nil
+}
+
+// connectLimit is the longest Connect holds up the site's start.
+const connectLimit = time.Second
+
+// connect is the site's Connect. It opens the table's connection with a read
+// of a session nobody has, and the Minecraft backend's without sending it a
+// request. If either fails or isn't ready in time, the request that needs it
+// opens its own.
+func connect(st store.Store, launcher *minecraft.Tool, log *slog.Logger) func(context.Context) {
+	return func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, connectLimit)
+		defer cancel()
+		var tableErr, launcherErr error
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			if _, err := st.GetSession(ctx, "start-up"); !errors.Is(err, store.ErrNotFound) {
+				tableErr = err
+			}
+		})
+		if launcher.Backend != "" {
+			wg.Go(func() { launcherErr = backend.Connect(ctx, launcher.Client, launcher.Backend) })
+		}
+		wg.Wait()
+		if tableErr != nil || launcherErr != nil {
+			log.Warn("the table or the Minecraft backend was not ready at start-up", "table", readiness(tableErr), "minecraft", readiness(launcherErr))
+		}
+	}
+}
+
+// readiness says how a start-up connection went. It names the kind of failure
+// alone, because the words of an AWS refusal hold the account's number.
+func readiness(err error) string {
+	var refused interface {
+		error
+		ErrorCode() string
+	}
+	switch {
+	case err == nil:
+		return "ready"
+	case errors.As(err, &refused):
+		return "refused: " + refused.ErrorCode()
+	case errors.Is(err, context.DeadlineExceeded):
+		return "not in time"
+	default:
+		return "could not connect"
+	}
 }
 
 // anyMember is a line that is the same for every Member who holds the Tool.
