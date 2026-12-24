@@ -627,6 +627,8 @@ async function soccer(bench) {
   await is("Team IDs the league no longer knows are an empty calendar", call("POST", "/feeds", { teams: [["900999"]] }), 200, "", (v) => events(v.calendar) === 0 && v.teams[0][0] === "900999");
   await is("a Team ID that is gone does not take the others with it", call("POST", "/feeds", { teams: [["910101"], ["900999"]] }), 200, "", (v) => events(v.calendar) === 5);
   await is("a followed Team keeps its earlier Session's games", call("POST", "/feeds", { teams: [["900101"]] }), 200, "", (v) => v.teams[0].join() === "910101,900101" && events(v.calendar) === 6);
+  await is("a Team followed while it has a game to play keeps that game", call("POST", "/feeds", { teams: [["910501"]] }), 200, "", (v) => v.teams[0].join() === "920501,910501" && events(v.calendar) === 1);
+  await is("a Team followed early has no games posted yet", call("GET", "/teams/920501"), 200, "", (v) => v.teams[0].name === "Verify Siskins" && v.games.length === 0);
   await is("a Team the league fails for is no calendar", call("POST", "/feeds", { teams: [["910101"], ["999503"]] }), 503, "league_unavailable");
   await is("a feed of six Remembered teams is refused", call("POST", "/feeds", { teams: Array(6).fill(["910101"]) }), 400, "invalid_team_id");
   await is("a Team ID of five digits is refused", call("POST", "/feeds", { teams: [["91010"]] }), 400, "invalid_team_id");
