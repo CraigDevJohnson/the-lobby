@@ -644,11 +644,12 @@ function setup(root: HTMLElement): Cabinet {
   // Arrow keys move between tiles like a joystick. Tab still visits every
   // tile in order; an arrow with nothing that way keeps scrolling the page.
   // Enter on a tile's Open presses it before the browser follows the link.
+  // Enter on a tile's other control is that control's own, and opens nothing.
   function onKeyDown(e: KeyboardEvent) {
     const card = cardOf(e.target);
     if (!card || !plain(e)) return;
     if (e.key === "Enter") {
-      wantPress();
+      if (e.target instanceof Element && e.target.closest("a[href]")) wantPress();
       return;
     }
     const dir = ARROWS[e.key];

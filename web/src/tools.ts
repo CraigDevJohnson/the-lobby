@@ -74,6 +74,10 @@ export type Collection = {
   // counts, though its Tool shows anyway, and so does a grant with no ready
   // Tool on this page.
   noGrants: boolean;
+  // Whether the Let's Plan Soccer tile offers Next games. The tile shows for
+  // every Member, but the Remembered teams it reads need the Tool's own grant,
+  // so only a Member who holds it gets the control, and only they send a read.
+  nextGames: boolean;
 };
 
 export function collectionFor(grants: readonly string[]): Collection {
@@ -83,5 +87,6 @@ export function collectionFor(grants: readonly string[]): Collection {
     yours: visible.filter((t) => t.section === "yours"),
     admin: visible.filter((t) => t.section === "admin"),
     noGrants: granted.size === 0,
+    nextGames: granted.has(ALWAYS_SHOWN),
   };
 }

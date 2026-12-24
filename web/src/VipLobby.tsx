@@ -1,7 +1,8 @@
-import { useRef, type CSSProperties, type Ref } from "react";
+import { useRef, type CSSProperties, type ReactNode, type Ref } from "react";
 import { ControlDeck, LaunchScreen, Marquee, Selector } from "./CabinetArt";
 import { spokenLines, type Lines } from "./glance";
 import { ToolGlyph } from "./glyphs";
+import { NextGames } from "./NextGames";
 import { Robot } from "./Robot";
 import { SignOut } from "./SignOut";
 import { SECTIONS, type Collection, type ToolEntry } from "./tools";
@@ -98,7 +99,16 @@ export function VipLobby({
 
           {state.kind === "ready" && (
             <>
-              <ToolSection id="your-tools" title={YOURS.title} tools={state.collection.yours} lines={state.lines} first={0}>
+              <ToolSection
+                id="your-tools"
+                title={YOURS.title}
+                tools={state.collection.yours}
+                lines={state.lines}
+                first={0}
+                // A control of its own on one tile (#241), only for the Member whose
+                // grant its reads need. The key ends it when the Member changes.
+                controls={state.collection.nextGames ? { soccer: <NextGames key={state.email} /> } : undefined}
+              >
                 {state.collection.noGrants && (
                   <p className="lobby-note">Craig hasn’t given you any Tools yet. Let’s Plan Soccer is open to everyone.</p>
                 )}
@@ -137,6 +147,7 @@ function ToolSection({
   tools,
   lines,
   first,
+  controls,
   children,
 }: {
   id: string;
@@ -144,7 +155,8 @@ function ToolSection({
   tools: ToolEntry[];
   lines: Lines;
   first: number; // this section's first tile in the whole collection, for the boot-up stagger
-  children?: React.ReactNode;
+  controls?: Readonly<Record<string, ReactNode>>; // a tile's own control, by Tool id, above its Open
+  children?: ReactNode;
 }) {
   return (
     <section className="tool-section" aria-labelledby={id}>
@@ -164,6 +176,7 @@ function ToolSection({
                   {(under || t.section === "yours") && <p className="tool-card-tagline">{under}</p>}
                 </div>
               </div>
+              {controls?.[t.id]}
               <a className="tactile tactile-small" href={t.href}>
                 Open<span className="visually-hidden"> {t.name}</span>
               </a>
