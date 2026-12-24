@@ -8,7 +8,8 @@ A Member with the Foundry grant sees whether Foundry is up and opens it. A Membe
 - `fd-tell` lets a player share that the table is up only while Foundry responds. The join address is optional.
 - `fd-start` starts a stopped server from Foundry Admin, and both pages show it responding.
 - `fd-stop` shows the count when Foundry reports one, asks whether anyone is playing even at zero, and stops only after confirmation.
-- `fd-player` keeps counts off the player page and offers neither Start nor Stop.
+- `fd-times` shows on Foundry Admin when the host came on and when it will stop by itself, each only when Foundry reports it.
+- `fd-player` keeps counts and the host's times off the player page, says that Foundry stops by itself, and offers neither Start nor Stop.
 
 ## How to get to it (user POV)
 
@@ -93,6 +94,32 @@ lobby-verify browser click --role button --name "Keep it running"
 lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --none
 ```
 
+- **The host's times** (`fd-times`, `fd-player`). Clear both times on the stand-in. Foundry Admin shows neither line. Then set a start time and an idle stop 50 minutes away. Both lines appear on Foundry Admin, in this computer's time zone, and neither appears on the player page. Last, set an idle stop that has passed. Its line goes and **On since** stays.
+
+```sh
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/started-at/none"
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/none"
+lobby-verify browser open /foundry/admin
+lobby-verify browser expect --role button --name "Stop Foundry"
+lobby-verify browser expect --text "On since" --absent
+lobby-verify browser expect --text "Stops by itself" --absent
+at() { node -p 'new Date(Date.now() + process.argv[1] * 60000).toISOString().slice(0, 19) + "Z"' -- "$1"; }
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/started-at/$(at -90)"
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/$(at 50)"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "On since"
+lobby-verify browser expect --role paragraph --text "Stops by itself around"
+lobby-verify browser open /foundry
+lobby-verify browser expect --role paragraph --text "Foundry stops by itself after an hour with nobody in it."
+lobby-verify browser expect --text "On since" --absent
+lobby-verify browser expect --text "if nobody joins" --absent
+lobby-verify http GET /api/foundry/server --as-browser --expect-status 200
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/$(at -1)"
+lobby-verify browser open /foundry/admin
+lobby-verify browser expect --role paragraph --text "On since"
+lobby-verify browser expect --text "Stops by itself" --absent
+```
+
 - **Stop and check the player page** (`fd-stop`, `fd-tell`). Run the block together so you return to the player page before the next automatic check. Check for `202 POST /api/foundry/server/stop` after you confirm. The message button disappears while Foundry shuts down and stays gone once it stops. Finish back on Foundry Admin.
 
 ```sh
@@ -117,6 +144,7 @@ lobby-verify browser expect --role button --name "Start Foundry"
 - The stand-in is not the controller, and nothing here reaches the Foundry host. The real controller is the foundry repo's, and its own verification skill drives it. `--foundry-backend` names one you already run on this computer. Doctor then checks only that it answers, and warns that whatever that program can reach, the run can change.
 - `Open Foundry` leads to an invented address, and the browser cannot follow it. Check its address.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/users/2` sets a count, `/cdn-cgi/stand-in/users/0` reports zero and `/cdn-cgi/stand-in/users/none` returns to the default of no count. Each answers `204`. The next status check picks up the change.
+- On the Foundry stand-in only, `POST /cdn-cgi/stand-in/started-at/2026-12-24T02:02:00Z` sets when the host came on, and `/cdn-cgi/stand-in/idle-stop-at/2026-12-24T06:40:00Z` sets the idle stop. `none` clears either. Each answers `204`, and `400` to anything but a UTC time in whole seconds. Only the admin route gives the idle stop, and only while the server responds with nobody connected. The next start sets its own start time and clears the idle stop.
 - The stand-in moves a start or a stop on with each status check that names a Member. The page makes one every 10 seconds while one is under way, so `Check again` can find it already done.
 - The stand-in never answers `unresponsive`, `unknown` or a failed stop, so the recipe does not drive Foundry Admin's words for them. Its 409 answers can be made by changing its server behind the page between the page's own checks, as another Member would: with Foundry Admin showing Responding, send `lobby-verify http POST /api/foundry/server/stop --as-browser --header 'Content-Type: application/json' --data '{"nobody_playing":true}'`, then `lobby-verify http GET /api/foundry/admin/server --as-browser` and `lobby-verify http POST /api/foundry/server/start --as-browser`, and press Stop Foundry and Nobody is, stop in the page. The refusal checks the status at once, which finds Foundry starting, so the refusal goes with Stop Foundry and the status line says both: `lobby-verify browser expect --role status --text "so it wasn’t stopped. Foundry is starting."`.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.

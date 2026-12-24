@@ -8,7 +8,8 @@
 // It answers what the controller answers, checked against internal/api/api.go,
 // internal/status/status.go and docs/status-api.md in the foundry repo at
 // d916820, 2026-12-15: the codes, and the checks, times and started_at of
-// each state. SKILL.md says when to compare again.
+// each state. SKILL.md says when to compare again. idle_stop_at follows
+// docs/foundry-backend.md in this repository: the controller had none then.
 //
 // It holds one invented server, stopped at first. A start or a stop is under
 // way until the next status check that names a Member; that check still says
@@ -24,6 +25,8 @@ const { serve, target, log } = require("./lib/local");
 
 const JOIN = "https://foundry.example.test/join";
 const USERS = "/cdn-cgi/stand-in/users/";
+const STARTED = "/cdn-cgi/stand-in/started-at/";
+const IDLE_STOP = "/cdn-cgi/stand-in/idle-stop-at/";
 const MAX_CONFIRMATION = 1 << 10;
 const now = () => `${new Date().toISOString().slice(0, 19)}Z`;
 
@@ -41,6 +44,7 @@ const PHASES = {
 let phase = "stopped";
 let startedAt = "";
 let users = null;
+let idleStopAt = "";
 
 function status(of = phase) {
   const { state, checks } = PHASES[of];
@@ -68,6 +72,8 @@ function readStatus({ member }, admin = false) {
   if (member && (phase === "pending" || phase === "draining")) phase = PHASES[phase].next;
   const seen = status();
   if (admin && phase === "ready" && users !== null) seen.checks = { ...seen.checks, users };
+  // The idle timer counts only while the host runs and nobody is connected.
+  if (admin && phase === "ready" && !users && idleStopAt) seen.idle_stop_at = idleStopAt;
   if (member) phase = PHASES[phase].next || phase;
   return [200, seen];
 }
@@ -79,6 +85,22 @@ function setUsers(value) {
   return [204];
 }
 
+// A time as the controller writes one, or "none" for a status without it.
+const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
+
+function setTime(value, set) {
+  if (value !== "none" && !(TIME.test(value) && Number.isFinite(Date.parse(value)))) return [400, { code: "bad_request" }];
+  set(value === "none" ? "" : value);
+  return [204];
+}
+
+// What a run sets on the stand-in itself, by the start of the path.
+const CONTROLS = {
+  [USERS]: setUsers,
+  [STARTED]: (value) => setTime(value, (at) => (startedAt = at)),
+  [IDLE_STOP]: (value) => setTime(value, (at) => (idleStopAt = at)),
+};
+
 const ROUTES = {
   "GET /healthz": () => [204],
   "GET /server": readStatus,
@@ -88,6 +110,7 @@ const ROUTES = {
     if (phase !== "stopped") return [200, status()];
     phase = "pending";
     startedAt = "";
+    idleStopAt = "";
     const answer = status();
     startedAt = now();
     return [202, answer];
@@ -105,8 +128,9 @@ function answer(req, res, body) {
   const url = target(req);
   const pathname = url && !/\/\/|\/\.\.?(\/|$)/.test(req.url.split("?")[0]) ? url.pathname : "";
   const member = req.headers["x-lobby-member"] || "";
-  const route = req.method === "POST" && pathname.startsWith(USERS)
-    ? () => setUsers(pathname.slice(USERS.length))
+  const control = req.method === "POST" && Object.keys(CONTROLS).find((each) => pathname.startsWith(each));
+  const route = control
+    ? () => CONTROLS[control](pathname.slice(control.length))
     : ROUTES[`${req.method} ${pathname}`];
   const known = Object.keys(ROUTES).filter((each) => each.endsWith(` ${pathname}`));
   const [code, value] = route ? route({ body, member }) : known.length ? [405, { code: "method_not_allowed" }] : [404, { code: "not_found" }];
