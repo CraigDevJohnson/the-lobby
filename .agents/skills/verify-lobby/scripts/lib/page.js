@@ -217,6 +217,13 @@ class Page {
     return this.settle();
   }
 
+  // reload loads the page again where it is, as a person's reload does.
+  async reload() {
+    this.nav = { started: true, done: false };
+    await this.send("Page.reload");
+    return this.settle();
+  }
+
   // comeBack goes to another tab and back, so the page is hidden and then
   // shown again, as it is when a person does that. In a browser that keeps a
   // page shown behind another tab, the page never notices, so that is an error

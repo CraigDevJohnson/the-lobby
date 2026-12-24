@@ -71,7 +71,8 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
   browser device [--width W --height H] [--text PX] [--time-zone ZONE] | --reset
                                                   be another device from here on: a window of that size, as on
                                                   a phone, a default text size, a time zone such as
-                                                  Pacific/Auckland. --reset is the run's own again
+                                                  Pacific/Auckland. --reset is the run's own again. The
+                                                  page loads again as that device
   browser press  --key KEY                        Enter, Tab, Escape, Shift+Tab, a character ...
   browser expect [--role R] [--name N] [--text T] [--in PART] [--state S] [--value V]
                  [--value-contains PART] [--href ADDRESS] [--url ROUTE] [--title T]
@@ -549,13 +550,16 @@ async function act(run, page, verb, values, positionals) {
     return { did: "went to another tab and came back: the page was hidden, and is shown again", tag: "" };
   }
   if (verb === "snapshot") return { did: "looked at the page", tag: "" };
-  // The device was set before the page was handed over. What the page reads
-  // back shows that the browser took it.
+  // The device was set before the page was handed over. The page loads again,
+  // so it is laid out as that device from the start: one that changes under a
+  // loaded page leaves the browser's window and its clicks out of step. What
+  // the page reads back shows that the browser took it.
   if (verb === "device") {
+    await page.reload();
     const zone = await page.read("Intl.DateTimeFormat().resolvedOptions().timeZone");
     if (run.device.timeZone && zone !== run.device.timeZone) fail(`the page reads the time zone ${zone}, not ${run.device.timeZone}: this browser did not take it`);
     const [width, text] = [await page.read("innerWidth"), await page.read("getComputedStyle(document.documentElement).fontSize")];
-    return { did: `${values.did}. The page reads a window ${width} px wide, ${text} text and the time zone ${zone}`, tag: "" };
+    return { did: `${values.did}. The page reads a window ${width} px wide, ${parseFloat(text)} px text and the time zone ${zone}`, tag: "" };
   }
   if (verb === "press") {
     if (!values.key) fail("browser press needs --key");

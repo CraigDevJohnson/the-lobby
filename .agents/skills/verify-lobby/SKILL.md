@@ -167,7 +167,7 @@ Each browser command prints the page as it is afterwards, one node a line: `role
 | `browser select --option LABEL` | Chooses an option of a dropdown by its label. |
 | `browser fresh` | Becomes another person's browser: no cookies, no storage, a blank page. |
 | `browser return` | Goes to another tab and comes back, so the page is hidden and then shown again. It fails in a browser that does not hide a tab behind another. |
-| `browser device` | Becomes another device from here on: `--width 320 --height 640` is a phone's window, `--text 32` a larger default text size, `--time-zone Pacific/Auckland` a device set to that zone. What is left out stays as it was. `--reset` is the run's own browser again: 1280 by 900, 16 px text, this computer's zone. |
+| `browser device` | Becomes another device from here on: `--width 320 --height 640` is a phone's window, `--text 32` a larger default text size, `--time-zone Pacific/Auckland` a device set to that zone. What is left out stays as it was. `--reset` is the run's own browser again: 1280 by 900, 16 px text, this computer's zone. The page loads again as that device, and the command prints what the page then reads. |
 | `browser press --key KEY` | Presses `Enter`, `Tab`, `Escape`, `Space`, an arrow key, one character, or one with a modifier, as in `Shift+Tab`. |
 | `browser expect` | Checks the page and exits 0 or 1. It waits up to `--timeout` milliseconds (5000 unless set) for the page to get there. |
 
