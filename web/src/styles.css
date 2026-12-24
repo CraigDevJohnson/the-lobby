@@ -5261,6 +5261,12 @@ a:hover {
   margin-top: 1.25rem;
 }
 
+/* While the mods load, the card reaches past the first screen, so Goals isn't
+   shown there and then pushed out of it by the grid. */
+.mca-mods:has(> .mca-mods-loading) {
+  min-height: calc(100svh - 17rem);
+}
+
 .mca-failed + .mca-mods {
   margin-top: 1.5rem;
 }

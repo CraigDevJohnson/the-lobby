@@ -6,6 +6,7 @@ import { holdDraft } from "./draftGuard";
 import { focusAction, useFocusNext } from "./focusNext";
 import type { Lost, World, WorldsRead } from "./adminTools";
 import { RetryButton, WorldsUnread } from "./FailedSections";
+import { HoldPlace } from "./HoldPlace";
 import { useFailedRead, useRetry, type RetryResult } from "./failedReads";
 import { clearGoal, getSettings, saveGoal, type Change } from "./goalsApi";
 import {
@@ -439,6 +440,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
 
   return (
     <div className="mcx-world mcg-admin">
+      <HoldPlace on={[settings, read]} />
       <div className="mcg-summary">
         <div>
           <WorldHeading name={world.name} scope="goal" />

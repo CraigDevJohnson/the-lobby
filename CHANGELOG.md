@@ -4,6 +4,8 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Minecraft Admin shows its section links and sections as soon as the site confirms that you can use it. After a quiet spell, the page used to stay on “Checking your access…” until the mods had loaded. Now **Mods** says it’s loading them while the player and operator lists load beside it, and what you’re using stays where it is on the screen as the rest arrives. If you sign out in another tab, the page asks you to sign in again when you come back to it.
+- After a quiet spell, the first signed-in page spends less time waiting for the site to connect to its table and the Minecraft Launcher’s backend. The site now starts those connections before it takes a request.
 - **Next games** on the Let’s Plan Soccer tile of The VIP Lobby shows the games of all your Remembered teams on the next seven days, in Boise time, in one list. A game two of your Teams share shows once. If a Team can’t be read, the list says which one and **Retry** asks for that Team alone. Members with Let’s Plan Soccer get it, and nothing is asked of the league until you press it. Privacy names the press (#241).
 - The VIP Lobby no longer says **Choose a Tool.** under its title, and the Tools sit higher by the space the line held (#335).
 - The VIP Lobby’s launch screen keeps the Tool’s name inside the window. At large text sizes in narrow windows, names such as “Minecraft Launcher” ran past the edge.

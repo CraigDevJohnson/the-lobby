@@ -5,6 +5,7 @@ import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import {
   adminScene,
+  afterMe,
   afterMods,
   CHANGED,
   changedSince,
@@ -35,6 +36,7 @@ import {
   switchMod,
   unswitched,
   waitFor,
+  type GrantAnswer,
   type AdminState,
   type Mod,
   type ModLine,
@@ -46,6 +48,7 @@ import { STILL_NO_ACCESS } from "./logic";
 import { arrivalSection, countsFit, FIND_KEYS, findModShortcut } from "./adminNav";
 import { AdminSection, DisclosureMark, SectionLinks } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
+import { HoldPlace } from "./HoldPlace";
 import { announcer } from "./announce";
 import { FailedSections, RetryButton } from "./FailedSections";
 import { useRetry, type RetryResult } from "./failedReads";
@@ -61,9 +64,10 @@ import { useFocusNext, useFocusOnRemoval } from "./focusNext";
 // then family goals, players, operators and backups. It is for Members with the
 // minecraft-admin grant, which doesn't include the Launcher's. The page
 // arrives as a checking state with nothing private in it; the sections
-// appear only once the site has confirmed the grant, and a failure to read
-// the mods is kept to the Mods section. It never says which world is
-// running: the Launcher does that.
+// appear only once the site has confirmed the grant, from the mods or from
+// GET /api/me, whichever answers first. Until the mods answer, the Mods
+// section says they are loading, and a failure to read them is kept to that
+// section. It never says which world is running: the Launcher does that.
 
 // A switch on its way: which world and mod, and the setting asked for.
 type Pending = { world: string; mod: string; enabled: boolean; wait: string };
@@ -182,34 +186,40 @@ export function MinecraftAdmin() {
     if (state.access !== "granted") hush();
   }, [state.access, hush]);
 
-  const launcher = useLauncherAccess(granted);
-  const launcherNow = useRef(launcher);
-  launcherNow.current = launcher;
-  useLayoutEffect(() => {
-    if (!launcher) hush("launcher");
-  }, [launcher, hush]);
+  // An answer can take away the control that had focus. From the Mods section
+  // or a panel, focus then goes to the title of the panel that came, or else
+  // to the Mods heading. The other sections keep focus among their own
+  // controls, unless a panel took them too.
+  const keepFocus = useCallback(() => {
+    const control = document.activeElement;
+    if (!control || control === document.body) return;
+    const ours = control.closest(".mca-mods, main > .lobby-problem");
+    focusNext(() => {
+      if (document.activeElement !== document.body) return null;
+      return ours || !modsTitle.current ? (problemTitle.current ?? modsTitle.current) : null;
+    });
+  }, [focusNext]);
 
   // show puts the newest answer on screen; an older one arriving late is
   // dropped.
   const show = useCallback((answer: ModsAnswer, id: number) => {
     if (id !== latest.current) return false;
-    if (document.activeElement?.closest(".mca-mods")) {
-      focusNext(() => document.activeElement === document.body ? problemTitle.current ?? modsTitle.current : null);
-    }
+    keepFocus();
     setState((s) => afterMods(s, answer));
     if (answer.kind === "mods") setFirst((f) => firstSeen(f, answer.worlds));
     setRetryUnchanged(false);
     return true;
-  }, [focusNext]);
+  }, [keepFocus]);
 
   // Whether the grant is known, as the page last drew it.
   const access = useRef(state.access);
   access.current = state.access;
 
-  // load reads the mods. Until the grant is known, a mods answer that may
+  // load reads the mods. While the grant isn't known, a mods answer that may
   // not be the site's own, such as an error page from in front of it, is
-  // followed by one read that checks the grant, so the sections that don't
-  // need the mods still show when the site says the Member may see them.
+  // followed by one more read that checks the grant, so the sections that
+  // don't need the mods still show when the site says the Member may see
+  // them.
   const load = useCallback(async () => {
     const id = ++latest.current;
     let answer = await getMods();
@@ -218,27 +228,56 @@ export function MinecraftAdmin() {
   }, [show]);
   const { checking, start } = useRetry(load);
 
-  // A section was answered signed out or no access. That is the site's own
-  // answer about the grant, so the page takes it at once, as it would from
-  // the mods: its panel replaces the sections and takes focus, and a mods
-  // read still on its way is dropped. Reads sent together can each say so,
-  // and only the first may take focus.
+  // The site itself said the Member is signed out or has no access, so the
+  // page takes it at once: its panel replaces the sections and takes focus,
+  // and a mods read still on its way is dropped.
+  const end = useCallback(
+    (answer: ModsAnswer) => {
+      ++latest.current;
+      if (access.current === "granted") focusNext(() => problemTitle.current);
+      else keepFocus();
+      setState((s) => afterMods(s, answer));
+      setRetryUnchanged(false);
+    },
+    [focusNext, keepFocus],
+  );
+
+  // A section was answered signed out or no access. Reads sent together can
+  // each say so, and only the first may take focus.
   const lost = useCallback(
     (code: Lost) => {
-      if (access.current !== "granted") return;
-      ++latest.current;
-      setState((s) => afterMods(s, lostAnswer(code)));
-      setRetryUnchanged(false);
-      focusNext(() => problemTitle.current);
+      if (access.current === "granted") end(lostAnswer(code));
     },
-    [focusNext],
+    [end],
   );
 
   const { restores, requests } = usePageRestores(lost);
 
   useEffect(() => {
-    void load();
+    void start();
   }, [load]);
+
+  // GET /api/me is answered by the site alone, so it settles the grant while
+  // the backend is still reading the mods. Each return sends a new one, but
+  // joins a list read still on its way, which may be from before a sign-out.
+  // It is asked for after the mods when the page opens, so they never wait
+  // behind it then.
+  const heard = useCallback(
+    (said: GrantAnswer) => {
+      if (said === null || said === access.current) return;
+      if (said !== "granted") return end({ kind: said });
+      keepFocus();
+      setState((s) => afterMe(s, said));
+      setRetryUnchanged(false);
+    },
+    [end, keepFocus],
+  );
+  const launcher = useLauncherAccess(granted || state.access === "checking" || state.access === "access-failed", heard);
+  const launcherNow = useRef(launcher);
+  launcherNow.current = launcher;
+  useLayoutEffect(() => {
+    if (!launcher) hush("launcher");
+  }, [launcher, hush]);
 
   // A page shown again, from another tab or from the browser's history,
   // reads the mods again, unless a switch is on its way. The other sections
@@ -255,6 +294,11 @@ export function MinecraftAdmin() {
 
   // The first fragment may arrive before the grant check renders its heading.
   // History can restore scroll position without restoring keyboard focus.
+  // The mods' first answer changes the height above every other section, and
+  // brings the switch a #mod- fragment names, so the page goes there again
+  // unless the Member has done something since.
+  const answered = mods !== null;
+  const movedOn = useRef(false);
   useEffect(() => {
     if (!granted) return;
     const focusFragment = () => {
@@ -269,10 +313,25 @@ export function MinecraftAdmin() {
       section.focus({ preventScroll: true });
       return section;
     };
-    if (document.activeElement === document.body) focusFragment()?.scrollIntoView();
-    window.addEventListener("hashchange", focusFragment);
-    return () => window.removeEventListener("hashchange", focusFragment);
-  }, [granted]);
+    const focused = document.activeElement;
+    const there = focused === document.body || focused?.id === arrivalSection(window.location.hash);
+    if (there && !movedOn.current) focusFragment()?.scrollIntoView();
+    movedOn.current = false;
+    const follow = () => {
+      movedOn.current = false;
+      focusFragment();
+    };
+    const move = () => {
+      movedOn.current = true;
+    };
+    const moves = answered ? [] : ["wheel", "touchmove", "pointerdown", "keydown"];
+    window.addEventListener("hashchange", follow);
+    for (const type of moves) window.addEventListener(type, move, { passive: true });
+    return () => {
+      window.removeEventListener("hashchange", follow);
+      for (const type of moves) window.removeEventListener(type, move);
+    };
+  }, [granted, answered]);
 
   // Retry reads the mods again and keeps focus where it is, saying so when
   // nothing changed. When something else takes its place, focus goes to the
@@ -287,7 +346,7 @@ export function MinecraftAdmin() {
     const now = adminScene(afterMods(state, answer));
     if (now === was) {
       setRetryUnchanged(true);
-      say(was === "access-failed" ? STILL_NO_ACCESS : was === "no-worlds" ? NO_WORLDS.still : STILL_UNAVAILABLE);
+      say(access.current === "access-failed" ? STILL_NO_ACCESS : was === "no-worlds" ? NO_WORLDS.still : STILL_UNAVAILABLE);
       return;
     }
     const waiting = document.activeElement === pressed;
@@ -385,6 +444,7 @@ export function MinecraftAdmin() {
       <AdminHeader signedOut={scene === "signed-out"} />
 
       <main className="mc-main" aria-busy={scene === "checking" ? true : undefined}>
+        <HoldPlace on={[state]} />
         <h1 className="mc-title" tabIndex={-1}>
           Minecraft Admin
         </h1>
@@ -463,6 +523,8 @@ export function MinecraftAdmin() {
               titleRef={modsTitle}
               className="mca-mods"
             >
+              {scene === "mods-loading" && <p className="mcx-quiet mca-mods-loading">Loading the mods…</p>}
+
               {scene === "mods-unavailable" && (
                 <Problem
                   titleRef={problemTitle}
@@ -1020,6 +1082,7 @@ function ModDetails({
 
   return (
     <>
+      <HoldPlace on={[long]} />
       {summary && (
         <p ref={words} className="mca-mod-summary" data-long={long ? true : undefined} data-open={open ? true : undefined}>
           {summary}

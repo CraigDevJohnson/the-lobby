@@ -2,6 +2,7 @@ import { useContext, useId, useReducer, useRef, type ComponentProps, type ReactN
 import { WERE_NO_WORLDS, type WorldsRead } from "./adminTools";
 import { afterFailure, FailureReport, failuresLine, NO_FAILURES, retryFailed, useFailedRead, type Failures, type Retry } from "./failedReads";
 import { useFocusOnRemoval } from "./focusNext";
+import { HoldPlace } from "./HoldPlace";
 import { useShownAgain } from "./useShownAgain";
 
 export function RetryButton({ what, checking, ...button }: { what: string; checking: boolean } & ComponentProps<"button">) {
@@ -64,6 +65,7 @@ export function RetryNotice({ failures, retryMods }: Mods & { failures: Failures
 
   return (
     <div className="mca-failed">
+      <HoldPlace on={[offered]} />
       <div id={lineId}>
         {offered && !loaded && line && <p>{line}</p>}
         <p ref={status} className="mcx-said" role="status" tabIndex={-1}>

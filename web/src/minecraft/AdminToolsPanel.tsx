@@ -44,6 +44,7 @@ import {
   type WorldsRead,
 } from "./adminTools";
 import { RetryButton, WorldsUnread } from "./FailedSections";
+import { HoldPlace } from "./HoldPlace";
 import { useFailedRead, useRetry, type Retry, type RetryResult } from "./failedReads";
 import { NO_WORLDS } from "./mods";
 import { RestoreQuestion, ReviewButton, ReviewRefusal, useRestoreRecords } from "./RestoreRecord";
@@ -155,29 +156,32 @@ export function AdminTools({
   const operatorsBusy = !!operatorChange || (!!playerChange && playerChange !== "adding");
   const checkOperators = { ...retryOperators, checking: retryOperators.checking || operatorsBusy };
   useEffect(() => {
-    void readPlayers();
-    void readOperators();
+    void retryPlayers.start();
+    void retryOperators.start();
   }, [readPlayers, readOperators]);
   useShownAgain(() => {
     if (!playerChange) void retryPlayers.start();
     if (!operatorsBusy) void retryOperators.start();
   });
 
-  const worlds = useMemo(() => sectionWorlds(listed, operators.list), [listed, operators.list]);
   const found = worldsRead({ list: listed, failed: modsFailed }, operators);
+  const worlds = useMemo(() => (found === "loading" ? [] : sectionWorlds(listed, operators.list)), [found, listed, operators.list]);
   useFailedRead("players", players.failed ? retryPlayers.start : undefined, !!playerChange);
   const missingWorlds = found === "unavailable" || found === "was-empty";
   useFailedRead(missingWorlds ? "worlds" : "operators", operators.failed ? retryOperators.start : undefined, operatorsBusy);
 
   return (
     <>
+      <HoldPlace on={[players, operators]} />
       <AdminGoals worlds={worlds} found={found} ledger={ledger} onLost={onLost} />
       <Players
         players={players}
         read={readPlayers}
         retry={{ ...retryPlayers, checking: retryPlayers.checking || !!playerChange }}
         worlds={worlds}
-        operators={operators}
+        // With no worlds to name yet, a removal can't say where it ends
+        // operator status, only that it does.
+        operators={found === "loading" ? UNREAD : operators}
         onRemoved={removed}
         onLost={onLost}
         pending={playerChange}
@@ -185,6 +189,7 @@ export function AdminTools({
       />
       <Operators
         worlds={worlds}
+        found={found}
         allowlist={players}
         listed={operators}
         read={readOperators}
@@ -500,6 +505,7 @@ const operatorRow = (w: World, p: Player) => `${w.id} ${key(p)}`;
 
 function Operators({
   worlds,
+  found,
   allowlist,
   listed,
   read,
@@ -509,6 +515,7 @@ function Operators({
   setPending,
 }: {
   worlds: World[];
+  found: WorldsRead;
   allowlist: Listing<Player[]>;
   listed: Listing<WorldOperators[]>;
   read: () => Promise<Reading<WorldOperators[]>>;
@@ -600,6 +607,7 @@ function Operators({
       titleRef={title}
     >
       {list === undefined && !listed.failed && <p className="mcx-quiet">Loading the operators…</p>}
+      {list && found === "loading" && <p className="mcx-quiet">Loading the worlds…</p>}
       <Unread
         failed={listed.failed}
         what="the operators"
@@ -607,7 +615,7 @@ function Operators({
         retry={retry}
         focusLoaded={() => title.current}
       />
-      {current(listed) && worlds.length === 0 && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
+      {current(listed) && found === "empty" && <p className="mcx-quiet">{NO_WORLDS.title}</p>}
       {list && worlds.length > 0 && current(allowlist)?.length === 0 && (
         <p className="mcx-quiet">
           <a className="mcx-next" href={`#${ADD_PLAYER}`}>Add a player first</a>
@@ -879,6 +887,7 @@ function WorldBackups({
 
   return (
     <div ref={box} className="mcx-world">
+      <HoldPlace on={[restore]} />
       <WorldHeading name={world.name} scope="backups" />
       {last?.outcome !== "accepted" && !unsure && (
         <p ref={trackCheck} className="mcx-check" tabIndex={-1}>

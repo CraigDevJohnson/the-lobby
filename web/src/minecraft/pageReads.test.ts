@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { changePlayer, getArchives, getOperators, getPlayers } from "./adminTools.ts";
 import { clearGoal, getSettings, saveGoal } from "./goalsApi.ts";
-import { launcherCheck } from "./launcherAccess.ts";
+import { grantCheck } from "./launcherAccess.ts";
 import { getMods, switchMod } from "./mods.ts";
 import { createPageReads } from "./pageReads.ts";
 import { createRestoreRequests } from "./restores.ts";
@@ -216,7 +216,7 @@ test("the page's reads share the four slots, and its changes wait for none", asy
   }
   void getPlayers();
   void getOperators();
-  void launcherCheck((holds) => launcher.push(holds))(true);
+  void grantCheck((held) => launcher.push(held.launcher))(true);
   assert.equal(sent.length, 4);
 
   const changes = [changePlayer("add", player), switchMod("survival", "sit", true), saveGoal(goal), clearGoal("survival", 1)];

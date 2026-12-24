@@ -105,7 +105,11 @@ export function sectionWorlds(mods: World[] | null, operators: WorldOperators[] 
 }
 
 export type WorldsRead = "listed" | "stale" | "loading" | "empty" | "was-empty" | "unavailable";
+
+// worldsRead is what the page knows of the world list. The mods name the
+// worlds, so until they answer or fail the operators' ids alone show none.
 export function worldsRead(mods: { list: World[] | null; failed: boolean }, operators: Listing<WorldOperators[]>): WorldsRead {
+  if (mods.list === null && !mods.failed) return "loading";
   if (mods.list?.length || operators.list?.length) return mods.failed && operators.failed ? "stale" : "listed";
   if (operators.list === undefined && !operators.failed) return "loading";
   if (current(operators) || (mods.list && !mods.failed)) return "empty";
