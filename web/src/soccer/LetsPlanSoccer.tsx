@@ -23,22 +23,32 @@ import { MyCalendarCard, type MineState } from "./MyCalendar";
 import { NextSession } from "./NextSession";
 import { ShareTeams } from "./ShareTeams";
 import {
+  addsPreviousSession,
   afterTeamIDs,
+  allGames,
   dailySupport,
   hasActiveDailyUpdate,
   hasNoGamesLeft,
+  listNames,
   MAX_TEAMS,
   NO_PICKS,
   plural,
   reduce,
   teamIDs,
   teamsKey,
+  teamsToRead,
   type Chosen,
   type GameChoices,
+  type Problem,
   type TeamSummary,
 } from "./logic";
 import { Dots, Icon, LeagueDown, ToolDown } from "./parts";
 import "../ToolWorlds.css";
+
+type TeamAnswer = TeamSchedule | { problem: Problem };
+
+const readTeam = (id: string): Promise<TeamAnswer> =>
+  loadTeam(id).catch((err: unknown) => ({ problem: problemOf(err) }));
 
 // The Let's Plan Soccer screen (.impeccable/surfaces/route-soccer.md): find Boise
 // Teams, review their games, then take them to a calendar as a download or a
@@ -170,21 +180,22 @@ export function LetsPlanSoccer() {
     });
   };
 
-  const load = useCallback(async (id: string, name: string, ready?: TeamSchedule) => {
-    try {
-      const { team, games } = ready ?? (await loadTeam(id));
-      dispatch({ type: "loaded", id, team, games });
-      setSaid(`${team.name} added with ${plural(games.length, "game")}.`);
-    } catch (err) {
-      dispatch({ type: "failed", id, problem: problemOf(err) });
+  const load = useCallback(async (id: string, name: string, ready?: TeamAnswer) => {
+    const answer = ready ?? (await readTeam(id));
+    if ("problem" in answer) {
+      dispatch({ type: "failed", id, problem: answer.problem });
       setSaid(`Games for ${name} didn’t load.`);
+      return;
     }
+    const { team, games } = answer;
+    dispatch({ type: "loaded", id, team, games });
+    setSaid(`${team.name} added with ${plural(games.length, "game")}.`);
   }, [setSaid]);
 
   const add = useCallback(
-    (team: TeamSummary, schedule?: TeamSchedule, keep?: GameChoices) => {
+    (team: TeamSummary, ready?: TeamAnswer, keep?: GameChoices) => {
       dispatch({ type: "add", team, keep });
-      void load(team.id, team.name, schedule);
+      return load(team.id, team.name, ready);
     },
     [load],
   );
@@ -200,9 +211,9 @@ export function LetsPlanSoccer() {
   }, []);
 
   const choose = useCallback(
-    (team: TeamSummary, schedule?: TeamSchedule) => {
+    (team: TeamSummary, ready?: TeamAnswer) => {
       leaveTeamLink();
-      add(team, schedule);
+      return add(team, ready);
     },
     [leaveTeamLink, add],
   );
@@ -247,7 +258,7 @@ export function LetsPlanSoccer() {
     history.replaceState(null, "", "/soccer");
     setGoogleBack(back);
     const saved = takeGoogleTeams();
-    for (const team of saved.teams) add(team, undefined, saved.games);
+    for (const team of saved.teams) void add(team, undefined, saved.games);
     // Only once, on arriving.
   }, []);
 
@@ -264,9 +275,9 @@ export function LetsPlanSoccer() {
       history.replaceState(null, "", url.pathname + url.search + url.hash);
       const saved = takeSignInTeams(mark);
       kept = saved.teams.length > 0;
-      for (const team of saved.teams) add(team, undefined, saved.games);
+      for (const team of saved.teams) void add(team, undefined, saved.games);
     }
-    if (!kept) for (const id of teamIDs(url.search)) add({ id, name: `Team ID ${id}` });
+    if (!kept) for (const id of teamIDs(url.search)) void add({ id, name: `Team ID ${id}` });
     setQuery(url.search);
   }, []);
 
@@ -278,12 +289,40 @@ export function LetsPlanSoccer() {
   const added = new Set(picks.teams.map((t) => t.id));
   const any = picks.teams.length > 0;
 
-  // Remembered teams chosen into the builder, as far as it has room.
-  const chooseRemembered = (teams: readonly TeamSummary[]) => {
-    teams
-      .filter((t) => !added.has(t.id))
-      .slice(0, Math.max(0, MAX_TEAMS - picks.teams.length))
-      .forEach((t) => choose(t));
+  const chosenNow = useRef(picks.teams);
+  chosenNow.current = picks.teams;
+
+  // Remembered teams chosen into the builder, as far as it has room. The newest
+  // Team of each goes in at once. Its Session before may still have games, so
+  // that Team is read next, and goes in too when it adds some. It waits for the
+  // newest, so no more reads are out at once than there are teams to choose.
+  const chooseRemembered = async (teams: readonly TeamSummary[]) => {
+    const newest = teams.filter((t) => !added.has(t.id)).slice(0, Math.max(0, MAX_TEAMS - picks.teams.length));
+    await Promise.all(newest.map((t) => choose(t)));
+
+    // Asked again after the read, since the person can add and remove Teams
+    // meanwhile. A team whose newest Team was removed is no longer wanted.
+    const previous = () => {
+      const chosen = new Set(chosenNow.current.map((t) => t.id));
+      if (chosen.size >= MAX_TEAMS) return [];
+      const still = new Set(newest.map((t) => t.id).filter((id) => chosen.has(id)));
+      const moved = (mine?.teams ?? []).filter((t) => still.has(t.team_ids[0]));
+      return teamsToRead(moved).filter((t) => t.previous && !chosen.has(t.id));
+    };
+    const answers = new Map<string, TeamAnswer>();
+    await Promise.all(previous().map(async ({ id }) => answers.set(id, await readTeam(id))));
+    const adding = previous()
+      .flatMap((team) => {
+        const answer = answers.get(team.id);
+        return answer && addsPreviousSession(answer) ? [{ team, answer }] : [];
+      })
+      .slice(0, MAX_TEAMS - chosenNow.current.length);
+    for (const { team, answer } of adding) void choose(team, answer);
+
+    const loaded = adding.flatMap(({ team, answer }) => ("games" in answer ? [{ name: team.name, games: answer.games }] : []));
+    if (loaded.length === 0) return;
+    const left = allGames(loaded).filter((g) => g.remaining).length;
+    setSaid(`${listNames(loaded.map((t) => t.name))} added too, with ${plural(left, "game")} still to play.`);
   };
 
   // Remember, under Selected teams: the chosen Teams not yet remembered.

@@ -13,6 +13,7 @@ import {
   weekView,
   type SavedTeam,
   type WeekCheck,
+  type WeekChecker,
   type WeekReads,
   type WeekTeam,
 } from "./week.ts";
@@ -27,9 +28,10 @@ function game(id: string, start: string, more: Partial<Game> = {}): Game {
   return { id, start, end, field: "3", home: "OTTERS", away: "PIKES", remaining: true, ...more };
 }
 
-const ready = (id: string, games: Game[], name = `TEAM ${id}`): WeekTeam => ({ id, name, read: { state: "ready", games } });
-const loading = (id: string, name = `TEAM ${id}`): WeekTeam => ({ id, name, read: { state: "loading" } });
-const failed = (id: string, name = `TEAM ${id}`): WeekTeam => ({ id, name, read: { state: "failed", problem: "league" } });
+const team = (id: string, name: string, read: WeekTeam["read"]): WeekTeam => ({ id, name, previous: false, read });
+const ready = (id: string, games: Game[], name = `TEAM ${id}`) => team(id, name, { state: "ready", games });
+const loading = (id: string, name = `TEAM ${id}`) => team(id, name, { state: "loading" });
+const failed = (id: string, name = `TEAM ${id}`) => team(id, name, { state: "failed", problem: "league" });
 
 const shown = (teams: WeekTeam[], now = NOW) => weekOf(teams, now).days.map((d) => [d.date, ...d.games.map((g) => g.id)]);
 
@@ -223,7 +225,7 @@ test("the week is called clear only when every Team was read", () => {
 });
 
 test("only a Team the league dropped sends the Member to Let’s Plan Soccer", () => {
-  const dropped: WeekTeam = { id: "2", name: "COMETS", read: { state: "failed", problem: "gone" } };
+  const dropped = team("2", "COMETS", { state: "failed", problem: "gone" });
   assert.equal(anyGone([failed("1"), dropped]), true);
   assert.equal(anyGone([failed("1")]), false);
   assert.equal(anyGone([]), false);
@@ -280,7 +282,7 @@ function fakeReads() {
 }
 
 const SAVED: SavedTeam[] = [
-  { name: "OTTERS", team_ids: ["910401", "900401"] },
+  { name: "OTTERS", team_ids: ["910401"] },
   { name: "PIKES", team_ids: ["910402"] },
   // Remembered twice under two names: one Team ID, one read.
   { name: "PIKES AGAIN", team_ids: ["910402"] },
@@ -296,7 +298,7 @@ test("nothing is read until a check is asked for", () => {
   assert.deepEqual(io.sent, []);
 });
 
-test("one check reads the Remembered teams once, then each newest Team ID once", async () => {
+test("one check reads the Remembered teams once, then each Team ID once", async () => {
   const io = fakeReads();
   const checker = weekChecker(io.reads);
   checker.check();
@@ -313,6 +315,142 @@ test("one check reads the Remembered teams once, then each newest Team ID once",
   assert.deepEqual(states(checker.get()), ["910401 ready", "910402 ready", "910403 ready"]);
   assert.deepEqual(io.sent, ["saved", "910401", "910402", "910403"]);
   assert.equal(weekView(checker.get() as Exclude<WeekCheck, { kind: "idle" }>, NOW).says, `1 game ${SPAN}.`);
+});
+
+// Otters are in the next Session already, and Pikes are not.
+const MOVED: SavedTeam[] = [
+  { name: "OTTERS", team_ids: ["920401", "910401"] },
+  { name: "PIKES", team_ids: ["910402"] },
+];
+
+// What the sheet says, and the games, the Teams not read and the way out it shows.
+const sheet = (checker: WeekChecker) => {
+  const { says, week } = weekView(checker.get() as Exclude<WeekCheck, { kind: "idle" }>, NOW);
+  return {
+    says,
+    games: week.days.flatMap((d) => d.games.map((g) => g.id)),
+    unread: week.failed.map((t) => t.name),
+    findTeam: anyGone(week.failed),
+  };
+};
+
+test("a game left in the Session before shows after the team has moved to its next Session", async () => {
+  const io = fakeReads();
+  const checker = weekChecker(io.reads);
+  checker.check();
+  await io.answer("saved", MOVED);
+  await io.answer("920401", []);
+  await io.answer("910402", []);
+  assert.equal(sheet(checker).says, CHECKING);
+  await io.answer("910401", [soon]);
+  assert.deepEqual(sheet(checker), { says: `1 game ${SPAN}.`, games: ["soon"], unread: [], findTeam: false });
+  assert.deepEqual(io.sent, ["saved", "920401", "910402", "910401"]);
+});
+
+test("the week is clear once neither Session of any team has a game", async () => {
+  const io = fakeReads();
+  const checker = weekChecker(io.reads);
+  checker.check();
+  await io.answer("saved", MOVED);
+  await io.answer("920401", []);
+  await io.answer("910402", []);
+  await io.answer("910401", [game("played", "2026-12-20T19:00:00-07:00", { remaining: false })]);
+  assert.deepEqual(sheet(checker), { says: `No games listed ${SPAN}.`, games: [], unread: [], findTeam: false });
+});
+
+test("a Session before that the league has dropped has no games, and is no failure", async () => {
+  const io = fakeReads();
+  const checker = weekChecker(io.reads);
+  checker.check();
+  await io.answer("saved", MOVED);
+  await io.answer("920401", []);
+  await io.answer("910402", []);
+  await io.fail("910401", new ToolError("gone"));
+  assert.deepEqual(sheet(checker), { says: `No games listed ${SPAN}.`, games: [], unread: [], findTeam: false });
+  const before = io.sent.length;
+  checker.retry();
+  assert.equal(io.sent.length, before);
+});
+
+test("a newest Team the league has dropped is still a failure, with the way to its current Team ID", async () => {
+  const io = fakeReads();
+  const checker = weekChecker(io.reads);
+  checker.check();
+  await io.answer("saved", MOVED);
+  await io.fail("920401", new ToolError("gone"));
+  await io.answer("910402", []);
+  await io.answer("910401", [soon]);
+  assert.deepEqual(sheet(checker), {
+    says: `OTTERS couldn’t be read, so games may be missing. 1 game found so far ${SPAN}.`,
+    games: ["soon"],
+    unread: ["OTTERS"],
+    findTeam: true,
+  });
+});
+
+test("when only the Session before can't be read, the sheet names it and Retry reads it alone", async () => {
+  const io = fakeReads();
+  const checker = weekChecker(io.reads);
+  checker.check();
+  await io.answer("saved", MOVED);
+  await io.answer("920401", []);
+  await io.answer("910402", []);
+  await io.fail("910401", new ToolError("league"));
+  assert.deepEqual(sheet(checker), {
+    says: `OTTERS (previous Session) couldn’t be read, so games may be missing. None found so far ${SPAN}.`,
+    games: [],
+    unread: ["OTTERS (previous Session)"],
+    findTeam: false,
+  });
+
+  const before = io.sent.length;
+  checker.retry();
+  assert.deepEqual(io.sent.slice(before), ["910401"]);
+  await io.answer("910401", [soon]);
+  assert.deepEqual(sheet(checker), { says: `1 game ${SPAN}.`, games: ["soon"], unread: [], findTeam: false });
+});
+
+test("when neither Session can be read, both are named and Retry reads both", async () => {
+  const io = fakeReads();
+  const checker = weekChecker(io.reads);
+  checker.check();
+  await io.answer("saved", MOVED.slice(0, 1));
+  await io.fail("920401");
+  await io.fail("910401");
+  assert.deepEqual(sheet(checker), {
+    says: `OTTERS and OTTERS (previous Session) couldn’t be read, so your games ${SPAN} aren’t known yet.`,
+    games: [],
+    unread: ["OTTERS", "OTTERS (previous Session)"],
+    findTeam: false,
+  });
+  checker.retry();
+  assert.deepEqual(io.sent, ["saved", "920401", "910401", "920401", "910401"]);
+});
+
+test("a Team ID that is one team's newest and another's Session before is read once, as the newest", async () => {
+  const io = fakeReads();
+  const checker = weekChecker(io.reads);
+  checker.check();
+  await io.answer("saved", [MOVED[0], { name: "OLD OTTERS", team_ids: ["910401"] }]);
+  assert.deepEqual(io.sent, ["saved", "920401", "910401"]);
+  await io.answer("920401", []);
+  await io.fail("910401", new ToolError("gone"));
+  assert.deepEqual(sheet(checker).unread, ["OLD OTTERS"]);
+  assert.equal(sheet(checker).findTeam, true);
+});
+
+test("five teams that have all moved on are ten reads, four at once, the newest first", async () => {
+  const newest = ["1", "2", "3", "4", "5"];
+  const io = fakeReads();
+  const checker = weekChecker(io.reads);
+  checker.check();
+  await io.answer("saved", newest.map((id) => ({ name: `TEAM ${id}`, team_ids: [id, `${id}0`] })));
+  const all = [...newest, ...newest.map((id) => `${id}0`)];
+  for (const [answered, id] of all.entries()) {
+    assert.deepEqual(io.sent.slice(1), all.slice(0, answered + 4));
+    await io.answer(id, []);
+  }
+  assert.equal(sheet(checker).says, `No games listed ${SPAN}.`);
 });
 
 test("four schedules are read at once, and the fifth waits its turn", async () => {

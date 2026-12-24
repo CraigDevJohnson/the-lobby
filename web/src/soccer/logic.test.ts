@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   addedText,
+  addsPreviousSession,
   afterTeamIDs,
   allGames,
   checkTeamID,
@@ -28,6 +29,7 @@ import {
   teamIDs,
   teamLink,
   teamsKey,
+  teamsToRead,
   unchosenRememberedTeams,
   webcal,
   type Action,
@@ -379,6 +381,35 @@ test("Remembered teams not yet chosen are offered by their newest Team ID, each 
     { id: "333333", name: "Boise Comets" },
   ]);
   assert.deepEqual(unchosenRememberedTeams([], new Set()), []);
+});
+
+test("Remembered teams are read by each Team ID once, every newest one before any Session before", () => {
+  const remembered = [
+    { name: "Boise Comets", team_ids: ["333333", "111111"] },
+    { name: "Evening Owls", team_ids: ["222222"] },
+    // The Comets' Session before, remembered as a team of its own.
+    { name: "Old Comets", team_ids: ["111111"] },
+    { name: "Boise Comets again", team_ids: ["333333", "444444"] },
+    { name: "Nothing yet", team_ids: [] },
+  ];
+  assert.deepEqual(teamsToRead(remembered), [
+    { id: "333333", name: "Boise Comets", previous: false },
+    { id: "222222", name: "Evening Owls", previous: false },
+    { id: "111111", name: "Old Comets", previous: false },
+    { id: "444444", name: "Boise Comets again (previous Session)", previous: true },
+  ]);
+  assert.deepEqual(teamsToRead([]), []);
+});
+
+test("choosing a Remembered team adds its Session before only for a game still to play, or when that can't be told", () => {
+  assert.equal(addsPreviousSession({ games: [game("played", false), game("last", true)] }), true);
+  assert.equal(addsPreviousSession({ games: [game("played", false)] }), false);
+  assert.equal(addsPreviousSession({ games: [] }), false);
+  // The league has dropped it, so there is nothing left to play.
+  assert.equal(addsPreviousSession({ problem: "gone" }), false);
+  // Added, so the page says it didn't load and offers Retry.
+  assert.equal(addsPreviousSession({ problem: "league" }), true);
+  assert.equal(addsPreviousSession({ problem: "tool" }), true);
 });
 
 // Games at the same Facility on one evening, written the way the league does,

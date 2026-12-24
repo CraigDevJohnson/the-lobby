@@ -4,7 +4,7 @@
 
 import { addDays, today } from "../boiseDay.ts";
 import { problemOf, ToolError } from "./api.ts";
-import { allGames, listNames, plural, unchosenRememberedTeams, type Game, type Problem } from "./logic.ts";
+import { allGames, listNames, plural, teamsToRead, type Game, type Problem, type SessionTeam } from "./logic.ts";
 
 export type SavedTeam = { name: string; team_ids: readonly string[] };
 
@@ -13,8 +13,7 @@ export type TeamRead =
   | { state: "ready"; games: readonly Game[] }
   | { state: "failed"; problem: Problem };
 
-// id is the Remembered team's newest Team ID.
-export type WeekTeam = { id: string; name: string; read: TeamRead };
+export type WeekTeam = SessionTeam & { read: TeamRead };
 
 export type WeekCheck =
   | { kind: "idle" }
@@ -33,7 +32,6 @@ export type WeekAction =
 export const IDLE: WeekCheck = { kind: "idle" };
 
 const LOADING: TeamRead = { state: "loading" };
-const NONE_CHOSEN: ReadonlySet<string> = new Set();
 
 // An answer counts only while its read is on its way, and Retry sets going
 // only what failed. An action that changes nothing returns the same check.
@@ -45,16 +43,16 @@ export function reduce(check: WeekCheck, action: WeekAction): WeekCheck {
       return IDLE;
     case "saved":
       if (check.kind !== "teams" || check.state !== "loading") return check;
-      return {
-        kind: "games",
-        teams: unchosenRememberedTeams(action.teams, NONE_CHOSEN).map(({ id, name }) => ({ id, name, read: LOADING })),
-      };
+      return { kind: "games", teams: teamsToRead(action.teams).map((team) => ({ ...team, read: LOADING })) };
     case "saved-failed":
       return check.kind === "teams" && check.state === "loading" ? { kind: "teams", state: "failed" } : check;
     case "games":
       return answered(check, action.id, { state: "ready", games: action.games });
-    case "games-failed":
-      return answered(check, action.id, { state: "failed", problem: action.problem });
+    case "games-failed": {
+      // The league drops an old Session's Teams, so one that is gone has no games left.
+      const over = action.problem === "gone" && check.kind === "games" && check.teams.some((t) => t.id === action.id && t.previous);
+      return answered(check, action.id, over ? { state: "ready", games: [] } : { state: "failed", problem: action.problem });
+    }
     case "retry":
       if (check.kind === "teams" && check.state === "failed") return { kind: "teams", state: "loading" };
       if (check.kind !== "games" || !check.teams.some((t) => t.read.state === "failed")) return check;
@@ -205,8 +203,8 @@ async function within<T>(ms: number, stop: AbortSignal, read: (signal: AbortSign
 }
 
 // The site's Lambda runs five requests at a time for everyone and refuses the
-// rest, and a Member can remember five Teams. So a check reads four schedules
-// at once and leaves one free.
+// rest, and a Member's five Remembered teams can have ten Team IDs. So a check
+// reads four schedules at once and leaves one free.
 export const READS_AT_ONCE = 4;
 
 function turns(limit: number) {

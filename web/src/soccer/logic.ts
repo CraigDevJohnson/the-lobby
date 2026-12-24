@@ -243,6 +243,17 @@ export function hasNoGamesLeft(games: readonly Game[]): boolean {
   return games.length > 0 && games.every((g) => !g.remaining);
 }
 
+// What came of reading a Team: its games, or why they could not be read.
+type Answer = { games: readonly Game[] } | { problem: Problem };
+
+// Whether choosing a Remembered team adds the Team of its Session before too:
+// when that Team has a game still to play, or when nobody can tell, so the
+// page says it didn't load and offers Retry. The league drops an old Session's
+// Teams, so one that is gone has nothing to add.
+export function addsPreviousSession(answer: Answer): boolean {
+  return "problem" in answer ? answer.problem !== "gone" : answer.games.some((g) => g.remaining);
+}
+
 // Whether the signed-in Member can have new games added every day, as far
 // as Google and iCloud Calendar have answered (null: still asking).
 export type DailySupport = "checking" | "unavailable" | "available" | "connected";
@@ -284,6 +295,29 @@ export function unchosenRememberedTeams(
     if (!id || chosenIds.has(id) || seen.has(id)) continue;
     seen.add(id);
     teams.push({ id, name: t.name });
+  }
+  return teams;
+}
+
+// One Team ID of a Remembered team. previous says it is the Session before the
+// newest, and the name says so too.
+export type SessionTeam = TeamSummary & { previous: boolean };
+
+// The Team IDs to read for every game the Remembered teams still have to play,
+// each once. A team moves to its next Session while the Session before may
+// still have games, so both count. The newest come first, so an ID that is one
+// team's newest and another's Session before is the newest.
+export function teamsToRead(remembered: readonly { name: string; team_ids: readonly string[] }[]): SessionTeam[] {
+  const seen = new Set<string>();
+  const teams: SessionTeam[] = [];
+  for (const session of [0, 1]) {
+    for (const t of remembered) {
+      const id = t.team_ids[session];
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const previous = session === 1;
+      teams.push({ id, name: previous ? `${t.name} (previous Session)` : t.name, previous });
+    }
   }
   return teams;
 }

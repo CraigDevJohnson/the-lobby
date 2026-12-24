@@ -52,7 +52,7 @@ Craig asked on 2026-12-24 for each granted Tool's tile to say how its Tool is no
 
 | Tool | Its line |
 | --- | --- |
-| Let's Plan Soccer | The next game of the Member's Remembered teams, such as "Next game Tue 7:15, Field 3", in Boise time. A game six or more days away also gives its date, "Next game Thu 31 Dec 7:00, Field 4". |
+| Let's Plan Soccer | The next game of the Member's Remembered teams, such as "Next game Tue 7:15, Field 3", in Boise time. A game six or more days away also gives its date, "Next game Thu 31 Dec 7:00, Field 4". For a team that has moved to its next Session, a game left in the Session before counts too. |
 | Minecraft Launcher | The Worlds that are running, such as "Survival and Creative are running", or else the ones that are starting, or else "All Worlds off". |
 | Foundry | "Up", "Off", "Starting" or "Stopping". |
 
@@ -69,7 +69,7 @@ Issue #241 asks for one action on the VIP Lobby's soccer card that shows a Membe
 - CONTROL: a quiet button named **Next games**, between the Tool's name and Open, so the reading order, the Tab order and the order on screen agree, and the Opens of a row stay level. It is not a second Open: Open stays the tile's custard control and its hit area stays the whole tile, with Next games above it.
 - SHEET: one press, Enter or Space opens a sheet over the cabinet, a modal dialog named Next games. The cabinet stays where it is, so no tile moves. The sheet hangs from the top of the window, so the games that arrive don't move its title. The title takes focus, then Close. Escape, Close or a press outside closes it, forgets what it read, and puts focus back on Next games.
 - WEEK: today in Boise and the six dates after it, whatever zone the device is in. Each date that has a game is headed like a cabinet section, "Today, Thu 24 Dec", "Tomorrow, Fri 25 Dec", then "Sat 26 Dec". Under it, each game is a small seafoam tile in kickoff order: the kickoff first and largest, then the field, then both Teams. A game two Remembered teams share shows once. Two games at one time both show, in field order. A finished game is left out. A last line says the kickoffs are in Boise time.
-- ASKED: nothing until the press. Then the Remembered teams once and each Team's schedule once, four at a time, because the site takes five requests at once and a Member can remember five Teams. Retry asks only for what failed. A read with no answer after 12 seconds counts as failed.
+- ASKED: nothing until the press. Then the Remembered teams once and each Team ID's schedule once, four at a time, because the site takes five requests at once and a Member's five Remembered teams can hold ten Team IDs. A team that has moved to its next Session has two: the newest, and the one from the Session before, which may still have games (#381). The newest are asked for first. Retry asks only for what failed. A read with no answer after 12 seconds counts as failed.
 - SAID: one status line under the title tells the outcomes apart, and a screen reader hears it once when the answer is in.
 
 | Outcome | The line, and what goes with it |
@@ -78,7 +78,7 @@ Issue #241 asks for one action on the VIP Lobby's soccer card that shows a Membe
 | No Remembered teams | "You have no Remembered teams yet." and a quiet link, Open Let’s Plan Soccer. |
 | Every Team read, no game | "No games listed from Thu 24 Dec to Wed 30 Dec." Only this outcome says the week is clear. |
 | Every Team read, games | "3 games from Thu 24 Dec to Wed 30 Dec." and the days. |
-| Some Teams not read | "Verify Quails couldn’t be read, so games may be missing. 2 games found so far from …" A panel names each Team with why, and one Retry. A Team the league no longer lists also gets a quiet link, Open Let’s Plan Soccer, where its current Team ID is found. The games that were read show under it. |
+| Some Teams not read | "Verify Quails couldn’t be read, so games may be missing. 2 games found so far from …" A panel names each Team with why, and one Retry. The Team of a Session before is named as one, "Verify Quails (previous Session)". If the league no longer lists that one, it has no games left and counts as read. A newest Team the league no longer lists also gets a quiet link, Open Let’s Plan Soccer, where its current Team ID is found. The games that were read show under it. |
 | No Team read | "… couldn’t be read, so your games from … aren’t known yet." with the same panel. |
 | Remembered teams not read | "Your Remembered teams couldn’t be read just now." and Retry. |
 

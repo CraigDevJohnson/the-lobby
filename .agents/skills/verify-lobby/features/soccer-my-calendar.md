@@ -9,6 +9,7 @@ A Member with the soccer grant has My calendar on Let's Plan Soccer: the Teams t
 - `mine-remember` remembers a chosen Team from Selected teams, which is still there on the next visit.
 - `mine-choose` chooses a Remembered team into Selected teams.
 - `mine-choose-all` chooses every Remembered team at once with Choose these teams.
+- `mine-choose-previous` also chooses the Team of the Session before when it has a game still to play, says so, and leaves it out when its games are over or the league has dropped it. When that Team can't be read, the page says so and offers Retry.
 - `mine-forget` forgets a Team, with focus on Remembered teams and not on another Team's Forget.
 - `mine-next-session` remembers next Session's Team from an ended Session's notice, with focus on the line that says so.
 - `mine-private` gives a Member's calendar to nobody else: not to a Visitor, and not to another Member who has the soccer grant.
@@ -42,6 +43,7 @@ Preconditions:
 - **Fixture.** The site no longer makes Member links, so the helper writes the two records of one straight into the table stand-in. Run `lobby-verify fixture member-link player@example.test`, `lobby-verify browser open /soccer` and `lobby-verify browser expect --role button --name "Stop old Member link..."`. This step proves nothing by itself.
 - **A calendar app fetches it.** Run `lobby-verify http GET "$(cat "$(lobby-verify where)/member-link.route")" --expect-status 200 --expect-header "Content-Type: text/calendar; charset=utf-8" --expect-body "X-TEAMS:910101"`. The site asked the backend for exactly the Remembered team: `lobby-verify file soccer-stand-in.log --match '"path":"/feeds"' --match 910101`. The log keeps the route and not the secret: `lobby-verify file site.log --match '"path":"/soccer/link/member/{secret}"' --match '"status":200'`, and the secret is in neither log: `lobby-verify file site.log --match "$(basename "$(cat "$(lobby-verify where)/member-link.route")" .ics)" --none` and `lobby-verify file access-stand-in.log --match "$(basename "$(cat "$(lobby-verify where)/member-link.route")" .ics)" --none`.
 - **Follow.** A Session ends. The fixture makes the Remembered team one from an ended Session: `lobby-verify fixture member-link player@example.test 900101`. First the control: `lobby-verify browser open /soccer`, `lobby-verify browser expect --text "Previous Session" --absent --timeout 1000` and `lobby-verify browser expect --text "900101" --in "region=Remembered teams"`. A calendar app fetches the new link: `lobby-verify http GET "$(cat "$(lobby-verify where)/member-link.route")" --expect-status 200 --expect-body "X-TEAMS:910101"`. The site kept the Team the backend moved on to: `lobby-verify browser open /soccer` and `lobby-verify browser expect --text "Previous Session" --in "region=Remembered teams"`. The calendar keeps the games of the Session before beside the new ones: `lobby-verify http GET "$(cat "$(lobby-verify where)/member-link.route")" --expect-status 200 --expect-body "LOCATION:Field 8" --save followed.ics` and `lobby-verify file http/followed.ics --match BEGIN:VEVENT --count 6`.
+- **Choose once the Session before is over** (`mine-choose-previous`). All of 900101's games are played. Run `lobby-verify browser click --role button --name "Choose : Verify Rovers, Team ID 910101"`. The requests line shows `200 GET /api/soccer/teams/910101` and `200 GET /api/soccer/teams/900101`. Only the newest Team is chosen: `lobby-verify browser expect --role status --text "Verify Rovers added with 5 games."` and `lobby-verify browser expect --role button --name "Remove Verify Rovers" --in "region=Selected teams" --count 1`.
 - **A Team that is gone.** The fixture makes the Remembered team one the league does not know: `lobby-verify fixture member-link player@example.test 900999`. The calendar app is given an empty calendar, and no error that would make it keep old games: `lobby-verify http GET "$(cat "$(lobby-verify where)/member-link.route")" --expect-status 200 --expect-header "Content-Type: text/calendar; charset=utf-8" --expect-body "BEGIN:VCALENDAR" --save gone.ics` and `lobby-verify file http/gone.ics --match BEGIN:VEVENT --none`. The site keeps the Team as it was: `lobby-verify browser open /soccer` and `lobby-verify browser expect --text "900999" --in "region=Remembered teams"`.
 - **Keep it.** The safe choice takes focus, and Escape backs out. Run `lobby-verify browser click --role button --name "Stop old Member link..."`, `lobby-verify browser expect --role button --name "Keep link" --state focused` and `lobby-verify browser press --key Escape`. The press's output has no requests line. Run `lobby-verify browser expect --role button --name "Stop old Member link..." --state focused`.
 - **Stop it.** Run `lobby-verify browser click --role button --name "Stop old Member link..."`, `lobby-verify browser expect --role button --name "Keep link" --state focused` and `lobby-verify browser click --role button --name "Stop Member link permanently"`. The requests line shows `200 DELETE /api/soccer/me/link`. Run `lobby-verify browser expect --role status --text "Your old Member link has stopped working. Your remembered teams stay here." --state focused` and `lobby-verify browser expect --role button --name "Forget Verify Rovers"`. The calendar app is refused: `lobby-verify http GET "$(cat "$(lobby-verify where)/member-link.route")" --expect-status 404 --expect-body '"code":"invalid_link"'`.
@@ -180,6 +182,86 @@ lobby-verify browser expect --role button --name "Remove Verify Comets" --in "re
 lobby-verify browser expect --role status --text "3 of 5 games selected"
 ```
 
+## Choose a team that has moved to its next Session
+
+Run `mine-choose-previous` in a fresh `lobby-verify launch --sign-in` run. Run `lobby-verify doctor` first and make sure the Access stand-in is on. The recipe makes the soccer stand-in fail for one Team, so never run it against a NAMED BACKEND.
+
+A Member remembers Verify Siskins, who have one game left, on field 31. A calendar app's fetch of a Member link, which a fixture makes, moves the team on to next Session's Verify Siskins, who have no games yet.
+
+```sh
+lobby-verify cli -- site member add moved@example.test soccer
+lobby-verify browser open /soccer
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "moved@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser fill --role textbox --name "Team name" --value "siskins"
+lobby-verify browser click --role button --name "Search"
+lobby-verify browser click --role button --name "Add team : Verify Siskins, Team ID 910501"
+lobby-verify browser click --role button --name "Remember 1 selected team" --in "region=Selected teams"
+lobby-verify browser expect --role status --text "Remembered 1 Team."
+lobby-verify fixture member-link moved@example.test 910501
+lobby-verify http GET "$(cat "$(lobby-verify where)/member-link.route")" --expect-status 200 --expect-body "X-TEAMS:920501,910501"
+```
+
+Nothing is chosen on a new visit. One press of Choose adds both Teams. The requests line of the click shows `200 GET /api/soccer/teams/920501` and then `200 GET /api/soccer/teams/910501`, each once.
+
+```sh
+lobby-verify browser open /soccer
+lobby-verify browser expect --text "910501" --in "region=Remembered teams"
+lobby-verify browser expect --role region --name "Selected teams" --absent --timeout 1000
+lobby-verify browser click --role button --name "Choose : Verify Siskins, Team ID 920501"
+lobby-verify browser expect --role status --text "Verify Siskins (previous Session) added too, with 1 game still to play."
+lobby-verify browser expect --role button --name "Remove Verify Siskins" --in "region=Selected teams" --count 2
+lobby-verify browser expect --role checkbox --text "Field 31" --state checked
+lobby-verify browser expect --role status --text "1 of 1 game selected"
+lobby-verify browser expect --role button --text "Remember " --in "region=Selected teams" --absent --timeout 1000
+```
+
+Choose these teams does the same. Remember a second Team first, then choose both on a new visit.
+
+```sh
+lobby-verify browser open /soccer
+lobby-verify browser fill --role textbox --name "Team name" --value "comets"
+lobby-verify browser click --role button --name "Search"
+lobby-verify browser click --role button --name "Add team : Verify Comets, Team ID 910102"
+lobby-verify browser click --role button --name "Remember 1 selected team" --in "region=Selected teams"
+lobby-verify browser expect --role status --text "Remembered 1 Team."
+lobby-verify browser open /soccer
+lobby-verify browser click --role button --name "Choose these teams"
+lobby-verify browser expect --role status --text "Verify Siskins (previous Session) added too, with 1 game still to play."
+lobby-verify browser expect --role button --name "Remove Verify Siskins" --in "region=Selected teams" --count 2
+lobby-verify browser expect --role button --name "Remove Verify Comets" --in "region=Selected teams" --count 1
+lobby-verify browser expect --role checkbox --text "Field 31" --state checked
+```
+
+Make the league fail for the Session before. The page adds that Team, says its games didn't load, and offers Retry. Then let the league answer.
+
+```sh
+SOCCER="$(node -p 'require(process.argv[1]).soccer.url' "$(lobby-verify where)/run.json")"
+curl -fsS -X POST "$SOCCER/cdn-cgi/stand-in/team-down?team=910501"
+lobby-verify browser open /soccer
+lobby-verify browser click --role button --name "Choose : Verify Siskins, Team ID 920501"
+lobby-verify browser expect --role alert --text "Games for Verify Siskins (previous Session) didn't load."
+lobby-verify browser expect --role checkbox --text "Field 31" --absent --timeout 1000
+curl -fsS -X POST "$SOCCER/cdn-cgi/stand-in/team-up?team=910501"
+lobby-verify browser click --role button --name "Retry Verify Siskins (previous Session)"
+lobby-verify browser expect --role checkbox --text "Field 31" --state checked
+lobby-verify browser expect --role alert --absent --timeout 1000
+```
+
+A Session before that the league has dropped adds nothing. The stand-in knows no Team 900999, and a request stands in for the press that carries the team on from it. The requests line of the click shows `404 GET /api/soccer/teams/900999`.
+
+```sh
+lobby-verify fixture member-link moved@example.test 900999
+lobby-verify http POST /api/soccer/me/teams --as-browser --header "Content-Type: application/json" --data '{"team_ids":["920501"],"after":"900999"}' --expect-status 200 --expect-body '"team_ids":["920501","900999"]'
+lobby-verify browser open /soccer
+lobby-verify browser click --role button --name "Choose : Verify Siskins, Team ID 920501"
+lobby-verify browser expect --role status --text "Verify Siskins added with 0 games."
+lobby-verify file site.log --match '"path":"/api/soccer/teams/900999"' --match 'Mozilla/' --count 1
+lobby-verify browser expect --role button --name "Remove Verify Siskins" --in "region=Selected teams" --count 1
+lobby-verify browser expect --role alert --absent --timeout 1000
+```
+
 ## Retry calendar checks
 
 Run `mine-calendar-retry` in a fresh `lobby-verify launch --sign-in` run. Run `lobby-verify doctor` first and make sure the Access stand-in is on. These commands use only that stand-in and the local site. Save the screenshots, announcements, and request lines for both providers. A new request should go only to the provider you retry.
@@ -271,7 +353,7 @@ lobby-verify file access-stand-in.log --match "answered in place of the site" --
 ## Gotchas
 
 - The fixtures are not the site's path. They show what the site does with a link it already has. They show nothing about how one came to be.
-- The backend decides which Team carries on, and what a calendar holds. The stand-in always moves 900101 on to 910101, and knows no Team 900999. The notice a real calendar shows when a Session is over is not in the stand-in's.
+- The backend decides which Team carries on, and what a calendar holds. The stand-in always moves 900101 on to 910101 and 910501 on to 920501, and knows no Team 900999. The notice a real calendar shows when a Session is over is not in the stand-in's.
 - `POST /cdn-cgi/stand-in/google-page?status=N` and `icloud-page?status=N` on the Access stand-in's address make it answer that calendar's status check with an HTML page of that status in place of the site, as Cloudflare does when the site fails behind it, until `google-forwarded` or `icloud-forwarded`. A retry that recovers in a run finds the calendar turned off, so it shows the notice going and the outcome said, not Add to Google or iCloud Calendar coming back. The tests in `web/src/soccer/calendarRead.test.ts` cover a connected answer after a failure, and a check that stalls until its 12-second deadline.
 - `Add to Google Calendar`, `Add to iCloud Calendar` and the daily update are not covered: the site calls Google and Apple at their own addresses. A run has neither, so their status answers say they are not available. That is why Remember says `Remembered 1 Team.` and Remembered teams makes no daily-update promise. With a connected calendar whose daily update is on, it says `Remembered 1 Team for daily calendar updates.`; the Disconnect confirmation is not covered either.
 - The tests in `web/src/soccer/handoff.test.ts` cover what a run can't arrange for `mine-signin-keeps`: a Team that fails to load on the way back, a sign-in finished more than an hour later, and a browser that blocks the tab's storage.
