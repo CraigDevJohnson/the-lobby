@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   adminScene,
+  afterMe,
   afterMods,
   START,
   type AdminState,
@@ -606,6 +607,51 @@ test("before the grant is known, only an answer the site gave settles it", () =>
   assert.equal(adminScene(afterMods(START, { kind: "access-failed" })), "access-failed");
   // A Retry from there that the site answers brings the page with the grant.
   assert.equal(adminScene(afterMods(unsure, { kind: "unavailable", confirmed: true })), "mods-unavailable");
+});
+
+test("the grant from /api/me shows the page while the mods load, and their answer still decides what follows", () => {
+  const loading = afterMe(START, "granted");
+  assert.deepEqual(page(loading), { scene: "mods-loading", worlds: null });
+  const worlds = [{ id: "creative", name: "Creative", mods: [fawe] }];
+  assert.deepEqual(page(afterMods(loading, { kind: "mods", worlds })), { scene: "grid", worlds: ["creative"] });
+  // A failure stays in the Mods section, even one the site didn't answer.
+  for (const failed of [modsReply(503, { code: "tool_unavailable" }), modsReply(502, null), modsReply(503, { code: "access_unavailable" })]) {
+    assert.deepEqual(page(afterMods(loading, failed)), { scene: "mods-unavailable", worlds: null });
+  }
+  // The site's word that the Member can't use the page takes the whole page.
+  assert.equal(adminScene(afterMods(loading, modsReply(401, { code: "signed_out" }))), "signed-out");
+  assert.equal(adminScene(afterMods(loading, modsReply(403, { code: "no_access" }))), "denied");
+  assert.equal(adminScene(afterMods(loading, modsReply(503, { code: "not_configured" }))), "not-configured");
+});
+
+test("/api/me and the mods end on the same page whichever answers first", () => {
+  const worlds = [{ id: "creative", name: "Creative", mods: [fawe] }];
+  for (const [answer, scene] of [
+    [{ kind: "mods", worlds }, "grid"],
+    [modsReply(503, { code: "tool_unavailable" }), "mods-unavailable"],
+    // An error page in front of the site, or a check of the grant that
+    // failed, leaves the grant to /api/me.
+    [modsReply(502, null), "mods-unavailable"],
+    [modsReply(503, { code: "access_unavailable" }), "mods-unavailable"],
+    [modsReply(401, { code: "signed_out" }), "signed-out"],
+    [modsReply(403, { code: "no_access" }), "denied"],
+    [modsReply(503, { code: "not_configured" }), "not-configured"],
+  ] as const) {
+    assert.equal(adminScene(afterMods(afterMe(START, "granted"), answer)), scene, `${scene}, /api/me first`);
+    assert.equal(adminScene(afterMe(afterMods(START, answer), "granted")), scene, `${scene}, mods first`);
+  }
+});
+
+test("an /api/me answer that a Member is signed out or has no access takes the page, and none changes nothing", () => {
+  const worlds = [{ id: "creative", name: "Creative", mods: [fawe] }];
+  const listed = afterMods(START, { kind: "mods", worlds });
+  const failed = afterMods(START, { kind: "access-failed" });
+  for (const state of [START, afterMe(START, "granted"), listed, failed]) {
+    assert.equal(adminScene(afterMe(state, "signed-out")), "signed-out");
+    assert.equal(adminScene(afterMe(state, "denied")), "denied");
+    assert.equal(afterMe(state, null), state);
+  }
+  assert.equal(afterMe(listed, "granted"), listed);
 });
 
 test("a note about an unconfirmed switch stays in the Mods section until the mods are read", () => {

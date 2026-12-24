@@ -46,6 +46,10 @@ func main() {
 		os.Exit(1)
 	}
 	if os.Getenv("AWS_LAMBDA_RUNTIME_API") != "" {
+		// Lambda gives a function more CPU while it starts than while it
+		// answers, so these connections cost far less here than in a Member's
+		// first request.
+		site.Connect(ctx)
 		lambda.Start(lambdaHandler(site))
 		return
 	}

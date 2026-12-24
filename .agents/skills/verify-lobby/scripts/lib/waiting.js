@@ -1,0 +1,172 @@
+"use strict";
+
+// Does Minecraft Admin leave a Member where they are while its answers come
+// in? Its sections are there before the mods, so what arrives above the one a
+// Member is using must not move it. The browser's own scroll anchoring is off
+// here, since not every browser has it. And does the page let go of what was on
+// its way when somebody signs out in another tab? checks.js says who opens the
+// page and what the backend is slow with.
+
+const { Page } = require("./page");
+const { sleep } = require("./run");
+
+const WINDOWS = [
+  [1280, 900],
+  [390, 844],
+];
+
+// These run in the page, and only look. sections says whether the page ever
+// showed one, and moved is the furthest the watched element was painted from
+// where it was when the watch began.
+function look() {
+  document.addEventListener("DOMContentLoaded", () => {
+    const style = document.createElement("style");
+    style.textContent = "* { overflow-anchor: none !important }";
+    document.head.append(style);
+  });
+  window.seen = { sections: false, moved: 0 };
+  new MutationObserver(() => (window.seen.sections ||= Boolean(document.getElementById("players")))).observe(document, { childList: true, subtree: true });
+}
+function watch(el) {
+  const top = () => el.getBoundingClientRect().top;
+  const from = top();
+  const again = () => {
+    window.seen.moved = Math.max(window.seen.moved, Math.abs(top() - from));
+    requestAnimationFrame(again);
+  };
+  requestAnimationFrame(again);
+}
+
+// A tab of one size, with one person signed in.
+async function tab(cdp, origin, session, [width, height], more = "") {
+  const { browserContextId } = await cdp.send("Target.createBrowserContext");
+  await cdp.send("Storage.setCookies", { browserContextId, cookies: [{ name: "site_session", value: session, url: origin }] });
+  const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank", browserContextId });
+  const page = await Page.attach(cdp, targetId, origin);
+  await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 500 });
+  await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `(${look})();${more}` });
+  return page;
+}
+
+// until waits for what the page shows once its answers are in, and then for
+// the page to stop changing.
+async function until(page, expression) {
+  for (let i = 0; i < 200 && !(await page.read(`Boolean(${expression})`)); i++) await sleep(50);
+  const there = await page.read(`Boolean(${expression})`);
+  await page.settle();
+  return there;
+}
+
+// stays opens the page at every size, uses one element of it, and says how far
+// that moved by the time the answers were in.
+async function stays(cdp, origin, session, { route = "/minecraft/admin", use, wheel = 0, then }) {
+  return Promise.all(
+    WINDOWS.map(async (size) => {
+      const page = await tab(cdp, origin, session, size);
+      await page.open(route);
+      const early = !(await page.read(`Boolean(${then})`));
+      await page.read(`(() => { const el = ${use}; el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); })()`);
+      if (wheel) {
+        await page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 200, y: 400, deltaX: 0, deltaY: wheel });
+        await page.settle(1000);
+      }
+      const goals = await page.read(`document.getElementById("goals").getBoundingClientRect().top + scrollY - innerHeight`);
+      await page.read(`(${watch})(${use})`);
+      const came = await until(page, then);
+      const { moved } = await page.read("window.seen");
+      return { size: size.join(" by "), waited: early && came, moved, goals, stay: moved <= 2 };
+    }),
+  );
+}
+
+// shown says whether the page ever showed a section while the mods' answer,
+// held in the page itself, was still to come, and what it says in the end.
+async function shown(cdp, origin, session) {
+  const hold = `const ask = window.fetch; window.fetch = async (...all) => { if (all[0] === "/api/minecraft/mods") await new Promise((done) => setTimeout(done, 1500)); return ask(...all); };`;
+  const page = await tab(cdp, origin, session, WINDOWS[0], hold);
+  await page.open("/minecraft/admin");
+  const { sections } = await page.read("window.seen");
+  return { sections, says: await page.read(`document.querySelector("main").innerText.replace(/\\s+/g, " ").slice(0, 120)`) };
+}
+
+// back is what a return to the tab sets off. The tab itself never went away.
+const back = (page) => page.read('void document.dispatchEvent(new Event("visibilitychange"))');
+const SIGN_IN = 'document.querySelector("main > .lobby-problem")?.innerText.includes("Sign in to use Minecraft Admin.")';
+// How many answers the page has had from one address so far.
+const answers = (path) => `performance.getEntriesByType("resource").filter((each) => each.name.includes("${path}")).length`;
+
+// This runs in the page, and only looks. It keeps every word the page's status
+// lines say from now on, whether a name was ever drawn, and when the panel came.
+function listen(name) {
+  const from = performance.now();
+  window.heard = { said: [], drawn: false, ended: null };
+  const again = () => {
+    for (const line of document.querySelectorAll("[role=status]")) if (line.textContent && window.heard.said.at(-1) !== line.textContent) window.heard.said.push(line.textContent);
+    window.heard.drawn ||= document.body.innerText.includes(name);
+    if (document.querySelector("main > .lobby-problem")) window.heard.ended ??= Math.round(performance.now() - from);
+  };
+  new MutationObserver(again).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+// left is a sign-out in another tab while the page has four reads on their way
+// and more waiting: what it draws and says from the return on. The restore
+// check is the last to answer. Of the others, the lists hold a player the page
+// has never shown, and answer while /api/me is on its way.
+async function left(cdp, origin, session, { turn, signOut, add, slowSite }) {
+  const page = await tab(cdp, origin, session, WINDOWS[0]);
+  await page.open("/minecraft/admin");
+  const check = '[...document.querySelectorAll("button")].find((each) => each.textContent.startsWith("Check for a result of Survival"))';
+  await until(page, check);
+  await turn("restore-restored?world=survival");
+  await add("LatePlayer");
+  await turn("slow?ms=4000");
+  await page.read(`${check}.click()`);
+  await sleep(300);
+  await turn("slow?ms=2000");
+  await back(page);
+  await sleep(500);
+  await signOut();
+  await slowSite();
+  const before = await page.read(`({ lists: ${answers("/admin/players")}, checks: ${answers("/admin/restore?world=survival")} })`);
+  await page.read(`(${listen})("LatePlayer")`);
+  await back(page);
+  await until(page, SIGN_IN);
+  const lists = await page.read(`(() => {
+    const last = (path) => performance.getEntriesByType("resource").filter((each) => each.name.includes(path)).at(-1).responseEnd;
+    return ${answers("/admin/players")} === ${before.lists} + 1 && last("/admin/players") < last("/api/me");
+  })()`);
+  const early = (await page.read(answers("/admin/restore?world=survival"))) === before.checks;
+  await until(page, `${answers("/admin/restore?world=survival")} > ${before.checks}`);
+  await sleep(100);
+  return { lists, early, ...(await page.read("window.heard")), asks: await page.read(SIGN_IN) };
+}
+
+// returned is a sign-out in another tab and then a sign-in, all while a read of
+// the mods is on its way. What tells the page of the sign-out is its own return,
+// or else a switch. It says whether the mods are listed before that read answers.
+async function returned(cdp, origin, session, { turn, signOut, signIn, bySwitch }) {
+  const slow = () => turn("slow?ms=5000&path=/mods");
+  const toggle = 'document.querySelector(".mca-grid [role=switch]")';
+  if (!bySwitch) await slow();
+  const page = await tab(cdp, origin, session, WINDOWS[0]);
+  await page.open("/minecraft/admin");
+  if (bySwitch) {
+    await until(page, toggle);
+    await slow();
+    const before = await page.read(answers("/api/me"));
+    await back(page);
+    await until(page, `${answers("/api/me")} > ${before}`);
+  }
+  await signOut();
+  if (bySwitch) await page.read(`${toggle}.click()`);
+  else await back(page);
+  const asked = await until(page, SIGN_IN);
+  await turn("slow-off");
+  await page.send("Network.setCookie", { name: "site_session", value: await signIn(), url: origin });
+  const before = await page.read(answers("/api/minecraft/mods"));
+  await back(page);
+  for (let i = 0; i < 40 && !(await page.read(`Boolean(${toggle})`)); i++) await sleep(50);
+  return { asked, listed: await page.read(`Boolean(${toggle})`), reads: (await page.read(answers("/api/minecraft/mods"))) - before };
+}
+
+module.exports = { stays, shown, left, returned };

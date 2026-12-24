@@ -376,6 +376,23 @@ export function afterMods(state: AdminState, answer: ModsAnswer): AdminState {
   }
 }
 
+// What GET /api/me says about the grant, or null when it failed or its
+// answer can't be read, which settles nothing.
+export type GrantAnswer = Extract<Access, "granted" | "signed-out" | "denied"> | null;
+
+// afterMe is the page after GET /api/me, which can answer before the
+// mods or after them. The grant shows the sections in place of two panels,
+// the mods that can't be loaded and the access that couldn't be checked, and
+// either way the Mods section then says the mods can't be loaded. The other
+// panels stay. No sign-in or no grant takes the page, as from the mods.
+export function afterMe(state: AdminState, said: GrantAnswer): AdminState {
+  if (said === null) return state;
+  if (said !== "granted") return afterMods(state, { kind: said });
+  if (state.access === "checking") return { ...state, access: "granted" };
+  if (state.access === "access-failed") return { ...state, access: "granted", mods: { kind: "unavailable" } };
+  return state;
+}
+
 // lostAnswer is a section's answer that the Member is signed out or has
 // lost the grant, as the mods answer of that kind, so the page takes it the
 // same way and at once.
@@ -383,7 +400,7 @@ export const lostAnswer = (code: Lost): ModsAnswer => (code === "signed_out" ? {
 
 // What the page shows for its state. The first five replace the page with a
 // panel; "unreachable" is the mods not read before the grant was settled.
-// The last four are the Mods section of a page with the grant, whose other
+// The last five are the Mods section of a page with the grant, whose other
 // sections show whatever the mods do.
 export type Scene =
   | "checking"
@@ -392,6 +409,7 @@ export type Scene =
   | "access-failed"
   | "not-configured"
   | "unreachable"
+  | "mods-loading"
   | "mods-unavailable"
   | "no-worlds"
   | "no-mods"
@@ -399,17 +417,18 @@ export type Scene =
 
 export function adminScene({ access, mods }: AdminState): Scene {
   if (access !== "granted") return access === "checking" && mods?.kind === "unavailable" ? "unreachable" : access;
-  if (mods?.kind !== "listed") return "mods-unavailable";
+  if (!mods) return "mods-loading";
+  if (mods.kind !== "listed") return "mods-unavailable";
   if (mods.worlds.length === 0) return "no-worlds";
   return mods.worlds.every((w) => w.mods.length === 0) ? "no-mods" : "grid";
 }
 
-// What the two reads that check the grant, GET /api/minecraft/mods and GET
-// /api/minecraft/admin/players, answer with a JSON code, and the status
-// each comes with, read from internal/minecraft (minecraft.go and
-// admin.go). Only these settle anything about the grant: an answer with no
-// JSON, or a status and code not paired here, may not be the site's at
-// all, such as an error page from in front of it.
+// What the two reads that check the grant themselves, GET
+// /api/minecraft/mods and GET /api/minecraft/admin/players, answer with a
+// JSON code, and the status each comes with, read from internal/minecraft
+// (minecraft.go and admin.go). An answer with no JSON, or a status and code
+// not paired here, may not be the site's at all, such as an error page from
+// in front of it, so it settles nothing.
 const READ_ANSWERS = new Map<string, { status: number; answer: ModsAnswer }>([
   // The site's check of the grant answers these before anything else.
   ["signed_out", { status: 401, answer: { kind: "signed-out" } }],

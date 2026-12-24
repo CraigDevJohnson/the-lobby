@@ -81,6 +81,31 @@ func newServer(t *testing.T, verifier access.Verifier) (*httptest.Server, *store
 	return srv, st
 }
 
+// Minecraft Admin takes these answers and no others as the site's own
+// (web/src/minecraft/launcherAccess.ts).
+func TestWhoIsAskingIsARoleAndForAMemberAnAddressAndTheirTools(t *testing.T) {
+	srv, st := newServer(t, fakeAccess{})
+	says := func(want string, cookies ...*http.Cookie) {
+		t.Helper()
+		if res, body := get(t, srv, "/api/me", cookies...); res.StatusCode != http.StatusOK || body != want+"\n" {
+			t.Errorf("%d %s, want 200 %s", res.StatusCode, body, want)
+		}
+	}
+	says(`{"role":"visitor"}`)
+
+	ctx := context.Background()
+	member := store.Member{Email: "sam@family.test", Tools: []string{"minecraft", "minecraft-admin"}}
+	_ = st.PutMember(ctx, member)
+	rec := httptest.NewRecorder()
+	if _, err := (&session.Manager{Store: st}).Start(ctx, rec, member.Email); err != nil {
+		t.Fatal(err)
+	}
+	says(`{"role":"member","email":"sam@family.test","tools":["minecraft","minecraft-admin"]}`, rec.Result().Cookies()...)
+	member.Tools = nil
+	_ = st.PutMember(ctx, member)
+	says(`{"role":"member","email":"sam@family.test"}`, rec.Result().Cookies()...)
+}
+
 func TestVisitorThenMember(t *testing.T) {
 	srv, st := newServer(t, fakeAccess{emails: map[string]string{"good": "craig@example.com", "stranger": "nobody@example.com"}})
 	_ = st.PutMember(context.Background(), store.Member{Email: "craig@example.com", Tools: []string{"soccer"}})
