@@ -21,6 +21,13 @@ web/dist-ssr/
 # Impeccable's local screenshot rounds
 /.impeccable/review/
 
+# Impeccable Live takes web/ as the app: it keeps its session files there and
+# writes its own ignore list beside them. That covers live/config.json, which
+# Live writes again when it starts. The link web/.impeccable/design.json is
+# committed, so Live finds the component previews.
+/web/.gitignore
+/web/.impeccable/live/
+
 # Evidence from the verify-lobby skill's runs (.agents/skills/verify-lobby)
 /.verify/
 
