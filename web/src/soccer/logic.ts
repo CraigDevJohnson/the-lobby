@@ -243,6 +243,17 @@ export function hasNoGamesLeft(games: readonly Game[]): boolean {
   return games.length > 0 && games.every((g) => !g.remaining);
 }
 
+// What came of reading a Team: its games, or why they could not be read.
+type Answer = { games: readonly Game[] } | { problem: Problem };
+
+// Whether choosing a Remembered team adds the Team of its Session before too:
+// when that Team has a game still to play, or when nobody can tell, so the
+// page says it didn't load and offers Retry. The league drops an old Session's
+// Teams, so one that is gone has nothing to add.
+export function addsPreviousSession(answer: Answer): boolean {
+  return "problem" in answer ? answer.problem !== "gone" : answer.games.some((g) => g.remaining);
+}
+
 // Whether the signed-in Member can have new games added every day, as far
 // as Google and iCloud Calendar have answered (null: still asking).
 export type DailySupport = "checking" | "unavailable" | "available" | "connected";
