@@ -186,7 +186,7 @@ const MUTATIONS = [
   [FOUNDRY, 'admin && phase === "ready" && users', 'phase === "ready" && users', "foundry: the player status omits the count after an admin read"],
   [FOUNDRY, "users !== null", "users", "foundry: admin reports an explicit zero"],
   [FOUNDRY, " && users !== null", "", "foundry: admin omits a missing count"],
-  [FOUNDRY, "TIME.test(value) && ", "", "foundry: a start time that is not one is refused"],
+  [FOUNDRY, "TIME.test(value) && ", "", "foundry: a start time not in whole UTC seconds is refused"],
   [FOUNDRY, 'admin && phase === "ready" && !users', 'phase === "ready" && !users', "foundry: the player status omits the idle stop"],
   [FOUNDRY, " && !users", "", "foundry: admin omits the idle stop while someone is connected"],
   [FOUNDRY, 'phase === "ready" && !users', "!users", "foundry: the host stops, with nothing checked and no idle stop"],

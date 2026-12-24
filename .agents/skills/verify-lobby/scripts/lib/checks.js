@@ -748,7 +748,7 @@ async function foundry(bench) {
   await is("the player status omits zero too", player(), 200, "", both(ready, noCount));
   await is("control, clear the count", users("none"), 204);
   await is("admin omits a missing count", admin(), 200, "", both(ready, noCount));
-  await is("a start time that is not one is refused", startedAt("7:02"), 400, "bad_request");
+  await is("a start time not in whole UTC seconds is refused", startedAt("2026-12-24T02:02:00.5Z"), 400, "bad_request");
   await is("control, set the start time", startedAt("2026-12-24T02:02:00Z"), 204);
   await is("both routes report the start time", player(), 200, "", both(ready, noIdleStop, (v) => v.started_at === "2026-12-24T02:02:00Z"));
   await is("an idle stop that is not a time is refused", idleStopAt("soon"), 400, "bad_request");
