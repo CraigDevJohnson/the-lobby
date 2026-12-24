@@ -73,7 +73,10 @@ async function lobby(grants: string[], lines: Lines) {
   const tiles = [...html.matchAll(/<li class="tool-card" data-tool="([^"]+)".*?<\/li>/gs)].map(([tile, id]) => ({
     id,
     under: tile.match(/<p class="tool-card-tagline">([^<]*)<\/p>/)?.[1],
-    open: tile.match(/<a [^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/)?.slice(1).join(" ").replace(/<[^>]*>/g, ""),
+    open: tile
+      .match(/<a [^>]*href="([^"]+)"[^>]*>Open<span class="visually-hidden"> ([^<]*)<\/span><\/a>/)
+      ?.slice(1)
+      .join(" Open "),
     live: /role=|aria-live/.test(tile),
   }));
   const statuses = [...html.matchAll(/<p class="visually-hidden" role="status">([^<]*)<\/p>/g)].map((m) => m[1]);
