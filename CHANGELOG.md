@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- **Find a mod** shows its whole placeholder or the line under the field. In some window widths the placeholder was cut off at the right edge.
 - Minecraft Admin shows Launcher links to Members with access and tells other admins whom to ask for a stop. Backups explains the check before confirmation and marks restore results **Waiting**, **Restored**, **Failed** or **Unconfirmed**.
 - Admins can reuse a player’s name to grant operator access one World at a time. Name corrections have more room, mod comparisons use the available screen height, and confirmations keep the draft or backup date in view when it fits.
 
