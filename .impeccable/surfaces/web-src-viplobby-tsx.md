@@ -7,7 +7,7 @@ related_targets: ["route:/lobby/admin","web/src/lobby/Admin.tsx"]
 
 # The VIP Lobby design brief
 
-Craig approved access, grouping, and state behavior on 2026-10-08. On 2026-11-11, Craig selected **Arcade Cabinet** from five overdrive variants, and the same day chose **Attract Mode** from three overdrive directions to bring it to life. The accepted layout is implemented in `web/src/VipLobby.tsx` and `web/src/styles.css`; its living cabinet adds `web/src/useCabinet.ts`, `web/src/CabinetArt.tsx` and `web/src/cabinet.ts`. On 2026-12-24, Craig asked for one live line on each granted Tool's tile (#280), which amends this brief's rule against server status: see [Live lines](#live-lines-2026-12-24).
+Craig approved access, grouping, and state behavior on 2026-10-08. On 2026-11-11, Craig selected **Arcade Cabinet** from five overdrive variants, and the same day chose **Attract Mode** from three overdrive directions to bring it to life. The accepted layout is implemented in `web/src/VipLobby.tsx` and `web/src/styles.css`; its living cabinet adds `web/src/useCabinet.ts`, `web/src/CabinetArt.tsx` and `web/src/cabinet.ts`. On 2026-12-24, Craig asked for one live line on each granted Tool's tile (#280), which amends this brief's rule against server status: see [Live lines](#live-lines-2026-12-24). Issue #241, built the same day, puts one control on the Let’s Plan Soccer tile, which amends its rule against Tool-specific operations: see [Next games](#next-games-2026-12-24).
 
 Target: the signed-in state of `/`. Mode: Operate. This extends the confirmed [landing-page brief](route.md) and [product context](../../PRODUCT.md).
 
@@ -38,7 +38,7 @@ The cabinet, header, and footer content share a 67rem maximum width. Tiles use a
 
 Local Co-op's navy outlines and type, seafoam surfaces, and custard controls with coral bases carry the design. The navy footer holds a custard Privacy link and the decorative 40px robot. Glyphs are 3.75rem on desktop and 3rem at 40rem and below.
 
-Keep the recognizable glyphs and full labels together, especially for Minecraft Launcher versus Minecraft Admin and Foundry versus Foundry Admin. The signature interaction is the living cabinet: picking a tile closes a navy selector around it, plays its glyph's move, runs the marquee and leans the deck's joystick; pressing Open keeps its tactile sink, flashes the marquee and grows the tile into a launch screen while the Tool loads. The layout introduces no activity feed, recent-use history, search, personalization controls, or Tool-specific operations, and no server status beyond the one read-only line on a granted Tool's tile.
+Keep the recognizable glyphs and full labels together, especially for Minecraft Launcher versus Minecraft Admin and Foundry versus Foundry Admin. The signature interaction is the living cabinet: picking a tile closes a navy selector around it, plays its glyph's move, runs the marquee and leans the deck's joystick; pressing Open keeps its tactile sink, flashes the marquee and grows the tile into a launch screen while the Tool loads. The layout introduces no activity feed, recent-use history, search, personalization controls, or Tool-specific operations beyond Next games on the Let’s Plan Soccer tile, and no server status beyond the one read-only line on a granted Tool's tile.
 
 ## Attract Mode
 
@@ -48,7 +48,7 @@ The build makes one deliberate change: the marquee rests with every other bulb l
 
 ## Live lines, 2026-12-24
 
-Craig asked on 2026-12-24 for each granted Tool's tile to say how its Tool is now, before anyone opens it (#280). One short, read-only line per granted Tool is allowed on this page. It never blocks the tiles. The rest of the list above is still out: no count, no "New" line, no feed and no control on the tile.
+Craig asked on 2026-12-24 for each granted Tool's tile to say how its Tool is now, before anyone opens it (#280). One short, read-only line per granted Tool is allowed on this page. It never blocks the tiles. The rest of the list above is still out: no count, no "New" line, no feed and no control on the tile. [Next games](#next-games-2026-12-24) is the one exception to that last rule.
 
 | Tool | Its line |
 | --- | --- |
@@ -60,6 +60,30 @@ Craig asked on 2026-12-24 for each granted Tool's tile to say how its Tool is no
 - ORDER: the tiles, their Open controls and the arrival motion come first. The page asks for the lines once the Tools are on screen, and all of them arrive together.
 - TRUTH: a line says only what the Tool's backend confirms. Without that there is no line, and the tile doesn't say why: the Tool's own page does.
 - HEARD: one hidden status, there before the lines are, reads each Tool's name and line once, and again only when a line changes. The Open link's name stays as it was, and focus doesn't move.
+
+## Next games, 2026-12-24
+
+Issue #241 asks for one action on the VIP Lobby's soccer card that shows a Member the games of all their Remembered teams on the next seven Boise dates, without building a calendar. It is the one control a tile has beside Open, and the one Tool-specific operation on this page. It reads and never writes.
+
+- WHO: a Member who holds the Let’s Plan Soccer grant. Every other Member sees the tile as it was, with Open alone. `collectionFor` in `web/src/tools.ts` decides it, once, from the access check.
+- CONTROL: a quiet button named **Next games**, between the Tool's name and Open, so the reading order, the Tab order and the order on screen agree, and the Opens of a row stay level. It is not a second Open: Open stays the tile's custard control and its hit area stays the whole tile, with Next games above it.
+- SHEET: one press, Enter or Space opens a sheet over the cabinet, a modal dialog named Next games. The cabinet stays where it is, so no tile moves. The sheet hangs from the top of the window, so the games that arrive don't move its title. The title takes focus, then Close. Escape, Close or a press outside closes it, forgets what it read, and puts focus back on Next games.
+- WEEK: today in Boise and the six dates after it, whatever zone the device is in. Each date that has a game is headed like a cabinet section, "Today, Thu 24 Dec", "Tomorrow, Fri 25 Dec", then "Sat 26 Dec". Under it, each game is a small seafoam tile in kickoff order: the kickoff first and largest, then the field, then both Teams. A game two Remembered teams share shows once. Two games at one time both show, in field order. A finished game is left out. A last line says the kickoffs are in Boise time.
+- ASKED: nothing until the press. Then the Remembered teams once and each Team's schedule once, four at a time, because the site takes five requests at once and a Member can remember five Teams. Retry asks only for what failed. A read with no answer after 12 seconds counts as failed.
+- SAID: one status line under the title tells the outcomes apart, and a screen reader hears it once when the answer is in.
+
+| Outcome | The line, and what goes with it |
+| --- | --- |
+| On its way | "Checking your Teams’ games…" with the three dots. Games already read stay on screen during a Retry. |
+| No Remembered teams | "You have no Remembered teams yet." and a quiet link, Open Let’s Plan Soccer. |
+| Every Team read, no game | "No games listed from Thu 24 Dec to Wed 30 Dec." Only this outcome says the week is clear. |
+| Every Team read, games | "3 games from Thu 24 Dec to Wed 30 Dec." and the days. |
+| Some Teams not read | "Verify Quails couldn’t be read, so games may be missing. 2 games found so far from …" A panel names each Team with why, and one Retry. A Team the league no longer lists also gets a quiet link, Open Let’s Plan Soccer, where its current Team ID is found. The games that were read show under it. |
+| No Team read | "… couldn’t be read, so your games from … aren’t known yet." with the same panel. |
+| Remembered teams not read | "Your Remembered teams couldn’t be read just now." and Retry. |
+
+- GONE: a sign-out, another Member, the grant taken away or a failed access check takes the control and an open sheet away, and an answer still on its way puts nothing back. Focus that was in the sheet goes to the heading of what is then on screen.
+- NOT HERE: picks, a calendar, a count on the tile, results of finished games, and any change to the soccer live line, which still names the one next game.
 
 ## States and ranges
 
@@ -78,11 +102,11 @@ Do not add locked cards, unavailable future placeholders, upgrade language, requ
 
 ## Interaction and responsive behavior
 
-Use standard links and buttons. Each Tool tile expands the hit area of its Open link and provides one keyboard target with an accessible name that identifies the Tool. Sign out remains a secondary header action and Privacy remains a quiet footer link.
+Use standard links and buttons. Each Tool tile expands the hit area of its Open link and provides one keyboard target with an accessible name that identifies the Tool. The Let’s Plan Soccer tile of a Member who holds its grant has a second target before it, Next games. Sign out remains a secondary header action and Privacy remains a quiet footer link.
 
-Tab visits the tiles in order. Arrow keys also move between tiles, like a joystick: left and right stay in the row, up and down go to the next row that way even when it holds one tile, and an arrow with no tile that way scrolls as usual. With the cabinet's script running, its selector is the focus cursor and the tile's own ring steps aside; without script, or in forced colours, the ring outlines the focused tile. A page scrolled by the keyboard or assistive technology under a resting pointer does not move the selector off the focused tile, and while the script runs only the picked tile takes the leaf-mid fill. Open navigates at once. The launch screen only decorates the wait: it never delays or replaces the navigation, skips clicks that open a new tab or window, takes the focus so assistive technology hears "Opening" and the Tool's name (its drawing stays hidden), and makes the lobby underneath inert while it shows. Escape, a back/forward restore, the opened Tool disappearing, or 8 seconds without a navigation hand the lobby back, with focus where it was.
+Tab visits the tiles in order. Arrow keys also move between tiles, like a joystick: left and right stay in the row, up and down go to the next row that way even when it holds one tile, and an arrow with no tile that way scrolls as usual. With the cabinet's script running, its selector is the focus cursor and the tile's own ring steps aside; without script, or in forced colours, the ring outlines the focused tile. The tile with Next games has two stops, so there each control shows its own ring and the tile shows none. A page scrolled by the keyboard or assistive technology under a resting pointer does not move the selector off the focused tile, and while the script runs only the picked tile takes the leaf-mid fill. Open navigates at once. The launch screen only decorates the wait: it never delays or replaces the navigation, skips clicks that open a new tab or window, takes the focus so assistive technology hears "Opening" and the Tool's name (its drawing stays hidden), and makes the lobby underneath inert while it shows. Escape, a back/forward restore, the opened Tool disappearing, or 8 seconds without a navigation hand the lobby back, with focus where it was.
 
-On narrower screens, let the grid reduce its columns and finish with one tile per row. Above 35rem, tiles have a 13rem minimum height, and each of Your Tools keeps room for three rows under its name, so nothing moves when a line fills in. At 35rem and below, each tile is one row, the glyph beside the name and Open at its end, and its height follows the content, a line that wraps included. Open drops below the name only when the name's longest word leaves it no room, and at 22rem and below it always takes a row of its own. Open controls remain at least 3rem tall. Keep Your Tools before Admin Tools and allow long names to wrap.
+On narrower screens, let the grid reduce its columns and finish with one tile per row. Above 35rem, tiles have a 13rem minimum height, and each of Your Tools keeps room for three rows under its name, so nothing moves when a line fills in. At 35rem and below, each tile is one row, the glyph beside the name and Open at its end, and its height follows the content, a line that wraps included. Open drops below the name only when the name's longest word leaves it no room, and at 22rem and below it always takes a row of its own. A tile with Next games gives its glyph and name the first row and its two controls the second, Next games taking the room Open leaves, and at 22rem and below each control has a row. Open controls remain at least 3rem tall. Keep Your Tools before Admin Tools and allow long names to wrap.
 
 Keep focus visible and distinct, text contrast sufficient, and decorative glyphs or character art out of the accessibility tree when adjacent text already names their purpose. Motion answers the Tools arriving, a pick or a press, settles within 2.5 seconds, never delays the collection or a navigation, and stops entirely under reduced-motion preferences. These are acceptance conditions to verify during implementation, not completed accessibility tests.
 

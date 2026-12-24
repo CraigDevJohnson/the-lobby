@@ -16,6 +16,7 @@ const { pathToFileURL } = require("node:url");
 const { ROOT, sleep } = require("./run");
 const { launchBrowser } = require("./browser");
 const { look } = require("./fit");
+const { stays, shown, left, returned } = require("./waiting");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
 const { open } = require("./local");
@@ -647,6 +648,16 @@ async function soccer(bench) {
   await is("/teams of a Team ID of five digits is refused", call("GET", "/teams/91010"), 400, "invalid_team_id");
   await is("a link nobody made is refused", call("GET", "/links/WyI5MTAxMDIiXQ.ics"), 404, "invalid_link");
   await is("another method is refused", call("POST", "/schedule", {}), 405, "method_not_allowed");
+  // The games Next games is driven with (features/lobby-next-games.md), and a recipe's control over one Team.
+  const fields = (v) => v.games.map((game) => game.field).join();
+  await is("control, a Team in the next seven days answers with its games", call("GET", "/teams/910403"), 200, "", (v) => fields(v) === "22,23");
+  await is("two Teams share one game in the week", call("GET", "/schedule?team=910401&team=910402"), 200, "", (v) => fields(v) === "21,23,24" && v.games[0].team_ids.join() === "910401,910402");
+  await is("a Team nobody has cannot be turned down", call("POST", "/cdn-cgi/stand-in/team-down?team=123456"), 404, "team_not_found");
+  await is("turning a Team down answers nothing more", call("POST", "/cdn-cgi/stand-in/team-down?team=910403"), 204);
+  await is("a Team turned down answers as the league's outage", call("GET", "/teams/910403"), 503, "league_unavailable");
+  await is("a Team turned down leaves the others answering", call("GET", "/teams/910401"), 200, "", (v) => fields(v) === "21,23");
+  await call("POST", "/cdn-cgi/stand-in/team-up?team=910403");
+  await is("a Team turned up answers again", call("GET", "/teams/910403"), 200, "", (v) => fields(v) === "22,23");
 }
 
 async function minecraft(bench) {
@@ -713,6 +724,34 @@ async function minecraft(bench) {
   await again();
   await watch();
   await is("a restore is in place once its world has started", last("world=survival&check=1"), 200, "", (v) => v.receipt.outcome === "restored" && v.eligible === false);
+
+  // The wait a recipe can set on the backend's answers.
+  const HOLD = 400;
+  const turn = (name) => call("POST", `/cdn-cgi/stand-in/${name}`);
+  const timed = async (...request) => {
+    const began = Date.now();
+    return { ...(await call(...request)), ms: Date.now() - began };
+  };
+  const short = (answers) => answers.map(({ saw, ms }) => `${ms} ms ${saw.slice(0, 30)}`).join(", ");
+  const set = await turn(`slow?ms=${HOLD}`);
+  const slowed = await Promise.all([timed("GET", "/mods"), timed("GET", "/server/allowlist"), timed("GET", "/server/restore?world=survival"), timed("POST", "/server/stop", { world: "nether" })]);
+  bench.is("minecraft: slow holds each of the backend's answers", set.status === 204 && slowed.every((each) => each.ms >= HOLD - 5), `${set.status}, ${short(slowed)}`);
+  bench.is("minecraft: a slow answer is the answer it would have been", slowed.map((each) => each.status).join() === "200,200,200,409" && slowed[0].value.worlds.length === 2, short(slowed));
+  const own = await timed("GET", "/cdn-cgi/stand-in/health");
+  bench.is("minecraft: slow does not hold the stand-in's own addresses", own.status === 204 && own.ms < HOLD, short([own]));
+  const nonsense = await Promise.all(["slow", "slow?ms=0", "slow?ms=-1", "slow?ms=1.5", "slow?ms=soon"].map(turn));
+  bench.is("minecraft: refuses a wait it cannot read", nonsense.every((each) => each.status === 400), short(nonsense));
+  const long = await turn("slow?ms=2147483648");
+  bench.is("minecraft: refuses a wait longer than a timer keeps", long.status === 400, short([long]));
+  const nowhere = await turn(`slow?ms=${HOLD}&path=/mod/`);
+  bench.is("minecraft: refuses to hold a path it has no route for", nowhere.status === 400, short([nowhere]));
+  await turn(`slow?ms=${HOLD}&path=/server/a`);
+  const [held, ...free] = await Promise.all([timed("GET", "/server/allowlist"), timed("GET", "/server/operators"), timed("GET", "/mods")]);
+  bench.is("minecraft: slow with a path holds the routes that begin with it", held.ms >= HOLD - 5, short([held]));
+  bench.is("minecraft: slow with a path holds no other route", free.every((each) => each.status === 200 && each.ms < HOLD), short(free));
+  await turn("slow-off");
+  const quick = await timed("GET", "/server/allowlist");
+  bench.is("minecraft: slow-off answers at once again", quick.status === 200 && quick.ms < HOLD, short([quick]));
 }
 
 async function foundry(bench) {
@@ -927,7 +966,68 @@ async function fit(bench) {
   for (const { at, who, size, faults } of seen) bench.is(`fit: ${at} as a ${who} fits ${size}`, !faults.length, faults.join("; "));
 }
 
-const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper, fit };
+// ---- Minecraft Admin while its answers are on their way ----------------------------
+
+async function waiting(bench) {
+  const minecraft = await bench.standIn("minecraft-stand-in", null);
+  const { edge, invite, enter } = await siteFor(bench, { MINECRAFT: minecraft.url });
+  const session = async (email, ...tools) => {
+    invite(email, ...tools);
+    return cookie(await enter((await edge.signIn("signin", email)).token), "site_session");
+  };
+  const admin = await session("owner@example.test", "minecraft", "minecraft-admin");
+  const player = await session("somebody@example.test", "minecraft");
+  const turn = (name) => ask(minecraft.url, "POST", `/cdn-cgi/stand-in/${name}`);
+  const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
+  bench.closing.push(() => cdp.close());
+
+  const held = async (what, seen) => {
+    bench.is(`waiting: control, ${what} while the page was open`, seen.every((each) => each.waited), seen);
+    for (const { size, stay, moved } of seen) bench.is(`waiting: what is in use stays put as ${what}, ${size}`, stay, `it moved ${moved} px`);
+  };
+  const field = 'document.getElementById("add-player")';
+  const heading = (id) => `document.getElementById("${id}")`;
+  const goals = '[...document.querySelectorAll(".mcg-admin button")].length === 2 && document.querySelector(".mca-grid [role=switch]")';
+  await turn("slow?ms=2000&path=/mods");
+  const first = await stays(cdp, edge.url, admin, { use: field, then: goals });
+  await held("the mods and the goals arrive", first);
+  for (const { size, goals: under } of first) bench.is(`waiting: Goals is below the window until the mods arrive, ${size}`, under >= 0, `${under} px below`);
+  await held("the mods arrive after a scroll from the address's section", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#players", use: heading("players"), wheel: -120, then: goals }));
+  await turn("slow?ms=2000&path=/server/");
+  await held("the players and operators arrive", await stays(cdp, edge.url, admin, { use: heading("backups"), then: 'document.querySelector("section[aria-labelledby=players] .mcx-item") && document.querySelector("section[aria-labelledby=operators] select")' }));
+  await turn("mods-down");
+  await turn("operators-down");
+  await turn("slow?ms=2000");
+  await held("two reads fail", await stays(cdp, edge.url, admin, { use: heading("players"), then: 'document.getElementById("retry-failed")' }));
+  for (const name of ["mods-up", "operators-up", "slow-off"]) await turn(name);
+
+  const granted = await shown(cdp, edge.url, admin);
+  bench.is("waiting: control, a Member with the grant has the sections before the mods", granted.sections, granted);
+  const refused = await shown(cdp, edge.url, player);
+  bench.is("waiting: a Member without the grant is never shown a section", !refused.sections && refused.says.includes("You don’t have access to this Tool."), refused);
+
+  // Each page has a Sign-in session of its own, which ends while it is open.
+  const mine = () => session("owner@example.test", "minecraft", "minecraft-admin");
+  const away = (of) => ({ turn, signOut: () => ask(edge.url, "POST", "/signout", { headers: { Cookie: `site_session=${of}` } }) });
+  for (const [how, bySwitch] of [["a return", false], ["a switch", true]]) {
+    const first = await mine();
+    const again = await returned(cdp, edge.url, first, { ...away(first), signIn: mine, bySwitch });
+    bench.is(`waiting: control, ${how} after a sign-out asks the Member to sign in`, again.asked, again);
+    bench.is(`waiting: a Member who signed in again after ${how} has the mods before an older read of them answers`, again.listed && again.reads === 1, again);
+  }
+
+  await ask(minecraft.url, "POST", "/server/restore", json({ world: "survival", archive: "20261016T031500Z.tar.gz" }));
+  const add = (name) => ask(minecraft.url, "POST", "/server/allowlist", json({ operation: "add", edition: "java", name }));
+  // So that /api/me takes long enough for the lists to answer before it.
+  const slowSite = () => ask(edge.url, "POST", "/cdn-cgi/stand-in/limit?at=50&hold=300");
+  const last = await mine();
+  const gone = await left(cdp, edge.url, last, { ...away(last), add, slowSite });
+  bench.is("waiting: control, the lists answer before /api/me, and the restore check after it", gone.lists && gone.early && gone.asks, gone);
+  bench.is("waiting: no list from before a sign-out is drawn while /api/me is on its way", gone.asks && !gone.drawn, gone);
+  bench.is("waiting: a restore's result is not said once access has ended", gone.asks && !gone.said.length, gone);
+}
+
+const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper, fit, waiting };
 
 // check runs the sections against the scripts in one folder, and returns each
 // check's name with whether it held.

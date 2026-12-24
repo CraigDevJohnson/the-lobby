@@ -1,12 +1,22 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,6 +25,173 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/app"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 )
+
+// TestMain runs the site itself when a test starts this binary as the site.
+// SITE_TEST_CA is a certificate the site then trusts.
+func TestMain(m *testing.M) {
+	ca, asSite := os.LookupEnv("SITE_TEST_CA")
+	if !asSite {
+		os.Exit(m.Run())
+	}
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM([]byte(ca))
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{RootCAs: roots}
+	main()
+}
+
+// notReady is what the site logs when a start-up connection went wrong.
+const notReady = "the table or the Minecraft backend was not ready at start-up"
+
+// refusal is what DynamoDB says to a role without the permission. On AWS it
+// also has the account's number.
+const refusal = `{"__type":"com.amazon.coral.service#AccessDeniedException","Message":"User: arn:aws:sts::ACCOUNT:assumed-role/site is not authorized"}`
+
+// standIns are a table and a Minecraft backend that answer, fail or hang. They
+// count the table's reads, and the connections and requests of a backend that
+// answers. env is the site's settings beside them.
+type standIns struct {
+	reads, connections, requests atomic.Int32
+	env                          []string
+}
+
+func newStandIns(t *testing.T, table, backend string) *standIns {
+	t.Helper()
+	s := &standIns{}
+	hang := make(chan struct{})
+	tableServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.reads.Add(1)
+		body, _ := io.ReadAll(r.Body)
+		if r.Header.Get("X-Amz-Target") != "DynamoDB_20120810.GetItem" || !strings.Contains(string(body), `"session#start-up"`) {
+			t.Errorf("the table was asked %s %s", r.Header.Get("X-Amz-Target"), body)
+		}
+		switch table {
+		case "fails":
+			w.Header().Set("Content-Type", "application/x-amz-json-1.0")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, refusal)
+		case "hangs":
+			<-hang
+		default:
+			w.Header().Set("Content-Type", "application/x-amz-json-1.0")
+			_, _ = io.WriteString(w, "{}")
+		}
+	}))
+	t.Cleanup(tableServer.Close)
+	t.Cleanup(func() { close(hang) })
+
+	launcher := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { s.requests.Add(1) }))
+	launcher.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			s.connections.Add(1)
+		}
+	}
+	launcher.StartTLS()
+	t.Cleanup(launcher.Close)
+	address := launcher.Listener.Addr().String()
+	if backend != "answers" {
+		silent, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { silent.Close() })
+		address = silent.Addr().String()
+		if backend == "fails" {
+			silent.Close()
+		}
+	}
+	s.env = []string{
+		"SITE_TEST_CA=" + string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: launcher.Certificate().Raw})),
+		"SITE_ENV=dev",
+		"SESSIONS_TABLE=site-test-sessions",
+		"MINECRAFT_BACKEND_URL=https://" + address,
+		"AWS_ENDPOINT_URL=" + tableServer.URL,
+		"AWS_REGION=us-west-2",
+		"AWS_ACCESS_KEY_ID=AKIDEXAMPLE",
+		"AWS_SECRET_ACCESS_KEY=secret",
+	}
+	return s
+}
+
+// On Lambda the site opens its table's and the Minecraft backend's
+// connections before it asks for its first event: one read of the table and
+// no request to the backend. It asks for the event all the same when either
+// fails or never answers, and logs that once, with the kind of failure and
+// nothing of what AWS said.
+func TestTheLambdaConnectsBeforeItsFirstEvent(t *testing.T) {
+	for _, c := range []struct {
+		name, table, backend string
+		connections          int32
+		logged               string
+	}{
+		{"both answer", "answers", "answers", 1, ""},
+		{"both fail", "fails", "fails", 0, `"table":"refused: AccessDeniedException","minecraft":"could not connect"`},
+		{"both hang", "hangs", "hangs", 0, `"table":"not in time","minecraft":"not in time"`},
+		{"only the table fails", "fails", "answers", 1, `"table":"refused: AccessDeniedException","minecraft":"ready"`},
+		{"only the table hangs", "hangs", "answers", 1, `"table":"not in time","minecraft":"ready"`},
+		{"only the backend fails", "answers", "fails", 0, `"table":"ready","minecraft":"could not connect"`},
+		{"only the backend hangs", "answers", "hangs", 0, `"table":"ready","minecraft":"not in time"`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s := newStandIns(t, c.table, c.backend)
+			asked := make(chan struct{}, 1)
+			events := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				asked <- struct{}{}
+				<-r.Context().Done()
+			}))
+			t.Cleanup(events.Close)
+
+			var logged bytes.Buffer
+			site := exec.Command(os.Args[0])
+			site.Env = append(s.env, "AWS_LAMBDA_RUNTIME_API="+events.Listener.Addr().String())
+			site.Stderr = &logged
+			if err := site.Start(); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-asked:
+			case <-time.After(8 * time.Second):
+				t.Error("the site did not ask for its first event")
+			}
+			_ = site.Process.Kill()
+			_ = site.Wait()
+
+			if s.reads.Load() != 1 || s.connections.Load() != c.connections || s.requests.Load() != 0 {
+				t.Errorf("%d table reads, %d backend connections and %d backend requests, want 1, %d and 0", s.reads.Load(), s.connections.Load(), s.requests.Load(), c.connections)
+			}
+			want := 1
+			if c.logged == "" {
+				want = 0
+			}
+			if n := strings.Count(logged.String(), notReady); n != want || !strings.Contains(logged.String(), c.logged) {
+				t.Errorf("logged %d times, want %d with %s: %s", n, want, c.logged, logged.String())
+			}
+			if strings.Contains(logged.String(), "arn:") {
+				t.Errorf("the log has what AWS said: %s", logged.String())
+			}
+		})
+	}
+}
+
+// Off Lambda the site opens neither connection. Its address is taken here, so
+// it stops as soon as it has started.
+func TestALocalSiteDoesNotConnect(t *testing.T) {
+	s := newStandIns(t, "answers", "answers")
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { taken.Close() })
+	site := exec.Command(os.Args[0])
+	site.Env = append(s.env, "SITE_ADDR="+taken.Addr().String())
+	logged, err := site.CombinedOutput()
+	if err == nil || !strings.Contains(string(logged), `"msg":"listening"`) {
+		t.Fatalf("the site did not start: %v, %s", err, logged)
+	}
+	if s.reads.Load() != 0 || s.connections.Load() != 0 {
+		t.Errorf("%d table reads and %d backend connections, want none", s.reads.Load(), s.connections.Load())
+	}
+}
 
 // On Lambda the daily rule's event runs the daily iCloud update, an API
 // Gateway HTTP request goes to the site, and an event the site doesn't know

@@ -648,7 +648,7 @@ function setup(root: HTMLElement): Cabinet {
     const card = cardOf(e.target);
     if (!card || !plain(e)) return;
     if (e.key === "Enter") {
-      wantPress();
+      if (e.target instanceof Element && e.target.closest("a[href]")) wantPress();
       return;
     }
     const dir = ARROWS[e.key];

@@ -16,5 +16,5 @@ The site and every Tool backend are Go programs with Chi routers, run on AWS Lam
 ## Consequences
 
 - Every piece of work is either a request or a scheduled run. The daily Connected calendar update is started by EventBridge Scheduler. Nothing may rely on a process staying up. Changed by ADR 0015 (2026-11-16): the daily update, built for iCloud, is started by an EventBridge rule, not EventBridge Scheduler.
-- A cold start of a few hundred milliseconds after a quiet spell.
+- A cold start of a few hundred milliseconds after a quiet spell. Changed on 2026-12-24 (#352): a new copy of the site opens its connections to its table and the Minecraft backend before it takes a request. Lambda gives a function more CPU while it starts than while it answers, so opening them in a Member's first request took longer. The site waits at most a second for them and starts whether or not they opened.
 - Every function gets a low concurrency cap as a cost brake, because an AWS budget can alert, or act on IAM, EC2 and RDS, but cannot stop a Lambda being invoked.

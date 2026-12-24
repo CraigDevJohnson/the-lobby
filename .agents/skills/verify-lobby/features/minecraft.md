@@ -15,6 +15,7 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 - `mc-mods-down` keeps Goals, Players, Operators and Backups when the mods can't be read, and says so in the Mods section.
 - `mc-access-page` settles who may see Minecraft Admin only on the site's own answers: an error page in front of the site neither shows a signed-out visitor the sections nor takes them from a Member who may see them.
 - `mc-busy` opens Minecraft Admin, and comes back to its tab, while the site takes only a few requests at a time. Every section loads. A read the site refuses is sent once more without a press. A section refused twice keeps its own Retry.
+- `mc-slow` opens Minecraft Admin while the backend takes seconds to answer. The section links and headings show without it, the Mods section says it is loading, and then the grid comes with no section failed. While only the mods are slow, the player and operator lists are there and no World is named by its id. A link to a switch goes to it once the mods arrive, and a sign-out in another tab takes the page as soon as this one is shown again.
 - `mc-stale` keeps a list that can't be read again, with a quiet line and Retry, and says so in the outcome.
 - `mc-access-lost` hands a section's signed-out or no-access answer to the page's own panel at once, without reading the mods again, so it holds when the mods are behind an error page.
 - `mc-players` adds and removes a player, says under the name field when no account has the name, says which operator status a removal ends, and takes a removed player out of operators it can't read again. After a removal, focus is on the line that says so.
@@ -40,7 +41,7 @@ Preconditions:
 - `miner@example.test` is not a Member yet, and no Minecraft step has run in this run.
 
 - **Control.** miner@example.test is a Member, and the browser is nobody's. Run `lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin`, `lobby-verify browser fresh` and `lobby-verify browser open /minecraft`, then `lobby-verify browser expect --role alert --text "Sign in to use the Minecraft Launcher."`.
-- **An error page settles nothing.** The Access stand-in stands for Cloudflare, and its control route is at the run's own address: `CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"`. Run `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-page?status=200"`, which answers `204`, and `lobby-verify browser open /minecraft/admin`. The requests line shows `200 GET /api/minecraft/mods` and then `401 GET /api/minecraft/admin/players`: the page asked the players route, which checks the grant. Run `lobby-verify browser expect --role alert --text "Sign in to use Minecraft Admin."` and `lobby-verify browser expect --role heading --name "Players" --absent --timeout 1000`. Then `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-forwarded"` and `lobby-verify browser open /minecraft`.
+- **An error page settles nothing.** The Access stand-in stands for Cloudflare, and its control route is at the run's own address: `CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"`. Run `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-page?status=200"`, which answers `204`, and `lobby-verify browser open /minecraft/admin`. The requests line shows `200 GET /api/minecraft/mods`, `200 GET /api/me`, which names no Member, and then `401 GET /api/minecraft/admin/players`: the page asked the players route, which checks the grant. Run `lobby-verify browser expect --role alert --text "Sign in to use Minecraft Admin."` and `lobby-verify browser expect --role heading --name "Players" --absent --timeout 1000`. Then `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-forwarded"` and `lobby-verify browser open /minecraft`.
 - **Sign in.** Press Sign in, say who is signing in, and come back to the page. Run `lobby-verify browser click --role link --name "Sign in"`, `lobby-verify browser fill --role textbox --name "Email" --value "miner@example.test"` and `lobby-verify browser click --role button --name "Sign in"`, then `lobby-verify browser expect --role button --name "Start Survival" --url /minecraft` and `lobby-verify browser expect --role button --name "Stop Creative"`.
 - **Idle stop** (`mc-idle`). After signing in, Creative is ready with a player. Check that it has no time. Have the last player leave, then have someone join again. Only the local stand-in accepts these controls.
 
@@ -160,9 +161,9 @@ lobby-verify browser click --role radio --name "Java Edition"
 
 The site's Lambda runs five requests at a time and refuses the rest. The Access stand-in can do the same. Use a fresh run, launched with `lobby-verify launch --sign-in`.
 
-- **How many reads.** After the mods answer, the page asks for seven reads together here: `/api/me`, the players, the operators, and a goal and a restore for each of the stand-in's two Worlds. A return to the tab asks for eight, the mods with them. Production has three Worlds, so nine and ten. The page has at most four of them on their way at once.
+- **How many reads.** Opening the page asks for eight reads here, in three steps. The mods and `/api/me` go first. The players and the operators follow once either of them shows the grant. A goal and a restore for each of the stand-in's two Worlds wait for the mods, which name the Worlds. A return to the tab asks for the same eight together. Production has three Worlds, so ten. The page has at most four of them on their way at once.
 - **The numbers.** `at=5` is the Lambda's own limit, and `hold=1000` keeps each read in its slot long enough for reads sent together to overlap. `at=3` refuses the fourth read, so it shows the second try. The page waits 1 to 1.5 seconds before that, and with `hold=60` the slots are free by then. All four second tries would have to arrive within 60 ms of each other for one to be refused again, which happens less than once in a hundred runs. `at=1&hold=2000` keeps the one slot past every second try, so all but one read is refused twice.
-- **Without the page's limit.** The browser opens at most six connections to one address, and that still shows the fault. With `at=5`, a page that sends every read at once has two refused on opening and three on the return.
+- **Without the page's limit.** The browser opens at most six connections to one address, and that still shows the fault. With `at=5`, a page that sends every read at once has three refused on the return to the tab.
 
 ```sh
 CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"
@@ -223,6 +224,81 @@ lobby-verify file access-stand-in.log --match '"method":"POST"' --match '"path":
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit-off"
 ```
 
+### A slow backend (`mc-slow`)
+
+After a quiet spell the first request to the backend has to start it, which takes seconds. The Minecraft stand-in can be as slow. `/api/me` is answered by the site alone, so the page knows the grant long before the mods arrive. Use a fresh run, launched with `lobby-verify launch --sign-in`.
+
+- **The wait.** `ms=5000` leaves time to look at the page before the mods answer, and `ms=6500` a little more. The site gives up on these reads after 7 seconds, so a longer wait shows failed sections.
+- **Still loading.** The stand-in logs a request when it answers it, so one line for `/mods` says that only the read from signing in has been answered.
+- **Without `/api/me`.** A page that waits for the mods before it shows its sections fails at the first section link.
+- **Another tab.** `lobby-verify http POST /signout --as-browser` ends the browser's Sign-in session at the site, as a sign-out in another tab does. The page knows nothing of it until it is shown again.
+
+```sh
+MC="$(node -p 'require(process.argv[1]).minecraft.url' "$(lobby-verify where)/run.json")"
+lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin
+lobby-verify browser fresh
+lobby-verify browser open /minecraft/admin
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "miner@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role button --name "Remove VerifyPlayer" --url /minecraft/admin
+lobby-verify browser select --role combobox --name "Player to make an operator in Survival" --option "VerifyPlayer (Java)"
+lobby-verify browser click --role button --name "Make operator" --nth 1
+lobby-verify browser expect --role status --text "VerifyPlayer is an operator in Survival."
+# Each answer from the backend takes five seconds. The sections are there before the first.
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/slow?ms=5000"
+lobby-verify browser open /minecraft/admin
+lobby-verify browser expect --role link --name "Backups" --in "navigation=Sections" --timeout 1000
+lobby-verify browser expect --role heading --name "Players" --timeout 1000
+lobby-verify browser expect --text "Loading the mods…" --in "region=Mods" --timeout 1000
+lobby-verify file minecraft-stand-in.log --match '"path":"/mods"' --count 1
+# Then the grid comes, and every section has what it asked for.
+lobby-verify browser expect --role switch --name "Stand-in Builder in Survival" --timeout 10000
+lobby-verify browser expect --role heading --name "Creative operators" --timeout 10000
+lobby-verify file minecraft-stand-in.log --match '"path":"/server/restore' --count 4 --timeout 10000
+lobby-verify browser expect --text "Loading" --absent --timeout 1000
+lobby-verify browser expect --role button --text "Retry" --absent --timeout 1000
+lobby-verify browser snapshot --full-page
+# Only the mods are slow. The players and the operators have answered, and no World is shown, named by its id or said to be missing.
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/slow?ms=6500&path=/mods"
+lobby-verify browser open /minecraft/admin
+lobby-verify browser click --role button --name "Remove VerifyPlayer"
+lobby-verify browser expect --text "This also removes any operator roles VerifyPlayer has." --in "region=Players" --timeout 1000
+lobby-verify browser expect --text "Loading the worlds…" --in "region=Operators" --timeout 1000
+lobby-verify browser expect --text "Loading the operators…" --absent --timeout 1000
+lobby-verify browser expect --text "survival" --absent --timeout 1000
+lobby-verify browser expect --text "lists no worlds" --absent --timeout 1000
+lobby-verify file minecraft-stand-in.log --match '"path":"/mods"' --count 2
+lobby-verify browser expect --role heading --name "Survival operators" --timeout 10000
+lobby-verify browser expect --text "VerifyPlayer will also lose operator status in Survival." --in "region=Players"
+# A link to a switch goes to it when the mods bring it, and not once the Member has done something else.
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/slow?ms=5000&path=/mods"
+lobby-verify browser open /
+lobby-verify browser open "/minecraft/admin#mod-survival.fawe"
+lobby-verify browser expect --role switch --name "Stand-in Builder in Survival" --state focused --timeout 10000
+lobby-verify browser open /
+lobby-verify browser open "/minecraft/admin#mod-survival.fawe"
+lobby-verify browser press --key PageDown
+lobby-verify file minecraft-stand-in.log --match '"path":"/mods"' --count 4
+lobby-verify browser expect --role switch --name "Stand-in Builder in Survival" --timeout 10000
+lobby-verify browser expect --role switch --state focused --absent --timeout 1000
+# A sign-out in another tab while every read is on its way. Coming back asks /api/me again, and its answer takes the page and focus at once.
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/slow?ms=6500"
+lobby-verify browser open /minecraft/admin
+lobby-verify browser click --role link --name "Players"
+lobby-verify http POST /signout --as-browser --expect-status 303
+lobby-verify browser return
+lobby-verify browser expect --role paragraph --text "Sign in to use Minecraft Admin." --state focused --timeout 1000
+lobby-verify browser expect --role heading --name "Players" --absent --timeout 1000
+lobby-verify file minecraft-stand-in.log --match '"path":"/mods"' --count 5
+# The reads from before the sign-out answer, and nothing in them is shown. Had the sections come back for a moment, their own reads would have been refused.
+lobby-verify file minecraft-stand-in.log --match '"path":"/mods"' --count 6 --timeout 10000
+lobby-verify browser expect --role paragraph --text "Sign in to use Minecraft Admin." --state focused --timeout 1000
+lobby-verify browser expect --role heading --name "Mods" --absent --timeout 1000
+lobby-verify file access-stand-in.log --match '"path":"/api/minecraft/admin/' --match '"status":401' --none
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/slow-off"
+```
+
 ### Family goals (`mc-goal-*`)
 
 The stand-in also answers `GET /server/totals` from invented stops of AlexTest, Bedrock Two, BuilderTest and LoneMiner (Bedrock Two and BuilderTest tie). Each World has one confirmed stop an hour old. `POST "$MC/cdn-cgi/stand-in/totals-stop?world=survival"` adds a later stop for that World. Four counters increase and Ender Dragons stay at zero. `totals-down` and `totals-up` make the route answer `502` `totals_unconfirmed` and recover; `totals-missing?world=` and `totals-found?world=` make a World answer `404` `no_totals`. The clock tests in `internal/minecraft/goals_test.go` and `web/src/minecraft/goals.test.ts` cover the end of the last Boise day.
@@ -259,11 +335,12 @@ Members: owner@example.test with `minecraft` and `minecraft-admin`, player@examp
 - The stand-in is not the Launcher. The recipe shows what the pages and the site ask for and what they do with the answers. The real Launcher is the minecraft repo's, and its own verification skill drives it. `--minecraft-backend` names one you already run on this computer. Doctor then checks only that it answers, and warns that whatever that program can reach, the run can change.
 - The stand-in moves a start or a stop on with each status check that names a Member. An `http GET /api/minecraft/server --as-browser` in between is one of them.
 - The `/mods` and Minecraft Admin requests name no Member to the backend, on purpose.
-- A slow start, `failed`, `maintenance`, `unknown`, Bedrock players, removing an operator, the wait note after 3 seconds, a refused name sent again unchanged, an unconfirmed change, a Retry that a newer read overtakes, a restore's lock after its world is drawn again or after the grant is lost and given back, focus leaving a world's operator line that a later read empties, a world whose id is `constructor`, and an operator line made untrue in another tab or by a late answer are not driven. Several need the page shown again at the right moment. `lobby-verify browser return` shows it again, and only `mc-busy` uses it. Their words and choices are the unit tests' (`web/src/minecraft/*.test.ts`), and the pure functions that decide them are tested there.
+- A slow start, `failed`, `maintenance`, `unknown`, Bedrock players, removing an operator, the wait note after 3 seconds, a refused name sent again unchanged, an unconfirmed change, a Retry that a newer read overtakes, a restore's lock after its world is drawn again or after the grant is lost and given back, focus leaving a world's operator line that a later read empties, a world whose id is `constructor`, and an operator line made untrue in another tab or by a late answer are not driven. Several need the page shown again at the right moment. `lobby-verify browser return` shows it again, and only `mc-busy` and `mc-slow` use it. Their words and choices are the unit tests' (`web/src/minecraft/*.test.ts`), and the pure functions that decide them are tested there.
 - `POST /cdn-cgi/stand-in/mods-down` and `mods-up` on the Minecraft stand-in's own address turn its `GET /mods` and `POST /mods` into the Launcher's `502` with `mods_unconfirmed`, and back. `operators-down` and `operators-up` do the same for `GET /server/operators`, with `operators_unconfirmed`; a change to the operators still goes through. The site answers the page `503` with `tool_unavailable` for either. A run starts with both up. Like every stand-in route, they answer only a request to `127.0.0.1` with no `Origin`.
+- `POST /cdn-cgi/stand-in/slow?ms=N` on the Minecraft stand-in's address holds the answer of every backend route for N milliseconds, until `slow-off`. With `&path=/mods` it holds only the routes whose path begins with that, so quote the address. The newest `slow` replaces the one before. It answers `400` to a wait that isn't a whole number from 1 to 2147483647, and to a path no route begins with. What the site answers by itself is as quick as ever: the page, its files, `/api/me` and the goals' settings. A change is made when the request arrives, not when its answer does. The site gives up and answers `503` after 7 seconds, or after 23 for a change to the allowlist or the operators.
 - The site never passes a backend's error page on, so a page that isn't the site's comes from the Access stand-in, which is Cloudflare in a run. `POST /cdn-cgi/stand-in/mods-page?status=N` on its address makes it answer `/api/minecraft/mods` with an HTML page of that status in place of the site, until `mods-forwarded`. It takes the request only with no `Origin`, and nothing else is answered that way.
 - `POST /cdn-cgi/stand-in/limit?at=N&hold=MS` on the Access stand-in's address makes it forward N requests at a time and answer none of them before MS milliseconds have passed, until `limit-off`. It refuses any other request at once with `503` and `{"message":"Service Unavailable"}`, which stands for API Gateway in front of a Lambda at its limit. AWS documents that status. The body is not confirmed on the deployed site. Every request it forwards takes a slot, the page itself and the screens' files too, so open the page once before setting a limit: the browser then has the files. It takes the request only with no `Origin`. Its log says `refused past the limit` for each refusal, and `taken` for how many slots were in use.
-- The stand-in answers the players and the operators at once. A removal whose operators are slow to read, as a busy Launcher's can be, is not driven.
+- Of what Minecraft Admin does while its answers are on their way, `mc-slow` doesn't drive: a removal whose operators are slower to read than the rest, as a busy Launcher's can be; the panel for access that couldn't be checked, and `/api/me` putting the sections in its place; a grant taken away in place of a sign-out; and a Member who types or drags while an answer lands. `lobby-verify guards` checks where things are on the screen, which `browser expect` can't: that what is in use stays put as each answer arrives, that Goals is below the window until the mods do, and that a Member without `minecraft-admin` is never shown a section. It also drives a return after a sign-out while four reads are on their way and more wait, a restore check that answers after the panel has come, and a sign-in elsewhere before the first read of the mods has answered. The unit tests check which panel each pair of answers leaves.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.
 - **Blocks placed** (`mc-goal-placed`). Creative's goal alone offers `Blocks placed` in `Activity`. The stand-in reports `blocks_placed` for Creative only, and a stop adds 5 for AlexTest, 5 for BuilderTest and 2 for LoneMiner, so every stop gains 12, with ranks 1, 1, 3. The first stop reads 0, so a goal started at once begins at a present zero.
   - **Old backend.** `POST "$MC/cdn-cgi/stand-in/placement-down"` makes the stand-in an older backend: no `blocks_placed` in its totals and `400 bad_request` for the counter. Open `Set goal in Creative`, choose `Items crafted`, select `Family total, usernames and scores` and save the suggested 300. Open `Edit goal in Creative`, choose `Blocks placed`, and change the suggested 1000 to 300. Press `Start new goal`, then `Yes, replace goal`. The requests line shows `409 POST /api/minecraft/admin/goal`, the page's alert starts `Nothing changed. There’s no placement count from the last time Creative stopped.`, the summary still says `Craft 300 items`, and `GET /api/minecraft/admin/goal?world=creative --as-browser` shows the same `revision` and `"counter":"crafted"`. `placement-up` ends it, and the same save then answers `200` and starts the goal at `0 of 300`.

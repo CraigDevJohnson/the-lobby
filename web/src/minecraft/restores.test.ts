@@ -178,6 +178,47 @@ test("a check that answers after its list closed opens nothing but still brings 
   assert.equal(p.world().review.step, "refused");
 });
 
+test("a check on its way when its World's section goes comes to nothing, and the next one counts", async () => {
+  const p = page();
+  const check = p.requests.read("survival");
+  const failing = p.requests.read("survival");
+  const elsewhere = p.requests.read("creative");
+  p.requests.leave("survival");
+  const before = p.all();
+  await p.calls[0].answer(200, recorded(receipt("restored")));
+  await p.calls[1].answer(503, { code: "tool_unavailable" });
+  assert.deepEqual([await check, await failing], ["superseded", "superseded"]);
+  assert.equal(p.all(), before);
+  await p.calls[2].answer(200, recorded(LAST_WEEK, "creative"));
+  assert.equal(await elsewhere, "loaded");
+
+  const next = p.requests.read("survival");
+  await p.last().answer(200, recorded(receipt("restored")));
+  assert.equal(await next, "loaded");
+  assert.equal(p.view().last?.outcome, "restored");
+});
+
+test("a review on its way when its World's section goes opens nothing on the next visit", async () => {
+  const p = page();
+  void p.requests.review("survival", older);
+  p.requests.leave("survival");
+  await p.last().answer(200, checked(true, LAST_WEEK));
+  assert.equal(p.world().review.step, "idle");
+  assert.equal(p.view().last, null);
+});
+
+test("a restore on its way when access ends still holds its World once access comes back", async () => {
+  const p = await sending();
+  p.requests.leave("survival");
+  assert.equal(p.world().review.step, "restoring");
+  await p.post.answer(202);
+  assert.equal(p.view().held, true);
+  await p.last().answer(401, { code: "signed_out" });
+  assert.equal(p.view().held, true);
+  void p.requests.review("survival", newer);
+  assert.equal(p.calls.filter((c) => c.what.endsWith("&check=1")).length, 1);
+});
+
 test("an accepted restore shows its backup at once, then the server's receipt", async () => {
   const p = await sending(older, LAST_WEEK);
   assert.deepEqual(p.post.body, { world: "survival", archive: OLDER });
@@ -560,4 +601,19 @@ test("checking again is offered only while a result could still come", () => {
   assert.match(waitingWords("Survival", { ...view("restored"), unsure: older }), /no new restore of Survival/);
   for (const outcome of ["restored", "failed"] as const) assert.equal(waitingWords("Survival", view(outcome)), "");
   assert.equal(waitingWords("Survival", { last: null, unsure: null, held: false }), "");
+});
+
+test("a refusal from before a World's section went doesn't end the access that came back", async () => {
+  const p = page();
+  const stale = p.requests.read("survival");
+  void p.requests.review("creative", older);
+  p.requests.leave("survival");
+  p.requests.leave("creative");
+  const fresh = p.requests.read("survival");
+  await p.last().answer(200, recorded(receipt("restored")));
+  assert.equal(await fresh, "loaded");
+
+  await p.calls[0].answer(401, { code: "signed_out" });
+  await p.calls[1].answer(403, { code: "no_access" });
+  assert.deepEqual([await stale, p.lost], ["superseded", []]);
 });

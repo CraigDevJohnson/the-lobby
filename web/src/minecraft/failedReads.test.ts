@@ -3,7 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
-import { afterFailure, failuresLine, NO_FAILURES, retryFailed, type RetryResult } from "./failedReads.ts";
+import { afterFailure, failuresLine, NO_FAILURES, retryFailed, sharedRead, type RetryResult } from "./failedReads.ts";
 
 type Update = Parameters<typeof afterFailure>[1];
 type Failure = Extract<Update, { type: "failed" }>;
@@ -13,6 +13,32 @@ const failed = (id: string, source: Failure["read"]["source"], retry = async ():
 const settled = (id: string): Update => ({ type: "settled", id });
 const mods = failed("m", "mods");
 const operators = failed("o", "worlds");
+
+test("asking again joins the read on its way, until that one is dropped", async () => {
+  const sent: ((answer: string) => void)[] = [];
+  const read = () => new Promise<string>((answer) => sent.push(answer));
+  let checking = false;
+  const { start, drop } = sharedRead<string>((on) => (checking = on));
+  const first = start(read);
+  assert.equal(start(read), first);
+  assert.deepEqual([sent.length, checking], [1, true]);
+
+  drop();
+  assert.equal(checking, false);
+  const second = start(read);
+  assert.deepEqual([sent.length, checking], [2, true]);
+  // The dropped read's answer doesn't end the one that took its place.
+  sent[0]("before the sign-out");
+  assert.equal(await first, "before the sign-out");
+  assert.equal(start(read), second);
+  assert.deepEqual([sent.length, checking], [2, true]);
+
+  sent[1]("signed in again");
+  assert.equal(await second, "signed in again");
+  assert.equal(checking, false);
+  void start(read);
+  assert.equal(sent.length, 3);
+});
 
 test("offer a shared Retry for two failed reads and keep it until the remaining one recovers", () => {
   assert.equal(after(mods).offered, false);

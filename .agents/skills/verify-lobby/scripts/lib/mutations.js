@@ -26,6 +26,7 @@ const CLOSED = "lib/closed.js";
 const RUN = "lib/run.js";
 const EVIDENCE = "lib/evidence.js";
 const STYLES = "web/src/styles.css";
+const PAGE = "web/src/minecraft";
 
 const ALIKE = "store: both stores answer the same calls alike";
 
@@ -38,10 +39,21 @@ const shared = ["table", "soccer", "minecraft", "foundry"].flatMap((name) => [
 ]);
 
 const MUTATIONS = [
-  // ---- the screens. Each is built and every page opened, which takes longest, so they go first.
+  // ---- the screens. Each is built and opened, which takes longest, so they go first.
   [STYLES, ".page {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n", ".page {\n  display: grid;\n", "fit: /foundry as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "@container (min-width: 14rem) {", "@container (min-width: 1rem) {", "fit: /lobby/admin as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "  min-height: 1.5rem;\n  margin-top: 0.375rem;\n", "  margin-top: 0.375rem;\n", "fit: /minecraft/admin as a Member fits 320 by 640 with 16 px text"],
+  [`${PAGE}/Admin.tsx`, "<HoldPlace on={[state]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as the mods and the goals arrive, 1280 by 900"],
+  [`${PAGE}/AdminGoals.tsx`, "<HoldPlace on={[settings, read]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as the mods and the goals arrive, 1280 by 900"],
+  [`${PAGE}/Admin.tsx`, "<HoldPlace on={[long]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as the mods and the goals arrive, 390 by 844"],
+  [`${PAGE}/AdminToolsPanel.tsx`, "<HoldPlace on={[players, operators]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as the players and operators arrive, 390 by 844"],
+  [`${PAGE}/FailedSections.tsx`, "<HoldPlace on={[offered]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as two reads fail, 390 by 844"],
+  [`${PAGE}/Admin.tsx`, "there && !movedOn.current", "there", "waiting: what is in use stays put as the mods arrive after a scroll from the address's section, 390 by 844"],
+  [`${PAGE}/launcherAccess.ts`, "onAdmin(held.admin)", 'onAdmin("granted")', "waiting: a Member without the grant is never shown a section"],
+  [`${PAGE}/launcherAccess.ts`, "check(ask, true)", "check(ask)", "waiting: no list from before a sign-out is drawn while /api/me is on its way"],
+  [`${PAGE}/restores.ts`, "    left.set(world, started);\n", "", "waiting: a restore's result is not said once access has ended"],
+  [`${PAGE}/Admin.tsx`, "    drop();\n    return ++latest.current;", "    return ++latest.current;", "waiting: a Member who signed in again after a return has the mods before an older read of them answers"],
+  [STYLES, "min-height: calc(100svh - 17rem);", "", "waiting: Goals is below the window until the mods arrive, 390 by 844"],
 
   ...shared,
 
@@ -160,6 +172,9 @@ const MUTATIONS = [
   [SOCCER, "if (ids.length > MAX_TEAMS) return", "if (false) return", "soccer: /calendar refuses eleven Teams"],
   [SOCCER, "if (all.none) return all.unavailable ? leagueDown() : notFound();", "", "soccer: /schedule of a Team nobody has is 404"],
   [SOCCER, "if (!made) return", "if (false) return", "soccer: a link nobody made is refused"],
+  [SOCCER, 'if (turn[1] === "down") down.add(id);\n  else down.delete(id);', "down.delete(id);", "soccer: a Team turned down answers as the league's outage"],
+  [SOCCER, "const read = (id) => teamByID(id) && !down.has(id);", "const read = (id) => teamByID(id) && !down.size;", "soccer: a Team turned down leaves the others answering"],
+  [SOCCER, "else down.delete(id);", "", "soccer: a Team turned up answers again"],
   [MINECRAFT, 'const HEALTH = "/cdn-cgi/stand-in/health";', 'const HEALTH = "/healthz";', "minecraft: the Launcher has no health check"],
   [MINECRAFT, 'if (sent.operation === "remove") for (const world of WORLDS)', "if (false) for (const world of WORLDS)", "minecraft: a player off the allowlist is no operator any more"],
   [MINECRAFT, 'if (sent.operation === "add" && !listed)', "if (!listed)", "minecraft: an operator may be taken away without the allowlist"],
@@ -175,6 +190,14 @@ const MUTATIONS = [
   [MINECRAFT, 'if (outcome !== "restored") world.state = "failed";', "", "minecraft: a failed restore says so, and may be tried again"],
   [MINECRAFT, "accepted_at: new Date(at).toISOString()", "accepted_at: last?.accepted_at ?? new Date(at).toISOString()", "minecraft: a second restore of one backup has a later receipt"],
   [MINECRAFT, 'receipt.outcome !== "accepted"', "false", "minecraft: a later start leaves the receipt as it was"],
+  [MINECRAFT, "setTimeout(send, hold.ms)", "send()", "minecraft: slow holds each of the backend's answers"],
+  [MINECRAFT, "if (route && hold && ", "if (hold && ", "minecraft: slow does not hold the stand-in's own addresses"],
+  [MINECRAFT, "Number.isInteger(ms) && ms > 0 && ", "", "minecraft: refuses a wait it cannot read"],
+  [MINECRAFT, " && ms <= LONGEST", "", "minecraft: refuses a wait longer than a timer keeps"],
+  [MINECRAFT, " && known)", ")", "minecraft: refuses to hold a path it has no route for"],
+  [MINECRAFT, 'url.searchParams.get("path") ?? "/"', '"/"', "minecraft: slow with a path holds no other route"],
+  [MINECRAFT, "pathname.startsWith(hold.from)", "pathname === hold.from", "minecraft: slow with a path holds the routes that begin with it"],
+  [MINECRAFT, "if (slow[1]) hold = null;", "if (slow[1]) hold = hold;", "minecraft: slow-off answers at once again"],
   [FOUNDRY, 'if (phase === "pending") return [409, { code: "starting" }];', "", "foundry: a stop straight after a start is refused"],
   [FOUNDRY, 'host: "pending", ...off', 'host: "running", ...off', "foundry: a start answers pending, and no start time yet"],
   [FOUNDRY, "nobody_playing === true", "nobody_playing !== undefined", "foundry: a stop without the Member's word is refused"],

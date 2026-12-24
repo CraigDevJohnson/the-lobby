@@ -146,6 +146,16 @@ components:
     textColor: "{colors.navy}"
     rounded: "{rounded.card}"
     padding: "0.75rem 1.25rem"
+  panel-sheet:
+    backgroundColor: "{colors.seafoam-light}"
+    textColor: "{colors.navy}"
+    rounded: "{rounded.card}"
+    padding: "clamp(1rem, 4vw, 1.75rem)"
+  tile-game:
+    backgroundColor: "{colors.seafoam}"
+    textColor: "{colors.navy}"
+    rounded: "{rounded.control}"
+    padding: "0.625rem 0.875rem"
   panel-problem:
     backgroundColor: "{colors.card}"
     textColor: "{colors.navy}"
@@ -192,6 +202,7 @@ Don't:
 - Don't give the control deck's drawn buttons a custard face at rest, or anything to do; the custard Open control is the one thing to press.
 Map: web/src/useCabinet.ts
 Map: web/src/CabinetArt.tsx
+Map: web/src/NextGames.tsx
 Map: web/src/cabinet.ts
 Map: web/src/ToolChrome.tsx
 Map: web/src/ToolWorlds.css

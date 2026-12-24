@@ -4,6 +4,7 @@
 // isn't exactly what the site sends is treated as no answer, so a number or
 // a name is never guessed.
 
+import { addDays, boiseDay, today } from "../boiseDay.ts";
 import type { LedgerSetting } from "./mods";
 
 export type CounterId = "diamond_ore" | "logs" | "mob_kills" | "crafted" | "ender_dragon" | "blocks_placed";
@@ -291,23 +292,6 @@ export const AUDIENCE = { total: "Family total only", scores: "Family total, use
 export type Form = { counter: CounterId; target: string; endDate: string; leaderboard: boolean | null };
 
 export const DEFAULT_TARGETS: Record<CounterId, number> = { diamond_ore: 200, logs: 500, mob_kills: 100, crafted: 300, ender_dragon: 1, blocks_placed: 1000 };
-
-// today is the day it is in Boise, whatever the viewer's time zone.
-export function today(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Boise", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(now);
-  return ["year", "month", "day"].map((field) => parts.find((p) => p.type === field)?.value).join("-");
-}
-
-export function addDays(day: string, days: number): string {
-  const d = new Date(`${day}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-// boiseDay is the day a moment falls on in Boise.
-export const boiseDay = (iso: string) => today(new Date(iso));
 
 // startingForm is what the form holds before the admin changes anything: the
 // goal as set, or a suggestion for a World with none.

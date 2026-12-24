@@ -1,6 +1,6 @@
 // Calls to the site's /api/soccer routes, which forward to the
 // Let's Plan Soccer backend. Every answer shown on the page comes from there.
-import type { Division, Game, NextSessionAnswer, TeamSummary } from "./logic";
+import type { Division, Game, NextSessionAnswer, Problem, TeamSummary } from "./logic";
 
 // Why a call failed, in the terms the page explains:
 // "league": the league's schedule service is not answering.
@@ -19,6 +19,13 @@ export class ToolError extends Error {
     super(kind);
     this.kind = kind;
   }
+}
+
+// Why a Team's schedule could not be read, as the page says it. A Team ID
+// the backend refuses is gone as far as the person is concerned.
+export function problemOf(err: unknown): Problem {
+  const kind = err instanceof ToolError ? err.kind : "tool";
+  return kind === "league" ? "league" : kind === "gone" || kind === "invalid" ? "gone" : "tool";
 }
 
 const KINDS: Record<string, FailureKind> = {
