@@ -54,14 +54,22 @@ export function createPageReads(): (path: string) => Promise<Reply> {
   let taken = 0;
   const waiting: (() => void)[] = [];
 
-  const inTurn = async (path: string): Promise<Reply> => {
-    if (taken < AT_ONCE) taken++;
-    else await new Promise<void>((begin) => waiting.push(begin));
+  // The slot goes straight to the next read waiting, which is sent before
+  // this one returns, so a read asked for later can't take it first.
+  const inSlot = async (path: string): Promise<Reply> => {
     const reply = await send(path);
     const next = waiting.shift();
     if (next) next();
     else taken--;
     return reply;
+  };
+
+  const inTurn = (path: string): Promise<Reply> => {
+    if (taken < AT_ONCE) {
+      taken++;
+      return inSlot(path);
+    }
+    return new Promise((answer) => waiting.push(() => answer(inSlot(path))));
   };
 
   return async (path) => {

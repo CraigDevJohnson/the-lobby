@@ -88,6 +88,21 @@ test("four reads are on their way at most, and the rest start in the order they 
   assert.equal(paths().at(-1), "/8");
 });
 
+test("a waiting read starts before one asked for later, whenever two slots free together", async (t) => {
+  const { sent, paths } = site(t);
+  for (let ticks = 0; ticks < 20; ticks++) {
+    const read = createPageReads();
+    const from = sent.length;
+    for (const n of [1, 2, 3, 4, 5]) void read(`/${ticks}/${n}`);
+    void sent[from].drop();
+    void sent[from + 1].drop();
+    for (let i = 0; i < ticks; i++) await Promise.resolve();
+    void read(`/${ticks}/6`);
+    await settled();
+    assert.deepEqual(paths().slice(from + 4), [`/${ticks}/5`, `/${ticks}/6`]);
+  }
+});
+
 test("a read keeps its slot until its whole answer has arrived", async (t) => {
   const { sent, paths } = site(t);
   const read = createPageReads();

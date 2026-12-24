@@ -13,7 +13,7 @@ export function launcherCheck(show: (launcher: boolean) => void) {
   return async (admin: boolean) => {
     const id = ++latest;
     const me = admin ? await pageRead("/api/me") : null;
-    if (id === latest) show(me?.status === 200 && holdsLauncher(me.body));
+    if (id === latest) show(me !== null && me.status >= 200 && me.status < 300 && holdsLauncher(me.body));
   };
 }
 
