@@ -9,7 +9,7 @@ This folder is the maintained source for verifying what a person can do on The L
 - Run `lobby-verify doctor` and require exit 0. It proves the address is this run's own instance and that the build matches the checkout.
 - A plain run is a Visitor's site: the store is memory and empty, and sign-in is disabled. A run with sign-in starts with no Member, and each recipe adds its own.
 - Every address is invented and ends in `.test`. In every run the helper refuses to type, send or give the Owner command any other. In a run with sign-in the stand-ins refuse it too.
-- Launch with no named backend, unless the request is about one. [../SKILL.md](../SKILL.md#launch) says what a backend you name can do. `tool-access.md`, `lobby-admin.md`, `minecraft.md` and `foundry.md` must never run against one.
+- Launch with no named backend, unless the request is about one. [../SKILL.md](../SKILL.md#launch) says what a backend you name can do. `tool-access.md`, `lobby-lines.md`, `lobby-admin.md`, `minecraft.md` and `foundry.md` must never run against one.
 - Let's Plan Soccer is answered by the skill's stand-in backend. Its Teams, games and Team IDs are invented and fixed. They are listed in [lets-plan-soccer.md](./lets-plan-soccer.md).
 - Never drive an instance that this skill did not launch.
 - If another agent may launch from this checkout, name your run on every command with `--run` or `LOBBY_VERIFY_RUN`. [../SKILL.md](../SKILL.md#two-runs-side-by-side) says how, and what changes in a step that launches a run of its own.
@@ -66,6 +66,7 @@ Signed in, after `lobby-verify launch --sign-in`:
 
 - [Signing in](./signing-in.md) covers being turned away, the Owner command, the Sign-in session, coming back to a page, removal, signing out and the minute after it.
 - [Tool access for a Member](./tool-access.md) covers The VIP Lobby's Tools, its Retry when access can't be checked, the refusal of a Tool not given on its page and on every route of it, a Tool given and taken, and Tools with no server.
+- [Live lines in The VIP Lobby](./lobby-lines.md) covers each Tool's line under its name, the hidden status that says them, a Remembered team's next game, no line for a Tool not given, new lines on coming back, and a backend that doesn't answer.
 - [Lobby Admin](./lobby-admin.md) covers the Members with the asker first, Lobby Admin left to the Owner command on the page and at the server, an invite and one for a listed Member, a Tool given and taken and said in its row, a Minecraft player refused and then added from a row, Sign out everywhere, a removal, where focus goes after each, and the Site card.
 - [Your devices](./your-devices.md) covers `/account`: a Visitor asked to sign in, the other devices a Member is signed in on, signing them out while this one stays signed in, the refusal from another site, and the header's link to it.
 - [Wish Lists](./wish-lists.md) covers a Member's list, moves between editable lists, a save from a page that is behind, list notes and their optional visibility on a Share link, when each wish was added and sorting newest first, with dates from other days through a fixture, a Member's Purchase mark from `/wish` and its undoing in Your purchases, a 24-hour hold on one unit with a fixture for its end, two active Share links, a shopper's Purchase marks and their undoing, what the owner does not see, turning sharing off, external wish lists shown as store logos to the editor, the family and a shopper, and where keyboard focus goes when a panel closes, while a save waits and after a refused Purchase mark.
@@ -100,9 +101,9 @@ Not covered by any local run. The Go tests (`task test`) and the screens' logic 
 - How a Member link is made. The site no longer makes one, so a fixture does.
 - How a wish comes to be dated another day, or not at all. A run dates every wish it adds today, so a fixture writes those dates.
 - A wish's picture. The site asks the page at a wish's Product link for it and follows only a public address, so no stand-in can answer. The browser here cannot load a picture from another site. [wish-lists.md](./wish-lists.md) says why its wishes have no Product link.
-- The invite email and the email about a moved game. The site sends them through Fastmail with a login from AWS.
+- The invite email and the emails about a moved game and a stopped daily update. The site sends them through Fastmail with a login from AWS.
 - A Sign-in session's renewal after a day and its end after 90 days.
 - The real soccer, minecraft and foundry backends, the league, the games and the hosts. Nothing tells a stand-in that its backend has changed: [../SKILL.md](../SKILL.md#sign-in) says when to compare them.
-- One backend being slow, or any answering in halves. The backends' stand-ins answer at once. A change to the Minecraft allowlist or operators can take minutes while a World runs, and the site then gives up waiting.
+- One backend being slow, beyond a paused Foundry in [Live lines](./lobby-lines.md), or any answering in halves. The backends' stand-ins answer at once. A change to the Minecraft allowlist or operators can take minutes while a World runs, and the site then gives up waiting.
 - The limit of the site's real Lambda, what API Gateway really answers past it, and how long a real answer takes. The Access stand-in can hold every request for a set time and refuse those past a limit, and `mc-busy` in [Minecraft](./minecraft.md) uses that.
 - Anything that exists only once deployed: signed requests to a Tool's backend, the API Gateway adapter, the Lambda runtime.

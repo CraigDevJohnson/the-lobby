@@ -281,7 +281,7 @@ func (p *pair) times() map[string]store.GameTime {
 func (p *pair) google(email string) store.Google {
 	g, err := p.memory.GetGoogle(p.ctx, email)
 	if err != nil {
-		return store.Google{Email: email, Account: "someone", Token: pick(p, creds), CalendarID: pick(p, calIDs), ConnectionID: pick(p, connIDs), Daily: p.r.Intn(2) == 0, Written: teamIDs[:p.r.Intn(3)], Times: p.times()}
+		return store.Google{Email: email, Account: "someone", Token: pick(p, creds), CalendarID: pick(p, calIDs), ConnectionID: pick(p, connIDs), Daily: p.r.Intn(2) == 0, Written: teamIDs[:p.r.Intn(3)], Times: p.times(), DailyStopped: p.r.Intn(2) == 0}
 	}
 	switch p.r.Intn(10) {
 	case 0:
@@ -296,6 +296,8 @@ func (p *pair) google(email string) store.Google {
 		g.DailyRevision += int64(p.r.Intn(3) - 1)
 	case 5:
 		g.DailyRevision = 0
+	case 7:
+		g.DailyStopped = !g.DailyStopped
 	}
 	return g
 }
@@ -303,7 +305,7 @@ func (p *pair) google(email string) store.Google {
 func (p *pair) icloud(email string) store.ICloud {
 	c, err := p.memory.GetICloud(p.ctx, email)
 	if err != nil {
-		return store.ICloud{Email: email, Account: "someone", Password: pick(p, creds), Home: "home", CalendarID: pick(p, calIDs), ConnectionID: pick(p, connIDs), Daily: p.r.Intn(2) == 0, Written: teamIDs[:p.r.Intn(3)], Times: p.times()}
+		return store.ICloud{Email: email, Account: "someone", Password: pick(p, creds), Home: "home", CalendarID: pick(p, calIDs), ConnectionID: pick(p, connIDs), Daily: p.r.Intn(2) == 0, Written: teamIDs[:p.r.Intn(3)], Times: p.times(), DailyStopped: p.r.Intn(2) == 0}
 	}
 	switch p.r.Intn(10) {
 	case 0:
@@ -314,6 +316,8 @@ func (p *pair) icloud(email string) store.ICloud {
 		c.ConnectionID = pick(p, connIDs)
 	case 3:
 		c.Daily = !c.Daily
+	case 5:
+		c.DailyStopped = !c.DailyStopped
 	}
 	return c
 }
@@ -445,13 +449,14 @@ func (p *pair) one() {
 			g = kept
 			g.DailyRevision += int64(1 - 2*p.r.Intn(2))
 		}
-		g.Written, g.Times, g.Daily = teamIDs[:p.r.Intn(3)], p.times(), p.often()
+		g.Written, g.Times, g.Daily, g.DailyStopped = teamIDs[:p.r.Intn(3)], p.times(), p.often(), p.r.Intn(2) == 0
 		p.same("UpdateGoogleDaily", func(s store.Store) (any, error) { return done(s.UpdateGoogleDaily(p.ctx, g)) })
 	case 17:
+		g := p.google(email)
 		if p.r.Intn(2) == 0 {
+			p.same("ClearGoogleDailyStopped", func(s store.Store) (any, error) { return done(s.ClearGoogleDailyStopped(p.ctx, g)) })
 			return
 		}
-		g := p.google(email)
 		p.same("DeleteGoogleConnection", func(s store.Store) (any, error) { return done(s.DeleteGoogleConnection(p.ctx, g)) })
 	case 18:
 		c := p.icloud(email)
@@ -468,13 +473,14 @@ func (p *pair) one() {
 		}
 	case 20:
 		c := p.icloud(email)
-		c.Written, c.Times, c.Daily = teamIDs[:p.r.Intn(3)], p.times(), p.often()
+		c.Written, c.Times, c.Daily, c.DailyStopped = teamIDs[:p.r.Intn(3)], p.times(), p.often(), p.r.Intn(2) == 0
 		p.same("UpdateICloudDaily", func(s store.Store) (any, error) { return done(s.UpdateICloudDaily(p.ctx, c)) })
 	case 21:
+		c := p.icloud(email)
 		if p.r.Intn(2) == 0 {
+			p.same("ClearICloudDailyStopped", func(s store.Store) (any, error) { return done(s.ClearICloudDailyStopped(p.ctx, c)) })
 			return
 		}
-		c := p.icloud(email)
 		if p.often() {
 			p.same("DeleteICloudConnection", func(s store.Store) (any, error) { return done(s.DeleteICloudConnection(p.ctx, c)) })
 		} else {
@@ -763,4 +769,4 @@ func (p *pair) everything() {
 }
 
 // storeMethods is how many methods store.Store has that storecheck knows of.
-const storeMethods = 42
+const storeMethods = 44

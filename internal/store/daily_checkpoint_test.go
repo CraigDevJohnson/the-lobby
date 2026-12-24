@@ -53,14 +53,78 @@ func TestDailyCheckpoint(t *testing.T) {
 	}
 }
 
+// A run that turns the update off leaves a mark that the Member has not been
+// told. It goes when the site has told them or when they choose for
+// themselves, and work holding an older connection cannot take it away.
+func TestDailyStoppedUntilTheMemberIsTold(t *testing.T) {
+	for _, provider := range []string{"Google", "iCloud"} {
+		t.Run(provider, func(t *testing.T) {
+			read := newDailyConnection(t, provider)
+			run := read()
+			if err := run.told(); !errors.Is(err, ErrNotFound) {
+				t.Errorf("told with no mark: %v, want ErrNotFound", err)
+			}
+			stop := func(untold bool) {
+				t.Helper()
+				if err := read().stop(untold); err != nil {
+					t.Fatal(err)
+				}
+			}
+			requireMark := func(when string, want bool) {
+				t.Helper()
+				if got := read(); got.stopped != want {
+					t.Errorf("%s: mark %t, want %t", when, got.stopped, want)
+				}
+			}
+
+			stop(true)
+			if got := read(); got.daily || !got.stopped || !slices.Equal(got.written, run.written) || !maps.Equal(got.times, run.times) {
+				t.Errorf("after the run turned it off: %+v", got)
+			}
+			read().copyTo("B")
+			requireMark("a one-time copy", true)
+			if err := read().told(); err != nil {
+				t.Errorf("told: %v", err)
+			}
+			requireMark("told", false)
+			if got := read(); got.daily || got.calendar != "B" {
+				t.Errorf("telling the Member changed the settings: %+v", got)
+			}
+			if err := read().told(); !errors.Is(err, ErrNotFound) {
+				t.Errorf("told twice: %v, want ErrNotFound", err)
+			}
+
+			for _, on := range []bool{false, true} {
+				read().settings(true, "A")
+				stop(true)
+				read().settings(on, "A")
+				requireMark("the Member's own switch", false)
+			}
+
+			before := read()
+			before.reconnect(true)
+			if err := before.told(); !errors.Is(err, ErrNotFound) {
+				t.Errorf("told on an older connection: %v, want ErrNotFound", err)
+			}
+			requireMark("told on an older connection", true)
+			stop(false)
+			requireMark("a save without the mark", false)
+		})
+	}
+}
+
 type dailySnapshot struct {
-	calendar string
-	daily    bool
-	written  []string
-	times    map[string]GameTime
-	save     func(game string) error
-	settings func(on bool, calendar string)
-	copyTo   func(calendar string)
+	calendar  string
+	daily     bool
+	stopped   bool
+	written   []string
+	times     map[string]GameTime
+	save      func(game string) error
+	stop      func(untold bool) error
+	told      func() error
+	settings  func(on bool, calendar string)
+	copyTo    func(calendar string)
+	reconnect func(stopped bool)
 }
 
 func checkpointHistory(game string) ([]string, map[string]GameTime) {
@@ -108,10 +172,19 @@ func newDailyConnection(t *testing.T, provider string) func() dailySnapshot {
 			g, err := m.GetGoogle(ctx, email)
 			must(err)
 			return dailySnapshot{
-				calendar: g.CalendarID, daily: g.Daily, written: g.Written, times: g.Times,
+				calendar: g.CalendarID, daily: g.Daily, stopped: g.DailyStopped, written: g.Written, times: g.Times,
 				save: func(game string) error {
 					g.Written, g.Times = checkpointHistory(game)
 					return m.UpdateGoogleDaily(ctx, g)
+				},
+				stop: func(untold bool) error {
+					off := g
+					off.Daily, off.DailyStopped = false, untold
+					return m.UpdateGoogleDaily(ctx, off)
+				},
+				told: func() error { return m.ClearGoogleDailyStopped(ctx, g) },
+				reconnect: func(stopped bool) {
+					must(m.PutGoogle(ctx, Google{Email: email, Token: "sealed", CalendarID: "A", ConnectionID: "again", Daily: true, DailyStopped: stopped}))
 				},
 				settings: func(on bool, calendar string) { must(m.UpdateGoogleDailySwitch(ctx, g, on, calendar)) },
 				copyTo:   func(calendar string) { must(m.UpdateGoogleCalendar(ctx, g, calendar)) },
@@ -123,10 +196,19 @@ func newDailyConnection(t *testing.T, provider string) func() dailySnapshot {
 			c, err := m.GetICloud(ctx, email)
 			must(err)
 			return dailySnapshot{
-				calendar: c.CalendarID, daily: c.Daily, written: c.Written, times: c.Times,
+				calendar: c.CalendarID, daily: c.Daily, stopped: c.DailyStopped, written: c.Written, times: c.Times,
 				save: func(game string) error {
 					c.Written, c.Times = checkpointHistory(game)
 					return m.UpdateICloudDaily(ctx, c)
+				},
+				stop: func(untold bool) error {
+					off := c
+					off.Daily, off.DailyStopped = false, untold
+					return m.UpdateICloudDaily(ctx, off)
+				},
+				told: func() error { return m.ClearICloudDailyStopped(ctx, c) },
+				reconnect: func(stopped bool) {
+					must(m.PutICloud(ctx, ICloud{Email: email, Password: "sealed", CalendarID: "A", ConnectionID: "again", Daily: true, DailyStopped: stopped}))
 				},
 				settings: func(on bool, calendar string) { must(m.UpdateICloudDailySwitch(ctx, c, on, calendar)) },
 				copyTo:   func(calendar string) { must(m.UpdateICloudCalendar(ctx, c, calendar)) },

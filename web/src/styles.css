@@ -698,12 +698,6 @@ a:hover {
   line-height: 1.05;
 }
 
-.lobby-lead {
-  margin-top: 0.4rem;
-  font-size: 1.1875rem;
-  font-weight: 600;
-}
-
 .lobby-status {
   display: flex;
   align-items: center;
@@ -909,12 +903,6 @@ a:hover {
   font-weight: 760;
 }
 
-.lobby-cabinet .lobby-lead {
-  min-height: 1.5em;
-  margin-top: 0.75rem;
-  color: var(--seafoam);
-}
-
 /* The screen holds the selector (.cabinet-selector), drawn over its tiles. */
 .lobby-cabinet .lobby-collection {
   --collection-padding: clamp(1rem, 3.8vw, 2.5rem);
@@ -982,6 +970,14 @@ a:hover {
   line-height: 1.1;
   letter-spacing: -0.015em;
   max-width: 15ch;
+}
+
+/* A Tool's line comes after its tile, so each of Your Tools keeps room for
+   three rows and nothing moves when it does. Three rows hold the longest line,
+   every World by name, once it has some of the tile's padding. */
+.lobby-cabinet .tool-card-tagline {
+  min-height: 3lh;
+  margin-inline: -0.625rem;
 }
 
 .lobby-cabinet .tool-glyph {
@@ -1430,7 +1426,8 @@ a:hover {
    screen's edges, so the growing shape keeps the tile's 2px outline and 14px
    corners on every frame; the field starts in the tile's own fill. The
    Tool's glyph and name each grow out of the tile's own, in the tile's
-   lettering at twice its size (beside each other on phones, as in the tile).
+   lettering at twice its size (beside each other on phones, as in the tile;
+   one over the other again where the screen is too narrow for that).
    The house loading dots join in only if the load takes a moment. The screen
    takes the pointer and the focus, and the lobby underneath goes inert. */
 
@@ -1441,6 +1438,8 @@ a:hover {
   display: grid;
   place-items: center;
   color: var(--navy);
+  /* The scene's narrowest layout goes by the screen's own width. */
+  container-type: inline-size;
 }
 
 .cabinet-launch-edge,
@@ -1515,8 +1514,8 @@ a:hover {
   }
 }
 
-/* A laptop's browser window is often shorter than 50rem. There the sign and
-   its lead give up some height, so Admin Tools start nearer the fold. */
+/* A laptop's browser window is often shorter than 50rem. There the sign gives
+   up some height, so Admin Tools start nearer the fold. */
 @media (max-height: 50rem) {
   .lobby-cabinet .lobby-intro {
     padding-block: 0.75rem 1rem;
@@ -1524,10 +1523,6 @@ a:hover {
 
   .lobby-cabinet .lobby-title {
     font-size: min(clamp(2.375rem, min(6.2vw, 8.5vh), 4.6rem), 19.75vw);
-  }
-
-  .lobby-cabinet .lobby-lead {
-    margin-top: 0.5rem;
   }
 }
 
@@ -1557,6 +1552,16 @@ a:hover {
     overflow-wrap: break-word;
   }
 
+  /* A line grows its own tile here, with no empty rows kept for it. */
+  .lobby-cabinet .tool-card-tagline {
+    min-height: 0;
+    margin-inline: 0;
+  }
+
+  .lobby-cabinet .tool-card-tagline:empty {
+    display: none;
+  }
+
   .lobby-cabinet .tool-card .tactile {
     align-self: center;
     margin-inline-start: auto;
@@ -1583,6 +1588,39 @@ a:hover {
   .cabinet-launch .lobby-status-dots {
     grid-column: 1 / -1;
     justify-self: center;
+  }
+}
+
+/* The longest word in a Tool's name is "Minecraft", about 8.3rem wide in
+   the launch's lettering. Beside the glyph it needs a screen of nearly 15rem,
+   more than a phone has at doubled text. On a screen of 15rem or less the
+   glyph goes back over the name and both sit in the middle. Narrower still,
+   the name shrinks with the screen at the tile's rate, and a word too wide
+   for the screen breaks. On a short screen the glyph and the gaps give up height
+   to the name. */
+@container (max-width: 15rem) {
+  .cabinet-launch-scene {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    row-gap: min(0.9375rem, 4vh);
+    min-width: 0;
+    max-width: 100%;
+    text-align: center;
+  }
+
+  .lobby-cabinet .cabinet-launch .tool-glyph {
+    width: min(3.75rem, 22vh);
+    height: min(3.75rem, 22vh);
+  }
+
+  .cabinet-launch-name {
+    min-width: 0;
+    font-size: min(1.75rem, 14.6cqi);
+    overflow-wrap: break-word;
+  }
+
+  .cabinet-launch .lobby-status-dots {
+    margin-top: min(0.5rem, 2vh);
   }
 }
 

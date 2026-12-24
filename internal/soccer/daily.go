@@ -50,8 +50,12 @@ type dailyRun struct {
 	provider string
 
 	members, added, already, failed, skipped, switchedOff int
-	moved, missing, emailed                               int
+	moved, missing, emailed, notified                     int
 	stopped                                               string
+	// mailFailed holds back emails about stopped updates once a send has
+	// failed: each can wait for the next run, and a mail server that doesn't
+	// answer would take the run's time from the other Members.
+	mailFailed bool
 }
 
 func (d *dailyRun) report() {
@@ -61,7 +65,7 @@ func (d *dailyRun) report() {
 	// The iCloud verification wizard reads these keys.
 	d.t.Log.Info(d.label(), "members", d.members, "added", d.added, "already", d.already, "failed", d.failed,
 		"skipped", d.skipped, "switched_off", d.switchedOff, "stopped", d.stopped,
-		"moved", d.moved, "missing", d.missing, "emailed", d.emailed)
+		"moved", d.moved, "missing", d.missing, "emailed", d.emailed, "notified", d.notified)
 }
 
 func (d *dailyRun) label() string { return "soccer: daily " + d.provider + " update" }
@@ -70,6 +74,9 @@ type dailyHistory struct {
 	on      bool
 	written []string
 	times   map[string]store.GameTime
+	// untold is that a run turned the update off and the Member hasn't been
+	// told yet. A run where the site sends no email doesn't note it.
+	untold bool
 }
 
 // The UID is shared with the feed, even when the provider uses another event ID.
@@ -91,10 +98,17 @@ type dailyCalendar[E any] struct {
 	current  func() (bool, error)
 	open     func() (dailyWriter[E], error)
 	save     func(context.Context, dailyHistory) error
+	// untold reads whether the live connection is still this one, with its
+	// Member still to be told that the update stopped. told clears that.
+	untold func() (bool, error)
+	told   func(context.Context) error
 }
 
 func updateDaily[E any](d *dailyRun, cal dailyCalendar[E]) {
 	if !cal.history.on {
+		if cal.history.untold {
+			tellStopped(d, cal)
+		}
 		return
 	}
 	d.members++
@@ -197,9 +211,49 @@ func updateDaily[E any](d *dailyRun, cal dailyCalendar[E]) {
 	if len(changes) > 0 && t.Email != nil {
 		if err := t.Email(ctx, movedEmail(t.BaseURL, cal.email, d.provider, changes)); err != nil {
 			d.t.Log.Warn(d.label()+": the email about moved games wasn't sent", "err", err)
-			return
+			d.mailFailed = true
+		} else {
+			d.emailed++
 		}
-		d.emailed++
+	}
+	if now.untold {
+		tellStopped(d, cal)
+	}
+}
+
+// tellStopped emails a Member that a run turned their daily update off
+// (ADR 0022). The mark goes only once the email is sent, so one that fails or
+// runs out of time is sent by a later run. The list of connections can be a
+// moment old, so the mark is read again first.
+func tellStopped[E any](d *dailyRun, cal dailyCalendar[E]) {
+	t, ctx := d.t, d.ctx
+	if t.Email == nil || d.mailFailed || ctx.Err() != nil {
+		return
+	}
+	if untold, err := cal.untold(); err != nil || !untold {
+		d.notTold(err)
+		return
+	}
+	if m, err := t.Store.GetMember(ctx, cal.email); err != nil || !slices.Contains(m.Tools, Grant) {
+		d.notTold(err)
+		return
+	}
+	if err := t.Email(ctx, stoppedEmail(t.BaseURL, cal.email, d.provider)); err != nil {
+		d.mailFailed = true
+		d.notTold(err)
+		return
+	}
+	d.notified++
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dailySave)
+	defer cancel()
+	if err := cal.told(saveCtx); err != nil && !errors.Is(err, store.ErrNotFound) {
+		t.Log.Error(d.label()+": keep that a Member was told their update stopped", "err", err)
+	}
+}
+
+func (d *dailyRun) notTold(err error) {
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		d.t.Log.Warn(d.label()+": the email about a stopped update wasn't sent", "err", err)
 	}
 }
 
@@ -280,7 +334,7 @@ func (d *dailyRun) ends(now *dailyHistory, err error) bool {
 	case err == nil:
 		return false
 	case errors.Is(err, icloud.ErrDenied), errors.Is(err, google.ErrExpired), errors.Is(err, google.ErrSealed):
-		now.on = false
+		now.on, now.untold = false, d.t.Email != nil
 		d.switchedOff++
 	case errors.Is(err, icloud.ErrBusy):
 		d.stop(appleBusy, err)

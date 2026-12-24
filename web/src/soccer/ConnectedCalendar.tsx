@@ -294,7 +294,8 @@ export function ConnectedCalendar({
             <p id="daily-about" className="soccer-hint">
               Once a day, The Lobby adds upcoming games for your remembered teams to this calendar. When the league
               moves a game, The Lobby updates it and emails you what changed. Teams carry over when the league lists a
-              clear match for the next Session.
+              clear match for the next Session. If {google ? "your Google sign-in" : "your app-specific password"} stops
+              working, The Lobby turns this off and emails you.
             </p>
             {teamsNote === "none" && (
               <p id="daily-teams" className="soccer-blocked">

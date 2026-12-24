@@ -73,7 +73,7 @@ How a played game ended, as the league reports it. The Team's own answer gives i
 A previously issued secret calendar address that follows a Member's Remembered teams from Session to Session. The Member can revoke it.
 
 **Connected calendar**:
-The Google or iCloud calendar a Member picks for the site to copy games into. Pressing Add copies the checked games. The optional daily update follows Remembered teams into the next Session, adds upcoming games and moves tracked games when their league time or field changes. The site emails the Member about those moves (ADR 0018).
+The Google or iCloud calendar a Member picks for the site to copy games into. Pressing Add copies the checked games. The optional daily update follows Remembered teams into the next Session, adds upcoming games and moves tracked games when their league time or field changes. The site emails the Member about those moves (ADR 0018), and once when it turns the update off because it can no longer use the connection (ADR 0022).
 _Avoid_: Sync
 
 ### Minecraft

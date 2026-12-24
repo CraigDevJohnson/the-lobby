@@ -6,7 +6,7 @@ The backend lives in the [minecraft](https://github.com/CraigDevJohnson/minecraf
 
 ## How the site calls it
 
-The site checks the Member's grant first: `minecraft` for the `/server` routes and `minecraft-admin` for the `/mods` routes (neither includes the other). Only then does it call the backend, signing each request outside a developer's computer as for Let's Plan Soccer ([ADR 0006](adr/0006-signed-requests-to-tool-backends.md)); `MINECRAFT_BACKEND_SIGNING` overrides that the same way `SOCCER_BACKEND_SIGNING` does. On the `/server` routes the Member is named in `X-Lobby-Member` (their email), which the backend can log as who started or stopped the server. The `/mods` routes carry no Member detail at all: the backend logs a switch as its world, mod and new setting only. Lobby Admin's Site card also asks `GET /server`, signed and naming no Member, and shows only whether a `2xx` came back within 6 seconds, since this one takes four on its own while a world's game doesn't answer.
+The site checks the Member's grant first: `minecraft` for the `/server` routes and `minecraft-admin` for the `/mods` routes (neither includes the other). Only then does it call the backend, signing each request outside a developer's computer as for Let's Plan Soccer ([ADR 0006](adr/0006-signed-requests-to-tool-backends.md)); `MINECRAFT_BACKEND_SIGNING` overrides that the same way `SOCCER_BACKEND_SIGNING` does. On the `/server` routes the Member is named in `X-Lobby-Member` (their email), which the backend can log as who started or stopped the server. The `/mods` routes carry no Member detail at all: the backend logs a switch as its world, mod and new setting only. The VIP Lobby's live line asks `GET /server` too, for a Member with the `minecraft` grant, signed and naming no Member ([The VIP Lobby's line](#the-vip-lobbys-line)). Lobby Admin's Site card also asks `GET /server`, signed and naming no Member, and shows only whether a `2xx` came back within 6 seconds, since this one takes four on its own while a world's game doesn't answer.
 
 ### `GET /server`
 
@@ -64,6 +64,10 @@ Each world's status:
 - `connection.bedrock`: the Bedrock address and port, both required. Leave it out when either is unverified.
 
 `404` with `{"code": "no_server"}` when no server is configured. Any other answer is shown as "We can't confirm the server status". That includes a redirect, which the site never follows, and an answer that breaks off, runs past 64 KiB or isn't JSON: the site reads each answer whole before passing any of it on.
+
+### The VIP Lobby's line
+
+The Launcher's tile on The VIP Lobby carries one line about the worlds. The site reads them by the rules above and names each one as the backend does. It says which worlds are `ready` ("Survival and Creative are running"), or else which are `starting` ("Survival is starting"), or else, when every world is `stopped`, "All Worlds off". Any other state while none is ready or starting, a name of more than 32 characters, a refusal, or no answer within 6 seconds gives no line, and the tile stays as it was.
 
 ### Which world a start or stop is for
 
