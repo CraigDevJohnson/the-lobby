@@ -2939,6 +2939,17 @@ a:hover {
   font-weight: 600;
 }
 
+.minecraft .lobby-problem:has(.denied-address) {
+  padding-inline: min(1.5rem, var(--gutter));
+}
+
+.minecraft .lobby-problem:has(.denied-address) .tactile {
+  max-width: 100%;
+  padding-inline: min(1.5rem, 5vw);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
 /* The board is one navy-framed panel. Its navy shows through the 2px gaps
    between the world columns as their rules. */
 .mc-workspace {
@@ -3647,22 +3658,74 @@ a:hover {
   }
 }
 
-.mcg-current {
+.mcg-admin {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+
+.mcg-admin button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.mcg-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem 1rem;
+}
+
+.mcg-summary > div {
+  flex: 1 1 6.25rem;
+  min-width: 0;
+}
+
+.mcg-unsaved {
   margin-top: 0.5rem;
-  font-weight: 600;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.mcg-current {
+  margin-top: 0.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1.4;
   text-wrap: pretty;
 }
 
 .mcg-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 1rem 1.25rem;
   margin-top: 1rem;
 }
 
-.mcg-form > :is(.mcg-check, .mcg-restart, .mcx-error, .mcg-actions, .mcg-ask) {
+@container (min-width: 28rem) {
+  .mcg-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .mcg-form > .mcx-pick {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (min-width: 40rem) {
+  .mcg-form {
+    grid-template-columns: minmax(17rem, 1.4fr) minmax(7rem, 0.75fr) minmax(13rem, 1fr);
+  }
+
+  .mcg-form > .mcx-pick {
+    grid-column: auto;
+  }
+}
+
+.mcg-form > :is(.mcg-board, .mcg-restart, .mcg-notice, .mcg-kept, .mcg-actions, .mcg-ask) {
   grid-column: 1 / -1;
 }
 
@@ -3682,6 +3745,7 @@ a:hover {
 }
 
 .mcg-field :is(input, select) {
+  scroll-margin-block: 5rem;
   width: 100%;
   min-width: 0;
 }
@@ -3701,17 +3765,109 @@ a:hover {
   outline-offset: 3px;
 }
 
+.mcg-notice > .mcx-error:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
+.mcg-notice[data-conflict] {
+  display: grid;
+  justify-items: start;
+  border-top: 2px solid var(--navy);
+  padding-top: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.mcg-notice[data-conflict] > .mcx-error,
+.mcg-notice [role="status"] > :first-child {
+  margin-top: 0;
+}
+
+.mcg-notice[data-conflict] > * + :not(:empty) {
+  margin-top: 0.5rem;
+}
+
+.mcg-preview {
+  justify-self: stretch;
+}
+
+.mcg-keep {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.5rem 1.5rem;
+  margin: 0 0 0.375rem;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.mcg-keep dt {
+  font-weight: 700;
+}
+
+.mcg-keep dd {
+  margin: 0.125rem 0 0;
+}
+
 .mcg-field .mcx-error {
   margin-top: 0.125rem;
   font-size: 0.9375rem;
 }
 
-.mcg-check {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.625rem;
-  min-height: 2.75rem;
-  font-weight: 700;
+.mcg-hints {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.mcg-form > .mcg-target-problem {
+  grid-column: 1 / -1;
+  margin-top: -0.5rem;
+  font-size: 0.9375rem;
+}
+
+@container (28rem <= width < 40rem) {
+  .mcg-form > :is(.mcg-field:has(+ .mcg-target-problem), .mcg-target-problem + .mcg-field) {
+    grid-area: 2 / 1 / span 4;
+    grid-template-rows: subgrid;
+  }
+
+  .mcg-form > .mcg-target-problem + .mcg-field {
+    grid-column: 2;
+  }
+
+  .mcg-form > .mcg-target-problem + .mcg-field > :last-child {
+    grid-row: 4;
+  }
+
+  .mcg-form > .mcg-target-problem {
+    grid-row: 4;
+    margin-top: 0;
+  }
+}
+
+@container (min-width: 40rem) {
+  .mcg-form:has(> .mcg-target-problem) > .mcg-field {
+    grid-area: 1 / 1 / span 4;
+    grid-template-rows: subgrid;
+  }
+
+  .mcg-form > .mcg-field:has(+ .mcg-target-problem) {
+    grid-column: 2;
+  }
+
+  .mcg-form > .mcg-target-problem + .mcg-field {
+    grid-column: 3;
+  }
+
+  .mcg-form > .mcg-target-problem + .mcg-field > :last-child,
+  .mcg-form:has(> .mcg-target-problem) .mcg-hints {
+    grid-row: 4;
+  }
+
+  .mcg-form > .mcg-target-problem {
+    grid-row: 3;
+    margin-top: 0;
+  }
 }
 
 /* A native menu clips long activity names when text is enlarged. */
@@ -3721,12 +3877,23 @@ a:hover {
   gap: 0.25rem;
 }
 
-.mcg-counters label,
-.mcg-check > div {
+.mcg-board,
+.mcg-board label,
+.mcg-counters label {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
+.mcg-form .mcg-board label {
+  width: 100%;
+}
+
+.mcg-board > .mcg-hint {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
+.mcg-board input,
 .mcg-counters input {
   flex: none;
 }
@@ -3734,43 +3901,29 @@ a:hover {
 @media (max-width: 24rem) {
   .mcg-field input[type="date"] {
     padding-inline: 0.25rem;
-    font-size: 0.9375rem;
-  }
-
-  .mcg-check {
-    gap: 0.375rem;
+    font-size: 1rem;
   }
 }
 
-.mcg-check label {
-  display: block;
-  min-height: 1.5rem;
-  cursor: pointer;
-}
-
-.mcg-check input {
-  flex: none;
-  width: 1.5rem;
-  height: 1.5rem;
-  margin: 0.125rem 0 0;
-  accent-color: var(--navy);
-}
-
-.mcg-check input:focus-visible {
-  outline: 3px solid var(--navy);
-  outline-offset: 3px;
-}
-
+.mcg-restart,
 .mcg-hint {
   display: block;
   margin-top: 0.125rem;
   font-size: 0.9375rem;
-  font-weight: 600;
+  font-weight: 400;
   line-height: 1.35;
   text-wrap: pretty;
 }
 
-.mcg-restart {
+.mcg-ends {
+  min-height: 1lh;
+}
+
+.mcg-field input[aria-invalid="true"] {
+  border-width: 3px;
+}
+
+.mcg-kept {
   font-weight: 600;
   line-height: 1.4;
   text-wrap: pretty;
@@ -4259,6 +4412,7 @@ a:hover {
    ---------- */
 
 .mca {
+  position: relative;
   margin-top: 2rem;
 }
 
@@ -4274,8 +4428,8 @@ a:hover {
   align-items: flex-start;
   gap: 0.75rem;
   width: fit-content;
-  max-width: min(44rem, 100%);
-  margin-block: 1.25rem 1rem;
+  max-width: min(44rem, calc(100% - 2 * var(--mcx-pad)));
+  margin: 1.25rem var(--mcx-pad) 1rem;
   padding: 0.5rem 0.5rem 0.5rem 1.25rem;
   border: 2px solid var(--navy);
   border-radius: 1rem;
@@ -4334,8 +4488,12 @@ a:hover {
   scroll-padding-bottom: 7rem;
 }
 
-:root:has(.mca-grid:not([data-stacked])) {
-  scroll-padding-top: 7rem;
+.mca-grid:not([data-stacked]) .mca-row :is(a, input, button) {
+  scroll-margin-top: 8.5rem;
+}
+
+.mca-grid[data-pinned] .mca-row :is(a, input, button) {
+  scroll-margin-top: calc(var(--mca-head-height) + 1rem);
 }
 
 /* The actions on a panel with two: Retry beside a quiet Back to Tools. */
@@ -4357,45 +4515,427 @@ a:hover {
   text-decoration: none;
 }
 
-/* Minecraft Admin's sections: mods, players, operators and backups. Each
-   has a section title and a line under it; the last three are cards in the
-   grid's shell. Lobby Admin's three cards share them. */
-
-/* One width for every card on Minecraft Admin: the grid's own, so their
-   right edges line up. Wide, that is the mod column's 28rem and 11.5rem for
-   each world (the page sets --worlds from the grid); stacked, the grid's
-   36rem. With no grid on the page, 44rem. */
-.mc-admin .mc-main {
-  --mc-admin-width: 44rem;
+.mc-admin {
+  --mc-admin-reading: 44rem;
+  --mc-admin-width: var(--mc-admin-reading);
 }
 
-.mc-admin .mc-main:has(.mca-grid) {
+@media (max-width: 48rem) {
+  .mc-admin {
+    --mc-admin-reading: 36rem;
+  }
+}
+
+.mc-admin:has(.mca-grid) {
   --mc-admin-width: calc(28rem + var(--worlds, 1) * 11.5rem + 4px);
 }
 
-.mc-admin .mc-main:has(.mca-grid[data-stacked]) {
+.mc-admin:has(.mca-grid[data-stacked]) {
   --mc-admin-width: 36rem;
 }
 
 .mc-admin .mcx {
+  max-width: var(--mc-admin-reading);
+}
+
+.mc-admin .mcx.mca-mods {
   max-width: var(--mc-admin-width);
 }
 
-/* The links to each section under the lead, like Let's Plan Soccer's jump:
-   600-weight links whose touch target reaches past their line. */
+/* Where larger text leaves room for only a few words a line, the lead is cut
+   to a few words so the section picker stays on the first screen. */
+.mca-lead {
+  container-type: inline-size;
+}
+
+.mca-lead-short {
+  display: none;
+}
+
+@container (width < 16rem) {
+  .mca-lead-full {
+    display: none;
+  }
+
+  .mca-lead-short {
+    display: inline;
+  }
+}
+
+.mca-jump:not([data-sticky="picker"]) {
+  margin-top: 0.5rem;
+}
+
 .mca-jump ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1.5rem;
-  margin: 0.5rem 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.mca-jump ul:not([popover]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
 .mca-jump a {
-  display: inline-block;
-  padding-block: 0.65rem;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.375rem 1rem;
+  border-radius: 0.75rem;
   font-weight: 600;
+}
+
+.mca-jump a[aria-current] {
+  background: var(--limb);
+  text-decoration: none;
+}
+
+.mca-jump ul:not([popover]) a[aria-current] {
+  padding: calc(0.375rem - 2px) calc(1rem - 2px);
+  border: 2px solid var(--navy);
+}
+
+.mca-jump ul:not([popover]) a:focus-visible {
+  outline-offset: 1px;
+}
+
+.mca-jump {
+  scroll-margin-top: 1rem;
+}
+
+:root:has(.mca-jump) {
+  scroll-padding-top: var(--mca-nav-height, 0);
+}
+
+/* Focus inside links that are already stuck must not scroll the page back
+   by the height kept clear for them. */
+.mca-jump[data-sticky],
+.mca-jump[data-sticky] :is(a, button) {
+  scroll-margin-top: calc(-1 * var(--mca-nav-height, 0px));
+}
+
+.mc-admin:has(.mca-picker) .mca-outcome p {
+  max-height: min(6rem, 25dvh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+:root:has(.mca-picker):has(.mca-outcome) {
+  scroll-padding-bottom: calc(min(6rem, 25dvh) + 2rem + 4px);
+}
+
+@media (max-width: 16rem) {
+  .mc-admin .mca-outcome {
+    max-width: calc(100% - 16px);
+    margin-inline: 8px;
+    padding-inline: 12px 8px;
+  }
+}
+
+.mca-jump[data-sticky] {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  max-width: var(--mc-admin-width);
+  padding-block: 8px;
+  background: var(--seafoam);
+}
+
+.mca-jump[data-sticky="picker"] {
+  container-type: inline-size;
+}
+
+.mca-jump[data-sticky="row"] {
+  border-bottom: 2px solid var(--navy);
+}
+
+.mca-chevron {
+  flex: none;
+  width: 1.125em;
+  height: 1.125em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 160ms var(--ease-out);
+}
+
+.mca-picker .mca-chevron,
+.mcx-toggle .mca-chevron {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+:is(.mcx-toggle, .mca-more)[aria-expanded="true"] .mca-chevron,
+.mca-head-world details[open] .mca-chevron,
+:is(.mca-jump, .mca-head-world):has(:popover-open) .mca-chevron {
+  transform: rotate(180deg);
+}
+
+.mca-picker {
+  position: relative;
+  anchor-name: --mc-sections;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 2.5rem 0 0.875rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.875rem;
+  color: var(--navy);
+  background: var(--card);
+  font: 600 1rem/1.2 var(--font-body);
+  cursor: pointer;
+}
+
+.mca-picker .mca-chevron {
+  position: absolute;
+  right: 0.625rem;
+}
+
+.mca-picker:hover,
+.mca-picker:focus-visible {
+  background-color: var(--seafoam-light);
+}
+
+.mca-picker strong {
+  font: 600 1.0625rem/1.2 var(--font-display);
+}
+
+.mca-picker-all {
+  margin-left: auto;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.22em;
+}
+
+.mca-picker:hover .mca-picker-all {
+  text-decoration-thickness: 0.14em;
+}
+
+@container (width < 19rem) {
+  .mca-picker {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-content: center;
+    justify-items: start;
+    row-gap: 0;
+  }
+
+  .mca-picker > :first-child {
+    font-size: 0.875rem;
+  }
+
+  .mca-picker strong {
+    grid-column: 1;
+  }
+
+  .mca-picker-all {
+    grid-area: 1 / 2 / 3;
+    align-self: center;
+  }
+}
+
+@container (width < 14rem) {
+  .mca-picker-all {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .mca-picker {
+    padding-inline: 0.375rem 1.625rem;
+  }
+
+  .mca-picker .mca-chevron {
+    right: 0.25rem;
+  }
+}
+
+.mca-jump ul[popover] {
+  margin: auto;
+  width: min(20rem, 90vw);
+  max-height: 90dvh;
+  padding: 0.5rem;
+  border: 2px solid var(--navy);
+  border-radius: 1rem;
+  color: var(--navy);
+  background: var(--card);
+}
+
+@supports (top: anchor(bottom)) {
+  @media (min-height: 36rem) {
+    .mca-jump ul[popover] {
+      position-anchor: --mc-sections;
+      inset: anchor(bottom) anchor(right) auto anchor(left);
+      width: auto;
+      margin: 0.25rem 0 0;
+      max-height: 50dvh;
+    }
+  }
+}
+
+.mca-jump [popover] a {
+  padding-inline: 0.75rem;
+}
+
+.mca-jump [popover] a[aria-current] {
+  font-weight: 800;
+}
+
+.mca-jump [popover] a:focus-visible {
+  outline-offset: -3px;
+}
+
+.mca-jump[data-sticky="row"] ~ .mcx .mcx-head {
+  min-height: 2.75rem;
+}
+
+.mca-skip {
+  position: absolute;
+  top: 0.5rem;
+  left: var(--gutter);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.4rem 1.25rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
+  background: var(--seafoam-light);
+  font: 600 1.0625rem/1 var(--font-display);
+  text-decoration: none;
+}
+
+.mca-jump[data-sticky] ~ .mcx .mcx-back:not(:focus-visible),
+.mca-past:not(:focus-visible),
+.mca-skip:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 48rem) {
+  .mc-admin .mc-main {
+    padding-top: 1rem;
+  }
+
+  .mc-admin .mca-failed + .mca-mods {
+    margin-top: 0.5rem;
+  }
+}
+
+.mc-admin .page-header {
+  container-type: inline-size;
+}
+
+.mc-admin .page-header-inner {
+  max-width: min(var(--page-max), var(--mc-admin-width) + 2 * var(--gutter));
+  margin-inline-start: max(0px, (100% - var(--page-max)) / 2);
+}
+
+.mc-admin .page-header-inner:has(.mca-leave) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.mca-leave {
+  flex: 1 0 100%;
+  min-width: 0;
+  padding-block: 0.5rem 1rem;
+}
+
+.mca-leave-slow {
+  flex: 1 0 100%;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.mca-leave-slow:not(:empty) {
+  padding-bottom: 1rem;
+}
+
+@container (width > 48rem) {
+  .page-header-inner:has(.mca-leave) .mc-header-nav {
+    min-height: inherit;
+  }
+
+  .mca-leave {
+    justify-content: flex-end;
+    padding-top: 0;
+  }
+
+  .mca-leave-slow {
+    text-align: end;
+  }
+}
+
+.mc-admin .page-header-inner:has(.mca-leave) .signout .quiet-button {
+  visibility: hidden;
+}
+
+@container (max-width: 48rem) {
+  .mc-admin .page-header-inner {
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
+    min-height: 0;
+    padding-block: 0.25rem;
+  }
+
+  .mc-admin .mc-header-nav {
+    gap: 0.5rem;
+  }
+
+  .mc-admin .mca-back-to-tools {
+    display: none;
+  }
+
+  .mc-admin .page-header-inner :is(a, button) {
+    min-height: 44px;
+  }
+
+  .mc-admin .signout .quiet-button {
+    min-width: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: 600 0.9375rem/1.5 var(--font-body);
+    text-decoration: underline;
+    text-decoration-thickness: 0.09em;
+    text-underline-offset: 0.22em;
+  }
+
+  .mc-admin .signout .quiet-button:hover {
+    text-decoration-thickness: 0.14em;
+  }
+}
+
+:is(#retry-mods, #retry-failed) {
+  scroll-margin-block-start: 6rem;
+}
+
+.mca-jump:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.mca-jump:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 6px;
+}
+
+.mca-jump[data-sticky="row"]:focus-visible {
+  outline-offset: -3px;
 }
 
 /* A section's title takes focus when its link is followed, and shows the
@@ -4404,11 +4944,97 @@ a:hover {
   scroll-margin-top: 2rem;
 }
 
-/* The Mods section's own notice: the problem panel at the cards' width, in
-   the section instead of in place of the page. */
-.lobby-problem.mca-notice {
-  max-width: var(--mc-admin-width);
+/* The row's taller heads need more, so its rule stays off the card's edge. */
+.mca-jump[data-sticky="row"] ~ .mcx .mcx-title {
+  scroll-margin-top: 2.75rem;
+}
+
+.mcx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.mcx-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.mcx-back-mark {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mcx.mca-mods {
+  overflow: clip;
+  padding-inline: 0;
+  padding-bottom: 0;
+}
+
+.mcx.mca-mods:not(:has(.mca-grid)) {
+  padding-bottom: var(--mcx-pad);
+}
+
+.mca-mods > :is(.mcx-head, .mcx-lead, .mcx-quiet),
+.mca-mods .mca-find {
+  padding-inline: var(--mcx-pad);
+}
+
+.mca-mods > .mcx-lead + .mca {
   margin-top: 1.25rem;
+}
+
+.mca-failed + .mca-mods {
+  margin-top: 1.5rem;
+}
+
+.mca-failed {
+  max-width: var(--mc-admin-reading);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.mca-failed:has(> button, .mcx-said:not(:empty)) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1.25rem 1rem;
+  border: 2px solid var(--navy);
+  border-radius: 1rem;
+  background: var(--seafoam-light);
+}
+
+.mca-failed:has(> button, .mcx-said:not(:empty)) > div {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.mca-failed .mcx-said {
+  margin-top: 0;
+  scroll-margin-top: 1.5rem;
+}
+
+.mca-mods .lobby-problem.mca-notice {
+  max-width: none;
+  margin: 1.25rem var(--mcx-pad) 0;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .mcx-title {
@@ -4417,10 +5043,6 @@ a:hover {
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.15;
-}
-
-.mcx-mods-title {
-  margin-top: 1.5rem;
 }
 
 .mcx-lead {
@@ -4432,14 +5054,11 @@ a:hover {
   text-wrap: pretty;
 }
 
-.mcx-mods-title + .mcx-lead + .mca {
-  margin-top: 1.25rem;
-}
-
 .mcx {
+  --mcx-pad: 1.5rem;
   max-width: 44rem;
   margin-top: 2.5rem;
-  padding: 1.5rem;
+  padding: var(--mcx-pad);
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--card);
@@ -4447,6 +5066,14 @@ a:hover {
 
 .mcx-quiet {
   margin-top: 1rem;
+  font-weight: 600;
+}
+
+.mc-admin :is(.mcx-lead, .mcx-quiet) {
+  font-weight: 400;
+}
+
+.mc-admin .mcx-quiet .mcx-next {
   font-weight: 600;
 }
 
@@ -4500,6 +5127,46 @@ a:hover {
   gap: 0.5rem 0.75rem;
 }
 
+.mcg-ask strong,
+.mcx-confirm:not(.mcx-restore) strong {
+  font-weight: 800;
+}
+
+:is(.mcg-ask, .mcg-actions, .mcx-restore, .mcx-record),
+.mcx-backup > .quiet-button,
+:is(.mcx-record, .mcx-backup) > .mcx-said,
+:is(.mcg-ask, .mcx-restore) > .confirm-question {
+  scroll-margin-block: 0.75rem;
+}
+
+.mcx-restore,
+.mcx-restore > .confirm-question {
+  flex-basis: 100%;
+}
+
+.mcx-restore {
+  row-gap: 0.875rem;
+}
+
+.mcx-restore > .confirm-question {
+  font: 700 1.1875rem/1.25 var(--font-display);
+}
+
+.mcx-backup:has(> .mcx-restore) {
+  padding-bottom: 1.5rem;
+}
+
+.mcx-restore-note {
+  display: block;
+  max-width: 52ch;
+  margin-top: 0.5rem;
+  font: 400 1rem/1.4 var(--font-body);
+}
+
+.mcx-restore-note strong {
+  font-weight: 600;
+}
+
 .mcx-add,
 .mcx-pick {
   display: flex;
@@ -4511,19 +5178,20 @@ a:hover {
 
 /* The name takes the room Add player leaves, so the edition, the name and
    Add player share a row on a wide card, and the field stands as tall as
-   the button's face and base. What is wrong with the name gets a row of its
-   own under the field. */
+   the button's face and base. */
 .mcx-add {
   display: grid;
   grid-template-columns: auto minmax(13rem, 1fr) auto;
   grid-template-areas:
     "edition field add"
-    ". error .";
+    ". help ."
+    "error error error";
   gap: 0 1.25rem;
 }
 
 .mcx-add .mcx-edition {
   grid-area: edition;
+  align-self: start;
 }
 
 .mcx-add .mca-search {
@@ -4539,8 +5207,21 @@ a:hover {
   grid-area: error;
 }
 
+.mcx-add .mcx-help {
+  grid-area: help;
+}
+
 .mcx-add .mca-search input {
   min-height: 3rem;
+  scroll-margin-block-start: 10rem;
+}
+
+.mcx-help {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .mcx-pick {
@@ -4549,6 +5230,42 @@ a:hover {
 
 .mcx-pick label {
   min-width: 0;
+}
+
+.mcx-pick .mcx-help {
+  align-self: center;
+  margin-top: 0;
+}
+
+.mcx-world .mcx-pick select {
+  text-overflow: ellipsis;
+}
+
+.mcx-reuse {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.75rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mcx-reuse > p {
+  flex-basis: 100%;
+}
+
+.mcx-reuse > .quiet-button {
+  line-height: 1.2;
+}
+
+@media (max-width: 24rem) {
+  .mcx-world .mcx-pick {
+    row-gap: 0.5rem;
+  }
+
+  .mcx-pick .mcx-help {
+    flex-basis: 100%;
+  }
 }
 
 .mcx-edition {
@@ -4603,6 +5320,14 @@ a:hover {
   outline-offset: 3px;
 }
 
+/* A mouse press on Save can move focus to this choice, which browsers don't
+   count as :focus-visible. */
+.mcg-board input[aria-invalid="true"]:focus {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
 /* The drawn navy chevron vanishes on a dark forced-colours canvas, so the
    styled menus (here and Let's Plan Soccer's) fall back to the native arrow
    there. */
@@ -4623,7 +5348,7 @@ a:hover {
   cursor: not-allowed;
 }
 
-.mcx [aria-disabled="true"] {
+.mcx [aria-disabled="true"]:where(:not([role="switch"])) {
   opacity: 0.7;
 }
 
@@ -4649,6 +5374,117 @@ a:hover {
 
 .mcx-world > .quiet-button {
   margin-top: 0.75rem;
+}
+
+.mcx-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-top: 0.25rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+:is(.mcx-check, .mcx-record) .mcx-next {
+  font-weight: 600;
+}
+
+.mcx-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1rem;
+  margin-top: 1rem;
+}
+
+.mcx-record > .mcx-said {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
+.mcx-state {
+  display: block;
+  margin-bottom: 0.125rem;
+  font: 700 1.125rem/1.25 var(--font-display);
+}
+
+.mcx-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  margin-left: -0.625rem;
+  padding: 0.4rem 0.75rem 0.4rem 0.375rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--navy);
+  font: 600 1.0625rem/1.2 var(--font-display);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+}
+
+.mcx-toggle:hover:where(:not([aria-disabled="true"])) {
+  background: color-mix(in srgb, var(--seafoam-light) 55%, transparent);
+}
+
+.mcx-toggle[aria-disabled="true"]:not([data-busy]) {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.mcx-toggle ~ .mcx-list {
+  margin-top: 0.25rem;
+}
+
+/* The end padding limits the line. A narrower box would fit beside the
+   row's button instead of under it. */
+.mcx-record > .mcx-said,
+.mcx-backup > .mcx-said {
+  padding-inline-end: max(0px, 100% - 52ch);
+}
+
+.mcx-backup {
+  row-gap: 0.75rem;
+}
+
+.mcx-backup[data-accepted] {
+  margin: 0.5rem calc(-0.75rem - 2px);
+  padding: 0.75rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
+  background: var(--seafoam-light);
+}
+
+.mcx-backup[data-accepted] + .mcx-backup {
+  border-top: 0;
+}
+
+.mcx-backup > :is(.mcx-said, .mcx-record) {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
+.mcx-backup > .mcx-said:empty {
+  position: absolute;
+}
+
+.mcx-made {
+  display: inline-block;
+}
+
+.mcx-backup .mcx-tag {
+  display: block;
+  margin-left: 0;
+}
+
+.mcx-backup .mcx-tag strong {
+  margin-right: 0.25rem;
+  font-weight: 800;
 }
 
 /* An empty live region stays in the accessibility tree, so what it says
@@ -4684,6 +5520,13 @@ a:hover {
   text-wrap: pretty;
 }
 
+.mcx-next {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 2.75rem;
+}
+
 .mcx-said:empty {
   margin-top: 0;
 }
@@ -4710,16 +5553,17 @@ a:hover {
   text-wrap: pretty;
 }
 
-@media (max-width: 45rem) {
-  .mcx {
-    padding: 1.25rem;
-  }
+.mc-admin .mcx:has(.mcx-add) {
+  container-type: inline-size;
+}
 
+@container (max-width: 36rem) {
   .mcx-add {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "edition"
       "field"
+      "help"
       "error"
       "add";
     justify-items: start;
@@ -4733,6 +5577,12 @@ a:hover {
   .mcx-add .tactile {
     margin-top: 1.125rem;
   }
+}
+
+@media (max-width: 45rem) {
+  .mcx {
+    --mcx-pad: 1.25rem;
+  }
 
   /* On Minecraft Admin every Restore and Remove keeps to the right edge,
      beside the name, or under it when the name's longest word and the
@@ -4745,6 +5595,10 @@ a:hover {
 
   .mc-admin .mcx-item > :not(.mcx-name) {
     margin-left: auto;
+  }
+
+  .mc-admin .mcx-backup > .mcx-name {
+    flex-basis: 6.75em;
   }
 
   .mc-admin .mcx-item > .mcx-confirm {
@@ -5066,16 +5920,21 @@ a:hover {
 /* A problem under a field leads with Foundry's problem mark, a bang on a
    round navy outline, so it doesn't rest on weight alone. The mark is
    drawn, not written, so assistive technology reads only the words. */
-.la-problem-line {
+.la-problem-line,
+.mcg-problem {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
+}
+
+.la-problem-line {
   margin-top: -0.5rem;
   font-weight: 700;
   line-height: 1.4;
 }
 
-.la-problem-line::before {
+.la-problem-line::before,
+.mcg-problem::before {
   content: "";
   flex: none;
   width: 1.375rem;
@@ -5088,9 +5947,14 @@ a:hover {
     no-repeat center / contain;
 }
 
+.mcg-problem::before {
+  margin-top: calc((1lh - 1.375rem) / 2);
+}
+
 /* Forced colours would paint the mark in the page's own background. */
 @media (forced-colors: active) {
-  .la-problem-line::before {
+  .la-problem-line::before,
+  .mcg-problem::before {
     forced-color-adjust: none;
     background-color: CanvasText;
   }
@@ -5168,6 +6032,7 @@ a:hover {
 /* Find a mod: a search and, on a row of its own under it, how many rows
    show. */
 .mca-find {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -5182,9 +6047,20 @@ a:hover {
 }
 
 .mca-find-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
   font-family: var(--font-display);
   font-size: 1.0625rem;
   font-weight: 600;
+}
+
+.mca-find .mca-find-label kbd {
+  padding-inline: 0.375rem;
+  border: 1px solid var(--navy);
+  border-radius: 0.375rem;
+  font: 700 0.9375rem/1.4 var(--font-body);
 }
 
 .mca-search input {
@@ -5200,9 +6076,41 @@ a:hover {
   caret-color: var(--navy);
 }
 
+.mca-find input::-webkit-search-cancel-button {
+  appearance: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-inline-start: 0.5rem;
+  background: var(--navy);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='round'%3E%3Cpath d='M9 9l14 14M23 9 9 23'/%3E%3C/svg%3E") center / 1.25rem no-repeat;
+  cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  .mca-find input::-webkit-search-cancel-button {
+    forced-color-adjust: none;
+    background: FieldText;
+  }
+}
+
+.mca-find .mcx-help {
+  display: none;
+  margin-top: 0;
+}
+
 .mca-search input::placeholder {
   color: var(--navy);
   opacity: 0.72;
+}
+
+@container (width < 14rem) {
+  .mca-search input::placeholder {
+    opacity: 0;
+  }
+
+  .mca-find .mcx-help {
+    display: block;
+  }
 }
 
 .mca-search input:focus-visible {
@@ -5221,28 +6129,41 @@ a:hover {
 .mca-count {
   flex-basis: 100%;
   min-height: 1lh;
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-/* The grid: the card shell, a column for the mod and one per world. Rows
-   share its columns through subgrid, divided by 1.5px navy rules. The mod
-   column stops at 28rem and the card is only as wide as its columns, so a
-   world's switches sit beside the words they belong to on a wide window.
-   The world columns stay at 9.25rem until the mod's words have their 28rem,
-   so a narrow window's room goes to the words first. */
+.mca-past {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  width: fit-content;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.mca-past:focus-visible {
+  margin: 0 var(--mcx-pad) 1rem;
+}
+
+@media (min-width: 32rem) {
+  .mca-find + .mca-past:focus-visible {
+    position: absolute;
+    right: 0;
+    margin-bottom: 0;
+    transform: translateY(calc(-100% - 0.5rem));
+  }
+}
+
+/* Give the mod description its 28rem before widening the world columns. */
 .mca-grid {
-  --mca-pad: 1.25rem;
+  --mca-pad: var(--mcx-pad);
+  --mca-tap-padding: 0.625rem;
   --mca-room: calc(min(100vw, var(--page-max)) - 2 * var(--gutter) - 28rem - 4px);
   display: grid;
   grid-template-columns:
     minmax(15rem, 28rem)
     repeat(var(--worlds, 1), clamp(9.25rem, var(--mca-room) / var(--worlds, 1), 11.5rem));
-  width: fit-content;
-  max-width: min(100%, var(--mc-admin-width, 100%));
-  border: 2px solid var(--navy);
-  border-radius: 1rem;
-  background: var(--card);
+  width: 100%;
 }
 
 /* The row groups are for assistive technology and make no box, so the header
@@ -5259,35 +6180,11 @@ a:hover {
   column-gap: 0;
 }
 
-/* The world headers stay in view while a long list scrolls. The header
-   draws the card's top edge itself, over the card's own: a square of the
-   page's seafoam hides the rows passing behind its corners, and the rounded
-   top goes over that. So it still looks like the top of the card once the
-   card's own top has scrolled away. */
 .mca-head {
   position: sticky;
-  top: 2px;
+  top: max(0px, var(--mca-nav-height, 0px) - 2px);
   z-index: 1;
-  border-bottom: 2px solid var(--navy);
-}
-
-.mca-head::before,
-.mca-head::after {
-  content: "";
-  position: absolute;
-  inset: -2px -2px 0;
-}
-
-.mca-head::before {
-  z-index: -2;
-  background: var(--seafoam);
-}
-
-.mca-head::after {
-  z-index: -1;
-  border: 2px solid var(--navy);
-  border-bottom: 0;
-  border-radius: 1rem 1rem 0 0;
+  border-block: 2px solid var(--navy);
   background: var(--card);
 }
 
@@ -5296,7 +6193,7 @@ a:hover {
 }
 
 .mca-head-mod {
-  align-self: end;
+  align-self: start;
   font-family: var(--font-display);
   font-size: 1.0625rem;
   font-weight: 600;
@@ -5304,10 +6201,16 @@ a:hover {
 
 /* A name may run closer to the next column than a switch does, which
    keeps a two-word line whole in the narrowest column. */
-.mca-head-world {
+.mca-head-world,
+.mca-head-open {
   display: grid;
+  min-width: 0;
   align-content: end;
   gap: 0.125rem;
+}
+
+.mca-head-world {
+  anchor-scope: --mca-on;
   padding-right: 0.25rem;
 }
 
@@ -5329,8 +6232,152 @@ a:hover {
 
 .mca-head-count {
   font-size: 0.875rem;
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.mca-head-open {
+  anchor-name: --mca-on;
+  justify-items: start;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mca-head-open .mca-head-count {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.22em;
+}
+
+.mca-head-open:hover .mca-head-count {
+  text-decoration-thickness: 0.14em;
+}
+
+.mca-on[popover] {
+  --mca-on-width: min(18rem, 100vw - 2 * var(--gutter));
+  width: var(--mca-on-width);
+  max-height: 90dvh;
+  margin: auto;
+  padding: 0.5rem;
+  border: 2px solid var(--navy);
+  border-radius: 1rem;
+  color: var(--navy);
+  background: var(--card);
+  scrollbar-color: var(--navy) transparent;
+}
+
+.mca-on:is(:popover-open, :not([popover])) {
+  display: flex;
+  flex-direction: column;
+}
+
+.mca-on-mods {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-color: inherit;
+}
+
+@media (max-height: 14rem) {
+  .mca-on-mods {
+    flex: none;
+    overflow: visible;
+  }
+}
+
+.mca-on-mods p {
+  padding: 0.5rem 0.75rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.mca-on ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mca-head-world details {
+  min-width: 0;
+}
+
+.mca-head-world details .mca-on {
+  max-height: max(40dvh, 100dvh - var(--mca-nav-height, 0px) - 5rem);
+  overflow-y: auto;
+}
+
+@supports (anchor-scope: --mca-on) and (position-try-order: most-height) {
+  @media (min-height: 36rem) {
+    .mca-on[popover] {
+      position-anchor: --mca-on;
+      position-area: block-end span-all;
+      position-try-fallbacks: flip-block;
+      position-try-order: most-height;
+      inset: 0 auto 0 min(anchor(left), 100% - var(--mca-on-width) - var(--gutter));
+      justify-self: start;
+      max-height: calc(100% - 0.5rem);
+      margin: 0.25rem 0;
+    }
+  }
+}
+
+.mca-on a {
+  display: grid;
+  align-content: center;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration-line: none;
+  overflow-wrap: anywhere;
+}
+
+.mca-on a > :first-child {
+  text-decoration: underline;
+  text-decoration-thickness: inherit;
+}
+
+.mca-on a:hover,
+.mca-on a:focus-visible {
+  background: var(--limb);
+  outline-offset: -3px;
+}
+
+.mca-on-note {
+  font-size: 0.875rem;
+}
+
+.mca-compare {
+  flex: none;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.25rem 0.25rem 0.75rem;
+  border-top: 1.5px solid var(--navy);
+  font-weight: 600;
+}
+
+.mca-compare select {
+  flex: 1 1 auto;
+  min-width: 0;
+  scroll-margin-block: 0.5rem;
+  padding: 0.5rem 2.25rem 0.5rem 0.625rem;
+  background-position: right 0.5rem center;
+  font-size: 1rem;
+  text-overflow: ellipsis;
 }
 
 .mca-row + .mca-row {
@@ -5355,53 +6402,63 @@ a:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  align-items: last baseline;
   gap: 0.25rem 0.625rem;
   font-family: var(--font-display);
   font-size: 1.25rem;
   font-weight: 650;
   letter-spacing: -0.01em;
   line-height: 1.2;
-  overflow-wrap: anywhere;
 }
 
-/* The link takes presses across a full-size target, though it is drawn the
-   height of its words. Focus scrolls the ring and that target into view,
-   not just the words. */
-.mca-mod-name a {
-  position: relative;
-  scroll-margin-block: 1rem;
+.mca-mod-title {
+  flex: 1 1 min-content;
+  min-width: 0;
+  text-wrap: balance;
+  overflow-wrap: break-word;
 }
 
-.mca-mod-name a::after {
-  content: "";
-  position: absolute;
-  inset: -0.625rem 0;
-}
-
-/* A linked name opens the mod's own page in a new tab; the glyph says so to
-   the eye and the link's hidden words say it aloud. */
-.mca-newtab {
-  display: inline-block;
-  width: 0.85em;
-  height: 0.85em;
-  margin-left: 0.3em;
-  vertical-align: -0.08em;
-  fill: none;
-  stroke: currentColor;
-  /* At 0.85em of the 20px name the box is 17px: 4 units of the 32-unit grid
-     draw about 2.1px and keep the arrow's head clear of the box's corner,
-     where the family's full 2.5px (4.7 units) would clog it. */
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.mca-mod-version {
+.mca-mod-version,
+.mca-mod-page {
   font-family: var(--font-body);
   font-size: 0.875rem;
   font-weight: 600;
   letter-spacing: 0;
+}
+
+.mca-mod-version {
+  display: inline-block;
+  max-width: 100%;
   font-variant-numeric: tabular-nums;
+}
+
+.mca-mod-page {
+  line-height: 1.5rem;
+}
+
+.mca-mod-page,
+.mca-more {
+  position: relative;
+  scroll-margin-block: 1rem;
+}
+
+.mca-mod-page::after,
+.mca-more::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--mca-tap-padding)) 0;
+}
+
+.mca-newtab {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-left: 0.3em;
+  vertical-align: -0.125em;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .mca-mod-summary {
@@ -5411,9 +6468,71 @@ a:hover {
   text-wrap: pretty;
 }
 
-/* More belongs to the stacked layout, where a long summary is cut to two
-   lines; so does the one line for the worlds without a mod. */
-.mca-more,
+.mca-more {
+  display: block;
+  width: fit-content;
+  min-height: 1.5rem;
+  margin-top: 0.375rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  font: 600 0.9375rem/1.2 var(--font-body);
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+}
+
+.mca-more:hover {
+  text-decoration-thickness: 0.14em;
+}
+
+.mca-more .mca-chevron {
+  margin-left: 0.125rem;
+  vertical-align: -0.25em;
+}
+
+.mca-more::after {
+  inset-inline: -0.5rem;
+}
+
+.mca-mod-name + .mca-more {
+  margin-top: 1.5rem;
+}
+
+.mca-versions {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: fit-content(60%) minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.mca-versions li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+@container (max-width: 12rem) {
+  .mca-versions li {
+    grid-template-columns: 100%;
+    gap: 0;
+  }
+}
+
+.mca-versions li > :last-child {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .mca-unoffered {
   display: none;
 }
@@ -5602,7 +6721,7 @@ a:hover {
   .mca-switch-track,
   .mca-switch-knob,
   .mca-dismiss,
-  .mca-more-mark {
+  .mca-chevron {
     transition: none;
   }
 }
@@ -5613,29 +6732,39 @@ a:hover {
    world name on the left and its switch on the right. The headers become
    a small strip of each world's count. */
 .mca-grid[data-stacked] {
-  --mca-pad: 1rem;
   display: block;
-  width: auto;
-  max-width: var(--mc-admin-width, 36rem);
 }
 
 .mca-grid[data-stacked] .mca-head {
-  position: relative;
-  top: auto;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.125rem 1.125rem;
-  padding: 0.625rem var(--mca-pad);
+  gap: 0.125rem 0.625rem;
+  padding: 0.5rem var(--mca-pad);
 }
 
-/* The strip doesn't stick, so the card's own top edge does the job. */
-.mca-grid[data-stacked] .mca-head::before,
-.mca-grid[data-stacked] .mca-head::after {
-  content: none;
+.mca-grid[data-stacked]:not([data-pinned]) .mca-head {
+  position: relative;
+  top: auto;
+}
+
+.mca-grid[data-pinned] .mca-head {
+  top: var(--mca-nav-height);
 }
 
 .mca-grid[data-stacked] .mca-head > * {
   padding: 0;
+}
+
+@media (max-width: 22rem) {
+  .mca-grid[data-stacked] .mca-head {
+    justify-content: space-between;
+    column-gap: 0.375rem;
+    padding-inline: 0.5rem;
+  }
+
+  .mca-grid[data-stacked] .mca-head-count {
+    gap: 0.125em;
+  }
 }
 
 /* "Mod" is kept for assistive technology only, so the header row still has
@@ -5651,13 +6780,6 @@ a:hover {
   white-space: nowrap;
 }
 
-.mca-grid[data-stacked] .mca-head-world {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.375rem;
-}
-
 .mca-grid[data-stacked] .mca-head-name {
   display: block;
   font-size: 0.9375rem;
@@ -5667,15 +6789,19 @@ a:hover {
 
 .mca-grid[data-stacked] .mca-row {
   display: block;
-  padding-bottom: 0.625rem;
+  padding-bottom: 0.25rem;
 }
 
 .mca-grid[data-stacked] .mca-row > * {
   padding: 0.5rem var(--mca-pad);
 }
 
-.mca-grid[data-stacked] .mca-mod {
-  padding-top: 1rem;
+.mca-grid[data-stacked] .mca-row > .mca-mod {
+  padding-block: var(--mca-tap-padding) 0.25rem;
+}
+
+.mca-grid[data-stacked] .mca-row > .mca-mod:has(> :is(.mca-more, .mca-mod-name):last-child) {
+  padding-bottom: var(--mca-tap-padding);
 }
 
 /* A summary found longer than two lines is cut to two until More is
@@ -5685,54 +6811,6 @@ a:hover {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-}
-
-/* More: a link's look, at least 24px tall, taking presses across a
-   full-size target like the mod's own link, and scrolling into view the
-   same way. Its chevron turns over while the summary is open. */
-.mca-grid[data-stacked] .mca-more {
-  position: relative;
-  scroll-margin-block: 1rem;
-  display: flex;
-  align-items: center;
-  gap: 0.125rem;
-  width: fit-content;
-  min-height: 1.5rem;
-  margin-top: 0.375rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--navy);
-  font: 600 0.9375rem/1.2 var(--font-body);
-  text-decoration: underline;
-  text-decoration-thickness: 0.09em;
-  text-underline-offset: 0.22em;
-  cursor: pointer;
-}
-
-.mca-grid[data-stacked] .mca-more:hover {
-  text-decoration-thickness: 0.14em;
-}
-
-.mca-more-mark {
-  width: 1.125em;
-  height: 1.125em;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform 160ms var(--ease-out);
-}
-
-.mca-more[aria-expanded="true"] .mca-more-mark {
-  transform: rotate(180deg);
-}
-
-.mca-grid[data-stacked] .mca-more::after {
-  content: "";
-  position: absolute;
-  inset: -0.625rem -0.5rem;
 }
 
 .mca-grid[data-stacked] .mca-cell {
@@ -5754,7 +6832,7 @@ a:hover {
 }
 
 .mca-grid[data-stacked] .mca-row > .mca-cell {
-  padding-block: 0.125rem;
+  padding-block: 0;
 }
 
 /* A world that doesn't offer the mod gives up its line: its cell is kept
@@ -5773,7 +6851,7 @@ a:hover {
 
 .mca-grid[data-stacked] .mca-unoffered {
   display: block;
-  padding-block: 0.5rem 0.375rem;
+  padding-block: 0.125rem 0.5rem;
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.35;
@@ -6637,8 +7715,17 @@ a:hover {
     background-size: 1.25rem;
   }
 
+  .mcx.mca-mods {
+    --mcx-pad: 0.5rem;
+    padding-top: 1.25rem;
+  }
+
   .mca-grid[data-stacked] .mca-cell {
     flex-wrap: wrap;
+  }
+
+  .mca-compare {
+    padding-inline: 0;
   }
 
   .mc-state,

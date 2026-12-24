@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,11 +24,15 @@ var adminRoutes = []adminRoute{
 	{http.MethodPost, "/api/minecraft/admin/players", `{"name":"Steve_1","edition":"java","operation":"add","world":"creative","x":1}`,
 		"/server/allowlist", `{"operation":"add","edition":"java","name":"Steve_1"}`},
 	{http.MethodGet, "/api/minecraft/admin/archives?world=creative", "", "/server/archives", ""},
-	{http.MethodPost, "/api/minecraft/admin/restore", `{"archive":"20261016T031500Z.tar.gz","world":"creative","force":true}`,
-		"/server/restore", `{"world":"creative","archive":"20261016T031500Z.tar.gz"}`},
 	{http.MethodGet, "/api/minecraft/admin/operators", "", "/server/operators", ""},
 	{http.MethodPost, "/api/minecraft/admin/operators", `{"world":"creative","operation":"remove","edition":"bedrock","name":"Blocky Kid 7"}`,
 		"/server/operators", `{"world":"creative","operation":"remove","edition":"bedrock","name":"Blocky Kid 7"}`},
+}
+
+var restoreRoutes = []adminRoute{
+	{http.MethodGet, "/api/minecraft/admin/restore?world=creative&check=1", "", "/server/restore", ""},
+	{http.MethodPost, "/api/minecraft/admin/restore", `{"archive":"20261016T031500Z.tar.gz","world":"creative","force":true}`,
+		"/server/restore", `{"world":"creative","archive":"20261016T031500Z.tar.gz"}`},
 }
 
 func adminCall(t *testing.T, base string, r adminRoute) (*http.Response, string) {
@@ -38,7 +43,6 @@ func adminCall(t *testing.T, base string, r adminRoute) (*http.Response, string)
 	return call(t, r.method, base+r.path, nil)
 }
 
-// Only minecraft-admin reaches the players, archives and operators routes.
 func TestOnlyAdminsReachTheAdminRoutes(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -50,7 +54,7 @@ func TestOnlyAdminsReachTheAdminRoutes(t *testing.T) {
 		{"launcher only", []string{Grant}, http.StatusForbidden, "no_access"},
 	} {
 		site, calls := modsSite(t, c.grants, modsBackend)
-		for _, r := range adminRoutes {
+		for _, r := range slices.Concat(adminRoutes, restoreRoutes) {
 			res, body := adminCall(t, site.URL, r)
 			if res.StatusCode != c.status || code(t, body) != c.code {
 				t.Errorf("%s, %s %s: %d %s", c.name, r.method, r.path, res.StatusCode, body)
@@ -105,6 +109,8 @@ func TestBadAdminRequestsAreRefusedBeforeTheBackend(t *testing.T) {
 		"/api/minecraft/admin/restore": {
 			`{"world":"creative"}`,
 			`{"world":"Creative","archive":"20261016T031500Z.tar.gz"}`,
+			`{"world":"creative","archive":"20260230T031500Z.tar.gz"}`,
+			`{"world":"creative","archive":"keep/20261016T031500Z.tar.gz"}`,
 			`{"world":"creative","archive":"../20261016T031500Z.tar.gz"}`,
 			`{"world":"creative","archive":"s3://bucket/20261016T031500Z.tar.gz"}`,
 		},
@@ -127,7 +133,7 @@ func TestBadAdminRequestsAreRefusedBeforeTheBackend(t *testing.T) {
 			t.Errorf("archives%s: %d %s", q, res.StatusCode, answer)
 		}
 	}
-	for _, r := range adminRoutes {
+	for _, r := range slices.Concat(adminRoutes, restoreRoutes) {
 		if r.method != http.MethodPost {
 			continue
 		}

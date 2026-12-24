@@ -35,11 +35,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
@@ -111,6 +113,7 @@ func (t *Tool) Routes(r chi.Router) {
 	r.Get(PlayersPath, t.players)
 	r.Post(PlayersPath, t.changePlayer)
 	r.Get("/api/minecraft/admin/archives", t.archives)
+	r.Get("/api/minecraft/admin/restore", t.lastRestore)
 	r.Post("/api/minecraft/admin/restore", t.restore)
 	r.Get(OperatorsPath, t.operators)
 	r.Post(OperatorsPath, t.changeOperator)
@@ -314,66 +317,80 @@ func (t *Tool) Ping(ctx context.Context) error {
 	return nil
 }
 
-// forward passes the backend's answer on. Only the answers the page knows
-// how to read come through: the status, no server, and a refusal to change
-// it (409 with its reason, such as unknown_world); anything else is the
-// backend not answering.
 func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path, email string, body []byte) {
-	if t.Backend == "" {
-		writeError(w, http.StatusServiceUnavailable, "not_configured", "the Minecraft Launcher has no server configured")
+	status, answer, err := t.ask(r.Context(), method, path, email, body)
+	if err != nil {
+		t.writeBackendError(w, err)
 		return
 	}
-	res, err := t.do(r.Context(), method, path, email, body)
-	if err != nil {
-		t.unavailable(w, err)
+	if status == http.StatusConflict {
+		t.refused(w, answer)
 		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(answer)
+}
+
+func (t *Tool) ask(ctx context.Context, method, path, email string, body []byte) (int, []byte, error) {
+	if t.Backend == "" {
+		return 0, nil, errNotConnected
+	}
+	res, err := t.do(ctx, method, path, email, body)
+	if err != nil {
+		return 0, nil, err
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusOK, http.StatusAccepted, http.StatusNotFound, http.StatusConflict:
 	default:
-		t.unavailable(w, errors.New("the backend answered "+res.Status))
-		return
+		return 0, nil, errors.New("the backend answered " + res.Status)
 	}
 	// The whole answer is read and checked before any of it is sent, so one
 	// that breaks off, runs longer than the page could need or isn't JSON is
 	// reported like any other trouble rather than passed on half-written.
 	answer, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBody+1))
 	if err != nil {
-		t.unavailable(w, err)
-		return
+		return 0, nil, err
 	}
 	if len(answer) > maxResponseBody {
-		t.unavailable(w, errors.New("the backend answered more than 64 KiB"))
-		return
+		return 0, nil, errors.New("the backend answered more than 64 KiB")
 	}
 	if !json.Valid(answer) {
-		t.unavailable(w, errors.New("the backend answered "+res.Status+" without JSON"))
-		return
+		return 0, nil, errors.New("the backend answered " + res.Status + " without JSON")
 	}
-	if res.StatusCode == http.StatusConflict {
-		t.refused(w, answer)
-		return
+	return res.StatusCode, answer, nil
+}
+
+func refusalCode(answer []byte) string {
+	var reason struct {
+		Code string `json:"code"`
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(res.StatusCode)
-	_, _ = w.Write(answer)
+	if json.Unmarshal(answer, &reason) != nil {
+		return ""
+	}
+	return reason.Code
 }
 
 // refused passes on only a refusal's reason. The backend also says how many
 // players are online, which the Launcher leaves out, so the count never
 // reaches the browser.
 func (t *Tool) refused(w http.ResponseWriter, answer []byte) {
-	var reason struct {
-		Code string `json:"code"`
-	}
-	if err := json.Unmarshal(answer, &reason); err != nil || reason.Code == "" {
+	code := refusalCode(answer)
+	if code == "" {
 		t.unavailable(w, errors.New("the backend refused without a reason"))
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusConflict)
-	_ = json.NewEncoder(w).Encode(map[string]string{"code": reason.Code})
+	writeJSON(w, http.StatusConflict, map[string]string{"code": code})
+}
+
+func (t *Tool) knownRefusal(w http.ResponseWriter, status int, answer []byte, known map[int][]string) {
+	code := refusalCode(answer)
+	if !slices.Contains(known[status], code) {
+		t.unavailable(w, fmt.Errorf("the backend answered %d without a reason the site knows", status))
+		return
+	}
+	writeJSON(w, status, map[string]string{"code": code})
 }
 
 // do sends one request to the backend, with the site-built body when there
@@ -422,6 +439,14 @@ func (t *Tool) do(ctx context.Context, method, path, email string, body []byte) 
 		return nil, errors.New("the backend refused the site's request: " + res.Status)
 	}
 	return res, nil
+}
+
+func (t *Tool) writeBackendError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errNotConnected) {
+		writeError(w, http.StatusServiceUnavailable, "not_configured", "the Minecraft Launcher has no server configured")
+		return
+	}
+	t.unavailable(w, err)
 }
 
 // unavailable answers when the backend cannot be reached or answered

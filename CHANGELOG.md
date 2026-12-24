@@ -4,6 +4,23 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Minecraft Admin shows Launcher links to Members with access and tells other admins whom to ask for a stop. Backups explains the check before confirmation and marks restore results **Waiting**, **Restored**, **Failed** or **Unconfirmed**.
+- Admins can reuse a player’s name to grant operator access one World at a time. Name corrections have more room, mod comparisons use the available screen height, and confirmations keep the draft or backup date in view when it fits.
+
+- Minecraft Admin checks whether a World can be restored before asking for confirmation. Backups marks the newest backup and shows every admin the last restore’s date and outcome across visits. This needs the updated Minecraft Launcher backend.
+- Compare two Worlds’ enabled mods from either enabled count. Keyboard users can skip to Mods. The phone picker shows which section is open and how to reach the others.
+- Clear goal explains what Members lose. Operator removal and retry buttons name what they change or read. Field errors stay visible when focus moves.
+- Minecraft Admin marks the backup accepted for restore and keeps its date with the World when the list is closed.
+- **Retry failed sections** checks the lists Minecraft Admin couldn’t load. Each list keeps its own retry. Goals and Backups now distinguish unavailable worlds from an empty list.
+- After you keep a goal draft, Minecraft Admin shows who will see scores beside Save. The page highlights when a change resets progress or removes operator access. It also explains how to check a delayed sign-out.
+- Minecraft Admin follows keyboard focus between sections and returns you to a refused player name. The operator menu explains when you need to choose a player.
+- Keyboard users can skip the mod grid from the search field. With larger phone text, the section picker appears sooner and long mod names have more room.
+
+- Minecraft Admin shows which draft values will change after another admin saves a goal. It asks before signing out with unsaved edits. Backup times use your device’s time zone, and admins without Launcher access can return directly to Backups.
+- Minecraft Admin keeps enabled mod counts in reach on phones with room. The grid has tighter rows and a single button to compare versions across Worlds. **Mod page** opens the mod’s site. If a goal changes while you edit it, you can see the latest saved goal beside your draft options.
+- Minecraft Admin links each World’s enabled mod count to its switches. Backups explains how to check a World before a restore. Goals checks edited fields as you leave them and shows the last day in words. Section links stay in reach on wide screens, and the phone header takes less space.
+- Minecraft Admin keeps **Sections** in reach on phones. **Alt+/** focuses **Find a mod**. Goal drafts warn before you leave, Creative shows Ledger’s next setting, and the restore question explains who can stop the World.
+- Minecraft Admin shows each World’s family goal before you open its editor. New goals suggest a target for the activity and ask whether to show usernames and scores. Section links work on arrival, and a restore asks you to confirm the World and backup time.
 - The dev site returns `410 Gone` for one retired Session link. Other links and the production site are unchanged (#326).
 - On Let’s Plan Soccer, an underline marks **Remaining games** or **All games**. The calendar choices now appear in rows, with the selected choice in bold (#323).
 - Creative’s family goal can now count **Blocks placed** by hand. Commands don’t count. Until Creative stops with Ledger on and reports a placement count, Minecraft Admin keeps the current goal and explains how to try again.

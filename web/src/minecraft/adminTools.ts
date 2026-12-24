@@ -86,6 +86,12 @@ export function retireOperator(operators: Listing<WorldOperators[]>, p: Player, 
   return { ...operators, list };
 }
 
+export function emptyPlayerAndOperatorLists(players: Listing<Player[]>, worlds: World[], operators: Listing<WorldOperators[]>): boolean {
+  const listed = current(operators);
+  if (current(players)?.length !== 0 || !listed || !worlds.length) return false;
+  return worlds.every((w) => listed.find((l) => l.id === w.id)?.operators.length === 0);
+}
+
 // sectionWorlds is the worlds Operators and Backups list: the mods' worlds,
 // in their order and by their names, then any world the operators answer
 // has that the mods didn't list, named by its id. With no mods' worlds it is
@@ -96,6 +102,16 @@ export function sectionWorlds(mods: World[] | null, operators: WorldOperators[] 
   for (const { id } of operators ?? []) if (!worlds.some((w) => w.id === id)) worlds.push({ id, name: id });
   return worlds;
 }
+
+export type WorldsRead = "listed" | "stale" | "loading" | "empty" | "was-empty" | "unavailable";
+export function worldsRead(mods: { list: World[] | null; failed: boolean }, operators: Listing<WorldOperators[]>): WorldsRead {
+  if (mods.list?.length || operators.list?.length) return mods.failed && operators.failed ? "stale" : "listed";
+  if (operators.list === undefined && !operators.failed) return "loading";
+  if (current(operators) || (mods.list && !mods.failed)) return "empty";
+  return mods.list || operators.list ? "was-empty" : "unavailable";
+}
+
+export const WERE_NO_WORLDS = "The server listed no worlds when we last checked.";
 
 // operatorWorlds names the worlds where a player is an operator, in the
 // sections' order, or null when the operators couldn't be read.
@@ -115,28 +131,36 @@ export function listOf(names: string[]): string {
 // removeQuestion asks before a player leaves the allowlist. Leaving it ends
 // their operator status in every world, so the question names the worlds
 // where they are one, or says so plainly when the operators are unread.
-export function removeQuestion(p: Player, operatorIn: string[] | null): string {
+export function removeQuestion(p: Player, operatorIn: string[] | null): { ask: string; consequence?: string } {
   const ask = `Remove ${p.name}?`;
-  if (operatorIn === null) return `${ask} If ${p.name} is an operator in any world, they stop being one.`;
-  if (operatorIn.length === 0) return ask;
-  return `${ask} ${p.name} is also an operator in ${listOf(operatorIn)}, and stops being one.`;
+  if (operatorIn === null) return { ask, consequence: `This also removes any operator roles ${p.name} has.` };
+  if (operatorIn.length === 0) return { ask };
+  return { ask, consequence: `${p.name} will also lose operator status in ${listOf(operatorIn)}.` };
 }
 
-// parseArchives reads one world's archives, newest first. An archive's name
-// is the UTC time it was made, which is the time the page shows. Unreadable
-// is null.
+// archiveTime reads when an archive was made from its name, which is that
+// UTC time. A name that holds no real time is null.
+export function archiveTime(name: unknown): Date | null {
+  const at = typeof name === "string" ? ARCHIVE.exec(name) : null;
+  if (!at) return null;
+  const stamp = `${at[1]}-${at[2]}-${at[3]}T${at[4]}:${at[5]}:${at[6]}.000Z`;
+  const made = new Date(stamp);
+  return at[1] !== "0000" && Number.isFinite(made.getTime()) && made.toISOString() === stamp ? made : null;
+}
+
+// parseArchives reads one world's archives, newest first. Unreadable is null.
 export function parseArchives(raw: unknown): Archive[] | null {
   const listed = (raw as { archives?: unknown } | null)?.archives;
   if (!Array.isArray(listed)) return null;
   const archives: Archive[] = [];
   for (const entry of listed) {
     const e = (entry ?? {}) as { name?: unknown; size?: unknown };
-    const at = typeof e.name === "string" ? ARCHIVE.exec(e.name) : null;
-    if (!at || archives.some((a) => a.name === e.name)) continue;
-    const [y, mo, d, h, mi, s] = at.slice(1).map(Number);
-    const made = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+    const name = e.name;
+    if (typeof name !== "string" || archives.some((a) => a.name === name)) continue;
+    const made = archiveTime(name);
+    if (!made) continue;
     const size = typeof e.size === "number" && e.size >= 0 ? e.size : 0;
-    archives.push({ name: e.name as string, size, made });
+    archives.push({ name, size, made });
   }
   return archives.sort((a, b) => b.made.getTime() - a.made.getTime());
 }
@@ -149,10 +173,21 @@ export function sizeOf(bytes: number): string {
   return `${(bytes / 1e9).toFixed(1)} GB`;
 }
 
-// When an archive was made, in the reader's own time.
-export function madeAt(made: Date): string {
-  return made.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const CLOCK = new Set(["hour", "minute", "dayPeriod"]);
+
+// When an archive was made, in the reader's own time: the date and the
+// clock time, in the order their locale puts them. A line may break between
+// the two, and never inside the clock time.
+export function madeParts(made: Date, locale?: string): string[] {
+  const parts = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).formatToParts(made);
+  const clock = parts.map((p) => CLOCK.has(p.type));
+  const from = clock.indexOf(true);
+  const to = clock.lastIndexOf(true) + 1;
+  const text = (start: number, end?: number) => parts.slice(start, end).map((p) => p.value).join("").trim();
+  return [text(0, from), text(from, to).replace(/\s/g, "\u00a0"), text(to)].filter(Boolean);
 }
+
+export const madeAt = (made: Date, locale?: string) => madeParts(made, locale).join(" ");
 
 // nameProblem says what is wrong with a name before the server is asked, by
 // the server's own rules. Empty when it could be a player's name.
@@ -166,7 +201,15 @@ export function nameProblem(edition: Edition, name: string): string {
     : "A gamertag is up to 16 letters, digits, spaces or underscores.";
 }
 
+export const hasNameFormatError = (edition: Edition, name: string) => name !== "" && nameProblem(edition, name) !== "";
+
 export const EDITION: Record<Edition, string> = { java: "Java", bedrock: "Bedrock" };
+
+export function nameHelp(edition: Edition): string {
+  return edition === "java"
+    ? "Use 3 to 16 letters, digits or underscores, like Pixel_Miner42."
+    : "Use up to 16 letters, digits, spaces or underscores, like Pixel Miner 42.";
+}
 
 // Where a list stands after a change the page couldn't confirm: read again
 // on this page, not read again because that read failed, or not on this
@@ -192,14 +235,18 @@ export function playerOutcome(
 ): string {
   switch (code) {
     case "":
-      if (operation === "add")
-        return `${p.name} is on the allowlist and can join running and stopped worlds now. A world that is starting takes the change at its next start.`;
-      if (operatorIn === null) return `${p.name} is off the allowlist and is no longer an operator in any world.`;
+      if (operation === "add") {
+        const listName = reread === "elsewhere" ? "allowlist" : "player list";
+        return `${p.name} is on the ${listName} and can join running and stopped worlds now. A world that is starting takes the change at its next start.`;
+      }
+      if (operatorIn === null) return `${p.name} is off the player list and is no longer an operator in any world.`;
       return operatorIn.length === 0
-        ? `${p.name} is off the allowlist.`
-        : `${p.name} is off the allowlist and is no longer an operator in ${listOf(operatorIn)}.`;
+        ? `${p.name} is off the player list.`
+        : `${p.name} is off the player list and is no longer an operator in ${listOf(operatorIn)}.`;
     case "player_not_found":
-      return p.edition === "java" ? `No Java account is named ${p.name}.` : `No Bedrock player has the gamertag ${p.name}.`;
+      return p.edition === "java"
+        ? `No Java account is named ${p.name}. Check the spelling, or choose Bedrock if they play that edition.`
+        : `No Bedrock player has the gamertag ${p.name}. Check the spelling, or choose Java if they play that edition.`;
     case "linked_account":
       return `${p.name} is linked to a Java account. Add that Java account’s name instead.`;
     // The backend keeps the change before any world takes it, and answers
@@ -233,7 +280,7 @@ export function operatorOutcome(operation: "add" | "remove", p: Player, world: s
     case "":
       return operation === "add" ? `${p.name} is an operator in ${world}.` : `${p.name} is no longer an operator in ${world}.`;
     case "not_allowlisted":
-      return `${p.name} isn’t on the allowlist, so can’t be an operator.`;
+      return `${p.name} isn’t on the player list, so can’t be an operator.`;
     case "unknown_world":
       return `The server doesn’t have ${world} any more.`;
     default:
@@ -269,6 +316,28 @@ export function operatorLine(
   return operatorOutcome(operation, player, world.name, code, reread);
 }
 
+export function operatorOffer(
+  worlds: World[],
+  changes: ReadonlyMap<string, OperatorChange>,
+  allowlist: Listing<Player[]>,
+  operators: Listing<WorldOperators[]>,
+): { from: string; player: Player; worlds: World[] } | null {
+  let newest: [string, OperatorChange] | undefined;
+  for (const entry of changes) {
+    if (!newest || entry[1].after > newest[1].after) newest = entry;
+  }
+  if (!newest) return null;
+  const [from, change] = newest;
+  const listed = current(operators);
+  if (change.operation !== "add" || change.code !== "" || !listed || operators.at < change.after) return null;
+  const player = current(allowlist)?.find((p) => samePlayer(p, change.player));
+  if (!player) return null;
+  const has = (w: WorldOperators) => w.operators.some((o) => samePlayer(o, player));
+  if (!listed.some((w) => w.id === from && has(w))) return null;
+  const others = worlds.filter(({ id }) => listed.some((w) => w.id === id && !has(w)));
+  return others.length > 0 ? { from, player, worlds: others } : null;
+}
+
 // What a change to the allowlist or the operators says once it has been on
 // its way for a while. A running world answers only once it has taken the
 // change (docs/minecraft-backend.md).
@@ -276,28 +345,6 @@ export const SLOW_CHANGE = "A running world can take up to half a minute to take
 
 // How long a change is on its way before SLOW_CHANGE shows, in ms.
 export const SLOW_AFTER = 3000;
-
-// The question before a restore. The page never knows which world is
-// running, so it says up front what a restore needs and what follows it.
-export function restoreQuestion(world: string): string {
-  return `Replace ${world} with this backup? This only works while ${world} is stopped. The world as it is now is replaced, and ${world} then starts by itself, which can take up to an hour.`;
-}
-
-// What the page says after asking for a restore. Once one is accepted, the
-// world's backups take no restore until the page is reloaded, and the line
-// stays. The page reads no status, so it says only what it was told.
-export function restoreOutcome(world: string, code: string): string {
-  switch (code) {
-    case "":
-      return `The restore of ${world} was accepted. ${world} starts by itself once the backup is in place, which can take up to an hour, and the Launcher shows how it is going. Restore for ${world} stays off on this page until it is reloaded.`;
-    case "not_stopped":
-      return `${world} has to be stopped first. Stop it on the Launcher, which also saves a backup of how it is now.`;
-    case "unknown_world":
-      return `The server doesn’t have ${world} any more.`;
-    default:
-      return `We couldn’t tell whether the restore of ${world} started. Check the Launcher before trying again.`;
-  }
-}
 
 // How many backups a world shows at first, and how many more at a time.
 export const BACKUPS_PAGE = 5;
@@ -307,23 +354,24 @@ export const showMore = (left: number) => `Show ${Math.min(BACKUPS_PAGE, left)} 
 
 // One answer from the site: what it sent back, or the reason it gave. Any
 // trouble without a reason the page knows is "unavailable".
-export type Answer = { ok: true; body: unknown } | { ok: false; code: string };
+export type Answer = { ok: true; status: number; body: unknown } | { ok: false; code: string };
 
 // lostAccess: the site said the Member is signed out or no longer has the
 // grant, which is the page's to say, not a section's.
 export type Lost = "signed_out" | "no_access";
 export const lostAccess = (code: string): code is Lost => code === "signed_out" || code === "no_access";
 
-async function ask(path: string, body?: unknown): Promise<Answer> {
+export async function ask(path: string, body?: unknown, signal?: AbortSignal): Promise<Answer> {
   try {
     const res = await fetch(`/api/minecraft/admin/${path}`, {
       credentials: "same-origin",
       method: body === undefined ? "GET" : "POST",
       headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     });
     const answer: unknown = await res.json().catch(() => null);
-    if (res.ok) return { ok: true, body: answer };
+    if (res.ok) return { ok: true, status: res.status, body: answer };
     const code = (answer as { code?: unknown } | null)?.code;
     const known = typeof code === "string" && (res.status === 404 || res.status === 409 || lostAccess(code));
     return { ok: false, code: known ? code : "unavailable" };
@@ -332,7 +380,7 @@ async function ask(path: string, body?: unknown): Promise<Answer> {
   }
 }
 
-function got<T>(a: Answer, parse: (raw: unknown) => T | null): Got<T> {
+export function got<T>(a: Answer, parse: (raw: unknown) => T | null): Got<T> {
   if (!a.ok) return a;
   const list = parse(a.body);
   return list === null ? { ok: false, code: "unavailable" } : { ok: true, list };
@@ -352,5 +400,3 @@ export const changePlayer = async (operation: "add" | "remove", p: Player) =>
 
 export const changeOperator = async (world: string, operation: "add" | "remove", p: Player) =>
   reason(await ask("operators", { world, operation, edition: p.edition, name: p.name }));
-
-export const restoreArchive = async (world: string, archive: string) => reason(await ask("restore", { world, archive }));

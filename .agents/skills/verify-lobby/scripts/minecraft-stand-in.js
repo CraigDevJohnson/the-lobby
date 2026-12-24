@@ -8,10 +8,9 @@
 //
 // It models the routes and responses the recipes use, checked against
 // lambda/launcher (launcher.go, server.go, allowlist.go, operators.go,
-// mods.go, archives.go, restore.go) at 262bfe0 in minecraft.
-// The five shared goal counters follow lambda/launcher/totals.go at
-// fcf3de5 in minecraft (PR #164 for the-lobby #282). This local stand-in
-// models scores with invented data. It does not check the AWS site role.
+// mods.go, totals.go, archives.go, restore.go and receipt.go) at f06b9d5
+// in minecraft. It models scores with invented data. It does not check
+// the AWS site role.
 // The fixture has only ordinary archives. SKILL.md says when to
 // compare again. The Launcher has no health check, so this stand-in's own is
 // at an address the Launcher could never have.
@@ -46,6 +45,17 @@
 // stand-in mimics the older Launcher, which omits the key from totals and
 // answers placement queries with 400 bad_request.
 //
+// GET /server/restore answers each world's last accepted restore, and with
+// &check=1 whether it may be restored now. A restore is
+// accepted until the status check that ends its start, which finds the backup
+// in place: restored. To end it another way, or without that check, POST
+// /cdn-cgi/stand-in/restore-restored, restore-failed or restore-unconfirmed,
+// with ?world=<id>, while it is still accepted; with none accepted, each
+// answers 409 no_restore. After the last two the world is failed, which may be
+// restored or started again. A later start or stop leaves the receipt as it
+// was, and so does a refused restore. restore-down makes the read answer 502
+// restore_unconfirmed until restore-up; a restore itself still goes through.
+//
 // usage: minecraft-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
 
@@ -53,9 +63,9 @@ const { serve, target, log } = require("./lib/local");
 
 const HEALTH = "/cdn-cgi/stand-in/health";
 const CREATIVE = /^\/cdn-cgi\/stand-in\/creative-(empty|busy)$/;
-// What a recipe has made unreadable: "mods", "operators" or both.
-const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators|totals|placement)-(down|up)$/;
+const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators|totals|placement|restore)-(down|up)$/;
 const TOTALS = /^\/cdn-cgi\/stand-in\/totals-(stop|missing|found)$/;
+const RESTORE = /^\/cdn-cgi\/stand-in\/restore-(restored|failed|unconfirmed)$/;
 const down = new Set();
 const WORLDS = [
   { id: "survival", name: "Survival", state: "stopped", busy: false, operators: [] },
@@ -81,6 +91,7 @@ const OLDER = [1, 2, 3, 4, 5, 6].map((day) => ({
   size: 120000000 + day,
   modified: `2026-10-${String(day).padStart(2, "0")}T03:15:42Z`,
 }));
+const archives = (world) => world.id === "survival" ? [ARCHIVE, ...OLDER] : [ARCHIVE];
 // The one name no account has.
 const NOBODY = "nobodybythatname";
 
@@ -140,6 +151,41 @@ const BAD = refuse("bad_request", 400);
 // What the Launcher answers when it cannot read the mods.
 const UNREAD_MODS = [502, { code: "mods_unconfirmed" }];
 const UNREAD_OPERATORS = [502, { code: "operators_unconfirmed" }];
+
+const receipts = new Map();
+const startable = (world) => ["stopped", "failed"].includes(world.state);
+
+function accept(world, archive) {
+  const last = receipts.get(world.id);
+  const at = Math.max(Date.now(), last ? Date.parse(last.accepted_at) + 1 : 0);
+  receipts.set(world.id, { archive, accepted_at: new Date(at).toISOString(), outcome: "accepted" });
+  world.state = "starting";
+}
+
+function settle(world, outcome) {
+  const receipt = receipts.get(world.id);
+  if (!receipt || receipt.outcome !== "accepted") return false;
+  receipt.outcome = outcome;
+  if (outcome !== "restored") world.state = "failed";
+  return true;
+}
+
+function lastRestore(query) {
+  const id = query.get("world");
+  const check = query.has("check");
+  if (!id || !/^[a-z][a-z0-9-]{0,31}$/.test(id) || query.size !== (check ? 2 : 1) || (check && query.get("check") !== "1")) return BAD;
+  const world = worldOf(id);
+  if (!world) return refuse("unknown_world");
+  if (down.has("restore")) return [502, { code: "restore_unconfirmed" }];
+  return [200, { world: id, receipt: receipts.get(id) || null, ...(check ? { eligible: startable(world) } : {}) }];
+}
+
+function moveOn(world) {
+  if (world.state === "starting") {
+    settle(world, "restored");
+    world.state = "ready";
+  } else if (world.state === "stopping") world.state = "stopped";
+}
 
 // ---- Family goals: invented stops and counts ----
 const COUNTERS = ["diamond_ore", "logs", "mob_kills", "crafted", "ender_dragon"];
@@ -234,7 +280,7 @@ const ROUTES = {
     const one = query.get("world");
     if (one && !worldOf(one)) return refuse("unknown_world");
     const seen = one ? status(worldOf(one)) : { ...status(WORLDS[0]), worlds: WORLDS.map((each) => ({ id: each.id, ...status(each) })) };
-    if (member) for (const each of WORLDS) each.state = { starting: "ready", stopping: "stopped" }[each.state] || each.state;
+    if (member) WORLDS.forEach(moveOn);
     return [200, seen];
   },
   "POST /server/start": ({ body }) => {
@@ -242,7 +288,7 @@ const ROUTES = {
     if (!sent) return BAD;
     const world = orFirst(sent.world);
     if (!world) return refuse("unknown_world");
-    if (world.state !== "stopped") return [200, status(world)];
+    if (!startable(world)) return [200, status(world)];
     world.state = "starting";
     return [202, status(world)];
   },
@@ -254,6 +300,7 @@ const ROUTES = {
     if (sent.force) return refuse("forbidden", 403);
     if (!world) return refuse("unknown_world");
     if (world.state === "starting") return refuse("starting");
+    if (world.state === "failed") return refuse("players_unknown");
     if (world.state !== "ready") return [200, status(world)];
     if (world.busy) return refuse("players_online", 409, { players: 1 });
     world.state = "stopping";
@@ -285,15 +332,17 @@ const ROUTES = {
   "GET /server/archives": ({ query }) => {
     const world = orFirst(query.get("world"));
     if (!world) return refuse("unknown_world");
-    return [200, { world: world.id, archives: world.id === "survival" ? [ARCHIVE, ...OLDER] : [ARCHIVE] }];
+    return [200, { world: world.id, archives: archives(world) }];
   },
+  "GET /server/restore": ({ query }) => lastRestore(query),
   "POST /server/restore": ({ body }) => {
     const sent = read(body, { world: "string", archive: "string" });
     if (!sent || !ARCHIVE_NAME.test(sent.archive || "")) return BAD;
     const world = orFirst(sent.world);
     if (!world) return refuse("unknown_world");
-    if (world.state !== "stopped") return refuse("not_stopped", 409, { state: world.state });
-    world.state = "starting";
+    if (!startable(world)) return refuse("not_stopped", 409, { state: world.state });
+    if (!archives(world).some((a) => a.name === sent.archive)) return refuse("archive_not_found", 404);
+    accept(world, sent.archive);
     return [202, status(world)];
   },
   "GET /server/operators": () =>
@@ -319,6 +368,7 @@ function answer(req, res, body) {
   const outage = OUTAGE.exec(pathname);
   const creative = CREATIVE.exec(pathname);
   const totalsStep = TOTALS.exec(pathname);
+  const ending = RESTORE.exec(pathname);
   let code;
   let value;
   if (req.method === "GET" && pathname === HEALTH) code = 204;
@@ -331,6 +381,11 @@ function answer(req, res, body) {
     else if (totalsStep[1] === "missing") missing.add(world.id);
     else missing.delete(world.id);
     code = 204;
+  } else if (req.method === "POST" && ending) {
+    const world = orFirst(url.searchParams.get("world"));
+    if (!world) [code, value] = refuse("unknown_world");
+    else if (settle(world, ending[1])) code = 204;
+    else [code, value] = refuse("no_restore");
   } else if (req.method === "POST" && outage) {
     if (outage[2] === "down") down.add(outage[1]);
     else down.delete(outage[1]);

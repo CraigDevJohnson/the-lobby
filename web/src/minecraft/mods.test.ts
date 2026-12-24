@@ -11,17 +11,24 @@ import {
   findMods,
   grantReply,
   launcherCue,
+  ledgerSetting,
   lostAnswer,
   modGrid,
   modsNotice,
+  modsOn,
   modsReply,
   needsGrantCheck,
   notOffered,
+  enabledLists,
+  type ModWorld,
   parseMods,
   stackUnder,
   switched,
   switchReply,
   unswitched,
+  differingVersions,
+  detailsLabel,
+  waitFor,
 } from "./mods.ts";
 
 const fawe = {
@@ -135,6 +142,70 @@ test("modGrid gives a mod with a build per loader one row", () => {
   );
 });
 
+function versionsAcross(...versions: (string | null)[]) {
+  const worlds = versions.map((version, i) => ({
+    id: `w${i}`,
+    name: `World ${i}`,
+    mods: version === null ? [] : [{ ...fawe, version }],
+  }));
+  const [line] = modGrid(worlds);
+  return { shown: line.version, listed: differingVersions(worlds, line).map((v) => [v.id, v.name, v.version]) };
+}
+
+test("differingVersions lists each world's version when they differ, leaving out a world without the mod", () => {
+  assert.deepEqual(versionsAcross("2.15.0", null, "2.16.2", "2.15.0"), {
+    shown: "",
+    listed: [
+      ["w0", "World 0", "2.15.0"],
+      ["w2", "World 2", "2.16.2"],
+      ["w3", "World 3", "2.15.0"],
+    ],
+  });
+});
+
+test("differingVersions lists nothing when every world with the mod has the same version", () => {
+  assert.deepEqual(versionsAcross("2.16.2", null, "2.16.2"), { shown: "2.16.2", listed: [] });
+  assert.deepEqual(versionsAcross(null, "2.16.2"), { shown: "2.16.2", listed: [] });
+});
+
+test("differingVersions never takes a version the backend left out for a different one", () => {
+  assert.deepEqual(versionsAcross("2.16.2", ""), { shown: "", listed: [] });
+  assert.deepEqual(versionsAcross("", "2.16.2", "2.16.2"), { shown: "", listed: [] });
+  assert.deepEqual(versionsAcross("", ""), { shown: "", listed: [] });
+  assert.deepEqual(versionsAcross("2.15.0", "", "2.16.2").listed, [
+    ["w0", "World 0", "2.15.0"],
+    ["w1", "World 1", ""],
+    ["w2", "World 2", "2.16.2"],
+  ]);
+});
+
+test("differingVersions compares a mod's builds per loader, and still does after a search", () => {
+  const flan = { ...fawe, id: "flan", name: "Flan", version: "1.12.4" };
+  const worlds = [
+    { id: "survival", name: "Survival", mods: [flan, fawe] },
+    { id: "adventure", name: "Adventure", mods: [{ ...flan, id: "flan-neoforge", version: "1.12.1" }] },
+  ];
+  const [line, ...rest] = findMods(modGrid(worlds), "flan");
+  assert.equal(rest.length, 0);
+  assert.deepEqual(differingVersions(worlds, line), [
+    { id: "survival", name: "Survival", version: "1.12.4" },
+    { id: "adventure", name: "Adventure", version: "1.12.1" },
+  ]);
+});
+
+test("detailsLabel names the versions whenever they differ, and is empty with nothing to open", () => {
+  assert.equal(detailsLabel({ cut: false, differ: false }), "");
+  assert.equal(detailsLabel({ cut: true, differ: false }), "More");
+  assert.equal(detailsLabel({ cut: false, differ: true }), "Compare versions");
+  assert.equal(detailsLabel({ cut: true, differ: true }), "Details and versions");
+});
+
+test("the wait message identifies the change to wait for and asks for another press", () => {
+  const sit = { ...fawe, id: "sit", name: "Sit" };
+  const survival = { id: "survival", name: "Survival", mods: [sit] };
+  assert.equal(waitFor(survival, sit), "Try again when Sit in Survival finishes switching.");
+});
+
 test("modGrid keeps two mods of one name in a world apart, and from a mod named like an id", () => {
   const named = (id: string, name: string) => ({ ...fawe, id, name });
   const lines = modGrid([
@@ -161,6 +232,120 @@ test("modGrid sorts by name whatever the case, numbers in counting order", () =>
     lines.map((l) => l.name),
     ["antiXray", "GSit", "Maps 2", "Maps 10", "voicechat"],
   );
+});
+
+test("modsOn lists only the mods that are on, in the order the grid shows them", () => {
+  const named = (id: string, name: string, enabled = true) => ({ ...fawe, id, name, enabled });
+  const survival = {
+    id: "survival",
+    name: "Survival",
+    mods: [named("z", "voicechat"), named("m10", "Maps 10"), named("off", "Chunky", false), named("m2", "Maps 2"), named("a", "antiXray")],
+  };
+  assert.deepEqual(modsOn(survival), [
+    { id: "a", label: "antiXray" },
+    { id: "m2", label: "Maps 2" },
+    { id: "m10", label: "Maps 10" },
+    { id: "z", label: "voicechat" },
+  ]);
+  assert.deepEqual(
+    survival.mods.map((m) => m.id),
+    ["z", "m10", "off", "m2", "a"],
+  );
+  assert.deepEqual(modsOn({ ...survival, mods: [named("off", "Chunky", false)] }), []);
+  assert.deepEqual(modsOn({ ...survival, mods: [] }), []);
+});
+
+test("an enabled link uses the current world's build even if another world supplies the row", () => {
+  const flan = { ...fawe, id: "flan", name: "Flan", enabled: true };
+  const survival = { id: "survival", name: "Survival", mods: [flan] };
+  const adventure = { id: "adventure", name: "Adventure", mods: [{ ...flan, id: "flan-neoforge" }] };
+  assert.equal(modGrid([survival, adventure]).length, 1);
+  assert.deepEqual(modsOn(adventure), [{ id: "flan-neoforge", label: "Flan" }]);
+  assert.deepEqual(modsOn({ ...adventure, mods: [{ ...adventure.mods[0], enabled: false }] }), []);
+  assert.deepEqual(modsOn(survival), [{ id: "flan", label: "Flan" }]);
+});
+
+test("modsOn tells apart two mods of one name, even when only one is on", () => {
+  const named = (id: string, name: string, enabled: boolean) => ({ ...fawe, id, name, enabled });
+  const labels = (b: boolean) =>
+    modsOn({ id: "survival", name: "Survival", mods: [named("b", "shared", b), named("a", "Shared", true), named("c", "Other", true)] }).map(
+      (m) => m.label,
+    );
+  assert.deepEqual(labels(true), ["Other", "Shared (a)", "shared (b)"]);
+  assert.deepEqual(labels(false), ["Other", "Shared (a)"]);
+});
+
+function world(id: string, name: string, mods: [id: string, name: string, enabled: boolean][]) {
+  return { id, name, mods: mods.map(([id, name, enabled]) => ({ ...fawe, id, name, enabled })) };
+}
+function onLists(first: ModWorld, second?: ModWorld) {
+  const worlds = second ? [first, second] : [first];
+  return enabledLists({ worlds, lines: modGrid(worlds) }, first, second);
+}
+
+const read = (lists: ReturnType<typeof enabledLists>) =>
+  lists.map(({ title, mods }) => [title, mods.map((m) => [m.world.id, m.id, m.label, m.note].filter(Boolean).join(" | "))]);
+
+test("a count lists its own world until another is picked", () => {
+  const survival = world("survival", "Survival", [["sit", "Sit", true], ["flan", "Flan", true], ["ledger", "Ledger", false]]);
+  assert.deepEqual(read(onLists(survival)), [["On in Survival", ["survival | flan | Flan", "survival | sit | Sit"]]]);
+});
+
+test("comparing two worlds puts their differences first and tells a mod that is off from one not offered", () => {
+  const survival = world("survival", "Survival", [["sit", "Sit", true], ["graves", "Graves", true], ["flan", "flan", true], ["chunky", "Chunky", false], ["ledger", "Ledger", true]]);
+  const creative = world("creative", "Creative", [["ledger", "Ledger", true], ["worldedit", "WorldEdit", true], ["chunky", "Chunky", true], ["sit", "Sit", false], ["flan", "Flan", true]]);
+  assert.deepEqual(read(onLists(survival, creative)), [
+    ["On only in Survival: 2", ["survival | graves | Graves | Not offered in Creative", "survival | sit | Sit | Off in Creative"]],
+    ["On only in Creative: 2", ["creative | chunky | Chunky | Off in Survival", "creative | worldedit | WorldEdit | Not offered in Survival"]],
+    ["On in both: 2", ["survival | flan | flan", "survival | ledger | Ledger"]],
+  ]);
+  assert.deepEqual(read(onLists(creative, survival))[2], ["On in both: 2", ["creative | flan | Flan", "creative | ledger | Ledger"]]);
+});
+
+test("comparing with a world that has nothing on, or the same mods on, says none", () => {
+  const survival = world("survival", "Survival", [["sit", "Sit", true]]);
+  assert.deepEqual(read(onLists(survival, world("empty", "Empty", []))), [
+    ["On only in Survival: 1", ["survival | sit | Sit | Not offered in Empty"]],
+    ["On only in Empty: none", []],
+    ["On in both: none", []],
+  ]);
+  assert.deepEqual(read(onLists(survival, { ...survival, id: "copy", name: "Copy" })), [
+    ["On only in Survival: none", []],
+    ["On only in Copy: none", []],
+    ["On in both: 1", ["survival | sit | Sit"]],
+  ]);
+});
+
+test("comparing takes a build for another loader as the same mod, as the grid does", () => {
+  const survival = world("survival", "Survival", [["flan", "Flan", true], ["spark", "spark", true]]);
+  const adventure = world("adventure", "Adventure", [["flan-neoforge", "Flan", true], ["spark-neoforge", "spark", false]]);
+  assert.deepEqual(read(onLists(survival, adventure)), [
+    ["On only in Survival: 1", ["survival | spark | spark | Off in Adventure"]],
+    ["On only in Adventure: none", []],
+    ["On in both: 1", ["survival | flan | Flan"]],
+  ]);
+});
+
+test("comparing pairs two builds of one name by id before name", () => {
+  const survival = world("survival", "Survival", [["sit-old", "Sit", true], ["sit", "Sit", false]]);
+  const creative = world("creative", "Creative", [["sit", "Sit", true]]);
+  assert.deepEqual(read(onLists(survival, creative)), [
+    ["On only in Survival: 1", ["survival | sit-old | Sit (sit-old) | Not offered in Creative"]],
+    ["On only in Creative: 1", ["creative | sit | Sit | Off in Survival"]],
+    ["On in both: none", []],
+  ]);
+  assert.deepEqual(read(onLists(creative, survival)).map(([, mods]) => mods.length), [1, 1, 0]);
+});
+
+test("one enabled build cannot account for two different mods with the same name", () => {
+  const survival = world("survival", "Survival", [["a", "Sit", true], ["b", "Sit", true]]);
+  const creative = world("creative", "Creative", [["c", "Sit", true]]);
+  for (const [left, right] of [[survival, creative], [creative, survival]]) {
+    const [onlyHere, onlyThere, shared] = onLists(left, right);
+    assert.equal(onlyHere.mods.length + shared.mods.length, modsOn(left).length);
+    assert.equal(onlyThere.mods.length + shared.mods.length, modsOn(right).length);
+    assert.deepEqual(shared.mods, []);
+  }
 });
 
 test("findMods matches every word typed against the name, id and summary", () => {
@@ -248,12 +433,16 @@ test("countLine says how many mods there are, or how many the search leaves", ()
   assert.equal(line(0, "map"), "0 of 10 mods match your search");
 });
 
-test("launcherCue links to the Launcher without promising a restart or naming a running world", () => {
-  const cue = launcherCue();
-  assert.equal(cue.href, "/minecraft");
-  const said = cue.before + cue.link + cue.after;
-  assert.equal(said, "Worlds start and stop on the Launcher.");
-  assert.doesNotMatch(said, /restart|running|ready|your/i);
+test("launcherCue names the Launcher as a link only with its grant, and never promises a restart or a running world", () => {
+  const said = (launcher: boolean) => {
+    const { before, link, after } = launcherCue(launcher);
+    return before + link + after;
+  };
+  assert.equal(launcherCue(true).link, "the Launcher");
+  assert.equal(said(true), "Worlds start and stop on the Launcher.");
+  assert.equal(launcherCue(false).link, "");
+  assert.equal(said(false), "Someone with Launcher access can start or stop the world.");
+  for (const launcher of [true, false]) assert.doesNotMatch(said(launcher), /restart|running|ready|your/i);
 });
 
 test("notOffered folds the worlds without a mod into one line", () => {
@@ -424,9 +613,40 @@ test("a note about an unconfirmed switch stays in the Mods section until the mod
   const noted: AdminState = { access: "granted", mods: { kind: "unavailable", note: "Unsure." }, known: worlds };
   const failed = afterMods(noted, { kind: "unavailable", confirmed: true });
   assert.deepEqual(page(failed), { scene: "mods-unavailable", worlds: ["creative"] });
-  assert.equal(modsNotice(failed.mods), "Unsure. Retry to see what the server has. Players, Operators and Backups below don’t need the mods.");
+  assert.equal(modsNotice(failed.mods), "Unsure. Retry to see what the server has. Goals, Players, Operators and Backups can still load separately.");
   assert.deepEqual(page(afterMods(noted, { kind: "mods", worlds })), { scene: "grid", worlds: ["creative"] });
-  assert.equal(modsNotice({ kind: "unavailable" }), "Nothing has been switched. Players, Operators and Backups below don’t need the mods.");
+  assert.equal(modsNotice({ kind: "unavailable" }), "Nothing has been switched. Goals, Players, Operators and Backups can still load separately.");
+});
+
+const ledger = (enabled: boolean) => ({ ...fawe, id: "ledger", name: "Ledger", enabled });
+const listing = (...worlds: [id: string, ...mods: (typeof fawe)[]][]): AdminState =>
+  afterMods(START, { kind: "mods", worlds: worlds.map(([id, ...mods]) => ({ id, name: id, mods })) });
+
+test("ledgerSetting is Creative's own Ledger, whatever another world has", () => {
+  assert.equal(ledgerSetting(listing(["survival", ledger(false)], ["creative", ledger(true)]).mods, null), "on");
+  assert.equal(ledgerSetting(listing(["survival", ledger(true)], ["creative", ledger(false)]).mods, null), "off");
+});
+
+test("ledgerSetting is unknown, not off, when Creative or its Ledger isn't listed", () => {
+  assert.equal(ledgerSetting(START.mods, null), "unknown");
+  assert.equal(ledgerSetting(listing().mods, null), "unknown");
+  assert.equal(ledgerSetting(listing(["survival", ledger(true)]).mods, null), "unknown");
+  assert.equal(ledgerSetting(listing(["survival", ledger(true)], ["creative", fawe]).mods, null), "unknown");
+});
+
+test("ledgerSetting forgets an older answer once the mods can't be read, and has the new one after", () => {
+  const failed = afterMods(listing(["creative", ledger(true)]), { kind: "unavailable", confirmed: true });
+  assert.deepEqual(page(failed), { scene: "mods-unavailable", worlds: ["creative"] });
+  assert.equal(ledgerSetting(failed.mods, null), "unknown");
+  const read = afterMods(failed, { kind: "mods", worlds: [{ id: "creative", name: "Creative", mods: [ledger(false)] }] });
+  assert.equal(ledgerSetting(read.mods, null), "off");
+});
+
+test("ledgerSetting is switching only while Creative's Ledger is on its way", () => {
+  const { mods } = listing(["survival", ledger(true)], ["creative", ledger(false), fawe]);
+  assert.equal(ledgerSetting(mods, { world: "creative", mod: "ledger" }), "switching");
+  assert.equal(ledgerSetting(mods, { world: "survival", mod: "ledger" }), "off");
+  assert.equal(ledgerSetting(mods, { world: "creative", mod: "fawe" }), "off");
 });
 
 test("adminScene tells a server with no worlds from worlds with no mods", () => {

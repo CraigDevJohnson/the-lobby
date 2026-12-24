@@ -224,3 +224,10 @@ These captures show the local Let’s Plan Soccer page in Chrome with two games 
 
 - [Desktop](soccer-calendar-choices-desktop.png) shows the active **Remaining games** filter beside the calendar choices at 1280 × 900.
 - [Phone](soccer-calendar-choices-phone.png) shows the choices below the games at 390 × 844.
+
+## Compare enabled mods in Minecraft Admin
+
+These captures show a signed-in Member comparing Survival with Creative on the local site in Chromium. The Launcher ran against local stand-ins. Choosing a mod name focuses its switch without changing the setting.
+
+- [Desktop](minecraft-admin-compare-desktop.png) shows the differences and shared mods beside the World counts at 1440 × 900.
+- [Phone](minecraft-admin-compare-phone.png) shows the same comparison below the section picker at 390 × 844.
