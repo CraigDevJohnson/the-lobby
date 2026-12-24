@@ -192,6 +192,18 @@ test("only a list its newest read gave says there are no worlds", () => {
   assert.equal(worldsRead({ list: worlds, failed: false }, failed), "listed");
 });
 
+test("the worlds wait for the mods to answer or fail, whatever the operators say first", () => {
+  const loading = { list: null, failed: false };
+  const operators = [{ id: "survival", operators: [] }];
+  const down = { ok: false, code: "unavailable" } as const;
+  const named = afterRead<WorldOperators[]>(UNREAD, { ok: true, list: operators }, 1);
+  for (const read of [UNREAD, named, afterRead<WorldOperators[]>(UNREAD, { ok: true, list: [] }, 1), afterRead<WorldOperators[]>(UNREAD, down, 1)]) {
+    assert.equal(worldsRead(loading, read), "loading");
+  }
+  assert.equal(worldsRead({ list: null, failed: true }, named), "listed");
+  assert.equal(worldsRead({ list: [survival], failed: false }, named), "listed");
+});
+
 test("Operators needs only the add-player link when both current lists are empty for every world", () => {
   const player = { edition: "java" as const, name: "BuilderTest" };
   const worlds = [survival, creative];

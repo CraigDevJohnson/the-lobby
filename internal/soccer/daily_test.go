@@ -566,6 +566,13 @@ func (u unhurried) UpdateICloudDaily(ctx context.Context, c store.ICloud) error 
 	return u.Memory.UpdateICloudDaily(ctx, c)
 }
 
+func (u unhurried) ClearICloudDailyStopped(ctx context.Context, c store.ICloud) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return u.Memory.ClearICloudDailyStopped(ctx, c)
+}
+
 // Where Add to iCloud Calendar isn't set up, a run does nothing and ends
 // successfully.
 func TestDailyWhereICloudIsNotSetUp(t *testing.T) {
@@ -592,7 +599,7 @@ func TestDailyLogsCountsOnly(t *testing.T) {
 	m.run(t)
 	logs := m.logs.String()
 	for _, want := range []string{
-		`"msg":"soccer: daily iCloud update","members":1,"added":1,"already":0,"failed":1,"skipped":0,"switched_off":0,"stopped":"","moved":0,"missing":0,"emailed":0}`,
+		`"msg":"soccer: daily iCloud update","members":1,"added":1,"already":0,"failed":1,"skipped":0,"switched_off":0,"stopped":"","moved":0,"missing":0,"emailed":0,"notified":0}`,
 		`"err":"icloud: status 403"`,
 		`"err":"the backend answered 503 Service Unavailable"`,
 		`"switched_off":1`,
@@ -683,7 +690,7 @@ func TestDailyMovesAGameTheLeagueMoved(t *testing.T) {
 	if len(m.mail.sent) != 1 || m.mail.sent[0] != want {
 		t.Fatalf("emails sent: %+v\nwant one: %+v", m.mail.sent, want)
 	}
-	if !strings.Contains(m.logs.String(), `"added":0,"already":0,"failed":0,"skipped":0,"switched_off":0,"stopped":"","moved":1,"missing":0,"emailed":1}`) {
+	if !strings.Contains(m.logs.String(), `"added":0,"already":0,"failed":0,"skipped":0,"switched_off":0,"stopped":"","moved":1,"missing":0,"emailed":1,"notified":0}`) {
 		t.Fatalf("logs:\n%s", m.logs)
 	}
 
@@ -783,7 +790,7 @@ func TestDailyLeavesOutAMovedGameThatIsNotInTheCalendar(t *testing.T) {
 	}
 	// The log says how Apple said the game isn't there, and nothing of the
 	// game.
-	if logs := m.logs.String(); !strings.Contains(logs, `"stopped":"","moved":0,"missing":1,"emailed":1}`) ||
+	if logs := m.logs.String(); !strings.Contains(logs, `"stopped":"","moved":0,"missing":1,"emailed":1,"notified":0}`) ||
 		!strings.Contains(logs, `"msg":"soccer: daily iCloud update: a moved game isn't in the calendar","apple":"404"}`) {
 		t.Fatalf("logs:\n%s", m.logs)
 	}
@@ -823,7 +830,7 @@ func TestDailySendsOneEmailForAMembersMoves(t *testing.T) {
 	if got := m.mail.sent[0].Body; got != want {
 		t.Fatalf("body:\n%s\nwant:\n%s", got, want)
 	}
-	if !strings.Contains(m.logs.String(), `"moved":1,"missing":1,"emailed":1}`) {
+	if !strings.Contains(m.logs.String(), `"moved":1,"missing":1,"emailed":1,"notified":0}`) {
 		t.Fatalf("logs:\n%s", m.logs)
 	}
 }
@@ -870,7 +877,7 @@ func TestDailyDoesNothingOnAQuietDay(t *testing.T) {
 	if !slices.Equal(c.Written, before.Written) || !maps.Equal(c.Times, before.Times) || len(c.Times) != 2 {
 		t.Fatalf("kept %+v, before %+v", c, before)
 	}
-	if !strings.Contains(m.logs.String(), `"members":1,"added":0,"already":0,"failed":0,"skipped":0,"switched_off":0,"stopped":"","moved":0,"missing":0,"emailed":0}`) {
+	if !strings.Contains(m.logs.String(), `"members":1,"added":0,"already":0,"failed":0,"skipped":0,"switched_off":0,"stopped":"","moved":0,"missing":0,"emailed":0,"notified":0}`) {
 		t.Fatalf("logs:\n%s", m.logs)
 	}
 }
@@ -889,7 +896,7 @@ func TestDailyListsTheCalendarsOnceForNewAndMovedGames(t *testing.T) {
 	if !slices.Equal(c.Written, uids("101", "103")) || !maps.Equal(c.Times, map[string]store.GameTime{uid("101"): moved101.at(), uid("103"): usualTime}) || len(m.mail.sent) != 1 {
 		t.Fatalf("kept %+v, %d emails", c, len(m.mail.sent))
 	}
-	if !strings.Contains(m.logs.String(), `"added":1,"already":0,"failed":0,"skipped":0,"switched_off":0,"stopped":"","moved":1,"missing":0,"emailed":1}`) {
+	if !strings.Contains(m.logs.String(), `"added":1,"already":0,"failed":0,"skipped":0,"switched_off":0,"stopped":"","moved":1,"missing":0,"emailed":1,"notified":0}`) {
 		t.Fatalf("logs:\n%s", m.logs)
 	}
 }
@@ -917,7 +924,7 @@ func TestDailySendsNoEmailWhenTheSaveIsRefused(t *testing.T) {
 		if !slices.Equal(f.puts, moves("101")) || m.mail.tried != 0 || c.Times[uid("101")] != usualTime {
 			t.Fatalf("%s: PUTs %q, %d emails, kept %+v", name, f.puts, m.mail.tried, c.Times)
 		}
-		if !strings.Contains(m.logs.String(), `"moved":1,"missing":0,"emailed":0}`) {
+		if !strings.Contains(m.logs.String(), `"moved":1,"missing":0,"emailed":0,"notified":0}`) {
 			t.Fatalf("%s: logs:\n%s", name, m.logs)
 		}
 		// The next run makes the move again, keeps it and emails once.
@@ -940,7 +947,7 @@ func TestDailyMovesGamesWhereTheSiteSendsNoEmail(t *testing.T) {
 	if !slices.Equal(f.puts, moves("101")) || !strings.Contains(f.events["family"][icsOf("101")], "20261122T183000") || c.Times[uid("101")] != moved101.at() {
 		t.Fatalf("PUTs %q, iCloud holds %q, kept %+v", f.puts, f.events, c.Times)
 	}
-	if m.mail.tried != 0 || !strings.Contains(m.logs.String(), `"moved":1,"missing":0,"emailed":0}`) {
+	if m.mail.tried != 0 || !strings.Contains(m.logs.String(), `"moved":1,"missing":0,"emailed":0,"notified":0}`) {
 		t.Fatalf("%d emails tried, logs:\n%s", m.mail.tried, m.logs)
 	}
 	f.asked()
@@ -963,7 +970,7 @@ func TestDailyLogsAFailedEmailWithoutTheMember(t *testing.T) {
 		t.Fatalf("PUTs %q, kept %+v, %d emails tried", f.puts, c.Times, m.mail.tried)
 	}
 	logs := m.logs.String()
-	for _, want := range []string{`"msg":"soccer: daily iCloud update: the email about moved games wasn't sent","err":"email: rcpt: 550"`, `"moved":1,"missing":0,"emailed":0}`} {
+	for _, want := range []string{`"msg":"soccer: daily iCloud update: the email about moved games wasn't sent","err":"email: rcpt: 550"`, `"moved":1,"missing":0,"emailed":0,"notified":0}`} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("logs lack %s", want)
 		}
@@ -1028,7 +1035,7 @@ func TestDailyLeavesMovesForTheNextRunWhenTimeIsShort(t *testing.T) {
 	if !slices.Equal(c.Written, uids("101", "103")) || !maps.Equal(c.Times, map[string]store.GameTime{uid("101"): usualTime, uid("103"): usualTime}) || m.mail.tried != 0 {
 		t.Fatalf("kept %+v, %d emails tried", c, m.mail.tried)
 	}
-	if !strings.Contains(m.logs.String(), `"added":1,"already":0,"failed":0,"skipped":0,"switched_off":0,"stopped":"","moved":0,"missing":0,"emailed":0}`) {
+	if !strings.Contains(m.logs.String(), `"added":1,"already":0,"failed":0,"skipped":0,"switched_off":0,"stopped":"","moved":0,"missing":0,"emailed":0,"notified":0}`) {
 		t.Fatalf("logs:\n%s", m.logs)
 	}
 
@@ -1069,8 +1076,8 @@ func TestDailyLooksAtTheTimeLeftAgainAfterAdding(t *testing.T) {
 }
 
 // Apple refusing the password during a move turns the switch off, as on an
-// add. The game moved before it is kept and emailed; the one refused keeps
-// its old time.
+// add. The game moved before it is kept and emailed, and a second email says
+// that the update stopped; the game refused keeps its old time.
 func TestDailyTurnsTheSwitchOffWhenAMoveIsRefusedThePassword(t *testing.T) {
 	m, f := newDailySite(t)
 	m.posts("101", "102")
@@ -1085,10 +1092,10 @@ func TestDailyTurnsTheSwitchOffWhenAMoveIsRefusedThePassword(t *testing.T) {
 	if !slices.Equal(f.puts, moves("101", "102")) || !maps.Equal(c.Times, map[string]store.GameTime{uid("101"): moved101.at(), uid("102"): usualTime}) {
 		t.Fatalf("PUTs %q, kept %+v", f.puts, c.Times)
 	}
-	if len(m.mail.sent) != 1 || !strings.Contains(m.mail.sent[0].Body, "game 101\n") || strings.Contains(m.mail.sent[0].Body, "game 102") {
+	if len(m.mail.sent) != 2 || !strings.Contains(m.mail.sent[0].Body, "game 101\n") || strings.Contains(m.mail.sent[0].Body, "game 102") || m.mail.sent[1].Subject != stopSubject {
 		t.Fatalf("emails sent: %+v", m.mail.sent)
 	}
-	if !strings.Contains(m.logs.String(), `"switched_off":1,"stopped":"","moved":1,"missing":0,"emailed":1}`) {
+	if !strings.Contains(m.logs.String(), `"switched_off":1,"stopped":"","moved":1,"missing":0,"emailed":1,"notified":1}`) {
 		t.Fatalf("logs:\n%s", m.logs)
 	}
 	f.asked()
@@ -1096,13 +1103,13 @@ func TestDailyTurnsTheSwitchOffWhenAMoveIsRefusedThePassword(t *testing.T) {
 		t.Fatalf("switched off, and Apple was called %d times", f.calls)
 	}
 
-	// Refused on the only moved game: the switch goes off and nobody is
-	// emailed, since nothing moved.
+	// Refused on the only moved game: the switch goes off, and the one email
+	// says so, since nothing moved.
 	m, f = newDailySite(t)
 	m.run(t)
 	m.lists(moved101)
 	f.refuses = map[string]int{icsOf("101"): http.StatusUnauthorized}
-	if c := m.run(t); c.Daily || c.Times[uid("101")] != usualTime || m.mail.tried != 0 {
+	if c := m.run(t); c.Daily || c.Times[uid("101")] != usualTime || m.mail.tried != 1 || m.mail.sent[0].Subject != stopSubject {
 		t.Fatalf("the only move refused: kept %+v, %d emails tried", c, m.mail.tried)
 	}
 }
@@ -1124,7 +1131,7 @@ func TestDailyTriesAMoveAppleRefusedAgain(t *testing.T) {
 		t.Fatalf("kept %+v, %d Members started", c.Times, len(m.league.feeds)-feeds)
 	}
 	// Each Member's game 102 moved; game 101 failed for both.
-	if !strings.Contains(m.logs.String(), `"members":2,"added":0,"already":0,"failed":2,"skipped":0,"switched_off":0,"stopped":"","moved":2,"missing":0,"emailed":2}`) || !strings.Contains(m.logs.String(), `"msg":"soccer: daily iCloud update: move a game","err":"icloud: status 403"`) {
+	if !strings.Contains(m.logs.String(), `"members":2,"added":0,"already":0,"failed":2,"skipped":0,"switched_off":0,"stopped":"","moved":2,"missing":0,"emailed":2,"notified":0}`) || !strings.Contains(m.logs.String(), `"msg":"soccer: daily iCloud update: move a game","err":"icloud: status 403"`) {
 		t.Fatalf("logs:\n%s", m.logs)
 	}
 	if len(m.mail.sent) != 2 || strings.Contains(m.mail.sent[0].Body, "game 101") || !strings.Contains(m.mail.sent[0].Body, "game 102\n") {
@@ -1138,7 +1145,7 @@ func TestDailyTriesAMoveAppleRefusedAgain(t *testing.T) {
 	if !slices.Equal(f.puts, moves("101")) || c.Times[uid("101")] != usualTime || !c.Daily || len(m.league.feeds) != feeds+1 || len(m.mail.sent) != 2 {
 		t.Fatalf("slow down: PUTs %q, kept %+v, %d Members started, %d emails", f.puts, c, len(m.league.feeds)-feeds, len(m.mail.sent))
 	}
-	if !strings.Contains(m.logs.String(), `"stopped":"Apple said to slow down","moved":0,"missing":0,"emailed":0}`) {
+	if !strings.Contains(m.logs.String(), `"stopped":"Apple said to slow down","moved":0,"missing":0,"emailed":0,"notified":0}`) {
 		t.Fatalf("logs:\n%s", m.logs)
 	}
 
@@ -1152,16 +1159,18 @@ func TestDailyTriesAMoveAppleRefusedAgain(t *testing.T) {
 // refusal of the game itself is: the password refused turns the switch off,
 // slow down stops the run, and any other answer counts as failed. In none of
 // them is the game sent, taken for one the Member deleted, or emailed about,
-// and its old time is kept, so a later run makes the move.
+// and its old time is kept, so a later run makes the move. The only email is
+// the one that says the update stopped.
 func TestDailyActsOnARefusalOfTheQuestionAboutAMovedGame(t *testing.T) {
 	for name, want := range map[string]struct {
 		code  int
 		daily bool
+		mails int
 		logs  string
 	}{
-		"the password refused": {http.StatusUnauthorized, false, `"failed":0,"skipped":0,"switched_off":1,"stopped":"","moved":0,"missing":0,"emailed":0}`},
-		"slow down":            {http.StatusTooManyRequests, true, `"failed":0,"skipped":0,"switched_off":0,"stopped":"Apple said to slow down","moved":0,"missing":0,"emailed":0}`},
-		"Apple failed":         {http.StatusInternalServerError, true, `"failed":1,"skipped":0,"switched_off":0,"stopped":"","moved":0,"missing":0,"emailed":0}`},
+		"the password refused": {http.StatusUnauthorized, false, 1, `"failed":0,"skipped":0,"switched_off":1,"stopped":"","moved":0,"missing":0,"emailed":0,"notified":1}`},
+		"slow down":            {http.StatusTooManyRequests, true, 0, `"failed":0,"skipped":0,"switched_off":0,"stopped":"Apple said to slow down","moved":0,"missing":0,"emailed":0,"notified":0}`},
+		"Apple failed":         {http.StatusInternalServerError, true, 0, `"failed":1,"skipped":0,"switched_off":0,"stopped":"","moved":0,"missing":0,"emailed":0,"notified":0}`},
 	} {
 		m, f := newDailySite(t)
 		m.run(t)
@@ -1173,7 +1182,7 @@ func TestDailyActsOnARefusalOfTheQuestionAboutAMovedGame(t *testing.T) {
 		if f.calls != 2 || !slices.Equal(f.puts, []string{"ask " + icsOf("101")}) || f.events["family"][icsOf("101")] != before {
 			t.Fatalf("%s: Apple got %d calls, %q, and holds %q", name, f.calls, f.puts, f.events)
 		}
-		if c.Daily != want.daily || c.Times[uid("101")] != usualTime || m.mail.tried != 0 {
+		if c.Daily != want.daily || c.Times[uid("101")] != usualTime || m.mail.tried != want.mails || want.mails == 1 && m.mail.sent[0].Subject != stopSubject {
 			t.Fatalf("%s: kept %+v, %d emails tried", name, c, m.mail.tried)
 		}
 		if !strings.Contains(m.logs.String(), want.logs) {
@@ -1187,7 +1196,7 @@ func TestDailyActsOnARefusalOfTheQuestionAboutAMovedGame(t *testing.T) {
 		if want.daily && (!slices.Equal(f.puts, moves("101")) || c.Times[uid("101")] != moved101.at() || len(m.mail.sent) != 1) {
 			t.Fatalf("%s: the next run: %q, kept %+v, %d emails", name, f.puts, c.Times, len(m.mail.sent))
 		}
-		if !want.daily && (f.calls != 0 || m.mail.tried != 0) {
+		if !want.daily && (f.calls != 0 || m.mail.tried != want.mails) {
 			t.Fatalf("%s: switched off, and Apple was called %d times", name, f.calls)
 		}
 	}

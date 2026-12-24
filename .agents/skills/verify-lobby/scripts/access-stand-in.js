@@ -20,10 +20,10 @@
 // own in place of the site's answer, as Cloudflare does when the site fails
 // behind it: POST /cdn-cgi/stand-in/mods-page?status=502, sent to The
 // Lobby's address with no Origin, until POST /cdn-cgi/stand-in/mods-forwarded.
-// google-page and google-forwarded do the same for /api/soccer/google, and
-// icloud-page and icloud-forwarded for /api/soccer/icloud. Any status from
-// 200 to 599 will do. Nothing else is answered that way, and the site never
-// sees those requests.
+// google-page and google-forwarded do the same for /api/soccer/google,
+// icloud-page and icloud-forwarded for /api/soccer/icloud, and teams-page and
+// teams-forwarded for /api/soccer/me. Any status from 200 to 599 will do.
+// Nothing else is answered that way, and the site never sees those requests.
 //
 // A recipe can also make it take only a few requests at a time, as the site's
 // Lambda does: POST /cdn-cgi/stand-in/limit?at=5&hold=1000, sent the same way,
@@ -372,7 +372,7 @@ function logout(req, res) {
 
 // ---- a recipe's own Cloudflare error page ----------------------------------
 
-const routeByKnob = { mods: "/api/minecraft/mods", google: "/api/soccer/google", icloud: "/api/soccer/icloud" };
+const routeByKnob = { mods: "/api/minecraft/mods", google: "/api/soccer/google", icloud: "/api/soccer/icloud", teams: "/api/soccer/me" };
 const errorStatusByRoute = new Map();
 
 // The limit a recipe set, and how many of its slots are taken, or null.

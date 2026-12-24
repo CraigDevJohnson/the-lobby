@@ -81,6 +81,14 @@ class Page {
     return this.cdp.send(method, params, this.sessionId);
   }
 
+  // become makes the tab a device's: a window of that size, as a phone's is,
+  // a default text size, and a time zone. What is left out is the browser's own.
+  async become({ width, height, text, timeZone }) {
+    if (width) await this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+    if (text) await this.send("Page.setFontSizes", { fontSizes: { standard: text } });
+    if (timeZone) await this.send("Emulation.setTimezoneOverride", { timezoneId: timeZone });
+  }
+
   // The address as the snapshot shows it: without the instance's origin.
   short(url) {
     if (url === this.origin) return "/";
@@ -206,6 +214,13 @@ class Page {
     if (result.errorText) throw new Error(`cannot open ${route}: ${result.errorText}`);
     // A change after the # only: the page stays and nothing loads.
     if (!result.loaderId) this.nav.done = true;
+    return this.settle();
+  }
+
+  // reload loads the page again where it is, as a person's reload does.
+  async reload() {
+    this.nav = { started: true, done: false };
+    await this.send("Page.reload");
     return this.settle();
   }
 
@@ -357,8 +372,9 @@ class Page {
     const base = {
       key: k.key,
       code: k.code,
+      // No native key code: with one, the Chrome app on a Mac takes Escape as
+      // its own and opens a tab in front of this one, which hides the page.
       windowsVirtualKeyCode: k.keyCode,
-      nativeVirtualKeyCode: k.keyCode,
       modifiers: k.modifiers,
     };
     this.nav = { started: false, done: false };

@@ -29,7 +29,7 @@ func (t *Tool) DailyICloud(ctx context.Context) error {
 	for _, c := range all {
 		updateDaily(d, dailyCalendar[icloud.Event]{
 			email:    c.Email,
-			history:  dailyHistory{c.Daily, c.Written, c.Times},
+			history:  dailyHistory{c.Daily, c.Written, c.Times, c.DailyStopped},
 			upcoming: d.upcomingICloud,
 			current: func() (bool, error) {
 				live, err := t.Store.GetICloud(ctx, c.Email)
@@ -37,9 +37,14 @@ func (t *Tool) DailyICloud(ctx context.Context) error {
 			},
 			open: func() (dailyWriter[icloud.Event], error) { return d.openICloud(c, key) },
 			save: func(ctx context.Context, h dailyHistory) error {
-				c.Daily, c.Written, c.Times = h.on, h.written, h.times
+				c.Daily, c.Written, c.Times, c.DailyStopped = h.on, h.written, h.times, h.untold
 				return t.Store.UpdateICloudDaily(ctx, c)
 			},
+			untold: func() (bool, error) {
+				live, err := t.Store.GetICloud(ctx, c.Email)
+				return live.DailyStopped && sameICloud(c, live), err
+			},
+			told: func(ctx context.Context) error { return t.Store.ClearICloudDailyStopped(ctx, c) },
 		})
 	}
 	d.report()

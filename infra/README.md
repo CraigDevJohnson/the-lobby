@@ -318,7 +318,7 @@ aws ssm put-parameter --profile workloads-admin --region us-west-2 --type Secure
 unset SMTP_PASSWORD
 ```
 
-Do the same with `dev` in place of `prod`; add `--overwrite` to replace a value. The site reads them the first time it sends an email after it starts, and keeps them, so a changed password takes effect at the next deploy or cold start. The daily iCloud update's email about a moved game uses the same sender and login (ADR 0017). Until both exist, each add says the email didn't send, and the log says the invite stopped at `settings`; a moved game still moves, and its email stops there too.
+Do the same with `dev` in place of `prod`; add `--overwrite` to replace a value. The site reads them the first time it sends an email after it starts, and keeps them, so a changed password takes effect at the next deploy or cold start. The daily updates' emails, about a moved game (ADR 0017) and about an update that stopped (ADR 0022), use the same sender and login. Until both exist, each add says the email didn't send, and the log says the invite stopped at `settings`; a moved game still moves, a refused connection's update still stops, and their emails stop there too.
 
 A cloud thread cannot send the wizard's test email, because it cannot reach port 465, and it is not given the app password. Craig can type the username and the password into Parameter Store in the AWS console instead, from a phone or any browser.
 
@@ -344,7 +344,7 @@ Calendar apps fetch Session links at `/soccer/link/<token>.ics` with their own h
 
 ## The daily calendar updates
 
-The EventBridge rule `site-<environment>-icloud-daily` runs at 16:00 UTC. It invokes the site's `live` Lambda alias twice with distinct inputs, `{"task":"icloud-daily"}` and `{"task":"google-daily"}`. Each provider gets a separate deadline for following Teams, copying upcoming games and emailing Members about moves. The existing permission on the alias covers both targets of this rule (ADR 0018).
+The EventBridge rule `site-<environment>-icloud-daily` runs at 16:00 UTC. It invokes the site's `live` Lambda alias twice with distinct inputs, `{"task":"icloud-daily"}` and `{"task":"google-daily"}`. Each provider gets a separate deadline for following Teams, copying upcoming games and emailing Members about moves and stopped updates. The existing permission on the alias covers both targets of this rule (ADR 0018).
 
 Dev and production each have the rule. A Member connected on both, with the daily update on in both, gets two runs a day, and two emails when a game moves, so keep it off on dev except while proving a change.
 

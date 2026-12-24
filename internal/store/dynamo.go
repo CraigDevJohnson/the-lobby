@@ -83,11 +83,12 @@ type googleItem struct {
 	Written       []string            `dynamodbav:"written,omitempty"`
 	Times         map[string]GameTime `dynamodbav:"times,omitempty"`
 	DailyRevision int64               `dynamodbav:"daily_revision,omitempty"`
+	DailyStopped  bool                `dynamodbav:"daily_stopped,omitempty"`
 }
 
 func (it googleItem) connection() Google {
 	return Google{Email: it.Email, Account: it.Account, Token: it.Token, CalendarID: it.CalendarID, ConnectionID: it.ConnectionID,
-		Daily: it.Daily, Written: it.Written, Times: it.Times, DailyRevision: it.DailyRevision}
+		Daily: it.Daily, Written: it.Written, Times: it.Times, DailyRevision: it.DailyRevision, DailyStopped: it.DailyStopped}
 }
 
 func googleKey(email string) string { return "google#" + NormalizeEmail(email) }
@@ -110,11 +111,12 @@ type icloudItem struct {
 	// beside its list.
 	Times         map[string]GameTime `dynamodbav:"times"`
 	DailyRevision int64               `dynamodbav:"daily_revision,omitempty"`
+	DailyStopped  bool                `dynamodbav:"daily_stopped,omitempty"`
 }
 
 func (it icloudItem) connection() ICloud {
 	return ICloud{Email: it.Email, Account: it.Account, Password: it.Password, Home: it.Home, CalendarID: it.CalendarID, ConnectionID: it.ConnectionID,
-		Daily: it.Daily, Written: it.Written, Times: it.Times, DailyRevision: it.DailyRevision}
+		Daily: it.Daily, Written: it.Written, Times: it.Times, DailyRevision: it.DailyRevision, DailyStopped: it.DailyStopped}
 }
 
 func icloudKey(email string) string { return "icloud#" + NormalizeEmail(email) }
@@ -638,7 +640,7 @@ func (d *Dynamo) GetGoogle(ctx context.Context, email string) (Google, error) {
 func (d *Dynamo) PutGoogle(ctx context.Context, g Google) error {
 	g.Email = NormalizeEmail(g.Email)
 	return d.putForMember(ctx, g.Email, "google", googleItem{ID: googleKey(g.Email), Kind: "google", Email: g.Email, Account: g.Account, Token: g.Token, CalendarID: g.CalendarID, ConnectionID: g.ConnectionID,
-		Daily: g.Daily, Written: g.Written, Times: g.Times, DailyRevision: g.DailyRevision})
+		Daily: g.Daily, Written: g.Written, Times: g.Times, DailyRevision: g.DailyRevision, DailyStopped: g.DailyStopped})
 }
 
 func (d *Dynamo) UpdateGoogleCalendar(ctx context.Context, current Google, calendarID string) error {
@@ -672,7 +674,7 @@ func (d *Dynamo) GetICloud(ctx context.Context, email string) (ICloud, error) {
 func (d *Dynamo) PutICloud(ctx context.Context, c ICloud) error {
 	c.Email = NormalizeEmail(c.Email)
 	return d.putForMember(ctx, c.Email, "icloud", icloudItem{ID: icloudKey(c.Email), Kind: "icloud", Email: c.Email, Account: c.Account, Password: c.Password, Home: c.Home, CalendarID: c.CalendarID, ConnectionID: c.ConnectionID,
-		Daily: c.Daily, Written: c.Written, Times: c.Times, DailyRevision: c.DailyRevision})
+		Daily: c.Daily, Written: c.Written, Times: c.Times, DailyRevision: c.DailyRevision, DailyStopped: c.DailyStopped})
 }
 
 func (d *Dynamo) UpdateICloudCalendar(ctx context.Context, current ICloud, calendarID string) error {
@@ -712,6 +714,10 @@ func (d *Dynamo) updateCalendar(ctx context.Context, r calendarRecord, calendarI
 		values[":times"] = &types.AttributeValueMemberNULL{Value: true}
 	}
 	update := "SET " + strings.Join(set, ", ")
+	if daily != nil {
+		update += " REMOVE #stopped"
+		names["#stopped"] = "daily_stopped"
+	}
 	if next.dailyRevision != r.dailyRevision {
 		update += " ADD #revision :one"
 		names["#revision"] = "daily_revision"
@@ -812,9 +818,32 @@ func (d *Dynamo) updateDaily(ctx context.Context, r calendarRecord, ids []string
 	} else {
 		condition += " AND #revision = :revision"
 	}
-	update := "SET #daily = :daily, #written = :written, #times = :times ADD #revision :one"
+	update := "SET #daily = :daily, #written = :written, #times = :times"
+	names["#stopped"] = "daily_stopped"
+	if r.dailyStopped {
+		update += ", #stopped = :stopped"
+		values[":stopped"] = &types.AttributeValueMemberBOOL{Value: true}
+	} else {
+		update += " REMOVE #stopped"
+	}
+	update += " ADD #revision :one"
 	values[":one"] = &types.AttributeValueMemberN{Value: "1"}
 	return d.updateConnection(ctx, r.key, update, condition, names, values)
+}
+
+func (d *Dynamo) ClearGoogleDailyStopped(ctx context.Context, current Google) error {
+	return d.clearDailyStopped(ctx, current.record())
+}
+
+func (d *Dynamo) ClearICloudDailyStopped(ctx context.Context, current ICloud) error {
+	return d.clearDailyStopped(ctx, current.record())
+}
+
+func (d *Dynamo) clearDailyStopped(ctx context.Context, r calendarRecord) error {
+	condition, names, values := connectionCondition(r.connectionID, r.credentialName, r.credential)
+	names["#stopped"] = "daily_stopped"
+	values[":stopped"] = &types.AttributeValueMemberBOOL{Value: true}
+	return d.updateConnection(ctx, r.key, "REMOVE #stopped", condition+" AND #stopped = :stopped", names, values)
 }
 
 // IsNotFound reports whether err means the item does not exist.

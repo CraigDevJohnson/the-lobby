@@ -7,19 +7,20 @@ type calendarRecord struct {
 	calendarID                                    string
 	daily                                         bool
 	dailyRevision                                 int64
+	dailyStopped                                  bool
 }
 
 func (g Google) record() calendarRecord {
 	return calendarRecord{
 		key: googleKey(g.Email), connectionID: g.ConnectionID, credentialName: "token", credential: g.Token,
-		calendarID: g.CalendarID, daily: g.Daily, dailyRevision: g.DailyRevision,
+		calendarID: g.CalendarID, daily: g.Daily, dailyRevision: g.DailyRevision, dailyStopped: g.DailyStopped,
 	}
 }
 
 func (c ICloud) record() calendarRecord {
 	return calendarRecord{
 		key: icloudKey(c.Email), connectionID: c.ConnectionID, credentialName: "password", credential: c.Password,
-		calendarID: c.CalendarID, daily: c.Daily, dailyRevision: c.DailyRevision,
+		calendarID: c.CalendarID, daily: c.Daily, dailyRevision: c.DailyRevision, dailyStopped: c.DailyStopped,
 	}
 }
 
@@ -47,11 +48,12 @@ func (c ICloud) DailyCurrent(live ICloud) bool {
 // nextSettings applies either the Member's daily switch or a one-time copy
 // (daily == nil). A copy remembers its destination only while daily updates
 // are off. Pausing an active schedule keeps its destination and game history.
+// The Member setting the switch leaves nothing to tell them about it.
 func (r calendarRecord) nextSettings(calendarID string, daily *bool) calendarRecord {
 	next := r
 	switch {
 	case daily != nil:
-		next.daily = *daily
+		next.daily, next.dailyStopped = *daily, false
 		if next.daily {
 			next.calendarID = calendarID
 		}

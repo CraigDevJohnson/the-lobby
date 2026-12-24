@@ -8,6 +8,7 @@ import {
   getMyCalendar,
   loadTeam,
   MAX_MINE,
+  problemOf,
   ToolError,
   type MyCalendar,
   type TeamSchedule,
@@ -34,7 +35,6 @@ import {
   teamsKey,
   type Chosen,
   type GameChoices,
-  type Problem,
   type TeamSummary,
 } from "./logic";
 import { Dots, Icon, LeagueDown, ToolDown } from "./parts";
@@ -176,9 +176,7 @@ export function LetsPlanSoccer() {
       dispatch({ type: "loaded", id, team, games });
       setSaid(`${team.name} added with ${plural(games.length, "game")}.`);
     } catch (err) {
-      const kind = err instanceof ToolError ? err.kind : "tool";
-      const problem: Problem = kind === "league" ? "league" : kind === "gone" || kind === "invalid" ? "gone" : "tool";
-      dispatch({ type: "failed", id, problem });
+      dispatch({ type: "failed", id, problem: problemOf(err) });
       setSaid(`Games for ${name} didn’t load.`);
     }
   }, [setSaid]);

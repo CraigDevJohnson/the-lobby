@@ -56,6 +56,18 @@
 // was, and so does a refused restore. restore-down makes the read answer 502
 // restore_unconfirmed until restore-up; a restore itself still goes through.
 //
+// A recipe can make the backend slow, as a Launcher that has to start first
+// is: POST /cdn-cgi/stand-in/slow?ms=1500 holds the answer of every route
+// below for 1500 ms, until slow-off. With &path=/mods it holds only the routes
+// whose path begins with that, and the others answer at once. The newest slow
+// is the one that counts, and a request keeps the wait it arrived to. Requests
+// that overlap wait beside each other, as they do when each starts a Launcher
+// of its own. What a request changes is changed when it arrives. This
+// stand-in's own addresses still answer at once, and so does all that the site
+// answers by itself: the page, its files, /api/me and the goals' settings. The
+// site gives up on a backend after 7 seconds, or after 23 for a change to the
+// allowlist or the operators.
+//
 // usage: minecraft-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
 
@@ -66,7 +78,12 @@ const CREATIVE = /^\/cdn-cgi\/stand-in\/creative-(empty|busy)$/;
 const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators|totals|placement|restore)-(down|up)$/;
 const TOTALS = /^\/cdn-cgi\/stand-in\/totals-(stop|missing|found)$/;
 const RESTORE = /^\/cdn-cgi\/stand-in\/restore-(restored|failed|unconfirmed)$/;
+const SLOW = /^\/cdn-cgi\/stand-in\/slow(-off)?$/;
 const down = new Set();
+// The longest wait setTimeout keeps. It takes a longer one for none at all.
+const LONGEST = 2 ** 31 - 1;
+// How long an answer is held, in milliseconds, and how its route's path begins.
+let hold = null;
 const WORLDS = [
   { id: "survival", name: "Survival", state: "stopped", busy: false, operators: [] },
   { id: "creative", name: "Creative", state: "ready", busy: true, operators: [] },
@@ -369,6 +386,7 @@ function answer(req, res, body) {
   const creative = CREATIVE.exec(pathname);
   const totalsStep = TOTALS.exec(pathname);
   const ending = RESTORE.exec(pathname);
+  const slow = SLOW.exec(pathname);
   let code;
   let value;
   if (req.method === "GET" && pathname === HEALTH) code = 204;
@@ -390,14 +408,26 @@ function answer(req, res, body) {
     if (outage[2] === "down") down.add(outage[1]);
     else down.delete(outage[1]);
     code = 204;
+  } else if (req.method === "POST" && slow) {
+    const ms = Number(url.searchParams.get("ms"));
+    const from = url.searchParams.get("path") ?? "/";
+    const known = Object.keys(ROUTES).some((each) => each.split(" ")[1].startsWith(from));
+    if (slow[1]) hold = null;
+    else if (Number.isInteger(ms) && ms > 0 && ms <= LONGEST && known) hold = { ms, from };
+    else [code, value] = BAD;
+    code ??= 204;
   } else if (route) [code, value] = route({ body, member, query: url.searchParams });
   // Go's own answers, which are words and not JSON.
   else [code, value] = Object.keys(ROUTES).some((each) => each.endsWith(` ${pathname}`)) ? [405, "Method Not Allowed\n"] : [404, "404 page not found\n"];
   const text = value === undefined ? "" : typeof value === "string" ? value : JSON.stringify(value);
   const type = typeof value === "string" ? "text/plain; charset=utf-8" : "application/json";
-  res.writeHead(code, value === undefined ? {} : { "Content-Type": type, "Cache-Control": "no-store" });
-  res.end(text);
-  log({ method: req.method, path: req.url, member, body, status: code });
+  const send = () => {
+    res.writeHead(code, value === undefined ? {} : { "Content-Type": type, "Cache-Control": "no-store" });
+    res.end(text);
+    log({ method: req.method, path: req.url, member, body, status: code });
+  };
+  if (route && hold && pathname.startsWith(hold.from)) setTimeout(send, hold.ms);
+  else send();
 }
 
 serve({ portFile: process.argv[2], answer });

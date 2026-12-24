@@ -130,7 +130,7 @@ export function reduce(picks: Picks, action: Action): Picks {
 
 // Every game across the chosen Teams, once each, in start order. A game
 // between two chosen Teams is one game.
-export function allGames(teams: readonly Chosen[]): Game[] {
+export function allGames(teams: readonly { games: readonly Game[] }[]): Game[] {
   const byId = new Map<string, Game>();
   for (const t of teams) for (const g of t.games) if (!byId.has(g.id)) byId.set(g.id, g);
   return [...byId.values()].sort((a, b) => a.start.localeCompare(b.start));

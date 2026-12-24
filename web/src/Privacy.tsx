@@ -6,13 +6,14 @@ import { Robot } from "./Robot";
 // describes what the site does today, checked against the code (issue #5).
 // Add to Google Calendar has its own topic (#52, ADR 0007), and so does Add
 // to iCloud Calendar (ADR 0012), which covers its daily update (ADR 0015) and
-// the email when the league moves a game (ADR 0017).
+// the emails when the league moves a game (ADR 0017) and when the update
+// stops (ADR 0022).
 
 // Where privacy questions and membership-removal requests go.
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-12-18", label: "18 December 2026" };
+const UPDATED = { iso: "2026-12-24", label: "24 December 2026" };
 
 type Topic = {
   id: string;
@@ -32,7 +33,8 @@ const TOPICS = [
           can use, and when Craig added them or last changed their Tools. When Craig adds a Member on the site, The
           Lobby emails them their invite from lobby@craigdevjohnson.com, through Fastmail, Craig’s email provider.
           When a Member turns on daily calendar updates, The Lobby emails them what changed when the league moves a
-          game it tracks in their Google or iCloud calendar. It sends no other email to that address.
+          game it tracks in their Google or iCloud calendar. It also emails them once if it turns those updates off
+          because it can no longer use their connection. It sends no other email to that address.
         </p>
         <p>
           Cloudflare emails you a one-time code and sets a sign-in cookie of its own. The Lobby then sets a cookie
@@ -181,8 +183,8 @@ const TOPICS = [
           If Craig gives you Let’s Plan Soccer, The Lobby keeps the Teams you remember with your address.
         </p>
         <p>
-          Let’s Plan Soccer checks those Team IDs with the league for a daily update, when you open The VIP Lobby, or
-          when a calendar app fetches an existing Member link. When a Team moves to its next Session, The Lobby keeps
+          Let’s Plan Soccer checks those Team IDs with the league for a daily update, when you open The VIP Lobby or
+          press <strong>Next games</strong> there, or when a calendar app fetches an existing Member link. When a Team moves to its next Session, The Lobby keeps
           the new Team ID and the one before it.
         </p>
       </>
@@ -213,13 +215,14 @@ const TOPICS = [
           Lobby see your list of calendars and see and change events in all of them; Google doesn’t limit it to one
           calendar. The Lobby writes your checked games when you press Add. If you turn on daily updates, it also adds
           upcoming games for your remembered teams, moves games when the league changes their time or field, and emails
-          you what changed. Both use the calendar you pick.
+          you what changed. Both use the calendar you pick. If The Lobby can no longer use your Google sign-in, it turns
+          daily updates off and emails you once.
         </p>
         <p>
           The Lobby keeps, with your address, your Google account’s address, the calendar you picked, and Google’s
           access for The Lobby, encrypted with a key kept apart from it. For daily updates it keeps your switch setting,
-          event IDs and each tracked game’s time and field. Let’s Plan Soccer sees only your Teams and games, never
-          your Google account.
+          event IDs and each tracked game’s time and field, and, if it turned them off, that it still has to email you.
+          Let’s Plan Soccer sees only your Teams and games, never your Google account.
         </p>
       </>
     ),
@@ -255,15 +258,16 @@ const TOPICS = [
           The Lobby uses it only to list your calendars and to add and update the games you add, in the calendar you
           pick, when you press Add. If you turn the daily update on, The Lobby also uses it once a day, whether or not
           you’re here, to add new games of your remembered teams to that calendar and to move a game there when the
-          league moves it. It then emails you what changed, at the address you sign in to The Lobby with.
+          league moves it. It then emails you what changed, at the address you sign in to The Lobby with. If it can no
+          longer use the password, it turns the daily update off and emails you once.
         </p>
         <p>
           The Lobby keeps, with your address, your Apple Account email, the calendar you picked, where Apple keeps your
           calendars, and the app-specific password, encrypted with a key kept apart from it. For the daily update it
           also keeps whether it’s on and a list of what it has added (game IDs and Team IDs, and each game’s time and
-          field, no more), so it never adds a game twice and can tell when the league moves one. It never asks for or
-          keeps your Apple Account’s own password. Let’s Plan Soccer sees only your Teams and games, never your Apple
-          Account.
+          field, no more), so it never adds a game twice and can tell when the league moves one. If it turned the update
+          off, it also keeps that it still has to email you. It never asks for or keeps your Apple Account’s own
+          password. Let’s Plan Soccer sees only your Teams and games, never your Apple Account.
         </p>
       </>
     ),

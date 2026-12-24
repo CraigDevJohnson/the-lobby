@@ -162,6 +162,9 @@ async function withPage(run, work) {
       await cdp.send("Browser.setPermission", { permission: { name }, setting: "denied", origin: addressOf(run) });
     }
     const page = await Page.attach(cdp, run.browser.targetId, addressOf(run));
+    // The device `browser device` chose. The browser forgets it too when the
+    // connection closes, so it is said every time, before the page is driven.
+    await page.become(run.device || {});
     return await work(page);
   } finally {
     cdp.close();
