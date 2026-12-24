@@ -49,8 +49,8 @@ To start it again:
 If you'd rather leave it off, there is nothing to do.
 `,
 	} {
-		got := stoppedEmail("https://next.example.com/", "friend@example.com", provider)
-		if got != (invite.Email{To: "friend@example.com", Subject: stopSubject, Body: want}) {
+		got := stoppedEmail("https://next.example.com/", "friend@example.test", provider)
+		if got != (invite.Email{To: "friend@example.test", Subject: stopSubject, Body: want}) {
 			t.Errorf("%s: to %q, subject %q, body:\n%s\nwant:\n%s", provider, got.To, got.Subject, got.Body, want)
 		}
 	}

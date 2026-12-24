@@ -969,32 +969,32 @@ func TestDailyStoppedIsMarkedAndClearedConditionally(t *testing.T) {
 		put             func(*Dynamo, bool) error
 		read            func(*Dynamo) (bool, error)
 	}{
-		"google": {"google#player@example.com", "token",
+		"google": {"google#player@example.test", "token",
 			func(d *Dynamo) error {
-				return d.UpdateGoogleDaily(ctx, Google{Email: "Player@example.com", Token: "sealed", ConnectionID: "one", DailyRevision: 4, DailyStopped: true})
+				return d.UpdateGoogleDaily(ctx, Google{Email: "Player@example.test", Token: "sealed", ConnectionID: "one", DailyRevision: 4, DailyStopped: true})
 			},
 			func(d *Dynamo) error {
-				return d.ClearGoogleDailyStopped(ctx, Google{Email: "Player@example.com", Token: "sealed", ConnectionID: "one"})
+				return d.ClearGoogleDailyStopped(ctx, Google{Email: "Player@example.test", Token: "sealed", ConnectionID: "one"})
 			},
 			func(d *Dynamo, stopped bool) error {
-				return d.PutGoogle(ctx, Google{Email: "player@example.com", DailyStopped: stopped})
+				return d.PutGoogle(ctx, Google{Email: "player@example.test", DailyStopped: stopped})
 			},
 			func(d *Dynamo) (bool, error) {
-				g, err := d.GetGoogle(ctx, "player@example.com")
+				g, err := d.GetGoogle(ctx, "player@example.test")
 				return g.DailyStopped, err
 			}},
-		"icloud": {"icloud#player@example.com", "password",
+		"icloud": {"icloud#player@example.test", "password",
 			func(d *Dynamo) error {
-				return d.UpdateICloudDaily(ctx, ICloud{Email: "Player@example.com", Password: "sealed", ConnectionID: "one", DailyRevision: 4, DailyStopped: true})
+				return d.UpdateICloudDaily(ctx, ICloud{Email: "Player@example.test", Password: "sealed", ConnectionID: "one", DailyRevision: 4, DailyStopped: true})
 			},
 			func(d *Dynamo) error {
-				return d.ClearICloudDailyStopped(ctx, ICloud{Email: "Player@example.com", Password: "sealed", ConnectionID: "one"})
+				return d.ClearICloudDailyStopped(ctx, ICloud{Email: "Player@example.test", Password: "sealed", ConnectionID: "one"})
 			},
 			func(d *Dynamo, stopped bool) error {
-				return d.PutICloud(ctx, ICloud{Email: "player@example.com", DailyStopped: stopped})
+				return d.PutICloud(ctx, ICloud{Email: "player@example.test", DailyStopped: stopped})
 			},
 			func(d *Dynamo) (bool, error) {
-				i, err := d.GetICloud(ctx, "player@example.com")
+				i, err := d.GetICloud(ctx, "player@example.test")
 				return i.DailyStopped, err
 			}},
 	} {
