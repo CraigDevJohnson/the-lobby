@@ -2,11 +2,11 @@
 // is written YYYY-MM-DD, so days compare as text. No DOM here, so Node's test
 // runner can check it (boiseDay.test.ts).
 
+const BOISE = new Intl.DateTimeFormat("en-US", { timeZone: "America/Boise", year: "numeric", month: "2-digit", day: "2-digit" });
+
 // today is the day it is in Boise.
 export function today(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Boise", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(now);
+  const parts = BOISE.formatToParts(now);
   return ["year", "month", "day"].map((field) => parts.find((p) => p.type === field)?.value).join("-");
 }
 

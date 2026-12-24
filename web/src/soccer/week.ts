@@ -2,6 +2,7 @@
 // the next seven Boise dates. Nothing here touches the page or sends a
 // request. The reads are handed in, so the tests run it whole.
 
+import { addDays, today } from "../boiseDay.ts";
 import { problemOf, ToolError } from "./api.ts";
 import { allGames, listNames, plural, unchosenRememberedTeams, type Game, type Problem } from "./logic.ts";
 
@@ -80,25 +81,11 @@ export type Week = {
 
 export const WEEK_DATES = 7;
 
-const BOISE_DATE = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/Boise",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-// The date Boise's calendar shows at an instant, whatever zone the device is in.
-function boiseDate(at: number): string {
-  const part: Record<string, string> = {};
-  for (const p of BOISE_DATE.formatToParts(at)) part[p.type] = p.value;
-  return `${part.year}-${part.month}-${part.day}`;
-}
-
 // Today in Boise and the six dates after it. They are counted on the
 // calendar, not in hours, so a day that is 23 or 25 hours long is one day.
 export function weekDates(now: Date): string[] {
-  const [year, month, day] = boiseDate(now.getTime()).split("-").map(Number);
-  return Array.from({ length: WEEK_DATES }, (_, i) => new Date(Date.UTC(year, month - 1, day + i)).toISOString().slice(0, 10));
+  const first = today(now);
+  return Array.from({ length: WEEK_DATES }, (_, i) => addDays(first, i));
 }
 
 // A game is over once its end has passed. One with no usable end is over
@@ -116,11 +103,12 @@ export function weekOf(teams: readonly WeekTeam[], now: Date): Week {
   const read = teams.flatMap((t) => (t.read.state === "ready" ? [t.read] : []));
   const timed = allGames(read)
     .map((game) => ({ game, at: Date.parse(game.start) }))
-    .filter(({ game, at }) => Number.isFinite(at) && !isOver(game, now.getTime()) && dates.includes(boiseDate(at)))
+    .filter(({ game, at }) => Number.isFinite(at) && !isOver(game, now.getTime()))
+    .map(({ game, at }) => ({ game, at, date: today(new Date(at)) }))
+    .filter(({ date }) => dates.includes(date))
     .sort((a, b) => a.at - b.at || a.game.id.localeCompare(b.game.id));
   const days: { date: string; games: Game[] }[] = [];
-  for (const { game, at } of timed) {
-    const date = boiseDate(at);
+  for (const { game, date } of timed) {
     if (days.at(-1)?.date !== date) days.push({ date, games: [] });
     days.at(-1)!.games.push(game);
   }
