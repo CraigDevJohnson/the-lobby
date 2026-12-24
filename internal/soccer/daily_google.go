@@ -28,7 +28,7 @@ func (t *Tool) DailyGoogle(ctx context.Context) error {
 	for _, c := range all {
 		updateDaily(d, dailyCalendar[google.Event]{
 			email:    c.Email,
-			history:  dailyHistory{c.Daily, c.Written, c.Times},
+			history:  dailyHistory{c.Daily, c.Written, c.Times, c.DailyStopped},
 			upcoming: d.upcomingGoogle,
 			current: func() (bool, error) {
 				live, err := t.Store.GetGoogle(ctx, c.Email)
@@ -36,9 +36,14 @@ func (t *Tool) DailyGoogle(ctx context.Context) error {
 			},
 			open: func() (dailyWriter[google.Event], error) { return d.openGoogle(c, settings) },
 			save: func(ctx context.Context, h dailyHistory) error {
-				c.Daily, c.Written, c.Times = h.on, h.written, h.times
+				c.Daily, c.Written, c.Times, c.DailyStopped = h.on, h.written, h.times, h.untold
 				return t.Store.UpdateGoogleDaily(ctx, c)
 			},
+			untold: func() (bool, error) {
+				live, err := t.Store.GetGoogle(ctx, c.Email)
+				return live.DailyStopped && sameGoogle(c, live), err
+			},
+			told: func(ctx context.Context) error { return t.Store.ClearGoogleDailyStopped(ctx, c) },
 		})
 	}
 	d.report()
