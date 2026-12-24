@@ -1053,6 +1053,17 @@ a:hover {
   }
 }
 
+/* A tile with Next games has two stops. Each shows its own ring, since the
+   selector, or a ring around the tile, can't say which of them has the focus. */
+.lobby-cabinet .tool-card:has(.tool-card-more) .tactile:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
+.lobby-cabinet .tool-card:has(.tool-card-more) .tactile:focus-visible::before {
+  outline-color: transparent;
+}
+
 /* Next games (#241): the one control a tile carries beside Open, drawn as the
    quiet button. Open's hit area covers the whole tile, so this sits above it,
    and it wraps instead of pushing the tile wider. */

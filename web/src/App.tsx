@@ -7,8 +7,9 @@ import { VipLobby, type LobbyState } from "./VipLobby";
 import { takeSignInNotice, type SignInNotice } from "./signin";
 import { VisitorWelcome } from "./Welcome";
 
-// refocus marks an answer that came while focus was in the problem block,
-// which the answer takes away: focus goes on to the new view's heading.
+// refocus marks an answer that came while focus was in the problem block or in
+// the Next games sheet. When the answer takes that away, focus goes on to the
+// new view's heading.
 type View = ({ kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby: LobbyState }) & { refocus?: boolean };
 
 // The server sends this checking state, rather than the public welcome, when
@@ -32,7 +33,8 @@ export function App() {
     try {
       const me = await fetchMe();
       if (id !== latestCheck.current) return;
-      const refocus = problem.current?.contains(document.activeElement) === true;
+      const held = document.activeElement;
+      const refocus = problem.current?.contains(held) === true || held?.closest(".week-sheet") != null;
       const notice = arrived.current;
       arrived.current = undefined;
       if (me.role === "member") {
@@ -116,9 +118,11 @@ export function App() {
     document.title = PAGES[view.kind === "lobby" ? "checking" : "welcome"].title;
   }, [view.kind]);
 
-  // Runs in the commit that takes the problem block away.
+  // Runs in the commit that takes the problem block or the sheet away. A sheet
+  // the same Member still has stays, with its focus.
   useLayoutEffect(() => {
-    if (view.refocus) document.getElementById(view.kind === "lobby" ? "your-tools" : "welcome-title")?.focus();
+    if (!view.refocus || document.activeElement !== document.body) return;
+    document.getElementById(view.kind === "lobby" ? "your-tools" : "welcome-title")?.focus();
   }, [view]);
 
   return view.kind === "welcome" ? (
