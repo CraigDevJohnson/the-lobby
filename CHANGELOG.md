@@ -21,8 +21,8 @@ What has changed on the site, newest first. The site has no version numbers: eve
 - Minecraft Admin links each World’s enabled mod count to its switches. Backups explains how to check a World before a restore. Goals checks edited fields as you leave them and shows the last day in words. Section links stay in reach on wide screens, and the phone header takes less space.
 - Minecraft Admin keeps **Sections** in reach on phones. **Alt+/** focuses **Find a mod**. Goal drafts warn before you leave, Creative shows Ledger’s next setting, and the restore question explains who can stop the World.
 - Minecraft Admin shows each World’s family goal before you open its editor. New goals suggest a target for the activity and ask whether to show usernames and scores. Section links work on arrival, and a restore asks you to confirm the World and backup time.
-- The dev site returns `410 Gone` for one retired Session link. Other links and the production site are unchanged.
-- On Let’s Plan Soccer, an underline marks **Remaining games** or **All games**. The calendar choices now appear in rows, with the selected choice in bold.
+- The dev site returns `410 Gone` for one retired Session link. Other links and the production site are unchanged (#326).
+- On Let’s Plan Soccer, an underline marks **Remaining games** or **All games**. The calendar choices now appear in rows, with the selected choice in bold (#323).
 - Creative’s family goal can now count **Blocks placed** by hand. Commands don’t count. Until Creative stops with Ledger on and reports a placement count, Minecraft Admin keeps the current goal and explains how to try again.
 - The Minecraft Launcher shows a family goal for each World that has one, such as “Mine 200 diamond ore blocks”, with the family’s total against its target and when it ends, and, when the goal’s leaderboard is on, a leaderboard of who contributed with each player’s username and score. Only signed-in Members with Minecraft access see it. In Minecraft Admin, **Goals** sets what counts, the target, the last day and whether the leaderboard shows, and clears a goal. Privacy says who sees the names (#281).
 - In Lobby Admin, choose **Copy invite** in the row of a Member who is signed in on no device to copy their sign-in instructions again, without removing them or sending another email. If the browser won’t copy, the line is selected under their row for you to copy yourself (#240).
@@ -44,7 +44,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 - **Open Foundry** now points to the current join page even when The Lobby can’t check the server’s status (#252).
 - The Landing page explains how to sign in with an emailed code and what to do if the address you used wasn’t invited (#251).
 - Protect the site table in dev and production against deletion and give the Owner up to 35 days to recover lost records, including wish lists (#250).
-- Dev and production use one private S3 list for Family devices access. A missing or invalid list stops the plan. Deploy checks that production uses the same version as dev (ADR 0020).
+- Dev and production use one private S3 list for Family devices access. A missing or invalid list stops the plan. Deploy checks that production uses the same version as dev (#289, ADR 0020).
 
 - On Let's Plan Soccer, a Member whose Google Calendar or iCloud Calendar status check fails or stalls for 12 seconds now gets **Retry Google Calendar** or **Retry iCloud Calendar** under Remembered teams, even before choosing a Team. A retry checks only that calendar and keeps the chosen Teams, checked games, the other calendar and daily update settings. A calendar that is turned off offers no retry (#230).
 - In Wish Lists, **Find a gift** shows available wishes across the family's lists, grouped by recipient. Filter by budget or occasion, open a wish in its list, and return to the same search (#229).
