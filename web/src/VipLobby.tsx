@@ -48,8 +48,6 @@ export function VipLobby({
           <Marquee>
             <h1 className="lobby-title">The VIP Lobby</h1>
           </Marquee>
-          {/* The line stays when empty, so the cabinet doesn't move when the Tools arrive. */}
-          <p className="lobby-lead">{shown.length > 1 && "Choose a Tool."}</p>
         </div>
         <div className="lobby-collection">
           {/* One status from checking to ready, so the Tools' arrival is

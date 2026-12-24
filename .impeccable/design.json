@@ -260,7 +260,7 @@
       },
       "lead": {
         "displayName": "Lead",
-        "purpose": "The welcome purpose line (34ch measure); the lobby lead and guidance lines run smaller (1.1875rem, 600)."
+        "purpose": "The welcome purpose line (34ch measure); guidance lines run smaller (1.1875rem, 600)."
       },
       "body": {
         "displayName": "Body",
