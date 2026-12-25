@@ -33,7 +33,7 @@ The Owner's page at `/lobby/admin` for inviting and removing Members and choosin
 
 **Sign-in session**:
 The stretch of time during which the site keeps recognising a Member after they sign in.
-A Member sees their other Sign-in sessions as devices on Your devices (`/account`), which is a page, not a Tool, and can sign them out (ADR 0021).
+A Member sees their Sign-in sessions as devices on Your devices (`/account`), which is a page, not a Tool, and can sign out one of the others or all of them (ADR 0021).
 _Avoid_: Session (on its own), login
 
 ### Soccer
