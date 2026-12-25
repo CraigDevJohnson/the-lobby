@@ -93,7 +93,7 @@ const MUTATIONS = [
   [SHELL, 'marked("started") || say()', "{}", "refused: a script that the browser asks for again by itself, and isn't answered, ends in a message"],
   [SHELL, 'target.rel === "modulepreload" && own(target.href) && deadline()', "{}", "refused: a script that the browser asks for again by itself, and isn't answered, ends in a message"],
   // What it takes for a file.
-  [SHELL, 'answer.headers.get("content-type").includes(type) && ', "", "refused: a stylesheet that comes back as a page after a refusal ends in a message, and the page is loaded once"],
+  [SHELL, 'answer.headers.get("content-type").toLowerCase().includes(type) && ', "", "refused: a stylesheet that comes back as a page after a refusal ends in a message, and the page is loaded once"],
   [SHELL, "if (empty(sheet)) throw", "if (false) throw", "refused: index.css with nothing in it ends in a message, and the page is loaded once"],
   ["web/src/main.tsx", "if (!screen.type) {", "if (false) {", "refused: a script that comes back without its screen after two refusals ends in a message, and the page is loaded once"],
   [FIRST, "now.drawn && ", "", "refused: a page with nothing drawn in it is not taken for open"],

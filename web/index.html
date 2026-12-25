@@ -23,7 +23,7 @@
         const marked = (name) => performance.getEntriesByName(name).length > 0;
         // Not a file that Cloudflare or an extension added.
         const own = (href) => href.startsWith(`${location.origin}/assets/`);
-        const text = (type) => (answer) => answer.ok && answer.headers.get("content-type").includes(type) && answer.text();
+        const text = (type) => (answer) => answer.ok && answer.headers.get("content-type").toLowerCase().includes(type) && answer.text();
 
         // Asks until an answer will do, or until the time is up. Each wait lets
         // the site finish the page's other files. A redirect is not followed: one
@@ -64,6 +64,8 @@
           };
           line.append("This page didn’t finish loading. ", button);
           document.body.prepend(line);
+          // Another file can still come late, and the page is then whole.
+          addEventListener("started", () => [...document.querySelectorAll('link[rel="stylesheet"]')].some((each) => own(each.href) && empty(each)) || line.remove());
         };
 
         // The page has one deadline, from its first file that fails. Chrome asks
@@ -94,13 +96,15 @@
           if (starting || marked("started")) return;
           starting = true;
           const copies = {};
+          // Its own time, since the page's may be up by now.
+          const time = soon();
           const copy = (code) => {
             const linked = code.replace(/(?:\.|\/assets)\/([\w-]+\.js)/g, (name, file) => copies[file] ?? name);
             return URL.createObjectURL(new Blob([linked], { type: "text/javascript" }));
           };
           // The page links a file after the ones it imports.
           const files = [...document.querySelectorAll('link[rel="modulepreload"]')].map((each) => each.href).filter(own);
-          const codes = await Promise.all(files.map((href) => ask(href, text("javascript"))));
+          const codes = await Promise.all(files.map((href) => ask(href, text("javascript"), time)));
           files.forEach((href, i) => (copies[href.split("/").pop()] = copy(codes[i])));
           await import(copy(document.getElementById("entry").textContent));
         };

@@ -57,3 +57,4 @@ if (root.firstElementChild) {
   createRoot(root).render(tree);
 }
 performance.mark("started");
+dispatchEvent(new Event("started"));
