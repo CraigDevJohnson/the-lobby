@@ -52,20 +52,23 @@ type dailyRun struct {
 	members, added, already, failed, skipped, switchedOff int
 	moved, missing, emailed, notified                     int
 	stopped                                               string
-	// mailFailed holds back emails about stopped updates once a send has
-	// failed: each can wait for the next run, and a mail server that doesn't
-	// answer would take the run's time from the other Members.
-	mailFailed bool
+	// emailFailed counts the emails whose send returned an error. Once it is
+	// above 0, emails about stopped updates are held back: each can wait for
+	// the next run, and a mail server that doesn't answer would take the run's
+	// time from the other Members.
+	emailFailed int
 }
 
 func (d *dailyRun) report() {
 	if d.stopped == "" && d.ctx.Err() != nil {
 		d.stopped = outOfTime
 	}
-	// The iCloud verification wizard reads these keys.
+	// The iCloud verification wizard reads these keys. The daily-runs alarm
+	// counts the healthy lines (infra/modules/site/alarms.tf).
 	d.t.Log.Info(d.label(), "members", d.members, "added", d.added, "already", d.already, "failed", d.failed,
 		"skipped", d.skipped, "switched_off", d.switchedOff, "stopped", d.stopped,
-		"moved", d.moved, "missing", d.missing, "emailed", d.emailed, "notified", d.notified)
+		"moved", d.moved, "missing", d.missing, "emailed", d.emailed, "notified", d.notified,
+		"email_failed", d.emailFailed, "healthy", d.stopped == "" && d.failed == 0 && d.emailFailed == 0)
 }
 
 func (d *dailyRun) label() string { return "soccer: daily " + d.provider + " update" }
@@ -211,7 +214,7 @@ func updateDaily[E any](d *dailyRun, cal dailyCalendar[E]) {
 	if len(changes) > 0 && t.Email != nil {
 		if err := t.Email(ctx, movedEmail(t.BaseURL, cal.email, d.provider, changes)); err != nil {
 			d.t.Log.Warn(d.label()+": the email about moved games wasn't sent", "err", err)
-			d.mailFailed = true
+			d.emailFailed++
 		} else {
 			d.emailed++
 		}
@@ -227,7 +230,7 @@ func updateDaily[E any](d *dailyRun, cal dailyCalendar[E]) {
 // moment old, so the mark is read again first.
 func tellStopped[E any](d *dailyRun, cal dailyCalendar[E]) {
 	t, ctx := d.t, d.ctx
-	if t.Email == nil || d.mailFailed || ctx.Err() != nil {
+	if t.Email == nil || d.emailFailed > 0 || ctx.Err() != nil {
 		return
 	}
 	if untold, err := cal.untold(); err != nil || !untold {
@@ -239,7 +242,7 @@ func tellStopped[E any](d *dailyRun, cal dailyCalendar[E]) {
 		return
 	}
 	if err := t.Email(ctx, stoppedEmail(t.BaseURL, cal.email, d.provider)); err != nil {
-		d.mailFailed = true
+		d.emailFailed++
 		d.notTold(err)
 		return
 	}

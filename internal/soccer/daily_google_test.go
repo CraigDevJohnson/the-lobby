@@ -149,10 +149,16 @@ func TestDailyGoogleRetriesAfterProviderLimitAndHonorsSwitchOff(t *testing.T) {
 	if !c.Daily || !slices.Equal(c.Written, uids("123456")) || len(g.events[familyCalendar]) != 1 {
 		t.Fatalf("after rate limit: history %v, calendar %v", c.Written, g.events)
 	}
+	if line := m.closing(); !strings.Contains(line, `"stopped":"Google said to slow down",`) || !strings.HasSuffix(line, `"email_failed":0,"healthy":false}`) {
+		t.Fatalf("after rate limit: closing line: %s", line)
+	}
 	g.onEventSave, g.limited = nil, false
 	c = runGoogle(t, m)
 	if !slices.Equal(c.Written, uids("123456", "456789")) || len(g.events[familyCalendar]) != 2 {
 		t.Fatalf("retry: history %v, calendar %v", c.Written, g.events)
+	}
+	if line := m.closing(); !strings.HasSuffix(line, `"email_failed":0,"healthy":true}`) {
+		t.Fatalf("retry: closing line: %s", line)
 	}
 
 	m.league.during = func() {
