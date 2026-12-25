@@ -46,6 +46,7 @@ resource "cloudflare_zero_trust_gateway_settings" "account" {
       header_text     = "This site is blocked by the family filter."
       footer_text     = "Ask a parent if you need it for school."
       mailto_address  = ""
+      mailto_subject  = ""
       suppress_footer = false
 
       # The redirect mode's two fields, unused here, written as Cloudflare
@@ -58,11 +59,15 @@ resource "cloudflare_zero_trust_gateway_settings" "account" {
   # The provider reads the whole settings object back from the API, so a
   # setting this root does not declare would otherwise plan as a removal
   # on every run. Everything but the five above stays as the dashboard has
-  # it. Within the block page, its logo and background colour are not
-  # declared, so a plan removes any the dashboard has set.
+  # it. That includes the block page's logo and background colour, which
+  # are the page's look and are set in the dashboard: Cloudflare refuses a
+  # customised block page without both ("incomplete custom block page
+  # settings"), so they cannot be left out of the request.
   lifecycle {
     ignore_changes = [
       settings.antivirus,
+      settings.block_page.background_color,
+      settings.block_page.logo_path,
       settings.body_scanning,
       settings.browser_isolation,
       settings.custom_certificate,

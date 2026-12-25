@@ -154,6 +154,7 @@ func TestKidsProfile(t *testing.T) {
 		"allowEraseContentAndSettings":            false,
 		"allowUIConfigurationProfileInstallation": false,
 		"allowAccountModification":                false,
+		"allowCloudPrivateRelay":                  false,
 		"allowAppInstallation":                    true,
 	}
 	got := map[string]any{}

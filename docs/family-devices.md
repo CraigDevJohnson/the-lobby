@@ -30,7 +30,7 @@ The order matters. Up to iPadOS 26 a backup can carry whether the iPad was super
 3. Erase it: Settings › General › Transfer or Reset iPad › Erase All Content and Settings, with the iPad's passcode and its Apple Account password. Leave it on "Hello" and connect it to the Mac.
 4. In Apple Configurator, select the iPad and choose Prepare. Manual Configuration, with Supervise devices on and "Allow devices to pair with other computers" off. "Do not enroll in Device Management". Skip the Managed Apple Account sign-in. A new organization with only its name filled in, and "Generate a new supervision identity"; the second iPad takes the same organization. Skip no Setup Assistant panes, so the restore choice still appears.
 5. Set the iPad up again: "Set Up Without Another Device", then "From iCloud Backup" on the Transfer Your Apps & Data screen, and the backup from step 3.2. Never restore from a backup on the Mac: Configurator's restore leaves a supervised device unsupervised, and the Finder's can.
-6. Check for "This iPad is supervised" at the top of Settings. Check Find My and iCloud Backup before installing. The profile blocks account changes, erasing the iPad from Settings, deleting apps, adding VPN configurations and installing more profiles by hand. It locks the family's DNS filter, limits adult websites in Safari and prevents removal on the iPad. It also adds the Gateway root certificate, so a blocked site shows [the family's block page](#the-kids-block-page).
+6. Check for "This iPad is supervised" at the top of Settings. Check Find My and iCloud Backup before installing. The profile blocks account changes, erasing the iPad from Settings, deleting apps, adding VPN configurations, iCloud Private Relay and installing more profiles by hand. It locks the family's DNS filter, limits adult websites in Safari and prevents removal on the iPad. It also adds the Gateway root certificate, so a blocked site shows [the family's block page](#the-kids-block-page).
 7. On the Mac, open `https://craigdevjohnson.com/admin` and sign in as an adult. Choose **Download iPad profile**. In Configurator, select the iPad and choose **Add**, then **Profiles**. Choose `kids-ipad.mobileconfig`. Configurator [trusts the profile's certificate](https://support.apple.com/en-us/102390) as it installs it. For a first installation you can also [use Safari on the iPad](#install-with-safari), and then turn on full trust for the Cloudflare Gateway certificate by hand, as in step 4.3. Check for **Family iPad** under **VPN & Device Management**. Before handing the iPad back, [sign out of Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/#log-out-as-a-user) on the iPad if you signed in there. This ends the Access sign-in across applications.
 8. In Configurator, Settings › Organizations › the organization › the Gear button › Export Organization. Keep the file and its password somewhere other than the Mac: with pairing to other computers off, another Mac needs this organization before it can manage these iPads.
 
@@ -132,10 +132,19 @@ A site the family filter blocks on an iPad shows a page that says "This site is 
 For iPads that got their profile before #284, in this order:
 
 1. Deploy the site, then download the new `kids-ipad.mobileconfig` on the Mac and add it to each iPad in Configurator (section 6). Nothing changes on the iPad yet.
-2. Run `task infra:zero-trust:plan` and read it. It should change the Gateway settings' block page and the two kids' block policies, and nothing else. If the dashboard's block page had a logo or a background colour, the plan removes it. Then `task infra:zero-trust:apply`.
+2. Run `task infra:zero-trust:plan` and read it. It should change the Gateway settings' block page and the two kids' block policies, and nothing else. The page's logo and background colour stay as the dashboard has them; Cloudflare needs both set. Then `task infra:zero-trust:apply`.
 3. On one iPad, run the two Safari checks in the [verification checklist](#verification-checklist).
 
 Applied the other way round, a blocked site shows a certificate warning until the iPad has the new profile. The site stays blocked either way.
+
+### iCloud Private Relay
+
+With Private Relay on, Safari opens a site through Apple's relay whenever its lookup gets an address. The block page's answer is an address, so Safari opened the real site that the filter had blocked. The iPad's lookups still appear as blocked in the Gateway DNS log, and other apps stay blocked. Two things turn Relay off for the kids:
+
+- The kids' profile turns it off on a supervised iPad. An iPad that got its profile before this needs the profile again (section 6).
+- The policy "Family kids: block iCloud Private Relay" (`infra/zero-trust`) stops the Kids location from resolving [the two names Apple gives](https://developer.apple.com/support/prepare-your-network-for-icloud-private-relay/) for turning Relay off on a network. It shows no block page, because that answer would be an address too. It is meant for an iPad that is not supervised, and it is not proven yet: Apple asks for a "no such name" or an empty answer, and Gateway answers a block with `0.0.0.0`. After the apply, run the check below on an iPad without the profile's restriction. If Relay stays on, only supervision and the profile turn it off.
+
+To check an iPad, open `https://www.cloudflare.com/cdn-cgi/trace` in Safari there and on a Mac on the same Wi-Fi. A different `ip=` line on the iPad that changes when the page reloads means Relay is still on.
 
 ## Verification checklist
 
@@ -145,7 +154,7 @@ On an iPad:
 - Settings shows "This iPad is supervised" under the Search field.
 - Settings › General › VPN & Device Management › the profile shows no Remove button.
 - A VPN app from the App Store cannot add a VPN configuration.
-- In Safari, a gambling site shows the family's block page with no certificate warning. A warning means the certificate is not trusted: reinstall the profile with Configurator.
+- In Safari, a gambling site shows the family's block page with no certificate warning. A warning means the certificate is not trusted: reinstall the profile with Configurator. The real site means [iCloud Private Relay](#icloud-private-relay) is on.
 - In Safari, an ordinary site still loads.
 - Settings › General › Transfer or Reset iPad › Erase All Content and Settings is greyed out.
 - Zero Trust › Insights › Logs › DNS shows the iPad's queries under the Kids location.
