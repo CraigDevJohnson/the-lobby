@@ -274,8 +274,8 @@ func (d *Dynamo) CreateMember(ctx context.Context, m Member) error {
 // Taking Foundry's player grant away also withdraws the card its Member
 // published, in one transaction, so no group's players get a card whose
 // writer has lost the grant. That transaction holds who the group's writer
-// is and not the recap's revision, so the writer's own saves cannot refuse it
-// (lostFoundry).
+// is and not the recap's revision, so the writer's own saves do not fail its
+// condition (lostFoundry).
 func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
 	tools, err := attributevalue.Marshal(nonNil(read.Tools))
 	if err != nil {

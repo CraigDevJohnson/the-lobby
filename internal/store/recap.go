@@ -550,11 +550,14 @@ func (d *Dynamo) recapAction(read, next FoundryRecap) (types.TransactWriteItem, 
 // lostFoundry is the recap's part of a write that takes Foundry's player grant
 // from m, for the record as read. It holds who the writer is, which only the
 // Owner changes, and never the revision, which the writer moves with every
-// save: nothing the writer does refuses it. For the writer it is one update
+// save. So no save, publish or withdrawal of the writer's fails its condition.
+// One that is under way at the same moment can still cancel the transaction,
+// which is then tried again (recapWithMember). For the writer it is one update
 // that takes the card away and moves the revision. So the draft stays as it
-// was last saved, a card published after the read goes too, and a save made
-// from an earlier copy is refused. For anyone else it changes nothing, and
-// holds that they are still not the writer.
+// was last saved, a card published after the read goes too, with the time it
+// was published as the time it went, and a save made from an earlier copy is
+// refused. For anyone else it changes nothing, and holds that they are still
+// not the writer.
 func (d *Dynamo) lostFoundry(read FoundryRecap, m RecapMember) (types.TransactWriteItem, error) {
 	if read.Revision == 0 {
 		// No record names no writer. It is held to there being none still.

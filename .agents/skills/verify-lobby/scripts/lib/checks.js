@@ -513,7 +513,7 @@ async function table(bench) {
 
 // What storecheck shows last: taking Foundry's player grant away is not held
 // to the recap's revision, which the recap's writer moves with every save.
-const UNHELD = "store: no write between a read of the recap and the write after it holds up a change to a Member";
+const UNHELD = "store: no write between a read of the recap and the write after it holds up taking Foundry from a Member";
 
 // The site's two stores, asked the same things (storecheck/main.go).
 async function store(bench) {
@@ -525,7 +525,7 @@ async function store(bench) {
     const status = await done.ended;
     const said = done.read();
     if (!/answered every one alike/.test(said)) return bench.is("store: both stores answer the same calls alike", false, `exit ${status}: ${said}`);
-    if (status !== 0 || !/held up a change to a Member/.test(said)) return bench.is(UNHELD, false, `exit ${status}: ${said}`);
+    if (status !== 0 || !/held up taking Foundry from a Member/.test(said)) return bench.is(UNHELD, false, `exit ${status}: ${said}`);
     // The next seed starts from an empty table.
     if (seed < 3) {
       const ids = [];

@@ -124,7 +124,7 @@ func main() {
 		fmt.Printf("seed %d: a write that got between a read of the recap and the write after it: %s\n", *seed, got)
 		os.Exit(1)
 	}
-	fmt.Printf("seed %d: no write between a read of the recap and the write after it held up a change to a Member\n", *seed)
+	fmt.Printf("seed %d: no write between a read of the recap and the write after it held up taking Foundry from a Member\n", *seed)
 }
 
 func pick[T any](p *pair, from []T) T { return from[p.r.Intn(len(from))] }
@@ -798,12 +798,13 @@ func gapCard(session int) store.RecapCard {
 	return store.RecapCard{Session: session, PlayedOn: "2026-12-12", LastDecision: "You kept the brass key.", Objective: "Reach the Hollow Bell.", OpenQuestion: "Who puts out the lanterns?"}
 }
 
-// gaps shows what a change to a Member does when another write lands between
-// the DynamoDB store's read of the recap and the write that follows it. A
-// write that takes Foundry's player grant away is held to who the group's
-// writer is and not to the revision, which the writer moves with every save.
-// So nothing the writer does holds it up, and none of it brings a card back.
-// It answers what went wrong, or nothing.
+// gaps shows what taking Foundry's player grant from a Member does when
+// another write lands between the DynamoDB store's read of the recap and the
+// write that follows it. That write is held to who the group's writer is and
+// not to the revision, which the writer moves with every save. So no save or
+// publish of the writer's holds it up, and none brings a card back. It shows
+// nothing about a removal, whose cleanup still checks the revision. It answers
+// what went wrong, or nothing.
 func (p *pair) gaps(options dynamodb.Options) string {
 	gap := &between{}
 	options.HTTPClient = gap
@@ -848,10 +849,17 @@ func (p *pair) gaps(options dynamodb.Options) string {
 		return writer, player, read, err == nil
 	}
 	// The write, with whatever then does landing after its reads of the recap.
+	// It answers an error too when the table still keeps the grant after it.
 	take := func(from store.Member, then func()) error {
 		gap.then = then
 		defer func() { gap.then = nil }()
-		return late.ReplaceMember(p.ctx, from, without(from))
+		if err := late.ReplaceMember(p.ctx, from, without(from)); err != nil {
+			return err
+		}
+		if now, err := p.dynamo.GetMember(p.ctx, from.Email); err != nil || slices.Contains(now.Tools, store.FoundryGrant) {
+			return fmt.Errorf("the table still keeps the grant: %v %v", now.Tools, err)
+		}
+		return nil
 	}
 	once := func(then func()) func() {
 		return func() {
