@@ -19,8 +19,8 @@
 //   the site's role cannot perform one, ADR 0011)
 //
 //   conditions: attribute_exists(a), attribute_not_exists(a),
-//               attribute_type(a, :type), contains(a, :v) on a list, a = :v,
-//               joined with AND, OR, NOT and brackets
+//               attribute_type(a, :type), contains(a, :v) on a list or a set
+//               of strings, a = :v, joined with AND, OR, NOT and brackets
 //   updates:    SET a = :v, REMOVE a, ADD a :number
 //   answers:    ReturnValues ALL_NEW on an UpdateItem, and nothing otherwise;
 //               ReturnValuesOnConditionCheckFailure ALL_OLD on an UpdateItem,
@@ -39,10 +39,10 @@
 // write. DynamoDB may do that for a moment after any write. Code that needs a
 // strong read and does not ask for one shows it here.
 //
-// It keeps a Member record, and an address in another record's key, email or
-// owner, only for an address that ends in .test, so a real person's address
-// cannot become a Member's in a run. What counts is the record a write would
-// leave, however it is written.
+// It keeps a Member record, and an address in another record's key, email,
+// owner or members, only for an address that ends in .test, so a real
+// person's address cannot become a Member's in a run. What counts is the
+// record a write would leave, however it is written.
 //
 // Anything else is refused with a ValidationException that says the stand-in
 // does not implement it, and logged. That is on purpose: a change to the
@@ -254,7 +254,8 @@ function equal(a, b) {
 function contains(held, wanted) {
   // A null is none of the types contains() looks into, so it holds nothing.
   if (!held || typeOf(held) === "NULL") return false;
-  if (typeOf(held) !== "L") throw notImplemented("contains() on anything but a list");
+  if (typeOf(held) === "SS") return typeOf(wanted) === "S" && held.SS.includes(wanted.S);
+  if (typeOf(held) !== "L") throw notImplemented("contains() on anything but a list or a set of strings");
   return held.L.some((each) => equal(each, wanted));
 }
 
@@ -527,6 +528,10 @@ function mayBeKept(record) {
   if (id.includes("@") && !ADDRESS.test(id.slice(id.lastIndexOf("#") + 1))) throw real();
   for (const name of ["email", "owner"]) {
     if (record[name] && typeof record[name].S === "string" && !ADDRESS.test(record[name].S)) throw real();
+  }
+  // A managed list's co-editors, each a generation and an address.
+  for (const member of (record.members && record.members.SS) || []) {
+    if (!ADDRESS.test(member.slice(member.lastIndexOf("#") + 1))) throw real();
   }
 }
 

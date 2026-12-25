@@ -157,8 +157,8 @@ func TestAFullListFitsInOneItem(t *testing.T) {
 
 // attributeSize is a value's size as DynamoDB counts it: a string's UTF-8
 // bytes, a number's 1 byte per two significant digits and 1 more, 1 for a
-// boolean or null, and for a list or map 3 bytes, plus 1 byte and its name
-// for each member.
+// boolean or null, a set's strings together, and for a list or map 3 bytes,
+// plus 1 byte and its name for each member.
 func attributeSize(v types.AttributeValue) int {
 	switch v := v.(type) {
 	case *types.AttributeValueMemberS:
@@ -168,6 +168,8 @@ func attributeSize(v types.AttributeValue) int {
 		return (len(digits)+1)/2 + 1
 	case *types.AttributeValueMemberBOOL, *types.AttributeValueMemberNULL:
 		return 1
+	case *types.AttributeValueMemberSS:
+		return len(strings.Join(v.Value, ""))
 	case *types.AttributeValueMemberL:
 		n := 3
 		for _, e := range v.Value {

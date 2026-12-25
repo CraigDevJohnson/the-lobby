@@ -461,8 +461,9 @@ func TestListWishListsShowsLiveMembershipsLists(t *testing.T) {
 	if err := json.Unmarshal([]byte((*bodies)[0]), &scan); err != nil {
 		t.Fatal(err)
 	}
-	if len(ops) != 1 || ops[0] != "Scan" || !scan.ConsistentRead || scan.FilterExpression != "#kind = :member OR #kind = :wish OR #kind = :holds" ||
-		scan.ExpressionAttributeValues[":member"]["S"] != "member" || scan.ExpressionAttributeValues[":wish"]["S"] != "wish" || scan.ExpressionAttributeValues[":holds"]["S"] != "wishholds" {
+	if len(ops) != 1 || ops[0] != "Scan" || !scan.ConsistentRead || scan.FilterExpression != "#kind = :member OR #kind = :wish OR #kind = :holds OR #kind = :editors" ||
+		scan.ExpressionAttributeValues[":member"]["S"] != "member" || scan.ExpressionAttributeValues[":wish"]["S"] != "wish" || scan.ExpressionAttributeValues[":holds"]["S"] != "wishholds" ||
+		scan.ExpressionAttributeValues[":editors"]["S"] != "wisheditors" {
 		t.Fatalf("sent %v %s", ops, (*bodies)[0])
 	}
 

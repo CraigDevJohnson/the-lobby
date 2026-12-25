@@ -96,7 +96,7 @@ func (t *Tool) setShare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "send a saved list and a share action")
 		return
 	}
-	by, ok := t.editor(w, m, body.Kind)
+	by, ok := t.editor(w, r, m, editLists, listRef{ID: body.ID, Kind: body.Kind})
 	if !ok {
 		return
 	}

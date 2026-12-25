@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { limit, type ListInput, type Wish, type WishInput, type WishList } from "./api.ts";
-import { editorSpot, isDraft, isRemoval, moveDestinations, moveSharing, moveWish, otherEditableLists, placeWish, rebase, removalWords, selectedDestination, type Edit } from "./edit.ts";
+import { editorsLine, editorSpot, isDraft, isRemoval, moveDestinations, moveSharing, moveWish, otherEditableLists, placeWish, rebase, removalWords, selectedDestination, withSaved, type Edit } from "./edit.ts";
 
 const amazon = "https://www.amazon.com/hz/wishlist/ls/EXAMPLE123";
 const a: WishInput = { id: "a".repeat(32), title: "A" };
@@ -275,4 +275,31 @@ test("every removal says it can’t be undone, names what goes and offers to kee
     assert.match(words.confirm, /^Remove /);
   }
   assert.equal(isRemoval({ kind: "notes", list: list(1) }), false);
+});
+
+test("a managed list's header names its other editors, Craig first for anyone else", () => {
+  const line = (canManage: boolean, unnamed: number, ...names: string[]) => editorsLine({ names, unnamed }, canManage);
+  assert.equal(line(true, 0), "");
+  assert.equal(line(true, 0, "Mom"), "Also edited by Mom");
+  assert.equal(line(true, 0, "Mom", "Grandma"), "Also edited by Mom and Grandma");
+  assert.equal(line(true, 1), "Also edited by 1 other person");
+  assert.equal(line(false, 0), "Also edited by Craig");
+  assert.equal(line(false, 0, "Grandma"), "Also edited by Craig and Grandma");
+  assert.equal(line(false, 2, "Grandma"), "Also edited by Craig, Grandma, and 2 other people");
+});
+
+test("a saved list keeps the editors the page had until an answer names others", () => {
+  const other = { ...list(1, a), id: "2".repeat(32) };
+  const mom = { names: ["Mom"], unnamed: 0 };
+  const lists = [{ ...list(3, a), editors: mom }, other];
+  const after = (...saved: WishList[]) => withSaved(lists, saved);
+
+  const moved = after(list(4), { ...other, revision: 2, wishes: [a, b] });
+  assert.deepEqual(moved.map(({ revision, wishes, editors }) => ({ revision, titles: titles({ ...other, wishes }), editors })), [
+    { revision: 4, titles: "", editors: mom },
+    { revision: 2, titles: "A B", editors: undefined },
+  ]);
+  assert.deepEqual(after({ ...list(4, a), editors: { names: [], unnamed: 0 } })[0].editors, { names: [], unnamed: 0 });
+  assert.equal(after({ ...list(4, a), editable: false })[0].editors, undefined);
+  assert.equal(after({ ...list(1), id: "3".repeat(32) }).length, 3);
 });

@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Craig can choose who else edits a managed wish list, so a second parent can keep a child’s list. Open **List settings** on the list, then **Editors**. An editor changes, shares and moves wishes on that list as on their own. The list tells its editors who else edits it, by the names of their own lists. Privacy says who can edit a managed list (#262, ADR 0019).
 - Wish Lists no longer has **Play Whose wish?** in production. The game stays on the dev site, and Privacy no longer describes it (#350).
 - The Owner gets an email when the site keeps answering with errors, when its server fails or is refused a run, and when a daily calendar update falls short (#260).
 - Let’s Plan Soccer tells you as it opens when the league’s schedule service isn’t answering, before you search, with a link to the league. The warning goes once the league answers. A Team whose games didn’t load now has that link too, and a league that is slow to fail is no longer reported as Let’s Plan Soccer being down. This needs the updated soccer backend (#341).

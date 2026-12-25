@@ -517,12 +517,17 @@ func (m *Memory) ListWishLists(_ context.Context) ([]WishList, error) {
 }
 
 // editing reports whether by is still the Member the request checked, with
-// every grant the change needs: the check each wish list write makes, under
-// the same lock as the write.
+// every grant and list to co-edit the change needs: the check each wish list
+// write makes, under the same lock as the write.
 func (m *Memory) editing(by WishEditor) bool {
 	email := NormalizeEmail(by.Email)
 	mem, ok := m.members[email]
-	return ok && !m.removing[email] && mem.Generation == by.Generation && holds(mem.Tools, by.Need)
+	if !ok || m.removing[email] || mem.Generation != by.Generation || !holds(mem.Tools, by.Need) {
+		return false
+	}
+	return !slices.ContainsFunc(by.CoEdits, func(id string) bool {
+		return !slices.Contains(m.wishes[managedWishKey(id)].Editors, by.coEditor())
+	})
 }
 
 func (m *Memory) allowed(fences []wishFence) error {
@@ -605,6 +610,16 @@ func (m *Memory) SetWishShare(_ context.Context, by WishEditor, target WishList,
 	return m.changeWish(shareWish(by, target, share))
 }
 
+func (m *Memory) SetWishCoEditors(_ context.Context, by WishEditor, target WishList, editors []WishCoEditor) (WishList, error) {
+	return m.changeWish(setCoEditors(by, target, editors))
+}
+
+func (m *Memory) WishCoEditors(_ context.Context, listID string) ([]WishCoEditor, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.wishes[managedWishKey(listID)].Editors), nil
+}
+
 func (m *Memory) SetWishPurchase(_ context.Context, target WishList, token string, shopper *WishEditor, p WishPurchase) (WishList, error) {
 	return m.changeWish(purchaseWish(target, token, shopper, p))
 }
@@ -634,7 +649,7 @@ func (m *Memory) GetSharedWishList(_ context.Context, token string) (WishList, e
 func (m *Memory) PutWishList(_ context.Context, l WishList) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	l.Owner = NormalizeEmail(l.Owner)
+	l.Owner, l.Editors = NormalizeEmail(l.Owner), coEditorSet(l.Editors)
 	key, err := wishKey(l.Kind, l.ID, l.Owner, l.OwnerGeneration)
 	if err != nil {
 		return err
