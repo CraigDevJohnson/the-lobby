@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
 import { emailProblem, MINECRAFT, type Pending, type Roster } from "./members";
-import { CopyInvite } from "./CopyInvite";
+import { CopyInvite, EmailInvite } from "./CopyInvite";
 import { Jump, PlayerFields, rowOf, ToolBoxes } from "./parts";
 
 // What the last add did (text), with the address it found already a Member
@@ -16,6 +16,7 @@ export function Invite({
   allowlist,
   onAdd,
   onTyped,
+  onEmail,
 }: {
   roster: Roster;
   pending: Pending | null;
@@ -23,6 +24,7 @@ export function Invite({
   allowlist: boolean;
   onAdd: (email: string, tools: string[], player?: Player) => Promise<boolean>;
   onTyped: () => void;
+  onEmail: (email: string) => void;
 }) {
   const [email, setEmail] = useState("");
   const [tools, setTools] = useState<string[]>([]);
@@ -142,7 +144,11 @@ export function Invite({
             </>
           )}
         </p>
-        {added?.invite && <CopyInvite key={added.invite} text={added.invite} shown />}
+        {added?.invite && (
+          <CopyInvite key={added.invite} text={added.invite} shown>
+            {roster.sendsEmail && added.invitee && <EmailInvite who={added.invitee} pending={pending} onEmail={onEmail} />}
+          </CopyInvite>
+        )}
         <p role="status">{added?.player}</p>
       </div>
     </section>

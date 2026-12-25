@@ -16,7 +16,8 @@ export type Member = {
   devices: number;
 };
 
-export type Roster = { you: string; members: Member[] };
+// sendsEmail: whether this site can email an invite, so the page offers to.
+export type Roster = { you: string; members: Member[]; sendsEmail: boolean };
 
 // The one change on its way. Every control waits for it, and when the site's
 // answer leaves it in doubt the page names it.
@@ -27,7 +28,9 @@ export type Pending =
   // An add, with its player's trip to the allowlist when one was typed.
   | { kind: "add"; email: string }
   // A row's player on its way to the allowlist.
-  | { kind: "allowlist"; email: string };
+  | { kind: "allowlist"; email: string }
+  // An invite on its way to a Member again.
+  | { kind: "invite"; email: string };
 
 // rowsOf names the list's rows, so a line said about one list can tell when
 // a Member has come or gone since. Changes to their Tools don't count.
@@ -84,7 +87,7 @@ function date(raw: unknown): Date | null {
 // Z. A Member without a readable address is left out; anything else
 // unreadable makes the whole list null.
 export function parseRoster(raw: unknown): Roster | null {
-  const r = (raw ?? {}) as { you?: unknown; members?: unknown };
+  const r = (raw ?? {}) as { you?: unknown; members?: unknown; sends_email?: unknown };
   if (typeof r.you !== "string" || !Array.isArray(r.members)) return null;
   const members: Member[] = [];
   for (const entry of r.members) {
@@ -97,7 +100,7 @@ export function parseRoster(raw: unknown): Roster | null {
   }
   const you = r.you;
   members.sort((a, b) => Number(b.email === you) - Number(a.email === you) || (a.email < b.email ? -1 : a.email > b.email ? 1 : 0));
-  return { you, members };
+  return { you, members, sendsEmail: r.sends_email === true };
 }
 
 // Grants the page has no box for (known lists the ones it has), which the
@@ -156,7 +159,8 @@ export function offersSignOut(r: Roster, email: string): boolean {
   return !!m && m.devices > (m.email === r.you ? 1 : 0);
 }
 
-// offersInvite says whether that row offers Copy invite: someone else who is
+// offersInvite says whether that row offers the invite again, to copy or to
+// email: someone else who is
 // signed in on no device, so the line to send may still be needed. The page
 // can't tell that they never signed in, only that they are not now.
 export function offersInvite(r: Roster, email: string): boolean {
@@ -210,11 +214,19 @@ export function unsureNote(p: Pending): string {
       return `We couldn’t tell whether ${p.email} was added.`;
     case "allowlist":
       return `We couldn’t tell whether ${p.email}’s player is on the allowlist.`;
+    case "invite":
+      return `We couldn’t tell whether the invite to ${p.email} was sent.`;
   }
 }
 
+// What a problem panel says of a change in doubt. The list shows what became
+// of any change but an email, which it can't tell.
+export const doubtNote = (p: Pending) =>
+  p.kind === "invite" ? unsureNote(p) : `${unsureNote(p)} Retry to see what the site has.`;
+
 // What the page says once a Retry has read the list after such a change.
-export const checkedNote = (p: Pending) => `${unsureNote(p)} The list now shows what the site has.`;
+export const checkedNote = (p: Pending) =>
+  p.kind === "invite" ? inviteOutcome(p.email, "unavailable", true) : `${unsureNote(p)} The list now shows what the site has.`;
 
 // listFailedNote is said when the Members can't be read: the change in doubt
 // (unsure) when there is one. Without one it promises only that reading
@@ -266,8 +278,8 @@ export function grantOutcome(email: string, tool: string, granted: boolean, code
   }
 }
 
-// Whether the site emailed a new Member their invite (ADR 0014). An add's
-// answer says, except where the site sends no email.
+// Whether the site emailed a Member their invite (ADR 0014). The answer to an
+// add, or to an invite sent again, says, except where the site sends no email.
 export type InviteEmail = "sent" | "failed";
 
 // What the page says after an add. The invite line follows in every case,
@@ -288,6 +300,23 @@ export function addOutcome(email: string, code: string, invite?: InviteEmail): s
       return "One of those Tools isn’t offered any more. The list has been read again.";
     default:
       return `We couldn’t tell whether ${email} was added. The list has been read again and shows what the site has.`;
+  }
+}
+
+// What the page says after emailing a Member's invite again. Where it didn't
+// go, or may not have, the line to copy is there to send another way.
+export function inviteOutcome(email: string, code: string, listed: boolean, invite?: InviteEmail): string {
+  switch (code) {
+    case "":
+      return invite === "sent"
+        ? `The invite to ${email} is on its way by email.`
+        : `The email to ${email} didn’t send. Try again, or copy the invite and send it yourself.`;
+    case "not_member":
+      return listed ? `No email was sent: ${email} is being removed, or was removed and invited again.` : `${email} isn’t a Member any more, so no email was sent.`;
+    case "no_email":
+      return "This site doesn’t send email. Copy the invite and send it yourself.";
+    default:
+      return `We couldn’t tell whether the invite to ${email} was sent. If you email it again, they may get it twice.`;
   }
 }
 
@@ -355,8 +384,8 @@ export function signOutOutcome(email: string, self: boolean, code: string, liste
 }
 
 // One answer from the site: the list, a reason the change was refused, or
-// why the page can't show the Members at all. An add's list also says how
-// the invite email went.
+// why the page can't show the Members at all. The list after an add or an
+// invite sent again also says how the email went.
 export type Answer =
   | { kind: "roster"; roster: Roster; invite?: InviteEmail }
   | { kind: "refused"; code: string }
@@ -366,7 +395,7 @@ export type Answer =
   | { kind: "unavailable" };
 
 // The reasons a change is refused that the page can explain.
-const REFUSALS = new Set(["already_member", "invalid_email", "unknown_tool", "not_member", "self", "owner_command"]);
+const REFUSALS = new Set(["already_member", "invalid_email", "unknown_tool", "not_member", "self", "owner_command", "no_email"]);
 
 export function readAnswer(status: number, body: unknown): Answer {
   if (status === 200) {
@@ -403,3 +432,4 @@ export const addMember = (email: string, tools: string[]) => ask("/add", { email
 export const removeMember = (email: string) => ask("/remove", { email });
 export const setGrant = (email: string, tool: string, granted: boolean) => ask("/grant", { email, tool, granted });
 export const signOutMember = (email: string) => ask("/sign-out", { email });
+export const emailInvite = (email: string) => ask("/invite", { email });

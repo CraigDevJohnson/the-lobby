@@ -4,10 +4,12 @@ import { TOOLS, type ToolEntry } from "../tools.ts";
 import {
   addOutcome,
   checkedNote,
+  doubtNote,
   listFailedNote,
   emailProblem,
   grantOutcome,
   invitedWithoutPlayer,
+  inviteOutcome,
   inviteText,
   isListed,
   lastHereLine,
@@ -102,6 +104,35 @@ test("readAnswer reads whether an add's invite email went", () => {
     assert.ok(answer.kind === "roster");
     assert.equal(answer.invite, undefined);
   }
+});
+
+test("the page offers to email an invite only where the site says it can", () => {
+  const roster = { you: "a@b.co", members: [] };
+  assert.equal(parseRoster({ ...roster, sends_email: true })?.sendsEmail, true);
+  for (const sends_email of [undefined, false, "yes"]) assert.equal(parseRoster({ ...roster, sends_email })?.sendsEmail, false);
+  assert.deepEqual(readAnswer(409, { code: "no_email" }), { kind: "refused", code: "no_email" });
+});
+
+test("inviteOutcome says whether the invite went again, and what to do when it didn't", () => {
+  const kid = "kid@example.com";
+  assert.equal(inviteOutcome(kid, "", true, "sent"), "The invite to kid@example.com is on its way by email.");
+  assert.equal(
+    inviteOutcome(kid, "", true, "failed"),
+    "The email to kid@example.com didn’t send. Try again, or copy the invite and send it yourself.",
+  );
+  assert.match(inviteOutcome(kid, "not_member", false), /isn’t a Member any more, so no email was sent/);
+  assert.match(inviteOutcome(kid, "not_member", true), /^No email was sent: /);
+  assert.match(inviteOutcome(kid, "no_email", true), /doesn’t send email/);
+  // An answer that never came may still have sent it, and the list can't tell.
+  const unsure = "We couldn’t tell whether the invite to kid@example.com was sent.";
+  const p: Pending = { kind: "invite", email: kid };
+  assert.equal(inviteOutcome(kid, "unavailable", true), `${unsure} If you email it again, they may get it twice.`);
+  assert.equal(doubtNote(p), unsure);
+  assert.equal(checkedNote(p), `${unsure} If you email it again, they may get it twice.`);
+  assert.equal(
+    doubtNote({ kind: "remove", email: kid }),
+    "We couldn’t tell whether kid@example.com was removed. Retry to see what the site has.",
+  );
 });
 
 test("addOutcome says whether the invite went by email", () => {

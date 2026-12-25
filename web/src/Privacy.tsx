@@ -15,7 +15,7 @@ import { Robot } from "./Robot";
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-12-24", label: "24 December 2026" };
+const UPDATED = { iso: "2026-12-25", label: "25 December 2026" };
 
 type Topic = {
   id: string;
@@ -33,7 +33,8 @@ const TOPICS = [
         <p>
           Craig invites each Member by email address. For each Member, The Lobby keeps that address, which Tools they
           can use, and when Craig added them or last changed their Tools. When Craig adds a Member on the site, The
-          Lobby emails them their invite from lobby@craigdevjohnson.com, through Fastmail, Craig’s email provider.
+          Lobby emails them their invite from lobby@craigdevjohnson.com, through Fastmail, Craig’s email provider. Craig
+          can send that invite again.
           When a Member turns on daily calendar updates, The Lobby emails them what changed when the league moves a
           game it tracks in their Google or iCloud calendar. It also emails them once if it turns those updates off
           because it can no longer use their connection. It sends no other email to that address.
