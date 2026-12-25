@@ -6,6 +6,7 @@ package session
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"net/http"
@@ -118,6 +119,14 @@ func (m *Manager) endHeld(ctx context.Context, r *http.Request) error {
 		return err
 	}
 	return nil
+}
+
+// DeviceKey names a session on its Member's own page (ADR 0021), where its ID
+// may not go: the ID is the cookie's value. The key is a one-way hash of it,
+// so it can't be turned back into the ID and is worth nothing as a cookie.
+func DeviceKey(id string) string {
+	sum := sha256.Sum256([]byte("the-lobby device key:" + id))
+	return base64.RawURLEncoding.EncodeToString(sum[:16])
 }
 
 func (m *Manager) setCookie(w http.ResponseWriter, value string, maxAge time.Duration) {
