@@ -28,16 +28,36 @@ resource "cloudflare_zero_trust_gateway_settings" "account" {
     # number into the plan ("inconsistent result after apply"). Its one
     # setting stays as the dashboard has it (ignored below).
     extended_email_matching = { enabled = false }
+
+    # The page a blocked site shows on the kids' iPads (#284), which trust
+    # the Gateway root through their profile. Only a DNS block policy that
+    # asks for it shows it (rule_settings.block_page_enabled in
+    # dns_policies.tf); without it Gateway answers 0.0.0.0 and the browser
+    # shows its own connection error. No mailto address: the kids' profile
+    # blocks adding Mail accounts, so the link would lead nowhere.
+    # suppress_footer hides the details at the foot of the page; they stay.
+    #
+    # Dashboard: Zero Trust > Reusable components > Custom pages > Gateway
+    # block page.
+    block_page = {
+      enabled         = true
+      mode            = "customized_block_page"
+      name            = "Blocked by the family filter"
+      header_text     = "This site is blocked by the family filter."
+      footer_text     = "Ask a parent if you need it for school."
+      mailto_address  = ""
+      suppress_footer = false
+    }
   }
 
   # The provider reads the whole settings object back from the API, so a
   # setting this root does not declare would otherwise plan as a removal
-  # on every run. Everything but the four above stays as the dashboard has
-  # it.
+  # on every run. Everything but the five above stays as the dashboard has
+  # it. Within the block page, its logo and background colour are not
+  # declared, so a plan removes any the dashboard has set.
   lifecycle {
     ignore_changes = [
       settings.antivirus,
-      settings.block_page,
       settings.body_scanning,
       settings.browser_isolation,
       settings.custom_certificate,

@@ -87,7 +87,8 @@ func payloads(t *testing.T, top map[string]any) map[string]map[string]any {
 }
 
 func TestKidsProfile(t *testing.T) {
-	out, err := Kids{DoHURL: kidsDoH}.Render()
+	caPEM, der := testCertificate(t)
+	out, err := Kids{DoHURL: kidsDoH, GatewayRootCA: caPEM}.Render()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,14 +109,24 @@ func TestKidsProfile(t *testing.T) {
 	commonKeys(t, "profile", top)
 
 	ps := payloads(t, top)
-	if len(ps) != 3 {
-		t.Fatalf("payload types %v, want DNS, restrictions and web filter", keysOf(ps))
+	if len(ps) != 4 {
+		t.Fatalf("payload types %v, want the certificate, DNS, restrictions and web filter", keysOf(ps))
 	}
 	for typ, p := range ps {
 		commonKeys(t, typ, p)
 		if id, _ := p["PayloadIdentifier"].(string); !strings.HasPrefix(id, "com.craigdevjohnson.family.kids-ipad.") {
 			t.Errorf("%s: identifier %q is not under the profile's", typ, id)
 		}
+	}
+
+	// Exactly one root certificate, and it is the configured one: payloads
+	// fails on a repeated type, so one entry here is one in the profile.
+	cert := ps["com.apple.security.root"]
+	if got, _ := cert["PayloadContent"].([]byte); !bytes.Equal(got, der) {
+		t.Fatalf("certificate PayloadContent is not the input certificate's DER (%d bytes vs %d)", len(got), len(der))
+	}
+	if cert["PayloadCertificateFileName"] != "cloudflare-gateway-ca.cer" {
+		t.Fatalf("PayloadCertificateFileName = %v", cert["PayloadCertificateFileName"])
 	}
 
 	dns := ps["com.apple.dnsSettings.managed"]
@@ -222,24 +233,13 @@ func TestAdultProfile(t *testing.T) {
 	}
 }
 
-// The certificate payload belongs to the adult profile only.
-func TestOnlyTheAdultProfileCarriesTheCertificate(t *testing.T) {
-	out, err := Kids{DoHURL: kidsDoH}.Render()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, has := payloads(t, parse(t, out))["com.apple.security.root"]; has {
-		t.Fatal("the kids profile must carry no certificate")
-	}
-}
-
 // Two renders with the same inputs are byte for byte the same, so a new
 // install replaces the installed profile rather than adding a second one,
 // and the two profiles never share an identifier or a UUID.
 func TestRendersAreStable(t *testing.T) {
 	caPEM, _ := testCertificate(t)
-	kids1, _ := Kids{DoHURL: kidsDoH}.Render()
-	kids2, _ := Kids{DoHURL: kidsDoH}.Render()
+	kids1, _ := Kids{DoHURL: kidsDoH, GatewayRootCA: caPEM}.Render()
+	kids2, _ := Kids{DoHURL: kidsDoH, GatewayRootCA: caPEM}.Render()
 	if !bytes.Equal(kids1, kids2) {
 		t.Fatal("two kids renders differ")
 	}
@@ -281,7 +281,7 @@ func TestInputsAreChecked(t *testing.T) {
 		"query":           "https://kids.cloudflare-gateway.com/dns-query?x=1",
 		"upper case":      "https://KIDS.cloudflare-gateway.com/dns-query",
 	} {
-		if _, err := (Kids{DoHURL: url}).Render(); err == nil || errors.Is(err, ErrNotConfigured) {
+		if _, err := (Kids{DoHURL: url, GatewayRootCA: caPEM}).Render(); err == nil || errors.Is(err, ErrNotConfigured) {
 			t.Errorf("%s: %q accepted (err %v)", name, url, err)
 		}
 		if _, err := (Adult{DoHURL: url, GatewayRootCA: caPEM}).Render(); err == nil || errors.Is(err, ErrNotConfigured) {
@@ -292,7 +292,7 @@ func TestInputsAreChecked(t *testing.T) {
 		t.Errorf("surrounding whitespace refused: %v", err)
 	}
 
-	if _, err := (Kids{}).Render(); !errors.Is(err, ErrNotConfigured) {
+	if _, err := (Kids{GatewayRootCA: caPEM}).Render(); !errors.Is(err, ErrNotConfigured) {
 		t.Errorf("empty kids endpoint: err %v, want ErrNotConfigured", err)
 	}
 	if _, err := (Adult{GatewayRootCA: caPEM}).Render(); !errors.Is(err, ErrNotConfigured) {
@@ -300,6 +300,9 @@ func TestInputsAreChecked(t *testing.T) {
 	}
 	if _, err := (Adult{DoHURL: adultsDoH}).Render(); !errors.Is(err, ErrNotConfigured) {
 		t.Errorf("missing certificate: err %v, want ErrNotConfigured", err)
+	}
+	if _, err := (Kids{DoHURL: kidsDoH}).Render(); !errors.Is(err, ErrNotConfigured) {
+		t.Errorf("missing certificate on the kids profile: err %v, want ErrNotConfigured", err)
 	}
 
 	for name, cert := range map[string]string{
@@ -311,6 +314,9 @@ func TestInputsAreChecked(t *testing.T) {
 	} {
 		if _, err := (Adult{DoHURL: adultsDoH, GatewayRootCA: cert}).Render(); err == nil || errors.Is(err, ErrNotConfigured) {
 			t.Errorf("%s: accepted (err %v)", name, err)
+		}
+		if _, err := (Kids{DoHURL: kidsDoH, GatewayRootCA: cert}).Render(); err == nil || errors.Is(err, ErrNotConfigured) {
+			t.Errorf("%s: accepted by the kids profile (err %v)", name, err)
 		}
 	}
 	if _, err := ParseCertificate("\n" + caPEM + "\n\n"); err != nil {

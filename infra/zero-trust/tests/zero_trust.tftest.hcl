@@ -191,6 +191,46 @@ run "the_kids_allows_run_before_every_kids_policy" {
   }
 }
 
+run "kids_block_policies_show_the_family_block_page" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for p in [
+        cloudflare_zero_trust_gateway_policy.kids_block_content,
+        cloudflare_zero_trust_gateway_policy.kids_block_security,
+      ] : p.action == "block" && p.rule_settings.block_page_enabled == true && length(trimspace(p.rule_settings.block_reason)) > 0
+    ])
+    error_message = "Every kids' block policy must enable the block page and give a reason, so a blocked site does not look like a broken network (#284)."
+  }
+
+  assert {
+    condition = alltrue([
+      for p in [
+        cloudflare_zero_trust_gateway_policy.kids_safesearch,
+        cloudflare_zero_trust_gateway_policy.kids_youtube_restricted,
+        cloudflare_zero_trust_gateway_policy.adults_block_security,
+      ] : p.rule_settings == null
+    ])
+    error_message = "Only the kids' block policies carry rule settings: the block page is settable only on a DNS block, and the adults' policy stays as it was."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_gateway_settings.account.settings.block_page.enabled == true && cloudflare_zero_trust_gateway_settings.account.settings.block_page.mode == "customized_block_page"
+    error_message = "The account's block page must be on, as Cloudflare's own page with the family's text."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_gateway_settings.account.settings.block_page.header_text == "This site is blocked by the family filter." && cloudflare_zero_trust_gateway_settings.account.settings.block_page.footer_text == "Ask a parent if you need it for school."
+    error_message = "The block page must say who blocked the site and whom to ask."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_gateway_settings.account.settings.block_page.mailto_address == ""
+    error_message = "The block page must carry no mailto link: the kids' profile blocks adding Mail accounts."
+  }
+}
+
 run "do_not_inspect_covers_cloudflares_list_and_nothing_else_by_default" {
   command = plan
 

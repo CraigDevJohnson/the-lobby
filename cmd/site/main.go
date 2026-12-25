@@ -93,7 +93,9 @@ const usage = `usage:
   site member add <email> [tool ...]   invite a Member, or set their Tools
   site member remove <email>           remove a Member (their Sign-in sessions stop working at once)
   site member list
-  site profile kids [--out FILE]       write the kids iPad profile from KIDS_DOH_URL
+  site profile kids [--out FILE] [--ca-file FILE]
+                                       write the kids iPad profile from KIDS_DOH_URL and
+                                       GATEWAY_ROOT_CA_PEM, or the certificate file named
   site profile adult [--out FILE] [--ca-file FILE]
                                        write the adult iPhone profile from ADULTS_DOH_URL and
                                        GATEWAY_ROOT_CA_PEM, or the certificate file named`
@@ -205,23 +207,23 @@ func profileCommand(cfg app.Config, args []string) error {
 		data []byte
 		err  error
 	)
+	ca := cfg.GatewayRootCA
+	if *caFile != "" {
+		pemText, readErr := os.ReadFile(*caFile)
+		if readErr != nil {
+			return readErr
+		}
+		ca = string(pemText)
+	}
 	switch which {
 	case "kids":
 		name = profile.KidsFileName
-		data, err = profile.Kids{DoHURL: cfg.KidsDoHURL}.Render()
+		data, err = profile.Kids{DoHURL: cfg.KidsDoHURL, GatewayRootCA: ca}.Render()
 		if errors.Is(err, profile.ErrNotConfigured) {
-			return fmt.Errorf("%w: set KIDS_DOH_URL to the Kids location's DNS over HTTPS address", err)
+			return fmt.Errorf("%w: set KIDS_DOH_URL to the Kids location's DNS over HTTPS address and GATEWAY_ROOT_CA_PEM (or --ca-file) to the Gateway root certificate", err)
 		}
 	case "adult":
 		name = profile.AdultFileName
-		ca := cfg.GatewayRootCA
-		if *caFile != "" {
-			pemText, readErr := os.ReadFile(*caFile)
-			if readErr != nil {
-				return readErr
-			}
-			ca = string(pemText)
-		}
 		data, err = profile.Adult{DoHURL: cfg.AdultsDoHURL, GatewayRootCA: ca}.Render()
 		if errors.Is(err, profile.ErrNotConfigured) {
 			return fmt.Errorf("%w: set ADULTS_DOH_URL to the Adults location's DNS over HTTPS address and GATEWAY_ROOT_CA_PEM (or --ca-file) to the Gateway root certificate", err)
