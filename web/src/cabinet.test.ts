@@ -12,7 +12,7 @@ const desktop = [box(0, 0), box(214, 0), box(428, 0), box(0, 300, 307), box(321,
 // one of the admin grants.
 const threeOverOne = [box(0, 0), box(214, 0), box(428, 0), box(0, 300, 628)];
 
-// A tablet's two columns: Foundry alone on the second row, then both Admin Tools.
+// A tablet's two columns: the third of Your Tools alone on the second row, then both Admin Tools.
 const tablet = [box(0, 0, 300), box(314, 0, 300), box(0, 214, 300), box(0, 500, 300), box(314, 500, 300)];
 
 // All seven Tools in three columns, as measured at 1440x900 (#201): Wish

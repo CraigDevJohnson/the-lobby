@@ -1,7 +1,9 @@
 import type { PrivacyTopic } from "./Privacy";
 
-// The Tools in display order. Go uses these entries for grants, invitations,
-// page routes and sign-in returns. Each API checks its own access (ADR 0003).
+// The Tools in display order, which The VIP Lobby, Lobby Admin's boxes and the
+// invite email share: A to Z by name within each section (#336). Go uses these
+// entries for grants, invitations, page routes and sign-in returns. Each API
+// checks its own access (ADR 0003).
 //
 // `ready` keeps a Tool out of The VIP Lobby until its destination exists:
 // a grant alone never shows a card that leads nowhere.
@@ -28,6 +30,11 @@ export type ToolEntry = {
 
 export const TOOLS: readonly ToolEntry[] = [
   {
+    id: "foundry", name: "Foundry", href: "/foundry",
+    section: "yours", glyph: "foundry", ready: true,
+    privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/foundry/server",
+  },
+  {
     id: "soccer", name: "Let’s Plan Soccer", href: "/soccer", tagline: "Link. Plan. Score",
     section: "yours", glyph: "calendar", ready: true,
     privacyTopic: "Session links and downloads", apiPrefix: "/api/soccer",
@@ -38,19 +45,9 @@ export const TOOLS: readonly ToolEntry[] = [
     privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/minecraft/server",
   },
   {
-    id: "foundry", name: "Foundry", href: "/foundry",
-    section: "yours", glyph: "foundry", ready: true,
-    privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/foundry/server",
-  },
-  {
     id: "wish", name: "Wish Lists", href: "/wish",
     section: "yours", glyph: "gift", ready: true,
     privacyTopic: "Wish Lists", apiPrefix: "/api/wish",
-  },
-  {
-    id: "minecraft-admin", name: "Minecraft Admin", href: "/minecraft/admin",
-    section: "admin", glyph: "cube-admin", ready: true,
-    privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/minecraft/admin",
   },
   {
     id: "foundry-admin", name: "Foundry Admin", href: "/foundry/admin",
@@ -61,6 +58,11 @@ export const TOOLS: readonly ToolEntry[] = [
     id: "lobby-admin", name: "Lobby Admin", href: "/lobby/admin",
     section: "admin", glyph: "lobby-admin", ready: true,
     privacyTopic: "Signing in", apiPrefix: "/api/lobby",
+  },
+  {
+    id: "minecraft-admin", name: "Minecraft Admin", href: "/minecraft/admin",
+    section: "admin", glyph: "cube-admin", ready: true,
+    privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/minecraft/admin",
   },
 ];
 

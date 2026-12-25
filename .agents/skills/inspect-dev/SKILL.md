@@ -98,7 +98,7 @@ The pass is `blocked` when nobody answers, when the code ran out or was refused,
 ### 4. The VIP Lobby
 
 1. Follow `Back to Tools`, or open `/`.
-2. Under `Your Tools` there are four links: `Open Let's Plan Soccer`, `Open Minecraft Launcher`, `Open Foundry` and `Open Wish Lists`. There is no `Admin Tools` region.
+2. Under `Your Tools` there are four links: `Open Foundry`, `Open Let's Plan Soccer`, `Open Minecraft Launcher` and `Open Wish Lists`, in that order. There is no `Admin Tools` region.
 3. An `Admin Tools` region means this is not the test Member, or its grants were changed. Stop, press Sign out, and report it as `failed`. A Tool missing from the four is a `failed` step too.
 
 ### 5. Granted Tools
