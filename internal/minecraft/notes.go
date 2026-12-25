@@ -183,7 +183,7 @@ func (t *Tool) leaveNote(w http.ResponseWriter, r *http.Request) {
 	saved, err := t.Notes.SaveMinecraftNote(r.Context(), by, store.MinecraftNote{World: *in.World, Changed: changed, Next: next,
 		By: by.Email, WrittenAt: t.now().UTC().Truncate(time.Second), Revision: *in.Revision})
 	if err != nil {
-		t.noteRefused(w, err, "This World’s note changed while you were writing. The card shows it as it is now. Yours isn’t saved yet.")
+		t.noteRefused(w, err, "This world’s note changed while you were writing. The card shows it as it is now. Yours isn’t saved yet.")
 		return
 	}
 	t.Log.Info("minecraft build note left", "world", saved.World)
@@ -202,7 +202,7 @@ func (t *Tool) withdrawNote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "send a World and the revision you read")
 		return
 	}
-	const changed = "This World’s note changed, so nothing was withdrawn. The card shows it as it is now."
+	const changed = "This world’s note changed, so nothing was withdrawn. The card shows it as it is now."
 	cur, err := t.Notes.GetMinecraftNote(r.Context(), *in.World)
 	switch {
 	case err != nil:

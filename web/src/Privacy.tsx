@@ -309,6 +309,12 @@ const TOPICS = [
           signed-in Member with Minecraft access can see those names, editions and scores, and only while the goal is
           active and its leaderboard is on. The Lobby saves the goal’s settings. It doesn’t save or log the rankings.
         </p>
+        <p>
+          Craig is trying out Pass the Build, one short note per Minecraft world for its next player. Where the Launcher
+          shows it, The Lobby saves each world’s latest note, when it was left and which Member left it. Members with
+          Minecraft access can read the note and how long ago it was left, but not who left it. The Lobby doesn’t log
+          the note or send it to the game servers.
+        </p>
       </>
     ),
     control: {
@@ -320,8 +326,12 @@ const TOPICS = [
             doesn’t clear it.
           </p>
           <p>
-            Removing your membership doesn’t remove your Minecraft account or Foundry player name. Ask Craig for those
-            too.
+            You can withdraw a Build note you left. That deletes its words and the record that you left it, and so does
+            the next player’s note.
+          </p>
+          <p>
+            Removing your membership doesn’t remove your Minecraft account, your Foundry player name or a Build note
+            you left. Ask Craig for those too.
           </p>
         </>
       ),

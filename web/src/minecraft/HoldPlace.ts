@@ -21,18 +21,21 @@ function spot(el: Element): Spot<Element> {
 // own scroll anchoring doesn't hold every one of these, and not every browser
 // has it.
 //
+// `among` picks the headings to hold on a page that isn't Minecraft Admin.
+//
 // It is a class because only getSnapshotBeforeUpdate reads the page before
 // React changes it. The page moves by the difference, in the same frame, so
 // it adds to a scroll under way and doesn't replace it.
-export class HoldPlace extends Component<{ on: readonly unknown[] }, object, Spot<Element> | null> {
-  getSnapshotBeforeUpdate({ on }: { on: readonly unknown[] }) {
+export class HoldPlace extends Component<{ on: readonly unknown[]; among?: string }, object, Spot<Element> | null> {
+  getSnapshotBeforeUpdate({ on, among }: { on: readonly unknown[]; among?: string }) {
     if (this.props.on.every((answer, i) => answer === on[i])) return null;
     const active = document.activeElement;
     const focused = active && active !== document.body ? spot(active) : null;
     // The top of the page stays the top until the Member goes somewhere.
     if (!focused && window.scrollY === 0) return null;
     const root = document.documentElement;
-    return spotToHold(focused, sectionIds.flatMap((id) => document.getElementById(id) ?? []).map(spot), {
+    const headings = among ? [...document.querySelectorAll(among)] : sectionIds.flatMap((id) => document.getElementById(id) ?? []);
+    return spotToHold(focused, headings.map(spot), {
       top: parseFloat(getComputedStyle(root).scrollPaddingTop) || 0,
       bottom: root.clientHeight,
     });

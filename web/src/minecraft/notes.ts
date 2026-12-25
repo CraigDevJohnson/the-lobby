@@ -1,0 +1,78 @@
+// Build notes (docs/minecraft-backend.md, "Build notes"): what the site's
+// answers mean, what a note may say, and the words the Launcher shows.
+import { instant } from "../instant.ts";
+
+export type Note = { changed: string; next: string; writtenAt: number; mine: boolean };
+
+// One World's place for a note. The revision moves with every write to it, a
+// withdrawal too, so of two entries the higher one is the newer.
+export type Entry = { world: string; revision: number; note: Note | null };
+
+export function parseEntry(body: unknown): Entry | null {
+  const { world, revision, note } = (body ?? {}) as Record<string, unknown>;
+  if (typeof world !== "string" || !Number.isSafeInteger(revision) || (revision as number) < 0) return null;
+  const entry = { world, revision: revision as number };
+  if (note === null) return { ...entry, note };
+  const { changed, next, written_at, mine } = (note ?? {}) as Record<string, unknown>;
+  const writtenAt = instant(written_at);
+  if (typeof changed !== "string" || !changed || typeof next !== "string" || writtenAt === undefined || typeof mine !== "boolean") return null;
+  return { ...entry, note: { changed, next, writtenAt, mine } };
+}
+
+// parseNotes reads an answer that has to hold each World asked for, once.
+export function parseNotes(body: unknown, worlds: readonly string[]): Entry[] | null {
+  const listed = (body as { notes?: unknown } | null)?.notes;
+  if (!Array.isArray(listed) || listed.length !== worlds.length) return null;
+  const entries = listed.map(parseEntry);
+  return worlds.every((id) => entries.some((e) => e?.world === id)) ? (entries as Entry[]) : null;
+}
+
+// What a Member is writing, and the revision of the note they are answering.
+export type Draft = { changed: string; next: string; revision: number };
+export type Field = "changed" | "next";
+
+export const LIMITS: Record<Field, number> = { changed: 280, next: 140 };
+
+// line is the text as the site keeps it: one line, single spaces.
+export const line = (typed: string) => typed.trim().replace(/\s+/g, " ");
+
+// The site counts characters, so a brick emoji is one here too.
+const length = (typed: string) => [...line(typed)].length;
+
+export function roomLine(field: Field, typed: string): string {
+  const left = LIMITS[field] - length(typed);
+  const n = Math.abs(left);
+  return `${n} character${n === 1 ? "" : "s"} ${left < 0 ? "too many" : "left"}`;
+}
+
+// firstProblem is the first field the site would refuse, and why.
+export function firstProblem(draft: Draft): { at: Field; message: string } | null {
+  if (!length(draft.changed)) return { at: "changed", message: "Say what changed." };
+  for (const at of ["changed", "next"] as const)
+    if (length(draft[at]) > LIMITS[at]) return { at, message: `Keep this to ${LIMITS[at]} characters.` };
+  return null;
+}
+
+export const started = (draft: Draft) => !!(line(draft.changed) || line(draft.next));
+
+// landed says a note is the one the draft would leave.
+export const landed = (note: Note | null, draft: Draft) =>
+  !!note?.mine && note.changed === line(draft.changed) && note.next === line(draft.next);
+
+function age(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "just now";
+  const [n, unit] = minutes < 60 ? [minutes, "minute"] : minutes < 1440 ? [Math.floor(minutes / 60), "hour"] : [Math.floor(minutes / 1440), "day"];
+  return `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+}
+
+export const ageLine = (note: Note, now: number) => `${note.mine ? "You left this" : "Left"} ${age(now - note.writtenAt)}`;
+
+export const NO_NOTE = "No note yet. Tell the next player where things stand.";
+export const NOTES_UNREADABLE = "We can’t read the Build notes right now.";
+export const NOTES_UNCHECKED = "We can’t check for newer notes right now.";
+export const NOTE_CHANGED = "This world’s note changed while you were writing. The card shows it as it is now. Yours isn’t saved yet.";
+export const CHANGE_UNREAD = "This world’s note changed, so nothing was sent, and we couldn’t read it as it is now. Try again.";
+export const READER_UNKNOWN = "We couldn’t check that you’re still signed in, so nothing was sent. Try again.";
+export const NOT_SAVED = "We couldn’t confirm that your note was saved. Your words are still here, so try again.";
+export const NOT_WITHDRAWN = "We couldn’t confirm that your note was withdrawn. Try again.";
