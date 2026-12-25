@@ -38,8 +38,8 @@ var ErrRecapIncomplete = errors.New("the recap's draft has an empty part")
 // ErrRecapNotPublished is a withdrawal refused because no card is published.
 var ErrRecapNotPublished = errors.New("the recap has no published card")
 
-// errRecapMoved is a transaction refused because the recap is no longer the
-// record that was read.
+// errRecapMoved is a transaction refused because the recap is no longer what
+// the write read: its revision, or who its writer is.
 var errRecapMoved = errors.New("the recap changed while this ran")
 
 // RecapCard is what a recap says: the Foundry session, the day it was played
@@ -287,10 +287,12 @@ func (r FoundryRecap) withdraw(at time.Time) (FoundryRecap, error) {
 	return r, nil
 }
 
-// withoutFoundry is r once m has lost Foundry's player grant. The draft, the
-// writer and the place in the group stay.
+// withoutFoundry is r once m has lost Foundry's player grant. Only the
+// writer's loss changes it. The card goes, and the revision moves even with no
+// card to drop, so that a save made from the record as it was is refused. The
+// draft, the writer and the place in the group stay.
 func (r FoundryRecap) withoutFoundry(m RecapMember, at time.Time) FoundryRecap {
-	if r.Writer != m || r.Shown == nil {
+	if r.Writer != m {
 		return r
 	}
 	r = r.dropShown(at)
@@ -545,26 +547,54 @@ func (d *Dynamo) recapAction(read, next FoundryRecap) (types.TransactWriteItem, 
 		ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, nil
 }
 
-// recapAttempts is how many times a change to a Member is tried while other
-// writes to the recap get in first.
+// lostFoundry is the recap's part of a write that takes Foundry's player grant
+// from m, for the record as read. It holds who the writer is, which only the
+// Owner changes, and never the revision, which the writer moves with every
+// save: nothing the writer does refuses it. For the writer it is one update
+// that takes the card away and moves the revision. So the draft stays as it
+// was last saved, a card published after the read goes too, and a save made
+// from an earlier copy is refused. For anyone else it changes nothing, and
+// holds that they are still not the writer.
+func (d *Dynamo) lostFoundry(read FoundryRecap, m RecapMember) (types.TransactWriteItem, error) {
+	if read.Revision == 0 {
+		// No record names no writer. It is held to there being none still.
+		return d.recapAction(read, read)
+	}
+	table, key := aws.String(d.table), itemKey(recapKey(read.Group))
+	member := &types.AttributeValueMemberS{Value: m.member()}
+	if read.Writer != m {
+		return types.TransactWriteItem{Update: &types.Update{TableName: table, Key: key, UpdateExpression: aws.String("SET #kind = :kind"),
+			ConditionExpression:       aws.String("attribute_exists(#id) AND (attribute_not_exists(#writer) OR NOT #writer = :member)"),
+			ExpressionAttributeNames:  map[string]string{"#id": "id", "#kind": "kind", "#writer": "writer"},
+			ExpressionAttributeValues: map[string]types.AttributeValue{":kind": &types.AttributeValueMemberS{Value: "recap"}, ":member": member}}}, nil
+	}
+	update := "REMOVE #shown ADD #revision :one"
+	names := map[string]string{"#shown": "shown", "#revision": "revision", "#writer": "writer"}
+	values := map[string]types.AttributeValue{":one": &types.AttributeValueMemberN{Value: "1"}, ":member": member}
+	if read.Shown != nil {
+		update = "SET #at = :at " + update
+		names["#at"], values[":at"] = "at", &types.AttributeValueMemberS{Value: recapTime(d.now()).Format(time.RFC3339)}
+	}
+	return types.TransactWriteItem{Update: &types.Update{TableName: table, Key: key, UpdateExpression: aws.String(update),
+		ConditionExpression: aws.String("#writer = :member"), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, nil
+}
+
+// recapAttempts is how many times a change to a Member is tried while its
+// hold on the recap fails or another transaction is under way.
 const recapAttempts = 5
 
-// recapWithMember makes the change that a change to a Member makes to the
-// recap, in one transaction with beside. The recap is read again and the
-// change tried again when it moved meanwhile. An unchanged recap is held to
-// what was read for as long as there is something beside it to hold.
-func (d *Dynamo) recapWithMember(ctx context.Context, operation string, change func(FoundryRecap) FoundryRecap, beside ...heldAction) error {
+// recapWithMember makes what a change to a Member means for the recap, in one
+// transaction with beside. part gives the recap's action for the record as
+// read, or none when the recap stays and nothing has to hold it. The recap is
+// read again and the change tried again when that action's hold failed.
+func (d *Dynamo) recapWithMember(ctx context.Context, operation string, part func(read FoundryRecap) (types.TransactWriteItem, bool, error), beside ...heldAction) error {
 	for attempt := 1; ; attempt++ {
 		read, err := d.storedRecap(ctx, RecapGroup)
 		if err != nil {
 			return err
 		}
-		next := change(read)
-		if next.Revision == read.Revision && len(beside) == 0 {
-			return nil
-		}
-		recap, err := d.recapAction(read, next)
-		if err != nil {
+		recap, needed, err := part(read)
+		if err != nil || !needed {
 			return err
 		}
 		err = d.transact(ctx, operation, append(slices.Clone(beside), heldAction{recap, errRecapMoved})...)

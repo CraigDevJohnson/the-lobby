@@ -294,6 +294,21 @@ func TestMemoryTakingFoundryAwayWithdrawsTheWritersCard(t *testing.T) {
 	if got := m.StoredFoundryRecap(RecapGroup); got.Shown != nil || got.Draft != session12() || got.Revision != r.Revision+1 {
 		t.Errorf("a card published just before: %+v", got)
 	}
+
+	// With no card to drop, the revision still moves, so a save from the copy
+	// a page had before is refused once Foundry is back.
+	replace(juniper.Email, "foundry")
+	before = m.StoredFoundryRecap(RecapGroup)
+	replace(juniper.Email)
+	want = before
+	want.Revision++
+	if got := m.StoredFoundryRecap(RecapGroup); !reflect.DeepEqual(got, want) {
+		t.Fatalf("with no card, the store keeps %+v, want %+v", got, want)
+	}
+	replace(juniper.Email, "foundry")
+	if _, err := m.SaveFoundryRecapDraft(ctx, juniper, before, session11()); !errors.Is(err, ErrConflict) {
+		t.Errorf("a save from before Foundry was taken: %v, want %v", err, ErrConflict)
+	}
 }
 
 func TestMemoryRemovingAMemberTakesThemOutOfTheRecap(t *testing.T) {
@@ -438,6 +453,8 @@ func TestMemoryRecapRefusesAChangeItselfLast(t *testing.T) {
 			t.Errorf("%s, by a writer who lost the grant: %v, want %v", name, err, ErrAccessChanged)
 		}
 	}
+	// Losing the grant moved the revision. The refused writes changed nothing.
+	r.Revision++
 	if got := m.StoredFoundryRecap(RecapGroup); !reflect.DeepEqual(got, r) {
 		t.Errorf("a refused write changed the record: %+v, want %+v", got, r)
 	}
@@ -771,12 +788,23 @@ func TestDynamoRecapReadsThatNeedNoGuardOrFail(t *testing.T) {
 	}
 }
 
-// A change that takes Foundry away holds the recap to what was read, whatever
-// the recap then needs, so no publish lands between the read and the write.
-func TestDynamoTakingFoundryAwayHoldsTheRecap(t *testing.T) {
+// A change that takes Foundry away holds who the recap's writer is, which only
+// the Owner changes, and never the revision, which the writer moves with every
+// save. So no save, publish or withdrawal between the read and the write
+// refuses it. The writer's own loss is one update of the card and the
+// revision: it names no draft, so the draft stays as it was last saved, and it
+// drops a card whether or not the read showed one.
+func TestDynamoTakingFoundryAwayHoldsOnlyWhoTheWriterIs(t *testing.T) {
 	ctx := context.Background()
 	writer := Member{Email: juniper.Email, Tools: []string{"foundry", "minecraft"}, Generation: "j1", AddedAt: recapStart}
 	player := Member{Email: marlow.Email, Tools: []string{"foundry"}, Generation: "m1", AddedAt: recapStart}
+	type values = map[string]map[string]any
+	update := func(expression, condition string, names map[string]string, held values) func(sentAction) bool {
+		return func(a sentAction) bool {
+			return a.Update != nil && a.Update.Key["id"]["S"] == "recap#main" && a.Update.UpdateExpression == expression && a.Update.ConditionExpression == condition &&
+				reflect.DeepEqual(a.Update.ExpressionAttributeNames, names) && reflect.DeepEqual(a.Update.ExpressionAttributeValues, held)
+		}
+	}
 	for name, c := range map[string]struct {
 		read  Member
 		recap string
@@ -785,18 +813,15 @@ func TestDynamoTakingFoundryAwayHoldsTheRecap(t *testing.T) {
 		"no record": {writer, `{}`, func(a sentAction) bool {
 			return a.Delete != nil && a.Delete.Key["id"]["S"] == "recap#main" && a.Delete.ConditionExpression == "attribute_not_exists(#id)"
 		}},
-		"nothing published": {writer, tableItem(t, writtenRecap(false)), func(a sentAction) bool {
-			return a.Update != nil && a.Update.Key["id"]["S"] == "recap#main" && a.Update.UpdateExpression == "SET #kind = :kind" && a.Update.ExpressionAttributeValues[":kind"]["S"] == "recap" &&
-				a.Update.ConditionExpression == "#revision = :revision" && a.Update.ExpressionAttributeValues[":revision"]["N"] == "4"
-		}},
-		"a player's grant": {player, tableItem(t, writtenRecap(true)), func(a sentAction) bool {
-			return a.Update != nil && a.Update.ConditionExpression == "#revision = :revision" && a.Update.ExpressionAttributeValues[":revision"]["N"] == "4"
-		}},
-		"the writer's published card": {writer, tableItem(t, writtenRecap(true)), func(a sentAction) bool {
-			return a.Put != nil && a.Put.Item["shown"] == nil && a.Put.ConditionExpression == "#revision = :revision" && a.Put.ExpressionAttributeValues[":revision"]["N"] == "4" &&
-				reflect.DeepEqual(a.Put.Item["revision"], map[string]any{"N": "5"}) && reflect.DeepEqual(a.Put.Item["at"], map[string]any{"S": "2026-12-14T23:30:00Z"}) &&
-				a.Put.Item["writer"] != nil && !reflect.DeepEqual(a.Put.Item["draft"], map[string]any{"M": map[string]any{}})
-		}},
+		"the writer, with nothing published": {writer, tableItem(t, writtenRecap(false)), update("REMOVE #shown ADD #revision :one", "#writer = :member",
+			map[string]string{"#shown": "shown", "#revision": "revision", "#writer": "writer"},
+			values{":one": {"N": "1"}, ":member": {"S": juniper.member()}})},
+		"the writer's published card": {writer, tableItem(t, writtenRecap(true)), update("SET #at = :at REMOVE #shown ADD #revision :one", "#writer = :member",
+			map[string]string{"#at": "at", "#shown": "shown", "#revision": "revision", "#writer": "writer"},
+			values{":at": {"S": "2026-12-14T23:30:00Z"}, ":one": {"N": "1"}, ":member": {"S": juniper.member()}})},
+		"a player's grant": {player, tableItem(t, writtenRecap(true)), update("SET #kind = :kind", "attribute_exists(#id) AND (attribute_not_exists(#writer) OR NOT #writer = :member)",
+			map[string]string{"#id": "id", "#kind": "kind", "#writer": "writer"},
+			values{":kind": {"S": "recap"}, ":member": {"S": marlow.member()}})},
 	} {
 		var ops []string
 		d, bodies := fakeTable(t, func(operation string) (int, string) {
@@ -830,12 +855,14 @@ func TestDynamoTakingFoundryAwayMeetsOtherWrites(t *testing.T) {
 	writer := Member{Email: juniper.Email, Tools: []string{"foundry"}, Generation: "j1", AddedAt: recapStart}
 	without := writer
 	without.Tools = nil
-	unpublished, published := writtenRecap(false), writtenRecap(true)
-	published.Revision++
+	asWriter, asPlayer := writtenRecap(true), writtenRecap(true)
+	asPlayer.Writer, asPlayer.Revision = marlow, asPlayer.Revision+1
 
-	// The writer publishes between the read and the write.
+	// The Owner names another writer between the read and the write. That is
+	// the one change to the recap that refuses the write, which then reads
+	// again and holds that the Member is still not the writer.
 	var ops []string
-	reads := []string{tableItem(t, unpublished), tableItem(t, published)}
+	reads := []string{tableItem(t, asWriter), tableItem(t, asPlayer)}
 	refused := canceled("None", "ConditionalCheckFailed")
 	d, bodies := fakeTable(t, func(operation string) (int, string) {
 		ops = append(ops, operation)
@@ -848,10 +875,11 @@ func TestDynamoTakingFoundryAwayMeetsOtherWrites(t *testing.T) {
 		return http.StatusOK, `{}`
 	})
 	if err := d.ReplaceMember(ctx, writer, without); err != nil || !slices.Equal(ops, []string{"GetItem", "TransactWriteItems", "GetItem", "TransactWriteItems"}) {
-		t.Fatalf("a publish that got in first: %v after %v", err, ops)
+		t.Fatalf("another writer named first: %v after %v", err, ops)
 	}
-	if last := sentTransaction(t, (*bodies)[3]); last[1].Put == nil || last[1].Put.Item["shown"] != nil || last[1].Put.ExpressionAttributeValues[":revision"]["N"] != "5" {
-		t.Errorf("the card just published stays: %s", (*bodies)[3])
+	if first, last := sentTransaction(t, (*bodies)[1])[1].Update, sentTransaction(t, (*bodies)[3])[1].Update; first == nil || first.ConditionExpression != "#writer = :member" ||
+		last == nil || last.UpdateExpression != "SET #kind = :kind" || last.ExpressionAttributeValues[":member"]["S"] != juniper.member() {
+		t.Errorf("the write does not follow the writer named since: %s then %s", (*bodies)[1], (*bodies)[3])
 	}
 
 	for name, c := range map[string]struct {
@@ -862,7 +890,7 @@ func TestDynamoTakingFoundryAwayMeetsOtherWrites(t *testing.T) {
 	}{
 		"the Member changed":              {http.StatusOK, http.StatusBadRequest, canceled("ConditionalCheckFailed", "None"), 2, true},
 		"the Member and the recap did":    {http.StatusOK, http.StatusBadRequest, canceled("ConditionalCheckFailed", "ConditionalCheckFailed"), 2, true},
-		"the recap changes every time":    {http.StatusOK, http.StatusBadRequest, refused, 2 * recapAttempts, false},
+		"the writer changes every time":   {http.StatusOK, http.StatusBadRequest, refused, 2 * recapAttempts, false},
 		"other writes are always ongoing": {http.StatusOK, http.StatusBadRequest, canceled("TransactionConflict", "None"), 2 * recapAttempts, false},
 		"the write fails":                 {http.StatusOK, http.StatusInternalServerError, serverError, 2, false},
 		"the recap can't be read":         {http.StatusInternalServerError, http.StatusOK, `{}`, 1, false},

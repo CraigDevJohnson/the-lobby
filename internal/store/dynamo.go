@@ -273,7 +273,9 @@ func (d *Dynamo) CreateMember(ctx context.Context, m Member) error {
 // before #206 with none does, or not at all: each is what was read.
 // Taking Foundry's player grant away also withdraws the card its Member
 // published, in one transaction, so no group's players get a card whose
-// writer has lost the grant.
+// writer has lost the grant. That transaction holds who the group's writer
+// is and not the recap's revision, so the writer's own saves cannot refuse it
+// (lostFoundry).
 func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
 	tools, err := attributevalue.Marshal(nonNil(read.Tools))
 	if err != nil {
@@ -301,8 +303,10 @@ func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
 		return err
 	}
 	losing := NewRecapMember(m.Email, read.Generation)
-	return d.recapWithMember(ctx, "put member", func(r FoundryRecap) FoundryRecap { return r.withoutFoundry(losing, d.now()) },
-		heldAction{types.TransactWriteItem{Put: put}, ErrConflict})
+	return d.recapWithMember(ctx, "put member", func(recap FoundryRecap) (types.TransactWriteItem, bool, error) {
+		action, err := d.lostFoundry(recap, losing)
+		return action, true, err
+	}, heldAction{types.TransactWriteItem{Put: put}, ErrConflict})
 }
 
 // nonNil is tools as a list, never null: the store writes a Member's Tools
@@ -460,7 +464,14 @@ func (d *Dynamo) DeleteMember(ctx context.Context, email string, unless ...strin
 		return fmt.Errorf("delete wishholds: %w", err)
 	}
 	removed := NewRecapMember(email, was.Generation)
-	if err := d.recapWithMember(ctx, "remove member from recap", func(r FoundryRecap) FoundryRecap { return r.withoutMember(removed, d.now()) }); err != nil {
+	if err := d.recapWithMember(ctx, "remove member from recap", func(recap FoundryRecap) (types.TransactWriteItem, bool, error) {
+		next := recap.withoutMember(removed, d.now())
+		if next.Revision == recap.Revision {
+			return types.TransactWriteItem{}, false, nil
+		}
+		action, err := d.recapAction(recap, next)
+		return action, true, err
+	}); err != nil {
 		return err
 	}
 	return d.deleteMarkedMember(ctx, email, was.Generation)

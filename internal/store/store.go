@@ -369,9 +369,10 @@ type Store interface {
 	// and Generation, undoes a removal's mark, or puts back a grant that
 	// another writer gave or took meanwhile. When m no longer has
 	// FoundryGrant and read had it, the same write withdraws the recap card
-	// that this membership published. A recap that can't be read, or that
-	// keeps changing meanwhile, leaves the Member as they were with an error
-	// that is not ErrConflict.
+	// that this membership published and moves the recap's revision, whatever
+	// they saved or published meanwhile. A recap that can't be read, or whose
+	// writer keeps changing meanwhile, leaves the Member as they were with an
+	// error that is not ErrConflict.
 	ReplaceMember(ctx context.Context, read, m Member) error
 	// DeleteMember first marks the Member's record as being removed, which
 	// ends their access at once (GetMember), and their personal wish list's

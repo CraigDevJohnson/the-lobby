@@ -30,7 +30,7 @@ Card text leaves the site in two answers. The published card goes to the group's
 
 The record holds the group's name, its Members, its writer, the draft, the published card with its time, and a revision. The draft and the published card are separate copies, so players keep what was published while the writer edits. Where the card stands follows from the record. It is published when there is a published card, withdrawn when there is none but there is a time, and otherwise a draft.
 
-Every change checks the revision, and is one transaction with a check on the Member making it. The check is an update that changes nothing, as in ADR 0019, because the site's role cannot perform a ConditionCheck (ADR 0011). A Member who loses the grant between the access check and the write is refused. No change needs a new permission or a table setting.
+Every change that the writer or the Owner makes to the recap checks the revision, and is one transaction with a check on the Member making it. The check is an update that changes nothing, as in ADR 0019, because the site's role cannot perform a ConditionCheck (ADR 0011). A Member who loses the grant between the access check and the write is refused. No change needs a new permission or a table setting.
 
 The record itself refuses two changes. One is publishing a draft with an empty part, and the other is withdrawing when nothing is published. Such a request makes the same two checks, with writes that change nothing, and answers its refusal only after them. A refusal therefore never judges a record that changed after it was read, and never answers a writer who lost the grant meanwhile.
 
@@ -40,12 +40,12 @@ Four events leave the writer unable to write, and each withdraws the card in its
 
 - The Owner names another writer or none. The write that names them drops the card and the draft. A draft can hold what players must not read, and the next writer may be one of the players.
 - The Owner takes the writer out of the group. The write that does it drops the card and keeps the draft, since the writer may be given a place again.
-- The Owner takes `foundry` from the writer, on Lobby Admin or with the Owner command. Both go through `store.ReplaceMember`, which then changes the Member's record and the recap in one transaction. If the recap changed after it was read, the store reads it again and tries again, a few times at most. If it still cannot, neither record changes and the Owner sees a failure. The draft stays. Giving `foundry` back does not bring the card back.
+- The Owner takes `foundry` from the writer, on Lobby Admin or with the Owner command. Both go through `store.ReplaceMember`, which changes the Member's record and the recap in one transaction. That transaction checks who the writer is, which only the Owner changes, and not the revision. The writer moves the revision with every save, so a check on it would let a writer who keeps saving hold the Owner's change up, and any other Member's loss of `foundry` with it. The recap's part is one update that takes the card away and adds one to the revision. It names no draft, so the draft stays as it was last saved. It takes away a card published after the read too. It adds to the revision even when no card is published, so a save from a copy read earlier fails, also once `foundry` is back. If the Owner names another writer meanwhile, or another transaction is under way, the store reads the recap again and tries again, a few times at most. If it still cannot, neither record changes and the Owner sees a failure. Giving `foundry` back does not bring the card back.
 - The Owner removes the Member. A removal marks the Member's record first, and what follows can fail and be tried again (ADR 0013). From the mark on, no read answers the card. The removal's cleanup then drops the card and the draft and takes the membership out of the group, before it deletes the Member's record.
 
 A guard on every read covers the time between the mark and the cleanup. The store answers a published card only when the writer's Member record, read after the recap, says that the writer can write now. Otherwise it answers the recap as withdrawn. The guard is inside the store's one read of a recap, so no caller can skip it. It costs one more read, and only while a card is published. It writes nothing.
 
-Taking `foundry` from a Member who is not the writer holds the recap as it was read, in the same transaction. A publish by someone who becomes the writer meanwhile cannot slip between the two.
+Taking `foundry` from a Member who is not the writer changes nothing in the recap. The same transaction holds only that they are still not the writer, so a publish by someone who becomes the writer meanwhile cannot slip between the two.
 
 Access can also change while a request to read is on its way. The card and the draft are the two answers that give text to a read. Each route checks who is asking twice, before it reads the recap and again after, and answers text only when both checks pass. One check left two cases open. A card published after a player's access ended went to a request that had already passed. Someone who lost `foundry` just before the Owner gave them a place got text without holding both at once.
 
@@ -62,6 +62,8 @@ The model answered every refusal before it read the recap. The site cannot, beca
 ## What to know later
 
 A second group needs more than a second record. Taking `foundry` away and removing a Member change the one group's record by its key, so a second group has to be added to both first. The routes name no group either.
+
+The writer can still hold up two of the Owner's changes for a moment. The Owner's save of the group checks the revision that Lobby Admin read, and is tried once. A draft saved meanwhile refuses it. The page then reads the group again, and the Owner makes the change again. Taking `foundry` from the writer first ends their saves. And as with a wish list (ADR 0019), every write to the recap checks its Member's record in the same transaction. A change to that record made at the same moment, a removal's mark included, can meet that transaction and be refused. The Owner tries again. The Lambda's concurrency cap (ADR 0002) bounds how often that can happen.
 
 If the Owner saves the group while a Member in it is being removed, the ended membership can be written back after the cleanup. It lets nobody read or write, and the Owner's answer leaves it out. Its address stays in the record until the Owner next saves the group.
 

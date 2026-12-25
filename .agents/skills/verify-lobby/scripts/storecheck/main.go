@@ -7,11 +7,14 @@
 //
 // `lobby-verify guards` and `task store:check` (check.sh) build and run it. It
 // is no part of the site: its folder begins with a dot, so `go build ./...`
-// and `go test ./...` pass over it. It makes one call at a time, so it shows
-// nothing about two calls racing.
+// and `go test ./...` pass over it. It makes those calls one at a time, so they
+// show nothing about two calls racing. What a write does that lands between
+// the DynamoDB store's read of the recap and its own write is shown after
+// them (gaps).
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -19,7 +22,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"math/rand"
+	"net/http"
 	"os"
 	"reflect"
 	"slices"
@@ -87,14 +92,15 @@ func main() {
 	limit := flag.Int("limit", 3, "how many differences to report before stopping")
 	flag.Parse()
 
-	client := dynamodb.New(dynamodb.Options{
+	options := dynamodb.Options{
 		Region:           "us-west-2",
 		BaseEndpoint:     aws.String(*endpoint),
 		RetryMaxAttempts: 1,
 		Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
 			return aws.Credentials{AccessKeyID: "AKIDEXAMPLE", SecretAccessKey: "stand-in"}, nil
 		}),
-	})
+	}
+	client := dynamodb.New(options)
 	p := &pair{
 		ctx: context.Background(), r: rand.New(rand.NewSource(*seed)), limit: *limit,
 		memory: store.NewMemory(), dynamo: store.NewDynamo(client, *table), client: client, table: *table,
@@ -114,6 +120,11 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Printf("seed %d: %d calls, and the stores answered every one alike\n", *seed, *steps)
+	if got := p.gaps(options); got != "" {
+		fmt.Printf("seed %d: a write that got between a read of the recap and the write after it: %s\n", *seed, got)
+		os.Exit(1)
+	}
+	fmt.Printf("seed %d: no write between a read of the recap and the write after it held up a change to a Member\n", *seed)
 }
 
 func pick[T any](p *pair, from []T) T { return from[p.r.Intn(len(from))] }
@@ -726,20 +737,196 @@ func (p *pair) membership(email string) store.RecapMember {
 // not show a card that a withdrawal left behind, since the guard hides it.
 func (p *pair) keptRecap(group string) {
 	kept := p.memory.StoredFoundryRecap(group)
-	out, err := p.client.GetItem(p.ctx, &dynamodb.GetItemInput{TableName: aws.String(p.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: "recap#" + group}}, ConsistentRead: aws.Bool(true)})
-	if err != nil {
-		p.differ("reading a recap's record", "ok", "error: "+err.Error())
-		return
-	}
-	var item struct {
-		Draft    store.RecapCard  `dynamodbav:"draft"`
-		Shown    *store.RecapCard `dynamodbav:"shown"`
-		Revision int64            `dynamodbav:"revision"`
-	}
-	err = attributevalue.UnmarshalMap(out.Item, &item)
+	item, err := p.record(group)
 	if m, d := answer([]any{kept.Draft, kept.Shown, kept.Revision}, nil), answer([]any{item.Draft, item.Shown, item.Revision}, err); m != d {
 		p.differ("a recap's record", m, d)
 	}
+}
+
+// keptRecord is what the table keeps of a group's recap.
+type keptRecord struct {
+	Draft    store.RecapCard  `dynamodbav:"draft"`
+	Shown    *store.RecapCard `dynamodbav:"shown"`
+	At       string           `dynamodbav:"at"`
+	Revision int64            `dynamodbav:"revision"`
+}
+
+func (k keptRecord) String() string {
+	card := "no card"
+	if k.Shown != nil {
+		card = fmt.Sprintf("the card of session %d", k.Shown.Session)
+	}
+	return fmt.Sprintf("the draft of session %d and %s, at %q and revision %d", k.Draft.Session, card, k.At, k.Revision)
+}
+
+func (p *pair) record(group string) (keptRecord, error) {
+	var item keptRecord
+	out, err := p.client.GetItem(p.ctx, &dynamodb.GetItemInput{TableName: aws.String(p.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: "recap#" + group}}, ConsistentRead: aws.Bool(true)})
+	if err == nil {
+		err = attributevalue.UnmarshalMap(out.Item, &item)
+	}
+	return item, err
+}
+
+// between is the HTTP client of a store that another write gets in front of.
+// After each read of the recap that the store makes, and so before the write
+// that follows it, it runs then. It counts the transactions the store sends.
+type between struct {
+	then func()
+	sent int
+}
+
+func (b *between) Do(req *http.Request) (*http.Response, error) {
+	var body []byte
+	if req.Body != nil {
+		body, _ = io.ReadAll(req.Body)
+		req.Body = io.NopCloser(bytes.NewReader(body))
+	}
+	res, err := http.DefaultClient.Do(req)
+	switch target := req.Header.Get("X-Amz-Target"); {
+	case strings.HasSuffix(target, ".TransactWriteItems"):
+		b.sent++
+	case strings.HasSuffix(target, ".GetItem") && bytes.Contains(body, []byte(`"recap#`)) && err == nil && b.then != nil:
+		b.then()
+	}
+	return res, err
+}
+
+func placeOf(m store.Member) store.RecapMember { return store.NewRecapMember(m.Email, m.Generation) }
+
+func gapCard(session int) store.RecapCard {
+	return store.RecapCard{Session: session, PlayedOn: "2026-12-12", LastDecision: "You kept the brass key.", Objective: "Reach the Hollow Bell.", OpenQuestion: "Who puts out the lanterns?"}
+}
+
+// gaps shows what a change to a Member does when another write lands between
+// the DynamoDB store's read of the recap and the write that follows it. A
+// write that takes Foundry's player grant away is held to who the group's
+// writer is and not to the revision, which the writer moves with every save.
+// So nothing the writer does holds it up, and none of it brings a card back.
+// It answers what went wrong, or nothing.
+func (p *pair) gaps(options dynamodb.Options) string {
+	gap := &between{}
+	options.HTTPClient = gap
+	late := store.NewDynamo(dynamodb.New(options), p.table)
+	late.Now = p.dynamo.Now
+	at := p.dynamo.Now()
+	var wrong []string
+	fail := func(scene, format string, a ...any) { wrong = append(wrong, scene+": "+fmt.Sprintf(format, a...)) }
+
+	owner := store.Member{Email: "gap-owner@example.test", Tools: []string{"lobby-admin"}, Generation: "gap", AddedAt: added}
+	if err := p.dynamo.CreateMember(p.ctx, owner); err != nil {
+		return "the Owner could not be added: " + err.Error()
+	}
+	by := store.WishEditor{Email: owner.Email, Generation: owner.Generation, Need: []string{"lobby-admin"}}
+	without := func(m store.Member) store.Member {
+		m.Tools = nil
+		return m
+	}
+	// stage makes a writer and a player the group, both with the grant, and
+	// leaves the writer's first card as a draft or published.
+	stage := func(scene string, publish bool) (writer, player store.Member, read store.FoundryRecap, ok bool) {
+		writer = store.Member{Email: scene + "-writer@example.test", Tools: []string{store.FoundryGrant}, Generation: "gap", AddedAt: added}
+		player = store.Member{Email: scene + "-player@example.test", Tools: []string{store.FoundryGrant}, Generation: "gap", AddedAt: added}
+		group := store.RecapGroupSettings{Name: "Lantern Road", Members: []store.RecapMember{placeOf(writer), placeOf(player)}, Writer: placeOf(writer)}
+		err := errors.Join(p.dynamo.CreateMember(p.ctx, writer), p.dynamo.CreateMember(p.ctx, player))
+		if err == nil {
+			read, err = p.dynamo.GetFoundryRecap(p.ctx, store.RecapGroup)
+		}
+		if err == nil {
+			read, err = p.dynamo.SetFoundryRecapGroup(p.ctx, by, read, group, at)
+		}
+		if err == nil {
+			read, err = p.dynamo.SaveFoundryRecapDraft(p.ctx, placeOf(writer), read, gapCard(1))
+		}
+		if err == nil && publish {
+			read, err = p.dynamo.PublishFoundryRecap(p.ctx, placeOf(writer), read, at)
+		}
+		if err != nil {
+			fail(scene, "the group could not be set up: %v", err)
+		}
+		gap.sent = 0
+		return writer, player, read, err == nil
+	}
+	// The write, with whatever then does landing after its reads of the recap.
+	take := func(from store.Member, then func()) error {
+		gap.then = then
+		defer func() { gap.then = nil }()
+		return late.ReplaceMember(p.ctx, from, without(from))
+	}
+	once := func(then func()) func() {
+		return func() {
+			gap.then = nil
+			then()
+		}
+	}
+
+	// The writer saves after every read, so the recap never holds still.
+	if writer, _, read, ok := stage("saves", true); ok {
+		saves := 0
+		err := take(writer, func() {
+			saves++
+			if next, err := p.dynamo.SaveFoundryRecapDraft(p.ctx, placeOf(writer), read, gapCard(1+saves)); err == nil {
+				read = next
+			}
+		})
+		kept, _ := p.record(store.RecapGroup)
+		if err != nil || gap.sent != 1 || kept.Shown != nil || kept.Draft != gapCard(2) || kept.Revision != read.Revision+1 {
+			fail("the writer saves after every read", "%v after %d transactions and %d saves, and the table keeps %v, from revision %d", err, gap.sent, saves, kept, read.Revision)
+		}
+		// With the grant back, the copy the writer's page has saves nothing.
+		back := p.dynamo.ReplaceMember(p.ctx, without(writer), writer)
+		_, stale := p.dynamo.SaveFoundryRecapDraft(p.ctx, placeOf(writer), read, gapCard(9))
+		kept, _ = p.record(store.RecapGroup)
+		if back != nil || !errors.Is(stale, store.ErrConflict) || kept.Shown != nil || kept.Draft != gapCard(2) {
+			fail("a save from before, with the grant back", "%v, then %v, and the table keeps %v", back, stale, kept)
+		}
+	}
+	// The writer publishes between the read and the write.
+	if writer, _, read, ok := stage("publishes", false); ok {
+		err := take(writer, once(func() {
+			if next, err := p.dynamo.PublishFoundryRecap(p.ctx, placeOf(writer), read, at); err == nil {
+				read = next
+			}
+		}))
+		kept, _ := p.record(store.RecapGroup)
+		if err != nil || gap.sent != 1 || read.Shown == nil || kept.Shown != nil || kept.At == "" || kept.Revision != read.Revision+1 {
+			fail("the writer publishes after the read", "%v after %d transactions, and the table keeps %v, from revision %d", err, gap.sent, kept, read.Revision)
+		}
+	}
+	// The writer saves while a player loses the grant. The card stays.
+	if writer, player, read, ok := stage("others", true); ok {
+		err := take(player, once(func() {
+			if next, err := p.dynamo.SaveFoundryRecapDraft(p.ctx, placeOf(writer), read, gapCard(2)); err == nil {
+				read = next
+			}
+		}))
+		kept, _ := p.record(store.RecapGroup)
+		if err != nil || gap.sent != 1 || kept.Shown == nil || *kept.Shown != gapCard(1) || kept.Draft != gapCard(2) || kept.Revision != read.Revision {
+			fail("the writer saves while a player loses the grant", "%v after %d transactions, and the table keeps %v, from revision %d", err, gap.sent, kept, read.Revision)
+		}
+	}
+	// The Owner names the player as writer, who publishes, after the read. The
+	// write then finds a writer where it read a player, and reads again.
+	if writer, player, read, ok := stage("named", true); ok {
+		err := take(player, once(func() {
+			group := store.RecapGroupSettings{Name: "Lantern Road", Members: []store.RecapMember{placeOf(writer), placeOf(player)}, Writer: placeOf(player)}
+			next, err := p.dynamo.SetFoundryRecapGroup(p.ctx, by, read, group, at)
+			if err == nil {
+				next, err = p.dynamo.SaveFoundryRecapDraft(p.ctx, placeOf(player), next, gapCard(2))
+			}
+			if err == nil {
+				next, err = p.dynamo.PublishFoundryRecap(p.ctx, placeOf(player), next, at)
+			}
+			if err == nil {
+				read = next
+			}
+		}))
+		kept, _ := p.record(store.RecapGroup)
+		if err != nil || gap.sent != 2 || read.Writer != placeOf(player) || read.Shown == nil || kept.Shown != nil || kept.Revision != read.Revision+1 {
+			fail("a player named as writer after the read", "%v after %d transactions, and the table keeps %v, from revision %d", err, gap.sent, kept, read.Revision)
+		}
+	}
+	return strings.Join(wrong, "; ")
 }
 
 func (p *pair) findOrCreateDestination(from store.WishList, email string) store.WishList {

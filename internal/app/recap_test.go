@@ -1145,9 +1145,11 @@ func TestRecapRefusalsOfTheChangeItselfComeLast(t *testing.T) {
 			t.Errorf("%s: the change that got in first is not what the store keeps: %+v", route, now)
 		}
 
+		// Losing the grant moves the revision. The refused change writes nothing.
 		start()
 		s.st.afterRead = losesFoundry
 		kept := s.stored()
+		kept.Revision++
 		s.wantCode(route+" after losing the grant", s.ask(juniper, route, store.RecapCard{}), "403 no_access")
 		if now := s.stored(); !reflect.DeepEqual(now, kept) {
 			t.Errorf("%s: a refused change was written: %+v, want %+v", route, now, kept)
