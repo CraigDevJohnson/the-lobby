@@ -58,8 +58,8 @@ export function publish(recap, at) {
   return { ok: true, recap: { ...recap, standing: { kind: "published", shown: { ...recap.draft }, at } } };
 }
 
-// withdraw drops the published copy, so no later answer can carry it. The
-// working copy stays, and publishing it again takes one press.
+// withdraw drops the published copy. Only the working copy stays, and a later
+// publish sends that copy, whatever it then holds.
 export function withdraw(recap, at) {
   if (recap.standing.kind !== "published") return { ok: false, reason: "not-published" };
   return { ok: true, recap: { ...recap, standing: { kind: "withdrawn", at } } };

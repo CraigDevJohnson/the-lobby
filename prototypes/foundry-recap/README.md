@@ -36,32 +36,37 @@ The stand-in for the site runs inside the page. So the page's files hold the who
 - The writer has one working copy, the draft. Saving it changes nothing that players get. Publishing copies the draft to what players get. Players keep that card while the writer edits, until the next publish.
 - The preview is the draft, drawn by the code that draws the players' card. A draft with an empty part cannot be published.
 - Withdrawing drops the published copy. Players get nothing after that, and only the draft is kept. A draft that was not edited since it was published still holds the same words, and one press publishes them again. If the draft was edited, the withdrawn card is gone, and publishing sends the edited draft as the preview shows it.
-- The card is its own request. A page view makes reads only. A recap that answers with a failure leaves the status and Open Foundry as they were.
+- The card is its own request. A page view makes reads only. A recap that answers with a failure leaves the status and Open Foundry as they were, and a request that meets the failure changes nothing.
 - When the recap cannot be read, the site cannot tell who is in the group. So every Foundry player sees a note that it could not be loaded, also those who never have a recap. The note names no group.
 - On the page the card comes after Join in Foundry, so nothing above it moves.
 
 ## What the check showed
 
-All of these come from `node prototypes/foundry-recap/check.mjs` on 2026-12-24, which held 44 expectations. The check asks the stand-in site, and `visit` in `page.js`, which makes the requests of one page view. It never loads `index.html`.
+All of these come from `node prototypes/foundry-recap/check.mjs` on 2026-12-24, which held 50 expectations. The check asks the stand-in site, and `visit` in `page.js`, which makes the requests of one page view. It never loads `index.html`.
 
 | From the issue | Result |
 | -------------- | ------ |
 | Group membership and Foundry player access | Marlow, Tamsin and Juniper are in Lantern Road with Foundry and get session 11. Okon is in Lantern Road without Foundry and gets `403 no_access`. |
 | A Foundry grant alone | Bexley and Quill have Foundry in the second group. Each gets `200 {"recap":null}`, the same bytes as where no recap was ever written. |
 | Writing apart from server control | Tamsin and Quill hold Foundry Admin and are refused the draft, save, publish and withdraw. Juniper, the writer, is refused the start. Tamsin's start is taken. |
-| A draft | Before the first publish, nobody who asks gets a word of the story. Each of 500 generated drafts was saved and then asked for by a player before it was published, and the player still had session 11 every time. "Sister Avel", the detail held back in the draft, is in 7 of 147 answers, all of them to the writer. |
+| A draft | Before the first publish, nobody who asks gets a word of the story. Each of 500 generated drafts was saved over a published card, a withdrawn one or none at all. A player who asked before it was published got what they had before the save, every time. "Sister Avel", the detail held back in the draft, is in 7 of 147 answers, all of them to the writer. |
 | A withdrawn card | Marlow reads the card, the writer withdraws it, and Marlow's next read is `{"recap":null}`. With the draft already on session 12, the session 11 card is then in no answer to anyone. Withdrawn before its draft was edited, its words stay in the writer's draft and reach nobody else. |
-| The preview | Of the 500 drafts, 335 were published, and each reached the group exactly as the save answered it, which is what the page draws as the preview. The other 165 had an empty part and were refused, and players kept the card they had. |
+| The preview | The page draws the preview from the draft the site answers with. That is the save's answer while the writer types, and the draft route's answer whenever the page is drawn again, as when it is opened or after a publish or a withdrawal. The two answers held the same draft for each of the 500. 335 were published, and each reached the group exactly as previewed. The other 165 had an empty part and were refused with every missing part named, and players kept what they had. |
 | A stopped or unavailable host | With Foundry stopped, starting, responding or out of reach, a visit as Marlow is given the card and the join address. |
 | Session and date | The card is headed "Session 11 · played Sat, Dec 12 · 12 days ago". A year on it reads "Session 11 · played Sat, Dec 12, 2026 · 12 months ago". |
 | No page view starts a server | The requests of 168 page views came to 300, all of them reads. No start was sent and nothing changed. |
-| A recap failure | With the recap answering `500`, the status and the join address were the same in all 20 page views that have them, and the visit was told that the recap could not be loaded. The failure's answer is `{"code":"internal"}` and nothing else. |
+| A recap failure | With the recap answering `500`, the status and the join address were the same in all 20 page views that have them, and the visit was told that the recap could not be loaded. The failure's answer is `{"code":"internal"}` and nothing else. A publish sent while the recap was failing got that answer, and once the recap was back Marlow still had session 11. |
 
 Two parts of the check go past single requests.
 
-The first sends 3,600 requests in 300 seeded orders, by the writer and by everyone else. After each request all six people and a Visitor ask for the recap, which makes 25,200 reads. Along the way the writer saved 201 drafts, published 188, was refused 8 incomplete ones and withdrew 88. Every read gave what the rule says, and only the writer's publish or withdrawal changed what players got.
+The first sends 3,600 requests in 300 seeded orders, by the writer and by everyone else. The recap was failing for 560 of them. After each request all six people and a Visitor ask for the recap, which makes 25,200 reads, and the writer asks for the draft. Along the way the writer saved 153 drafts, published 146, was refused 7 incomplete ones, withdrew 71 and met the failure 176 times. Four things held throughout:
 
-The second builds one invented person for every mix of grants, groups and writer, against every standing, host state and recap failure. That is 768 combinations and 5,376 answers, each followed by a group player's read. Draft text was in 112 answers, all of them to the writer. Published text was in 32, all of them to group players with Foundry while the card was published.
+- Every read gave what the rule says, and only the writer's publish or withdrawal changed what players got.
+- The writer was answered with the draft as it is kept, whether the card was published, withdrawn or never published. That draft is what the page draws as the preview.
+- A request that met the failing recap got `{"code":"internal"}` alone and changed nothing.
+- Beside the draft, the stored record held card text only while a card was published, and then only that card's.
+
+The second builds one invented person for every mix of grants, groups and writer, against every standing, host state and recap failure. That is 768 combinations and 5,376 answers. After each answer a group player asks for the recap, with the recap working again where it had been failing. Draft text was in 112 answers, all of them to the writer. Published text was in 32, all of them to group players with Foundry while the card was published.
 
 `site.js` is a model of the site's answers, not the site's code. The check shows that the rule discloses nothing. A build would have to give the same answers.
 
@@ -81,7 +86,7 @@ Everything is in the one browser. Its files and its stored item hold the draft a
 
 The page is shorter than the real Foundry page, which has a header and artwork above Check availability. On the real page the card would sit further down.
 
-The only failure in the model is an answer of `500`. A recap request that fails on the way, or never answers, is not modelled.
+The only failure in the model is an answer of `500`, and a request that gets it has done nothing. A recap request that fails on the way, or never answers, is not modelled. Neither is a change that is saved while its answer is lost.
 
 The comparison in the issue is a pinned chat message. The page shows the published card as one, ready to pin.
 
@@ -102,7 +107,7 @@ The site has no groups today. The smallest build, under [ADR 0001](../../docs/ad
 - The record lives in the site's table, as Wish Lists do in [ADR 0019](../../docs/adr/0019-family-wish-lists-in-the-site-table.md). The group and its writer are facts about Members, and the card has to answer while the Foundry host is stopped and its backend is out of reach. That needs its own ADR, and Privacy would name the text a writer types.
 - The routes are the ones in `site.js`, with the same refusals. The Foundry backend is never called for a recap, so no recap request can start or stop anything. The writer's routes refuse a request from another site, as every route that changes something does.
 - Saving, publishing and withdrawing check the revision, so two tabs cannot overwrite each other.
-- The page asks for the recap apart from the status and does not wait for it. A recap request that fails on the way, or never answers, is handled as the `500` is here.
+- The page asks for the recap apart from the status and does not wait for it. A recap request that fails on the way, or never answers, is handled as the `500` is here. After a save, publish or withdrawal whose answer is lost, the page reads where the card stands again and does not assume that nothing changed.
 
 Four things are still to decide:
 

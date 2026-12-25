@@ -27,6 +27,8 @@ const PUBLISH = `POST ${RECAP}/publish`;
 const WITHDRAW = `POST ${RECAP}/withdraw`;
 // The routes that only the writer may use.
 const WRITER = [`GET ${RECAP}/draft`, SAVE, PUBLISH, WITHDRAW];
+// A card's parts, in the order a refusal names the ones still to fill in.
+const PARTS = ["session", "played_on", "last_decision", "objective", "open_question"];
 // What a Foundry player gets where there is no card for them.
 const EMPTY = '{"recap":null}';
 const FAILURE = '500 {"code":"internal"}';
@@ -170,30 +172,41 @@ console.log("The writer's preview is what the group gets");
   const words = ["key", "lantern", "bell", "map", "chapel", "Vane", "north", " ", "\n", "\t", "“who?”", "<b>", "&amp;", "é", "🔔", "it's", '"'];
   const sentence = () => Array.from({ length: Math.floor(random() * 70) }, () => pick(words)).join(pick(["", " ", " "]));
   const two = (n) => String(n).padStart(2, "0");
-  let asPreviewed = 0, refused = 0, wrong = 0, early = 0;
+  // Each draft is saved over one standing in turn: session 11 published, never
+  // published, and withdrawn.
+  const STANDINGS = [prepared, unpublished, withdrawn];
+  let asPreviewed = 0, refused = 0, several = 0, wrong = 0, early = 0, reread = 0;
   const RUNS = 500;
   for (let i = 0; i < RUNS; i++) {
-    const s = site();
+    const s = site(STANDINGS[i % STANDINGS.length]());
+    const had = recapFor(s, "marlow").body.recap;
     const sent = {
       session: pick([1, 12, 999, "7", 3, 40, 0, 1000]),
       played_on: random() < 0.9 ? `2026-${two(1 + Math.floor(random() * 12))}-${two(1 + Math.floor(random() * 28))}` : pick(["2026-02-31", ""]),
       last_decision: sentence(), objective: sentence(), open_question: sentence(),
     };
+    // The page draws the preview from the save's answer while the writer
+    // types, and from the draft route's answer when it is opened.
     const preview = ask(s, SAVE, { as: "juniper", body: sent }).body.draft;
-    // Saved and not yet published: players still have session 11.
-    if (!isDeepStrictEqual(recapFor(s, "marlow").body.recap, PUBLISHED)) early++;
+    if (!isDeepStrictEqual(s.request("GET", `${RECAP}/draft`, { as: "juniper" }).body.draft, preview)) reread++;
+    // Saved and not yet published: players have what they had.
+    if (!isDeepStrictEqual(recapFor(s, "marlow").body.recap, had)) early++;
     const published = ask(s, PUBLISH, { as: "juniper" });
     const got = recapFor(s, "marlow").body.recap;
-    // A preview with an empty part is refused, and players keep session 11.
-    if (Object.values(preview).some((part) => !part)) {
-      if (published.status === 400 && isDeepStrictEqual(got, PUBLISHED)) refused++; else wrong++;
+    // A preview with an empty part is refused, and players keep what they had.
+    const gaps = PARTS.filter((part) => !preview[part]);
+    if (gaps.length) {
+      if (line(published) === `400 ${JSON.stringify({ code: "incomplete", missing: gaps })}` && isDeepStrictEqual(got, had)) refused++; else wrong++;
+      if (gaps.length > 1) several++;
     } else if (published.status === 200 && isDeepStrictEqual(got, preview)) asPreviewed++;
     else wrong++;
   }
-  expect(`${RUNS} generated drafts: saving one changes nothing players get until it is published`, early === 0);
+  expect(`${RUNS} generated drafts, saved with a card published, never published and withdrawn: saving one changes nothing players get`, early === 0);
+  expect("opening the page again gives the writer the same preview as the save did", reread === 0);
   expect("each one published reaches the group exactly as previewed", wrong === 0 && asPreviewed > 0,
     `${asPreviewed} published, ${refused} refused as incomplete`);
-  expect("an incomplete draft is refused and players keep the card they had", refused > 0 && wrong === 0);
+  expect("an incomplete draft is refused with every missing part named, and players keep what they had", refused > 0 && several > 0 && wrong === 0,
+    `${several} were missing more than one part`);
 
   const read = (part, value) => ask(site(), SAVE, { as: "juniper", body: { ...DRAFT, [part]: value } }).body.draft[part];
   expect("a session is a whole number from 1 to 999, and a day is a real day",
@@ -210,6 +223,9 @@ console.log("A published card with Foundry stopped or out of reach");
       view.state === host && view.recap.kind === "card" && isDeepStrictEqual(view.recap.card, PUBLISHED) && view.href === JOIN_URL
       && view.checkedAt === (host === "unavailable" ? null : AT));
   }
+  const main = HOSTS.filter((host) => visit(site({ ...prepared(), host }), "marlow").primary);
+  expect("Open Foundry is the main control while Foundry is responding or out of reach, and the quiet one while it is stopped or starting",
+    isDeepStrictEqual(main, ["ready", "unavailable"]));
   const out = site({ ...prepared(), host: "unavailable" }).request("GET", "/api/foundry/server", { as: "marlow" });
   expect("out of reach, the status answer is the site's 503 with the join address", line(out) === `503 {"code":"tool_unavailable","join_url":"${JOIN_URL}"}`);
   console.log(`       The card is headed: ${sessionLine(PUBLISHED, TODAY)}`);
@@ -254,86 +270,123 @@ console.log("A recap failure leaves joining as it was");
   expect("with the recap failing, the status and the join address are the same for everyone who has them", compared === 20 && same === compared, `${compared} page views compared`);
   expect("Okon and a Visitor are refused the page as before", refused === 8);
   const view = visit(site({ ...prepared(), recapBroken: true }), "marlow");
-  expect("a visit as Marlow is told the recap could not be loaded and keeps the join address", view.recap.kind === "failed" && view.href === JOIN_URL);
+  expect("a visit as Marlow is told the recap could not be loaded, and no more, and keeps the join address",
+    isDeepStrictEqual(view.recap, { kind: "failed" }) && view.href === JOIN_URL);
   const failure = recapFor(site({ ...prepared(), recapBroken: true }), "marlow");
   console.log(`       With the recap failing, Marlow asks for it: ${line(failure)}`);
   expect("the failure carries no word of the story", line(failure) === FAILURE);
+
+  // A request that meets the failure takes no effect once the recap is back.
+  const s = site({ ...prepared(), recapBroken: true });
+  const tried = ask(s, PUBLISH, { as: "juniper" });
+  s.world.recapBroken = false;
+  expect("the writer's publish meets the failure, and once the recap is back Marlow still has session 11, not the draft",
+    line(tried) === FAILURE && isDeepStrictEqual(recapFor(s, "marlow").body.recap, PUBLISHED));
 }
 
-// Requests in a seeded order, by the writer and by everyone else. After each
-// one, everyone asks for the recap. What they should be given is kept in
-// draft and given below, apart from rule.js: a save changes the draft, and
-// only the writer's publish or withdrawal changes what players get.
+// Requests in a seeded order, by the writer and by everyone else. About one
+// in seven meets a failing recap. After each request everyone asks for the
+// recap, and the writer for the draft. What they should be given is kept in
+// draft, given and kind below, apart from rule.js: a save changes the draft,
+// only the writer's publish or withdrawal changes what players get, and a
+// request that meets the failure changes nothing.
 console.log("Any order of requests, with everyone asking after each one");
 {
   const { random, pick } = seeded(2470);
-  // Card text is marked, so an answer that carries any can be told. A card
-  // that is not whole has no objective.
+  // Card text is marked, so an answer or a record that carries any can be
+  // told. A card that is not whole has no objective.
   const walked = (n, whole = true) => ({
     session: 1 + (n % 999), played_on: "2026-12-12",
     last_decision: `walk-${n} decision`, objective: whole ? `walk-${n} objective` : "", open_question: `walk-${n} question`,
   });
+  const mark = (card) => card.last_decision.split(" ")[0];
   const PLAYERS = ["juniper", "marlow", "tamsin"];
-  const OTHERS = { bexley: `200 ${EMPTY}`, quill: `200 ${EMPTY}`, okon: '403 {"code":"no_access"}', visitor: '401 {"code":"signed_out"}' };
+  const REFUSED = { okon: '403 {"code":"no_access"}', visitor: '401 {"code":"signed_out"}' };
   const WALKS = 300, STEPS = 12;
-  let n = 2, requests = 0, reads = 0, saves = 0, publishes = 0, refusals = 0, withdrawals = 0;
-  const wrong = new Set();
+  let n = 2, requests = 0, reads = 0, saves = 0, publishes = 0, refusals = 0, withdrawals = 0, faults = 0, met = 0;
+  const wrong = { given: new Set(), answered: new Set(), fault: new Set(), record: new Set() };
   for (let walk = 0; walk < WALKS; walk++) {
+    // Where the card stands, the card players are given, and the draft.
+    let kind = pick(["draft", "published", "withdrawn"]);
     let recap = save(newRecap(SELECTED), walked(0));
-    let given = null;
-    const from = pick(["draft", "published", "withdrawn"]);
-    if (from !== "draft") {
-      recap = publish(recap, AT).recap;
-      given = walked(0);
-    }
-    if (from === "withdrawn") {
-      recap = withdraw(recap, AT).recap;
-      given = null;
-    }
+    if (kind !== "draft") recap = publish(recap, AT).recap;
+    if (kind === "withdrawn") recap = withdraw(recap, AT).recap;
+    let given = kind === "published" ? walked(0) : null;
     let draft = walked(1);
     const s = site({ ...prepared(), recap: save(recap, draft) });
+    // What every writer route answers the writer, and the page draws the
+    // preview from its draft.
+    const writing = () => ({
+      draft, standing: { kind, at: kind === "draft" ? null : AT }, changed: kind === "published" && !isDeepStrictEqual(draft, given),
+    });
 
     for (let step = 0; step < STEPS; step++) {
       // The writer asks more often than anyone else, so the card keeps changing.
       const who = pick(["juniper", "juniper", "juniper", ...EVERYONE]);
       const route = pick(s.paths);
       const sent = walked(n++, random() < 0.8);
+      // The recap fails for this one request, as a storage fault would make it.
+      const fault = random() < 0.15;
+      const before = structuredClone(s.world.recap);
+      s.world.recapBroken = fault;
       const answer = ask(s, route, { as: who, body: sent });
+      s.world.recapBroken = false;
       requests++;
+      if (fault) faults++;
+      if (fault && !isDeepStrictEqual(s.world.recap, before)) wrong.fault.add("a request that met the failing recap changed the record");
       if (who !== "juniper") {
-        if (route !== `GET ${RECAP}` && text(answer).includes("walk-")) wrong.add("an answer to someone who is not the writer carried card text");
-      } else if (route === SAVE) {
-        draft = sent;
-        saves++;
-      } else if (route === PUBLISH) {
-        if (draft.objective) {
+        if (route !== `GET ${RECAP}` && text(answer).includes("walk-")) wrong.answered.add("an answer to someone who is not the writer carried card text");
+      } else if (fault && route.includes(RECAP)) {
+        met++;
+        if (line(answer) !== FAILURE) wrong.fault.add("the writer's request met the failing recap and got more than the failure");
+      } else if (WRITER.includes(route)) {
+        let refusal = "";
+        if (route === SAVE) {
+          draft = sent;
+          saves++;
+        } else if (route === PUBLISH && draft.objective) {
           given = draft;
+          kind = "published";
           publishes++;
-        } else {
+        } else if (route === PUBLISH) {
+          refusal = '400 {"code":"incomplete","missing":["objective"]}';
           refusals++;
-          if (line(answer) !== '400 {"code":"incomplete","missing":["objective"]}') wrong.add("an incomplete draft was not refused as incomplete");
-        }
-      } else if (route === WITHDRAW) {
-        if (given) {
+        } else if (route === WITHDRAW && kind === "published") {
           given = null;
+          kind = "withdrawn";
           withdrawals++;
-        } else if (line(answer) !== '409 {"code":"not_published"}') wrong.add("a withdrawal with nothing published was not refused");
+        } else if (route === WITHDRAW) {
+          refusal = '409 {"code":"not_published"}';
+        }
+        const right = refusal ? line(answer) === refusal : answer.status === 200 && isDeepStrictEqual(answer.body, writing());
+        if (!right) wrong.answered.add("the writer was answered with something other than the draft and where the card stands");
       }
 
       for (const reader of EVERYONE) {
         const got = recapFor(s, reader);
         reads++;
-        const right = PLAYERS.includes(reader) ? got.status === 200 && isDeepStrictEqual(got.body.recap, given) : line(got) === OTHERS[reader];
-        if (!right) wrong.add(`${name(reader)} was given something other than the rule says`);
+        const right = Object.hasOwn(REFUSED, reader) ? line(got) === REFUSED[reader]
+          : got.status === 200 && isDeepStrictEqual(got.body, reader === "juniper" ? { recap: given, writer: true } : { recap: PLAYERS.includes(reader) ? given : null });
+        if (!right) wrong.given.add(`${name(reader)} was given something other than the rule says`);
       }
-      const { standing } = s.world.recap;
-      if (standing.kind !== "published" && JSON.stringify(standing).includes("walk-")) wrong.add("a card that is not published was kept beside the draft");
+      const kept = s.request("GET", `${RECAP}/draft`, { as: "juniper" });
+      if (!(kept.status === 200 && isDeepStrictEqual(kept.body, writing()))) wrong.answered.add("the draft route answered the writer with something other than the draft and where the card stands");
+      // Beside the draft, the record holds card text only while a card is
+      // published, and then that card's alone.
+      const marks = [...new Set(JSON.stringify({ ...s.world.recap, draft: null }).match(/walk-\d+/g))];
+      if (!isDeepStrictEqual(marks, given ? [mark(given)] : [])) wrong.record.add("the record kept card text beside the draft that is not the published card's");
     }
   }
-  console.log(`       ${WALKS} orders of ${STEPS} requests: ${requests} requests, ${reads} reads of the recap`);
-  console.log(`       the writer saved ${saves} drafts, published ${publishes}, was refused ${refusals} incomplete ones and withdrew ${withdrawals}`);
+  console.log(`       ${WALKS} orders of ${STEPS} requests: ${requests} requests, ${reads} reads of the recap, ${faults} requests with the recap failing`);
+  console.log(`       the writer saved ${saves} drafts, published ${publishes}, was refused ${refusals} incomplete ones, withdrew ${withdrawals} and met the failure ${met} times`);
+  const said = (set) => [...set].join("; ");
   expect("after every request, each person was given exactly what the rule says",
-    wrong.size === 0 && saves > 0 && publishes > 0 && refusals > 0 && withdrawals > 0, [...wrong].join("; "));
+    wrong.given.size === 0 && saves > 0 && publishes > 0 && refusals > 0 && withdrawals > 0, said(wrong.given));
+  expect("the writer was answered with the draft as it is kept, with the card published, withdrawn or never published",
+    wrong.answered.size === 0, said(wrong.answered));
+  expect("a request that met the failing recap got the failure alone and changed nothing", wrong.fault.size === 0 && met > 0, said(wrong.fault));
+  expect("beside the draft, the record held card text only while a card was published, and then that card's alone",
+    wrong.record.size === 0, said(wrong.record));
 }
 
 // One invented person for every mix of grants, groups and writer, against
@@ -343,6 +396,8 @@ console.log("Any order of requests, with everyone asking after each one");
 console.log("Every combination of grants, group, writer, standing, host and failure");
 {
   const SHOWN = "shown-7f3a", UNSHOWN = "draft-91c2", SENT = "sent-0d5e";
+  // What a start is answered by host state. It is taken only while Foundry is stopped.
+  const STARTED = { stopped: 202, starting: 200, ready: 200, unavailable: 503 };
   const marked = (mark, session) => ({
     session, played_on: "2026-12-12", last_decision: `${mark} decision`, objective: `${mark} objective`, open_question: `${mark} question`,
   });
@@ -382,42 +437,53 @@ console.log("Every combination of grants, group, writer, standing, host and fail
     if ((view.kind === "foundry" ? view.recap.kind : view.kind) !== wanted) wrong.add("a page view was given the wrong recap");
     if (wanted === "card" && !JSON.stringify(view.recap.card).includes(SHOWN)) wrong.add("a page view's card was not the published card");
     if (Boolean(view.writing) !== (writes && !recapBroken)) wrong.add("the writer's part went to the wrong page view");
+    if (view.writing && !isDeepStrictEqual(view.writing.draft, marked(UNSHOWN, 12))) wrong.add("the writer's page view was given something other than the draft to preview");
 
     for (const route of page.paths) {
       const s = standIn(build(c), NOW);
       const before = structuredClone(s.world);
       const answer = ask(s, route, { as: "subject", body: marked(SENT, 13) });
       const body = text(answer);
+      // Only the writer changes the recap, and not while it is failing.
+      const changes = writes && !recapBroken;
       answers++;
 
       if (body.includes(UNSHOWN)) { draftSeen++; if (!writes) wrong.add("draft text reached someone who is not the writer"); }
       if (body.includes(SHOWN)) { shownSeen++; if (!(reads && standing === "published")) wrong.add("published text reached someone it should not"); }
       if (body.includes("Selected") || body.includes("Second") || body.includes("Other")) wrong.add("an answer named a group or a person");
 
-      if (!isDeepStrictEqual(s.world.recap, before.recap) && !writes) wrong.add("someone who is not the writer changed the recap");
+      if (!isDeepStrictEqual(s.world.recap, before.recap) && !changes) wrong.add(writes ? "a request that met the failing recap changed it" : "someone who is not the writer changed the recap");
       if ((s.world.starts !== before.starts || s.world.host !== before.host) && !(controls && route === START)) wrong.add("Foundry was started without Foundry Admin");
       if (WRITER.includes(route) && !writes && answer.status !== 403) wrong.add("a writer route answered someone who is not the writer");
       if (route === START && !controls && answer.status !== 403) wrong.add("the start route answered someone without Foundry Admin");
+      if (route === START && controls && (answer.status !== STARTED[host] || s.world.starts !== (host === "stopped" ? 1 : 0))) wrong.add("a start by Foundry Admin was answered or counted wrongly");
       if (recapBroken && route.includes(RECAP) && answer.status !== 403 && line(answer) !== FAILURE) wrong.add("a failing recap answered with more than the failure");
+      // The writer is answered with the draft as it is kept, or is refused a
+      // withdrawal where nothing is published.
+      if (WRITER.includes(route) && changes) {
+        const refusal = route === WITHDRAW && standing !== "published" ? '409 {"code":"not_published"}' : "";
+        const kept = route === SAVE ? marked(SENT, 13) : marked(UNSHOWN, 12);
+        const right = refusal ? line(answer) === refusal : answer.status === 200 && isDeepStrictEqual(answer.body.draft, kept);
+        if (!right) wrong.add("the writer was not answered with the draft as it is kept");
+      }
 
-      // Then a group player with Foundry asks. Only the writer's publish or
-      // withdrawal changes what that player gets, and saved text never shows.
+      // Then a group player with Foundry asks, with the recap working again
+      // where it was failing. Only the writer's publish or withdrawal changes
+      // what that player gets, saved text never shows, and a request that met
+      // the failure changed nothing.
+      s.world.recapBroken = false;
       const next = text(recapFor(s, "other"));
-      const changes = writes && !recapBroken;
-      const stillShown = standing === "published" && !recapBroken && !(changes && (route === PUBLISH || route === WITHDRAW));
+      const stillShown = standing === "published" && !(changes && (route === PUBLISH || route === WITHDRAW));
       if (next.includes(SENT)) wrong.add("saved text reached a player without being published");
       if (next.includes(UNSHOWN) !== (changes && route === PUBLISH)) wrong.add("a player got the draft, or did not get it once published");
       if (next.includes(SHOWN) !== stillShown) wrong.add("a player lost or kept the published card when they should not");
 
-      if (recapBroken) continue;
-      if (route === `GET ${RECAP}`) {
-        if (reads && standing === "published" && !body.includes(SHOWN)) wrong.add("a group player with Foundry did not get the published card");
-        if (grants.includes("foundry") && !writes && !(reads && standing === "published") && body !== EMPTY) wrong.add("an empty answer was not the same empty answer");
-      }
-      if (route === `GET ${RECAP}/draft` && writes && !body.includes(UNSHOWN)) wrong.add("the writer did not get the draft");
+      if (recapBroken || route !== `GET ${RECAP}`) continue;
+      if (reads && standing === "published" && !body.includes(SHOWN)) wrong.add("a group player with Foundry did not get the published card");
+      if (grants.includes("foundry") && !writes && !(reads && standing === "published") && body !== EMPTY) wrong.add("an empty answer was not the same empty answer");
     }
   }
-  console.log(`       ${combinations} combinations, ${answers} answers read, each followed by a group player's read`);
+  console.log(`       ${combinations} combinations, ${answers} answers read, each followed by a group player's read once the recap could be read`);
   console.log(`       draft text in ${draftSeen} answers, published text in ${shownSeen}`);
   expect("draft text reached the writer alone, and published text only group players with Foundry while it was published",
     wrong.size === 0 && draftSeen > 0 && shownSeen > 0, [...wrong].join("; "));
