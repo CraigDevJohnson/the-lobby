@@ -15,7 +15,8 @@
 // (12b9363, 2026-10-27) and internal/next/next.go (7f37ef2, 2026-10-13). A
 // game's result in GET /teams/{id} is checked against internal/schedule/
 // schedule.go (fb54e06, 2026-12-14). GET /league is checked against
-// internal/api/api.go as #341 changed it (2026-12-24).
+// internal/api/api.go as #341 changed it (2026-12-24), and the Team limits
+// against that repo's change for #343 (2026-12-25), before it was merged.
 // SKILL.md says when to compare again. What it leaves out: POST /events, the
 // notice a calendar shows when a Session is over, and the calendar file's own
 // rules. X-TEAMS, which names the Teams a calendar was made of, is its own.
@@ -94,9 +95,11 @@ const ENDED_TEAMS = [
   { id: "900201", name: "Verify Meteors" },
 ];
 
-// What the backend combines at most.
+// The most Teams the backend combines for a person's pick, and for a Member,
+// whose Remembered teams hold one or two Team IDs each.
 const MAX_TEAMS = 10;
-const MAX_REMEMBERED = MAX_TEAMS / 2;
+const MAX_MEMBER_TEAMS = 20;
+const MAX_REMEMBERED = MAX_MEMBER_TEAMS / 2;
 
 // Each game: its id, how many days from today it is played, its field, and
 // the two Teams, then the hour and minute it starts when that is not 7:00 pm.
@@ -279,12 +282,12 @@ function badID(id) {
 
 // Several Teams combined (schedule.Combine): what could be read, and why each
 // of the others could not. It is an answer of its own when nothing could be.
-function combine(raw) {
+function combine(raw, most = MAX_TEAMS) {
   const bad = raw.map(badID).filter(Boolean);
   const ids = [...new Set(raw.map((id) => String(id).trim()))];
   if (bad.length) return { refused: invalidIDs(bad) };
   if (ids.length === 0) return { refused: invalidIDs(["at least one team ID is needed"]) };
-  if (ids.length > MAX_TEAMS) return { refused: invalidIDs([`at most ${MAX_TEAMS} teams can be combined`]) };
+  if (ids.length > most) return { refused: invalidIDs([`at most ${most} teams can be combined`]) };
   const read = (id) => teamByID(id) && !failsFor(id);
   const known = ids.filter(read);
   const failed = ids.filter((id) => !read(id)).map((id) => ({ team_id: id, reason: failsFor(id) ? "unavailable" : "not_found" }));
@@ -296,8 +299,8 @@ function combine(raw) {
 // Every Team or none (wholeSchedule): nobody is handed a file or a link with
 // one Team's games missing. What a calendar app fetches again and again is
 // empty, and no error, once the league knows none of the Teams.
-function whole(raw, fetchedByApps) {
-  const all = combine(raw);
+function whole(raw, fetchedByApps, most) {
+  const all = combine(raw, most);
   if (all.refused) return all;
   if (all.unavailable) return { ...all, refused: leagueDown() };
   if (all.none && !fetchedByApps) return { ...all, refused: notFound() };
@@ -395,13 +398,15 @@ const ROUTES = [
     const bad = given.flatMap((ids) => (ids && ids.length >= 1 && ids.length <= 2 ? ids.map(badID).filter(Boolean) : ["a Remembered team has one or two team IDs"]));
     if (bad.length) return invalidIDs(bad);
     const teams = follow(given.map((ids) => ids.map((id) => id.trim())));
-    const all = teams.length ? whole(teams.flat(), true) : { ids: [] };
+    const all = teams.length ? whole(teams.flat(), true, MAX_MEMBER_TEAMS) : { ids: [] };
     return all.refused || json(200, { calendar: calendar(all.ids), teams });
   }],
+  // A person's download, which the site keeps to ten Teams itself, and the
+  // daily update, which sends every Team ID of a Member.
   ["POST", /^\/calendar$/, (_, { body }) => {
     const sent = read(body, CHOICE);
     if (!sent) return badChoice();
-    const all = whole(sent.team_ids || [], false);
+    const all = whole(sent.team_ids || [], false, MAX_MEMBER_TEAMS);
     if (all.refused) return all.refused;
     const name = teamByID(all.ids[0]).name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     return ics(calendar(all.ids, chosen(sent)), { "Content-Disposition": `attachment; filename="${name}.ics"` });

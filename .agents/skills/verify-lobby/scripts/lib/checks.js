@@ -653,21 +653,32 @@ async function soccer(bench) {
   await is("a Team followed while it has a game to play keeps that game", call("POST", "/feeds", { teams: [["910501"]] }), 200, "", (v) => v.teams[0].join() === "920501,910501" && events(v.calendar) === 1);
   await is("a Team followed early has no games posted yet", call("GET", "/teams/920501"), 200, "", (v) => v.teams[0].name === "Verify Siskins" && v.games.length === 0);
   await is("a Team the league fails for is no calendar", call("POST", "/feeds", { teams: [["910101"], ["999503"]] }), 503, "league_unavailable");
-  await is("a feed of six Remembered teams is refused", call("POST", "/feeds", { teams: Array(6).fill(["910101"]) }), 400, "invalid_team_id");
+  // Ten Remembered teams with the Session before of each: every Team ID the stand-in knows.
+  const newest = ["910101", "910102", "910201", "910299", "910301", "910302", "910303", "910304", "910305", "910306"];
+  const before = ["910401", "910402", "910403", "910404", "910501", "910502", "920501", "900101", "900102", "900201"];
+  const full = newest.map((id, i) => [id, before[i]]);
+  await is("a feed takes ten Remembered teams with two Team IDs each", call("POST", "/feeds", { teams: full }), 200, "", (v) => v.teams.length === 10 && v.calendar.includes(`X-TEAMS:${full.flat().join()}\r\n`));
+  await is("a feed of eleven Remembered teams is refused", call("POST", "/feeds", { teams: Array(11).fill(["910101"]) }), 400, "invalid_team_id");
   await is("a Team ID of five digits is refused", call("POST", "/feeds", { teams: [["91010"]] }), 400, "invalid_team_id");
-  for (const route of ["/calendar", "/links"]) {
+  const some = (count) => Array.from({ length: count }, (_, i) => String(910101 + i));
+  // The site sends /calendar every Team ID of a Member, and /links a person's pick.
+  for (const [route, most] of [["/calendar", 20], ["/links", 10]]) {
     const ids = { team_ids: ["910101"] };
     await is(`control, ${route} takes a choice`, call("POST", route, { ...ids, excluded: [], since: "2000-01-01T00:00:00Z" }).then((a) => ({ ...a, value: {}, code: "" })), route === "/links" ? 201 : 200);
     await is(`${route} refuses a field the backend does not know`, call("POST", route, { ...ids, color: "red" }), 400, "bad_request");
     await is(`${route} refuses a Team ID of five digits`, call("POST", route, { team_ids: ["91010"] }), 400, "invalid_team_id");
     await is(`${route} refuses no Team at all`, call("POST", route, { team_ids: [] }), 400, "invalid_team_id");
-    await is(`${route} refuses eleven Teams`, call("POST", route, { team_ids: Array.from({ length: 11 }, (_, i) => String(910101 + i)) }), 400, "invalid_team_id");
+    await is(`${route} takes ${most} Team IDs`, call("POST", route, { team_ids: some(most) }).then((a) => ({ ...a, value: {}, code: "" })), route === "/links" ? 201 : 200);
+    await is(`${route} refuses ${most + 1} Team IDs`, call("POST", route, { team_ids: some(most + 1) }), 400, "invalid_team_id", (v) => v.details[0] === `at most ${most} teams can be combined`);
     await is(`${route} answers 503 when the league fails for any Team`, call("POST", route, { team_ids: ["910101", "999503"] }), 503, "league_unavailable");
     await is(`${route} answers 404 when the league knows no Team`, call("POST", route, { team_ids: ["123456"] }), 404, "team_not_found");
   }
   await is("/feeds refuses a field the backend does not know", call("POST", "/feeds", { teams: [], after: "x" }), 400, "bad_request");
   await is("an unknown Team beside a known one leaves the known one", call("POST", "/links", { team_ids: ["910101", "123456"] }), 201, "", (v) => v.teams.length === 1 && v.failed[0].reason === "not_found");
   await is("/schedule answers the Teams it could read and why not the others", call("GET", "/schedule?team=910101&team=123456&team=999503"), 200, "", (v) => v.teams.length === 1 && v.failed.length === 2);
+  const asked = (count) => `/schedule?${some(count).map((id) => `team=${id}`).join("&")}`;
+  await is("/schedule takes ten Team IDs", call("GET", asked(10)), 200);
+  await is("/schedule refuses eleven Team IDs", call("GET", asked(11)), 400, "invalid_team_id");
   await is("/schedule of a Team nobody has is 404", call("GET", "/schedule?team=123456"), 404, "team_not_found");
   await is("/schedule of a Team the league fails for is 503", call("GET", "/schedule?team=999503"), 503, "league_unavailable");
   await is("/teams of a Team ID of five digits is refused", call("GET", "/teams/91010"), 400, "invalid_team_id");
