@@ -339,6 +339,10 @@ async function table(bench) {
   const inNull = await db("Scan", scan("contains(#l, :v)", { "#l": "l" }, v));
   bench.is("table: contains() finds nothing in a null", inNull.status === 200 && parsed(inNull.body).Count === 0, inNull.body);
   await db("DeleteItem", { Key: { id: { S: "session#null" } } });
+  await db("PutItem", { Item: { id: { S: "session#set" }, kind: { S: "session" }, s: { SS: ["one", "two"] } } });
+  const inSet = [await count("contains(#s, :v)", { "#s": "s" }, { ":v": { S: "two" } }), await count("contains(#s, :v)", { "#s": "s" }, { ":v": { S: "tw" } })];
+  bench.is("table: contains() finds a whole string in a set of them", inSet.join() === "1,0", inSet);
+  await db("DeleteItem", { Key: { id: { S: "session#set" } } });
   await refused("an attribute name without a placeholder", "Scan", scan("email = :v", undefined, v));
   await refused("a placeholder nothing uses", "Scan", scan("#a = :v", { ...a, "#b": "x" }, v));
   const update = (text, names, values, more = {}) => ({ Key: key, UpdateExpression: text, ExpressionAttributeNames: names, ExpressionAttributeValues: values, ...more });
@@ -392,6 +396,7 @@ async function table(bench) {
     ["an update that makes a record a Member", "UpdateItem", update("SET #a = :m", a, { ":m": { S: "member" } })],
     ["a calendar whose key holds a real address", "PutItem", { Item: { id: { S: "soccer#somebody@example.com" }, kind: { S: "soccer" } } }],
     ["a Wish list whose key holds a real address", "PutItem", { Item: { id: { S: "wish#personal#x#somebody@example.com" }, kind: { S: "wish" } } }],
+    ["a co-editor with a real address", "PutItem", { Item: { id: { S: "wisheditors#x" }, kind: { S: "wisheditors" }, members: { SS: ["x#ok@example.test", "x#somebody@example.com"] } } }],
     ["a session of a real address", "PutItem", { Item: { id: { S: "session#z" }, kind: { S: "session" }, email: { S: "somebody@example.com" } } }],
   ];
   for (const each of real) await refused(...each);
@@ -627,6 +632,8 @@ async function soccer(bench) {
   await is("Team IDs the league no longer knows are an empty calendar", call("POST", "/feeds", { teams: [["900999"]] }), 200, "", (v) => events(v.calendar) === 0 && v.teams[0][0] === "900999");
   await is("a Team ID that is gone does not take the others with it", call("POST", "/feeds", { teams: [["910101"], ["900999"]] }), 200, "", (v) => events(v.calendar) === 5);
   await is("a followed Team keeps its earlier Session's games", call("POST", "/feeds", { teams: [["900101"]] }), 200, "", (v) => v.teams[0].join() === "910101,900101" && events(v.calendar) === 6);
+  await is("a Team followed while it has a game to play keeps that game", call("POST", "/feeds", { teams: [["910501"]] }), 200, "", (v) => v.teams[0].join() === "920501,910501" && events(v.calendar) === 1);
+  await is("a Team followed early has no games posted yet", call("GET", "/teams/920501"), 200, "", (v) => v.teams[0].name === "Verify Siskins" && v.games.length === 0);
   await is("a Team the league fails for is no calendar", call("POST", "/feeds", { teams: [["910101"], ["999503"]] }), 503, "league_unavailable");
   await is("a feed of six Remembered teams is refused", call("POST", "/feeds", { teams: Array(6).fill(["910101"]) }), 400, "invalid_team_id");
   await is("a Team ID of five digits is refused", call("POST", "/feeds", { teams: [["91010"]] }), 400, "invalid_team_id");
@@ -759,10 +766,13 @@ async function foundry(bench) {
   await bench.closed("foundry", started, "/healthz");
   const named = { "X-Lobby-Member": "gm@example.test" };
   const users = (value) => call("POST", `/cdn-cgi/stand-in/users/${value}`);
+  const startedAt = (value) => call("POST", `/cdn-cgi/stand-in/started-at/${value}`);
+  const idleStopAt = (value) => call("POST", `/cdn-cgi/stand-in/idle-stop-at/${value}`);
   const admin = () => call("GET", "/admin/server", undefined, named);
   const player = () => call("GET", "/server", undefined, named);
   const noCount = (v) => !Object.hasOwn(v.checks, "users");
   const ready = (v) => v.state === "ready";
+  const noIdleStop = (v) => !Object.hasOwn(v, "idle_stop_at");
   const checks = (...want) => (v) => ["host", "agent", "foundry", "stop"].map((name) => v.checks[name]).join() === want.join();
   const both = (...tests) => (v) => tests.every((test) => test(v));
   const begun = (v) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(v.started_at || "");
@@ -784,11 +794,24 @@ async function foundry(bench) {
   await is("the player status omits zero too", player(), 200, "", both(ready, noCount));
   await is("control, clear the count", users("none"), 204);
   await is("admin omits a missing count", admin(), 200, "", both(ready, noCount));
+  await is("a start time not in whole UTC seconds is refused", startedAt("2026-12-24T02:02:00.5Z"), 400, "bad_request");
+  await is("control, set the start time", startedAt("2026-12-24T02:02:00Z"), 204);
+  await is("both routes report the start time", player(), 200, "", both(ready, noIdleStop, (v) => v.started_at === "2026-12-24T02:02:00Z"));
+  await is("an idle stop that is not a time is refused", idleStopAt("soon"), 400, "bad_request");
+  await is("control, set the idle stop", idleStopAt("2026-12-24T06:40:00Z"), 204);
+  await is("admin reports the idle stop", admin(), 200, "", both(ready, (v) => v.idle_stop_at === "2026-12-24T06:40:00Z"));
+  await is("the player status omits the idle stop", player(), 200, "", both(ready, noIdleStop));
+  await is("control, one person connects", users(1), 204);
+  await is("admin omits the idle stop while someone is connected", admin(), 200, "", both(ready, noIdleStop));
+  await is("control, they leave", users("none"), 204);
+  await is("control, clear the start time", startedAt("none"), 204);
+  await is("admin omits a missing start time", admin(), 200, "", both(ready, (v) => v.started_at === undefined));
+  await is("control, set the start time again", startedAt("2026-12-24T02:02:00Z"), 204);
   await is("a stop without the Member's word is refused", call("POST", "/server/stop", { nobody_playing: false }), 400, "confirmation_required");
   await is("a stop whose body is null is refused", call("POST", "/server/stop", null), 400, "confirmation_required");
-  await is("control, a stop with it is under way", call("POST", "/server/stop", { nobody_playing: true }), 202, "", both(checks("running", "online", "responding", "in_progress"), begun));
+  await is("control, a stop with it is under way", call("POST", "/server/stop", { nobody_playing: true }), 202, "", both(checks("running", "online", "responding", "in_progress"), begun, noIdleStop));
   await is("a start while it stops is refused", call("POST", "/server/start"), 409, "stopping");
-  await is("the host stops, with nothing checked", player(), 200, "", both(checks("stopping", "not_checked", "not_checked", "not_checked"), noCount, (v) => v.state === "stopping" && v.started_at === undefined));
+  await is("the host stops, with nothing checked and no idle stop", admin(), 200, "", both(checks("stopping", "not_checked", "not_checked", "not_checked"), noCount, noIdleStop, (v) => v.state === "stopping" && v.started_at === undefined));
   await is("and is stopped", player(), 200, "", both(checks("stopped", "not_checked", "not_checked", "not_checked"), noCount, (v) => v.state === "stopped"));
   await is("another method is refused", call("POST", "/server", {}), 405, "method_not_allowed");
   await is("a path not in clean form is no route", call("GET", "//server"), 404, "not_found");

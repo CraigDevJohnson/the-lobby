@@ -400,6 +400,39 @@ run "deployers_stay_inside_their_own_environment" {
   }
 
   assert {
+    condition = alltrue([
+      for env, settings in local.environments :
+      [
+        for statement in jsondecode(aws_iam_role_policy.deployer_apply[env].policy).Statement : statement
+        if contains(["AlarmsNotifyOnlyAlerts", "Alarms", "MetricFilters"], statement.Sid)
+        ] == [
+        {
+          Sid      = "AlarmsNotifyOnlyAlerts"
+          Effect   = "Allow"
+          Action   = ["cloudwatch:PutMetricAlarm"]
+          Resource = ["arn:aws:cloudwatch:us-west-2:793680745829:alarm:${settings.name_prefix}-*"]
+          Condition = {
+            "ForAllValues:StringEquals" = { "cloudwatch:AlarmActions" = ["arn:aws:sns:us-west-2:793680745829:alerts"] }
+          }
+        },
+        {
+          Sid      = "Alarms"
+          Effect   = "Allow"
+          Action   = ["cloudwatch:DeleteAlarms", "cloudwatch:TagResource", "cloudwatch:UntagResource"]
+          Resource = ["arn:aws:cloudwatch:us-west-2:793680745829:alarm:${settings.name_prefix}-*"]
+        },
+        {
+          Sid      = "MetricFilters"
+          Effect   = "Allow"
+          Action   = ["logs:PutMetricFilter", "logs:DeleteMetricFilter"]
+          Resource = ["arn:aws:logs:us-west-2:793680745829:log-group:/aws/lambda/${settings.name_prefix}-*"]
+        },
+      ]
+    ])
+    error_message = "Each deployer must be able to manage alarms named for its own environment that notify only the alerts topic, and metric filters on its own Lambda's log group, and no others (#260)."
+  }
+
+  assert {
     condition = one([
       for statement in jsondecode(aws_iam_role_policy.deployer_apply["dev"].policy).Statement : statement
       if statement.Sid == "ApiGateway"
@@ -547,7 +580,7 @@ run "unrecorded_replacement_api_ids_fail_closed" {
   }
 }
 
-run "budget_is_five_dollars_on_the_site_tag" {
+run "budget_is_five_dollars_on_the_project_tag" {
   command = plan
 
   assert {
@@ -563,9 +596,9 @@ run "budget_is_five_dollars_on_the_site_tag" {
   assert {
     condition = anytrue([
       for filter in aws_budgets_budget.monthly.cost_filter :
-      filter.name == "TagKeyValue" && contains(filter.values, "user:Site$craigdevjohnson.com")
+      filter.name == "TagKeyValue" && filter.values == tolist(["user:project$the-lobby"])
     ])
-    error_message = "The budget must filter on the Site = craigdevjohnson.com tag."
+    error_message = "The budget must filter on the project = the-lobby tag alone, which billing reads. Site is not active for cost allocation."
   }
 
   assert {

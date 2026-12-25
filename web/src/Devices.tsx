@@ -35,7 +35,8 @@ const PROFILES: Profile[] = [
         <h3>What changes</h3>
         <p>
           The profile locks the family’s DNS filter, which checks website names, and turns on Safari’s adult website
-          filter. It blocks these actions on the iPad.
+          filter. It adds the Cloudflare Gateway certificate so a blocked site shows the family’s block page. It blocks
+          these actions on the iPad.
         </p>
         <ul className="devices-locks">
           <li>Erase the iPad</li>
@@ -51,7 +52,13 @@ const PROFILES: Profile[] = [
       <>
         <p>
           In Settings, open <b>General</b>, then <b>VPN &amp; Device Management</b>. Check that <b>Family iPad</b> has
-          no Remove Profile button. In Safari, check that a regular site opens and a site the family filter blocks does not.
+          no Remove Profile button. In Safari, check that a regular site opens and a site the family filter blocks shows
+          the family’s block page.
+        </p>
+        <p>
+          The block page needs the certificate trusted. Apple Configurator trusts it when it installs the profile.
+          After installing with Safari, open <b>General</b>, <b>About</b>, then <b>Certificate Trust Settings</b> and
+          turn on full trust for the Cloudflare Gateway certificate.
         </p>
         <p>
           On a shared iPad, <a href={ACCESS_LOGOUT}>sign out of Cloudflare Access</a> before handing it back. This signs
@@ -156,6 +163,13 @@ export function FamilyDevices() {
             <a href="#profile-adult">adult’s iPhone</a>.
           </p>
           <CopyLink scripted={readiness.kind !== "prerendered"} />
+          <p className="devices-note">
+            A site the kids need is blocked?{" "}
+            <a href="https://github.com/CraigDevJohnson/the-lobby/blob/main/docs/family-devices.md#allow-a-site-for-the-kids">
+              Allow a site for the kids
+            </a>
+            .
+          </p>
           <div className="devices-check">
             <p ref={status} className="devices-status" data-state={readiness.kind} role="status" tabIndex={-1}>
               {STATUS[readiness.kind]}

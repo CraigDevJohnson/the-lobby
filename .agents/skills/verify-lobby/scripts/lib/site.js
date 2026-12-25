@@ -141,7 +141,7 @@ function provenance(run) {
 }
 
 // A throwaway certificate to stand in for the family's Gateway root
-// certificate, so the adult profile can be rendered. Its key is deleted. The
+// certificate, so both profiles can be rendered. Its key is deleted. The
 // certificate is kept with the evidence as gateway-root.crt, so a recipe can
 // check that the adult profile carries exactly this one.
 function standInCertificate(run) {

@@ -67,6 +67,17 @@ variable "log_retention_days" {
   default     = 30
 }
 
+variable "alert_topic_arn" {
+  description = "The SNS topic the site's alarms notify (alarms.tf). Empty makes no alarm and no metric filter."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.alert_topic_arn == "" || can(regex("^arn:aws:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]+$", var.alert_topic_arn))
+    error_message = "alert_topic_arn must be an SNS topic's ARN, arn:aws:sns:<region>:<account>:<name>, or empty."
+  }
+}
+
 variable "sessions_table_deletion_protection" {
   description = "Protect the site table holding Members, Sign-in sessions, soccer records, Connected calendars and wish lists from deletion."
   type        = bool

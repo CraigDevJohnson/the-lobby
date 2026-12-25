@@ -42,6 +42,7 @@ var testUI = fstest.MapFS{
 	"privacy.html":             {Data: []byte("privacy")},
 	"account.html":             {Data: []byte("account")},
 	"soccer.html":              {Data: []byte("soccer")},
+	"soccer-member.html":       {Data: []byte("soccer for a member")},
 	"minecraft.html":           {Data: []byte("minecraft")},
 	"minecraft-admin.html":     {Data: []byte("minecraft/admin")},
 	"foundry.html":             {Data: []byte("foundry")},
@@ -696,13 +697,22 @@ func TestTheDevicesPageHoldsNothingPrivate(t *testing.T) {
 }
 
 // Let's Plan Soccer is public too: no Sign-in session is needed, and an
-// expired one or a failing session store does not get in the way.
+// expired one or a failing session store does not get in the way. A request
+// with a Sign-in session cookie gets the page opening with a Member's header,
+// without the cookie being looked up.
 func TestLetsPlanSoccerIsPublic(t *testing.T) {
 	srv, _ := newServer(t, nil)
-	for _, cookies := range [][]*http.Cookie{nil, {{Name: session.CookieName, Value: "expired"}}} {
-		res, body := get(t, srv, "/soccer", cookies...)
-		if res.StatusCode != http.StatusOK || body != "soccer" {
-			t.Fatalf("cookies %v: %d %q", cookies, res.StatusCode, body)
+	for _, c := range []struct {
+		cookies []*http.Cookie
+		want    string
+	}{
+		{nil, "soccer"},
+		{[]*http.Cookie{{Name: session.CookieName, Value: ""}}, "soccer"},
+		{[]*http.Cookie{{Name: session.CookieName, Value: "expired"}}, "soccer for a member"},
+	} {
+		res, body := get(t, srv, "/soccer", c.cookies...)
+		if res.StatusCode != http.StatusOK || body != c.want || res.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("cookies %v: %d %q, want %q", c.cookies, res.StatusCode, body, c.want)
 		}
 	}
 
@@ -713,7 +723,7 @@ func TestLetsPlanSoccerIsPublic(t *testing.T) {
 	failing := httptest.NewServer(r)
 	t.Cleanup(failing.Close)
 	res, body := get(t, failing, "/soccer", &http.Cookie{Name: session.CookieName, Value: "anything"})
-	if res.StatusCode != http.StatusOK || body != "soccer" {
+	if res.StatusCode != http.StatusOK || body != "soccer for a member" {
 		t.Fatalf("failing store: %d %q", res.StatusCode, body)
 	}
 }

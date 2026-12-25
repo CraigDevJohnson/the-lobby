@@ -7,7 +7,9 @@ import { Robot } from "./Robot";
 // Add to Google Calendar has its own topic (#52, ADR 0007), and so does Add
 // to iCloud Calendar (ADR 0012), which covers its daily update (ADR 0015) and
 // the emails when the league moves a game (ADR 0017) and when the update
-// stops (ADR 0022).
+// stops (ADR 0022). Family devices covers the family's web filter on the
+// kids' iPads and the adults' iPhones, which Cloudflare runs and the site
+// only hands out profiles for (#284).
 
 // Where privacy questions and membership-removal requests go.
 const CONTACT = "privacy@craigdevjohnson.com";
@@ -76,6 +78,11 @@ const TOPICS = [
           Lists access can read all of these details. Your browser opens a product link only when you choose it.
         </p>
         <p>
+          Craig manages lists for people who don’t sign in, and can choose Members to help edit each one. The Lobby
+          keeps those editors’ email addresses with the list and shows them only to Craig. A managed list’s editors see
+          each other by the names of their own wish lists.
+        </p>
+        <p>
           An editor can also add links to the person’s wish lists at other stores, such as an Amazon wish list. The
           Lobby keeps them on the list. Members with Wish Lists access, and anyone with an active share link, see each
           one as that store’s logo. Your browser opens a store’s list only when you choose its logo. The Lobby never
@@ -92,11 +99,6 @@ const TOPICS = [
           When you open a list, your browser loads each picture from the site that hosts it. That site sees your
           internet address and how your browser describes itself, and your browser may send it a cookie that site set
           earlier, as with any picture on the web. It isn’t told which page showed the picture.
-        </p>
-        <p>
-          In <strong>Whose wish?</strong>, everyone watching your screen can see wish titles and pictures.
-          Revealing an answer shows the list’s name. The game uses the lists already in your browser.
-          It hides purchase details and saves nothing.
         </p>
         <p>
           Anyone with an active share link can see that list’s name, wishes, product links, pictures, tags, when each
@@ -125,10 +127,12 @@ const TOPICS = [
       title: "Changing or removing a list",
       body: (
         <p>
-          You can edit or remove your personal list. Craig manages lists for people who don’t sign in. If Craig takes
-          away your Wish Lists access, your share link pauses and the family can still see your list. Contact Craig if you want it removed.
-          Removing your membership deletes your personal list. Managed lists stay until Craig removes them.
-          List editors can revoke or replace a share link at any time.
+          You can edit or remove your personal list. Only Craig can remove a managed list or choose its editors. If Craig
+          takes away your Wish Lists access, your share link pauses, you can’t edit any list, and the family can still
+          see yours. Contact Craig if you want it removed. Removing your membership deletes your personal list. If you
+          helped edit a managed list, your email address stays with it until Craig next changes its editors or removes
+          the list. Managed lists stay until Craig removes them. List editors can revoke or replace a share link at any
+          time.
         </p>
       ),
     },
@@ -325,6 +329,44 @@ const TOPICS = [
           <p>
             Removing your membership doesn’t remove your Minecraft account or Foundry player name. Ask Craig for those
             too.
+          </p>
+        </>
+      ),
+    },
+  },
+  {
+    id: "family-devices",
+    title: "Family devices",
+    keep: (
+      <>
+        <p>
+          The kids’ iPads use the family’s web filter, which Cloudflare runs. The iPads send it the name of each
+          website they look up, and it blocks adult, gambling and unsafe sites. It doesn’t see the pages they open or
+          what they type.
+        </p>
+        <p>
+          The iPads trust the family’s Cloudflare certificate so that a blocked site shows a page saying the family
+          filter blocked it. Without it, a blocked site looks like a broken connection. The certificate is used for
+          that page only. The filter doesn’t read the iPads’ other web traffic.
+        </p>
+        <p>
+          Cloudflare logs each lookup: the website’s name, when it happened and whether it was blocked. It keeps that
+          log for 24 hours. Craig, who runs the family’s Cloudflare account, can read it. The Lobby doesn’t get a copy.
+        </p>
+        <p>
+          The adults’ iPhones are set up differently. With Cloudflare’s app on, the filter can also check the secure
+          websites they open, and it logs those addresses under the adult’s email address.
+        </p>
+      </>
+    ),
+    control: {
+      title: "Asking about a blocked site",
+      body: (
+        <>
+          <p>A kid who needs a blocked site, for school for instance, can ask a parent.</p>
+          <p>
+            The iPads’ profile can only be changed with Apple Configurator on a parent’s Mac. An adult can remove the
+            Family iPhone profile from their own iPhone in Settings.
           </p>
         </>
       ),

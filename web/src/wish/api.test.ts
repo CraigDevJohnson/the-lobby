@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { addMissingScheme, loadFamily, loadShared, moveWishToList, normalizeLinks, readQuantity, saveList, saveProblem, setHold, setPurchase, setReceived, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput, type Problem } from "./api.ts";
+import { addMissingScheme, loadEditors, loadFamily, loadShared, moveWishToList, normalizeLinks, readQuantity, saveList, saveProblem, setEditors, setHold, setPurchase, setReceived, setShare, setSharedPurchase, shareURL, tokenFrom, type ListInput, type Problem } from "./api.ts";
 
 const list: ListInput = {
   id: "11111111111111111111111111111111",
@@ -44,6 +44,15 @@ test("saving trims tags and sends only what an editor can change", async (t) => 
     ...list,
     wishes: [{ ...wish, occasion: "Birthday", priority: "high", category: "Books", budget: "25-49" }],
   });
+});
+
+test("the page offers Whose wish? only when the site says so", async (t) => {
+  for (const [answer, shown] of [[{ game: true }, true], [{ game: false }, false], [{}, false]] as const) {
+    server(t, { lists: [], can_manage: false, ...answer });
+    const result = await loadFamily();
+    assert.equal(result.kind, "ok");
+    assert.equal(result.value.game, shown);
+  }
 });
 
 test("a missing or unusable link leaves the wish available to read", async (t) => {
@@ -402,7 +411,7 @@ test("an unreachable site says so in a sentence", async (t) => {
 
 test("a save problem reads as a sentence", () => {
   const said = (code: string, message: string) => saveProblem({ kind: "problem", code, message } satisfies Problem).message;
-  assert.equal(said("not_editable", "you can't change this list"), "This list can’t be edited right now.");
+  assert.equal(said("not_editable", "you can't change this list"), "You can’t edit this list anymore.");
   assert.equal(said("unavailable", "the change couldn't be made"), "Wish Lists aren’t available right now. Try again in a moment.");
   assert.equal(said("bad_request", "give each wish a title of at most 120 characters"), "Give each wish a title of at most 120 characters.");
   assert.equal(said("bad_request", "a wish's notes hold at most 500 characters"), "A wish’s notes hold at most 500 characters.");
@@ -466,4 +475,57 @@ test("a hold sends the list, the wish and whether to reserve or release", async 
     { path: "/api/wish/hold", method: "POST", credentials: "same-origin", body: { id: list.id, wish_id: wish.id, action: "reserve" } },
     { path: "/api/wish/hold", method: "POST", credentials: "same-origin", body: { id: list.id, wish_id: wish.id, action: "release" } },
   ]);
+});
+
+test("a managed list's editors read as names and how many have none, for its editors alone", async (t) => {
+  const managed = { ...list, kind: "managed", editable: true };
+  server(t, {
+    lists: [
+      { ...managed, editors: { names: ["Mom", "Grandma"], unnamed: 1 } },
+      { ...managed, id: "3".repeat(32), editors: { names: [] } },
+      { ...managed, id: "4".repeat(32), editable: false, editors: { names: ["Mom"] } },
+      { ...managed, id: "5".repeat(32), kind: "personal", editors: { names: ["Mom"] } },
+    ],
+    can_manage: false,
+  });
+  const result = await loadFamily();
+  assert.equal(result.kind, "ok");
+  assert.deepEqual(result.value.lists.map((each) => each.editors), [{ names: ["Mom", "Grandma"], unnamed: 1 }, { names: [], unnamed: 0 }, undefined, undefined]);
+});
+
+test("an answer with unreadable editors is refused", async (t) => {
+  for (const editors of [null, "Mom", {}, { names: "Mom" }, { names: [1] }, { names: ["Mom"], unnamed: -1 }, { names: ["Mom"], unnamed: "1" }]) {
+    server(t, { lists: [{ ...list, kind: "managed", editable: true, editors }], can_manage: true });
+    assert.equal((await loadFamily()).kind, "problem", JSON.stringify(editors));
+    t.mock.restoreAll();
+  }
+});
+
+test("who can edit one list is asked by its id and reads back with the revision to save at", async (t) => {
+  const members = [{ email: "mom@example.test", name: "Mom", assigned: true }, { email: "aunt@example.test", assigned: false }];
+  const sent = server(t, { revision: 4, members });
+  const result = await loadEditors(list.id);
+  assert.deepEqual(sent.map(({ path, method }) => ({ path, method })), [{ path: `/api/wish/editors?id=${list.id}`, method: undefined }]);
+  assert.equal(result.kind, "ok");
+  assert.deepEqual(result.value, { revision: 4, members: [members[0], { ...members[1], name: undefined }] });
+});
+
+test("an answer about who can edit that can't be read is refused", async (t) => {
+  const member = { email: "mom@example.test", assigned: true };
+  for (const answer of [null, {}, { members: [member] }, { revision: 0, members: [member] }, { revision: 1, members: member }, { revision: 1, members: [member, { email: "aunt@example.test" }] }, { revision: 1, members: [{ assigned: true }] }]) {
+    server(t, answer);
+    assert.equal((await loadEditors(list.id)).kind, "problem", JSON.stringify(answer));
+    t.mock.restoreAll();
+  }
+});
+
+test("a change to the editors sends all of them at the revision read, and none to clear them", async (t) => {
+  const sent = server(t, { ...list, kind: "managed", editable: true, revision: 5, editors: { names: ["Mom"] } });
+  const result = await setEditors(list.id, 4, ["mom@example.test"]);
+  assert.equal(result.kind === "ok" && result.value.revision, 5);
+  assert.deepEqual(result.kind === "ok" && result.value.editors, { names: ["Mom"], unnamed: 0 });
+  await setEditors(list.id, 5, []);
+  assert.deepEqual(sent, [["mom@example.test"], []].map((emails, i) => ({
+    path: "/api/wish/editors", method: "POST", credentials: "same-origin", body: { id: list.id, revision: 4 + i, emails },
+  })));
 });

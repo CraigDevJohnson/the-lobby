@@ -323,6 +323,8 @@ func newWish(h *web.Handler, st store.Store, log *slog.Logger) *wish.Tool {
 		SecureCookies: h.Env != "local",
 		Log:           log,
 		FindImage:     linkimage.New().Find,
+		// Whose wish? is a trial that production leaves out (#350).
+		Game: h.Env != "prod",
 	}
 }
 
@@ -372,7 +374,7 @@ func smtpLogin(path string) func(ctx context.Context) (string, string, error) {
 func newDevices(ctx context.Context, cfg Config, log *slog.Logger) (*devices.Handler, error) {
 	h := &devices.Handler{
 		Env:   cfg.Env,
-		Kids:  profile.Kids{DoHURL: cfg.KidsDoHURL},
+		Kids:  profile.Kids{DoHURL: cfg.KidsDoHURL, GatewayRootCA: cfg.GatewayRootCA},
 		Adult: profile.Adult{DoHURL: cfg.AdultsDoHURL, GatewayRootCA: cfg.GatewayRootCA},
 		UI:    web.UI(),
 		Log:   log,
@@ -420,7 +422,9 @@ func newSoccer(ctx context.Context, cfg Config, h *web.Handler, st store.Store, 
 		Backend: strings.TrimSuffix(cfg.SoccerURL, "/"),
 		BaseURL: cfg.BaseURL,
 		// Shorter than the request timeout, so a slow backend is answered
-		// as unavailable rather than cut off.
+		// as unavailable rather than cut off. Longer than the backend's own
+		// 6 seconds, so a league that hangs is reported as the league's
+		// outage and not as the backend's.
 		Client: &http.Client{Timeout: 7 * time.Second},
 		Log:    log,
 		Check:  soccerAccess(h),

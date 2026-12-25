@@ -18,6 +18,7 @@ import {
   describe,
   EMPTY,
   forget,
+  hostTimes,
   IDLE,
   key,
   noLink,
@@ -46,6 +47,7 @@ import {
 } from "./logic";
 import { StatusMark } from "./marks";
 import "../ToolWorlds.css";
+import { Identity } from "../Identity";
 
 // Foundry (.impeccable/surfaces/route-foundry.md): invited players check whether
 // Foundry is up, then open it and finish joining inside Foundry. Check
@@ -447,9 +449,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     <div className="page foundry">
       <header className="page-header">
         <div className="page-header-inner">
-          <a className="identity identity-compact" href="/">
-            The Lobby
-          </a>
+          <Identity member={member} />
           {member && (
             <nav className="fd-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">
@@ -648,6 +648,7 @@ function CheckAvailability({
               <time dateTime={new Date(d.at).toISOString()}>{d.when}</time>
             </p>
             <p className="fd-message">{message}</p>
+            {admin && avail && <HostTimes avail={avail} now={now} />}
             {startElsewhere && (
               <a className="fd-admin-link" href="/foundry/admin">
                 Start it in Foundry Admin
@@ -693,6 +694,33 @@ function CheckAvailability({
         {outcome && !refreshing && <p className="fd-rechecked" aria-hidden="true">{outcome}</p>}
       </div>
     </section>
+  );
+}
+
+// On Foundry Admin, when the host came on and when it will stop by itself.
+// The page's clock moves only with an answer, so the stop's time passing on
+// screen takes its line away here.
+function HostTimes({ avail, now }: { avail: Availability; now: number }) {
+  const [passed, setPassed] = useState(0);
+  const { onSince, stopsBy } = hostTimes(avail, Math.max(now, passed));
+  const due = stopsBy?.at;
+  useEffect(() => {
+    if (due === undefined) return;
+    const t = window.setTimeout(() => setPassed(Date.now()), due - Date.now() + 1);
+    return () => window.clearTimeout(t);
+  }, [due]);
+  if (!onSince && !stopsBy) return null;
+  return (
+    <div className="fd-host-times">
+      {[onSince, stopsBy].map(
+        (line) =>
+          line && (
+            <p key={line.text}>
+              <time dateTime={new Date(line.at).toISOString()}>{line.text}</time>
+            </p>
+          ),
+      )}
+    </div>
   );
 }
 

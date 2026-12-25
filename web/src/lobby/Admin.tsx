@@ -45,6 +45,7 @@ import { Invite, type Added } from "./Invite";
 import { Members, NO_DRAFT, type Asking, type Said } from "./MemberList";
 import { OnMinecraftAdmin, rowOf } from "./parts";
 import { SiteCard } from "./SiteCard";
+import { Identity } from "../Identity";
 
 // Lobby Admin (.impeccable/surfaces/web-src-viplobby-tsx.md, "Lobby Admin, 2026-11-15"):
 // the Owner's screen for who can sign in and which Tools each Member can
@@ -452,9 +453,7 @@ export function LobbyAdmin() {
     <div className="page lobby-admin">
       <header className="page-header">
         <div className="page-header-inner">
-          <a className="identity identity-compact" href="/">
-            The Lobby
-          </a>
+          <Identity member={member} />
           {view.kind !== "signed-out" && (
             <nav className="la-header-nav" aria-label="Account and Tools">
               <a className="page-back" href="/">

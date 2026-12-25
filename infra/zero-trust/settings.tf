@@ -17,21 +17,57 @@ resource "cloudflare_zero_trust_gateway_settings" "account" {
     tls_decrypt  = { enabled = var.inspect_https }
     certificate  = { id = cloudflare_zero_trust_gateway_certificate.gateway.id }
 
+    # A device keeps an answer for its record's TTL, so without a cap an
+    # allow that has ended (kids_allows.tf) would keep resolving until then.
+    # Five minutes; Cloudflare takes 60 to 36,000 seconds. Both locations
+    # inherit the account's cap (locations.tf), so the adults' gets it too.
+    max_ttl_secs = 300
+
     # Declared only so its computed version stays out of the plan: Cloudflare
     # bumps it on every write, and an ignored object would carry the old
     # number into the plan ("inconsistent result after apply"). Its one
     # setting stays as the dashboard has it (ignored below).
     extended_email_matching = { enabled = false }
+
+    # The page a blocked site shows on the kids' iPads (#284), which trust
+    # the Gateway root through their profile. Only a DNS block policy that
+    # asks for it shows it (rule_settings.block_page_enabled in
+    # dns_policies.tf); without it Gateway answers 0.0.0.0 and the browser
+    # shows its own connection error. No mailto address: the kids' profile
+    # blocks adding Mail accounts, so the link would lead nowhere.
+    # suppress_footer hides the details at the foot of the page; they stay.
+    #
+    # Dashboard: Zero Trust > Reusable components > Custom pages > Gateway
+    # block page.
+    block_page = {
+      enabled         = true
+      mode            = "customized_block_page"
+      name            = "Blocked by the family filter"
+      header_text     = "This site is blocked by the family filter."
+      footer_text     = "Ask a parent if you need it for school."
+      mailto_address  = ""
+      mailto_subject  = ""
+      suppress_footer = false
+
+      # The redirect mode's two fields, unused here, written as Cloudflare
+      # returns them. Left out they plan as a change on every run.
+      include_context = false
+      target_uri      = ""
+    }
   }
 
   # The provider reads the whole settings object back from the API, so a
   # setting this root does not declare would otherwise plan as a removal
-  # on every run. Everything but the three above stays as the dashboard has
-  # it.
+  # on every run. Everything but the five above stays as the dashboard has
+  # it. That includes the block page's logo and background colour, which
+  # are the page's look and are set in the dashboard: Cloudflare refuses a
+  # customised block page without both ("incomplete custom block page
+  # settings"), so they cannot be left out of the request.
   lifecycle {
     ignore_changes = [
       settings.antivirus,
-      settings.block_page,
+      settings.block_page.background_color,
+      settings.block_page.logo_path,
       settings.body_scanning,
       settings.browser_isolation,
       settings.custom_certificate,
@@ -39,7 +75,6 @@ resource "cloudflare_zero_trust_gateway_settings" "account" {
       settings.fips,
       settings.host_selector,
       settings.inspection,
-      settings.max_ttl_secs,
       settings.protocol_detection,
       settings.sandbox,
     ]

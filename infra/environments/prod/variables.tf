@@ -52,6 +52,11 @@ variable "permissions_boundary_arn" {
   type        = string
 }
 
+variable "alert_topic_arn" {
+  description = "The account's alerts topic, which the site's alarms notify. No default, so production cannot lose its alarms by leaving it out."
+  type        = string
+}
+
 # The Tool backends the production site calls (ADR 0006): each backend's Function
 # URL and the ARN of the Lambda behind it, from that repo's own OpenTofu
 # outputs. Empty means unset, and the Tool's page says its backend is

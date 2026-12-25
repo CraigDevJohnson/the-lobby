@@ -31,6 +31,12 @@ mock_provider "cloudflare" {
     }
   }
 
+  mock_resource "cloudflare_zero_trust_list" {
+    defaults = {
+      id = "12345678-1234-1234-1234-123456789abc"
+    }
+  }
+
   mock_resource "cloudflare_zero_trust_gateway_certificate" {
     defaults = {
       id             = "99999999-8888-7777-6666-555555555555"
@@ -123,8 +129,105 @@ run "dns_policies_are_scoped_to_their_location_and_ordered" {
       cloudflare_zero_trust_gateway_policy.kids_safesearch.precedence,
       cloudflare_zero_trust_gateway_policy.kids_youtube_restricted.precedence,
       cloudflare_zero_trust_gateway_policy.adults_block_security.precedence,
-    ])) == 5
+      cloudflare_zero_trust_gateway_policy.kids_allow_list.precedence,
+      cloudflare_zero_trust_gateway_policy.kids_allow_for_an_hour.precedence,
+    ])) == 7
     error_message = "Every DNS policy needs its own explicit precedence."
+  }
+}
+
+run "the_kids_allows_run_before_every_kids_policy" {
+  command = plan
+
+  # An id of its own for Kids, so a policy scoped to Adults fails here.
+  override_resource {
+    target = cloudflare_zero_trust_dns_location.location["kids"]
+    values = {
+      id = "bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee"
+    }
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_list.kids_allowed.name == "Kids allowed" && cloudflare_zero_trust_list.kids_allowed.type == "DOMAIN"
+    error_message = "The second adult edits a list of domains named Kids allowed, the name the guide gives."
+  }
+
+  assert {
+    condition = alltrue([
+      for p in [
+        cloudflare_zero_trust_gateway_policy.kids_allow_list,
+        cloudflare_zero_trust_gateway_policy.kids_allow_for_an_hour,
+      ] : p.action == "allow" && p.filters == tolist(["dns"]) && endswith(p.traffic, ") and dns.location in {\"bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee\"}")
+    ])
+    error_message = "Both allow policies must be dns allows scoped to the Kids location."
+  }
+
+  assert {
+    condition = max(
+      cloudflare_zero_trust_gateway_policy.kids_allow_list.precedence,
+      cloudflare_zero_trust_gateway_policy.kids_allow_for_an_hour.precedence,
+      ) < min(
+      cloudflare_zero_trust_gateway_policy.kids_block_content.precedence,
+      cloudflare_zero_trust_gateway_policy.kids_block_security.precedence,
+      cloudflare_zero_trust_gateway_policy.kids_safesearch.precedence,
+      cloudflare_zero_trust_gateway_policy.kids_youtube_restricted.precedence,
+    )
+    error_message = "Both allow policies must run before every kids' policy: Gateway stops at the first Allow or Block that matches."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_gateway_policy.kids_allow_list.enabled == true && startswith(cloudflare_zero_trust_gateway_policy.kids_allow_list.traffic, "any(dns.domains[*] in $12345678-1234-1234-1234-123456789abc) and ")
+    error_message = "The list policy must be on and match the domains on the Kids allowed list."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_gateway_policy.kids_allow_for_an_hour.enabled == false && cloudflare_zero_trust_gateway_policy.kids_allow_for_an_hour.expiration.duration == 60
+    error_message = "The timed policy must start off, with a duration of 60 minutes."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_gateway_settings.account.settings.max_ttl_secs == 300
+    error_message = "DNS answers must be capped at 300 seconds, so an allow that has ended stops resolving within five minutes."
+  }
+}
+
+run "kids_block_policies_show_the_family_block_page" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for p in [
+        cloudflare_zero_trust_gateway_policy.kids_block_content,
+        cloudflare_zero_trust_gateway_policy.kids_block_security,
+      ] : p.action == "block" && p.rule_settings.block_page_enabled == true && length(trimspace(p.rule_settings.block_reason)) > 0
+    ])
+    error_message = "Every kids' block policy must enable the block page and give a reason, so a blocked site does not look like a broken network (#284)."
+  }
+
+  assert {
+    condition = alltrue([
+      for p in [
+        cloudflare_zero_trust_gateway_policy.kids_safesearch,
+        cloudflare_zero_trust_gateway_policy.kids_youtube_restricted,
+        cloudflare_zero_trust_gateway_policy.adults_block_security,
+      ] : p.rule_settings == null
+    ])
+    error_message = "Only the kids' block policies carry rule settings: the block page is settable only on a DNS block, and the adults' policy stays as it was."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_gateway_settings.account.settings.block_page.enabled == true && cloudflare_zero_trust_gateway_settings.account.settings.block_page.mode == "customized_block_page"
+    error_message = "The account's block page must be on, as Cloudflare's own page with the family's text."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_gateway_settings.account.settings.block_page.header_text == "This site is blocked by the family filter." && cloudflare_zero_trust_gateway_settings.account.settings.block_page.footer_text == "Ask a parent if you need it for school."
+    error_message = "The block page must say who blocked the site and whom to ask."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_gateway_settings.account.settings.block_page.mailto_address == ""
+    error_message = "The block page must carry no mailto link: the kids' profile blocks adding Mail accounts."
   }
 }
 

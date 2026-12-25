@@ -14,7 +14,8 @@
 // internal/api/feed.go (6471e8f, 2026-11-05), internal/schedule/schedule.go
 // (12b9363, 2026-10-27) and internal/next/next.go (7f37ef2, 2026-10-13). A
 // game's result in GET /teams/{id} is checked against internal/schedule/
-// schedule.go (fb54e06, 2026-12-14).
+// schedule.go (fb54e06, 2026-12-14). GET /league is checked against
+// internal/api/api.go as #341 changed it (2026-12-24).
 // SKILL.md says when to compare again. What it leaves out: POST /events, the
 // notice a calendar shows when a Session is over, and the calendar file's own
 // rules. X-TEAMS, which names the Teams a calendar was made of, is its own.
@@ -28,7 +29,9 @@
 // address, makes every read of that Team answer as the league's outage does
 // for Team ID 999503, until POST /cdn-cgi/stand-in/team-up?team=910403. The
 // real backend has no such address, and the site never forwards a request to
-// one.
+// one. POST /cdn-cgi/stand-in/league-down and league-up do the same for the
+// whole league: GET /league says so, every read of a Team fails, and searches
+// and divisions still answer, as from the Team list the real backend keeps.
 //
 // usage: soccer-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
@@ -46,7 +49,13 @@ const DIVISIONS = [
   { id: "9103", name: "Stand-in Coed C", code: "SCC", season: SESSION },
   // Its Teams play in the next seven days, for Next games in The VIP Lobby.
   { id: "9104", name: "Stand-in Coed D", code: "SCD", season: SESSION },
+  // One of its Teams has a game to play and is in the next Session already.
+  { id: "9105", name: "Stand-in Coed E", code: "SCE", season: SESSION },
 ];
+
+// The next Session's one division. The league would list it, and then the page
+// names the Session of every division, which the recipes do not expect.
+const NEXT_DIVISION = { id: "9205", name: "Stand-in Coed E", code: "SCE", season: "8" };
 
 const TEAMS = [
   { id: "910101", name: "Verify Rovers", division: "9101" },
@@ -64,6 +73,10 @@ const TEAMS = [
   { id: "910402", name: "Verify Pikes", division: "9104" },
   { id: "910403", name: "Verify Quails", division: "9104" },
   { id: "910404", name: "Verify Ravens", division: "9104" },
+  { id: "910501", name: "Verify Siskins", division: "9105" },
+  { id: "910502", name: "Verify Terns", division: "9105" },
+  // Siskins again, signed up for the next Session, with no games posted yet.
+  { id: "920501", name: "Verify Siskins", division: NEXT_DIVISION.id },
 ];
 
 // Teams of an ended Session, which the league still answers for by their Team
@@ -104,6 +117,8 @@ const GAMES = [
   ["790002", 2, "22", "910403", "910404"],
   ["790003", 7, "23", "910401", "910403"],
   ["790004", 6, "24", "910402", "910404", 21, 15],
+  // Of Stand-in Coed E, in three days: the last game of this Session's Siskins.
+  ["800001", 3, "31", "910501", "910502"],
   // Of the ended Session.
   ["760001", -84, "8", "900101", "900201"],
   ["760002", -77, "9", "900102", "900201"],
@@ -114,14 +129,17 @@ const GAMES = [
 // still to play, a score the real backend would never send.
 const SCORES = { 770001: [7, 5], 770002: [3, 3], 770003: "unreadable", 770004: [2, 1] };
 
-// What GET /teams/{id}/next answers for a Team ID from an ended Session.
-const ENDED = {
+// What GET /teams/{id}/next answers for a Team ID the next Session may have a
+// Team for. Each is from an ended Session but the last.
+const SUCCESSORS = {
   // Same name and coach: one Team to follow.
   900101: { name: "Verify Rovers", match: "follow", teams: [["910101", true]], similar: [] },
   // Same name twice: the person must choose.
   900102: { name: "Verify Rovers", match: "ask", teams: [["910101", false], ["910201", false]], similar: [] },
   // Nobody by that name has signed up; one Team has the same coach.
   900201: { name: "Verify Meteors", match: "none", teams: [], similar: ["910102"] },
+  // Same name and coach, while this Session's Team still has a game to play.
+  910501: { name: "Verify Siskins", match: "follow", teams: [["920501", true]], similar: [] },
 };
 
 // What makes a lookup answer as if the league's schedule service were down.
@@ -131,6 +149,10 @@ const OUTAGE_TEAM_ID = "999503";
 // The Teams a recipe has made the league fail for, by Team ID.
 const TEAM_OUTAGE = /^\/cdn-cgi\/stand-in\/team-(down|up)$/;
 const down = new Set();
+// Whether a recipe has made the whole league fail.
+const LEAGUE_OUTAGE = /^\/cdn-cgi\/stand-in\/league-(down|up)$/;
+let leagueIsDown = false;
+const failsFor = (id) => leagueIsDown || id === OUTAGE_TEAM_ID || down.has(id);
 
 // The Session links made so far in this process: each token and its Team IDs.
 // A token is the Team IDs in base64url, so the same Teams always get the same
@@ -157,11 +179,11 @@ function boiseTime(days, hour, minute) {
 }
 
 function summary(team) {
-  const division = DIVISIONS.find((d) => d.id === team.division) || ENDED_DIVISION;
+  const division = [...DIVISIONS, NEXT_DIVISION].find((d) => d.id === team.division) || ENDED_DIVISION;
   return { id: team.id, name: team.name, division, season: division.season };
 }
 
-// A Team the league answers for, of this Session or the one before.
+// A Team the league answers for, of this Session, the next or the one before.
 function teamByID(id) {
   return [...TEAMS, ...ENDED_TEAMS].find((team) => team.id === id);
 }
@@ -253,9 +275,9 @@ function combine(raw) {
   if (bad.length) return { refused: invalidIDs(bad) };
   if (ids.length === 0) return { refused: invalidIDs(["at least one team ID is needed"]) };
   if (ids.length > MAX_TEAMS) return { refused: invalidIDs([`at most ${MAX_TEAMS} teams can be combined`]) };
-  const read = (id) => teamByID(id) && !down.has(id);
+  const read = (id) => teamByID(id) && !failsFor(id);
   const known = ids.filter(read);
-  const failed = ids.filter((id) => !read(id)).map((id) => ({ team_id: id, reason: id === OUTAGE_TEAM_ID || down.has(id) ? "unavailable" : "not_found" }));
+  const failed = ids.filter((id) => !read(id)).map((id) => ({ team_id: id, reason: failsFor(id) ? "unavailable" : "not_found" }));
   const unavailable = failed.some((each) => each.reason === "unavailable");
   const schedule = { teams: known.map((id) => summary(teamByID(id))), games: publicGames(known), failed, as_of: `${new Date().toISOString().slice(0, 19)}Z` };
   return { ids: known, schedule, unavailable, none: known.length === 0 };
@@ -306,16 +328,16 @@ const badChoice = () => problem(400, "bad_request", "body must be JSON with team
 // What GET /teams/{id}/next answers for a Team, or an answer of its own.
 function nextSession(id) {
   if (badID(id)) return { refused: invalidIDs([badID(id)]) };
-  if (id === OUTAGE_TEAM_ID) return { refused: leagueDown() };
+  if (failsFor(id)) return { refused: leagueDown() };
   const team = teamByID(id);
   if (!team) return { refused: notFound() };
-  const ended = ENDED[id] || { match: "none", teams: [], similar: [] };
+  const next = SUCCESSORS[id] || { match: "none", teams: [], similar: [] };
   return {
     found: {
       team: summary(team),
-      match: ended.match,
-      teams: ended.teams.map(([each, sameCoach]) => ({ ...summary(teamByID(each)), same_coach: sameCoach })),
-      similar: ended.similar.map((each) => summary(teamByID(each))),
+      match: next.match,
+      teams: next.teams.map(([each, sameCoach]) => ({ ...summary(teamByID(each)), same_coach: sameCoach })),
+      similar: next.similar.map((each) => summary(teamByID(each))),
     },
   };
 }
@@ -336,6 +358,7 @@ function follow(teams) {
 // The routes, each with what answers it.
 const ROUTES = [
   ["GET", /^\/healthz$/, () => [204, {}, ""]],
+  ["GET", /^\/league$/, () => json(200, { answering: !leagueIsDown })],
   ["GET", /^\/teams$/, (_, { query }) => {
     const q = (query.get("q") || "").trim().toLowerCase();
     if (q.length < 2) return problem(400, "bad_request", "search needs at least 2 characters");
@@ -410,9 +433,14 @@ function route(method, url, body) {
   return match[2](parts, { query: url.searchParams, body });
 }
 
-// A recipe's own request: the league fails for a Team it knows, or answers
-// for it again. null for any other request.
+// A recipe's own request: the league fails, or fails for a Team it knows, or
+// answers again. null for any other request.
 function control(method, url) {
+  const league = method === "POST" && LEAGUE_OUTAGE.exec(url.pathname);
+  if (league) {
+    leagueIsDown = league[1] === "down";
+    return [204, {}, ""];
+  }
   const turn = method === "POST" && TEAM_OUTAGE.exec(url.pathname);
   if (!turn) return null;
   const id = url.searchParams.get("team") || "";

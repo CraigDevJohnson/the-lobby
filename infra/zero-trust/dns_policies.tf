@@ -1,10 +1,17 @@
 # DNS policies, each scoped to one location with the Location selector and
 # ordered by precedence (lower runs first). Cloudflare wants every precedence
 # unique across all the account's Gateway rules, the HTTP ones included
-# (http_policies.tf uses 1000 and 1100). The traffic expressions are
+# (http_policies.tf uses 1000 and 1100). The kids' two allow policies, at
+# 300 and 400, are in kids_allows.tf and must run before every kids' policy
+# here, so a new one here goes above 400. The traffic expressions are
 # written in the form the API returns, so a plan shows no change on every
 # run. Each block, SafeSearch and Restricted Mode decision is logged under
 # its location in Zero Trust > Insights > Logs > Gateway > DNS.
+#
+# The kids' two block policies show the family's block page (settings.tf)
+# with a plain reason, so a kid can tell a blocked site from a broken
+# network (#284). The adults' block policy does not: their iPhones' real
+# filter is the agent, and this root leaves their fallback as it was.
 
 # Kids: no adult themes or gambling.
 resource "cloudflare_zero_trust_gateway_policy" "kids_block_content" {
@@ -16,6 +23,11 @@ resource "cloudflare_zero_trust_gateway_policy" "kids_block_content" {
   filters     = ["dns"]
   precedence  = 500
   traffic     = "any(dns.content_category[*] in {${join(" ", sort([for id in values(local.content_categories_kids) : tostring(id)]))}}) and ${local.location_filter["kids"]}"
+
+  rule_settings = {
+    block_page_enabled = true
+    block_reason       = "Adult content or gambling"
+  }
 }
 
 # Kids: no anonymizers (the nearest thing to a VPN or proxy category),
@@ -29,6 +41,11 @@ resource "cloudflare_zero_trust_gateway_policy" "kids_block_security" {
   filters     = ["dns"]
   precedence  = 2000
   traffic     = "any(dns.security_category[*] in {${join(" ", sort([for id in values(local.security_categories_kids) : tostring(id)]))}}) and ${local.location_filter["kids"]}"
+
+  rule_settings = {
+    block_page_enabled = true
+    block_reason       = "Unsafe or anonymizing site"
+  }
 }
 
 # Kids: SafeSearch on every search engine Gateway knows.

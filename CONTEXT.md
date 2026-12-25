@@ -57,7 +57,7 @@ A group of players that keeps its name from Session to Session.
 The number the league gives a Team for one Session. The same Team has a different Team ID in the next Session.
 
 **Remembered team**:
-A Team a Member has saved, so the Member can get its schedule each Session without looking up the new Team ID.
+A Team a Member has saved, so the Member can get its schedule each Session without looking up the new Team ID. It holds its newest Team ID and, once it has moved to its next Session, the one from the Session before. It can move while the Session before still has games, so both Team IDs count when its games are shown or chosen.
 
 **Session link**:
 A calendar address for the Teams someone has chosen, good for one Session. Anyone who has it can use it. When a Team's Session ends, the link adds one all-day notice that leads to Let's Plan Soccer, where the person can add next Session's Team and get a new link.
@@ -110,7 +110,11 @@ A wish list a Member creates and edits for themselves.
 
 **Managed list**
 
-A wish list the Owner creates and edits for a person who does not sign in.
+A wish list the Owner creates for a person who does not sign in. The Owner and its co-editors edit it.
+
+**Co-editor**
+
+A Member the Owner has named to edit one managed list. They change that list as they do their own, with Wish Lists access alone. Creating and deleting managed lists and naming co-editors stay with the Owner. The page calls them the list's editors.
 
 **Wish**
 

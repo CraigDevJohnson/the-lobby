@@ -2,9 +2,10 @@
 // lists their editors choose to share (ADR 0019).
 //
 // A Member with the grant reads every list and edits their own personal
-// list. The Owner's lobby-admin grant also edits the managed lists, for
-// people who do not sign in. An active share link opens one list and lets
-// guests mark wishes as purchased.
+// list. The Owner's lobby-admin grant also makes, edits and deletes the
+// managed lists, for people who do not sign in, and names co-editors, who
+// edit one managed list without it. An active share link opens one list and
+// lets guests mark wishes as purchased.
 package wish
 
 import (
@@ -33,8 +34,9 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 )
 
-// Grant is Wish Lists' grant. ManageGrant, Lobby Admin's, also edits the
-// managed lists.
+// Grant is Wish Lists' grant. ManageGrant, Lobby Admin's, also makes, edits
+// and deletes the managed lists and names their co-editors, who need Grant
+// alone.
 const (
 	Grant       = store.WishGrant
 	ManageGrant = members.Grant
@@ -80,6 +82,8 @@ type Tool struct {
 	// answers an https address, or an error that is safe to log. When it is
 	// nil the site makes no lookups and keeps the pictures it has.
 	FindImage func(ctx context.Context, link string) (string, error)
+	// Game offers Whose wish? on the page.
+	Game bool
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -97,6 +101,8 @@ func (t *Tool) Routes(r chi.Router) {
 	r.Delete(ListsPath, t.remove)
 	r.Post(ReceivedPath, t.received)
 	r.Post(MovePath, t.move)
+	r.Get(EditorsPath, t.editors)
+	r.Post(EditorsPath, t.setEditors)
 	r.Post(SharePath, t.setShare)
 	r.Post(PurchasePath, t.purchase)
 	r.Post(HoldPath, t.hold)
@@ -155,7 +161,9 @@ type purchaseJSON struct {
 
 // listJSON is one list as the page shows it. It never carries the owner's
 // address or generation: editable says what the page needs. Only an editor
-// is sent the Received wishes, and never a purchase mark on them.
+// is sent the Received wishes, and never a purchase mark on them. Only an
+// editor is sent Editors too, and only by GET /api/wish and a change to the
+// co-editors: no other change touches them, so the page keeps what it has.
 type listJSON struct {
 	ID       string     `json:"id"`
 	Kind     string     `json:"kind"`
@@ -167,6 +175,8 @@ type listJSON struct {
 	Received []wishJSON `json:"received,omitzero"`
 	Editable bool       `json:"editable"`
 	Share    *shareJSON `json:"share,omitempty"`
+
+	Editors *editorsJSON `json:"editors,omitempty"`
 }
 
 // GET /api/wish: every list, by name, with which the asker may edit.
@@ -191,20 +201,29 @@ func (t *Tool) family(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Lists     []listJSON `json:"lists"`
 		CanManage bool       `json:"can_manage"`
-	}{Lists: make([]listJSON, 0, len(lists)), CanManage: slices.Contains(m.Tools, ManageGrant)}
+		Game      bool       `json:"game"`
+	}{Lists: make([]listJSON, 0, len(lists)), CanManage: slices.Contains(m.Tools, ManageGrant), Game: t.Game}
 	now := t.now()
 	for _, l := range lists {
-		out.Lists = append(out.Lists, shown(l, m, now))
+		seen := shown(l, m, now)
+		if seen.Editable && l.Kind == store.WishManaged {
+			if seen.Editors, err = t.showEditors(r.Context(), l, m, lists); err != nil {
+				t.wishReadError(w, err)
+				return
+			}
+		}
+		out.Lists = append(out.Lists, seen)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 // shown is a list as m sees it at now: a personal list is editable only by
 // the membership that made it, and a managed list by whoever may manage
-// lists.
+// lists and by its co-editors.
 func shown(l store.WishList, m store.Member, now time.Time) listJSON {
 	isRecipient := recipient(l, m)
-	editable := isRecipient || l.Kind == store.WishManaged && slices.Contains(m.Tools, ManageGrant)
+	editable := isRecipient || l.Kind == store.WishManaged &&
+		(slices.Contains(m.Tools, ManageGrant) || slices.Contains(l.Editors, store.NewWishCoEditor(m.Email, m.Generation)))
 	buyer := wishShopper{}
 	if !isRecipient {
 		buyer.key = memberBuyer(m)
@@ -259,8 +278,9 @@ func shownWishes(l store.WishList, list []store.Wish, buyer wishShopper, showNot
 
 // PUT /api/wish/lists: one list, saved whole. A personal list is always the
 // asker's own, and each membership has one. A managed list needs
-// ManageGrant. A save without notes, from a page made before list notes,
-// preserves the saved list notes.
+// ManageGrant, or a place among its co-editors once it is there. A save
+// without notes, from a page made before list notes, preserves the saved
+// list notes.
 func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 	m, ok := t.change(w, r)
 	if !ok {
@@ -284,12 +304,13 @@ func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", problem)
 		return
 	}
-	by, ok := t.editor(w, m, l.Kind)
+	do := editLists
+	if l.Revision == 0 {
+		do, l.ID = manageLists, createdListID(l, m)
+	}
+	by, ok := t.editor(w, r, m, do, listRef{ID: l.ID, Kind: l.Kind})
 	if !ok {
 		return
-	}
-	if l.Revision == 0 {
-		l.ID = createdListID(l, m)
 	}
 	if err := t.setImages(r.Context(), &l, *body.Wishes); err != nil {
 		t.unavailable(w, "save", err)
@@ -332,7 +353,7 @@ func (t *Tool) remove(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "that isn't a saved list")
 		return
 	}
-	by, ok := t.editor(w, m, *body.Kind)
+	by, ok := t.editor(w, r, m, manageLists, listRef{ID: *body.ID, Kind: *body.Kind})
 	if !ok {
 		return
 	}
@@ -370,7 +391,7 @@ func (t *Tool) received(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "choose receive, restore or remove")
 		return
 	}
-	by, ok := t.editor(w, m, body.Kind)
+	by, ok := t.editor(w, r, m, editLists, listRef{ID: body.ID, Kind: body.Kind})
 	if !ok {
 		return
 	}
@@ -390,16 +411,65 @@ func (t *Tool) received(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, shown(saved, m, t.now()))
 }
 
-func (t *Tool) editor(w http.ResponseWriter, m store.Member, kinds ...string) (store.WishEditor, bool) {
-	need := []string{Grant}
-	if slices.Contains(kinds, store.WishManaged) {
-		need = append(need, ManageGrant)
+// action is what a request does to the lists it names.
+type action int
+
+const (
+	// editLists changes what is on lists that are there.
+	editLists action = iota
+	// manageLists makes or deletes a list, or names its co-editors.
+	manageLists
+)
+
+// editorFor is who the store must still find m to be when it makes the
+// change, or false when m may not make it. A managed list takes ManageGrant,
+// or for editLists alone a place among its co-editors, which only the store
+// knows. Which personal list is m's own is the store's to check too.
+func editorFor(m store.Member, do action, lists ...listRef) (store.WishEditor, bool) {
+	by := store.WishEditor{Email: m.Email, Generation: m.Generation, Need: []string{Grant}}
+	var managed []string
+	for _, l := range lists {
+		if l.Kind == store.WishManaged {
+			managed = append(managed, l.ID)
+		}
 	}
-	if !holds(m.Tools, need) {
-		writeError(w, http.StatusForbidden, "not_editable", "you can't change this list")
+	switch {
+	case len(managed) == 0:
+	case slices.Contains(m.Tools, ManageGrant):
+		by.Need = append(by.Need, ManageGrant)
+	case do == editLists:
+		by.CoEdits = managed
+	default:
 		return store.WishEditor{}, false
 	}
-	return store.WishEditor{Email: m.Email, Generation: m.Generation, Need: need}, true
+	return by, true
+}
+
+// editor answers the request itself unless m may make the change now.
+func (t *Tool) editor(w http.ResponseWriter, r *http.Request, m store.Member, do action, lists ...listRef) (store.WishEditor, bool) {
+	by, ok := editorFor(m, do, lists...)
+	if ok {
+		var err error
+		if ok, err = t.coEdits(r.Context(), m, by.CoEdits); err != nil {
+			t.unavailable(w, "read co-editors", err)
+			return store.WishEditor{}, false
+		}
+	}
+	if !ok {
+		writeError(w, http.StatusForbidden, "not_editable", "you can't change this list")
+	}
+	return by, ok
+}
+
+// coEdits reports whether m is a co-editor of every managed list in ids.
+func (t *Tool) coEdits(ctx context.Context, m store.Member, ids []string) (bool, error) {
+	for _, id := range ids {
+		editors, err := t.Store.WishCoEditors(ctx, id)
+		if err != nil || !slices.Contains(editors, store.NewWishCoEditor(m.Email, m.Generation)) {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // refused answers a write the store didn't make. A list changed since it
@@ -416,6 +486,10 @@ func (t *Tool) refused(w http.ResponseWriter, r *http.Request, by store.WishEdit
 		return
 	}
 	m, ok, err := t.Check(w, r)
+	may := err == nil && holds(m.Tools, by.Need)
+	if may {
+		may, err = t.coEdits(r.Context(), m, by.CoEdits)
+	}
 	switch {
 	case err != nil:
 		t.Log.Error("wish lists access check", "err", err)
@@ -424,7 +498,7 @@ func (t *Tool) refused(w http.ResponseWriter, r *http.Request, by store.WishEdit
 		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to use Wish Lists")
 	case !slices.Contains(m.Tools, Grant):
 		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Tool")
-	case !holds(m.Tools, by.Need):
+	case !may:
 		writeError(w, http.StatusForbidden, "not_editable", "you can't change this list")
 	default:
 		writeError(w, http.StatusConflict, "conflict", "that list has changed; refresh and try again")

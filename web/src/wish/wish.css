@@ -517,6 +517,17 @@
   flex-basis: 100%;
 }
 
+.wish-edited-by {
+  flex-basis: 100%;
+  font: 600 0.9375rem/1.35 var(--font-body);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.wish-edited-by:empty {
+  display: none;
+}
+
 .wish-list-settings[hidden] {
   display: none;
 }

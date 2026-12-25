@@ -102,7 +102,71 @@ A revert cannot recover lost data. The live site keeps its original table. Never
 2. With the Owner's approval, run [`aws dynamodb restore-table-to-point-in-time`](https://docs.aws.amazon.com/cli/latest/reference/dynamodb/restore-table-to-point-in-time.html) with `--source-table-name <table>`, `--restore-date-time YYYY-MM-DDThh:mm:ssZ` and a new `--target-table-name`. Wait for the side table to become `ACTIVE`.
 3. Compare only the named items in both tables. Keep keys and values private. For a deleted wish list, use `wish#managed#<id>` or `wish#personal#<generation>#<normalized-email>`. Omit `share_token`, `share_notes` and `share_list_notes` from the copy. Never restore Sign-in sessions, credentials or revoked links.
 4. Get the Owner's approval for the exact items. Copy missing items back with conditional `Put` actions in `TransactWriteItems`. Require `attribute_not_exists(id)` to protect newer edits and purchase marks. For a personal list, add a `ConditionCheck` to the same transaction. The live `member#<normalized-email>` must exist with the same generation and no `removing` flag. Stop if any condition fails.
-5. Read back the live items. For a wish list, verify the wishes, purchase marks and sharing in Wish Lists. With the Owner's approval, delete only the side table.
+5. Read back the live items. For a wish list, verify the wishes, purchase marks and sharing in Wish Lists. A restored managed list has no editors until the Owner chooses them again. With the Owner's approval, delete only the side table.
+
+## When an alarm emails you
+
+Production has four CloudWatch alarms (`infra/modules/site/alarms.tf`), and dev has none. Each one emails the Owner through the account's `alerts` topic, once when it fires and once when it clears. An alarm that stays on sends nothing more.
+
+The evidence is in the log group `/aws/lambda/site-prod-server`, which keeps 30 days. Open it in CloudWatch Logs Insights and run the query from the alarm's section.
+
+### Site faults
+
+`site-prod-faults` means that the site answered 3 or more requests with a 5xx within 15 minutes.
+
+```
+fields @timestamp, method, path, status, rid | filter msg = "request" and status >= 500 | sort @timestamp desc
+```
+
+- `path` says which part of the site failed. The warnings and errors logged near that time say why.
+- Faults on the paths of one Tool usually mean that its backend, the league or a calendar provider is not answering. The backend may have its own alarm.
+- Faults across the site right after a deploy usually mean a bad change. [Roll it back](#rolling-back).
+
+The alarm clears when 15 minutes pass with fewer than 3 faults.
+
+### Lambda errors
+
+`site-prod-lambda-errors` means that the site's Lambda crashed, ran past its 30 seconds or could not start. Such a request writes no request line, so the query for site faults does not show it.
+
+```
+fields @timestamp, @message | filter @message like /Task timed out|panic|Runtime|"msg":"start"/ | sort @timestamp desc
+```
+
+A line with `"msg":"start"` says which setting stopped the site from starting. If the errors began with a deploy, [roll it back](#rolling-back). The alarm clears after 5 minutes without an error.
+
+### Lambda throttles
+
+`site-prod-lambda-throttles` means that AWS refused to run the Lambda because all of its reserved concurrency was in use. The cap is `reserved_concurrent_executions` in `infra/modules/site/variables.tf`, a cost brake (ADR 0002).
+
+A refused request never reaches the site's log. Look for a 5xx in API Gateway's log group, `/aws/apigateway/site-prod-http`, and compare the times with the request lines in the site's log. The usual causes are a burst of requests, or a slow backend that holds each request open. The alarm clears after 5 minutes without a throttle. If normal use keeps setting it off, raise the cap.
+
+### Daily runs
+
+`site-prod-daily-runs` means that none of the last 25 hours held both a healthy Google run and a healthy iCloud run. Both start at 16:00 UTC, so after a bad run the email comes at about 18:00 UTC. It can come some hours later if the site was so quiet that some hours have no log lines.
+
+```
+fields @timestamp, msg, healthy, stopped, failed, email_failed, skipped, switched_off, members | filter msg in ["soccer: daily Google update", "soccer: daily iCloud update"] | sort @timestamp desc
+```
+
+Each run ends with one of these lines, so a day has two. `healthy` is true when `stopped` is empty and both `failed` and `email_failed` are 0.
+
+| What you see | What it means | What usually clears it |
+|---|---|---|
+| No line for a provider | The run did not start, did not finish, or has no settings. A line that says the update "isn't set up here" means no settings. | Check the rule `site-prod-icloud-daily`, the Lambda errors alarm, and the provider's SecureStrings. |
+| `stopped` has text | The run ended early, for the reason it gives: the soccer backend, the site's table, a provider's limit, time, or Google refusing the site's own client. | The next run tries again. A refused client stays refused until the Owner repairs the Google client's SecureStrings. |
+| `failed` above 0 | Apple or Google refused that many games. A warning before the line gives each error. | The next run tries each game again. One that is refused every day keeps the alarm on. |
+| `email_failed` above 0 | That many emails to Members did not send. A warning gives the mail server's answer. | The next run sends an email about a stopped update. It does not send one about a moved game again. If every email fails, check the Fastmail login. |
+
+`skipped` and `switched_off` do not make a run unhealthy. A Member's revoked connection does not set off this alarm. The run turns that Member's daily update off, counts it once in `switched_off` and emails the Member (ADR 0022).
+
+The alarm clears at about 17:00 UTC on the day that both runs are healthy again.
+
+### The first deploy with alarms
+
+1. After the change merges, the Owner applies `infra/bootstrap`, which lets the deploy role write alarms and metric filters.
+2. The Owner approves the production deploy. Without step 1, that deploy fails when it creates the alarms.
+
+The daily runs alarm fires soon after it is created, because its metric does not count runs from before then. It clears at about 17:00 UTC after the next two healthy runs.
 
 ## The one Cloudflare token
 

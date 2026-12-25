@@ -412,6 +412,42 @@ func TestWishListsAreServedBehindTheirGrant(t *testing.T) {
 	}
 }
 
+// Every site but production offers Whose wish? to a Member with Wish Lists.
+func TestWishGameIsOfferedOutsideProduction(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	for _, c := range []struct {
+		env  string
+		want bool
+	}{
+		{"dev", true},
+		{"local", true},
+		{"prod", false},
+	} {
+		st := store.NewMemory()
+		sessions := &session.Manager{Store: st}
+		r := chi.NewRouter()
+		newWish(&web.Handler{Env: c.env, Store: st, Sessions: sessions, Log: log}, st, log).Routes(r)
+		if err := st.PutMember(t.Context(), store.Member{Email: "kid@example.com", Tools: []string{wish.Grant}, Generation: "kid-1"}); err != nil {
+			t.Fatal(err)
+		}
+		started := httptest.NewRecorder()
+		if _, err := sessions.Start(t.Context(), started, "kid@example.com"); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, wish.FamilyPath, nil)
+		req.AddCookie(started.Result().Cookies()[0])
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		var got struct{ Game *bool }
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("env %s: %d %s", c.env, rec.Code, rec.Body.String())
+		}
+		if got.Game == nil || *got.Game != c.want {
+			t.Errorf("env %s: want game %t: %s", c.env, c.want, rec.Body.String())
+		}
+	}
+}
+
 // The request log records a wish list change as its method, route and
 // outcome: the list's name, wishes, links, ids and the Member's address are
 // in the body, which nothing logs. A save also looks for a picture at the

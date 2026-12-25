@@ -72,9 +72,14 @@ func nextGame(games []kickoff, now time.Time) (string, bool) {
 	return line, true
 }
 
-// rememberedGames reads the games of each of the Member's Remembered teams
-// for its newest Session, side by side. One Team that can't be read fails
-// them all: the game it hides may be the next one.
+// errNoTeam is the backend's 404: the league lists no Team with that Team ID.
+var errNoTeam = errors.New("the backend answered 404 Not Found")
+
+// rememberedGames reads the games of every Team ID of the Member's Remembered
+// teams, each once: a team moves to its next Session while the Session before
+// may still have games. At most MaxRemembered reads are out at once. One Team
+// that can't be read fails them all: the game it hides may be the next one.
+// The league drops an old Session's Teams, so only one of those may be gone.
 func (t *Tool) rememberedGames(ctx context.Context, email string) ([]kickoff, error) {
 	s, err := t.Store.GetSoccer(ctx, email)
 	switch {
@@ -84,16 +89,34 @@ func (t *Tool) rememberedGames(ctx context.Context, email string) ([]kickoff, er
 		return nil, err
 	}
 	var ids []string
-	for _, rt := range s.Teams {
-		if id := newest(rt); !slices.Contains(ids, id) {
+	add := func(id string) {
+		if !slices.Contains(ids, id) {
 			ids = append(ids, id)
+		}
+	}
+	for _, rt := range s.Teams {
+		add(newest(rt))
+	}
+	// From here on, ids are of a Session before and no team's newest.
+	previous := len(ids)
+	for _, rt := range s.Teams {
+		for _, id := range rt.TeamIDs {
+			add(id)
 		}
 	}
 	games := make([][]kickoff, len(ids))
 	errs := make([]error, len(ids))
+	turns := make(chan struct{}, MaxRemembered)
 	var wg sync.WaitGroup
 	for i, id := range ids {
-		wg.Go(func() { games[i], errs[i] = t.teamGames(ctx, id) })
+		turns <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-turns }()
+			games[i], errs[i] = t.teamGames(ctx, id)
+			if i >= previous && errors.Is(errs[i], errNoTeam) {
+				errs[i] = nil
+			}
+		})
 	}
 	wg.Wait()
 	return slices.Concat(games...), errors.Join(errs...)
@@ -105,6 +128,9 @@ func (t *Tool) teamGames(ctx context.Context, id string) ([]kickoff, error) {
 		return nil, err
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusNotFound {
+		return nil, errNoTeam
+	}
 	if res.StatusCode != http.StatusOK {
 		return nil, errors.New("the backend answered " + res.Status)
 	}

@@ -1,6 +1,7 @@
 // Calls to the site's /api/soccer routes, which forward to the
 // Let's Plan Soccer backend. Every answer shown on the page comes from there.
 import type { Division, Game, NextSessionAnswer, Problem, TeamSummary } from "./logic";
+import { heardLeague } from "./leagueStatus.ts";
 
 // Why a call failed, in the terms the page explains:
 // "league": the league's schedule service is not answering.
@@ -69,6 +70,33 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
   }
 }
 
+// A lookup the backend always asks the league for.
+async function fromLeague<T>(read: Promise<T>): Promise<T> {
+  try {
+    const answer = await read;
+    heardLeague("team");
+    return answer;
+  } catch (err) {
+    if (err instanceof ToolError && err.kind === "gone") heardLeague("team");
+    throw err;
+  }
+}
+
+// A lookup the backend may answer from the Team list it keeps.
+async function fromTeamList<T>(read: Promise<T>): Promise<T> {
+  const answer = await read;
+  heardLeague("list");
+  return answer;
+}
+
+// Whether the league's schedule service is answering, as far as the backend
+// knows.
+export async function leagueAnswering(): Promise<boolean> {
+  const { answering } = await json<{ answering?: boolean }>("/league");
+  if (typeof answering !== "boolean") throw new ToolError("tool");
+  return answering;
+}
+
 const post = (body: unknown): RequestInit => ({
   method: "POST",
   headers: { "Content-Type": "application/json" },
@@ -76,22 +104,22 @@ const post = (body: unknown): RequestInit => ({
 });
 
 export async function searchTeams(query: string, signal?: AbortSignal): Promise<TeamSummary[]> {
-  return (await json<{ teams: TeamSummary[] }>(`/teams?q=${encodeURIComponent(query)}`, { signal })).teams;
+  return (await fromTeamList(json<{ teams: TeamSummary[] }>(`/teams?q=${encodeURIComponent(query)}`, { signal }))).teams;
 }
 
 export async function listDivisions(signal?: AbortSignal): Promise<Division[]> {
-  return (await json<{ divisions: Division[] }>("/divisions", { signal })).divisions;
+  return (await fromTeamList(json<{ divisions: Division[] }>("/divisions", { signal }))).divisions;
 }
 
 export async function divisionTeams(divisionID: string, signal?: AbortSignal): Promise<TeamSummary[]> {
-  return (await json<{ teams: TeamSummary[] }>(`/divisions/${encodeURIComponent(divisionID)}/teams`, { signal })).teams;
+  return (await fromTeamList(json<{ teams: TeamSummary[] }>(`/divisions/${encodeURIComponent(divisionID)}/teams`, { signal }))).teams;
 }
 
 export type TeamSchedule = { team: TeamSummary; games: Game[] };
 
 // One Team and every game the league lists for it.
 export async function loadTeam(teamID: string, signal?: AbortSignal): Promise<TeamSchedule> {
-  const s = await json<{ teams: TeamSummary[]; games: Game[] }>(`/teams/${encodeURIComponent(teamID)}`, { signal });
+  const s = await fromLeague(json<{ teams: TeamSummary[]; games: Game[] }>(`/teams/${encodeURIComponent(teamID)}`, { signal }));
   const team = s.teams[0];
   if (!team) throw new ToolError("gone");
   return { team, games: s.games ?? [] };
@@ -102,7 +130,7 @@ const MATCHES: readonly string[] = ["follow", "ask", "none"];
 // The Teams in a later Session that may be this ended Session's Team. The
 // backend only suggests; nothing is added until the person chooses.
 export async function nextSession(teamID: string, signal?: AbortSignal): Promise<NextSessionAnswer> {
-  const a = await json<Partial<NextSessionAnswer>>(`/teams/${encodeURIComponent(teamID)}/next`, { signal });
+  const a = await fromLeague(json<Partial<NextSessionAnswer>>(`/teams/${encodeURIComponent(teamID)}/next`, { signal }));
   if (!a.team || !a.match || !MATCHES.includes(a.match)) throw new ToolError("tool");
   return { team: a.team, match: a.match, teams: a.teams ?? [], similar: a.similar ?? [] };
 }

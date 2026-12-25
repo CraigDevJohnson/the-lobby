@@ -8,7 +8,8 @@
 // (docs/foundry-backend.md):
 //
 //	GET  /server        the player page's status, without a count
-//	GET  /admin/server  Foundry Admin's status, with a count when known
+//	GET  /admin/server  Foundry Admin's status, with a count when known and
+//	                    the idle stop's time while nobody is connected
 //	POST /server/start  start the host
 //	POST /server/stop   shut Foundry down and stop the host
 //	GET  /healthz       204, for Lobby Admin's Site card (Ping)
@@ -127,13 +128,18 @@ func (t *Tool) status(w http.ResponseWriter, r *http.Request) {
 	t.forward(w, r, http.MethodGet, "/server", email, nil)
 }
 
-// GET /api/foundry/admin/server: only Foundry Admin can read the count.
+// adminStatusRoute is the only backend route whose answer may say who is
+// connected.
+const adminStatusRoute = "/admin/server"
+
+// GET /api/foundry/admin/server: only Foundry Admin can read the count and
+// the idle stop's time.
 func (t *Tool) adminStatus(w http.ResponseWriter, r *http.Request) {
 	email, ok := t.allow(w, r, AdminGrant)
 	if !ok {
 		return
 	}
-	t.forward(w, r, http.MethodGet, "/admin/server", email, nil)
+	t.forward(w, r, http.MethodGet, adminStatusRoute, email, nil)
 }
 
 // POST /api/foundry/server/start
@@ -304,6 +310,12 @@ func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path, ema
 		if t.JoinURL != "" && joinURL != t.JoinURL {
 			t.Log.Warn("foundry join_url differs from FOUNDRY_JOIN_URL")
 		}
+		if path != adminStatusRoute {
+			if answer, err = without(answer, "idle_stop_at"); err != nil {
+				trouble(w, err)
+				return
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(res.StatusCode)
 		_, _ = w.Write(answer)
@@ -356,6 +368,22 @@ func text(answer []byte, key string) string {
 		return ""
 	}
 	return value
+}
+
+// without is the JSON object without key. An answer that doesn't hold the key
+// is returned byte for byte. The idle stop's time says nobody is connected,
+// which players are never told, so it never leaves by their route even if the
+// backend sends it there by mistake.
+func without(answer []byte, key string) ([]byte, error) {
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(answer, &object); err != nil {
+		return nil, err
+	}
+	if _, ok := object[key]; !ok {
+		return answer, nil
+	}
+	delete(object, key)
+	return json.Marshal(object)
 }
 
 var errNotConnected = errors.New("FOUNDRY_BACKEND_URL is unset")

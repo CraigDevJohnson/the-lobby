@@ -44,6 +44,10 @@ const (
 	// The VIP Lobby's checking state, served while a Sign-in session cookie
 	// is present so a Member never sees the public welcome first.
 	checkingPage = "checking.html"
+	// Let's Plan Soccer opening with a Member's header, served in place of
+	// soccer.html while a Sign-in session cookie is present, so a Member's
+	// header doesn't grow and push the page down when /api/me answers.
+	soccerMemberPage = "soccer-member.html"
 	// The public privacy note, the same for Visitors and Members.
 	privacyPage    = "privacy.html"
 	accountPage    = "account.html"
@@ -68,8 +72,16 @@ var shownAddress = regexp.MustCompile(`^[a-z0-9]…@[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 
 const maxShownAddress = 29
 
+// sentSession says whether the request carries a Sign-in session cookie. It
+// picks which page opens, never what anyone may see: the cookie may have
+// expired, and each page's own call checks it.
+func sentSession(r *http.Request) bool {
+	c, err := r.Cookie(sessionCookie)
+	return err == nil && c.Value != ""
+}
+
 func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
+	if sentSession(r) {
 		h.page(w, checkingPage)
 		return
 	}
@@ -113,7 +125,7 @@ func (h *Handler) sharedWish(w http.ResponseWriter, _ *http.Request) {
 // when it may not be. Those go to the front page, which picks the welcome or
 // The VIP Lobby as usual.
 func (h *Handler) signedOut(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); !justSignedOut(r) || (err == nil && c.Value != "") {
+	if !justSignedOut(r) || sentSession(r) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}

@@ -36,7 +36,7 @@ Let's Plan Soccer starts with Boise and is designed for phones first. People fin
 
 Calendar delivery must account for Apple Calendar, Google Calendar, and Outlook. The first-release baseline specifies instructions for each, including when a computer is required. Real-client behavior still needs the proof listed in the baseline; the instructions must not imply that those checks have already passed.
 
-The league assigns new Team IDs each Session. A Remembered team follows on to the next Session by itself only when exactly one Team in the earliest later Session has the same name and the same coach, leaving out one-day events. Otherwise the Member chooses a Team or supplies its Team ID. The site never guesses.
+The league assigns new Team IDs each Session. A Remembered team follows on to the next Session by itself only when exactly one Team in the earliest later Session has the same name and the same coach, leaving out one-day events. Otherwise the Member chooses a Team or supplies its Team ID. The site never guesses. A Remembered team can move on before the last games of its Session. Until those are played, the Member still sees them: the soccer tile's live line and Next games read the Session before as well as the newest, and choosing the team adds both while the Session before has a game left (#381).
 
 ## Capabilities and Constraints
 
@@ -48,7 +48,7 @@ The requirements below come from the earlier first-release baseline. The 2026-10
 - Members with Let's Plan Soccer access can remember Teams across Sessions. Their preferred delivery is a Connected calendar. Google Calendar and iCloud Calendar both offer a one-time Add and an opt-in daily update for upcoming games, moves and Session handoffs. Existing Member links can be stopped. Saving Teams no longer creates a subscription address (ADR 0018).
 - The Connected calendar changes only events the site added. Pressing Add again rewrites them and adds games posted since; a checked game the Member deleted comes back. The daily update rewrites a game only when the league moves it: it replaces that game whole, the Member's own changes to it included, and emails the Member what changed (ADR 0017). A game the Member deleted after the update added it or found it there stays deleted (one deleted before that comes back once, ADR 0015). When scores come, they belong in the title, so the Member's notes survive.
 - Disconnecting or switching calendars leaves the games already added (Craig, 2026-11-05). Preserve the disconnect and Google consent behavior recorded in the baseline and ADR 0007.
-- A one-day calendar notice tells a Member when a Team cannot be followed. A league outage gets a plain message and a link to the league, with an email alert to Craig and no automatic workarounds.
+- A one-day calendar notice tells a Member when a Team cannot be followed. A league outage gets a plain message and a link to the league, with an email alert to Craig. Craig decided on 2026-12-24 (#342) that the page may also show the last known games from the archive, with the date they were last checked, on the page only and up to seven days old. Downloads, calendar links and calendar updates never use them. This is not built yet (#395); until then an outage has no automatic workaround.
 - Sign-in is invite-only. Members currently sign in with an emailed code. The 90-day Sign-in session renews on visits. Access is per Tool. The first release used Owner commands instead of an Owner screen; since 2026-11-15, Lobby Admin (`/lobby/admin`, the `lobby-admin` grant) is that screen, and the commands remain (ADR 0013).
 - A short privacy note explains the relevant data use. Removing a Member deletes their access record and Remembered teams. Output-button and calendar-client counts use log lines, with no analytics service; Member-link secrets must stay out of logs.
 
@@ -56,7 +56,7 @@ These are agreed requirements, not a claim that all these capabilities are imple
 
 ### Family Wish Lists
 
-A Member with the `wish` grant can read all family wish lists and edit their own. The Owner also manages named lists for family members who do not sign in. Each person has one ongoing list for gift ideas, with optional links and notes. Grant removal ends access. Membership removal deletes the personal list. The [design brief](.impeccable/surfaces/route-wish.md) records the full flow.
+A Member with the `wish` grant can read all family wish lists and edit their own. The Owner also manages named lists for family members who do not sign in, and can choose Members to edit each one. Each person has one ongoing list for gift ideas, with optional links and notes. Grant removal ends access. Membership removal deletes the personal list. The [design brief](.impeccable/surfaces/route-wish.md) records the full flow.
 
 ### Technical and release constraints
 
@@ -76,7 +76,7 @@ Calendar events are titled with the person's Team first, then its opponent, then
 
 ## Brand Commitments
 
-The name is The Lobby. The approved shared-place framing is "The Lobby centers the people using it," with "Meet me in The Lobby" as a spoken invitation. Copy should welcome the people using the Tools and explain what they can do. "Welcome to The Lobby" is the public page's framing. "The VIP Lobby" is the confirmed name for the signed-in experience, recorded in the [landing-page brief](.impeccable/surfaces/route.md) on 2026-10-07.
+The name is The Lobby. The approved shared-place framing is "The Lobby centers the people using it," with "Meet me in The Lobby" as a spoken invitation. Copy should welcome the people using the Tools and explain what they can do. "Welcome to The Lobby" is the public page's framing. "The VIP Lobby" is the confirmed name for the signed-in experience, recorded in the [landing-page brief](.impeccable/surfaces/route.md) on 2026-10-07. Craig chose on 2026-12-24 that a signed-in Member's header reads The VIP Lobby on The VIP Lobby, every Tool page and Your devices (#333). Visitors' headers, tab titles and the Home Screen name stay The Lobby.
 
 [CONTEXT.md](CONTEXT.md) owns the vocabulary: Landing page, Tool, Visitor, Member, Owner, Sign-in session, and Connected calendar. A Soccer Session is one run of league play and is distinct from a Sign-in session. Preserve the meanings and avoided terms documented there.
 

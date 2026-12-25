@@ -33,7 +33,7 @@ Success is a player opening Foundry's join page while Foundry is responding. A r
 
 ## Layout
 
-The Lobby's compact header retains The Lobby, Back to Tools, Your devices and an outlined Sign out. The page title **Foundry** and a one-line lead introduce the task. The availability card includes the tabletop miniature; the shared stepped footer carries the decorative robot and Privacy.
+The Lobby's compact header retains the identity, Back to Tools, Your devices and an outlined Sign out. The identity reads The VIP Lobby for a signed-in Member, and The Lobby for a Visitor once the page knows nobody is signed in (#333). The page title **Foundry** and a one-line lead introduce the task. The availability card includes the tabletop miniature; the shared stepped footer carries the decorative robot and Privacy.
 
 On wide screens **Check availability** sits on the left: a 24rem column (20rem under 64rem) holding the status card. **Join in Foundry** takes the wider right column. It shares the Minecraft Launcher's status-beside-help layout, number tiles, framed controls and stepped terrace, with its own tabletop artwork. Under 45rem the two stack in that order, which is also the markup and keyboard order.
 
@@ -89,7 +89,7 @@ Development-only build contract, recorded 2026-10-14 for the code-led build of C
 - THESIS: Foundry's door, not its dashboard. One card says whether Foundry is responding and when that was checked, and the way in stays open beside it. It refuses a server console, a "game ready" claim, and any control that changes the server.
 - OWN-WORLD: The VIP Lobby's materials unchanged: seafoam field, 1.5px navy rules under the header and over the footer, a card-mint status card with a 2px navy outline and 1rem corners, the state in the Rubik state lettering beside a round navy mark from the Tool glyph stroke family, an outlined Check again, one custard Open Foundry on its coral base, the 40px robot in the footer.
 - STORY: A player sees whether Foundry is responding and how fresh that is, checks again if they doubt it, and opens Foundry to finish joining there.
-- FIRST VIEWPORT: Compact header (The Lobby; Back to Tools and outlined Sign out); "Foundry" with a one-line lead; on the left a 24rem column titled Check availability holding the status card (mark and state, checked time, meaning, Check again); on the right the wider Join in Foundry column with Open Foundry, the address it opens, and the steps inside Foundry. Phones stack the two in that order.
+- FIRST VIEWPORT: Compact header (The VIP Lobby for a Member, The Lobby for a Visitor; Back to Tools and outlined Sign out); "Foundry" with a one-line lead; on the left a 24rem column titled Check availability holding the status card (mark and state, checked time, meaning, Check again); on the right the wider Join in Foundry column with Open Foundry, the address it opens, and the steps inside Foundry. Phones stack the two in that order.
 - FORM: Craig's pinned two-column layout, in his words: "Keep The Lobby’s existing design. Place “Check availability” on the left and “Join in Foundry” on the right. Stack them in that order on phones." Structured like the Minecraft Launcher's status beside setup. A precisely specified request on the established world is shaped directly, so no concept roll ran: seed: none (layout pinned by Craig's brief, quoted here).
 - FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
 
@@ -193,7 +193,7 @@ A notice goes with the next status answer, as before, and when the state it was 
 - Under 45rem the tabletop is left out and the space above the card and the controls is tighter. At 320×568, Start Foundry's label is in the first screen, with the foot of its face just below it.
 - For players is its heading and one line: **Players see this status on Foundry's page and open Foundry from there. They can't start or stop it.**, with "Foundry's page" linking to `/foundry`. No framed control.
 
-Not done here: an "On since" time and a quiet Open Foundry link on Foundry Admin, which #208 left to consider; the stop question's grouping and disabled answers, tracked in #199.
+Not done here: an "On since" time on Foundry Admin, which #208 left to consider and #265 added (below); a quiet Open Foundry link there, still open; the stop question's grouping and disabled answers, tracked in #199.
 
 ## Player page fixes, 2026-12-11 (#204)
 
@@ -225,3 +225,18 @@ Cancelling copies nothing. Where sharing is unavailable or refused, **Copy messa
 For [#264](https://github.com/CraigDevJohnson/the-lobby/issues/264), a confirmed `ready` status with `checks.users` adds **Foundry reports 2 connected.** or **Foundry reports nobody connected.** before the question. Without a current count, the question stands alone. Even at zero, the Member must choose **Keep it running** or **Nobody is, stop**.
 
 [foundry#78](https://github.com/CraigDevJohnson/foundry/issues/78) shipped no world field. The player page stays unchanged.
+
+## Foundry stops by itself, 2026-12-24 (#265)
+
+For [#265](https://github.com/CraigDevJohnson/the-lobby/issues/265), Craig chose on 2026-12-24 that the backend stops the host after 60 minutes with nobody connected, and after 60 minutes with no world open. A Member's own stop keeps its question and both answers.
+
+**Foundry Admin.** Under the meaning line, in the checked time's type, a confirmed Responding, Not answering or failed stop shows:
+
+- **On since 7:02 PM**, from `started_at`. On another day it reads **On since Tuesday at 7:02 PM**, then **On since Oct 13 at 7:02 PM**.
+- **Stops by itself around 11:40 PM if nobody joins**, from `idle_stop_at`, rounded up to five minutes because the stop comes at the backend's next look after that time.
+
+Each line needs its own field. Once the idle stop's time passes, its line goes, also while the page is open: the stop may be moments away or may not come. Both lines go when the state is stale or unconfirmed. A screen reader finds them in the card, but the page does not announce them.
+
+**Player page.** Stopped and Responding each say once **Foundry stops by itself after an hour with nobody in it.** The page never gives the time or says who is connected. On phones the space above Check availability is as tight as Foundry Admin's, so Open Foundry stays in the first screen at 390x844.
+
+Not done here: a "Keep it on until …" control.

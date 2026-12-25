@@ -12,6 +12,7 @@ import {
   describe,
   EMPTY,
   forget,
+  hostTimes,
   joinLink,
   key,
   noLink,
@@ -40,7 +41,7 @@ const JOIN = "https://foundry.example.net:30000/join";
 const T0 = Date.parse("2026-10-14T01:00:00Z");
 const clock = (at: number) => when(at, T0, "en-US", "UTC");
 
-test("parseStatus keeps the state, the join link, when it was checked and the agent's state", () => {
+test("parseStatus keeps the state, the join link, when it was checked, when the host came on and the agent's state", () => {
   assert.deepEqual(
     parseStatus({
       state: "ready",
@@ -49,7 +50,7 @@ test("parseStatus keeps the state, the join link, when it was checked and the ag
       checked_at: "2026-10-14T01:00:00Z",
       checks: { host: "running", agent: "online", foundry: "responding" },
     }),
-    { state: "ready", joinUrl: JOIN, checkedAt: T0, agent: "online" },
+    { state: "ready", joinUrl: JOIN, checkedAt: T0, startedAt: T0 - 10 * 60_000, agent: "online" },
   );
   assert.deepEqual(parseStatus({ state: "stopping" }), { state: "stopping" });
 });
@@ -62,6 +63,32 @@ test("parseStatus accepts only safe non-negative integer counts from checks.user
     assert.deepEqual(parseStatus({ state: "ready", checks: { users } }), { state: "ready" });
   }
   assert.deepEqual(parseStatus({ state: "ready", users: 2, checks: {} }), { state: "ready" });
+});
+
+test("parseStatus keeps each host time only when it is a valid RFC 3339 time", () => {
+  const started_at = "2026-10-14T00:50:00Z";
+  const idle_stop_at = "2026-10-14T01:40:00Z";
+  const startedAt = Date.UTC(2026, 9, 14, 0, 50);
+  const idleStopAt = Date.UTC(2026, 9, 14, 1, 40);
+  const ready = { state: "ready" };
+  assert.deepEqual(parseStatus({ ...ready, started_at, idle_stop_at }), { ...ready, startedAt, idleStopAt });
+  assert.deepEqual(parseStatus({ ...ready, started_at }), { ...ready, startedAt });
+  assert.deepEqual(parseStatus({ ...ready, idle_stop_at }), { ...ready, idleStopAt });
+  assert.deepEqual(parseStatus(ready), ready);
+  for (const bad of [
+    null, 42, "", "soon", "2026-10-14", "2026-10-14T01:40:00", "2026-10-14 01:40:00Z", "2026-02-30T01:40:00Z",
+    "Wed, 14 Oct 2026 01:40:00 GMT",
+  ]) {
+    assert.deepEqual(parseStatus({ ...ready, started_at: bad, idle_stop_at }), { ...ready, idleStopAt }, String(bad));
+    assert.deepEqual(parseStatus({ ...ready, started_at, idle_stop_at: bad }), { ...ready, startedAt }, String(bad));
+  }
+});
+
+test("parseStatus drops an idle stop from before the host started", () => {
+  const started_at = "2026-10-14T00:50:00Z";
+  const startedAt = Date.parse(started_at);
+  assert.deepEqual(parseStatus({ state: "ready", started_at, idle_stop_at: "2026-10-14T00:49:59Z" }), { state: "ready", startedAt });
+  assert.equal(parseStatus({ state: "ready", started_at, idle_stop_at: started_at })?.idleStopAt, startedAt);
 });
 
 test("parseStatus refuses an answer without a known state", () => {
@@ -407,6 +434,84 @@ test("only Foundry Admin keeps the count from the latest ready status, even afte
   assert.equal(admin.last?.users, 2);
 });
 
+// 7:02 PM, and 11:40 PM the same evening, in Boise.
+const STARTED = "2026-10-14T01:02:00Z";
+const IDLE_STOP = "2026-10-14T05:40:00Z";
+const EVENING = Date.parse("2026-10-14T04:50:00Z");
+const times = (a: Availability, now = EVENING) => {
+  const { onSince, stopsBy } = hostTimes(a, now, "en-US", "America/Boise");
+  // Intl puts a narrow space before PM.
+  return [onSince, stopsBy].map((line) => line?.text.replace(/\s/g, " "));
+};
+const onAdmin = (extra: object, state = "ready", at = EVENING) =>
+  availability(take(EMPTY, status(state, extra), at, true)!, at)!;
+
+test("Foundry Admin says when the host came on and when it will stop by itself, each only when the backend does", () => {
+  const since = "On since 7:02 PM";
+  const stops = "Stops by itself around 11:40 PM if nobody joins";
+  for (const state of ["ready", "unresponsive"]) {
+    assert.deepEqual(times(onAdmin({ started_at: STARTED, idle_stop_at: IDLE_STOP }, state)), [since, stops], state);
+    assert.deepEqual(times(onAdmin({ started_at: STARTED }, state)), [since, undefined], state);
+    assert.deepEqual(times(onAdmin({ idle_stop_at: IDLE_STOP }, state)), [undefined, stops], state);
+    assert.deepEqual(times(onAdmin({}, state)), [undefined, undefined], state);
+  }
+  for (const state of ["stopped", "starting", "stopping"]) {
+    assert.deepEqual(times(onAdmin({ started_at: STARTED, idle_stop_at: IDLE_STOP }, state)), [undefined, undefined], state);
+  }
+});
+
+test("On since names the day once it isn't today", () => {
+  const a = onAdmin({ started_at: STARTED });
+  assert.equal(times(a, EVENING + 24 * 60 * 60_000)[0], "On since Tuesday at 7:02 PM");
+  assert.equal(times(a, EVENING + 10 * 24 * 60 * 60_000)[0], "On since Oct 13 at 7:02 PM");
+});
+
+test("the idle stop rounds up to five minutes, past midnight too", () => {
+  const stops = (idle_stop_at: string) => times(onAdmin({ idle_stop_at }))[1];
+  assert.match(stops("2026-10-14T05:40:01Z")!, /around 11:45 PM if/);
+  assert.match(stops("2026-10-14T05:44:59Z")!, /around 11:45 PM if/);
+  assert.match(stops("2026-10-14T05:57:00Z")!, /around 12:00 AM if/);
+  assert.match(stops("2026-10-14T06:03:00Z")!, /around 12:05 AM if/);
+});
+
+test("an idle stop whose time has passed is not promised, whether it came late or passed on screen", () => {
+  const at = Date.parse(IDLE_STOP);
+  const a = onAdmin({ started_at: STARTED, idle_stop_at: IDLE_STOP });
+  assert.notEqual(times(a, at - 1)[1], undefined);
+  assert.deepEqual(times(a, at), ["On since 7:02 PM", undefined]);
+  assert.deepEqual(times(onAdmin({ started_at: STARTED, idle_stop_at: IDLE_STOP }, "ready", at + 60_000), at + 60_000), [
+    "On since 7:02 PM",
+    undefined,
+  ]);
+});
+
+test("the host's times go when nothing confirms them, and the next check brings its own", () => {
+  const both = status("ready", { started_at: STARTED, idle_stop_at: IDLE_STOP });
+  const p = take(EMPTY, both, EVENING, true)!;
+  for (const failed of [readAnswer(503, {}), status("unknown")]) {
+    const next = take(p, failed, EVENING + 1, true)!;
+    assert.equal(next.last?.idleStopAt, undefined);
+    assert.deepEqual(times(availability(next, EVENING + 1)!), [undefined, undefined]);
+  }
+  assert.deepEqual(times(availability(p, EVENING + STALE_MS + 1)!), [undefined, undefined]);
+  // Someone joined: the backend leaves the idle stop out.
+  const joined = take(p, status("ready", { started_at: STARTED }), EVENING + 1, true)!;
+  assert.deepEqual(times(availability(joined, EVENING + 1)!), ["On since 7:02 PM", undefined]);
+});
+
+test("the player page never keeps or says the host's times", () => {
+  for (const state of ["ready", "unresponsive", "starting", "stopped"]) {
+    const answer = status(state, { started_at: STARTED, idle_stop_at: IDLE_STOP });
+    const p = take(EMPTY, answer, EVENING)!;
+    assert.equal(p.last?.startedAt, undefined, state);
+    assert.equal(p.last?.idleStopAt, undefined, state);
+    const a = availability(p, EVENING)!;
+    assert.deepEqual(times(a), [undefined, undefined], state);
+    const plain = availability(take(EMPTY, status(state), EVENING)!, EVENING)!;
+    assert.deepEqual(describe(a, true, clock), describe(plain, true, clock), state);
+  }
+});
+
 test("the stop question always asks, with a count only for a confirmed ready server", () => {
   const question = "Is anyone playing or preparing a game in Foundry? Stopping disconnects them.";
   assert.equal(stopQuestion(confirmed("ready", { users: 2 })), `Foundry reports 2 connected. ${question}`);
@@ -550,9 +655,10 @@ const PLAYER_WORDS = /no game to join|you’ll see in Foundry|message Craig|mess
 
 test("the player page keeps its own words for every confirmed state, and says who starts Foundry", () => {
   const words = {
-    ready: "Its join page is answering. Whether a game is open yet, you’ll see in Foundry.",
+    ready:
+      "Its join page is answering. Whether a game is open yet, you’ll see in Foundry. Foundry stops by itself after an hour with nobody in it.",
     stopped:
-      "It isn’t running, so there’s no game to join yet. Craig starts it before a game, so message him if you’re expecting one.",
+      "It isn’t running, so there’s no game to join yet. Foundry stops by itself after an hour with nobody in it. Craig starts it before a game, so message him if you’re expecting one.",
     starting: "It’s on its way up. This page checks again every few seconds.",
     stopping: "There’s no game to join while it shuts down.",
     unresponsive: "Its server is on, but Foundry’s join page isn’t answering. If this lasts, message Craig.",

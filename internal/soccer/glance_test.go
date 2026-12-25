@@ -93,14 +93,19 @@ func plays(start, field string) http.HandlerFunc {
 
 func glanceTool(t *testing.T, l *league) (*Tool, *strings.Builder) {
 	t.Helper()
-	be := httptest.NewServer(l)
-	t.Cleanup(be.Close)
-	st := store.NewMemory()
-	for email, teams := range map[string][]store.RememberedTeam{
+	return glanceToolFor(t, l, map[string][]store.RememberedTeam{
 		// Two Sessions of one Team, another Team, and the first one again.
 		glanceMember: {{Name: "Rovers", TeamIDs: []string{"200002", "100001"}}, {Name: "Bandits", TeamIDs: []string{"200003"}}, {Name: "Rovers", TeamIDs: []string{"200002"}}},
 		glanceOther:  {{Name: "Comets", TeamIDs: []string{"200009"}}},
-	} {
+	})
+}
+
+func glanceToolFor(t *testing.T, l http.Handler, remembered map[string][]store.RememberedTeam) (*Tool, *strings.Builder) {
+	t.Helper()
+	be := httptest.NewServer(l)
+	t.Cleanup(be.Close)
+	st := store.NewMemory()
+	for email, teams := range remembered {
 		if err := st.PutMember(t.Context(), store.Member{Email: email, Tools: []string{Grant}}); err != nil {
 			t.Fatal(err)
 		}
@@ -112,8 +117,9 @@ func glanceTool(t *testing.T, l *league) (*Tool, *strings.Builder) {
 	return &Tool{Backend: be.URL, Store: st, Log: slog.New(slog.NewTextHandler(log, nil))}, log
 }
 
-// The line comes from the Member's own Remembered teams: each newest Team ID
-// is read once, with a plain read, and nobody else's is.
+// The line comes from the Member's own Remembered teams: each Team ID is read
+// once, with a plain read, and nobody else's is. The league has dropped
+// 100001, a Session before, which is no reason to say nothing.
 func TestGlanceReadsTheMembersOwnTeams(t *testing.T) {
 	l := &league{teams: map[string]http.HandlerFunc{
 		"200002": plays("2099-01-08T20:00:00-07:00", "1"),
@@ -125,11 +131,99 @@ func TestGlanceReadsTheMembersOwnTeams(t *testing.T) {
 		t.Errorf("%q %v", line, ok)
 	}
 	slices.Sort(l.asked)
-	if want := []string{"GET /teams/200002", "GET /teams/200003"}; !slices.Equal(l.asked, want) {
+	if want := []string{"GET /teams/100001", "GET /teams/200002", "GET /teams/200003"}; !slices.Equal(l.asked, want) {
 		t.Errorf("asked %v, want %v", l.asked, want)
 	}
 	if log.Len() != 0 {
 		t.Errorf("logged %q", log)
+	}
+}
+
+// noGames is the answer for a Team whose games the league hasn't posted.
+var noGames = says(http.StatusOK, `{"teams":[{"id":"1","name":"ROVERS"}],"games":[],"failed":[]}`)
+
+// A Remembered team moves to its next Session while the Session before still
+// has a game to play. The line names that game.
+func TestGlanceNamesAGameLeftInTheSessionBefore(t *testing.T) {
+	l := &league{teams: map[string]http.HandlerFunc{
+		"200002": noGames,
+		"100001": plays("2099-01-06T19:15:00-07:00", "3"),
+		"200003": plays("2099-01-08T20:00:00-07:00", "1"),
+	}}
+	tool, log := glanceTool(t, l)
+	if line, ok := tool.Glance(t.Context(), glanceMember); !ok || line != "Next game Tue 6 Jan 7:15, Field 3" {
+		t.Errorf("%q %v, logged %q", line, ok, log)
+	}
+}
+
+// A Session before that can't be read may hide the next game, so it leaves no
+// line, unless the league has dropped it.
+func TestGlanceHasNoLineWhenTheSessionBeforeCannotBeRead(t *testing.T) {
+	for name, c := range map[string]struct {
+		before http.HandlerFunc
+		want   string
+	}{
+		"the league is down": {says(http.StatusServiceUnavailable, `{"code":"league_unavailable"}`), ""},
+		"refused":            {says(http.StatusForbidden, `{}`), ""},
+		"not JSON":           {says(http.StatusOK, `soon`), ""},
+		"dropped":            {says(http.StatusNotFound, `{"code":"team_not_found"}`), "Next game Tue 6 Jan 7:15, Field 3"},
+	} {
+		tool, log := glanceTool(t, &league{teams: map[string]http.HandlerFunc{
+			"200002": plays("2099-01-06T19:15:00-07:00", "3"), "200003": noGames, "100001": c.before,
+		}})
+		if line, ok := tool.Glance(t.Context(), glanceMember); line != c.want || ok != (c.want != "") {
+			t.Errorf("%s: %q %v, want %q", name, line, ok, c.want)
+		}
+		if warned := strings.Contains(log.String(), "level=WARN"); warned != (c.want == "") {
+			t.Errorf("%s: logged %q", name, log)
+		}
+	}
+}
+
+// A Team ID can be one Remembered team's newest and another's Session before.
+// It is read once, and as the newest: the league dropping it leaves no line.
+func TestGlanceReadsATeamIDInTwoTeamsAsTheNewest(t *testing.T) {
+	l := &league{teams: map[string]http.HandlerFunc{"200002": plays("2099-01-06T19:15:00-07:00", "3")}}
+	tool, _ := glanceToolFor(t, l, map[string][]store.RememberedTeam{glanceMember: {
+		{Name: "Rovers", TeamIDs: []string{"200002", "100001"}}, {Name: "Old Rovers", TeamIDs: []string{"100001"}},
+	}})
+	if line, ok := tool.Glance(t.Context(), glanceMember); ok || line != "" {
+		t.Errorf("%q %v", line, ok)
+	}
+	slices.Sort(l.asked)
+	if want := []string{"GET /teams/100001", "GET /teams/200002"}; !slices.Equal(l.asked, want) {
+		t.Errorf("asked %v, want %v", l.asked, want)
+	}
+}
+
+// Five Remembered teams that have all moved on are ten reads, and the backend
+// gets no more of them at once than it gets for five that have not.
+func TestGlanceReadsNoMoreTeamsAtOnceThanAMemberRemembers(t *testing.T) {
+	var mu sync.Mutex
+	asked, now, most := 0, 0, 0
+	count := func(by int) {
+		mu.Lock()
+		defer mu.Unlock()
+		now += by
+		asked += max(by, 0)
+		most = max(most, now)
+	}
+	backend := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		count(1)
+		defer count(-1)
+		time.Sleep(20 * time.Millisecond)
+		noGames(w, r)
+	})
+	var teams []store.RememberedTeam
+	for _, n := range []string{"1", "2", "3", "4", "5"} {
+		teams = append(teams, store.RememberedTeam{Name: "Team " + n, TeamIDs: []string{"20000" + n, "10000" + n}})
+	}
+	tool, log := glanceToolFor(t, backend, map[string][]store.RememberedTeam{glanceMember: teams})
+	if line, ok := tool.Glance(t.Context(), glanceMember); ok || line != "" || log.Len() != 0 {
+		t.Errorf("%q %v, logged %q", line, ok, log)
+	}
+	if asked != 10 || most > MaxRemembered {
+		t.Errorf("%d reads, %d at once, want 10 and at most %d", asked, most, MaxRemembered)
 	}
 }
 

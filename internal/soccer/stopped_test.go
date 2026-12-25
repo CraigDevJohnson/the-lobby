@@ -165,12 +165,12 @@ func TestDailyTellsAMemberOnceThatTheUpdateStopped(t *testing.T) {
 					t.Errorf("the email holds %q:\n%s", never, e.Body)
 				}
 			}
-			if line := s.closing(); !strings.Contains(line, `"switched_off":1,`) || !strings.HasSuffix(line, `"emailed":0,"notified":1}`) {
+			if line := s.closing(); !strings.Contains(line, `"switched_off":1,`) || !strings.HasSuffix(line, `"emailed":0,"notified":1,"email_failed":0,"healthy":true}`) {
 				t.Errorf("closing line: %s", line)
 			}
 
 			s.run()
-			if line := s.closing(); s.mail.tried != 1 || !strings.Contains(line, `"members":0,`) || !strings.HasSuffix(line, `"notified":0}`) {
+			if line := s.closing(); s.mail.tried != 1 || !strings.Contains(line, `"members":0,`) || !strings.HasSuffix(line, `"notified":0,"email_failed":0,"healthy":true}`) {
 				t.Errorf("the next run: %d emails tried, closing line: %s", s.mail.tried, line)
 			}
 
@@ -199,7 +199,7 @@ func TestDailyStopsWhereTheSiteSendsNoEmail(t *testing.T) {
 		s.tool.Email = nil
 		s.refuse()
 		s.run()
-		if daily, untold := s.kept(); daily || untold || !strings.Contains(s.closing(), `"switched_off":1,`) || !strings.HasSuffix(s.closing(), `"notified":0}`) {
+		if daily, untold := s.kept(); daily || untold || !strings.Contains(s.closing(), `"switched_off":1,`) || !strings.HasSuffix(s.closing(), `"notified":0,"email_failed":0,"healthy":true}`) {
 			t.Errorf("%s: switch on %t, still to tell %t, closing line: %s", name, daily, untold, s.closing())
 		}
 		s.tool.Email = s.mail.send
@@ -217,7 +217,7 @@ func TestDailySendsAFailedStoppedEmailOnTheNextRun(t *testing.T) {
 		s.mail.err = &invite.Error{Stage: "rcpt", Code: 550}
 		s.refuse()
 		s.run()
-		if daily, untold := s.kept(); daily || !untold || s.mail.tried != 1 || !strings.HasSuffix(s.closing(), `"notified":0}`) {
+		if daily, untold := s.kept(); daily || !untold || s.mail.tried != 1 || !strings.HasSuffix(s.closing(), `"notified":0,"email_failed":1,"healthy":false}`) {
 			t.Errorf("%s: switch on %t, still to tell %t, %d emails tried, closing line: %s", name, daily, untold, s.mail.tried, s.closing())
 		}
 		if logs := s.logs.String(); !strings.Contains(logs, `update: the email about a stopped update wasn't sent","err":"email: rcpt: 550"}`) || strings.Contains(logs, "@") || strings.Contains(logs, "lobby.example") {
@@ -225,7 +225,7 @@ func TestDailySendsAFailedStoppedEmailOnTheNextRun(t *testing.T) {
 		}
 		s.mail.err = nil
 		s.run()
-		if _, untold := s.kept(); untold || len(s.mail.sent) != 1 || s.mail.sent[0].To != memberEmail || !strings.HasSuffix(s.closing(), `"notified":1}`) {
+		if _, untold := s.kept(); untold || len(s.mail.sent) != 1 || s.mail.sent[0].To != memberEmail || !strings.HasSuffix(s.closing(), `"notified":1,"email_failed":0,"healthy":true}`) {
 			t.Errorf("%s: the next run: still to tell %t, emails sent: %+v, closing line: %s", name, untold, s.mail.sent, s.closing())
 		}
 		if s.run(); s.mail.tried != 2 {
@@ -248,7 +248,7 @@ func TestDailyTriesNoOtherStoppedEmailAfterOneFails(t *testing.T) {
 	m.mail.err = nil
 	f.asked()
 	m.run(t)
-	if len(m.mail.sent) != 2 || m.mail.sent[0].To != memberEmail || m.mail.sent[1].To != "zoe@example.com" || f.calls != 0 || !strings.HasSuffix(m.closing(), `"notified":2}`) {
+	if len(m.mail.sent) != 2 || m.mail.sent[0].To != memberEmail || m.mail.sent[1].To != "zoe@example.com" || f.calls != 0 || !strings.HasSuffix(m.closing(), `"notified":2,"email_failed":0,"healthy":true}`) {
 		t.Fatalf("the next run: emails sent: %+v, %d calls to Apple, closing line: %s", m.mail.sent, f.calls, m.closing())
 	}
 	if m.run(t); m.mail.tried != 3 {
@@ -398,7 +398,7 @@ func TestDailyMayTellAMemberAgainWhenTheTableFails(t *testing.T) {
 	m, f := newDailySite(t)
 	f.revoked = true
 	m.tool.Store = forgetful{m.store}
-	if c := m.run(t); !c.DailyStopped || len(m.mail.sent) != 1 || !strings.HasSuffix(m.closing(), `"notified":1}`) {
+	if c := m.run(t); !c.DailyStopped || len(m.mail.sent) != 1 || !strings.HasSuffix(m.closing(), `"notified":1,"email_failed":0,"healthy":true}`) {
 		t.Fatalf("%d emails sent, kept %+v, closing line: %s", len(m.mail.sent), c, m.closing())
 	}
 	if logs := m.logs.String(); !strings.Contains(logs, `"level":"ERROR","msg":"soccer: daily iCloud update: keep that a Member was told their update stopped","err":"update icloud: throttled"}`) || strings.Contains(logs, "@") {
