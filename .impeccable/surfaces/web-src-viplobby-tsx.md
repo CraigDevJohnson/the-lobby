@@ -15,7 +15,7 @@ Target: the signed-in state of `/`. Mode: Operate. This extends the confirmed [l
 
 A Member arrives to recognize and open a Tool they can use. The VIP Lobby replaces the large public welcome with a compact, useful collection. Its name and Local Co-op identity are already confirmed.
 
-Success is one clear open action per destination, with no inaccessible Tools to sort through. The planned maximum currently contains six names; the design must also work with Let's Plan Soccer alone.
+Success is one clear open action per destination, with no inaccessible Tools to sort through. The current maximum is seven names; the design must also work with Let's Plan Soccer alone.
 
 ## Access and grouping
 
@@ -23,8 +23,10 @@ Craig confirmed both rules on 2026-10-08: Let's Plan Soccer always appears for e
 
 | Section | Display order and eligibility |
 | --- | --- |
-| Your Tools | Let's Plan Soccer always; Minecraft Launcher and Foundry when the Member has the corresponding access. |
-| Admin Tools | Minecraft Admin, Foundry Admin, then Lobby Admin, each only with its own grant. Hide the entire section when none is granted. |
+| Your Tools | A to Z: Foundry, Let's Plan Soccer, Minecraft Launcher, then Wish Lists. Let's Plan Soccer always; each of the others when the Member has the corresponding access. |
+| Admin Tools | A to Z: Foundry Admin, Lobby Admin, then Minecraft Admin, each only with its own grant. Hide the entire section when none is granted. |
+
+On 2026-12-25 Craig chose A to Z by the name a Member reads, for both sections and for the lists that follow this order: Lobby Admin's checkboxes and the invite email (#336). No Tool is an exception, so Foundry comes before Let's Plan Soccer. For a Member with every Tool, Foundry Admin falls under Foundry and Minecraft Admin under Minecraft Launcher wherever the cabinet has three or four columns.
 
 Public Let's Plan Soccer access does not grant its extra Member features. Remembered teams and Connected calendar still require the relevant grant. An admin grant does not automatically confer access to another Tool. Lobby Admin, added on 2026-11-15, is the Owner's access-management screen and appears only with its own `lobby-admin` grant.
 

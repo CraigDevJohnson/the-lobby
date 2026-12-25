@@ -223,7 +223,7 @@ func TestAddInvitesANewMemberOnly(t *testing.T) {
 		t.Errorf("a site that sends no email answered about one: %v", body["invite"])
 	}
 	m := s.member("new@example.com")
-	if !slices.Equal(m.Tools, []string{"soccer", "foundry"}) || m.AddedAt.IsZero() || m.Generation == "" {
+	if !slices.Equal(m.Tools, []string{"foundry", "soccer"}) || m.AddedAt.IsZero() || m.Generation == "" {
 		t.Errorf("added: %+v", m)
 	}
 
@@ -483,7 +483,7 @@ func TestAGrantChangesOneToolAndKeepsTheRest(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("grant: %d %v", code, body)
 	}
-	if m := s.member(kid); !slices.Equal(m.Tools, []string{"minecraft", "foundry", "retired-tool"}) || !m.AddedAt.Equal(added) || m.Generation != "membership-1" {
+	if m := s.member(kid); !slices.Equal(m.Tools, []string{"foundry", "minecraft", "retired-tool"}) || !m.AddedAt.Equal(added) || m.Generation != "membership-1" {
 		t.Errorf("after granting foundry: %+v", m)
 	}
 	if tools := listed(body, kid)["tools"].([]any); len(tools) != 3 {
@@ -656,8 +656,8 @@ func TestAToolSaveKeepsAnOwnerCommandChangeMadeMeanwhile(t *testing.T) {
 		held, owner []string
 		want        []string
 	}{
-		{"given meanwhile", []string{"minecraft"}, []string{"minecraft", Grant}, []string{"minecraft", "foundry", Grant}},
-		{"taken meanwhile", []string{"soccer", Grant}, []string{"soccer"}, []string{"soccer", "foundry"}},
+		{"given meanwhile", []string{"minecraft"}, []string{"minecraft", Grant}, []string{"foundry", "minecraft", Grant}},
+		{"taken meanwhile", []string{"soccer", Grant}, []string{"soccer"}, []string{"foundry", "soccer"}},
 	} {
 		s := newSite(t)
 		cookie := s.signIn(owner)

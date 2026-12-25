@@ -84,42 +84,42 @@ async function lobby(grants: string[], lines: Lines) {
 }
 
 const OPEN = [
+  "/foundry Open Foundry",
   "/soccer Open Let’s Plan Soccer",
   "/minecraft Open Minecraft Launcher",
-  "/foundry Open Foundry",
   "/wish Open Wish Lists",
-  "/minecraft/admin Open Minecraft Admin",
   "/foundry/admin Open Foundry Admin",
   "/lobby/admin Open Lobby Admin",
+  "/minecraft/admin Open Minecraft Admin",
 ];
 
 test("the tiles are whole before any line, and stay so when none comes", async () => {
   const { tiles, statuses } = await lobby(EVERY_TOOL, NO_LINES);
   assert.deepEqual(tiles.map((t) => t.open), OPEN);
-  assert.deepEqual(tiles.map((t) => t.under), ["Link. Plan. Score", "", "", "", undefined, undefined, undefined]);
+  assert.deepEqual(tiles.map((t) => t.under), ["", "Link. Plan. Score", "", "", undefined, undefined, undefined]);
   assert.deepEqual(statuses, ["Your Tools are ready.", ""]);
 });
 
 test("a line takes the tagline's place, and changes no other tile and no Open", async () => {
   const { tiles, statuses } = await lobby(EVERY_TOOL, { soccer: "Next game Tue 7:15, Field 3", foundry: "Up" });
-  assert.deepEqual(tiles.map((t) => t.under), ["Next game Tue 7:15, Field 3", "", "Up", "", undefined, undefined, undefined]);
+  assert.deepEqual(tiles.map((t) => t.under), ["Up", "Next game Tue 7:15, Field 3", "", "", undefined, undefined, undefined]);
   assert.deepEqual(tiles.map((t) => t.open), OPEN);
   assert.ok(tiles.every((t) => !t.live), "a visible line is read out by the status, not by itself");
-  assert.deepEqual(statuses, ["Your Tools are ready.", "Let’s Plan Soccer: Next game Tue 7:15, Field 3. Foundry: Up."]);
+  assert.deepEqual(statuses, ["Your Tools are ready.", "Foundry: Up. Let’s Plan Soccer: Next game Tue 7:15, Field 3."]);
 });
 
 test("a line adds no tile, and none is said for a Tool the Member doesn't have", async () => {
   const { tiles, statuses } = await lobby(["foundry"], { foundry: "Off", minecraft: "All Worlds off", other: "Up" });
-  assert.deepEqual(tiles.map((t) => t.id), ["soccer", "foundry"]);
-  assert.deepEqual(tiles.map((t) => t.under), ["Link. Plan. Score", "Off"]);
+  assert.deepEqual(tiles.map((t) => t.id), ["foundry", "soccer"]);
+  assert.deepEqual(tiles.map((t) => t.under), ["Off", "Link. Plan. Score"]);
   assert.deepEqual(statuses, ["Your Tools are ready.", "Foundry: Off."]);
 });
 
 test("the lines are said in the lobby's order, whatever the answer's", () => {
   const { yours } = collectionFor(EVERY_TOOL);
   assert.equal(
-    spokenLines(yours, { foundry: "Up", minecraft: "All Worlds off" }),
-    "Minecraft Launcher: All Worlds off. Foundry: Up.",
+    spokenLines(yours, { minecraft: "All Worlds off", foundry: "Up" }),
+    "Foundry: Up. Minecraft Launcher: All Worlds off.",
   );
   assert.equal(spokenLines(yours, NO_LINES), "");
 });

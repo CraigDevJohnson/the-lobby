@@ -29,8 +29,8 @@ export async function fetchGlance(): Promise<Lines> {
   }
 }
 
-// What a screen reader hears when the lines arrive, such as "Minecraft
-// Launcher: All Worlds off. Foundry: Up." Only the Tools on screen are named.
+// What a screen reader hears when the lines arrive, such as "Foundry: Up.
+// Minecraft Launcher: All Worlds off." Only the Tools on screen are named.
 export function spokenLines(tools: readonly ToolEntry[], lines: Lines): string {
   return tools.flatMap((t) => (lines[t.id] ? [`${t.name}: ${lines[t.id]}.`] : [])).join(" ");
 }

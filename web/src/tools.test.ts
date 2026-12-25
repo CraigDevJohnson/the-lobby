@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectionFor, type ToolEntry } from "./tools.ts";
+import { collectionFor, SECTIONS, TOOLS, type ToolEntry } from "./tools.ts";
 
 const ids = (tools: ToolEntry[]) => tools.map((t) => t.id);
 
@@ -12,6 +12,20 @@ test("a Member with no grants is told apart from one given Let’s Plan Soccer",
   assert.deepEqual(ids(soccer.yours), ["soccer"]);
   assert.equal(none.noGrants, true);
   assert.equal(soccer.noGrants, false);
+});
+
+test("each section lists its Tools from A to Z, for a few Tools and for all of them", () => {
+  assert.deepEqual(ids(collectionFor(["soccer", "foundry"]).yours), ["foundry", "soccer"]);
+  const all = collectionFor(TOOLS.map((t) => t.id).reverse());
+  assert.deepEqual(ids(all.yours), ["foundry", "soccer", "minecraft", "wish"]);
+  assert.deepEqual(ids(all.admin), ["foundry-admin", "lobby-admin", "minecraft-admin"]);
+});
+
+test("the catalog keeps each section A to Z by the name a Member reads", () => {
+  for (const { section, title } of SECTIONS) {
+    const names = TOOLS.filter((t) => t.section === section).map((t) => t.name);
+    assert.deepEqual(names, names.toSorted((a, b) => a.localeCompare(b, "en")), title);
+  }
 });
 
 test("a grant the page has no ready Tool for is still a grant", () => {
