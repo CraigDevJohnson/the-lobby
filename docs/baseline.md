@@ -59,6 +59,7 @@ Craig confirmed the Member link's build (#53). A Remembered team follows on to t
 - A plain message, with a link to the league's site, when the league's schedule service is not answering. Craig gets an email alert. No automatic workarounds.
 - Changed by Craig, 2026-12-24 (#342): during an outage `/soccer` may show the last known games from the archive, always with the date they were last checked, on the page only and up to seven days old, counted from when the Team's division was last checked. Downloads, Session links, Member links, calendar adds and the daily update still wait for the league. Built in #395 and CraigDevJohnson/soccer#114.
 - Counts of which output button people press and which calendar app fetches each link, kept as log lines and queried when wanted. No analytics service. The Member link's secret stays out of the logs. Mentioned in the privacy note.
+- Changed by Craig, 2026-12-25 (#344): the counts still come from the site's own log lines, and the page still reports nothing. The totals are now also kept as a CloudWatch metric for up to 15 months, with nothing about who, and `task soccer:usage` prints them. Craig counts for one whole Session before he reads them. Still no analytics service.
 
 ## How it is built
 

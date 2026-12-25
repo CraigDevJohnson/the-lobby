@@ -80,6 +80,10 @@ A previously issued secret calendar address that follows a Member's Remembered t
 The Google or iCloud calendar a Member picks for the site to copy games into. Pressing Add copies the checked games. The optional daily update follows Remembered teams into the next Session, adds upcoming games and moves tracked games when their league time or field changes. The site emails the Member about those moves (ADR 0018), and once when it turns the update off because it can no longer use the connection (ADR 0022).
 _Avoid_: Sync
 
+**Counted option**:
+A way to get, keep or share games in Let's Plan Soccer whose uses the site adds up, so that Craig can drop one nobody uses. A total says how often, never who (Craig, 2026-12-25).
+_Avoid_: Analytics, tracking
+
 ### Minecraft
 
 **World**:
