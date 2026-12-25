@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- The Owner gets an email when the site keeps answering with errors, when its server fails or is refused a run, and when a daily calendar update falls short (#260).
 - You no longer lose sight of a Remembered team’s last games when it moves to its next Session early. **Next games** and the next game on the Let’s Plan Soccer tile now look at the Session before as well as the new one. When you choose that team on Let’s Plan Soccer, its Team from the Session before is added too while it has a game still to play. If that Team can’t be read, its name has “(previous Session)” after it, so you can tell which one is missing (#381).
 - Foundry Admin shows when Foundry came on and, while nobody is connected, about when it will stop by itself. The Foundry page tells players that it stops after an hour with nobody in it. The stop time needs the updated Foundry backend (#265).
 - Minecraft Admin shows its section links and sections as soon as the site confirms that you can use it. After a quiet spell, the page used to stay on “Checking your access…” until the mods had loaded. Now **Mods** says it’s loading them while the player and operator lists load beside it, and what you’re using stays where it is on the screen as the rest arrives. If you sign out in another tab, the page asks you to sign in again when you come back to it, and nothing that was still loading appears or is read out. Sign in again and come back, and the sections return.

@@ -13,6 +13,7 @@ On an iPhone, open The Lobby in Safari, tap **Share** and choose [**Add to Home 
 - [docs/family-devices.md](docs/family-devices.md): the hands-on steps for the family's devices.
 - [infra/README.md](infra/README.md): how to deploy it.
 - [Restore the table](docs/pipeline.md#restore-the-table) explains how the Owner can recover individual records.
+- [When an alarm emails you](docs/pipeline.md#when-an-alarm-emails-you) says what each of the site's alarms means and where to look.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how changes are made, and the labels.
 - [Check for Go patches](docs/pipeline.md#on-a-pull-request) with `task go:patch`, and [scan for known vulnerabilities](docs/pipeline.md#on-a-pull-request) with `task vuln`.
 - [SECURITY.md](SECURITY.md): how to report a security problem.
