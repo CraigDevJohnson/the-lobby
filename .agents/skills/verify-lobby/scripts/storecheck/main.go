@@ -124,7 +124,7 @@ func main() {
 		fmt.Printf("seed %d: a write that got between a read of the recap and the write after it: %s\n", *seed, got)
 		os.Exit(1)
 	}
-	fmt.Printf("seed %d: no write between a read of the recap and the write after it held up taking Foundry from a Member\n", *seed)
+	fmt.Printf("seed %d: nothing the recap's writer saved or published between a read of the recap and the write after it held up taking Foundry from a Member\n", *seed)
 }
 
 func pick[T any](p *pair, from []T) T { return from[p.r.Intn(len(from))] }
@@ -856,8 +856,12 @@ func (p *pair) gaps(options dynamodb.Options) string {
 		if err := late.ReplaceMember(p.ctx, from, without(from)); err != nil {
 			return err
 		}
-		if now, err := p.dynamo.GetMember(p.ctx, from.Email); err != nil || slices.Contains(now.Tools, store.FoundryGrant) {
-			return fmt.Errorf("the table still keeps the grant: %v %v", now.Tools, err)
+		now, err := p.dynamo.GetMember(p.ctx, from.Email)
+		if err != nil {
+			return fmt.Errorf("the Member could not be read after it: %w", err)
+		}
+		if slices.Contains(now.Tools, store.FoundryGrant) {
+			return fmt.Errorf("the table still keeps the grant: %v", now.Tools)
 		}
 		return nil
 	}

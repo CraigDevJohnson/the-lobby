@@ -513,7 +513,7 @@ async function table(bench) {
 
 // What storecheck shows last: taking Foundry's player grant away is not held
 // to the recap's revision, which the recap's writer moves with every save.
-const UNHELD = "store: no write between a read of the recap and the write after it holds up taking Foundry from a Member";
+const UNHELD = "store: nothing the recap's writer saves or publishes between a read of the recap and the write after it holds up taking Foundry from a Member";
 
 // The site's two stores, asked the same things (storecheck/main.go).
 async function store(bench) {
