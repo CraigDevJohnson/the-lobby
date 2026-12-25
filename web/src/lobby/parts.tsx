@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { EDITION, type Edition } from "../minecraft/adminTools";
 import { includedBy, TOOLS } from "../tools";
-import { MINECRAFT, playerLabel, staysTicked, toolGroups, type Roster } from "./members";
+import { playerLabel, staysTicked, toolGroups, type Roster } from "./members";
 
 // The pieces Lobby Admin's Members and Invite a Member share.
 
@@ -53,7 +53,7 @@ export function ToolBoxes({
   busy,
   sending,
   onToggle,
-  launcher,
+  box,
 }: {
   who?: string;
   checked: (tool: string) => boolean;
@@ -62,7 +62,8 @@ export function ToolBoxes({
   // The box whose change is on its way.
   sending?: string;
   onToggle: (tool: string, on: boolean) => void;
-  launcher?: (el: HTMLInputElement | null) => void;
+  // Keeps each Tool's box, so focus can go back to the one that asked.
+  box?: (tool: string) => (el: HTMLInputElement | null) => void;
 }) {
   const notes = useId();
   const held = TOOLS.filter((t) => checked(t.id)).map((t) => t.id);
@@ -80,7 +81,7 @@ export function ToolBoxes({
           return (
             <label key={t.id} className="la-tool" data-locked={locked || undefined}>
               <input
-                ref={t.id === MINECRAFT ? launcher : undefined}
+                ref={box?.(t.id)}
                 type="checkbox"
                 checked={on}
                 aria-disabled={busy || locked || undefined}

@@ -6106,10 +6106,11 @@ label.soccer-game {
   max-width: 48rem;
 }
 
-/* Above 75rem the Members take the wide column, with Invite a Member and
-   Site beside them in a 24rem one, so a wide screen isn't left blank beside
-   a single column. The markup's order (Members, Invite, Site) is the reading
-   and keyboard order in both layouts, as on Foundry. */
+/* Above 75rem the Members take the wide column, with Invite a Member,
+   Foundry recap and Site beside them in a 24rem one, so a wide screen isn't
+   left blank beside a single column. The markup's order (Members, Invite,
+   Foundry recap, Site) is the reading and keyboard order in both layouts, as
+   on Foundry. */
 @media (min-width: 75rem) {
   .la-board {
     display: grid;
@@ -6224,7 +6225,8 @@ label.soccer-game {
 }
 
 .la-group,
-.la-player {
+.la-player,
+.la-places {
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -6475,6 +6477,52 @@ label.soccer-game {
   user-select: all;
 }
 
+/* The Foundry recap card: the group's name, a box for each Member, the
+   writer, and where the card stands, one over the other in the invite's
+   form. An address wraps wherever it is read, with what the Member lacks
+   under it. The writer's menu cuts a long one short, and the line under it,
+   or the writer's row, has it whole. */
+.la-recap {
+  overflow-wrap: anywhere;
+}
+
+.la-places {
+  width: 100%;
+}
+
+/* The box stays beside the address's first line. */
+.la-places .la-tool {
+  display: flex;
+  align-items: flex-start;
+  padding-block: 0.75rem;
+}
+
+.la-place {
+  min-width: 0;
+}
+
+.la-place small {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.la-writer {
+  display: grid;
+  gap: 0.375rem;
+  width: 100%;
+  margin-top: 0;
+}
+
+.la-writer select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+
+.la-standing {
+  font-weight: 600;
+}
+
 /* The Site card: each backend, the calendars and the version in the
    Members card's rows, with what each is doing on the right, and Check
    again under them. */
@@ -6485,7 +6533,8 @@ label.soccer-game {
   overflow-wrap: anywhere;
 }
 
-.la-site-again {
+/* Check again, on the Site card and on a recap card that can't be read. */
+.la-again {
   margin-top: 1rem;
 }
 

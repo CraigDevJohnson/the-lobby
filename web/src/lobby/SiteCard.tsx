@@ -88,7 +88,7 @@ export function SiteCard() {
       )}
       {site !== undefined && (
         <button
-          className="quiet-button la-site-again"
+          className="quiet-button la-again"
           type="button"
           aria-disabled={checking || undefined}
           data-busy={checking || undefined}

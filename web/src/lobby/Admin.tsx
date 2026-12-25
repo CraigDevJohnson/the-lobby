@@ -43,11 +43,16 @@ import {
   type Member,
   type Pending,
   type Roster,
+  type Waiting,
 } from "./members";
 import { Invite, type Added } from "./Invite";
 import { Members, NO_DRAFT, type Asking, type Said } from "./MemberList";
 import { OnMinecraftAdmin, rowOf } from "./parts";
+import { FOUNDRY, mayWrite, type Form, type Group } from "./recap";
+import { RecapCard } from "./RecapCard";
 import { SiteCard } from "./SiteCard";
+import { useHeld } from "./useHeld";
+import { useRecap } from "./useRecap";
 import { Identity } from "../Identity";
 
 // Lobby Admin (.impeccable/surfaces/web-src-viplobby-tsx.md, "Lobby Admin, 2026-11-15"):
@@ -60,6 +65,10 @@ import { Identity } from "../Identity";
 // Launcher can have their player put on the Minecraft allowlist through
 // Minecraft Admin's route (#100). The site keeps no player name, so taking
 // a player off the allowlist stays on Minecraft Admin.
+//
+// The Foundry recap card names the group that reads the recap and its writer
+// (#402). Taking Foundry from the writer, or removing them, takes down the
+// card they published, so their row says so and asks first.
 
 type View =
   | { kind: "checking" }
@@ -76,27 +85,23 @@ const STANDS: Record<Asking["kind"], (r: Roster, email: string) => boolean> = {
   remove: removable,
   "sign-out": offersSignOut,
   allowlist: isListed,
+  foundry: (r, email) => r.members.some((m) => m.email === email && m.tools.includes(FOUNDRY)),
 };
 
-// useHeld keeps a value in state and in a ref, so an answer that arrives
-// before the next render reads what is on screen.
-function useHeld<T>(first: T) {
-  const [value, setValue] = useState(first);
-  const now = useRef(first);
-  const set = useCallback((v: T) => {
-    now.current = v;
-    setValue(v);
-  }, []);
-  return [value, now, set] as const;
-}
+// answers says whether p is the change that a answers yes to.
+const answers = (p: Waiting, a: Asking) =>
+  "email" in p &&
+  p.email === a.email &&
+  (a.kind === "foundry" ? p.kind === "grant" && p.tool === FOUNDRY : p.kind === a.kind);
 
 export function LobbyAdmin() {
   const [view, setView] = useState<View>({ kind: "checking" });
-  const [pending, setPending] = useState<Pending | null>(null);
+  const [pending, setPending] = useState<Waiting | null>(null);
   const [said, saying, setSaid] = useHeld<Said>(null);
   const [added, addedNow, setAdded] = useHeld<Added | null>(null);
-  // The question one row asks: Remove's, a sign-out's, or their player for
-  // the allowlist with what has been typed. Opening one closes any other.
+  // The question one row asks: Remove's, a sign-out's, whether to take
+  // Foundry from the recap's writer, or their player for the allowlist with
+  // what has been typed. Opening one closes any other.
   const [asking, askingNow, setAsking] = useHeld<Asking | null>(null);
   // A change the page couldn't confirm and couldn't read the list after
   // (staysInDoubt). The problem panels name it, reads that fail keep it,
@@ -125,6 +130,8 @@ export function LobbyAdmin() {
   const inviters = useRef(new Map<string, HTMLDivElement>());
   const question = useRef<HTMLDivElement>(null);
   const focusNext = useFocusNext();
+  const recap = useRecap();
+  const { follow: followRecap, forget: forgetRecap } = recap;
 
   // land moves focus once the render has landed. An outcome takes it when
   // it replaces what was pressed (focus), and under the list, where the row
@@ -198,9 +205,11 @@ export function LobbyAdmin() {
   // show puts the newest answer on screen; an older one arriving late is
   // dropped. A list keeps what the page says and asks as far as it agrees
   // (follow), and ends what the last add said once a Member has come or
-  // gone. A list after a change in doubt says what it was. Signed out or
-  // without Lobby Admin, the page says nothing about the Members, so a
-  // change in doubt is dropped, and so is everything said about them.
+  // gone. A list after a change in doubt says what it was. The recap's group
+  // is read again after each list, so after each change the page makes to the
+  // Members. Signed out or without Lobby Admin, the page says nothing about
+  // the Members, so a change in doubt is dropped, and so is everything said
+  // about them.
   const show = useCallback(
     (answer: Answer, id: number) => {
       if (id !== latest.current) return false;
@@ -213,6 +222,7 @@ export function LobbyAdmin() {
           setView({ kind: "roster", roster: answer.roster });
           setNow(new Date());
           if (!before || rowsOf(before) !== rowsOf(answer.roster)) setAdded(null);
+          followRecap(answer.roster);
           const d = doubted.current;
           if (d) {
             hold(null);
@@ -230,12 +240,13 @@ export function LobbyAdmin() {
           hold(null);
           setSaid(null);
           setAdded(null);
+          forgetRecap();
           setView({ kind: answer.kind });
           break;
       }
       return true;
     },
-    [follow, hold, land, say, setAdded, setSaid],
+    [follow, followRecap, forgetRecap, hold, land, say, setAdded, setSaid],
   );
 
   const load = useCallback(async () => {
@@ -293,7 +304,7 @@ export function LobbyAdmin() {
   // already on its way is dropped when it answers, so no list replaces the
   // one the change is about. It ends what the last change said. The
   // question p answers stays open; any other closes.
-  const begin = (p: Pending) => {
+  const begin = (p: Waiting) => {
     if (waiting.current) return false;
     waiting.current = true;
     latest.current++;
@@ -301,7 +312,7 @@ export function LobbyAdmin() {
     if (p.kind === "add") setAdded(null);
     setSaid(null);
     const a = askingNow.current;
-    setAsking(a && a.email === p.email && a.kind === p.kind ? a : null);
+    setAsking(a && answers(p, a) ? a : null);
     return true;
   };
 
@@ -353,17 +364,44 @@ export function LobbyAdmin() {
       text
     );
 
-  // A grant is said in the row, where its box keeps focus. A Member who can
-  // open Minecraft Launcher now is asked for their player, by someone who
-  // can put it on the allowlist, also when the Launcher came with Minecraft
-  // Admin.
+  // recapFor answers the recap's group for a question about email. The writer
+  // can save and publish at any time, so when that may be them the group is
+  // read again first, as the one thing on its way.
+  const recapFor = async (email: string, tool?: string): Promise<Group | null> => {
+    const known = recap.group ?? null;
+    if (waiting.current || !mayWrite(known, email)) return known;
+    waiting.current = true;
+    setPending({ kind: "look", email, tool });
+    const got = await recap.read();
+    end();
+    return got;
+  };
+
+  // saveGroup saves the recap's group as the one change on its way. A save
+  // the site refused may follow a change to the Members made elsewhere, so the
+  // list is read again too. One that was lost says nothing about the list.
+  const saveGroup = async (form: Form) => {
+    if (!begin({ kind: "recap" })) return;
+    const why = await recap.save(form);
+    end();
+    if (why && why !== "unsure") void load();
+  };
+
+  // A grant is said in the row, where its box keeps focus, or takes focus
+  // when a question about it was answered. A Member who can open Minecraft
+  // Launcher now is asked for their player, by someone who can put it on the
+  // allowlist, also when the Launcher came with Minecraft Admin.
   const grant = async (m: Member, tool: string, granted: boolean) => {
     const p: Pending = { kind: "grant", email: m.email, tool, granted };
+    const a = askingNow.current;
+    const asked = !!a && answers(p, a);
     const code = await change(p, () => setGrant(m.email, tool, granted));
-    if (code === "busy" || code === null) return;
+    if (code === "busy") return;
+    if (asked) setAsking(null);
+    if (code === null) return;
     const along = comesAlong(m, tool, granted);
     const text = grantOutcome(m.email, toolName(tool), granted, code, listed(m.email), along && toolName(along));
-    say(m.email, outcome(text, p, m, code), false);
+    say(m.email, outcome(text, p, m, code), asked);
     if (code === "" && granted && (tool === MINECRAFT || along === MINECRAFT) && allowlist) setAsking({ kind: "allowlist", email: m.email, ...NO_DRAFT });
   };
 
@@ -572,6 +610,7 @@ export function LobbyAdmin() {
               now={now}
               pending={pending}
               asking={asking}
+              recap={recap.group ?? null}
               said={said}
               invited={added?.invitee}
               listLine={listLine}
@@ -580,6 +619,7 @@ export function LobbyAdmin() {
               question={question}
               onGrant={(m, tool, granted) => void grant(m, tool, granted)}
               onAsk={setAsking}
+              onRecap={recapFor}
               onRemove={(m) => void remove(m)}
               onSignOut={(m, self) => void signOut(m, self)}
               onAllowlist={(m, player) => void putOnAllowlist(m, player)}
@@ -597,6 +637,13 @@ export function LobbyAdmin() {
                   setAdded(null);
                   setSaid(null);
                 }}
+              />
+              <RecapCard
+                recap={recap}
+                roster={view.roster}
+                held={pending !== null}
+                saving={pending?.kind === "recap"}
+                onSave={(form) => void saveGroup(form)}
               />
               <SiteCard />
             </div>
