@@ -3917,6 +3917,130 @@ label.soccer-game {
   }
 }
 
+/* Pass the Build: the goals' card with a note in it. */
+:where(.mc-notes) :is(h4, p) {
+  margin: 0;
+}
+
+.mcn-lead {
+  margin-top: 0.375rem;
+  text-wrap: pretty;
+}
+
+/* An open form doesn't stretch the other worlds' cards. */
+.mc-notes > .mc-goals-grid {
+  align-items: start;
+}
+
+.mcn-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+.mcn-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.875rem;
+  padding: 1.25rem;
+}
+
+/* A Member's own words, which can be one long word. */
+.mcn-changed,
+.mcn-next > p {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.mcn-changed {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.mcn-next > h4 {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.mcn .mcg-stamp {
+  margin-top: 0;
+}
+
+.mcn-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding-top: 1rem;
+  border-top: 1.5px solid var(--navy);
+}
+
+.mcn-field {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.mcn-field textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
+  background: var(--seafoam-light);
+  color: var(--navy);
+  caret-color: var(--navy);
+  font: 400 1.0625rem/1.45 var(--font-body);
+  resize: vertical;
+}
+
+.mcn-field textarea:focus-visible,
+.mcn-problem:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
+.mcn-field textarea[aria-invalid="true"] {
+  border-width: 3.5px;
+}
+
+.mcn :is(.mcx-error, .mcn-problem) {
+  margin-top: 0;
+}
+
+.mcn-hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.mcn-room {
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mcn-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 1rem;
+}
+
+.mcn-acts .quiet-button {
+  max-width: 100%;
+  line-height: 1.2;
+}
+
+@media (max-width: 30rem) {
+  .mcn-body {
+    padding-inline: 0.875rem;
+  }
+}
+
 .mcg-admin {
   container-type: inline-size;
   overflow-wrap: anywhere;

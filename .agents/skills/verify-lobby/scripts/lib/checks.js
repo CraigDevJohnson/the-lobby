@@ -509,6 +509,7 @@ async function siteFor(bench, backends = {}) {
     // backend that the soccer repo's own task run serves.
     SOCCER_BACKEND_URL: "http://127.0.0.1:9",
     SOCCER_BACKEND_SIGNING: "off",
+    MINECRAFT_BUILD_NOTES: "on",
     // Only the general endpoint setting: a call to another AWS service must
     // come here too.
     AWS_ENDPOINT_URL: stand.url,
@@ -593,6 +594,23 @@ async function site(bench) {
   bench.is("site: a call to another AWS service goes to the table stand-in, which refuses it", /AmazonSSM[^\n]*answers DynamoDB calls only/.test(stand.read()), "no AmazonSSM line in the table stand-in's log");
   await stand.db("DeleteItem", { Key: { id: { S: `session#${session}` } } });
   bench.is("site: refuses a session the store does not know", (await who(session)) === "visitor", await who(session));
+
+  // Build notes are for the Launcher's grant, and Minecraft Admin's is not it.
+  const notes = async (email, ...tools) => {
+    invite(email, ...tools);
+    const held = { ...through, Cookie: `site_session=${cookie(await enter((await edge.signIn("signin", email)).token), "site_session")}` };
+    const post = (route, body) => ask(address, "POST", route, { headers: { ...held, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" }, body: JSON.stringify(body) });
+    const answers = [
+      await ask(address, "GET", "/api/minecraft/notes?world=survival", { headers: held }),
+      await post("/api/minecraft/notes", { reader: email, world: "survival", changed: "The bridge has two pillars.", next: "", revision: 0 }),
+      await post("/api/minecraft/notes/withdraw", { reader: email, world: "survival", revision: 1 }),
+    ];
+    return answers.map((each) => `${each.status} ${parsed(each.body).code || ""}`.trim()).join();
+  };
+  const without = await notes("builder@example.test", "minecraft-admin");
+  bench.is("site: refuses a note without the `minecraft` grant", without === "403 no_access,403 no_access,403 no_access", without);
+  const granted = await notes("player@example.test", "minecraft");
+  bench.is("site: control, takes a note with the `minecraft` grant", granted === "200,200,200", granted);
 
   // What left the site. An invite would have gone with the Member's adding,
   // whose line in the log is written after its answer.

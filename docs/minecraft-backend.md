@@ -216,6 +216,30 @@ Choose `diamond_ore`, `logs`, `mob_kills`, `crafted` or `ender_dragon`, or in Cr
 
 The response includes `ends_at`, the UTC instant of midnight after the last day in Boise. At that instant, the Launcher hides names and requests the final count. The backend retains each reading for 120 days from its stop, even if it prunes the matching backup. An old goal can still show its settings after a reading expires, but its total becomes unavailable. The Lobby never stores or logs player names or scores from the leaderboard.
 
+## Build notes (trial)
+
+**Pass the Build** on the Launcher keeps one short note per World for its next player ([The Lobby #246](https://github.com/CraigDevJohnson/the-lobby/issues/246)). It is a trial, off unless the site's environment has `MINECRAFT_BUILD_NOTES=on`. Dev and production don't set it.
+
+The backend has no part in it, and this contract is the same with the trial on or off. The site keeps the notes in its own table and calls the backend for none of these routes. So a stopped World can have a note, and the site doesn't check that a World it is given exists. A note that can't be read or saved holds up no status, start or stop.
+
+All three routes need the `minecraft` grant. `minecraft-admin` alone is refused with `403 no_access`. With the trial off they answer `404 not_offered`, and the Launcher shows nothing and doesn't ask again on that visit.
+
+- `GET /api/minecraft/notes?world=survival&world=creative` reads the notes of 1 to 8 different Worlds.
+
+  ```json
+  {"reader":"member@example.test","notes":[{"world":"survival","revision":3,"note":{"changed":"The bridge has two pillars.","next":"Build the third pillar.","written_at":"2026-12-24T18:00:00Z","mine":true}},{"world":"creative","revision":0,"note":null}]}
+  ```
+
+  `mine` says that the reader wrote the note. The answer never says who else did. `reader` is the asker's own address: the page shows an answer only to the Member it was read for, and reads again when the account changed on the way.
+- `POST /api/minecraft/notes` leaves a note, with a JSON body of `reader`, `world`, `changed`, `next` and `revision`, the one the writer last read. It answers with that World's entry as saved. `changed` is 1 to 280 characters and `next` up to 140. Each is plain text on one line: the site makes runs of spaces and line breaks one space. It refuses any other control character, and any Unicode format character (category Cf, such as a zero width space or a mark that turns the text around) except U+200D, the joiner inside an emoji, with `400 bad_changed` or `400 bad_next`. A `changed` of only spaces and joiners is refused too, and a `next` of only those is kept as empty. The form keeps the same rules, and says which field has hidden characters before anything is sent. It also refuses half of a character, such as a cut-off emoji, which the site would keep as U+FFFD.
+- `POST /api/minecraft/notes/withdraw` takes `reader`, `world` and `revision`, and answers with the entry, whose `note` is then `null`. Only the writer can withdraw a note. Anyone else gets `403 not_writer`.
+
+In both writes `reader` is the address of the Member the page believes is signed in. When it is somebody else by the time the write arrives, the site answers `409 reader_changed` and changes nothing, so one Member's words are never saved as another's. A write without `reader` is a `400 bad_request`.
+
+Every save and withdrawal moves the revision on, and the site keeps it after a withdrawal. A write that names an older one answers `409 conflict` and changes nothing. The page then reads the newer note, shows it and keeps the Member's draft, and only another press replaces that note. The write also holds only while the writer is still the Member the site checked, with the grant. The site logs the World's name, and never a note's words or its writer.
+
+The page reads the notes apart from the status. It gives a read 12 seconds, and a save or a withdrawal 15. A failed read shows one line with **Try again** under Pass the Build and nothing anywhere else, and only once an answer has shown that the site offers the trial: notes, or the site's own `503` with `tool_unavailable` or `access_unavailable`, which it sends only past its `not_offered`. Before that a failed read shows nothing, since the site may have no notes to offer. Notes and drafts are in the page's memory only. The page asks `GET /api/me` who is signed in when it is shown again and before each write. When that is another Member, or a read or a write's answer shows that it is, the page drops every note and draft and then reads the notes again, so nothing of the Member before stays if that read fails. When it is nobody, or the grant is gone, it drops them and shows the Launcher's own panel.
+
 ## What the page does with it
 
 The page shows a column per world, in the backend's order, each with that world's address for the device the Member picks. One status check serves every card: the page asks every 5 seconds while any world is starting or stopping, or was when a check got no answer, and every 30 seconds otherwise, only while it is visible. The browser allows 12 seconds for each status GET, including the response body. A timeout leaves the status unconfirmed and lets the Member check again. The Launcher's goal reads and every read on Minecraft Admin have the same 12 seconds. A start or a stop has no deadline in the browser. If the first check gets no answer, the page says it can't confirm the server status and shows no world until one is heard from. A start's or stop's answer goes in the card of the world it was sent for. Start is offered only while a world can be started, and Stop only while a world is `ready`. Stop asks the Member to confirm in its card before anything is sent; a `409` is shown in that card with its reason and changes nothing. If a start or stop request gets no answer, that card says it couldn't tell whether the request arrived and offers a status check, never the same request again. After four minutes in `starting` a card says the start is slow and that nothing needs pressing; it never calls a slow start failed.

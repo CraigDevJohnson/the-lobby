@@ -1,0 +1,33 @@
+[
+  {"about": "plain text", "changed": "Walls are up.", "next": "Add the roof.", "kept": {"changed": "Walls are up.", "next": "Add the roof."}},
+  {"about": "no next step", "changed": "Walls are up.", "next": "", "kept": {"changed": "Walls are up.", "next": ""}},
+  {"about": "line breaks, tabs and runs of spaces", "changed": " Walls\r\n\tare   up. ", "next": "\n", "kept": {"changed": "Walls are up.", "next": ""}},
+  {"about": "next line characters and no-break spaces", "changed": "\u0085Walls\u0085are\u00a0\u00a0up.\u0085", "next": "\u0085", "kept": {"changed": "Walls are up.", "next": ""}},
+  {"about": "line and paragraph separators, a thin space and a wide one", "changed": "Walls\u2028are\u2029up.\u2009", "next": "\u3000Roof.", "kept": {"changed": "Walls are up.", "next": "Roof."}},
+  {"about": "an emoji with joiners and one with a variation selector", "changed": "Family \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 statue \u2764\ufe0f", "next": "", "kept": {"changed": "Family \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 statue \u2764\ufe0f", "next": ""}},
+  {"about": "a next step of only joiners and spaces", "changed": "Walls are up.", "next": "\u200d \u200d", "kept": {"changed": "Walls are up.", "next": ""}},
+  {"about": "characters that show nothing and are not format characters", "changed": "Walls\u2800\u3164\u034f", "next": "\u2800", "kept": {"changed": "Walls\u2800\u3164\u034f", "next": "\u2800"}},
+
+  {"about": "nothing", "changed": "", "next": "", "refused": "changed"},
+  {"about": "only spaces", "changed": " \n\t \u0085", "next": "Roof.", "refused": "changed"},
+  {"about": "a joiner alone", "changed": "\u200d", "next": "", "refused": "changed"},
+  {"about": "only joiners and a space", "changed": "\u200d \u200d", "next": "", "refused": "changed"},
+
+  {"about": "a NUL", "changed": "Wa\u0000lls", "next": "", "refused": "changed"},
+  {"about": "a bell", "changed": "Walls\u0007.", "next": "", "refused": "changed"},
+  {"about": "an escape", "changed": "\u001b[31mWalls", "next": "", "refused": "changed"},
+  {"about": "a delete", "changed": "Walls\u007f", "next": "", "refused": "changed"},
+  {"about": "a control character past ASCII", "changed": "Walls\u009b", "next": "", "refused": "changed"},
+  {"about": "a zero width space alone", "changed": "\u200b", "next": "", "refused": "changed"},
+  {"about": "a zero width space in a word", "changed": "Wa\u200blls", "next": "", "refused": "changed"},
+  {"about": "a byte order mark first", "changed": "\ufeffWalls", "next": "", "refused": "changed"},
+  {"about": "a byte order mark last", "changed": "Walls\ufeff", "next": "", "refused": "changed"},
+  {"about": "a soft hyphen", "changed": "Wa\u00adlls", "next": "", "refused": "changed"},
+  {"about": "a word joiner", "changed": "Walls\u2060", "next": "", "refused": "changed"},
+  {"about": "a mark that turns the text around", "changed": "Walls \u202e up", "next": "", "refused": "changed"},
+  {"about": "a flag spelled in tag characters", "changed": "Flag \ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f", "next": "", "refused": "changed"},
+
+  {"about": "a zero width space in the next step", "changed": "Walls are up.", "next": "Ro\u200bof.", "refused": "next"},
+  {"about": "a next step of only a byte order mark", "changed": "Walls are up.", "next": "\ufeff", "refused": "next"},
+  {"about": "a bell in the next step", "changed": "Walls are up.", "next": "Roof\u0007", "refused": "next"}
+]

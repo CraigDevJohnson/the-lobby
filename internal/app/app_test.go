@@ -378,6 +378,41 @@ func TestFoundryStatusIsServedBehindItsGrant(t *testing.T) {
 	}
 }
 
+// Build notes are a trial: the site offers their routes only where
+// MINECRAFT_BUILD_NOTES is exactly on, and then behind the Launcher's grant.
+func TestBuildNotesAreOfferedOnlyWhereSwitchedOn(t *testing.T) {
+	for setting, want := range map[string]struct {
+		status int
+		code   string
+	}{
+		"":    {http.StatusNotFound, "not_offered"},
+		"off": {http.StatusNotFound, "not_offered"},
+		"yes": {http.StatusNotFound, "not_offered"},
+		"on":  {http.StatusUnauthorized, "signed_out"},
+	} {
+		t.Setenv("MINECRAFT_BUILD_NOTES", setting)
+		h, err := New(context.Background(), Config{Env: "local", MinecraftNotes: ConfigFromEnv().MinecraftNotes}, slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, route := range []struct{ method, path string }{
+			{http.MethodGet, minecraft.NotesPath + "?world=survival"},
+			{http.MethodPost, minecraft.NotesPath},
+			{http.MethodPost, minecraft.WithdrawNotePath},
+		} {
+			req := httptest.NewRequest(route.method, route.path, strings.NewReader(`{}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			var body struct{ Code string }
+			_ = json.Unmarshal(rec.Body.Bytes(), &body)
+			if rec.Code != want.status || body.Code != want.code || rec.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("%q, %s %s: %d %s", setting, route.method, route.path, rec.Code, rec.Body.String())
+			}
+		}
+	}
+}
+
 // Wish Lists is served behind its grant: a Visitor is signed out, with
 // nothing cached, and so is a change from one.
 func TestWishListsAreServedBehindTheirGrant(t *testing.T) {

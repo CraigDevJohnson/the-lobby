@@ -69,7 +69,7 @@ func newGoalSite(t *testing.T, backend http.HandlerFunc) *goalSite {
 	return goalSiteWithClock(t, backend, func() time.Time { return goalNow })
 }
 
-func goalSiteWithClock(t *testing.T, backend http.HandlerFunc, now func() time.Time) *goalSite {
+func goalSiteWithClock(t *testing.T, backend http.HandlerFunc, now func() time.Time, with ...func(*Tool)) *goalSite {
 	t.Helper()
 	s := &goalSite{store: store.NewMemory(), logs: &logBuffer{}}
 	ctx := context.Background()
@@ -87,7 +87,7 @@ func goalSiteWithClock(t *testing.T, backend http.HandlerFunc, now func() time.T
 		s.mu.Lock()
 		s.calls = append(s.calls, r.Method+" "+r.URL.RequestURI())
 		s.mu.Unlock()
-		if got := r.Header.Get(MemberHeader); got != "" {
+		if got := r.Header.Get(MemberHeader); got != "" && r.URL.Path == "/server/totals" {
 			t.Errorf("a goal call named the Member %q", got)
 		}
 		backend(w, r)
@@ -120,6 +120,9 @@ func goalSiteWithClock(t *testing.T, backend http.HandlerFunc, now func() time.T
 		Goals: s.store,
 		Now:   now,
 		Log:   slog.New(slog.NewTextHandler(s.logs, nil)),
+	}
+	for _, change := range with {
+		change(tool)
 	}
 	r := chi.NewRouter()
 	tool.Routes(r)

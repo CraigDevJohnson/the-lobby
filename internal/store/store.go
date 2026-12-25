@@ -4,7 +4,8 @@
 // their Remembered teams, their Member link's secret, their Google and
 // iCloud connections, and the games the daily update has added to each
 // calendar are kept here, so the soccer backend stores nothing (ADR 0011).
-// The family's wish lists are kept here too, one record each (ADR 0019).
+// The family's wish lists are kept here too, one record each (ADR 0019), and
+// so are each Minecraft World's family goal and Build note.
 package store
 
 import (
@@ -556,6 +557,17 @@ type Store interface {
 	// ClearMinecraftGoal removes the World's goal on the same conditions. The
 	// record stays, one revision on, so a stale write can't follow a clear.
 	ClearMinecraftGoal(ctx context.Context, by GoalEditor, world string, revision int64) (MinecraftGoal, error)
+	// GetMinecraftNote is one Minecraft World's Build note, read by its own
+	// key. A World that never had one, or whose note was withdrawn, answers
+	// Set false with the revision a later write must name.
+	GetMinecraftNote(ctx context.Context, world string) (MinecraftNote, error)
+	// SaveMinecraftNote writes n over the revision n.Revision, on the same
+	// conditions as SaveMinecraftGoal, and answers it as saved.
+	SaveMinecraftNote(ctx context.Context, by NoteEditor, n MinecraftNote) (MinecraftNote, error)
+	// WithdrawMinecraftNote removes the World's note on the same conditions.
+	// The record stays, one revision on, so a stale write can't follow a
+	// withdrawal. It doesn't check who left the note.
+	WithdrawMinecraftNote(ctx context.Context, by NoteEditor, world string, revision int64) (MinecraftNote, error)
 }
 
 // wishKey is where a wish list's record is kept: a managed list by its ID,

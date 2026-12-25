@@ -102,6 +102,11 @@ _Avoid_: Plugin (in anything a Member reads), addon
 
 A shared target for one World and one activity, such as mining 200 diamond ore blocks by Sunday. Progress counts each player’s gains since the starting stop. The optional leaderboard shows current usernames and scores while the goal is active. Only Members with Minecraft access can see it. Creative alone can also count blocks players place by hand.
 
+**Build note**
+
+The one short note a player leaves on a World for the next player: what changed, and an optional next step. The Launcher shows it under **Pass the Build**. Any Member with Minecraft access can read it and leave the next one in its place. Only its writer can withdraw it. It is a trial ([#246](https://github.com/CraigDevJohnson/the-lobby/issues/246)) that neither dev nor production offers.
+_Avoid_: message, comment, chat
+
 ### Wish Lists
 
 **Wish list**

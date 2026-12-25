@@ -5,7 +5,7 @@
 import { parseGoalAnswer, parseSettings, type CounterId, type GoalRead, type Settings } from "./goals.ts";
 import { pageRead, type Reply } from "./pageReads.ts";
 
-async function call(path: string, init?: RequestInit): Promise<Reply> {
+export async function call(path: string, init?: RequestInit): Promise<Reply> {
   let res: Response;
   try {
     res = await fetch(path, { credentials: "same-origin", ...init, headers: { Accept: "application/json", ...init?.headers } });
@@ -21,11 +21,11 @@ async function call(path: string, init?: RequestInit): Promise<Reply> {
   return { status: res.status, body };
 }
 
-const codeOf = (reply: NonNullable<Reply>) => (reply.body as { code?: unknown } | null)?.code;
+export const codeOf = (reply: NonNullable<Reply>) => (reply.body as { code?: unknown } | null)?.code;
 
 // lost says whether the site's answer is that the Member is signed out or
 // without the grant, which is only ever answered with these codes.
-function lost(reply: NonNullable<Reply>): "signed-out" | "denied" | null {
+export function lost(reply: NonNullable<Reply>): "signed-out" | "denied" | null {
   const code = codeOf(reply);
   if (reply.status === 401 && code === "signed_out") return "signed-out";
   if (reply.status === 403 && code === "no_access") return "denied";
@@ -65,7 +65,7 @@ export type Change =
   | { kind: "lost"; why: "signed-out" | "denied" }
   | { kind: "unsure" };
 
-const words = (reply: NonNullable<Reply>) => {
+export const words = (reply: NonNullable<Reply>) => {
   const m = (reply.body as { message?: unknown } | null)?.message;
   return typeof m === "string" && m.length > 0 && m.length <= 600 ? m : "";
 };
