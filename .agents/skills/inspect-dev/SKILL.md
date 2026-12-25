@@ -28,7 +28,7 @@ A blocked pass is not a pass. Do not put a public page, a signed-out page, a `ve
 - **Dev only.** Every page is on `dev.craigdevjohnson.com`, and the sign-in page is on `craigdevjohnson.cloudflareaccess.com` under the heading `Log in to site-dev-signin`. If a page is on `craigdevjohnson.com` without `dev.`, or the heading names another application, stop.
 - **The test Member only.** Nobody else's sign-in is used, least of all Craig's. If the browser is already signed in when the pass starts, it is not isolated: close it without pressing Sign out, which would end that person's sign-in, and start in one that is.
 - **A person signs in.** You never type, read or ask for the address or the code. Do not read the test Member's mailbox, even when a mail tool is at hand. Do not ask for the code in chat.
-- **Nothing is added to the site.** Read with your browser tool's own views: the accessibility tree, a screenshot, the console and the requests. Run no script that changes a page, set no header or cookie, and do not start Impeccable Live or any development overlay against dev. Do not change an Access policy, a Cloudflare setting or the site's configuration to get in.
+- **Nothing is added to the site.** Read with your browser tool's own views: the accessibility tree, a screenshot, the console and the requests. A script that only reads a page, such as its width or its text, is fine. Run no script that changes a page, set no header or cookie, and do not start Impeccable Live or any development overlay against dev. Do not change an Access policy, a Cloudflare setting or the site's configuration to get in.
 - **No request of your own making as the Member.** Do not copy the browser's cookies into `curl` or any other program. What the Member's requests answered is what the browser's request list shows.
 - **Only what is undone in the pass.** The Tool steps below leave the test Member as they found them. Never connect a calendar or press Add to a calendar. On the Minecraft Launcher and on Foundry, read the page and press nothing: Start, Stop and every other button there act on real dev servers. In Wish Lists, change no list but the test Member's own, mark nothing purchased, hold nothing and make no Share link.
 - **Keep secrets and people out of every record.** See [Evidence](#evidence).
@@ -60,7 +60,7 @@ Until that is done, every pass is `blocked` at the sign-in step, with `no test M
 
 ## The browser
 
-Use a browser that starts with no cookies and keeps none: an incognito or temporary profile, or a fresh browser context. It must be one that a person can see and type into, since they complete the sign-in. In T3 Code that is a preview tab opened with the `incognito` profile, which shows in the thread's browser panel. A headed Playwright or Chrome DevTools browser on the person's own screen also works.
+Use a browser that starts with no cookies and keeps none: an incognito or temporary profile, or a fresh browser context. It must be one that a person can see and type into, since they complete the sign-in. In T3 Code that is a preview tab opened with the `incognito` profile, which shows in the thread's browser panel. Once the person types in that tab it is theirs, and you can read it but not act in it. Open a second tab with the same profile, which shares the sign-in, and carry on there. Close both at the end. A headed Playwright or Chrome DevTools browser on the person's own screen also works.
 
 A browser that only you can see cannot be signed in. That pass is `blocked`, with `no person can reach this browser` as the reason.
 
@@ -92,7 +92,7 @@ The pass is `blocked` when nobody answers, when the code ran out or was refused,
 
 1. On `/account`, wait until `Checking your devices…` is gone.
 2. Look for the heading `This device`, the header's name `The VIP Lobby`, and `Sign out` beside `Your devices`.
-3. The request list shows `200 GET /api/me/devices`, and no `401`.
+3. The request list shows `200 GET /api/me/devices`. The console may still hold the Visitor's 401 from step 1 and lines logged while the tab was on the Cloudflare host. Those are not this page's.
 4. The other devices line reads `No other devices are signed in.` when every earlier pass signed out. A count there means an earlier pass left a session behind. Do not press `Sign out other devices` unless you are asked to. Say what the line read.
 
 ### 4. The VIP Lobby
@@ -107,7 +107,7 @@ The pass is `blocked` when nobody answers, when the code ran out or was refused,
 
 1. Follow `Open Wish Lists`. The page is `/wish` and has the region `Family lists`. The request list shows `200 GET /api/wish`.
 2. Press `Start your list`. A form opens with the field `Name your family will see`.
-3. Press `Cancel`. The form closes, and `Start your list` is offered again.
+3. Press `Cancel`. The form closes, and focus is back on `Start your list`.
 4. The request list shows no `PUT /api/wish/lists`: nothing was saved, and the test Member still has no list of its own.
 
 If the test Member already has a list, an earlier check left it. Use `Add a wish` and its `Cancel` in the same way, and say so in the report.
@@ -118,7 +118,7 @@ If the test Member already has a list, an earlier check left it. Use `Add a wish
 2. Search for a Team by name, with any word of two or more letters, and add one of the results. It appears under `Selected teams`.
 3. Press `Remember 1 selected team`. The status line says `Remembered 1 Team.`, and the request list shows `200 POST /api/soccer/me/teams`.
 4. Open `/soccer` again. The Team is under `Remembered teams`.
-5. Press `Forget` for that Team. Open `/soccer` again. `Remembered teams` holds no Team, as at the start.
+5. Press `Forget` for that Team. The status line says it was removed from your remembered teams. Open `/soccer` again. `Remembered teams` holds no Team, as at the start.
 
 **Minecraft Launcher and Foundry: read only.** Open `/minecraft`, then `/foundry`, at both sizes. Each shows its servers' status and not `You don't have access to this Tool.` The request list shows `200 GET /api/minecraft/server` and `200 GET /api/foundry/server`, which the site asked of the dev backends with signed requests. Press nothing on either page.
 
