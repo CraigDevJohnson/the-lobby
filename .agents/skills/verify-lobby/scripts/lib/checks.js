@@ -602,8 +602,8 @@ async function site(bench) {
     const post = (route, body) => ask(address, "POST", route, { headers: { ...held, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" }, body: JSON.stringify(body) });
     const answers = [
       await ask(address, "GET", "/api/minecraft/notes?world=survival", { headers: held }),
-      await post("/api/minecraft/notes", { world: "survival", changed: "The bridge has two pillars.", next: "", revision: 0 }),
-      await post("/api/minecraft/notes/withdraw", { world: "survival", revision: 1 }),
+      await post("/api/minecraft/notes", { reader: email, world: "survival", changed: "The bridge has two pillars.", next: "", revision: 0 }),
+      await post("/api/minecraft/notes/withdraw", { reader: email, world: "survival", revision: 1 }),
     ];
     return answers.map((each) => `${each.status} ${parsed(each.body).code || ""}`.trim()).join();
   };

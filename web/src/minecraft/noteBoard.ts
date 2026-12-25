@@ -132,9 +132,8 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
     const asked = era;
     const answer: NotesRead = who === "unknown" ? { kind: "failed", offered: false } : await getNotes(worlds);
     if (over) return;
-    // The cards were dropped while this was on its way, or an answer was read
-    // for another Member, which says whose each note is for them and is never
-    // shown. Either way the account changed: the newest read goes again.
+    // The cards were dropped while this was on its way: the account changed,
+    // and the newest read goes again.
     const again = async () => {
       if (id === newestRead) await read();
     };
@@ -143,31 +142,48 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
     if (over) return;
     if (notes && who === null) who = await whoReads();
     if (over) return;
-    if (asked !== era || (notes && who !== "unknown" && notes.reader !== reader)) return again();
+    if (asked !== era) return again();
+    // An answer read for another Member says whose each note is for them, and
+    // is never shown. The newest one shows that the account changed, so the
+    // cards go before the next read, which may fail.
+    if (notes && who !== "unknown" && notes.reader !== reader) {
+      if (id === newestRead) drop();
+      return again();
+    }
     const done = notes !== null && who !== "unknown";
     if (done) take(notes.entries);
     if (id === newestRead) set({ failed: !done && offered, retrying: false });
   };
 
+  // startOver is for an answer that shows another Member signed in. The cards
+  // go before the next read, which may fail.
+  const startOver = () => {
+    drop();
+    void read();
+    return null;
+  };
+
   // send asks for one write to a World and gives its answer, or null when the
-  // cards it was for are gone. Nothing is sent as a Member the page doesn't
-  // know it has.
-  const send = async (world: string, busy: "leave" | "withdraw", write: () => Promise<NoteChange>): Promise<NoteChange | null> => {
+  // cards it was for are gone. Nothing is sent before the page knows which
+  // Member it has. Another can still sign in before the write arrives, so it
+  // names the Member it is from and the site refuses it for anyone else.
+  const send = async (world: string, busy: "leave" | "withdraw", write: (from: string) => Promise<NoteChange>): Promise<NoteChange | null> => {
     const asked = era;
     setCard(world, { busy, problem: null });
     const who = await whoReads();
     if (who === "changed") void read();
     if (over || asked !== era) return null;
-    if (who === "unknown") {
+    if (who === "unknown" || reader === null) {
       setCard(world, { busy: null, problem: { at: "form", message: READER_UNKNOWN } });
       return { kind: "unsure" };
     }
-    const answer = await write();
+    const answer = await write(reader);
     if (over || asked !== era) return null;
     if (answer.kind === "lost") {
       end(answer.why);
       return null;
     }
+    if (answer.kind === "reader-changed") return startOver();
     if (answer.kind === "saved") {
       setCard(world, { draft: null, newer: null, asking: false, busy: null });
       take([answer.entry]);
@@ -185,12 +201,7 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
     const known = hasNotes(now);
     if (over) return null;
     setCard(world, { busy: null });
-    // The lookup was read for another Member: the account changed, so the
-    // read that follows drops these cards.
-    if (known && now.reader !== reader) {
-      void read();
-      return null;
-    }
+    if (known && now.reader !== reader) return startOver();
     if (known) take(now.entries, answer.kind === "conflict" ? answer.message : NOTE_CHANGED);
     else if (answer.kind === "conflict") setCard(world, { problem: { at: "form", message: CHANGE_UNREAD } });
     return answer;
@@ -230,7 +241,7 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
         setCard(world, { problem });
         return problem.at;
       }
-      const answered = await send(world, "leave", () => leaveNote(world, draft));
+      const answered = await send(world, "leave", (from) => leaveNote(from, world, draft));
       const card = cardOf(view.cards, world);
       if (!answered || !card) return null;
       if (!card.draft) return "done";
@@ -245,7 +256,7 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
     withdraw: async (world: string): Promise<Outcome> => {
       const { entry, busy } = cardOf(view.cards, world) ?? {};
       if (!entry?.note || busy) return null;
-      const answer = await send(world, "withdraw", () => withdrawNote(world, entry.revision));
+      const answer = await send(world, "withdraw", (from) => withdrawNote(from, world, entry.revision));
       const card = cardOf(view.cards, world);
       if (!answer || !card) return null;
       setCard(world, { asking: false });

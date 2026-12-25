@@ -37,6 +37,8 @@ function site(t: TestContext, who: object = ANN) {
     if (!email) return { status: 401, body: { code: "signed_out", message: "sign in" } };
     if (!tools?.includes("minecraft")) return { status: 403, body: { code: "no_access", message: "no access" } };
     if (!body) return { status: 200, body: { reader: email, notes: new URL(path, "https://lobby.test").searchParams.getAll("world").map((id) => entry(id, email)) } };
+    if (!body.reader) return { status: 400, body: { code: "bad_request", message: "no reader" } };
+    if (body.reader !== email) return { status: 409, body: { code: "reader_changed", message: "another Member" } };
     const world = body.world as string;
     if (s.notes[world].revision !== body.revision) return { status: 409, body: { code: "conflict", message: "The site says it changed." } };
     if (path.endsWith("/withdraw") && s.notes[world].note?.by !== email) return { status: 403, body: { code: "not_writer", message: "Only its writer." } };
@@ -110,6 +112,32 @@ test("a site that hasn't shown it has the trial says nothing when its read fails
   assert.deepEqual(p.view(), NOTHING);
 });
 
+test("a first read answered by something other than the site shows nothing", async (t) => {
+  // Neither answer is the site's own: an error page from in front of it, and
+  // the 503 API Gateway gives for a busy Lambda, which is asked once more.
+  for (const [status, body, reads] of [
+    [502, null, 1],
+    [503, { message: "Service Unavailable" }, 2],
+  ] as const) {
+    const s = site(t);
+    s.instead = (request) => (request === "GET /api/minecraft/notes" ? { status, body } : undefined);
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const p = page();
+    let done = false;
+    const reading = p.board.list(WORLDS).then(() => (done = true));
+    while (!done) {
+      await new Promise((next) => setImmediate(next));
+      t.mock.timers.tick(1500);
+    }
+    await reading;
+    assert.deepEqual(s.asked, Array(reads).fill("GET /api/minecraft/notes"));
+    assert.deepEqual(p.view(), NOTHING, `${status}`);
+    assert.deepEqual(p.lost, []);
+    t.mock.timers.reset();
+    t.mock.restoreAll();
+  }
+});
+
 test("a World named like something every object has gets a card of its own", async (t) => {
   const s = site(t);
   s.notes.constructor = { revision: 0, note: null };
@@ -141,12 +169,31 @@ test("an answer read for the Member before is never shown to the next", async (t
   assert.deepEqual(p.lost, []);
 });
 
-test("a site whose own answer says its notes are out shows the line, trial proven or not", async (t) => {
+test("a Member who signs in between the first answer and the first check gets their own cards", async (t) => {
   const s = site(t);
-  s.instead = (request) => (request === "GET /api/minecraft/notes" ? { status: 503, body: { code: "tool_unavailable", message: "out" } } : undefined);
+  s.put("survival", "Ann’s bridge.", "ann@example.test");
+  s.put("creative", "Bo’s tower.");
+  s.gate = (request) => {
+    if (request === "GET /api/minecraft/notes") s.who = BO;
+    return undefined;
+  };
   const p = page();
   await p.board.list(WORLDS);
-  assert.equal(p.view().failed, true);
+  assert.deepEqual([p.card("survival").entry.note?.mine, p.card("creative").entry.note?.mine], [false, true]);
+  assert.equal(p.view().failed, false);
+  assert.deepEqual(p.lost, []);
+});
+
+test("a site whose own answer says its notes or its access check are out shows the line, trial proven or not", async (t) => {
+  // The site checks access only once it has found that it offers notes.
+  for (const code of ["tool_unavailable", "access_unavailable"]) {
+    const s = site(t);
+    s.instead = (request) => (request === "GET /api/minecraft/notes" ? { status: 503, body: { code, message: "out" } } : undefined);
+    const p = page();
+    await p.board.list(WORLDS);
+    assert.equal(p.view().failed, true, code);
+    t.mock.restoreAll();
+  }
 });
 
 test("a lookup after a refused save that was read for the next Member drops the Member before's cards", async (t) => {
@@ -167,6 +214,40 @@ test("a lookup after a refused save that was read for the next Member drops the 
   assert.equal(p.card("survival").draft, null);
   assert.equal(p.card("creative").draft, null);
   assert.deepEqual(p.lost, []);
+});
+
+test("a lookup or a read answered for the next Member drops the cards, though nobody can say who that is", async (t) => {
+  const calls: Record<string, (p: ReturnType<typeof page>) => Promise<unknown>> = {
+    "POST /api/minecraft/notes": (p) => p.board.leave("survival"),
+    "GET /api/me": (p) => p.board.reread(),
+  };
+  for (const [last, call] of Object.entries(calls)) {
+    const s = site(t);
+    s.put("survival", "Ann’s bridge.", "ann@example.test");
+    const p = page();
+    await p.board.list(WORLDS);
+    p.draft("creative", "ANN UNSENT DRAFT");
+    p.draft("survival", "The bridge has two pillars.");
+    s.put("survival", "The bridge is finished.");
+    // Bo signs in once this is answered for Ann, and /api/me fails after it.
+    s.gate = (request) => {
+      if (request === last) {
+        s.who = BO;
+        s.instead = (next) => (next === "GET /api/me" ? null : undefined);
+      }
+      return undefined;
+    };
+    await call(p);
+    await settle();
+    assert.deepEqual(p.view(), { cards: {}, failed: true, retrying: false }, last);
+    s.gate = null;
+    s.instead = null;
+    await p.board.retry();
+    assert.equal(p.card("survival").entry.note?.mine, true, last);
+    assert.equal(p.card("creative").draft, null, last);
+    assert.deepEqual(p.lost, []);
+    t.mock.restoreAll();
+  }
 });
 
 test("cards dropped under the newest read are read again, not left empty", async (t) => {
@@ -225,7 +306,7 @@ test("a note is left on one World, and nothing of it reaches another's card", as
   const saving = p.board.leave("survival");
   assert.equal(p.card("survival").busy, "leave");
   assert.equal(await saving, "done");
-  assert.deepEqual(s.posted, [{ world: "survival", changed: "The bridge has two pillars.", next: "Build the third.", revision: 0 }]);
+  assert.deepEqual(s.posted, [{ reader: "ann@example.test", world: "survival", changed: "The bridge has two pillars.", next: "Build the third.", revision: 0 }]);
   assert.equal(p.card("survival").entry.note?.mine, true);
   assert.equal(p.card("survival").draft, null);
   assert.equal(p.card("creative"), creative);
@@ -299,7 +380,7 @@ test("another Member signed in clears every note and draft before theirs are rea
   assert.deepEqual(p.lost, []);
 });
 
-test("a draft typed under one Member is never sent as another", async (t) => {
+test("a draft isn't sent when the check before it finds another Member", async (t) => {
   const s = site(t);
   const p = page();
   await p.board.list(WORLDS);
@@ -309,6 +390,37 @@ test("a draft typed under one Member is never sent as another", async (t) => {
   await settle();
   assert.equal(s.posted.length, 0);
   assert.equal(p.card("survival").draft, null);
+});
+
+test("a write that another Member's sign-in overtakes is refused, and every card and draft goes", async (t) => {
+  const calls: Record<string, (p: ReturnType<typeof page>) => Promise<unknown>> = {
+    leave: (p) => p.board.leave("creative"),
+    withdraw: (p) => p.board.withdraw("survival"),
+  };
+  for (const [name, call] of Object.entries(calls))
+    for (const out of [false, true]) {
+      const s = site(t);
+      s.put("survival", "Ann’s bridge.", "ann@example.test");
+      const p = page();
+      await p.board.list(WORLDS);
+      p.draft("creative", "Ann’s unsent words.");
+      const kept = structuredClone(s.notes);
+      // The check is answered for Ann. Bo signs in before the write is sent,
+      // and in one round nothing after the write gets an answer.
+      s.gate = (request) => {
+        if (request === "GET /api/me") s.who = BO;
+        if (request.startsWith("POST") && out) s.instead = () => null;
+        return undefined;
+      };
+      assert.equal(await call(p), null, name);
+      await settle();
+      assert.deepEqual(s.posted.map((b) => b.reader), ["ann@example.test"], name);
+      assert.deepEqual(s.notes, kept, name);
+      if (out) assert.deepEqual(p.view(), { cards: {}, failed: true, retrying: false }, name);
+      else assert.deepEqual([p.card("survival").entry.note?.mine, p.card("creative").draft], [false, null], name);
+      assert.deepEqual(p.lost, []);
+      t.mock.restoreAll();
+    }
 });
 
 test("a write's answer that lands after the Member changed is dropped", async (t) => {

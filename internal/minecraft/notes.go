@@ -25,7 +25,8 @@ import (
 //	POST /api/minecraft/notes                        leave the next note
 //	POST /api/minecraft/notes/withdraw               withdraw your own note
 //
-// All three need the Launcher's grant, minecraft.
+// All three need the Launcher's grant, minecraft. Both writes name the Member
+// the page read the notes for, and are refused for anyone else.
 
 const (
 	// NotesPath reads the Worlds' notes and leaves the next one.
@@ -144,8 +145,10 @@ func (t *Tool) noteWriter(w http.ResponseWriter, r *http.Request, change string)
 
 // noteLine is what a Member typed as one line of plain text: line breaks and
 // runs of spaces become one space. Any other control character refuses it, and
-// so does a character that shows nothing or turns the text around, except the
-// joiner inside an emoji. A line longer than limit characters is refused too.
+// so does a Unicode format character (Cf), such as a zero width space or a mark
+// that turns the text around, except the joiner inside an emoji. A line longer
+// than limit characters is refused too. The form in web/src/minecraft/notes.ts
+// keeps the same rules, and testdata/note_text.json holds both to them.
 func noteLine(typed string, limit int) (string, bool) {
 	line := strings.Join(strings.Fields(typed), " ")
 	unseen := func(r rune) bool { return unicode.IsControl(r) || (unicode.Is(unicode.Cf, r) && r != '\u200d') }
@@ -156,6 +159,7 @@ func noteLine(typed string, limit int) (string, bool) {
 func blank(line string) bool { return strings.Trim(line, " \u200d") == "" }
 
 type noteRequest struct {
+	Reader   string  `json:"reader"`
 	World    *string `json:"world"`
 	Changed  *string `json:"changed"`
 	Next     string  `json:"next"`
@@ -163,7 +167,18 @@ type noteRequest struct {
 }
 
 func (in noteRequest) named() bool {
-	return in.World != nil && worldID.MatchString(*in.World) && in.Revision != nil && *in.Revision >= 0
+	return in.Reader != "" && in.World != nil && worldID.MatchString(*in.World) && in.Revision != nil && *in.Revision >= 0
+}
+
+// sameReader refuses a write from a page that was read for another Member. A
+// browser's tabs share its sign-in, so the account can change under a page
+// after it last asked who is signed in.
+func sameReader(w http.ResponseWriter, in noteRequest, by store.NoteEditor) bool {
+	if in.Reader != by.Email {
+		writeError(w, http.StatusConflict, "reader_changed", "another Member is signed in now, so nothing changed")
+		return false
+	}
+	return true
 }
 
 // POST /api/minecraft/notes: leave the World's next note over the revision
@@ -175,7 +190,10 @@ func (t *Tool) leaveNote(w http.ResponseWriter, r *http.Request) {
 	}
 	var in noteRequest
 	if !askedUpTo(maxNoteBody, r, &in) || !in.named() || in.Changed == nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "send a World, what changed, an optional next step and the revision you read")
+		writeError(w, http.StatusBadRequest, "bad_request", "send who the page is for, a World, what changed, an optional next step and the revision you read")
+		return
+	}
+	if !sameReader(w, in, by) {
 		return
 	}
 	changed, ok := noteLine(*in.Changed, maxChanged)
@@ -210,7 +228,10 @@ func (t *Tool) withdrawNote(w http.ResponseWriter, r *http.Request) {
 	}
 	var in noteRequest
 	if !asked(r, &in) || !in.named() {
-		writeError(w, http.StatusBadRequest, "bad_request", "send a World and the revision you read")
+		writeError(w, http.StatusBadRequest, "bad_request", "send who the page is for, a World and the revision you read")
+		return
+	}
+	if !sameReader(w, in, by) {
 		return
 	}
 	const changed = "This world’s note changed, so nothing was withdrawn. The card shows it as it is now."

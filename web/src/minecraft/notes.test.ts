@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ageLine, firstProblem, landed, line, parseEntry, parseNotes, roomLine, started, type Note } from "./notes.ts";
+import { ageLine, firstProblem, HIDDEN, landed, line, parseEntry, parseNotes, roomLine, started, type Note } from "./notes.ts";
 
 // Every note is invented.
 const sent = { changed: "The bridge has two pillars.", next: "Build the third.", written_at: "2026-12-20T20:00:00Z", mine: false };
@@ -62,11 +63,38 @@ test("a draft is held to the site's limits, in characters", () => {
   assert.equal(firstProblem(draft("🧱".repeat(281)))?.at, "changed");
   assert.equal(firstProblem(draft("Walls.", "a".repeat(141)))?.at, "next");
   assert.equal(firstProblem(draft("", "a".repeat(141)))?.at, "changed");
+  // Space around a line, U+0085 included, doesn't count.
+  assert.equal(firstProblem(draft(`${"a".repeat(280)} \u0085`, `\u0085${"a".repeat(140)}`)), null);
+  assert.equal(roomLine("next", "\u0085Roof\u0085"), "136 characters left");
   assert.equal(roomLine("changed", ""), "280 characters left");
   assert.equal(roomLine("next", "a".repeat(139)), "1 character left");
   assert.equal(roomLine("next", "a".repeat(142)), "2 characters too many");
   assert.equal(started(draft(" \n", " ")), false);
   assert.equal(started(draft("", "Roof")), true);
+});
+
+// internal/minecraft/notes_test.go holds the site to the same cases.
+test("the form takes what the site keeps, and refuses what the site refuses", () => {
+  type Text = { changed: string; next: string };
+  const cases = JSON.parse(readFileSync(new URL("../../../internal/minecraft/testdata/note_text.json", import.meta.url), "utf8")) as (Text & {
+    about: string;
+    refused?: "changed" | "next";
+    kept?: Text;
+  })[];
+  assert.ok(cases.length);
+  for (const { about, changed, next, refused, kept } of cases) {
+    const draft = { changed, next, revision: 0 };
+    assert.equal(firstProblem(draft)?.at, refused, about);
+    if (kept) assert.equal(landed({ ...note, ...kept, mine: true }, draft), true, about);
+  }
+});
+
+test("a refusal names its cause", () => {
+  const why = (changed: string, next = "") => firstProblem({ changed, next, revision: 0 })?.message;
+  assert.equal(why("\u200d \u200d"), "Say what changed.");
+  assert.equal(why("Walls\u200b"), HIDDEN);
+  assert.equal(why("Walls.", "\ufeffRoof."), HIDDEN);
+  assert.equal(why("a".repeat(281)), "Keep this to 280 characters.");
 });
 
 test("only the reader's own note with the draft's words is the draft, landed", () => {

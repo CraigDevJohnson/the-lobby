@@ -34,8 +34,18 @@ export type Field = "changed" | "next";
 
 export const LIMITS: Record<Field, number> = { changed: 280, next: 140 };
 
-// line is the text as the site keeps it: one line, single spaces.
-export const line = (typed: string) => typed.trim().replace(/\s+/g, " ");
+// The site's own rules for the text are noteLine and blank in
+// internal/minecraft/notes.go. These are the same ones, and
+// internal/minecraft/testdata/note_text.json holds both to them.
+
+// line is the text as the site keeps it: one line, single spaces. The site's
+// spaces aren't \s, which has U+FEFF and leaves out U+0085.
+export const line = (typed: string) => typed.replace(/\p{White_Space}+/gu, " ").replace(/^ | $/g, "");
+
+// The joiner inside an emoji, U+200D, is the one format character a note may
+// hold. A line of only joiners and spaces is blank.
+const blank = (text: string) => /^[ \u200d]*$/.test(text);
+const hidden = (text: string) => /(?!\u200d)[\p{Cc}\p{Cf}]/u.test(text);
 
 // The site counts characters, so a brick emoji is one here too.
 const length = (typed: string) => [...line(typed)].length;
@@ -48,17 +58,22 @@ export function roomLine(field: Field, typed: string): string {
 
 // firstProblem is the first field the site would refuse, and why.
 export function firstProblem(draft: Draft): { at: Field; message: string } | null {
-  if (!length(draft.changed)) return { at: "changed", message: "Say what changed." };
-  for (const at of ["changed", "next"] as const)
+  if (blank(line(draft.changed))) return { at: "changed", message: "Say what changed." };
+  for (const at of ["changed", "next"] as const) {
+    if (hidden(line(draft[at]))) return { at, message: HIDDEN };
     if (length(draft[at]) > LIMITS[at]) return { at, message: `Keep this to ${LIMITS[at]} characters.` };
+  }
   return null;
 }
 
 export const started = (draft: Draft) => !!(line(draft.changed) || line(draft.next));
 
-// landed says a note is the one the draft would leave.
-export const landed = (note: Note | null, draft: Draft) =>
-  !!note?.mine && note.changed === line(draft.changed) && note.next === line(draft.next);
+// landed says a note is the one the draft would leave. The site keeps a blank
+// next step as none.
+export function landed(note: Note | null, draft: Draft): boolean {
+  const next = line(draft.next);
+  return !!note?.mine && note.changed === line(draft.changed) && note.next === (blank(next) ? "" : next);
+}
 
 function age(ms: number): string {
   const minutes = Math.floor(ms / 60_000);
@@ -73,6 +88,7 @@ export const NO_NOTE = "No note yet. Tell the next player where things stand.";
 // A World keeps one note, so the next one takes the place of the last.
 export const REPLACES = "Your note replaces the one above.";
 export const WHERE_HINT = "Say where the build is, so the next player can find it.";
+export const HIDDEN = "This has hidden characters, which a note can’t keep. They often come with pasted text, so try typing it instead.";
 export const NOTES_UNREADABLE = "We can’t read the Build notes right now.";
 export const NOTES_UNCHECKED = "We can’t check for newer notes right now.";
 export const NOTE_CHANGED = "This world’s note changed while you were writing. The card shows it as it is now. Yours isn’t saved yet.";

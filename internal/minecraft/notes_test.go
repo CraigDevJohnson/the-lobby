@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -20,9 +21,14 @@ func noteSite(t *testing.T, with ...func(*Tool)) *goalSite {
 	return goalSiteWithClock(t, statusBackend, func() time.Time { return goalNow }, append([]func(*Tool){offered}, with...)...)
 }
 
+// from is a write's body as who's own page sends it, with its reader.
+func from(who, body string) string {
+	return `{"reader":"` + who + `@example.test",` + strings.TrimPrefix(body, "{")
+}
+
 func leave(t *testing.T, s *goalSite, who, body string) string {
 	t.Helper()
-	status, got := s.send(t, who, http.MethodPost, NotesPath, body)
+	status, got := s.send(t, who, http.MethodPost, NotesPath, from(who, body))
 	if status != http.StatusOK {
 		t.Fatalf("%s leaves %s: %d %s", who, body, status, got)
 	}
@@ -81,7 +87,7 @@ func TestAStaleNoteNeverReplacesANewerOne(t *testing.T) {
 		{NotesPath, `{"world":"creative","changed":"The tower has windows.","revision":0}`},
 		{WithdrawNotePath, `{"world":"creative","revision":1}`},
 	} {
-		if status, body := s.send(t, "player", http.MethodPost, c.path, c.body); status != http.StatusConflict || code(t, body) != "conflict" {
+		if status, body := s.send(t, "player", http.MethodPost, c.path, from("player", c.body)); status != http.StatusConflict || code(t, body) != "conflict" {
 			t.Errorf("%s %s: %d %s", c.path, c.body, status, body)
 		}
 	}
@@ -93,18 +99,18 @@ func TestAStaleNoteNeverReplacesANewerOne(t *testing.T) {
 func TestOnlyTheWriterWithdrawsANote(t *testing.T) {
 	s := noteSite(t)
 	leave(t, s, "player", `{"world":"survival","changed":"The bridge has two pillars.","next":"Build the third.","revision":0}`)
-	if status, body := s.send(t, "both", http.MethodPost, WithdrawNotePath, `{"world":"survival","revision":1}`); status != http.StatusForbidden || code(t, body) != "not_writer" {
+	if status, body := s.send(t, "both", http.MethodPost, WithdrawNotePath, from("both", `{"world":"survival","revision":1}`)); status != http.StatusForbidden || code(t, body) != "not_writer" {
 		t.Errorf("someone else: %d %s", status, body)
 	}
 	gone := `{"world":"survival","revision":2,"note":null}`
 	for _, revision := range []string{"1", "2"} {
-		status, body := s.send(t, "player", http.MethodPost, WithdrawNotePath, `{"world":"survival","revision":`+revision+`}`)
+		status, body := s.send(t, "player", http.MethodPost, WithdrawNotePath, from("player", `{"world":"survival","revision":`+revision+`}`))
 		if status != http.StatusOK || strings.TrimSpace(body) != gone {
 			t.Errorf("the writer, from revision %s: %d %s", revision, status, body)
 		}
 	}
 	// A form opened before the withdrawal can't bring a note back.
-	if status, body := s.send(t, "both", http.MethodPost, NotesPath, `{"world":"survival","changed":"Third pillar.","revision":1}`); status != http.StatusConflict {
+	if status, body := s.send(t, "both", http.MethodPost, NotesPath, from("both", `{"world":"survival","changed":"Third pillar.","revision":1}`)); status != http.StatusConflict {
 		t.Errorf("a save from before the withdrawal: %d %s", status, body)
 	}
 	if n, _ := s.store.GetMinecraftNote(context.Background(), "survival"); n != (store.MinecraftNote{World: "survival", Revision: 2}) {
@@ -125,8 +131,8 @@ func TestNotesNeedTheLaunchersGrant(t *testing.T) {
 	} {
 		for _, c := range []struct{ method, path, body string }{
 			{http.MethodGet, NotesPath + "?world=survival", ""},
-			{http.MethodPost, NotesPath, `{"world":"survival","changed":"Mine now.","revision":1}`},
-			{http.MethodPost, WithdrawNotePath, `{"world":"survival","revision":1}`},
+			{http.MethodPost, NotesPath, from(who, `{"world":"survival","changed":"Mine now.","revision":1}`)},
+			{http.MethodPost, WithdrawNotePath, from(who, `{"world":"survival","revision":1}`)},
 		} {
 			status, body := s.send(t, who, c.method, c.path, c.body)
 			if status != want.status || code(t, body) != want.code || strings.Contains(body, "bridge") {
@@ -136,6 +142,30 @@ func TestNotesNeedTheLaunchersGrant(t *testing.T) {
 	}
 	if n, _ := s.store.GetMinecraftNote(context.Background(), "survival"); n.Revision != 1 {
 		t.Errorf("a refused write reached the note: %+v", n)
+	}
+}
+
+// A page read for one Member can't write as the next, who signed in from
+// another tab after it last asked. The refusal comes before anything the site
+// says about the words or the note.
+func TestANoteIsNeverWrittenAsAnotherMember(t *testing.T) {
+	s := noteSite(t)
+	leave(t, s, "both", `{"world":"creative","changed":"The tower has walls.","revision":0}`)
+	kept := readNotes(t, s, "both", "?world=survival&world=creative")
+	for _, c := range []struct{ path, body string }{
+		{NotesPath, `{"world":"survival","changed":"The bridge has two pillars.","revision":0}`},
+		{NotesPath, `{"world":"creative","changed":"The tower has a roof.","revision":1}`},
+		{NotesPath, `{"world":"creative","changed":"The tower has a roof.","revision":0}`},
+		{NotesPath, `{"world":"creative","changed":"","revision":1}`},
+		{WithdrawNotePath, `{"world":"creative","revision":1}`},
+	} {
+		status, got := s.send(t, "both", http.MethodPost, c.path, from("player", c.body))
+		if status != http.StatusConflict || code(t, got) != "reader_changed" || strings.Contains(got, "example.test") {
+			t.Errorf("%s %s: %d %s", c.path, c.body, status, got)
+		}
+	}
+	if got := readNotes(t, s, "both", "?world=survival&world=creative"); got != kept {
+		t.Errorf("a refused write changed a note\n got %s\nwant %s", got, kept)
 	}
 }
 
@@ -160,7 +190,7 @@ func TestANoteWriteHoldsToTheCheckedMembership(t *testing.T) {
 		NotesPath:        `{"world":"survival","changed":"The bridge is finished.","revision":1}`,
 		WithdrawNotePath: `{"world":"survival","revision":1}`,
 	} {
-		if status, got := s.send(t, "player", http.MethodPost, path, body); status != http.StatusForbidden || code(t, got) != "no_access" {
+		if status, got := s.send(t, "player", http.MethodPost, path, from("player", body)); status != http.StatusForbidden || code(t, got) != "no_access" {
 			t.Errorf("%s: %d %s", path, status, got)
 		}
 	}
@@ -176,7 +206,7 @@ func TestANoteIsShortPlainText(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		body, err := json.Marshal(map[string]any{"world": "survival", "changed": changed, "next": next, "revision": cur.Revision})
+		body, err := json.Marshal(map[string]any{"reader": "player@example.test", "world": "survival", "changed": changed, "next": next, "revision": cur.Revision})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -194,24 +224,9 @@ func TestANoteIsShortPlainText(t *testing.T) {
 			t.Errorf("%s one over in the next step: %d %s", letter, status, body)
 		}
 	}
-	for name, changed := range map[string]string{"empty": "", "only spaces": " \n\t ", "a bell": "Walls\a.", "an escape": "\x1b[31mWalls", "a NUL": "Wa\x00lls"} {
-		if status, body := send(changed, ""); status != http.StatusBadRequest || code(t, body) != "bad_changed" {
-			t.Errorf("%s: %d %s", name, status, body)
-		}
-	}
-	// A note of characters that show nothing, or that turn the text around,
-	// is refused. The joiner inside an emoji is kept, but is no note alone.
-	for name, typed := range map[string]string{"zero width": "\u200b", "turned around": "Walls \u202e up", "byte order mark": "\ufeffWalls", "joiner alone": "\u200d", "joiners and a space": "\u200d \u200d"} {
-		if status, body := send(typed, ""); status != http.StatusBadRequest || code(t, body) != "bad_changed" {
-			t.Errorf("%s: %d %s", name, status, body)
-		}
-	}
-	if status, body := send("Family statue \U0001F468\u200d\U0001F469\u200d\U0001F467 is up.", ""); status != http.StatusOK {
-		t.Errorf("an emoji with joiners: %d %s", status, body)
-	}
-	// A next step that shows nothing is no next step.
-	if status, body := send("Walls are up.", "\u200d \u200d"); status != http.StatusOK || !strings.Contains(body, `"next":""`) {
-		t.Errorf("a next step of joiners: %d %s", status, body)
+	// Space around a line, U+0085 included, doesn't count.
+	if status, body := send(strings.Repeat("a", 280)+" \u0085", "\u0085"+strings.Repeat("a", 140)); status != http.StatusOK {
+		t.Errorf("both limits with space around them: %d %s", status, body)
 	}
 	// Markup is only characters.
 	if status, body := send("<b>Walls</b> & <script>", ""); status != http.StatusOK {
@@ -219,6 +234,43 @@ func TestANoteIsShortPlainText(t *testing.T) {
 	}
 	if n, _ := s.store.GetMinecraftNote(context.Background(), "survival"); n.Changed != "<b>Walls</b> & <script>" {
 		t.Errorf("kept %q", n.Changed)
+	}
+}
+
+// What a note may hold. web/src/minecraft/notes.test.ts holds the form to the
+// same cases.
+func TestANoteHoldsOnlyWhatTheFormTakes(t *testing.T) {
+	raw, err := os.ReadFile("testdata/note_text.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type text struct{ Changed, Next string }
+	var cases []struct {
+		About string
+		text
+		Refused string
+		Kept    text
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) == 0 {
+		t.Fatalf("%d cases: %v", len(cases), err)
+	}
+	for _, c := range cases {
+		s := noteSite(t)
+		body, err := json.Marshal(map[string]any{"reader": "player@example.test", "world": "survival", "changed": c.Changed, "next": c.Next, "revision": 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		status, got := s.send(t, "player", http.MethodPost, NotesPath, string(body))
+		if c.Refused != "" {
+			if status != http.StatusBadRequest || code(t, got) != "bad_"+c.Refused {
+				t.Errorf("%s: %d %s", c.About, status, got)
+			}
+			continue
+		}
+		n, _ := s.store.GetMinecraftNote(context.Background(), "survival")
+		if status != http.StatusOK || (text{n.Changed, n.Next}) != c.Kept {
+			t.Errorf("%s: %d, kept %+q", c.About, status, []string{n.Changed, n.Next})
+		}
 	}
 }
 
@@ -231,15 +283,25 @@ func TestNoteRequestsThatAreNotOne(t *testing.T) {
 		}
 	}
 	readNotes(t, s, "player", "?world=a&world=b&world=c&world=d&world=e&world=f&world=g&world=h")
-	for _, body := range []string{"", "[]", `{"world":"survival","changed":"Walls."}`, `{"world":"survival","revision":0}`, `{"changed":"Walls.","revision":0}`,
+	bad := []string{"", "[]"}
+	for _, body := range []string{`{"world":"survival","changed":"Walls."}`, `{"world":"survival","revision":0}`, `{"changed":"Walls.","revision":0}`,
 		`{"world":"No","changed":"Walls.","revision":0}`, `{"world":"survival","changed":"Walls.","revision":-1}`, `{"world":"survival","changed":7,"revision":0}`,
 		`{"world":"survival","changed":"` + strings.Repeat(" ", maxNoteBody) + `Walls.","revision":0}`} {
+		bad = append(bad, from("player", body))
+	}
+	for _, body := range bad {
 		if status, got := s.send(t, "player", http.MethodPost, NotesPath, body); status != http.StatusBadRequest || code(t, got) != "bad_request" {
 			t.Errorf("POST %.80s: %d %s", body, status, got)
 		}
 	}
 	for _, path := range []string{NotesPath, WithdrawNotePath} {
-		body := `{"world":"survival","changed":"Walls.","revision":0}`
+		for _, reader := range []string{``, `"reader":"",`, `"reader":null,`, `"reader":7,`} {
+			body := `{` + reader + `"world":"survival","changed":"Walls.","revision":0}`
+			if status, got := s.send(t, "player", http.MethodPost, path, body); status != http.StatusBadRequest || code(t, got) != "bad_request" {
+				t.Errorf("%s %s: %d %s", path, body, status, got)
+			}
+		}
+		body := from("player", `{"world":"survival","changed":"Walls.","revision":0}`)
 		if status, got := s.send(t, "player", http.MethodPost, path, body, "Sec-Fetch-Site", "cross-site"); status != http.StatusForbidden || code(t, got) != "cross_site" {
 			t.Errorf("%s from another site: %d %s", path, status, got)
 		}
@@ -280,8 +342,8 @@ func TestTheWorldsAnswerWhateverTheNotesDo(t *testing.T) {
 		s := noteSite(t, c.with)
 		for _, note := range []struct{ method, path, body string }{
 			{http.MethodGet, NotesPath + "?world=survival", ""},
-			{http.MethodPost, NotesPath, `{"world":"survival","changed":"Walls.","revision":0}`},
-			{http.MethodPost, WithdrawNotePath, `{"world":"survival","revision":0}`},
+			{http.MethodPost, NotesPath, from("player", `{"world":"survival","changed":"Walls.","revision":0}`)},
+			{http.MethodPost, WithdrawNotePath, from("player", `{"world":"survival","revision":0}`)},
 		} {
 			if status, body := s.send(t, "player", note.method, note.path, note.body); status != c.status || code(t, body) != c.code {
 				t.Errorf("%s, %s %s: %d %s", name, note.method, note.path, status, body)

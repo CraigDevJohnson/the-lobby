@@ -17,16 +17,21 @@ export async function getNotes(worlds: readonly string[]): Promise<NotesRead> {
   if (why) return { kind: "lost", why };
   if (reply.status === 404 && codeOf(reply) === "not_offered") return { kind: "off" };
   const notes = reply.status === 200 ? parseNotes(reply.body, worlds) : null;
-  return notes ? { kind: "notes", ...notes } : { kind: "failed", offered: reply.status === 503 && codeOf(reply) === "tool_unavailable" };
+  return notes ? { kind: "notes", ...notes } : { kind: "failed", offered: reply.status === 503 && OFFERED.has(codeOf(reply)) };
 }
 
+// The site says that it can't reach the notes, or can't check access, only
+// once it has found that it offers them.
+const OFFERED = new Set<unknown>(["tool_unavailable", "access_unavailable"]);
+
 // What a write answers: the World's entry as saved, what the site refused in
-// its own words, a note that changed first, or that nothing is known of the
-// outcome.
+// its own words, a note that changed first, another Member signed in, or that
+// nothing is known of the outcome.
 export type NoteChange =
   | { kind: "saved"; entry: Entry }
   | { kind: "refused"; code: string; message: string }
   | { kind: "conflict"; message: string }
+  | { kind: "reader-changed" }
   | { kind: "unsure" }
   | Lost;
 
@@ -41,6 +46,7 @@ async function change(path: string, world: string, body: object): Promise<NoteCh
   }
   const code = codeOf(reply);
   const message = words(reply);
+  if (reply.status === 409 && code === "reader_changed") return { kind: "reader-changed" };
   if (reply.status === 409 && code === "conflict" && message) return { kind: "conflict", message };
   if (typeof code === "string" && REFUSALS.has(code) && message) return { kind: "refused", code, message };
   return { kind: "unsure" };
@@ -48,7 +54,8 @@ async function change(path: string, world: string, body: object): Promise<NoteCh
 
 const REFUSALS = new Set(["bad_changed", "bad_next", "not_writer"]);
 
-export const leaveNote = (world: string, draft: Draft) =>
-  change("/api/minecraft/notes", world, { changed: line(draft.changed), next: line(draft.next), revision: draft.revision });
+// reader is the Member the page has. The site refuses the write for another.
+export const leaveNote = (reader: string, world: string, draft: Draft) =>
+  change("/api/minecraft/notes", world, { reader, changed: line(draft.changed), next: line(draft.next), revision: draft.revision });
 
-export const withdrawNote = (world: string, revision: number) => change("/api/minecraft/notes/withdraw", world, { revision });
+export const withdrawNote = (reader: string, world: string, revision: number) => change("/api/minecraft/notes/withdraw", world, { reader, revision });
