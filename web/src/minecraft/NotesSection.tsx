@@ -17,32 +17,40 @@ const MOST = 8;
 
 type Board = ReturnType<typeof noteBoard>;
 
+const inView = (el: Element) => {
+  const r = el.getBoundingClientRect();
+  return r.bottom > 0 && r.top < window.innerHeight;
+};
+
+// Keys that move nothing: one held down, and Shift and its like alone.
+const idle = (e: Event) => e instanceof KeyboardEvent && (e.repeat || ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(e.key));
+
 // onLost must not change.
 export function NotesSection({ worlds, onLost, say }: { worlds: World[]; onLost: (why: "signed-out" | "denied") => void; say: (text: string) => void }) {
   const [view, setView] = useState<NotesView>(NOTHING);
   const [now, setNow] = useState(Date.now);
   const section = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
-  // What had focus here as the last change came in, and its World. It is kept
-  // while the section is gone and focus is nowhere, as when another Member's
-  // notes are on their way.
-  const had = useRef<{ el: Element; world: string | undefined } | null>(null);
+  // What had focus here as the last change came in, its World, and whether the
+  // Member was looking at it. It is kept while the section is gone and focus
+  // is nowhere, as when another Member's notes are on their way.
+  const had = useRef<{ el: Element; world: string | undefined; seen: boolean } | null>(null);
   const [board] = useState(() =>
     noteBoard((next) => {
       const el = document.activeElement;
-      if (el && section.current?.contains(el)) had.current = { el, world: el.closest<HTMLElement>("[data-world]")?.dataset.world };
+      if (el && section.current?.contains(el)) had.current = { el, world: el.closest<HTMLElement>("[data-world]")?.dataset.world, seen: inView(el) };
       else if (el !== document.body) had.current = null;
       setView(next);
     }, onLost),
   );
 
-  // A press, a key or a scroll while the section is gone says the Member has
-  // gone on to something else.
+  // A press, a key or a scroll while the section is gone says the Member is
+  // looking elsewhere, so the focus that comes back doesn't scroll the page.
   useEffect(() => {
-    const on = () => {
-      had.current = null;
+    const on = (e: Event) => {
+      if (had.current && !section.current && !idle(e)) had.current.seen = false;
     };
-    const says = ["pointerdown", "keydown", "wheel"] as const;
+    const says = ["pointerdown", "keydown", "wheel", "touchmove"] as const;
     for (const type of says) document.addEventListener(type, on, { capture: true, passive: true });
     return () => {
       for (const type of says) document.removeEventListener(type, on, { capture: true });
@@ -71,7 +79,8 @@ export function NotesSection({ worlds, onLost, say }: { worlds: World[]; onLost:
   }, [shown]);
 
   // When the control in use goes with a change, focus goes to its card's
-  // Leave the next note, or to the section's title.
+  // Leave the next note, or to the section's title. The page scrolls to it
+  // only when the Member was looking at the control that went.
   useLayoutEffect(() => {
     const was = had.current;
     if (!was) return;
@@ -80,7 +89,7 @@ export function NotesSection({ worlds, onLost, say }: { worlds: World[]; onLost:
     had.current = null;
     if (!lost) return;
     const card = section.current?.querySelector(`[data-world="${was.world}"]`);
-    (card?.querySelector<HTMLElement>(".mcn-open") ?? title.current)?.focus();
+    (card?.querySelector<HTMLElement>(".mcn-open") ?? title.current)?.focus({ preventScroll: !was.seen });
   });
 
   return (

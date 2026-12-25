@@ -231,7 +231,7 @@ When a newer note got there first, show it in the card above the form, say so in
 
 Loading says nothing. A failed read is one line with **Try again** inside this section, once the site has shown it offers notes; before that it says nothing. Neither moves what the Member is using, and Start, Stop, Copy address and the joining guide never wait for a note. Once any answer shows that another Member is signed in, or that access ended, no note and no draft from before stays on the screen, even if the next read fails.
 
-Focus goes to the first field when the form opens, to the field or line that explains a refusal, and to **Leave the next note** once a note is saved or withdrawn. Say a save and a withdrawal through the page's one live region. Fields are at least 1rem so a phone does not zoom, and targets are 44px. On a phone the cards stack.
+Focus goes to the first field when the form opens, to the field or line that explains a refusal, and to the card’s **Leave the first note** or **Leave the next note** once a note is saved or withdrawn. When a change or another Member’s sign-in takes away the control in use, focus goes to that World’s button, or to **Pass the Build** when there is none, unless focus has gone elsewhere. The page scrolls to it only if the Member was looking at the control that went and has not pressed, typed or scrolled since. Say a save and a withdrawal through the page's one live region. Fields are at least 1rem so a phone does not zoom, and targets are 44px. On a phone the cards stack.
 
 ## Minecraft Admin, 2026-12-22
 
