@@ -30,7 +30,7 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 - `mc-note-read` shows the next player the note, its next step and its age, with no name, and lets only its writer withdraw it.
 - `mc-note-conflict` keeps a draft when a newer note got there first, shows that note, and replaces it only on another press.
 - `mc-note-withdraw` asks first, and refuses a save from before the withdrawal.
-- `mc-note-down` says in Pass the Build that the notes can't be read, while Start still works.
+- `mc-note-down` says in Pass the Build that the notes can't be read, and shows no Pass the Build when none was read yet, while Start still works.
 - `mc-note-account` drops the notes and the draft when another Member, or nobody, turns out to be signed in.
 - `mc-note-access-lost` hands the page to its own panel, with no note or draft left on it, when the grant goes.
 - `mc-note-trial` sets up #246's decision test for a second reader.
@@ -391,7 +391,7 @@ lobby-verify browser expect --text "Left just now" --in "article=Survival Build 
 lobby-verify browser expect --role button --name "Withdraw your note from Survival" --absent --timeout 600
 lobby-verify browser expect --text "ann@example.test" --absent --timeout 600
 lobby-verify http GET "/api/minecraft/notes?world=survival" --as bo@example.test --expect-status 200 --expect-body '"mine":false'
-lobby-verify http POST /api/minecraft/notes/withdraw --as bo@example.test --header "Content-Type: application/json" --data '{"world":"survival","revision":1}' --expect-status 403 --expect-body '"code":"not_writer"'
+lobby-verify http POST /api/minecraft/notes/withdraw --as bo@example.test --header "Content-Type: application/json" --data '{"reader":"bo@example.test","world":"survival","revision":1}' --expect-status 403 --expect-body '"code":"not_writer"'
 ```
 
 - **A newer note gets there first** (`mc-note-conflict`). Bo is writing on Creative when Ann leaves a note there. Bo's press answers `409`. Ann's note shows, Bo's words stay in the form, and Survival's card doesn't change. Only `Leave mine instead` replaces Ann's note.
@@ -399,7 +399,7 @@ lobby-verify http POST /api/minecraft/notes/withdraw --as bo@example.test --head
 ```sh
 lobby-verify browser click --role button --name "Leave the first note on Creative"
 write_note Creative "The lighthouse has walls up to the first window." "Add the window frames."
-lobby-verify http POST /api/minecraft/notes --as ann@example.test --header "Content-Type: application/json" --data '{"world":"creative","changed":"The lighthouse has a glass lamp room on top.","next":"Run the stairs up to the lamp room.","revision":0}' --expect-status 200
+lobby-verify http POST /api/minecraft/notes --as ann@example.test --header "Content-Type: application/json" --data '{"reader":"ann@example.test","world":"creative","changed":"The lighthouse has a glass lamp room on top.","next":"Run the stairs up to the lamp room.","revision":0}' --expect-status 200
 lobby-verify browser click --role button --name "Leave note"
 lobby-verify browser expect --role alert --text "This world's note changed while you were writing." --in "article=Creative Build note"
 lobby-verify browser expect --text "The lighthouse has a glass lamp room on top." --in "article=Creative Build note"
@@ -408,7 +408,7 @@ lobby-verify browser expect --role alert --in "article=Survival Build note" --ab
 lobby-verify browser snapshot --full-page
 lobby-verify browser click --role button --name "Leave mine instead"
 lobby-verify browser expect --role status --text "Your note is on Creative."
-lobby-verify http POST /api/minecraft/notes --as ann@example.test --header "Content-Type: application/json" --data '{"world":"creative","changed":"An old page saved this.","next":"","revision":1}' --expect-status 409 --expect-body '"code":"conflict"'
+lobby-verify http POST /api/minecraft/notes --as ann@example.test --header "Content-Type: application/json" --data '{"reader":"ann@example.test","world":"creative","changed":"An old page saved this.","next":"","revision":1}' --expect-status 409 --expect-body '"code":"conflict"'
 ```
 
 - **Withdraw a note** (`mc-note-withdraw`). The question takes focus, and Escape gives it back to **Withdraw** without a request. A save from before the withdrawal is refused.
@@ -421,7 +421,7 @@ lobby-verify browser click --role button --name "Withdraw your note from Creativ
 lobby-verify browser click --role button --name "Withdraw"
 lobby-verify browser expect --role status --text "You withdrew your note from Creative."
 lobby-verify browser expect --role button --name "Leave the first note on Creative" --state focused
-lobby-verify http POST /api/minecraft/notes --as ann@example.test --header "Content-Type: application/json" --data '{"world":"creative","changed":"An old page saved this.","next":"","revision":2}' --expect-status 409
+lobby-verify http POST /api/minecraft/notes --as ann@example.test --header "Content-Type: application/json" --data '{"reader":"ann@example.test","world":"creative","changed":"An old page saved this.","next":"","revision":2}' --expect-status 409
 ```
 
 - **The notes fail and Start works** (`mc-note-down`). `notes-page` on the Access stand-in answers the notes with an error page, until `notes-forwarded`.
@@ -433,11 +433,32 @@ lobby-verify browser expect --role status --text "We can’t check for newer not
 lobby-verify browser click --role button --name "Start Survival"
 lobby-verify browser expect --role region --name "Survival" --text "Starting"
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/notes-forwarded"
+lobby-verify browser expect --role status --text "We can’t check for newer notes right now." --in "region=Pass the Build"
 lobby-verify browser click --role button --name "Try again" --in "region=Pass the Build"
+lobby-verify browser expect --text "We can’t check for newer notes right now." --absent
 lobby-verify browser expect --text "Build the third pillar." --in "article=Survival Build note"
 ```
 
-- **Somebody else signs in** (`mc-note-account`). A draft stays while Bo looks at another tab. When Ann signs in on that tab, Bo's draft goes and the notes are Ann's. A press that finds nobody signed in sends no note.
+- **The first read fails** (`mc-note-down`). A page that has read no note can't know that the site offers them, so it shows no Pass the Build. Stop Survival first, so there is a Start to press. The Access stand-in's log shows that the page asked and got the error page. Once the notes are forwarded again, a new page shows the section.
+
+```sh
+lobby-verify browser expect --role button --name "Stop Survival" --timeout 20000
+lobby-verify browser click --role button --name "Stop Survival"
+lobby-verify browser click --role button --name "Stop Survival"
+lobby-verify browser expect --role button --name "Start Survival" --timeout 20000
+lobby-verify file access-stand-in.log --match '"path":"/api/minecraft/notes"' --match "answered in place of the site" --count 1
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/notes-page?status=502"
+lobby-verify browser open /minecraft
+lobby-verify file access-stand-in.log --match '"path":"/api/minecraft/notes"' --match "answered in place of the site" --count 2
+lobby-verify browser click --role button --name "Start Survival"
+lobby-verify browser expect --role region --name "Survival" --text "Starting"
+lobby-verify browser expect --role heading --name "Pass the Build" --absent --timeout 600
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/notes-forwarded"
+lobby-verify browser open /minecraft
+lobby-verify browser expect --role heading --name "Pass the Build"
+```
+
+- **Somebody else signs in** (`mc-note-account`). A draft stays while Bo looks at another tab. When Ann signs in on that tab, Bo's draft goes and the notes are Ann's. A write from a page that still has Bo is refused once Ann is signed in, and Creative stays without a note. A press that finds nobody signed in sends no note. No command can sign Ann in between a press and its write, so the unit tests drive what the page does then.
 
 ```sh
 lobby-verify browser click --role button --name "Leave the first note on Creative"
@@ -448,6 +469,8 @@ lobby-verify browser return --as ann@example.test
 lobby-verify browser expect --role button --name "Withdraw your note from Survival"
 lobby-verify browser expect --role textbox --name "What changed" --absent
 lobby-verify browser expect --text "BO UNSENT DRAFT" --absent
+lobby-verify http POST /api/minecraft/notes --as ann@example.test --header "Content-Type: application/json" --data '{"reader":"bo@example.test","world":"creative","changed":"BO UNSENT DRAFT","next":"","revision":3}' --expect-status 409 --expect-body '"code":"reader_changed"'
+lobby-verify http GET "/api/minecraft/notes?world=creative" --as ann@example.test --expect-status 200 --expect-body '"revision":3,"note":null'
 lobby-verify browser click --role button --name "Leave the first note on Creative"
 write_note Creative "ANN UNSENT DRAFT" ""
 lobby-verify http POST /signout --as-browser --expect-status 303
@@ -502,7 +525,7 @@ lobby-verify browser expect --role status --text "Your note is on Creative."
 # 3. Ann goes on with Creative's note, and Bo's newer one gets there first. Ann reads it and lets it stand.
 lobby-verify browser click --role button --name "Leave the next note on Creative"
 write_note Creative "The lighthouse on the east cliff has window frames." "Put glass in them."
-lobby-verify http POST /api/minecraft/notes --as bo@example.test --header "Content-Type: application/json" --data '{"world":"creative","changed":"The lighthouse on the east cliff, at x 410 z 95, has a glass lamp room on top.","next":"Run the stairs up to the lamp room.","revision":1}' --expect-status 200
+lobby-verify http POST /api/minecraft/notes --as bo@example.test --header "Content-Type: application/json" --data '{"reader":"bo@example.test","world":"creative","changed":"The lighthouse on the east cliff, at x 410 z 95, has a glass lamp room on top.","next":"Run the stairs up to the lamp room.","revision":1}' --expect-status 200
 lobby-verify browser click --role button --name "Leave note"
 lobby-verify browser expect --role button --name "Leave mine instead"
 lobby-verify browser click --role button --name "Discard draft"
@@ -528,7 +551,7 @@ node -p '`${require(process.argv[1]).access.url}/minecraft`' "$(lobby-verify whe
 - The stand-in is not the Launcher. The recipe shows what the pages and the site ask for and what they do with the answers. The real Launcher is the minecraft repo's, and its own verification skill drives it. `--minecraft-backend` names one you already run on this computer. Doctor then checks only that it answers, and warns that whatever that program can reach, the run can change.
 - The stand-in moves a start or a stop on with each status check that names a Member. An `http GET /api/minecraft/server --as-browser` in between is one of them.
 - The `/mods` and Minecraft Admin requests name no Member to the backend, on purpose.
-- A slow start, `failed`, `maintenance`, `unknown`, Bedrock players, removing an operator, the wait note after 3 seconds, a refused name sent again unchanged, an unconfirmed change, a Retry that a newer read overtakes, a restore's lock after its world is drawn again or after the grant is lost and given back, focus leaving a world's operator line that a later read empties, a world whose id is `constructor`, and an operator line made untrue in another tab or by a late answer are not driven. Several need the page shown again at the right moment. `lobby-verify browser return` shows it again, and only `mc-busy`, `mc-slow` and `mc-note-account` use it. Their words and choices are the unit tests' (`web/src/minecraft/*.test.ts`), and the pure functions that decide them are tested there.
+- A slow start, `failed`, `maintenance`, `unknown`, Bedrock players, removing an operator, the wait note after 3 seconds, a refused name sent again unchanged, an unconfirmed change, a Retry that a newer read overtakes, a restore's lock after its world is drawn again or after the grant is lost and given back, focus leaving a world's operator line that a later read empties, a world whose id is `constructor`, and an operator line made untrue in another tab or by a late answer are not driven. Several need the page shown again at the right moment. `lobby-verify browser return` shows it again, and only `mc-busy`, `mc-slow`, `mc-note-down` and `mc-note-account` use it. Their words and choices are the unit tests' (`web/src/minecraft/*.test.ts`), and the pure functions that decide them are tested there.
 - `POST /cdn-cgi/stand-in/mods-down` and `mods-up` on the Minecraft stand-in's own address turn its `GET /mods` and `POST /mods` into the Launcher's `502` with `mods_unconfirmed`, and back. `operators-down` and `operators-up` do the same for `GET /server/operators`, with `operators_unconfirmed`; a change to the operators still goes through. The site answers the page `503` with `tool_unavailable` for either. A run starts with both up. Like every stand-in route, they answer only a request to `127.0.0.1` with no `Origin`.
 - `POST /cdn-cgi/stand-in/slow?ms=N` on the Minecraft stand-in's address holds the answer of every backend route for N milliseconds, until `slow-off`. With `&path=/mods` it holds only the routes whose path begins with that, so quote the address. The newest `slow` replaces the one before. It answers `400` to a wait that isn't a whole number from 1 to 2147483647, and to a path no route begins with. What the site answers by itself is as quick as ever: the page, its files, `/api/me` and the goals' settings. A change is made when the request arrives, not when its answer does. The site gives up and answers `503` after 7 seconds, or after 23 for a change to the allowlist or the operators.
 - The site never passes a backend's error page on, so a page that isn't the site's comes from the Access stand-in, which is Cloudflare in a run. `POST /cdn-cgi/stand-in/mods-page?status=N` on its address makes it answer `/api/minecraft/mods` with an HTML page of that status in place of the site, until `mods-forwarded`. `notes-page` and `notes-forwarded` do the same for `/api/minecraft/notes`, a read and a new note alike, and not for a withdrawal. It takes the request only with no `Origin`, and nothing else is answered that way.
