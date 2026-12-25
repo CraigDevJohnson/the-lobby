@@ -573,3 +573,46 @@ func TestPingAsksTheHealthCheck(t *testing.T) {
 		t.Error("no backend counted as answering")
 	}
 }
+
+// The backend's POST /calendar and POST /events take the 20 Team IDs of a
+// daily update, so the site itself keeps a person's pick to ten Teams, and
+// answers an eleventh as the backend answers it on POST /links.
+func TestAPickHoldsTenTeams(t *testing.T) {
+	const refusal = `{"code":"invalid_team_id","details":["at most 10 teams can be combined"],"message":"check the team IDs"}` + "\n"
+	for name, site := range map[string]func() (m *memberSite, path, calendar string){
+		"download": func() (*memberSite, string, string) {
+			m := newMemberSite(t)
+			m.league.file = gameFile("101")
+			return m, "/api/soccer/calendar", ""
+		},
+		"Add to Google": func() (*memberSite, string, string) {
+			m, _ := newGoogleSite(t)
+			connect(t, m, same)
+			return m, AddGooglePath, `,"calendar_id":"` + familyCalendar + `"`
+		},
+		"Add to iCloud": func() (*memberSite, string, string) {
+			m, f := newICloudSite(t)
+			m.icloudConnect(t, applePassword)
+			return m, AddICloudPath, `,"calendar_id":"` + f.url + `/123/calendars/family/"`
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, path, calendar := site()
+			press := func(ids []string) (*http.Response, string) {
+				return m.call(t, http.MethodPost, path, strings.TrimSuffix(pick(ids), "}")+calendar+"}")
+			}
+			// A Team ID given twice counts once, as the backend counts.
+			ten := append(idsFrom(100001, 10), "100001", " 100002 ")
+			if res, body := press(ten); res.StatusCode != http.StatusOK || len(m.league.asked) != 1 {
+				t.Fatalf("ten Teams: %d %s, backend asked %q", res.StatusCode, body, m.league.asked)
+			}
+			res, body := press(idsFrom(100001, 11))
+			if res.StatusCode != http.StatusBadRequest || body != refusal || res.Header.Get("Content-Type") != "application/json" || res.Header.Get("Cache-Control") != "no-store" {
+				t.Errorf("eleven Teams: %d %v %s", res.StatusCode, res.Header, body)
+			}
+			if len(m.league.asked) != 1 {
+				t.Errorf("the backend was asked for eleven Teams: %s", m.league.asked[1])
+			}
+		})
+	}
+}

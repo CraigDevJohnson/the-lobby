@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -386,6 +387,21 @@ func TestAddRefusesTeamsTheLeagueDoesNotList(t *testing.T) {
 	if _, err := m.store.GetSoccer(context.Background(), memberEmail); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("something was kept: %v", err)
 	}
+}
+
+// idsFrom is n Team IDs in a row.
+func idsFrom(first, n int) []string {
+	ids := make([]string, n)
+	for i := range ids {
+		ids[i] = strconv.Itoa(first + i)
+	}
+	return ids
+}
+
+// pick is a request body that names those Teams.
+func pick(ids []string) string {
+	b, _ := json.Marshal(map[string]any{"team_ids": ids})
+	return string(b)
 }
 
 func TestMyCalendarHoldsFiveTeams(t *testing.T) {

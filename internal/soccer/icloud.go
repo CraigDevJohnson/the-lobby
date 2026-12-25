@@ -258,6 +258,9 @@ func (t *Tool) icloudAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if tooManyPicked(w, choice) {
+		return
+	}
 	res, err := t.do(r, http.MethodPost, "/calendar", choice)
 	if err != nil {
 		t.unavailable(w, err)
