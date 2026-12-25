@@ -23,7 +23,8 @@
 // Minecraft Admin's players, archives and operators routes are in admin.go.
 // Lobby Admin also reads GET /server, naming no Member, for the worlds'
 // addresses in a new Member's invite email (worlds.go), and The VIP Lobby
-// reads it the same way for the Launcher's live line (glance.go).
+// reads it the same way for the Launcher's live line (glance.go). Build notes
+// (notes.go) never reach the backend.
 //
 // A start or stop names its world in a body the site builds itself,
 // {"world":"<id>"}, from the id the page sent; nothing else the browser
@@ -97,6 +98,9 @@ type Tool struct {
 	// to the Member's current generation and grant.
 	Goals   GoalStore
 	Current func(w http.ResponseWriter, r *http.Request) (store.Member, bool, error)
+	// Notes keeps the worlds' Build notes, a trial (#246). Nil means the
+	// site doesn't offer it. Its writes need Current too.
+	Notes NoteStore
 	// Now is the clock; nil means the real one.
 	Now func() time.Time
 }
@@ -111,6 +115,9 @@ func (t *Tool) Routes(r chi.Router) {
 	r.Get(AdminGoalPath, t.adminGoal)
 	r.Post(AdminGoalPath, t.setGoal)
 	r.Post(ClearGoalPath, t.clearGoal)
+	r.Get(NotesPath, t.notes)
+	r.Post(NotesPath, t.leaveNote)
+	r.Post(WithdrawNotePath, t.withdrawNote)
 	r.Get(PlayersPath, t.players)
 	r.Post(PlayersPath, t.changePlayer)
 	r.Get("/api/minecraft/admin/archives", t.archives)

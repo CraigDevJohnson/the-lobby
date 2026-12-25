@@ -54,6 +54,7 @@ type Config struct {
 	SoccerSigning    string // SOCCER_BACKEND_SIGNING: lambda, off, or empty for automatic
 	MinecraftURL     string // MINECRAFT_BACKEND_URL: the Minecraft Launcher's backend
 	MinecraftSigning string // MINECRAFT_BACKEND_SIGNING: lambda, off, or empty for automatic
+	MinecraftNotes   string // MINECRAFT_BUILD_NOTES: on offers Build notes, a trial (#246); anything else is off
 	FoundryURL       string // FOUNDRY_BACKEND_URL: Foundry's backend, the foundry repo's controller
 	FoundrySigning   string // FOUNDRY_BACKEND_SIGNING: lambda, off, or empty for automatic
 	FoundryJoinURL   string // FOUNDRY_JOIN_URL: Foundry's join page, offered when its status can't be checked
@@ -97,6 +98,7 @@ func ConfigFromEnv() Config {
 		SoccerSigning:    os.Getenv("SOCCER_BACKEND_SIGNING"),
 		MinecraftURL:     os.Getenv("MINECRAFT_BACKEND_URL"),
 		MinecraftSigning: os.Getenv("MINECRAFT_BACKEND_SIGNING"),
+		MinecraftNotes:   os.Getenv("MINECRAFT_BUILD_NOTES"),
 		FoundryURL:       os.Getenv("FOUNDRY_BACKEND_URL"),
 		FoundrySigning:   os.Getenv("FOUNDRY_BACKEND_SIGNING"),
 		FoundryJoinURL:   os.Getenv("FOUNDRY_JOIN_URL"),
@@ -556,6 +558,9 @@ func newMinecraft(ctx context.Context, cfg Config, h *web.Handler, log *slog.Log
 		Log:     log,
 		Goals:   h.Store,
 		Current: h.CurrentMember,
+	}
+	if cfg.MinecraftNotes == "on" {
+		tool.Notes = h.Store
 	}
 	local := cfg.Env == "local"
 	sign, err := signing("MINECRAFT_BACKEND_SIGNING", cfg.MinecraftSigning, local)
