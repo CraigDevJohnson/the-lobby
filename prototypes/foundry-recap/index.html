@@ -323,7 +323,7 @@ function drawTester() {
   const who = person ? person.name : "a Visitor";
   $("look").textContent = `Try this: ${person ? person.look : "A Visitor is not signed in, so the page asks for a sign-in and shows no recap."}`;
   $("frame-label").textContent = `What ${who} sees at /foundry`;
-  $("solo").href = `?reader=${viewer}`;
+  $("solo").href = `?reader=${encodeURIComponent(viewer)}`;
   $("solo").textContent = `Open ${who}'s page in its own tab`;
   $("host").value = site.world.host;
   $("broken").checked = site.world.recapBroken;
