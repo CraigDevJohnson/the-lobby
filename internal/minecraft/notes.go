@@ -152,6 +152,9 @@ func noteLine(typed string, limit int) (string, bool) {
 	return line, utf8.RuneCountInString(line) <= limit && !strings.ContainsFunc(line, unseen)
 }
 
+// blank says a line shows nothing: it is empty, or only spaces and joiners.
+func blank(line string) bool { return strings.Trim(line, " \u200d") == "" }
+
 type noteRequest struct {
 	World    *string `json:"world"`
 	Changed  *string `json:"changed"`
@@ -176,11 +179,14 @@ func (t *Tool) leaveNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	changed, ok := noteLine(*in.Changed, maxChanged)
-	if !ok || strings.Trim(changed, "\u200d") == "" {
+	if !ok || blank(changed) {
 		writeError(w, http.StatusBadRequest, "bad_changed", fmt.Sprintf("Say what changed in 1 to %d characters of plain text.", maxChanged))
 		return
 	}
 	next, ok := noteLine(in.Next, maxNext)
+	if blank(next) {
+		next = ""
+	}
 	if !ok {
 		writeError(w, http.StatusBadRequest, "bad_next", fmt.Sprintf("Keep the next step to %d characters of plain text.", maxNext))
 		return

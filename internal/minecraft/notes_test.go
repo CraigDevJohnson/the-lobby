@@ -201,13 +201,17 @@ func TestANoteIsShortPlainText(t *testing.T) {
 	}
 	// A note of characters that show nothing, or that turn the text around,
 	// is refused. The joiner inside an emoji is kept, but is no note alone.
-	for name, typed := range map[string]string{"zero width": "\u200b", "turned around": "Walls \u202e up", "byte order mark": "\ufeffWalls", "joiner alone": "\u200d"} {
+	for name, typed := range map[string]string{"zero width": "\u200b", "turned around": "Walls \u202e up", "byte order mark": "\ufeffWalls", "joiner alone": "\u200d", "joiners and a space": "\u200d \u200d"} {
 		if status, body := send(typed, ""); status != http.StatusBadRequest || code(t, body) != "bad_changed" {
 			t.Errorf("%s: %d %s", name, status, body)
 		}
 	}
 	if status, body := send("Family statue \U0001F468\u200d\U0001F469\u200d\U0001F467 is up.", ""); status != http.StatusOK {
 		t.Errorf("an emoji with joiners: %d %s", status, body)
+	}
+	// A next step that shows nothing is no next step.
+	if status, body := send("Walls are up.", "\u200d \u200d"); status != http.StatusOK || !strings.Contains(body, `"next":""`) {
+		t.Errorf("a next step of joiners: %d %s", status, body)
 	}
 	// Markup is only characters.
 	if status, body := send("<b>Walls</b> & <script>", ""); status != http.StatusOK {

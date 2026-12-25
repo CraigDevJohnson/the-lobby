@@ -423,8 +423,8 @@ lobby-verify http POST /api/minecraft/notes --as ann@example.test --header "Cont
 
 ```sh
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/notes-page?status=502"
-lobby-verify browser open /minecraft
-lobby-verify browser expect --role status --text "We can't read the Build notes right now." --in "region=Pass the Build"
+lobby-verify browser return
+lobby-verify browser expect --role status --text "We can’t check for newer notes right now." --in "region=Pass the Build"
 lobby-verify browser click --role button --name "Start Survival"
 lobby-verify browser expect --role region --name "Survival" --text "Starting"
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/notes-forwarded"

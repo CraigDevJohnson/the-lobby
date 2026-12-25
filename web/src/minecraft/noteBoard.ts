@@ -118,7 +118,7 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
       over = true;
       drop();
     }
-    if (read.kind === "notes") offered = true;
+    if (read.kind === "notes" || (read.kind === "failed" && read.offered)) offered = true;
     return read.kind === "notes";
   };
 
@@ -130,19 +130,20 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
     let who = reader === null ? null : await whoReads();
     if (over) return;
     const asked = era;
-    const answer: NotesRead = who === "unknown" ? { kind: "failed" } : await getNotes(worlds);
-    if (over || asked !== era) return;
+    const answer: NotesRead = who === "unknown" ? { kind: "failed", offered: false } : await getNotes(worlds);
+    if (over) return;
+    // The cards were dropped while this was on its way, or an answer was read
+    // for another Member, which says whose each note is for them and is never
+    // shown. Either way the account changed: the newest read goes again.
+    const again = async () => {
+      if (id === newestRead) await read();
+    };
+    if (asked !== era) return again();
     const notes = hasNotes(answer) ? answer : null;
     if (over) return;
     if (notes && who === null) who = await whoReads();
     if (over) return;
-    const dropped = asked !== era;
-    // An answer read for another Member says whose each note is for them, so
-    // it is never shown. The account changed on the way: read again.
-    if (dropped || (notes && who !== "unknown" && notes.reader !== reader)) {
-      if (id === newestRead) await read();
-      return;
-    }
+    if (asked !== era || (notes && who !== "unknown" && notes.reader !== reader)) return again();
     const done = notes !== null && who !== "unknown";
     if (done) take(notes.entries);
     if (id === newestRead) set({ failed: !done && offered, retrying: false });
@@ -184,6 +185,12 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
     const known = hasNotes(now);
     if (over) return null;
     setCard(world, { busy: null });
+    // The lookup was read for another Member: the account changed, so the
+    // read that follows drops these cards.
+    if (known && now.reader !== reader) {
+      void read();
+      return null;
+    }
     if (known) take(now.entries, answer.kind === "conflict" ? answer.message : NOTE_CHANGED);
     else if (answer.kind === "conflict") setCard(world, { problem: { at: "form", message: CHANGE_UNREAD } });
     return answer;

@@ -6,17 +6,18 @@ import { pageRead } from "./pageReads.ts";
 
 type Lost = { kind: "lost"; why: "signed-out" | "denied" };
 
-// "off" is a site that doesn't offer the trial.
-export type NotesRead = { kind: "notes"; reader: string; entries: Entry[] } | { kind: "off" } | { kind: "failed" } | Lost;
+// "off" is a site that doesn't offer the trial. A failed read is offered when
+// the failure is one only a site with the trial answers.
+export type NotesRead = { kind: "notes"; reader: string; entries: Entry[] } | { kind: "off" } | { kind: "failed"; offered: boolean } | Lost;
 
 export async function getNotes(worlds: readonly string[]): Promise<NotesRead> {
   const reply = await pageRead(`/api/minecraft/notes?${new URLSearchParams(worlds.map((id) => ["world", id]))}`);
-  if (!reply) return { kind: "failed" };
+  if (!reply) return { kind: "failed", offered: false };
   const why = lost(reply);
   if (why) return { kind: "lost", why };
   if (reply.status === 404 && codeOf(reply) === "not_offered") return { kind: "off" };
   const notes = reply.status === 200 ? parseNotes(reply.body, worlds) : null;
-  return notes ? { kind: "notes", ...notes } : { kind: "failed" };
+  return notes ? { kind: "notes", ...notes } : { kind: "failed", offered: reply.status === 503 && codeOf(reply) === "tool_unavailable" };
 }
 
 // What a write answers: the World's entry as saved, what the site refused in

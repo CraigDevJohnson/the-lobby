@@ -141,6 +141,60 @@ test("an answer read for the Member before is never shown to the next", async (t
   assert.deepEqual(p.lost, []);
 });
 
+test("a site whose own answer says its notes are out shows the line, trial proven or not", async (t) => {
+  const s = site(t);
+  s.instead = (request) => (request === "GET /api/minecraft/notes" ? { status: 503, body: { code: "tool_unavailable", message: "out" } } : undefined);
+  const p = page();
+  await p.board.list(WORLDS);
+  assert.equal(p.view().failed, true);
+});
+
+test("a lookup after a refused save that was read for the next Member drops the Member before's cards", async (t) => {
+  const s = site(t);
+  const p = page();
+  await p.board.list(WORLDS);
+  p.draft("creative", "ANN UNSENT DRAFT");
+  p.draft("survival", "The bridge has two pillars.");
+  s.put("survival", "The bridge is finished.");
+  // Bo signs in from another window while Ann's save is on its way.
+  s.gate = (request) => {
+    if (request.startsWith("POST")) s.who = BO;
+    return undefined;
+  };
+  assert.equal(await p.board.leave("survival"), null);
+  await settle();
+  assert.equal(p.card("survival").entry.note?.mine, true);
+  assert.equal(p.card("survival").draft, null);
+  assert.equal(p.card("creative").draft, null);
+  assert.deepEqual(p.lost, []);
+});
+
+test("cards dropped under the newest read are read again, not left empty", async (t) => {
+  const s = site(t);
+  const p = page();
+  const first = held();
+  const third = held();
+  let reads = 0;
+  s.gate = (request) => {
+    if (request !== "GET /api/minecraft/notes") return undefined;
+    reads++;
+    return reads === 1 ? first.until : reads === 3 ? third.until : undefined;
+  };
+  const one = p.board.list(WORLDS);
+  await settle();
+  await p.board.reread();
+  const three = p.board.reread();
+  await settle();
+  s.who = BO;
+  first.release();
+  await one;
+  third.release();
+  await three;
+  await settle();
+  assert.notEqual(cardOf(p.view().cards, "survival"), undefined);
+  assert.equal(p.view().failed, false);
+});
+
 test("a read that lands while a note is being sent leaves that card to the write's answer", async (t) => {
   const s = site(t);
   const p = page();
