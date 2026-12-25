@@ -945,6 +945,34 @@ func TestRecapStaysWithdrawnWhenFoundryComesBack(t *testing.T) {
 	}
 }
 
+// Foundry that came with Foundry Admin can't be taken alone (#356). So the
+// writer's card stays up until the admin Tool is taken, and Foundry after it.
+func TestRecapStaysUpWhileFoundryComesWithFoundryAdmin(t *testing.T) {
+	s := newRecapSite(t)
+	s.lanternRoad(store.RecapPublished)
+	grant := func(tool string, granted bool) recapAnswer {
+		return s.post(recapOwner, members.GrantPath, map[string]any{"email": juniper, "tool": tool, "granted": granted})
+	}
+	card := shownTo(recapSession11, false)
+	was := s.stored().Revision
+	if got := grant("foundry-admin", true); got.status != http.StatusOK {
+		t.Fatal(got)
+	}
+	s.wantCode("taking Foundry while Foundry Admin is held", grant("foundry", false), "409 included")
+	s.want("a player, after the refusal", s.recapFor(marlow), http.StatusOK, card)
+	if got := grant("foundry-admin", false); got.status != http.StatusOK {
+		t.Fatal(got)
+	}
+	s.want("a player, with Foundry Admin taken", s.recapFor(marlow), http.StatusOK, card)
+	if now := s.stored(); now.Standing() != store.RecapPublished || now.Revision != was {
+		t.Errorf("the store keeps %+v, want the card still published at revision %d", now, was)
+	}
+	if got := grant("foundry", false); got.status != http.StatusOK {
+		t.Fatal(got)
+	}
+	s.want("a player, with Foundry taken", s.recapFor(marlow), http.StatusOK, noRecap)
+}
+
 // A removal that stopped after its mark: the store still has the card, and
 // nobody can read it.
 func TestRecapIsGoneFromTheRemovalsMark(t *testing.T) {
