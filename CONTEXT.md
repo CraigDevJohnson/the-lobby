@@ -21,7 +21,7 @@ _Avoid_: App, project
 Anyone using the site without being signed in.
 
 **Member**:
-A person the Owner has invited to at least one Tool. Access is granted per Tool.
+A person the Owner has invited to at least one Tool. Access is granted per Tool, except that Minecraft Admin also gives Minecraft Launcher, and Foundry Admin also gives Foundry (#356).
 _Avoid_: User, account
 
 **Owner**:

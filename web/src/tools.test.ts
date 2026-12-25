@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectionFor, SECTIONS, TOOLS, type ToolEntry } from "./tools.ts";
+import { collectionFor, includedBy, SECTIONS, TOOLS, withIncluded, type ToolEntry } from "./tools.ts";
 
 const ids = (tools: ToolEntry[]) => tools.map((t) => t.id);
 
@@ -43,4 +43,16 @@ test("Next games is offered only to a Member who holds the Let’s Plan Soccer g
   }
   assert.equal(collectionFor(["soccer"]).nextGames, true);
   assert.equal(collectionFor(["minecraft", "soccer", "wish"]).nextGames, true);
+});
+
+test("an admin Tool brings the Tool it runs, never the reverse", () => {
+  for (const [admin, tool] of [["minecraft-admin", "minecraft"], ["foundry-admin", "foundry"]]) {
+    assert.deepEqual(withIncluded([admin]), [admin, tool]);
+    assert.deepEqual(withIncluded([tool, admin]), [tool, admin]);
+    assert.deepEqual(withIncluded([tool]), [tool]);
+    assert.equal(includedBy(tool, [tool, admin])?.id, admin);
+    assert.equal(includedBy(tool, [tool]), undefined);
+    assert.equal(includedBy(admin, [tool, admin]), undefined);
+  }
+  assert.deepEqual(withIncluded(["lobby-admin", "wish"]), ["lobby-admin", "wish"]);
 });

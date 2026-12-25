@@ -51,7 +51,8 @@ import (
 )
 
 // Grant is the access a Member needs to see, start and stop the worlds. The
-// separate minecraft-admin grant does not include it.
+// separate minecraft-admin grant is not accepted for it, but whoever is given
+// that one is given this one too (tools.WithIncluded).
 const Grant = "minecraft"
 
 // AdminGrant is the access a Member needs to see and switch the worlds' mods.

@@ -7,6 +7,7 @@ import {
   doubtNote,
   listFailedNote,
   emailProblem,
+  comesAlong,
   grantOutcome,
   invitedWithoutPlayer,
   inviteOutcome,
@@ -464,4 +465,25 @@ test("an outcome stays while the Member's row is as the change left it", () => {
   const both = { email: KID, seen: seenIn(roster({ tools: ["foundry", "wish"] }), KID) };
   assert.equal(stillSaid(both, roster({ tools: ["wish", "foundry"] })), both);
   assert.equal(stillSaid(null, roster(null)), null);
+});
+
+test("a change to an admin Tool also says what came with it, or what stays", () => {
+  for (const [admin, tool, name] of [
+    ["minecraft-admin", "minecraft", "Minecraft Launcher"],
+    ["foundry-admin", "foundry", "Foundry"],
+  ]) {
+    assert.equal(comesAlong(member({ tools: ["wish"] }), admin, true), tool);
+    // They had it already, so only the admin Tool is new.
+    assert.equal(comesAlong(member({ tools: [tool] }), admin, true), undefined);
+    assert.equal(comesAlong(member({ tools: [tool, admin] }), admin, false), tool);
+    assert.equal(comesAlong(member({ tools: [admin] }), admin, false), undefined);
+    assert.equal(comesAlong(member({ tools: [] }), tool, true), undefined);
+    assert.equal(grantOutcome(KID, "Its Admin", true, "", true, name), `${KID} can open Its Admin and ${name} now.`);
+    assert.equal(grantOutcome(KID, "Its Admin", false, "", true, name), `${KID} can’t open Its Admin any more. They can still open ${name}.`);
+  }
+});
+
+test("a Tool the site won't take alone says why", () => {
+  assert.deepEqual(readAnswer(409, { code: "included" }), { kind: "refused", code: "included" });
+  assert.equal(grantOutcome(KID, "Foundry", false, "included", true), "Foundry comes with an admin Tool they hold. Take that one away first.");
 });

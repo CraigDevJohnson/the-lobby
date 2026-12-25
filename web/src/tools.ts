@@ -26,6 +26,10 @@ export type ToolEntry = {
   apiPrefix: `/api/${string}` | null;
   glyph: "calendar" | "cube" | "foundry" | "gift" | "cube-admin" | "foundry-admin" | "lobby-admin";
   ready: boolean;
+  // The Tool that comes with this one (#356): a Member given this Tool is
+  // given that one too, and keeps it while they hold this one. Never the
+  // reverse.
+  includes?: string;
 };
 
 export const TOOLS: readonly ToolEntry[] = [
@@ -53,6 +57,7 @@ export const TOOLS: readonly ToolEntry[] = [
     id: "foundry-admin", name: "Foundry Admin", href: "/foundry/admin",
     section: "admin", glyph: "foundry-admin", ready: true,
     privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/foundry/admin",
+    includes: "foundry",
   },
   {
     id: "lobby-admin", name: "Lobby Admin", href: "/lobby/admin",
@@ -63,11 +68,23 @@ export const TOOLS: readonly ToolEntry[] = [
     id: "minecraft-admin", name: "Minecraft Admin", href: "/minecraft/admin",
     section: "admin", glyph: "cube-admin", ready: true,
     privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/minecraft/admin",
+    includes: "minecraft",
   },
 ];
 
 // Let's Plan Soccer is public, so every Member sees it whatever their grants.
 const ALWAYS_SHOWN = "soccer";
+
+// withIncluded adds the Tools that come with any in ids, as the site does
+// when it saves them (WithIncluded in internal/tools).
+export function withIncluded(ids: readonly string[], tools: readonly ToolEntry[] = TOOLS): string[] {
+  const more = tools.flatMap((t) => (t.includes && ids.includes(t.id) ? [t.includes] : []));
+  return [...new Set([...ids, ...more])];
+}
+
+// includedBy is the Tool in held that id comes with, if there is one.
+export const includedBy = (id: string, held: readonly string[], tools: readonly ToolEntry[] = TOOLS) =>
+  tools.find((t) => t.includes === id && held.includes(t.id));
 
 export type Collection = {
   yours: ToolEntry[];

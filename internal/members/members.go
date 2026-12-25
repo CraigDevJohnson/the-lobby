@@ -19,7 +19,9 @@
 // sends email (ADR 0014), the invite route emails it again, and both answers
 // say whether it went. No route
 // gives or takes lobby-admin, or removes a Member who holds it: only the
-// Owner command does (ADR 0013). Nothing here logs a Member's address.
+// Owner command does (ADR 0013). An admin Tool brings the Tool it runs, which
+// can't be taken while the admin Tool is held (tools.WithIncluded, #356).
+// Nothing here logs a Member's address.
 package members
 
 import (
@@ -240,7 +242,12 @@ func ordered(tools []string) []string {
 	return out
 }
 
-// POST /api/lobby/members/add: a new Member with the Tools ticked. An
+// saved is what a record is given for ids: they and the Tools that come with
+// them, in the page's order.
+func saved(ids []string) []string { return ordered(tools.WithIncluded(ids)) }
+
+// POST /api/lobby/members/add: a new Member with the Tools ticked, and the
+// Tools that come with those. An
 // address that already has a record is refused, so an add never quietly
 // replaces someone's Tools, and so is one whose removal has not finished,
 // until Remove has been pressed again and gone through. Once the record is
@@ -287,7 +294,7 @@ func (t *Tool) add(w http.ResponseWriter, r *http.Request) {
 		t.unavailable(w, "add", err)
 		return
 	}
-	granted := ordered(tools)
+	granted := saved(tools)
 	member, err := store.NewMember(email, granted, t.now().UTC())
 	if err != nil {
 		t.unavailable(w, "add", err)
@@ -408,7 +415,10 @@ func (t *Tool) remove(w http.ResponseWriter, r *http.Request) {
 // giving or taking lobby-admin, changed their Tools in between, the record is
 // read again and the one Tool changed on what it now holds, once: the two
 // changes touch different Tools, so both stand. Nobody gives or takes
-// lobby-admin here, their own included.
+// lobby-admin here, their own included. Giving an admin Tool also gives the
+// Tool that comes with it. That Tool can't be taken while the admin Tool is
+// held, and stays when the admin Tool is taken, since the record doesn't say
+// why it was given (#356).
 func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 	you, ok := t.change(w, r)
 	if !ok {
@@ -445,12 +455,17 @@ func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 	}
 	invitation := read.Generation
 	for tries := 1; ; tries++ {
+		// Asked of each read, so an admin Tool given meanwhile counts.
+		if !*body.Granted && tools.IncludedBy(tool, read.Tools) {
+			writeError(w, http.StatusConflict, "included", "that Tool comes with an admin Tool they hold; take that one first")
+			return
+		}
 		m := read
 		m.Tools = slices.DeleteFunc(slices.Clone(read.Tools), func(g string) bool { return g == tool })
 		if *body.Granted {
 			m.Tools = append(m.Tools, tool)
 		}
-		m.Tools = ordered(m.Tools)
+		m.Tools = saved(m.Tools)
 		err := t.Store.ReplaceMember(ctx, read, m)
 		if err == nil {
 			break
