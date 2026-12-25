@@ -44,14 +44,17 @@ export type Problem = "league" | "tool" | "gone";
 export type GameChoices = Readonly<Record<string, boolean>>;
 
 // A Team someone has added, with its games once they have loaded.
+// The Boise date last known games were checked, such as "Tue 15 Dec", and when
+// they become too old to show, in this device's epoch milliseconds.
+export type LastKnown = { checkedOn: string; until: number };
+
 export type Chosen = TeamSummary & {
   state: "loading" | "ready" | "failed";
   problem?: Problem;
   games: Game[];
   // Set only when the games are the last known ones, shown while the league is
-  // down: the Boise date they were last checked, such as "Tue 15 Dec". They
-  // are never checked for a calendar.
-  checkedOn?: string;
+  // down. They are never checked for a calendar.
+  lastKnown?: LastKnown;
   // The choices made before leaving to sign in or connect Google Calendar.
   // Once loaded, a game without one is checked if it remains.
   keep?: GameChoices;
@@ -65,7 +68,7 @@ export type Picks = {
 
 export type Action =
   | { type: "add"; team: TeamSummary; keep?: GameChoices }
-  | { type: "loaded"; id: string; team: TeamSummary; games: Game[]; checkedOn?: string }
+  | { type: "loaded"; id: string; team: TeamSummary; games: Game[]; lastKnown?: LastKnown }
   | { type: "failed"; id: string; problem: Problem }
   | { type: "retry"; id: string }
   | { type: "remove"; id: string }
@@ -78,7 +81,7 @@ export const MAX_TEAMS = 10;
 
 // Whether a Team shows last known games. While one does, the page offers no
 // calendar (#342).
-export const isLastKnown = (team: { checkedOn?: string }): boolean => team.checkedOn !== undefined;
+export const isLastKnown = (team: { lastKnown?: LastKnown }): boolean => team.lastKnown !== undefined;
 
 // How many last known games a Team shows, always with their date.
 export const lastCheckedText = (games: number, checkedOn: string): string => `${plural(games, "game")}, last checked ${checkedOn}`;
@@ -107,7 +110,7 @@ export function reduce(picks: Picks, action: Action): Picks {
       }
       const teams = picks.teams.map((t) =>
         t.id === action.id
-          ? { ...t, ...action.team, state: "ready" as const, problem: undefined, games: action.games, checkedOn: action.checkedOn }
+          ? { ...t, ...action.team, state: "ready" as const, problem: undefined, games: action.games, lastKnown: action.lastKnown }
           : t,
       );
       return { teams, checked };
@@ -115,7 +118,7 @@ export function reduce(picks: Picks, action: Action): Picks {
     case "failed":
       return {
         ...picks,
-        teams: picks.teams.map((t) => (t.id === action.id ? { ...t, state: "failed", problem: action.problem, games: [], checkedOn: undefined } : t)),
+        teams: picks.teams.map((t) => (t.id === action.id ? { ...t, state: "failed", problem: action.problem, games: [], lastKnown: undefined } : t)),
       };
     case "retry":
       return {
@@ -154,7 +157,8 @@ export type Overlap = { first: Game; second: Game };
 // itself.
 export function overlappingGames(teams: readonly Chosen[], checked: ReadonlySet<string>): Overlap[] {
   const timed: { game: Game; from: number; to: number }[] = [];
-  for (const game of allGames(teams)) {
+  // A last known time may be wrong, and is not for a calendar.
+  for (const game of allGames(teams.filter((t) => !isLastKnown(t)))) {
     if (!game.remaining || !checked.has(game.id)) continue;
     const from = Date.parse(game.start);
     const to = Date.parse(game.end);
@@ -254,6 +258,19 @@ export function hasNoGamesLeft(games: readonly Game[]): boolean {
 
 // What came of reading a Team: its games, or why they could not be read.
 type Answer = { games: readonly Game[] } | { problem: Problem };
+
+// Whether the last known games' Retry asks for a Team again: those that show
+// last known games, and those the same outage left with nothing.
+export function asksAgain(team: Chosen): boolean {
+  return isLastKnown(team) || (team.state === "failed" && team.problem !== "gone");
+}
+
+// Whether that Retry's answer replaces what the Team shows. One that failed
+// leaves last known games in view until they are too old.
+export function takesAnswer(team: Chosen, answer: Answer, now: number): boolean {
+  if (!("problem" in answer) || answer.problem === "gone") return true;
+  return team.lastKnown !== undefined && now >= team.lastKnown.until;
+}
 
 // Whether choosing a Remembered team adds the Team of its Session before too:
 // when that Team has a game still to play, or when nobody can tell, so the

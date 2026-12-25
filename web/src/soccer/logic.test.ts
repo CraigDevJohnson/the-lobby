@@ -18,7 +18,9 @@ import {
   googleAddLink,
   hasActiveDailyUpdate,
   hasNoGamesLeft,
+  asksAgain,
   isLastKnown,
+  takesAnswer,
   matchup,
   MAX_TEAMS,
   nextSummary,
@@ -122,16 +124,17 @@ test("a failed Team stays chosen and can be retried", () => {
   assert.deepEqual(picks, { teams: [], checked: new Set() });
 });
 
+const lastKnown = { checkedOn: "Tue 15 Dec", until: 1000 };
+
 test("last known games are never checked, and live ones that replace them start checked", () => {
-  const checkedOn = "Tue 15 Dec";
   let picks = run(
     { type: "add", team: comets },
-    { type: "loaded", id: comets.id, team: comets, games: [game("shared", true), game("comets-only", true)], checkedOn },
+    { type: "loaded", id: comets.id, team: comets, games: [game("shared", true), game("comets-only", true)], lastKnown },
     { type: "add", team: owls },
     { type: "loaded", id: owls.id, team: owls, games: [game("shared", true)] },
   );
   assert.deepEqual(picks.teams.map(isLastKnown), [true, false]);
-  assert.equal(picks.teams[0].checkedOn, checkedOn);
+  assert.equal(picks.teams[0].lastKnown, lastKnown);
   assert.deepEqual([...picks.checked], ["shared"], "a game the live Team plays in is checked for it");
   assert.equal(reduce(picks, { type: "remove", id: owls.id }).checked.size, 0);
 
@@ -144,10 +147,31 @@ test("last known games are never checked, and live ones that replace them start 
 test("last known games go once they can no longer be shown", () => {
   const picks = run(
     { type: "add", team: comets },
-    { type: "loaded", id: comets.id, team: comets, games: [game("next", true)], checkedOn: "Tue 15 Dec" },
+    { type: "loaded", id: comets.id, team: comets, games: [game("next", true)], lastKnown },
     { type: "failed", id: comets.id, problem: "league" },
   );
   assert.deepEqual([picks.teams[0].state, picks.teams[0].games, isLastKnown(picks.teams[0])], ["failed", [], false]);
+});
+
+test("a Retry keeps last known games until there is something better or they are too old", () => {
+  const known = { ...comets, state: "ready" as const, games: [game("next", true)], lastKnown };
+  const live = { games: [game("next", true)] };
+  const down = { problem: "league" as const };
+  const failed = { ...comets, state: "failed" as const, problem: "league" as const, games: [] };
+
+  assert.deepEqual([known, failed, { ...failed, problem: "tool" as const }].map(asksAgain), [true, true, true]);
+  assert.deepEqual(
+    [{ ...known, lastKnown: undefined }, { ...failed, problem: "gone" as const }, { ...failed, state: "loading" as const, problem: undefined }].map(asksAgain),
+    [false, false, false],
+  );
+
+  assert.equal(takesAnswer(known, live, 0), true);
+  assert.equal(takesAnswer(known, { ...live, lastKnown }, 0), true, "a newer copy replaces the older one");
+  assert.equal(takesAnswer(known, { problem: "gone" }, 0), true);
+  for (const problem of ["league", "tool"] as const) assert.equal(takesAnswer(known, { problem }, 999), false);
+  assert.equal(takesAnswer(known, down, 1000), true, "too old to stay");
+  assert.equal(takesAnswer(failed, live, 0), true);
+  assert.equal(takesAnswer(failed, down, 0), false);
 });
 
 test("a download asks for exactly the checked games", () => {
@@ -557,4 +581,20 @@ test("a game's span reads in Boise time, with its end only when it is usable", (
   assert.equal(gameSpan({ ...slot("a", "23:30", "23:59"), end: "2026-12-21T00:15:00-07:00" }), "Sun 20 Dec 11:30 pm to Mon 21 Dec 12:15 am");
   assert.equal(gameSpan({ ...slot("a", "18:00", "18:45"), end: "" }), "Sun 20 Dec 6:00 pm");
   assert.equal(gameSpan({ ...slot("a", "18:00", "18:45"), start: "" }), "Time not posted");
+});
+
+test("last known times never decide an overlap between live games", () => {
+  // The league has moved the game both Teams play in since the archive saw it.
+  const slot = (id: string, from: string, to: string): Game => ({ ...game(id, true), start: `2026-12-27T${from}:00-07:00`, end: `2026-12-27T${to}:00-07:00` });
+  const pairs = (other: Game) => {
+    const picks = run(
+      { type: "add", team: comets },
+      { type: "loaded", id: comets.id, team: comets, games: [slot("shared", "18:00", "18:45")], lastKnown },
+      { type: "add", team: owls },
+      { type: "loaded", id: owls.id, team: owls, games: [slot("shared", "20:00", "20:45"), other] },
+    );
+    return overlappingGames(picks.teams, picks.checked).length;
+  };
+  assert.equal(pairs(slot("other", "18:15", "19:00")), 0);
+  assert.equal(pairs(slot("other", "20:15", "21:00")), 1);
 });

@@ -177,6 +177,7 @@ const MUTATIONS = [
   [SOCCER, 'if (turn[1] === "down") down.add(id);\n  else down.delete(id);', "down.delete(id);", "soccer: a Team turned down answers as the league's outage"],
   [SOCCER, "id === OUTAGE_TEAM_ID || down.has(id);", "id === OUTAGE_TEAM_ID || down.size > 0;", "soccer: a Team turned down leaves the others answering"],
   [SOCCER, "|| archiveAge > ARCHIVE_DAYS", "", "soccer: last known games go after seven days"],
+  [SOCCER, "as_of: new Date().toISOString(), last_known", "as_of: checkedAt, last_known", "soccer: last known games are dated"],
   [SOCCER, "|| !failsFor(id) ||", "||", "soccer: a Team the league answers for is not last known"],
   [SOCCER, 'query.get("last_known") === "true" && lastKnown(id)', "lastKnown(id)", "soccer: last known games are only for who asks"],
   [SOCCER, "else down.delete(id);", "", "soccer: a Team turned up answers again"],

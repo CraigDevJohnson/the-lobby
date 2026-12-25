@@ -37,7 +37,7 @@ export function Games({
   daily: "connected" | "available" | "none";
   onToggle: (gameId: string, on: boolean) => void;
   onRetry: (teamId: string) => void;
-  // Asks the league again for the Teams that show last known games.
+  // Asks the league again for every Team the outage touched.
   lastKnown: { asking: boolean; stillDown: boolean; onRetry: () => void };
   onRemove: (teamId: string) => void;
   // Looks up next Session's Teams for a Team whose Session has ended.
@@ -58,7 +58,6 @@ export function Games({
   // for. Choices on the other Teams stay for when there is.
   const waiting = picks.teams.some(isLastKnown);
   const live = picks.teams.filter((t) => !isLastKnown(t));
-  const choosing = !waiting || live.length > 0;
   // The notice's Retry leaves with it once the league answers.
   const title = useRef<HTMLHeadingElement>(null);
   const wasWaiting = useRef(waiting);
@@ -68,6 +67,7 @@ export function Games({
   }, [waiting]);
 
   const games = allGames(live);
+  const choosing = !waiting || games.length > 0;
   const selected = games.filter((g) => picks.checked.has(g.id));
   const earlier = selected.filter((g) => !g.remaining).length;
   // Which chosen Teams play in each game, to say when one is shared.
@@ -238,8 +238,8 @@ function TeamGames({
         ? "Didn’t load"
         : team.games.length === 0
           ? "No games posted"
-          : team.checkedOn
-            ? lastCheckedText(team.games.length, team.checkedOn)
+          : team.lastKnown
+            ? lastCheckedText(team.games.length, team.lastKnown.checkedOn)
             : `${selected} of ${team.games.length} selected`;
 
   return (

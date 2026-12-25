@@ -140,7 +140,7 @@ test("Sign in returns to the same address, with a marker and no Teams in it", ()
 
 test("last known games come back as no choice, so live ones start checked", (t) => {
   tab(t);
-  const lastKnown: Action = { ...loaded(comets, cometsGames), checkedOn: "Tue 15 Dec" } as Action;
+  const lastKnown: Action = { ...loaded(comets, cometsGames), lastKnown: { checkedOn: "Tue 15 Dec", until: 0 } } as Action;
   leaveForSignIn("1", run(NO_PICKS, add(comets), lastKnown));
   const after = run(back(takeSignInTeams("1")), loaded(comets, cometsGames));
   assert.deepEqual([...after.checked].sort(), ["a", "b", "shared"]);

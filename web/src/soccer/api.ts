@@ -1,6 +1,6 @@
 // Calls to the site's /api/soccer routes, which forward to the
 // Let's Plan Soccer backend. Every answer shown on the page comes from there.
-import { gameWhen, type Division, type Game, type NextSessionAnswer, type Problem, type TeamSummary } from "./logic.ts";
+import { gameWhen, type Division, type Game, type LastKnown, type NextSessionAnswer, type Problem, type TeamSummary } from "./logic.ts";
 import { heardLeague } from "./leagueStatus.ts";
 
 // Why a call failed, in the terms the page explains:
@@ -116,10 +116,14 @@ export async function divisionTeams(divisionID: string, signal?: AbortSignal): P
   return (await fromTeamList(json<{ teams: TeamSummary[] }>(`/divisions/${encodeURIComponent(divisionID)}/teams`, { signal }))).teams;
 }
 
-// checkedOn is set only on last known games, as on a Chosen Team.
-export type TeamSchedule = { team: TeamSummary; games: Game[]; checkedOn?: string };
+// lastKnown is set only on last known games, as on a Chosen Team.
+export type TeamSchedule = { team: TeamSummary; games: Game[]; lastKnown?: LastKnown };
 
-type TeamAnswer = { teams: TeamSummary[]; games: Game[]; last_known?: { checked_at?: string } | null };
+// Craig, 2026-12-24 (#342). The backend has the same limit; the page needs it
+// for games it already shows.
+const LAST_KNOWN_MS = 7 * 86_400_000;
+
+type TeamAnswer = { teams: TeamSummary[]; games: Game[]; as_of?: string; last_known?: { checked_at?: string } | null };
 
 function scheduleOf(answer: TeamAnswer): TeamSchedule {
   const team = answer.teams[0];
@@ -142,9 +146,13 @@ export async function loadTeamOrLastKnown(teamID: string): Promise<TeamSchedule>
   );
   const schedule = scheduleOf(answer);
   if (answer.last_known === undefined) return schedule;
-  const checkedOn = gameWhen(answer.last_known?.checked_at ?? "")?.date;
+  const checkedAt = answer.last_known?.checked_at ?? "";
+  const checkedOn = gameWhen(checkedAt)?.date;
   if (!checkedOn || schedule.games.length === 0) throw new ToolError("league");
-  return { ...schedule, checkedOn };
+  // Their age by the backend's clock, since this device's may be wrong.
+  const now = Date.now();
+  const age = (Date.parse(answer.as_of ?? "") || now) - Date.parse(checkedAt);
+  return { ...schedule, lastKnown: { checkedOn, until: now + LAST_KNOWN_MS - age } };
 }
 
 const MATCHES: readonly string[] = ["follow", "ask", "none"];

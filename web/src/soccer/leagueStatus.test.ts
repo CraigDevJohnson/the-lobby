@@ -107,10 +107,10 @@ const checked_at = "2026-12-15T06:30:00Z";
 test("last known games carry their Boise date and are not the league answering", async (t) => {
   const p = await openedDown(t);
   site(t, 200, { ...team, games, last_known: { checked_at } });
-  assert.equal((await loadTeamOrLastKnown("123456")).checkedOn, "Mon 14 Dec");
+  assert.equal((await loadTeamOrLastKnown("123456")).lastKnown?.checkedOn, "Mon 14 Dec");
   assert.deepEqual(p.shown, [true]);
   site(t, 200, { ...team, games });
-  assert.equal((await loadTeamOrLastKnown("123456")).checkedOn, undefined);
+  assert.equal((await loadTeamOrLastKnown("123456")).lastKnown, undefined);
   assert.deepEqual(p.shown, [true, false]);
 });
 
@@ -126,6 +126,17 @@ test("last known games without a date, or none of them, are the outage", async (
     await assert.rejects(loadTeamOrLastKnown("123456"), { kind: "league" });
   }
   assert.deepEqual(p.shown, [true]);
+});
+
+test("last known games may stay for what is left of their seven days, by the backend's clock", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2030-01-01T00:00:00Z") });
+  const until = async (as_of?: string) => {
+    site(t, 200, { ...team, games, as_of, last_known: { checked_at } });
+    return ((await loadTeamOrLastKnown("123456")).lastKnown?.until ?? NaN) - Date.now();
+  };
+  assert.equal(await until("2026-12-21T06:30:00Z"), 86_400_000);
+  t.mock.timers.setTime(Date.parse("2026-12-20T06:30:00Z"));
+  assert.equal(await until(), 2 * 86_400_000, "this device's clock, when the answer has none");
 });
 
 test("only the page's own read asks for last known games", async (t) => {

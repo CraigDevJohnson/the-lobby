@@ -431,7 +431,7 @@ function lastKnown(id) {
   const games = publicGames([id]).filter((game) => game.remaining);
   if (games.length === 0) return null;
   const checkedAt = new Date(Date.now() - archiveAge * 86400000).toISOString();
-  return json(200, { teams: [summary(team)], games, failed: [], as_of: checkedAt, last_known: { checked_at: checkedAt } });
+  return json(200, { teams: [summary(team)], games, failed: [], as_of: new Date().toISOString(), last_known: { checked_at: checkedAt } });
 }
 
 function schedule(ids, withResults = false) {
