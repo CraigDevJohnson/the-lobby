@@ -132,8 +132,8 @@ func (h *Handler) signedOut(w http.ResponseWriter, r *http.Request) {
 	h.page(w, signedOutPage)
 }
 
-func (h *Handler) page(w http.ResponseWriter, name string) {
-	h.send(w, name, func(page []byte) []byte { return page })
+func (h *Handler) page(w http.ResponseWriter, name string) bool {
+	return h.send(w, name, func(page []byte) []byte { return page })
 }
 
 // pagePaths are the pages a person reaches by typing or following an address
@@ -199,17 +199,19 @@ func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(page)
 }
 
-// send answers with a prerendered page after fill has completed it.
-func (h *Handler) send(w http.ResponseWriter, name string, fill func([]byte) []byte) {
+// send answers with a prerendered page after fill has completed it. It reports
+// whether there was a page to send.
+func (h *Handler) send(w http.ResponseWriter, name string, fill func([]byte) []byte) bool {
 	page, err := fs.ReadFile(h.UI, name)
 	if err != nil {
 		h.Log.Error("screens are not built", "page", name, "err", err)
 		http.Error(w, "The Lobby's screens have not been built (task ui:build).", http.StatusServiceUnavailable)
-		return
+		return false
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(fill(page))
+	return true
 }
 
 // assets serves the built files. Names under assets/ carry a content hash,

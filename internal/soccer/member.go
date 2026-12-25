@@ -149,6 +149,7 @@ func (t *Tool) addTeams(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.answer(w, r, s)
+	count(t.Log, optionTeamsRemembered, clientNone)
 }
 
 // teamNames reads the Teams in one backend call and returns their names.
@@ -225,6 +226,7 @@ func (t *Tool) removeTeam(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.answer(w, r, s)
+	count(t.Log, optionTeamForgotten, clientNone)
 }
 
 // Existing subscribers can retire their public address without forgetting Teams.
@@ -286,6 +288,7 @@ func (t *Tool) serveMemberLink(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, max-age=900")
 	_, _ = w.Write([]byte(f.Calendar))
+	count(t.Log, optionMemberLinkFetch, clientOf(r.UserAgent()))
 }
 
 // feedAnswer is what the backend's POST /feeds answers: the calendar of a

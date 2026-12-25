@@ -38,6 +38,7 @@ type fakeLeague struct {
 	asked  []string          // bodies POST /events and POST /calendar received
 	file   string            // the calendar file POST /calendar answers
 	noFile int               // POST /calendar answers this instead, when set
+	noLink int               // POST /links and a Session link's fetch answer this instead, when set
 }
 
 func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -80,6 +81,18 @@ func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 		_, _ = w.Write([]byte(f.file))
+	case strings.HasPrefix(r.URL.Path, "/links"):
+		switch {
+		case f.noLink != 0:
+			w.WriteHeader(f.noLink)
+			_, _ = w.Write([]byte(`{"code":"league_unavailable","message":"down"}`))
+		case r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"token":"dG9rZW4","teams":[]}`))
+		default:
+			w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+			_, _ = w.Write([]byte("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"))
+		}
 	case r.Method == http.MethodPost && r.URL.Path == "/feeds":
 		b, _ := io.ReadAll(r.Body)
 		f.feeds = append(f.feeds, string(b))

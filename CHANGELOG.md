@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Craig can see how often each calendar option of Let’s Plan Soccer is used, such as downloads, Session links and connected calendars, so he can drop one nobody uses. The site counts from its own logs and keeps only the totals, for up to 15 months, with nothing about who. The page reports nothing. Privacy lists what is counted (#344).
 - Lobby Admin can email a Member their invite again. **Email invite** is beside every **Copy invite**, in the result of an add and in the row of a Member who isn’t signed in on any device, so it also covers a first email that didn’t send. The email lists the Tools they hold now, and the page says whether it went. Privacy says Craig can send it again (#357, ADR 0014).
 - The VIP Lobby lists the Tools in each section from A to Z, so you can find one by its name. Lobby Admin’s checkboxes and the invite email use the same order (#336).
 - Craig can choose who else edits a managed wish list, so a second parent can keep a child’s list. Open **List settings** on the list, then **Editors**. An editor changes, shares and moves wishes on that list as on their own. The list tells its editors who else edits it, by the names of their own lists. Privacy says who can edit a managed list (#262, ADR 0019).

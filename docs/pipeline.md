@@ -178,6 +178,62 @@ The alarm clears at about 17:00 UTC on the day that both runs are healthy again.
 
 The daily runs alarm fires soon after it is created, because its metric does not count runs from before then. It clears at about 17:00 UTC after the next two healthy runs.
 
+## Which calendar options people use
+
+Craig wants to know how much each calendar option of Let's Plan Soccer is used, so that he can drop one nobody uses (#344). On 2026-12-25 he chose to count for one whole Session before he reads the totals. The counting starts when the change that added it reaches production.
+
+```sh
+aws sso login --profile workloads-admin
+task soccer:usage                                  # production, the last 30 days
+task soccer:usage FROM=2027-01-31 TO=2027-02-28    # both days are counted, in Boise time
+task soccer:usage ENV=dev
+```
+
+The command only reads. It uses the profile in `AWS_PROFILE`, `workloads-admin` unless set. Any profile that may call `cloudwatch:GetMetricData` works.
+
+For each use, the site writes one line, `soccer: counted`, to its own log. The line has two fields: `option`, from the table below, and `client`. For a fetch, `client` is the kind of calendar app: `google`, `apple`, `outlook` or `other`. For everything else it is `none`. The line holds nothing about who. The log keeps it for 30 days. The metric filter `site-<env>-soccer-counted` (`infra/modules/site/counts.tf`) adds each line to the metric `SoccerCounted` in `Lobby/Site/<env>`, which CloudWatch keeps for 455 days, about 15 months. AWS charges each pair of option and client that gets data as a custom metric, and there are at most 24. The page reports nothing.
+
+| Option | One use |
+|---|---|
+| `download` | Someone downloaded a calendar file |
+| `session-link-made` | Someone made a new Session link |
+| `session-link-fetch` | A calendar app fetched a Session link |
+| `member-link-fetch` | A calendar app fetched a Member link |
+| `google-connect` | A Member connected Google Calendar |
+| `google-add` | A Member added games to Google Calendar |
+| `google-daily-on` | A Member turned on daily updates for Google Calendar |
+| `google-daily-off` | A Member turned off daily updates for Google Calendar |
+| `google-disconnect` | A Member disconnected Google Calendar |
+| `icloud-connect` | A Member connected iCloud Calendar |
+| `icloud-add` | A Member added games to iCloud Calendar |
+| `icloud-daily-on` | A Member turned on daily updates for iCloud Calendar |
+| `icloud-daily-off` | A Member turned off daily updates for iCloud Calendar |
+| `icloud-disconnect` | A Member disconnected iCloud Calendar |
+| `teams-remembered` | A Member remembered one or more Teams |
+| `team-forgotten` | A Member forgot a Team |
+| `team-link-visit` | Someone opened a Team link |
+| `next-session-visit` | Someone opened the page from an ended Session's notice |
+
+Not counted:
+
+- Which calendar a downloaded file was for.
+- A press of Share these teams. A visit from the link it makes is counted.
+- Open Google Calendar and Open Outlook on the web. They send the site nothing.
+- Add to Google Calendar and Add to Outlook.com under a Session link. One that works shows as a fetch by that app.
+- Which button made a new Session link, Copy Session link or Open in Apple Calendar.
+- Another copy of a Session link the page has already made.
+- Stop old Member link.
+- An add that wrote no game, and any other request that failed.
+
+Before you compare the totals:
+
+- A fetch is not a person. A calendar app fetches the same link again and again.
+- The calendar app is told by the name it gives. One the site does not know counts as other.
+- Some Team link visits are message apps making a preview of the link.
+- Opening the same address again counts again. That includes a reload, a bookmark, and a Member who signs in from a Team link.
+- The daily updates themselves are not counted, only turning them on or off.
+- A total holds nothing from before the counting reached the site, and CloudWatch keeps it for 455 days.
+
 ## The one Cloudflare token
 
 Cloudflare offers no keyless sign-in, so an API token that may change the zone is stored as the secret `CLOUDFLARE_API_TOKEN` in the `dev` and `production` environments, where only deploy jobs can read it. A second token with read permissions only, `CLOUDFLARE_API_TOKEN_READ_ONLY`, serves pull-request plans. If it is missing, restore the read-only repository secret and rerun the failed Plan job. These are the only long-lived credentials the pipeline holds. Its permissions are listed in `infra/README.md`; it is scoped to the `craigdevjohnson.com` zone and its account. Only the `Deploy` workflow reads it, from `main`, the only ref the `dev` environment takes; the `Plan` workflow reads only the read-only token. The token that may change the zone can also read its Transform Rule, which holds both origin secrets as header values (ADR 0008), so whoever runs a deploy job could read production's origin secret through it. Limiting `dev` to `main` keeps that reach to code that has merged. If it leaks, roll it in the Cloudflare dashboard and replace the secret in GitHub.
