@@ -1,12 +1,13 @@
 # Family devices: the hands-on steps
 
-The steps only Craig can do, in order, for the family's devices (#40). The reasoning behind each decision is in #40 (Decisions already made, Facts checked) and in ADR 0009 and ADR 0010; this page does not restate it. The [page access list](../infra/README.md#the-family-devices-page) lives in S3. The separate device enrollment list stays in Zero Trust's private inputs.
+The steps only Craig can do, in order, for the family's devices (#40). One section is for the second adult: [Allow a site for the kids](#allow-a-site-for-the-kids). The reasoning behind each decision is in #40 (Decisions already made, Facts checked) and in ADR 0009 and ADR 0010; this page does not restate it. The [page access list](../infra/README.md#the-family-devices-page) lives in S3. The separate device enrollment list stays in Zero Trust's private inputs.
 
 ## 1. What exists where
 
 | Piece | Where | What it does |
 |---|---|---|
 | The family Gateway configuration | `infra/zero-trust` (ADR 0009) | The Kids and Adults DNS locations and their policies, device enrollment for the two adults, the Gateway root certificate, the kids' block page, the Do Not Inspect policies, and the inspection switch. Applied by hand, twice: everything first, then `inspect_https = true` after step 4. |
+| The kids' allows | `infra/zero-trust/kids_allows.tf` makes them; the second adult edits them in the Zero Trust dashboard | The **Kids allowed** list, for good, and the policy **Kids: allow for an hour**, which turns itself off. See [Allow a site for the kids](#allow-a-site-for-the-kids). |
 | The family devices page | `/admin` on the site (ADR 0010): `https://craigdevjohnson.com/admin` in production, `https://dev.craigdevjohnson.com/admin` on dev | Lists the two profiles with their install steps and serves the files, behind a Cloudflare Access application for the two adults. Its settings are the Zero Trust root's outputs, carried into GitHub as `KIDS_DOH_URL`, `ADULTS_DOH_URL` and `GATEWAY_ROOT_CA_PEM`. Dev and production each have their own Access application. Both read the same private list at plan time (ADR 0020). |
 | The profiles | `internal/profile`; `site profile kids` and `site profile adult`, or `task profiles` | The same two files the page serves, written on the Mac from the same three settings in the environment. The page's copy is the canonical one. |
 
@@ -72,6 +73,57 @@ Installing a new copy replaces the old one. On an iPhone repeat steps 4.2 and 4.
 If the Gateway root certificate is ever replaced, both profiles carry the old one until they are reinstalled. Put the new `GATEWAY_ROOT_CA_PEM` in GitHub, deploy, and reinstall on every device.
 
 Erasing an iPad removes supervision as well, so section 3 starts again. With the profile on, the iPad cannot be erased from its own Settings; Configurator does it (Actions › Advanced › Erase All Content and Settings).
+
+## Allow a site for the kids
+
+A site the kids need is blocked, and you want to let it through. You can do it from your phone, for good or for an hour. It works on the kids' iPads only.
+
+You need the site's domain, which looks like `example.com`. Leave out `https://` and anything after the next slash. `example.com` covers `www.example.com` too.
+
+Don't allow a search engine or YouTube this way. An allowed site skips the rest of the kids' filter, so SafeSearch or YouTube's Restricted Mode would stop working on it. Only allow a site you know, because the block on harmful sites is skipped too.
+
+### For good
+
+1. Sign in at `https://dash.cloudflare.com` and open **Zero Trust**.
+2. Open **Reusable components**, then **Lists**.
+3. Find **Kids allowed** and choose **Edit**.
+4. Type the domain in **Add entry**, choose **Add**, then **Save**.
+
+Give it a few minutes, then try the site on the iPad. To take a site back, delete it from the same list and save.
+
+### For an hour
+
+1. Sign in at `https://dash.cloudflare.com` and open **Zero Trust**.
+2. Open **Traffic controls**, then **Firewall policies**, then **DNS**.
+3. Find **Kids: allow for an hour** and choose **Edit**. Replace the domain that is there with the one you want. Leave the rest as it is, and choose **Save policy**.
+4. Select the policy and choose **Reset policy duration**. That turns it on for 60 minutes.
+
+If you don't see **Reset policy duration**, choose **Edit** again. Turn the policy on, turn on **Policy duration**, choose **Duration** as the input method, enter 60 minutes and save.
+
+It turns itself off when the hour is up, and you don't have to do anything. The iPad can keep the site for up to five more minutes. The hour runs by the clock: turning the policy off and on again doesn't make it longer. It holds one site at a time, so the next one replaces it.
+
+Your login is for this list and this policy only. It isn't meant to open the logs or any other policy. If it does, tell Craig.
+
+### Craig, once: the invite
+
+This comes after an apply of `infra/zero-trust` that has made the list and the two policies (#285). If the block page of #284 is not applied yet, the same plan shows its changes too; follow [The kids' block page](#the-kids-block-page) for the order with the iPads' profile.
+
+1. In the Cloudflare dashboard, open **Manage Account**, then **Members**, and choose **Invite Members**. Enter the second adult's address.
+2. Add a permission policy with the resource-scoped role for individual Gateway lists that can edit. Under **Scope**, choose **Specific resources**, set **Resource type** to **Gateway lists** and pick **Kids allowed**.
+3. Add another with the role for individual Gateway policies that can edit, the resource type **Gateway policies** and the policy **Kids: allow for an hour**.
+4. If the account doesn't offer these roles, give **Zero Trust Account Lists Admin** instead. It covers every Gateway and Access list and no policy, so the second adult can then allow a site for good, and the hour stays with you.
+5. Record which role you gave in the comment beside the list in `infra/zero-trust/kids_allows.tf`.
+
+Give no role that can read Gateway logs: the adults' logs show full URLs.
+
+None of this has been run yet. The first time, check each of these with the second adult's phone and a kids' iPad:
+
+- [ ] A domain added to **Kids allowed** opens on the iPad within a few minutes.
+- [ ] **Kids: allow for an hour**, turned on for one domain, opens it at once. About an hour later, plus up to five minutes, it is blocked again with nobody acting.
+- [ ] The second adult's login can use **Reset policy duration**. Cloudflare's pages don't say whether a resource-scoped role can.
+- [ ] That login cannot open the Gateway logs or any other policy.
+
+The menu names and roles were checked on 2026-12-24 against Cloudflare's pages on [lists](https://developers.cloudflare.com/cloudflare-one/reusable-components/lists/), [timed DNS policies](https://developers.cloudflare.com/cloudflare-one/traffic-controls/dns-policies/timed-policies/), [granular permissions](https://developers.cloudflare.com/cloudflare-one/traffic-controls/granular-permissions/), [roles](https://developers.cloudflare.com/fundamentals/manage-members/roles/) and the [maximum DNS TTL](https://developers.cloudflare.com/cloudflare-one/traffic-controls/dns-policies/maximum-dns-ttl/), not in the dashboard itself.
 
 ## The kids' block page
 
