@@ -221,6 +221,18 @@ Only signed-in Members with Minecraft access can see a goal’s leaderboard. Sho
 
 In Minecraft Admin, a Member with `minecraft-admin` chooses the activity, target, last day and leaderboard setting for one World at a time. Explain when a change starts over. Only Creative offers Blocks placed: say it counts hand placements, not commands, and needs a Creative stop with placement tracking, and keep the saved goal when that reading is missing. Confirm before replacing an active goal or clearing one. See the [desktop and phone previews](../../docs/design/previews/README.md#family-goals).
 
+## Pass the Build, 2026-12-24 (#246)
+
+A trial, shown only where the site offers it. One card per listed World sits below Family goals and above the joining guide, in the backend's order, so the World's controls stay first. The card borrows the goal card's navy bar and outline. Its words are what a player reads: what changed comes first at body size or larger, then **Next step** under its own small heading, then the note's age. Show the age and never the writer. The reader's own note says **You left this 3 hours ago**.
+
+A stopped World's card is the same as any other's. With no note, it says so and offers **Leave the first note**. **Leave the next note** opens two fields in the card, **What changed** and **Next step (optional)**, each with the room left under it. Only that card grows. **Withdraw** is on the reader's own note alone and asks on the card first, as a stop does. Use quiet buttons to open and withdraw, and the custard face only for the button that sends.
+
+When a newer note got there first, show it in the card above the form, say so in the form, and keep the Member's words. The button becomes **Leave mine instead**, so replacing somebody's note always takes a second press that names it. A failure says what happened to the words.
+
+Loading says nothing. A failed read is one line with **Try again** inside this section. Neither moves what the Member is using, and Start, Stop, Copy address and the joining guide never wait for a note. When the signed-in Member changes, or access ends, no note and no draft from before stays on the screen.
+
+Focus goes to the first field when the form opens, to the field or line that explains a refusal, and to **Leave the next note** once a note is saved or withdrawn. Say a save and a withdrawal through the page's one live region. Fields are at least 1rem so a phone does not zoom, and targets are 44px. On a phone the cards stack.
+
 ## Minecraft Admin, 2026-12-22
 
 The admin page keeps the mod grid. Its five sections are Mods, Goals, Players, Operators and Backups. Each has a heading and a way back to the section links. A link to a section also works when the page has to check access before it can show that heading. World headings include the section in their accessible names. Use body weight for section introductions, empty states and plain counts. Keep links and headings prominent. Use navy outlines without shadows on the section and mod lists.
