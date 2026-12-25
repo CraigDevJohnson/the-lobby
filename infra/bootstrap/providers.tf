@@ -6,11 +6,11 @@ provider "aws" {
 
   default_tags {
     tags = {
-      (local.site_tag_key) = local.site_tag_value
-      Environment          = "shared"
-      ManagedBy            = "opentofu"
-      Repo                 = "the-lobby"
-      project              = "the-lobby" # the cost allocation tag every workload carries (aws-design G10)
+      (local.site_tag_key)    = local.site_tag_value
+      Environment             = "shared"
+      ManagedBy               = "opentofu"
+      Repo                    = "the-lobby"
+      (local.project_tag_key) = local.project_tag_value # the cost allocation tag every workload carries (aws-design G10)
     }
   }
 }

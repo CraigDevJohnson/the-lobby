@@ -94,7 +94,7 @@ Answer `yes` when asked to copy the state. A `tofu plan` straight after should s
    tofu apply
    ```
 
-   The budget is created on the first apply but matches no cost until the `Site` tag is activated as a cost allocation tag from the management account; see [Cost control](#cost-control).
+   The budget filters on the `project` tag, which must be active as a cost allocation tag in the management account; see [Cost control](#cost-control).
 
    The apply prints three role ARNs (`pr_planner_role_arn`, `dev_deployer_role_arn`, `prod_deployer_role_arn`). The workflows in `.github/` use them; `docs/pipeline.md` says where they go. On a fresh account, leave `api_gateway_api_ids` empty for this first apply and do not give GitHub the deployer role ARNs yet. The roles then have no API write authority and no collection-level authority to create an API or custom domain. Apply each environment once with the administrator profile as step 3 describes, copy its `tofu output -raw api_id` into `bootstrap.auto.tfvars`, and apply `bootstrap` again before enabling either deployer in GitHub.
 
@@ -381,15 +381,13 @@ The planner counts as dev, since pull requests only ever plan dev. With the plan
 
 ## Cost control
 
-`bootstrap/budget.tf` creates the budget `the-lobby-monthly`: $5 a month on everything tagged `Site = craigdevjohnson.com`, which every root sets through `default_tags`. It emails `budget_email` twice: when the month's spend passes $5, and when the forecast for the month does.
+`bootstrap/budget.tf` creates the budget `the-lobby-monthly`: $5 a month on everything tagged `project = the-lobby`, which every root that makes AWS resources sets through `default_tags`. It emails `budget_email` twice: when the month's spend passes $5, and when the forecast for the month does.
 
-A budget can only filter on a tag that is active as a *cost allocation tag*. This account belongs to an AWS Organization, so only the management account can activate one, and AWS only allows it once the tag has shown up in billing data, up to 24 hours after the first tagged resource exists. Run once, from the management account:
+A budget can only filter on a tag that is active as a *cost allocation tag*, and only the organization's management account can activate one. `project` has been active since 2026-09-29. The `Site` tag, which the site's resources also carry, is not active, so a filter on it matches no cost.
 
-```sh
-aws ce update-cost-allocation-tags-status --profile mgmt-admin --cost-allocation-tags-status TagKey=Site,Status=Active
-```
+The Tool backends stay out of this budget, because none of them carries `project = the-lobby`. The soccer backend, for example, carries `project = soccer`.
 
-Until then the budget exists but matches no cost. Budgets and Cost Explorer are global services; the AWS provider sends their calls to us-east-1 by itself, so the root keeps its single us-west-2 provider.
+Budgets and Cost Explorer are global services; the AWS provider sends their calls to us-east-1 by itself, so the root keeps its single us-west-2 provider.
 
 The other cost brake, the concurrency cap on the Lambda, lives in `modules/site`.
 
@@ -414,6 +412,6 @@ tofu init -backend=false
 tofu test
 ```
 
-The tests mock the providers, so they run without credentials and touch nothing. The zero-trust tests check that both locations answer DNS over HTTPS only, that every DNS policy is scoped to a location, that the enrollment application allows exactly the adults by one-time code, that decryption and the proxies follow `inspect_https` while the certificate stays selected, that every DNS location sets the fields provider 5.x cannot leave unknown, and that the Do Not Inspect policy for named apps exists only when apps are named; `task infra:zero-trust:scope` checks that the root declares nothing but Cloudflare Zero Trust types. The bootstrap tests check that each role trusts exactly its own GitHub subject, that the planner's own policy holds no write action and reads only dev's state, that each role's inline policies fit the quota and allow only the three required reads on the shared list outside its state, that each deployer's API Gateway writes name its exact API, domain and tag identities, that the dev deployer has an exact production deny, that each deployer names only its own environment's other resources and state, its EventBridge rules included, and that the budget is $5 on the `Site` tag. These assertions inspect generated policy JSON; the mocked provider does not simulate AWS authorization or API Gateway service behavior.
+The tests mock the providers, so they run without credentials and touch nothing. The zero-trust tests check that both locations answer DNS over HTTPS only, that every DNS policy is scoped to a location, that the enrollment application allows exactly the adults by one-time code, that decryption and the proxies follow `inspect_https` while the certificate stays selected, that every DNS location sets the fields provider 5.x cannot leave unknown, and that the Do Not Inspect policy for named apps exists only when apps are named; `task infra:zero-trust:scope` checks that the root declares nothing but Cloudflare Zero Trust types. The bootstrap tests check that each role trusts exactly its own GitHub subject, that the planner's own policy holds no write action and reads only dev's state, that each role's inline policies fit the quota and allow only the three required reads on the shared list outside its state, that each deployer's API Gateway writes name its exact API, domain and tag identities, that the dev deployer has an exact production deny, that each deployer names only its own environment's other resources and state, its EventBridge rules included, and that the budget is $5 on the `project` tag. These assertions inspect generated policy JSON; the mocked provider does not simulate AWS authorization or API Gateway service behavior.
 
 `task infra:check` runs all of these. It also runs `infra/inputs_test.sh`, which runs `infra/inputs.sh` against a stand-in for the `aws` command and checks that a pull writes mode 600, prints no file's content and leaves a local file that differs alone without `FORCE=1`, that a push refuses a path outside the four, and that an `aws` call that fails is an error and is not taken for a missing file ([Private input files](#private-input-files)). And it runs `.github/scripts/tofu_test.sh`, which runs the pipeline's `.github/scripts/tofu.sh` against a stand-in for the `tofu` command and checks that a plan is neither saved nor applied, that an apply applies exactly the plan it saved, that it refuses a plan that deletes or replaces the API or the custom domain and still applies one that deletes what sits under them, that a saved plan it cannot read is not applied, that production refuses a different or missing Family devices list revision, and that no private plan details are printed ([Replacing or removing an API or its custom domain](#replacing-or-removing-an-api-or-its-custom-domain)). The same file runs the deploy's `.github/scripts/smoke.sh` against a stand-in for `curl` and checks that each broken answer fails it and that it never prints the API's address.

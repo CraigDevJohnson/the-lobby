@@ -547,7 +547,7 @@ run "unrecorded_replacement_api_ids_fail_closed" {
   }
 }
 
-run "budget_is_five_dollars_on_the_site_tag" {
+run "budget_is_five_dollars_on_the_project_tag" {
   command = plan
 
   assert {
@@ -563,9 +563,9 @@ run "budget_is_five_dollars_on_the_site_tag" {
   assert {
     condition = anytrue([
       for filter in aws_budgets_budget.monthly.cost_filter :
-      filter.name == "TagKeyValue" && contains(filter.values, "user:Site$craigdevjohnson.com")
+      filter.name == "TagKeyValue" && filter.values == tolist(["user:project$the-lobby"])
     ])
-    error_message = "The budget must filter on the Site = craigdevjohnson.com tag."
+    error_message = "The budget must filter on the project = the-lobby tag alone, which billing reads. Site is not active for cost allocation."
   }
 
   assert {
