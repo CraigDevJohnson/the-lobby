@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- A Member can remember up to ten Teams on Let’s Plan Soccer, up from five. **Choose these teams** loads all ten, and the daily Google Calendar and iCloud Calendar updates include every one of them. An eleventh Team is refused, so the limit stays at ten (#416).
 - The kids’ profile is version 3 now, so Apple Configurator shows which copy an iPad has. After the profile is updated, restart the kids’ iPad: a Private Relay session that is already running keeps Safari past the filter until it restarts. Family devices says so (#408).
 - On a kids’ iPad, iCloud Private Relay could carry Safari past the family filter to a site the filter blocks. The kids’ profile now turns Private Relay off on supervised iPads. Each iPad needs the updated **kids’ profile** from Family devices, installed again, before the change applies (#404).
 - Craig can choose who else edits a managed wish list, so a second parent can keep a child’s list. Open **List settings** on the list, then **Editors**. An editor changes, shares and moves wishes on that list as on their own. The list tells its editors who else edits it, by the names of their own lists. Privacy says who can edit a managed list (#262, ADR 0019).
