@@ -84,6 +84,7 @@ func TestLookupsAreForwarded(t *testing.T) {
 		{"/api/soccer/teams/123456", "/teams/123456", ""},
 		{"/api/soccer/teams/123456/next", "/teams/123456/next", ""},
 		{"/api/soccer/divisions", "/divisions", ""},
+		{"/api/soccer/league", "/league", ""},
 		{"/api/soccer/divisions/987/teams", "/divisions/987/teams", ""},
 	} {
 		res, body := do(t, http.MethodGet, site.URL+c.get, "")

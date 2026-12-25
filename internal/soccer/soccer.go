@@ -77,6 +77,7 @@ type Tool struct {
 }
 
 func (t *Tool) Routes(r chi.Router) {
+	r.Get("/api/soccer/league", t.league)
 	r.Get("/api/soccer/teams", t.searchTeams)
 	r.Get("/api/soccer/teams/{teamID}", t.team)
 	r.Get("/api/soccer/teams/{teamID}/next", t.next)
@@ -119,6 +120,13 @@ const (
 	maxRequestBody  = 64 << 10
 	maxResponseBody = 4 << 20
 )
+
+// GET /api/soccer/league: whether the league's schedule service is answering,
+// so the page can warn as it opens. The backend answers from what it last
+// heard and seldom asks the league.
+func (t *Tool) league(w http.ResponseWriter, r *http.Request) {
+	t.forward(w, r, http.MethodGet, "/league", nil)
+}
 
 // GET /api/soccer/teams?q=rovers
 func (t *Tool) searchTeams(w http.ResponseWriter, r *http.Request) {

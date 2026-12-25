@@ -5,6 +5,16 @@ import type { TeamSummary } from "./logic";
 // The league's own site, for when its schedule service is not answering.
 const LEAGUE_SITE = "https://www.letsplaysoccer.com/";
 
+const LEAGUE_DOWN = "The league’s schedule service isn’t answering.";
+
+function CheckTheLeague() {
+  return (
+    <>
+      You can check <a href={LEAGUE_SITE}>Let’s Play Soccer</a> in the meantime.
+    </>
+  );
+}
+
 // A button that a line replaces once it has worked ("Added", "Remembered")
 // hands that line its focus, so Tab goes on from where the button was.
 // press(key) marks the button pressed, and drop(key) unmarks one that
@@ -51,9 +61,9 @@ type Down = {
 export function LeagueDown({ onRetry, what = "Teams and games can’t be looked up until it’s back.", retryFor, retryRef }: Down) {
   return (
     <div className="soccer-notice soccer-alert" role="alert">
-      <p className="soccer-notice-title">The league’s schedule service isn’t answering.</p>
+      <p className="soccer-notice-title">{LEAGUE_DOWN}</p>
       <p>
-        {what} You can check <a href={LEAGUE_SITE}>Let’s Play Soccer</a> in the meantime.
+        {what} <CheckTheLeague />
       </p>
       {onRetry && (
         <button ref={retryRef} type="button" className="quiet-button" onClick={onRetry}>
@@ -62,6 +72,29 @@ export function LeagueDown({ onRetry, what = "Teams and games can’t be looked 
         </button>
       )}
     </div>
+  );
+}
+
+// The same outage, said before anyone has looked anything up. The backend may
+// still find Teams in the list it keeps, but games always come from the league.
+export function LeagueWarning() {
+  return (
+    <div className="soccer-notice soccer-alert" role="status">
+      <p className="soccer-notice-title">{LEAGUE_DOWN}</p>
+      <p>
+        You may still find your Team, but its games won’t load until the league is back. Calendars you’ve already set
+        up keep their games. <CheckTheLeague />
+      </p>
+    </div>
+  );
+}
+
+// One Team's games didn't load because of the league.
+export function LeagueDownForTeam() {
+  return (
+    <>
+      {LEAGUE_DOWN} <CheckTheLeague />
+    </>
   );
 }
 
