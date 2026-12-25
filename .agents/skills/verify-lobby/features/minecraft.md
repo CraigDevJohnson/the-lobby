@@ -482,7 +482,7 @@ lobby-verify file minecraft-stand-in.log --match "note" --none
 
 ### The Build notes trial (`mc-note-trial`)
 
-This sets up #246's decision test: three invented handoffs across two Worlds, one on the stopped World and one that a newer, conflicting note overtook. Use a fresh run and define `play_as` and `write_note` as above. cat@example.test is the second reader.
+This sets up #246's decision test: three invented handoffs across two Worlds, one on the stopped World and one that a newer, conflicting note overtook. Each note says where its build is, as the form asks. Use a fresh run and define `play_as` and `write_note` as above. cat@example.test is the second reader.
 
 ```sh
 lobby-verify cli -- site member add ann@example.test minecraft
@@ -491,18 +491,18 @@ lobby-verify cli -- site member add cat@example.test minecraft
 # 1. Survival, which is stopped.
 play_as ann@example.test
 lobby-verify browser click --role button --name "Leave the first note on Survival"
-write_note Survival "The bridge has two pillars on the north bank. Spare stone is in the chest by the tent." "Build the third pillar, then lay the deck."
+write_note Survival "The bridge over the river north of spawn, at x 120 z -340, has two pillars on the north bank. Spare stone is in the chest by the tent." "Build the third pillar, then lay the deck."
 lobby-verify browser click --role button --name "Leave note"
 lobby-verify browser expect --role status --text "Your note is on Survival."
 # 2. Creative.
 lobby-verify browser click --role button --name "Leave the first note on Creative"
-write_note Creative "The lighthouse has walls up to the first window." "Add the window frames."
+write_note Creative "The lighthouse on the east cliff, at x 410 z 95, has walls up to the first window." "Add the window frames."
 lobby-verify browser click --role button --name "Leave note"
 lobby-verify browser expect --role status --text "Your note is on Creative."
 # 3. Ann goes on with Creative's note, and Bo's newer one gets there first. Ann reads it and lets it stand.
 lobby-verify browser click --role button --name "Leave the next note on Creative"
-write_note Creative "The lighthouse has window frames." "Put glass in them."
-lobby-verify http POST /api/minecraft/notes --as bo@example.test --header "Content-Type: application/json" --data '{"world":"creative","changed":"The lighthouse has a glass lamp room on top.","next":"Run the stairs up to the lamp room.","revision":1}' --expect-status 200
+write_note Creative "The lighthouse on the east cliff has window frames." "Put glass in them."
+lobby-verify http POST /api/minecraft/notes --as bo@example.test --header "Content-Type: application/json" --data '{"world":"creative","changed":"The lighthouse on the east cliff, at x 410 z 95, has a glass lamp room on top.","next":"Run the stairs up to the lamp room.","revision":1}' --expect-status 200
 lobby-verify browser click --role button --name "Leave note"
 lobby-verify browser expect --role button --name "Leave mine instead"
 lobby-verify browser click --role button --name "Discard draft"
