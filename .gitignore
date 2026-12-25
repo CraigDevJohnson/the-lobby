@@ -28,7 +28,7 @@ web/dist-ssr/
 /web/.gitignore
 /web/.impeccable/live/
 
-# Evidence from the verify-lobby skill's runs (.agents/skills/verify-lobby)
+# Evidence from the verify-lobby and inspect-dev skills (.agents/skills/)
 /.verify/
 
 # OpenTofu
