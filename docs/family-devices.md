@@ -68,7 +68,7 @@ Optionally, later, `lock_client = true` in the same file and another apply (`inf
 
 ## 6. Reinstalling or updating a profile
 
-Installing a new copy replaces the old one. On an iPhone repeat steps 4.2 and 4.3. On an iPad the profile prevents manual installation of more profiles and blocks its own removal. To update it, connect the iPad to the Mac and add the new file in Configurator.
+Installing a new copy replaces the old one. On an iPhone repeat steps 4.2 and 4.3. On an iPad the profile prevents manual installation of more profiles and blocks its own removal. To update it, connect the iPad to the Mac and add the new file in Configurator. Configurator reports the installed profile's version with its name (`cfgutil get configurationProfiles` prints `Family iPad v3`): the kids' profile is version 3 since it turned iCloud Private Relay off (#404), and the adults' is version 1. A lower number means the device still has an older copy. After an update to the kids' profile, restart the iPad: a Private Relay session that is already running goes on until then.
 
 If the Gateway root certificate is ever replaced, both profiles carry the old one until they are reinstalled. Put the new `GATEWAY_ROOT_CA_PEM` in GitHub, deploy, and reinstall on every device.
 
@@ -141,7 +141,7 @@ Applied the other way round, a blocked site shows a certificate warning until th
 
 With Private Relay on, Safari opens a site through Apple's relay whenever its lookup gets an address. The block page's answer is an address, so Safari opened the real site that the filter had blocked. The iPad's lookups still appear as blocked in the Gateway DNS log, and other apps stay blocked. Two things turn Relay off for the kids:
 
-- The kids' profile turns it off on a supervised iPad. An iPad that got its profile before this needs the profile again (section 6).
+- The kids' profile turns it off on a supervised iPad. An iPad that got its profile before this needs the profile again (section 6), and then a restart: on both iPads Safari kept opening blocked sites through the Relay session it already had, until the iPad was restarted.
 - The policy "Family kids: block iCloud Private Relay" (`infra/zero-trust`) stops the Kids location from resolving [the two names Apple gives](https://developer.apple.com/support/prepare-your-network-for-icloud-private-relay/) for turning Relay off on a network. It shows no block page, because that answer would be an address too. It is meant for an iPad that is not supervised, and it is not proven yet: Apple asks for a "no such name" or an empty answer, and Gateway answers a block with `0.0.0.0`. After the apply, run the check below on an iPad without the profile's restriction. If Relay stays on, only supervision and the profile turn it off.
 
 To check an iPad, open `https://www.cloudflare.com/cdn-cgi/trace` in Safari there and on a Mac on the same Wi-Fi. A different `ip=` line on the iPad that changes when the page reloads means Relay is still on.
