@@ -43,7 +43,16 @@ export type Share = ShareSettings & { token: string };
 export type ShareAction = "enable" | "update" | "replace" | "revoke";
 export type ReceivedAction = "receive" | "restore" | "remove";
 export type ListInput = ListDetails & { notes: string; links: string[]; wishes: WishInput[] };
-export type WishList = ListDetails & { notes: string; links: string[]; wishes: Wish[]; received: WishInput[]; editable: boolean; share?: Share };
+// Who else edits a managed list besides Craig and the reader: the names of
+// their own wish lists, and how many have no list to be named by.
+export type Editors = { names: string[]; unnamed: number };
+// editors is there for someone who can edit a managed list, once the family's
+// lists or a change to the editors has said who they are.
+export type WishList = ListDetails & { notes: string; links: string[]; wishes: Wish[]; received: WishInput[]; editable: boolean; share?: Share; editors?: Editors };
+// Someone Craig can choose as an editor of one managed list. name is their
+// own wish list's.
+export type Candidate = { email: string; name?: string; assigned: boolean };
+export type Candidates = { revision: number; members: Candidate[] };
 export type SharedList = { name: string; notes: string; links: string[]; wishes: Wish[] };
 export type MovedWish = { source: WishList; destination: WishList };
 export type Family = { lists: WishList[]; canManage: boolean; game: boolean };
@@ -60,6 +69,7 @@ export const limit = {
   quantity: 10,
   links: 4,
   linksBytes: 1024,
+  editors: 10,
 };
 
 const unavailable: Problem = {
@@ -68,8 +78,10 @@ const unavailable: Problem = {
   message: "We couldn’t reach Wish Lists. Try again.",
 };
 
+export const noLongerEditor = "You can’t edit this list anymore.";
+
 const saveProblems: Record<string, string> = {
-  not_editable: "This list can’t be edited right now.",
+  not_editable: noLongerEditor,
   unavailable: "Wish Lists aren’t available right now. Try again in a moment.",
 };
 
@@ -224,17 +236,39 @@ function parseShare(value: unknown): Share | null {
   return { token: value.token, showNotes: value.show_notes, showListNotes: listNotes };
 }
 
+function revisionNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+}
+
+function parseEditors(value: unknown): Editors | null {
+  if (!record(value) || !Array.isArray(value.names) || !value.names.every((name) => typeof name === "string")) return null;
+  const { names, unnamed = 0 } = value;
+  return count(unnamed) ? { names, unnamed } : null;
+}
+
+function parseCandidate(value: unknown): Candidate | null {
+  if (!record(value) || typeof value.email !== "string" || !optionalText(value.name) || typeof value.assigned !== "boolean") return null;
+  return { email: value.email, name: value.name, assigned: value.assigned };
+}
+
+function parseCandidates(value: unknown): Candidates | null {
+  if (!record(value) || !revisionNumber(value.revision) || !Array.isArray(value.members)) return null;
+  const members = value.members.map(parseCandidate).filter((member) => member !== null);
+  return members.length === value.members.length ? { revision: value.revision, members } : null;
+}
+
 function parseList(value: unknown): WishList | null {
   if (!record(value)) return null;
   const { id, kind, name, notes, revision, editable } = value;
   if (!opaqueID(id) || (kind !== "personal" && kind !== "managed") || typeof name !== "string" || !optionalText(notes)) return null;
-  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1 || typeof editable !== "boolean") return null;
+  if (!revisionNumber(revision) || typeof editable !== "boolean") return null;
   const wishes = parseWishes(value.wishes, parseWish);
   const received = editable && value.received !== undefined ? parseWishes(value.received, parseWishInput) : [];
   const share = value.share === undefined ? undefined : parseShare(value.share);
   const links = parseLinks(value.links);
-  if (wishes === null || received === null || share === null || links === null) return null;
-  return { id, kind, name, notes: notes ?? "", links, revision, editable, wishes, received, share };
+  const editors = value.editors === undefined ? undefined : parseEditors(value.editors);
+  if (wishes === null || received === null || share === null || links === null || editors === null) return null;
+  return { id, kind, name, notes: notes ?? "", links, revision, editable, wishes, received, share, editors };
 }
 
 function parseFamily(value: unknown): Family | null {
@@ -321,6 +355,14 @@ export function moveWishToList(from: ListDetails, to: ListDetails, wishID: strin
     if (!source || !destination || source.id !== from.id || destination.id !== to.id) return null;
     return { source, destination };
   });
+}
+
+export function loadEditors(listID: string, signal?: AbortSignal) {
+  return request(`/api/wish/editors?id=${listID}`, { signal }, parseCandidates);
+}
+
+export function setEditors(listID: string, revision: number, emails: string[]) {
+  return request("/api/wish/editors", json("POST", { id: listID, revision, emails }), parseList);
 }
 
 export function setPurchase(listID: string, wishID: string, change: PurchaseChange) {

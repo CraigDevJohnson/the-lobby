@@ -1,4 +1,4 @@
-import { limit, type ListInput, type WishInput, type WishList } from "./api.ts";
+import { limit, type Editors, type ListInput, type WishInput, type WishList } from "./api.ts";
 
 // removing marks a saved wish's form that is asking whether to remove the
 // wish, as a step over the draft, which stays in the form out of sight.
@@ -135,6 +135,29 @@ export function moveSharing(wish: WishInput, from: WishList, to: WishList): stri
   if (!to.share) return from.share ? "The wish will no longer appear on this list’s share link." : "";
   const notes = !wish.notes ? "" : to.share.showNotes ? " and its notes" : " without its notes";
   return `Anyone with the link to ${to.name}’s list will see this wish${notes}.`;
+}
+
+// The lists with the saved ones in place of those the page had. Only a change
+// to a list's editors says who they are, so after any other the page keeps the
+// names it has, unless the reader has stopped being one of them.
+export function withSaved(lists: readonly WishList[], saved: readonly WishList[]): WishList[] {
+  const had = new Map(lists.map((list) => [list.id, list]));
+  for (const list of saved) {
+    const kept = list.editable ? had.get(list.id)?.editors : undefined;
+    had.set(list.id, { ...list, editors: list.editors ?? kept });
+  }
+  return [...had.values()];
+}
+
+const inWords = new Intl.ListFormat("en-US", { type: "conjunction" });
+
+// Who else edits a managed list, for the line in its header, or nothing when
+// nobody does. Craig edits every managed list, so any other editor reads that
+// name first.
+export function editorsLine({ names, unnamed }: Editors, canManage: boolean): string {
+  const others = canManage ? [...names] : ["Craig", ...names];
+  if (unnamed > 0) others.push(`${unnamed} other ${unnamed === 1 ? "person" : "people"}`);
+  return others.length > 0 ? `Also edited by ${inWords.format(others)}` : "";
 }
 
 function sameLinks(a: readonly string[], b: readonly string[]): boolean {
