@@ -222,6 +222,11 @@ func gamesFile(games ...game) string {
 func newICloudSite(t *testing.T) (*memberSite, *fakeICloud) {
 	t.Helper()
 	m := newMemberSite(t)
+	return m, m.offerICloud(t)
+}
+
+func (m *memberSite) offerICloud(t *testing.T) *fakeICloud {
+	t.Helper()
 	f := &fakeICloud{events: map[string]map[string]string{}}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
@@ -230,7 +235,7 @@ func newICloudSite(t *testing.T) (*memberSite, *fakeICloud) {
 	key := bytes.Repeat([]byte{7}, 32)
 	m.tool.ICloudKey = func(context.Context) ([]byte, error) { return key, nil }
 	m.league.file = gameFile("101", "102")
-	return m, f
+	return f
 }
 
 func (m *memberSite) icloudConnect(t *testing.T, password string) (int, map[string]any) {
