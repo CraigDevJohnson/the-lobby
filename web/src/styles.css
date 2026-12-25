@@ -884,6 +884,32 @@ a:hover {
   background: var(--seafoam);
 }
 
+/* Pause lights sits with Your devices and Sign out, across from the name. On
+   a phone it shares the name's row and they drop beneath it. */
+.lobby-lights {
+  margin-inline: auto 0.5rem;
+}
+
+@media (max-width: 45rem) {
+  .lobby-lights {
+    margin-right: 0;
+  }
+}
+
+/* The name fills its row here, so the control starts the next one. */
+@media (max-width: 22rem) {
+  .lobby-lights {
+    margin-left: 0;
+  }
+}
+
+/* The lights never move here, so there is nothing to pause. */
+@media (prefers-reduced-motion: reduce) {
+  .lobby-lights {
+    display: none;
+  }
+}
+
 .lobby-cabinet .lobby-header :focus-visible,
 .lobby-cabinet .lobby-footer :focus-visible {
   outline-color: var(--custard);

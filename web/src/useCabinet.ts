@@ -29,7 +29,7 @@ const TILE_LINE = 2; // the tile's navy outline
 const EXPO_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
 
 type Frame = { x0: number; y0: number; x1: number; y1: number };
-type Cabinet = { show(tools: boolean): void; destroy(): void };
+type Cabinet = { pause(paused: boolean): void; show(tools: boolean): void; destroy(): void };
 type Point = { x: number; y: number };
 
 const boxOf = (el: Element): Box => {
@@ -169,7 +169,7 @@ function setup(root: HTMLElement): Cabinet {
   const screen = root.querySelector<HTMLElement>(".lobby-collection");
   const marquee = root.querySelector<HTMLElement>(".lobby-marquee");
   const deck = root.querySelector<HTMLElement>(".cabinet-deck");
-  if (!screen || !marquee || !deck) return { show() {}, destroy() {} };
+  if (!screen || !marquee || !deck) return { pause() {}, show() {}, destroy() {} };
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const still = () => reduced.matches;
@@ -358,7 +358,7 @@ function setup(root: HTMLElement): Cabinet {
     raceTimer = window.setTimeout(() => light({ answer: null }), ms);
   }
 
-  // A flash ends itself. The names match only the one still showing.
+  // A flash that a race or a second flash replaced is not the answer any more.
   function onFlashEnd(e: AnimationEvent) {
     if (e.animationName === `marquee-${facts.answer}`) light({ answer: null });
   }
@@ -754,6 +754,9 @@ function setup(root: HTMLElement): Cabinet {
   for (const [target, type, fn, options] of on) target.addEventListener(type, fn, options);
 
   return {
+    pause(paused) {
+      light({ paused });
+    },
     show(tools) {
       light({ shown: tools, answer: null });
       if (tools) race(ARRIVAL_RACE_MS);
@@ -773,7 +776,8 @@ function setup(root: HTMLElement): Cabinet {
 
 // `ready` is true while the Member's Tools are on screen. The marquee races
 // each time they arrive, and rests when a failed re-check takes them away.
-export function useCabinet(root: RefObject<HTMLElement | null>, ready: boolean) {
+// `paused` keeps it still whatever happens.
+export function useCabinet(root: RefObject<HTMLElement | null>, ready: boolean, paused: boolean) {
   const cabinet = useRef<Cabinet | null>(null);
 
   useEffect(() => {
@@ -785,6 +789,10 @@ export function useCabinet(root: RefObject<HTMLElement | null>, ready: boolean) 
       cabinet.current = null;
     };
   }, [root]);
+
+  useEffect(() => {
+    cabinet.current?.pause(paused);
+  }, [paused]);
 
   useEffect(() => {
     cabinet.current?.show(ready);
