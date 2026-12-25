@@ -65,6 +65,8 @@ A second group needs more than a second record. Taking `foundry` away and removi
 
 If the Owner saves the group while a Member in it is being removed, the ended membership can be written back after the cleanup. It lets nobody read or write, and the Owner's answer leaves it out. Its address stays in the record until the Owner next saves the group.
 
+A card or a draft that the site drops stays in the table's recovery window. The table keeps 35 days of point-in-time recovery (`infra/modules/site/dynamodb.tf`). Until they pass, the dropped text can be read from a restored copy of the table, which takes the Owner's admin profile. The site never reads one. [Restore the table](../pipeline.md#restore-the-table) never copies a recap back, so a restore publishes nothing and brings back no draft. The Privacy page says that a recovery copy is used only for a list lost by mistake and for Member records (#424).
+
 The time an answer takes is not made the same for everyone. While a card is published, the guard's extra read also happens for a Member with `foundry` outside the group. Timing many answers could tell that Member that a card is up. It could not tell them the text or who is in the group. Nobody has measured it.
 
 The previous version of the site does not know the recap. While it runs nobody can read a card. If it takes `foundry` from the writer, the published card stays in the record. The guard hides it from this version for as long as the writer lacks the grant, but giving the grant back shows it again. If it removes a Member, their membership, and the writer's card and draft, stay in the record until the Owner next saves the group. The guard hides that card for good.
