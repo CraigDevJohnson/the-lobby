@@ -95,9 +95,18 @@ func (d *Dynamo) ClearMinecraftGoal(ctx context.Context, by GoalEditor, world st
 func (d *Dynamo) writeMinecraftGoal(ctx context.Context, by GoalEditor, g MinecraftGoal) (MinecraftGoal, error) {
 	read := g.Revision
 	g.Revision++
-	item, err := attributevalue.MarshalMap(newMinecraftGoalItem(g))
+	if err := d.writeOverRevision(ctx, by, newMinecraftGoalItem(g), read); err != nil {
+		return MinecraftGoal{}, fmt.Errorf("write minecraft goal: %w", err)
+	}
+	return g, nil
+}
+
+// writeOverRevision puts a World's record in place of the revision its writer
+// read, none for 0, while the writer is still the Member the request checked.
+func (d *Dynamo) writeOverRevision(ctx context.Context, by WishEditor, record any, read int64) error {
+	item, err := attributevalue.MarshalMap(record)
 	if err != nil {
-		return MinecraftGoal{}, err
+		return err
 	}
 	condition, names, values := "attribute_not_exists(#id)", map[string]string{"#id": "id"}, map[string]types.AttributeValue(nil)
 	if read > 0 {
@@ -113,20 +122,17 @@ func (d *Dynamo) writeMinecraftGoal(ctx context.Context, by GoalEditor, g Minecr
 	var canceled *types.TransactionCanceledException
 	if errors.As(err, &canceled) {
 		// DynamoDB lists CancellationReasons in TransactItems order: the
-		// Member's fence, then the goal.
+		// Member's fence, then the record.
 		for i, reason := range canceled.CancellationReasons {
 			if aws.ToString(reason.Code) == "ConditionalCheckFailed" {
 				if i == 0 {
-					return MinecraftGoal{}, ErrAccessChanged
+					return ErrAccessChanged
 				}
-				return MinecraftGoal{}, ErrConflict
+				return ErrConflict
 			}
 		}
 	}
-	if err != nil {
-		return MinecraftGoal{}, fmt.Errorf("write minecraft goal: %w", err)
-	}
-	return g, nil
+	return err
 }
 
 func (m *Memory) GetMinecraftGoal(_ context.Context, world string) (MinecraftGoal, error) {
