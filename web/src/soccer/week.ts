@@ -207,7 +207,8 @@ async function within<T>(ms: number, stop: AbortSignal, read: (signal: AbortSign
 // reads four schedules at once and leaves one free.
 export const READS_AT_ONCE = 4;
 
-function turns(limit: number) {
+// Lets limit reads run at once. The rest wait their turn, in order.
+export function turns(limit: number) {
   let free = limit;
   const waiting: (() => void)[] = [];
   return async <T>(read: () => Promise<T>): Promise<T> => {

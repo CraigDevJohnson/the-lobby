@@ -50,13 +50,18 @@ import {
   type TeamSummary,
 } from "./logic";
 import { Dots, Icon, LeagueDown, ToolDown } from "./parts";
+import { READS_AT_ONCE, turns } from "./week";
 import "../ToolWorlds.css";
 import { Identity } from "../Identity";
 
 type TeamAnswer = TeamSchedule | { problem: Problem };
 
+// A Team link, and Choose these teams with ten Remembered teams, ask for ten
+// Teams together, and the site refuses what it has no room for (week.ts).
+const inTurn = turns(READS_AT_ONCE);
+
 const readTeam = (id: string): Promise<TeamAnswer> =>
-  loadTeamOrLastKnown(id).catch((err: unknown) => ({ problem: problemOf(err) }));
+  inTurn(() => loadTeamOrLastKnown(id)).catch((err: unknown) => ({ problem: problemOf(err) }));
 
 // The Let's Plan Soccer screen (.impeccable/surfaces/route-soccer.md): find Boise
 // Teams, review their games, then take them to a calendar as a download or a
@@ -392,8 +397,7 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
 
   // Remembered teams chosen into the builder, as far as it has room. The newest
   // Team of each goes in at once. Its Session before may still have games, so
-  // that Team is read next, and goes in too when it adds some. It waits for the
-  // newest, so no more reads are out at once than there are teams to choose.
+  // that Team is read next, and goes in too when it adds some.
   const chooseRemembered = async (teams: readonly TeamSummary[]) => {
     const newest = teams.filter((t) => !added.has(t.id)).slice(0, Math.max(0, MAX_TEAMS - picks.teams.length));
     await Promise.all(newest.map((t) => choose(t)));
