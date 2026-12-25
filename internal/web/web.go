@@ -283,7 +283,7 @@ func (h *Handler) signin(w http.ResponseWriter, r *http.Request) {
 		signinProblem(w, r, signinFailed)
 		return
 	}
-	if _, err := h.Sessions.Start(r.Context(), w, id.Email); err != nil {
+	if _, err := h.Sessions.Start(r.Context(), w, r, id.Email); err != nil {
 		h.Log.Error("start session", "err", err)
 		signinProblem(w, r, signinFailed)
 		return

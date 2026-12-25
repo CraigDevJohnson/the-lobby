@@ -170,7 +170,7 @@ Each browser command prints the page as it is afterwards, one node a line: `role
 | `browser select --option LABEL` | Chooses an option of a dropdown by its label. |
 | `browser fresh` | Becomes another person's browser: no cookies, no storage, a blank page. |
 | `browser return` | Goes to another tab and comes back, so the page is hidden and then shown again. It fails in a browser that does not hide a tab behind another. With `--as EMAIL`, that Member signed in on the other tab. |
-| `browser device` | Becomes another device from here on: `--width 320 --height 640` is a phone's window, `--text 32` a larger default text size, `--time-zone Pacific/Auckland` a device set to that zone. What is left out stays as it was. `--reset` is the run's own browser again: 1280 by 900, 16 px text, this computer's zone. The page loads again as that device, and the command prints what the page then reads. |
+| `browser device` | Becomes another device from here on: `--width 320 --height 640` is a phone's window, `--text 32` a larger default text size, `--time-zone Pacific/Auckland` a device set to that zone, `--user-agent "Mozilla/5.0 ..."` a browser that describes itself so. What is left out stays as it was. `--reset` is the run's own browser again: 1280 by 900, 16 px text, this computer's zone, its own User-Agent. The page loads again as that device, and the command prints what the page then reads. |
 | `browser press --key KEY` | Presses `Enter`, `Tab`, `Escape`, `Space`, an arrow key, one character, or one with a modifier, as in `Shift+Tab`. |
 | `browser expect` | Checks the page and exits 0 or 1. It waits up to `--timeout` milliseconds (5000 unless set) for the page to get there. |
 
@@ -193,7 +193,7 @@ Where the helper is not quite a person, so you can judge a proof:
 - A Copy button never reaches this computer's clipboard: the page is refused it and shows what it shows when copying fails.
 - The browser has no share sheet, so a Share button copies, and that copy is refused too.
 - There is one tab to drive. `browser return` opens a blank one in front of it and closes it again. A link to another site cannot be followed. Check its address in the snapshot.
-- `browser device` sets the window, the text size and the time zone the way a browser's own device mode does. Take a plain `snapshot` of a phone: `--full-page` makes the window as tall as the page, which moves anything held to the window, such as a sheet over the page.
+- `browser device` sets the window, the text size, the time zone and the User-Agent the way a browser's own device mode does. The browser stays Chromium: a run that says it is Safari shows what the site does with those words, and nothing about Safari. Take a plain `snapshot` of a phone: `--full-page` makes the window as tall as the page, which moves anything held to the window, such as a sheet over the page.
 - No command runs script in the page. A proof made by calling the page's code is not a user's path.
 
 Three more surfaces, for what a page cannot show:

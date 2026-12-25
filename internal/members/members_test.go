@@ -57,7 +57,7 @@ func newSite(t *testing.T) *site {
 func (s *site) signIn(email string) *http.Cookie {
 	s.t.Helper()
 	rec := httptest.NewRecorder()
-	if _, err := s.sessions.Start(context.Background(), rec, email); err != nil {
+	if _, err := s.sessions.Start(context.Background(), rec, httptest.NewRequest(http.MethodGet, "/signin", nil), email); err != nil {
 		s.t.Fatal(err)
 	}
 	return rec.Result().Cookies()[0]
@@ -909,7 +909,7 @@ func TestARemovalThatFailedPartWayIsFinishedByRemovingAgain(t *testing.T) {
 	if _, err := s.store.GetSession(ctx, kidCookie.Value); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("their Sign-in session stayed: %v", err)
 	}
-	if _, err := s.sessions.Start(ctx, httptest.NewRecorder(), kid); !errors.Is(err, store.ErrNotFound) {
+	if _, err := s.sessions.Start(ctx, httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/signin", nil), kid); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("a new Sign-in session for a Member being removed: %v", err)
 	}
 	if sessions, _ := s.store.ListSessions(ctx); len(sessions) != 1 || sessions[0].Email != owner {
@@ -982,7 +982,7 @@ func TestRemoveEndsAccessWhenTheirSessionsCanNotBeEnded(t *testing.T) {
 	if _, err := s.store.GetMember(ctx, kid); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("the Member after the removal: %v, want ErrNotFound", err)
 	}
-	if _, err := s.sessions.Start(ctx, httptest.NewRecorder(), kid); !errors.Is(err, store.ErrNotFound) {
+	if _, err := s.sessions.Start(ctx, httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/signin", nil), kid); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("a new Sign-in session for the removed Member: %v", err)
 	}
 	req := httptest.NewRequest(http.MethodGet, ListPath, nil)

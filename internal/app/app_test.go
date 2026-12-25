@@ -137,7 +137,7 @@ func TestLauncherAccessFollowsTheGrant(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/minecraft/server", nil)
 		if email != "" {
 			rec := httptest.NewRecorder()
-			if _, err := sessions.Start(ctx, rec, email); err != nil {
+			if _, err := sessions.Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), email); err != nil {
 				t.Fatal(err)
 			}
 			for _, c := range rec.Result().Cookies() {
@@ -188,7 +188,7 @@ func TestAMemberBeingRemovedIsSignedOutOfEveryTool(t *testing.T) {
 	signedIn := func() *http.Request {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		if _, err := sessions.Start(ctx, rec, email); err != nil {
+		if _, err := sessions.Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), email); err != nil {
 			t.Fatal(err)
 		}
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -266,7 +266,7 @@ func TestFoundryAccessFollowsTheGrant(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/foundry/server", nil)
 		if email != "" {
 			rec := httptest.NewRecorder()
-			if _, err := sessions.Start(ctx, rec, email); err != nil {
+			if _, err := sessions.Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), email); err != nil {
 				t.Fatal(err)
 			}
 			for _, c := range rec.Result().Cookies() {
@@ -466,7 +466,7 @@ func TestWishGameIsOfferedOutsideProduction(t *testing.T) {
 			t.Fatal(err)
 		}
 		started := httptest.NewRecorder()
-		if _, err := sessions.Start(t.Context(), started, "kid@example.com"); err != nil {
+		if _, err := sessions.Start(t.Context(), started, httptest.NewRequest(http.MethodGet, "/signin", nil), "kid@example.com"); err != nil {
 			t.Fatal(err)
 		}
 		req := httptest.NewRequest(http.MethodGet, wish.FamilyPath, nil)
@@ -501,7 +501,7 @@ func TestRequestLogKeepsWishListsOut(t *testing.T) {
 	newWish(h, st, log).Routes(r)
 	_ = st.PutMember(ctx, store.Member{Email: "kid@example.com", Tools: []string{wish.Grant}, Generation: "kid-1"})
 	rec := httptest.NewRecorder()
-	if _, err := sessions.Start(ctx, rec, "kid@example.com"); err != nil {
+	if _, err := sessions.Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), "kid@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	cookie := rec.Result().Cookies()[0]

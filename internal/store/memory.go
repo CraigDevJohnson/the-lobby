@@ -8,6 +8,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/CraigDevJohnson/the-lobby/internal/useragent"
 )
 
 // Memory is the store used on a developer's computer and in tests.
@@ -373,7 +375,7 @@ func (m *Memory) PutSession(_ context.Context, s Session) error {
 	return nil
 }
 
-func (m *Memory) RenewSession(_ context.Context, id string, currentExpiresAt, expiresAt time.Time) error {
+func (m *Memory) RenewSession(_ context.Context, id string, currentExpiresAt, expiresAt time.Time, device useragent.Device) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s, ok := m.sessions[id]
@@ -386,7 +388,7 @@ func (m *Memory) RenewSession(_ context.Context, id string, currentExpiresAt, ex
 		}
 		return ErrNotFound
 	}
-	s.ExpiresAt = expiresAt
+	s.ExpiresAt, s.Device = expiresAt, device
 	m.sessions[id] = s
 	return nil
 }

@@ -58,7 +58,7 @@ func newGlanceSite(t *testing.T, lines map[string]func(context.Context) (string,
 			t.Fatal(err)
 		}
 		rec := httptest.NewRecorder()
-		if _, err := h.Sessions.Start(t.Context(), rec, email); err != nil {
+		if _, err := h.Sessions.Start(t.Context(), rec, httptest.NewRequest(http.MethodGet, "/signin", nil), email); err != nil {
 			t.Fatal(err)
 		}
 		s.cookies[email] = rec.Result().Cookies()[0]

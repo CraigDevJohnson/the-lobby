@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- **Your devices** lists each device you’re signed in on, named by its system and browser, such as iPhone · Safari, with the day it signed in and the day it was last used. Each has its own **Sign out**, so you can sign out one and leave the rest. A device that signed in before this change shows its days alone until you next use it. Signing in again on a browser that is already signed in no longer adds a second device. Privacy says what a sign-in keeps about a device (#339).
 - Craig can see how often each calendar option of Let’s Plan Soccer is used, such as downloads, Session links and connected calendars, so he can drop one nobody uses. The site counts from its own logs and keeps only the totals, for up to 15 months, with nothing about who. The page reports nothing. Privacy lists what is counted (#344).
 - Lobby Admin can email a Member their invite again. **Email invite** is beside every **Copy invite**, in the result of an add and in the row of a Member who isn’t signed in on any device, so it also covers a first email that didn’t send. The email lists the Tools they hold now, and the page says whether it went. Privacy says Craig can send it again (#357, ADR 0014).
 - The VIP Lobby lists the Tools in each section from A to Z, so you can find one by its name. Lobby Admin’s checkboxes and the invite email use the same order (#336).

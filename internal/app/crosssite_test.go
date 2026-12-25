@@ -45,7 +45,7 @@ func TestCrossSiteChangesAreRefused(t *testing.T) {
 	}
 	_ = st.PutMember(ctx, store.Member{Email: email, Tools: grants, Generation: "first"})
 	rec := httptest.NewRecorder()
-	if _, err := (&session.Manager{Store: st}).Start(ctx, rec, email); err != nil {
+	if _, err := (&session.Manager{Store: st}).Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), email); err != nil {
 		t.Fatal(err)
 	}
 	cookie := rec.Result().Cookies()[0]

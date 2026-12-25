@@ -5,10 +5,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/useragent"
 )
 
 func TestLifecycle(t *testing.T) {
@@ -21,7 +23,7 @@ func TestLifecycle(t *testing.T) {
 	m := &Manager{Store: st, Now: func() time.Time { return clock }}
 
 	rec := httptest.NewRecorder()
-	s, err := m.Start(ctx, rec, "Craig@Example.com")
+	s, err := m.Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), "Craig@Example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,20 +86,20 @@ func TestLifecycle(t *testing.T) {
 
 type deleteBeforeRenewStore struct{ store.Store }
 
-func (s deleteBeforeRenewStore) RenewSession(ctx context.Context, id string, currentExpiresAt, expiresAt time.Time) error {
+func (s deleteBeforeRenewStore) RenewSession(ctx context.Context, id string, currentExpiresAt, expiresAt time.Time, device useragent.Device) error {
 	if err := s.Store.DeleteSession(ctx, id); err != nil {
 		return err
 	}
-	return s.Store.RenewSession(ctx, id, currentExpiresAt, expiresAt)
+	return s.Store.RenewSession(ctx, id, currentExpiresAt, expiresAt, device)
 }
 
 type renewBeforeRenewStore struct{ store.Store }
 
-func (s renewBeforeRenewStore) RenewSession(ctx context.Context, id string, currentExpiresAt, expiresAt time.Time) error {
-	if err := s.Store.RenewSession(ctx, id, currentExpiresAt, expiresAt); err != nil {
+func (s renewBeforeRenewStore) RenewSession(ctx context.Context, id string, currentExpiresAt, expiresAt time.Time, device useragent.Device) error {
+	if err := s.Store.RenewSession(ctx, id, currentExpiresAt, expiresAt, device); err != nil {
 		return err
 	}
-	return s.Store.RenewSession(ctx, id, currentExpiresAt, expiresAt)
+	return s.Store.RenewSession(ctx, id, currentExpiresAt, expiresAt, device)
 }
 
 func TestRenewalCannotRestoreDeletedSession(t *testing.T) {
@@ -109,7 +111,7 @@ func TestRenewalCannotRestoreDeletedSession(t *testing.T) {
 	_ = kept.PutMember(ctx, store.Member{Email: "craig@example.com"})
 	m := &Manager{Store: deleteBeforeRenewStore{Store: kept}, Now: func() time.Time { return clock }}
 	rec := httptest.NewRecorder()
-	s, err := m.Start(ctx, rec, "craig@example.com")
+	s, err := m.Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), "craig@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +135,7 @@ func TestConcurrentRenewalKeepsSession(t *testing.T) {
 	_ = kept.PutMember(ctx, store.Member{Email: "craig@example.com"})
 	m := &Manager{Store: renewBeforeRenewStore{Store: kept}, Now: func() time.Time { return clock }}
 	rec := httptest.NewRecorder()
-	s, err := m.Start(ctx, rec, "craig@example.com")
+	s, err := m.Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), "craig@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +150,138 @@ func TestConcurrentRenewalKeepsSession(t *testing.T) {
 	}
 	if len(renewed.Result().Cookies()) != 1 {
 		t.Fatal("successful concurrent renewal must rewrite the cookie")
+	}
+}
+
+const (
+	safari     = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
+	homeScreen = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
+)
+
+// A session says what its browser said it was, from the sign-in on. Each
+// renewal says it again: a session from before the site kept it gains it, a
+// browser that changed is named as it is now, and one that no longer says
+// is no longer named. Between renewals nothing is written.
+func TestASessionKeepsWhatItsBrowserSaysItIs(t *testing.T) {
+	ctx := context.Background()
+	clock := time.Now()
+	st := store.NewMemory()
+	_ = st.PutMember(ctx, store.Member{Email: "craig@example.com"})
+	m := &Manager{Store: st, Now: func() time.Time { return clock }}
+
+	rec := httptest.NewRecorder()
+	signin := httptest.NewRequest(http.MethodGet, "/signin", nil)
+	signin.Header.Set("User-Agent", safari)
+	s, err := m.Start(ctx, rec, signin, "craig@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := func() useragent.Device {
+		t.Helper()
+		got, err := st.GetSession(ctx, s.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Device
+	}
+	if want := (useragent.Device{System: useragent.IPhone, Browser: useragent.Safari}); kept() != want {
+		t.Fatalf("at sign-in: %+v, want %+v", kept(), want)
+	}
+
+	// As a session from before the site kept its device.
+	s.Device = useragent.Device{}
+	_ = st.PutSession(ctx, s)
+	use := func(after time.Duration, userAgent string) {
+		t.Helper()
+		clock = clock.Add(after)
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header.Set("User-Agent", userAgent)
+		r.AddCookie(rec.Result().Cookies()[0])
+		got, err := m.Current(ctx, httptest.NewRecorder(), r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Device != kept() {
+			t.Fatalf("Current answered %+v and the store keeps %+v", got.Device, kept())
+		}
+	}
+	for _, step := range []struct {
+		name      string
+		after     time.Duration
+		userAgent string
+		want      useragent.Device
+	}{
+		{"used the same day", time.Hour, safari, useragent.Device{}},
+		{"renewed", 25 * time.Hour, safari, useragent.Device{System: useragent.IPhone, Browser: useragent.Safari}},
+		{"another browser the same day", time.Hour, homeScreen, useragent.Device{System: useragent.IPhone, Browser: useragent.Safari}},
+		{"another browser at the next renewal", 25 * time.Hour, homeScreen, useragent.Device{System: useragent.IPhone, Browser: useragent.HomeScreenApp}},
+		{"a browser that says nothing", 25 * time.Hour, "", useragent.Device{}},
+	} {
+		use(step.after, step.userAgent)
+		if kept() != step.want {
+			t.Errorf("%s: %+v, want %+v", step.name, kept(), step.want)
+		}
+	}
+}
+
+type failingDeletes struct{ store.Store }
+
+func (failingDeletes) DeleteSession(context.Context, string) error {
+	return errors.New("the table stopped answering")
+}
+
+// A sign-in that can't end the session the browser had fails with nothing
+// changed, so trying again can't leave a second one.
+func TestASignInThatCannotReplaceTheOldSessionChangesNothing(t *testing.T) {
+	ctx := context.Background()
+	kept := store.NewMemory()
+	_ = kept.PutMember(ctx, store.Member{Email: "craig@example.com"})
+	first := httptest.NewRecorder()
+	signin := httptest.NewRequest(http.MethodGet, "/signin", nil)
+	s, err := (&Manager{Store: kept}).Start(ctx, first, signin, "craig@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	signin.AddCookie(first.Result().Cookies()[0])
+	again := httptest.NewRecorder()
+	if _, err := (&Manager{Store: failingDeletes{kept}}).Start(ctx, again, signin, "craig@example.com"); err == nil {
+		t.Fatal("the sign-in succeeded")
+	}
+	if got := again.Result().Cookies(); len(got) != 0 {
+		t.Errorf("the failed sign-in set %d cookies", len(got))
+	}
+	if live, err := kept.ListSessions(ctx); err != nil || len(live) != 1 || live[0].ID != s.ID {
+		t.Errorf("%d sessions after, %v, want the first alone", len(live), err)
+	}
+}
+
+// refusingLongKeys refuses an ID the table couldn't hold as a key, as DynamoDB
+// does.
+type refusingLongKeys struct{ store.Store }
+
+func (s refusingLongKeys) DeleteSession(ctx context.Context, id string) error {
+	if len(id) > 2000 {
+		return errors.New("the key is too long")
+	}
+	return s.Store.DeleteSession(ctx, id)
+}
+
+// A cookie too long to be a session's ID doesn't stop a sign-in, which
+// replaces it.
+func TestASignInReplacesACookieThatIsNoSession(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemory()
+	_ = st.PutMember(ctx, store.Member{Email: "craig@example.com"})
+	signin := httptest.NewRequest(http.MethodGet, "/signin", nil)
+	signin.AddCookie(&http.Cookie{Name: CookieName, Value: strings.Repeat("x", 3000)})
+	rec := httptest.NewRecorder()
+	s, err := (&Manager{Store: refusingLongKeys{st}}).Start(ctx, rec, signin, "craig@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.Result().Cookies(); len(got) != 1 || got[0].Value != s.ID {
+		t.Errorf("the sign-in set %d cookies, want the new session's", len(got))
 	}
 }
 

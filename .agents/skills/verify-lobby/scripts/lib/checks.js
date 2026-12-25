@@ -536,7 +536,7 @@ async function siteFor(bench, backends = {}) {
   const through = { "X-Origin-Secret": secrets.originSecret };
   for (let i = 0; i < 400 && (await ask(address, "GET", "/healthz", { headers: through })).status !== 200; i++) await sleep(50);
   const invite = (email, ...tools) => spawnSync(bench.run.site.binary, ["member", "add", email, ...tools], { cwd: bench.work, env, encoding: "utf8" });
-  const enter = (token) => ask(address, "GET", "/signin", { headers: { ...through, "Cf-Access-Jwt-Assertion": token } });
+  const enter = (token, more = {}) => ask(address, "GET", "/signin", { headers: { ...through, ...more, "Cf-Access-Jwt-Assertion": token } });
   return { address, originFile, secrets, list, edge, stand, asked, wallAt, env, served, through, invite, enter };
 }
 
@@ -972,8 +972,11 @@ async function fit(bench) {
   invite("owner@example.test", ...TOOLS.map((tool) => tool.id));
   invite("somebody.with.a.long.address@example.test", "soccer", "minecraft");
   const session = cookie(await enter((await edge.signIn("signin", "owner@example.test")).token), "site_session");
-  // Another device, so Your devices has one to list.
-  await enter((await edge.signIn("signin", "owner@example.test")).token);
+  // Two other devices, so Your devices has rows to list, with the longest name
+  // a row can have, and offers to sign them all out.
+  for (const browser of ["SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36", "Chrome/131.0.0.0 Mobile Safari/537.36"]) {
+    await enter((await edge.signIn("signin", "owner@example.test")).token, { "User-Agent": `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) ${browser}` });
+  }
   const call = async (method, route, body) => {
     const headers = { ...through, Cookie: `site_session=${session}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" };
     return parsed((await ask(address, method, route, { headers, body: body && JSON.stringify(body) })).body);

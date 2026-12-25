@@ -8298,10 +8298,39 @@ label.soccer-game {
   text-wrap: pretty;
 }
 
-.ac-list {
+/* The other devices, in the shared rows: a device beside its Sign out, or
+   over it on a phone, and over the question across the row's full width. */
+.ac-card .mcx-list {
+  justify-self: stretch;
   margin: 0;
-  padding: 0 0 0 1.25rem;
-  font-weight: 600;
+}
+
+/* A rule parts the last row from the button for them all. */
+.ac-card .mcx-list:not(:last-child) {
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1.5px solid var(--navy);
+}
+
+.ac-card .mcx-item {
+  gap: 0.75rem 1rem;
+  padding-block: 1rem;
+}
+
+.ac-card .mcx-item:first-child {
+  padding-top: 0.25rem;
+}
+
+.ac-card .mcx-item:last-child {
+  padding-bottom: 0.25rem;
+}
+
+.ac-device {
+  min-width: 0;
+}
+
+.ac-card .mcx-item > .confirm {
+  flex-basis: 100%;
 }
 
 .ac-said {
@@ -8313,6 +8342,12 @@ label.soccer-game {
 
 .ac-said:empty {
   margin-top: 0;
+}
+
+@media (max-width: 40rem) {
+  .ac-card .mcx-item > .ac-device {
+    flex-basis: 100%;
+  }
 }
 
 /* A phone at a large text size: the cards give their side padding to the words. */
