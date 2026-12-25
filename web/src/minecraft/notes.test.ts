@@ -58,6 +58,13 @@ test("a draft is held to the site's limits, in characters", () => {
   const draft = (changed: string, next = "") => ({ changed, next, revision: 0 });
   assert.equal(line("  The bridge\n has\t two  pillars. "), "The bridge has two pillars.");
   assert.equal(firstProblem(draft("🧱".repeat(280), "é".repeat(140))), null);
+  // A letter and its combining mark are two characters, as the site counts them.
+  assert.equal(firstProblem(draft("e\u0301".repeat(140), "e\u0301".repeat(70))), null);
+  assert.equal(firstProblem(draft("e\u0301".repeat(140) + "e"))?.at, "changed");
+  assert.equal(firstProblem(draft("Walls.", "e\u0301".repeat(70) + "e"))?.at, "next");
+  // Half of a character, which the site would save as another one.
+  assert.equal(firstProblem(draft("Walls \ud83d"))?.at, "changed");
+  assert.equal(firstProblem(draft("Walls.", "\udc00 Roof"))?.at, "next");
   assert.equal(firstProblem(draft(`${"a".repeat(280)}   \n`)), null);
   assert.equal(firstProblem(draft(" \n "))?.at, "changed");
   assert.equal(firstProblem(draft("🧱".repeat(281)))?.at, "changed");

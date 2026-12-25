@@ -45,7 +45,7 @@ export const line = (typed: string) => typed.replace(/\p{White_Space}+/gu, " ").
 // The joiner inside an emoji, U+200D, is the one format character a note may
 // hold. A line of only joiners and spaces is blank.
 const blank = (text: string) => /^[ \u200d]*$/.test(text);
-const hidden = (text: string) => /(?!\u200d)[\p{Cc}\p{Cf}]/u.test(text);
+const hidden = (text: string) => /(?!\u200d)[\p{Cc}\p{Cf}\p{Cs}]/u.test(text);
 
 // The site counts characters, so a brick emoji is one here too.
 const length = (typed: string) => [...line(typed)].length;

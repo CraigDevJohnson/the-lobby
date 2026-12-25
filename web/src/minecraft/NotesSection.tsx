@@ -23,12 +23,15 @@ export function NotesSection({ worlds, onLost, say }: { worlds: World[]; onLost:
   const [now, setNow] = useState(Date.now);
   const section = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
-  // What had focus here as the last change came in, and its World.
+  // What had focus here as the last change came in, and its World. It is kept
+  // while the section is gone and focus is nowhere, as when another Member's
+  // notes are on their way.
   const had = useRef<{ el: Element; world: string | undefined } | null>(null);
   const [board] = useState(() =>
     noteBoard((next) => {
       const el = document.activeElement;
-      had.current = el && section.current?.contains(el) ? { el, world: el.closest<HTMLElement>("[data-world]")?.dataset.world } : null;
+      if (el && section.current?.contains(el)) had.current = { el, world: el.closest<HTMLElement>("[data-world]")?.dataset.world };
+      else if (el !== document.body) had.current = null;
       setView(next);
     }, onLost),
   );
@@ -58,8 +61,11 @@ export function NotesSection({ worlds, onLost, say }: { worlds: World[]; onLost:
   // Leave the next note, or to the section's title.
   useLayoutEffect(() => {
     const was = had.current;
+    if (!was) return;
+    const lost = !was.el.isConnected && document.activeElement === document.body;
+    if (lost && !section.current) return;
     had.current = null;
-    if (!was || was.el.isConnected || document.activeElement !== document.body) return;
+    if (!lost) return;
     const card = section.current?.querySelector(`[data-world="${was.world}"]`);
     (card?.querySelector<HTMLElement>(".mcn-open") ?? title.current)?.focus();
   });

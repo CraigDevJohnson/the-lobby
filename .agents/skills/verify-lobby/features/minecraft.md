@@ -458,7 +458,7 @@ lobby-verify browser open /minecraft
 lobby-verify browser expect --role heading --name "Pass the Build"
 ```
 
-- **Somebody else signs in** (`mc-note-account`). A draft stays while Bo looks at another tab. When Ann signs in on that tab, Bo's draft goes and the notes are Ann's. A write from a page that still has Bo is refused once Ann is signed in, and Creative stays without a note. A press that finds nobody signed in sends no note. No command can sign Ann in between a press and its write, so the unit tests drive what the page does then.
+- **Somebody else signs in** (`mc-note-account`). A draft stays while Bo looks at another tab. When Ann signs in on that tab, Bo's draft goes and the notes are Ann's. Focus, which was in the draft, goes to that card's button. A write from a page that still has Bo is refused once Ann is signed in, and Creative stays without a note. A press that finds nobody signed in sends no note. No command can sign Ann in between a press and its write, so the unit tests drive what the page does then.
 
 ```sh
 lobby-verify browser click --role button --name "Leave the first note on Creative"
@@ -467,6 +467,7 @@ lobby-verify browser return
 lobby-verify browser expect --role textbox --name "What changed" --value "BO UNSENT DRAFT"
 lobby-verify browser return --as ann@example.test
 lobby-verify browser expect --role button --name "Withdraw your note from Survival"
+lobby-verify browser expect --role button --name "Leave the first note on Creative" --state focused
 lobby-verify browser expect --role textbox --name "What changed" --absent
 lobby-verify browser expect --text "BO UNSENT DRAFT" --absent
 lobby-verify http POST /api/minecraft/notes --as ann@example.test --header "Content-Type: application/json" --data '{"reader":"bo@example.test","world":"creative","changed":"BO UNSENT DRAFT","next":"","revision":3}' --expect-status 409 --expect-body '"code":"reader_changed"'

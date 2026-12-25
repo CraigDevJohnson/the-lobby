@@ -213,6 +213,13 @@ func TestANoteIsShortPlainText(t *testing.T) {
 		return s.send(t, "player", http.MethodPost, NotesPath, string(body))
 	}
 	// The limits are in characters, not bytes.
+	// A letter and its combining mark are two characters.
+	if status, body := send(strings.Repeat("e\u0301", 140), strings.Repeat("e\u0301", 70)); status != http.StatusOK {
+		t.Errorf("combining marks to both limits: %d %s", status, body)
+	}
+	if status, body := send(strings.Repeat("e\u0301", 140)+"e", ""); status != http.StatusBadRequest || code(t, body) != "bad_changed" {
+		t.Errorf("combining marks one over in what changed: %d %s", status, body)
+	}
 	for _, letter := range []string{"a", "é", "🧱"} {
 		if status, body := send(strings.Repeat(letter, 280), strings.Repeat(letter, 140)); status != http.StatusOK {
 			t.Errorf("%s to both limits: %d %s", letter, status, body)
