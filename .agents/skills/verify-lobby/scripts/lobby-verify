@@ -69,11 +69,12 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
   browser fresh                                   become another person's browser: no cookies, no storage, a blank page
   browser return [--as EMAIL]                     go to another tab and come back, so the page is hidden and shown again.
                                                   With --as, this Member signed in on that other tab
-  browser device [--width W --height H] [--text PX] [--time-zone ZONE] | --reset
+  browser device [--width W --height H] [--text PX] [--time-zone ZONE] [--user-agent TEXT] | --reset
                                                   be another device from here on: a window of that size, as on
                                                   a phone, a default text size, a time zone such as
-                                                  Pacific/Auckland. --reset is the run's own again. The
-                                                  page loads again as that device
+                                                  Pacific/Auckland, what its browser says it is. --reset
+                                                  is the run's own again. The page loads again as that
+                                                  device
   browser press  --key KEY                        Enter, Tab, Escape, Shift+Tab, a character ...
   browser expect [--role R] [--name N] [--text T] [--in PART] [--state S] [--value V]
                  [--value-contains PART] [--href ADDRESS] [--url ROUTE] [--title T]
@@ -437,6 +438,7 @@ const VERBS = {
     height: { type: "string" },
     text: { type: "string" },
     "time-zone": { type: "string" },
+    "user-agent": { type: "string" },
     reset: { type: "boolean" },
   },
   press: { key: { type: "string" } },
@@ -503,8 +505,8 @@ async function target(page, values) {
   return hits[0];
 }
 
-// The device the run's browser is from here on, as --width, --height, --text
-// and --time-zone give it. What is left out stays as it was, and --reset
+// The device the run's browser is from here on, as --width, --height, --text,
+// --time-zone and --user-agent give it. What is left out stays as it was, and --reset
 // leaves nothing. The record keeps it, because the browser forgets it when a
 // command's connection closes: every command says it again (lib/browser.js).
 function setDevice(run, values) {
@@ -528,11 +530,18 @@ function setDevice(run, values) {
     }
     device.timeZone = zone;
   }
-  if (!values.reset && Object.keys(device).length === 0) fail("browser device needs --width and --height, --text, --time-zone or --reset");
+  const userAgent = values["user-agent"];
+  if (userAgent !== undefined) {
+    // In site.log a line that begins so is the browser's, and one that
+    // doesn't is the helper's own request.
+    if (!userAgent.startsWith("Mozilla/")) fail("--user-agent begins with Mozilla/, as every browser's does");
+    device.userAgent = userAgent;
+  }
+  if (!values.reset && Object.keys(device).length === 0) fail("browser device needs --width and --height, --text, --time-zone, --user-agent or --reset");
   run.device = device;
   saveRun(run);
-  const parts = [device.width && `a window of ${device.width} by ${device.height}`, device.text && `${device.text} px text`, device.timeZone && `the time zone ${device.timeZone}`].filter(Boolean);
-  return parts.length ? `became a device with ${parts.join(", ")}` : "became the run's own browser again: 1280 by 900, 16 px text, this computer's time zone";
+  const parts = [device.width && `a window of ${device.width} by ${device.height}`, device.text && `${device.text} px text`, device.timeZone && `the time zone ${device.timeZone}`, device.userAgent && `the User-Agent ${device.userAgent}`].filter(Boolean);
+  return parts.length ? `became a device with ${parts.join(", ")}` : "became the run's own browser again: 1280 by 900, 16 px text, this computer's time zone, its own User-Agent";
 }
 
 // act does one thing to the page and returns what it did, in words.
@@ -561,6 +570,7 @@ async function act(run, page, verb, values, positionals) {
     await page.reload();
     const zone = await page.read("Intl.DateTimeFormat().resolvedOptions().timeZone");
     if (run.device.timeZone && zone !== run.device.timeZone) fail(`the page reads the time zone ${zone}, not ${run.device.timeZone}: this browser did not take it`);
+    if (run.device.userAgent && (await page.read("navigator.userAgent")) !== run.device.userAgent) fail("the page reads another User-Agent: this browser did not take it");
     const [width, text] = [await page.read("innerWidth"), await page.read("getComputedStyle(document.documentElement).fontSize")];
     return { did: `${values.did}. The page reads a window ${width} px wide, ${parseFloat(text)} px text and the time zone ${zone}`, tag: "" };
   }
