@@ -27,6 +27,8 @@ const RUN = "lib/run.js";
 const EVIDENCE = "lib/evidence.js";
 const STYLES = "web/src/styles.css";
 const PAGE = "web/src/minecraft";
+const GROUPS = "web/vite.config.ts";
+const SHELL = "web/index.html";
 
 const ALIKE = "store: both stores answer the same calls alike";
 
@@ -54,6 +56,12 @@ const MUTATIONS = [
   [`${PAGE}/restores.ts`, "    left.set(world, started);\n", "", "waiting: a restore's result is not said once access has ended"],
   [`${PAGE}/Admin.tsx`, "    drop();\n    return ++latest.current;", "    return ++latest.current;", "waiting: a Member who signed in again after a return has the mods before an older read of them answers"],
   [STYLES, "min-height: calc(100svh - 17rem);", "", "waiting: Goals is below the window until the mods arrive, 390 by 844"],
+  // The build as it is without the groups, then with React in a file of its own.
+  [GROUPS, "if (users.length === 1 && !users[0]!.isEntry) return null;", "if (users.length > 0) return null;", "first: /minecraft/admin waits for at most five files at once"],
+  [GROUPS, '?.[1] ?? "index";', '?.[1] ?? "react";', "first: /minecraft/admin waits for at most five files at once"],
+  [SHELL, '<link rel="apple-touch-icon"', '<link rel="manifest" href="/manifest.webmanifest" />\n    <link rel="apple-touch-icon"', "first: /minecraft/admin waits for at most five files at once"],
+  [SHELL, '<div id="root"', '<img src="/icon-192.png"><img src="/icon-512.png"><img src="/icon-maskable-512.png"><div id="root"', "first: /minecraft/admin waits for at most five files at once"],
+  [SHELL, 'rel: "manifest"', 'rel: "help"', "first: every page links the manifest once it has loaded"],
 
   ...shared,
 

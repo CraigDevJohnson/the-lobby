@@ -7,7 +7,6 @@ import { ExternalWishLists } from "./StoreLogo";
 import { purchaseOutcome, type Outcome } from "./purchases";
 import { refreshedVisit, returningVisit } from "./storeVisit";
 import { ListNotes, WishCollection } from "./WishCollection";
-import "./wish.css";
 
 type View = { kind: "checking" } | Answer<SharedList>;
 

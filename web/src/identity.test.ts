@@ -25,14 +25,7 @@ const OPENING_NAME: Record<string, string> = {
 };
 
 test("each page's header opens with the name of whoever it first assumes", async () => {
-  // The stylesheets play no part in the markup, and the runner can't load them.
-  const noStyles = {
-    name: "no-styles",
-    enforce: "pre" as const,
-    resolveId: (id: string) => (id.endsWith(".css") ? "\0no-styles" : null),
-    load: (id: string) => (id === "\0no-styles" ? "export {}" : null),
-  };
-  const { module } = await runnerImport(import.meta.dirname + "/entry-server.tsx", { plugins: [noStyles] });
+  const { module } = await runnerImport(import.meta.dirname + "/entry-server.tsx");
   const nameIn = (html: string) => html.match(/<a class="identity[^"]*"[^>]*>(?:<!-- -->)?([^<]*)/)?.[1]?.trim();
   const names = Object.fromEntries(Object.keys(module.PAGES).map((page) => [page, nameIn(module.render(page))]));
   assert.deepEqual(names, OPENING_NAME);

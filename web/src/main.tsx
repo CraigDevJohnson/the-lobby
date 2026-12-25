@@ -2,17 +2,22 @@ import { StrictMode, type ReactNode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { pageFor, type Page } from "./pages";
 import { signInNotice } from "./signin";
+import { WelcomePage } from "./Welcome";
+// Every stylesheet is imported here, so the site has one file of them (ADR
+// 0003). The order matters: where two rules tie, the later one wins.
 import "./styles.css";
+import "./ToolWorlds.css";
+import "./minecraft/plots.css";
+import "./wish/wish.css";
+import "./wish/game.css";
 
 const root = document.getElementById("root")!;
 
 // Each page downloads only its own screen. PAGES names the same modules, so
-// the build can link their files from the prerendered HTML.
+// the build can link their files from the prerendered HTML. The welcome is in
+// the file that every page shares, since the VIP Lobby's screen uses it too.
 const screens: Record<Page, () => Promise<ReactNode>> = {
-  welcome: () =>
-    import("./Welcome").then(({ WelcomePage }) => (
-      <WelcomePage notice={signInNotice(new URLSearchParams(window.location.search))} />
-    )),
+  welcome: async () => <WelcomePage notice={signInNotice(new URLSearchParams(window.location.search))} />,
   checking: () => import("./App").then(({ App }) => <App />),
   "not-found": () => import("./NotFound").then(({ NotFound }) => <NotFound />),
   privacy: () => import("./Privacy").then(({ Privacy }) => <Privacy />),

@@ -46,7 +46,7 @@ Preconditions:
 - **Signed-out guard.** Open the signed-out page without having signed out. Run `lobby-verify browser open /signed-out`. The requests line shows `303 GET /signed-out` and then `200 GET /`. Run `lobby-verify browser expect --role heading --name "Welcome to The Lobby" --url /` and `lobby-verify browser expect --role paragraph --in status --absent --timeout 1000`.
 - **Proof.** For `landing-signin-unavailable`, report the files the Control, Sign in and Notice steps saved, and the browser's `/signin` line that the Second view found in `site.log`. For `landing-signin-notices`, report the files of the Masked address and Made-up address steps. For `landing-privacy`, report the full-page snapshot.
 
-**Home Screen.** After the Open step, run `lobby-verify browser expect --text "This Home Screen app" --absent --timeout 1000`. Both the Landing page and a Tool page should link the same manifest and touch icon. Check that the app starts at the front page and keeps all Tools in scope.
+**Home Screen.** After the Open step, run `lobby-verify browser expect --text "This Home Screen app" --absent --timeout 1000`. Both the Landing page and a Tool page should link the same manifest and touch icon. The page's own script adds the manifest link once the page has loaded (ADR 0003). Check that the app starts at the front page and keeps all Tools in scope.
 
 ```sh
 lobby-verify http GET / --expect-status 200 --save landing.html
@@ -57,7 +57,7 @@ const assert = require("node:assert/strict");
 const read = name => require("node:fs").readFileSync(`${process.argv[2]}/${name}`, "utf8");
 for (const file of ["landing.html", "soccer.html"]) {
   const head = read(file).split("</head>")[0];
-  assert.match(head, /<link rel="manifest"[^>]*href="\/manifest\.webmanifest"/);
+  assert.match(head, /<script>[^]*"\/manifest\.webmanifest"/);
   assert.match(head, /<link rel="apple-touch-icon"[^>]*href="\/apple-touch-icon\.png"/);
 }
 const app = JSON.parse(read("manifest.webmanifest"));

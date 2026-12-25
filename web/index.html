@@ -9,8 +9,12 @@
     <meta property="og:description" content="<!--description-->" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
-    <link rel="manifest" href="/manifest.webmanifest" />
     <title><!--title--></title>
+    <script>
+      // The site answers five requests at once and refuses the rest (ADR 0003).
+      // In the page's head, the manifest would be one of the first five.
+      addEventListener("load", () => document.head.append(Object.assign(document.createElement("link"), { rel: "manifest", href: "/manifest.webmanifest" })));
+    </script>
   </head>
   <body>
     <div id="root" data-initial="<!--initial-->"><!--app--></div>

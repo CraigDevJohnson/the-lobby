@@ -26,15 +26,16 @@ export type PageSpec = {
   path?: string;
   title: string;
   description: string;
-  // The screen's source, as the Vite manifest names it.
-  module: string;
+  // The screen's source, as the Vite manifest names it. The welcome has none:
+  // main.tsx imports it.
+  module?: string;
 };
 
 const lobby =
   "The Lobby is a shared place for family and friends to check schedules, reach Tools, and get into games.";
 
 export const PAGES: Readonly<Record<Page, PageSpec>> = {
-  welcome: { file: "index.html", title: "Welcome to The Lobby", description: lobby, module: "src/Welcome.tsx" },
+  welcome: { file: "index.html", title: "Welcome to The Lobby", description: lobby },
   checking: { file: "checking.html", title: "The VIP Lobby · The Lobby", description: lobby, module: "src/App.tsx" },
   "not-found": {
     file: "not-found.html",
@@ -168,7 +169,7 @@ function assetsOf(manifest: Readonly<Record<string, ManifestChunk>>, key: string
 export function routeHeadLinks(
   manifest: Readonly<Record<string, ManifestChunk>>,
   entryKey: string,
-  moduleKey: string,
+  moduleKey: string = entryKey,
 ): HeadLinks {
   const base = assetsOf(manifest, entryKey);
   const route = assetsOf(manifest, moduleKey);
