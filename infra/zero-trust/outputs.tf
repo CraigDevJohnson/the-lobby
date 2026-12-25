@@ -14,7 +14,7 @@ output "adults_doh_url" {
 }
 
 output "gateway_root_ca_pem" {
-  description = "The Gateway root certificate as PEM, GATEWAY_ROOT_CA_PEM: what the adult profile installs."
+  description = "The Gateway root certificate as PEM, GATEWAY_ROOT_CA_PEM: what both profiles install."
   value       = cloudflare_zero_trust_gateway_certificate.gateway.certificate
 }
 
