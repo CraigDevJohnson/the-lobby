@@ -24,7 +24,9 @@
 # No block page here: its answer is an address too, and Relay would go on.
 # It runs before the kids' allows, so allowing icloud.com cannot bring Relay
 # back. The kids' profile also turns Relay off on a supervised iPad
-# (internal/profile); this covers an iPad the profile cannot hold to it.
+# (internal/profile); this is for an iPad the profile cannot hold to it.
+# Not proven on a device yet: Apple asks for NXDOMAIN or an empty answer,
+# and Gateway answers a block with 0.0.0.0 (docs/family-devices.md).
 resource "cloudflare_zero_trust_gateway_policy" "kids_block_private_relay" {
   account_id  = var.cloudflare_account_id
   name        = "Family kids: block iCloud Private Relay"
