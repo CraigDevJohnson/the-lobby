@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- On a kids’ iPad, a site the family filter blocks now opens a family block page that says the site is blocked and to ask a parent if it’s needed for school, instead of Safari’s connection error. Each iPad shows that page once it has the updated **kids’ profile** from Family devices (#387).
 - A signed-in Member’s header names the place they are signed in to. On The VIP Lobby, on every Tool page and on **Your devices**, it reads **The VIP Lobby**. Tab titles and the Home Screen name still read The Lobby. Let’s Plan Soccer opens with that header when the browser is signed in, so the header no longer grows when your account loads (#383).
 - You no longer lose sight of a Remembered team’s last games when it moves to its next Session early. **Next games** and the next game on the Let’s Plan Soccer tile now look at the Session before as well as the new one. When you choose that team on Let’s Plan Soccer, its Team from the Session before is added too while it has a game still to play. If that Team can’t be read, its name has “(previous Session)” after it, so you can tell which one is missing (#381).
 - Foundry Admin shows when Foundry came on and, while nobody is connected, about when it will stop by itself. The Foundry page tells players that it stops after an hour with nobody in it. The stop time needs the updated Foundry backend (#265).
