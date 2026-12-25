@@ -11,6 +11,7 @@ A Member with the soccer grant has My calendar on Let's Plan Soccer: the Teams t
 - `mine-choose-all` chooses every Remembered team at once with Choose these teams.
 - `mine-choose-previous` also chooses the Team of the Session before when it has a game still to play, says so, and leaves it out when its games are over or the league has dropped it. When that Team can't be read, the page says so and offers Retry.
 - `mine-ten` remembers ten Teams, refuses an eleventh on the screen and at the route, and serves every Team from an old Member link.
+- `mine-choose-ten` chooses ten Remembered teams with Choose these teams while the site takes only five requests at a time. Every Team's games load.
 - `mine-forget` forgets a Team, with focus on Remembered teams and not on another Team's Forget.
 - `mine-next-session` remembers next Session's Team from an ended Session's notice, with focus on the line that says so.
 - `mine-private` gives a Member's calendar to nobody else: not to a Visitor, and not to another Member who has the soccer grant.
@@ -265,7 +266,7 @@ lobby-verify browser expect --role alert --absent --timeout 1000
 
 ## Remember ten Teams
 
-Run `mine-ten` in a fresh `lobby-verify launch --sign-in` run. Run `lobby-verify doctor` first and make sure the Access stand-in is on.
+Run `mine-ten` and `mine-choose-ten` in a fresh `lobby-verify launch --sign-in` run. Run `lobby-verify doctor` first and make sure the Access stand-in is on.
 
 A Team link chooses ten Teams, and one press remembers them all.
 
@@ -287,6 +288,22 @@ All ten are there on the next visit.
 lobby-verify browser open /soccer
 lobby-verify browser expect --role button --text "Forget " --in "region=Remembered teams" --count 10
 lobby-verify browser snapshot --full-page
+```
+
+The site's Lambda runs five requests at a time and refuses the rest. Make the Access stand-in do the same, then choose all ten in one press (`mine-choose-ten`). The page has four reads on their way at once and none is refused. A page that sends all ten together has five refused, and those Teams say `Games didn't load`. The [Minecraft gotchas](./minecraft.md#gotchas) describe the limit.
+
+```sh
+CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=5&hold=1000"
+lobby-verify browser click --role button --name "Choose these teams"
+lobby-verify browser expect --role listitem --text " remaining" --in "region=Selected teams" --count 10 --timeout 10000
+lobby-verify browser expect --text "Games didn't load" --absent --timeout 1000
+lobby-verify browser snapshot --full-page
+lobby-verify file access-stand-in.log --match '"path":"/api/soccer/teams/' --match '"taken"' --count 10
+lobby-verify file access-stand-in.log --match "refused past the limit" --none
+lobby-verify file access-stand-in.log --match '"taken":4'
+lobby-verify file access-stand-in.log --match '"taken":5' --none
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit-off"
 ```
 
 The screen refuses an eleventh Team chosen in the picker, before it asks the site.
