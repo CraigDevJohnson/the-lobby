@@ -29,7 +29,7 @@ Craig, the only person who invites Members and grants access to Tools.
 _Avoid_: Admin
 
 **Lobby Admin**:
-The Owner's page at `/lobby/admin` for inviting and removing Members and choosing the Tools each can open, behind the `lobby-admin` grant (ADR 0013). It is a Tool in Admin Tools like Minecraft Admin, not a name for the Owner.
+The Owner's page at `/lobby/admin` for inviting and removing Members, choosing the Tools each can open, and naming the recap's group and its writer, behind the `lobby-admin` grant (ADR 0013, ADR 0023). It is a Tool in Admin Tools like Minecraft Admin, not a name for the Owner.
 
 **Sign-in session**:
 The stretch of time during which the site keeps recognising a Member after they sign in.
@@ -110,6 +110,30 @@ A shared target for one World and one activity, such as mining 200 diamond ore b
 
 The one short note a player leaves on a World for the next player: what changed, and an optional next step. The Launcher shows it under **Pass the Build**. Any Member with Minecraft access can read it and leave the next one in its place. Only its writer can withdraw it. It is a trial ([#246](https://github.com/CraigDevJohnson/the-lobby/issues/246)) that neither dev nor production offers.
 _Avoid_: message, comment, chat
+
+### Foundry
+
+**Recap**:
+The "Previously on…" card that tells one group's players where the story stood: the Foundry session, the day it was played, the last decision, the current objective and one open question (ADR 0023). The site keeps it, so it can be read while the Foundry server is off.
+_Avoid_: Summary, notes, session notes
+
+**Group**:
+The Members the Owner has picked to read one recap. A Member reads it with a place in the group and Foundry access, both. There is one group now.
+_Avoid_: Party, campaign, table
+
+**Writer**:
+The one Member the Owner has named to write a group's recap. The writer needs a place in the group and Foundry access, and Foundry Admin adds nothing. When the writer can no longer write, the site withdraws the published card.
+_Avoid_: Author, editor, GM
+
+**Draft**:
+The writer's one working copy of the recap. Only the writer reads it, and saving it changes nothing that players get.
+
+**Publish**:
+To give the group's players a copy of the draft. They keep that copy while the writer edits, until the writer publishes again or the card is withdrawn. A draft with an empty part cannot be published.
+
+**Withdraw**:
+To take the published card away from the players. The site keeps no copy of it, only the draft.
+_Avoid_: Unpublish, hide, delete
 
 ### Wish Lists
 
