@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref, type RefObject } from "react";
 import { divisionTeams, listDivisions, loadTeam, searchTeams, ToolError, type FailureKind, type TeamSchedule } from "./api";
 import { checkTeamID, divisionLabels, hasNoGamesLeft, MAX_TEAMS, plural, type Division, type TeamSummary } from "./logic";
-import { Dots, LeagueDown, TeamDetails, ToolDown } from "./parts";
+import { Dots, LeagueDown, LeagueWarning, TeamDetails, ToolDown } from "./parts";
 
 type Mode = "name" | "id" | "division";
 
@@ -23,10 +23,13 @@ const MODES: Record<Mode, string> = {
 // the person choosing it.
 export function Finder({
   added,
+  leagueDown,
   onAdd,
   focusRef,
 }: {
   added: ReadonlySet<string>;
+  // The league is known to be down, before or whatever a lookup says.
+  leagueDown: boolean;
   onAdd: (team: TeamSummary, schedule?: TeamSchedule) => void;
   // Points at the current way's first control, for "Add another team".
   focusRef: RefObject<HTMLInputElement | HTMLSelectElement | null>;
@@ -59,6 +62,9 @@ export function Finder({
 
   const full = added.size >= MAX_TEAMS;
   const busy = results.kind === "loading";
+  // A lookup that failed for the same reason has its own notice, with Retry.
+  const saysLeagueDown =
+    (results.kind === "failed" && results.why === "league") || (mode === "division" && divisionsFailed === "league");
 
   async function look(what: string, find: () => Promise<Results>) {
     const id = ++latest.current;
@@ -285,6 +291,8 @@ export function Finder({
           </button>
         ))}
       </p>
+
+      {leagueDown && !saysLeagueDown && <LeagueWarning />}
 
       <div className="soccer-results" aria-busy={busy || undefined}>
         {results.kind === "loading" && (

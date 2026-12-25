@@ -138,7 +138,8 @@ Design fixtures exercise zero, one, a few and many results; one, two and several
 | No remaining games | Explain the Session may be finished; offer all games or another Team |
 | Nothing checked | Disable the download action with “Choose at least one game”; keep checkboxes and controls available |
 | One Team fails to load | Keep other Teams, identify the failed Team, and require retry or explicit removal before an output that could look complete |
-| League unavailable | Plain message, Retry and a verified link to Let's Play Soccer; no alternate scraping or invented cached-success claim |
+| League known to be down as the page opens | A coral-tinted notice in **Find a team**, under the controls, so the finder stays in the first phone view and does not move: “The league’s schedule service isn’t answering.”, then that a Team may still be found but its games won't load, that calendars already set up keep their games, and a link to Let's Play Soccer. No Retry: any lookup is one. It goes once the league answers a lookup. A search the backend may have answered from its kept Team list makes the page ask again rather than clear it. If the page can't learn the league's state, it says nothing. It never shows for games not posted yet |
+| League unavailable for a lookup | Plain message, Retry and a verified link to Let's Play Soccer, whether the league refuses or hangs, and for one Team's games too; in **Find a team** it takes the place of the notice above; no alternate scraping or invented cached-success claim |
 | Link generation / download failure | Keep selection and chosen calendar; named error plus retry; no success claim |
 | Copy denied | Reveal a selectable URL with manual-copy instructions |
 | App handoff cancelled | Keep the page and selection usable; leave manual steps available |
