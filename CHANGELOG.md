@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Lobby Admin can email a Member their invite again. **Email invite** is beside every **Copy invite**, in the result of an add and in the row of a Member who isn’t signed in on any device, so it also covers a first email that didn’t send. The email lists the Tools they hold now, and the page says whether it went. Privacy says Craig can send it again (#357, ADR 0014).
 - Craig can choose who else edits a managed wish list, so a second parent can keep a child’s list. Open **List settings** on the list, then **Editors**. An editor changes, shares and moves wishes on that list as on their own. The list tells its editors who else edits it, by the names of their own lists. Privacy says who can edit a managed list (#262, ADR 0019).
 - Wish Lists no longer has **Play Whose wish?** in production. The game stays on the dev site, and Privacy no longer describes it (#350).
 - The Owner gets an email when the site keeps answering with errors, when its server fails or is refused a run, and when a daily calendar update falls short (#260).

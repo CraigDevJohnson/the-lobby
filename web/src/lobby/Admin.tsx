@@ -10,10 +10,13 @@ import {
   ALLOWLIST_NEEDED,
   ALLOWLIST_STAYS,
   checkedNote,
+  doubtNote,
+  emailInvite,
   listFailedNote,
   getRoster,
   grantOutcome,
   invitedWithoutPlayer,
+  inviteOutcome,
   inviteText,
   isListed,
   MINECRAFT,
@@ -34,7 +37,6 @@ import {
   staysInDoubt,
   stillSaid,
   toolName,
-  unsureNote,
   type Answer,
   type InviteEmail,
   type Member,
@@ -91,7 +93,7 @@ export function LobbyAdmin() {
   const [view, setView] = useState<View>({ kind: "checking" });
   const [pending, setPending] = useState<Pending | null>(null);
   const [said, saying, setSaid] = useHeld<Said>(null);
-  const [added, setAdded] = useState<Added | null>(null);
+  const [added, addedNow, setAdded] = useHeld<Added | null>(null);
   // The question one row asks: Remove's, a sign-out's, or their player for
   // the allowlist with what has been typed. Opening one closes any other.
   const [asking, askingNow, setAsking] = useHeld<Asking | null>(null);
@@ -119,7 +121,7 @@ export function LobbyAdmin() {
   const title = useRef<HTMLHeadingElement>(null);
   const listLine = useRef<HTMLParagraphElement>(null);
   const rowLines = useRef(new Map<string, HTMLParagraphElement>());
-  const copiers = useRef(new Map<string, HTMLButtonElement>());
+  const inviters = useRef(new Map<string, HTMLDivElement>());
   const question = useRef<HTMLDivElement>(null);
   const focusNext = useFocusNext();
 
@@ -162,7 +164,7 @@ export function LobbyAdmin() {
   // it: an outcome while that Member's row is as the change left it
   // (stillSaid), Remove's question while the row can still be removed, a
   // sign-out's while the row has something left to sign out, and the
-  // player's while the row is there. A row's Copy invite goes once its
+  // player's while the row is there. A row's invite buttons go once its
   // Member is signed in on a device. What goes hands focus on first, so
   // focus never falls to the page: to that Member's address line while the
   // new list keeps their row, or else to the page's title.
@@ -173,14 +175,14 @@ export function LobbyAdmin() {
       const a = askingNow.current;
       const open = a && STANDS[a.kind](next, a.email) ? a : null;
       const focused = document.activeElement;
-      const copier = [...copiers.current].find(([, button]) => button === focused)?.[0];
+      const inviter = [...inviters.current].find(([, box]) => box.contains(focused))?.[0];
       const leaving =
         s && !kept && (focused === rowLines.current.get(s.email) || focused === listLine.current)
           ? s.email
           : a && !open && question.current?.contains(focused)
             ? a.email
-            : copier !== undefined && !offersInvite(next, copier)
-              ? copier
+            : inviter !== undefined && !offersInvite(next, inviter)
+              ? inviter
               : null;
       if (leaving !== null) {
         const row = shown.current && isListed(next, leaving) ? rowOf(shown.current, leaving) : undefined;
@@ -232,7 +234,7 @@ export function LobbyAdmin() {
       }
       return true;
     },
-    [follow, hold, land, say, setSaid],
+    [follow, hold, land, say, setAdded, setSaid],
   );
 
   const load = useCallback(async () => {
@@ -397,6 +399,31 @@ export function LobbyAdmin() {
     say(m.email, signOutOutcome(m.email, self, code, listed(m.email)), true);
   };
 
+  // emailAgain emails a Member their invite again. What came of it is said
+  // where it was pressed: in the add's result while that shows their invite,
+  // or else in their row. The button keeps focus either way.
+  const emailAgain = async (email: string) => {
+    const result = () => (addedNow.current?.invitee === email ? addedNow.current : null);
+    let emailed: InviteEmail | undefined;
+    const code = await change({ kind: "invite", email }, async () => {
+      const a = result();
+      // Said first, so the same outcome is read out again after it.
+      if (a) setAdded({ ...a, text: `Emailing the invite to ${email}…` });
+      const answer = await emailInvite(email);
+      if (answer.kind === "roster") emailed = answer.invite;
+      return answer;
+    });
+    if (code === "busy") return;
+    const a = result();
+    if (code === null) {
+      if (a) setAdded(null);
+      return;
+    }
+    const text = inviteOutcome(email, code, listed(email), emailed);
+    if (a) setAdded({ ...a, text });
+    else say(email, text, false);
+  };
+
   // add adds a Member and then, only once they are one, sends their player
   // to the allowlist, so both are the one change and Add Member waits for
   // them together. The site emails the new Member their invite where it
@@ -447,7 +474,7 @@ export function LobbyAdmin() {
   // to sign in; a problem says what's wrong instead.
   const showLead = view.kind === "checking" || view.kind === "roster" || view.kind === "signed-out";
   // Both problem panels name a change in doubt.
-  const unsure = doubt ? `${unsureNote(doubt)} Retry to see what the site has.` : "";
+  const unsure = doubt ? doubtNote(doubt) : "";
 
   return (
     <div className="page lobby-admin">
@@ -545,13 +572,14 @@ export function LobbyAdmin() {
               invited={added?.invitee}
               listLine={listLine}
               rowLines={rowLines.current}
-              copiers={copiers.current}
+              inviters={inviters.current}
               question={question}
               onGrant={(m, tool, granted) => void grant(m, tool, granted)}
               onAsk={setAsking}
               onRemove={(m) => void remove(m)}
               onSignOut={(m, self) => void signOut(m, self)}
               onAllowlist={(m, player) => void putOnAllowlist(m, player)}
+              onEmail={(email) => void emailAgain(email)}
             />
             <div className="la-side">
               <Invite
@@ -560,6 +588,7 @@ export function LobbyAdmin() {
                 added={added}
                 allowlist={allowlist}
                 onAdd={add}
+                onEmail={(email) => void emailAgain(email)}
                 onTyped={() => {
                   setAdded(null);
                   setSaid(null);

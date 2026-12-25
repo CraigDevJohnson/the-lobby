@@ -109,6 +109,7 @@ func TestEveryRouteNeedsLobbyAdmin(t *testing.T) {
 		{http.MethodPost, RemovePath, `{"email":"owner@example.com"}`},
 		{http.MethodPost, GrantPath, `{"email":"kid@example.com","tool":"lobby-admin","granted":true}`},
 		{http.MethodPost, SignOutPath, `{"email":"owner@example.com"}`},
+		{http.MethodPost, InvitePath, `{"email":"owner@example.com"}`},
 	}
 	for _, r := range routes {
 		code, body := s.do(r.method, r.path, nil, r.body)
@@ -352,6 +353,91 @@ func TestAnInviteWithoutTheWorldsLinksToTheLauncher(t *testing.T) {
 	}
 	if !strings.Contains(o.emails[0].Body, "The page shows each world’s address:\nhttps://next.example.com/minecraft\n") {
 		t.Errorf("body:\n%s", o.emails[0].Body)
+	}
+}
+
+// An invite sent again lists the Tools the Member holds then, changes nothing
+// about them, and goes as often as it is asked for. The log never names them.
+func TestAnInviteIsSentAgainWithTheToolsHeldNow(t *testing.T) {
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	o := &outbox{err: &invite.Error{Stage: "dial"}}
+	s.withInvites(o, func(context.Context) ([]invite.World, error) {
+		return []invite.World{{Name: "Survival", JavaAddress: "survival.mc.example.net"}}, nil
+	})
+	if code, body := s.do(http.MethodPost, AddPath, cookie, `{"email":"new@example.com","tools":["minecraft"]}`); code != http.StatusOK || body["invite"] != "failed" || body["sends_email"] != true {
+		t.Fatalf("add: %d %v", code, body)
+	}
+	s.do(http.MethodPost, GrantPath, cookie, `{"email":"new@example.com","tool":"foundry","granted":true}`)
+	before := s.member("new@example.com")
+
+	o.emails, o.err = nil, nil
+	for range 2 {
+		code, body := s.do(http.MethodPost, InvitePath, cookie, `{"email":" New@Example.com "}`)
+		if code != http.StatusOK || body["invite"] != "sent" || listed(body, "new@example.com") == nil {
+			t.Fatalf("invite again: %d %v", code, body)
+		}
+	}
+	if len(o.emails) != 2 {
+		t.Fatalf("%d emails, want 2", len(o.emails))
+	}
+	for _, want := range []string{"- Minecraft Launcher: https://next.example.com/minecraft", "- Foundry: https://next.example.com/foundry", "- Survival: survival.mc.example.net"} {
+		if e := o.emails[0]; e.To != "new@example.com" || !strings.Contains(e.Body, want) {
+			t.Errorf("to %q, missing %q in:\n%s", e.To, want, e.Body)
+		}
+	}
+	if after := s.member("new@example.com"); !slices.Equal(after.Tools, before.Tools) || !after.AddedAt.Equal(before.AddedAt) || after.Generation != before.Generation {
+		t.Errorf("sending changed the Member: %+v, was %+v", after, before)
+	}
+	if strings.Contains(strings.ToLower(s.log.String()), "new@example.com") {
+		t.Errorf("log: %s", s.log.String())
+	}
+}
+
+// An invite that can't go says so: the send failed, the address isn't a
+// Member's, the Member is being removed, or the site sends no email.
+func TestAnInviteSentAgainSaysWhenItDidNotGo(t *testing.T) {
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	if code, body := s.do(http.MethodPost, InvitePath, cookie, `{"email":"kid@example.com"}`); code != http.StatusConflict || body["code"] != "no_email" {
+		t.Errorf("a site that sends no email: %d %v", code, body)
+	}
+	if _, body := s.do(http.MethodGet, ListPath, cookie, ""); body["sends_email"] != false {
+		t.Errorf("a site that sends no email lists sends_email %v", body["sends_email"])
+	}
+
+	o := &outbox{err: &invite.Error{Stage: "rcpt", Code: 550}}
+	s.withInvites(o, nil)
+	code, body := s.do(http.MethodPost, InvitePath, cookie, `{"email":"kid@example.com"}`)
+	if code != http.StatusOK || body["invite"] != "failed" {
+		t.Errorf("a refused email: %d %v", code, body)
+	}
+	if log := s.log.String(); !strings.Contains(log, "rcpt: 550") || strings.Contains(log, kid) {
+		t.Errorf("log: %s", log)
+	}
+
+	o.emails = nil
+	for _, c := range []struct {
+		body, code string
+		status     int
+	}{
+		{`{"email":"gone@example.com"}`, "not_member", http.StatusNotFound},
+		{`{}`, "bad_request", http.StatusBadRequest},
+	} {
+		if code, body := s.do(http.MethodPost, InvitePath, cookie, c.body); code != c.status || body["code"] != c.code {
+			t.Errorf("%s: %d %v, want %d %s", c.body, code, body, c.status, c.code)
+		}
+	}
+	// A removal that stopped part way leaves the Member listed, without access.
+	s.store.FailCleanup(errors.New("the table stopped answering"))
+	if err := Remove(context.Background(), s.store, kid); err == nil {
+		t.Fatal("the test's removal finished")
+	}
+	if code, body := s.do(http.MethodPost, InvitePath, cookie, `{"email":"kid@example.com"}`); code != http.StatusNotFound || body["code"] != "not_member" {
+		t.Errorf("a Member being removed: %d %v, want 404 not_member", code, body)
+	}
+	if len(o.emails) != 0 {
+		t.Errorf("%d emails went to addresses that can't sign in", len(o.emails))
 	}
 }
 

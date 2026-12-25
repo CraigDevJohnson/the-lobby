@@ -22,7 +22,7 @@ import {
   type Roster,
   type Seen,
 } from "./members";
-import { CopyInvite } from "./CopyInvite";
+import { CopyInvite, EmailInvite } from "./CopyInvite";
 import { Jump, PlayerFields, rowId, ToolBoxes } from "./parts";
 
 // What the last change did, about the Member with that address. It is said
@@ -53,13 +53,14 @@ export function Members({
   invited,
   listLine,
   rowLines,
-  copiers,
+  inviters,
   question: questionRef,
   onGrant,
   onAsk,
   onRemove,
   onSignOut,
   onAllowlist,
+  onEmail,
 }: {
   roster: Roster;
   now: Date;
@@ -71,8 +72,9 @@ export function Members({
   invited: string | undefined;
   listLine: React.RefObject<HTMLParagraphElement | null>;
   rowLines: Map<string, HTMLParagraphElement>;
-  // The rows' Copy invite buttons, so the page can tell which has focus.
-  copiers: Map<string, HTMLButtonElement>;
+  // The rows' invite buttons, each row's in its box, so the page can tell
+  // which has focus.
+  inviters: Map<string, HTMLDivElement>;
   // The open question, so the page can tell whether focus is in it.
   question: React.RefObject<HTMLDivElement | null>;
   onGrant: (m: Member, tool: string, granted: boolean) => void;
@@ -80,6 +82,7 @@ export function Members({
   onRemove: (m: Member) => void;
   onSignOut: (m: Member, self: boolean) => void;
   onAllowlist: (m: Member, p: Player) => void;
+  onEmail: (email: string) => void;
 }) {
   const busy = pending !== null || undefined;
   const questionLine = useRef<HTMLParagraphElement>(null);
@@ -195,8 +198,10 @@ export function Members({
                     text={inviteText(window.location.origin, m.email)}
                     who={m.email}
                     list={rowsOf(roster)}
-                    button={register(copiers, m.email)}
-                  />
+                    box={register(inviters, m.email)}
+                  >
+                    {roster.sendsEmail && <EmailInvite who={m.email} pending={pending} onEmail={onEmail} />}
+                  </CopyInvite>
                 )}
 
                 <div className="la-tools">

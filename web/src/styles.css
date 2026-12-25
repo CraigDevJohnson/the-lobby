@@ -6269,6 +6269,12 @@ label.soccer-game {
   text-wrap: pretty;
 }
 
+.la-copy-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
 /* The invite to send, in the notice's shell. */
 .la-invite-text {
   max-width: 34rem;

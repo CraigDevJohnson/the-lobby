@@ -22,7 +22,8 @@ import (
 const Fastmail = "smtp.fastmail.com:465"
 
 // wait bounds one whole SMTP exchange, from dialling to QUIT. Lobby Admin's
-// add waits for it, inside the 20 seconds the site gives that route, and the
+// add and its Email invite wait for it, inside the 20 seconds the site gives
+// those routes, and the
 // daily iCloud update waits for it inside its run's own time.
 const wait = 10 * time.Second
 

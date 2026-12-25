@@ -13,7 +13,7 @@ import (
 )
 
 // worldsWait bounds reading the worlds for an invite, which Lobby Admin's
-// add waits for before it sends the email.
+// add and its Email invite wait for before the email is sent.
 const worldsWait = 4 * time.Second
 
 // Worlds reads each world's name and addresses from GET /server for a new
