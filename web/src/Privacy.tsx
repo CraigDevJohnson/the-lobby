@@ -43,8 +43,13 @@ const TOPICS = [
           Cloudflare emails you a one-time code and sets a sign-in cookie of its own. The Lobby then sets a cookie
           holding a random code, not your address, and keeps a sign-in record with your address. You stay signed in
           for up to 90 days, renewed while you keep using the site. Craig can see the day you were last here and how
-          many devices you’re signed in on, and can sign those devices out. You can see the other devices you’re
-          signed in on, and the day each was last used, under <a href="/account">Your devices</a>.
+          many devices you’re signed in on, and can sign those devices out.
+        </p>
+        <p>
+          The sign-in record also keeps when you signed in and the kind of device and browser, such as iPhone and
+          Safari, as your browser describes itself. It keeps no model, version or device name. The record lasts as
+          long as that sign-in does, up to 90 days after you last use it. <a href="/account">Your devices</a> lists
+          each device you’re signed in on, with the day it signed in and the day each of the others was last used.
         </p>
       </>
     ),
@@ -55,8 +60,9 @@ const TOPICS = [
           <p>
             Signing out ends your sign-in to The Lobby on that browser and deletes its record. It also ends
             Cloudflare’s sign-in, so signing in again needs a new code. Your other devices stay signed in to The
-            Lobby until you or Craig signs them out. You can sign out all your other devices yourself under{" "}
-            <a href="/account">Your devices</a>, and that keeps the one you’re using signed in. You stay a Member.
+            Lobby until you or Craig signs them out. You can sign out one of your other devices, or all of them,
+            yourself under <a href="/account">Your devices</a>, and that keeps the one you’re using signed in. You
+            stay a Member.
           </p>
           <p>
             You can ask for your membership to be removed. That deletes your Member record and ends your access at
