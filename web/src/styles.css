@@ -4009,6 +4009,11 @@ a:hover {
   margin-top: 0;
 }
 
+.mcn-hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
 .mcn-room {
   font-size: 0.875rem;
   font-weight: 600;

@@ -70,6 +70,9 @@ function age(ms: number): string {
 export const ageLine = (note: Note, now: number) => `${note.mine ? "You left this" : "Left"} ${age(now - note.writtenAt)}`;
 
 export const NO_NOTE = "No note yet. Tell the next player where things stand.";
+// A World keeps one note, so the next one takes the place of the last.
+export const REPLACES = "Your note replaces the one above.";
+export const WHERE_HINT = "Say where the build is, so the next player can find it.";
 export const NOTES_UNREADABLE = "We can’t read the Build notes right now.";
 export const NOTES_UNCHECKED = "We can’t check for newer notes right now.";
 export const NOTE_CHANGED = "This world’s note changed while you were writing. The card shows it as it is now. Yours isn’t saved yet.";

@@ -360,7 +360,7 @@ write_note() { # World, what changed, next step
 }
 ```
 
-- **Leave a note on the stopped World** (`mc-note-leave`). An empty note is refused in the form, and no request goes out.
+- **Leave a note on the stopped World** (`mc-note-leave`). An empty note is refused in the form, and no request goes out. The form asks where the build is, and says that a note replaces the one above only when there is one.
 
 ```sh
 play_as ann@example.test
@@ -369,12 +369,17 @@ lobby-verify browser expect --text "No note yet." --in "article=Survival Build n
 lobby-verify browser click --role button --name "Leave the first note on Survival"
 lobby-verify browser click --role button --name "Leave note"
 lobby-verify browser expect --role textbox --name "What changed" --state invalid --state focused
+lobby-verify browser expect --text "Say where the build is" --in "article=Survival Build note"
+lobby-verify browser expect --text "Your note replaces the one above." --absent --timeout 600
 write_note Survival "The bridge has two pillars on the north bank." "Build the third pillar."
 lobby-verify browser click --role button --name "Leave note"
 lobby-verify browser expect --role status --text "Your note is on Survival."
 lobby-verify browser expect --role button --name "Leave the next note on Survival" --state focused
 lobby-verify browser expect --text "You left this just now" --in "article=Survival Build note"
 lobby-verify browser expect --text "No note yet." --in "article=Creative Build note"
+lobby-verify browser click --role button --name "Leave the next note on Survival"
+lobby-verify browser expect --text "Your note replaces the one above." --in "article=Survival Build note"
+lobby-verify browser click --role button --name "Cancel"
 ```
 
 - **The next player reads it** (`mc-note-read`). Bo sees its age and no name or address, and can't withdraw it. The answer says only that it isn't Bo's.

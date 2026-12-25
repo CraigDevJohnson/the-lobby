@@ -5,7 +5,7 @@ import { Bar, ClockGlyph, Retry } from "./GoalsSection";
 import { HoldPlace } from "./HoldPlace";
 import type { World } from "./logic";
 import { cardOf, noteBoard, NOTHING, type Card, type NotesView, type Outcome } from "./noteBoard";
-import { ageLine, NO_NOTE, NOTES_UNCHECKED, NOTES_UNREADABLE, roomLine, started, type Field } from "./notes";
+import { ageLine, NO_NOTE, NOTES_UNCHECKED, NOTES_UNREADABLE, REPLACES, roomLine, started, WHERE_HINT, type Field } from "./notes";
 import { useShownAgain } from "./useShownAgain";
 
 // Pass the Build, a trial (#246): one short note per World for its next
@@ -121,10 +121,11 @@ function NoteCard({ id, name, card, now, board, say }: { id: string; name: strin
       {problem.message}
     </p>
   );
-  const field = (at: Field, label: string, rows: number, ref: Ref<HTMLTextAreaElement>) => (
+  const field = (at: Field, label: string, rows: number, ref: Ref<HTMLTextAreaElement>, hint?: string) => (
     <NoteField
       ref={ref}
       label={label}
+      hint={hint}
       rows={rows}
       value={draft?.[at] ?? ""}
       room={roomLine(at, draft?.[at] ?? "")}
@@ -165,7 +166,8 @@ function NoteCard({ id, name, card, now, board, say }: { id: string; name: strin
                 {card.newer}
               </p>
             )}
-            {field("changed", "What changed", 3, changed)}
+            {note && <p className="mcn-hint">{REPLACES}</p>}
+            {field("changed", "What changed", 3, changed, WHERE_HINT)}
             {field("next", "Next step (optional)", 2, next)}
             {why}
             <div className="mcn-acts">
@@ -231,6 +233,7 @@ function NoteCard({ id, name, card, now, board, say }: { id: string; name: strin
 function NoteField({
   ref,
   label,
+  hint,
   rows,
   value,
   room,
@@ -240,6 +243,7 @@ function NoteField({
 }: {
   ref: Ref<HTMLTextAreaElement>;
   label: string;
+  hint?: string;
   rows: number;
   value: string;
   room: string;
@@ -253,6 +257,11 @@ function NoteField({
       <label className="mca-find-label" htmlFor={id}>
         {label}
       </label>
+      {hint && (
+        <p id={`${id}-hint`} className="mcn-hint">
+          {hint}
+        </p>
+      )}
       <textarea
         ref={ref}
         id={id}
@@ -261,7 +270,7 @@ function NoteField({
         value={value}
         readOnly={readOnly}
         aria-invalid={problem ? true : undefined}
-        aria-describedby={problem ? `${id}-problem ${id}-room` : `${id}-room`}
+        aria-describedby={[hint && `${id}-hint`, problem && `${id}-problem`, `${id}-room`].filter(Boolean).join(" ")}
         onChange={(e) => onChange(e.target.value)}
       />
       {problem && (
