@@ -296,6 +296,9 @@ Below the players' card, **Write the recap**, with this note: **Only you see thi
 | Published, draft the same | **Published at 7:42 PM. Your group sees exactly this.** | Withdraw |
 | Published, draft changed | **Published at 7:42 PM. Your group still sees that card, without the changes in your draft.** | Publish, Withdraw |
 | Withdrawn | **Withdrawn at 7:42 PM. Your group sees no recap. Only your draft is kept, and publishing sends it as the preview shows.** | Publish |
+| Withdrawn, and the draft is empty | **Withdrawn at 7:42 PM. Your group sees no recap.** | Publish |
+
+A writer named after the card came down starts at the last row. The site deleted the draft of the writer before them, so the line says nothing of a draft that is kept.
 
 Publish reads **Publish these changes** over a published card, **Publish session 12** when the draft has a session, and **Publish** otherwise.
 

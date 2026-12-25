@@ -525,8 +525,10 @@ export function saveLine(save: Save): string {
 const savedSaid = (save: Save) => (save.kind === "unsaved" || save.kind === "saving" ? undefined : saveLine(save));
 
 // standingWords says where the card stands. clock writes a moment as "at
-// 7:42 PM" (when in logic.ts).
-export function standingWords({ standing, changed }: Draft, clock: (at: number) => string): string {
+// 7:42 PM" (when in logic.ts). A withdrawn card says that the draft is kept
+// only while there is one. A writer named after the card came down has none,
+// because the site deleted the draft of the writer before them.
+export function standingWords({ card, standing, changed }: Draft, clock: (at: number) => string): string {
   switch (standing.kind) {
     case "draft":
       return "Not published. Your group sees no recap.";
@@ -534,8 +536,12 @@ export function standingWords({ standing, changed }: Draft, clock: (at: number) 
       return changed
         ? `Published ${clock(standing.at)}. Your group still sees that card, without the changes in your draft.`
         : `Published ${clock(standing.at)}. Your group sees exactly this.`;
-    case "withdrawn":
-      return `Withdrawn ${clock(standing.at)}. Your group sees no recap. Only your draft is kept, and publishing sends it as the preview shows.`;
+    case "withdrawn": {
+      const gone = `Withdrawn ${clock(standing.at)}. Your group sees no recap.`;
+      return missing(card).length === PARTS.length
+        ? gone
+        : `${gone} Only your draft is kept, and publishing sends it as the preview shows.`;
+    }
   }
 }
 

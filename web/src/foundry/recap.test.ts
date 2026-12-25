@@ -170,6 +170,17 @@ test("the standing line says what the group sees", () => {
   );
 });
 
+test("a withdrawn card with no draft says nothing of a draft that is kept", () => {
+  const says = (draft: Draft) => standingWords(draft, () => "at 7:42 PM");
+  // A writer named after the card came down starts here. The site deleted the
+  // draft of the writer before them.
+  assert.equal(says(draftOf(EMPTY_CARD, 1, WITHDRAWN)), "Withdrawn at 7:42 PM. Your group sees no recap.");
+  assert.equal(
+    says(draftOf({ ...EMPTY_CARD, objective: "Find who holds the second key." }, 2, WITHDRAWN)),
+    "Withdrawn at 7:42 PM. Your group sees no recap. Only your draft is kept, and publishing sends it as the preview shows.",
+  );
+});
+
 test("the writer reads what the last change came to before where the card stands", () => {
   const clock = () => "at 7:42 PM";
   const says = (draft: Draft, step: Desk["step"]) => standingLines({ ...deskOf(WRITER), draft, step }, clock);
