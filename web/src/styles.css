@@ -2779,6 +2779,9 @@ a:hover {
   gap: 0.875rem;
   min-height: 3.25rem;
   padding-block: 0.5rem;
+}
+
+label.soccer-game {
   cursor: pointer;
 }
 

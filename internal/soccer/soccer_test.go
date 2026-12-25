@@ -82,6 +82,9 @@ func TestLookupsAreForwarded(t *testing.T) {
 	for _, c := range []struct{ get, wantPath, wantQuery string }{
 		{"/api/soccer/teams?q=boise+comets&x=1", "/teams", "q=boise+comets"},
 		{"/api/soccer/teams/123456", "/teams/123456", ""},
+		{"/api/soccer/teams/123456?last_known=true&x=1", "/teams/123456", "last_known=true"},
+		{"/api/soccer/teams/123456?last_known=1", "/teams/123456", ""},
+		{"/api/soccer/teams/123456/next?last_known=true", "/teams/123456/next", ""},
 		{"/api/soccer/teams/123456/next", "/teams/123456/next", ""},
 		{"/api/soccer/divisions", "/divisions", ""},
 		{"/api/soccer/league", "/league", ""},

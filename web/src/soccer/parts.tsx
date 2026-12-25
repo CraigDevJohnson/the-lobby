@@ -57,7 +57,7 @@ type Down = {
 };
 
 // The league's schedule service is down: say so plainly, offer a retry and
-// the league's own site. Nothing is worked around or served from memory.
+// the league's own site.
 export function LeagueDown({ onRetry, what = "Teams and games can’t be looked up until it’s back.", retryFor, retryRef }: Down) {
   return (
     <div className="soccer-notice soccer-alert" role="alert">
@@ -76,15 +76,49 @@ export function LeagueDown({ onRetry, what = "Teams and games can’t be looked 
 }
 
 // The same outage, said before anyone has looked anything up. The backend may
-// still find Teams in the list it keeps, but games always come from the league.
+// still find Teams in the list it keeps, and may have a Team's last known games.
 export function LeagueWarning() {
   return (
     <div className="soccer-notice soccer-alert" role="status">
       <p className="soccer-notice-title">{LEAGUE_DOWN}</p>
       <p>
-        You may still find your Team, but its games won’t load until the league is back. Calendars you’ve already set
-        up keep their games. <CheckTheLeague />
+        You may still find your Team. Games checked in the last week show with the date they were checked. Calendars
+        you’ve already set up keep their games. <CheckTheLeague />
       </p>
+    </div>
+  );
+}
+
+// Some Teams show their last known games. Each says when it was last checked;
+// this says once what that means.
+export function LastKnownNotice({
+  asking,
+  stillDown,
+  leagueBack,
+  onRetry,
+}: {
+  asking: boolean;
+  stillDown: boolean;
+  // The page has heard the league answer since, for another Team perhaps.
+  leagueBack: boolean;
+  onRetry: () => void;
+}) {
+  const news = leagueBack ? "Press Retry for live games." : "";
+  const failed = leagueBack ? "Some games still didn’t load. Try again in a few minutes." : "Still no answer. Try again in a few minutes.";
+  return (
+    <div className="soccer-notice soccer-alert" role="group" aria-labelledby="last-known-title">
+      <p id="last-known-title" className="soccer-notice-title">
+        {leagueBack ? "The league’s schedule service is answering again." : LEAGUE_DOWN}
+      </p>
+      <p>
+        Games marked “last checked” are the last ones known. Times may have changed and newer games may be missing. Check{" "}
+        <a href={LEAGUE_SITE}>Let’s Play Soccer</a> before you go.
+      </p>
+      <button type="button" className="quiet-button" onClick={onRetry} aria-disabled={asking || undefined} data-busy={asking || undefined}>
+        {asking ? "Checking…" : "Retry"}
+        <span className="visually-hidden"> last known games</span>
+      </button>
+      <p role="status">{stillDown ? failed : asking ? "" : news}</p>
     </div>
   );
 }

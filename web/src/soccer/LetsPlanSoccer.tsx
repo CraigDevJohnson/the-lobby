@@ -7,7 +7,7 @@ import {
   getICloud,
   getMyCalendar,
   leagueAnswering,
-  loadTeam,
+  loadTeamOrLastKnown,
   MAX_MINE,
   problemOf,
   ToolError,
@@ -28,9 +28,12 @@ import {
   addsPreviousSession,
   afterTeamIDs,
   allGames,
+  asksAgain,
   dailySupport,
   hasActiveDailyUpdate,
   hasNoGamesLeft,
+  isLastKnown,
+  lastCheckedText,
   listNames,
   MAX_TEAMS,
   NO_PICKS,
@@ -38,6 +41,7 @@ import {
   reduce,
   teamIDs,
   teamsKey,
+  takesAnswer,
   teamsToRead,
   type Chosen,
   type GameChoices,
@@ -51,7 +55,7 @@ import { Identity } from "../Identity";
 type TeamAnswer = TeamSchedule | { problem: Problem };
 
 const readTeam = (id: string): Promise<TeamAnswer> =>
-  loadTeam(id).catch((err: unknown) => ({ problem: problemOf(err) }));
+  loadTeamOrLastKnown(id).catch((err: unknown) => ({ problem: problemOf(err) }));
 
 // The Let's Plan Soccer screen (.impeccable/surfaces/route-soccer.md): find Boise
 // Teams, review their games, then take them to a calendar as a download or a
@@ -104,10 +108,27 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
   const [leagueDown, setLeagueDown] = useState(false);
+  // Whether the page has heard the league answer since a Team last got no
+  // answer. Then last known games stay until the person presses Retry: live
+  // ones coming in by themselves would move what they are reading or typing.
+  // A read that fails takes it back, unless the league answered for another
+  // Team after that read began.
+  const [leagueBack, setLeagueBack] = useState(false);
+  const heardAt = useRef(-Infinity);
+  const noAnswer = useCallback((askedAt: number) => {
+    if (askedAt > heardAt.current) setLeagueBack(false);
+  }, []);
   useEffect(() => {
-    const league = watchLeague(leagueAnswering, setLeagueDown);
+    const changed = (down: boolean) => {
+      setLeagueDown(down);
+      if (down) setLeagueBack(false);
+    };
+    const league = watchLeague(leagueAnswering, changed, (heard) => {
+      if (heard === "team") heardAt.current = performance.now();
+      setLeagueBack(true);
+    });
     const onVisible = () => {
-      if (document.visibilityState === "visible") league.again();
+      if (document.visibilityState === "visible") league.again(chosenNow.current.some(isLastKnown));
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -199,16 +220,22 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
   };
 
   const load = useCallback(async (id: string, name: string, ready?: TeamAnswer) => {
+    const askedAt = performance.now();
     const answer = ready ?? (await readTeam(id));
     if ("problem" in answer) {
       dispatch({ type: "failed", id, problem: answer.problem });
       setSaid(`Games for ${name} didn’t load.`);
       return;
     }
-    const { team, games } = answer;
-    dispatch({ type: "loaded", id, team, games });
-    setSaid(`${team.name} added with ${plural(games.length, "game")}.`);
-  }, [setSaid]);
+    const { team, games, lastKnown } = answer;
+    if (lastKnown) noAnswer(askedAt);
+    dispatch({ type: "loaded", id, team, games, lastKnown });
+    setSaid(
+      lastKnown
+        ? `The league’s schedule service isn’t answering. ${team.name} added with ${lastCheckedText(games.length, lastKnown.checkedOn)}.`
+        : `${team.name} added with ${plural(games.length, "game")}.`,
+    );
+  }, [setSaid, noAnswer]);
 
   const add = useCallback(
     (team: TeamSummary, ready?: TeamAnswer, keep?: GameChoices) => {
@@ -245,6 +272,58 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
     },
     [picks.teams, load],
   );
+
+  // Last known games go once they are too old, on a page left open too. The
+  // timer stops while a computer sleeps, so coming back to the page looks again.
+  useEffect(() => {
+    const until = picks.teams.flatMap((t) => (t.lastKnown ? [t.lastKnown.until] : []));
+    if (until.length === 0) return;
+    const drop = () => {
+      for (const t of picks.teams) {
+        if (t.lastKnown && Date.now() >= t.lastKnown.until) dispatch({ type: "failed", id: t.id, problem: "league" });
+      }
+    };
+    const timer = setTimeout(drop, Math.max(0, Math.min(...until) - Date.now() + 1));
+    document.addEventListener("visibilitychange", drop);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", drop);
+    };
+  }, [picks.teams]);
+
+  // Asks the league again for every Team the outage touched, as opening the
+  // page with them would. What each shows stays in view until its own answer
+  // is better.
+  const [asking, setAsking] = useState(false);
+  const [stillDown, setStillDown] = useState(false);
+  const waiting = picks.teams.some(isLastKnown);
+  useEffect(() => {
+    if (!waiting) setStillDown(false);
+  }, [waiting]);
+  const retryLastKnown = async () => {
+    if (asking) return;
+    setAsking(true);
+    setStillDown(false);
+    const askedAt = performance.now();
+    const old = await Promise.all(
+      picks.teams.filter(asksAgain).map(async ({ id }) => {
+        const answer = await readTeam(id);
+        // The person can remove or retry a Team meanwhile.
+        const team = chosenNow.current.find((t) => t.id === id);
+        if (!team || !asksAgain(team)) return false;
+        if (!takesAnswer(team, answer, Date.now())) return isLastKnown(team);
+        if ("games" in answer && isLastKnown(answer)) {
+          dispatch({ type: "loaded", id, ...answer });
+          return true;
+        }
+        await load(id, team.name, answer);
+        return false;
+      }),
+    );
+    if (old.includes(true)) noAnswer(askedAt);
+    setStillDown(old.includes(true));
+    setAsking(false);
+  };
 
   // Once a removed Team's own controls are gone, focus goes to the Selected
   // teams heading rather than another Team's Remove, or to the finder once no
@@ -337,7 +416,7 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
       .slice(0, MAX_TEAMS - chosenNow.current.length);
     for (const { team, answer } of adding) void choose(team, answer);
 
-    const loaded = adding.flatMap(({ team, answer }) => ("games" in answer ? [{ name: team.name, games: answer.games }] : []));
+    const loaded = adding.flatMap(({ team, answer }) => ("games" in answer && !isLastKnown(answer) ? [{ name: team.name, games: answer.games }] : []));
     if (loaded.length === 0) return;
     const left = allGames(loaded).filter((g) => g.remaining).length;
     setSaid(`${listNames(loaded.map((t) => t.name))} added too, with ${plural(left, "game")} still to play.`);
@@ -500,6 +579,7 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
                 picks={picks}
                 onToggle={(gameId, on) => dispatch({ type: "toggle", gameId, on })}
                 onRetry={retry}
+                lastKnown={{ asking, stillDown, leagueBack, onRetry: () => void retryLastKnown() }}
                 onRemove={remove}
                 onFindNextSession={(id) => findNextForTeams([id])}
               />
@@ -556,6 +636,9 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
               {any && (
                 <Delivery
                   key={deliveryKey}
+                  waiting={waiting}
+                  leagueBack={leagueBack}
+                  manageOnly={waiting && showConnectedOnly}
                   picks={picks}
                   myTeams={mine?.teams.length}
                   myTeamsFailed={mineState === "failed"}
@@ -597,7 +680,7 @@ function TeamLine({ team, remembered }: { team: Chosen; remembered?: boolean }) 
   return (
     <>
       {team.division?.name && <span>{team.division.name}</span>}
-      <span>{team.games.length === 0 ? "No games posted yet" : `${plural(team.games.length, "game")}, ${remaining} remaining`}</span>
+      <span>{team.lastKnown ? lastCheckedText(team.games.length, team.lastKnown.checkedOn) : team.games.length === 0 ? "No games posted yet" : `${plural(team.games.length, "game")}, ${remaining} remaining`}</span>
       {hasNoGamesLeft(team.games) && <span>No games left</span>}
       {remembered && <span>Remembered</span>}
     </>
