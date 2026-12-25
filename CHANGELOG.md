@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Wish Lists no longer has **Play Whose wish?** in production. The game stays on the dev site, and Privacy no longer describes it (#350).
 - The Owner gets an email when the site keeps answering with errors, when its server fails or is refused a run, and when a daily calendar update falls short (#260).
 - The family’s second adult can allow a blocked site on the kids’ iPads from a phone, for good or for an hour, without waiting for Craig to change code. The hour ends by itself. Family devices links the steps. It starts working once Craig applies the family Gateway configuration and sends the invite (#285).
 - You no longer lose sight of a Remembered team’s last games when it moves to its next Session early. **Next games** and the next game on the Let’s Plan Soccer tile now look at the Session before as well as the new one. When you choose that team on Let’s Plan Soccer, its Team from the Session before is added too while it has a game still to play. If that Team can’t be read, its name has “(previous Session)” after it, so you can tell which one is missing (#381).

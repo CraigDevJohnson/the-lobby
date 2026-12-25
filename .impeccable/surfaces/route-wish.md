@@ -31,6 +31,8 @@ The board moves only to answer the Member. Choosing another name, Your purchases
 
 ## Play together
 
+The dev site and a local run offer the game. Production has no **Play Whose wish?** button, and the other controls close up in its place. The site's answer to the page says whether to show it.
+
 **Play Whose wish?** opens the game over the family board. Give the room one large wish title and its picture when available. Keep the list name out of sight until **Reveal**, including for screen readers. Keep notes, tags, links, quantities and purchase controls off the shared screen. A shared list has no game.
 
 Draw up to ten active wishes without repeats. Explain a shorter game when there are too few titles or the next wish would be the third in a row from one list. Space reveals the name. Right Arrow moves on after the reveal. Escape returns focus to the button that opened the game.

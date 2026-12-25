@@ -538,7 +538,7 @@ lobby-verify http GET /api/wish --as-browser --expect-status 200 --save find-aft
 lobby-verify file http/find-after-remove.json --match '"name":"Niece"' --none
 ```
 
-- **Whose wish?** (`wish-game`). Use a fresh signed-in run. Follow the opening control, start a list, and add just **A kite** as above. Expect one round. The first snapshot should show the wish without the list name or any shopping controls. Right Arrow should do nothing before the reveal.
+- **Whose wish?** (`wish-game`). Production hides the game. A local run shows it, as the dev site does. Use a fresh signed-in run. Follow the opening control, start a list, and add just **A kite** as above. Expect one round. The first snapshot should show the wish without the list name or any shopping controls. Right Arrow should do nothing before the reveal.
 
 ```sh
 lobby-verify browser click --role button --name "Play Whose wish?"

@@ -323,6 +323,8 @@ func newWish(h *web.Handler, st store.Store, log *slog.Logger) *wish.Tool {
 		SecureCookies: h.Env != "local",
 		Log:           log,
 		FindImage:     linkimage.New().Find,
+		// Whose wish? is a trial that production leaves out (#350).
+		Game: h.Env != "prod",
 	}
 }
 

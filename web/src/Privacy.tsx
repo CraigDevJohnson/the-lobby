@@ -96,11 +96,6 @@ const TOPICS = [
           earlier, as with any picture on the web. It isn’t told which page showed the picture.
         </p>
         <p>
-          In <strong>Whose wish?</strong>, everyone watching your screen can see wish titles and pictures.
-          Revealing an answer shows the list’s name. The game uses the lists already in your browser.
-          It hides purchase details and saves nothing.
-        </p>
-        <p>
           Anyone with an active share link can see that list’s name, wishes, product links, pictures, tags, when each
           wish was added, and whether a wish was purchased. The link hides list notes and individual wish notes by
           default. The editor chooses separately whether to share each kind of note.
