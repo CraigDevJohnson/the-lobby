@@ -167,13 +167,18 @@ func (k Kids) Render() ([]byte, error) {
 			},
 			restrictionsPayload{
 				header: newHeader("com.apple.applicationaccess", id+".restrictions", "Family restrictions",
-					"Prevents adding VPN connections, deleting apps, erasing the iPad, installing more profiles by hand and changing accounts. App installation stays on."),
+					"Prevents adding VPN connections, deleting apps, erasing the iPad, installing more profiles by hand and changing accounts, and turns off iCloud Private Relay. App installation stays on."),
 				AllowVPNCreation:                        false,
 				AllowAppRemoval:                         false,
 				AllowEraseContentAndSettings:            false,
 				AllowUIConfigurationProfileInstallation: false,
 				AllowAccountModification:                false,
-				AllowAppInstallation:                    true,
+				// Private Relay fetches a site through Apple's relay
+				// whenever the DNS answer is an address, and the block
+				// page's answer is one, so with it on Safari opens what
+				// the filter blocked.
+				AllowCloudPrivateRelay: false,
+				AllowAppInstallation:   true,
 				// allowListedAppBundleIDs is deliberately absent: the app
 				// allow-list waits for an MDM (#40). When one arrives, the
 				// key goes here as an array of bundle ids.
@@ -295,6 +300,7 @@ type restrictionsPayload struct {
 	AllowEraseContentAndSettings            bool `plist:"allowEraseContentAndSettings"`
 	AllowUIConfigurationProfileInstallation bool `plist:"allowUIConfigurationProfileInstallation"`
 	AllowAccountModification                bool `plist:"allowAccountModification"`
+	AllowCloudPrivateRelay                  bool `plist:"allowCloudPrivateRelay"`
 	AllowAppInstallation                    bool `plist:"allowAppInstallation"`
 }
 

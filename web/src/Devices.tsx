@@ -43,6 +43,7 @@ const PROFILES: Profile[] = [
           <li>Delete apps</li>
           <li>Change accounts</li>
           <li>Add a VPN, even in an app</li>
+          <li>Turn on iCloud Private Relay</li>
           <li>Install more profiles by hand</li>
           <li>Remove this profile</li>
         </ul>
