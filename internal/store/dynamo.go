@@ -17,6 +17,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+
+	"github.com/CraigDevJohnson/the-lobby/internal/useragent"
 )
 
 // Dynamo keeps Members, Sign-in sessions, Members' Let's Plan Soccer
@@ -60,6 +62,22 @@ type sessionItem struct {
 	MemberGeneration string `dynamodbav:"member_generation,omitempty"`
 	CreatedAt        string `dynamodbav:"created_at"`
 	ExpiresAt        int64  `dynamodbav:"expires_at"`
+	// An item from before the site kept a Sign-in session's device has
+	// neither of these until its session renews.
+	System  string `dynamodbav:"system,omitempty"`
+	Browser string `dynamodbav:"browser,omitempty"`
+}
+
+func (it sessionItem) session() Session {
+	created, _ := time.Parse(time.RFC3339, it.CreatedAt)
+	return Session{
+		ID:               strings.TrimPrefix(it.ID, "session#"),
+		Email:            it.Email,
+		MemberGeneration: it.MemberGeneration,
+		CreatedAt:        created,
+		ExpiresAt:        time.Unix(it.ExpiresAt, 0),
+		Device:           useragent.Device{System: useragent.System(it.System), Browser: useragent.Browser(it.Browser)},
+	}
 }
 
 type soccerItem struct {
@@ -465,35 +483,48 @@ func (d *Dynamo) GetSession(ctx context.Context, id string) (Session, error) {
 	if err := d.get(ctx, sessionKey(id), &it); err != nil {
 		return Session{}, err
 	}
-	exp := time.Unix(it.ExpiresAt, 0)
-	if !exp.After(time.Now()) {
+	s := it.session()
+	if !s.ExpiresAt.After(time.Now()) {
 		// TTL deletion lags; treat an expired item as gone.
 		return Session{}, ErrNotFound
 	}
-	created, _ := time.Parse(time.RFC3339, it.CreatedAt)
-	return Session{ID: id, Email: it.Email, MemberGeneration: it.MemberGeneration, CreatedAt: created, ExpiresAt: exp}, nil
+	return s, nil
 }
 
 func (d *Dynamo) PutSession(ctx context.Context, s Session) error {
-	return d.put(ctx, sessionItem{ID: sessionKey(s.ID), Kind: "session", Email: s.Email, MemberGeneration: s.MemberGeneration, CreatedAt: s.CreatedAt.UTC().Format(time.RFC3339), ExpiresAt: s.ExpiresAt.Unix()})
+	return d.put(ctx, sessionItem{
+		ID:               sessionKey(s.ID),
+		Kind:             "session",
+		Email:            s.Email,
+		MemberGeneration: s.MemberGeneration,
+		CreatedAt:        s.CreatedAt.UTC().Format(time.RFC3339),
+		ExpiresAt:        s.ExpiresAt.Unix(),
+		System:           string(s.Device.System),
+		Browser:          string(s.Device.Browser),
+	})
 }
 
-// RenewSession advances only the expiry, and only if the item still has the
-// expiry read by the request. A deletion makes the condition fail, so an
-// in-flight request cannot recreate a deleted session. A later expiry means
-// another request already renewed the same live session and is also success.
-func (d *Dynamo) RenewSession(ctx context.Context, id string, currentExpiresAt, expiresAt time.Time) error {
+// RenewSession changes only the expiry and the device, and only if the item
+// still has the expiry read by the request. A deletion makes the condition
+// fail, so an in-flight request cannot recreate a deleted session. A later
+// expiry means another request already renewed the same live session and is
+// also success.
+func (d *Dynamo) RenewSession(ctx context.Context, id string, currentExpiresAt, expiresAt time.Time, device useragent.Device) error {
 	_, err := d.client.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:           aws.String(d.table),
 		Key:                 map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: sessionKey(id)}},
-		UpdateExpression:    aws.String("SET #expires = :expires"),
+		UpdateExpression:    aws.String("SET #expires = :expires, #system = :system, #browser = :browser"),
 		ConditionExpression: aws.String("#expires = :current"),
 		ExpressionAttributeNames: map[string]string{
 			"#expires": "expires_at",
+			"#system":  "system",
+			"#browser": "browser",
 		},
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":current": &types.AttributeValueMemberN{Value: strconv.FormatInt(currentExpiresAt.Unix(), 10)},
 			":expires": &types.AttributeValueMemberN{Value: strconv.FormatInt(expiresAt.Unix(), 10)},
+			":system":  &types.AttributeValueMemberS{Value: string(device.System)},
+			":browser": &types.AttributeValueMemberS{Value: string(device.Browser)},
 		},
 	})
 	var changed *types.ConditionalCheckFailedException
@@ -542,12 +573,9 @@ func (d *Dynamo) ListSessions(ctx context.Context) ([]Session, error) {
 			return nil, fmt.Errorf("list sessions: %w", err)
 		}
 		for _, it := range items {
-			exp := time.Unix(it.ExpiresAt, 0)
-			if !exp.After(now) {
-				continue
+			if s := it.session(); s.ExpiresAt.After(now) {
+				out = append(out, s)
 			}
-			created, _ := time.Parse(time.RFC3339, it.CreatedAt)
-			out = append(out, Session{ID: strings.TrimPrefix(it.ID, "session#"), Email: it.Email, MemberGeneration: it.MemberGeneration, CreatedAt: created, ExpiresAt: exp})
 		}
 	}
 	return out, nil

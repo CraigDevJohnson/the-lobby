@@ -62,7 +62,7 @@ func newSiteOver(t *testing.T, st *store.Memory, over func(*store.Memory) store.
 func (s *site) signIn(email string) *http.Cookie {
 	s.t.Helper()
 	rec := httptest.NewRecorder()
-	if _, err := s.sessions.Start(context.Background(), rec, email); err != nil {
+	if _, err := s.sessions.Start(context.Background(), rec, httptest.NewRequest(http.MethodGet, "/signin", nil), email); err != nil {
 		s.t.Fatal(err)
 	}
 	return rec.Result().Cookies()[0]
@@ -76,7 +76,7 @@ func (s *site) signInLastUsed(email string, ago time.Duration) *http.Cookie {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	if err := s.store.RenewSession(context.Background(), c.Value, got.ExpiresAt, time.Now().Add(session.Lifetime-ago)); err != nil {
+	if err := s.store.RenewSession(context.Background(), c.Value, got.ExpiresAt, time.Now().Add(session.Lifetime-ago), got.Device); err != nil {
 		s.t.Fatal(err)
 	}
 	return c

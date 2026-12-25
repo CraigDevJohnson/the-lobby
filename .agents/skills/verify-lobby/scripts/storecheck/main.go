@@ -32,6 +32,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/useragent"
 )
 
 var (
@@ -43,6 +44,8 @@ var (
 	tokens   = []string{"", "token-one", "token-two", "token-three"}
 	buyers   = []string{"", "buyer-one", "buyer-two"}
 	sessions = []string{"session-one", "session-two", "session-three"}
+	// The empty one is a session from before the site kept its device.
+	devices  = []useragent.Device{{}, {System: useragent.IPhone, Browser: useragent.HomeScreenApp}, {System: useragent.Mac}, {Browser: useragent.Firefox}}
 	secrets  = []string{"secret-one", "secret-two"}
 	worlds   = []string{"survival", "creative"}
 	counters = []string{"diamond_ore", "logs", "mob_kills"}
@@ -418,11 +421,12 @@ func (p *pair) one() {
 		p.mark(email)
 		p.marked[email] = true
 	case 7:
-		s := store.Session{ID: pick(p, sessions), Email: email, MemberGeneration: p.member(email).Generation, CreatedAt: base, ExpiresAt: base.Add(time.Duration(24+p.r.Intn(3)) * time.Hour)}
+		s := store.Session{ID: pick(p, sessions), Email: email, MemberGeneration: p.member(email).Generation, CreatedAt: base, ExpiresAt: base.Add(time.Duration(24+p.r.Intn(3)) * time.Hour), Device: pick(p, devices)}
 		p.same("PutSession", func(st store.Store) (any, error) { return done(st.PutSession(p.ctx, s)) })
 	case 8:
 		id, from, to := pick(p, sessions), base.Add(time.Duration(24+p.r.Intn(3))*time.Hour), base.Add(time.Duration(27+p.r.Intn(3))*time.Hour)
-		p.same("RenewSession", func(s store.Store) (any, error) { return done(s.RenewSession(p.ctx, id, from, to)) })
+		device := pick(p, devices)
+		p.same("RenewSession", func(s store.Store) (any, error) { return done(s.RenewSession(p.ctx, id, from, to, device)) })
 	case 9:
 		id := pick(p, sessions)
 		p.same("DeleteSession", func(s store.Store) (any, error) { return done(s.DeleteSession(p.ctx, id)) })

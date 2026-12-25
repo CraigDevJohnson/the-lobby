@@ -98,7 +98,7 @@ func TestWhoIsAskingIsARoleAndForAMemberAnAddressAndTheirTools(t *testing.T) {
 	member := store.Member{Email: "sam@family.test", Tools: []string{"minecraft", "minecraft-admin"}}
 	_ = st.PutMember(ctx, member)
 	rec := httptest.NewRecorder()
-	if _, err := (&session.Manager{Store: st}).Start(ctx, rec, member.Email); err != nil {
+	if _, err := (&session.Manager{Store: st}).Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), member.Email); err != nil {
 		t.Fatal(err)
 	}
 	says(`{"role":"member","email":"sam@family.test","tools":["minecraft","minecraft-admin"]}`, rec.Result().Cookies()...)
@@ -217,7 +217,7 @@ func TestCurrentMemberIsTheCheckedMembership(t *testing.T) {
 	h := &Handler{Store: st, Sessions: &session.Manager{Store: st}, Log: slog.Default()}
 	_ = st.PutMember(ctx, store.Member{Email: "member@example.com", Tools: []string{"wish"}, Generation: "first"})
 	rec := httptest.NewRecorder()
-	if _, err := h.Sessions.Start(ctx, rec, "Member@example.com"); err != nil {
+	if _, err := h.Sessions.Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), "Member@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	cookie := rec.Result().Cookies()[0]
@@ -250,7 +250,7 @@ func TestCurrentMemberIsTheCheckedMembership(t *testing.T) {
 
 	broken := &Handler{Store: failingMembers{st}, Sessions: &session.Manager{Store: st}, Log: slog.Default()}
 	rec = httptest.NewRecorder()
-	if _, err := broken.Sessions.Start(ctx, rec, "member@example.com"); err != nil {
+	if _, err := broken.Sessions.Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), "member@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	req = httptest.NewRequest(http.MethodGet, "/api/wish", nil)

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/useragent"
 )
 
 const (
@@ -35,8 +36,9 @@ func (m *Manager) now() time.Time {
 	return time.Now()
 }
 
-// Start creates a session for the email and sets the cookie.
-func (m *Manager) Start(ctx context.Context, w http.ResponseWriter, email string) (store.Session, error) {
+// Start creates a session for the email, with the device the request says it
+// came from, and sets the cookie.
+func (m *Manager) Start(ctx context.Context, w http.ResponseWriter, r *http.Request, email string) (store.Session, error) {
 	member, err := m.Store.GetMember(ctx, email)
 	if err != nil {
 		return store.Session{}, err
@@ -52,6 +54,7 @@ func (m *Manager) Start(ctx context.Context, w http.ResponseWriter, email string
 		MemberGeneration: member.Generation,
 		CreatedAt:        now,
 		ExpiresAt:        now.Add(Lifetime),
+		Device:           useragent.Parse(r.UserAgent()),
 	}
 	if err := m.Store.PutSession(ctx, s); err != nil {
 		return store.Session{}, err
@@ -62,6 +65,9 @@ func (m *Manager) Start(ctx context.Context, w http.ResponseWriter, email string
 
 // Current returns the session behind the request's cookie, renewing it when
 // it is more than a day old. It returns store.ErrNotFound for no session.
+// A renewal also writes the device the request says it came from, so a
+// session from before the site kept one gains it, and a browser that changed
+// how it describes itself is named as it is now.
 func (m *Manager) Current(ctx context.Context, w http.ResponseWriter, r *http.Request) (store.Session, error) {
 	c, err := r.Cookie(CookieName)
 	if err != nil || c.Value == "" {
@@ -76,11 +82,11 @@ func (m *Manager) Current(ctx context.Context, w http.ResponseWriter, r *http.Re
 		return store.Session{}, store.ErrNotFound
 	}
 	if s.ExpiresAt.Sub(now) < Lifetime-renewAfter {
-		expiresAt := now.Add(Lifetime)
-		if err := m.Store.RenewSession(ctx, s.ID, s.ExpiresAt, expiresAt); err != nil {
+		expiresAt, device := now.Add(Lifetime), useragent.Parse(r.UserAgent())
+		if err := m.Store.RenewSession(ctx, s.ID, s.ExpiresAt, expiresAt, device); err != nil {
 			return store.Session{}, err
 		}
-		s.ExpiresAt = expiresAt
+		s.ExpiresAt, s.Device = expiresAt, device
 		m.setCookie(w, s.ID, Lifetime)
 	}
 	return s, nil

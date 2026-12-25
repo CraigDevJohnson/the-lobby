@@ -20,6 +20,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/CraigDevJohnson/the-lobby/internal/useragent"
 )
 
 var ErrNotFound = errors.New("not found")
@@ -87,6 +89,10 @@ type Session struct {
 	MemberGeneration string
 	CreatedAt        time.Time
 	ExpiresAt        time.Time
+	// Device is what the browser said it was at sign-in or at the latest
+	// renewal. It is empty on a session from before the site kept it, until
+	// that session renews. The User-Agent itself is not kept.
+	Device useragent.Device
 }
 
 // Soccer is a Member's Let's Plan Soccer calendar: the Teams it follows and
@@ -386,10 +392,12 @@ type Store interface {
 	ListMembers(ctx context.Context) ([]Member, error)
 	GetSession(ctx context.Context, id string) (Session, error)
 	PutSession(ctx context.Context, s Session) error
-	// RenewSession advances only the expiry of the session while it still has
-	// currentExpiresAt. An already-advanced expiry means another renewal won
-	// the race and is also success; a missing session answers ErrNotFound.
-	RenewSession(ctx context.Context, id string, currentExpiresAt, expiresAt time.Time) error
+	// RenewSession advances the session's expiry and sets its Device, and
+	// changes nothing else, while it still has currentExpiresAt. An
+	// already-advanced expiry means another renewal won the race: that is also
+	// success, and that renewal's Device stands. A missing session answers
+	// ErrNotFound.
+	RenewSession(ctx context.Context, id string, currentExpiresAt, expiresAt time.Time, device useragent.Device) error
 	DeleteSession(ctx context.Context, id string) error
 	// ListSessions is every Sign-in session that hasn't expired, for Lobby
 	// Admin's "last here" and its sign-out. A session's ID is its cookie's
