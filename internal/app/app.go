@@ -372,7 +372,7 @@ func smtpLogin(path string) func(ctx context.Context) (string, string, error) {
 func newDevices(ctx context.Context, cfg Config, log *slog.Logger) (*devices.Handler, error) {
 	h := &devices.Handler{
 		Env:   cfg.Env,
-		Kids:  profile.Kids{DoHURL: cfg.KidsDoHURL},
+		Kids:  profile.Kids{DoHURL: cfg.KidsDoHURL, GatewayRootCA: cfg.GatewayRootCA},
 		Adult: profile.Adult{DoHURL: cfg.AdultsDoHURL, GatewayRootCA: cfg.GatewayRootCA},
 		UI:    web.UI(),
 		Log:   log,

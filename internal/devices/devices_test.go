@@ -79,7 +79,7 @@ func configured(t *testing.T) *Handler {
 	return &Handler{
 		Env:    "dev",
 		Access: fakeAccess{"good": "adult@example.com"},
-		Kids:   profile.Kids{DoHURL: kidsDoH},
+		Kids:   profile.Kids{DoHURL: kidsDoH, GatewayRootCA: testCertificate(t)},
 		Adult:  profile.Adult{DoHURL: adultsDoH, GatewayRootCA: testCertificate(t)},
 		UI:     testUI,
 		Log:    slog.Default(),

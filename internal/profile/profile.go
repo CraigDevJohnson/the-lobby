@@ -1,9 +1,12 @@
 // Package profile renders the two Apple configuration profiles for the
 // family devices (#41): one for the kids' supervised iPads and one for the
 // adults' iPhones. Both point the device's DNS at a Cloudflare Gateway
-// location over HTTPS; the kids' profile also locks the iPad down and the
-// adults' profile carries the Gateway root certificate so Gateway can
-// inspect HTTPS through the Cloudflare One Agent.
+// location over HTTPS, and both carry the account's Gateway root
+// certificate. The kids' profile also locks the iPad down, and its
+// certificate is there so a blocked site shows the family's block page
+// (#284); nothing on an iPad goes through the Gateway proxy. On the adults'
+// iPhones the certificate lets Gateway inspect HTTPS through the Cloudflare
+// One Agent.
 //
 // The profiles are plain XML property lists built with a plist library, so
 // they are well formed by construction, and every identifier and UUID is
@@ -46,7 +49,7 @@ const identifierPrefix = "com.craigdevjohnson.family."
 // Shown on the install screen as the profile's source.
 const organization = "The Lobby (craigdevjohnson.com)"
 
-// The name the adult profile gives the root certificate.
+// The name both profiles give the root certificate.
 const certificateFileName = "cloudflare-gateway-ca.cer"
 
 // Every PayloadUUID is a version 5 UUID of the payload's identifier in this
@@ -101,12 +104,17 @@ func ParseCertificate(pemText string) ([]byte, error) {
 
 // Kids is the profile for a supervised iPad: DNS over HTTPS to the Kids
 // Gateway location that the child cannot switch off, the restrictions that
-// keep the filter in place, and Apple's built-in web content filter as a
-// second layer in Safari. Installed through Apple Configurator so that it
-// lands with removal disallowed.
+// keep the filter in place, Apple's built-in web content filter as a
+// second layer in Safari, and the Gateway root certificate, so that a site
+// the family filter blocks shows Gateway's block page instead of a
+// connection error. Installed through Apple Configurator so that it lands
+// with removal disallowed and the certificate trusted.
 type Kids struct {
 	// DoHURL is the Kids location's endpoint; see ParseDoHURL.
 	DoHURL string
+	// GatewayRootCA is the account's Gateway root certificate as PEM; see
+	// ParseCertificate.
+	GatewayRootCA string
 }
 
 // Adult is the profile for an unsupervised iPhone: the Gateway root
@@ -122,21 +130,32 @@ type Adult struct {
 }
 
 // Render builds the kids' profile. It fails with ErrNotConfigured while the
-// endpoint is unset, so nothing with a placeholder in it is ever written.
+// endpoint or the certificate is unset, so nothing with a placeholder in it
+// is ever written.
 func (k Kids) Render() ([]byte, error) {
 	doh, err := ParseDoHURL(k.DoHURL)
+	if err != nil {
+		return nil, err
+	}
+	der, err := ParseCertificate(k.GatewayRootCA)
 	if err != nil {
 		return nil, err
 	}
 	const id = identifierPrefix + "kids-ipad"
 	return render(configuration{
 		header: newHeader("Configuration", id, "Family iPad",
-			"Locks the family's DNS filter on a supervised iPad and limits adult websites in Safari. For app approval, turn on Ask to Buy separately in Family Sharing."),
+			"Locks the family's DNS filter on a supervised iPad, limits adult websites in Safari and adds the family's Cloudflare Gateway certificate so a blocked site shows the family's block page. For app approval, turn on Ask to Buy separately in Family Sharing."),
 		// Honoured for a profile installed by hand only on a supervised
 		// device, which the iPads are.
 		PayloadRemovalDisallowed: true,
 		TargetDeviceType:         targetIPhoneAndIPad,
 		PayloadContent: []any{
+			// No traffic from an iPad goes through the Gateway proxy, so
+			// this certificate lets nothing be inspected: it only lets
+			// Safari accept the block page Gateway answers a blocked
+			// lookup with.
+			gatewayRoot(id, der,
+				"The family's Cloudflare Gateway root certificate, so a blocked site shows the family's block page. Trusted when the profile is installed with Apple Configurator."),
 			dnsPayload{
 				header: newHeader("com.apple.dnsSettings.managed", id+".dns", "Family DNS (kids)",
 					"Sends this iPad's DNS lookups to the family's Cloudflare Gateway over HTTPS."),
@@ -191,12 +210,8 @@ func (a Adult) Render() ([]byte, error) {
 			"Adds the family's Cloudflare Gateway certificate and uses the family's DNS when Cloudflare One Agent is off. After installing, turn on full trust for this certificate in Settings, General, About, Certificate Trust Settings."),
 		TargetDeviceType: targetIPhoneAndIPad,
 		PayloadContent: []any{
-			certificatePayload{
-				header: newHeader("com.apple.security.root", id+".ca", "Cloudflare Gateway certificate",
-					"The family's Cloudflare Gateway root certificate. Full trust is turned on by hand in Settings after installing."),
-				PayloadContent:             der,
-				PayloadCertificateFileName: certificateFileName,
-			},
+			gatewayRoot(id, der,
+				"The family's Cloudflare Gateway root certificate. Full trust is turned on by hand in Settings after installing."),
 			dnsPayload{
 				header: newHeader("com.apple.dnsSettings.managed", id+".dns", "Family DNS (adults)",
 					"Sends this iPhone's DNS lookups to the family's Cloudflare Gateway over HTTPS while the Cloudflare One Agent is off."),
@@ -295,10 +310,22 @@ type webFilterPayload struct {
 }
 
 // certificatePayload is com.apple.security.root: a root certificate the
-// device is asked to trust. iOS installs it but leaves full trust off until
-// it is turned on by hand in Settings.
+// device is asked to trust. Installed by hand, iOS leaves full trust off
+// until it is turned on in Settings; installed with Apple Configurator, the
+// certificate is trusted at once.
 type certificatePayload struct {
 	header
 	PayloadContent             []byte `plist:"PayloadContent"`
 	PayloadCertificateFileName string `plist:"PayloadCertificateFileName"`
+}
+
+// gatewayRoot is the Gateway root certificate's payload in the profile with
+// the given identifier. The description is what the install screen says
+// about trust, which differs between the two profiles.
+func gatewayRoot(profileID string, der []byte, description string) certificatePayload {
+	return certificatePayload{
+		header:                     newHeader("com.apple.security.root", profileID+".ca", "Cloudflare Gateway certificate", description),
+		PayloadContent:             der,
+		PayloadCertificateFileName: certificateFileName,
+	}
 }
