@@ -14,11 +14,12 @@ test("every page advertises the same Home Screen app at the site root", () => {
   for (const page of Object.keys(PAGES) as Page[]) {
     const html = renderDocument(template, page, "", { stylesheets: [], preloads: [] });
     const links = html.split("</head>")[0].match(/<link\b[^>]*>/g) ?? [];
-    for (const [rel, href] of [["manifest", "/manifest.webmanifest"], ["apple-touch-icon", "/apple-touch-icon.png"]]) {
-      const matches = links.filter((link) => link.includes(`rel="${rel}"`));
-      assert.equal(matches.length, 1, `${page} ${rel}`);
-      assert.ok(matches[0].includes(`href="${href}"`), `${page} ${rel}`);
-    }
+    const icons = links.filter((link) => link.includes('rel="apple-touch-icon"'));
+    assert.equal(icons.length, 1, page);
+    assert.ok(icons[0].includes('href="/apple-touch-icon.png"'), page);
+    // The page's script adds this one once everything else is in.
+    assert.ok(!links.some((link) => link.includes('rel="manifest"')), page);
+    assert.equal(html.split('"/manifest.webmanifest"').length, 2, page);
   }
 });
 
@@ -78,6 +79,10 @@ test("a screen that imports only what the base page loads links only its own chu
     stylesheets: [],
     preloads: ["/assets/Privacy.js"],
   });
+});
+
+test("a screen the entry imports by itself adds no links", () => {
+  assert.deepEqual(routeHeadLinks(manifest, "index.html", PAGES.welcome.module), { stylesheets: [], preloads: [] });
 });
 
 test("a missing entry or screen stops the build", () => {

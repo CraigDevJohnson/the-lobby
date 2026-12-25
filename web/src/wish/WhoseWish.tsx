@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { WishList } from "./api";
 import { drawGame, roundView, type Game } from "./game";
 import { WishImage } from "./WishImage";
-import "./game.css";
 
 type Play = Game & { index: number; revealed: boolean };
 

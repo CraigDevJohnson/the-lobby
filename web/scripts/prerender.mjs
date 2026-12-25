@@ -6,8 +6,17 @@ const dist = here("../../internal/web/dist/");
 const ssr = here("../dist-ssr/entry-server.js");
 
 const { PAGES, PRERENDERED_NOTICES, render, renderDocument, renderSoccerForMember, routeHeadLinks } = await import(ssr);
-const template = await readFile(dist + "index.html", "utf8");
+const built = await readFile(dist + "index.html", "utf8");
 const manifest = JSON.parse(await readFile(dist + ".vite/manifest.json", "utf8"));
+
+// The entry names every screen's file, so a change to any screen would give it
+// a new name too. It is short, so each page holds it instead of a link to it.
+const entry = manifest["index.html"].file;
+const entryTag = `<script type="module" crossorigin src="/${entry}"></script>`;
+const code = (await readFile(dist + entry, "utf8")).trim().replace(/(["'`])\.\//g, "$1/assets/");
+if (!built.includes(entryTag) || /<\/script|<!--/i.test(code)) throw new Error("the entry can't be written into the page");
+const template = built.replace(entryTag, () => `<script type="module" id="entry">${code}</script>`);
+await rm(dist + entry);
 
 for (const [page, spec] of Object.entries(PAGES)) {
   const links = routeHeadLinks(manifest, "index.html", spec.module);

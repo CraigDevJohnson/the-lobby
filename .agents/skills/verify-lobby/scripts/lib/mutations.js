@@ -27,6 +27,24 @@ const RUN = "lib/run.js";
 const EVIDENCE = "lib/evidence.js";
 const STYLES = "web/src/styles.css";
 const PAGE = "web/src/minecraft";
+const GROUPS = "web/vite.config.ts";
+const SHELL = "web/index.html";
+const FIRST = "lib/first.js";
+const WEBKIT = "lib/webkit.js";
+
+// A screen that asks for six more files as it starts, once the page has loaded.
+const SIX_MORE = `if (typeof window !== "undefined") {
+  if (document.readyState !== "complete") await new Promise((done) => addEventListener("load", done));
+  await Promise.all([import("../App"), import("../NotFound"), import("../Privacy"), import("../SignedOut"), import("../Account"), import("../Devices")]);
+}
+
+`;
+
+// A page that starts from copies of its files no more than once a minute.
+const ONCE = 'if (starting || marked("started")) return;';
+const ONCE_A_MINUTE = `${ONCE}
+          if (Date.now() - sessionStorage.again < 60000) throw new Error("again");
+          sessionStorage.again = Date.now();`;
 
 const ALIKE = "store: both stores answer the same calls alike";
 
@@ -54,6 +72,54 @@ const MUTATIONS = [
   [`${PAGE}/restores.ts`, "    left.set(world, started);\n", "", "waiting: a restore's result is not said once access has ended"],
   [`${PAGE}/Admin.tsx`, "    drop();\n    return ++latest.current;", "    return ++latest.current;", "waiting: a Member who signed in again after a return has the mods before an older read of them answers"],
   [STYLES, "min-height: calc(100svh - 17rem);", "", "waiting: Goals is below the window until the mods arrive, 390 by 844"],
+  // The build as it is without the groups, then with React in a file of its own.
+  [GROUPS, "if (users.length === 1 && !users[0]!.isEntry) return null;", "if (users.length > 0) return null;", "first: /minecraft/admin waits for at most five files at once"],
+  [GROUPS, '?.[1] ?? "index";', '?.[1] ?? "react";', "first: /minecraft/admin waits for at most five files at once"],
+  [SHELL, '<link rel="apple-touch-icon"', '<link rel="manifest" href="/manifest.webmanifest" />\n    <link rel="apple-touch-icon"', "first: /minecraft/admin waits for at most five files at once"],
+  [SHELL, '<div id="root"', '<img src="/icon-192.png"><img src="/icon-512.png"><img src="/icon-maskable-512.png"><div id="root"', "first: /minecraft/admin waits for at most five files at once"],
+  [`${PAGE}/Admin.tsx`, "export function MinecraftAdmin(", `${SIX_MORE}export function MinecraftAdmin(`, "first: /minecraft/admin waits for at most five files at once"],
+  [SHELL, 'rel: "manifest"', 'rel: "help"', "first: every page links the manifest once it has loaded"],
+  // What tells the page that a file was refused.
+  [SHELL, 'addEventListener("vite:preloadError", () => start().catch(say));', "", "refused: /minecraft/admin opens after two refusals of Admin.js, loaded once"],
+  [SHELL, 'target.id === "entry"', "false", "refused: a page that waits for another script opens after two refusals of index.js"],
+  [SHELL, 'marked("running") || start().catch(say)', "{}", "refused: index.js with nothing in it ends in a message, and the page is loaded once"],
+  [SHELL, 'target.rel === "stylesheet"', "false", "refused: /minecraft/admin opens after two refusals of index.css, loaded once"],
+  [SHELL, 'document.addEventListener("load", look, true);', "", "refused: index.css with nothing in it ends in a message, and the page is loaded once"],
+  // How it asks again, and for how long.
+  [SHELL, "pause *= 2", "pause *= 100", "refused: /minecraft/admin opens after two refusals of index.js, loaded once"],
+  [SHELL, "copies[file] ?? name", "name", "first: /minecraft/admin opens after two refusals of each script and stylesheet"],
+  [SHELL, '{ redirect: "manual", signal }', '{ redirect: "manual" }', "refused: a stylesheet that isn't finished after a refusal ends in a message, and the page is loaded once"],
+  [SHELL, 'signal.addEventListener("abort", stop);', "", "refused: a stylesheet refused for good ends in a message, and the page is loaded once"],
+  [SHELL, 'marked("started") || say()', "{}", "refused: a script that the browser asks for again by itself, and isn't answered, ends in a message"],
+  [SHELL, 'target.rel === "modulepreload" && own(target.href) && deadline()', "{}", "refused: a script that the browser asks for again by itself, and isn't answered, ends in a message"],
+  // What it takes for a file.
+  [SHELL, 'answer.headers.get("content-type").toLowerCase().includes(type) && ', "", "refused: a stylesheet that comes back as a page after a refusal ends in a message, and the page is loaded once"],
+  [SHELL, "if (empty(sheet)) throw", "if (false) throw", "refused: index.css with nothing in it ends in a message, and the page is loaded once"],
+  ["web/src/main.tsx", "if (!screen.type) {", "if (false) {", "refused: a script that comes back without its screen after two refusals ends in a message, and the page is loaded once"],
+  [FIRST, "now.drawn && ", "", "refused: a page with nothing drawn in it is not taken for open"],
+  // What it says when a file doesn't come.
+  [SHELL, "() => start().catch(say)", "() => start().catch(() => {})", "refused: Admin.js with nothing in it ends in a message, and the page is loaded once"],
+  [SHELL, "() => start().catch(say)", "() => start().catch(() => location.reload())", "refused: Admin.js with nothing in it ends in a message, and the page is loaded once"],
+  [SHELL, "style(target).catch(say)", "style(target).catch(() => {})", "refused: a stylesheet refused for good ends in a message, and the page is loaded once"],
+  [SHELL, "() => location.reload(), () => {}", "() => {}, () => {}", "refused: the message's button opens the page once the script is back"],
+  [SHELL, "await ask(location.href, (answer) => answer.status < 500, soon()).then", "await Promise.resolve().then", "refused: the message's button keeps the page while the site refuses it, then opens it"],
+  [SHELL, 'marked("started") ? [] : document.querySelectorAll("main[aria-busy]")', "[]", "refused: under the message nothing says the page is still at work"],
+  [SHELL, 'main.querySelectorAll("[role=status]")', 'main.querySelectorAll(".lobby-status")', "first: /foundry says that it didn't finish, and not that it is still at work"],
+  [SHELL, 'marked("started") ? [] : ', "", "refused: a message on a page that has started takes nothing from it"],
+  // What it leaves alone: files that somebody added, and a page that has started.
+  [SHELL, 'target.id === "entry"', 'target.type === "module"', "refused: files that somebody added bring no message, and the page is started and loaded once"],
+  [SHELL, '"stylesheet" && own(target.href)', '"stylesheet"', "refused: files that somebody added bring no message, and the page is started and loaded once"],
+  [SHELL, ".filter(own)", "", "refused: files that somebody added keep no page from opening after two refusals"],
+  [SHELL, ONCE, "if (starting) return;", "refused: a file that can't be imported later on changes nothing on a page that has started"],
+  // A page that starts again by a reload, then one that keeps count of its starts.
+  [SHELL, 'await import(copy(document.getElementById("entry").textContent));', "location.reload();", "refused: a link pressed while the page asks again still leads there"],
+  [SHELL, ONCE, `${ONCE} if (sessionStorage.again) return;`, "refused: a page that may not store anything opens after two refusals"],
+  [SHELL, ONCE, ONCE_A_MINUTE, "refused: a second page in the tab opens after two refusals of its script"],
+  // Only Safari's engine keeps a refused file: over a reload, and for an import.
+  [SHELL, ONCE, ONCE_A_MINUTE, "webkit: a third page's message opens it at the first press"],
+  [SHELL, "copies[file] ?? name", "`${location.origin}/assets/${file}`", "webkit: /minecraft/admin opens after two refusals of index.js, loaded once"],
+  [WEBKIT, "had || fs.rmSync", "fs.rmSync", "webkit: the helper leaves preferences it didn't make"],
+  [WEBKIT, "parseInt(release, 10) < 23", "false", "helper: skips WebKit's checks on an older macOS, and says why"],
 
   ...shared,
 
@@ -81,10 +147,20 @@ const MUTATIONS = [
   [ACCESS, "if (url.origin === ISSUER) return url.href;", "if (url.origin === ISSUER) return url.pathname + url.search;", "access: a sign-in leads nowhere but the site"],
   [ACCESS, "slots.taken >= slots.at", "false", "access: a limit refuses the rest, and the site never sees them"],
   [ACCESS, '{"message":"Service Unavailable"}', '{"code":"tool_unavailable"}', "access: a limit refuses at once, as API Gateway does"],
-  [ACCESS, "slots.hold - (Date.now() - began)", "0", "access: a limit holds each request it lets through"],
-  [ACCESS, "if (held) slots.taken -= 1;", "", "access: a limit's slot is free once its answer is sent"],
+  [ACCESS, "wait - (Date.now() - began)", "0", "access: a limit holds each request it lets through"],
+  [ACCESS, "      slots.taken -= 1;\n", "", "access: a limit's slot is free once its answer is sent"],
   [ACCESS, "!Number.isInteger(at) || at < 1 || ", "", "access: refuses a limit it cannot read"],
+  [ACCESS, "(slots.ready ? slots.warm : slots.hold)", "slots.hold", "access: a slot that has answered before takes the shorter time"],
+  [ACCESS, "if (slots?.jitter) await sleep", "if (false) await sleep", "access: a limit with jitter lets requests arrive apart"],
   [ACCESS, 'if (name === "limit-off") {\n    limit = null;', 'if (name === "limit-off") {', "access: limit-off forwards every request again"],
+  [ACCESS, "    spoil.times -= 1;\n", "", "access: refuses a file as often as it is told, as API Gateway does"],
+  [ACCESS, 'query.get("times") ?? Infinity', 'query.get("times") ?? 1', "access: refuses a file for good when no number is given"],
+  [ACCESS, 'comment(res, "text/plain")', 'comment(res, "text/javascript")', "access: answers a file wrongly in the ways it is told, one after another"],
+  [ACCESS, "...(spoiled.get(file) ?? []), ", "", "access: answers a file wrongly in the ways it is told, one after another"],
+  [ACCESS, '.write("/* ")', '.end("/* ")', "access: leaves a file unfinished, or unanswered, when it is told"],
+  [ACCESS, '"file-silent": () => {}', '"file-silent": refused', "access: leaves a file unfinished, or unanswered, when it is told"],
+  [ACCESS, '!file.startsWith("/assets/") || ', "", "access: refuses a file it cannot read"],
+  [ACCESS, "    spoiled.clear();\n", "", "access: file-forwarded forwards every file again"],
 
   // ---- the table stand-in
   [TABLE, "if (!Object.hasOwn(OPERATIONS, operation)) throw notImplemented(`the operation ${operation}`);", "if (!Object.hasOwn(OPERATIONS, operation)) return answer(res, 200, {});", "table: refuses the operation Query"],

@@ -9,8 +9,119 @@
     <meta property="og:description" content="<!--description-->" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
-    <link rel="manifest" href="/manifest.webmanifest" />
     <title><!--title--></title>
+    <script>
+      // The site answers five requests at once and refuses the rest, so a first
+      // view can have a file refused (ADR 0003). This asks for it again.
+      (() => {
+        // In the page's head, the manifest would be one of the first five.
+        addEventListener("load", () => {
+          document.head.append(Object.assign(document.createElement("link"), { rel: "manifest", href: "/manifest.webmanifest" }));
+        });
+
+        // main.tsx marks that it runs, and that React has started.
+        const marked = (name) => performance.getEntriesByName(name).length > 0;
+        // Not a file that Cloudflare or an extension added.
+        const own = (href) => href.startsWith(`${location.origin}/assets/`);
+        const text = (type) => (answer) => answer.ok && answer.headers.get("content-type").toLowerCase().includes(type) && answer.text();
+
+        // Asks until an answer will do, or until the time is up. Each wait lets
+        // the site finish the page's other files. A redirect is not followed: one
+        // to a sign-in on another site would fail, and the reload could never go there.
+        const soon = () => AbortSignal.timeout(9000);
+        const ask = async (href, willDo, signal = deadline()) => {
+          for (let pause = 125; ; pause *= 2) {
+            await new Promise((done, stop) => {
+              setTimeout(done, pause);
+              signal.addEventListener("abort", stop);
+            });
+            const got = await fetch(href, { redirect: "manual", signal }).then(willDo).catch(() => null);
+            if (got) return got;
+            signal.throwIfAborted();
+          }
+        };
+
+        const say = () => {
+          // “Checking your access…” would never end. Once React has started, it is React's to remove.
+          for (const main of marked("started") ? [] : document.querySelectorAll("main[aria-busy]")) {
+            main.removeAttribute("aria-busy");
+            main.querySelectorAll("[role=status]").forEach((each) => each.remove());
+          }
+          if (document.querySelector("[data-recover]")) return;
+          const line = document.createElement("p");
+          line.dataset.recover = "";
+          line.setAttribute("role", "alert");
+          line.style = "margin:0;padding:1rem;background:#fff;color:#1d2b4f";
+          const button = document.createElement("button");
+          button.type = "button";
+          button.style = "min-height:1.75rem;padding:0 .75rem";
+          button.textContent = "Reload the page";
+          button.onclick = async () => {
+            button.disabled = true;
+            // The browser would show a refused page as it is. An unknown address has a page too, with a 404.
+            await ask(location.href, (answer) => answer.status < 500, soon()).then(() => location.reload(), () => {});
+            button.disabled = false;
+          };
+          line.append("This page didn’t finish loading. ", button);
+          document.body.prepend(line);
+          // Another file can still come late, and the page is then whole.
+          addEventListener("started", () => [...document.querySelectorAll('link[rel="stylesheet"]')].some((each) => own(each.href) && empty(each)) || line.remove());
+        };
+
+        // The page has one deadline, from its first file that fails. Chrome asks
+        // by itself for a refused script once more, which may get no answer.
+        let signal;
+        const deadline = () => {
+          if (!signal) {
+            signal = soon();
+            signal.addEventListener("abort", () => marked("started") || say());
+          }
+          return signal;
+        };
+
+        // Chrome says that a stylesheet of the wrong type has loaded, with no rules in it.
+        const empty = ({ sheet }) => !sheet?.cssRules.length;
+        const style = async (link) => {
+          const sheet = document.createElement("style");
+          sheet.textContent = await ask(link.href, text("css"));
+          link.replaceWith(sheet);
+          if (empty(sheet)) throw new Error("the stylesheet has no rules");
+        };
+
+        // Safari keeps a refused script and never asks for it again, whatever
+        // imports it. So the page starts from copies of its files, and each
+        // copy imports the copies.
+        let starting = false;
+        const start = async () => {
+          if (starting || marked("started")) return;
+          starting = true;
+          const copies = {};
+          // Its own time, since the page's may be up by now.
+          const time = soon();
+          const copy = (code) => {
+            const linked = code.replace(/(?:\.|\/assets)\/([\w-]+\.js)/g, (name, file) => copies[file] ?? name);
+            return URL.createObjectURL(new Blob([linked], { type: "text/javascript" }));
+          };
+          // The page links a file after the ones it imports.
+          const files = [...document.querySelectorAll('link[rel="modulepreload"]')].map((each) => each.href).filter(own);
+          const codes = await Promise.all(files.map((href) => ask(href, text("javascript"), time)));
+          files.forEach((href, i) => (copies[href.split("/").pop()] = copy(codes[i])));
+          await import(copy(document.getElementById("entry").textContent));
+        };
+
+        const look = ({ target }) => {
+          if (target.rel === "stylesheet" && own(target.href) && empty(target)) style(target).catch(say);
+          if (target.id === "entry") start().catch(say);
+        };
+        document.addEventListener("load", look, true);
+        document.addEventListener("error", look, true);
+        document.addEventListener("error", ({ target }) => target.rel === "modulepreload" && own(target.href) && deadline(), true);
+        // A shared file with something else in it keeps main.tsx from running, and no element says so.
+        addEventListener("DOMContentLoaded", () => marked("running") || start().catch(say));
+        // Vite's word for a screen that could not be imported, and main.tsx's for a file with no screen in it.
+        addEventListener("vite:preloadError", () => start().catch(say));
+      })();
+    </script>
   </head>
   <body>
     <div id="root" data-initial="<!--initial-->"><!--app--></div>

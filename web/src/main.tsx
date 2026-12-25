@@ -1,18 +1,26 @@
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode, type ReactElement } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { pageFor, type Page } from "./pages";
 import { signInNotice } from "./signin";
+import { WelcomePage } from "./Welcome";
+// Every stylesheet is imported here, so the site has one file of them (ADR
+// 0003). The order matters: where two rules tie, the later one wins.
 import "./styles.css";
+import "./ToolWorlds.css";
+import "./minecraft/plots.css";
+import "./wish/wish.css";
+import "./wish/game.css";
+
+// The script in index.html's head reads these two marks: this runs, and React has started.
+performance.mark("running");
 
 const root = document.getElementById("root")!;
 
 // Each page downloads only its own screen. PAGES names the same modules, so
-// the build can link their files from the prerendered HTML.
-const screens: Record<Page, () => Promise<ReactNode>> = {
-  welcome: () =>
-    import("./Welcome").then(({ WelcomePage }) => (
-      <WelcomePage notice={signInNotice(new URLSearchParams(window.location.search))} />
-    )),
+// the build can link their files from the prerendered HTML. The welcome is in
+// the file that every page shares, since the VIP Lobby's screen uses it too.
+const screens: Record<Page, () => Promise<ReactElement>> = {
+  welcome: async () => <WelcomePage notice={signInNotice(new URLSearchParams(window.location.search))} />,
   checking: () => import("./App").then(({ App }) => <App />),
   "not-found": () => import("./NotFound").then(({ NotFound }) => <NotFound />),
   privacy: () => import("./Privacy").then(({ Privacy }) => <Privacy />),
@@ -32,12 +40,21 @@ const screens: Record<Page, () => Promise<ReactNode>> = {
   devices: () => import("./Devices").then(({ FamilyDevices }) => <FamilyDevices />),
 };
 
+const screen = await screens[pageFor(window.location.pathname, root.dataset.initial)]();
+// A file can come back with something else in it. React would then empty the page.
+if (!screen.type) {
+  dispatchEvent(new Event("vite:preloadError"));
+  throw new Error("this page's file has no screen in it");
+}
+
 // The prerendered HTML stays on screen while the screen downloads, and React
 // takes it over in place once it has arrived (ADR 0003). In `npm run dev`
 // there is no prerender.
-const tree = <StrictMode>{await screens[pageFor(window.location.pathname, root.dataset.initial)]()}</StrictMode>;
+const tree = <StrictMode>{screen}</StrictMode>;
 if (root.firstElementChild) {
   hydrateRoot(root, tree);
 } else {
   createRoot(root).render(tree);
 }
+performance.mark("started");
+dispatchEvent(new Event("started"));

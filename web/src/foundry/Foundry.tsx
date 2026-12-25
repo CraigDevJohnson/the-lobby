@@ -46,7 +46,6 @@ import {
   type Request,
 } from "./logic";
 import { StatusMark } from "./marks";
-import "../ToolWorlds.css";
 import { Identity } from "../Identity";
 
 // Foundry (.impeccable/surfaces/route-foundry.md): invited players check whether

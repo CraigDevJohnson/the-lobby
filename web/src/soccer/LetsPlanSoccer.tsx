@@ -51,7 +51,6 @@ import {
 } from "./logic";
 import { Dots, Icon, LeagueDown, ToolDown } from "./parts";
 import { READS_AT_ONCE, turns } from "./week";
-import "../ToolWorlds.css";
 import { Identity } from "../Identity";
 
 type TeamAnswer = TeamSchedule | { problem: Problem };

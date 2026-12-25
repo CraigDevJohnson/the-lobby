@@ -46,7 +46,6 @@ import { ExternalWishLists } from "./StoreLogo";
 import { activeListFull, wishHeadingID, ListName, ListNotes, ReceivedWishes, WishCollection, type Slot } from "./WishCollection";
 import { WhoseWish } from "./WhoseWish";
 import { YourPurchases } from "./YourPurchases";
-import "./wish.css";
 import { Identity } from "../Identity";
 
 // What the page shows: the check of access, the family's lists, or why they
