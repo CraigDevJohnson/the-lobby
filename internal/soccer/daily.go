@@ -343,6 +343,10 @@ func (d *dailyRun) ends(now *dailyHistory, err error) bool {
 		d.stop(appleBusy, err)
 	case errors.Is(err, google.ErrBusy):
 		d.stop("Google said to slow down", err)
+	case errors.Is(err, google.ErrClientRejected):
+		// Google refuses the site's own client, so no Member's games can be
+		// written until the Owner repairs it (#184).
+		d.stop("Google refused the site's client", err)
 	case d.ctx.Err() != nil:
 		d.stop(outOfTime, err)
 	default:

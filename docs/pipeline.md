@@ -153,14 +153,11 @@ Each run ends with one of these lines, so a day has two. `healthy` is true when 
 | What you see | What it means | What usually clears it |
 |---|---|---|
 | No line for a provider | The run did not start, did not finish, or has no settings. A line that says the update "isn't set up here" means no settings. | Check the rule `site-prod-icloud-daily`, the Lambda errors alarm, and the provider's SecureStrings. |
-| `stopped` has text | The run ended early, for the reason it gives: the soccer backend, the site's table, a provider's limit, or time. | The next run tries again. |
+| `stopped` has text | The run ended early, for the reason it gives: the soccer backend, the site's table, a provider's limit, time, or Google refusing the site's own client. | The next run tries again. A refused client stays refused until the Owner repairs the Google client's SecureStrings. |
 | `failed` above 0 | Apple or Google refused that many games. A warning before the line gives each error. | The next run tries each game again. One that is refused every day keeps the alarm on. |
 | `email_failed` above 0 | That many emails to Members did not send. A warning gives the mail server's answer. | The next run sends an email about a stopped update. It does not send one about a moved game again. If every email fails, check the Fastmail login. |
 
-`skipped` and `switched_off` do not make a run unhealthy:
-
-- A Member's revoked connection does not set off this alarm. The run turns that Member's daily update off, counts it once in `switched_off` and emails the Member (ADR 0022).
-- When Google refuses the site's own client, the run skips each Member who has a game to add or move, and still counts as healthy. The log then has a "skipped a Member" warning with `google: client refused for the refresh token`.
+`skipped` and `switched_off` do not make a run unhealthy. A Member's revoked connection does not set off this alarm. The run turns that Member's daily update off, counts it once in `switched_off` and emails the Member (ADR 0022).
 
 The alarm clears at about 17:00 UTC on the day that both runs are healthy again.
 
