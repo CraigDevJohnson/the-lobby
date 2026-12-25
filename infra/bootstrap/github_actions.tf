@@ -253,6 +253,34 @@ resource "aws_iam_role_policy" "deployer_apply" {
         ]
       },
 
+      # CloudWatch: the alarms that email the Owner (modules/site/alarms.tf)
+      # and the metric filters on the Lambda's log group that two of them
+      # count. An alarm can also stop or terminate an EC2 instance, so a
+      # deployer may only write one that notifies the account's alerts topic.
+      # The soccer repo's Check alarm guard workflow proved that this
+      # condition covers an alarm's OK and insufficient-data actions too.
+      {
+        Sid      = "AlarmsNotifyOnlyAlerts"
+        Effect   = "Allow"
+        Action   = ["cloudwatch:PutMetricAlarm"]
+        Resource = ["arn:aws:cloudwatch:${var.aws_region}:${var.aws_account_id}:alarm:${each.value.name_prefix}-*"]
+        Condition = {
+          "ForAllValues:StringEquals" = { "cloudwatch:AlarmActions" = ["arn:aws:sns:${var.aws_region}:${var.aws_account_id}:alerts"] }
+        }
+      },
+      {
+        Sid      = "Alarms"
+        Effect   = "Allow"
+        Action   = ["cloudwatch:DeleteAlarms", "cloudwatch:TagResource", "cloudwatch:UntagResource"]
+        Resource = ["arn:aws:cloudwatch:${var.aws_region}:${var.aws_account_id}:alarm:${each.value.name_prefix}-*"]
+      },
+      {
+        Sid      = "MetricFilters"
+        Effect   = "Allow"
+        Action   = ["logs:PutMetricFilter", "logs:DeleteMetricFilter"]
+        Resource = ["arn:aws:logs:${var.aws_region}:${var.aws_account_id}:log-group:/aws/lambda/${each.value.name_prefix}-*"]
+      },
+
       # CloudWatch Logs delivery: turning on an HTTP API stage's access
       # logging makes API Gateway create a log delivery to the log group
       # above, through these account-level APIs. They take no resource ARN,
