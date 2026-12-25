@@ -255,7 +255,7 @@ tasks:
     silent: true
     cmds:
       - mkdir -p dist/profiles
-      - go run ./cmd/site profile kids --out dist/profiles/kids-ipad.mobileconfig
+      - go run ./cmd/site profile kids --out dist/profiles/kids-ipad.mobileconfig {{if .CA_FILE}}--ca-file {{shellQuote .CA_FILE}}{{end}}
       - go run ./cmd/site profile adult --out dist/profiles/adult-iphone.mobileconfig {{if .CA_FILE}}--ca-file {{shellQuote .CA_FILE}}{{end}}
       - |
         if command -v plutil >/dev/null 2>&1; then
