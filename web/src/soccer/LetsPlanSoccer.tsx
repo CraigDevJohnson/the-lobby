@@ -6,6 +6,7 @@ import {
   getGoogle,
   getICloud,
   getMyCalendar,
+  leagueAnswering,
   loadTeam,
   MAX_MINE,
   problemOf,
@@ -19,6 +20,7 @@ import { Delivery } from "./Delivery";
 import { Finder } from "./Finder";
 import { Games } from "./Games";
 import { leaveForSignIn, signInHref, takeGoogleTeams, takeSignInTeams } from "./handoff";
+import { watchLeague } from "./leagueStatus";
 import { MyCalendarCard, type MineState } from "./MyCalendar";
 import { NextSession } from "./NextSession";
 import { ShareTeams } from "./ShareTeams";
@@ -100,6 +102,18 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+  const [leagueDown, setLeagueDown] = useState(false);
+  useEffect(() => {
+    const league = watchLeague(leagueAnswering, setLeagueDown);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") league.again();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      league.stop();
+    };
   }, []);
   // My calendar, once read. If it can't be read, Remembered teams says so
   // and offers Retry; adding Teams still works and brings it back. A change
@@ -477,7 +491,7 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
         <div className="soccer-flow" data-columns={twoColumns || undefined}>
           <div className="soccer-primary">
             <div id="find-a-team" ref={findCard} className="soccer-anchor">
-              <Finder added={added} onAdd={choose} focusRef={finder} />
+              <Finder added={added} leagueDown={leagueDown} onAdd={choose} focusRef={finder} />
             </div>
             {selectedTeams}
             {any && (

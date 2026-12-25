@@ -14,7 +14,7 @@ import {
   type Game,
   type Picks,
 } from "./logic";
-import { Dots, Icon } from "./parts";
+import { Dots, Icon, LeagueDownForTeam } from "./parts";
 
 type View = "remaining" | "all";
 
@@ -239,11 +239,14 @@ function TeamGames({
               {team.problem === "gone" ? `The league no longer lists ${team.name}.` : `Games for ${team.name} didn’t load.`}
             </p>
             <p>
-              {team.problem === "gone"
-                ? "Its Team ID may be from an earlier Session. Remove it, then find the Team again."
-                : team.problem === "league"
-                  ? "The league’s schedule service isn’t answering. Your other Teams and choices are still here."
-                  : "Let’s Plan Soccer isn’t answering right now. Your other Teams and choices are still here."}
+              {team.problem === "gone" ? (
+                "Its Team ID may be from an earlier Session. Remove it, then find the Team again."
+              ) : (
+                <>
+                  {team.problem === "league" ? <LeagueDownForTeam /> : "Let’s Plan Soccer isn’t answering right now."} Your
+                  other Teams and choices are still here.
+                </>
+              )}
             </p>
             <div className="soccer-notice-actions">
               {team.problem !== "gone" && (

@@ -492,6 +492,10 @@ func (p *pair) one() {
 			p.same("DeleteICloud", func(s store.Store) (any, error) { return done(s.DeleteICloud(p.ctx, email)) })
 		}
 	case 22:
+		if p.r.Intn(4) == 0 {
+			p.setCoEditors(email)
+			break
+		}
 		if p.r.Intn(12) == 0 {
 			p.seedOldList(email)
 		}
@@ -508,11 +512,11 @@ func (p *pair) one() {
 		default:
 			l.Links = new([]string{"https://www.amazon.com/hz/wishlist/ls/one", "https://lists.shop.example/two"}[:1+p.r.Intn(2)])
 		}
-		by := p.editor(email, p.need(l.Kind)...)
+		by := p.editorOf(email, l)
 		p.same("SaveWishList", func(s store.Store) (any, error) { return s.SaveWishList(p.ctx, by, l) })
 	case 23:
 		l, share := p.list(), store.WishShare{Token: pick(p, tokens), ShowNotes: p.r.Intn(2) == 0}
-		by := p.editor(p.ownerOf(l, email), p.need(l.Kind)...)
+		by := p.editorOf(p.ownerOf(l, email), l)
 		p.same("SetWishShare", func(s store.Store) (any, error) { return s.SetWishShare(p.ctx, by, l, share) })
 	case 24:
 		l, token := p.list(), pick(p, tokens)
@@ -533,12 +537,12 @@ func (p *pair) one() {
 		})
 	case 25:
 		if l := p.list(); p.r.Intn(3) == 0 {
-			by := p.editor(p.ownerOf(l, email), p.need(l.Kind)...)
+			by := p.editorOf(p.ownerOf(l, email), l)
 			p.same("DeleteWishList", func(s store.Store) (any, error) { return done(s.DeleteWishList(p.ctx, by, l)) })
 		}
 	case 26:
 		l, id := p.list(), pick(p, wishIDs)
-		by := p.editor(p.ownerOf(l, email), p.need(l.Kind)...)
+		by := p.editorOf(p.ownerOf(l, email), l)
 		action := pick(p, []store.ReceivedAction{store.WishReceive, store.WishRestore, store.WishRemove})
 		p.same("ChangeReceivedWish", func(s store.Store) (any, error) {
 			return s.ChangeReceivedWish(p.ctx, by, l, id, action)
@@ -550,7 +554,7 @@ func (p *pair) one() {
 		if len(from.Wishes) > 0 && p.often() {
 			id = pick(p, from.Wishes).ID
 		}
-		by := p.editor(p.ownerOf(from, p.ownerOf(to, email)), store.WishGrant, "lobby-admin")
+		by := p.editorOf(p.ownerOf(from, p.ownerOf(to, email)), from, to)
 		p.same("MoveWish", func(s store.Store) (any, error) {
 			source, destination, err := s.MoveWish(p.ctx, by, from, to, id)
 			return []store.WishList{source, destination}, err
@@ -628,7 +632,7 @@ func (p *pair) findOrCreateDestination(from store.WishList, email string) store.
 	if made.ID == from.ID {
 		made.ID = listIDs[1]
 	}
-	by := p.editor(email, p.need(made.Kind)...)
+	by := p.editor(email, store.WishGrant, "lobby-admin")
 	p.same("SaveWishList", func(s store.Store) (any, error) {
 		saved, err := s.SaveWishList(p.ctx, by, made)
 		if err == nil {
@@ -639,11 +643,47 @@ func (p *pair) findOrCreateDestination(from store.WishList, email string) store.
 	return to
 }
 
-func (p *pair) need(kind string) []string {
-	if kind == store.WishManaged {
-		return []string{store.WishGrant, "lobby-admin"}
+// editorOf is what a change to these lists asks of a Member. For a managed
+// list that is Lobby Admin's grant, or, half the time, a place among its
+// co-editors, whether or not they have one.
+func (p *pair) editorOf(email string, lists ...store.WishList) store.WishEditor {
+	need, coEdits := []string{store.WishGrant}, []string(nil)
+	for _, l := range lists {
+		if l.Kind == store.WishManaged && !slices.Contains(coEdits, l.ID) {
+			coEdits = append(coEdits, l.ID)
+		}
 	}
-	return []string{store.WishGrant}
+	if len(coEdits) > 0 && p.r.Intn(2) == 0 {
+		need, coEdits = append(need, "lobby-admin"), nil
+	}
+	by := p.editor(email, need...)
+	by.CoEdits = coEdits
+	return by
+}
+
+// setCoEditors names a managed list's co-editors: some of the Members there
+// are, one of an earlier invitation, or more than a list may have.
+func (p *pair) setCoEditors(email string) {
+	l := p.list()
+	var editors []store.WishCoEditor
+	for _, each := range emails {
+		if p.often() {
+			editors = append(editors, store.NewWishCoEditor(each, p.member(each).Generation))
+		}
+	}
+	if p.r.Intn(6) == 0 {
+		editors = append(editors, store.NewWishCoEditor(email, "earlier"))
+	}
+	if p.r.Intn(12) == 0 {
+		for i := range store.MaxWishCoEditors {
+			editors = append(editors, store.NewWishCoEditor(fmt.Sprintf("editor-%d@example.test", i), "first"))
+		}
+	}
+	by := p.editor(email, store.WishGrant, "lobby-admin")
+	if p.r.Intn(8) == 0 {
+		by = p.editorOf(email, l)
+	}
+	p.same("SetWishCoEditors", func(s store.Store) (any, error) { return s.SetWishCoEditors(p.ctx, by, l, editors) })
 }
 
 func (p *pair) ownerOf(l store.WishList, other string) string {
@@ -782,6 +822,9 @@ func (p *pair) everything() {
 			p.same("SoccerLink", func(s store.Store) (any, error) { return s.SoccerLink(p.ctx, email[:3]+"-"+secret) })
 		}
 	}
+	for _, id := range listIDs {
+		p.same("WishCoEditors", func(s store.Store) (any, error) { return s.WishCoEditors(p.ctx, id) })
+	}
 	for _, id := range sessions {
 		p.same("GetSession", func(s store.Store) (any, error) { return s.GetSession(p.ctx, id) })
 	}
@@ -794,4 +837,4 @@ func (p *pair) everything() {
 }
 
 // storeMethods is how many methods store.Store has that storecheck knows of.
-const storeMethods = 47
+const storeMethods = 49

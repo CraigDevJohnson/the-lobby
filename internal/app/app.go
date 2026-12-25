@@ -424,7 +424,9 @@ func newSoccer(ctx context.Context, cfg Config, h *web.Handler, st store.Store, 
 		Backend: strings.TrimSuffix(cfg.SoccerURL, "/"),
 		BaseURL: cfg.BaseURL,
 		// Shorter than the request timeout, so a slow backend is answered
-		// as unavailable rather than cut off.
+		// as unavailable rather than cut off. Longer than the backend's own
+		// 6 seconds, so a league that hangs is reported as the league's
+		// outage and not as the backend's.
 		Client: &http.Client{Timeout: 7 * time.Second},
 		Log:    log,
 		Check:  soccerAccess(h),

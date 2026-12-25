@@ -78,6 +78,11 @@ const TOPICS = [
           Lists access can read all of these details. Your browser opens a product link only when you choose it.
         </p>
         <p>
+          Craig manages lists for people who don’t sign in, and can choose Members to help edit each one. The Lobby
+          keeps those editors’ email addresses with the list and shows them only to Craig. A managed list’s editors see
+          each other by the names of their own wish lists.
+        </p>
+        <p>
           An editor can also add links to the person’s wish lists at other stores, such as an Amazon wish list. The
           Lobby keeps them on the list. Members with Wish Lists access, and anyone with an active share link, see each
           one as that store’s logo. Your browser opens a store’s list only when you choose its logo. The Lobby never
@@ -122,10 +127,12 @@ const TOPICS = [
       title: "Changing or removing a list",
       body: (
         <p>
-          You can edit or remove your personal list. Craig manages lists for people who don’t sign in. If Craig takes
-          away your Wish Lists access, your share link pauses and the family can still see your list. Contact Craig if you want it removed.
-          Removing your membership deletes your personal list. Managed lists stay until Craig removes them.
-          List editors can revoke or replace a share link at any time.
+          You can edit or remove your personal list. Only Craig can remove a managed list or choose its editors. If Craig
+          takes away your Wish Lists access, your share link pauses, you can’t edit any list, and the family can still
+          see yours. Contact Craig if you want it removed. Removing your membership deletes your personal list. If you
+          helped edit a managed list, your email address stays with it until Craig next changes its editors or removes
+          the list. Managed lists stay until Craig removes them. List editors can revoke or replace a share link at any
+          time.
         </p>
       ),
     },

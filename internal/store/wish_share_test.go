@@ -37,8 +37,8 @@ type wishTable struct {
 	sent   [][]string
 	put    map[string]json.RawMessage
 	puts   map[string]map[string]json.RawMessage
-	// holds is the last holds item put.
-	holds map[string]json.RawMessage
+	// holds is the last holds item put, and editors the last co-editors item.
+	holds, editors map[string]json.RawMessage
 }
 
 func newWishTable(t *testing.T) (*Dynamo, *wishTable) {
@@ -131,6 +131,9 @@ func (tab *wishTable) record(t *testing.T, body []byte) {
 			}
 			if kind == "Put" && strings.HasPrefix(id.S, "wishholds#") {
 				tab.holds = a.Item
+			}
+			if kind == "Put" && strings.HasPrefix(id.S, "wisheditors#") {
+				tab.editors = a.Item
 			}
 			line := kind + " " + id.S
 			if a.ConditionExpression != "" {

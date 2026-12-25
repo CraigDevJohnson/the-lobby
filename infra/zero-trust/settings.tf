@@ -47,6 +47,11 @@ resource "cloudflare_zero_trust_gateway_settings" "account" {
       footer_text     = "Ask a parent if you need it for school."
       mailto_address  = ""
       suppress_footer = false
+
+      # The redirect mode's two fields, unused here, written as Cloudflare
+      # returns them. Left out they plan as a change on every run.
+      include_context = false
+      target_uri      = ""
     }
   }
 
