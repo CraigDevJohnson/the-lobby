@@ -1022,6 +1022,111 @@ func TestRecapPublishedAfterAccessEndedStaysFromARequestOnItsWay(t *testing.T) {
 	}
 }
 
+// The Owner takes foundry from someone and only then gives them a place in
+// the group, while their request is on its way. They never held both at one
+// moment, so the request gives them no text.
+func TestRecapAccessThatNeverHeldAtOnceReadsNothing(t *testing.T) {
+	s := newRecapSite(t)
+	withoutFoundry := func(email string) {
+		t.Helper()
+		if got := s.post(recapOwner, members.GrantPath, map[string]any{"email": email, "tool": "foundry", "granted": false}); got.status != http.StatusOK {
+			t.Fatalf("taking foundry from %s: %s", email, got)
+		}
+	}
+	group := func(emails ...string) {
+		t.Helper()
+		if got := s.changeGroup("Lantern Road", emails, juniper); got.status != http.StatusOK {
+			t.Fatalf("changing the group: %s", got)
+		}
+	}
+
+	s.lanternRoad(store.RecapPublished)
+	s.st.beforeRead = func() {
+		withoutFoundry(bexley)
+		group(juniper, marlow, tamsin, okon, bexley)
+	}
+	card := s.recapFor(bexley)
+	if now := s.stored(); now.Shown == nil || !slices.Contains(now.Members, place(bexley)) {
+		t.Fatalf("the card is not up with a place for the asker: %+v", now)
+	}
+	s.wantCode("the card, for a new place without foundry", card, "403 no_access")
+	if strings.Contains(card.body, "brass key") {
+		t.Errorf("the card went to someone who never held foundry and a place at once: %s", card)
+	}
+
+	s.lanternRoad(store.RecapPublished)
+	group(marlow, tamsin, okon)
+	if now := s.stored(); now.Shown != nil || now.Draft != recapSession12 || now.Writer != place(juniper) {
+		t.Fatalf("the writer without a place does not keep the draft alone: %+v", now)
+	}
+	s.st.beforeRead = func() {
+		withoutFoundry(juniper)
+		group(juniper, marlow, tamsin, okon)
+	}
+	draft := s.ask(juniper, getDraft, store.RecapCard{})
+	if now := s.stored(); now.Draft != recapSession12 || !slices.Contains(now.Members, place(juniper)) {
+		t.Fatalf("the draft is not kept with a place for the writer: %+v", now)
+	}
+	s.wantCode("the draft, for a place given back without foundry", draft, "403 no_access")
+	if strings.Contains(draft.body, "Sister Avel") {
+		t.Errorf("the draft went to someone who never held foundry and a place at once: %s", draft)
+	}
+}
+
+// What a change itself refuses comes last. A publish or a withdrawal that the
+// record as read would refuse answers a conflict when another change got in
+// first, and refuses a writer who lost the grant meanwhile.
+func TestRecapRefusalsOfTheChangeItselfComeLast(t *testing.T) {
+	s := newRecapSite(t)
+	ctx := context.Background()
+	unfinished := recapSession12
+	unfinished.Objective = ""
+	losesFoundry := func() {
+		read, _ := s.st.GetMember(ctx, juniper)
+		without := read
+		without.Tools = nil
+		if err := s.st.ReplaceMember(ctx, read, without); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for route, c := range map[string]struct {
+		refusal string
+		first   func()
+	}{
+		withdraw: {"409 not_published", func() {
+			s.kept(s.st.Memory.PublishFoundryRecap(ctx, place(juniper), s.stored(), time.Now()))
+		}},
+		publish: {"400 incomplete", func() {
+			s.kept(s.st.Memory.SaveFoundryRecapDraft(ctx, place(juniper), s.stored(), recapSession12))
+		}},
+	} {
+		start := func() {
+			s.lanternRoad(store.RecapWithdrawn)
+			if route == publish {
+				s.kept(s.st.Memory.SaveFoundryRecapDraft(ctx, place(juniper), s.stored(), unfinished))
+			}
+		}
+		start()
+		s.wantCode(route+" that the record refuses", s.ask(juniper, route, store.RecapCard{}), c.refusal)
+
+		start()
+		s.st.afterRead = c.first
+		was := s.stored().Revision
+		s.wantCode(route+" after another change", s.ask(juniper, route, store.RecapCard{}), "409 conflict")
+		if now := s.stored(); now.Revision != was+1 {
+			t.Errorf("%s: the change that got in first is not what the store keeps: %+v", route, now)
+		}
+
+		start()
+		s.st.afterRead = losesFoundry
+		kept := s.stored()
+		s.wantCode(route+" after losing the grant", s.ask(juniper, route, store.RecapCard{}), "403 no_access")
+		if now := s.stored(); !reflect.DeepEqual(now, kept) {
+			t.Errorf("%s: a refused change was written: %+v, want %+v", route, now, kept)
+		}
+	}
+}
+
 func TestRecapPlaceDoesNotPassToALaterInvitation(t *testing.T) {
 	s := newRecapSite(t)
 	for name, invite := range map[string]func(email string){

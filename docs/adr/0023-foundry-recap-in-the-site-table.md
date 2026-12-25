@@ -32,6 +32,8 @@ The record holds the group's name, its Members, its writer, the draft, the publi
 
 Every change checks the revision, and is one transaction with a check on the Member making it. The check is an update that changes nothing, as in ADR 0019, because the site's role cannot perform a ConditionCheck (ADR 0011). A Member who loses the grant between the access check and the write is refused. No change needs a new permission or a table setting.
 
+The record itself refuses two changes. One is publishing a draft with an empty part, and the other is withdrawing when nothing is published. Such a request makes the same two checks, with writes that change nothing, and answers its refusal only after them. A refusal therefore never judges a record that changed after it was read, and never answers a writer who lost the grant meanwhile.
+
 ## How a card is withdrawn with its writer
 
 Four events leave the writer unable to write, and each withdraws the card in its own way.
@@ -45,7 +47,7 @@ A guard on every read covers the time between the mark and the cleanup. The stor
 
 Taking `foundry` from a Member who is not the writer holds the recap as it was read, in the same transaction. A publish by someone who becomes the writer meanwhile cannot slip between the two.
 
-A player's access can also end while a request for the card is on its way. The route that answers the card checks who is asking twice, before it reads the recap and again after. It answers the card only when both checks pass. A card published after a player's access ended does not go to a request that passed the first check.
+Access can also change while a request to read is on its way. The card and the draft are the two answers that give text to a read. Each route checks who is asking twice, before it reads the recap and again after, and answers text only when both checks pass. One check left two cases open. A card published after a player's access ended went to a request that had already passed. Someone who lost `foundry` just before the Owner gave them a place got text without holding both at once.
 
 ## No way to the Foundry backend
 

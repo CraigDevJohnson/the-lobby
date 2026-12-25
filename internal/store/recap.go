@@ -313,10 +313,14 @@ func (r FoundryRecap) withoutMember(m RecapMember, at time.Time) FoundryRecap {
 }
 
 // recapWrite is a change to the recap as its caller read it: the Member it
-// holds only for, the record it holds only over, and what it leaves.
+// holds only for, the record it holds only over, and what it leaves. A change
+// that the record itself refuses leaves the record as read and carries the
+// refusal. A store answers it once the Member and the record have both held,
+// so that it never judges a record that changed after it was read.
 type recapWrite struct {
 	by         WishEditor
 	read, next FoundryRecap
+	refused    error
 }
 
 // writerChange is a change by the group's writer. It names the grant itself,
@@ -326,12 +330,20 @@ func writerChange(by RecapMember, read FoundryRecap, change func(FoundryRecap) (
 	if read.Writer != by || !read.has(by) {
 		return recapWrite{}, ErrAccessChanged
 	}
-	next, err := change(read)
-	return recapWrite{WishEditor{Email: by.Email, Generation: by.Generation, Need: []string{FoundryGrant}}, read, next}, err
+	w := recapWrite{by: WishEditor{Email: by.Email, Generation: by.Generation, Need: []string{FoundryGrant}}, read: read, next: read}
+	if next, err := change(read); err != nil {
+		w.refused = err
+	} else {
+		w.next = next
+	}
+	return w, nil
 }
 
 func setRecapGroup(by WishEditor, read FoundryRecap, to RecapGroupSettings, at time.Time) (recapWrite, error) {
-	return recapWrite{by, read, read.setGroup(to, at)}, nil
+	// The lists a Member co-edits are no part of this change, so neither
+	// store holds it to them.
+	by.CoEdits = nil
+	return recapWrite{by: by, read: read, next: read.setGroup(to, at)}, nil
 }
 
 func saveRecapDraft(by RecapMember, read FoundryRecap, c RecapCard) (recapWrite, error) {
@@ -469,6 +481,9 @@ func (d *Dynamo) writeRecap(ctx context.Context, operation string, w recapWrite,
 	}
 	if err := d.transact(ctx, operation, heldAction{d.fence(w.by), ErrAccessChanged}, heldAction{recap, ErrConflict}); err != nil {
 		return FoundryRecap{}, err
+	}
+	if w.refused != nil {
+		return FoundryRecap{}, w.refused
 	}
 	return w.next, nil
 }
@@ -619,6 +634,9 @@ func (m *Memory) writeRecap(w recapWrite, err error) (FoundryRecap, error) {
 	}
 	if m.recaps[w.read.Group].Revision != w.read.Revision {
 		return FoundryRecap{}, ErrConflict
+	}
+	if w.refused != nil {
+		return FoundryRecap{}, w.refused
 	}
 	m.recaps[w.next.Group] = w.next.clone()
 	return w.next, nil

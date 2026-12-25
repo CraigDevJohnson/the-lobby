@@ -396,6 +396,74 @@ func TestMemoryRecapWritesHoldToTheWriterAndTheRevision(t *testing.T) {
 	}
 }
 
+// What a change itself refuses is answered last: a record that changed since
+// it was read answers a conflict, and a writer who lost the grant is refused.
+func TestMemoryRecapRefusesAChangeItselfLast(t *testing.T) {
+	ctx, ok := context.Background(), must(t)
+	m, r := publishedRecap(t)
+	r = ok(m.WithdrawFoundryRecap(ctx, juniper, r, recapLater))
+	r = ok(m.SaveFoundryRecapDraft(ctx, juniper, r, RecapCard{Session: 12}))
+	stale := r
+	stale.Revision--
+	changes := map[string]struct {
+		write func(read FoundryRecap) (FoundryRecap, error)
+		want  error
+	}{
+		"publishing a draft with empty parts": {func(read FoundryRecap) (FoundryRecap, error) {
+			return m.PublishFoundryRecap(ctx, juniper, read, recapLater)
+		}, ErrRecapIncomplete},
+		"withdrawing with nothing published": {func(read FoundryRecap) (FoundryRecap, error) {
+			return m.WithdrawFoundryRecap(ctx, juniper, read, recapLater)
+		}, ErrRecapNotPublished},
+	}
+	for name, c := range changes {
+		if _, err := c.write(r); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+		if _, err := c.write(stale); !errors.Is(err, ErrConflict) {
+			t.Errorf("%s, from an older revision: %v, want %v", name, err, ErrConflict)
+		}
+	}
+	writer, err := m.GetMember(ctx, juniper.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	without := writer
+	without.Tools = []string{"minecraft"}
+	if err := m.ReplaceMember(ctx, writer, without); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range changes {
+		if _, err := c.write(r); !errors.Is(err, ErrAccessChanged) {
+			t.Errorf("%s, by a writer who lost the grant: %v, want %v", name, err, ErrAccessChanged)
+		}
+	}
+	if got := m.StoredFoundryRecap(RecapGroup); !reflect.DeepEqual(got, r) {
+		t.Errorf("a refused write changed the record: %+v, want %+v", got, r)
+	}
+}
+
+// The lists a Member co-edits are no part of naming the group, in either
+// store: the Owner's change holds to the Member and the grant alone.
+func TestRecapGroupChangeIsNotHeldToWishLists(t *testing.T) {
+	ctx := context.Background()
+	by := craig
+	by.CoEdits = []string{"0123456789abcdef0123456789abcdef"}
+
+	m := recapMemory(t)
+	if _, err := m.SetFoundryRecapGroup(ctx, by, FoundryRecap{Group: RecapGroup}, road, recapStart); err != nil {
+		t.Errorf("the memory store: %v", err)
+	}
+
+	d, bodies := fakeTable(t, func(string) (int, string) { return http.StatusOK, `{}` })
+	if _, err := d.SetFoundryRecapGroup(ctx, by, FoundryRecap{Group: RecapGroup}, road, recapStart); err != nil {
+		t.Errorf("the DynamoDB code: %v", err)
+	}
+	if actions := sentTransaction(t, (*bodies)[0]); len(actions) != 2 || actions[0].Update == nil || actions[1].Put == nil {
+		t.Errorf("the DynamoDB code sent more than the Member's hold and the record: %s", (*bodies)[0])
+	}
+}
+
 func TestMemoryRecapSharesNothingWithItsCallers(t *testing.T) {
 	ctx, ok := context.Background(), must(t)
 	m, _ := publishedRecap(t)
@@ -555,25 +623,60 @@ func TestDynamoRecapWriteRefusals(t *testing.T) {
 		}
 	}
 
-	// A refusal that the record as read already settles sends nothing.
+	// Someone the record as read does not name as its writer is refused
+	// without a request.
 	d, bodies := fakeTable(t, func(string) (int, string) { return http.StatusOK, `{}` })
 	empty := r
 	empty.Draft, empty.Shown = RecapCard{}, nil
-	for name, c := range map[string]struct {
-		write func() (FoundryRecap, error)
-		want  error
-	}{
-		"a player saves":         {func() (FoundryRecap, error) { return d.SaveFoundryRecapDraft(ctx, marlow, r, session11()) }, ErrAccessChanged},
-		"an empty draft":         {func() (FoundryRecap, error) { return d.PublishFoundryRecap(ctx, juniper, empty, recapLater) }, ErrRecapIncomplete},
-		"nothing to withdraw":    {func() (FoundryRecap, error) { return d.WithdrawFoundryRecap(ctx, juniper, empty, recapLater) }, ErrRecapNotPublished},
-		"a player with no draft": {func() (FoundryRecap, error) { return d.PublishFoundryRecap(ctx, marlow, empty, recapLater) }, ErrAccessChanged},
+	for name, write := range map[string]func() (FoundryRecap, error){
+		"a player saves":         func() (FoundryRecap, error) { return d.SaveFoundryRecapDraft(ctx, marlow, r, session11()) },
+		"a player with no draft": func() (FoundryRecap, error) { return d.PublishFoundryRecap(ctx, marlow, empty, recapLater) },
 	} {
-		if _, err := c.write(); !errors.Is(err, c.want) {
-			t.Errorf("%s: %v, want %v", name, err, c.want)
+		if _, err := write(); !errors.Is(err, ErrAccessChanged) {
+			t.Errorf("%s: %v, want %v", name, err, ErrAccessChanged)
 		}
 	}
 	if len(*bodies) != 0 {
 		t.Errorf("a refusal sent %v", *bodies)
+	}
+
+	// What the change itself refuses is answered last. The Member and the
+	// record are held first, by two writes that change nothing, so the
+	// refusal never judges a record that changed after it was read.
+	for name, c := range map[string]struct {
+		write func(d *Dynamo) (FoundryRecap, error)
+		want  error
+	}{
+		"an empty draft":      {func(d *Dynamo) (FoundryRecap, error) { return d.PublishFoundryRecap(ctx, juniper, empty, recapLater) }, ErrRecapIncomplete},
+		"nothing to withdraw": {func(d *Dynamo) (FoundryRecap, error) { return d.WithdrawFoundryRecap(ctx, juniper, empty, recapLater) }, ErrRecapNotPublished},
+	} {
+		d, bodies := fakeTable(t, func(string) (int, string) { return http.StatusOK, `{}` })
+		if _, err := c.write(d); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+		if len(*bodies) != 1 {
+			t.Fatalf("%s sent %d requests, want one: %v", name, len(*bodies), *bodies)
+		}
+		actions := sentTransaction(t, (*bodies)[0])
+		if len(actions) != 2 || actions[0].Update == nil || actions[1].Update == nil {
+			t.Fatalf("%s is not held by two writes that change nothing: %s", name, (*bodies)[0])
+		}
+		if member := actions[0].Update; member.Key["id"]["S"] != "member#"+juniper.Email || member.ExpressionAttributeValues[":grant0"]["S"] != FoundryGrant {
+			t.Errorf("%s: the Member's hold %+v", name, member)
+		}
+		if record := actions[1].Update; record.Key["id"]["S"] != "recap#main" || record.UpdateExpression != "SET #kind = :kind" ||
+			record.ConditionExpression != "#revision = :revision" || record.ExpressionAttributeValues[":revision"]["N"] != "4" {
+			t.Errorf("%s: the record's hold %+v", name, record)
+		}
+		for answer, want := range map[string]error{
+			canceled("ConditionalCheckFailed", "None"): ErrAccessChanged,
+			canceled("None", "ConditionalCheckFailed"): ErrConflict,
+		} {
+			d, _ := fakeTable(t, func(string) (int, string) { return http.StatusBadRequest, answer })
+			if _, err := c.write(d); !errors.Is(err, want) {
+				t.Errorf("%s, when a hold fails: %v, want %v", name, err, want)
+			}
+		}
 	}
 }
 

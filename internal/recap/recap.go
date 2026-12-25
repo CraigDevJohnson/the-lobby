@@ -46,9 +46,9 @@
 // or 409 not_published. The Owner's change reads its body before the record,
 // and refuses an address that isn't a current Member with 404 not_member.
 //
-// A card is answered only after the first two are checked a second time,
-// once the record is read. A player whose access ended while the request was
-// on its way gets the refusal, and not a card published since.
+// A read answers a card or a draft only after the first two are checked a
+// second time, once the record is read. Someone whose access ended while the
+// request was on its way gets the refusal and no text.
 //
 // A card's text leaves in the two answers above alone. Nothing here logs a
 // card's text or an address, and nothing here can reach Foundry's backend: a
@@ -141,15 +141,10 @@ func (t *Tool) read(w http.ResponseWriter, r *http.Request) {
 		Writer bool      `json:"writer,omitempty"`
 	}
 	if recap.Shown != nil && recap.MayRead(m) {
-		// Asked again, after the recap was read: a card published after a
-		// player's access ended must not go to a request that passed its
-		// check before that.
-		if m, ok = t.allow(w, r, store.FoundryGrant); !ok {
+		if !t.still(w, r, recap.MayRead) {
 			return
 		}
-		if recap.MayRead(m) {
-			out.Recap = cardOf(*recap.Shown)
-		}
+		out.Recap = cardOf(*recap.Shown)
 	}
 	out.Writer = recap.MayWrite(m)
 	writeJSON(w, http.StatusOK, out)
@@ -186,7 +181,7 @@ func (t *Tool) draft(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if recap, ok := t.written(w, r, m); ok {
+	if recap, ok := t.written(w, r, m); ok && t.still(w, r, recap.MayWrite) {
 		writeDraft(w, recap)
 	}
 }
@@ -384,6 +379,19 @@ func (t *Tool) allow(w http.ResponseWriter, r *http.Request, grant string) (stor
 		return m, true
 	}
 	return store.Member{}, false
+}
+
+// still is allow asked a second time, once the record is read, and it answers
+// the request itself for anyone who may not have the text now. A read gives
+// out text only after it, so access that ended while the request was on its
+// way is seen before any text leaves.
+func (t *Tool) still(w http.ResponseWriter, r *http.Request, may func(store.Member) bool) bool {
+	m, ok := t.allow(w, r, store.FoundryGrant)
+	if ok && !may(m) {
+		noAccess(w)
+		return false
+	}
+	return ok
 }
 
 // sameSite refuses a request the browser says came from another site.
