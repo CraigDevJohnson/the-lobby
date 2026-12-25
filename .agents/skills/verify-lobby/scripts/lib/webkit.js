@@ -9,7 +9,6 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const readline = require("node:readline");
-const { randomUUID } = require("node:crypto");
 const { spawn, spawnSync } = require("node:child_process");
 
 // Why this computer cannot run these checks, or "". webkit.swift gives each
@@ -23,10 +22,11 @@ function noWebKit({ platform = process.platform, release = os.release() } = {}) 
   return "";
 }
 
-// buildWebKit gives the program, built into a folder. Its name is its own,
-// since macOS keeps a program's preferences by its name.
+// buildWebKit gives the program, built into a folder. macOS keeps a program's
+// preferences and its temporary folders by its name, and some of those folders
+// cannot be removed. One name for every run keeps them from piling up.
 function buildWebKit(folder) {
-  const program = path.join(folder, `lobby-verify-webkit-${randomUUID()}`);
+  const program = path.join(folder, "lobby-verify-webkit");
   const done = spawnSync("swiftc", ["-o", program, path.join(__dirname, "webkit.swift")], { encoding: "utf8" });
   if (done.status !== 0) throw new Error(`webkit.swift does not build:\n${done.stderr || done.error}`);
   return program;
@@ -35,14 +35,17 @@ function buildWebKit(folder) {
 // launchWebKit starts the program with a home of its own, where WebKit keeps
 // what it stores. started is told of the process before it is waited for.
 // preferences is where macOS keeps a program's preferences, whatever its home.
+// A file that was there before the launch is not this run's to remove.
 async function launchWebKit(program, folder, logFile, started, preferences = path.join(os.homedir(), "Library/Preferences")) {
   const home = path.join(folder, "webkit");
+  const kept = path.join(preferences, `${path.basename(program)}.plist`);
+  const had = fs.existsSync(kept);
   fs.mkdirSync(home, { recursive: true });
   const out = fs.openSync(logFile, "a");
   const child = spawn(program, [home], { cwd: folder, env: { PATH: "/usr/bin:/bin", HOME: home, CFFIXED_USER_HOME: home }, stdio: ["pipe", "pipe", out] });
   fs.closeSync(out);
   started({ pid: child.pid });
-  child.on("exit", () => fs.rmSync(path.join(preferences, `${path.basename(program)}.plist`), { force: true }));
+  child.on("exit", () => had || fs.rmSync(kept, { force: true }));
 
   const waiting = new Map();
   let orders = 0;
@@ -78,6 +81,7 @@ async function launchWebKit(program, folder, logFile, started, preferences = pat
       };
     },
     close: () => child.stdin.end(),
+    ended: new Promise((done) => child.on("exit", done)),
   };
 }
 

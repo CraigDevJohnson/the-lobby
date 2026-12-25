@@ -118,7 +118,7 @@ const MUTATIONS = [
   // Only Safari's engine keeps a refused file: over a reload, and for an import.
   [SHELL, ONCE, ONCE_A_MINUTE, "webkit: a third page's message opens it at the first press"],
   [SHELL, "copies[file] ?? name", "`${location.origin}/assets/${file}`", "webkit: /minecraft/admin opens after two refusals of index.js, loaded once"],
-  [WEBKIT, "`lobby-verify-webkit-${randomUUID()}`", '"lobby-verify-webkit"', "webkit: the helper leaves preferences it didn't make"],
+  [WEBKIT, "had || fs.rmSync", "fs.rmSync", "webkit: the helper leaves preferences it didn't make"],
   [WEBKIT, "parseInt(release, 10) < 23", "false", "helper: skips WebKit's checks on an older macOS, and says why"],
 
   ...shared,

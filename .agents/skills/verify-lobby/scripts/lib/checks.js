@@ -1490,15 +1490,20 @@ async function webkit(bench) {
     bench.closing.push(browser.close);
     return browser;
   };
-  // Its own preferences, and those of the same helper from another time.
+  // Preferences written during a run, and those that were there before one.
   const preferences = path.join(bench.work, "preferences");
-  const [own, other] = [path.basename(program), "lobby-verify-webkit"].map((name) => path.join(preferences, `${name}.plist`));
+  const kept = path.join(preferences, `${path.basename(program)}.plist`);
   fs.mkdirSync(preferences);
-  for (const file of [own, other]) fs.writeFileSync(file, "");
-  (await launch(preferences)).close();
-  for (let i = 0; i < 100 && fs.existsSync(own); i++) await sleep(50);
-  bench.is("webkit: control, the helper removes its preferences when it ends", !fs.existsSync(own));
-  bench.is("webkit: the helper leaves preferences it didn't make", fs.existsSync(other));
+  const made = await launch(preferences);
+  fs.writeFileSync(kept, "");
+  made.close();
+  for (let i = 0; i < 100 && fs.existsSync(kept); i++) await sleep(50);
+  bench.is("webkit: control, the helper removes its preferences when it ends", !fs.existsSync(kept));
+  fs.writeFileSync(kept, "");
+  const later = await launch(preferences);
+  later.close();
+  await later.ended;
+  bench.is("webkit: the helper leaves preferences it didn't make", fs.existsSync(kept));
 
   const site = await siteFor(bench);
   const browser = await launch();
