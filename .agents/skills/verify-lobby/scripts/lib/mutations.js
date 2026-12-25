@@ -175,7 +175,7 @@ const MUTATIONS = [
   [SOCCER, "if (all.none) return all.unavailable ? leagueDown() : notFound();", "", "soccer: /schedule of a Team nobody has is 404"],
   [SOCCER, "if (!made) return", "if (false) return", "soccer: a link nobody made is refused"],
   [SOCCER, 'if (turn[1] === "down") down.add(id);\n  else down.delete(id);', "down.delete(id);", "soccer: a Team turned down answers as the league's outage"],
-  [SOCCER, "const read = (id) => teamByID(id) && !down.has(id);", "const read = (id) => teamByID(id) && !down.size;", "soccer: a Team turned down leaves the others answering"],
+  [SOCCER, "id === OUTAGE_TEAM_ID || down.has(id);", "id === OUTAGE_TEAM_ID || down.size > 0;", "soccer: a Team turned down leaves the others answering"],
   [SOCCER, "else down.delete(id);", "", "soccer: a Team turned up answers again"],
   [MINECRAFT, 'const HEALTH = "/cdn-cgi/stand-in/health";', 'const HEALTH = "/healthz";', "minecraft: the Launcher has no health check"],
   [MINECRAFT, 'if (sent.operation === "remove") for (const world of WORLDS)', "if (false) for (const world of WORLDS)", "minecraft: a player off the allowlist is no operator any more"],
