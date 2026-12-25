@@ -1,36 +1,66 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getDevices, othersLine, signOutOthers, signOutOutcome, SIGN_OUT_ASK, usedLine, type Answer, type Other } from "./myDevices";
+import {
+  getDevices,
+  NO_OTHERS,
+  rowOf,
+  SIGN_OUT_OTHERS_ASK,
+  signOut,
+  signOutAsk,
+  signOutName,
+  signOutOthers,
+  signOutOthersOutcome,
+  signOutOutcome,
+  type Answer,
+  type Device,
+  type Other,
+} from "./myDevices";
 import { Confirm } from "./Confirm";
 import { useFocusNext } from "./minecraft/focusNext";
 import { SignOut } from "./SignOut";
 import { ToolFooter } from "./ToolChrome";
 import { Identity } from "./Identity";
 
-// Your devices: where a Member is signed in, and one button to sign out the
-// others. It is a page, not a Tool: no grant, and The VIP Lobby doesn't list
-// it. The prerendered page holds nothing private. Who the Member is, and
-// what they see, come from /api/me/devices once the site has said who is
-// asking (ADR 0021).
+// Your devices: where a Member is signed in, each device by what its browser
+// says it is, with a sign-out for each of the others and one for them all
+// (.impeccable/surfaces/route-account.md). It is a page, not a Tool: no
+// grant, and The VIP Lobby doesn't list it. The prerendered page holds
+// nothing private. Who the Member is, and what they see, come from
+// /api/me/devices once the site has said who is asking (ADR 0021).
 
 type View =
   | { kind: "checking" }
   | { kind: "signed-out" }
   | { kind: "failed"; retrying: boolean }
-  | { kind: "ready"; others: Other[] };
+  | { kind: "ready"; here: Device; others: Other[] };
+
+// The one question that is open: whether to sign out the device with that
+// key, or all the others.
+type Asking = { key: string } | "others" | null;
+
+const keyOf = (asking: Asking) => (asking !== null && asking !== "others" ? asking.key : null);
+
+// All the others at once is offered from two. With one, its own row does it.
+const offersAll = (others: Other[]) => others.length > 1;
+
+// stillAsked drops a question whose device, or whose others, an answer no
+// longer lists.
+function stillAsked(asking: Asking, answer: Answer): Asking {
+  if (answer.kind !== "devices") return null;
+  if (asking === "others") return offersAll(answer.others) ? asking : null;
+  return answer.others.some((o) => o.key === keyOf(asking)) ? asking : null;
+}
 
 const STILL_FAILED = "Checked just now. We still can’t read your devices.";
 
 export function Account() {
   const [view, setView] = useState<View>({ kind: "checking" });
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<Asking>(null);
   const [pending, setPending] = useState(false);
   const [said, setSaid] = useState("");
   // Only the newest read or change may update the screen.
   const latest = useRef(0);
   const [now, setNow] = useState(() => new Date(0));
   const title = useRef<HTMLHeadingElement>(null);
-  const opener = useRef<HTMLButtonElement>(null);
-  const keep = useRef<HTMLButtonElement>(null);
   const line = useRef<HTMLParagraphElement>(null);
   const focusNext = useFocusNext();
 
@@ -41,10 +71,10 @@ export function Account() {
       const had = document.activeElement;
       focusNext(() => (had instanceof HTMLElement && had !== document.body && !had.isConnected ? title.current : null));
       setNow(new Date());
-      if (answer.kind !== "devices" || answer.others.length === 0) setAsking(false);
+      setAsking((was) => stillAsked(was, answer));
       switch (answer.kind) {
         case "devices":
-          setView({ kind: "ready", others: answer.others });
+          setView({ kind: "ready", here: answer.here, others: answer.others });
           break;
         case "signed-out":
           setView({ kind: "signed-out" });
@@ -72,7 +102,7 @@ export function Account() {
   // A page shown again, from another tab or from the browser's history, reads
   // the devices again, since one may have signed in or out meanwhile. Not
   // while the question is open or an answer is on its way.
-  const held = asking || pending || (view.kind === "failed" && view.retrying);
+  const held = asking !== null || pending || (view.kind === "failed" && view.retrying);
   useEffect(() => {
     if (held) return;
     const again = () => {
@@ -98,33 +128,25 @@ export function Account() {
     if (await read()) setSaid(STILL_FAILED);
   };
 
-  const ask = () => {
-    setAsking(true);
+  const ask = (what: Asking) => {
+    setAsking(what);
     setSaid("");
-    focusNext(() => keep.current);
   };
 
-  const stay = () => {
-    setAsking(false);
-    focusNext(() => opener.current);
-  };
-
-  // A sign-out that couldn't finish may have ended some of them, so the
-  // devices are read again.
-  const signOut = async () => {
+  // change sends a sign-out and says what came of it. One that couldn't
+  // finish may have ended some of them, so the devices are read again.
+  const change = async (send: () => Promise<Answer>, outcome: (answer: Answer) => string) => {
     if (pending) return;
     setPending(true);
     latest.current++;
-    const answer = await signOutOthers();
+    const answer = await send();
     setPending(false);
-    setAsking(false);
-    setSaid(signOutOutcome(answer));
+    setAsking(null);
+    setSaid(outcome(answer));
     if (answer.kind === "devices" || answer.kind === "signed-out") show(answer);
     else void read();
     focusNext(() => line.current);
   };
-
-  const others = view.kind === "ready" ? view.others : [];
 
   return (
     <div className="page account">
@@ -203,34 +225,41 @@ export function Account() {
           <div className="ac-board">
             <section className="ac-card" aria-labelledby="ac-here">
               <h2 id="ac-here">This device</h2>
-              <p>You’re signed in here.</p>
+              <DeviceLines device={view.here} now={now} />
             </section>
 
             <section className="ac-card" aria-labelledby="ac-others">
               <h2 id="ac-others">Other devices</h2>
-              <p>{othersLine(others.length)}</p>
-              {others.length > 0 && (
-                <ul className="ac-list">
-                  {others.map((o, i) => (
-                    <li key={i}>{usedLine(o.lastUsed, now)}</li>
+              {view.others.length === 0 ? (
+                <p>{NO_OTHERS}</p>
+              ) : (
+                <ul className="mcx-list" role="list">
+                  {view.others.map((o) => (
+                    <li key={o.key} className="mcx-item">
+                      <DeviceLines device={o} now={now} />
+                      <AskedSignOut
+                        label="Sign out"
+                        name={signOutName(o, now)}
+                        ask={signOutAsk(o, now)}
+                        open={keyOf(asking) === o.key}
+                        pending={pending}
+                        onAsk={() => ask({ key: o.key })}
+                        onKeep={() => setAsking(null)}
+                        onConfirm={() => void change(() => signOut(o), (answer) => signOutOutcome(o, answer, now))}
+                      />
+                    </li>
                   ))}
                 </ul>
               )}
-              {others.length > 0 && !asking && (
-                <button ref={opener} className="quiet-button" type="button" onClick={ask}>
-                  Sign out other devices
-                </button>
-              )}
-              {others.length > 0 && asking && (
-                <Confirm
-                  question={SIGN_OUT_ASK.question}
-                  keep={SIGN_OUT_ASK.keep}
-                  confirm={SIGN_OUT_ASK.confirm}
-                  waiting="Signing out…"
+              {offersAll(view.others) && (
+                <AskedSignOut
+                  label="Sign out other devices"
+                  ask={SIGN_OUT_OTHERS_ASK}
+                  open={asking === "others"}
                   pending={pending}
-                  onKeep={stay}
-                  onConfirm={() => void signOut()}
-                  keepRef={keep}
+                  onAsk={() => ask("others")}
+                  onKeep={() => setAsking(null)}
+                  onConfirm={() => void change(signOutOthers, signOutOthersOutcome)}
                 />
               )}
             </section>
@@ -244,5 +273,62 @@ export function Account() {
 
       <ToolFooter />
     </div>
+  );
+}
+
+function DeviceLines({ device, now }: { device: Device | Other; now: Date }) {
+  const { title, days } = rowOf(device, now);
+  return (
+    <div className="ac-device">
+      <p className="mcx-name">{title}</p>
+      {days && <p className="la-meta">{days}</p>}
+    </div>
+  );
+}
+
+// AskedSignOut is a sign-out's button, or the question it asks in its place.
+// Focus goes to the safe answer, and back to the button when that is given.
+function AskedSignOut({
+  label,
+  name,
+  ask,
+  open,
+  pending,
+  onAsk,
+  onKeep,
+  onConfirm,
+}: {
+  label: string;
+  // What the button is called aloud, where the label alone doesn't say which
+  // device.
+  name?: string;
+  ask: { question: string; keep: string; confirm: string };
+  open: boolean;
+  // A sign-out is on its way, this one or another: neither can be asked for.
+  pending: boolean;
+  onAsk: () => void;
+  onKeep: () => void;
+  onConfirm: () => void;
+}) {
+  const opener = useRef<HTMLButtonElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  const focusNext = useFocusNext();
+
+  if (open) {
+    const stay = () => {
+      onKeep();
+      focusNext(() => opener.current);
+    };
+    return <Confirm {...ask} waiting="Signing out…" pending={pending} onKeep={stay} onConfirm={onConfirm} keepRef={keep} />;
+  }
+  const press = () => {
+    if (pending) return;
+    onAsk();
+    focusNext(() => keep.current);
+  };
+  return (
+    <button ref={opener} className="quiet-button" type="button" aria-label={name} aria-disabled={pending || undefined} onClick={press}>
+      {label}
+    </button>
   );
 }

@@ -1,28 +1,50 @@
 import { shortDate } from "./shortDate.ts";
 
-// What /api/me/devices answers a Member: one entry for each of their other
-// devices, newest first, with the day it was last used. It carries no
-// Sign-in session and nothing about anyone else (internal/account).
-export type Other = { lastUsed: Date };
+// What /api/me/devices answers a Member: the device asking, then their others,
+// last used first. It carries no Sign-in session's ID and nothing about
+// anyone else (internal/account).
+
+// system and browser are as the browser described itself, from the site's
+// short list (internal/useragent). Each is "" when it isn't known.
+export type Device = { system: string; browser: string; signedIn: Date };
+// key names the device to a sign-out.
+export type Other = Device & { key: string; lastUsed: Date };
 
 export type Answer =
-  | { kind: "devices"; others: Other[] }
+  // ended is said by the sign-out of one device: whether it was still signed
+  // in until then.
+  | { kind: "devices"; here: Device; others: Other[]; ended?: boolean }
   | { kind: "signed-out" }
   | { kind: "access-failed" }
   | { kind: "unavailable" };
 
+type Fields<K extends string> = Partial<Record<K, unknown>> | null | undefined;
+
+function readDate(value: unknown): Date | null {
+  const date = typeof value === "string" ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date : null;
+}
+
+function readDevice(entry: unknown): Device | null {
+  const { system, browser, signed_in } = (entry as Fields<"system" | "browser" | "signed_in">) ?? {};
+  const signedIn = readDate(signed_in);
+  return typeof system === "string" && typeof browser === "string" && signedIn ? { system, browser, signedIn } : null;
+}
+
+function readOther(entry: unknown): Other | null {
+  const { key, last_used } = (entry as Fields<"key" | "last_used">) ?? {};
+  const device = readDevice(entry);
+  const lastUsed = readDate(last_used);
+  return device && typeof key === "string" && key && lastUsed ? { ...device, key, lastUsed } : null;
+}
+
 export function readAnswer(status: number, body: unknown): Answer {
   if (status === 200) {
-    const list = (body as { others?: unknown } | null)?.others;
-    if (!Array.isArray(list)) return { kind: "unavailable" };
-    const others: Other[] = [];
-    for (const entry of list) {
-      const when = (entry as { last_used?: unknown } | null)?.last_used;
-      const lastUsed = typeof when === "string" ? new Date(when) : null;
-      if (!lastUsed || Number.isNaN(lastUsed.getTime())) return { kind: "unavailable" };
-      others.push({ lastUsed });
-    }
-    return { kind: "devices", others };
+    const sent = body as Fields<"here" | "others" | "ended">;
+    const here = readDevice(sent?.here);
+    const others = Array.isArray(sent?.others) ? sent.others.map(readOther) : [null];
+    if (!here || !others.every((o) => o !== null)) return { kind: "unavailable" };
+    return { kind: "devices", here, others, ...(typeof sent?.ended === "boolean" ? { ended: sent.ended } : {}) };
   }
   const code = (body as { code?: unknown } | null)?.code;
   if (status === 401 && code === "signed_out") return { kind: "signed-out" };
@@ -34,13 +56,13 @@ export function readAnswer(status: number, body: unknown): Answer {
 // Retry instead of waiting for ever.
 const TIMEOUT_MS = 10_000;
 
-async function ask(post: boolean): Promise<Answer> {
+async function ask(path: string, sent?: object): Promise<Answer> {
   try {
-    const res = await fetch(post ? "/api/me/devices/sign-out-others" : "/api/me/devices", {
+    const res = await fetch(path, {
       credentials: "same-origin",
-      method: post ? "POST" : "GET",
-      headers: { Accept: "application/json", ...(post ? { "Content-Type": "application/json" } : {}) },
-      body: post ? "{}" : undefined,
+      method: sent ? "POST" : "GET",
+      headers: { Accept: "application/json", ...(sent ? { "Content-Type": "application/json" } : {}) },
+      body: sent && JSON.stringify(sent),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const body: unknown = await res.json().catch(() => null);
@@ -50,41 +72,84 @@ async function ask(post: boolean): Promise<Answer> {
   }
 }
 
-export const getDevices = () => ask(false);
-export const signOutOthers = () => ask(true);
+export const getDevices = () => ask("/api/me/devices");
+export const signOut = (device: Other) => ask("/api/me/devices/sign-out", { key: device.key });
+export const signOutOthers = () => ask("/api/me/devices/sign-out-others", {});
 
 const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
-// usedLine says when a device was last used, in whole days of the reader's
-// own calendar. The site knows it to the day.
-export function usedLine(lastUsed: Date, now: Date): string {
-  const days = Math.round((midnight(now) - midnight(lastUsed)) / 86_400_000);
-  const when =
-    days <= 0 ? "today" : days === 1 ? "yesterday" : days < 7 ? `${days} days ago` : `on ${shortDate(lastUsed, now)}`;
-  return `Last used ${when}`;
+// dayOf says a day in whole days of the reader's own calendar. The site
+// knows when a device was last used to the day.
+function dayOf(day: Date, now: Date): string {
+  const days = Math.round((midnight(now) - midnight(day)) / 86_400_000);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  return days < 7 ? `${days} days ago` : `on ${shortDate(day, now)}`;
 }
 
-export function othersLine(count: number): string {
-  if (count === 0) return "No other devices are signed in.";
-  return count === 1 ? "1 other device is signed in." : `${count} other devices are signed in.`;
+const labelOf = (d: Device) => [d.system, d.browser].filter(Boolean).join(" · ");
+
+// rowOf is what the page says of a device: its title, and its days under it.
+// A device whose browser isn't known at all has its days as its title.
+export function rowOf(d: Device | Other, now: Date): { title: string; days?: string } {
+  const signedIn = `Signed in ${dayOf(d.signedIn, now)}`;
+  const days = "lastUsed" in d ? `${signedIn} · Last used ${dayOf(d.lastUsed, now)}` : signedIn;
+  const label = labelOf(d);
+  return label ? { title: label, days } : { title: days };
 }
 
-export const SIGN_OUT_ASK = {
+// signOutName is what a row's Sign out is called aloud. It says all the row
+// says, so two rows share a name only when they read alike.
+export function signOutName(d: Other, now: Date): string {
+  const label = labelOf(d);
+  const days = `signed in ${dayOf(d.signedIn, now)}, last used ${dayOf(d.lastUsed, now)}`;
+  return label ? `Sign out ${label}, ${days}` : `Sign out the device ${days}`;
+}
+
+export const NO_OTHERS = "No other devices are signed in.";
+
+export const signOutAsk = (d: Other, now: Date) => ({
+  question: `Sign out ${labelOf(d) || `the device signed in ${dayOf(d.signedIn, now)}`}? The rest stay signed in.`,
+  keep: "Keep it signed in",
+  confirm: "Yes, sign out",
+});
+
+export const SIGN_OUT_OTHERS_ASK = {
   question: "Sign out your other devices? This one stays signed in.",
   keep: "Keep them signed in",
   confirm: "Yes, sign out",
 };
 
-// What the page says once a sign-out has answered. A device that signed in
-// meanwhile is still there, and is said so rather than called signed out.
-export function signOutOutcome(answer: Answer): string {
+const SIGNED_OUT_HERE = "You were already signed out here, so nothing was changed.";
+
+// What the page says once the sign-out of one device has answered. Its row is
+// gone by then and another may have the same label, so it is said with its
+// sign-in day.
+export function signOutOutcome(d: Other, answer: Answer, now: Date): string {
+  const label = labelOf(d);
+  const signedIn = `signed in ${dayOf(d.signedIn, now)}`;
+  const name = label ? `${label} (${signedIn})` : `The device ${signedIn}`;
+  switch (answer.kind) {
+    case "devices":
+      return `${name} ${answer.ended ? "is now" : "was already"} signed out.`;
+    case "signed-out":
+      return SIGNED_OUT_HERE;
+    default:
+      return `${name} may still be signed in. We couldn’t finish signing it out.`;
+  }
+}
+
+// What the page says once the sign-out of all the others has answered. A
+// device that signed in meanwhile is still there, and is said so rather than
+// called signed out.
+export function signOutOthersOutcome(answer: Answer): string {
   switch (answer.kind) {
     case "devices":
       return answer.others.length === 0
         ? "Your other devices are signed out."
         : `Signed out, but ${answer.others.length === 1 ? "another device has" : `${answer.others.length} other devices have`} signed in since.`;
     case "signed-out":
-      return "You were already signed out here, so nothing was changed.";
+      return SIGNED_OUT_HERE;
     default:
       return "We couldn’t finish signing out your other devices. Some may still be signed in.";
   }
