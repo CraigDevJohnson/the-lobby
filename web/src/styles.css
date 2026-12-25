@@ -1139,11 +1139,12 @@ a:hover {
 }
 
 /* ---------- The living cabinet (useCabinet.ts moves it). Picking a tile
-   closes the selector around it, plays its glyph's move, runs the marquee
+   closes the selector around it, plays its glyph's move, races the marquee
    and leans the joystick; Open grows the tile into a launch screen while the
    Tool loads. Everything is flat drawing in the house materials: custard is
    drawn light, navy does the lines. Every motion settles within a few
-   seconds, and prefers-reduced-motion stills it all (end of file). The
+   seconds but the marquee's slow chase, which Pause lights stops, and
+   prefers-reduced-motion stills it all (end of file). The
    script sets its state on the part it affects (the marquee, the deck), so a
    change restyles only that part. ---------- */
 
@@ -1160,13 +1161,15 @@ a:hover {
   }
 }
 
-/* The marquee: custard bulbs around the title. At rest every other bulb is
-   lit; a pick runs a chase clockwise around the sign, and Open flashes them
-   all. */
+/* The marquee: custard bulbs around the title. A slow chase runs clockwise
+   around the sign while the Tools are in view, a pick races it, and Open
+   flashes every bulb. At rest every other bulb is lit. lights() in cabinet.ts
+   says which. */
 
 .lobby-marquee {
   --bulb: clamp(0.5rem, 0.36rem + 0.42vw, 0.6875rem);
   --step: 105ms;
+  --idle-step: 480ms;
   position: relative;
   display: inline-block;
   max-width: 100%;
@@ -1237,12 +1240,30 @@ a:hover {
   opacity: 1;
 }
 
+/* Forced colours paint the custard disc as the page, so a lit bulb takes the
+   text colour. */
+@media (forced-colors: active) {
+  .marquee-bulb::after {
+    background: CanvasText;
+  }
+}
+
 /* Three phases (CHASE_PHASES in cabinet.ts): the cycle is three steps and a
    bulb is lit for the first of them. The 36 bulbs divide by three, so the
    pattern runs seamlessly round the corner where it wraps. */
-.lobby-marquee[data-marquee="race"] .marquee-bulb::after {
+.lobby-marquee[data-marquee="idle"] {
+  --step: var(--idle-step);
+}
+
+.lobby-marquee:is([data-marquee="idle"], [data-marquee="race"]) .marquee-bulb::after {
   animation: marquee-chase calc(var(--step) * 3) step-end infinite;
   animation-delay: calc((var(--i) - var(--bulbs)) * var(--step));
+}
+
+/* The Next games sheet covers the page, Pause lights with it, so the lights
+   rest until it closes. */
+body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after {
+  animation: none;
 }
 
 /* Two slow flashes, well under three a second. A second press switches to
