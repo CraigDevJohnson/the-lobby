@@ -87,12 +87,13 @@ Craig confirmed the Member link's build (#53). A Remembered team follows on to t
 
 - 2026-10-06, on `dev.craigdevjohnson.com`: Cloudflare Access hands a signed-in person to the site's own Sign-in session. Craig signed in by emailed code; the site verified Access's token, found his Member record and issued a 90-day session; `/api/me` then reported him a Member.
 - 2026-10-06: Cloudflare proxies to API Gateway, and the secret header works: the raw API Gateway address answers 403.
+- 2026-12-25, on `dev.craigdevjohnson.com`, in Chrome on a computer signed in to Google: **Add to Google Calendar** subscribes in 2 actions after the Session link is made (#276). The link opened Google Calendar's **Add calendar** prompt with the `webcal:` Session link filled in, and **Add** created the calendar. Within a minute Google named it after the Team and showed the Team's remaining game.
 
 ## To prove before building on them
 
 - Google, Apple and Outlook.com each fetching a link through Cloudflare.
 - What an Android phone does with the downloaded file.
-- **Add to Google Calendar** and **Add to Outlook.com** on a computer, signed in, with a Session link from dev: each opens with the link filled in and adds the calendar (#277). The Owner checks this and records it under Proven.
+- **Add to Outlook.com** on a computer, signed in, with a Session link from dev: it opens with the link filled in and adds the calendar (#277). The Owner checks this and records it under Proven.
 - How Google's console classes the calendar permission (expect "sensitive").
 
 ## Assumptions Craig has seen but not ruled on
