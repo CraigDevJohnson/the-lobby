@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   allGames,
   fieldName,
   gameSpan,
   gameWhen,
   hasNoGamesLeft,
+  isLastKnown,
+  lastCheckedText,
   listNames,
   matchup,
   overlappingGames,
@@ -14,7 +16,7 @@ import {
   type Game,
   type Picks,
 } from "./logic";
-import { Dots, Icon, LeagueDownForTeam } from "./parts";
+import { Dots, Icon, LastKnownNotice, LeagueDownForTeam } from "./parts";
 
 type View = "remaining" | "all";
 
@@ -26,6 +28,7 @@ export function Games({
   daily,
   onToggle,
   onRetry,
+  lastKnown,
   onRemove,
   onFindNextSession,
 }: {
@@ -34,6 +37,8 @@ export function Games({
   daily: "connected" | "available" | "none";
   onToggle: (gameId: string, on: boolean) => void;
   onRetry: (teamId: string) => void;
+  // Asks the league again for the Teams that show last known games.
+  lastKnown: { asking: boolean; stillDown: boolean; onRetry: () => void };
   onRemove: (teamId: string) => void;
   // Looks up next Session's Teams for a Team whose Session has ended.
   onFindNextSession?: (teamID: string) => void;
@@ -49,7 +54,20 @@ export function Games({
     if (jump) document.getElementById(jump.id)?.focus({ focusVisible: true });
   }, [jump]);
 
-  const games = allGames(picks.teams);
+  // While any Team shows last known games there is no calendar to choose games
+  // for. Choices on the other Teams stay for when there is.
+  const waiting = picks.teams.some(isLastKnown);
+  const live = picks.teams.filter((t) => !isLastKnown(t));
+  const choosing = !waiting || live.length > 0;
+  // The notice's Retry leaves with it once the league answers.
+  const title = useRef<HTMLHeadingElement>(null);
+  const wasWaiting = useRef(waiting);
+  useEffect(() => {
+    if (wasWaiting.current && !waiting && document.activeElement === document.body) title.current?.focus({ preventScroll: true });
+    wasWaiting.current = waiting;
+  }, [waiting]);
+
+  const games = allGames(live);
   const selected = games.filter((g) => picks.checked.has(g.id));
   const earlier = selected.filter((g) => !g.remaining).length;
   // Which chosen Teams play in each game, to say when one is shared.
@@ -57,7 +75,7 @@ export function Games({
   for (const t of picks.teams) for (const g of t.games) players.set(g.id, [...(players.get(g.id) ?? []), t.name]);
   // The first chosen Team that plays in a game: the group an overlap link opens.
   const group = new Map<string, Chosen>();
-  for (const t of picks.teams) for (const g of t.games) if (!group.has(g.id)) group.set(g.id, t);
+  for (const t of live) for (const g of t.games) if (!group.has(g.id)) group.set(g.id, t);
   const overlaps = overlappingGames(picks.teams, picks.checked);
   const message = useOverlapMessage(overlaps.length);
   const goTo = (game: Game) => {
@@ -70,14 +88,17 @@ export function Games({
   return (
     <section className="soccer-card" aria-labelledby="games-title">
       <div className="soccer-card-head">
-        <h2 id="games-title" className="soccer-card-title soccer-task-title">
+        <h2 ref={title} tabIndex={-1} id="games-title" className="soccer-card-title soccer-task-title">
           <span className="tool-step" aria-hidden="true">2</span>
-          <span>{daily === "connected" ? "Games to add now" : "Games in your download"}</span>
+          <span>{waiting ? "Games" : daily === "connected" ? "Games to add now" : "Games in your download"}</span>
         </h2>
-        <p className="soccer-count" role="status">
-          {selected.length} of {plural(games.length, "game")} selected
-        </p>
+        {choosing && (
+          <p className="soccer-count" role="status">
+            {selected.length} of {plural(games.length, "game")} selected
+          </p>
+        )}
       </div>
+      {waiting && <LastKnownNotice {...lastKnown} />}
       <p className="visually-hidden" role="status">
         {message}
       </p>
@@ -105,22 +126,26 @@ export function Games({
           </ul>
         </div>
       )}
-      <p className="soccer-help">
-        {daily === "connected"
-          ? "Choose games to copy now. Daily updates include every upcoming game for your remembered teams."
-          : daily === "available"
-            ? "Choose games to copy now. Connect Google or iCloud Calendar to add new games every day."
-            : "Session links include all games for your chosen Teams, including games posted later."}
-      </p>
+      {!waiting && (
+        <p className="soccer-help">
+          {daily === "connected"
+            ? "Choose games to copy now. Daily updates include every upcoming game for your remembered teams."
+            : daily === "available"
+              ? "Choose games to copy now. Connect Google or iCloud Calendar to add new games every day."
+              : "Session links include all games for your chosen Teams, including games posted later."}
+        </p>
+      )}
 
-      <div className="soccer-view" role="group" aria-label="Games shown">
-        <button type="button" className="soccer-view-option" aria-pressed={view === "remaining"} onClick={() => setView("remaining")}>
-          Remaining games
-        </button>
-        <button type="button" className="soccer-view-option" aria-pressed={view === "all"} onClick={() => setView("all")}>
-          All games
-        </button>
-      </div>
+      {choosing && (
+        <div className="soccer-view" role="group" aria-label="Games shown">
+          <button type="button" className="soccer-view-option" aria-pressed={view === "remaining"} onClick={() => setView("remaining")}>
+            Remaining games
+          </button>
+          <button type="button" className="soccer-view-option" aria-pressed={view === "all"} onClick={() => setView("all")}>
+            All games
+          </button>
+        </div>
+      )}
       {view === "remaining" && earlier > 0 && (
         <p className="soccer-hint">You also selected {plural(earlier, "earlier game")}, shown under All games.</p>
       )}
@@ -213,7 +238,9 @@ function TeamGames({
         ? "Didn’t load"
         : team.games.length === 0
           ? "No games posted"
-          : `${selected} of ${team.games.length} selected`;
+          : team.checkedOn
+            ? lastCheckedText(team.games.length, team.checkedOn)
+            : `${selected} of ${team.games.length} selected`;
 
   return (
     <div className="soccer-team">
@@ -289,7 +316,7 @@ function TeamGames({
                 others={(players.get(g.id) ?? []).filter((n) => n !== team.name)}
                 on={checked.has(g.id)}
                 inputId={checkboxId(team.id, g.id)}
-                onToggle={onToggle}
+                onToggle={isLastKnown(team) ? undefined : onToggle}
               />
             ))}
           </ul>
@@ -314,14 +341,16 @@ function GameRow({
   others: string[];
   on: boolean;
   inputId: string;
-  onToggle: (id: string, on: boolean) => void;
+  // Left out for last known games, which are only to read.
+  onToggle?: (id: string, on: boolean) => void;
 }) {
   const when = gameWhen(game.start);
   const result = resultText(game);
+  const Row = onToggle ? "label" : "div";
   return (
     <li>
-      <label className="soccer-game">
-        <input id={inputId} type="checkbox" checked={on} onChange={(e) => onToggle(game.id, e.target.checked)} />
+      <Row className="soccer-game">
+        {onToggle && <input id={inputId} type="checkbox" checked={on} onChange={(e) => onToggle(game.id, e.target.checked)} />}
         <span className="soccer-game-text">
           <span className="soccer-game-when">
             {when ? (
@@ -341,7 +370,7 @@ function GameRow({
           </span>
           {others.length > 0 && <span className="soccer-game-shared">One game, also under {listNames(others)}</span>}
         </span>
-      </label>
+      </Row>
     </li>
   );
 }

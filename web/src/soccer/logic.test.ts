@@ -18,6 +18,7 @@ import {
   googleAddLink,
   hasActiveDailyUpdate,
   hasNoGamesLeft,
+  isLastKnown,
   matchup,
   MAX_TEAMS,
   nextSummary,
@@ -119,6 +120,34 @@ test("a failed Team stays chosen and can be retried", () => {
     games: [game("late", true)],
   });
   assert.deepEqual(picks, { teams: [], checked: new Set() });
+});
+
+test("last known games are never checked, and live ones that replace them start checked", () => {
+  const checkedOn = "Tue 15 Dec";
+  let picks = run(
+    { type: "add", team: comets },
+    { type: "loaded", id: comets.id, team: comets, games: [game("shared", true), game("comets-only", true)], checkedOn },
+    { type: "add", team: owls },
+    { type: "loaded", id: owls.id, team: owls, games: [game("shared", true)] },
+  );
+  assert.deepEqual(picks.teams.map(isLastKnown), [true, false]);
+  assert.equal(picks.teams[0].checkedOn, checkedOn);
+  assert.deepEqual([...picks.checked], ["shared"], "a game the live Team plays in is checked for it");
+  assert.equal(reduce(picks, { type: "remove", id: owls.id }).checked.size, 0);
+
+  picks = reduce(picks, { type: "toggle", gameId: "shared", on: false });
+  picks = reduce(picks, { type: "loaded", id: comets.id, team: comets, games: [game("shared", true), game("comets-only", true)] });
+  assert.deepEqual(picks.teams.map(isLastKnown), [false, false]);
+  assert.deepEqual([...picks.checked], ["comets-only"], "the choice made on the live Team stays");
+});
+
+test("last known games go once they can no longer be shown", () => {
+  const picks = run(
+    { type: "add", team: comets },
+    { type: "loaded", id: comets.id, team: comets, games: [game("next", true)], checkedOn: "Tue 15 Dec" },
+    { type: "failed", id: comets.id, problem: "league" },
+  );
+  assert.deepEqual([picks.teams[0].state, picks.teams[0].games, isLastKnown(picks.teams[0])], ["failed", [], false]);
 });
 
 test("a download asks for exactly the checked games", () => {

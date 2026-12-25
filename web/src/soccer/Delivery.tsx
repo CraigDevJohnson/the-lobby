@@ -111,6 +111,17 @@ const FAILED: Record<"file" | "link", { league: string; tool: string }> = {
   file: { league: "Your download can’t be made until it’s back.", tool: "Your download didn’t start." },
 };
 
+const WAITING = "Calendars wait until the league is back.";
+
+function CalendarsWait() {
+  return (
+    <div className="soccer-notice">
+      <p className="soccer-notice-title">{WAITING}</p>
+      <p>Last known games can be out of date, so they don’t go in a calendar. Calendars you’ve already set up keep their games.</p>
+    </div>
+  );
+}
+
 type Working = "link" | "open" | "file" | null;
 type Outcome =
   | { kind: "copied" }
@@ -137,6 +148,7 @@ export function Delivery({
   icloud = null,
   onICloudChange,
   manageOnly,
+  waiting,
   onFindNextSession,
 }: {
   picks: Picks;
@@ -149,6 +161,9 @@ export function Delivery({
   icloud?: CalendarStatus | null;
   onICloudChange?: (s: CalendarStatus) => void;
   manageOnly?: boolean;
+  // A chosen Team shows last known games, which never go in a calendar (#342).
+  // Only what a Member manages in a connected calendar is offered until then.
+  waiting?: boolean;
   // Looks up next Session's Teams for chosen Teams whose Session has ended.
   onFindNextSession?: (teamIDs: string[]) => void;
 }) {
@@ -297,7 +312,9 @@ export function Delivery({
     }
   }
 
-  const blocked = failed
+  const blocked = waiting
+    ? WAITING
+    : failed
     ? `Games for ${failed.name} didn’t load. Retry or remove that Team first.`
     : pending ? `Waiting for games for ${pending.name}…`
     : teams.length === 0 ? "Choose a Team first." : undefined;
@@ -363,6 +380,7 @@ export function Delivery({
           myTeamsFailed={myTeamsFailed}
           googleBack={googleBack}
           blocked={blocked}
+          offersAdd={teams.length > 0 && !waiting}
           working={calendarAction}
           setWorking={setCalendarAction}
         />
@@ -373,12 +391,25 @@ export function Delivery({
       )
     ) : null;
 
+  if (waiting && !manageOnly) {
+    return (
+      <section id="get-your-calendar" className="soccer-card soccer-deliver" aria-labelledby="deliver-title">
+        <h2 id="deliver-title" className="soccer-card-title soccer-task-title">
+          <span className="tool-step" aria-hidden="true">3</span>
+          <span>Get your calendar</span>
+        </h2>
+        <CalendarsWait />
+      </section>
+    );
+  }
+
   if (manageOnly) {
     return (
       <section id="get-your-calendar" className="soccer-card soccer-deliver" aria-labelledby="deliver-title">
         <h2 id="deliver-title" tabIndex={-1} className="soccer-card-title">
           Connected calendar
         </h2>
+        {waiting && <CalendarsWait />}
         <p className="soccer-help">Google or iCloud Calendar can add new games for your remembered teams every day.</p>
         {manageCalendars.length > 1 && (
           <fieldset className="soccer-choice" disabled={calendarAction !== null}>

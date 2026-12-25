@@ -2,7 +2,7 @@
 // once as the page opens, then corrected by what people's own lookups hear.
 
 // What a lookup that worked says about the league.
-// "team": the league itself answered. Teams and games are always read live.
+// "team": the league itself answered. Last known games are not that.
 // "list": the backend answered, perhaps from the Team list it keeps.
 type Heard = "team" | "list";
 

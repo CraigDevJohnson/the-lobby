@@ -7,7 +7,7 @@ import {
   getICloud,
   getMyCalendar,
   leagueAnswering,
-  loadTeam,
+  loadTeamOrLastKnown,
   MAX_MINE,
   problemOf,
   ToolError,
@@ -31,6 +31,8 @@ import {
   dailySupport,
   hasActiveDailyUpdate,
   hasNoGamesLeft,
+  isLastKnown,
+  lastCheckedText,
   listNames,
   MAX_TEAMS,
   NO_PICKS,
@@ -51,7 +53,7 @@ import { Identity } from "../Identity";
 type TeamAnswer = TeamSchedule | { problem: Problem };
 
 const readTeam = (id: string): Promise<TeamAnswer> =>
-  loadTeam(id).catch((err: unknown) => ({ problem: problemOf(err) }));
+  loadTeamOrLastKnown(id).catch((err: unknown) => ({ problem: problemOf(err) }));
 
 // The Let's Plan Soccer screen (.impeccable/surfaces/route-soccer.md): find Boise
 // Teams, review their games, then take them to a calendar as a download or a
@@ -205,9 +207,13 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
       setSaid(`Games for ${name} didn’t load.`);
       return;
     }
-    const { team, games } = answer;
-    dispatch({ type: "loaded", id, team, games });
-    setSaid(`${team.name} added with ${plural(games.length, "game")}.`);
+    const { team, games, checkedOn } = answer;
+    dispatch({ type: "loaded", id, team, games, checkedOn });
+    setSaid(
+      checkedOn
+        ? `The league’s schedule service isn’t answering. ${team.name} added with ${lastCheckedText(games.length, checkedOn)}.`
+        : `${team.name} added with ${plural(games.length, "game")}.`,
+    );
   }, [setSaid]);
 
   const add = useCallback(
@@ -245,6 +251,33 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
     },
     [picks.teams, load],
   );
+
+  // Asks the league again for the Teams that show last known games. One at a
+  // time: the first answer that isn't live says the rest wouldn't be either.
+  // Their games stay in view until there is something to put in their place.
+  const [asking, setAsking] = useState(false);
+  const [stillDown, setStillDown] = useState(false);
+  const waiting = picks.teams.some(isLastKnown);
+  useEffect(() => {
+    if (!waiting) setStillDown(false);
+  }, [waiting]);
+  const retryLastKnown = async () => {
+    if (asking) return;
+    setAsking(true);
+    setStillDown(false);
+    const shows = (id: string) => chosenNow.current.some((t) => t.id === id && isLastKnown(t));
+    for (const { id, name } of picks.teams.filter(isLastKnown)) {
+      if (!shows(id)) continue;
+      const answer = await readTeam(id);
+      if (!shows(id)) continue;
+      if ("problem" in answer ? answer.problem === "tool" : isLastKnown(answer)) {
+        setStillDown(true);
+        break;
+      }
+      await load(id, name, answer);
+    }
+    setAsking(false);
+  };
 
   // Once a removed Team's own controls are gone, focus goes to the Selected
   // teams heading rather than another Team's Remove, or to the finder once no
@@ -337,7 +370,7 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
       .slice(0, MAX_TEAMS - chosenNow.current.length);
     for (const { team, answer } of adding) void choose(team, answer);
 
-    const loaded = adding.flatMap(({ team, answer }) => ("games" in answer ? [{ name: team.name, games: answer.games }] : []));
+    const loaded = adding.flatMap(({ team, answer }) => ("games" in answer && !isLastKnown(answer) ? [{ name: team.name, games: answer.games }] : []));
     if (loaded.length === 0) return;
     const left = allGames(loaded).filter((g) => g.remaining).length;
     setSaid(`${listNames(loaded.map((t) => t.name))} added too, with ${plural(left, "game")} still to play.`);
@@ -500,6 +533,7 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
                 picks={picks}
                 onToggle={(gameId, on) => dispatch({ type: "toggle", gameId, on })}
                 onRetry={retry}
+                lastKnown={{ asking, stillDown, onRetry: () => void retryLastKnown() }}
                 onRemove={remove}
                 onFindNextSession={(id) => findNextForTeams([id])}
               />
@@ -556,6 +590,8 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
               {any && (
                 <Delivery
                   key={deliveryKey}
+                  waiting={waiting}
+                  manageOnly={waiting && showConnectedOnly}
                   picks={picks}
                   myTeams={mine?.teams.length}
                   myTeamsFailed={mineState === "failed"}
@@ -597,7 +633,7 @@ function TeamLine({ team, remembered }: { team: Chosen; remembered?: boolean }) 
   return (
     <>
       {team.division?.name && <span>{team.division.name}</span>}
-      <span>{team.games.length === 0 ? "No games posted yet" : `${plural(team.games.length, "game")}, ${remaining} remaining`}</span>
+      <span>{team.checkedOn ? lastCheckedText(team.games.length, team.checkedOn) : team.games.length === 0 ? "No games posted yet" : `${plural(team.games.length, "game")}, ${remaining} remaining`}</span>
       {hasNoGamesLeft(team.games) && <span>No games left</span>}
       {remembered && <span>Remembered</span>}
     </>

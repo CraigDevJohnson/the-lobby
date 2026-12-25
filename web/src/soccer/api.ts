@@ -1,6 +1,6 @@
 // Calls to the site's /api/soccer routes, which forward to the
 // Let's Plan Soccer backend. Every answer shown on the page comes from there.
-import type { Division, Game, NextSessionAnswer, Problem, TeamSummary } from "./logic";
+import { gameWhen, type Division, type Game, type NextSessionAnswer, type Problem, type TeamSummary } from "./logic.ts";
 import { heardLeague } from "./leagueStatus.ts";
 
 // Why a call failed, in the terms the page explains:
@@ -70,11 +70,12 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
   }
 }
 
-// A lookup the backend always asks the league for.
-async function fromLeague<T>(read: Promise<T>): Promise<T> {
+// A lookup the backend always asks the league for. isLive says whether an
+// answer came from the league, for the one route that may answer without it.
+async function fromLeague<T>(read: Promise<T>, isLive: (answer: T) => boolean = () => true): Promise<T> {
   try {
     const answer = await read;
-    heardLeague("team");
+    if (isLive(answer)) heardLeague("team");
     return answer;
   } catch (err) {
     if (err instanceof ToolError && err.kind === "gone") heardLeague("team");
@@ -115,14 +116,35 @@ export async function divisionTeams(divisionID: string, signal?: AbortSignal): P
   return (await fromTeamList(json<{ teams: TeamSummary[] }>(`/divisions/${encodeURIComponent(divisionID)}/teams`, { signal }))).teams;
 }
 
-export type TeamSchedule = { team: TeamSummary; games: Game[] };
+// checkedOn is set only on last known games, as on a Chosen Team.
+export type TeamSchedule = { team: TeamSummary; games: Game[]; checkedOn?: string };
+
+type TeamAnswer = { teams: TeamSummary[]; games: Game[]; last_known?: { checked_at?: string } | null };
+
+function scheduleOf(answer: TeamAnswer): TeamSchedule {
+  const team = answer.teams[0];
+  if (!team) throw new ToolError("gone");
+  return { team, games: answer.games ?? [] };
+}
 
 // One Team and every game the league lists for it.
 export async function loadTeam(teamID: string, signal?: AbortSignal): Promise<TeamSchedule> {
-  const s = await fromLeague(json<{ teams: TeamSummary[]; games: Game[] }>(`/teams/${encodeURIComponent(teamID)}`, { signal }));
-  const team = s.teams[0];
-  if (!team) throw new ToolError("gone");
-  return { team, games: s.games ?? [] };
+  return scheduleOf(await fromLeague(json<TeamAnswer>(`/teams/${encodeURIComponent(teamID)}`, { signal })));
+}
+
+// The same, or while the league is down the Team's last known games. Those
+// are never shown without the date they were checked, so an answer that lacks
+// a date or games is the outage it stands in for.
+export async function loadTeamOrLastKnown(teamID: string): Promise<TeamSchedule> {
+  const answer = await fromLeague(
+    json<TeamAnswer>(`/teams/${encodeURIComponent(teamID)}?last_known=true`),
+    (a) => a.last_known === undefined,
+  );
+  const schedule = scheduleOf(answer);
+  if (answer.last_known === undefined) return schedule;
+  const checkedOn = gameWhen(answer.last_known?.checked_at ?? "")?.date;
+  if (!checkedOn || schedule.games.length === 0) throw new ToolError("league");
+  return { ...schedule, checkedOn };
 }
 
 const MATCHES: readonly string[] = ["follow", "ask", "none"];

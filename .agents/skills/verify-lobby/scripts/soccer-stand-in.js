@@ -33,6 +33,12 @@
 // whole league: GET /league says so, every read of a Team fails, and searches
 // and divisions still answer, as from the Team list the real backend keeps.
 //
+// POST /cdn-cgi/stand-in/archive?days=2 gives the backend an archive last
+// checked two days ago, and archive with no days takes it away, as a run
+// starts. While the league fails for a Team, GET /teams/{id}?last_known=true
+// then answers with its games still to play, marked last_known, for at most
+// seven days since that check (soccer#114, internal/lastknown).
+//
 // usage: soccer-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
 
@@ -152,6 +158,10 @@ const down = new Set();
 // Whether a recipe has made the whole league fail.
 const LEAGUE_OUTAGE = /^\/cdn-cgi\/stand-in\/league-(down|up)$/;
 let leagueIsDown = false;
+// How many days ago the archive was checked, or null for no archive.
+const ARCHIVE = "/cdn-cgi/stand-in/archive";
+const ARCHIVE_DAYS = 7;
+let archiveAge = null;
 const failsFor = (id) => leagueIsDown || id === OUTAGE_TEAM_ID || down.has(id);
 
 // The Session links made so far in this process: each token and its Team IDs.
@@ -366,7 +376,7 @@ const ROUTES = [
     if (q === OUTAGE_SEARCH) return leagueDown();
     return json(200, { teams: TEAMS.filter((team) => team.name.toLowerCase().includes(q) || team.id === q).map(summary) });
   }],
-  ["GET", /^\/teams\/([^/]+)$/, ([id]) => schedule([id], true)],
+  ["GET", /^\/teams\/([^/]+)$/, ([id], { query }) => (query.get("last_known") === "true" && lastKnown(id)) || schedule([id], true)],
   ["GET", /^\/teams\/([^/]+)\/next$/, ([id]) => {
     const { refused, found } = nextSession(id);
     return refused || json(200, found);
@@ -413,6 +423,17 @@ const ROUTES = [
   }],
 ];
 
+// A Team's games from the archive, or null when the league answers for it or
+// the archive has none young enough.
+function lastKnown(id) {
+  const team = teamByID(id);
+  if (!team || !failsFor(id) || archiveAge === null || archiveAge > ARCHIVE_DAYS) return null;
+  const games = publicGames([id]).filter((game) => game.remaining);
+  if (games.length === 0) return null;
+  const checkedAt = new Date(Date.now() - archiveAge * 86400000).toISOString();
+  return json(200, { teams: [summary(team)], games, failed: [], as_of: checkedAt, last_known: { checked_at: checkedAt } });
+}
+
 function schedule(ids, withResults = false) {
   const all = combine(ids);
   if (all.refused) return all.refused;
@@ -439,6 +460,10 @@ function control(method, url) {
   const league = method === "POST" && LEAGUE_OUTAGE.exec(url.pathname);
   if (league) {
     leagueIsDown = league[1] === "down";
+    return [204, {}, ""];
+  }
+  if (method === "POST" && url.pathname === ARCHIVE) {
+    archiveAge = url.searchParams.has("days") ? Number(url.searchParams.get("days")) : null;
     return [204, {}, ""];
   }
   const turn = method === "POST" && TEAM_OUTAGE.exec(url.pathname);

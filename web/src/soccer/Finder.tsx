@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref, type RefObject } from "react";
-import { divisionTeams, listDivisions, loadTeam, searchTeams, ToolError, type FailureKind, type TeamSchedule } from "./api";
+import { divisionTeams, listDivisions, loadTeamOrLastKnown, searchTeams, ToolError, type FailureKind, type TeamSchedule } from "./api";
 import { checkTeamID, divisionLabels, hasNoGamesLeft, MAX_TEAMS, plural, type Division, type TeamSummary } from "./logic";
 import { Dots, LeagueDown, LeagueWarning, TeamDetails, ToolDown } from "./parts";
 
@@ -107,7 +107,7 @@ export function Finder({
     setFieldError("");
     void look("Looking up that Team ID…", async () => {
       try {
-        const schedule = await loadTeam(check.id);
+        const schedule = await loadTeamOrLastKnown(check.id);
         return { kind: "found", teams: [schedule.team], schedule };
       } catch (err) {
         if (err instanceof ToolError && (err.kind === "gone" || err.kind === "invalid")) return { kind: "none", mode: "id" };

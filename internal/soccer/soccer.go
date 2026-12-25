@@ -134,14 +134,21 @@ func (t *Tool) searchTeams(w http.ResponseWriter, r *http.Request) {
 	t.forward(w, r, http.MethodGet, "/teams?"+q.Encode(), nil)
 }
 
-// GET /api/soccer/teams/{teamID}: one Team and its games.
+// GET /api/soccer/teams/{teamID}: one Team and its games. With
+// ?last_known=true the backend may answer with dated games from its archive
+// while the league is down. Only the page asks for those (#342): nothing that
+// makes or updates a calendar does.
 func (t *Tool) team(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "teamID")
 	if !teamIDPattern.MatchString(id) {
 		writeError(w, http.StatusBadRequest, "invalid_team_id", "a Team ID is a number")
 		return
 	}
-	t.forward(w, r, http.MethodGet, "/teams/"+id, nil)
+	path := "/teams/" + id
+	if r.URL.Query().Get("last_known") == "true" {
+		path += "?last_known=true"
+	}
+	t.forward(w, r, http.MethodGet, path, nil)
 }
 
 // GET /api/soccer/teams/{teamID}/next: who an earlier Session's Team may be

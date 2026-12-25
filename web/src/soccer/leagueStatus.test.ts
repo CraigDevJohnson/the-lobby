@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { loadTeam, nextSession, searchTeams } from "./api.ts";
+import { loadTeam, loadTeamOrLastKnown, nextSession, searchTeams } from "./api.ts";
 import { watchLeague } from "./leagueStatus.ts";
 
 const settle = () => new Promise((done) => setImmediate(done));
@@ -99,4 +99,39 @@ test("coming back to the page asks again only under the warning", async (t) => {
   p.watch.again();
   assert.deepEqual(p.shown, [true, false]);
   assert.equal(p.answers.length, 2);
+});
+
+const games = [{ id: "g1" }];
+const checked_at = "2026-12-15T06:30:00Z";
+
+test("last known games carry their Boise date and are not the league answering", async (t) => {
+  const p = await openedDown(t);
+  site(t, 200, { ...team, games, last_known: { checked_at } });
+  assert.equal((await loadTeamOrLastKnown("123456")).checkedOn, "Mon 14 Dec");
+  assert.deepEqual(p.shown, [true]);
+  site(t, 200, { ...team, games });
+  assert.equal((await loadTeamOrLastKnown("123456")).checkedOn, undefined);
+  assert.deepEqual(p.shown, [true, false]);
+});
+
+test("last known games without a date, or none of them, are the outage", async (t) => {
+  const p = await openedDown(t);
+  for (const answer of [
+    { ...team, games, last_known: null },
+    { ...team, games, last_known: {} },
+    { ...team, games, last_known: { checked_at: "soon" } },
+    { ...team, games: [], last_known: { checked_at } },
+  ]) {
+    site(t, 200, answer);
+    await assert.rejects(loadTeamOrLastKnown("123456"), { kind: "league" });
+  }
+  assert.deepEqual(p.shown, [true]);
+});
+
+test("only the page's own read asks for last known games", async (t) => {
+  site(t, 200, team);
+  await loadTeam("123456");
+  await loadTeamOrLastKnown("123456");
+  const asked = (globalThis.fetch as unknown as { mock: { calls: { arguments: unknown[] }[] } }).mock.calls.map((c) => c.arguments[0]);
+  assert.deepEqual(asked, ["/api/soccer/teams/123456", "/api/soccer/teams/123456?last_known=true"]);
 });

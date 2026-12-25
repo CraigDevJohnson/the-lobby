@@ -663,6 +663,15 @@ async function soccer(bench) {
   await is("turning a Team down answers nothing more", call("POST", "/cdn-cgi/stand-in/team-down?team=910403"), 204);
   await is("a Team turned down answers as the league's outage", call("GET", "/teams/910403"), 503, "league_unavailable");
   await is("a Team turned down leaves the others answering", call("GET", "/teams/910401"), 200, "", (v) => fields(v) === "21,23");
+  await is("a Team with no archive is the league's outage", call("GET", "/teams/910403?last_known=true"), 503, "league_unavailable");
+  await call("POST", "/cdn-cgi/stand-in/archive?days=2");
+  await is("last known games are dated", call("GET", "/teams/910403?last_known=true"), 200, "", (v) => fields(v) === "22,23" && Date.now() - Date.parse(v.last_known.checked_at) >= 2 * 86400000);
+  await is("last known games are only for who asks", call("GET", "/teams/910403"), 503, "league_unavailable");
+  await is("last known games are never a calendar", call("POST", "/links?last_known=true", { team_ids: ["910403"] }), 503, "league_unavailable");
+  await is("a Team the league answers for is not last known", call("GET", "/teams/910401?last_known=true"), 200, "", (v) => v.last_known === undefined);
+  await call("POST", "/cdn-cgi/stand-in/archive?days=8");
+  await is("last known games go after seven days", call("GET", "/teams/910403?last_known=true"), 503, "league_unavailable");
+  await call("POST", "/cdn-cgi/stand-in/archive");
   await call("POST", "/cdn-cgi/stand-in/team-up?team=910403");
   await is("a Team turned up answers again", call("GET", "/teams/910403"), 200, "", (v) => fields(v) === "22,23");
 }
