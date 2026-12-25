@@ -192,6 +192,7 @@ const MUTATIONS = [
   [TABLE, 'if (id.includes("@") && !ADDRESS.test(id.slice(id.lastIndexOf("#") + 1)))', "if (false)", "table: refuses a calendar whose key holds a real address"],
   [TABLE, 'for (const name of ["email", "owner"])', "for (const name of [])", "table: refuses a session of a real address"],
   [TABLE, "for (const member of (record.members && record.members.SS) || [])", "for (const member of [])", "table: refuses a co-editor with a real address"],
+  [TABLE, "if (record.writer && !ADDRESS.test(", "if (false && !ADDRESS.test(", "table: refuses a recap whose writer has a real address"],
   [TABLE, "const records = actions.map((action) => [action.id, action.after()]);\n    for (const [id, record] of records) keep(id, record);", "for (const action of actions) keep(action.id, action.after());", "table: a refused transaction changes nothing"],
   [TABLE, ".sort((a, b) => (order(a) < order(b) ? -1 : 1))", ".sort()", "table: a Scan answers in the order of the keys' SHA-1 digests"],
   [TABLE, "if (from >= 0 && from + limit < ids.length) answer.LastEvaluatedKey", "if (false) answer.LastEvaluatedKey", "table: a Scan answers a few items a page, and says there are more"],
