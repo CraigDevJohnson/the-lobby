@@ -7,7 +7,7 @@ A Member with the Wish Lists grant keeps a list of gift ideas, sees the family's
 - `wish-start` starts the Member's own list.
 - `wish-add` adds a wish, and `wish-remove` removes one. Both are read again from the site.
 - `wish-move` moves an active wish between editable lists, including the editor’s own list, and clears its purchase marks and holds after confirmation.
-- `wish-editors` lets the Owner choose who else edits a managed list. An editor adds a wish there, moves one to it from their own list and reads who else edits it, without **Remove list** or **Editors**. Anyone else sees the list without edit controls, and the site refuses their save, as it does an editor's once the Owner takes them off.
+- `wish-editors` lets the Owner choose who else edits a managed list. An editor adds a wish there, moves one to it from their own list and reads who else edits it, without **Remove list** or **Editors**. Anyone else sees the list without edit controls, and the site refuses their save, as it does an editor's once the Owner takes them off. The Owner is never among the choices, and a save that names them is refused. With nobody else to choose, the panel says so. The line that names the editors is hidden while a new list is made.
 - `wish-added` shows when each wish was added, to its editor, to the family and on a Share link, and the share panel says so. An edit, a move and every later save keep the date. A wish saved before the site kept dates shows none, and Your purchases shows no dates.
 - `wish-conflict` refuses a change made on a page that is behind, when the list was saved from somewhere else since, and keeps what was typed.
 - `wish-family` shows one Member's list, with its wishes, to another Member.
@@ -552,10 +552,26 @@ lobby-verify browser press --key Escape
 lobby-verify browser expect --role button --name "Play Whose wish?" --state focused
 ```
 
-- **Choose a list's editors** (`wish-editors`). Use a fresh signed-in run or continue after the steps above. The three new Members must be absent at the start. Organizer is the Owner and keeps a list for Robin. Mom has a list of their own, and Uncle has none. Each `http` request here is a save or a read that a page would not offer, made with the signed-in Member's own session.
+- **Choose a list's editors** (`wish-editors`). Use a fresh signed-in run: the first check needs Organizer to be the only Member with Wish Lists. Organizer is the Owner and keeps a list for Robin. Mom has a list of their own, and Uncle has none. Organizer names Mom, then takes Mom off and names Uncle. Each `http` request here is a save or a read that a page would not offer, made with the signed-in Member's own session.
 
 ```sh
 lobby-verify cli -- site member add organizer@example.test wish lobby-admin
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "organizer@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Add a managed list"
+lobby-verify browser fill --role textbox --name "Name your family will see" --value "Robin"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser expect --role status --text "List saved."
+lobby-verify browser expect --role paragraph --text "Also edited by" --absent --timeout 1000
+lobby-verify browser click --role button --name "List settings"
+lobby-verify browser click --role button --name "Editors"
+lobby-verify browser expect --role heading --name "Editors of Robin's list" --state focused
+lobby-verify browser expect --role status --text "Nobody else has Wish Lists access yet."
+lobby-verify browser expect --role checkbox --absent --timeout 1000
+lobby-verify browser click --role button --name "Cancel"
 lobby-verify cli -- site member add mom@example.test wish
 lobby-verify cli -- site member add uncle@example.test wish
 lobby-verify browser fresh
@@ -577,21 +593,30 @@ lobby-verify browser open /wish
 lobby-verify browser click --role link --name "Sign in"
 lobby-verify browser fill --role textbox --name "Email" --value "organizer@example.test"
 lobby-verify browser click --role button --name "Sign in"
-lobby-verify browser click --role button --name "Add a managed list"
-lobby-verify browser fill --role textbox --name "Name your family will see" --value "Robin"
-lobby-verify browser click --role button --name "Save"
-lobby-verify browser expect --role status --text "List saved."
-lobby-verify browser expect --role paragraph --text "Also edited by" --absent --timeout 1000
+lobby-verify browser click --role button --name "Robin Managed list"
 lobby-verify browser click --role button --name "List settings"
 lobby-verify browser click --role button --name "Editors"
-lobby-verify browser expect --role heading --name "Editors of Robin's list" --state focused
 lobby-verify browser expect --role checkbox --name "uncle@example.test No list yet" --state unchecked
+lobby-verify browser expect --role checkbox --text "organizer@example.test" --absent --timeout 1000
+lobby-verify browser expect --role status --text "Nobody else has Wish Lists access yet." --absent --timeout 1000
 lobby-verify browser click --role checkbox --name "Mom mom@example.test"
 lobby-verify browser expect --role checkbox --name "Mom mom@example.test" --state checked
 lobby-verify browser click --role button --name "Save editors"
 lobby-verify browser expect --role status --text "Editors saved."
 lobby-verify browser expect --role button --name "Editors" --state focused
 lobby-verify browser expect --role paragraph --text "Also edited by Mom"
+lobby-verify browser click --role button --name "Add a managed list"
+lobby-verify browser expect --role textbox --name "Name your family will see"
+lobby-verify browser expect --role paragraph --text "Also edited by" --absent --timeout 1000
+lobby-verify browser click --role button --name "Cancel"
+lobby-verify browser expect --role paragraph --text "Also edited by Mom"
+lobby-verify http GET /api/wish --as-browser --expect-status 200 --save editors-organizer.json
+node -p 'const { id, revision } = JSON.parse(require("fs").readFileSync(process.argv[1])).lists.find((list) => list.name === "Robin"); JSON.stringify({ id, revision, emails: ["mom@example.test", "organizer@example.test"] })' "$(lobby-verify where)/http/editors-organizer.json" > "$(lobby-verify where)/robin-editors.json"
+lobby-verify http GET "/api/wish/editors?id=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).id' "$(lobby-verify where)/robin-editors.json")" --as-browser --expect-status 200 --expect-body '"email":"mom@example.test","name":"Mom","assigned":true' --save choices-before.json
+lobby-verify file http/choices-before.json --match "organizer@example.test" --none
+lobby-verify http POST /api/wish/editors --as-browser --header "Content-Type: application/json" --data "$(cat "$(lobby-verify where)/robin-editors.json")" --expect-status 400 --expect-body '"code":"bad_request","message":"choose editors from the Members with Wish Lists"'
+lobby-verify http GET "/api/wish/editors?id=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).id' "$(lobby-verify where)/robin-editors.json")" --as-browser --expect-status 200 --save choices-after.json
+cmp "$(lobby-verify where)/http/choices-before.json" "$(lobby-verify where)/http/choices-after.json"
 lobby-verify browser fresh
 lobby-verify browser open /wish
 lobby-verify browser click --role link --name "Sign in"
@@ -645,6 +670,10 @@ lobby-verify browser click --role checkbox --name "Mom mom@example.test"
 lobby-verify browser click --role button --name "Save editors"
 lobby-verify browser expect --role status --text "Editors saved."
 lobby-verify browser expect --role paragraph --text "Also edited by" --absent --timeout 1000
+lobby-verify browser click --role button --name "Editors"
+lobby-verify browser click --role checkbox --name "uncle@example.test No list yet"
+lobby-verify browser click --role button --name "Save editors"
+lobby-verify browser expect --role paragraph --text "Also edited by 1 other person"
 lobby-verify browser fresh
 lobby-verify browser open /wish
 lobby-verify browser click --role link --name "Sign in"
@@ -656,9 +685,21 @@ lobby-verify browser expect --role button --name "Add a wish" --absent --timeout
 lobby-verify http GET /api/wish --as-browser --expect-status 200 --save editors-after.json
 node -p 'const { id, kind, name, revision, wishes } = JSON.parse(require("fs").readFileSync(process.argv[1])).lists.find((list) => list.name === "Robin"); JSON.stringify({ id, kind, name, revision, wishes: wishes.map(({ id, title }) => ({ id, title })) })' "$(lobby-verify where)/http/editors-after.json" > "$(lobby-verify where)/robin-save.json"
 lobby-verify http PUT /api/wish/lists --as-browser --header "Content-Type: application/json" --data "$(cat "$(lobby-verify where)/robin-save.json")" --expect-status 403 --expect-body '"code":"not_editable"'
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "uncle@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Robin Managed list"
+lobby-verify browser expect --role paragraph --text "Also edited by Craig"
+lobby-verify browser click --role button --name "Start your list"
+lobby-verify browser expect --role textbox --name "Name your family will see"
+lobby-verify browser expect --role paragraph --text "Also edited by" --absent --timeout 1000
+lobby-verify browser click --role button --name "Cancel"
+lobby-verify browser expect --role paragraph --text "Also edited by Craig"
 ```
 
-- **Proof.** For each sub-feature, report the control's files and the files after the action. For `wish-editors`, report Organizer's files before and after each save, Mom's and Uncle's files on Robin's list, and the two refused saves. Uncle's page and Mom's last one show no edit controls, and Mom's page while they were an editor is the control for both. For `wish-hold`, report Holder's files before and after the hold, Buyer's, the guest's and Gardener's, the `409` of the guest's purchase request, `gardener-before.json` and `gardener-after.json` with the result of `cmp`, the files of Your purchases before and after the release, and the files of the two quantities. Say that the fixture `wish-hold-ends` moved the hold to a past instant, and that a request, not the page, was the guest's refused purchase. For `wish-purchase`, report both shoppers' files, the family's and the owner's on both pages. The owner's show nothing by themselves: the family's, with the mark on them, are their control. For `wish-added`, report the editor's files, the family's and the shopper's, the two answers the owner's page read and the four files of titles and dates that `cmp` compared. Say that the fixture `wish-added` wrote the dates of A yo-yo and A puzzle and took A ball's away. For `wish-external-links`, report the shopper's files before the links, the editor's, the family's and the shopper's with them, the editor's and the shopper's after the removal, and the answers saved as `book-links-before.json` and `links-removed.json`. For `wish-find`, report the files of the control on Gifter's own list, the default and Under $25 views, each `--state focused` check, the empty match after the purchase, Cousin's list opened from the same ID, the views after the removal, and `find-same-id.json` and `find-after-remove.json`. Say that a request saved Niece's Paint set ID on Cousin's list. For `wish-focus`, report the file of each check with `--state focused` and of the check beside it without, `puts-before.txt` and the `file` check of `site.log` after the slow save, and say that the slow save stopped the run's table stand-in with a signal.
+- **Proof.** For each sub-feature, report the control's files and the files after the action. For `wish-editors`, report Organizer's files before and after each save, Mom's and Uncle's files on Robin's list, and the two refused saves. Uncle's first page and Mom's last one show no edit controls, and Mom's page while they were an editor is the control for both. Report too the Editors panel before and after Mom and Uncle are Members, the `400` for a save that names Organizer with `choices-before.json`, `choices-after.json` and the result of `cmp`, and each form for a new list, with no **Also edited by** line, beside the page before it and after **Cancel**, which have the line. For `wish-hold`, report Holder's files before and after the hold, Buyer's, the guest's and Gardener's, the `409` of the guest's purchase request, `gardener-before.json` and `gardener-after.json` with the result of `cmp`, the files of Your purchases before and after the release, and the files of the two quantities. Say that the fixture `wish-hold-ends` moved the hold to a past instant, and that a request, not the page, was the guest's refused purchase. For `wish-purchase`, report both shoppers' files, the family's and the owner's on both pages. The owner's show nothing by themselves: the family's, with the mark on them, are their control. For `wish-added`, report the editor's files, the family's and the shopper's, the two answers the owner's page read and the four files of titles and dates that `cmp` compared. Say that the fixture `wish-added` wrote the dates of A yo-yo and A puzzle and took A ball's away. For `wish-external-links`, report the shopper's files before the links, the editor's, the family's and the shopper's with them, the editor's and the shopper's after the removal, and the answers saved as `book-links-before.json` and `links-removed.json`. For `wish-find`, report the files of the control on Gifter's own list, the default and Under $25 views, each `--state focused` check, the empty match after the purchase, Cousin's list opened from the same ID, the views after the removal, and `find-same-id.json` and `find-after-remove.json`. Say that a request saved Niece's Paint set ID on Cousin's list. For `wish-focus`, report the file of each check with `--state focused` and of the check beside it without, `puts-before.txt` and the `file` check of `site.log` after the slow save, and say that the slow save stopped the run's table stand-in with a signal.
 
 ## Gotchas
 
