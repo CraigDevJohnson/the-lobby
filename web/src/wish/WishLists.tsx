@@ -635,7 +635,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
           </div>
         </div>
         <div className="wish-directory-actions">
-          {!lost && <WhoseWish lists={family.lists} disabled={open || busy} />}
+          {!lost && family.game && <WhoseWish lists={family.lists} disabled={open || busy} />}
           {!personal && sorted.length > 0 && <button id="start-list" className="quiet-button" type="button" disabled={open} onClick={() => start("personal")}>Start your list</button>}
           {family.canManage && <button id="add-managed-list" className="quiet-button" type="button" disabled={open} onClick={() => start("managed")}>Add a managed list</button>}
         </div>

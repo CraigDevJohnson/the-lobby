@@ -80,6 +80,8 @@ type Tool struct {
 	// answers an https address, or an error that is safe to log. When it is
 	// nil the site makes no lookups and keeps the pictures it has.
 	FindImage func(ctx context.Context, link string) (string, error)
+	// Game offers Whose wish? on the page.
+	Game bool
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -191,7 +193,8 @@ func (t *Tool) family(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Lists     []listJSON `json:"lists"`
 		CanManage bool       `json:"can_manage"`
-	}{Lists: make([]listJSON, 0, len(lists)), CanManage: slices.Contains(m.Tools, ManageGrant)}
+		Game      bool       `json:"game"`
+	}{Lists: make([]listJSON, 0, len(lists)), CanManage: slices.Contains(m.Tools, ManageGrant), Game: t.Game}
 	now := t.now()
 	for _, l := range lists {
 		out.Lists = append(out.Lists, shown(l, m, now))

@@ -46,6 +46,15 @@ test("saving trims tags and sends only what an editor can change", async (t) => 
   });
 });
 
+test("the page offers Whose wish? only when the site says so", async (t) => {
+  for (const [answer, shown] of [[{ game: true }, true], [{ game: false }, false], [{}, false]] as const) {
+    server(t, { lists: [], can_manage: false, ...answer });
+    const result = await loadFamily();
+    assert.equal(result.kind, "ok");
+    assert.equal(result.value.game, shown);
+  }
+});
+
 test("a missing or unusable link leaves the wish available to read", async (t) => {
   server(t, { lists: [{ ...list, editable: true, wishes: [{ ...wish, url: "", notes: "A small one" }] }], can_manage: false });
   const result = await loadFamily();

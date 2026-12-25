@@ -46,7 +46,7 @@ export type ListInput = ListDetails & { notes: string; links: string[]; wishes: 
 export type WishList = ListDetails & { notes: string; links: string[]; wishes: Wish[]; received: WishInput[]; editable: boolean; share?: Share };
 export type SharedList = { name: string; notes: string; links: string[]; wishes: Wish[] };
 export type MovedWish = { source: WishList; destination: WishList };
-export type Family = { lists: WishList[]; canManage: boolean };
+export type Family = { lists: WishList[]; canManage: boolean; game: boolean };
 export type Problem = { kind: "problem"; code: string; message: string };
 export type Answer<T> = { kind: "ok"; value: T } | Problem;
 
@@ -241,7 +241,7 @@ function parseFamily(value: unknown): Family | null {
   if (!record(value) || !Array.isArray(value.lists) || typeof value.can_manage !== "boolean") return null;
   const lists = value.lists.map(parseList);
   if (lists.some((list) => list === null)) return null;
-  return { lists: lists.filter((list) => list !== null), canManage: value.can_manage };
+  return { lists: lists.filter((list) => list !== null), canManage: value.can_manage, game: value.game === true };
 }
 
 function parseShared(value: unknown): SharedList | null {
