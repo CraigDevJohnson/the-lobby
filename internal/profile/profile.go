@@ -143,7 +143,7 @@ func (k Kids) Render() ([]byte, error) {
 	}
 	const id = identifierPrefix + "kids-ipad"
 	return render(configuration{
-		header: newHeader("Configuration", id, "Family iPad",
+		header: profileHeader(kidsVersion, id, "Family iPad",
 			"Locks the family's DNS filter on a supervised iPad, limits adult websites in Safari and adds the family's Cloudflare Gateway certificate so a blocked site shows the family's block page. For app approval, turn on Ask to Buy separately in Family Sharing."),
 		// Honoured for a profile installed by hand only on a supervised
 		// device, which the iPads are.
@@ -211,7 +211,7 @@ func (a Adult) Render() ([]byte, error) {
 	}
 	const id = identifierPrefix + "adult-iphone"
 	return render(configuration{
-		header: newHeader("Configuration", id, "Family iPhone",
+		header: profileHeader(adultVersion, id, "Family iPhone",
 			"Adds the family's Cloudflare Gateway certificate and uses the family's DNS when Cloudflare One Agent is off. After installing, turn on full trust for this certificate in Settings, General, About, Certificate Trust Settings."),
 		TargetDeviceType: targetIPhoneAndIPad,
 		PayloadContent: []any{
@@ -263,6 +263,25 @@ func newHeader(payloadType, identifier, name, description string) header {
 		PayloadDescription:  description,
 		PayloadOrganization: organization,
 	}
+}
+
+// A profile's version is the one thing a device and Apple Configurator
+// report about an installed profile besides its name, so it is how to tell
+// which contents a device has. Raise a profile's number whenever what it
+// renders changes; a test holds each number to its contents.
+const (
+	// 1: DNS, restrictions and the web filter. 2: the Gateway root
+	// certificate (#284). 3: iCloud Private Relay off (#404).
+	kidsVersion  = 3
+	adultVersion = 1
+)
+
+// profileHeader is the header of a profile's top level. Its payloads keep
+// newHeader's version 1, which is the payload format's own.
+func profileHeader(version int, identifier, name, description string) header {
+	h := newHeader("Configuration", identifier, name, description)
+	h.PayloadVersion = version
+	return h
 }
 
 // configuration is the top level of a profile.
