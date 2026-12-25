@@ -163,6 +163,13 @@ export function FamilyDevices() {
             <a href="#profile-adult">adult’s iPhone</a>.
           </p>
           <CopyLink scripted={readiness.kind !== "prerendered"} />
+          <p className="devices-note">
+            A site the kids need is blocked?{" "}
+            <a href="https://github.com/CraigDevJohnson/the-lobby/blob/main/docs/family-devices.md#allow-a-site-for-the-kids">
+              Allow a site for the kids
+            </a>
+            .
+          </p>
           <div className="devices-check">
             <p ref={status} className="devices-status" data-state={readiness.kind} role="status" tabIndex={-1}>
               {STATUS[readiness.kind]}

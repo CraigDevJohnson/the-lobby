@@ -1,7 +1,9 @@
 # DNS policies, each scoped to one location with the Location selector and
 # ordered by precedence (lower runs first). Cloudflare wants every precedence
 # unique across all the account's Gateway rules, the HTTP ones included
-# (http_policies.tf uses 1000 and 1100). The traffic expressions are
+# (http_policies.tf uses 1000 and 1100). The kids' two allow policies, at
+# 300 and 400, are in kids_allows.tf and must run before every kids' policy
+# here, so a new one here goes above 400. The traffic expressions are
 # written in the form the API returns, so a plan shows no change on every
 # run. Each block, SafeSearch and Restricted Mode decision is logged under
 # its location in Zero Trust > Insights > Logs > Gateway > DNS.
