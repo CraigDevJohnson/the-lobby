@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Foundry recap prototype</title>
+<style>
+  :root { color-scheme: dark; --bg: #14121c; --card: #1f1c2b; --line: #3a3550; --text: #ece9f5; --dim: #a9a3c0; --go: #7be0a4; --warn: #ffcf70; --accent: #b9a2ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 60rem; margin: 0 auto; padding: 1rem; display: grid; gap: 1rem; }
+  main > *, .cols > * { min-width: 0; }
+  h1, h2, h3, h4, p, dl, dd, ol, pre { margin: 0; }
+  h1, h2, h3, h4 { line-height: 1.25; }
+  h1 { font-size: 1.75rem; }
+  h2 { font-size: 1.2rem; }
+  .note { color: var(--dim); font-size: .9rem; }
+  .warn { color: var(--warn); }
+  .card, .screen, .panel { display: grid; gap: .5rem; align-content: start; border: 1px solid var(--line); }
+  .card, .screen { background: var(--card); border-radius: .75rem; padding: 1rem; }
+  .screen { border: 2px solid var(--accent); gap: 1rem; }
+  .panel { border-radius: .5rem; padding: .75rem; }
+  .cols { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+  label { display: grid; gap: .25rem; font-size: .9rem; color: var(--dim); }
+  label.check { display: flex; gap: .5rem; align-items: center; min-height: 2.75rem; }
+  select, button, input, textarea { font: inherit; color: var(--text); background: #2b2740; border: 1px solid var(--line); border-radius: .5rem; padding: .5rem .75rem; min-height: 2.75rem; width: 100%; min-width: 0; }
+  input[type="checkbox"] { width: 1.25rem; height: 1.25rem; min-height: 0; padding: 0; accent-color: var(--accent); }
+  textarea { resize: vertical; }
+  button { width: auto; cursor: pointer; }
+  button.primary, a.open.primary { background: #2d5a43; border-color: var(--go); }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* The stand-in for the Foundry page. */
+  .lobby { color: var(--dim); font-size: .85rem; border-bottom: 1px solid var(--line); padding-bottom: .5rem; }
+  .title { font-size: 1.75rem; }
+  .section-title { font-size: 1.2rem; }
+  .sub-title { font-size: 1rem; }
+  .state { font-size: 1.35rem; font-weight: 700; line-height: 1.25; }
+  a.open { display: inline-flex; align-items: center; justify-content: center; justify-self: start; min-height: 2.75rem; padding: .5rem 1rem; border: 1px solid var(--line); border-radius: .5rem; color: var(--text); font-weight: 600; text-decoration: none; }
+  a.open.primary { justify-self: stretch; }
+  .address { overflow-wrap: anywhere; }
+  .steps { padding-left: 1.25rem; color: var(--dim); font-size: .9rem; }
+  .recap, .recap dl, .draft { display: grid; gap: .6rem; align-content: start; }
+  .recap .when { color: var(--go); font-weight: 600; }
+  .recap dt { font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+  .recap dd { font-size: 1.05rem; overflow-wrap: anywhere; }
+  #standing { display: grid; gap: .5rem; border-top: 1px solid var(--line); padding-top: .75rem; }
+
+  pre, #asked { font: .85rem/1.6 ui-monospace, monospace; overflow-wrap: anywhere; }
+  pre { white-space: pre-wrap; background: #17151f; border: 1px solid var(--line); border-radius: .5rem; padding: .75rem; }
+  #asked { padding-left: 1.5rem; }
+  body.reader .tester { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <section class="card tester" aria-labelledby="prototype-title">
+    <h1 id="prototype-title">Foundry recap prototype</h1>
+    <p class="note">A throwaway model for issue #247. Every person, group and story here is invented. It all stays in this browser: nothing is sent anywhere, and no server is started.</p>
+    <div class="cols">
+      <label>Look at it as <select id="viewer"></select></label>
+      <label>Foundry is <select id="host"></select></label>
+    </div>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="broken"> The recap can't be read</label>
+      <a id="solo" target="_blank" rel="noopener"></a>
+      <button type="button" id="reset">Start over</button>
+    </div>
+    <p class="note" id="look"></p>
+  </section>
+
+  <p class="note tester" id="frame-label"></p>
+  <article class="screen" id="screen"></article>
+
+  <div class="cols tester">
+    <section class="card">
+      <h2>What this page asked the site</h2>
+      <ol id="asked"></ol>
+      <p class="note" id="starts"></p>
+    </section>
+    <section class="card">
+      <h2 id="probe-title"></h2>
+      <div class="row" id="probes"></div>
+      <pre id="answer"></pre>
+    </section>
+    <section class="card">
+      <h2>The same recap as a pinned chat message</h2>
+      <pre id="pin"></pre>
+      <p class="note">Everyone in the chat reads a pinned message, whichever group they play in and whether or not they have Foundry. It has no draft and no preview, and it is already where the group talks.</p>
+    </section>
+  </div>
+</main>
+
+<script type="module">
+import { GROUPS, PEOPLE, SELECTED, prepared } from "./fixtures.js";
+import { LABELS, chatMessage, sessionLine, visit } from "./page.js";
+import { MAX_SESSION, MAX_TEXT, TEXTS, shown } from "./rule.js";
+import { standIn } from "./site.js";
+
+const KEY = "foundry-recap-prototype-v1";
+const KEPT = ["recap", "host", "starts", "recapBroken"];
+const HOSTS = { stopped: "stopped", starting: "starting", ready: "responding", unavailable: "out of reach, so its status can't be checked" };
+const PROBES = [
+  ["Read the recap", "GET", "/api/foundry/recap"],
+  ["Read the draft", "GET", "/api/foundry/recap/draft"],
+  ["Publish", "POST", "/api/foundry/recap/publish"],
+  ["Withdraw", "POST", "/api/foundry/recap/withdraw"],
+  ["Start Foundry", "POST", "/api/foundry/server/start"],
+];
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter((kid) => kid !== null && kid !== false && kid !== ""));
+  return node;
+};
+
+// ?reader=marlow shows one person's page alone, for handing to a reader. A
+// name nobody has is a Visitor.
+const params = new URLSearchParams(location.search);
+const solo = params.has("reader");
+let viewer = solo ? params.get("reader") : "marlow";
+if (!Object.hasOwn(PEOPLE, viewer)) viewer = "visitor";
+let site = standIn(load());
+let from = 0;
+let lastAnswer = "";
+
+// What the writer publishes is kept in this browser, so a reader's tab shows
+// it. Anything unreadable there starts over from the prepared world.
+function load() {
+  const world = prepared();
+  try {
+    const kept = JSON.parse(localStorage.getItem(KEY));
+    if (kept?.v === 1 && kept.world.recap.draft && kept.world.recap.standing.kind && kept.world.host in HOSTS) {
+      for (const part of KEPT) world[part] = kept.world[part];
+    }
+  } catch {
+    // Nothing kept, or nothing this page can read.
+  }
+  return world;
+}
+
+function keep() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ v: 1, world: Object.fromEntries(KEPT.map((part) => [part, site.world[part]])) }));
+  } catch {
+    // Without storage this tab carries on by itself.
+  }
+}
+
+const today = () => {
+  const now = new Date();
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+};
+const clock = (at) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(new Date(at));
+const stamp = (at) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(at));
+// In a reader's tab Foundry is the page's own title. Beside the prototype's
+// controls it sits one level down.
+const heading = (level, textContent) => el(`h${level + (solo ? 0 : 1)}`, { textContent, className: ["title", "section-title", "sub-title"][level - 1] });
+
+function draw(problem = "") {
+  from = site.asked.length;
+  const view = visit(site, viewer);
+  const person = PEOPLE[viewer];
+  const parts = [
+    el("p", { className: "lobby", textContent: person ? `The VIP Lobby · signed in as ${person.name}` : "The Lobby · not signed in" }),
+    heading(1, "Foundry"),
+  ];
+  if (view.kind === "signed-out") {
+    parts.push(el("p", { className: "state", textContent: "Sign in to use Foundry." }), el("p", { className: "note", textContent: "It's for players who have been invited." }));
+  } else if (view.kind === "no-access") {
+    parts.push(el("p", { className: "state", textContent: "You don't have access to this Tool." }));
+  } else {
+    parts.push(
+      el("p", { textContent: "See whether Foundry is up, then open it to join your game." }),
+      el("div", { className: "cols" }, availability(view), joining(view)),
+      recap(view),
+      writing(view.writing, problem),
+    );
+  }
+  $("screen").replaceChildren(...parts.filter(Boolean));
+  if (!solo) drawTester();
+}
+
+function availability(view) {
+  return el("section", { className: "panel" },
+    heading(2, "Check availability"),
+    el("p", { className: "state", textContent: view.label }),
+    el("p", { className: "note", textContent: `${view.checkedAt ? "Checked" : "Tried"} at ${clock(view.checkedAt ?? Date.now())}` }),
+    el("p", { textContent: view.meaning }),
+  );
+}
+
+// Open Foundry is a real link, shown and not followed: this page is served
+// apart from the site, and the address leads nowhere.
+function joining(view) {
+  const stopped = el("p", { className: "note", role: "status" });
+  return el("section", { className: "panel" },
+    heading(2, "Join in Foundry"),
+    el("a", {
+      className: `open ${view.primary ? "primary" : "quiet"}`, href: view.href, textContent: "Open Foundry",
+      onclick: (event) => {
+        event.preventDefault();
+        stopped.textContent = "In the site this opens Foundry's join page. This prototype stops here, and nothing was started.";
+      },
+    }),
+    view.caveat && el("p", { className: "note", textContent: view.caveat }),
+    el("p", { className: "note address", textContent: `Opens ${view.href.replace("https://", "")}` }),
+    stopped,
+    heading(3, "In Foundry"),
+    el("ol", { className: "steps" },
+      el("li", { textContent: "Choose your name from Foundry's list of players." }),
+      el("li", { textContent: "Enter your password, if you have one." }),
+      el("li", { textContent: "Join the game." }),
+    ),
+  );
+}
+
+// The card players get. The writer's preview is drawn by this same function,
+// from the same five parts, so it shows what publishing will show.
+function cardOf(card) {
+  return el("div", { className: "recap" },
+    el("p", { className: "when", textContent: sessionLine(card, today()) }),
+    el("dl", {}, ...TEXTS.flatMap((part) => [
+      el("dt", { textContent: LABELS[part] }),
+      el("dd", { className: card[part] ? "" : "note", textContent: card[part] || "Not written yet" }),
+    ])),
+  );
+}
+
+function recap(view) {
+  if (view.recap.kind === "none") return null;
+  return el("section", { className: "panel" },
+    heading(2, "Previously on…"),
+    view.recap.kind === "card"
+      ? cardOf(view.recap.card)
+      : el("p", { className: "note", textContent: "We couldn't load the recap just now. Open Foundry works as before." }),
+  );
+}
+
+function writing(w, problem) {
+  if (!w) return null;
+  const field = (part, control) => el("label", {}, LABELS[part], Object.assign(control, { name: part }));
+  const form = el("form", { id: "draft", className: "draft", onsubmit: (event) => event.preventDefault(), oninput: saveDraft },
+    field("session", el("input", { type: "number", min: 1, max: MAX_SESSION, inputMode: "numeric", value: w.draft.session ?? "" })),
+    field("played_on", el("input", { type: "date", value: w.draft.played_on })),
+    ...TEXTS.map((part) => field(part, el("textarea", { rows: 3, maxLength: MAX_TEXT, value: w.draft[part] }))),
+  );
+  return el("section", { className: "panel" },
+    heading(2, "Write the recap"),
+    el("p", { className: "note", textContent: "Only you see this part, as the writer for your group. Players get the card after you publish it and lose it when you withdraw it." }),
+    el("div", { className: "cols" },
+      form,
+      el("div", { className: "recap" }, heading(3, "What your group will see"), el("div", { id: "preview" }, cardOf(w.draft))),
+    ),
+    el("div", { id: "standing", tabIndex: -1 }, ...standing(w, problem)),
+  );
+}
+
+function standing(w, problem = "") {
+  const { kind, at } = w.standing;
+  const words = {
+    draft: "Not published. Your group sees no recap.",
+    published: w.changed
+      ? `Published ${stamp(at)}. Your group still sees that card, without the changes in your draft.`
+      : `Published ${stamp(at)}. Your group sees exactly this.`,
+    withdrawn: `Withdrawn ${stamp(at)}. Your group sees no recap. Your draft is kept.`,
+  };
+  return [
+    el("p", { textContent: words[kind] }),
+    problem && el("p", { className: "warn", role: "alert", textContent: problem }),
+    el("div", { className: "row" },
+      (kind !== "published" || w.changed) && el("button", {
+        type: "button", className: "primary", textContent: kind === "published" ? "Publish these changes" : "Publish", onclick: () => change("publish"),
+      }),
+      kind === "published" && el("button", { type: "button", textContent: "Withdraw", onclick: () => change("withdraw") }),
+    ),
+  ];
+}
+
+// Typing saves the working copy and redraws the preview and the standing
+// alone, so the field being typed in keeps its place.
+function saveDraft() {
+  const answer = site.request("PUT", "/api/foundry/recap/draft", { as: viewer, body: Object.fromEntries(new FormData($("draft"))) });
+  if (answer.status !== 200) return draw();
+  keep();
+  $("preview").replaceChildren(cardOf(answer.body.draft));
+  $("standing").replaceChildren(...standing(answer.body));
+  if (!solo) drawTester();
+}
+
+function change(action) {
+  const answer = site.request("POST", `/api/foundry/recap/${action}`, { as: viewer });
+  keep();
+  const gaps = answer.body?.missing?.map((part) => LABELS[part].toLowerCase()).join(", ");
+  draw(answer.status === 200 ? "" : gaps ? `Not published. Still to fill in: ${gaps}.` : "That didn't work. Nothing changed.");
+  $("standing")?.focus();
+}
+
+function role(id) {
+  const person = PEOPLE[id];
+  const [groupId, group] = Object.entries(GROUPS).find(([, g]) => g.members.includes(id));
+  const tools = ["foundry", "foundry-admin"].filter((grant) => person.grants.includes(grant)).map((grant) => (grant === "foundry" ? "Foundry" : "Foundry Admin"));
+  const place = groupId === SELECTED && group.writer === id ? "writes for" : "in";
+  return `${person.name} (${place} ${group.name}, ${tools.length ? `has ${tools.join(" and ")}` : "without Foundry"})`;
+}
+
+function drawTester() {
+  const person = PEOPLE[viewer];
+  const who = person ? person.name : "a Visitor";
+  $("look").textContent = `Try this: ${person ? person.look : "A Visitor is not signed in, so the page asks for a sign-in and shows no recap."}`;
+  $("frame-label").textContent = `What ${who} sees at /foundry`;
+  $("solo").href = `?reader=${viewer}`;
+  $("solo").textContent = `Open ${who}'s page in its own tab`;
+  $("host").value = site.world.host;
+  $("broken").checked = site.world.recapBroken;
+
+  const lines = [];
+  for (const r of site.asked.slice(from)) {
+    const line = `${r.method} ${r.path} → ${r.status}`;
+    if (lines.at(-1)?.line === line) lines.at(-1).times++;
+    else lines.push({ line, times: 1 });
+  }
+  $("asked").replaceChildren(...lines.map(({ line, times }) => el("li", { textContent: times > 1 ? `${line} (${times} times)` : line })));
+  $("starts").textContent = `Starts sent to Foundry: ${site.world.starts}.`;
+  $("probe-title").textContent = `Ask the site as ${who}`;
+  $("answer").textContent = lastAnswer || "Press one to see the site's whole answer.";
+  const card = shown(site.world.recap);
+  $("pin").textContent = card ? chatMessage(card) : "Nothing is published, so there is nothing to pin.";
+}
+
+function restart(world) {
+  site = standIn(world);
+  lastAnswer = "";
+  draw();
+}
+
+if (solo) {
+  document.body.classList.add("reader");
+  document.title = "Foundry";
+} else {
+  for (const id of Object.keys(PEOPLE)) $("viewer").append(el("option", { value: id, textContent: role(id) }));
+  $("viewer").append(el("option", { value: "visitor", textContent: "A Visitor (not signed in)" }));
+  $("viewer").value = viewer;
+  for (const [value, textContent] of Object.entries(HOSTS)) $("host").append(el("option", { value, textContent }));
+  for (const [textContent, method, path] of PROBES) {
+    $("probes").append(el("button", {
+      type: "button", textContent,
+      onclick: () => {
+        const answer = site.request(method, path, { as: viewer });
+        lastAnswer = `${method} ${path}\n${answer.status} ${JSON.stringify(answer.body, null, 2)}`;
+        keep();
+        draw();
+      },
+    }));
+  }
+  $("viewer").onchange = (event) => { viewer = event.target.value; lastAnswer = ""; draw(); };
+  $("host").onchange = (event) => { site.world.host = event.target.value; keep(); draw(); };
+  $("broken").onchange = (event) => { site.world.recapBroken = event.target.checked; keep(); draw(); };
+  $("reset").onclick = () => {
+    try { localStorage.removeItem(KEY); } catch { /* nothing was kept */ }
+    restart(prepared());
+  };
+}
+// Another tab published, withdrew or started over.
+addEventListener("storage", (event) => { if (event.key === KEY || event.key === null) restart(load()); });
+draw();
+</script>
+</body>
+</html>
