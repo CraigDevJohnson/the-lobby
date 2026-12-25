@@ -196,9 +196,9 @@ func TestGlanceReadsATeamIDInTwoTeamsAsTheNewest(t *testing.T) {
 	}
 }
 
-// Five Remembered teams that have all moved on are ten reads, and the backend
-// gets no more of them at once than it gets for five that have not.
-func TestGlanceReadsNoMoreTeamsAtOnceThanAMemberRemembers(t *testing.T) {
+// Ten Remembered teams that have all moved on are 20 reads, and the backend
+// gets no more than five of them at once.
+func TestGlanceReadsFiveTeamsAtOnce(t *testing.T) {
 	var mu sync.Mutex
 	asked, now, most := 0, 0, 0
 	count := func(by int) {
@@ -214,16 +214,12 @@ func TestGlanceReadsNoMoreTeamsAtOnceThanAMemberRemembers(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		noGames(w, r)
 	})
-	var teams []store.RememberedTeam
-	for _, n := range []string{"1", "2", "3", "4", "5"} {
-		teams = append(teams, store.RememberedTeam{Name: "Team " + n, TeamIDs: []string{"20000" + n, "10000" + n}})
-	}
-	tool, log := glanceToolFor(t, backend, map[string][]store.RememberedTeam{glanceMember: teams})
+	tool, log := glanceToolFor(t, backend, map[string][]store.RememberedTeam{glanceMember: atTheLimit()})
 	if line, ok := tool.Glance(t.Context(), glanceMember); ok || line != "" || log.Len() != 0 {
 		t.Errorf("%q %v, logged %q", line, ok, log)
 	}
-	if asked != 10 || most > MaxRemembered {
-		t.Errorf("%d reads, %d at once, want 10 and at most %d", asked, most, MaxRemembered)
+	if asked != 20 || most > 5 {
+		t.Errorf("%d reads, %d at once, want 20 and at most 5", asked, most)
 	}
 }
 

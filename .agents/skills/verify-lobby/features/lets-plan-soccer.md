@@ -180,6 +180,12 @@ lobby-verify browser expect --role button --name "Remove Verify Rovers" --in "re
 lobby-verify browser expect --role button --name "Remove Verify Comets" --absent --timeout 1000
 ```
 
+A request for a download with eleven Teams is refused. The site does that itself, because the backend takes 20 Team IDs for a Member's daily update.
+
+```sh
+lobby-verify http POST /api/soccer/calendar --header "Content-Type: application/json" --data '{"team_ids":["910101","910102","910201","910299","910301","910302","910303","910304","910305","910306","910401"]}' --expect-status 400 --expect-body "at most 10 teams can be combined"
+```
+
 ### Show the final score of an earlier game
 
 Run `soccer-results` in a plain run. The Teams are added one at a time, since each Team's answer gives the score from its own side.

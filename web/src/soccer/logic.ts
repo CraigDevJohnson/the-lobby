@@ -76,8 +76,14 @@ export type Action =
 
 export const NO_PICKS: Picks = { teams: [], checked: new Set() };
 
-// The backend combines at most this many Teams in one calendar.
+// The most Teams a person can pick. The site refuses more in a download and in
+// both Add routes (maxPicked in internal/soccer/soccer.go), and the backend
+// refuses more in a Session link.
 export const MAX_TEAMS = 10;
+
+// The most Remembered teams My calendar holds (MaxRemembered in
+// internal/soccer/member.go).
+export const MAX_MINE = 10;
 
 // Whether a Team shows last known games. While one does, the page offers no
 // calendar (#342).
@@ -307,6 +313,16 @@ export function hasActiveDailyUpdate(
 export function directScopeLabel(provider: "google" | "icloud", count: number, connected: boolean): string {
   const name = provider === "google" ? "Google Calendar" : "iCloud Calendar";
   return connected ? `${plural(count, "game")} · straight into ${name}` : `${plural(count, "game")} · connect ${name} first`;
+}
+
+// The chosen Teams that no Remembered team holds yet, and whether they are
+// more than My calendar has room for.
+export function toRemember<T extends { id: string }>(
+  chosen: readonly T[],
+  remembered: readonly { team_ids: readonly string[] }[],
+): { teams: T[]; over: boolean } {
+  const teams = chosen.filter((t) => !remembered.some((r) => r.team_ids.includes(t.id)));
+  return { teams, over: remembered.length + teams.length > MAX_MINE };
 }
 
 // The Remembered teams not yet chosen, by their newest Team ID, each once.

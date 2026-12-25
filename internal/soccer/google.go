@@ -397,6 +397,9 @@ func (t *Tool) googleAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if tooManyPicked(w, choice) {
+		return
+	}
 	res, err := t.do(r, http.MethodPost, "/events", choice)
 	if err != nil {
 		t.unavailable(w, err)

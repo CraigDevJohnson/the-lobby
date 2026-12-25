@@ -189,9 +189,6 @@ export type RememberedTeam = { name: string; team_ids: string[] };
 // teams, plus any Member link issued before daily calendar updates.
 export type MyCalendar = { url?: string; teams: RememberedTeam[] };
 
-// The most Teams My calendar holds.
-export const MAX_MINE = 5;
-
 async function mine(path: string, init?: RequestInit): Promise<MyCalendar> {
   const a = await json<Partial<MyCalendar>>(`/me${path}`, init);
   return { url: a.url, teams: a.teams ?? [] };

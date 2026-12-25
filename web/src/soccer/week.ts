@@ -203,11 +203,12 @@ async function within<T>(ms: number, stop: AbortSignal, read: (signal: AbortSign
 }
 
 // The site's Lambda runs five requests at a time for everyone and refuses the
-// rest, and a Member's five Remembered teams can have ten Team IDs. So a check
+// rest, and a Member's ten Remembered teams can have 20 Team IDs. So a check
 // reads four schedules at once and leaves one free.
 export const READS_AT_ONCE = 4;
 
-function turns(limit: number) {
+// Lets limit reads run at once. The rest wait their turn, in order.
+export function turns(limit: number) {
   let free = limit;
   const waiting: (() => void)[] = [];
   return async <T>(read: () => Promise<T>): Promise<T> => {

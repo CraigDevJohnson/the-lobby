@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -172,11 +173,46 @@ func (t *Tool) divisionTeams(w http.ResponseWriter, r *http.Request) {
 	t.forward(w, r, http.MethodGet, "/divisions/"+url.PathEscape(chi.URLParam(r, "divisionID"))+"/teams", nil)
 }
 
+// maxPicked is the most Teams a person's pick holds: a download, or one press
+// of Add. The page's picker has the same limit (web/src/soccer/logic.ts).
+const maxPicked = 10
+
+// tooManyPicked answers the request itself when pick, a body for the backend's
+// POST /calendar or POST /events, has more than maxPicked Team IDs. Those two
+// routes take more, because the daily update sends them every Team ID of a
+// Member. So the site counts them for a person's pick, and answers as the
+// backend does where its own limit is ten. A body that can't be read is left
+// for the backend to refuse.
+func tooManyPicked(w http.ResponseWriter, pick []byte) bool {
+	var in struct {
+		TeamIDs []string `json:"team_ids"`
+	}
+	if json.Unmarshal(pick, &in) != nil {
+		return false
+	}
+	distinct := map[string]bool{}
+	for _, id := range in.TeamIDs {
+		distinct[strings.TrimSpace(id)] = true
+	}
+	if len(distinct) <= maxPicked {
+		return false
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusBadRequest, map[string]any{
+		"code": "invalid_team_id", "message": "check the team IDs",
+		"details": []string{fmt.Sprintf("at most %d teams can be combined", maxPicked)},
+	})
+	return true
+}
+
 // POST /api/soccer/calendar: the checked games as a one-time .ics file. The
 // backend decides what the body means and writes the file.
 func (t *Tool) download(w http.ResponseWriter, r *http.Request) {
 	body, ok := readBody(w, r)
 	if !ok {
+		return
+	}
+	if tooManyPicked(w, body) {
 		return
 	}
 	if t.forward(w, r, http.MethodPost, "/calendar", body) {

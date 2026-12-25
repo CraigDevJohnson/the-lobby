@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CraigDevJohnson/the-lobby/internal/google"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 )
 
@@ -139,6 +140,32 @@ func TestDailyGoogleCarriesManualNextSessionChoice(t *testing.T) {
 		!strings.Contains(m.league.asked[len(m.league.asked)-1], `"team_ids":["311111","111111"]`) {
 		t.Fatalf("after manual choice: calendar = %v, history = %v", g.events, c.Written)
 	}
+}
+
+// The same as TestDailyUpdatesAMemberAtTheLimitAndTheNext, for Google.
+func TestDailyGoogleUpdatesAMemberAtTheLimitAndTheNext(t *testing.T) {
+	m, g := googleDailySite(t)
+	ctx := t.Context()
+	const email = "zoe@example.com"
+	settings, _ := m.tool.GoogleSettings(ctx)
+	sealed, err := google.Seal(settings.Key, email, "refresh-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := m.store.GetGoogle(ctx, memberEmail)
+	c.Email, c.Token, c.ConnectionID = email, sealed, connectionID(sealed)
+	_ = m.store.PutMember(ctx, store.Member{Email: email, Tools: []string{Grant}})
+	_ = m.store.PutGoogle(ctx, c)
+	_ = m.store.PutSoccer(ctx, store.Soccer{Email: email, Teams: []store.RememberedTeam{{Name: "ROVERS", TeamIDs: []string{"111111"}}}})
+	_ = m.store.PutSoccer(ctx, store.Soccer{Email: memberEmail, Teams: atTheLimit()})
+
+	want := m.postsTheMost(t)
+	c = runGoogle(t, m)
+	next, err := m.store.GetGoogle(ctx, email)
+	if err != nil || len(g.events[familyCalendar]) != len(want) {
+		t.Fatalf("Google holds %d events, want %d (%v)", len(g.events[familyCalendar]), len(want), err)
+	}
+	m.checkTheMost(t, want, c.Written, next.Written)
 }
 
 // The Google client was replaced and Google refuses it (#184): the run stops

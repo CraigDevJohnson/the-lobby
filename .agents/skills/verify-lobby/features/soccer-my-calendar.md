@@ -10,6 +10,8 @@ A Member with the soccer grant has My calendar on Let's Plan Soccer: the Teams t
 - `mine-choose` chooses a Remembered team into Selected teams.
 - `mine-choose-all` chooses every Remembered team at once with Choose these teams.
 - `mine-choose-previous` also chooses the Team of the Session before when it has a game still to play, says so, and leaves it out when its games are over or the league has dropped it. When that Team can't be read, the page says so and offers Retry.
+- `mine-ten` remembers ten Teams, refuses an eleventh on the screen and at the route, and serves every Team from an old Member link.
+- `mine-choose-ten` chooses ten Remembered teams with Choose these teams while the site takes only five requests at a time. Every Team's games load.
 - `mine-forget` forgets a Team, with focus on Remembered teams and not on another Team's Forget.
 - `mine-next-session` remembers next Session's Team from an ended Session's notice, with focus on the line that says so.
 - `mine-private` gives a Member's calendar to nobody else: not to a Visitor, and not to another Member who has the soccer grant.
@@ -260,6 +262,86 @@ lobby-verify browser expect --role status --text "Verify Siskins added with 0 ga
 lobby-verify file site.log --match '"path":"/api/soccer/teams/900999"' --match 'Mozilla/' --count 1
 lobby-verify browser expect --role button --name "Remove Verify Siskins" --in "region=Selected teams" --count 1
 lobby-verify browser expect --role alert --absent --timeout 1000
+```
+
+## Remember ten Teams
+
+Run `mine-ten` and `mine-choose-ten` in a fresh `lobby-verify launch --sign-in` run. Run `lobby-verify doctor` first and make sure the Access stand-in is on.
+
+A Team link chooses ten Teams, and one press remembers them all.
+
+```sh
+lobby-verify cli -- site member add ten@example.test soccer
+lobby-verify browser open /soccer
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "ten@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role region --name "Remembered teams" --url /soccer
+lobby-verify browser open "/soccer?team=910102&team=910201&team=910301&team=910302&team=910303&team=910304&team=910305&team=910306&team=910401&team=910402"
+lobby-verify browser click --role button --name "Remember 10 selected teams" --in "region=Selected teams"
+lobby-verify browser expect --role status --text "Remembered 10 Teams."
+```
+
+All ten are there on the next visit.
+
+```sh
+lobby-verify browser open /soccer
+lobby-verify browser expect --role button --text "Forget " --in "region=Remembered teams" --count 10
+lobby-verify browser snapshot --full-page
+```
+
+The site's Lambda runs five requests at a time and refuses the rest. Make the Access stand-in do the same, then choose all ten in one press (`mine-choose-ten`). The page has four reads on their way at once and none is refused. A page that sends all ten together has five refused, and those Teams say `Games didn't load`. The [Minecraft gotchas](./minecraft.md#gotchas) describe the limit.
+
+```sh
+CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=5&hold=1000"
+lobby-verify browser click --role button --name "Choose these teams"
+lobby-verify browser expect --role listitem --text " remaining" --in "region=Selected teams" --count 10 --timeout 10000
+lobby-verify browser expect --text "Games didn't load" --absent --timeout 1000
+lobby-verify browser snapshot --full-page
+lobby-verify file access-stand-in.log --match '"path":"/api/soccer/teams/' --match '"taken"' --count 10
+lobby-verify file access-stand-in.log --match "refused past the limit" --none
+lobby-verify file access-stand-in.log --match '"taken":4'
+lobby-verify file access-stand-in.log --match '"taken":5' --none
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit-off"
+```
+
+The screen refuses an eleventh Team chosen in the picker, before it asks the site.
+
+```sh
+lobby-verify browser open "/soccer?team=910101"
+lobby-verify browser expect --role button --name "Remember 1 selected team" --in "region=Selected teams" --state disabled
+lobby-verify browser expect --text "You can remember up to 10 Teams. Remove a selected or remembered Team to make room." --in "region=Selected teams"
+lobby-verify browser snapshot --full-page
+```
+
+An ended Session's notice offers the same Team. There the site refuses it, and the page says so. The requests line of the click shows `409 POST /api/soccer/me/teams`.
+
+```sh
+lobby-verify browser open "/soccer?after=900101"
+lobby-verify browser click --role button --name "Remember this team : Verify Rovers, Team ID 910101"
+lobby-verify browser expect --text "You can remember up to 10 Teams. Forget one before adding this Team." --in "region=Next Session"
+lobby-verify browser snapshot --full-page
+lobby-verify http GET /api/soccer/me --as-browser --expect-status 200 --save ten.json
+lobby-verify file http/ten.json --match 910101 --none
+```
+
+An old Member link serves all ten.
+
+```sh
+lobby-verify fixture member-link ten@example.test
+lobby-verify http GET "$(cat "$(lobby-verify where)/member-link.route")" --expect-status 200 --expect-body "X-TEAMS:910102,910201,910301,910302,910303,910304,910305,910306,910401,910402"
+```
+
+Each of the ten can also hold the Team ID of the Session before, which makes 20. Requests stand in for the presses that would carry the ten on, and pair Teams that aren't really one team in two Sessions. The link serves all 20.
+
+```sh
+for pair in 910101,910102 910299,910201 910403,910301 910404,910302 910501,910303 910502,910304 920501,910305 900101,910306 900102,910401 900201,910402; do
+  lobby-verify http POST /api/soccer/me/teams --as-browser --header "Content-Type: application/json" --data "{\"team_ids\":[\"${pair%,*}\"],\"after\":\"${pair#*,}\"}" --expect-status 200 --expect-body "\"team_ids\":[\"${pair%,*}\",\"${pair#*,}\"]"
+done
+lobby-verify http GET "$(cat "$(lobby-verify where)/member-link.route")" --expect-status 200 --expect-body "X-TEAMS:910101,910102,910299,910201,910403,910301,910404,910302,910501,910303,910502,910304,920501,910305,900101,910306,900102,910401,900201,910402"
+lobby-verify browser open /soccer
+lobby-verify browser expect --role button --text "Forget " --in "region=Remembered teams" --count 10
 ```
 
 ## Retry calendar checks

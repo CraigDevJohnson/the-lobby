@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -20,10 +21,10 @@ import (
 // opens My calendar: Remembered teams and their Member link (ADR 0011).
 const Grant = "soccer"
 
-// MaxRemembered is the most Remembered teams a Member keeps. Each holds at
-// most two Team IDs, so a Member link's calendar stays within the 10 Teams
-// the backend combines.
-const MaxRemembered = 5
+// MaxRemembered is the most Remembered teams a Member keeps, and the most the
+// backend's POST /feeds takes. Each holds at most two Team IDs, so a Member
+// link and a daily update can ask the backend for 20 Team IDs at once.
+const MaxRemembered = 10
 
 // MemberLinkRoute is the public address calendar apps fetch a Member link
 // from. It carries the link's secret, so the site's request log records the
@@ -112,7 +113,7 @@ func (t *Tool) addTeams(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(in.TeamIDs) > MaxRemembered {
-		writeError(w, http.StatusConflict, "too_many_teams", "My calendar holds up to 5 Teams")
+		tooManyRemembered(w)
 		return
 	}
 	for _, id := range in.TeamIDs {
@@ -140,7 +141,7 @@ func (t *Tool) addTeams(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if len(s.Teams) >= MaxRemembered {
-			writeError(w, http.StatusConflict, "too_many_teams", "My calendar holds up to 5 Teams")
+			tooManyRemembered(w)
 			return
 		}
 		s.Teams = append(s.Teams, store.RememberedTeam{Name: names[id], TeamIDs: []string{id}})
@@ -150,6 +151,10 @@ func (t *Tool) addTeams(w http.ResponseWriter, r *http.Request) {
 	}
 	t.answer(w, r, s)
 	count(t.Log, optionTeamsRemembered, clientNone)
+}
+
+func tooManyRemembered(w http.ResponseWriter) {
+	writeError(w, http.StatusConflict, "too_many_teams", fmt.Sprintf("My calendar holds up to %d Teams", MaxRemembered))
 }
 
 // teamNames reads the Teams in one backend call and returns their names.
