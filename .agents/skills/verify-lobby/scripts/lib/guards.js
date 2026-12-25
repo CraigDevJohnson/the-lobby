@@ -9,7 +9,9 @@
 // always on a copy of the scripts in the run's scratch folder.
 //
 // It also opens every page at a phone's sizes, in a browser of its own, and
-// keeps a picture of each with the run's evidence (fit.js).
+// keeps a picture of each with the run's evidence (fit.js). And it opens them
+// with nothing cached, while the site answers only so many requests at once
+// and refuses some of their files (first.js, webkit.js).
 //
 // With --mutate it then breaks the guards in mutations.js, one at a time, and
 // runs the section that should notice. A break in the screens is built into a
@@ -91,6 +93,8 @@ async function broken(run, root, index) {
   }
   const results = await check({ ...run, site }, scripts, path.join(folder, "work"), [section]);
   fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+  const skipped = results.find((each) => each.skipped);
+  if (skipped) return { skipped: true, line: `SKIP    mutant ${index + 1}: ${file}: ${name}: ${skipped.skipped}` };
   const result = results.find((each) => each.name === name);
   if (!result) return say(false, `there is no such check${results.some((each) => !each.held) ? `; ${results.find((each) => !each.held).saw}` : ""}`);
   // A break that leaves nothing working fails every check, and shows nothing about this one.
@@ -110,9 +114,10 @@ async function guards(run, step, mutate, report) {
   const base = await check(run, copyTo(path.join(root, "as-written")), path.join(root, "as-written", "work"));
   const pictures = path.join(evidenceDir(run), `${step}-fit`);
   fs.cpSync(path.join(root, "as-written", "work", "fit", "pictures"), pictures, { recursive: true });
-  for (const { name, held, saw } of base) say(`${held ? "PASS" : "FAIL"}  ${name}${held ? "" : `: ${saw}`}`);
+  for (const { name, held, saw, skipped } of base) say(skipped ? `SKIP  ${name}: ${skipped}` : `${held ? "PASS" : "FAIL"}  ${name}${held ? "" : `: ${saw}`}`);
   let ok = base.every((each) => each.held);
   let noticed = 0;
+  let skipped = 0;
   if (ok && mutate) {
     const results = [];
     let next = 0;
@@ -121,14 +126,15 @@ async function guards(run, step, mutate, report) {
         const index = next++;
         results[index] = await broken(run, root, index);
         noticed += results[index].caught ? 1 : 0;
+        skipped += results[index].skipped ? 1 : 0;
         report(results[index].line);
       }
     };
     await Promise.all(Array.from({ length: AT_ONCE }, worker));
     lines.push(...results.map((each) => each.line));
-    ok = noticed === MUTATIONS.length;
+    ok = noticed + skipped === MUTATIONS.length;
   }
-  say(`${base.filter((each) => each.held).length} of ${base.length} checks held${mutate ? `, and ${noticed} of ${MUTATIONS.length} broken guards were noticed` : ""}`);
+  say(`${base.filter((each) => each.held).length} of ${base.length} checks held${mutate ? `, and ${noticed} of ${MUTATIONS.length - skipped} broken guards were noticed` : ""}`);
   return { ok, lines, pictures };
 }
 
