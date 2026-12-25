@@ -18,7 +18,6 @@ const { launchBrowser } = require("./browser");
 const { look } = require("./fit");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
 const { stays, shown, left, returned } = require("./waiting");
-const { noWebKit, buildWebKit, launchWebKit } = require("./webkit");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
 const { open } = require("./local");
@@ -909,6 +908,7 @@ async function helper(bench) {
   const { readRun, siteEnvOf } = require(path.join(bench.scripts, "lib/run.js"));
   const { covers } = require(path.join(bench.scripts, "lib/browser.js"));
   const { inspect } = require(path.join(bench.scripts, "lib/evidence.js"));
+  const { noWebKit } = require(path.join(bench.scripts, "lib/webkit.js"));
   const good = ["http://127.0.0.1:8081", "http://localhost:8081/", "http://[::1]:8081"];
   bench.is("helper: control, takes a backend on this computer", good.every((each) => localAddress(each)), good.filter((each) => !localAddress(each)));
   bench.is("helper: control, gives the site the address and not the text", localBackend("--x", "http://localhost:8081/") === "http://localhost:8081");
@@ -961,6 +961,11 @@ async function helper(bench) {
   };
   bench.is("helper: a port that could not be asked is not closed", await listening(held));
   net.connect = connect;
+
+  // macOS 14's kernel is 23.
+  const [older, newer] = ["22.6.0", "23.0.0"].map((release) => noWebKit({ platform: "darwin", release }));
+  bench.is("helper: control, macOS 14 is new enough for WebKit's checks", !/macOS/.test(newer), newer);
+  bench.is("helper: skips WebKit's checks on an older macOS, and says why", older === "these checks need macOS 14 or later", older);
 
   const fine = ["member@example.test", '{"email":"member@example.test"}', "app=signin&email=owner@example.test&redirect_url=/signin", "email=owner%40example.test&x=1", "Let's Plan Soccer", "Field 4 @ 7"];
   bench.is("helper: control, takes an invented address", fine.every((each) => !throws(() => inventedOnly([each]))), fine.filter((each) => throws(() => inventedOnly([each]))));
@@ -1376,11 +1381,27 @@ async function refused(bench) {
 
 // The same in Safari's engine, and a first view of a page of each kind.
 async function webkit(bench) {
+  const { noWebKit, buildWebKit, launchWebKit } = require(path.join(bench.scripts, "lib/webkit.js"));
   const why = noWebKit();
   if (why) return bench.skip("webkit: a first view and a refused file in Safari's engine", why);
+  const program = buildWebKit(bench.work);
+  const launch = async (...where) => {
+    const browser = await launchWebKit(program, bench.work, path.join(bench.work, "webkit.log"), ({ pid }) => bench.pids.push(pid), ...where);
+    bench.closing.push(browser.close);
+    return browser;
+  };
+  // Its own preferences, and those of the same helper from another time.
+  const preferences = path.join(bench.work, "preferences");
+  const [own, other] = [path.basename(program), "lobby-verify-webkit"].map((name) => path.join(preferences, `${name}.plist`));
+  fs.mkdirSync(preferences);
+  for (const file of [own, other]) fs.writeFileSync(file, "");
+  (await launch(preferences)).close();
+  for (let i = 0; i < 100 && fs.existsSync(own); i++) await sleep(50);
+  bench.is("webkit: control, the helper removes its preferences when it ends", !fs.existsSync(own));
+  bench.is("webkit: the helper leaves preferences it didn't make", fs.existsSync(other));
+
   const site = await siteFor(bench);
-  const browser = await launchWebKit(buildWebKit(bench.work), bench.work, path.join(bench.work, "webkit.log"), ({ pid }) => bench.pids.push(pid));
-  bench.closing.push(browser.close);
+  const browser = await launch();
   const show = async (address) => {
     const view = await browser.view(address);
     return { ...view, press: () => view.read('document.querySelector("[data-recover] button").click()') };

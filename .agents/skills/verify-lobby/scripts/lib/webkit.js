@@ -9,21 +9,24 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const readline = require("node:readline");
+const { randomUUID } = require("node:crypto");
 const { spawn, spawnSync } = require("node:child_process");
 
-const NAME = "lobby-verify-webkit";
-
-// Why this computer cannot run these checks, or "". On a Mac without the
-// command line tools swiftc only asks to install them, so they are looked for first.
-function noWebKit() {
-  if (process.platform !== "darwin") return "WebKit comes with macOS only";
+// Why this computer cannot run these checks, or "". webkit.swift gives each
+// view a store of its own and keeps a hidden page awake, which take macOS 14,
+// whose kernel is 23. On a Mac without the command line tools swiftc only asks
+// to install them, so they are looked for first.
+function noWebKit({ platform = process.platform, release = os.release() } = {}) {
+  if (platform !== "darwin") return "WebKit comes with macOS only";
+  if (parseInt(release, 10) < 23) return "these checks need macOS 14 or later";
   if (spawnSync("xcode-select", ["-p"]).status !== 0) return "there is no Swift compiler. xcode-select --install adds one";
   return "";
 }
 
-// buildWebKit gives the program, built into a folder.
+// buildWebKit gives the program, built into a folder. Its name is its own,
+// since macOS keeps a program's preferences by its name.
 function buildWebKit(folder) {
-  const program = path.join(folder, NAME);
+  const program = path.join(folder, `lobby-verify-webkit-${randomUUID()}`);
   const done = spawnSync("swiftc", ["-o", program, path.join(__dirname, "webkit.swift")], { encoding: "utf8" });
   if (done.status !== 0) throw new Error(`webkit.swift does not build:\n${done.stderr || done.error}`);
   return program;
@@ -31,15 +34,15 @@ function buildWebKit(folder) {
 
 // launchWebKit starts the program with a home of its own, where WebKit keeps
 // what it stores. started is told of the process before it is waited for.
-async function launchWebKit(program, folder, logFile, started) {
+// preferences is where macOS keeps a program's preferences, whatever its home.
+async function launchWebKit(program, folder, logFile, started, preferences = path.join(os.homedir(), "Library/Preferences")) {
   const home = path.join(folder, "webkit");
   fs.mkdirSync(home, { recursive: true });
   const out = fs.openSync(logFile, "a");
   const child = spawn(program, [home], { cwd: folder, env: { PATH: "/usr/bin:/bin", HOME: home, CFFIXED_USER_HOME: home }, stdio: ["pipe", "pipe", out] });
   fs.closeSync(out);
   started({ pid: child.pid });
-  // The one thing WebKit keeps in the person's own home all the same.
-  child.on("exit", () => fs.rmSync(path.join(os.homedir(), "Library/Preferences", `${NAME}.plist`), { force: true }));
+  child.on("exit", () => fs.rmSync(path.join(preferences, `${path.basename(program)}.plist`), { force: true }));
 
   const waiting = new Map();
   let orders = 0;
