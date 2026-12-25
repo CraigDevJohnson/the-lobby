@@ -5,8 +5,10 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"math/big"
@@ -154,6 +156,7 @@ func TestKidsProfile(t *testing.T) {
 		"allowEraseContentAndSettings":            false,
 		"allowUIConfigurationProfileInstallation": false,
 		"allowAccountModification":                false,
+		"allowCloudPrivateRelay":                  false,
 		"allowAppInstallation":                    true,
 	}
 	got := map[string]any{}
@@ -324,7 +327,9 @@ func TestInputsAreChecked(t *testing.T) {
 	}
 }
 
-// commonKeys checks the keys every payload and the profile carry.
+// commonKeys checks the keys every payload and the profile carry. A
+// payload's version is the format's, always 1; the profile's own is checked
+// with its contents in TestAProfilesVersionMovesWithItsContents.
 func commonKeys(t *testing.T, what string, d map[string]any) {
 	t.Helper()
 	for _, key := range []string{"PayloadType", "PayloadIdentifier", "PayloadUUID", "PayloadDisplayName", "PayloadDescription", "PayloadOrganization"} {
@@ -332,8 +337,56 @@ func commonKeys(t *testing.T, what string, d map[string]any) {
 			t.Errorf("%s: %s missing", what, key)
 		}
 	}
-	if d["PayloadVersion"] != uint64(1) {
+	if what != "profile" && d["PayloadVersion"] != uint64(1) {
 		t.Errorf("%s: PayloadVersion = %#v, want 1", what, d["PayloadVersion"])
+	}
+}
+
+// fixedCA is a self-signed test certificate with no key kept, the same in
+// every run so a render's digest is stable. testCertificate's is new each
+// run.
+const fixedCA = `-----BEGIN CERTIFICATE-----
+MIIBfzCCASSgAwIBAgIUDF1AM7Iv18mjvmzI8ClUKtrz/UAwCgYIKoZIzj0EAwIw
+JDEiMCAGA1UEAwwZR2F0ZXdheSBDQSAodGVzdCBmaXh0dXJlKTAgFw0yNjEyMjUw
+ODA1MjVaGA8yMTI2MTIwMTA4MDUyNVowJDEiMCAGA1UEAwwZR2F0ZXdheSBDQSAo
+dGVzdCBmaXh0dXJlKTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABLN+IqXpV+Vi
+n4q2DqTKPk4OPST9Dm0I5CmcMXt7IzBMgAFdgn+akPNFTL+aovKwraF33Km4wIlV
+z1VgnlNOKMGjMjAwMB0GA1UdDgQWBBS8wROA6iuaN8kFzYViyGP9Pxk63DAPBgNV
+HRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0kAMEYCIQDcfs6dr+9R5H2WQroWdYhO
+HhYskmlutRyF6DFWhAbE0gIhAPCQStIjH+dzFuK4+IC/HUTxHoOXrJ0nr/JhGjOX
+vbVC
+-----END CERTIFICATE-----
+`
+
+// An iPad and Apple Configurator report only a profile's name and version,
+// so two renders with different contents and one version cannot be told
+// apart on a device. Each profile, rendered from fixed inputs, must match
+// the digest recorded for its version.
+func TestAProfilesVersionMovesWithItsContents(t *testing.T) {
+	kids, err := Kids{DoHURL: kidsDoH, GatewayRootCA: fixedCA}.Render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	adult, err := Adult{DoHURL: adultsDoH, GatewayRootCA: fixedCA}.Render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, constant string
+		out            []byte
+		version        uint64
+		digest         string
+	}{
+		{"kids", "kidsVersion", kids, 3, "868a60b8277d922b85c12ca414ee1418186dee06ed149c434c7f1c4795dfe5cd"},
+		{"adult", "adultVersion", adult, 1, "79424721c380c0fc5a7efadb06a24b6dc74f0e400923dff41f1d0cadeca965a5"},
+	} {
+		if got := parse(t, c.out)["PayloadVersion"]; got != c.version {
+			t.Errorf("%s: PayloadVersion = %#v, want %d", c.name, got, c.version)
+		}
+		sum := sha256.Sum256(c.out)
+		if got := hex.EncodeToString(sum[:]); got != c.digest {
+			t.Errorf("the %s profile's contents changed (digest %s).\nRaise %s in profile.go, then record the new version and digest here, so a device shows which contents it has.", c.name, got, c.constant)
+		}
 	}
 }
 
