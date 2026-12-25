@@ -7852,10 +7852,162 @@ label.soccer-game {
   text-wrap: pretty;
 }
 
+/* The recap, under the way in: the group's card, then the writer's part. The
+   writer's preview is the same card. */
+.fd-recap {
+  margin-top: 3rem;
+}
+
+.fd-recap-note {
+  max-width: 44rem;
+  margin-top: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.fd-recap-ended {
+  margin-top: 1.5rem;
+}
+
+.fd-recap-card {
+  max-width: 44rem;
+}
+
+.fd-recap-session {
+  font-weight: 700;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
+.fd-recap-parts {
+  display: grid;
+  gap: 1rem;
+  margin: 1.125rem 0 0;
+}
+
+.fd-recap-parts dt {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.fd-recap-parts dd {
+  margin: 0.25rem 0 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* The form beside what it makes, in two even columns. */
+.fd-recap-desk {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem 4rem;
+  align-items: start;
+  margin-top: 1.5rem;
+}
+
+.fd-recap-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem 1rem;
+}
+
+.fd-recap-field {
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+}
+
+.fd-recap-field label {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.fd-recap-field :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0.5rem 0.875rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.75rem;
+  background: var(--seafoam-light);
+  color: var(--navy);
+  font: 600 1.0625rem/1.4 var(--font-body);
+}
+
+.fd-recap-field textarea {
+  display: block;
+  resize: vertical;
+}
+
+.fd-recap-field :is(input, textarea):focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
+.fd-recap-left {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.fd-recap-text,
+.fd-recap-save {
+  grid-column: 1 / -1;
+}
+
+/* The line keeps its place while it is empty, so the first "Saving…" moves
+   nothing. */
+.fd-recap-save {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.fd-recap-save > p {
+  min-height: 1lh;
+}
+
+.fd-recap-subtitle {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.fd-recap-publishing,
+.fd-recap-unread {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  margin-top: 1.25rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.fd-recap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+
 @media (max-width: 64rem) {
   .fd-workspace {
     grid-template-columns: 20rem minmax(0, 1fr);
     gap: 2rem 2.25rem;
+  }
+
+  .fd-recap-desk {
+    column-gap: 2.25rem;
   }
 
   .fd-card {
@@ -7877,6 +8029,26 @@ label.soccer-game {
 
   .fd-open-pending {
     min-height: 8.875rem;
+  }
+
+  .fd-recap {
+    margin-top: 2.25rem;
+  }
+
+  .fd-recap-desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The session and the date take a line each before a date is cut short. */
+@media (max-width: 24rem) {
+  .fd-recap-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fd-recap-field input[type="date"] {
+    padding-inline: 0.25rem;
+    font-size: 1rem;
   }
 }
 

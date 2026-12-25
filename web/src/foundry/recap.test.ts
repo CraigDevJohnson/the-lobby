@@ -18,6 +18,7 @@ import {
   reduce,
   saveLine,
   sessionLine,
+  standingLines,
   standingWords,
   START,
   typed,
@@ -26,6 +27,7 @@ import {
   type Desk,
   type Draft,
   type Event,
+  type Notice,
   type Recap,
 } from "./recap.ts";
 
@@ -166,6 +168,21 @@ test("the standing line says what the group sees", () => {
     says(draftOf(SESSION_11, 1, WITHDRAWN)),
     "Withdrawn at 7:42 PM. Your group sees no recap. Only your draft is kept, and publishing sends it as the preview shows.",
   );
+});
+
+test("the writer reads what the last change came to before where the card stands", () => {
+  const clock = () => "at 7:42 PM";
+  const says = (draft: Draft, step: Desk["step"]) => standingLines({ ...deskOf(WRITER), draft, step }, clock);
+  const live = draftOf(SESSION_12, 3, PUBLISHED, true);
+  const missing: Notice = { kind: "incomplete", missing: ["objective"] };
+  assert.deepEqual(says(live, { kind: "idle", notice: missing }), [
+    "Not published. Still to fill in: current objective.",
+    "Published at 7:42 PM. Your group still sees that card, without the changes in your draft.",
+  ]);
+  assert.deepEqual(says(draftOf(SESSION_12, 3), { kind: "idle", notice: missing }), ["Not published. Still to fill in: current objective."]);
+  assert.deepEqual(says(live, { kind: "lost", checking: false }), [
+    "We couldn’t tell whether that worked. Check the recap before you try again.",
+  ]);
 });
 
 test("Publish names what it sends", () => {

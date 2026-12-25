@@ -539,6 +539,18 @@ export function standingWords({ standing, changed }: Draft, clock: (at: number) 
   }
 }
 
+// standingLines is what the writer reads where Publish and Withdraw are: what
+// the last one came to, if there is something to say, and where the card
+// stands. While the page has lost track of the card it says only that.
+export function standingLines({ draft, step }: Desk, clock: (at: number) => string): string[] {
+  if (step.kind === "lost") return [LOST];
+  const standing = standingWords(draft, clock);
+  if (step.kind !== "idle" || !step.notice) return [standing];
+  const said = noticeWords(step.notice);
+  // "Not published." is enough once.
+  return step.notice.kind === "incomplete" && draft.standing.kind === "draft" ? [said] : [said, standing];
+}
+
 // publishLabel names the session a publish would send where no card is out.
 export function publishLabel({ standing, card }: Draft): string {
   if (standing.kind === "published") return "Publish these changes";

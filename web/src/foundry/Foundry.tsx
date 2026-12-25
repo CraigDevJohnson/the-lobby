@@ -46,6 +46,7 @@ import {
   type Request,
 } from "./logic";
 import { StatusMark } from "./marks";
+import { RecapSections, useRecap } from "./RecapSections";
 import { Identity } from "../Identity";
 
 // Foundry (.impeccable/surfaces/route-foundry.md): invited players check whether
@@ -61,6 +62,9 @@ import { Identity } from "../Identity";
 // while it is confirmed stopped and Stop Foundry while its server is
 // confirmed on (the brief's "Start and stop" section); a stop is sent only
 // after the Member answers its question. The player page offers neither.
+//
+// The player page also shows a group its recap, after both sections and by a
+// request of its own (the brief's "The recap, 2026-12-25").
 
 type View =
   | { kind: "checking" }
@@ -213,6 +217,8 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
   useEffect(() => {
     void check();
   }, [check]);
+
+  const { recap, requests } = useRecap(!admin);
 
   useEffect(() => {
     if (admin) return;
@@ -532,28 +538,31 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
         )}
 
         {(view.kind === "checking" || avail) && (
-          <div className="fd-workspace">
-            <CheckAvailability
-              admin={admin}
-              avail={avail}
-              hasLink={hasLink}
-              now={now}
-              refreshing={refreshing}
-              outcome={outcome}
-              onRefresh={refresh}
-              statusRef={statusLine}
-              offered={offered}
-              startElsewhere={startElsewhere}
-              request={request}
-              onStart={start}
-              onConfirmStop={confirmStop}
-              onStop={stop}
-              onKeep={keepRunning}
-              stopRef={stopButton}
-              questionRef={question}
-            />
-            {admin ? <Players /> : <Join avail={avail} link={avail ? picture.link : null} />}
-          </div>
+          <>
+            <div className="fd-workspace">
+              <CheckAvailability
+                admin={admin}
+                avail={avail}
+                hasLink={hasLink}
+                now={now}
+                refreshing={refreshing}
+                outcome={outcome}
+                onRefresh={refresh}
+                statusRef={statusLine}
+                offered={offered}
+                startElsewhere={startElsewhere}
+                request={request}
+                onStart={start}
+                onConfirmStop={confirmStop}
+                onStop={stop}
+                onKeep={keepRunning}
+                stopRef={stopButton}
+                questionRef={question}
+              />
+              {admin ? <Players /> : <Join avail={avail} link={avail ? picture.link : null} />}
+            </div>
+            <RecapSections recap={recap} requests={requests} />
+          </>
         )}
 
         <p className="visually-hidden" role="status">
