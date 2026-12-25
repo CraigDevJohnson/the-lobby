@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getDevices,
+  keyOf,
+  offersAll,
+  stillAsked,
+  type Asking,
   NO_OTHERS,
   rowOf,
   SIGN_OUT_OTHERS_ASK,
@@ -32,23 +36,6 @@ type View =
   | { kind: "signed-out" }
   | { kind: "failed"; retrying: boolean }
   | { kind: "ready"; here: Device; others: Other[] };
-
-// The one question that is open: whether to sign out the device with that
-// key, or all the others.
-type Asking = { key: string } | "others" | null;
-
-const keyOf = (asking: Asking) => (asking !== null && asking !== "others" ? asking.key : null);
-
-// All the others at once is offered from two. With one, its own row does it.
-const offersAll = (others: Other[]) => others.length > 1;
-
-// stillAsked drops a question whose device, or whose others, an answer no
-// longer lists.
-function stillAsked(asking: Asking, answer: Answer): Asking {
-  if (answer.kind !== "devices") return null;
-  if (asking === "others") return offersAll(answer.others) ? asking : null;
-  return answer.others.some((o) => o.key === keyOf(asking)) ? asking : null;
-}
 
 const STILL_FAILED = "Checked just now. We still can’t read your devices.";
 

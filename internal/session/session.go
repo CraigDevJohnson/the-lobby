@@ -22,6 +22,9 @@ const (
 	// A session is renewed at most once a day, so the store is not written on
 	// every request.
 	renewAfter = 24 * time.Hour
+	// A session's ID is 43 characters. A cookie value past this is not one,
+	// and the table refuses a key much longer.
+	maxIDLength = 128
 )
 
 type Manager struct {
@@ -112,7 +115,7 @@ func (m *Manager) End(ctx context.Context, w http.ResponseWriter, r *http.Reques
 // endHeld deletes the session the request's cookie names, if it has one.
 func (m *Manager) endHeld(ctx context.Context, r *http.Request) error {
 	c, err := r.Cookie(CookieName)
-	if err != nil || c.Value == "" {
+	if err != nil || c.Value == "" || len(c.Value) > maxIDLength {
 		return nil
 	}
 	if err := m.Store.DeleteSession(ctx, c.Value); err != nil && !errors.Is(err, store.ErrNotFound) {

@@ -79,15 +79,20 @@ var browsers = []entry[Browser]{
 	{"Chrome/", Chrome},
 	{"CriOS/", Chrome}, // iPhone and iPad
 	{"Safari/", Safari},
-	// Only an iPhone or iPad says Mobile/ and a build. With none of the names
-	// above it is the site's own window from the Home Screen, or another app
-	// showing the site inside itself, which says the same.
+	// An iPhone or iPad says Mobile/ and a build. With none of the names above
+	// it is the site's own window from the Home Screen, or another app showing
+	// the site inside itself, which says the same. Parse keeps it for those
+	// two systems alone.
 	{"Mobile/", HomeScreenApp},
 }
 
 // Parse reads a User-Agent. What it doesn't know it leaves empty.
 func Parse(userAgent string) Device {
-	return Device{System: first(systems, userAgent), Browser: first(browsers, userAgent)}
+	d := Device{System: first(systems, userAgent), Browser: first(browsers, userAgent)}
+	if d.Browser == HomeScreenApp && d.System != IPhone && d.System != IPad {
+		d.Browser = ""
+	}
+	return d
 }
 
 func first[V any](table []entry[V], userAgent string) (unknown V) {

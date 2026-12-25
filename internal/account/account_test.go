@@ -428,6 +428,7 @@ func TestSignOutEndsNothingItsAskerDoesNotList(t *testing.T) {
 	for name, key := range map[string]string{
 		"another Member's device": list(t, s.do(http.MethodGet, DevicesPath, s.signIn(other), nil)).Others[0].Key,
 		"the device asking":       list(t, s.do(http.MethodGet, DevicesPath, tablet, nil)).Others[0].Key,
+		"an earlier invitation's": session.DeviceKey("earlier-invitation"),
 		"a session's own ID":      tablet.Value,
 		"no device":               "nothing",
 	} {
@@ -439,6 +440,9 @@ func TestSignOutEndsNothingItsAskerDoesNotList(t *testing.T) {
 		if !s.signedIn(c) {
 			t.Errorf("%s was signed out", name)
 		}
+	}
+	if _, err := s.store.GetSession(context.Background(), "earlier-invitation"); err != nil {
+		t.Errorf("the earlier invitation's session: %v, want it left alone", err)
 	}
 
 	for _, sent := range []string{``, `{}`, `{"key":""}`, `{"key":7}`, `[]`, `{"key":"` + strings.Repeat("k", maxBody) + `"}`} {
@@ -485,6 +489,35 @@ func TestADeviceSignedOutMeanwhileIsAVisitors(t *testing.T) {
 	over.gone = here.Value
 	if r := s.do(http.MethodGet, DevicesPath, here, nil); r.code != http.StatusUnauthorized || r.body["code"] != "signed_out" {
 		t.Errorf("%d %s, want 401 signed_out", r.code, r.raw)
+	}
+}
+
+// A sign-out from another site, or one that isn't JSON, is refused before the
+// site asks who sent it, so it can't renew or end anyone's session.
+func TestARefusedSignOutIsNotAskedWhoSentIt(t *testing.T) {
+	r := chi.NewRouter()
+	(&Tool{
+		Store: store.NewMemory(),
+		Current: func(http.ResponseWriter, *http.Request) (store.Member, bool, error) {
+			t.Error("the access check ran")
+			return store.Member{}, false, nil
+		},
+		Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	}).Routes(r)
+	for _, path := range []string{SignOutPath, SignOutOthersPath} {
+		for want, header := range map[int][2]string{
+			http.StatusForbidden:            {"Sec-Fetch-Site", "cross-site"},
+			http.StatusUnsupportedMediaType: {"Content-Type", "text/plain"},
+		} {
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"key":"k"}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set(header[0], header[1])
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, req)
+			if rec.Code != want {
+				t.Errorf("%s with %s %s: %d, want %d", path, header[0], header[1], rec.Code, want)
+			}
+		}
 	}
 }
 

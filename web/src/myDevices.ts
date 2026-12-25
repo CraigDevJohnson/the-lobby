@@ -129,14 +129,29 @@ export function signOutOutcome(d: Other, answer: Answer, now: Date): string {
   const label = labelOf(d);
   const signedIn = `signed in ${dayOf(d.signedIn, now)}`;
   const name = label ? `${label} (${signedIn})` : `The device ${signedIn}`;
-  switch (answer.kind) {
-    case "devices":
-      return `${name} ${answer.ended ? "is now" : "was already"} signed out.`;
-    case "signed-out":
-      return SIGNED_OUT_HERE;
-    default:
-      return `${name} may still be signed in. We couldn’t finish signing it out.`;
-  }
+  // An answer that lists it still, or doesn't say whether it ended it, is not
+  // taken as a sign-out.
+  const done = answer.kind === "devices" && answer.ended !== undefined && !answer.others.some((o) => o.key === d.key);
+  if (done) return `${name} ${answer.ended ? "is now" : "was already"} signed out.`;
+  if (answer.kind === "signed-out") return SIGNED_OUT_HERE;
+  return `${name} may still be signed in. We couldn’t finish signing it out.`;
+}
+
+// The one question that is open: whether to sign out the device with that
+// key, or all the others.
+export type Asking = { key: string } | "others" | null;
+
+export const keyOf = (asking: Asking) => (asking !== null && asking !== "others" ? asking.key : null);
+
+// All the others at once is offered from two. With one, its own row does it.
+export const offersAll = (others: Other[]) => others.length > 1;
+
+// stillAsked drops a question whose device, or whose others, an answer no
+// longer lists.
+export function stillAsked(asking: Asking, answer: Answer): Asking {
+  if (answer.kind !== "devices") return null;
+  if (asking === "others") return offersAll(answer.others) ? asking : null;
+  return answer.others.some((o) => o.key === keyOf(asking)) ? asking : null;
 }
 
 // What the page says once the sign-out of all the others has answered. A

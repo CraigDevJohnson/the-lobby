@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NO_OTHERS, readAnswer, rowOf, signOutAsk, signOutName, signOutOthersOutcome, signOutOutcome, type Other } from "./myDevices.ts";
+import { NO_OTHERS, offersAll, readAnswer, rowOf, signOutAsk, signOutName, signOutOthersOutcome, signOutOutcome, stillAsked, type Other } from "./myDevices.ts";
 import { PAGES } from "./pages.ts";
 import { TOOLS } from "./tools.ts";
 
@@ -97,6 +97,21 @@ test("a device's sign-out names it with its sign-in day, and says when it was al
     assert.match(signOutOutcome(phone, { kind }, now), /^iPhone · Safari \(signed in on .*30.*\) may still be signed in\. We couldn’t finish/);
   }
   assert.match(signOutOutcome(phone, { kind: "signed-out" }, now), /nothing was changed/);
+});
+
+test("an answer that still lists the device, or doesn't say it ended it, is not called a sign-out", () => {
+  assert.match(signOutOutcome(phone, listed([]), now), /may still be signed in/);
+  assert.match(signOutOutcome(phone, listed([phone], true), now), /may still be signed in/);
+});
+
+test("all the others at once is offered from two, and a question lasts while what it asks about is listed", () => {
+  assert.equal(offersAll([phone]), false);
+  assert.equal(offersAll([phone, unnamed]), true);
+  assert.deepEqual(stillAsked({ key: "phone" }, listed([phone])), { key: "phone" });
+  assert.equal(stillAsked({ key: "phone" }, listed([unnamed])), null);
+  assert.equal(stillAsked("others", listed([phone, unnamed])), "others");
+  assert.equal(stillAsked("others", listed([phone])), null);
+  assert.equal(stillAsked("others", { kind: "unavailable" }), null);
 });
 
 test("a sign-out of the others says what happened, and never claims one that wasn't finished", () => {

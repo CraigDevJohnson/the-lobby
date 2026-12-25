@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -252,6 +253,35 @@ func TestASignInThatCannotReplaceTheOldSessionChangesNothing(t *testing.T) {
 	}
 	if live, err := kept.ListSessions(ctx); err != nil || len(live) != 1 || live[0].ID != s.ID {
 		t.Errorf("%d sessions after, %v, want the first alone", len(live), err)
+	}
+}
+
+// refusingLongKeys refuses an ID the table couldn't hold as a key, as DynamoDB
+// does.
+type refusingLongKeys struct{ store.Store }
+
+func (s refusingLongKeys) DeleteSession(ctx context.Context, id string) error {
+	if len(id) > 2000 {
+		return errors.New("the key is too long")
+	}
+	return s.Store.DeleteSession(ctx, id)
+}
+
+// A cookie too long to be a session's ID doesn't stop a sign-in, which
+// replaces it.
+func TestASignInReplacesACookieThatIsNoSession(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemory()
+	_ = st.PutMember(ctx, store.Member{Email: "craig@example.com"})
+	signin := httptest.NewRequest(http.MethodGet, "/signin", nil)
+	signin.AddCookie(&http.Cookie{Name: CookieName, Value: strings.Repeat("x", 3000)})
+	rec := httptest.NewRecorder()
+	s, err := (&Manager{Store: refusingLongKeys{st}}).Start(ctx, rec, signin, "craig@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.Result().Cookies(); len(got) != 1 || got[0].Value != s.ID {
+		t.Errorf("the sign-in set %d cookies, want the new session's", len(got))
 	}
 }
 

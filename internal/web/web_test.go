@@ -227,7 +227,7 @@ func TestSigningInAgainReplacesTheBrowsersSession(t *testing.T) {
 		t.Fatalf("control, two browsers: %d sessions, want 2", len(got))
 	}
 	again := signIn("kid", phone)
-	if got := live(); len(got) != 2 || got[again[0].Value] != kid || got[laptop[0].Value] != kid {
+	if got := live(); len(got) != 2 || got[again[0].Value] != kid || got[laptop[0].Value] != kid || got[phone[0].Value] != "" {
 		t.Errorf("after the phone signed in again: %d sessions, want the laptop's and the phone's new one", len(got))
 	}
 	if got := signIn("stranger", again); len(got) != 0 || live()[again[0].Value] != kid {

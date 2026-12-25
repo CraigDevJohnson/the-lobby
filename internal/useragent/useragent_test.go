@@ -55,6 +55,7 @@ func TestParse(t *testing.T) {
 
 		{"no User-Agent", "", Device{}},
 		{"a bot", "ExampleBot/2.1 (+https://bot.example/about)", Device{}},
+		{"another system's browser whose name ends in Mobile/", "Mozilla/5.0 (Windows Phone 10.0; Android 6.0.1) ExampleMobile/11.0", Device{Android, ""}},
 		{"a browser the list doesn't cover, on a system it does", "Mozilla/5.0 (Windows NT 10.0; WOW64; Trident/7.0; rv:11.0) like Gecko", Device{Windows, ""}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
