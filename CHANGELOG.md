@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- A Member given Minecraft Admin also gets Minecraft Launcher, and one given Foundry Admin also gets Foundry, by invite, checkbox or Owner command. In Lobby Admin that Tool stays ticked while they hold the admin one, with a line that says why. They keep it when the admin one is taken away (#356).
 - The lights around The VIP Lobby’s title keep chasing slowly while you do nothing, and race when you pick a Tool. **Pause lights** at the top of the page stops them, and **Play lights** starts them again. Your device remembers which you chose. If it is set to reduce motion, the lights stay still and the control isn’t shown (#334).
 - **Your devices** lists each device you’re signed in on, named by its system and browser, such as iPhone · Safari, with the day it signed in and the day it was last used. Each has its own **Sign out**, so you can sign out one and leave the rest. A device that signed in before this change shows its days alone until you next use it. Signing in again on a browser that is already signed in no longer adds a second device. Privacy says what a sign-in keeps about a device (#339).
 ||||||| parent of 6e506ca7 (feat(lobby): keep the marquee lights chasing at rest)

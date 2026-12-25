@@ -7,7 +7,7 @@ var All = []Tool{
 	{ID: "soccer", Name: "Let’s Plan Soccer", Path: "/soccer", Section: "yours", File: "soccer.html", PrivacyTopic: "Session links and downloads", APIPrefix: "/api/soccer"},
 	{ID: "minecraft", Name: "Minecraft Launcher", Path: "/minecraft", Section: "yours", File: "minecraft.html", PrivacyTopic: "Minecraft and Foundry", APIPrefix: "/api/minecraft/server"},
 	{ID: "wish", Name: "Wish Lists", Path: "/wish", Section: "yours", File: "wish.html", PrivacyTopic: "Wish Lists", APIPrefix: "/api/wish"},
-	{ID: "foundry-admin", Name: "Foundry Admin", Path: "/foundry/admin", Section: "admin", File: "foundry-admin.html", PrivacyTopic: "Minecraft and Foundry", APIPrefix: "/api/foundry/admin"},
+	{ID: "foundry-admin", Name: "Foundry Admin", Path: "/foundry/admin", Section: "admin", File: "foundry-admin.html", PrivacyTopic: "Minecraft and Foundry", APIPrefix: "/api/foundry/admin", Includes: "foundry"},
 	{ID: "lobby-admin", Name: "Lobby Admin", Path: "/lobby/admin", Section: "admin", File: "lobby-admin.html", PrivacyTopic: "Signing in", APIPrefix: "/api/lobby"},
-	{ID: "minecraft-admin", Name: "Minecraft Admin", Path: "/minecraft/admin", Section: "admin", File: "minecraft-admin.html", PrivacyTopic: "Minecraft and Foundry", APIPrefix: "/api/minecraft/admin"},
+	{ID: "minecraft-admin", Name: "Minecraft Admin", Path: "/minecraft/admin", Section: "admin", File: "minecraft-admin.html", PrivacyTopic: "Minecraft and Foundry", APIPrefix: "/api/minecraft/admin", Includes: "minecraft"},
 }

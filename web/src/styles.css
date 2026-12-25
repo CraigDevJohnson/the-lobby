@@ -6301,6 +6301,22 @@ label.soccer-game {
   cursor: inherit;
 }
 
+/* A Tool that comes with an admin Tool ticked too: its box stays as it is,
+   and a line across the section's boxes says why. */
+.la-tool[data-locked] {
+  cursor: not-allowed;
+}
+
+.la-tool[data-locked] input {
+  opacity: 0.55;
+}
+
+.la-tool-grid > .la-note {
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+  margin: 0 0 0.25rem;
+}
+
 .la-tool input:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 3px;

@@ -60,6 +60,17 @@ export const lobbyAdminLine = (self: boolean) =>
     ? "You hold Lobby Admin. Only the Owner command gives or takes it."
     : "Holds Lobby Admin. Only the Owner command gives or takes it, or removes them.";
 
+// comesAlong is the Tool that a change to m's tool brings or leaves with it
+// (tools.ts, includes): one given with it that they didn't have, or one they
+// keep when it is taken. Undefined when there is none.
+export function comesAlong(m: Member, tool: string, granted: boolean): string | undefined {
+  const along = TOOLS.find((t) => t.id === tool)?.includes;
+  return along && m.tools.includes(along) !== granted ? along : undefined;
+}
+
+// Why a box can't be unticked: its Tool comes with one they hold.
+export const staysTicked = (tool: string, by: string) => `${tool} comes with ${by}, so it stays ticked.`;
+
 // The Tool whose players join through the Minecraft allowlist.
 export const MINECRAFT = "minecraft";
 
@@ -262,11 +273,15 @@ const notMember = (email: string, listed: boolean) =>
     : `${email} isn’t a Member any more.`;
 
 // What the page says after a change. code is empty when it went through;
-// tool is the Tool's name as the page shows it; listed is notMember's.
-export function grantOutcome(email: string, tool: string, granted: boolean, code: string, listed: boolean): string {
+// tool is the Tool's name as the page shows it; listed is notMember's; along
+// is the name of the Tool comesAlong found.
+export function grantOutcome(email: string, tool: string, granted: boolean, code: string, listed: boolean, along?: string): string {
   switch (code) {
     case "":
-      return granted ? `${email} can open ${tool} now.` : `${email} can’t open ${tool} any more.`;
+      if (granted) return `${email} can open ${along ? `${tool} and ${along}` : tool} now.`;
+      return `${email} can’t open ${tool} any more.${along ? ` They can still open ${along}.` : ""}`;
+    case "included":
+      return `${tool} comes with an admin Tool they hold. Take that one away first.`;
     case "owner_command":
       return "Lobby Admin is given and taken only with the Owner command.";
     case "not_member":
@@ -395,7 +410,7 @@ export type Answer =
   | { kind: "unavailable" };
 
 // The reasons a change is refused that the page can explain.
-const REFUSALS = new Set(["already_member", "invalid_email", "unknown_tool", "not_member", "self", "owner_command", "no_email"]);
+const REFUSALS = new Set(["already_member", "invalid_email", "unknown_tool", "not_member", "self", "owner_command", "included", "no_email"]);
 
 export function readAnswer(status: number, body: unknown): Answer {
   if (status === 200) {

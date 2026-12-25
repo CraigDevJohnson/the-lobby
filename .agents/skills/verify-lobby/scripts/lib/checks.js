@@ -596,8 +596,11 @@ async function site(bench) {
   bench.is("site: refuses a session the store does not know", (await who(session)) === "visitor", await who(session));
 
   // Build notes are for the Launcher's grant, and Minecraft Admin's is not it.
+  // A record saved before the one brought the other may hold it alone.
   const notes = async (email, ...tools) => {
     invite(email, ...tools);
+    const { Item: member } = parsed((await stand.db("GetItem", { Key: { id: { S: `member#${email}` } }, ConsistentRead: true })).body);
+    await stand.db("PutItem", { Item: { ...member, tools: { L: tools.map((S) => ({ S })) } } });
     const held = { ...through, Cookie: `site_session=${cookie(await enter((await edge.signIn("signin", email)).token), "site_session")}` };
     const post = (route, body) => ask(address, "POST", route, { headers: { ...held, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" }, body: JSON.stringify(body) });
     const answers = [

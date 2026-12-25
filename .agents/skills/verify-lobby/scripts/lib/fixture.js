@@ -91,4 +91,20 @@ async function setHoldEnds(run, email, title, seconds) {
   await call(run, "PutItem", { Item: holds });
 }
 
-module.exports = { addMemberLink, addedAt, setHoldEnds, setWishAdded };
+// A Member's record as it was saved before 2026-12-25 (#356), when an admin
+// Tool didn't bring the Tool it runs: that Tool is taken off the record. The
+// pairs are `includes` in web/src/tools.ts.
+const BRINGS = { "minecraft-admin": "minecraft", "foundry-admin": "foundry" };
+
+async function takeBrought(run, email) {
+  const { Item: member } = await call(run, "GetItem", { Key: { id: { S: `member#${email}` } }, ConsistentRead: true });
+  if (!member) fail(`${email} is not a Member of this run`);
+  const held = member.tools.L.map((tool) => tool.S);
+  const brought = held.filter((tool) => held.some((admin) => BRINGS[admin] === tool));
+  if (!brought.length) fail(`${email} holds no Tool that came with an admin Tool. Give them minecraft-admin or foundry-admin first`);
+  const tools = held.filter((tool) => !brought.includes(tool));
+  await call(run, "PutItem", { Item: { ...member, tools: { L: tools.map((S) => ({ S })) } } });
+  return tools;
+}
+
+module.exports = { addMemberLink, addedAt, takeBrought, setHoldEnds, setWishAdded };

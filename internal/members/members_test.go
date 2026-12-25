@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/invite"
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 	"github.com/CraigDevJohnson/the-lobby/internal/web"
 )
 
@@ -514,6 +516,71 @@ func TestAGrantChangesOneToolAndKeepsTheRest(t *testing.T) {
 		if code/100 != 4 || body["code"] != c.code {
 			t.Errorf("%s: %d %v, want %s", c.body, code, body, c.code)
 		}
+	}
+}
+
+// An admin Tool brings the Tool it runs, by invite and by checkbox, never the
+// reverse. That Tool can't be taken while the admin Tool is held, and stays
+// when the admin Tool is taken (#356).
+func TestAnAdminToolBringsItsTool(t *testing.T) {
+	for _, c := range []struct{ admin, tool string }{{"minecraft-admin", "minecraft"}, {"foundry-admin", "foundry"}} {
+		t.Run(c.admin, func(t *testing.T) {
+			s := newSite(t)
+			ctx := context.Background()
+			cookie := s.signIn(owner)
+			o := &outbox{}
+			s.withInvites(o, nil)
+			change := func(tool string, granted bool) (int, map[string]any) {
+				t.Helper()
+				return s.do(http.MethodPost, GrantPath, cookie, fmt.Sprintf(`{"email":%q,"tool":%q,"granted":%t}`, kid, tool, granted))
+			}
+			holds := func(email string, want ...string) {
+				t.Helper()
+				if m := s.member(email); !slices.Equal(m.Tools, want) {
+					t.Fatalf("%s holds %v, want %v", email, m.Tools, want)
+				}
+			}
+
+			// By invite, and the email lists both.
+			code, body := s.do(http.MethodPost, AddPath, cookie, fmt.Sprintf(`{"email":"new@example.com","tools":[%q]}`, c.admin))
+			if code != http.StatusOK || len(listed(body, "new@example.com")["tools"].([]any)) != 2 {
+				t.Fatalf("add: %d %v", code, body)
+			}
+			holds("new@example.com", c.tool, c.admin)
+			for _, tool := range tools.All {
+				if (tool.ID == c.admin || tool.ID == c.tool) && !strings.Contains(o.emails[0].Body, "- "+tool.Name+": ") {
+					t.Errorf("the invite leaves out %s:\n%s", tool.Name, o.emails[0].Body)
+				}
+			}
+
+			// By checkbox, and the Tool alone brings nothing.
+			_ = s.store.PutMember(ctx, store.Member{Email: kid, Tools: []string{}, Generation: "first"})
+			change(c.tool, true)
+			holds(kid, c.tool)
+			change(c.tool, false)
+			holds(kid)
+			change(c.admin, true)
+			holds(kid, c.tool, c.admin)
+
+			if code, body := change(c.tool, false); code != http.StatusConflict || body["code"] != "included" {
+				t.Errorf("taking the Tool alone: %d %v", code, body)
+			}
+			holds(kid, c.tool, c.admin)
+			change(c.admin, false)
+			holds(kid, c.tool)
+
+			// An admin Tool given while the Tool is being taken keeps it too.
+			s.meanwhile(func() {
+				read := s.member(kid)
+				given := read
+				given.Tools = []string{c.tool, c.admin}
+				_ = s.store.ReplaceMember(ctx, read, given)
+			})
+			if code, body := change(c.tool, false); code != http.StatusConflict || body["code"] != "included" {
+				t.Errorf("taking the Tool as its admin Tool is given: %d %v", code, body)
+			}
+			holds(kid, c.tool, c.admin)
+		})
 	}
 }
 

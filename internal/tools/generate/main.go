@@ -61,8 +61,8 @@ func checkCatalog(src []byte) error {
 func generate(input []byte) ([]byte, error) {
 	var catalog struct {
 		Tools []struct {
-			ID, Name, Href, Section, PrivacyTopic string
-			APIPrefix                             json.RawMessage
+			ID, Name, Href, Section, PrivacyTopic, Includes string
+			APIPrefix                                       json.RawMessage
 		}
 		Sections []string
 		Pages    map[string]struct{ File, Path string }
@@ -92,6 +92,10 @@ func generate(input []byte) ([]byte, error) {
 	ids := map[string]bool{}
 	toolID := regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 	localPath := regexp.MustCompile(`^(/[a-zA-Z0-9_-]+)+$`)
+	includes := map[string]string{}
+	for _, t := range catalog.Tools {
+		includes[t.ID] = t.Includes
+	}
 	for i, t := range catalog.Tools {
 		if !toolID.MatchString(t.ID) || ids[t.ID] {
 			return nil, fmt.Errorf("web/src/tools.ts: invalid or duplicate id %q at TOOLS[%d]", t.ID, i)
@@ -106,6 +110,12 @@ func generate(input []byte) ([]byte, error) {
 		if !localPath.MatchString(t.Href) || reserved(t.Href) {
 			return nil, fmt.Errorf("web/src/tools.ts: %s has invalid or reserved href %q", t.ID, t.Href)
 		}
+		// One step only, so that adding what each Tool includes once is enough.
+		if t.Includes != "" {
+			if next, ok := includes[t.Includes]; !ok || next != "" {
+				return nil, fmt.Errorf("web/src/tools.ts: %s includes %q, which must be a Tool that includes none itself", t.ID, t.Includes)
+			}
+		}
 		var prefix string
 		if string(t.APIPrefix) != "null" {
 			if json.Unmarshal(t.APIPrefix, &prefix) != nil || !strings.HasPrefix(prefix, "/api/") || !localPath.MatchString(prefix) {
@@ -116,8 +126,12 @@ func generate(input []byte) ([]byte, error) {
 		if !ok || page.Path != t.Href {
 			return nil, fmt.Errorf("web/src/pages.ts: need page %q with path %q from web/src/tools.ts", t.ID, t.Href)
 		}
-		fmt.Fprintf(&b, "{ID:%q, Name:%q, Path:%q, Section:%q, File:%q, PrivacyTopic:%q, APIPrefix:%q},\n",
+		fmt.Fprintf(&b, "{ID:%q, Name:%q, Path:%q, Section:%q, File:%q, PrivacyTopic:%q, APIPrefix:%q",
 			t.ID, t.Name, t.Href, t.Section, page.File, t.PrivacyTopic, prefix)
+		if t.Includes != "" {
+			fmt.Fprintf(&b, ", Includes:%q", t.Includes)
+		}
+		fmt.Fprintln(&b, "},")
 	}
 	fmt.Fprintln(&b, "}")
 	return format.Source(b.Bytes())

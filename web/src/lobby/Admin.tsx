@@ -10,6 +10,7 @@ import {
   ALLOWLIST_NEEDED,
   ALLOWLIST_STAYS,
   checkedNote,
+  comesAlong,
   doubtNote,
   emailInvite,
   listFailedNote,
@@ -354,13 +355,16 @@ export function LobbyAdmin() {
 
   // A grant is said in the row, where its box keeps focus. A Member who can
   // open Minecraft Launcher now is asked for their player, by someone who
-  // can put it on the allowlist.
+  // can put it on the allowlist, also when the Launcher came with Minecraft
+  // Admin.
   const grant = async (m: Member, tool: string, granted: boolean) => {
     const p: Pending = { kind: "grant", email: m.email, tool, granted };
     const code = await change(p, () => setGrant(m.email, tool, granted));
     if (code === "busy" || code === null) return;
-    say(m.email, outcome(grantOutcome(m.email, toolName(tool), granted, code, listed(m.email)), p, m, code), false);
-    if (code === "" && granted && tool === MINECRAFT && allowlist) setAsking({ kind: "allowlist", email: m.email, ...NO_DRAFT });
+    const along = comesAlong(m, tool, granted);
+    const text = grantOutcome(m.email, toolName(tool), granted, code, listed(m.email), along && toolName(along));
+    say(m.email, outcome(text, p, m, code), false);
+    if (code === "" && granted && (tool === MINECRAFT || along === MINECRAFT) && allowlist) setAsking({ kind: "allowlist", email: m.email, ...NO_DRAFT });
   };
 
   // putOnAllowlist sends a Member's player to the allowlist, as the one

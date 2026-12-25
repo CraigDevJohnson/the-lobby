@@ -25,6 +25,7 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/members"
 	"github.com/CraigDevJohnson/the-lobby/internal/profile"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 )
 
 func main() {
@@ -91,6 +92,7 @@ func lambdaHandler(site *app.Site) func(context.Context, json.RawMessage) (any, 
 
 const usage = `usage:
   site member add <email> [tool ...]   invite a Member, or set their Tools
+                                       (minecraft-admin also gives minecraft, foundry-admin foundry)
   site member remove <email>           remove a Member (their Sign-in sessions stop working at once)
   site member list
   site profile kids [--out FILE] [--ca-file FILE]
@@ -130,6 +132,7 @@ func memberCommand(ctx context.Context, st store.Store, args []string) error {
 			return fmt.Errorf("%q is not an email address", args[1])
 		}
 		now := time.Now().UTC()
+		grants := tools.WithIncluded(args[2:])
 		// The write holds only if the table still has what was read here: no
 		// record for a new Member, or the same invitation of an existing one
 		// with the same Tools.
@@ -140,7 +143,7 @@ func memberCommand(ctx context.Context, st store.Store, args []string) error {
 		case errors.Is(err, store.ErrRemoving):
 			return errors.New("that address is still being removed, so nothing was written; run member remove for it again, then add it")
 		case errors.Is(err, store.ErrNotFound):
-			m, err = store.NewMember(email, args[2:], now)
+			m, err = store.NewMember(email, grants, now)
 			if err != nil {
 				return err
 			}
@@ -149,7 +152,7 @@ func memberCommand(ctx context.Context, st store.Store, args []string) error {
 			return err
 		default:
 			m.Email = email
-			m.Tools = args[2:]
+			m.Tools = grants
 			m.AddedAt = now
 		}
 		if m.Tools == nil {

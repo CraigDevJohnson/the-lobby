@@ -10,7 +10,7 @@ web
 
 The primary audience is people using the Tools: Craig, family, friends, and public Visitors using Let's Plan Soccer. They come to complete a task or reach something they use. Technical readers exploring how the Tools are built are a secondary audience. Craig confirmed this priority on 2026-10-07.
 
-A Visitor is not signed in. A Member is someone Craig has invited to at least one Tool, with access granted per Tool. Craig is the Owner and the only person who invites Members and grants access.
+A Visitor is not signed in. A Member is someone Craig has invited to at least one Tool, with access granted per Tool; an admin Tool also gives the Tool it runs (below). Craig is the Owner and the only person who invites Members and grants access.
 
 ## Product Purpose
 
@@ -49,7 +49,7 @@ The requirements below come from the earlier first-release baseline. The 2026-10
 - The Connected calendar changes only events the site added. Pressing Add again rewrites them and adds games posted since; a checked game the Member deleted comes back. The daily update rewrites a game only when the league moves it: it replaces that game whole, the Member's own changes to it included, and emails the Member what changed (ADR 0017). A game the Member deleted after the update added it or found it there stays deleted (one deleted before that comes back once, ADR 0015). When scores come, they belong in the title, so the Member's notes survive.
 - Disconnecting or switching calendars leaves the games already added (Craig, 2026-11-05). Preserve the disconnect and Google consent behavior recorded in the baseline and ADR 0007.
 - A one-day calendar notice tells a Member when a Team cannot be followed. A league outage gets a plain message and a link to the league, with an email alert to Craig. The page also shows the last known games from the archive, with the date they were last checked, up to seven days old (Craig, 2026-12-24, #342). Downloads, calendar links and calendar updates never use them.
-- Sign-in is invite-only. Members currently sign in with an emailed code. The 90-day Sign-in session renews on visits. Access is per Tool. The first release used Owner commands instead of an Owner screen; since 2026-11-15, Lobby Admin (`/lobby/admin`, the `lobby-admin` grant) is that screen, and the commands remain (ADR 0013).
+- Sign-in is invite-only. Members currently sign in with an emailed code. The 90-day Sign-in session renews on visits. Access is per Tool, with one rule Craig set on 2026-12-25 (#356): Minecraft Admin also gives Minecraft Launcher and Foundry Admin also gives Foundry, never the reverse. That Tool can't be taken while the admin Tool is held, and stays when the admin Tool is taken. The first release used Owner commands instead of an Owner screen; since 2026-11-15, Lobby Admin (`/lobby/admin`, the `lobby-admin` grant) is that screen, and the commands remain (ADR 0013).
 - A short privacy note explains the relevant data use. Removing a Member deletes their access record and Remembered teams. Output-button and calendar-client counts come from the site's own log lines, with no analytics service, and the page reports nothing. Only the totals outlast the logs, as a CloudWatch metric, for up to 15 months (Craig, 2026-12-25, #344). Member-link secrets must stay out of logs.
 
 These are agreed requirements, not a claim that all these capabilities are implemented. Detailed behavior remains in [the first-release baseline](docs/baseline.md) and [accepted decisions](docs/adr/).

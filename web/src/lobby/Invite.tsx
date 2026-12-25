@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
 import { emailProblem, MINECRAFT, type Pending, type Roster } from "./members";
+import { withIncluded } from "../tools";
 import { CopyInvite, EmailInvite } from "./CopyInvite";
 import { Jump, PlayerFields, rowOf, ToolBoxes } from "./parts";
 
@@ -27,7 +28,11 @@ export function Invite({
   onEmail: (email: string) => void;
 }) {
   const [email, setEmail] = useState("");
-  const [tools, setTools] = useState<string[]>([]);
+  const [ticked, setTicked] = useState<string[]>([]);
+  // What Add Member gives: the boxes ticked and the Tools that come with them.
+  // Unticking an admin Tool here takes back what it brought, since nothing is
+  // saved yet.
+  const tools = withIncluded(ticked);
   const [problem, setProblem] = useState("");
   const [edition, setEdition] = useState<Edition>("java");
   const [name, setName] = useState("");
@@ -57,7 +62,7 @@ export function Invite({
     }
     if (await onAdd(email, tools, typed ? { edition, name: typed } : undefined)) {
       setEmail("");
-      setTools([]);
+      setTicked([]);
       setEdition("java");
       setName("");
     }
@@ -99,7 +104,7 @@ export function Invite({
           <ToolBoxes
             checked={(tool) => tools.includes(tool)}
             busy={adding}
-            onToggle={(tool, on) => setTools((t) => (on ? [...t, tool] : t.filter((x) => x !== tool)))}
+            onToggle={(tool, on) => setTicked((t) => (on ? [...t, tool] : t.filter((x) => x !== tool)))}
           />
         </div>
         {asking && (
