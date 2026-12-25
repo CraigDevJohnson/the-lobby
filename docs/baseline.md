@@ -57,6 +57,7 @@ Craig confirmed the Member link's build (#53). A Remembered team follows on to t
 
 - A short plain-language privacy note linked from the footer. Removing a Member deletes their Remembered teams and access record.
 - A plain message, with a link to the league's site, when the league's schedule service is not answering. Craig gets an email alert. No automatic workarounds.
+- Changed by Craig, 2026-12-24 (#342): during an outage `/soccer` may show the last known games from the archive, always with the date they were last checked, on the page only and up to seven days old, counted from when the Team's division was last checked. Downloads, Session links, Member links, calendar adds and the daily update still wait for the league. Not built yet (#395, CraigDevJohnson/soccer#114).
 - Counts of which output button people press and which calendar app fetches each link, kept as log lines and queried when wanted. No analytics service. The Member link's secret stays out of the logs. Mentioned in the privacy note.
 
 ## How it is built
