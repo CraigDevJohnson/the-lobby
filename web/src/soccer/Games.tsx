@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   allGames,
   fieldName,
@@ -38,7 +38,7 @@ export function Games({
   onToggle: (gameId: string, on: boolean) => void;
   onRetry: (teamId: string) => void;
   // Asks the league again for every Team the outage touched.
-  lastKnown: { asking: boolean; stillDown: boolean; onRetry: () => void };
+  lastKnown: { asking: boolean; stillDown: boolean; leagueBack: boolean; onRetry: () => void };
   onRemove: (teamId: string) => void;
   // Looks up next Session's Teams for a Team whose Session has ended.
   onFindNextSession?: (teamID: string) => void;
@@ -58,10 +58,13 @@ export function Games({
   // for. Choices on the other Teams stay for when there is.
   const waiting = picks.teams.some(isLastKnown);
   const live = picks.teams.filter((t) => !isLastKnown(t));
-  // The notice leaves once the league answers, perhaps by itself. Focus moves
-  // only when it was on the notice.
+  // The notice's Retry leaves with it once the league answers.
   const title = useRef<HTMLHeadingElement>(null);
-  const keepFocus = useCallback(() => title.current?.focus({ preventScroll: true }), []);
+  const wasWaiting = useRef(waiting);
+  useEffect(() => {
+    if (wasWaiting.current && !waiting && document.activeElement === document.body) title.current?.focus({ preventScroll: true });
+    wasWaiting.current = waiting;
+  }, [waiting]);
 
   const games = allGames(live);
   const choosing = !waiting || games.length > 0;
@@ -95,7 +98,7 @@ export function Games({
           </p>
         )}
       </div>
-      {waiting && <LastKnownNotice {...lastKnown} onLeaveFocused={keepFocus} />}
+      {waiting && <LastKnownNotice {...lastKnown} />}
       <p className="visually-hidden" role="status">
         {message}
       </p>

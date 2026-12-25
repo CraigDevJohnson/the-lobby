@@ -22,8 +22,9 @@ export type LeagueWatch = {
 
 // Asks whether the league is answering and says when that changes. If the
 // question fails, nothing is known and nothing is said. onAnswering hears
-// every sign that the league answers, also when no warning showed.
-export function watchLeague(ask: () => Promise<boolean>, onDown: (down: boolean) => void, onAnswering = () => {}): LeagueWatch {
+// every sign that the league answers, also when no warning showed: "list" when
+// it is only the backend saying so, perhaps from a check it made earlier.
+export function watchLeague(ask: () => Promise<boolean>, onDown: (down: boolean) => void, onAnswering: (heard: Heard) => void = () => {}): LeagueWatch {
   let down = false;
   // Only the newest question counts, and none sent before the league
   // answered a lookup.
@@ -39,7 +40,7 @@ export function watchLeague(ask: () => Promise<boolean>, onDown: (down: boolean)
       (answering) => {
         if (id !== latest) return;
         set(!answering);
-        if (answering) onAnswering();
+        if (answering) onAnswering("list");
       },
       () => {},
     );
@@ -48,7 +49,7 @@ export function watchLeague(ask: () => Promise<boolean>, onDown: (down: boolean)
     if (heard === "team") {
       latest++;
       set(false);
-      onAnswering();
+      onAnswering(heard);
     } else if (down) {
       look();
     }

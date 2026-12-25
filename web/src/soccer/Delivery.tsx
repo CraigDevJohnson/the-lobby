@@ -111,12 +111,13 @@ const FAILED: Record<"file" | "link", { league: string; tool: string }> = {
   file: { league: "Your download can’t be made until it’s back.", tool: "Your download didn’t start." },
 };
 
-const WAITING = "Calendars wait until the league is back.";
+const waitingFor = (leagueBack?: boolean) =>
+  leagueBack ? "Calendars wait until you press Retry under Games." : "Calendars wait until the league is back.";
 
-function CalendarsWait() {
+function CalendarsWait({ leagueBack }: { leagueBack?: boolean }) {
   return (
     <div className="soccer-notice">
-      <p className="soccer-notice-title">{WAITING}</p>
+      <p className="soccer-notice-title">{waitingFor(leagueBack)}</p>
       <p>Last known games can be out of date, so they don’t go in a calendar. Calendars you’ve already set up keep their games.</p>
     </div>
   );
@@ -149,6 +150,7 @@ export function Delivery({
   onICloudChange,
   manageOnly,
   waiting,
+  leagueBack,
   onFindNextSession,
 }: {
   picks: Picks;
@@ -164,6 +166,8 @@ export function Delivery({
   // A chosen Team shows last known games, which never go in a calendar (#342).
   // Only what a Member manages in a connected calendar is offered until then.
   waiting?: boolean;
+  // The league answers again, so only Retry stands between them and live games.
+  leagueBack?: boolean;
   // Looks up next Session's Teams for chosen Teams whose Session has ended.
   onFindNextSession?: (teamIDs: string[]) => void;
 }) {
@@ -313,7 +317,7 @@ export function Delivery({
   }
 
   const blocked = waiting
-    ? WAITING
+    ? waitingFor(leagueBack)
     : failed
     ? `Games for ${failed.name} didn’t load. Retry or remove that Team first.`
     : pending ? `Waiting for games for ${pending.name}…`
@@ -398,7 +402,7 @@ export function Delivery({
           <span className="tool-step" aria-hidden="true">3</span>
           <span>Get your calendar</span>
         </h2>
-        <CalendarsWait />
+        <CalendarsWait leagueBack={leagueBack} />
       </section>
     );
   }
@@ -409,7 +413,7 @@ export function Delivery({
         <h2 id="deliver-title" tabIndex={-1} className="soccer-card-title">
           Connected calendar
         </h2>
-        {waiting && <CalendarsWait />}
+        {waiting && <CalendarsWait leagueBack={leagueBack} />}
         <p className="soccer-help">Google or iCloud Calendar can add new games for your remembered teams every day.</p>
         {manageCalendars.length > 1 && (
           <fieldset className="soccer-choice" disabled={calendarAction !== null}>

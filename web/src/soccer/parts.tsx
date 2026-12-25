@@ -1,5 +1,5 @@
 // Small pieces the Let's Plan Soccer sections share.
-import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
+import { useRef, type ReactNode, type Ref } from "react";
 import type { TeamSummary } from "./logic";
 
 // The league's own site, for when its schedule service is not answering.
@@ -94,26 +94,21 @@ export function LeagueWarning() {
 export function LastKnownNotice({
   asking,
   stillDown,
+  leagueBack,
   onRetry,
-  onLeaveFocused,
 }: {
   asking: boolean;
   stillDown: boolean;
+  // The page has heard the league answer since, for another Team perhaps.
+  leagueBack: boolean;
   onRetry: () => void;
-  // Called as the notice goes away with focus still on it.
-  onLeaveFocused: () => void;
 }) {
-  const notice = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const shown = notice.current;
-    return () => {
-      if (shown?.contains(document.activeElement)) onLeaveFocused();
-    };
-  }, [onLeaveFocused]);
+  const news = leagueBack ? "Press Retry for live games." : "";
+  const failed = leagueBack ? "Some games still didn’t load. Try again in a few minutes." : "Still no answer. Try again in a few minutes.";
   return (
-    <div ref={notice} className="soccer-notice soccer-alert" role="group" aria-labelledby="last-known-title">
+    <div className="soccer-notice soccer-alert" role="group" aria-labelledby="last-known-title">
       <p id="last-known-title" className="soccer-notice-title">
-        {LEAGUE_DOWN}
+        {leagueBack ? "The league’s schedule service is answering again." : LEAGUE_DOWN}
       </p>
       <p>
         Games marked “last checked” are the last ones known. Times may have changed and newer games may be missing. Check{" "}
@@ -123,7 +118,7 @@ export function LastKnownNotice({
         {asking ? "Checking…" : "Retry"}
         <span className="visually-hidden"> last known games</span>
       </button>
-      <p role="status">{stillDown && "Still no answer. Try again in a few minutes."}</p>
+      <p role="status">{stillDown ? failed : asking ? "" : news}</p>
     </div>
   );
 }
