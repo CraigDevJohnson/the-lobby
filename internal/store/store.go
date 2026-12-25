@@ -5,7 +5,8 @@
 // iCloud connections, and the games the daily update has added to each
 // calendar are kept here, so the soccer backend stores nothing (ADR 0011).
 // The family's wish lists are kept here too, one record each (ADR 0019), and
-// so are each Minecraft World's family goal and Build note.
+// so are each Minecraft World's family goal and Build note, and a Foundry
+// group's recap (ADR 0023).
 package store
 
 import (
@@ -43,14 +44,15 @@ var ErrMarkUnconfirmed = errors.New("the member's record may or may not be marke
 
 // ErrConflict is a Member write refused because the record is no longer what
 // the caller read: the address was added, removed or invited again since.
-// A wish list write answers it too, when the list is no longer at the
-// revision the caller read, or already exists for a create.
+// A wish list, goal or recap write answers it too, when the record is no
+// longer at the revision the caller read, or already exists for a create.
 var ErrConflict = errors.New("conflict")
 
-// ErrAccessChanged is a wish list write refused because the editor or
-// shopper is no longer the Member the request checked: removed, being
-// removed, invited again, or without a grant or a list to co-edit that the
-// change needs. A shopper is refused with it on their own personal list too.
+// ErrAccessChanged is a wish list, goal or recap write refused because the
+// Member making it is no longer the Member the request checked: removed,
+// being removed, invited again, or without a grant, a list to co-edit or a
+// recap to write that the change needs. A shopper is refused with it on
+// their own personal list too.
 var ErrAccessChanged = errors.New("access changed")
 
 // ErrWishPurchased is a purchase refused because other buyers already hold
@@ -365,24 +367,30 @@ type Store interface {
 	// read is left as it is, and the answer is ErrConflict: a late change
 	// never brings back a removed Member, replaces the new invitation's Tools
 	// and Generation, undoes a removal's mark, or puts back a grant that
-	// another writer gave or took meanwhile.
+	// another writer gave or took meanwhile. When m no longer has
+	// FoundryGrant and read had it, the same write withdraws the recap card
+	// that this membership published. A recap that can't be read, or that
+	// keeps changing meanwhile, leaves the Member as they were with an error
+	// that is not ErrConflict.
 	ReplaceMember(ctx context.Context, read, m Member) error
 	// DeleteMember first marks the Member's record as being removed, which
 	// ends their access at once (GetMember), and their personal wish list's
 	// public link with it. Then it stops their Member link, deletes their
 	// Let's Plan Soccer calendar, forgets their Google and iCloud access,
-	// deletes the personal wish list of the membership it marked, and
-	// deletes the record last, only while it is still the record it marked.
+	// deletes the personal wish list of the membership it marked, takes that
+	// membership out of the recap's group, dropping the draft and the
+	// published card if it was the group's writer, and deletes the record
+	// last, only while it is still the record it marked.
 	// If any of that fails, the marked record stays: the address can't be
 	// added again, and the removal can be tried again until it finishes. A
 	// removal that runs late, after the address was invited again, leaves
-	// the new membership's record and wish list alone. The membership's place
-	// among a managed list's co-editors stays until the list's co-editors are
-	// next set: it lets nobody edit, since the membership is gone and a new
-	// invitation has another generation. A removal that names
-	// grants in unless is refused while the record holds one of them,
-	// whether or not it is marked already: the mark checks it at the moment
-	// it is set, nothing is marked or deleted, and the answer is
+	// the new membership's record, wish list and place in the recap's group
+	// alone. The membership's place among a managed list's co-editors stays
+	// until the list's co-editors are next set: it lets nobody edit, since the
+	// membership is gone and a new invitation has another generation. A
+	// removal that names grants in unless is refused while the record holds
+	// one of them, whether or not it is marked already: the mark checks it at
+	// the moment it is set, nothing is marked or deleted, and the answer is
 	// ErrConflict. When the mark's own request fails the answer is
 	// ErrMarkUnconfirmed: the record may or may not be marked, and nothing
 	// after it is tried.
@@ -576,6 +584,34 @@ type Store interface {
 	// The record stays, one revision on, so a stale write can't follow a
 	// withdrawal. It doesn't check who left the note.
 	WithdrawMinecraftNote(ctx context.Context, by NoteEditor, world string, revision int64) (MinecraftNote, error)
+	// GetFoundryRecap is one group's recap, read by its own key. A group with
+	// no record answers one with nothing but its Group. A published card
+	// comes back only while the group's writer can still write: a current
+	// Member with FoundryGrant and a place in the group. Otherwise the answer
+	// is the recap with its card withdrawn now, and the record stays as it is.
+	GetFoundryRecap(ctx context.Context, group string) (FoundryRecap, error)
+	// SetFoundryRecapGroup is the Owner's change to the group, made to the
+	// recap as read and answered one revision on. Naming another writer or
+	// none drops the draft and withdraws the published card. Leaving the
+	// writer out of the Members withdraws the card alone. It holds only while
+	// by is still the Member checked with every grant in by.Need (else
+	// ErrAccessChanged) and the record is still at read's revision, none for
+	// 0 (else ErrConflict).
+	SetFoundryRecapGroup(ctx context.Context, by WishEditor, read FoundryRecap, to RecapGroupSettings, at time.Time) (FoundryRecap, error)
+	// SaveFoundryRecapDraft replaces the draft and changes nothing the
+	// group's players get. It holds only while by is a current Member with
+	// FoundryGrant and read's writer with a place in the group (else
+	// ErrAccessChanged), and the record is still at read's revision (else
+	// ErrConflict).
+	SaveFoundryRecapDraft(ctx context.Context, by RecapMember, read FoundryRecap, c RecapCard) (FoundryRecap, error)
+	// PublishFoundryRecap gives the group's players a copy of the draft, on
+	// the same conditions. A draft with an empty part answers
+	// ErrRecapIncomplete.
+	PublishFoundryRecap(ctx context.Context, by RecapMember, read FoundryRecap, at time.Time) (FoundryRecap, error)
+	// WithdrawFoundryRecap drops the published card and keeps the draft, on
+	// the same conditions. With no card published it answers
+	// ErrRecapNotPublished.
+	WithdrawFoundryRecap(ctx context.Context, by RecapMember, read FoundryRecap, at time.Time) (FoundryRecap, error)
 }
 
 // wishKey is where a wish list's record is kept: a managed list by its ID,

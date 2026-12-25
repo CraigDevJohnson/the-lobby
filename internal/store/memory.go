@@ -27,10 +27,14 @@ type Memory struct {
 	wishes   map[string]WishList      // by wishKey
 	goals    map[string]MinecraftGoal // by World
 	notes    map[string]MinecraftNote // by World
+	recaps   map[string]FoundryRecap  // by group
+	// Now is the clock the site's own withdrawals of a recap card take their
+	// time from. Nil means time.Now.
+	Now func() time.Time
 }
 
 func NewMemory() *Memory {
-	return &Memory{members: map[string]Member{}, removing: map[string]bool{}, sessions: map[string]Session{}, soccer: map[string]Soccer{}, links: map[string]string{}, google: map[string]Google{}, icloud: map[string]ICloud{}, wishes: map[string]WishList{}, goals: map[string]MinecraftGoal{}, notes: map[string]MinecraftNote{}}
+	return &Memory{members: map[string]Member{}, removing: map[string]bool{}, sessions: map[string]Session{}, soccer: map[string]Soccer{}, links: map[string]string{}, google: map[string]Google{}, icloud: map[string]ICloud{}, wishes: map[string]WishList{}, goals: map[string]MinecraftGoal{}, notes: map[string]MinecraftNote{}, recaps: map[string]FoundryRecap{}}
 }
 
 func (m *Memory) GetMember(_ context.Context, email string) (Member, error) {
@@ -85,6 +89,10 @@ func (m *Memory) ReplaceMember(_ context.Context, read, mem Member) error {
 		return ErrConflict
 	}
 	m.members[mem.Email] = mem
+	if losesFoundry(read, mem) {
+		losing := NewRecapMember(mem.Email, read.Generation)
+		m.recapWithMember(func(r FoundryRecap) FoundryRecap { return r.withoutFoundry(losing, m.now()) })
+	}
 	return nil
 }
 
@@ -112,6 +120,8 @@ func (m *Memory) DeleteMember(_ context.Context, email string, unless ...string)
 	delete(m.icloud, email)
 	if mem, ok := m.members[email]; ok {
 		delete(m.wishes, personalWishKey(email, mem.Generation))
+		removed := NewRecapMember(email, mem.Generation)
+		m.recapWithMember(func(r FoundryRecap) FoundryRecap { return r.withoutMember(removed, m.now()) })
 	}
 	delete(m.members, email)
 	delete(m.removing, email)

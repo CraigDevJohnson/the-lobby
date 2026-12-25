@@ -37,7 +37,7 @@ import (
 
 var (
 	emails   = []string{"ada@example.test", "bea@example.test", "cal@example.test"}
-	grants   = []string{"wish", "soccer", "lobby-admin"}
+	grants   = []string{"wish", "soccer", "lobby-admin", store.FoundryGrant}
 	listIDs  = []string{"11111111111111111111111111111111", "22222222222222222222222222222222"}
 	wishIDs  = []string{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cccccccccccccccccccccccccccccccc"}
 	addedAts = []int64{0, 1764590400, 1765139898}
@@ -48,6 +48,7 @@ var (
 	devices  = []useragent.Device{{}, {System: useragent.IPhone, Browser: useragent.HomeScreenApp}, {System: useragent.Mac}, {Browser: useragent.Firefox}}
 	secrets  = []string{"secret-one", "secret-two"}
 	worlds   = []string{"survival", "creative"}
+	groups   = []string{store.RecapGroup, store.RecapGroup, store.RecapGroup, "another-group"}
 	counters = []string{"diamond_ore", "logs", "mob_kills"}
 	changes  = []string{"The bridge has rails.", "The tower has a roof."}
 	steps    = []string{"", "Light the deck."}
@@ -99,6 +100,9 @@ func main() {
 		memory: store.NewMemory(), dynamo: store.NewDynamo(client, *table), client: client, table: *table,
 		marked: map[string]bool{},
 	}
+	// One clock for both stores, which stands still within a call.
+	now := func() time.Time { return base.Add(time.Duration(p.step) * time.Minute) }
+	p.memory.Now, p.dynamo.Now = now, now
 	for p.step = 1; p.step <= *steps && p.found < p.limit; p.step++ {
 		p.one()
 		if p.step%20 == 0 || p.step == *steps {
@@ -136,6 +140,7 @@ func class(err error) string {
 	}{
 		{store.ErrRemoving, "removing"}, {store.ErrNotFound, "not found"}, {store.ErrConflict, "conflict"},
 		{store.ErrAccessChanged, "access changed"}, {store.ErrWishPurchased, "purchased"}, {store.ErrWishHeld, "held"}, {store.ErrWishNotBuyer, "not buyer"},
+		{store.ErrRecapIncomplete, "incomplete"}, {store.ErrRecapNotPublished, "not published"},
 	} {
 		if errors.Is(err, each.err) {
 			return each.name
@@ -382,7 +387,13 @@ func (p *pair) one() {
 	if p.r.Intn(8) == 0 {
 		what = 30 + p.r.Intn(6)
 	}
+	// A recap is one record too, which changes to its writer change as well.
+	if p.r.Intn(8) == 0 {
+		what = 36
+	}
 	switch what {
+	case 36:
+		p.recap(email)
 	case 30, 31, 32:
 		p.goal(what, email)
 	case 33, 34, 35:
@@ -623,6 +634,114 @@ func (p *pair) note(what int, email string) {
 	}
 }
 
+// recap changes a Foundry group's recap, or the Member who writes it. The
+// record as read is the memory store's most of the time, and one revision off
+// otherwise. A group whose writer can't write is mostly given one who can, so
+// that cards are published for the other changes to withdraw.
+func (p *pair) recap(email string) {
+	read, _ := p.memory.GetFoundryRecap(p.ctx, pick(p, groups))
+	if p.r.Intn(8) == 0 {
+		read.Revision += int64(1 - 2*p.r.Intn(2))
+	}
+	by, at := read.Writer, pick(p, instants)
+	writer, _ := p.memory.GetMember(p.ctx, by.Email)
+	if by.Email == "" || p.r.Intn(8) == 0 {
+		by = p.membership(email)
+	}
+	what := p.r.Intn(12)
+	if !read.MayWrite(writer) && p.often() {
+		what = 0
+	}
+	switch what {
+	case 0, 1:
+		to := store.RecapGroupSettings{Name: pick(p, []string{"", "Lantern Road", " The  Hollow Bell "}), Writer: read.Writer}
+		if !read.MayWrite(writer) || p.r.Intn(4) == 0 {
+			to.Writer = p.membership(p.holder(store.FoundryGrant, email))
+		}
+		for _, each := range emails {
+			if p.often() || each == to.Writer.Email && p.often() {
+				to.Members = append(to.Members, p.membership(each))
+			}
+		}
+		if p.r.Intn(8) == 0 {
+			to.Writer = store.RecapMember{}
+		}
+		owner := p.editor(p.holder("lobby-admin", email), "lobby-admin")
+		p.same("SetFoundryRecapGroup", func(s store.Store) (any, error) { return s.SetFoundryRecapGroup(p.ctx, owner, read, to, at) })
+	case 2, 3:
+		p.saveDraft(by, read)
+	case 4, 5, 6, 7:
+		if len(read.Draft.Missing()) > 0 && p.often() {
+			p.saveDraft(by, read)
+			read, _ = p.memory.GetFoundryRecap(p.ctx, read.Group)
+		}
+		p.same("PublishFoundryRecap", func(s store.Store) (any, error) { return s.PublishFoundryRecap(p.ctx, by, read, at) })
+	case 8:
+		p.same("WithdrawFoundryRecap", func(s store.Store) (any, error) { return s.WithdrawFoundryRecap(p.ctx, by, read, at) })
+	case 9, 10:
+		without := writer
+		without.Tools = slices.DeleteFunc(slices.Clone(writer.Tools), func(g string) bool { return g == store.FoundryGrant })
+		p.same("ReplaceMember", func(s store.Store) (any, error) { return done(s.ReplaceMember(p.ctx, writer, without)) })
+	case 11:
+		if writer.Email == "" {
+			return
+		}
+		if p.r.Intn(2) == 0 {
+			p.mark(writer.Email)
+			p.same("GetFoundryRecap", func(s store.Store) (any, error) { return s.GetFoundryRecap(p.ctx, read.Group) })
+		}
+		delete(p.marked, writer.Email)
+		p.same("DeleteMember", func(s store.Store) (any, error) { return done(s.DeleteMember(p.ctx, writer.Email)) })
+	}
+}
+
+func (p *pair) saveDraft(by store.RecapMember, read store.FoundryRecap) {
+	card := store.RecapCard{Session: 1 + p.r.Intn(999), PlayedOn: "2026-12-12", LastDecision: "You kept the brass key.", Objective: "Reach the Hollow Bell.", OpenQuestion: "Who puts out the lanterns?"}
+	if p.r.Intn(8) == 0 {
+		card.Session, card.Objective = 0, ""
+	}
+	p.same("SaveFoundryRecapDraft", func(s store.Store) (any, error) { return s.SaveFoundryRecapDraft(p.ctx, by, read, card) })
+}
+
+// holder is an address whose Member holds this grant now, or other when there
+// is none and now and then.
+func (p *pair) holder(grant, other string) string {
+	for _, email := range emails {
+		if m, err := p.memory.GetMember(p.ctx, email); err == nil && slices.Contains(m.Tools, grant) && p.often() {
+			return email
+		}
+	}
+	return other
+}
+
+// membership is this address's membership now or, now and then, an earlier one.
+func (p *pair) membership(email string) store.RecapMember {
+	if p.r.Intn(10) == 0 {
+		return store.NewRecapMember(email, "earlier")
+	}
+	return store.NewRecapMember(email, p.member(email).Generation)
+}
+
+// keptRecap compares the groups' records as they are kept. A read alone would
+// not show a card that a withdrawal left behind, since the guard hides it.
+func (p *pair) keptRecap(group string) {
+	kept := p.memory.StoredFoundryRecap(group)
+	out, err := p.client.GetItem(p.ctx, &dynamodb.GetItemInput{TableName: aws.String(p.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: "recap#" + group}}, ConsistentRead: aws.Bool(true)})
+	if err != nil {
+		p.differ("reading a recap's record", "ok", "error: "+err.Error())
+		return
+	}
+	var item struct {
+		Draft    store.RecapCard  `dynamodbav:"draft"`
+		Shown    *store.RecapCard `dynamodbav:"shown"`
+		Revision int64            `dynamodbav:"revision"`
+	}
+	err = attributevalue.UnmarshalMap(out.Item, &item)
+	if m, d := answer([]any{kept.Draft, kept.Shown, kept.Revision}, nil), answer([]any{item.Draft, item.Shown, item.Revision}, err); m != d {
+		p.differ("a recap's record", m, d)
+	}
+}
+
 func (p *pair) findOrCreateDestination(from store.WishList, email string) store.WishList {
 	to := p.list()
 	if to.ID != from.ID || !p.often() {
@@ -829,6 +948,10 @@ func (p *pair) everything() {
 	for _, id := range listIDs {
 		p.same("WishCoEditors", func(s store.Store) (any, error) { return s.WishCoEditors(p.ctx, id) })
 	}
+	for _, group := range slices.Compact(slices.Clone(groups)) {
+		p.same("GetFoundryRecap", func(s store.Store) (any, error) { return s.GetFoundryRecap(p.ctx, group) })
+		p.keptRecap(group)
+	}
 	for _, id := range sessions {
 		p.same("GetSession", func(s store.Store) (any, error) { return s.GetSession(p.ctx, id) })
 	}
@@ -841,4 +964,4 @@ func (p *pair) everything() {
 }
 
 // storeMethods is how many methods store.Store has that storecheck knows of.
-const storeMethods = 49
+const storeMethods = 54

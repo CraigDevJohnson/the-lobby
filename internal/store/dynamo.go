@@ -33,10 +33,14 @@ import (
 // list with a public link also has wishlink#<digest of the link's token>, its
 // lookup, a list with holds has wishholds#<digest of the list's key>, which
 // holds them, and a managed list with co-editors has
-// wisheditors#<digest of the list's key>, which names them.
+// wisheditors#<digest of the list's key>, which names them. A Foundry group's
+// recap is one item, recap#<group>.
 type Dynamo struct {
 	client *dynamodb.Client
 	table  string
+	// Now is the clock the site's own withdrawals of a recap card take their
+	// time from. Nil means time.Now.
+	Now func() time.Time
 }
 
 func NewDynamo(client *dynamodb.Client, table string) *Dynamo {
@@ -267,6 +271,9 @@ func (d *Dynamo) CreateMember(ctx context.Context, m Member) error {
 // The Tools compare as a list, in order, as they were read. No Tools read
 // from an item that holds them as an empty list, as null, as one written
 // before #206 with none does, or not at all: each is what was read.
+// Taking Foundry's player grant away also withdraws the card its Member
+// published, in one transaction, so no group's players get a card whose
+// writer has lost the grant.
 func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
 	tools, err := attributevalue.Marshal(nonNil(read.Tools))
 	if err != nil {
@@ -286,7 +293,16 @@ func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
 	} else {
 		values[":generation"] = &types.AttributeValueMemberS{Value: read.Generation}
 	}
-	return d.putMember(ctx, m, condition, names, values)
+	if !losesFoundry(read, m) {
+		return d.putMember(ctx, m, condition, names, values)
+	}
+	put, err := d.memberPut(m, condition, names, values)
+	if err != nil {
+		return err
+	}
+	losing := NewRecapMember(m.Email, read.Generation)
+	return d.recapWithMember(ctx, "put member", func(r FoundryRecap) FoundryRecap { return r.withoutFoundry(losing, d.now()) },
+		heldAction{types.TransactWriteItem{Put: put}, ErrConflict})
 }
 
 // nonNil is tools as a list, never null: the store writes a Member's Tools
@@ -302,20 +318,16 @@ func nonNil(tools []string) []string {
 // table meets the condition: DynamoDB refusing it is ErrConflict. Like get,
 // any other failure names only the kind of record.
 func (d *Dynamo) putMember(ctx context.Context, m Member, condition string, names map[string]string, values map[string]types.AttributeValue) error {
-	m.Email = NormalizeEmail(m.Email)
-	if m.AddedAt.IsZero() {
-		m.AddedAt = time.Now().UTC()
-	}
-	item, err := attributevalue.MarshalMap(memberItem{ID: memberKey(m.Email), Kind: "member", Email: m.Email, Tools: nonNil(m.Tools), AddedAt: m.AddedAt.Format(time.RFC3339), Generation: m.Generation})
+	put, err := d.memberPut(m, condition, names, values)
 	if err != nil {
 		return err
 	}
 	_, err = d.client.PutItem(ctx, &dynamodb.PutItemInput{
-		TableName:                 aws.String(d.table),
-		Item:                      item,
-		ConditionExpression:       aws.String(condition),
-		ExpressionAttributeNames:  names,
-		ExpressionAttributeValues: values,
+		TableName:                 put.TableName,
+		Item:                      put.Item,
+		ConditionExpression:       put.ConditionExpression,
+		ExpressionAttributeNames:  put.ExpressionAttributeNames,
+		ExpressionAttributeValues: put.ExpressionAttributeValues,
 	})
 	var changed *types.ConditionalCheckFailedException
 	switch {
@@ -325,6 +337,26 @@ func (d *Dynamo) putMember(ctx context.Context, m Member, condition string, name
 		return fmt.Errorf("put member: %w", err)
 	}
 	return nil
+}
+
+// memberPut is the write of a Member's whole item, for putMember and for a
+// transaction.
+func (d *Dynamo) memberPut(m Member, condition string, names map[string]string, values map[string]types.AttributeValue) (*types.Put, error) {
+	m.Email = NormalizeEmail(m.Email)
+	if m.AddedAt.IsZero() {
+		m.AddedAt = time.Now().UTC()
+	}
+	item, err := attributevalue.MarshalMap(memberItem{ID: memberKey(m.Email), Kind: "member", Email: m.Email, Tools: nonNil(m.Tools), AddedAt: m.AddedAt.Format(time.RFC3339), Generation: m.Generation})
+	if err != nil {
+		return nil, err
+	}
+	return &types.Put{
+		TableName:                 aws.String(d.table),
+		Item:                      item,
+		ConditionExpression:       aws.String(condition),
+		ExpressionAttributeNames:  names,
+		ExpressionAttributeValues: values,
+	}, nil
 }
 
 func (d *Dynamo) DeleteMember(ctx context.Context, email string, unless ...string) error {
@@ -426,6 +458,10 @@ func (d *Dynamo) DeleteMember(ctx context.Context, email string, unless ...strin
 	// After the list, which no hold can be made on once it is gone.
 	if err := d.del(ctx, wishHoldsKey(key)); err != nil {
 		return fmt.Errorf("delete wishholds: %w", err)
+	}
+	removed := NewRecapMember(email, was.Generation)
+	if err := d.recapWithMember(ctx, "remove member from recap", func(r FoundryRecap) FoundryRecap { return r.withoutMember(removed, d.now()) }); err != nil {
+		return err
 	}
 	return d.deleteMarkedMember(ctx, email, was.Generation)
 }
@@ -1299,9 +1335,12 @@ func (d *Dynamo) changeWishes(ctx context.Context, operation string, c wishChang
 }
 
 func retryableWishWrite(err error) bool {
-	if errors.Is(err, ErrConflict) {
-		return true
-	}
+	return errors.Is(err, ErrConflict) || transactionConflict(err)
+}
+
+// transactionConflict reports whether DynamoDB canceled a transaction because
+// another write to one of its items was under way.
+func transactionConflict(err error) bool {
 	var canceled *types.TransactionCanceledException
 	return errors.As(err, &canceled) && slices.ContainsFunc(canceled.CancellationReasons, func(r types.CancellationReason) bool {
 		return aws.ToString(r.Code) == "TransactionConflict"
