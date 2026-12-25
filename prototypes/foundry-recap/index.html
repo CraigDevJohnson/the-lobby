@@ -129,13 +129,15 @@ let site = standIn(load());
 let from = 0;
 let lastAnswer = "";
 
-// What the writer publishes is kept in this browser, so a reader's tab shows
-// it. Anything unreadable there starts over from the prepared world.
+// The stand-in's world is kept in this browser, draft included, so a reader's
+// tab follows what the writer does in another. Anything unreadable there
+// starts over from the prepared world.
 function load() {
   const world = prepared();
   try {
     const kept = JSON.parse(localStorage.getItem(KEY));
-    if (kept?.v === 1 && kept.world.recap.draft && kept.world.recap.standing.kind && kept.world.host in HOSTS) {
+    const { recap, host } = kept.world;
+    if (kept.v === 1 && recap.group === SELECTED && recap.draft && recap.standing.kind && Object.hasOwn(HOSTS, host)) {
       for (const part of KEPT) world[part] = kept.world[part];
     }
   } catch {
@@ -150,6 +152,12 @@ function keep() {
   } catch {
     // Without storage this tab carries on by itself.
   }
+}
+
+// A change made outside "Ask the site" leaves its last answer out of date.
+function changed() {
+  lastAnswer = "";
+  keep();
 }
 
 const today = () => {
@@ -268,15 +276,16 @@ function standing(w, problem = "") {
     published: w.changed
       ? `Published ${stamp(at)}. Your group still sees that card, without the changes in your draft.`
       : `Published ${stamp(at)}. Your group sees exactly this.`,
-    withdrawn: `Withdrawn ${stamp(at)}. Your group sees no recap. Your draft is kept.`,
+    withdrawn: `Withdrawn ${stamp(at)}. Your group sees no recap. Only your draft is kept, and publishing sends it as the preview shows.`,
   };
+  // Where no card is out, the button names the session it would send. After
+  // a withdrawal that is the draft, which may not be the card withdrawn.
+  const publishes = kind === "published" ? "Publish these changes" : w.draft.session ? `Publish session ${w.draft.session}` : "Publish";
   return [
     el("p", { textContent: words[kind] }),
     problem && el("p", { className: "warn", role: "alert", textContent: problem }),
     el("div", { className: "row" },
-      (kind !== "published" || w.changed) && el("button", {
-        type: "button", className: "primary", textContent: kind === "published" ? "Publish these changes" : "Publish", onclick: () => change("publish"),
-      }),
+      (kind !== "published" || w.changed) && el("button", { type: "button", className: "primary", textContent: publishes, onclick: () => change("publish") }),
       kind === "published" && el("button", { type: "button", textContent: "Withdraw", onclick: () => change("withdraw") }),
     ),
   ];
@@ -287,7 +296,7 @@ function standing(w, problem = "") {
 function saveDraft() {
   const answer = site.request("PUT", "/api/foundry/recap/draft", { as: viewer, body: Object.fromEntries(new FormData($("draft"))) });
   if (answer.status !== 200) return draw();
-  keep();
+  changed();
   $("preview").replaceChildren(cardOf(answer.body.draft));
   $("standing").replaceChildren(...standing(answer.body));
   if (!solo) drawTester();
@@ -295,7 +304,7 @@ function saveDraft() {
 
 function change(action) {
   const answer = site.request("POST", `/api/foundry/recap/${action}`, { as: viewer });
-  keep();
+  changed();
   const gaps = answer.body?.missing?.map((part) => LABELS[part].toLowerCase()).join(", ");
   draw(answer.status === 200 ? "" : gaps ? `Not published. Still to fill in: ${gaps}.` : "That didn't work. Nothing changed.");
   $("standing")?.focus();
@@ -359,8 +368,8 @@ if (solo) {
     }));
   }
   $("viewer").onchange = (event) => { viewer = event.target.value; lastAnswer = ""; draw(); };
-  $("host").onchange = (event) => { site.world.host = event.target.value; keep(); draw(); };
-  $("broken").onchange = (event) => { site.world.recapBroken = event.target.checked; keep(); draw(); };
+  $("host").onchange = (event) => { site.world.host = event.target.value; changed(); draw(); };
+  $("broken").onchange = (event) => { site.world.recapBroken = event.target.checked; changed(); draw(); };
   $("reset").onclick = () => {
     try { localStorage.removeItem(KEY); } catch { /* nothing was kept */ }
     restart(prepared());
