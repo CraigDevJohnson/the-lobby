@@ -478,6 +478,16 @@ export function Privacy() {
                 months, and they hold nothing about who. Cloudflare and Amazon Web Services may keep their own records of
                 the requests they handle, under their own policies.
               </p>
+              <p>
+                The Lobby keeps recovery copies of its data for up to 35 days. Something deleted, such as a list, a
+                revoked share link or a removed Member’s calendar connections, can stay in those copies, and leaves
+                them within 35 days.
+              </p>
+              <p>
+                Craig uses a copy only to bring back a list lost by mistake and, if the whole database is lost, the
+                record of who is a Member. A copy is never used to bring back a revoked share link, a sign-in or
+                calendar access.
+              </p>
             </div>
           </section>
 
