@@ -52,7 +52,7 @@ func (t *Tool) move(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "choose two different lists")
 		return
 	}
-	by, ok := t.editor(w, m, from.Kind, to.Kind)
+	by, ok := t.editor(w, r, m, editLists, from, to)
 	if !ok {
 		return
 	}
