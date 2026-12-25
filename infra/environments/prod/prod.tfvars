@@ -12,6 +12,10 @@ access_team_domain    = "https://craigdevjohnson.cloudflareaccess.com"
 # From infra/bootstrap (output site_permissions_boundary_arns, key prod).
 permissions_boundary_arn = "arn:aws:iam::793680745829:policy/the-lobby-site-boundary-prod"
 
+# The account's alerts topic, which emails the Owner. The site's alarms notify
+# it (docs/pipeline.md, "When an alarm emails you"). Dev has no alarms.
+alert_topic_arn = "arn:aws:sns:us-west-2:793680745829:alerts"
+
 # The Tool backends the site calls with signed requests (ADR 0006), as in
 # dev.tfvars: each backend's Function URL and the ARN of the Lambda behind
 # it, named *-prod-* because the production site's permissions boundary

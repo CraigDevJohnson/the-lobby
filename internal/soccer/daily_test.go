@@ -2,6 +2,7 @@ package soccer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"net/http"
@@ -1256,5 +1257,34 @@ func TestDailyReadsTheBackendsOwnFile(t *testing.T) {
 	}
 	if len(m.mail.sent) != 1 || !strings.Contains(m.mail.sent[0].Body, "\nROVERS vs KICKERS, UNITED FC\n  Was: Sat, Nov 21 at 7:15 PM, Field 3\n  Now: Sun, Nov 22 at 6:30 PM, Field 1\n") {
 		t.Fatalf("emails sent: %+v", m.mail.sent)
+	}
+}
+
+// The alarm on the daily runs finds the closing lines by their text, so a
+// message changed only here would set it off every day.
+func TestTheDailyRunsAlarmCountsTheLinesTheRunsWrite(t *testing.T) {
+	alarms, err := os.ReadFile("../../infra/modules/site/alarms.tf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	onApple, _ := newDailySite(t)
+	onApple.run(t)
+	onGoogle, _ := googleDailySite(t)
+	googleGames(t, onGoogle, game{id: "123456"})
+	runGoogle(t, onGoogle)
+	for _, line := range []string{onApple.closing(), onGoogle.closing()} {
+		var run struct {
+			Msg     string
+			Healthy bool
+		}
+		if err := json.Unmarshal([]byte(line), &run); err != nil || !run.Healthy {
+			t.Errorf("a clean run's closing line isn't healthy: %s", line)
+		}
+		if want := `$.msg = \"` + run.Msg + `\"`; !strings.Contains(string(alarms), want) {
+			t.Errorf("alarms.tf has no %s", want)
+		}
+	}
+	if want := "$.healthy IS TRUE"; !strings.Contains(string(alarms), want) {
+		t.Errorf("alarms.tf has no %s", want)
 	}
 }
