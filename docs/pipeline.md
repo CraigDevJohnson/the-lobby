@@ -138,7 +138,17 @@ A line with `"msg":"start"` says which setting stopped the site from starting. I
 
 `site-prod-lambda-throttles` means that AWS refused to run the Lambda because all of its reserved concurrency was in use. The cap is `reserved_concurrent_executions` in `infra/modules/site/variables.tf`, a cost brake (ADR 0002).
 
-A refused request never reaches the site's log. Look for a 5xx in API Gateway's log group, `/aws/apigateway/site-prod-http`, and compare the times with the request lines in the site's log. The usual causes are a burst of requests, or a slow backend that holds each request open. The alarm clears after 5 minutes without a throttle. If normal use keeps setting it off, raise the cap.
+A refused request never reaches the site's log. Look for a 5xx in API Gateway's log group, `/aws/apigateway/site-prod-http`, and compare the times with the request lines in the site's log. Cloudflare's record of requests names them too, for someone who cannot read the logs: a refused request has an origin status of 503, and the requests of the same second show the burst it was part of.
+
+The usual causes:
+
+- A page that sends more than five requests together. Minecraft Admin did until #368.
+- A tab left open from before such a fix. A tab keeps the scripts it loaded, so it sends the old burst each time it is shown again, with no second try, until it is reloaded or closed. The burst has the old page's count of reads, and the browser asked for no page in the hours before it.
+- A first visit after a deploy, when the page's files are not yet in Cloudflare's cache (#378).
+- A stranger's scan for files such as `/.env`. The requests come by the hundred in a minute and most answer 404. The cap is doing its work, and nothing needs repair.
+- A slow backend that holds each request open.
+
+The alarm clears after 5 minutes without a throttle. If normal use keeps setting it off, raise the cap.
 
 ### Daily runs
 
