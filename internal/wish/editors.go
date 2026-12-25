@@ -48,13 +48,14 @@ func (t *Tool) showEditors(ctx context.Context, l store.WishList, m store.Member
 }
 
 // candidate is the membership this address has now, or false when it has
-// none that could be a co-editor.
+// none that could be a co-editor. A ManageGrant holder edits every managed
+// list already, so is never one.
 func (t *Tool) candidate(ctx context.Context, email string) (store.WishCoEditor, bool, error) {
 	m, err := t.Store.GetMember(ctx, email)
 	if errors.Is(err, store.ErrNotFound) {
 		return store.WishCoEditor{}, false, nil
 	}
-	return store.NewWishCoEditor(m.Email, m.Generation), slices.Contains(m.Tools, Grant), err
+	return store.NewWishCoEditor(m.Email, m.Generation), slices.Contains(m.Tools, Grant) && !slices.Contains(m.Tools, ManageGrant), err
 }
 
 // personalName is the name of e's personal list, or "" when they have none.

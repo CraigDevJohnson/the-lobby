@@ -1355,8 +1355,9 @@ func (d *Dynamo) writeList(add func(action types.TransactWriteItem, why error), 
 			}
 		}
 		// The co-editors ride on them too: a change to them advances the
-		// list's revision.
-		if !slices.Equal(stored.Editors, next.Editors) {
+		// list's revision. A new managed list deletes any left under its key,
+		// which the site from before co-editors leaves when it deletes a list.
+		if stored.ID == "" && next.Kind == WishManaged || !slices.Equal(stored.Editors, next.Editors) {
 			if len(next.Editors) == 0 {
 				add(types.TransactWriteItem{Delete: &types.Delete{TableName: aws.String(d.table), Key: itemKey(wishEditorsKey(key))}}, nil)
 			} else {

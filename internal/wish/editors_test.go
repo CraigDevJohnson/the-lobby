@@ -283,7 +283,7 @@ func (s *site) candidates(owner *http.Cookie, id string) (int64, []candidateJSON
 
 func TestTheOwnerChoosesAListsCoEditors(t *testing.T) {
 	h := newHousehold(t)
-	everyone := []candidateJSON{{Email: auntEmail}, {Email: kidEmail}, {Email: momEmail, Name: "Mom", Assigned: true}, {Email: ownerEmail}, {Email: sibEmail}}
+	everyone := []candidateJSON{{Email: auntEmail}, {Email: kidEmail}, {Email: momEmail, Name: "Mom", Assigned: true}, {Email: sibEmail}}
 	revision, got := h.candidates(h.owner, h.baby.ID)
 	if revision != h.baby.Revision || !slices.Equal(got, everyone) {
 		t.Fatalf("the candidates for Baby: %d %+v", revision, got)
@@ -314,6 +314,7 @@ func TestTheOwnerChoosesAListsCoEditors(t *testing.T) {
 		"an unknown address":          {h.setEditors(h.owner, h.baby, momEmail, "nobody@example.test"), http.StatusBadRequest, "bad_request"},
 		"a Member without the grant":  {h.setEditors(h.owner, h.baby, plainEmail), http.StatusBadRequest, "bad_request"},
 		"a Member being removed":      {h.setEditors(h.owner, h.baby, auntEmail), http.StatusBadRequest, "bad_request"},
+		"the Owner":                   {h.setEditors(h.owner, h.baby, ownerEmail), http.StatusBadRequest, "bad_request"},
 		"more than a list may have":   {h.setEditors(h.owner, h.baby, many...), http.StatusBadRequest, "bad_request"},
 		"no addresses":                {h.post(EditorsPath, h.owner, map[string]any{"id": h.baby.ID, "revision": h.baby.Revision}), http.StatusBadRequest, "bad_request"},
 		"an unsaved list":             {h.setEditors(h.owner, listJSON{ID: h.baby.ID}), http.StatusBadRequest, "bad_request"},
@@ -351,7 +352,7 @@ func TestTheOwnerChoosesAListsCoEditors(t *testing.T) {
 	if next.Revision != h.baby.Revision+1 || len(next.Wishes) != 2 {
 		t.Errorf("the list after the change: %+v", next)
 	}
-	if _, got := h.candidates(h.owner, h.baby.ID); !got[1].Assigned || !got[3].Assigned || got[0].Assigned || got[2].Assigned {
+	if _, got := h.candidates(h.owner, h.baby.ID); len(got) != 3 || !got[1].Assigned || !got[2].Assigned || got[0].Assigned {
 		t.Errorf("the candidates after the change: %+v", got)
 	}
 	if logged := h.log.String(); !strings.Contains(logged, "co-editors set") || strings.Contains(logged, "@") || strings.Contains(logged, h.baby.ID) {

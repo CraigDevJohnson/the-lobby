@@ -712,7 +712,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
               </button>
             </div>
           )}
-          {list?.editors && !lost && <p className="wish-edited-by">{editorsLine(list.editors, family.canManage)}</p>}
+          {list?.editors && !creating && !lost && <p className="wish-edited-by">{editorsLine(list.editors, family.canManage)}</p>}
           {list?.editable && !open && (
             <div id="wish-list-settings" className="wish-actions wish-list-settings" hidden={!settingsOpen}>
               <button id={`notes-${list.id}`} className="quiet-button" type="button" onClick={() => begin({ kind: "notes", list })}>

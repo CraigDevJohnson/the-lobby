@@ -266,7 +266,7 @@ function parseList(value: unknown): WishList | null {
   const received = editable && value.received !== undefined ? parseWishes(value.received, parseWishInput) : [];
   const share = value.share === undefined ? undefined : parseShare(value.share);
   const links = parseLinks(value.links);
-  const editors = value.editors === undefined ? undefined : parseEditors(value.editors);
+  const editors = editable && kind === "managed" && value.editors !== undefined ? parseEditors(value.editors) : undefined;
   if (wishes === null || received === null || share === null || links === null || editors === null) return null;
   return { id, kind, name, notes: notes ?? "", links, revision, editable, wishes, received, share, editors };
 }

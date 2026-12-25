@@ -85,7 +85,7 @@ No new permission and no table setting is needed. The previous version of the si
 
 ## Co-editors
 
-The Owner can name up to ten co-editors for one managed list (#262), so a second parent can keep a child's list without `lobby-admin`, which would also give them Lobby Admin and every other managed list. A co-editor needs the `wish` grant and a place on that list. They save, reorder, receive, share and move wishes on it as they do on their own list, and can move a wish between the two. Creating and deleting managed lists and naming co-editors still take `lobby-admin`, whose holder edits every managed list as before.
+The Owner can name up to ten co-editors for one managed list (#262), so a second parent can keep a child's list without `lobby-admin`, which would also give them Lobby Admin and every other managed list. A co-editor needs the `wish` grant and a place on that list. They save, reorder, receive, share and move wishes on it as they do on their own list, and can move a wish between the two. Creating and deleting managed lists and naming co-editors still take `lobby-admin`, whose holder edits every managed list as before. A `lobby-admin` holder is never offered or accepted as a co-editor.
 
 A co-editor is a membership, which is an address and the generation of its invitation. A person removed and invited again is a new membership and has to be named again.
 
@@ -101,4 +101,4 @@ Taking away a grant or removing a Member does not touch the editors items. Findi
 
 Members have no name, only an address, and ADR 0013 keeps addresses to Lobby Admin. The page names a list's co-editors to its editors by the names of their personal lists, which the family already sees, and counts those without one. It leaves out anyone who can no longer edit. Only the Owner's two routes for naming co-editors carry addresses.
 
-The previous version of the site does not know the editors item. While it runs, only `lobby-admin` edits managed lists. If it deletes a list, that list's editors item stays behind and nothing reads it, since a new list has a new ID.
+The previous version of the site does not know the editors item. While it runs, only `lobby-admin` edits managed lists. If it deletes a list, that list's editors item stays behind. Nothing reads it for a list with another ID, and creating a managed list deletes any editors item under its key in the same transaction, so a list made again under the same ID starts with no co-editors.

@@ -459,6 +459,9 @@ type Store interface {
 	// and only a wish new to the list takes l's. A received wish's ID among
 	// l's wishes is ErrConflict: a save never puts a received wish back or
 	// holds it twice.
+	// A co-editor creates nothing: a create by a by with CoEdits is
+	// ErrAccessChanged. A new managed list starts with no co-editors, whatever
+	// a list with its ID had before.
 	SaveWishList(ctx context.Context, by WishEditor, l WishList) (WishList, error)
 	// ChangeReceivedWish does action to target's wish wishID, and answers the
 	// list one revision on. It holds as SaveWishList does: a personal list is
@@ -688,6 +691,9 @@ func wishEdit(by WishEditor, l WishList, apply func(stored WishList) (WishList, 
 }
 
 func saveWish(by WishEditor, l WishList) (wishChange, error) {
+	if l.Revision == 0 && len(by.CoEdits) > 0 {
+		return wishChange{}, ErrAccessChanged
+	}
 	return wishEdit(by, l, func(stored WishList) (WishList, error) {
 		switch {
 		case l.Revision == 0 && stored.ID != "",

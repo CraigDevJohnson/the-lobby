@@ -80,7 +80,10 @@ export function ListEditors({ list, saving, onLoad, onSave, onCancel }: {
         editors. Editors see the names of each other’s wish lists, never an email address.
       </p>
       {problem && <p ref={alert} className="wish-problem" role="alert" tabIndex={-1}>{problem}</p>}
-      <p role="status">{!answer && "Checking who can edit this list…"}</p>
+      <p role="status">
+        {!answer && "Checking who can edit this list…"}
+        {answer?.kind === "ok" && members.length === 0 && "Nobody else has Wish Lists access yet."}
+      </p>
       {members.length > 0 && (
         <fieldset aria-describedby={about}>
           <legend>Choose up to {limit.editors} people with Wish Lists access</legend>

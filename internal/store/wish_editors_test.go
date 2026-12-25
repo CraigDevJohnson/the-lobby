@@ -314,6 +314,19 @@ func TestACoEditorsChangeIsHeldToTheirPlaceInTheTable(t *testing.T) {
 	}
 }
 
+func TestACoEditorsMoveBetweenManagedListsIsHeldToBoth(t *testing.T) {
+	d, tab, key := coEditTable(t)
+	grandpa := managedWishKey(wish2)
+	tab.items[grandpa] = managedItem(wish2, "Grandpa", 1, "", "")
+	tab.items[wishEditorsKey(grandpa)] = tab.items[key]
+	by := coEditor("kid@example.com", "first", listB, wish2)
+	_, _, err := d.MoveWish(context.Background(), by, babyRead, WishList{ID: wish2, Kind: WishManaged, Revision: 1}, wish3)
+	want := []string{kidFence + " AND contains(tools, wish)", "Update " + key + kidCoEdits, "Update " + wishEditorsKey(grandpa) + kidCoEdits}
+	if err != nil || len(tab.sent) != 1 || len(tab.sent[0]) != 5 || !slices.Equal(tab.sent[0][:3], want) {
+		t.Fatalf("move: %v, sent %q, want it to begin %q", err, tab.sent, want)
+	}
+}
+
 func TestTheCoEditorsAreWrittenWithTheirList(t *testing.T) {
 	ctx := context.Background()
 	d, tab, key := coEditTable(t)
@@ -344,6 +357,14 @@ func TestTheCoEditorsAreWrittenWithTheirList(t *testing.T) {
 	d, tab, _ = coEditTable(t)
 	if err := d.DeleteWishList(ctx, owner, babyRead); err != nil || len(tab.sent) != 1 || !slices.Equal(tab.sent[0], []string{ownerFence, "Delete " + baby + babyRevision, "Delete " + wishHoldsKey(baby), "Delete " + key}) {
 		t.Errorf("the list deleted: %v, sent %q", err, tab.sent)
+	}
+
+	// A new list takes no co-editors from one that had its ID before.
+	d, tab, _ = coEditTable(t)
+	again := managedWishKey(wish2)
+	want := []string{ownerFence, "Put " + again + " if attribute_not_exists(id)", "Delete " + wishEditorsKey(again)}
+	if _, err := d.SaveWishList(ctx, owner, WishList{ID: wish2, Kind: WishManaged, Name: "Again"}); err != nil || len(tab.sent) != 1 || !slices.Equal(tab.sent[0], want) {
+		t.Errorf("a new list: %v, sent %q, want %q", err, tab.sent, want)
 	}
 }
 

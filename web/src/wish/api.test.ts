@@ -483,13 +483,14 @@ test("a managed list's editors read as names and how many have none, for its edi
     lists: [
       { ...managed, editors: { names: ["Mom", "Grandma"], unnamed: 1 } },
       { ...managed, id: "3".repeat(32), editors: { names: [] } },
-      { ...managed, id: "4".repeat(32), editable: false },
+      { ...managed, id: "4".repeat(32), editable: false, editors: { names: ["Mom"] } },
+      { ...managed, id: "5".repeat(32), kind: "personal", editors: { names: ["Mom"] } },
     ],
     can_manage: false,
   });
   const result = await loadFamily();
   assert.equal(result.kind, "ok");
-  assert.deepEqual(result.value.lists.map((each) => each.editors), [{ names: ["Mom", "Grandma"], unnamed: 1 }, { names: [], unnamed: 0 }, undefined]);
+  assert.deepEqual(result.value.lists.map((each) => each.editors), [{ names: ["Mom", "Grandma"], unnamed: 1 }, { names: [], unnamed: 0 }, undefined, undefined]);
 });
 
 test("an answer with unreadable editors is refused", async (t) => {
