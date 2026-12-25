@@ -9,6 +9,7 @@ module "site" {
   origin_secret            = var.origin_secret
   zip_path                 = var.site_zip_path
   permissions_boundary_arn = var.permissions_boundary_arn
+  alert_topic_arn          = var.alert_topic_arn
 
   soccer_backend_url             = var.soccer_backend_url
   soccer_backend_function_arn    = var.soccer_backend_function_arn

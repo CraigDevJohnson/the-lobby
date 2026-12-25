@@ -141,6 +141,21 @@ func TestDailyGoogleCarriesManualNextSessionChoice(t *testing.T) {
 	}
 }
 
+// The Google client was replaced and Google refuses it (#184): the run stops
+// and is not healthy, and the Member's daily update stays on for the repair.
+func TestDailyGoogleStopsWhenGoogleRefusesTheSitesClient(t *testing.T) {
+	m, g := googleDailySite(t)
+	googleGames(t, m, game{id: "123456"})
+	g.clientForToken["refresh-1"] = "another-client"
+	c := runGoogle(t, m)
+	if !c.Daily || len(c.Written) != 0 || len(g.events[familyCalendar]) != 0 {
+		t.Fatalf("after refusal: daily %v, history %v, calendar %v", c.Daily, c.Written, g.events)
+	}
+	if line := m.closing(); !strings.Contains(line, `"skipped":0,"switched_off":0,"stopped":"Google refused the site's client",`) || !strings.HasSuffix(line, `"healthy":false}`) {
+		t.Fatalf("after refusal: closing line: %s", line)
+	}
+}
+
 func TestDailyGoogleRetriesAfterProviderLimitAndHonorsSwitchOff(t *testing.T) {
 	m, g := googleDailySite(t)
 	googleGames(t, m, game{id: "123456"}, game{id: "456789"})
@@ -149,10 +164,16 @@ func TestDailyGoogleRetriesAfterProviderLimitAndHonorsSwitchOff(t *testing.T) {
 	if !c.Daily || !slices.Equal(c.Written, uids("123456")) || len(g.events[familyCalendar]) != 1 {
 		t.Fatalf("after rate limit: history %v, calendar %v", c.Written, g.events)
 	}
+	if line := m.closing(); !strings.Contains(line, `"stopped":"Google said to slow down",`) || !strings.HasSuffix(line, `"email_failed":0,"healthy":false}`) {
+		t.Fatalf("after rate limit: closing line: %s", line)
+	}
 	g.onEventSave, g.limited = nil, false
 	c = runGoogle(t, m)
 	if !slices.Equal(c.Written, uids("123456", "456789")) || len(g.events[familyCalendar]) != 2 {
 		t.Fatalf("retry: history %v, calendar %v", c.Written, g.events)
+	}
+	if line := m.closing(); !strings.HasSuffix(line, `"email_failed":0,"healthy":true}`) {
+		t.Fatalf("retry: closing line: %s", line)
 	}
 
 	m.league.during = func() {

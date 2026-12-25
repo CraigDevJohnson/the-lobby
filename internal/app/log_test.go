@@ -44,6 +44,11 @@ func TestRequestLogHidesLinkTokens(t *testing.T) {
 			t.Fatalf("attribute %q carries the link's address: %q", k, s)
 		}
 	}
+	// The faults alarm finds the line by its message and reads its status
+	// (infra/modules/site/alarms.tf).
+	if got, want := line["msg"], "request"; got != want {
+		t.Fatalf("message logged as %q, want %q", got, want)
+	}
 	if got, want := line["status"], float64(http.StatusNoContent); got != want {
 		t.Fatalf("status logged as %v, want %v", got, want)
 	}

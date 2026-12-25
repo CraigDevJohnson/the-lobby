@@ -875,6 +875,108 @@ run "the_daily_icloud_update_runs_once_a_day" {
   }
 }
 
+run "no_alarm_without_an_alerts_topic" {
+  command = plan
+
+  assert {
+    condition = length(concat(
+      aws_cloudwatch_log_metric_filter.faults,
+      aws_cloudwatch_log_metric_filter.healthy_daily_runs,
+      aws_cloudwatch_metric_alarm.faults,
+      aws_cloudwatch_metric_alarm.lambda_errors,
+      aws_cloudwatch_metric_alarm.lambda_throttles,
+      aws_cloudwatch_metric_alarm.daily_runs,
+    )) == 0
+    error_message = "An environment that sets no alerts topic, as dev does not, must have no alarm and no metric filter (#260)."
+  }
+}
+
+run "production_alarms_email_the_owner" {
+  command = plan
+
+  variables {
+    environment     = "prod"
+    hostname        = "craigdevjohnson.com"
+    alert_topic_arn = "arn:aws:sns:us-west-2:123456789012:alerts"
+  }
+
+  assert {
+    condition = {
+      for alarm in concat(
+        aws_cloudwatch_metric_alarm.faults,
+        aws_cloudwatch_metric_alarm.lambda_errors,
+        aws_cloudwatch_metric_alarm.lambda_throttles,
+        aws_cloudwatch_metric_alarm.daily_runs,
+      ) :
+      alarm.alarm_name => "${alarm.namespace} ${alarm.metric_name}: ${alarm.statistic} ${alarm.comparison_operator} ${alarm.threshold} in ${alarm.evaluation_periods} x ${alarm.period}s, missing ${alarm.treat_missing_data}"
+      } == {
+      site-prod-faults           = "Lobby/Site/prod Faults: Sum GreaterThanOrEqualToThreshold 3 in 1 x 900s, missing notBreaching"
+      site-prod-lambda-errors    = "AWS/Lambda Errors: Sum GreaterThanOrEqualToThreshold 1 in 1 x 300s, missing notBreaching"
+      site-prod-lambda-throttles = "AWS/Lambda Throttles: Sum GreaterThanOrEqualToThreshold 1 in 1 x 300s, missing notBreaching"
+      site-prod-daily-runs       = "Lobby/Site/prod HealthyDailyRuns: Sum LessThanThreshold 2 in 25 x 3600s, missing breaching"
+    }
+    error_message = "Production must have exactly these four alarms, with these thresholds and this handling of missing data (#260)."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.daily_runs[0].datapoints_to_alarm == 25
+    error_message = "The daily alarm must need all 25 hours without two healthy runs, so one good hour a day keeps it quiet."
+  }
+
+  assert {
+    condition     = alltrue([for alarm in [aws_cloudwatch_metric_alarm.lambda_errors[0], aws_cloudwatch_metric_alarm.lambda_throttles[0]] : alarm.dimensions == tomap({ FunctionName = "site-prod-server" })])
+    error_message = "The two Lambda alarms must watch the site's own function."
+  }
+
+  assert {
+    condition = alltrue([
+      for alarm in concat(
+        aws_cloudwatch_metric_alarm.faults,
+        aws_cloudwatch_metric_alarm.lambda_errors,
+        aws_cloudwatch_metric_alarm.lambda_throttles,
+        aws_cloudwatch_metric_alarm.daily_runs,
+      ) :
+      alarm.alarm_actions == toset([var.alert_topic_arn]) && alarm.ok_actions == toset([var.alert_topic_arn])
+    ])
+    error_message = "Every alarm must notify the alerts topic when it fires and when it clears."
+  }
+
+  # Each description says: See "<section>" in docs/pipeline.md.
+  assert {
+    condition = alltrue([
+      for alarm in concat(
+        aws_cloudwatch_metric_alarm.faults,
+        aws_cloudwatch_metric_alarm.lambda_errors,
+        aws_cloudwatch_metric_alarm.lambda_throttles,
+        aws_cloudwatch_metric_alarm.daily_runs,
+      ) :
+      strcontains(file("../../../docs/pipeline.md"), "\n### ${regex("See \"([^\"]+)\" in docs/pipeline\\.md\\.$", alarm.alarm_description)[0]}\n")
+    ])
+    error_message = "Every alarm's description must end with the name of its section in docs/pipeline.md, and that section must exist."
+  }
+
+  assert {
+    condition = {
+      for filter in concat(aws_cloudwatch_log_metric_filter.faults, aws_cloudwatch_log_metric_filter.healthy_daily_runs) :
+      filter.name => [filter.log_group_name, filter.pattern, filter.metric_transformation[0].value, filter.metric_transformation[0].default_value]
+      } == {
+      site-prod-faults             = ["/aws/lambda/site-prod-server", "{ ($.msg = \"request\") && ($.status >= 500) }", "1", "0"]
+      site-prod-healthy-daily-runs = ["/aws/lambda/site-prod-server", "{ ($.msg = \"soccer: daily Google update\" || $.msg = \"soccer: daily iCloud update\") && ($.healthy IS TRUE) }", "1", "0"]
+    }
+    error_message = "The two metric filters must count 5xx request lines and healthy daily runs in the site Lambda's log, and report 0 when other lines arrive."
+  }
+}
+
+run "the_alerts_topic_must_be_an_sns_topic" {
+  command = plan
+
+  variables {
+    alert_topic_arn = "arn:aws:sqs:us-west-2:123456789012:alerts"
+  }
+
+  expect_failures = [var.alert_topic_arn]
+}
+
 run "production_routes_and_access_use_only_the_apex" {
   command = plan
 

@@ -1,8 +1,10 @@
 locals {
-  # Every resource of this site carries this tag (default_tags in
-  # providers.tf). The budget and the cost allocation tag key off it.
-  site_tag_key   = "Site"
-  site_tag_value = "craigdevjohnson.com"
+  # Every resource of this site carries both tags (default_tags in
+  # providers.tf). The budget filters on project (budget.tf).
+  site_tag_key      = "Site"
+  site_tag_value    = "craigdevjohnson.com"
+  project_tag_key   = "project"
+  project_tag_value = "the-lobby"
 
   github_oidc_host = "token.actions.githubusercontent.com"
 
