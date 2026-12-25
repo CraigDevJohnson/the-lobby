@@ -56,7 +56,7 @@ These are agreed requirements, not a claim that all these capabilities are imple
 
 ### Family Wish Lists
 
-A Member with the `wish` grant can read all family wish lists and edit their own. The Owner also manages named lists for family members who do not sign in. Each person has one ongoing list for gift ideas, with optional links and notes. Grant removal ends access. Membership removal deletes the personal list. The [design brief](.impeccable/surfaces/route-wish.md) records the full flow.
+A Member with the `wish` grant can read all family wish lists and edit their own. The Owner also manages named lists for family members who do not sign in, and can choose Members to edit each one. Each person has one ongoing list for gift ideas, with optional links and notes. Grant removal ends access. Membership removal deletes the personal list. The [design brief](.impeccable/surfaces/route-wish.md) records the full flow.
 
 ### Technical and release constraints
 

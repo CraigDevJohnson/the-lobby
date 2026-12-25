@@ -110,7 +110,11 @@ A wish list a Member creates and edits for themselves.
 
 **Managed list**
 
-A wish list the Owner creates and edits for a person who does not sign in.
+A wish list the Owner creates for a person who does not sign in. The Owner and its co-editors edit it.
+
+**Co-editor**
+
+A Member the Owner has named to edit one managed list. They change that list as they do their own, with Wish Lists access alone. Creating and deleting managed lists and naming co-editors stay with the Owner. The page calls them the list's editors.
 
 **Wish**
 

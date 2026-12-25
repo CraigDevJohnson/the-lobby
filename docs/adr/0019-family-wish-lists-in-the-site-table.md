@@ -7,7 +7,7 @@ date: 2026-11-27
 
 Wish Lists serves one invited family group with The Lobby's Sign-in session and per-Tool grants. On 2026-11-27, Craig chose to keep the lists in the site's existing DynamoDB table. This extends the exception to separate Tool backends in ADR 0001. A separate service would need its own deployment, storage, and access policy for a small collection of lists whose access and removal already belong to The Lobby.
 
-Each list has its own record. The wishes array stores the editor's order. The site checks the list's revision before writing so stale requests cannot overwrite newer changes. Every family read and editor write needs the `wish` grant. A Member edits their personal list, and the Owner edits managed lists for people who do not sign in. Taking away the grant ends access to the family directory and leaves the personal list visible to the family. Removing the Member deletes their personal list as part of the existing removal process. Managed lists belong to the family and survive removal of a Member.
+Each list has its own record. The wishes array stores the editor's order. The site checks the list's revision before writing so stale requests cannot overwrite newer changes. Every family read and editor write needs the `wish` grant. A Member edits their personal list. The Owner edits managed lists for people who do not sign in, and can name co-editors for each one. Taking away the grant ends access to the family directory and leaves the personal list visible to the family. Removing the Member deletes their personal list as part of the existing removal process. Managed lists belong to the family and survive removal of a Member.
 
 ## Share links and purchase marks
 
@@ -82,3 +82,23 @@ The list record is unchanged, so the largest list still measures 409,432 bytes. 
 The holds item carries `expires_at`, the time its latest hold ends, so the table's time to live setting, already on for that attribute for Sign-in sessions, removes an item whose holds have all ended. That is cleanup only. DynamoDB removes an expired item within days, and an item it has not yet removed still reads, so no read or write takes the table's word for whether a hold counts. A write that changes holds also drops the ones that ended. A removed Member's holds, and holds on a wish nobody can buy, stay until they end, a day at most.
 
 No new permission and no table setting is needed. The previous version of the site does not know the holds item. While it runs, a held unit can be bought and a hold is not shown, and a hold on a wish it removed comes back with the wish if the wish is put back before the hold ends.
+
+## Co-editors
+
+The Owner can name up to ten co-editors for one managed list (#262), so a second parent can keep a child's list without `lobby-admin`, which would also give them Lobby Admin and every other managed list. A co-editor needs the `wish` grant and a place on that list. They save, reorder, receive, share and move wishes on it as they do on their own list, and can move a wish between the two. Creating and deleting managed lists and naming co-editors still take `lobby-admin`, whose holder edits every managed list as before.
+
+A co-editor is a membership, which is an address and the generation of its invitation. A person removed and invited again is a new membership and has to be named again.
+
+The list record has 168 bytes of room at its largest, as Holds says, so three designs were weighed.
+
+- Co-editors in the list record. Ten of them take about 3 KB.
+- One record per assignment. The table has a hash key only and no index, so listing or deleting a list's co-editors needs a scan. The role has no ConditionCheck either.
+- One item beside each managed list, chosen. Its key is `wisheditors#` and the SHA-256 digest of the list's own key, as for the holds item. It keeps the co-editors as a string set and is deleted in the same transaction as its list. A list without co-editors has none. The largest measures about 3 KB (`TestTheLargestCoEditorsItemIsSmall`), and the list record is unchanged.
+
+Naming co-editors replaces the whole set at the list revision the Owner read, and advances that revision. The Owner's change and an edit to the list therefore order against each other like two edits. Every change by a co-editor carries a condition on the editors item in its own transaction, next to the one on their Member record. Taking someone off the list, taking away their `wish` grant, removing them or deleting the list ends their editing on the next request, and stops a change already past its access check. The condition rides on an update that changes nothing, as the Member check does, so no new permission is needed.
+
+Taking away a grant or removing a Member does not touch the editors items. Finding them would take a scan inside a removal, and an entry left behind lets nobody edit. It keeps the address in the table until the Owner next names that list's co-editors or deletes the list, and Privacy says so. A Member who gets the grant back edits again without being named again.
+
+Members have no name, only an address, and ADR 0013 keeps addresses to Lobby Admin. The page names a list's co-editors to its editors by the names of their personal lists, which the family already sees, and counts those without one. It leaves out anyone who can no longer edit. Only the Owner's two routes for naming co-editors carry addresses.
+
+The previous version of the site does not know the editors item. While it runs, only `lobby-admin` edits managed lists. If it deletes a list, that list's editors item stays behind and nothing reads it, since a new list has a new ID.
