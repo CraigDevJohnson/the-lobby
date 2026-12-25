@@ -22,6 +22,7 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/access"
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/useragent"
 )
 
 type fakeAccess struct{ emails map[string]string }
@@ -175,6 +176,66 @@ func TestVisitorThenMember(t *testing.T) {
 	}
 	if !cleared {
 		t.Fatalf("stale session cookie not cleared: %v", res.Cookies())
+	}
+}
+
+// Signing in on a browser that is already signed in takes the old Sign-in
+// session's place, so one browser is one device. Another browser's session
+// stays, a refused sign-in ends nothing, and a browser that changes hands
+// holds only the new Member's.
+func TestSigningInAgainReplacesTheBrowsersSession(t *testing.T) {
+	const kid, craig = "kid@example.com", "craig@example.com"
+	srv, st := newServer(t, fakeAccess{emails: map[string]string{"kid": kid, "craig": craig, "stranger": "nobody@example.com"}})
+	for _, email := range []string{kid, craig} {
+		_ = st.PutMember(t.Context(), store.Member{Email: email})
+	}
+	client := srv.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	signIn := func(token string, held []*http.Cookie) []*http.Cookie {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/signin", nil)
+		req.Header.Set(access.Header, token)
+		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0")
+		for _, c := range held {
+			req.AddCookie(c)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res.Cookies()
+	}
+	live := func() map[string]string {
+		t.Helper()
+		sessions, err := st.ListSessions(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		by := map[string]string{}
+		for _, s := range sessions {
+			by[s.ID] = s.Email
+			if want := (useragent.Device{System: useragent.Linux, Browser: useragent.Firefox}); s.Device != want {
+				t.Errorf("a session signed in with Firefox on Linux keeps %+v", s.Device)
+			}
+		}
+		return by
+	}
+
+	laptop, phone := signIn("kid", nil), signIn("kid", nil)
+	if got := live(); len(got) != 2 {
+		t.Fatalf("control, two browsers: %d sessions, want 2", len(got))
+	}
+	again := signIn("kid", phone)
+	if got := live(); len(got) != 2 || got[again[0].Value] != kid || got[laptop[0].Value] != kid {
+		t.Errorf("after the phone signed in again: %d sessions, want the laptop's and the phone's new one", len(got))
+	}
+	if got := signIn("stranger", again); len(got) != 0 || live()[again[0].Value] != kid {
+		t.Error("a refused sign-in ended the browser's session or set a cookie")
+	}
+	handed := signIn("craig", again)
+	if got := live(); len(got) != 2 || got[handed[0].Value] != craig || got[laptop[0].Value] != kid {
+		t.Errorf("after another Member signed in on the phone: %d sessions, want the laptop's and the new Member's", len(got))
 	}
 }
 

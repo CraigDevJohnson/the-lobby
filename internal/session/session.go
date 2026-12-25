@@ -37,7 +37,9 @@ func (m *Manager) now() time.Time {
 }
 
 // Start creates a session for the email, with the device the request says it
-// came from, and sets the cookie.
+// came from, and sets the cookie. It ends the session the browser had, if
+// any: the new cookie takes the old one's place, so that session would never
+// be used again, and would stand as a second device until it expired.
 func (m *Manager) Start(ctx context.Context, w http.ResponseWriter, r *http.Request, email string) (store.Session, error) {
 	member, err := m.Store.GetMember(ctx, email)
 	if err != nil {
@@ -55,6 +57,11 @@ func (m *Manager) Start(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		CreatedAt:        now,
 		ExpiresAt:        now.Add(Lifetime),
 		Device:           useragent.Parse(r.UserAgent()),
+	}
+	// The old one goes first, so a sign-in that fails part way and is tried
+	// again never leaves two.
+	if err := m.endHeld(ctx, r); err != nil {
+		return store.Session{}, err
 	}
 	if err := m.Store.PutSession(ctx, s); err != nil {
 		return store.Session{}, err
@@ -94,13 +101,22 @@ func (m *Manager) Current(ctx context.Context, w http.ResponseWriter, r *http.Re
 
 // End deletes the session and clears the cookie.
 func (m *Manager) End(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
-	c, err := r.Cookie(CookieName)
-	if err == nil && c.Value != "" {
-		if err := m.Store.DeleteSession(ctx, c.Value); err != nil && !errors.Is(err, store.ErrNotFound) {
-			return err
-		}
+	if err := m.endHeld(ctx, r); err != nil {
+		return err
 	}
 	m.setCookie(w, "", -time.Second)
+	return nil
+}
+
+// endHeld deletes the session the request's cookie names, if it has one.
+func (m *Manager) endHeld(ctx context.Context, r *http.Request) error {
+	c, err := r.Cookie(CookieName)
+	if err != nil || c.Value == "" {
+		return nil
+	}
+	if err := m.Store.DeleteSession(ctx, c.Value); err != nil && !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
 	return nil
 }
 

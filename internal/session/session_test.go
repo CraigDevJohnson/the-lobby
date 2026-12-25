@@ -223,6 +223,38 @@ func TestASessionKeepsWhatItsBrowserSaysItIs(t *testing.T) {
 	}
 }
 
+type failingDeletes struct{ store.Store }
+
+func (failingDeletes) DeleteSession(context.Context, string) error {
+	return errors.New("the table stopped answering")
+}
+
+// A sign-in that can't end the session the browser had fails with nothing
+// changed, so trying again can't leave a second one.
+func TestASignInThatCannotReplaceTheOldSessionChangesNothing(t *testing.T) {
+	ctx := context.Background()
+	kept := store.NewMemory()
+	_ = kept.PutMember(ctx, store.Member{Email: "craig@example.com"})
+	first := httptest.NewRecorder()
+	signin := httptest.NewRequest(http.MethodGet, "/signin", nil)
+	s, err := (&Manager{Store: kept}).Start(ctx, first, signin, "craig@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	signin.AddCookie(first.Result().Cookies()[0])
+	again := httptest.NewRecorder()
+	if _, err := (&Manager{Store: failingDeletes{kept}}).Start(ctx, again, signin, "craig@example.com"); err == nil {
+		t.Fatal("the sign-in succeeded")
+	}
+	if got := again.Result().Cookies(); len(got) != 0 {
+		t.Errorf("the failed sign-in set %d cookies", len(got))
+	}
+	if live, err := kept.ListSessions(ctx); err != nil || len(live) != 1 || live[0].ID != s.ID {
+		t.Errorf("%d sessions after, %v, want the first alone", len(live), err)
+	}
+}
+
 func TestNoCookie(t *testing.T) {
 	m := &Manager{Store: store.NewMemory()}
 	_, err := m.Current(context.Background(), httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
