@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref, type RefObject } from "react";
 import { divisionTeams, listDivisions, loadTeamOrLastKnown, searchTeams, ToolError, type FailureKind, type TeamSchedule } from "./api";
-import { checkTeamID, divisionLabels, hasNoGamesLeft, MAX_TEAMS, plural, type Division, type TeamSummary } from "./logic";
+import { checkTeamID, divisionLabels, hasNoGamesLeft, isLastKnown, MAX_TEAMS, plural, type Division, type TeamSummary } from "./logic";
 import { Dots, LeagueDown, LeagueWarning, TeamDetails, ToolDown } from "./parts";
 
 type Mode = "name" | "id" | "division";
@@ -361,7 +361,10 @@ export function Finder({
                       className="quiet-button soccer-add"
                       disabled={full}
                       onClick={() => {
-                        onAdd(t, results.schedule?.team.id === t.id ? results.schedule : undefined);
+                        // Last known games are read again: the league may be
+                        // back since, or the games too old.
+                        const ready = results.schedule;
+                        onAdd(t, ready?.team.id === t.id && !isLastKnown(ready) ? ready : undefined);
                         setCollapsedAdd(t);
                         // The pressed button folds away with the list.
                         requestAnimationFrame(() => (showMatches.current ?? summary.current)?.focus());
