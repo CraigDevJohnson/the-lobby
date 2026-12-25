@@ -29,8 +29,9 @@ import (
 // removes the reverse lookup of any legacy Member link. Each wish list is one
 // item, wish#managed#<id> or wish#personal#<generation>#<email> (wishKey). A
 // list with a public link also has wishlink#<digest of the link's token>, its
-// lookup, and a list with holds has wishholds#<digest of the list's key>,
-// which holds them.
+// lookup, a list with holds has wishholds#<digest of the list's key>, which
+// holds them, and a managed list with co-editors has
+// wisheditors#<digest of the list's key>, which names them.
 type Dynamo struct {
 	client *dynamodb.Client
 	table  string
@@ -963,6 +964,38 @@ func wishHoldsKey(listKey string) string {
 	return "wishholds#" + hex.EncodeToString(digest[:])
 }
 
+// wishEditorsItem is a managed list's co-editors, each as
+// WishCoEditor.member gives them. Like the holds, it is an item of its own so
+// the list's item stays at its size, written in the same transaction as the
+// list's (ADR 0019). A set cannot be empty, so a list without co-editors has
+// no item.
+type wishEditorsItem struct {
+	ID      string   `dynamodbav:"id"`
+	Kind    string   `dynamodbav:"kind"`
+	Members []string `dynamodbav:"members,stringset"`
+}
+
+func wishEditorsKey(listKey string) string {
+	digest := sha256.Sum256([]byte(listKey))
+	return "wisheditors#" + hex.EncodeToString(digest[:])
+}
+
+func newWishEditorsItem(listKey string, editors []WishCoEditor) wishEditorsItem {
+	it := wishEditorsItem{ID: wishEditorsKey(listKey), Kind: "wisheditors"}
+	for _, e := range editors {
+		it.Members = append(it.Members, e.member())
+	}
+	return it
+}
+
+func (it wishEditorsItem) editors() []WishCoEditor {
+	var editors []WishCoEditor
+	for _, member := range it.Members {
+		editors = append(editors, coEditorFrom(member))
+	}
+	return coEditorSet(editors)
+}
+
 func newWishHoldsItem(listKey string, holds map[string]map[string]int64) wishHoldsItem {
 	last := int64(0)
 	for _, each := range holds {
@@ -984,11 +1017,12 @@ func (d *Dynamo) ListWishLists(ctx context.Context) ([]WishList, error) {
 	p := dynamodb.NewScanPaginator(d.client, &dynamodb.ScanInput{
 		TableName:                 aws.String(d.table),
 		ConsistentRead:            aws.Bool(true),
-		FilterExpression:          aws.String("#kind = :member OR #kind = :wish OR #kind = :holds"),
+		FilterExpression:          aws.String("#kind = :member OR #kind = :wish OR #kind = :holds OR #kind = :editors"),
 		ExpressionAttributeNames:  map[string]string{"#kind": "kind"},
-		ExpressionAttributeValues: map[string]types.AttributeValue{":member": &types.AttributeValueMemberS{Value: "member"}, ":wish": &types.AttributeValueMemberS{Value: "wish"}, ":holds": &types.AttributeValueMemberS{Value: "wishholds"}},
+		ExpressionAttributeValues: map[string]types.AttributeValue{":member": &types.AttributeValueMemberS{Value: "member"}, ":wish": &types.AttributeValueMemberS{Value: "wish"}, ":holds": &types.AttributeValueMemberS{Value: "wishholds"}, ":editors": &types.AttributeValueMemberS{Value: "wisheditors"}},
 	})
 	holds := map[string]map[string]map[string]int64{}
+	editors := map[string][]WishCoEditor{}
 	for p.HasMorePages() {
 		page, err := p.NextPage(ctx)
 		if err != nil {
@@ -1022,6 +1056,12 @@ func (d *Dynamo) ListWishLists(ctx context.Context) ([]WishList, error) {
 					return nil, fmt.Errorf("list wish: %w", err)
 				}
 				holds[it.ID] = it.Holds
+			case kind.Value == "wisheditors":
+				var it wishEditorsItem
+				if err := attributevalue.UnmarshalMap(raw, &it); err != nil {
+					return nil, fmt.Errorf("list wish: %w", err)
+				}
+				editors[it.ID] = it.editors()
 			}
 		}
 	}
@@ -1034,7 +1074,7 @@ func (d *Dynamo) ListWishLists(ctx context.Context) ([]WishList, error) {
 			}
 		}
 		if key, err := wishKey(l.Kind, l.ID, l.Owner, l.OwnerGeneration); err == nil {
-			l.Holds = holds[wishHoldsKey(key)]
+			l.Holds, l.Editors = holds[wishHoldsKey(key)], editors[wishEditorsKey(key)]
 		}
 		out = append(out, l)
 	}
@@ -1050,8 +1090,8 @@ type wishLinkItem struct {
 	ListID  string `dynamodbav:"list_id"`
 }
 
-// getWishList is the list kept at key without its holds, or the zero WishList
-// for none.
+// getWishList is the list kept at key without its holds or co-editors, or the
+// zero WishList for none.
 func (d *Dynamo) getWishList(ctx context.Context, key string) (WishList, error) {
 	var it wishItem
 	if err := d.get(ctx, key, &it); err != nil && !errors.Is(err, ErrNotFound) {
@@ -1060,8 +1100,9 @@ func (d *Dynamo) getWishList(ctx context.Context, key string) (WishList, error) 
 	return it.list()
 }
 
-// getWish is the list kept at key with its holds, or the zero WishList for
-// none. Its holds are read after it, and only for a list that is there.
+// getWish is the list kept at key with its holds and co-editors, or the zero
+// WishList for none. Those are read after it, and only for a list that is
+// there.
 func (d *Dynamo) getWish(ctx context.Context, key string) (WishList, error) {
 	l, err := d.getWishList(ctx, key)
 	if err != nil || l.ID == "" {
@@ -1075,10 +1116,24 @@ func (d *Dynamo) getWish(ctx context.Context, key string) (WishList, error) {
 	default:
 		l.Holds = held.Holds
 	}
+	if l.Kind == WishManaged {
+		if l.Editors, err = d.WishCoEditors(ctx, l.ID); err != nil {
+			return WishList{}, err
+		}
+	}
 	return l, nil
 }
 
-// allowed reads each fence's Member, for an answer no transaction checked.
+func (d *Dynamo) WishCoEditors(ctx context.Context, listID string) ([]WishCoEditor, error) {
+	var it wishEditorsItem
+	if err := d.get(ctx, wishEditorsKey(managedWishKey(listID)), &it); err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	return it.editors(), nil
+}
+
+// allowed reads each fence's Member and the co-editors of each list the fence
+// names, for an answer no transaction checked.
 func (d *Dynamo) allowed(ctx context.Context, fences []wishFence) error {
 	for _, f := range fences {
 		m, err := d.GetMember(ctx, f.member.Email)
@@ -1089,6 +1144,15 @@ func (d *Dynamo) allowed(ctx context.Context, fences []wishFence) error {
 			return err
 		case m.Generation != f.member.Generation || !holds(m.Tools, f.member.Need):
 			return f.refused
+		}
+		for _, id := range f.member.CoEdits {
+			editors, err := d.WishCoEditors(ctx, id)
+			switch {
+			case err != nil:
+				return err
+			case !slices.Contains(editors, f.member.coEditor()):
+				return f.refused
+			}
 		}
 	}
 	return nil
@@ -1122,6 +1186,11 @@ func (d *Dynamo) MoveWish(ctx context.Context, by WishEditor, source, destinatio
 func (d *Dynamo) SetWishShare(ctx context.Context, by WishEditor, target WishList, share WishShare) (WishList, error) {
 	c, err := shareWish(by, target, share)
 	return d.changeWish(ctx, "share wish", c, err)
+}
+
+func (d *Dynamo) SetWishCoEditors(ctx context.Context, by WishEditor, target WishList, editors []WishCoEditor) (WishList, error) {
+	c, err := setCoEditors(by, target, editors)
+	return d.changeWish(ctx, "set wish co-editors", c, err)
 }
 
 func (d *Dynamo) SetWishPurchase(ctx context.Context, target WishList, token string, shopper *WishEditor, p WishPurchase) (WishList, error) {
@@ -1219,6 +1288,9 @@ func (d *Dynamo) writeWish(ctx context.Context, operation string, c wishChange, 
 	}
 	for _, f := range c.fences {
 		add(d.fence(f.member), f.refused)
+		for _, id := range f.member.CoEdits {
+			add(d.coEditFence(id, f.member.coEditor()), f.refused)
+		}
 	}
 	for i, key := range c.keys {
 		if err := d.writeList(add, key, stored[i], next[i]); err != nil {
@@ -1251,6 +1323,9 @@ func (d *Dynamo) writeList(add func(action types.TransactWriteItem, why error), 
 		// Always, since a hold made after the list was read does not stop the
 		// delete, and the holds must not outlive their list.
 		add(types.TransactWriteItem{Delete: &types.Delete{TableName: aws.String(d.table), Key: itemKey(holdsKey)}}, nil)
+		if stored.Kind == WishManaged {
+			add(types.TransactWriteItem{Delete: &types.Delete{TableName: aws.String(d.table), Key: itemKey(wishEditorsKey(key))}}, nil)
+		}
 	} else {
 		var links []string
 		if next.Links != nil && len(*next.Links) > 0 {
@@ -1277,6 +1352,19 @@ func (d *Dynamo) writeList(add func(action types.TransactWriteItem, why error), 
 					return err
 				}
 				add(types.TransactWriteItem{Put: &types.Put{TableName: aws.String(d.table), Item: held}}, nil)
+			}
+		}
+		// The co-editors ride on them too: a change to them advances the
+		// list's revision.
+		if !slices.Equal(stored.Editors, next.Editors) {
+			if len(next.Editors) == 0 {
+				add(types.TransactWriteItem{Delete: &types.Delete{TableName: aws.String(d.table), Key: itemKey(wishEditorsKey(key))}}, nil)
+			} else {
+				editors, err := attributevalue.MarshalMap(newWishEditorsItem(key, next.Editors))
+				if err != nil {
+					return err
+				}
+				add(types.TransactWriteItem{Put: &types.Put{TableName: aws.String(d.table), Item: editors}}, nil)
 			}
 		}
 	}
@@ -1366,5 +1454,22 @@ func (d *Dynamo) fence(by WishEditor) types.TransactWriteItem {
 		ConditionExpression:       aws.String(condition),
 		ExpressionAttributeNames:  names,
 		ExpressionAttributeValues: values,
+	}}
+}
+
+// coEditFence holds a wish list's transaction to a co-editor: still named by
+// the managed list's editors item, and so to a list that still has one. The
+// condition rides on an Update that changes nothing, as fence's does.
+func (d *Dynamo) coEditFence(listID string, editor WishCoEditor) types.TransactWriteItem {
+	return types.TransactWriteItem{Update: &types.Update{
+		TableName:                aws.String(d.table),
+		Key:                      itemKey(wishEditorsKey(managedWishKey(listID))),
+		UpdateExpression:         aws.String("SET #kind = :kind"),
+		ConditionExpression:      aws.String("contains(#members, :member)"),
+		ExpressionAttributeNames: map[string]string{"#kind": "kind", "#members": "members"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":kind":   &types.AttributeValueMemberS{Value: "wisheditors"},
+			":member": &types.AttributeValueMemberS{Value: editor.member()},
+		},
 	}}
 }

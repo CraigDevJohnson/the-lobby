@@ -46,8 +46,8 @@ var ErrConflict = errors.New("conflict")
 
 // ErrAccessChanged is a wish list write refused because the editor or
 // shopper is no longer the Member the request checked: removed, being
-// removed, invited again, or without a grant the change needs. A shopper is
-// refused with it on their own personal list too.
+// removed, invited again, or without a grant or a list to co-edit that the
+// change needs. A shopper is refused with it on their own personal list too.
 var ErrAccessChanged = errors.New("access changed")
 
 // ErrWishPurchased is a purchase refused because other buyers already hold
@@ -226,9 +226,13 @@ const (
 // ActiveHolds says which still keep a unit. A hold is never moved with a
 // wish: removing, receiving, restoring or moving it drops the wish's holds.
 //
-// Share, Received, Purchases, Holds, PurchaseRevision and the AddedAt of each
-// wish already on the list are the store's own: SaveWishList keeps what is
-// stored, whatever its argument holds.
+// Editors is a managed list's co-editors as SetWishCoEditors left them, some
+// of whom may have lost the grant or their membership since. A personal list
+// never has any.
+//
+// Share, Received, Purchases, Holds, Editors, PurchaseRevision and the
+// AddedAt of each wish already on the list are the store's own: SaveWishList
+// keeps what is stored, whatever its argument holds.
 type WishList struct {
 	ID               string
 	Kind             string
@@ -243,6 +247,7 @@ type WishList struct {
 	Share            WishShare
 	Purchases        map[string]map[string]int
 	Holds            map[string]map[string]int64
+	Editors          []WishCoEditor
 	PurchaseRevision int64
 }
 
@@ -324,13 +329,16 @@ type Hold struct {
 }
 
 // WishEditor is the Member changing a wish list, or shopping from it, as the
-// request's access check read them, and the grants the change needs. The
-// write holds only while their record is still that membership, is not being
-// removed and holds every grant in Need.
+// request's access check read them, the grants the change needs, and the IDs
+// of the managed lists it needs them to co-edit. The write holds only while
+// their record is still that membership, is not being removed and holds every
+// grant in Need, and while they are still a co-editor of every list in
+// CoEdits.
 type WishEditor struct {
 	Email      string
 	Generation string
 	Need       []string
+	CoEdits    []string
 }
 
 type Store interface {
@@ -361,7 +369,10 @@ type Store interface {
 	// If any of that fails, the marked record stays: the address can't be
 	// added again, and the removal can be tried again until it finishes. A
 	// removal that runs late, after the address was invited again, leaves
-	// the new membership's record and wish list alone. A removal that names
+	// the new membership's record and wish list alone. The membership's place
+	// among a managed list's co-editors stays until the list's co-editors are
+	// next set: it lets nobody edit, since the membership is gone and a new
+	// invitation has another generation. A removal that names
 	// grants in unless is refused while the record holds one of them,
 	// whether or not it is marked already: the mark checks it at the moment
 	// it is set, nothing is marked or deleted, and the answer is
@@ -439,11 +450,12 @@ type Store interface {
 	// SaveWishList writes l over the version the editor read, l.Revision,
 	// or creates it at revision 0, and answers it as saved, one revision on.
 	// A personal list is always by's own. The write holds only while by is
-	// still the Member checked, with every grant by.Need (else
-	// ErrAccessChanged), and the list still has l's ID and revision, or for
-	// a create there is no list there yet (else ErrConflict). It keeps the
-	// list's Share, its Received wishes, the marks on the wishes l still has,
-	// and no others. A wish the list already has keeps its stored AddedAt,
+	// still the Member checked, with every grant by.Need and a co-editor of
+	// every list in by.CoEdits (else ErrAccessChanged), and the list still
+	// has l's ID and revision, or for a create there is no list there yet
+	// (else ErrConflict). It keeps the list's Share, its Received wishes, its
+	// co-editors, the marks on the wishes l still has, and no others. A wish
+	// the list already has keeps its stored AddedAt,
 	// and only a wish new to the list takes l's. A received wish's ID among
 	// l's wishes is ErrConflict: a save never puts a received wish back or
 	// holds it twice.
@@ -459,14 +471,16 @@ type Store interface {
 	ChangeReceivedWish(ctx context.Context, by WishEditor, target WishList, wishID string, action ReceivedAction) (WishList, error)
 	// MoveWish appends an active wish to another list the same editor can
 	// change. Both lists advance one revision or neither changes. Only the
-	// moved wish loses its purchase marks. The membership and grants must
-	// still match (ErrAccessChanged). Both lists must be distinct, saved
-	// and current, and the wish must still be active (ErrConflict).
-	// A destination at capacity returns ErrListFull. A matching wish ID,
-	// including one in Received, returns ErrWishOnList.
+	// moved wish loses its purchase marks. The membership, grants and lists
+	// to co-edit must still match (ErrAccessChanged). Both lists must be
+	// distinct, saved and current, and the wish must still be active
+	// (ErrConflict). A destination at capacity returns ErrListFull. A matching
+	// wish ID, including one in Received, returns ErrWishOnList.
 	MoveWish(ctx context.Context, by WishEditor, source, destination WishList, wishID string) (from, to WishList, err error)
 	// DeleteWishList deletes the list l names by Kind, ID and Revision, with
-	// its marks and its public link, on the same conditions as SaveWishList.
+	// its marks, its public link and its co-editors, on the same conditions as
+	// SaveWishList. A co-editor deletes nothing: a by with CoEdits is
+	// ErrAccessChanged.
 	DeleteWishList(ctx context.Context, by WishEditor, l WishList) error
 	// GetSharedWishList is the list whose public link has this token. A
 	// token turned off or replaced answers ErrNotFound. So does a personal
@@ -482,6 +496,17 @@ type Store interface {
 	// when it has another revision or the token is another list's. A list
 	// shared that way already is left as it is, whatever its revision.
 	SetWishShare(ctx context.Context, by WishEditor, target WishList, share WishShare) (WishList, error)
+	// SetWishCoEditors makes editors the whole set of target's co-editors, and
+	// answers the list one revision on. It answers ErrAccessChanged as
+	// SaveWishList does, and to any by with CoEdits, since a co-editor names no
+	// others. It answers ErrNotFound when the list is gone or personal,
+	// ErrConflict when it has another revision, and an error of its own for
+	// more than MaxWishCoEditors. A list with that set already is left as it
+	// is, whatever its revision. It does not check that editors are Members.
+	SetWishCoEditors(ctx context.Context, by WishEditor, target WishList, editors []WishCoEditor) (WishList, error)
+	// WishCoEditors is the co-editors of the managed list with this ID, none
+	// when it has none or is not there.
+	WishCoEditors(ctx context.Context, listID string) ([]WishCoEditor, error)
 	// SetWishPurchase sets how many units of one of target's wishes the
 	// buyer holds, as p says, and leaves the list's Revision alone. A public
 	// caller gives the link's token, and a nil shopper for a guest. A
@@ -537,12 +562,14 @@ type Store interface {
 func wishKey(kind, id, email, generation string) (string, error) {
 	switch kind {
 	case WishManaged:
-		return "wish#managed#" + id, nil
+		return managedWishKey(id), nil
 	case WishPersonal:
 		return personalWishKey(email, generation), nil
 	}
 	return "", fmt.Errorf("wish list kind: %w", ErrNotFound)
 }
+
+func managedWishKey(id string) string { return "wish#managed#" + id }
 
 func personalWishKey(email, generation string) string {
 	return "wish#personal#" + generation + "#" + NormalizeEmail(email)
@@ -610,8 +637,8 @@ func changeOneList(apply func(stored WishList) (WishList, error)) func([]WishLis
 	}
 }
 
-// wishFence is a membership a change needs, and what the change answers
-// without it.
+// wishFence is a membership a change needs, with its grants and the lists it
+// co-edits, and what the change answers without it.
 type wishFence struct {
 	member  WishEditor
 	refused error
@@ -767,9 +794,12 @@ func wishAt(wishes []Wish, id string) int {
 }
 
 func deleteWish(by WishEditor, l WishList) (wishChange, error) {
-	if l.Revision < 1 {
+	switch {
+	case l.Revision < 1:
 		// No list is ever saved at revision 0.
 		return wishChange{}, ErrConflict
+	case len(by.CoEdits) > 0:
+		return wishChange{}, ErrAccessChanged
 	}
 	return wishEdit(by, l, func(stored WishList) (WishList, error) {
 		if stored.ID != l.ID || stored.Revision != l.Revision {
@@ -899,8 +929,8 @@ func (l WishList) purchased(p WishPurchase) (WishList, error) {
 
 // saved is l as a save by by writes it over stored: at the next revision, a
 // personal list as by's own, a managed list as nobody's, never with nil
-// wishes, and with stored's link, its Received wishes and its marks on the
-// wishes l has.
+// wishes, and with stored's link, its Received wishes, its co-editors and its
+// marks on the wishes l has.
 func (l WishList) saved(by WishEditor, stored WishList) WishList {
 	l.Revision++
 	l.Owner, l.OwnerGeneration = "", ""
@@ -935,7 +965,7 @@ func (l WishList) saved(by WishEditor, stored WishList) WishList {
 			l.Wishes[i].Quantity = stored.Wishes[prev].Quantity
 		}
 	}
-	l.Share, l.Received, l.Purchases, l.Holds, l.PurchaseRevision = stored.Share, stored.Received, stored.Purchases, stored.Holds, stored.PurchaseRevision
+	l.Share, l.Received, l.Purchases, l.Holds, l.Editors, l.PurchaseRevision = stored.Share, stored.Received, stored.Purchases, stored.Holds, stored.Editors, stored.PurchaseRevision
 	maps.DeleteFunc(l.Purchases, func(id string, _ map[string]int) bool {
 		return !slices.ContainsFunc(l.Wishes, func(w Wish) bool { return w.ID == id })
 	})
@@ -954,7 +984,7 @@ func (l WishList) clone() WishList {
 	if l.Links != nil {
 		l.Links = new(slices.Clone(*l.Links))
 	}
-	l.Wishes, l.Received, l.Purchases, l.Holds = slices.Clone(l.Wishes), slices.Clone(l.Received), maps.Clone(l.Purchases), maps.Clone(l.Holds)
+	l.Wishes, l.Received, l.Purchases, l.Holds, l.Editors = slices.Clone(l.Wishes), slices.Clone(l.Received), maps.Clone(l.Purchases), maps.Clone(l.Holds), slices.Clone(l.Editors)
 	for id, marks := range l.Purchases {
 		l.Purchases[id] = maps.Clone(marks)
 	}
