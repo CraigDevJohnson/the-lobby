@@ -103,6 +103,7 @@ function NoteCard({ id, name, card, now, board, say }: { id: string; name: strin
   const question = useRef<HTMLParagraphElement>(null);
   const withdraw = useRef<HTMLButtonElement>(null);
   const focusNext = useFocusNext();
+  const replaces = useId();
 
   // A press that came to nothing puts focus on why, unless the Member has
   // gone on to something else.
@@ -166,12 +167,16 @@ function NoteCard({ id, name, card, now, board, say }: { id: string; name: strin
                 {card.newer}
               </p>
             )}
-            {note && <p className="mcn-hint">{REPLACES}</p>}
+            {note && (
+              <p id={replaces} className="mcn-hint">
+                {REPLACES}
+              </p>
+            )}
             {field("changed", "What changed", 3, changed, WHERE_HINT)}
             {field("next", "Next step (optional)", 2, next)}
             {why}
             <div className="mcn-acts">
-              <button className="tactile tactile-small" type="submit" aria-disabled={busy ? true : undefined} data-busy={busy || undefined}>
+              <button className="tactile tactile-small" type="submit" aria-describedby={note ? replaces : undefined} aria-disabled={busy ? true : undefined} data-busy={busy || undefined}>
                 {busy ? "Leaving…" : card.newer && note ? "Leave mine instead" : "Leave note"}
               </button>
               <button className="quiet-button" type="button" aria-disabled={busy ? true : undefined} onClick={() => board.discard(id)}>
