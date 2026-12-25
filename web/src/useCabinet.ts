@@ -1,11 +1,12 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { ARROWS, glide, neighbour, type Box } from "./cabinet";
+import { ARROWS, glide, lights, neighbour, type Box, type LightFacts } from "./cabinet";
 
 // Brings The VIP Lobby's arcade cabinet to life. Picking a tile (pointer,
 // keyboard focus or an arrow key) closes the selector around it, plays its
-// glyph's move, runs the marquee and leans the joystick. Pressing Open flashes
+// glyph's move, races the marquee and leans the joystick. Pressing Open flashes
 // the marquee, presses the deck's button and makes the host jump; a moment
 // later the tile grows into a launch screen while the browser loads the Tool.
+// Left alone, only the marquee moves: lights() in cabinet.ts says when.
 //
 // The links work exactly as they would without any of this. Event handlers
 // only take notes and set timers; the drawing waits for the next animation
@@ -16,8 +17,8 @@ const GAP = 8; // px from a tile's edge to the outside of the selector's corners
 const SPREAD = 14; // how far out the corners start as the selector appears
 const SETTLE = 4; // px the selector may overshoot its tile, however far it travels
 const LEAD_MS = 50; // trailing corners follow the leading ones by up to this
-const PICK_CHASE_MS = 1300;
-const ARRIVAL_CHASE_MS = 2400;
+const PICK_RACE_MS = 1300;
+const ARRIVAL_RACE_MS = 2400;
 const GREET_AFTER_MS = 12000; // the host greets a pick again after this long without one
 const STICK_HOLD_MS = 140; // a little past the stick's 130ms push transition in styles.css
 const LAUNCH_AFTER_MS = 90; // lets the press read before the launch screen covers it
@@ -28,7 +29,7 @@ const TILE_LINE = 2; // the tile's navy outline
 const EXPO_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
 
 type Frame = { x0: number; y0: number; x1: number; y1: number };
-type Cabinet = { arrive(): void; destroy(): void };
+type Cabinet = { show(tools: boolean): void; destroy(): void };
 type Point = { x: number; y: number };
 
 const boxOf = (el: Element): Box => {
@@ -168,7 +169,7 @@ function setup(root: HTMLElement): Cabinet {
   const screen = root.querySelector<HTMLElement>(".lobby-collection");
   const marquee = root.querySelector<HTMLElement>(".lobby-marquee");
   const deck = root.querySelector<HTMLElement>(".cabinet-deck");
-  if (!screen || !marquee || !deck) return { arrive() {}, destroy() {} };
+  if (!screen || !marquee || !deck) return { show() {}, destroy() {} };
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const still = () => reduced.matches;
@@ -194,7 +195,7 @@ function setup(root: HTMLElement): Cabinet {
   let wanted: HTMLElement | null | undefined; // the next frame's pick (null releases)
   let pressWanted = false;
   let frameRequest = 0;
-  let marqueeTimer = 0;
+  let raceTimer = 0;
   let stickTimer = 0;
   let unpressTimer = 0;
   let launchTimer = 0;
@@ -338,13 +339,28 @@ function setup(root: HTMLElement): Cabinet {
 
   // ---------- The marquee, joystick and host ----------
 
-  function chase(ms: number) {
-    if (still()) return;
-    marquee!.dataset.marquee = "chase";
-    window.clearTimeout(marqueeTimer);
-    marqueeTimer = window.setTimeout(() => {
-      if (marquee!.dataset.marquee === "chase") delete marquee!.dataset.marquee;
-    }, ms);
+  // Everything the lights go by. Each change goes through light(), so the
+  // marquee can't be left showing something that is over.
+  const facts: LightFacts = { shown: false, paused: false, still: still(), inView: false, answer: null };
+
+  function light(change: Partial<LightFacts>) {
+    Object.assign(facts, change);
+    // An answer that can't show now is over: it must not play once the lights do.
+    if (facts.still || facts.paused) facts.answer = null;
+    const now = lights(facts);
+    if (now === "rest") delete marquee!.dataset.marquee;
+    else marquee!.dataset.marquee = now;
+  }
+
+  function race(ms: number) {
+    light({ answer: "race" });
+    window.clearTimeout(raceTimer);
+    raceTimer = window.setTimeout(() => light({ answer: null }), ms);
+  }
+
+  // A flash ends itself. The names match only the one still showing.
+  function onFlashEnd(e: AnimationEvent) {
+    if (e.animationName === `marquee-${facts.answer}`) light({ answer: null });
   }
 
   // The joystick leans from `from` toward `to` (screen points), then springs
@@ -420,7 +436,7 @@ function setup(root: HTMLElement): Cabinet {
     const glyph = card.querySelector(".tool-glyph");
     const move = glyph && MOVES[glyph.getAttribute("data-glyph") ?? ""];
     if (glyph && move) move(glyph);
-    chase(PICK_CHASE_MS);
+    race(PICK_RACE_MS);
     // A first pick leans the joystick from the middle of the cabinet.
     nudge(from, to);
     greet();
@@ -435,8 +451,8 @@ function setup(root: HTMLElement): Cabinet {
     if (pressed || still()) return;
     pressed = true;
     window.clearTimeout(unpressTimer);
-    window.clearTimeout(marqueeTimer);
-    marquee!.dataset.marquee = marquee!.dataset.marquee === "flash" ? "flash-again" : "flash";
+    window.clearTimeout(raceTimer);
+    light({ answer: facts.answer === "flash" ? "flash-again" : "flash" });
     deck!.dataset.button = "pressed";
     play(
       robot(),
@@ -571,7 +587,7 @@ function setup(root: HTMLElement): Cabinet {
     }
     for (const el of quieted) el.inert = false;
     quieted = [];
-    delete marquee!.dataset.marquee;
+    light({ answer: null });
     delete deck!.dataset.button;
     if (returnFocus?.isConnected) returnFocus.focus();
     returnFocus = null;
@@ -713,6 +729,9 @@ function setup(root: HTMLElement): Cabinet {
   resized.observe(screen);
   const changed = new MutationObserver(relayout);
   changed.observe(screen, { childList: true, subtree: true });
+  // The browser runs an endless animation out of view too, so the lights stop there.
+  const seen = new IntersectionObserver((entries) => light({ inView: entries[entries.length - 1].isIntersecting }));
+  seen.observe(marquee);
 
   const on: [EventTarget, string, EventListener, AddEventListenerOptions?][] = [
     [screen, "pointerover", onPointerOver as EventListener],
@@ -728,28 +747,32 @@ function setup(root: HTMLElement): Cabinet {
     [document, "keydown", onDocumentKeyDown as EventListener],
     [screen, "click", onClick as EventListener],
     [screen, "animationend", onAnimationEnd as EventListener],
+    [marquee, "animationend", onFlashEnd as EventListener],
+    [reduced, "change", () => light({ still: still() })],
     [window, "pageshow", onPageShow as EventListener],
   ];
   for (const [target, type, fn, options] of on) target.addEventListener(type, fn, options);
 
   return {
-    arrive() {
-      chase(ARRIVAL_CHASE_MS);
+    show(tools) {
+      light({ shown: tools, answer: null });
+      if (tools) race(ARRIVAL_RACE_MS);
     },
     destroy() {
       resized.disconnect();
       changed.disconnect();
+      seen.disconnect();
       for (const [target, type, fn, options] of on) target.removeEventListener(type, fn, options);
       cancelAnimationFrame(frameRequest);
-      for (const t of [marqueeTimer, stickTimer, unpressTimer, launchTimer, giveUpTimer]) window.clearTimeout(t);
+      for (const t of [raceTimer, stickTimer, unpressTimer, launchTimer, giveUpTimer]) window.clearTimeout(t);
       for (const el of quieted) el.inert = false;
       delete root.dataset.live;
     },
   };
 }
 
-// `ready` is true once the Member's Tools are on screen; the cabinet powers up
-// with a marquee chase each time they arrive.
+// `ready` is true while the Member's Tools are on screen. The marquee races
+// each time they arrive, and rests when a failed re-check takes them away.
 export function useCabinet(root: RefObject<HTMLElement | null>, ready: boolean) {
   const cabinet = useRef<Cabinet | null>(null);
 
@@ -764,6 +787,6 @@ export function useCabinet(root: RefObject<HTMLElement | null>, ready: boolean) 
   }, [root]);
 
   useEffect(() => {
-    if (ready) cabinet.current?.arrive();
+    cabinet.current?.show(ready);
   }, [ready]);
 }

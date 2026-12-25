@@ -1214,7 +1214,7 @@ a:hover {
 /* Three phases (CHASE_PHASES in cabinet.ts): the cycle is three steps and a
    bulb is lit for the first of them. The 36 bulbs divide by three, so the
    pattern runs seamlessly round the corner where it wraps. */
-.lobby-marquee[data-marquee="chase"] .marquee-bulb::after {
+.lobby-marquee[data-marquee="race"] .marquee-bulb::after {
   animation: marquee-chase calc(var(--step) * 3) step-end infinite;
   animation-delay: calc((var(--i) - var(--bulbs)) * var(--step));
 }

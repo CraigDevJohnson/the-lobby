@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHASE_PHASES, glide, MARQUEE, marquee, neighbour, type Box } from "./cabinet.ts";
+import { CHASE_PHASES, glide, lights, MARQUEE, marquee, neighbour, type Answer, type Box, type LightFacts } from "./cabinet.ts";
 
 const box = (left: number, top: number, width = 200, height = 200): Box => ({ left, top, width, height });
 
@@ -127,6 +127,26 @@ test("the lobby's marquee chases seamlessly and rests with every other bulb lit"
   const bulbs = [...MARQUEE.top, ...MARQUEE.right, ...MARQUEE.bottom, ...MARQUEE.left];
   assert.equal(bulbs.filter((b) => b.lit).length, MARQUEE.count / 2);
   for (const b of bulbs) assert.equal(b.lit, b.ring % 2 === 0);
+});
+
+// A Member's Tools on screen, the marquee in view, and nobody acting.
+const leftAlone: LightFacts = { shown: true, paused: false, still: false, inView: true, answer: null };
+const answers: Answer[] = ["race", "flash", "flash-again"];
+
+test("the lights chase slowly while the Tools are in view and nobody acts", () => {
+  assert.equal(lights(leftAlone), "idle");
+  assert.equal(lights({ ...leftAlone, shown: false }), "rest");
+  assert.equal(lights({ ...leftAlone, inView: false }), "rest");
+});
+
+test("an answer to the Member takes over from the idle chase", () => {
+  for (const answer of answers) assert.equal(lights({ ...leftAlone, answer }), answer);
+});
+
+test("paused, or under reduced motion, no light moves for anything", () => {
+  for (const stopped of [{ paused: true }, { still: true }]) {
+    for (const answer of [null, ...answers]) assert.equal(lights({ ...leftAlone, ...stopped, answer }), "rest");
+  }
 });
 
 const points = (easing: string) => {
