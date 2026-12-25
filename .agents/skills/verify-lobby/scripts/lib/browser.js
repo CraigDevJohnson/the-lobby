@@ -210,6 +210,13 @@ async function forget(page) {
   await page.send("Page.navigate", { url: "about:blank" });
 }
 
+// become gives the browser a Member's Sign-in session (memberSession), as a
+// sign-in on another tab does. The open page is not told.
+async function become(page, run, session) {
+  const [name, value] = session.split("=");
+  await page.cdp.send("Storage.setCookies", { cookies: [{ name, value, url: addressOf(run), httpOnly: true, sameSite: "Lax" }] }, undefined);
+}
+
 // drop stops the run's browser, so that the next browser command starts a new
 // one. A tab that no longer answers would hold up every command after it.
 async function drop(run) {
@@ -224,4 +231,4 @@ async function answers(run) {
   return (await statusOf(`http://127.0.0.1:${new URL(run.browser.ws).port}/json/version`)) === 200;
 }
 
-module.exports = { launchBrowser, forget, withPage, capture, browserCookies, covers, drop, answers };
+module.exports = { launchBrowser, forget, become, withPage, capture, browserCookies, covers, drop, answers };
