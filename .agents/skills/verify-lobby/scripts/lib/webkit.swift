@@ -1,6 +1,6 @@
 // Opens pages in WebKit, the engine of Safari, as this Mac has it. webkit.js
 // starts it and says why. A line in is an order and a line out is its answer:
-//   {"id": 1, "view": "a", "open": "http://127.0.0.1:8080/"}
+//   {"id": 1, "view": "a", "open": "http://127.0.0.1:8080/", "early": "a script for every page to run first"}
 //   {"id": 2, "view": "a", "read": "document.title"}
 //   {"id": 3, "view": "a", "close": true}
 import AppKit
@@ -17,11 +17,12 @@ func say(_ answer: [String: Any]) {
   FileHandle.standardOutput.write(line + Data("\n".utf8))
 }
 
-func open(_ address: URL, as view: String, rules: WKContentRuleList) {
+func open(_ address: URL, as view: String, early: String, rules: WKContentRuleList) {
   let setup = WKWebViewConfiguration()
   // A store of its own, so no view has a file from the one before.
   setup.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())
   setup.userContentController.add(rules)
+  setup.userContentController.addUserScript(WKUserScript(source: early, injectionTime: .atDocumentStart, forMainFrameOnly: true))
   setup.preferences.inactiveSchedulingPolicy = .none
   let size = NSRect(x: 0, y: 0, width: 1280, height: 900)
   let page = WKWebView(frame: size, configuration: setup)
@@ -38,7 +39,7 @@ func follow(_ order: [String: Any], rules: WKContentRuleList) {
   let id = order["id"]!
   let view = order["view"] as! String
   if let address = order["open"] as? String {
-    open(URL(string: address)!, as: view, rules: rules)
+    open(URL(string: address)!, as: view, early: order["early"] as! String, rules: rules)
     say(["id": id])
   } else if let expression = order["read"] as? String {
     (windows[view]!.contentView as! WKWebView).evaluateJavaScript(expression) { value, error in

@@ -29,7 +29,16 @@ const STYLES = "web/src/styles.css";
 const PAGE = "web/src/minecraft";
 const GROUPS = "web/vite.config.ts";
 const SHELL = "web/index.html";
+const FIRST = "lib/first.js";
 const WEBKIT = "lib/webkit.js";
+
+// A screen that asks for six more files as it starts, once the page has loaded.
+const SIX_MORE = `if (typeof window !== "undefined") {
+  if (document.readyState !== "complete") await new Promise((done) => addEventListener("load", done));
+  await Promise.all([import("../App"), import("../NotFound"), import("../Privacy"), import("../SignedOut"), import("../Account"), import("../Devices")]);
+}
+
+`;
 
 // A page that starts from copies of its files no more than once a minute.
 const ONCE_A_MINUTE = `if (starting) return;
@@ -67,6 +76,7 @@ const MUTATIONS = [
   [GROUPS, '?.[1] ?? "index";', '?.[1] ?? "react";', "first: /minecraft/admin waits for at most five files at once"],
   [SHELL, '<link rel="apple-touch-icon"', '<link rel="manifest" href="/manifest.webmanifest" />\n    <link rel="apple-touch-icon"', "first: /minecraft/admin waits for at most five files at once"],
   [SHELL, '<div id="root"', '<img src="/icon-192.png"><img src="/icon-512.png"><img src="/icon-maskable-512.png"><div id="root"', "first: /minecraft/admin waits for at most five files at once"],
+  [`${PAGE}/Admin.tsx`, "export function MinecraftAdmin(", `${SIX_MORE}export function MinecraftAdmin(`, "first: /minecraft/admin waits for at most five files at once"],
   [SHELL, 'rel: "manifest"', 'rel: "help"', "first: every page links the manifest once it has loaded"],
   [SHELL, 'addEventListener("vite:preloadError", () => start().catch(say));', "", "refused: /minecraft/admin opens after two refusals of Admin.js, loaded once"],
   [SHELL, 'target.id === "entry"', "false", "refused: /minecraft/admin opens after two refusals of index.js, loaded once"],
@@ -89,6 +99,7 @@ const MUTATIONS = [
   // Only Safari's engine keeps a refused file: over a reload, and for an import.
   [SHELL, "if (starting) return;", ONCE_A_MINUTE, "webkit: a third page's message opens it at the first press"],
   [SHELL, "copies[file] ?? name", "`${location.origin}/assets/${file}`", "webkit: /minecraft/admin opens after two refusals of index.js, loaded once"],
+  [FIRST, "now.drawn && ", "", "refused: a page with nothing drawn in it is not taken for open"],
   [WEBKIT, "`lobby-verify-webkit-${randomUUID()}`", '"lobby-verify-webkit"', "webkit: the helper leaves preferences it didn't make"],
   [WEBKIT, "parseInt(release, 10) < 23", "false", "helper: skips WebKit's checks on an older macOS, and says why"],
 
@@ -126,7 +137,10 @@ const MUTATIONS = [
   [ACCESS, 'if (name === "limit-off") {\n    limit = null;', 'if (name === "limit-off") {', "access: limit-off forwards every request again"],
   [ACCESS, "    spoil.times -= 1;\n", "", "access: refuses a file as often as it is told, as API Gateway does"],
   [ACCESS, 'query.get("times") ?? Infinity', 'query.get("times") ?? 1', "access: refuses a file for good when no number is given"],
-  [ACCESS, "if (spoil.page) page(", "if (false) page(", "access: answers a file with a page of its own"],
+  [ACCESS, 'comment(res, "text/plain")', 'comment(res, "text/javascript")', "access: answers a file wrongly in the ways it is told, one after another"],
+  [ACCESS, "...(spoiled.get(file) ?? []), ", "", "access: answers a file wrongly in the ways it is told, one after another"],
+  [ACCESS, '.write("/* ")', '.end("/* ")', "access: leaves a file unfinished, or unanswered, when it is told"],
+  [ACCESS, '"file-silent": () => {}', '"file-silent": refused', "access: leaves a file unfinished, or unanswered, when it is told"],
   [ACCESS, '!file.startsWith("/assets/") || ', "", "access: refuses a file it cannot read"],
   [ACCESS, "    spoiled.clear();\n", "", "access: file-forwarded forwards every file again"],
 

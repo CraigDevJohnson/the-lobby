@@ -36,13 +36,18 @@
 // it. The log has a line for each refusal, and each line under a limit says how
 // many slots were taken. With &warm=20 a slot takes 1000 ms only the first time,
 // as a Lambda does that has to start, and 20 ms each time after. With &jitter=20
-// each request arrives up to 20 ms late, by chance. Nothing is kept, so to the
-// site every view is one that Cloudflare has no copy for.
+// each request arrives up to 20 ms late, and no two in a row by the same time.
+// Nothing is kept, so to the site every view is one that Cloudflare has no copy
+// for.
 //
 // And it can spoil the page's own files, one address or several:
 // file-refused?path=/assets/app-1.js answers that 503, for the first two
-// requests with &times=2 and for good without. file-page?path=... answers 200
-// with a page of its own, for good. file-forwarded ends both, for every file.
+// requests with &times=2 and for good without. The others answer 200, sent the
+// same way: file-page with a page of the stand-in's own, file-text with a
+// comment as text/plain, and file-empty with the comment as a file of the right
+// type. file-part begins such a file and never ends it, and file-silent never
+// answers. More than one for the same file take effect one after another.
+// file-forwarded ends them all, for every file.
 //
 // The page that asks is on another site than The Lobby, as Cloudflare's is:
 // http://localhost:<port>, where The Lobby is http://127.0.0.1:<port>. Like
@@ -389,7 +394,24 @@ const errorStatusByRoute = new Map();
 // many more have answered before.
 let limit = null;
 
-// The files a recipe spoiled: how, and how many more times.
+// What API Gateway answers for a Lambda at its limit.
+function refused(res) {
+  res.writeHead(503, { "Content-Type": "application/json" });
+  res.end('{"message":"Service Unavailable"}');
+}
+
+// The ways to spoil a file, and the files a recipe spoiled: for each, one way
+// after another, with how many more times.
+const typeOf = (file) => (file.endsWith(".css") ? "text/css" : "text/javascript");
+const comment = (res, type) => res.writeHead(200, { "Content-Type": type }).end("/* unavailable */");
+const WAYS = {
+  "file-refused": refused,
+  "file-page": (res) => page(res, 200, "Not the file", "<h1>The stand-in for Cloudflare answered in place of the file</h1>"),
+  "file-text": (res) => comment(res, "text/plain"),
+  "file-empty": (res, file) => comment(res, typeOf(file)),
+  "file-part": (res, file) => res.writeHead(200, { "Content-Type": typeOf(file) }).write("/* "),
+  "file-silent": () => {},
+};
 const spoiled = new Map();
 
 // turn does what a knob asks and gives the words and the values for the log, or
@@ -405,19 +427,19 @@ function turn(name, query) {
     const warm = Number(query.get("warm") ?? hold);
     const jitter = Number(query.get("jitter") ?? 0);
     if (!Number.isInteger(at) || at < 1 || ![hold, warm, jitter].every((ms) => Number.isInteger(ms) && ms >= 0)) return null;
-    limit = { at, hold, warm, jitter, taken: 0, ready: 0 };
+    limit = { at, hold, warm, jitter, asked: 0, taken: 0, ready: 0 };
     return { did: "forwards only so many requests at a time", at, hold, warm, jitter };
   }
   if (name === "file-forwarded") {
     spoiled.clear();
     return { did: "forwards every file again" };
   }
-  if (name === "file-refused" || name === "file-page") {
+  if (Object.hasOwn(WAYS, name)) {
     const file = query.get("path") || "";
     const times = Number(query.get("times") ?? Infinity);
     if (!file.startsWith("/assets/") || !(times >= 1)) return null;
-    spoiled.set(file, { page: name === "file-page", times });
-    return { did: name === "file-page" ? "answers a file with its own page" : "refuses a file", file, times };
+    spoiled.set(file, [...(spoiled.get(file) ?? []), { way: name, times }]);
+    return { did: "spoils a file", file, way: name, times };
   }
   const [, which, action] = /^([a-z]+)-(page|forwarded)$/.exec(name) || [];
   const path = Object.hasOwn(routeByKnob, which || "") ? routeByKnob[which] : null;
@@ -467,12 +489,6 @@ const DROPPED = new Set([
   "upgrade",
 ]);
 
-// What API Gateway answers for a Lambda at its limit.
-function refused(res) {
-  res.writeHead(503, { "Content-Type": "application/json" });
-  res.end('{"message":"Service Unavailable"}');
-}
-
 async function forward(req, res, token) {
   const to = origin();
   if (!to) {
@@ -481,7 +497,9 @@ async function forward(req, res, token) {
     return;
   }
   const slots = limit;
-  if (slots?.jitter) await sleep(Math.random() * slots.jitter);
+  // The golden ratio's multiples keep apart, so any four in a row spread over
+  // more than half of the time.
+  if (slots?.jitter) await sleep(((slots.asked++ * 0.618034) % 1) * slots.jitter);
   if (slots && slots.taken >= slots.at) {
     refused(res);
     log(req, "refused past the limit", { status: 503, taken: slots.taken });
@@ -560,12 +578,11 @@ async function answer(req, res) {
     log(req, "answered in place of the site", { status: errorPage });
     return;
   }
-  const spoil = spoiled.get(pathname);
-  if (spoil && spoil.times > 0) {
+  const spoil = spoiled.get(pathname)?.find((each) => each.times > 0);
+  if (spoil) {
     spoil.times -= 1;
-    if (spoil.page) page(res, 200, "Not the file", "<h1>The stand-in for Cloudflare answered in place of the file</h1>");
-    else refused(res);
-    log(req, spoil.page ? "answered in place of the file" : "refused the file");
+    WAYS[spoil.way](res, pathname);
+    log(req, "spoiled the file", { way: spoil.way });
     return;
   }
   const app = appFor(pathname);

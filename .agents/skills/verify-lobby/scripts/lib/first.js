@@ -24,16 +24,20 @@ function named(html) {
 }
 
 // This runs in the page. It gives every file the browser asked the site for
-// until the load event, whatever named it, and the ones that a stylesheet asked
-// for, whenever that was. Answers of the API are not files.
+// until the load event, whatever named it, and every script and stylesheet
+// until React has started, since a screen can ask for more of them as it
+// starts. It also gives the ones that a stylesheet asked for, whenever that
+// was. Answers of the API are not files.
 const FILES = `(async () => {
   if (document.readyState !== "complete") await new Promise((done) => addEventListener("load", done));
   await document.fonts.ready;
   await new Promise((done) => setTimeout(done));
   const { loadEventStart } = performance.getEntriesByType("navigation")[0];
+  const reactStart = performance.getEntriesByName("started")[0]?.startTime ?? Infinity;
   const asked = performance.getEntriesByType("resource")
-    .map(({ name, initiatorType, startTime }) => ({ file: name.replace(location.origin, ""), sheet: initiatorType === "css", early: startTime < loadEventStart }))
-    .filter(({ file }) => /^[/](?!api[/]|cdn-cgi[/])/.test(file));
+    .map(({ name, initiatorType, startTime }) => ({ file: name.replace(location.origin, ""), sheet: initiatorType === "css", startTime }))
+    .filter(({ file }) => /^[/](?!api[/]|cdn-cgi[/])/.test(file))
+    .map((each) => ({ ...each, early: each.startTime < loadEventStart || (/[.](js|css)$/.test(each.file) && each.startTime < reactStart) }));
   const files = (wanted) => [...new Set(asked.filter(wanted).map(({ file }) => file))];
   return {
     page: files(({ sheet, early }) => early && !sheet),
@@ -58,32 +62,39 @@ const plainName = (file) => file.replace(/^.*\//, "").replace(/-[\w-]{8}(?=\.\w+
 
 // This runs in the page. It only looks, and leaves a mark, which a page that is
 // loaded again has lost. A page that React has not taken over answers no press,
-// however whole it looks, and one that it has taken over twice answers each twice.
+// however whole it looks, and one that it has taken over twice answers each
+// twice. React empties a page whose screen it cannot draw. What says that the
+// page is at work is a part marked busy, or a status that ends in "…".
 const LOOK = `(() => {
   const root = document.getElementById("root");
   const sheets = [...document.querySelectorAll("link[rel=stylesheet][href^='/assets/'], head > style")];
+  const busy = [...document.querySelectorAll("[aria-busy=true]")].map(({ localName }) => "<" + localName + " aria-busy>");
+  const statuses = [...document.querySelectorAll("[role=status]")].map((each) => each.innerText.trim()).filter((text) => text.endsWith("…"));
   return {
     page: root?.dataset.initial,
     started: Object.keys(root ?? {}).filter((key) => key.startsWith("__reactContainer$")).length === 1,
+    drawn: Boolean(root?.innerText.trim()),
     styled: sheets.length > 0 && sheets.every(({ sheet }) => sheet?.cssRules.length > 0),
     says: document.querySelector("[data-recover]")?.innerText ?? "",
-    still: document.querySelector(".lobby-status")?.innerText ?? "",
+    still: [...busy, ...statuses].join(" "),
     load: (window.lobbyVerify ??= Math.random()),
   };
 })()`;
 
-const opened = (now) => Boolean(now.page && now.started && now.styled && !now.says);
+const opened = (now) => Boolean(now.page && now.started && now.drawn && now.styled && !now.says);
 const gaveUp = (now) => Boolean(now.says);
 
 // A new person's view of a page in Chrome, with nothing kept from another.
-// before is given the empty tab, to change it before the page is in.
-async function chromeView(cdp, address, { cookies = {}, before = () => {} } = {}) {
+// before is given the empty tab, to change it before the page is in. early is a
+// script that every page in the tab runs before its own.
+async function chromeView(cdp, address, { cookies = {}, before = () => {}, early = "" } = {}) {
   const { origin } = new URL(address);
   const { browserContextId } = await cdp.send("Target.createBrowserContext");
   await cdp.send("Storage.setCookies", { browserContextId, cookies: Object.entries(cookies).map(([name, value]) => ({ name, value, url: origin })) });
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank", browserContextId });
   const page = await Page.attach(cdp, targetId, origin);
   await before(page);
+  if (early) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: early });
   await page.send("Page.navigate", { url: address });
   return {
     page,

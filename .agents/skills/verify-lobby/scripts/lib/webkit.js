@@ -68,9 +68,10 @@ async function launchWebKit(program, folder, logFile, started, preferences = pat
       child.stdin.write(`${JSON.stringify({ id: orders, ...what })}\n`);
     });
   return {
-    async view(address) {
+    // early is a script that every page of the view runs before its own.
+    async view(address, early = "") {
       const view = `${++views}`;
-      await order({ view, open: address });
+      await order({ view, open: address, early });
       return {
         read: async (expression) => JSON.parse(await order({ view, read: `JSON.stringify(${expression})` })),
         close: () => order({ view, close: true }),

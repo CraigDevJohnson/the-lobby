@@ -296,7 +296,8 @@ async function access(bench) {
   bench.is("access: a slot that has answered before takes the shorter time", warm.admitted.length === 4 && warm.admitted.every((each) => each.ms < HOLD), short(warm));
   await turn("limit?at=4&hold=0&jitter=1000");
   const spread = (await together()).admitted.map((each) => each.ms);
-  bench.is("access: a limit with jitter lets requests arrive apart", spread.length === 4 && Math.max(...spread) - Math.min(...spread) > 30, `in ${spread} ms`);
+  // The stand-in spreads any four in a row over at least 618 of the 1000 ms.
+  bench.is("access: a limit with jitter lets requests arrive apart", spread.length === 4 && Math.max(...spread) - Math.min(...spread) > 300, `in ${spread} ms`);
   // One that would refuse two of the four, were it still there.
   await turn(`limit?at=2&hold=${HOLD}`);
   await turn("limit-off");
@@ -319,11 +320,35 @@ async function access(bench) {
   await turn(`file-refused?path=${FILE}`);
   const good = await answers(FILE, 8);
   bench.is("access: refuses a file for good when no number is given", good.codes === "503 ".repeat(8).trim() && good.reached === 0, good.codes);
-  await turn(`file-page?path=${FILE}`);
-  const page = await answers(FILE, 2);
-  bench.is("access: answers a file with a page of its own", page.codes === "200 200" && page.reached === 0 && page.all.every((each) => /^text\/html/.test(each.headers["content-type"])), page.codes);
+  await turn("file-forwarded");
+  // Three ways one after another, for a script and for a stylesheet.
+  const came = [];
+  for (const file of [FILE, "/assets/a-12345678.css"]) {
+    for (const way of ["page", "text", "empty"]) await turn(`file-${way}?path=${file}&times=1`);
+    came.push(...(await answers(file, 4)).all.map((each) => `${each.status} ${/^[^;]*/.exec(each.headers["content-type"] ?? "")}`));
+  }
+  bench.is("access: answers a file wrongly in the ways it is told, one after another", came.join() === "200 text/html,200 text/plain,200 text/javascript,200 ,200 text/html,200 text/plain,200 text/css,200 ", came);
+  // What has come of an answer after half a second.
+  const progress = () =>
+    new Promise((resolve) => {
+      let state = "unanswered";
+      const req = http.get(edge.url + FILE, (res) => {
+        state = "unfinished";
+        res.on("error", () => {}).on("end", () => resolve("whole")).resume();
+      });
+      req.on("error", () => {});
+      setTimeout(() => {
+        resolve(state);
+        req.destroy();
+      }, 500);
+    });
+  await turn(`file-part?path=${FILE}&times=1`);
+  await turn(`file-silent?path=${FILE}&times=1`);
+  const states = [await progress(), await progress(), await progress()];
+  bench.is("access: leaves a file unfinished, or unanswered, when it is told", states.join() === "unfinished,unanswered,whole", states);
   const unread = await Promise.all(["file-refused", "file-refused?path=/wish", `file-refused?path=${FILE}&times=0`, `file-refused?path=${FILE}&times=few`].map(turn));
   bench.is("access: refuses a file it cannot read", unread.every((each) => each.status === 404), unread.map((each) => each.status));
+  await turn(`file-refused?path=${FILE}`);
   await turn("file-forwarded");
   const back = await answers(FILE, 1);
   bench.is("access: file-forwarded forwards every file again", back.codes === "200" && back.reached === 1, back.codes);
@@ -1155,10 +1180,11 @@ const LIMITS = [
 
 // lanes does each job behind an Access stand-in that no other job is behind,
 // since a limit counts everybody's requests. The first is always behind the
-// site's own, whose sign-in the site takes.
-async function lanes(bench, { edge, originFile, secrets, list }, jobs) {
+// site's own, whose sign-in the site takes. Jobs that mostly wait can be done
+// more at a time.
+async function lanes(bench, { edge, originFile, secrets, list }, jobs, abreast = 5) {
   const edges = [edge];
-  while (edges.length < 5) edges.push(await edgeFor(bench, originFile, secrets, list));
+  while (edges.length < abreast) edges.push(await edgeFor(bench, originFile, secrets, list));
   const left = [...jobs];
   await Promise.all(
     edges.map(async ({ url }) => {
@@ -1187,6 +1213,7 @@ async function first(bench) {
   const cookies = { devices: { CF_Authorization: (await site.edge.signIn("admin", "adult@example.test")).token }, checking: { site_session: session }, "signed-out": { site_signed_out: "1" } };
   const routes = { welcome: "/", checking: "/", "not-found": "/nope" };
   const visits = Object.entries(PAGES).map(([page, { path: at }]) => ({ page, at: at || page, route: at || routes[page], cookies: cookies[page] }));
+  const show = (visit, url) => chromeView(cdp, url + visit.route, { cookies: visit.cookies });
   // The site has another file of this one for a Member.
   visits.push({ page: "soccer", at: "/soccer for a Member", route: "/soccer", cookies: { site_session: session } });
   // First, so that it is behind the site's own Access stand-in.
@@ -1199,7 +1226,7 @@ async function first(bench) {
     site,
     visits.map((visit) => async (url, turn) => {
       const view = async () => {
-        const shown = await chromeView(cdp, url + visit.route, { cookies: visit.cookies });
+        const shown = await show(visit, url);
         const seen = await watch(shown, (now) => opened(now) && now.page === visit.page);
         const asked = await shown.read(FILES).catch(() => null);
         await shown.close();
@@ -1207,16 +1234,26 @@ async function first(bench) {
       };
       visit.free = await view();
       const Cookie = Object.entries(visit.cookies ?? {}).map(([name, value]) => `${name}=${value}`).join("; ");
-      visit.names = named((await ask(url, "GET", visit.route, { headers: { Cookie } })).body);
+      visit.html = (await ask(url, "GET", visit.route, { headers: { Cookie } })).body;
+      visit.names = named(visit.html);
       visit.limited = [];
       for (const [, limit] of LIMITS) {
         await limitNext(turn, limit);
         visit.limited.push(await view());
       }
       await turn("limit-off");
-      for (const file of [...visit.names.scripts, ...visit.names.sheets]) await turn(`file-refused?path=${file}&times=2`);
+      for (const file of [...visit.names.scripts, ...visit.names.sheets]) await turn(spoil("refused", file, 2));
       visit.refused = await view();
       await turn("file-forwarded");
+    }),
+  );
+  // The script that every page shares, refused for good to all of them at once.
+  await ask(site.edge.url, "POST", `/cdn-cgi/stand-in/${spoil("refused", [...visits[0].names.scripts][0])}`);
+  await Promise.all(
+    visits.map(async (visit) => {
+      const shown = await show(visit, site.edge.url);
+      visit.said = await watch(shown, gaveUp, LONGEST);
+      await shown.close();
     }),
   );
 
@@ -1227,13 +1264,19 @@ async function first(bench) {
   bench.is("first: control, a limit of two refuses some of what each page asks for", edges.every((edge) => edge.read().includes("refused past the limit")));
   const unlinked = visits.filter(({ free }) => free.asked.manifest !== "/manifest.webmanifest");
   bench.is("first: every page links the manifest once it has loaded", !unlinked.length, unlinked.map(({ at }) => at).join(" "));
-  for (const { at, free, names, limited, refused } of visits) {
+  const busy = visits.filter(({ html }) => html.includes('aria-busy="true"'));
+  bench.is("first: control, most pages say that they are at work until React has started", busy.length > visits.length / 2, busy.map(({ at }) => at).join(" "));
+  for (const { at, free, names, limited, refused, said } of visits) {
     const files = most(names, free.asked);
     bench.is(`first: ${at} waits for at most five files at once`, files.length <= AT_A_TIME, `${files.length}: ${files.map(plainName).join(" ")}`);
     LIMITS.forEach(([how], i) => bench.is(`first: ${at} opens ${how}`, limited[i].as, seenAs(limited[i])));
     bench.is(`first: ${at} opens after two refusals of each script and stylesheet`, refused.as && refused.loads === 1, seenAs(refused));
+    bench.is(`first: ${at} says that it didn't finish, and not that it is still at work`, said.as && !said.still, `${seenAs(said)}, still says "${said.still}"`);
   }
 }
+
+// The control that spoils a file: how, which, and how many times, or for good.
+const spoil = (way, file, times) => `file-${way}?path=${file}${times ? `&times=${times}` : ""}`;
 
 // One view of a page with files spoiled, kept in seen as what work makes of it.
 const spoiled = (seen, name, knobs, show, work) => async (url, turn) => {
@@ -1244,25 +1287,35 @@ const spoiled = (seen, name, knobs, show, work) => async (url, turn) => {
   await shown.close();
 };
 
+// The page asks for nine seconds, and then says so.
+const LONGEST = 12000;
+
 // The page's message for a file refused for good, and what its button does once
 // the file is back.
 async function forGood(shown, turn) {
-  const said = await watch(shown, gaveUp, 20000);
+  const said = await watch(shown, gaveUp, LONGEST);
   await turn("file-forwarded");
   if (said.as) await shown.press("Reload the page");
   return { said, back: await watch(shown, opened, 5000) };
 }
 
-// A script and a stylesheet that are not the page's own, as Cloudflare or an
-// extension may add, and that never come.
-const STRANGERS = `(() => {
-  addEventListener("error", () => (window.strangers = (window.strangers ?? 0) + 1), true);
+// What a view runs before the page's own scripts. Files that are not the page's
+// own, and that never come: a script and a script to fetch ahead from another
+// address, as an extension may add, and a stylesheet from Cloudflare's part of
+// the site's. They come after the head, whose script has to be there to see
+// them fail. And a page that may store nothing.
+const STRANGERS = `new MutationObserver((_, watching) => {
+  if (!document.body) return;
+  watching.disconnect();
+  addEventListener("error", ({ target }) => (window.strangers = (window.strangers ?? 0) + /stranger/.test(target.src ?? target.href)), true);
   const address = "http://127.0.0.1:1/assets/stranger";
   document.head.append(
     Object.assign(document.createElement("script"), { type: "module", src: address + ".js" }),
-    Object.assign(document.createElement("link"), { rel: "stylesheet", href: address + ".css" }),
+    Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/cdn-cgi/stranger.css" }),
+    Object.assign(document.createElement("link"), { rel: "modulepreload", href: address + "-ahead.js" }),
   );
-})()`;
+}).observe(document, { childList: true, subtree: true })`;
+const NO_STORAGE = 'Object.defineProperty(window, "sessionStorage", { get() { throw new DOMException("denied", "SecurityError"); } })';
 
 const ADMIN = "/minecraft/admin";
 // The script of its own that a page's HTML names, after the ones it shares.
@@ -1270,62 +1323,87 @@ const ownScript = async (url, route) => [...named((await ask(url, "GET", route))
 
 // What a page does with a refused file, in the browser that show opens it in.
 async function refusals(bench, what, site, show) {
+  const { opened: isOpen } = require(path.join(bench.scripts, "lib/first.js"));
   const html = (await ask(site.edge.url, "GET", ADMIN)).body;
   const { scripts, sheets } = named(html);
   const files = [...scripts, ...sheets];
   const script = await ownScript(site.edge.url, ADMIN);
+  const [sheet] = sheets;
+  // What can come in place of a file, or not come at all. A page without its
+  // screen is empty, and one without its styles can't be read.
+  const wrong = {
+    "a script that comes back as a page": [spoil("page", script)],
+    "a script that comes back as text after two refusals": [spoil("refused", script, 2), spoil("text", script)],
+    "a script that comes back without its screen after two refusals": [spoil("refused", script, 2), spoil("empty", script)],
+    "a stylesheet that comes back as a page after a refusal": [spoil("refused", sheet, 1), spoil("page", sheet)],
+    "a script that isn't answered after a refusal": [spoil("refused", script, 1), spoil("silent", script)],
+    "a script that isn't finished after a refusal": [spoil("refused", script, 1), spoil("part", script)],
+    "a stylesheet that isn't finished after a refusal": [spoil("refused", sheet, 1), spoil("part", sheet)],
+  };
+  // A file of the right type, which the browser takes. The page needn't ask for long to see what it lacks.
+  const hollow = Object.fromEntries(files.map((file) => [`${plainName(file)} with nothing in it`, spoil("empty", file)]));
   const seen = {};
-  const view = (name, knobs, work) => spoiled(seen, name, knobs, (url) => show(url + ADMIN), work);
+  const view = (name, knobs, work, early) => spoiled(seen, name, knobs, (url) => show(url + ADMIN, { early }), work);
   await lanes(bench, site, [
-    view("whole", "file-forwarded", (shown) => watch(shown, opened)),
-    view("script", `file-refused?path=${script}`, forGood),
-    view("sheet", `file-refused?path=${[...sheets][0]}`, forGood),
-    view("wrong", `file-page?path=${script}`, async (shown) => {
-      const said = await watch(shown, gaveUp, 20000);
-      return { said, later: await watch(shown, () => false, 2000) };
+    view("whole", "file-forwarded", async (shown) => {
+      const whole = await watch(shown, opened);
+      await shown.read('void document.getElementById("root").replaceChildren()');
+      return { ...whole, emptied: await watch(shown, isOpen, 0) };
     }),
-    view("strangers", "file-forwarded", async (shown) => {
+    view("script", spoil("refused", script), forGood),
+    view("sheet", spoil("refused", sheet), forGood),
+    ...Object.entries(wrong).map(([name, knobs]) => view(name, knobs, (shown) => watch(shown, gaveUp, LONGEST))),
+    ...Object.entries(hollow).map(([name, knob]) => view(name, knob, (shown) => watch(shown, gaveUp, LONGEST / 2))),
+    ...[script, sheet].map((file) => view(`${file} once`, spoil("page", file, 1), (shown) => watch(shown, opened))),
+    // Vite's word for a file that could not be imported, on a page that has started.
+    view("late", "file-forwarded", async (shown) => {
       await watch(shown, opened);
-      await shown.read(STRANGERS).catch(() => {});
-      // Longer than the page asks for a file of its own.
-      const later = await watch(shown, () => false, 10000);
-      return { ...later, failed: await shown.read("window.strangers") };
+      await shown.read('void dispatchEvent(new Event("vite:preloadError"))');
+      return watch(shown, () => false, 2000);
     }),
+    view("denied", spoil("refused", script, 2), (shown) => watch(shown, opened), NO_STORAGE),
+    view("strangers", "file-forwarded", async (shown) => ({ ...(await watch(shown, () => false, LONGEST)), failed: await shown.read("window.strangers") }), STRANGERS),
+    view("ahead", spoil("refused", script, 2), (shown) => watch(shown, opened), STRANGERS),
     // The page starts again, and its stylesheet never comes. What React draws
     // by then is its own.
-    view("both", [`file-refused?path=${[...sheets][0]}`, `file-refused?path=${script}&times=2`], async (shown) => {
+    view("both", [spoil("refused", sheet), spoil("refused", script, 2)], async (shown) => {
       const one = await watch(shown, (now) => now.started);
-      await shown.read(`void document.body.append(Object.assign(document.createElement("p"), { className: "lobby-status", textContent: "Saving…" }))`).catch(() => {});
-      return { one, said: await watch(shown, gaveUp, 20000) };
+      await shown.read(`void document.body.insertAdjacentHTML("beforeend", '<main aria-busy="true"><p role="status">Saving…</p></main>')`).catch(() => {});
+      return { one, said: await watch(shown, gaveUp, LONGEST) };
     }),
     // Two more pages in the tab, soon after the first.
-    view("tab", `file-refused?path=${script}&times=2`, async (shown, turn, url) => {
+    view("tab", spoil("refused", script, 2), async (shown, turn, url) => {
       const go = async (route, times) => {
-        await turn(`file-refused?path=${await ownScript(url, route)}${times}`);
+        await turn(spoil("refused", await ownScript(url, route), times));
         await shown.read(`void (location.href = ${JSON.stringify(route)})`).catch(() => {});
       };
       const one = await watch(shown, opened);
-      await go("/minecraft", "&times=2");
+      await go("/minecraft", 2);
       const two = await watch(shown, (now) => opened(now) && now.page === "minecraft");
-      await go("/wish", "");
+      await go("/wish");
       await watch(shown, (now) => now.page === "wish");
       return { one, two, ...(await forGood(shown, turn)) };
     }),
-    ...files.map((file) => view(file, `file-refused?path=${file}&times=2`, (shown) => watch(shown, opened))),
-  ]);
+    ...files.map((file) => view(file, spoil("refused", file, 2), (shown) => watch(shown, opened))),
+  ], 15);
 
   bench.is(`${what}: control, ${ADMIN} opens with no file refused`, seen.whole.as && seen.whole.loads === 1, seenAs(seen.whole));
+  bench.is(`${what}: a page with nothing drawn in it is not taken for open`, seen.whole.as && !seen.whole.emptied.as, seenAs(seen.whole.emptied));
   for (const file of files) bench.is(`${what}: ${ADMIN} opens after two refusals of ${plainName(file)}, loaded once`, seen[file].as && seen[file].loads === 1, seenAs(seen[file]));
   for (const [name, { said, back }] of [["script", seen.script], ["stylesheet", seen.sheet]]) {
     bench.is(`${what}: a ${name} refused for good ends in a message, and the page is loaded once`, said.as && said.says.includes("This page didn’t finish loading.") && said.loads === 1, seenAs(said));
     bench.is(`${what}: the message's button opens the page once the ${name} is back`, said.as && back.as, seenAs(back));
   }
-  bench.is(`${what}: control, the page says it is still at work until then`, html.includes("lobby-status"));
+  for (const name of Object.keys({ ...wrong, ...hollow })) bench.is(`${what}: ${name} ends in a message, and the page is loaded once`, seen[name].as && seen[name].loads === 1, seenAs(seen[name]));
+  for (const file of [script, sheet]) bench.is(`${what}: ${ADMIN} opens when ${plainName(file)} comes back as a page once, loaded once`, seen[`${file} once`].as && seen[`${file} once`].loads === 1, seenAs(seen[`${file} once`]));
+  bench.is(`${what}: control, the page says it is still at work until then`, html.includes('aria-busy="true"'));
   bench.is(`${what}: under the message nothing says the page is still at work`, seen.script.said.as && !seen.script.said.still, seen.script.said.still);
-  bench.is(`${what}: a message on a page that has started takes nothing from it`, seen.both.one.as && seen.both.said.as && seen.both.said.still === "Saving…", `${seenAs(seen.both.said)}, still says "${seen.both.said.still}"`);
-  bench.is(`${what}: a script that comes back wrong ends in a message, and the page is loaded once`, seen.wrong.said.as && seen.wrong.later.loads === 1, seenAs(seen.wrong.later));
-  bench.is(`${what}: control, a script and a stylesheet of another address fail in the page`, seen.strangers.failed === 2, seen.strangers.failed);
-  bench.is(`${what}: another address's script or stylesheet brings no message, and the page is started and loaded once`, opened(seen.strangers) && seen.strangers.loads === 1, seenAs(seen.strangers));
+  bench.is(`${what}: a message on a page that has started takes nothing from it`, seen.both.one.as && seen.both.said.as && seen.both.said.still === "<main aria-busy> Saving…", `${seenAs(seen.both.said)}, still says "${seen.both.said.still}"`);
+  bench.is(`${what}: a file that can't be imported later on changes nothing on a page that has started`, opened(seen.late) && seen.late.loads === 1, seenAs(seen.late));
+  bench.is(`${what}: a page that may not store anything opens after two refusals`, seen.denied.as, seenAs(seen.denied));
+  bench.is(`${what}: control, three files that somebody added fail in the page`, seen.strangers.failed === 3, seen.strangers.failed);
+  bench.is(`${what}: files that somebody added bring no message, and the page is started and loaded once`, opened(seen.strangers) && seen.strangers.loads === 1, seenAs(seen.strangers));
+  bench.is(`${what}: files that somebody added keep no page from opening after two refusals`, seen.ahead.as && seen.ahead.loads === 1, seenAs(seen.ahead));
   bench.is(`${what}: a second page in the tab opens after two refusals of its script`, seen.tab.one.as && seen.tab.two.as, seenAs(seen.tab.two));
   bench.is(`${what}: a third page's message opens it at the first press`, seen.tab.said.as && seen.tab.back.as, seenAs(seen.tab.back));
 }
@@ -1334,23 +1412,44 @@ async function refused(bench) {
   const site = await siteFor(bench);
   const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
   bench.closing.push(() => cdp.close());
-  await refusals(bench, "refused", site, (address) => chromeView(cdp, address));
+  await refusals(bench, "refused", site, (address, options) => chromeView(cdp, address, options));
 
   // What only Chrome can be told to do.
   const seen = {};
   const view = async (name, route, times, before, work) =>
-    spoiled(seen, name, `file-refused?path=${await ownScript(site.edge.url, route)}${times}`, (url) => chromeView(cdp, url + route, { before }), work);
-  const noStorage = 'Object.defineProperty(window, "sessionStorage", { get() { throw new DOMException("denied", "SecurityError"); } })';
+    spoiled(seen, name, spoil("refused", await ownScript(site.edge.url, route), times), (url) => chromeView(cdp, url + route, { before }), work);
+  // A page that somebody added a script to, which the browser waits for before
+  // it calls the page read.
+  const { body } = await ask(site.edge.url, "GET", ADMIN);
+  const waits = Buffer.from(body.replace("</body>", '<script defer src="/assets/stranger.js"></script></body>')).toString("base64");
+  const [shared] = named(body).scripts;
+  const own = await ownScript(site.edge.url, ADMIN);
+  const later = (page, ms) => (requestId) => setTimeout(() => page.send("Fetch.continueRequest", { requestId }).catch(() => {}), ms);
   let turnedAway = 0;
   await lanes(bench, site, await Promise.all([
-    view("denied", ADMIN, "&times=2", (page) => page.send("Page.addScriptToEvaluateOnNewDocument", { source: noStorage }), (shown) => watch(shown, opened)),
+    spoiled(
+      seen,
+      "waits",
+      [spoil("refused", shared, 2), spoil("silent", "/assets/stranger.js")],
+      (url) => chromeView(cdp, url + ADMIN, { before: (page) => meet(page, `*${ADMIN}`, (requestId) => page.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "text/html; charset=utf-8" }], body: waits })) }),
+      (shown) => watch(shown, opened),
+    ),
+    // The page's own script is refused before the shared one is in. So the
+    // browser has been told by the time the page wants it, and asks once more.
+    spoiled(
+      seen,
+      "itself",
+      [spoil("refused", own, 1), spoil("silent", own)],
+      (url) => chromeView(cdp, url + ADMIN, { before: (page) => meet(page, `*${shared}`, later(page, 1000)) }),
+      (shown) => watch(shown, gaveUp, LONGEST),
+    ),
     // The link is pressed once the page has begun to ask again, and what it
     // leads to takes longer to answer than the script to come back.
     view(
       "leaving",
       "/",
-      "&times=3",
-      (page) => meet(page, "*/signin*", (requestId) => setTimeout(() => page.send("Fetch.continueRequest", { requestId }).catch(() => {}), 3000)),
+      3,
+      (page) => meet(page, "*/signin*", later(page, 3000)),
       async (shown) => {
         await watch(shown, (now) => now.page);
         await sleep(400);
@@ -1362,8 +1461,8 @@ async function refused(bench) {
       },
     ),
     // The site refuses the page itself, once, when the button is pressed.
-    view("kept", ADMIN, "", () => {}, async (shown, turn) => {
-      await watch(shown, gaveUp, 20000);
+    view("kept", ADMIN, undefined, () => {}, async (shown, turn) => {
+      await watch(shown, gaveUp, LONGEST);
       await meet(shown.page, `*${ADMIN}`, (requestId) => {
         const answer = turnedAway++ ? ["Fetch.continueRequest", {}] : ["Fetch.fulfillRequest", { responseCode: 503, body: "" }];
         shown.page.send(answer[0], { requestId, ...answer[1] }).catch(() => {});
@@ -1373,7 +1472,8 @@ async function refused(bench) {
       return watch(shown, opened, 5000);
     }),
   ]));
-  bench.is("refused: a page that may not store anything opens after two refusals", seen.denied.as, seenAs(seen.denied));
+  bench.is("refused: a page that waits for another script opens after two refusals of index.js", seen.waits.as, seenAs(seen.waits));
+  bench.is("refused: a script that the browser asks for again by itself, and isn't answered, ends in a message", seen.itself.as && seen.itself.loads === 1, seenAs(seen.itself));
   bench.is("refused: control, the page has its script back before the pressed link's page answers", seen.leaving.inTime);
   bench.is("refused: a link pressed while the page asks again still leads there", seen.leaving.at === "/cdn-cgi/access/login", seen.leaving.at);
   bench.is("refused: the message's button keeps the page while the site refuses it, then opens it", turnedAway > 1 && seen.kept.as, `${seenAs(seen.kept)}, asked for ${turnedAway} times`);
@@ -1402,8 +1502,8 @@ async function webkit(bench) {
 
   const site = await siteFor(bench);
   const browser = await launch();
-  const show = async (address) => {
-    const view = await browser.view(address);
+  const show = async (address, { early } = {}) => {
+    const view = await browser.view(address, early);
     return { ...view, press: () => view.read('document.querySelector("[data-recover] button").click()') };
   };
   const views = ["/", "/minecraft/admin", "/soccer", "/wish"].flatMap((route) => LIMITS.map(([how, limit]) => ({ route, how, limit })));
