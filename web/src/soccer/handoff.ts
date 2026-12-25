@@ -1,6 +1,6 @@
 // Sign in and Connect Google Calendar both leave the page. The chosen Teams
 // and the choice on each game wait in this tab and come back once.
-import type { GameChoices, Picks, TeamSummary } from "./logic";
+import { isLastKnown, type GameChoices, type Picks, type TeamSummary } from "./logic.ts";
 
 export type Handoff = { teams: TeamSummary[]; games: GameChoices };
 
@@ -15,7 +15,8 @@ type Saved = Handoff & { mark?: string; left?: number };
 function save(key: string, { teams, checked }: Picks, signIn?: { mark: string; left: number }) {
   // A Team whose games haven't loaded passes on the choices it came back with.
   const games: Record<string, boolean> = Object.assign({}, ...teams.map((t) => t.keep));
-  for (const t of teams) for (const g of t.games) games[g.id] = checked.has(g.id);
+  // Last known games were never offered a choice.
+  for (const t of teams) if (!isLastKnown(t)) for (const g of t.games) games[g.id] = checked.has(g.id);
   const saved: Saved = { ...signIn, teams: teams.map(({ id, name }) => ({ id, name })), games };
   try {
     sessionStorage.setItem(key, JSON.stringify(saved));

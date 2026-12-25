@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { EDITION, type Edition } from "../minecraft/adminTools";
-import { TOOLS } from "../tools";
-import { MINECRAFT, playerLabel, toolGroups, type Roster } from "./members";
+import { includedBy, TOOLS } from "../tools";
+import { MINECRAFT, playerLabel, staysTicked, toolGroups, type Roster } from "./members";
 
 // The pieces Lobby Admin's Members and Invite a Member share.
 
@@ -45,6 +45,8 @@ export function OnMinecraftAdmin({ lead, linked }: { lead: string; linked: boole
 
 // The Tools' boxes in The VIP Lobby's sections, for a Member's row (named by
 // who) or the invite. Lobby Admin has none: only the Owner command gives it.
+// A ticked Tool that comes with another one ticked can't be unticked, and a
+// line under its section says why.
 export function ToolBoxes({
   who,
   checked,
@@ -62,6 +64,9 @@ export function ToolBoxes({
   onToggle: (tool: string, on: boolean) => void;
   launcher?: (el: HTMLInputElement | null) => void;
 }) {
+  const notes = useId();
+  const held = TOOLS.filter((t) => checked(t.id)).map((t) => t.id);
+  const lockedBy = (id: string) => (held.includes(id) ? includedBy(id, held) : undefined);
   return GROUPS.map((g) => (
     <fieldset key={g.title} className="la-group">
       <legend className="la-tools-label">
@@ -71,20 +76,32 @@ export function ToolBoxes({
       <div className="la-tool-grid">
         {g.tools.map((t) => {
           const on = checked(t.id);
+          const locked = lockedBy(t.id) !== undefined;
           return (
-            <label key={t.id} className="la-tool">
+            <label key={t.id} className="la-tool" data-locked={locked || undefined}>
               <input
                 ref={t.id === MINECRAFT ? launcher : undefined}
                 type="checkbox"
                 checked={on}
-                aria-disabled={busy || undefined}
+                aria-disabled={busy || locked || undefined}
+                aria-describedby={locked ? `${notes}-${t.id}` : undefined}
                 data-busy={sending === t.id || undefined}
                 onChange={() => {
-                  if (!busy) onToggle(t.id, !on);
+                  if (!busy && !locked) onToggle(t.id, !on);
                 }}
               />
               {t.name}
             </label>
+          );
+        })}
+        {g.tools.map((t) => {
+          const by = lockedBy(t.id);
+          return (
+            by && (
+              <p key={t.id} id={`${notes}-${t.id}`} className="la-note">
+                {staysTicked(t.name, by.name)}
+              </p>
+            )
           );
         })}
       </div>

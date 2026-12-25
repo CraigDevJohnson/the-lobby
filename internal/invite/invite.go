@@ -1,10 +1,11 @@
-// Package invite is the email Lobby Admin sends a new Member (ADR 0014):
+// Package invite is the email Lobby Admin sends a Member (ADR 0014):
 // how to sign in, the Tools they were given, and how to reach a Minecraft
 // world or Foundry when they hold those grants. It is plain text, sent
 // through Fastmail's SMTP server from The Lobby's own address (send.go).
 //
-// Only Lobby Admin's add sends an invite. A later change to a Member's
-// Tools sends nothing, and so does the Owner command.
+// Lobby Admin's add sends an invite, and its Email invite sends it again. A
+// later change to a Member's Tools sends nothing, and so does the Owner
+// command.
 //
 // The sender here also carries the site's one other email: with the daily
 // iCloud update on, a Member is told when the league moves a game in their

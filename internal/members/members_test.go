@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/invite"
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 	"github.com/CraigDevJohnson/the-lobby/internal/web"
 )
 
@@ -57,7 +59,7 @@ func newSite(t *testing.T) *site {
 func (s *site) signIn(email string) *http.Cookie {
 	s.t.Helper()
 	rec := httptest.NewRecorder()
-	if _, err := s.sessions.Start(context.Background(), rec, email); err != nil {
+	if _, err := s.sessions.Start(context.Background(), rec, httptest.NewRequest(http.MethodGet, "/signin", nil), email); err != nil {
 		s.t.Fatal(err)
 	}
 	return rec.Result().Cookies()[0]
@@ -109,6 +111,7 @@ func TestEveryRouteNeedsLobbyAdmin(t *testing.T) {
 		{http.MethodPost, RemovePath, `{"email":"owner@example.com"}`},
 		{http.MethodPost, GrantPath, `{"email":"kid@example.com","tool":"lobby-admin","granted":true}`},
 		{http.MethodPost, SignOutPath, `{"email":"owner@example.com"}`},
+		{http.MethodPost, InvitePath, `{"email":"owner@example.com"}`},
 	}
 	for _, r := range routes {
 		code, body := s.do(r.method, r.path, nil, r.body)
@@ -222,7 +225,7 @@ func TestAddInvitesANewMemberOnly(t *testing.T) {
 		t.Errorf("a site that sends no email answered about one: %v", body["invite"])
 	}
 	m := s.member("new@example.com")
-	if !slices.Equal(m.Tools, []string{"soccer", "foundry"}) || m.AddedAt.IsZero() || m.Generation == "" {
+	if !slices.Equal(m.Tools, []string{"foundry", "soccer"}) || m.AddedAt.IsZero() || m.Generation == "" {
 		t.Errorf("added: %+v", m)
 	}
 
@@ -355,6 +358,91 @@ func TestAnInviteWithoutTheWorldsLinksToTheLauncher(t *testing.T) {
 	}
 }
 
+// An invite sent again lists the Tools the Member holds then, changes nothing
+// about them, and goes as often as it is asked for. The log never names them.
+func TestAnInviteIsSentAgainWithTheToolsHeldNow(t *testing.T) {
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	o := &outbox{err: &invite.Error{Stage: "dial"}}
+	s.withInvites(o, func(context.Context) ([]invite.World, error) {
+		return []invite.World{{Name: "Survival", JavaAddress: "survival.mc.example.net"}}, nil
+	})
+	if code, body := s.do(http.MethodPost, AddPath, cookie, `{"email":"new@example.com","tools":["minecraft"]}`); code != http.StatusOK || body["invite"] != "failed" || body["sends_email"] != true {
+		t.Fatalf("add: %d %v", code, body)
+	}
+	s.do(http.MethodPost, GrantPath, cookie, `{"email":"new@example.com","tool":"foundry","granted":true}`)
+	before := s.member("new@example.com")
+
+	o.emails, o.err = nil, nil
+	for range 2 {
+		code, body := s.do(http.MethodPost, InvitePath, cookie, `{"email":" New@Example.com "}`)
+		if code != http.StatusOK || body["invite"] != "sent" || listed(body, "new@example.com") == nil {
+			t.Fatalf("invite again: %d %v", code, body)
+		}
+	}
+	if len(o.emails) != 2 {
+		t.Fatalf("%d emails, want 2", len(o.emails))
+	}
+	for _, want := range []string{"- Minecraft Launcher: https://next.example.com/minecraft", "- Foundry: https://next.example.com/foundry", "- Survival: survival.mc.example.net"} {
+		if e := o.emails[0]; e.To != "new@example.com" || !strings.Contains(e.Body, want) {
+			t.Errorf("to %q, missing %q in:\n%s", e.To, want, e.Body)
+		}
+	}
+	if after := s.member("new@example.com"); !slices.Equal(after.Tools, before.Tools) || !after.AddedAt.Equal(before.AddedAt) || after.Generation != before.Generation {
+		t.Errorf("sending changed the Member: %+v, was %+v", after, before)
+	}
+	if strings.Contains(strings.ToLower(s.log.String()), "new@example.com") {
+		t.Errorf("log: %s", s.log.String())
+	}
+}
+
+// An invite that can't go says so: the send failed, the address isn't a
+// Member's, the Member is being removed, or the site sends no email.
+func TestAnInviteSentAgainSaysWhenItDidNotGo(t *testing.T) {
+	s := newSite(t)
+	cookie := s.signIn(owner)
+	if code, body := s.do(http.MethodPost, InvitePath, cookie, `{"email":"kid@example.com"}`); code != http.StatusConflict || body["code"] != "no_email" {
+		t.Errorf("a site that sends no email: %d %v", code, body)
+	}
+	if _, body := s.do(http.MethodGet, ListPath, cookie, ""); body["sends_email"] != false {
+		t.Errorf("a site that sends no email lists sends_email %v", body["sends_email"])
+	}
+
+	o := &outbox{err: &invite.Error{Stage: "rcpt", Code: 550}}
+	s.withInvites(o, nil)
+	code, body := s.do(http.MethodPost, InvitePath, cookie, `{"email":"kid@example.com"}`)
+	if code != http.StatusOK || body["invite"] != "failed" {
+		t.Errorf("a refused email: %d %v", code, body)
+	}
+	if log := s.log.String(); !strings.Contains(log, "rcpt: 550") || strings.Contains(log, kid) {
+		t.Errorf("log: %s", log)
+	}
+
+	o.emails = nil
+	for _, c := range []struct {
+		body, code string
+		status     int
+	}{
+		{`{"email":"gone@example.com"}`, "not_member", http.StatusNotFound},
+		{`{}`, "bad_request", http.StatusBadRequest},
+	} {
+		if code, body := s.do(http.MethodPost, InvitePath, cookie, c.body); code != c.status || body["code"] != c.code {
+			t.Errorf("%s: %d %v, want %d %s", c.body, code, body, c.status, c.code)
+		}
+	}
+	// A removal that stopped part way leaves the Member listed, without access.
+	s.store.FailCleanup(errors.New("the table stopped answering"))
+	if err := Remove(context.Background(), s.store, kid); err == nil {
+		t.Fatal("the test's removal finished")
+	}
+	if code, body := s.do(http.MethodPost, InvitePath, cookie, `{"email":"kid@example.com"}`); code != http.StatusNotFound || body["code"] != "not_member" {
+		t.Errorf("a Member being removed: %d %v, want 404 not_member", code, body)
+	}
+	if len(o.emails) != 0 {
+		t.Errorf("%d emails went to addresses that can't sign in", len(o.emails))
+	}
+}
+
 // A change must come from The Lobby's own pages as JSON: another site's
 // request, or a form, changes nothing.
 func TestAChangeComesFromTheLobbyAsJSON(t *testing.T) {
@@ -397,7 +485,7 @@ func TestAGrantChangesOneToolAndKeepsTheRest(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("grant: %d %v", code, body)
 	}
-	if m := s.member(kid); !slices.Equal(m.Tools, []string{"minecraft", "foundry", "retired-tool"}) || !m.AddedAt.Equal(added) || m.Generation != "membership-1" {
+	if m := s.member(kid); !slices.Equal(m.Tools, []string{"foundry", "minecraft", "retired-tool"}) || !m.AddedAt.Equal(added) || m.Generation != "membership-1" {
 		t.Errorf("after granting foundry: %+v", m)
 	}
 	if tools := listed(body, kid)["tools"].([]any); len(tools) != 3 {
@@ -428,6 +516,71 @@ func TestAGrantChangesOneToolAndKeepsTheRest(t *testing.T) {
 		if code/100 != 4 || body["code"] != c.code {
 			t.Errorf("%s: %d %v, want %s", c.body, code, body, c.code)
 		}
+	}
+}
+
+// An admin Tool brings the Tool it runs, by invite and by checkbox, never the
+// reverse. That Tool can't be taken while the admin Tool is held, and stays
+// when the admin Tool is taken (#356).
+func TestAnAdminToolBringsItsTool(t *testing.T) {
+	for _, c := range []struct{ admin, tool string }{{"minecraft-admin", "minecraft"}, {"foundry-admin", "foundry"}} {
+		t.Run(c.admin, func(t *testing.T) {
+			s := newSite(t)
+			ctx := context.Background()
+			cookie := s.signIn(owner)
+			o := &outbox{}
+			s.withInvites(o, nil)
+			change := func(tool string, granted bool) (int, map[string]any) {
+				t.Helper()
+				return s.do(http.MethodPost, GrantPath, cookie, fmt.Sprintf(`{"email":%q,"tool":%q,"granted":%t}`, kid, tool, granted))
+			}
+			holds := func(email string, want ...string) {
+				t.Helper()
+				if m := s.member(email); !slices.Equal(m.Tools, want) {
+					t.Fatalf("%s holds %v, want %v", email, m.Tools, want)
+				}
+			}
+
+			// By invite, and the email lists both.
+			code, body := s.do(http.MethodPost, AddPath, cookie, fmt.Sprintf(`{"email":"new@example.com","tools":[%q]}`, c.admin))
+			if code != http.StatusOK || len(listed(body, "new@example.com")["tools"].([]any)) != 2 {
+				t.Fatalf("add: %d %v", code, body)
+			}
+			holds("new@example.com", c.tool, c.admin)
+			for _, tool := range tools.All {
+				if (tool.ID == c.admin || tool.ID == c.tool) && !strings.Contains(o.emails[0].Body, "- "+tool.Name+": ") {
+					t.Errorf("the invite leaves out %s:\n%s", tool.Name, o.emails[0].Body)
+				}
+			}
+
+			// By checkbox, and the Tool alone brings nothing.
+			_ = s.store.PutMember(ctx, store.Member{Email: kid, Tools: []string{}, Generation: "first"})
+			change(c.tool, true)
+			holds(kid, c.tool)
+			change(c.tool, false)
+			holds(kid)
+			change(c.admin, true)
+			holds(kid, c.tool, c.admin)
+
+			if code, body := change(c.tool, false); code != http.StatusConflict || body["code"] != "included" {
+				t.Errorf("taking the Tool alone: %d %v", code, body)
+			}
+			holds(kid, c.tool, c.admin)
+			change(c.admin, false)
+			holds(kid, c.tool)
+
+			// An admin Tool given while the Tool is being taken keeps it too.
+			s.meanwhile(func() {
+				read := s.member(kid)
+				given := read
+				given.Tools = []string{c.tool, c.admin}
+				_ = s.store.ReplaceMember(ctx, read, given)
+			})
+			if code, body := change(c.tool, false); code != http.StatusConflict || body["code"] != "included" {
+				t.Errorf("taking the Tool as its admin Tool is given: %d %v", code, body)
+			}
+			holds(kid, c.tool, c.admin)
+		})
 	}
 }
 
@@ -570,8 +723,8 @@ func TestAToolSaveKeepsAnOwnerCommandChangeMadeMeanwhile(t *testing.T) {
 		held, owner []string
 		want        []string
 	}{
-		{"given meanwhile", []string{"minecraft"}, []string{"minecraft", Grant}, []string{"minecraft", "foundry", Grant}},
-		{"taken meanwhile", []string{"soccer", Grant}, []string{"soccer"}, []string{"soccer", "foundry"}},
+		{"given meanwhile", []string{"minecraft"}, []string{"minecraft", Grant}, []string{"foundry", "minecraft", Grant}},
+		{"taken meanwhile", []string{"soccer", Grant}, []string{"soccer"}, []string{"foundry", "soccer"}},
 	} {
 		s := newSite(t)
 		cookie := s.signIn(owner)
@@ -823,7 +976,7 @@ func TestARemovalThatFailedPartWayIsFinishedByRemovingAgain(t *testing.T) {
 	if _, err := s.store.GetSession(ctx, kidCookie.Value); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("their Sign-in session stayed: %v", err)
 	}
-	if _, err := s.sessions.Start(ctx, httptest.NewRecorder(), kid); !errors.Is(err, store.ErrNotFound) {
+	if _, err := s.sessions.Start(ctx, httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/signin", nil), kid); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("a new Sign-in session for a Member being removed: %v", err)
 	}
 	if sessions, _ := s.store.ListSessions(ctx); len(sessions) != 1 || sessions[0].Email != owner {
@@ -896,7 +1049,7 @@ func TestRemoveEndsAccessWhenTheirSessionsCanNotBeEnded(t *testing.T) {
 	if _, err := s.store.GetMember(ctx, kid); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("the Member after the removal: %v, want ErrNotFound", err)
 	}
-	if _, err := s.sessions.Start(ctx, httptest.NewRecorder(), kid); !errors.Is(err, store.ErrNotFound) {
+	if _, err := s.sessions.Start(ctx, httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/signin", nil), kid); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("a new Sign-in session for the removed Member: %v", err)
 	}
 	req := httptest.NewRequest(http.MethodGet, ListPath, nil)

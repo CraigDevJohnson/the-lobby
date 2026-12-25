@@ -1,7 +1,8 @@
 import { useId, useState, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
 import { emailProblem, MINECRAFT, type Pending, type Roster } from "./members";
-import { CopyInvite } from "./CopyInvite";
+import { withIncluded } from "../tools";
+import { CopyInvite, EmailInvite } from "./CopyInvite";
 import { Jump, PlayerFields, rowOf, ToolBoxes } from "./parts";
 
 // What the last add did (text), with the address it found already a Member
@@ -16,6 +17,7 @@ export function Invite({
   allowlist,
   onAdd,
   onTyped,
+  onEmail,
 }: {
   roster: Roster;
   pending: Pending | null;
@@ -23,9 +25,14 @@ export function Invite({
   allowlist: boolean;
   onAdd: (email: string, tools: string[], player?: Player) => Promise<boolean>;
   onTyped: () => void;
+  onEmail: (email: string) => void;
 }) {
   const [email, setEmail] = useState("");
-  const [tools, setTools] = useState<string[]>([]);
+  const [ticked, setTicked] = useState<string[]>([]);
+  // What Add Member gives: the boxes ticked and the Tools that come with them.
+  // Unticking an admin Tool here takes back what it brought, since nothing is
+  // saved yet.
+  const tools = withIncluded(ticked);
   const [problem, setProblem] = useState("");
   const [edition, setEdition] = useState<Edition>("java");
   const [name, setName] = useState("");
@@ -55,7 +62,7 @@ export function Invite({
     }
     if (await onAdd(email, tools, typed ? { edition, name: typed } : undefined)) {
       setEmail("");
-      setTools([]);
+      setTicked([]);
       setEdition("java");
       setName("");
     }
@@ -97,7 +104,7 @@ export function Invite({
           <ToolBoxes
             checked={(tool) => tools.includes(tool)}
             busy={adding}
-            onToggle={(tool, on) => setTools((t) => (on ? [...t, tool] : t.filter((x) => x !== tool)))}
+            onToggle={(tool, on) => setTicked((t) => (on ? [...t, tool] : t.filter((x) => x !== tool)))}
           />
         </div>
         {asking && (
@@ -142,7 +149,11 @@ export function Invite({
             </>
           )}
         </p>
-        {added?.invite && <CopyInvite key={added.invite} text={added.invite} shown />}
+        {added?.invite && (
+          <CopyInvite key={added.invite} text={added.invite} shown>
+            {roster.sendsEmail && added.invitee && <EmailInvite who={added.invitee} pending={pending} onEmail={onEmail} />}
+          </CopyInvite>
+        )}
         <p role="status">{added?.player}</p>
       </div>
     </section>

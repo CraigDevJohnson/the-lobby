@@ -10,8 +10,8 @@ import (
 const base = "https://next.example.com"
 
 // A Member with the Launcher and Foundry gets the whole email: how to sign
-// in at this environment's address, their Tools with Let's Plan Soccer
-// first, each world's addresses, and how to join Foundry.
+// in at this environment's address, their Tools from A to Z, each
+// world's addresses, and how to join Foundry.
 func TestTheInviteSaysHowToSignInAndWhatTheyCanOpen(t *testing.T) {
 	worlds := []World{
 		{Name: "Survival", JavaAddress: "survival.mc.example.com", BedrockAddress: "survival.mc.example.com", BedrockPort: 19132},
@@ -27,9 +27,9 @@ Sign in
 You stay signed in on that device for up to 90 days.
 
 Your Tools
+- Foundry: https://next.example.com/foundry
 - Let’s Plan Soccer: https://next.example.com/soccer
 - Minecraft Launcher: https://next.example.com/minecraft
-- Foundry: https://next.example.com/foundry
 
 Minecraft
 Start a world on the Minecraft Launcher page, then add it in Minecraft:
@@ -57,9 +57,9 @@ func TestTheInviteListsOnlyTheirTools(t *testing.T) {
 	got := New(base, "a@example.com", []string{"lobby-admin", "retired-tool", "foundry-admin", "minecraft-admin"}, nil).Body
 	want := "Your Tools\n" +
 		"- Let’s Plan Soccer: https://next.example.com/soccer\n" +
-		"- Minecraft Admin: https://next.example.com/minecraft/admin\n" +
 		"- Foundry Admin: https://next.example.com/foundry/admin\n" +
 		"- Lobby Admin: https://next.example.com/lobby/admin\n" +
+		"- Minecraft Admin: https://next.example.com/minecraft/admin\n" +
 		"\nQuestions? Reply to this email.\n"
 	if !strings.HasSuffix(got, want) {
 		t.Errorf("body:\n%s\nwant it to end:\n%s", got, want)

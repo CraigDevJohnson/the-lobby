@@ -11,9 +11,10 @@ import (
 	"unicode/utf8"
 )
 
-// maxEvents bounds one press of Add before any work is started. Ten Teams
-// fit comfortably inside it, while a backend answer cannot turn the site's
-// four provider writers into an unbounded queue.
+// maxEvents bounds one press of Add, or one Member's daily update, before any
+// work is started. The 20 Team IDs a daily update can ask for fit inside it:
+// they had 158 games in the Session measured for #343. A backend answer cannot
+// turn the site's four provider writers into an unbounded queue.
 const maxEvents = 256
 
 var (

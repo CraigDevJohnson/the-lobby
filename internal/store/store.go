@@ -4,7 +4,8 @@
 // their Remembered teams, their Member link's secret, their Google and
 // iCloud connections, and the games the daily update has added to each
 // calendar are kept here, so the soccer backend stores nothing (ADR 0011).
-// The family's wish lists are kept here too, one record each (ADR 0019).
+// The family's wish lists are kept here too, one record each (ADR 0019), and
+// so are each Minecraft World's family goal and Build note.
 package store
 
 import (
@@ -19,6 +20,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/CraigDevJohnson/the-lobby/internal/useragent"
 )
 
 var ErrNotFound = errors.New("not found")
@@ -86,6 +89,10 @@ type Session struct {
 	MemberGeneration string
 	CreatedAt        time.Time
 	ExpiresAt        time.Time
+	// Device is what the browser said it was at sign-in or at the latest
+	// renewal. It is empty on a session from before the site kept it, until
+	// that session renews. The User-Agent itself is not kept.
+	Device useragent.Device
 }
 
 // Soccer is a Member's Let's Plan Soccer calendar: the Teams it follows and
@@ -385,10 +392,12 @@ type Store interface {
 	ListMembers(ctx context.Context) ([]Member, error)
 	GetSession(ctx context.Context, id string) (Session, error)
 	PutSession(ctx context.Context, s Session) error
-	// RenewSession advances only the expiry of the session while it still has
-	// currentExpiresAt. An already-advanced expiry means another renewal won
-	// the race and is also success; a missing session answers ErrNotFound.
-	RenewSession(ctx context.Context, id string, currentExpiresAt, expiresAt time.Time) error
+	// RenewSession advances the session's expiry and sets its Device, and
+	// changes nothing else, while it still has currentExpiresAt. An
+	// already-advanced expiry means another renewal won the race: that is also
+	// success, and that renewal's Device stands. A missing session answers
+	// ErrNotFound.
+	RenewSession(ctx context.Context, id string, currentExpiresAt, expiresAt time.Time, device useragent.Device) error
 	DeleteSession(ctx context.Context, id string) error
 	// ListSessions is every Sign-in session that hasn't expired, for Lobby
 	// Admin's "last here" and its sign-out. A session's ID is its cookie's
@@ -556,6 +565,17 @@ type Store interface {
 	// ClearMinecraftGoal removes the World's goal on the same conditions. The
 	// record stays, one revision on, so a stale write can't follow a clear.
 	ClearMinecraftGoal(ctx context.Context, by GoalEditor, world string, revision int64) (MinecraftGoal, error)
+	// GetMinecraftNote is one Minecraft World's Build note, read by its own
+	// key. A World that never had one, or whose note was withdrawn, answers
+	// Set false with the revision a later write must name.
+	GetMinecraftNote(ctx context.Context, world string) (MinecraftNote, error)
+	// SaveMinecraftNote writes n over the revision n.Revision, on the same
+	// conditions as SaveMinecraftGoal, and answers it as saved.
+	SaveMinecraftNote(ctx context.Context, by NoteEditor, n MinecraftNote) (MinecraftNote, error)
+	// WithdrawMinecraftNote removes the World's note on the same conditions.
+	// The record stays, one revision on, so a stale write can't follow a
+	// withdrawal. It doesn't check who left the note.
+	WithdrawMinecraftNote(ctx context.Context, by NoteEditor, world string, revision int64) (MinecraftNote, error)
 }
 
 // wishKey is where a wish list's record is kept: a managed list by its ID,

@@ -9,13 +9,14 @@ import { Robot } from "./Robot";
 // the emails when the league moves a game (ADR 0017) and when the update
 // stops (ADR 0022). Family devices covers the family's web filter on the
 // kids' iPads and the adults' iPhones, which Cloudflare runs and the site
-// only hands out profiles for (#284).
+// only hands out profiles for (#284). Running the site lists what is counted in
+// Let's Plan Soccer (internal/soccer/counted.go, #344).
 
 // Where privacy questions and membership-removal requests go.
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-12-24", label: "24 December 2026" };
+const UPDATED = { iso: "2026-12-25", label: "25 December 2026" };
 
 type Topic = {
   id: string;
@@ -33,7 +34,8 @@ const TOPICS = [
         <p>
           Craig invites each Member by email address. For each Member, The Lobby keeps that address, which Tools they
           can use, and when Craig added them or last changed their Tools. When Craig adds a Member on the site, The
-          Lobby emails them their invite from lobby@craigdevjohnson.com, through Fastmail, Craig’s email provider.
+          Lobby emails them their invite from lobby@craigdevjohnson.com, through Fastmail, Craig’s email provider. Craig
+          can send that invite again.
           When a Member turns on daily calendar updates, The Lobby emails them what changed when the league moves a
           game it tracks in their Google or iCloud calendar. It also emails them once if it turns those updates off
           because it can no longer use their connection. It sends no other email to that address.
@@ -42,8 +44,13 @@ const TOPICS = [
           Cloudflare emails you a one-time code and sets a sign-in cookie of its own. The Lobby then sets a cookie
           holding a random code, not your address, and keeps a sign-in record with your address. You stay signed in
           for up to 90 days, renewed while you keep using the site. Craig can see the day you were last here and how
-          many devices you’re signed in on, and can sign those devices out. You can see the other devices you’re
-          signed in on, and the day each was last used, under <a href="/account">Your devices</a>.
+          many devices you’re signed in on, and can sign those devices out.
+        </p>
+        <p>
+          The sign-in record also keeps when you signed in and the kind of device and browser, such as iPhone and
+          Safari, as your browser describes itself. It keeps no model, version or device name. The record lasts as
+          long as that sign-in does, up to 90 days after you last use it. <a href="/account">Your devices</a> lists
+          each device you’re signed in on, with the day it signed in and the day each of the others was last used.
         </p>
       </>
     ),
@@ -54,8 +61,12 @@ const TOPICS = [
           <p>
             Signing out ends your sign-in to The Lobby on that browser and deletes its record. It also ends
             Cloudflare’s sign-in, so signing in again needs a new code. Your other devices stay signed in to The
-            Lobby until you or Craig signs them out. You can sign out all your other devices yourself under{" "}
-            <a href="/account">Your devices</a>, and that keeps the one you’re using signed in. You stay a Member.
+            Lobby until you or Craig signs them out. You can sign out one of your other devices, or all of them,
+            yourself under <a href="/account">Your devices</a>, and that keeps the one you’re using signed in. You
+            stay a Member.
+          </p>
+          <p>
+            The VIP Lobby remembers when you pause its lights, in that browser only. Signing out doesn’t clear it.
           </p>
           <p>
             You can ask for your membership to be removed. That deletes your Member record and ends your access at
@@ -316,6 +327,12 @@ const TOPICS = [
           signed-in Member with Minecraft access can see those names, editions and scores, and only while the goal is
           active and its leaderboard is on. The Lobby saves the goal’s settings. It doesn’t save or log the rankings.
         </p>
+        <p>
+          Craig is trying out Pass the Build, one short note per Minecraft world for its next player. Where the Launcher
+          shows it, The Lobby saves each world’s latest note, when it was left and which Member left it. Members with
+          Minecraft access can read the note and how long ago it was left, but not who left it. The Lobby doesn’t log
+          the note or send it to the game servers.
+        </p>
       </>
     ),
     control: {
@@ -327,8 +344,12 @@ const TOPICS = [
             doesn’t clear it.
           </p>
           <p>
-            Removing your membership doesn’t remove your Minecraft account or Foundry player name. Ask Craig for those
-            too.
+            You can withdraw a Build note you left. That deletes its words and the record that you left it, and so does
+            the next player’s note.
+          </p>
+          <p>
+            Removing your membership doesn’t remove your Minecraft account, your Foundry player name or a Build note
+            you left. Ask Craig for those too.
           </p>
         </>
       ),
@@ -442,13 +463,30 @@ export function Privacy() {
                 app describes itself, and whether it worked. If someone who isn’t a Member gets through Cloudflare’s sign-in, the address they used is logged.
               </p>
               <p>
-                The logs are there to find and fix problems and to show who started or stopped a game server. Downloads,
-                new Session links and the calendar apps that fetch them are counted from these logs. The site adds no
-                analytics or tracking code to its pages.
+                The logs are there to find and fix problems and to show who started or stopped a game server. The site
+                adds no analytics or tracking code to its pages.
               </p>
               <p>
-                The Lobby and its Tools keep these logs for 30 days. Cloudflare and Amazon Web Services may keep their
-                own records of the requests they handle, under their own policies.
+                From these logs, The Lobby also counts how often each option of Let’s Plan Soccer is used. It counts
+                downloads, new Session links, and which kind of calendar app fetches a Session link or a Member link. It
+                counts connecting and disconnecting Google or iCloud Calendar, adding games there, and turning daily
+                updates on or off. It counts remembering and forgetting Teams, and visits from a{" "}
+                <strong>Share these teams</strong> link or from the notice that a Session has ended.
+              </p>
+              <p>
+                The Lobby and its Tools keep these logs for 30 days. Only the totals are kept longer, for up to 15
+                months, and they hold nothing about who. Cloudflare and Amazon Web Services may keep their own records of
+                the requests they handle, under their own policies.
+              </p>
+              <p>
+                The Lobby keeps recovery copies of its database for up to 35 days. Something deleted or changed there,
+                such as a list, a share link or a removed Member’s calendar connections, can stay in those copies, and
+                leaves them within 35 days.
+              </p>
+              <p>
+                Craig uses a copy only to bring back a list lost by mistake and, if the whole database is lost, Member
+                records. A copy is never used to bring back a removed Member’s own list, a share link, a sign-in or
+                calendar access.
               </p>
             </div>
           </section>

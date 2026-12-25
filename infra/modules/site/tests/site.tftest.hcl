@@ -887,7 +887,31 @@ run "no_alarm_without_an_alerts_topic" {
       aws_cloudwatch_metric_alarm.lambda_throttles,
       aws_cloudwatch_metric_alarm.daily_runs,
     )) == 0
-    error_message = "An environment that sets no alerts topic, as dev does not, must have no alarm and no metric filter (#260)."
+    error_message = "An environment that sets no alerts topic, as dev does not, must have no alarm and no metric filter for one (#260)."
+  }
+}
+
+run "every_environment_counts_the_soccer_options" {
+  command = plan
+
+  assert {
+    condition = (
+      aws_cloudwatch_log_metric_filter.soccer_counted.name == "site-dev-soccer-counted" &&
+      aws_cloudwatch_log_metric_filter.soccer_counted.log_group_name == "/aws/lambda/site-dev-server" &&
+      aws_cloudwatch_log_metric_filter.soccer_counted.pattern == "{ $.msg = \"soccer: counted\" }"
+    )
+    error_message = "The filter must read the count lines in the site Lambda's log, with or without an alerts topic (#344)."
+  }
+
+  assert {
+    condition = (
+      aws_cloudwatch_log_metric_filter.soccer_counted.metric_transformation[0].namespace == "Lobby/Site/dev" &&
+      aws_cloudwatch_log_metric_filter.soccer_counted.metric_transformation[0].name == "SoccerCounted" &&
+      aws_cloudwatch_log_metric_filter.soccer_counted.metric_transformation[0].value == "1" &&
+      aws_cloudwatch_log_metric_filter.soccer_counted.metric_transformation[0].default_value == null &&
+      aws_cloudwatch_log_metric_filter.soccer_counted.metric_transformation[0].dimensions == tomap({ option = "$.option", client = "$.client" })
+    )
+    error_message = "Each count line must add 1 to SoccerCounted, split by option and calendar app and nothing else. AWS refuses a default value beside dimensions."
   }
 }
 

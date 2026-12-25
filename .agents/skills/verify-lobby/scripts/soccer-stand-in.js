@@ -15,7 +15,8 @@
 // (12b9363, 2026-10-27) and internal/next/next.go (7f37ef2, 2026-10-13). A
 // game's result in GET /teams/{id} is checked against internal/schedule/
 // schedule.go (fb54e06, 2026-12-14). GET /league is checked against
-// internal/api/api.go as #341 changed it (2026-12-24).
+// internal/api/api.go as #341 changed it (2026-12-24), and the Team limits
+// against that repo's change for #343 (2026-12-25), before it was merged.
 // SKILL.md says when to compare again. What it leaves out: POST /events, the
 // notice a calendar shows when a Session is over, and the calendar file's own
 // rules. X-TEAMS, which names the Teams a calendar was made of, is its own.
@@ -32,6 +33,12 @@
 // one. POST /cdn-cgi/stand-in/league-down and league-up do the same for the
 // whole league: GET /league says so, every read of a Team fails, and searches
 // and divisions still answer, as from the Team list the real backend keeps.
+//
+// POST /cdn-cgi/stand-in/archive?days=2 gives the backend an archive last
+// checked two days ago, and archive with no days takes it away, as a run
+// starts. While the league fails for a Team, GET /teams/{id}?last_known=true
+// then answers with its games still to play, marked last_known, for at most
+// seven days since that check (soccer#114, internal/lastknown).
 //
 // usage: soccer-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
@@ -88,9 +95,11 @@ const ENDED_TEAMS = [
   { id: "900201", name: "Verify Meteors" },
 ];
 
-// What the backend combines at most.
+// The most Teams the backend combines for a person's pick, and for a Member,
+// whose Remembered teams hold one or two Team IDs each.
 const MAX_TEAMS = 10;
-const MAX_REMEMBERED = MAX_TEAMS / 2;
+const MAX_MEMBER_TEAMS = 20;
+const MAX_REMEMBERED = MAX_MEMBER_TEAMS / 2;
 
 // Each game: its id, how many days from today it is played, its field, and
 // the two Teams, then the hour and minute it starts when that is not 7:00 pm.
@@ -152,6 +161,10 @@ const down = new Set();
 // Whether a recipe has made the whole league fail.
 const LEAGUE_OUTAGE = /^\/cdn-cgi\/stand-in\/league-(down|up)$/;
 let leagueIsDown = false;
+// How many days ago the archive was checked, or null for no archive.
+const ARCHIVE = "/cdn-cgi/stand-in/archive";
+const ARCHIVE_DAYS = 7;
+let archiveAge = null;
 const failsFor = (id) => leagueIsDown || id === OUTAGE_TEAM_ID || down.has(id);
 
 // The Session links made so far in this process: each token and its Team IDs.
@@ -269,12 +282,12 @@ function badID(id) {
 
 // Several Teams combined (schedule.Combine): what could be read, and why each
 // of the others could not. It is an answer of its own when nothing could be.
-function combine(raw) {
+function combine(raw, most = MAX_TEAMS) {
   const bad = raw.map(badID).filter(Boolean);
   const ids = [...new Set(raw.map((id) => String(id).trim()))];
   if (bad.length) return { refused: invalidIDs(bad) };
   if (ids.length === 0) return { refused: invalidIDs(["at least one team ID is needed"]) };
-  if (ids.length > MAX_TEAMS) return { refused: invalidIDs([`at most ${MAX_TEAMS} teams can be combined`]) };
+  if (ids.length > most) return { refused: invalidIDs([`at most ${most} teams can be combined`]) };
   const read = (id) => teamByID(id) && !failsFor(id);
   const known = ids.filter(read);
   const failed = ids.filter((id) => !read(id)).map((id) => ({ team_id: id, reason: failsFor(id) ? "unavailable" : "not_found" }));
@@ -286,8 +299,8 @@ function combine(raw) {
 // Every Team or none (wholeSchedule): nobody is handed a file or a link with
 // one Team's games missing. What a calendar app fetches again and again is
 // empty, and no error, once the league knows none of the Teams.
-function whole(raw, fetchedByApps) {
-  const all = combine(raw);
+function whole(raw, fetchedByApps, most) {
+  const all = combine(raw, most);
   if (all.refused) return all;
   if (all.unavailable) return { ...all, refused: leagueDown() };
   if (all.none && !fetchedByApps) return { ...all, refused: notFound() };
@@ -366,7 +379,7 @@ const ROUTES = [
     if (q === OUTAGE_SEARCH) return leagueDown();
     return json(200, { teams: TEAMS.filter((team) => team.name.toLowerCase().includes(q) || team.id === q).map(summary) });
   }],
-  ["GET", /^\/teams\/([^/]+)$/, ([id]) => schedule([id], true)],
+  ["GET", /^\/teams\/([^/]+)$/, ([id], { query }) => (query.get("last_known") === "true" && lastKnown(id)) || schedule([id], true)],
   ["GET", /^\/teams\/([^/]+)\/next$/, ([id]) => {
     const { refused, found } = nextSession(id);
     return refused || json(200, found);
@@ -385,13 +398,15 @@ const ROUTES = [
     const bad = given.flatMap((ids) => (ids && ids.length >= 1 && ids.length <= 2 ? ids.map(badID).filter(Boolean) : ["a Remembered team has one or two team IDs"]));
     if (bad.length) return invalidIDs(bad);
     const teams = follow(given.map((ids) => ids.map((id) => id.trim())));
-    const all = teams.length ? whole(teams.flat(), true) : { ids: [] };
+    const all = teams.length ? whole(teams.flat(), true, MAX_MEMBER_TEAMS) : { ids: [] };
     return all.refused || json(200, { calendar: calendar(all.ids), teams });
   }],
+  // A person's download, which the site keeps to ten Teams itself, and the
+  // daily update, which sends every Team ID of a Member.
   ["POST", /^\/calendar$/, (_, { body }) => {
     const sent = read(body, CHOICE);
     if (!sent) return badChoice();
-    const all = whole(sent.team_ids || [], false);
+    const all = whole(sent.team_ids || [], false, MAX_MEMBER_TEAMS);
     if (all.refused) return all.refused;
     const name = teamByID(all.ids[0]).name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     return ics(calendar(all.ids, chosen(sent)), { "Content-Disposition": `attachment; filename="${name}.ics"` });
@@ -412,6 +427,17 @@ const ROUTES = [
     return ics(calendar(made.team_ids, made), { "Cache-Control": "private, max-age=900" });
   }],
 ];
+
+// A Team's games from the archive, or null when the league answers for it or
+// the archive has none young enough.
+function lastKnown(id) {
+  const team = teamByID(id);
+  if (!team || !failsFor(id) || archiveAge === null || archiveAge > ARCHIVE_DAYS) return null;
+  const games = publicGames([id]).filter((game) => game.remaining);
+  if (games.length === 0) return null;
+  const checkedAt = new Date(Date.now() - archiveAge * 86400000).toISOString();
+  return json(200, { teams: [summary(team)], games, failed: [], as_of: new Date().toISOString(), last_known: { checked_at: checkedAt } });
+}
 
 function schedule(ids, withResults = false) {
   const all = combine(ids);
@@ -439,6 +465,10 @@ function control(method, url) {
   const league = method === "POST" && LEAGUE_OUTAGE.exec(url.pathname);
   if (league) {
     leagueIsDown = league[1] === "down";
+    return [204, {}, ""];
+  }
+  if (method === "POST" && url.pathname === ARCHIVE) {
+    archiveAge = url.searchParams.has("days") ? Number(url.searchParams.get("days")) : null;
     return [204, {}, ""];
   }
   const turn = method === "POST" && TEAM_OUTAGE.exec(url.pathname);

@@ -91,14 +91,14 @@ The pass is `blocked` when nobody answers, when the code ran out or was refused,
 ### 3. Your devices
 
 1. On `/account`, wait until `Checking your devices…` is gone.
-2. Look for the heading `This device`, the header's name `The VIP Lobby`, and `Sign out` beside `Your devices`.
+2. Look for the heading `This device`, the header's name `The VIP Lobby`, and `Sign out` beside `Back to Tools`. Under `This device` are the browser this pass uses, such as `Mac · Chrome`, and `Signed in today`.
 3. The request list shows `200 GET /api/me/devices`. The console may still hold the Visitor's 401 from step 1 and lines logged while the tab was on the Cloudflare host. Those are not this page's.
-4. The other devices line reads `No other devices are signed in.` when every earlier pass signed out. A count there means an earlier pass left a session behind. Do not press `Sign out other devices` unless you are asked to. Say what the line read.
+4. `Other devices` reads `No other devices are signed in.` when every earlier pass signed out. A row there is a session that an earlier pass left behind. It says the system and browser, the day it signed in and the day it was last used, and has a `Sign out` of its own. With two or more rows there is also `Sign out other devices`. Press none of them unless you are asked to. Say what each row read.
 
 ### 4. The VIP Lobby
 
 1. Follow `Back to Tools`, or open `/`.
-2. Under `Your Tools` there are four links: `Open Let's Plan Soccer`, `Open Minecraft Launcher`, `Open Foundry` and `Open Wish Lists`. There is no `Admin Tools` region.
+2. Under `Your Tools` there are four links: `Open Foundry`, `Open Let's Plan Soccer`, `Open Minecraft Launcher` and `Open Wish Lists`, in that order. There is no `Admin Tools` region.
 3. An `Admin Tools` region means this is not the test Member, or its grants were changed. Stop, press Sign out, and report it as `failed`. A Tool missing from the four is a `failed` step too.
 
 ### 5. Granted Tools
@@ -180,7 +180,7 @@ When: <date and time>
 Browser: <what it was, and that it started with no cookies>
 1 Visitor: <what /account showed, and the devices request's status>
 2 Sign in: <done by a person | blocked: why>
-3 Your devices: <This device shown, the request's status, the other devices line>
+3 Your devices: <This device shown, the request's status, what Other devices read>
 4 The VIP Lobby: <the Tools listed>
 5 Granted Tools: <Wish Lists, Let's Plan Soccer, Minecraft Launcher, Foundry: result, layout, console, requests, at which sizes>
 6 A Tool without a grant: <what /lobby/admin showed, and the request's status>

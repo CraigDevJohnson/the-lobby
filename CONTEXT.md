@@ -21,7 +21,7 @@ _Avoid_: App, project
 Anyone using the site without being signed in.
 
 **Member**:
-A person the Owner has invited to at least one Tool. Access is granted per Tool.
+A person the Owner has invited to at least one Tool. Access is granted per Tool, except that Minecraft Admin also gives Minecraft Launcher, and Foundry Admin also gives Foundry (#356).
 _Avoid_: User, account
 
 **Owner**:
@@ -33,7 +33,7 @@ The Owner's page at `/lobby/admin` for inviting and removing Members and choosin
 
 **Sign-in session**:
 The stretch of time during which the site keeps recognising a Member after they sign in.
-A Member sees their other Sign-in sessions as devices on Your devices (`/account`), which is a page, not a Tool, and can sign them out (ADR 0021).
+A Member sees their Sign-in sessions as devices on Your devices (`/account`), which is a page, not a Tool, and can sign out one of the others or all of them (ADR 0021).
 _Avoid_: Session (on its own), login
 
 ### Soccer
@@ -69,12 +69,20 @@ _Avoid_: Share link (a Wish Lists term)
 **Result**:
 How a played game ended, as the league reports it. The Team's own answer gives it with that Team's goals first, and earlier games on Let's Plan Soccer read "Won 7-5", "Lost 5-7" or "Drew 3-3" beside "Earlier game". A game without a result, or with one the page cannot read, shows no score. In calendar events a score replaces "vs" in the title, with the person's Team first (`ROVERS 3-5 BANDITS - Field 1`), and the description ends with `Final: BANDITS 5, ROVERS 3`, Home first.
 
+**Last known games**:
+A Team's coming games as the soccer archive last saw them, shown on Let's Plan Soccer only while the league is down and always with the date they were last checked, at most seven days before. They never go in a calendar.
+_Avoid_: Cached games, archived games
+
 **Member link**:
 A previously issued secret calendar address that follows a Member's Remembered teams from Session to Session. The Member can revoke it.
 
 **Connected calendar**:
 The Google or iCloud calendar a Member picks for the site to copy games into. Pressing Add copies the checked games. The optional daily update follows Remembered teams into the next Session, adds upcoming games and moves tracked games when their league time or field changes. The site emails the Member about those moves (ADR 0018), and once when it turns the update off because it can no longer use the connection (ADR 0022).
 _Avoid_: Sync
+
+**Counted option**:
+A way to get, keep or share games in Let's Plan Soccer whose uses the site adds up, so that Craig can drop one nobody uses. A total says how often, never who (Craig, 2026-12-25).
+_Avoid_: Analytics, tracking
 
 ### Minecraft
 
@@ -97,6 +105,11 @@ _Avoid_: Plugin (in anything a Member reads), addon
 **Family goal**
 
 A shared target for one World and one activity, such as mining 200 diamond ore blocks by Sunday. Progress counts each player’s gains since the starting stop. The optional leaderboard shows current usernames and scores while the goal is active. Only Members with Minecraft access can see it. Creative alone can also count blocks players place by hand.
+
+**Build note**
+
+The one short note a player leaves on a World for the next player: what changed, and an optional next step. The Launcher shows it under **Pass the Build**. Any Member with Minecraft access can read it and leave the next one in its place. Only its writer can withdraw it. It is a trial ([#246](https://github.com/CraigDevJohnson/the-lobby/issues/246)) that neither dev nor production offers.
+_Avoid_: message, comment, chat
 
 ### Wish Lists
 

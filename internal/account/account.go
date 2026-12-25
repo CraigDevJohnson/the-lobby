@@ -3,21 +3,26 @@
 // sessions, in the same table Lobby Admin does (ADR 0013), and needs only a
 // Sign-in session: no Tool's grant.
 //
-//	GET  /api/me/devices                  the other devices they're signed in on
-//	POST /api/me/devices/sign-out-others  sign them out, keeping this one
+//	GET  /api/me/devices                  the devices they're signed in on
+//	POST /api/me/devices/sign-out         sign one of the others out
+//	POST /api/me/devices/sign-out-others  sign them all out, keeping this one
 //
-// Both answer the other devices as the table now has them: one entry each,
-// with the day it was last used, newest first. An answer carries no
-// Sign-in session's ID, no address and nothing about another Member. Nothing
-// here logs a Member's address.
+// Each answers the devices as the table now has them: the one asking, then
+// the others, last used first, each with what its browser says it is and its
+// days. Another device is named by a key that can't be turned back into its
+// Sign-in session's ID (session.DeviceKey). An answer carries no ID, no
+// address and nothing about another Member. Nothing here logs a Member's
+// address.
 package account
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"mime"
 	"net/http"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -25,11 +30,16 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/members"
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/useragent"
 )
 
 const (
 	DevicesPath       = "/api/me/devices"
+	SignOutPath       = "/api/me/devices/sign-out"
 	SignOutOthersPath = "/api/me/devices/sign-out-others"
+
+	// More than a sign-out's body, {"key": ...}, ever needs.
+	maxBody = 1 << 10
 )
 
 type Tool struct {
@@ -45,6 +55,7 @@ type Tool struct {
 
 func (t *Tool) Routes(r chi.Router) {
 	r.Get(DevicesPath, t.devices)
+	r.Post(SignOutPath, t.signOut)
 	r.Post(SignOutOthersPath, t.signOutOthers)
 }
 
@@ -55,23 +66,82 @@ func (t *Tool) now() time.Time {
 	return time.Now()
 }
 
+// Device is a Sign-in session as its Member sees it: the system and browser
+// its browser said it was, each empty when it isn't known, and when it signed
+// in.
+type Device struct {
+	System   useragent.System  `json:"system"`
+	Browser  useragent.Browser `json:"browser"`
+	SignedIn string            `json:"signed_in"`
+}
+
 // Other is one of the Member's other devices: a Sign-in session that is not
-// the one asking. LastUsed is right to the day, as Lobby Admin's is.
+// the one asking. Key names it to SignOutPath. LastUsed is right to the day,
+// as Lobby Admin's is.
 type Other struct {
+	Key string `json:"key"`
+	Device
 	LastUsed string `json:"last_used"`
 }
 
-// Devices is every answer that succeeds.
+// Devices is every answer that succeeds. Here is the device asking.
 type Devices struct {
+	Here   Device  `json:"here"`
 	Others []Other `json:"others"`
 }
 
+// SignedOut answers a sign-out of one device: the devices as they are now, and
+// whether that device was still signed in and this ended it. It was not when
+// it had signed out, expired or been signed out from elsewhere since the page
+// listed it.
+type SignedOut struct {
+	Devices
+	Ended bool `json:"ended"`
+}
+
 func (t *Tool) devices(w http.ResponseWriter, r *http.Request) {
-	m, ok := t.allow(w, r)
+	a, ok := t.allow(w, r)
 	if !ok {
 		return
 	}
-	t.answer(w, r, m)
+	if here, others, ok := t.read(w, r, a); ok {
+		writeJSON(w, http.StatusOK, t.answer(here, others))
+	}
+}
+
+// POST /api/me/devices/sign-out ends the one of the asker's other devices
+// that the body's key names. A key that names none of them, such as that of
+// another Member's device, ends nothing and is no error, so asking twice is
+// safe.
+func (t *Tool) signOut(w http.ResponseWriter, r *http.Request) {
+	a, ok := t.change(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Key string `json:"key"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&body); err != nil || body.Key == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "say which device to sign out")
+		return
+	}
+	_, others, ok := t.read(w, r, a)
+	if !ok {
+		return
+	}
+	i := slices.IndexFunc(others, func(s store.Session) bool { return session.DeviceKey(s.ID) == body.Key })
+	ended := i >= 0
+	if ended {
+		if err := t.Store.DeleteSession(r.Context(), others[i].ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+			t.Log.Error("account: sign out a device", "err", err)
+			writeError(w, http.StatusServiceUnavailable, "unavailable", "that device couldn't be signed out")
+			return
+		}
+	}
+	t.Log.Info("account: sign out a device", "ended", ended)
+	if here, others, ok := t.read(w, r, a); ok {
+		writeJSON(w, http.StatusOK, SignedOut{Devices: t.answer(here, others), Ended: ended})
+	}
 }
 
 // POST /api/me/devices/sign-out-others ends every Sign-in session of the
@@ -79,91 +149,126 @@ func (t *Tool) devices(w http.ResponseWriter, r *http.Request) {
 // an earlier invitation, which count for nothing anyway. The Member record
 // stays, so they can sign in again.
 func (t *Tool) signOutOthers(w http.ResponseWriter, r *http.Request) {
-	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
-		writeError(w, http.StatusForbidden, "cross_site", "sign devices out from The Lobby")
-		return
-	}
-	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
-		writeError(w, http.StatusUnsupportedMediaType, "bad_request", "send JSON")
-		return
-	}
-	m, ok := t.allow(w, r)
+	a, ok := t.change(w, r)
 	if !ok {
 		return
 	}
-	// allow found a live session behind this cookie, so it names this device.
-	c, err := r.Cookie(session.CookieName)
-	if err != nil || c.Value == "" {
-		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to see your devices")
-		return
-	}
-	n, err := members.EndSessions(r.Context(), t.Store, m.Email, c.Value)
+	n, err := members.EndSessions(r.Context(), t.Store, a.member.Email, a.here)
 	if err != nil {
 		t.Log.Error("account: sign out other devices", "err", err)
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "your other devices couldn't be signed out")
 		return
 	}
 	t.Log.Info("account: signed out other devices", "sessions", n)
-	t.answer(w, r, m)
+	if here, others, ok := t.read(w, r, a); ok {
+		writeJSON(w, http.StatusOK, t.answer(here, others))
+	}
 }
 
-// answer reads the Member's other devices from the table as it is now.
-func (t *Tool) answer(w http.ResponseWriter, r *http.Request, m store.Member) {
-	sessions, err := t.Store.ListSessions(r.Context())
+// read is the asker's live Sign-in sessions as the table has them now: the
+// one asking, and the others, last used first. It answers the request itself
+// when the table can't be read, or no longer has the one asking, which
+// another device can have signed out since allow looked.
+func (t *Tool) read(w http.ResponseWriter, r *http.Request, a asker) (here store.Session, others []store.Session, ok bool) {
+	all, err := t.Store.ListSessions(r.Context())
 	if err != nil {
 		t.Log.Error("account: list sessions", "err", err)
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "your devices couldn't be read")
-		return
+		return store.Session{}, nil, false
 	}
-	var here string
-	if c, err := r.Cookie(session.CookieName); err == nil {
-		here = c.Value
+	now := t.now()
+	for _, s := range all {
+		switch {
+		case !a.owns(s, now):
+		case s.ID == a.here:
+			here, ok = s, true
+		default:
+			others = append(others, s)
+		}
 	}
-	writeJSON(w, http.StatusOK, devicesOf(m, here, sessions, t.now()))
+	if !ok {
+		signedOut(w)
+		return store.Session{}, nil, false
+	}
+	slices.SortFunc(others, func(a, b store.Session) int {
+		return cmp.Or(members.LastUsed(b, now).Compare(members.LastUsed(a, now)), b.CreatedAt.Compare(a.CreatedAt))
+	})
+	return here, others, true
 }
 
-// devicesOf is the Member's live Sign-in sessions but the one with ID here.
-// A session counts only for the invitation it began under, its address and
-// its generation both, as Lobby Admin counts it and as the access check has
-// it (web.Handler).
-func devicesOf(m store.Member, here string, sessions []store.Session, now time.Time) Devices {
-	email := store.NormalizeEmail(m.Email)
-	var used []time.Time
-	for _, s := range sessions {
-		if s.ID == here || !s.ExpiresAt.After(now) ||
-			store.NormalizeEmail(s.Email) != email || s.MemberGeneration != m.Generation {
-			continue
-		}
-		used = append(used, members.LastUsed(s, now))
+func (t *Tool) answer(here store.Session, others []store.Session) Devices {
+	now := t.now()
+	d := Devices{Here: deviceOf(here), Others: make([]Other, len(others))}
+	for i, s := range others {
+		d.Others[i] = Other{Key: session.DeviceKey(s.ID), Device: deviceOf(s), LastUsed: instant(members.LastUsed(s, now))}
 	}
-	sort.Slice(used, func(i, j int) bool { return used[i].After(used[j]) })
-	out := Devices{Others: make([]Other, len(used))}
-	for i, last := range used {
-		out.Others[i] = Other{LastUsed: last.UTC().Format(time.RFC3339)}
+	return d
+}
+
+func deviceOf(s store.Session) Device {
+	return Device{System: s.Device.System, Browser: s.Device.Browser, SignedIn: instant(s.CreatedAt)}
+}
+
+func instant(at time.Time) string { return at.UTC().Format(time.RFC3339) }
+
+// asker is the Member a request came from, and the ID of the Sign-in session
+// it came on.
+type asker struct {
+	member store.Member
+	here   string
+}
+
+// owns is whether s is a live Sign-in session of the asker's. A session
+// counts only for the invitation it began under, its address and its
+// generation both, as Lobby Admin counts it and as the access check has it
+// (web.Handler).
+func (a asker) owns(s store.Session, now time.Time) bool {
+	return s.ExpiresAt.After(now) && s.MemberGeneration == a.member.Generation &&
+		store.NormalizeEmail(s.Email) == store.NormalizeEmail(a.member.Email)
+}
+
+// change checks a sign-out before anything is read: it must come from The
+// Lobby's own pages as JSON, which another site's form can't send, and then
+// from a Member.
+func (t *Tool) change(w http.ResponseWriter, r *http.Request) (asker, bool) {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		writeError(w, http.StatusForbidden, "cross_site", "sign devices out from The Lobby")
+		return asker{}, false
 	}
-	return out
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "bad_request", "send JSON")
+		return asker{}, false
+	}
+	return t.allow(w, r)
 }
 
 // allow answers the request itself unless it comes from a Member with a
 // Sign-in session. A Member with no Tools is still one.
-func (t *Tool) allow(w http.ResponseWriter, r *http.Request) (store.Member, bool) {
+func (t *Tool) allow(w http.ResponseWriter, r *http.Request) (asker, bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	if t.Current == nil || t.Store == nil {
 		t.Log.Error("account: not configured")
 		writeError(w, http.StatusServiceUnavailable, "access_unavailable", "access could not be checked")
-		return store.Member{}, false
+		return asker{}, false
 	}
 	m, ok, err := t.Current(w, r)
-	switch {
-	case err != nil:
+	if err != nil {
 		t.Log.Error("account access check", "err", err)
 		writeError(w, http.StatusServiceUnavailable, "access_unavailable", "access could not be checked")
-	case !ok:
-		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to see your devices")
-	default:
-		return m, true
+		return asker{}, false
 	}
-	return store.Member{}, false
+	// Current found a live session behind this cookie, so it names the device
+	// asking.
+	c, err := r.Cookie(session.CookieName)
+	if !ok || err != nil || c.Value == "" {
+		signedOut(w)
+		return asker{}, false
+	}
+	return asker{member: m, here: c.Value}, true
+}
+
+func signedOut(w http.ResponseWriter) {
+	writeError(w, http.StatusUnauthorized, "signed_out", "sign in to see your devices")
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

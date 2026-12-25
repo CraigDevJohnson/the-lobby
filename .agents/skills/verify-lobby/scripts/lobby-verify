@@ -11,15 +11,15 @@ const { spawnSync } = require("node:child_process");
 const { parseArgs } = require("node:util");
 
 const aria = require("./lib/aria");
-const { withPage, capture, browserCookies, forget, drop, answers } = require("./lib/browser");
+const { withPage, capture, browserCookies, forget, become, drop, answers } = require("./lib/browser");
 const { Stuck } = require("./lib/cdp");
 const { commandOf, startedBy, teardown } = require("./lib/processes");
-const { sourceState, build, provenance, startSoccer, startSite, request, addressOf, statusOf, answersAsOurs, servesScreens } = require("./lib/site");
+const { sourceState, build, provenance, startSoccer, startSite, request, memberSession, addressOf, statusOf, answersAsOurs, servesScreens } = require("./lib/site");
 const { startSignIn, startBackends, ADULT } = require("./lib/signin");
 const { localBackend, inventedOnly, waysOut, noProxy } = require("./lib/closed");
 const { standIns, namedBackend } = require("./lib/stands");
 const { inspect } = require("./lib/evidence");
-const { addMemberLink, addedAt, setHoldEnds, setWishAdded } = require("./lib/fixture");
+const { addMemberLink, addedAt, setHoldEnds, setWishAdded, takeBrought } = require("./lib/fixture");
 const { guards } = require("./lib/guards");
 const {
   ROOT,
@@ -67,12 +67,14 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
   browser fill   --role R [--name N] ... --value TEXT
   browser select --role R [--name N] ... --option LABEL
   browser fresh                                   become another person's browser: no cookies, no storage, a blank page
-  browser return                                  go to another tab and come back, so the page is hidden and shown again
-  browser device [--width W --height H] [--text PX] [--time-zone ZONE] | --reset
+  browser return [--as EMAIL]                     go to another tab and come back, so the page is hidden and shown again.
+                                                  With --as, this Member signed in on that other tab
+  browser device [--width W --height H] [--text PX] [--time-zone ZONE] [--user-agent TEXT] | --reset
                                                   be another device from here on: a window of that size, as on
                                                   a phone, a default text size, a time zone such as
-                                                  Pacific/Auckland. --reset is the run's own again. The
-                                                  page loads again as that device
+                                                  Pacific/Auckland, what its browser says it is. --reset
+                                                  is the run's own again. The page loads again as that
+                                                  device
   browser press  --key KEY                        Enter, Tab, Escape, Shift+Tab, a character ...
   browser expect [--role R] [--name N] [--text T] [--in PART] [--state S] [--value V]
                  [--value-contains PART] [--href ADDRESS] [--url ROUTE] [--title T]
@@ -80,12 +82,15 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
   http METHOD <route> [--header 'Name: value'] [--data TEXT] [--save NAME]
                       [--expect-status N] [--expect-header 'Name: value'] [--expect-body TEXT]
                       [--as-browser]              send the cookies the run's browser holds
+                      [--as EMAIL]                sign this Member in apart from the browser, and ask as them
                       [--direct]                  go around the Access stand-in, straight to the site
   cli [--expect-exit N] [--expect-line REGEX]... [--expect-no-line REGEX]... -- site <arguments>
                                                   run the site binary's Owner commands
   file NAME [--match TEXT]... [--count N | --none] [--last TEXT]... [--missing]
                                                   check a file of the run's evidence: a log, a download
   fixture member-link EMAIL [TEAM_ID]             give a Member the old kind of Member link, which the site no longer makes
+  fixture admin-only EMAIL                        take off a Member's record the Tools that came with their admin Tools, as
+                                                  a record saved before the site gave both. No command makes one now
   fixture wish-added EMAIL TITLE WHEN             set when the wish of that title on a Member's own list was added:
                                                   WHEN is an RFC 3339 instant, or none for a wish saved before the
                                                   site kept the date. A run dates every wish it adds today
@@ -429,12 +434,13 @@ const VERBS = {
   fill: { ...LOCATOR, value: { type: "string" } },
   select: { ...LOCATOR, option: { type: "string" } },
   fresh: {},
-  return: {},
+  return: { as: { type: "string" } },
   device: {
     width: { type: "string" },
     height: { type: "string" },
     text: { type: "string" },
     "time-zone": { type: "string" },
+    "user-agent": { type: "string" },
     reset: { type: "boolean" },
   },
   press: { key: { type: "string" } },
@@ -501,8 +507,8 @@ async function target(page, values) {
   return hits[0];
 }
 
-// The device the run's browser is from here on, as --width, --height, --text
-// and --time-zone give it. What is left out stays as it was, and --reset
+// The device the run's browser is from here on, as --width, --height, --text,
+// --time-zone and --user-agent give it. What is left out stays as it was, and --reset
 // leaves nothing. The record keeps it, because the browser forgets it when a
 // command's connection closes: every command says it again (lib/browser.js).
 function setDevice(run, values) {
@@ -526,11 +532,18 @@ function setDevice(run, values) {
     }
     device.timeZone = zone;
   }
-  if (!values.reset && Object.keys(device).length === 0) fail("browser device needs --width and --height, --text, --time-zone or --reset");
+  const userAgent = values["user-agent"];
+  if (userAgent !== undefined) {
+    // In site.log a line that begins so is the browser's, and one that
+    // doesn't is the helper's own request.
+    if (!userAgent.startsWith("Mozilla/")) fail("--user-agent begins with Mozilla/, as every browser's does");
+    device.userAgent = userAgent;
+  }
+  if (!values.reset && Object.keys(device).length === 0) fail("browser device needs --width and --height, --text, --time-zone, --user-agent or --reset");
   run.device = device;
   saveRun(run);
-  const parts = [device.width && `a window of ${device.width} by ${device.height}`, device.text && `${device.text} px text`, device.timeZone && `the time zone ${device.timeZone}`].filter(Boolean);
-  return parts.length ? `became a device with ${parts.join(", ")}` : "became the run's own browser again: 1280 by 900, 16 px text, this computer's time zone";
+  const parts = [device.width && `a window of ${device.width} by ${device.height}`, device.text && `${device.text} px text`, device.timeZone && `the time zone ${device.timeZone}`, device.userAgent && `the User-Agent ${device.userAgent}`].filter(Boolean);
+  return parts.length ? `became a device with ${parts.join(", ")}` : "became the run's own browser again: 1280 by 900, 16 px text, this computer's time zone, its own User-Agent";
 }
 
 // act does one thing to the page and returns what it did, in words.
@@ -546,8 +559,9 @@ async function act(run, page, verb, values, positionals) {
     return { did: "became a browser that has never been here", tag: "" };
   }
   if (verb === "return") {
+    if (values.as) await become(page, run, await memberSession(run, values.as));
     await page.comeBack();
-    return { did: "went to another tab and came back: the page was hidden, and is shown again", tag: "" };
+    return { did: `went to another tab${values.as ? `, where ${values.as} signed in,` : ""} and came back: the page was hidden, and is shown again`, tag: "" };
   }
   if (verb === "snapshot") return { did: "looked at the page", tag: "" };
   // The device was set before the page was handed over. The page loads again,
@@ -558,6 +572,7 @@ async function act(run, page, verb, values, positionals) {
     await page.reload();
     const zone = await page.read("Intl.DateTimeFormat().resolvedOptions().timeZone");
     if (run.device.timeZone && zone !== run.device.timeZone) fail(`the page reads the time zone ${zone}, not ${run.device.timeZone}: this browser did not take it`);
+    if (run.device.userAgent && (await page.read("navigator.userAgent")) !== run.device.userAgent) fail("the page reads another User-Agent: this browser did not take it");
     const [width, text] = [await page.read("innerWidth"), await page.read("getComputedStyle(document.documentElement).fontSize")];
     return { did: `${values.did}. The page reads a window ${width} px wide, ${parseFloat(text)} px text and the time zone ${zone}`, tag: "" };
   }
@@ -607,7 +622,7 @@ async function cmdBrowser(args) {
   const run = liveRun(values.run);
   const step = nextStep(run);
   if (verb === "expect") return expect(run, step, values);
-  inventedOnly([values.value, values.key, ...positionals].filter(Boolean));
+  inventedOnly([values.value, values.key, values.as, ...positionals].filter(Boolean));
   if (verb === "device") values.did = setDevice(run, values);
   try {
     return await withPage(run, async (page) => {
@@ -745,13 +760,15 @@ async function cmdHttp(args) {
     "expect-body": { type: "string" },
     save: { type: "string" },
     "as-browser": { type: "boolean" },
+    as: { type: "string" },
     direct: { type: "boolean" },
   };
   const { values, positionals } = parse(args, options, true);
   const [method, route] = [String(positionals[0] || "").toUpperCase(), positionals[1]];
   if (!method || !route || !route.startsWith("/")) fail("http takes a method and a route of this instance, such as: http GET /api/me");
   const run = liveRun(values.run);
-  inventedOnly([route, values.data || "", ...(values.header || [])]);
+  if (values.as && values["as-browser"]) fail("--as and --as-browser each say who asks. Give one");
+  inventedOnly([route, values.data || "", values.as || "", ...(values.header || [])]);
   const step = nextStep(run);
   // Reads "Name: value" as a pair.
   const pair = (option, line) => {
@@ -771,6 +788,10 @@ async function cmdHttp(args) {
       sent.Cookie = held.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
       headers.Cookie = `(the browser's own: ${held.map((cookie) => cookie.name).join(", ")})`;
     }
+  }
+  if (values.as) {
+    sent.Cookie = await memberSession(run, values.as);
+    headers.Cookie = `(a Sign-in session of ${values.as}'s own)`;
   }
   const res = await request(run, method, route, { headers: sent, body: values.data, direct: Boolean(values.direct) });
   const kept = (name, value) =>
@@ -894,12 +915,13 @@ async function cmdFile(args) {
 
 // ---- fixture and guards --------------------------------------------------
 
-const FIXTURES = "the fixtures are: fixture member-link EMAIL [TEAM_ID], fixture wish-added EMAIL TITLE WHEN, and fixture wish-hold-ends EMAIL TITLE WHEN";
+const FIXTURES = "the fixtures are: fixture member-link EMAIL [TEAM_ID], fixture admin-only EMAIL, fixture wish-added EMAIL TITLE WHEN, and fixture wish-hold-ends EMAIL TITLE WHEN";
 
 async function cmdFixture(args) {
   const { values, positionals } = parse(args, {}, true);
   const run = liveRun(values.run);
   const [what, email, ...rest] = positionals;
+  if (what === "admin-only") return fixtureAdminOnly(run, email, rest);
   if (what === "wish-added") return fixtureWishAdded(run, email, rest);
   if (what === "wish-hold-ends") return fixtureWishHoldEnds(run, email, rest);
   const [endedTeam] = rest;
@@ -911,6 +933,17 @@ async function cmdFixture(args) {
   console.log(`FIXTURE, not something the site did: ${email} now has a Member link of the kind the site made before 2026-11-25`);
   console.log(`route: ${route}`);
   record(run, step, { ok: true, did: `FIXTURE: wrote a Member link for ${email} straight into the table stand-in` });
+  return 0;
+}
+
+async function fixtureAdminOnly(run, email, extra) {
+  if (!email || extra.length > 0) fail(FIXTURES);
+  if (!run.options.signIn) fail("a fixture needs a run launched with --sign-in");
+  inventedOnly([email]);
+  const step = nextStep(run);
+  const tools = await takeBrought(run, email.toLowerCase());
+  console.log(`FIXTURE, not something the site did: ${email} now holds ${tools.join(", ")}, as a record saved before 2026-12-25 may`);
+  record(run, step, { ok: true, did: `FIXTURE: wrote the Tools ${tools.join(", ")} for ${email} straight into the table stand-in` });
   return 0;
 }
 

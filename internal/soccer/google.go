@@ -245,6 +245,7 @@ func (t *Tool) googleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	back(w, r, "connected")
+	count(t.Log, optionGoogleConnect, clientNone)
 }
 
 type googleAnswer struct {
@@ -396,6 +397,9 @@ func (t *Tool) googleAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if tooManyPicked(w, choice) {
+		return
+	}
 	res, err := t.do(r, http.MethodPost, "/events", choice)
 	if err != nil {
 		t.unavailable(w, err)
@@ -485,6 +489,9 @@ writes:
 	failed := attempted - added - updated
 	t.Log.Info("soccer: games added to Google Calendar", "added", added, "updated", updated, "failed", failed)
 	writeJSON(w, http.StatusOK, map[string]int{"added": added, "updated": updated, "failed": failed})
+	if added+updated > 0 {
+		count(t.Log, optionGoogleAdd, clientNone)
+	}
 }
 
 // Switching off works even if Google is down. The daily runner checks the
@@ -523,6 +530,7 @@ func (t *Tool) googleDaily(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"daily": *in.On})
+	countDaily(t.Log, g.Daily, *in.On, optionGoogleDailyOn, optionGoogleDailyOff)
 }
 
 // POST /api/soccer/google/disconnect: revoke at Google, then forget the
@@ -558,4 +566,5 @@ func (t *Tool) googleDisconnect(w http.ResponseWriter, r *http.Request) {
 	}
 	_, ready := t.settings(ctx)
 	writeJSON(w, http.StatusOK, googleAnswer{Available: ready})
+	count(t.Log, optionGoogleDisconnect, clientNone)
 }

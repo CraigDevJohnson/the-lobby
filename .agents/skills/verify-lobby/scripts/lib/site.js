@@ -247,6 +247,23 @@ function request(run, method, route, { headers = {}, body, direct = false } = {}
   });
 }
 
+// memberSession signs a Member in as a browser of their own would, apart from
+// the run's, and gives the cookie that browser would hold for the site. It is
+// a Sign-in session: send it, and never print or save it.
+async function memberSession(run, email) {
+  if (!run.options.signIn) fail("--as signs a Member in, which needs a run launched with --sign-in");
+  const held = (res, name) => ([].concat(res.headers["set-cookie"] || []).join("\n").match(new RegExp(`^${name}=[^;]+`, "m")) || [""])[0];
+  const asked = await request(run, "POST", "/cdn-cgi/access/login", {
+    headers: { Host: `localhost:${new URL(run.access.url).port}`, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ app: "signin", email, redirect_url: "/signin" }).toString(),
+  });
+  const back = String(asked.headers.location || "");
+  const token = back.startsWith(`${run.access.url}/`) ? held(await request(run, "GET", back.slice(run.access.url.length)), "CF_Authorization") : "";
+  const session = token && held(await request(run, "GET", "/signin", { headers: { Cookie: token } }), "site_session");
+  if (!session) fail(`${email} could not sign in. Add them with: lobby-verify cli -- site member add ${email} ...`);
+  return session;
+}
+
 // The status a program on this computer answers a GET with, or why it did
 // not. A redirect is an answer: it is never followed anywhere.
 function statusOf(url) {
@@ -328,4 +345,4 @@ async function startSite(run) {
   }
 }
 
-module.exports = { SOURCES, GO_ENV, sourceState, build, provenance, startSoccer, startSite, freePort, request, addressOf, statusOf, answersAsOurs, servesScreens };
+module.exports = { SOURCES, GO_ENV, sourceState, build, provenance, startSoccer, startSite, freePort, request, memberSession, addressOf, statusOf, answersAsOurs, servesScreens };

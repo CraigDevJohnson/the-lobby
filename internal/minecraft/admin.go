@@ -80,9 +80,11 @@ func (p player) valid() bool {
 }
 
 // asked reads the page's JSON body, at most 1 KiB, into v.
-func asked(r *http.Request, v any) bool {
-	raw, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBody+1))
-	return err == nil && len(raw) <= maxRequestBody && json.Unmarshal(raw, v) == nil
+func asked(r *http.Request, v any) bool { return askedUpTo(maxRequestBody, r, v) }
+
+func askedUpTo(limit int64, r *http.Request, v any) bool {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	return err == nil && int64(len(raw)) <= limit && json.Unmarshal(raw, v) == nil
 }
 
 // admin answers the request itself unless it may go on: a change must come

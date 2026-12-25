@@ -16,6 +16,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+
+	"github.com/CraigDevJohnson/the-lobby/internal/useragent"
 )
 
 // A failed read is reported without its key: a session's key is the sign-in
@@ -480,7 +482,8 @@ func TestRenewSessionIsConditional(t *testing.T) {
 	d, bodies := fakeTable(t, func(string) (int, string) { return status, body })
 	current := time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)
 	expires := current.Add(48 * time.Hour)
-	if err := d.RenewSession(context.Background(), "cookie", current, expires); err != nil {
+	phone := useragent.Device{System: useragent.IPhone, Browser: useragent.Safari}
+	if err := d.RenewSession(context.Background(), "cookie", current, expires, phone); err != nil {
 		t.Fatal(err)
 	}
 	var sent struct {
@@ -493,8 +496,10 @@ func TestRenewSessionIsConditional(t *testing.T) {
 	if err := json.Unmarshal([]byte((*bodies)[0]), &sent); err != nil {
 		t.Fatal(err)
 	}
-	if sent.Key["id"]["S"] != "session#cookie" || sent.UpdateExpression != "SET #expires = :expires" ||
+	if sent.Key["id"]["S"] != "session#cookie" || sent.UpdateExpression != "SET #expires = :expires, #system = :system, #browser = :browser" ||
 		sent.ConditionExpression != "#expires = :current" || sent.ExpressionAttributeNames["#expires"] != "expires_at" ||
+		sent.ExpressionAttributeNames["#system"] != "system" || sent.ExpressionAttributeNames["#browser"] != "browser" ||
+		sent.ExpressionAttributeValues[":system"]["S"] != "iPhone" || sent.ExpressionAttributeValues[":browser"]["S"] != "Safari" ||
 		sent.ExpressionAttributeValues[":current"]["N"] != "1799064000" || sent.ExpressionAttributeValues[":expires"]["N"] != "1799236800" {
 		t.Fatalf("sent %s", (*bodies)[0])
 	}
@@ -511,7 +516,7 @@ func TestRenewSessionIsConditional(t *testing.T) {
 		}
 		return http.StatusOK, fmt.Sprintf(`{"Item":{"id":{"S":"session#cookie"},"kind":{"S":"session"},"email":{"S":"craig@example.com"},"created_at":{"S":"2026-10-06T12:00:00Z"},"expires_at":{"N":"%d"}}}`, advanced.Unix())
 	})
-	if err := d.RenewSession(context.Background(), "cookie", seen, advanced); err != nil {
+	if err := d.RenewSession(context.Background(), "cookie", seen, advanced, phone); err != nil {
 		t.Fatalf("another renewal won: %v", err)
 	}
 
@@ -521,7 +526,7 @@ func TestRenewSessionIsConditional(t *testing.T) {
 		}
 		return http.StatusOK, `{}`
 	})
-	if err := d.RenewSession(context.Background(), "cookie", current, expires); !errors.Is(err, ErrNotFound) {
+	if err := d.RenewSession(context.Background(), "cookie", current, expires, phone); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deleted session: %v, want ErrNotFound", err)
 	}
 }

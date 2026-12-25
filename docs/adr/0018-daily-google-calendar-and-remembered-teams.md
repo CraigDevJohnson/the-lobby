@@ -5,7 +5,7 @@ date: 2026-11-25
 
 # Follow Remembered teams in a Member's Google or iCloud calendar
 
-Members can remember up to five Teams and turn on **Add new games every day** for a Google or iCloud calendar. Each connection has its own switch and destination. Existing Google connections start with the switch off. A one-time copy to another calendar leaves the daily destination in place. If that destination becomes unavailable, the Member can stop updates or explicitly choose another calendar. **Add N games** still copies the games the Member checked.
+Members can remember up to ten Teams and turn on **Add new games every day** for a Google or iCloud calendar. Each connection has its own switch and destination. Existing Google connections start with the switch off. A one-time copy to another calendar leaves the daily destination in place. If that destination becomes unavailable, the Member can stop updates or explicitly choose another calendar. **Add N games** still copies the games the Member checked.
 
 Each daily run sends the Member's saved Team IDs to the soccer backend's `POST /feeds`. When the league identifies a single successor by team name and coach in the earliest eligible later Session, the site saves the new Team ID alongside the previous one. When a Team cannot be followed, the feed can supply an all-day notice linking to the next-Session picker. Choosing a successor there updates the same Remembered team. Neither path requires a calendar subscription.
 
@@ -18,3 +18,5 @@ Each connection keeps a revision for its daily progress. A change of destination
 A run checks the revision before each event write and again when saving its progress. Saving advances the revision in the same write, so the first run to save wins. A provider write already in flight can finish. A run whose save is refused sends no moved-game email, and the next daily run reconciles upcoming games and tracked moves using the saved history. A run with no changes leaves the revision alone. Existing connections without a revision start at zero and keep their history.
 
 Remembering Teams no longer creates a public address. Previously issued Member links continue serving the same Teams. A Member can revoke their old address without affecting either connected calendar. Public Session links and file downloads remain available.
+
+Changed on 2026-12-23 (#343): Craig raised the limit from five Remembered teams to ten. Each can hold two Team IDs, so a daily run and a Member link can ask the backend for 20. A person's own pick (a download, an Add, a Session link or a Team link) stays at ten Teams. The backend takes 20 on the routes that the daily run uses, so the site refuses an eleventh Team in a download or an Add itself.

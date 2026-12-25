@@ -82,11 +82,13 @@ class Page {
   }
 
   // become makes the tab a device's: a window of that size, as a phone's is,
-  // a default text size, and a time zone. What is left out is the browser's own.
-  async become({ width, height, text, timeZone }) {
+  // a default text size, a time zone, and what it says it is. What is left out
+  // is the browser's own.
+  async become({ width, height, text, timeZone, userAgent }) {
     if (width) await this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
     if (text) await this.send("Page.setFontSizes", { fontSizes: { standard: text } });
     if (timeZone) await this.send("Emulation.setTimezoneOverride", { timezoneId: timeZone });
+    if (userAgent) await this.send("Emulation.setUserAgentOverride", { userAgent });
   }
 
   // The address as the snapshot shows it: without the instance's origin.

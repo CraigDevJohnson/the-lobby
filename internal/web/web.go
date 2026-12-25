@@ -21,6 +21,7 @@ import (
 
 	"github.com/CraigDevJohnson/the-lobby/internal/access"
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
+	"github.com/CraigDevJohnson/the-lobby/internal/soccer"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 )
@@ -71,11 +72,13 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get(AccountPath, h.account)
 	for _, tool := range tools.All {
 		r.Get(tool.Path, func(w http.ResponseWriter, r *http.Request) {
+			file := tool.File
 			if tool.ID == "soccer" && sentSession(r) {
-				h.page(w, soccerMemberPage)
-				return
+				file = soccerMemberPage
 			}
-			h.page(w, tool.File)
+			if h.page(w, file) && tool.ID == "soccer" {
+				soccer.CountVisit(h.Log, r.URL.Query())
+			}
 		})
 	}
 	r.Get("/wish/shared", h.sharedWish)
@@ -280,7 +283,7 @@ func (h *Handler) signin(w http.ResponseWriter, r *http.Request) {
 		signinProblem(w, r, signinFailed)
 		return
 	}
-	if _, err := h.Sessions.Start(r.Context(), w, id.Email); err != nil {
+	if _, err := h.Sessions.Start(r.Context(), w, r, id.Email); err != nil {
 		h.Log.Error("start session", "err", err)
 		signinProblem(w, r, signinFailed)
 		return

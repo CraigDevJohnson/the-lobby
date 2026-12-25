@@ -59,7 +59,7 @@ func TestGlanceGivesEachMemberTheirToolsLines(t *testing.T) {
 			t.Fatal(err)
 		}
 		signedIn := httptest.NewRecorder()
-		if _, err := (&session.Manager{Store: st}).Start(t.Context(), signedIn, email); err != nil {
+		if _, err := (&session.Manager{Store: st}).Start(t.Context(), signedIn, httptest.NewRequest(http.MethodGet, "/signin", nil), email); err != nil {
 			t.Fatal(err)
 		}
 		req := httptest.NewRequest(http.MethodGet, web.GlancePath, nil)

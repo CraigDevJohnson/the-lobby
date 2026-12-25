@@ -14,7 +14,7 @@ Members can opt into daily updates for either Google or iCloud. The same Remembe
 
 ## Member link amendment, 2026-11-05
 
-Craig confirmed the Member link's build (#53). A Remembered team follows on to the next Session by itself only when exactly one Team in the earliest later Session has the same name and the same coach, leaving out one-day events, which is stricter than the identical name below. Otherwise its Session-over notice leads the Member to pick next Session's Team on `/soccer`, and the pick joins the same link. A Member link holds every game of each Remembered team's current Session and the Session before. Remembered teams and the link's secret are kept in the site's own table, not the soccer backend's ([ADR 0011](adr/0011-member-soccer-calendar-in-the-site-table.md)), and a Member keeps up to five.
+Craig confirmed the Member link's build (#53). A Remembered team follows on to the next Session by itself only when exactly one Team in the earliest later Session has the same name and the same coach, leaving out one-day events, which is stricter than the identical name below. Otherwise its Session-over notice leads the Member to pick next Session's Team on `/soccer`, and the pick joins the same link. A Member link holds every game of each Remembered team's current Session and the Session before. Remembered teams and the link's secret are kept in the site's own table, not the soccer backend's ([ADR 0011](adr/0011-member-soccer-calendar-in-the-site-table.md)), and a Member keeps up to ten.
 
 ## What it is
 
@@ -57,8 +57,9 @@ Craig confirmed the Member link's build (#53). A Remembered team follows on to t
 
 - A short plain-language privacy note linked from the footer. Removing a Member deletes their Remembered teams and access record.
 - A plain message, with a link to the league's site, when the league's schedule service is not answering. Craig gets an email alert. No automatic workarounds.
-- Changed by Craig, 2026-12-24 (#342): during an outage `/soccer` may show the last known games from the archive, always with the date they were last checked, on the page only and up to seven days old, counted from when the Team's division was last checked. Downloads, Session links, Member links, calendar adds and the daily update still wait for the league. Not built yet (#395, CraigDevJohnson/soccer#114).
+- Changed by Craig, 2026-12-24 (#342): during an outage `/soccer` may show the last known games from the archive, always with the date they were last checked, on the page only and up to seven days old, counted from when the Team's division was last checked. Downloads, Session links, Member links, calendar adds and the daily update still wait for the league. Built in #395 and CraigDevJohnson/soccer#114.
 - Counts of which output button people press and which calendar app fetches each link, kept as log lines and queried when wanted. No analytics service. The Member link's secret stays out of the logs. Mentioned in the privacy note.
+- Changed by Craig, 2026-12-25 (#344): the counts still come from the site's own log lines, and the page still reports nothing. The totals are now also kept as a CloudWatch metric for up to 15 months, with nothing about who, and `task soccer:usage` prints them. Craig counts for one whole Session before he reads them. Still no analytics service.
 
 ## How it is built
 
@@ -87,12 +88,13 @@ Craig confirmed the Member link's build (#53). A Remembered team follows on to t
 
 - 2026-10-06, on `dev.craigdevjohnson.com`: Cloudflare Access hands a signed-in person to the site's own Sign-in session. Craig signed in by emailed code; the site verified Access's token, found his Member record and issued a 90-day session; `/api/me` then reported him a Member.
 - 2026-10-06: Cloudflare proxies to API Gateway, and the secret header works: the raw API Gateway address answers 403.
+- 2026-12-25, on `dev.craigdevjohnson.com`, in Chrome on a computer signed in to Google: **Add to Google Calendar** subscribes in 2 actions after the Session link is made (#276). The link opened Google Calendar's **Add calendar** prompt with the `webcal:` Session link filled in, and **Add** created the calendar. Within a minute Google named it after the Team and showed the Team's remaining game.
 
 ## To prove before building on them
 
 - Google, Apple and Outlook.com each fetching a link through Cloudflare.
 - What an Android phone does with the downloaded file.
-- **Add to Google Calendar** and **Add to Outlook.com** on a computer, signed in, with a Session link from dev: each opens with the link filled in and adds the calendar (#277). The Owner checks this and records it under Proven.
+- **Add to Outlook.com** on a computer, signed in, with a Session link from dev: it opens with the link filled in and adds the calendar (#277). The Owner checks this and records it under Proven.
 - How Google's console classes the calendar permission (expect "sensitive").
 
 ## Assumptions Craig has seen but not ruled on

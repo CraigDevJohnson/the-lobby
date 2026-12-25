@@ -54,6 +54,7 @@ type Config struct {
 	SoccerSigning    string // SOCCER_BACKEND_SIGNING: lambda, off, or empty for automatic
 	MinecraftURL     string // MINECRAFT_BACKEND_URL: the Minecraft Launcher's backend
 	MinecraftSigning string // MINECRAFT_BACKEND_SIGNING: lambda, off, or empty for automatic
+	MinecraftNotes   string // MINECRAFT_BUILD_NOTES: on offers Build notes, a trial (#246); anything else is off
 	FoundryURL       string // FOUNDRY_BACKEND_URL: Foundry's backend, the foundry repo's controller
 	FoundrySigning   string // FOUNDRY_BACKEND_SIGNING: lambda, off, or empty for automatic
 	FoundryJoinURL   string // FOUNDRY_JOIN_URL: Foundry's join page, offered when its status can't be checked
@@ -97,6 +98,7 @@ func ConfigFromEnv() Config {
 		SoccerSigning:    os.Getenv("SOCCER_BACKEND_SIGNING"),
 		MinecraftURL:     os.Getenv("MINECRAFT_BACKEND_URL"),
 		MinecraftSigning: os.Getenv("MINECRAFT_BACKEND_SIGNING"),
+		MinecraftNotes:   os.Getenv("MINECRAFT_BUILD_NOTES"),
 		FoundryURL:       os.Getenv("FOUNDRY_BACKEND_URL"),
 		FoundrySigning:   os.Getenv("FOUNDRY_BACKEND_SIGNING"),
 		FoundryJoinURL:   os.Getenv("FOUNDRY_JOIN_URL"),
@@ -174,9 +176,10 @@ func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) 
 		// running Minecraft world to take it.
 		minecraft.PlayersPath:   25 * time.Second,
 		minecraft.OperatorsPath: 25 * time.Second,
-		// Adding a Member waits for the Minecraft worlds' addresses and the
-		// invite email's SMTP exchange.
-		members.AddPath: 20 * time.Second,
+		// Adding a Member, or emailing their invite again, waits for the
+		// Minecraft worlds' addresses and the invite email's SMTP exchange.
+		members.AddPath:    20 * time.Second,
+		members.InvitePath: 20 * time.Second,
 	}))
 	r.Use(origin.Require(cfg.OriginSecret))
 	h.Routes(r)
@@ -285,7 +288,7 @@ func anyMember(line func(context.Context) (string, bool)) func(context.Context, 
 }
 
 // emailSender is how the site sends email, through Fastmail (ADR 0014):
-// Lobby Admin's invite to a new Member, and the daily calendar update's emails
+// Lobby Admin's invite to a Member, and the daily calendar update's emails
 // to a Member when the league moves a game in their calendar (ADR 0017) and
 // when a run turns their update off (ADR 0022). Unless SMTP_PARAMETERS and
 // INVITE_FROM are both set it is nil, and the site sends none of them.
@@ -301,7 +304,7 @@ func emailSender(cfg Config, log *slog.Logger) func(context.Context, invite.Emai
 // newMembers is Lobby Admin, which changes Member records in this
 // environment's own table (ADR 0013), behind the lobby-admin grant. Where
 // the site sends email (send isn't nil) it emails each new Member their
-// invite, with the Minecraft worlds' addresses when the Launcher's backend
+// invite, and again when asked, with the Minecraft worlds' addresses when the Launcher's backend
 // is connected.
 func newMembers(cfg Config, h *web.Handler, st store.Store, launcher *minecraft.Tool, send func(context.Context, invite.Email) error, log *slog.Logger) *members.Tool {
 	tool := &members.Tool{Store: st, Check: h.Member, Log: log}
@@ -558,6 +561,9 @@ func newMinecraft(ctx context.Context, cfg Config, h *web.Handler, log *slog.Log
 		Log:     log,
 		Goals:   h.Store,
 		Current: h.CurrentMember,
+	}
+	if cfg.MinecraftNotes == "on" {
+		tool.Notes = h.Store
 	}
 	local := cfg.Env == "local"
 	sign, err := signing("MINECRAFT_BACKEND_SIGNING", cfg.MinecraftSigning, local)

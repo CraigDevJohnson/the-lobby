@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { ControlDeck, LaunchScreen, Marquee, Selector } from "./CabinetArt";
 import { spokenLines, type Lines } from "./glance";
 import { ToolGlyph } from "./glyphs";
@@ -20,6 +20,32 @@ export type LobbyState =
   | { kind: "failed"; retrying: boolean; retries: number }
   | { kind: "ready"; email: string; collection: Collection; lines: Lines };
 
+// Whether the Member paused the marquee's lights, remembered on this browser
+// only.
+const REMEMBERED = "lobby-lights";
+
+function usePausedLights() {
+  const [paused, setPaused] = useState(false);
+  // Read after the first paint, so the prerendered page and the browser agree.
+  useEffect(() => {
+    try {
+      setPaused(window.localStorage.getItem(REMEMBERED) === "paused");
+    } catch {
+      // Nothing is remembered here, so the lights play.
+    }
+  }, []);
+  const toggle = () => {
+    setPaused(!paused);
+    try {
+      if (paused) window.localStorage.removeItem(REMEMBERED);
+      else window.localStorage.setItem(REMEMBERED, "paused");
+    } catch {
+      // Not remembered; the choice still holds on this page.
+    }
+  };
+  return { paused, toggle };
+}
+
 export function VipLobby({
   state,
   onRetry,
@@ -31,7 +57,8 @@ export function VipLobby({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const ready = state.kind === "ready";
-  useCabinet(root, ready);
+  const { paused, toggle } = usePausedLights();
+  useCabinet(root, ready, paused);
   const shown = ready ? [...state.collection.yours, ...state.collection.admin] : [];
 
   return (
@@ -39,6 +66,11 @@ export function VipLobby({
       <header className="lobby-header">
         <div className="lobby-header-inner">
           <Identity member current />
+          {/* Before the marquee and the tiles, so the keyboard reaches it first
+              (WCAG 2.2.2, technique G186). */}
+          <button className="quiet-button lobby-lights" type="button" onClick={toggle}>
+            {paused ? "Play lights" : "Pause lights"}
+          </button>
           <SignOut />
         </div>
       </header>

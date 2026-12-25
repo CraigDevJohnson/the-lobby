@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -134,14 +135,21 @@ func (t *Tool) searchTeams(w http.ResponseWriter, r *http.Request) {
 	t.forward(w, r, http.MethodGet, "/teams?"+q.Encode(), nil)
 }
 
-// GET /api/soccer/teams/{teamID}: one Team and its games.
+// GET /api/soccer/teams/{teamID}: one Team and its games. With
+// ?last_known=true the backend may answer with dated games from its archive
+// while the league is down. Only the page asks for those (#342): nothing that
+// makes or updates a calendar does.
 func (t *Tool) team(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "teamID")
 	if !teamIDPattern.MatchString(id) {
 		writeError(w, http.StatusBadRequest, "invalid_team_id", "a Team ID is a number")
 		return
 	}
-	t.forward(w, r, http.MethodGet, "/teams/"+id, nil)
+	path := "/teams/" + id
+	if r.URL.Query().Get("last_known") == "true" {
+		path += "?last_known=true"
+	}
+	t.forward(w, r, http.MethodGet, path, nil)
 }
 
 // GET /api/soccer/teams/{teamID}/next: who an earlier Session's Team may be
@@ -165,6 +173,38 @@ func (t *Tool) divisionTeams(w http.ResponseWriter, r *http.Request) {
 	t.forward(w, r, http.MethodGet, "/divisions/"+url.PathEscape(chi.URLParam(r, "divisionID"))+"/teams", nil)
 }
 
+// maxPicked is the most Teams a person's pick holds: a download, or one press
+// of Add. The page's picker has the same limit (web/src/soccer/logic.ts).
+const maxPicked = 10
+
+// tooManyPicked answers the request itself when pick, a body for the backend's
+// POST /calendar or POST /events, has more than maxPicked Team IDs. Those two
+// routes take more, because the daily update sends them every Team ID of a
+// Member. So the site counts them for a person's pick, and answers as the
+// backend does where its own limit is ten. A body that can't be read is left
+// for the backend to refuse.
+func tooManyPicked(w http.ResponseWriter, pick []byte) bool {
+	var in struct {
+		TeamIDs []string `json:"team_ids"`
+	}
+	if json.Unmarshal(pick, &in) != nil {
+		return false
+	}
+	distinct := map[string]bool{}
+	for _, id := range in.TeamIDs {
+		distinct[strings.TrimSpace(id)] = true
+	}
+	if len(distinct) <= maxPicked {
+		return false
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusBadRequest, map[string]any{
+		"code": "invalid_team_id", "message": "check the team IDs",
+		"details": []string{fmt.Sprintf("at most %d teams can be combined", maxPicked)},
+	})
+	return true
+}
+
 // POST /api/soccer/calendar: the checked games as a one-time .ics file. The
 // backend decides what the body means and writes the file.
 func (t *Tool) download(w http.ResponseWriter, r *http.Request) {
@@ -172,7 +212,12 @@ func (t *Tool) download(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	t.forward(w, r, http.MethodPost, "/calendar", body)
+	if tooManyPicked(w, body) {
+		return
+	}
+	if t.forward(w, r, http.MethodPost, "/calendar", body) {
+		count(t.Log, optionDownload, clientNone)
+	}
 }
 
 // linkSince is sent as the backend's "since" for every Session link. The
@@ -234,6 +279,7 @@ func (t *Tool) createLink(w http.ResponseWriter, r *http.Request) {
 		"url":   t.base(r) + "/soccer/link/" + strings.TrimSuffix(made.Token, ".ics") + ".ics",
 		"teams": made.Teams,
 	})
+	count(t.Log, optionSessionLinkMade, clientNone)
 }
 
 // GET /soccer/link/{token}.ics: what a calendar app fetches. The backend's
@@ -248,23 +294,21 @@ func (t *Tool) serveLink(w http.ResponseWriter, r *http.Request) {
 	if t.refuseRetiredSessionLink(w, token) {
 		return
 	}
-	res, err := t.do(r, r.Method, "/links/"+token, nil)
-	if err != nil {
-		t.unavailable(w, err)
-		return
+	if t.forward(w, r, r.Method, "/links/"+token, nil) {
+		count(t.Log, optionSessionLinkFetch, clientOf(r.UserAgent()))
 	}
-	defer res.Body.Close()
-	t.relay(w, res)
 }
 
-func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path string, body []byte) {
+// forward asks the backend and passes its answer on. It reports whether that
+// was a 200, passed on whole.
+func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path string, body []byte) bool {
 	res, err := t.do(r, method, path, body)
 	if err != nil {
 		t.unavailable(w, err)
-		return
+		return false
 	}
 	defer res.Body.Close()
-	t.relay(w, res)
+	return t.relay(w, res)
 }
 
 var errNotConnected = errors.New("SOCCER_BACKEND_URL is unset")
@@ -351,11 +395,12 @@ func read(res *http.Response) ([]byte, error) {
 }
 
 // relay passes the backend's answer on as it is, once all of it has arrived.
-func (t *Tool) relay(w http.ResponseWriter, res *http.Response) {
+// It reports whether that was a 200.
+func (t *Tool) relay(w http.ResponseWriter, res *http.Response) bool {
 	answer, err := read(res)
 	if err != nil {
 		t.unavailable(w, err)
-		return
+		return false
 	}
 	for _, name := range []string{"Content-Type", "Content-Disposition", "Cache-Control"} {
 		if v := res.Header.Get(name); v != "" {
@@ -367,6 +412,7 @@ func (t *Tool) relay(w http.ResponseWriter, res *http.Response) {
 	}
 	w.WriteHeader(res.StatusCode)
 	_, _ = w.Write(answer)
+	return res.StatusCode == http.StatusOK
 }
 
 // unavailable answers when the backend itself cannot be reached, which is

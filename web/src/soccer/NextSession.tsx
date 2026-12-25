@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
-import { MAX_MINE, nextSession, ToolError, type FailureKind } from "./api";
-import { earlierHeadingMeta, earlierName, MAX_TEAMS, nextSummary, type NextSessionAnswer, type TeamSummary } from "./logic";
+import { nextSession, ToolError, type FailureKind } from "./api";
+import { earlierHeadingMeta, earlierName, MAX_MINE, MAX_TEAMS, nextSummary, type NextSessionAnswer, type TeamSummary } from "./logic";
 import { Dots, LeagueDown, TeamDetails, ToolDown, useHandOff } from "./parts";
 
 type Look = { kind: "loading" } | { kind: "found"; answer: NextSessionAnswer } | { kind: "failed"; why: FailureKind };

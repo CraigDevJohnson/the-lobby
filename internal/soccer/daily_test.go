@@ -538,6 +538,65 @@ func TestDailyTakesTeamsTheLeagueForgotAsNoGames(t *testing.T) {
 	}
 }
 
+// postsTheMost is the most the league has for a Member at the limit: 158 games
+// for 20 Team IDs, as measured on 2026-12-25 (#343), and a Session-over notice
+// for each. It answers their UIDs.
+func (m *memberSite) postsTheMost(t *testing.T) []string {
+	t.Helper()
+	games := make([]game, 158)
+	for i, id := range idsFrom(500001, len(games)) {
+		games[i] = game{id: id}
+	}
+	googleGames(t, m, games...)
+	written := uids(idsFrom(500001, len(games))...)
+	var notices strings.Builder
+	for _, rt := range atTheLimit() {
+		for _, id := range rt.TeamIDs {
+			notice := "session-over-" + id + "@soccer.craigdevjohnson.com"
+			written = append(written, notice)
+			notices.WriteString("BEGIN:VEVENT\r\nUID:" + notice + "\r\nSUMMARY:" + rt.Name + ": this Session is over\r\nDTSTART;VALUE=DATE:20261220\r\nDTEND;VALUE=DATE:20261221\r\nEND:VEVENT\r\n")
+		}
+	}
+	m.league.feed = strings.Replace(m.league.feed, "END:VCALENDAR", notices.String()+"END:VCALENDAR", 1)
+	return written
+}
+
+// checkTheMost checks a run over a Member at the limit and then another: every
+// game and notice kept for both, and the backend asked for all 20 Team IDs.
+func (m *memberSite) checkTheMost(t *testing.T, want, first, second []string) {
+	t.Helper()
+	if !slices.Equal(first, want) || !slices.Equal(second, want) {
+		t.Errorf("kept %d for the Member at the limit and %d for the next, want %d for each", len(first), len(second), len(want))
+	}
+	var asked []string
+	for _, rt := range atTheLimit() {
+		asked = append(asked, rt.TeamIDs...)
+	}
+	ids, _ := json.Marshal(asked)
+	if len(m.league.asked) != 2 || !strings.Contains(m.league.asked[0], `"team_ids":`+string(ids)) || !strings.Contains(m.league.asked[1], `"team_ids":["111111"]`) {
+		t.Errorf("the backend was asked %q", m.league.asked)
+	}
+	if line := m.closing(); !strings.Contains(line, `"members":2,"added":178,"already":178,"failed":0,"skipped":0,"switched_off":0,"stopped":""`) || !strings.HasSuffix(line, `"healthy":true}`) {
+		t.Errorf("closing line: %s", line)
+	}
+}
+
+// Ten Remembered teams with 20 Team IDs get through a run, which goes on to
+// the next Member. Both write to one calendar here, so the second finds the
+// games there already.
+func TestDailyUpdatesAMemberAtTheLimitAndTheNext(t *testing.T) {
+	m, f := newDailySite(t)
+	m.another(t)
+	_ = m.store.PutSoccer(t.Context(), store.Soccer{Email: memberEmail, Teams: atTheLimit()})
+	want := m.postsTheMost(t)
+	c := m.run(t)
+	next, err := m.store.GetICloud(t.Context(), "zoe@example.com")
+	if err != nil || len(f.events["family"]) != len(want) {
+		t.Fatalf("iCloud holds %d events, want %d (%v)", len(f.events["family"]), len(want), err)
+	}
+	m.checkTheMost(t, want, c.Written, next.Written)
+}
+
 // A run that is out of time stops, still keeps the games it added, and ends
 // successfully.
 func TestDailyOutOfTimeKeepsWhatItAdded(t *testing.T) {

@@ -140,7 +140,7 @@ func (s *site) grants(email string, tools ...string) {
 func (s *site) signIn(email string) *http.Cookie {
 	s.t.Helper()
 	rec := httptest.NewRecorder()
-	if _, err := s.sessions.Start(context.Background(), rec, email); err != nil {
+	if _, err := s.sessions.Start(context.Background(), rec, httptest.NewRequest(http.MethodGet, "/signin", nil), email); err != nil {
 		s.t.Fatal(err)
 	}
 	return rec.Result().Cookies()[0]

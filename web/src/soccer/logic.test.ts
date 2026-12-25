@@ -18,6 +18,9 @@ import {
   googleAddLink,
   hasActiveDailyUpdate,
   hasNoGamesLeft,
+  asksAgain,
+  isLastKnown,
+  takesAnswer,
   matchup,
   MAX_TEAMS,
   nextSummary,
@@ -30,6 +33,7 @@ import {
   teamLink,
   teamsKey,
   teamsToRead,
+  toRemember,
   unchosenRememberedTeams,
   webcal,
   type Action,
@@ -37,6 +41,7 @@ import {
   type NextSessionAnswer,
   type Picks,
 } from "./logic.ts";
+import { addMyTeams } from "./api.ts";
 
 const game = (id: string, remaining: boolean, start = "2026-10-14T19:15:00-06:00"): Game => ({
   id,
@@ -84,7 +89,7 @@ test("adding another Team keeps the choices already made", () => {
   assert.deepEqual([...picks.checked].sort(), ["b", "c", "old"]);
 });
 
-test("the same Team is never added twice, and no more than the backend combines", () => {
+test("the same Team is never added twice, and no more than a pick holds", () => {
   assert.equal(run({ type: "add", team: comets }, { type: "add", team: comets }).teams.length, 1);
   const many = Array.from({ length: MAX_TEAMS + 2 }, (_, i): Action => ({
     type: "add",
@@ -119,6 +124,56 @@ test("a failed Team stays chosen and can be retried", () => {
     games: [game("late", true)],
   });
   assert.deepEqual(picks, { teams: [], checked: new Set() });
+});
+
+const lastKnown = { checkedOn: "Tue 15 Dec", until: 1000 };
+
+test("last known games are never checked, and live ones that replace them start checked", () => {
+  let picks = run(
+    { type: "add", team: comets },
+    { type: "loaded", id: comets.id, team: comets, games: [game("shared", true), game("comets-only", true)], lastKnown },
+    { type: "add", team: owls },
+    { type: "loaded", id: owls.id, team: owls, games: [game("shared", true)] },
+  );
+  assert.deepEqual(picks.teams.map(isLastKnown), [true, false]);
+  assert.equal(picks.teams[0].lastKnown, lastKnown);
+  assert.deepEqual([...picks.checked], ["shared"], "a game the live Team plays in is checked for it");
+  assert.equal(reduce(picks, { type: "remove", id: owls.id }).checked.size, 0);
+
+  picks = reduce(picks, { type: "toggle", gameId: "shared", on: false });
+  picks = reduce(picks, { type: "loaded", id: comets.id, team: comets, games: [game("shared", true), game("comets-only", true)] });
+  assert.deepEqual(picks.teams.map(isLastKnown), [false, false]);
+  assert.deepEqual([...picks.checked], ["comets-only"], "the choice made on the live Team stays");
+});
+
+test("last known games go once they can no longer be shown", () => {
+  const picks = run(
+    { type: "add", team: comets },
+    { type: "loaded", id: comets.id, team: comets, games: [game("next", true)], lastKnown },
+    { type: "failed", id: comets.id, problem: "league" },
+  );
+  assert.deepEqual([picks.teams[0].state, picks.teams[0].games, isLastKnown(picks.teams[0])], ["failed", [], false]);
+});
+
+test("a Retry keeps last known games until there is something better or they are too old", () => {
+  const known = { ...comets, state: "ready" as const, games: [game("next", true)], lastKnown };
+  const live = { games: [game("next", true)] };
+  const down = { problem: "league" as const };
+  const failed = { ...comets, state: "failed" as const, problem: "league" as const, games: [] };
+
+  assert.deepEqual([known, failed, { ...failed, problem: "tool" as const }].map(asksAgain), [true, true, true]);
+  assert.deepEqual(
+    [{ ...known, lastKnown: undefined }, { ...failed, problem: "gone" as const }, { ...failed, state: "loading" as const, problem: undefined }].map(asksAgain),
+    [false, false, false],
+  );
+
+  assert.equal(takesAnswer(known, live, 0), true);
+  assert.equal(takesAnswer(known, { ...live, lastKnown }, 0), true, "a newer copy replaces the older one");
+  assert.equal(takesAnswer(known, { problem: "gone" }, 0), true);
+  for (const problem of ["league", "tool"] as const) assert.equal(takesAnswer(known, { problem }, 999), false);
+  assert.equal(takesAnswer(known, down, 1000), true, "too old to stay");
+  assert.equal(takesAnswer(failed, live, 0), true);
+  assert.equal(takesAnswer(failed, down, 0), false);
 });
 
 test("a download asks for exactly the checked games", () => {
@@ -383,6 +438,25 @@ test("Remembered teams not yet chosen are offered by their newest Team ID, each 
   assert.deepEqual(unchosenRememberedTeams([], new Set()), []);
 });
 
+test("My calendar has room for ten Teams, and an eleventh is too many, alone or with the rest", () => {
+  const teams = Array.from({ length: 11 }, (_, i) => ({ id: String(100001 + i), name: `Team ${i + 1}` }));
+  const remembered = teams.map((t) => ({ name: t.name, team_ids: [t.id] }));
+
+  assert.deepEqual(toRemember(teams.slice(0, 10), []), { teams: teams.slice(0, 10), over: false });
+  assert.equal(toRemember(teams, []).over, true);
+  assert.deepEqual(toRemember(teams.slice(9), remembered.slice(0, 9)), { teams: teams.slice(9), over: true });
+  assert.deepEqual(toRemember(teams.slice(9, 10), remembered.slice(0, 9)), { teams: teams.slice(9, 10), over: false });
+  assert.deepEqual(toRemember(teams.slice(10), remembered.slice(0, 10)), { teams: teams.slice(10), over: true });
+  // A Team already remembered takes no room, by its Session before either.
+  const moved = remembered.slice(0, 10).map((r, i) => ({ ...r, team_ids: [...r.team_ids, String(200001 + i)] }));
+  assert.deepEqual(toRemember([teams[0], { id: "200001", name: "Team 1" }], moved), { teams: [], over: false });
+});
+
+test("the site's refusal of an eleventh Remembered team is told apart from a failure", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ code: "too_many_teams" }), { status: 409 }));
+  await assert.rejects(addMyTeams(["100011"]), { kind: "full" });
+});
+
 test("Remembered teams are read by each Team ID once, every newest one before any Session before", () => {
   const remembered = [
     { name: "Boise Comets", team_ids: ["333333", "111111"] },
@@ -528,4 +602,20 @@ test("a game's span reads in Boise time, with its end only when it is usable", (
   assert.equal(gameSpan({ ...slot("a", "23:30", "23:59"), end: "2026-12-21T00:15:00-07:00" }), "Sun 20 Dec 11:30 pm to Mon 21 Dec 12:15 am");
   assert.equal(gameSpan({ ...slot("a", "18:00", "18:45"), end: "" }), "Sun 20 Dec 6:00 pm");
   assert.equal(gameSpan({ ...slot("a", "18:00", "18:45"), start: "" }), "Time not posted");
+});
+
+test("last known times never decide an overlap between live games", () => {
+  // The league has moved the game both Teams play in since the archive saw it.
+  const slot = (id: string, from: string, to: string): Game => ({ ...game(id, true), start: `2026-12-27T${from}:00-07:00`, end: `2026-12-27T${to}:00-07:00` });
+  const pairs = (other: Game) => {
+    const picks = run(
+      { type: "add", team: comets },
+      { type: "loaded", id: comets.id, team: comets, games: [slot("shared", "18:00", "18:45")], lastKnown },
+      { type: "add", team: owls },
+      { type: "loaded", id: owls.id, team: owls, games: [slot("shared", "20:00", "20:45"), other] },
+    );
+    return overlappingGames(picks.teams, picks.checked).length;
+  };
+  assert.equal(pairs(slot("other", "18:15", "19:00")), 0);
+  assert.equal(pairs(slot("other", "20:15", "21:00")), 1);
 });

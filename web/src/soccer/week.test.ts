@@ -439,13 +439,14 @@ test("a Team ID that is one team's newest and another's Session before is read o
   assert.equal(sheet(checker).findTeam, true);
 });
 
-test("five teams that have all moved on are ten reads, four at once, the newest first", async () => {
-  const newest = ["1", "2", "3", "4", "5"];
+test("ten teams that have all moved on are 20 reads, four at once, the newest first", async () => {
+  const newest = Array.from({ length: 10 }, (_, i) => String(910401 + i));
+  const before = (id: string) => id.replace("91", "90");
   const io = fakeReads();
   const checker = weekChecker(io.reads);
   checker.check();
-  await io.answer("saved", newest.map((id) => ({ name: `TEAM ${id}`, team_ids: [id, `${id}0`] })));
-  const all = [...newest, ...newest.map((id) => `${id}0`)];
+  await io.answer("saved", newest.map((id) => ({ name: `TEAM ${id}`, team_ids: [id, before(id)] })));
+  const all = [...newest, ...newest.map(before)];
   for (const [answered, id] of all.entries()) {
     assert.deepEqual(io.sent.slice(1), all.slice(0, answered + 4));
     await io.answer(id, []);

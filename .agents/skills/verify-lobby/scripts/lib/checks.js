@@ -509,6 +509,7 @@ async function siteFor(bench, backends = {}) {
     // backend that the soccer repo's own task run serves.
     SOCCER_BACKEND_URL: "http://127.0.0.1:9",
     SOCCER_BACKEND_SIGNING: "off",
+    MINECRAFT_BUILD_NOTES: "on",
     // Only the general endpoint setting: a call to another AWS service must
     // come here too.
     AWS_ENDPOINT_URL: stand.url,
@@ -535,7 +536,7 @@ async function siteFor(bench, backends = {}) {
   const through = { "X-Origin-Secret": secrets.originSecret };
   for (let i = 0; i < 400 && (await ask(address, "GET", "/healthz", { headers: through })).status !== 200; i++) await sleep(50);
   const invite = (email, ...tools) => spawnSync(bench.run.site.binary, ["member", "add", email, ...tools], { cwd: bench.work, env, encoding: "utf8" });
-  const enter = (token) => ask(address, "GET", "/signin", { headers: { ...through, "Cf-Access-Jwt-Assertion": token } });
+  const enter = (token, more = {}) => ask(address, "GET", "/signin", { headers: { ...through, ...more, "Cf-Access-Jwt-Assertion": token } });
   return { address, originFile, secrets, list, edge, stand, asked, wallAt, env, served, through, invite, enter };
 }
 
@@ -594,6 +595,26 @@ async function site(bench) {
   await stand.db("DeleteItem", { Key: { id: { S: `session#${session}` } } });
   bench.is("site: refuses a session the store does not know", (await who(session)) === "visitor", await who(session));
 
+  // Build notes are for the Launcher's grant, and Minecraft Admin's is not it.
+  // A record saved before the one brought the other may hold it alone.
+  const notes = async (email, ...tools) => {
+    invite(email, ...tools);
+    const { Item: member } = parsed((await stand.db("GetItem", { Key: { id: { S: `member#${email}` } }, ConsistentRead: true })).body);
+    await stand.db("PutItem", { Item: { ...member, tools: { L: tools.map((S) => ({ S })) } } });
+    const held = { ...through, Cookie: `site_session=${cookie(await enter((await edge.signIn("signin", email)).token), "site_session")}` };
+    const post = (route, body) => ask(address, "POST", route, { headers: { ...held, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" }, body: JSON.stringify(body) });
+    const answers = [
+      await ask(address, "GET", "/api/minecraft/notes?world=survival", { headers: held }),
+      await post("/api/minecraft/notes", { reader: email, world: "survival", changed: "The bridge has two pillars.", next: "", revision: 0 }),
+      await post("/api/minecraft/notes/withdraw", { reader: email, world: "survival", revision: 1 }),
+    ];
+    return answers.map((each) => `${each.status} ${parsed(each.body).code || ""}`.trim()).join();
+  };
+  const without = await notes("builder@example.test", "minecraft-admin");
+  bench.is("site: refuses a note without the `minecraft` grant", without === "403 no_access,403 no_access,403 no_access", without);
+  const granted = await notes("player@example.test", "minecraft");
+  bench.is("site: control, takes a note with the `minecraft` grant", granted === "200,200,200", granted);
+
   // What left the site. An invite would have gone with the Member's adding,
   // whose line in the log is written after its answer.
   for (let i = 0; i < 100 && !served.read().includes('"path":"/api/lobby/members/add"'); i++) await sleep(20);
@@ -635,21 +656,32 @@ async function soccer(bench) {
   await is("a Team followed while it has a game to play keeps that game", call("POST", "/feeds", { teams: [["910501"]] }), 200, "", (v) => v.teams[0].join() === "920501,910501" && events(v.calendar) === 1);
   await is("a Team followed early has no games posted yet", call("GET", "/teams/920501"), 200, "", (v) => v.teams[0].name === "Verify Siskins" && v.games.length === 0);
   await is("a Team the league fails for is no calendar", call("POST", "/feeds", { teams: [["910101"], ["999503"]] }), 503, "league_unavailable");
-  await is("a feed of six Remembered teams is refused", call("POST", "/feeds", { teams: Array(6).fill(["910101"]) }), 400, "invalid_team_id");
+  // Ten Remembered teams with the Session before of each: every Team ID the stand-in knows.
+  const newest = ["910101", "910102", "910201", "910299", "910301", "910302", "910303", "910304", "910305", "910306"];
+  const before = ["910401", "910402", "910403", "910404", "910501", "910502", "920501", "900101", "900102", "900201"];
+  const full = newest.map((id, i) => [id, before[i]]);
+  await is("a feed takes ten Remembered teams with two Team IDs each", call("POST", "/feeds", { teams: full }), 200, "", (v) => v.teams.length === 10 && v.calendar.includes(`X-TEAMS:${full.flat().join()}\r\n`));
+  await is("a feed of eleven Remembered teams is refused", call("POST", "/feeds", { teams: Array(11).fill(["910101"]) }), 400, "invalid_team_id");
   await is("a Team ID of five digits is refused", call("POST", "/feeds", { teams: [["91010"]] }), 400, "invalid_team_id");
-  for (const route of ["/calendar", "/links"]) {
+  const some = (count) => Array.from({ length: count }, (_, i) => String(910101 + i));
+  // The site sends /calendar every Team ID of a Member, and /links a person's pick.
+  for (const [route, most] of [["/calendar", 20], ["/links", 10]]) {
     const ids = { team_ids: ["910101"] };
     await is(`control, ${route} takes a choice`, call("POST", route, { ...ids, excluded: [], since: "2000-01-01T00:00:00Z" }).then((a) => ({ ...a, value: {}, code: "" })), route === "/links" ? 201 : 200);
     await is(`${route} refuses a field the backend does not know`, call("POST", route, { ...ids, color: "red" }), 400, "bad_request");
     await is(`${route} refuses a Team ID of five digits`, call("POST", route, { team_ids: ["91010"] }), 400, "invalid_team_id");
     await is(`${route} refuses no Team at all`, call("POST", route, { team_ids: [] }), 400, "invalid_team_id");
-    await is(`${route} refuses eleven Teams`, call("POST", route, { team_ids: Array.from({ length: 11 }, (_, i) => String(910101 + i)) }), 400, "invalid_team_id");
+    await is(`${route} takes ${most} Team IDs`, call("POST", route, { team_ids: some(most) }).then((a) => ({ ...a, value: {}, code: "" })), route === "/links" ? 201 : 200);
+    await is(`${route} refuses ${most + 1} Team IDs`, call("POST", route, { team_ids: some(most + 1) }), 400, "invalid_team_id", (v) => v.details[0] === `at most ${most} teams can be combined`);
     await is(`${route} answers 503 when the league fails for any Team`, call("POST", route, { team_ids: ["910101", "999503"] }), 503, "league_unavailable");
     await is(`${route} answers 404 when the league knows no Team`, call("POST", route, { team_ids: ["123456"] }), 404, "team_not_found");
   }
   await is("/feeds refuses a field the backend does not know", call("POST", "/feeds", { teams: [], after: "x" }), 400, "bad_request");
   await is("an unknown Team beside a known one leaves the known one", call("POST", "/links", { team_ids: ["910101", "123456"] }), 201, "", (v) => v.teams.length === 1 && v.failed[0].reason === "not_found");
   await is("/schedule answers the Teams it could read and why not the others", call("GET", "/schedule?team=910101&team=123456&team=999503"), 200, "", (v) => v.teams.length === 1 && v.failed.length === 2);
+  const asked = (count) => `/schedule?${some(count).map((id) => `team=${id}`).join("&")}`;
+  await is("/schedule takes ten Team IDs", call("GET", asked(10)), 200);
+  await is("/schedule refuses eleven Team IDs", call("GET", asked(11)), 400, "invalid_team_id");
   await is("/schedule of a Team nobody has is 404", call("GET", "/schedule?team=123456"), 404, "team_not_found");
   await is("/schedule of a Team the league fails for is 503", call("GET", "/schedule?team=999503"), 503, "league_unavailable");
   await is("/teams of a Team ID of five digits is refused", call("GET", "/teams/91010"), 400, "invalid_team_id");
@@ -663,6 +695,15 @@ async function soccer(bench) {
   await is("turning a Team down answers nothing more", call("POST", "/cdn-cgi/stand-in/team-down?team=910403"), 204);
   await is("a Team turned down answers as the league's outage", call("GET", "/teams/910403"), 503, "league_unavailable");
   await is("a Team turned down leaves the others answering", call("GET", "/teams/910401"), 200, "", (v) => fields(v) === "21,23");
+  await is("a Team with no archive is the league's outage", call("GET", "/teams/910403?last_known=true"), 503, "league_unavailable");
+  await call("POST", "/cdn-cgi/stand-in/archive?days=2");
+  await is("last known games are dated", call("GET", "/teams/910403?last_known=true"), 200, "", (v) => fields(v) === "22,23" && Date.parse(v.as_of) - Date.parse(v.last_known.checked_at) >= 2 * 86400000);
+  await is("last known games are only for who asks", call("GET", "/teams/910403"), 503, "league_unavailable");
+  await is("last known games are never a calendar", call("POST", "/links?last_known=true", { team_ids: ["910403"] }), 503, "league_unavailable");
+  await is("a Team the league answers for is not last known", call("GET", "/teams/910401?last_known=true"), 200, "", (v) => v.last_known === undefined);
+  await call("POST", "/cdn-cgi/stand-in/archive?days=8");
+  await is("last known games go after seven days", call("GET", "/teams/910403?last_known=true"), 503, "league_unavailable");
+  await call("POST", "/cdn-cgi/stand-in/archive");
   await call("POST", "/cdn-cgi/stand-in/team-up?team=910403");
   await is("a Team turned up answers again", call("GET", "/teams/910403"), 200, "", (v) => fields(v) === "22,23");
 }
@@ -945,8 +986,11 @@ async function fit(bench) {
   invite("owner@example.test", ...TOOLS.map((tool) => tool.id));
   invite("somebody.with.a.long.address@example.test", "soccer", "minecraft");
   const session = cookie(await enter((await edge.signIn("signin", "owner@example.test")).token), "site_session");
-  // Another device, so Your devices has one to list.
-  await enter((await edge.signIn("signin", "owner@example.test")).token);
+  // Two other devices, so Your devices has rows to list, with the longest name
+  // a row can have, and offers to sign them all out.
+  for (const browser of ["SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36", "Chrome/131.0.0.0 Mobile Safari/537.36"]) {
+    await enter((await edge.signIn("signin", "owner@example.test")).token, { "User-Agent": `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) ${browser}` });
+  }
   const call = async (method, route, body) => {
     const headers = { ...through, Cookie: `site_session=${session}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" };
     return parsed((await ask(address, method, route, { headers, body: body && JSON.stringify(body) })).body);

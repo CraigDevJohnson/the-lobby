@@ -111,6 +111,8 @@ function signInEnv(run) {
     SESSIONS_TABLE: run.table.name,
     AWS_ENDPOINT_URL: run.table.url,
     AWS_ENDPOINT_URL_DYNAMODB: run.table.url,
+    // A trial the deployed site doesn't offer (#246).
+    MINECRAFT_BUILD_NOTES: "on",
   };
   if (access.adminAud) env.ACCESS_ADMIN_AUD = access.adminAud;
   return env;

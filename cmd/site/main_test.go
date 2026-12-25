@@ -336,6 +336,29 @@ func TestMemberAddWritesOnlyOverWhatItRead(t *testing.T) {
 	}
 }
 
+// `site member add` with an admin Tool also gives the Tool it runs, to a new
+// Member and to one it changes, never the reverse (#356).
+func TestMemberAddGivesTheToolAnAdminToolRuns(t *testing.T) {
+	ctx := context.Background()
+	const email = "member@example.com"
+	for _, c := range []struct{ admin, tool string }{{"minecraft-admin", "minecraft"}, {"foundry-admin", "foundry"}} {
+		st := store.NewMemory()
+		for _, step := range []struct{ typed, want []string }{
+			{[]string{c.admin}, []string{c.admin, c.tool}},
+			{[]string{c.tool}, []string{c.tool}},
+			{[]string{"wish", c.admin}, []string{"wish", c.admin, c.tool}},
+			{nil, []string{}},
+		} {
+			if err := memberCommand(ctx, st, append([]string{"add", email}, step.typed...)); err != nil {
+				t.Fatal(err)
+			}
+			if m, _ := st.GetMember(ctx, email); !slices.Equal(m.Tools, step.want) || m.Tools == nil {
+				t.Errorf("add %v: %v, want %v", step.typed, m.Tools, step.want)
+			}
+		}
+	}
+}
+
 // `site member remove` that fails once the Member's record is marked leaves
 // them listed and without access. Until it is run again, `site member add`
 // for the address writes nothing and says to remove it again. Run again, it

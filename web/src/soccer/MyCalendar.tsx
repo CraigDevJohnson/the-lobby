@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useFocusNext } from "../minecraft/focusNext";
-import { MAX_MINE, removeMyTeam, revokeMyLink, type MyCalendar } from "./api";
+import { removeMyTeam, revokeMyLink, type MyCalendar } from "./api";
 import { retryAnnouncement, type CalendarControls } from "./calendarRead";
-import { MAX_TEAMS, unchosenRememberedTeams, type DailySupport, type TeamSummary } from "./logic";
+import { MAX_MINE, MAX_TEAMS, unchosenRememberedTeams, type DailySupport, type TeamSummary } from "./logic";
 import { Dots, Icon, ToolDown } from "./parts";
 
 export type MineState = "loading" | "ready" | "failed";

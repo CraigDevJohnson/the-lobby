@@ -16,6 +16,7 @@ import { getStatus, startWorld, stopWorld, type Problem, type StatusAnswer, type
 import { StatusGlyph } from "./art";
 import { Settle, useRise } from "./BoardMotion";
 import { GoalsSection } from "./GoalsSection";
+import { NotesSection } from "./NotesSection";
 import { DeviceTabs, JoinSteps, useDevice, WorldValues, type Device } from "./Join";
 import {
   allUnconfirmed,
@@ -215,7 +216,7 @@ export function Launcher() {
     );
   }, []);
 
-  const lostGoalAccess = useCallback((kind: "signed-out" | "denied") => {
+  const lostAccess = useCallback((kind: "signed-out" | "denied") => {
     rememberFocus(null);
     showProblem({ kind });
   }, [rememberFocus, showProblem]);
@@ -672,9 +673,11 @@ export function Launcher() {
                 })}
               </Settle>
             </div>
-            {/* Each World's family goal, read apart from the status checks:
-                access lost there ends the page of worlds here too. */}
-            <GoalsSection worlds={worlds} onLost={lostGoalAccess} say={say} />
+            {/* Each World's family goal and Build note, read apart from the
+                status checks: access lost there ends the page of worlds here
+                too. */}
+            <GoalsSection worlds={worlds} onLost={lostAccess} say={say} />
+            <NotesSection worlds={worlds} onLost={lostAccess} say={say} />
             <Settle as="section" className="mc-guide" aria-labelledby="join-title">
               <h2 id="join-title" className="mc-guide-title">
                 Join from your device

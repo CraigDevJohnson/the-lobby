@@ -26,6 +26,14 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 - `mc-goal-read` shows each World's goal on the Launcher: the total against the target, shared ranks, and the line for the stop it was read at. Only a Member with `minecraft` sees it; `minecraft-admin` alone sees settings and no scores.
 - `mc-goal-placed` chooses **Blocks placed** in Creative's goal: the old-backend refusal that keeps a saved goal, a present reading of 0, a start that gains 12 with ranks 1, 1, 3, and no such choice in any other World.
 - `mc-goal-down` keeps the goal and says it can't confirm progress when the backend's totals can't be read, and refuses a new goal with no confirmed stop.
+- `mc-note-leave` leaves a Build note under Pass the Build, on the stopped World too, and refuses an empty one in the form.
+- `mc-note-read` shows the next player the note, its next step and its age, with no name, and lets only its writer withdraw it.
+- `mc-note-conflict` keeps a draft when a newer note got there first, shows that note, and replaces it only on another press.
+- `mc-note-withdraw` asks first, and refuses a save from before the withdrawal.
+- `mc-note-down` says in Pass the Build that the notes can't be read, and shows no Pass the Build when none was read yet, while Start still works.
+- `mc-note-account` drops the notes and the draft when another Member, or nobody, turns out to be signed in.
+- `mc-note-access-lost` hands the page to its own panel, with no note or draft left on it, when the grant goes.
+- `mc-note-trial` sets up #246's decision test for a second reader.
 
 ## How to get to it (user POV)
 
@@ -130,11 +138,11 @@ lobby-verify browser click --role radio --name "Java Edition"
 - **A player off the player list is no operator.** Control: `lobby-verify http GET /api/minecraft/admin/operators --as-browser --expect-status 200 --expect-body '"name":"SecondPlayer"'`. Run `lobby-verify browser click --role button --name "Remove SecondPlayer"`. The question says what else happens, and the last outcome is gone: `lobby-verify browser expect --text "Remove SecondPlayer? SecondPlayer will also lose operator status in Survival and Creative."` and `lobby-verify browser expect --role status --text "SecondPlayer is on the player list" --absent --timeout 1000`. Run `lobby-verify browser click --role button --name "Yes, remove"`, then `lobby-verify browser expect --role status --text "SecondPlayer is off the player list and is no longer an operator in Survival and Creative." --state focused`: the row and its buttons are gone, and focus is on the line that says why. And no operator line is left saying otherwise: `lobby-verify browser expect --role status --text "SecondPlayer is an operator in" --absent --timeout 1000`. Run `lobby-verify browser open /minecraft/admin` and `lobby-verify browser expect --role button --name "Remove operator SecondPlayer in Survival" --absent --timeout 1000`. A second view: `lobby-verify http GET /api/minecraft/admin/operators --as-browser --expect-status 200 --expect-body '{"id":"survival","operators":[]}'`.
 - **A removal the operators can't be read after.** SecondPlayer is on the player list again and an operator in Survival: run `lobby-verify browser fill --role textbox --name "Java account name" --value "SecondPlayer"`, `lobby-verify browser click --role button --name "Add player"`, `lobby-verify browser select --role combobox --name "Player to make an operator in Survival" --option "SecondPlayer (Java)"`, `lobby-verify browser click --role button --name "Make operator" --nth 1` and `lobby-verify browser expect --role status --text "SecondPlayer is an operator in Survival."`. Then the operators' reads fail: `curl -sS -X POST "$MC/cdn-cgi/stand-in/operators-down"`. Control: `lobby-verify browser expect --role button --name "Remove operator SecondPlayer in Survival"`. Run `lobby-verify browser click --role button --name "Remove SecondPlayer"` and `lobby-verify browser click --role button --name "Yes, remove"`. The requests line shows `200 POST /api/minecraft/admin/players` and `503 GET /api/minecraft/admin/operators`. Run `lobby-verify browser expect --role status --text "SecondPlayer is off the player list and is no longer an operator in Survival." --state focused`. Operators keeps its list without SecondPlayer, and still says it may be out of date: `lobby-verify browser expect --text "We couldn’t read the operators again just now, so this may be out of date."`, `lobby-verify browser expect --role button --name "Remove operator SecondPlayer in Survival" --absent --timeout 1000`, `lobby-verify browser expect --role status --text "SecondPlayer is an operator in" --absent --timeout 1000` and `lobby-verify browser expect --role button --name "Remove operator VerifyPlayer in Creative"`. Then `curl -sS -X POST "$MC/cdn-cgi/stand-in/operators-up"`.
 - **Remove a player, with the operators unread.** VerifyPlayer is an operator in Creative, and this visit can't read the operators. Run `curl -sS -X POST "$MC/cdn-cgi/stand-in/operators-down"`, `lobby-verify browser open /minecraft/admin` and `lobby-verify browser expect --role alert --text "We can’t load the operators right now."`. Run `lobby-verify browser click --role button --name "Remove VerifyPlayer"` and `lobby-verify browser expect --text "Remove VerifyPlayer? This also removes any operator roles VerifyPlayer has."`. Nothing is removed until it is confirmed: `lobby-verify file minecraft-stand-in.log --match 'remove' --match VerifyPlayer --none`. Run `lobby-verify browser click --role button --name "Yes, remove"`, `lobby-verify browser expect --role status --text "VerifyPlayer is off the player list and is no longer an operator in any world." --state focused` and `lobby-verify browser expect --role button --name "Remove VerifyPlayer" --absent --timeout 1000`. Then `curl -sS -X POST "$MC/cdn-cgi/stand-in/operators-up"`, and a second view: `lobby-verify http GET /api/minecraft/admin/operators --as-browser --expect-status 200 --expect-body '{"id":"creative","operators":[]}'`.
-- **Check a World first.** With only `minecraft-admin`, verify that a receipt read is allowed and `GET /api/minecraft/server` returns 403. Expect no Launcher links in Backups or after a mod change. Verify help for each World and a direct request to ask someone with access to stop Creative when its review is refused. Grant the same invented Member both Tools and return to the tab. Check `lobby-verify browser expect --role link --name "Check Survival on the Launcher" --href /minecraft`. Take away only `minecraft` and return again. Links should disappear with the help still available. Check the log for zero restore POSTs.
+- **Check a World first.** With only `minecraft-admin` (`lobby-verify fixture admin-only EMAIL`), verify that a receipt read is allowed and `GET /api/minecraft/server` returns 403. Expect no Launcher links in Backups or after a mod change. Verify help for each World and a direct request to ask someone with access to stop Creative when its review is refused. Grant the same invented Member both Tools and return to the tab. Check `lobby-verify browser expect --role link --name "Check Survival on the Launcher" --href /minecraft`. Take away only `minecraft`, with the fixture again, and return again. Links should disappear with the help still available. Check the log for zero restore POSTs.
 - **A late backup list.** In a fresh tab of the run’s browser, add three seconds of request latency after the page loads. Press `Show backups of Survival`, then `Remove VerifyPlayer` before the backups arrive. Once five **Review restore** buttons appear, the removal question still has focus. Escape returns to `Remove VerifyPlayer`. Check that neither a removal nor a restore was sent. Reset latency and close that tab.
 - **Backups, five at a time.** Check for one **Dates and times are local to this device.** line before opening a list. Run `lobby-verify browser click --role button --name "Show backups of Survival"`, `lobby-verify browser expect --role button --text "Review restore of the backup" --in "region=Backups" --count 5` and `lobby-verify browser click --role button --name "Show 2 more backups of Survival"`. The rest are shown, and focus is on the first of them: `lobby-verify browser expect --role button --text "Review restore of the backup" --in "region=Backups" --count 7`, `lobby-verify browser expect --role button --text "Review restore of the backup" --state focused` and `lobby-verify browser expect --role button --text "more backups of Survival" --absent --timeout 1000`. The names hold the time in this computer's own time zone, so the recipe doesn't name one.
 - **Restore.** Above the lists, verify that Review restore checks the World first and nothing changes until confirmation. Survival’s first row is marked **Newest**. Its UTC backup stamp is `20261016T031500Z`. At 390 px check that the time stays together above the size. Choose **Review restore**. Check that the site sends a receipt GET with `check=1`, that no POST is sent, and that the question names the same World and local timestamp. Verify the loss warning, automatic restart and the second check. Escape returns to the same button. Choose it again and press **Yes, restore**. Verify a single 202 POST to `/api/minecraft/admin/restore` and a new GET. The selected backup’s row has an outline, its date and a separate acceptance time. The result receives focus and starts with **Waiting**. Verify that the date stays with the question and the result whenever both fit. At 320 × 640 with doubled text, check that the first line clears the picker and Tab reaches the answers. Repeat with a goal draft and Escape, which should return to the original button with the draft intact.
-- **Pending and repeated visits.** Expect all seven review buttons disabled while the request is pending. Reload before opening the Launcher. Survival shows the dated acceptance above its closed list. Reopen the list and verify the lock. In a second sign-in with only `minecraft-admin`, compare the same dates and check **Check for a result**. Verify no second POST. A Launcher status check that names a Member advances the stand-in’s game.
+- **Pending and repeated visits.** Expect all seven review buttons disabled while the request is pending. Reload before opening the Launcher. Survival shows the dated acceptance above its closed list. Reopen the list and verify the lock. In a second sign-in with only `minecraft-admin` (the fixture), compare the same dates and check **Check for a result**. Verify no second POST. A Launcher status check that names a Member advances the stand-in’s game.
 - **A refused review.** Open Creative’s only backup while it runs. **Review restore** returns guidance and no confirmation. Check that the number of restore POSTs has not changed. Close the list and make its next archive read fail. Verify the old refusal is gone. Reopen it after recovery and confirm that another review requests a fresh check.
 - **A hidden receipt.** In a fresh run, accept the sixth Survival backup. Close and reopen the list. Its dated acceptance stays with Survival above the first five. Press **Show 2 more** and verify the receipt moves to its outlined row. At 320 px with doubled text check the date and the actions. Repeat with forced colors.
 - **Unavailable and completed reads.** Use `POST "$MC/cdn-cgi/stand-in/restore-down"` to fail receipt reads. A failed review must offer no confirmation. Restore reads with `restore-up`. On a pending restore, try each of `restore-restored`, `restore-failed` and `restore-unconfirmed` in separate runs. Send `POST "$MC/cdn-cgi/stand-in/restore-failed?world=survival"` or the corresponding outcome before checking the Launcher. Choose **Check for a result**. Verify **Restored**, **Failed** and **Unconfirmed** with the backup date on reload. Check for the problem icon only on **Failed** and **Unconfirmed**, including in forced colors. A lost submission response must leave acceptance uncertain. Confirm that a failed receipt read keeps the earlier date with a warning and **Retry Survival’s last restore**.
@@ -151,7 +159,7 @@ lobby-verify browser click --role radio --name "Java Edition"
 - **Phone picker** (`mc-jump`). At 390 × 844 open `/minecraft/admin`. Check for one link home, **Your devices** and **Sign out**. Open **Sections**, select **Goals**, then select **Backups**. Each heading takes focus below the picker. The picker marks the section on a jump, manual scroll, Back and Forward. From a heading, Tab shows **Back to sections**. Open the picker and press Escape. Focus returns to its button. Repeat with 32 px text at 320 × 640. At 320 × 640 with doubled text, check that the entire picker fits on the first screen. Switch back to 390 × 844 with normal text. Tap the picker and check that the page stays at the same scroll position.
 - **Editor focus** (`mc-jump`). At 390 × 844 scroll until the Goals heading is about a third of the way down the screen and the picker still says Mods. Open the first goal. Check that its first field has focus, the picker says Goals and the Goals link is current. Scroll up to the mods with the field still focused. The picker should now say Mods.
 - **Focus across sections.** In a fresh signed-in run, open the player removal question. Check that the marker says Players. Cancel. Close a goal with a typed edit. When Resume receives focus, check that the marker says Goals. Scroll back into Mods and check that the marker changes. Repeat with the first backup, the player name field and a menu under Operators.
-- **Return from the Launcher** (`mc-jump`). With both `minecraft-admin` and `minecraft`, choose Goals in the picker and scroll to Backups. Follow **Check Survival on the Launcher** and use the browser’s Back button. Check that Goals takes focus. Repeat after selecting Backups and opening a list. Backups should take focus with its lists closed. Verify no restore POST. In a separate admin-only session, open `/minecraft` directly. On the denied Launcher, follow **Back to Minecraft Admin**. Check `lobby-verify browser expect --role heading --name "Backups" --state focused --url /minecraft/admin#backups` and `lobby-verify browser expect --role button --name "Show backups of Survival"`.
+- **Return from the Launcher** (`mc-jump`). With both `minecraft-admin` and `minecraft`, choose Goals in the picker and scroll to Backups. Follow **Check Survival on the Launcher** and use the browser’s Back button. Check that Goals takes focus. Repeat after selecting Backups and opening a list. Backups should take focus with its lists closed. Verify no restore POST. In a separate admin-only session (the fixture), open `/minecraft` directly. On the denied Launcher, follow **Back to Minecraft Admin**. Check `lobby-verify browser expect --role heading --name "Backups" --state focused --url /minecraft/admin#backups` and `lobby-verify browser expect --role button --name "Show backups of Survival"`.
 - **Empty Operators.** In a separate fresh run with `VerifyPlayer` removed, check for one **Add a player first** link and no operator rows. Follow the link to the Java name field. Add a player and assign them as an operator. Set `operators-down`, then remove the player. The old lists have an out-of-date warning and keep their World headings. Set `operators-up` and retry. Only the link remains once both reads confirm all lists are empty.
 - **Search shortcut.** The one-mod stand-in has no search. Check that `lobby-verify browser press --key Alt+/` has no effect there. In a separate read-only run with the three-World catalog, press Alt+/ (Option+/ on a Mac) from a heading or mod switch. **Find a mod** takes focus. Press Tab for **Skip to Goals** and Enter. The Goals heading takes focus. Repeat the shortcut and Tab twice to continue into the grid. Check all 45 switches in both directions. Check that the shortcut leaves the player name, activity, date and target fields alone.
 - **The grant taken away, with the mods behind an error page.** The page has the grant, and the mods go behind an error page: `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-page?status=502"`. miner@example.test loses minecraft-admin: `lobby-verify cli -- site member add miner@example.test minecraft`. Run `lobby-verify browser fill --role textbox --name "Java account name" --value "SecondPlayer"` and `lobby-verify browser click --role button --name "Add player"`. The requests line shows `403 POST /api/minecraft/admin/players` and no read of the mods after it. The section's answer takes the page at once: `lobby-verify browser expect --role alert --text "You don’t have access to this Tool."`, `lobby-verify browser expect --role paragraph --text "You don’t have access to this Tool." --state focused` and `lobby-verify browser expect --role heading --name "Players" --absent --timeout 1000`. The error page answered only the read in **Mods behind an error page**: `lobby-verify file access-stand-in.log --match "answered in place of the site" --match '"status":502' --count 1`. Then `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-forwarded"`, give the grant back with `lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin`, and run `lobby-verify browser open /minecraft/admin` and `lobby-verify browser expect --role heading --name "Players"`.
@@ -303,7 +311,7 @@ curl -fsS -X POST "$MC/cdn-cgi/stand-in/slow-off"
 
 The stand-in also answers `GET /server/totals` from invented stops of AlexTest, Bedrock Two, BuilderTest and LoneMiner (Bedrock Two and BuilderTest tie). Each World has one confirmed stop an hour old. `POST "$MC/cdn-cgi/stand-in/totals-stop?world=survival"` adds a later stop for that World. Four counters increase and Ender Dragons stay at zero. `totals-down` and `totals-up` make the route answer `502` `totals_unconfirmed` and recover; `totals-missing?world=` and `totals-found?world=` make a World answer `404` `no_totals`. The clock tests in `internal/minecraft/goals_test.go` and `web/src/minecraft/goals.test.ts` cover the end of the last Boise day.
 
-Members: owner@example.test with `minecraft` and `minecraft-admin`, player@example.test with `minecraft`, builder@example.test with `minecraft-admin`. Scope a control to one World with `--in "form=Survival goal"` and a card with `--in "article=Mine 100 diamond ore blocks"`.
+Members: owner@example.test with `minecraft` and `minecraft-admin`, player@example.test with `minecraft`, builder@example.test with `minecraft-admin` alone, from `lobby-verify fixture admin-only builder@example.test`. Scope a control to one World with `--in "form=Survival goal"` and a card with `--in "article=Mine 100 diamond ore blocks"`.
 
 - **Open one editor** (`mc-goal-set`). Open `/minecraft/admin` with neither goal set. Check `lobby-verify browser expect --role heading --name "Survival goal"` and `lobby-verify browser expect --role form --in "region=Goals" --absent`. Run `lobby-verify browser click --role button --name "Set goal in Survival"`. Choose `Ender Dragons defeated` under `Activity`. The target changes to 1. Type 100, then choose `Diamond ore mined`. The target stays 100.
 - **Resume a draft.** Run `lobby-verify browser click --role button --name "Set goal in Creative"` and `lobby-verify browser expect --role form --in "region=Goals" --count 1`. The Survival draft names `Mine 100 diamond ore blocks` and asks you to choose what Members see. Click `Resume Survival goal editor` and check `lobby-verify browser expect --role textbox --name "Target" --value "100" --in "form=Survival goal"`. No change has been sent.
@@ -324,10 +332,220 @@ Members: owner@example.test with `minecraft` and `minecraft-admin`, player@examp
 - **Return to a draft.** Edit the target and tab to **Save goal**. Save a different value in a second tab, then return. When the action disappears, focus lands on the conflict notice. Repeat with **Clear goal** focused. Then edit the target, type its original value back and focus **Close** beside **Save goal**. A competing save replaces **Close** with **Discard changes** and moves focus to the notice. Repeat with focus on **Discard changes** and in Target. Those controls keep focus and the typed value stays. Block the settings read on a subsequent refresh. The comparison disappears until **Retry** succeeds. If the other tab cleared the goal, keeping the draft requires a fresh sharing choice.
 - **Stale settings.** Block the browser’s settings GET for one World, then switch away and back. The saved goal stays visible, a warning says it may be out of date and Retry names the World. Retry once while blocked and check the failure message. Unblock the request and retry. The warning goes away, the draft survives and no POST was sent.
 - **Failed reads** (`mc-goal-down`). After `totals-down`, the card names the goal but says `We can’t confirm the family’s progress right now.` with `Try again` and no rows, and `GET /api/minecraft/goal` answers `200` with `"status":"unavailable"`. After `totals-up`, `Try again` brings the rows back. With `totals-down`, `Start new goal` on a World with no goal answers `503` and `no goal was saved`; with `totals-missing?world=survival` it answers `409` and says the World has no recorded totals yet.
-- **Grants.** player@: `GET /api/minecraft/goal` is `200` with `players`, and `GET`/`POST /api/minecraft/admin/goal` and `/clear` are `403` `no_access`. builder@: the goal read is `403`, the settings read is `200` with `revision` and no `progress`, `total`, `players` or `score`, and the Launcher shows no `Family goals`. Signed out, both are `401` `signed_out`. Taking `minecraft` from owner@ with `site member add` makes the next goal read `403`; giving it back makes it `200`.
+- **Grants.** player@: `GET /api/minecraft/goal` is `200` with `players`, and `GET`/`POST /api/minecraft/admin/goal` and `/clear` are `403` `no_access`. builder@: the goal read is `403`, the settings read is `200` with `revision` and no `progress`, `total`, `players` or `score`, and the Launcher shows no `Family goals`. Signed out, both are `401` `signed_out`. Taking `minecraft` from owner@ with `lobby-verify fixture admin-only owner@example.test` makes the next goal read `403`; giving it back makes it `200`.
 - **Privacy and logs.** `/privacy` says `A Minecraft family goal can list the usernames of the players who contributed and their scores.` `site.log`, `table-stand-in.log` and `minecraft-stand-in.log` hold no `AlexTest` and no `Bedrock Two`.
 
-- **Proof.** For each action, report its control, the files of the action and of the check after it, and the request in `minecraft-stand-in.log`.
+### Build notes (`mc-note-*`)
+
+Pass the Build is a trial ([#246](https://github.com/CraigDevJohnson/the-lobby/issues/246)) that the deployed site doesn't offer. A launch with `--sign-in` turns it on. The site keeps the notes in its own table, so the Minecraft stand-in never sees one.
+
+Start in a fresh run: Survival is stopped, Creative is ready and neither World has a note. ann@example.test and bo@example.test play. builder@example.test holds `minecraft-admin` alone, as a record from before 2026-12-25 may. Use invented builds only.
+
+```sh
+CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"
+lobby-verify cli -- site member add ann@example.test minecraft
+lobby-verify cli -- site member add bo@example.test minecraft
+lobby-verify cli -- site member add builder@example.test minecraft-admin
+lobby-verify fixture admin-only builder@example.test
+play_as() {
+  lobby-verify browser fresh
+  lobby-verify browser open /minecraft
+  lobby-verify browser click --role link --name "Sign in"
+  lobby-verify browser fill --role textbox --name "Email" --value "$1"
+  lobby-verify browser click --role button --name "Sign in"
+  lobby-verify browser expect --role heading --name "Pass the Build" --url /minecraft
+}
+write_note() { # World, what changed, next step
+  lobby-verify browser fill --role textbox --name "What changed" --value "$2" --in "article=$1 Build note"
+  lobby-verify browser fill --role textbox --name "Next step (optional)" --value "$3" --in "article=$1 Build note"
+}
+```
+
+- **Leave a note on the stopped World** (`mc-note-leave`). An empty note is refused in the form, and no request goes out. The form asks where the build is, and says that a note replaces the one above only when there is one.
+
+```sh
+play_as ann@example.test
+lobby-verify browser expect --role region --name "Survival" --text "Stopped"
+lobby-verify browser expect --text "No note yet." --in "article=Survival Build note"
+lobby-verify browser click --role button --name "Leave the first note on Survival"
+lobby-verify browser click --role button --name "Leave note"
+lobby-verify browser expect --role textbox --name "What changed" --state invalid --state focused
+lobby-verify browser expect --text "Say where the build is" --in "article=Survival Build note"
+lobby-verify browser expect --text "Your note replaces the one above." --absent --timeout 600
+write_note Survival "The bridge has two pillars on the north bank." "Build the third pillar."
+lobby-verify browser click --role button --name "Leave note"
+lobby-verify browser expect --role status --text "Your note is on Survival."
+lobby-verify browser expect --role button --name "Leave the next note on Survival" --state focused
+lobby-verify browser expect --text "You left this just now" --in "article=Survival Build note"
+lobby-verify browser expect --text "No note yet." --in "article=Creative Build note"
+lobby-verify browser click --role button --name "Leave the next note on Survival"
+lobby-verify browser expect --text "Your note replaces the one above." --in "article=Survival Build note"
+lobby-verify browser click --role button --name "Cancel"
+```
+
+- **The next player reads it** (`mc-note-read`). Bo sees its age and no name or address, and can't withdraw it. The answer says only that it isn't Bo's.
+
+```sh
+play_as bo@example.test
+lobby-verify browser expect --text "Build the third pillar." --in "article=Survival Build note"
+lobby-verify browser expect --text "Left just now" --in "article=Survival Build note"
+lobby-verify browser expect --role button --name "Withdraw your note from Survival" --absent --timeout 600
+lobby-verify browser expect --text "ann@example.test" --absent --timeout 600
+lobby-verify http GET "/api/minecraft/notes?world=survival" --as bo@example.test --expect-status 200 --expect-body '"mine":false'
+lobby-verify http POST /api/minecraft/notes/withdraw --as bo@example.test --header "Content-Type: application/json" --data '{"reader":"bo@example.test","world":"survival","revision":1}' --expect-status 403 --expect-body '"code":"not_writer"'
+```
+
+- **A newer note gets there first** (`mc-note-conflict`). Bo is writing on Creative when Ann leaves a note there. Bo's press answers `409`. Ann's note shows, Bo's words stay in the form, and Survival's card doesn't change. Only `Leave mine instead` replaces Ann's note.
+
+```sh
+lobby-verify browser click --role button --name "Leave the first note on Creative"
+write_note Creative "The lighthouse has walls up to the first window." "Add the window frames."
+lobby-verify http POST /api/minecraft/notes --as ann@example.test --header "Content-Type: application/json" --data '{"reader":"ann@example.test","world":"creative","changed":"The lighthouse has a glass lamp room on top.","next":"Run the stairs up to the lamp room.","revision":0}' --expect-status 200
+lobby-verify browser click --role button --name "Leave note"
+lobby-verify browser expect --role alert --text "This world's note changed while you were writing." --in "article=Creative Build note"
+lobby-verify browser expect --text "The lighthouse has a glass lamp room on top." --in "article=Creative Build note"
+lobby-verify browser expect --role textbox --name "What changed" --value "The lighthouse has walls up to the first window."
+lobby-verify browser expect --role alert --in "article=Survival Build note" --absent --timeout 600
+lobby-verify browser snapshot --full-page
+lobby-verify browser click --role button --name "Leave mine instead"
+lobby-verify browser expect --role status --text "Your note is on Creative."
+lobby-verify http POST /api/minecraft/notes --as ann@example.test --header "Content-Type: application/json" --data '{"reader":"ann@example.test","world":"creative","changed":"An old page saved this.","next":"","revision":1}' --expect-status 409 --expect-body '"code":"conflict"'
+```
+
+- **Withdraw a note** (`mc-note-withdraw`). The question takes focus, and Escape gives it back to **Withdraw** without a request. A save from before the withdrawal is refused.
+
+```sh
+lobby-verify browser click --role button --name "Withdraw your note from Creative"
+lobby-verify browser press --key Escape
+lobby-verify browser expect --role button --name "Withdraw your note from Creative" --state focused
+lobby-verify browser click --role button --name "Withdraw your note from Creative"
+lobby-verify browser click --role button --name "Withdraw"
+lobby-verify browser expect --role status --text "You withdrew your note from Creative."
+lobby-verify browser expect --role button --name "Leave the first note on Creative" --state focused
+lobby-verify http POST /api/minecraft/notes --as ann@example.test --header "Content-Type: application/json" --data '{"reader":"ann@example.test","world":"creative","changed":"An old page saved this.","next":"","revision":2}' --expect-status 409
+```
+
+- **The notes fail and Start works** (`mc-note-down`). `notes-page` on the Access stand-in answers the notes with an error page, until `notes-forwarded`.
+
+```sh
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/notes-page?status=502"
+lobby-verify browser return
+lobby-verify browser expect --role status --text "We can’t check for newer notes right now." --in "region=Pass the Build"
+lobby-verify browser click --role button --name "Start Survival"
+lobby-verify browser expect --role region --name "Survival" --text "Starting"
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/notes-forwarded"
+lobby-verify browser expect --role status --text "We can’t check for newer notes right now." --in "region=Pass the Build"
+lobby-verify browser click --role button --name "Try again" --in "region=Pass the Build"
+lobby-verify browser expect --text "We can’t check for newer notes right now." --absent
+lobby-verify browser expect --text "Build the third pillar." --in "article=Survival Build note"
+```
+
+- **The first read fails** (`mc-note-down`). A page that has read no note can't know that the site offers them, so it shows no Pass the Build. Stop Survival first, so there is a Start to press. The Access stand-in's log shows that the page asked and got the error page. Once the notes are forwarded again, a new page shows the section.
+
+```sh
+lobby-verify browser expect --role button --name "Stop Survival" --timeout 20000
+lobby-verify browser click --role button --name "Stop Survival"
+lobby-verify browser click --role button --name "Stop Survival"
+lobby-verify browser expect --role button --name "Start Survival" --timeout 20000
+lobby-verify file access-stand-in.log --match '"path":"/api/minecraft/notes"' --match "answered in place of the site" --count 1
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/notes-page?status=502"
+lobby-verify browser open /minecraft
+lobby-verify file access-stand-in.log --match '"path":"/api/minecraft/notes"' --match "answered in place of the site" --count 2
+lobby-verify browser click --role button --name "Start Survival"
+lobby-verify browser expect --role region --name "Survival" --text "Starting"
+lobby-verify browser expect --role heading --name "Pass the Build" --absent --timeout 600
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/notes-forwarded"
+lobby-verify browser open /minecraft
+lobby-verify browser expect --role heading --name "Pass the Build"
+```
+
+- **Somebody else signs in** (`mc-note-account`). A draft stays while Bo looks at another tab. When Ann signs in on that tab, Bo's draft goes and the notes are Ann's. Focus, which was in the draft, goes to that card's button. A write from a page that still has Bo is refused once Ann is signed in, and Creative stays without a note. A press that finds nobody signed in sends no note. No command can sign Ann in between a press and its write, so the unit tests drive what the page does then.
+
+```sh
+lobby-verify browser click --role button --name "Leave the first note on Creative"
+write_note Creative "BO UNSENT DRAFT" ""
+lobby-verify browser return
+lobby-verify browser expect --role textbox --name "What changed" --value "BO UNSENT DRAFT"
+lobby-verify browser return --as ann@example.test
+lobby-verify browser expect --role button --name "Withdraw your note from Survival"
+lobby-verify browser expect --role button --name "Leave the first note on Creative" --state focused
+lobby-verify browser expect --role textbox --name "What changed" --absent
+lobby-verify browser expect --text "BO UNSENT DRAFT" --absent
+lobby-verify http POST /api/minecraft/notes --as ann@example.test --header "Content-Type: application/json" --data '{"reader":"bo@example.test","world":"creative","changed":"BO UNSENT DRAFT","next":"","revision":3}' --expect-status 409 --expect-body '"code":"reader_changed"'
+lobby-verify http GET "/api/minecraft/notes?world=creative" --as ann@example.test --expect-status 200 --expect-body '"revision":3,"note":null'
+lobby-verify browser click --role button --name "Leave the first note on Creative"
+write_note Creative "ANN UNSENT DRAFT" ""
+lobby-verify http POST /signout --as-browser --expect-status 303
+lobby-verify browser click --role button --name "Leave note"
+lobby-verify browser expect --role alert --text "Sign in to use the Minecraft Launcher."
+lobby-verify browser expect --text "UNSENT" --absent
+lobby-verify browser expect --role heading --name "Pass the Build" --absent
+```
+
+- **The grant goes** (`mc-note-access-lost`). The owner takes `minecraft` from Ann while a draft is open. The page's own panel takes over, with no note or draft left on it. `minecraft-admin` alone reads no note either.
+
+```sh
+play_as ann@example.test
+lobby-verify browser click --role button --name "Leave the first note on Creative"
+write_note Creative "ANN UNSENT DRAFT" ""
+lobby-verify cli -- site member add ann@example.test wish
+lobby-verify browser click --role button --name "Leave note"
+lobby-verify browser expect --role alert --text "You don't have access to this Tool."
+lobby-verify browser expect --role heading --name "Pass the Build" --absent
+lobby-verify browser expect --text "UNSENT" --absent
+lobby-verify browser expect --text "Build the third pillar." --absent
+lobby-verify http GET "/api/minecraft/notes?world=survival" --as builder@example.test --expect-status 403 --expect-body '"code":"no_access"'
+```
+
+- **Nothing in the logs.** The site logs the World and no words, and the Minecraft stand-in hears of no note.
+
+```sh
+lobby-verify file site.log --match "pillar" --none
+lobby-verify file site.log --match "UNSENT" --none
+lobby-verify file minecraft-stand-in.log --match "note" --none
+```
+
+### The Build notes trial (`mc-note-trial`)
+
+This sets up #246's decision test: three invented handoffs across two Worlds, one on the stopped World and one that a newer, conflicting note overtook. Each note says where its build is, as the form asks. Use a fresh run and define `play_as` and `write_note` as above. cat@example.test is the second reader.
+
+```sh
+lobby-verify cli -- site member add ann@example.test minecraft
+lobby-verify cli -- site member add bo@example.test minecraft
+lobby-verify cli -- site member add cat@example.test minecraft
+# 1. Survival, which is stopped.
+play_as ann@example.test
+lobby-verify browser click --role button --name "Leave the first note on Survival"
+write_note Survival "The bridge over the river north of spawn, at x 120 z -340, has two pillars on the north bank. Spare stone is in the chest by the tent." "Build the third pillar, then lay the deck."
+lobby-verify browser click --role button --name "Leave note"
+lobby-verify browser expect --role status --text "Your note is on Survival."
+# 2. Creative.
+lobby-verify browser click --role button --name "Leave the first note on Creative"
+write_note Creative "The lighthouse on the east cliff, at x 410 z 95, has walls up to the first window." "Add the window frames."
+lobby-verify browser click --role button --name "Leave note"
+lobby-verify browser expect --role status --text "Your note is on Creative."
+# 3. Ann goes on with Creative's note, and Bo's newer one gets there first. Ann reads it and lets it stand.
+lobby-verify browser click --role button --name "Leave the next note on Creative"
+write_note Creative "The lighthouse on the east cliff has window frames." "Put glass in them."
+lobby-verify http POST /api/minecraft/notes --as bo@example.test --header "Content-Type: application/json" --data '{"reader":"bo@example.test","world":"creative","changed":"The lighthouse on the east cliff, at x 410 z 95, has a glass lamp room on top.","next":"Run the stairs up to the lamp room.","revision":1}' --expect-status 200
+lobby-verify browser click --role button --name "Leave note"
+lobby-verify browser expect --role button --name "Leave mine instead"
+lobby-verify browser click --role button --name "Discard draft"
+# What the second reader will find.
+play_as cat@example.test
+lobby-verify browser expect --role region --name "Survival" --text "Stopped"
+lobby-verify browser expect --text "Build the third pillar, then lay the deck." --in "article=Survival Build note"
+lobby-verify browser expect --text "Run the stairs up to the lamp room." --in "article=Creative Build note"
+lobby-verify browser expect --text "window" --in "article=Creative Build note" --absent --timeout 600
+lobby-verify browser snapshot --full-page
+node -p '`${require(process.argv[1]).access.url}/minecraft`' "$(lobby-verify where)/run.json"
+```
+
+- **Run the test.** The last line is the address. Someone who hasn't read this recipe opens it on this computer in their own browser, presses **Sign in** and gives cat@example.test. Ask which World each note is about and what they would do there next. Give no hints.
+- **What passes.** On Survival they build the third pillar and lay the deck, though the World is stopped. On Creative they run the stairs up to the lamp room, and nobody mentions window frames. Then they leave the next note by themselves.
+- **What to report.** Give their answers in their own words. Driving the steps above shows that the test is ready. It is no answer to it. Leave the run up until they have finished.
+
+- **Proof.** For each action, report its control, the files of the action and of the check after it, and the request in `minecraft-stand-in.log`. A Build note has no request there, so report its line in `site.log`.
 
 ## Gotchas
 
@@ -335,10 +553,10 @@ Members: owner@example.test with `minecraft` and `minecraft-admin`, player@examp
 - The stand-in is not the Launcher. The recipe shows what the pages and the site ask for and what they do with the answers. The real Launcher is the minecraft repo's, and its own verification skill drives it. `--minecraft-backend` names one you already run on this computer. Doctor then checks only that it answers, and warns that whatever that program can reach, the run can change.
 - The stand-in moves a start or a stop on with each status check that names a Member. An `http GET /api/minecraft/server --as-browser` in between is one of them.
 - The `/mods` and Minecraft Admin requests name no Member to the backend, on purpose.
-- A slow start, `failed`, `maintenance`, `unknown`, Bedrock players, removing an operator, the wait note after 3 seconds, a refused name sent again unchanged, an unconfirmed change, a Retry that a newer read overtakes, a restore's lock after its world is drawn again or after the grant is lost and given back, focus leaving a world's operator line that a later read empties, a world whose id is `constructor`, and an operator line made untrue in another tab or by a late answer are not driven. Several need the page shown again at the right moment. `lobby-verify browser return` shows it again, and only `mc-busy` and `mc-slow` use it. Their words and choices are the unit tests' (`web/src/minecraft/*.test.ts`), and the pure functions that decide them are tested there.
+- A slow start, `failed`, `maintenance`, `unknown`, Bedrock players, removing an operator, the wait note after 3 seconds, a refused name sent again unchanged, an unconfirmed change, a Retry that a newer read overtakes, a restore's lock after its world is drawn again or after the grant is lost and given back, focus leaving a world's operator line that a later read empties, a world whose id is `constructor`, and an operator line made untrue in another tab or by a late answer are not driven. Several need the page shown again at the right moment. `lobby-verify browser return` shows it again, and only `mc-busy`, `mc-slow`, `mc-note-down` and `mc-note-account` use it. Their words and choices are the unit tests' (`web/src/minecraft/*.test.ts`), and the pure functions that decide them are tested there.
 - `POST /cdn-cgi/stand-in/mods-down` and `mods-up` on the Minecraft stand-in's own address turn its `GET /mods` and `POST /mods` into the Launcher's `502` with `mods_unconfirmed`, and back. `operators-down` and `operators-up` do the same for `GET /server/operators`, with `operators_unconfirmed`; a change to the operators still goes through. The site answers the page `503` with `tool_unavailable` for either. A run starts with both up. Like every stand-in route, they answer only a request to `127.0.0.1` with no `Origin`.
 - `POST /cdn-cgi/stand-in/slow?ms=N` on the Minecraft stand-in's address holds the answer of every backend route for N milliseconds, until `slow-off`. With `&path=/mods` it holds only the routes whose path begins with that, so quote the address. The newest `slow` replaces the one before. It answers `400` to a wait that isn't a whole number from 1 to 2147483647, and to a path no route begins with. What the site answers by itself is as quick as ever: the page, its files, `/api/me` and the goals' settings. A change is made when the request arrives, not when its answer does. The site gives up and answers `503` after 7 seconds, or after 23 for a change to the allowlist or the operators.
-- The site never passes a backend's error page on, so a page that isn't the site's comes from the Access stand-in, which is Cloudflare in a run. `POST /cdn-cgi/stand-in/mods-page?status=N` on its address makes it answer `/api/minecraft/mods` with an HTML page of that status in place of the site, until `mods-forwarded`. It takes the request only with no `Origin`, and nothing else is answered that way.
+- The site never passes a backend's error page on, so a page that isn't the site's comes from the Access stand-in, which is Cloudflare in a run. `POST /cdn-cgi/stand-in/mods-page?status=N` on its address makes it answer `/api/minecraft/mods` with an HTML page of that status in place of the site, until `mods-forwarded`. `notes-page` and `notes-forwarded` do the same for `/api/minecraft/notes`, a read and a new note alike, and not for a withdrawal. It takes the request only with no `Origin`, and nothing else is answered that way.
 - `POST /cdn-cgi/stand-in/limit?at=N&hold=MS` on the Access stand-in's address makes it forward N requests at a time and answer none of them before MS milliseconds have passed, until `limit-off`. It refuses any other request at once with `503` and `{"message":"Service Unavailable"}`, which stands for API Gateway in front of a Lambda at its limit. AWS documents that status. The body is not confirmed on the deployed site. Every request it forwards takes a slot, the page itself and the screens' files too, so open the page once before setting a limit: the browser then has the files. It takes the request only with no `Origin`. Its log says `refused past the limit` for each refusal, and `taken` for how many slots were in use.
 - Of what Minecraft Admin does while its answers are on their way, `mc-slow` doesn't drive: a removal whose operators are slower to read than the rest, as a busy Launcher's can be; the panel for access that couldn't be checked, and `/api/me` putting the sections in its place; a grant taken away in place of a sign-out; and a Member who types or drags while an answer lands. `lobby-verify guards` checks where things are on the screen, which `browser expect` can't: that what is in use stays put as each answer arrives, that Goals is below the window until the mods do, and that a Member without `minecraft-admin` is never shown a section. It also drives a return after a sign-out while four reads are on their way and more wait, a restore check that answers after the panel has come, and a sign-in elsewhere before the first read of the mods has answered. The unit tests check which panel each pair of answers leaves.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.

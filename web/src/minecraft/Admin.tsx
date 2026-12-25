@@ -63,7 +63,8 @@ import { Identity } from "../Identity";
 // Minecraft Admin (.impeccable/surfaces/route-minecraft.md, "Mods, 2026-11-10"): each
 // world's mods, each switched on or off for that world from its next start,
 // then family goals, players, operators and backups. It is for Members with the
-// minecraft-admin grant, which doesn't include the Launcher's. The page
+// minecraft-admin grant. It comes with the Launcher's, except on a record
+// saved before 2026-12-25 (#356). The page
 // arrives as a checking state with nothing private in it; the sections
 // appear only once the site has confirmed the grant, from the mods or from
 // GET /api/me, whichever answers first. Until the mods answer, the Mods

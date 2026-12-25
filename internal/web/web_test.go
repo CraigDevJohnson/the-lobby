@@ -22,6 +22,7 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/access"
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/useragent"
 )
 
 type fakeAccess struct{ emails map[string]string }
@@ -98,7 +99,7 @@ func TestWhoIsAskingIsARoleAndForAMemberAnAddressAndTheirTools(t *testing.T) {
 	member := store.Member{Email: "sam@family.test", Tools: []string{"minecraft", "minecraft-admin"}}
 	_ = st.PutMember(ctx, member)
 	rec := httptest.NewRecorder()
-	if _, err := (&session.Manager{Store: st}).Start(ctx, rec, member.Email); err != nil {
+	if _, err := (&session.Manager{Store: st}).Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), member.Email); err != nil {
 		t.Fatal(err)
 	}
 	says(`{"role":"member","email":"sam@family.test","tools":["minecraft","minecraft-admin"]}`, rec.Result().Cookies()...)
@@ -178,6 +179,66 @@ func TestVisitorThenMember(t *testing.T) {
 	}
 }
 
+// Signing in on a browser that is already signed in takes the old Sign-in
+// session's place, so one browser is one device. Another browser's session
+// stays, a refused sign-in ends nothing, and a browser that changes hands
+// holds only the new Member's.
+func TestSigningInAgainReplacesTheBrowsersSession(t *testing.T) {
+	const kid, craig = "kid@example.com", "craig@example.com"
+	srv, st := newServer(t, fakeAccess{emails: map[string]string{"kid": kid, "craig": craig, "stranger": "nobody@example.com"}})
+	for _, email := range []string{kid, craig} {
+		_ = st.PutMember(t.Context(), store.Member{Email: email})
+	}
+	client := srv.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	signIn := func(token string, held []*http.Cookie) []*http.Cookie {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/signin", nil)
+		req.Header.Set(access.Header, token)
+		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0")
+		for _, c := range held {
+			req.AddCookie(c)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res.Cookies()
+	}
+	live := func() map[string]string {
+		t.Helper()
+		sessions, err := st.ListSessions(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		by := map[string]string{}
+		for _, s := range sessions {
+			by[s.ID] = s.Email
+			if want := (useragent.Device{System: useragent.Linux, Browser: useragent.Firefox}); s.Device != want {
+				t.Errorf("a session signed in with Firefox on Linux keeps %+v", s.Device)
+			}
+		}
+		return by
+	}
+
+	laptop, phone := signIn("kid", nil), signIn("kid", nil)
+	if got := live(); len(got) != 2 {
+		t.Fatalf("control, two browsers: %d sessions, want 2", len(got))
+	}
+	again := signIn("kid", phone)
+	if got := live(); len(got) != 2 || got[again[0].Value] != kid || got[laptop[0].Value] != kid || got[phone[0].Value] != "" {
+		t.Errorf("after the phone signed in again: %d sessions, want the laptop's and the phone's new one", len(got))
+	}
+	if got := signIn("stranger", again); len(got) != 0 || live()[again[0].Value] != kid {
+		t.Error("a refused sign-in ended the browser's session or set a cookie")
+	}
+	handed := signIn("craig", again)
+	if got := live(); len(got) != 2 || got[handed[0].Value] != craig || got[laptop[0].Value] != kid {
+		t.Errorf("after another Member signed in on the phone: %d sessions, want the laptop's and the new Member's", len(got))
+	}
+}
+
 // A Sign-in session belongs to the membership that created it, not merely
 // the address. Even if removal leaves the session item behind, adding the
 // address again does not revive that earlier proof of identity.
@@ -217,7 +278,7 @@ func TestCurrentMemberIsTheCheckedMembership(t *testing.T) {
 	h := &Handler{Store: st, Sessions: &session.Manager{Store: st}, Log: slog.Default()}
 	_ = st.PutMember(ctx, store.Member{Email: "member@example.com", Tools: []string{"wish"}, Generation: "first"})
 	rec := httptest.NewRecorder()
-	if _, err := h.Sessions.Start(ctx, rec, "Member@example.com"); err != nil {
+	if _, err := h.Sessions.Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), "Member@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	cookie := rec.Result().Cookies()[0]
@@ -250,7 +311,7 @@ func TestCurrentMemberIsTheCheckedMembership(t *testing.T) {
 
 	broken := &Handler{Store: failingMembers{st}, Sessions: &session.Manager{Store: st}, Log: slog.Default()}
 	rec = httptest.NewRecorder()
-	if _, err := broken.Sessions.Start(ctx, rec, "member@example.com"); err != nil {
+	if _, err := broken.Sessions.Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), "member@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	req = httptest.NewRequest(http.MethodGet, "/api/wish", nil)
@@ -725,6 +786,50 @@ func TestLetsPlanSoccerIsPublic(t *testing.T) {
 	res, body := get(t, failing, "/soccer", &http.Cookie{Name: session.CookieName, Value: "anything"})
 	if res.StatusCode != http.StatusOK || body != "soccer for a member" {
 		t.Fatalf("failing store: %d %q", res.StatusCode, body)
+	}
+}
+
+// An opening of the page from a Team link or an ended Session's notice is
+// counted, for a Visitor and a Member alike, once the page was sent (#344). The
+// line says only that the address held a Team.
+func TestAnOpeningFromATeamLinkIsCounted(t *testing.T) {
+	const teamLink, notice = `"msg":"soccer: counted","option":"team-link-visit","client":"none"}`, `"msg":"soccer: counted","option":"next-session-visit","client":"none"}`
+	member := &http.Cookie{Name: session.CookieName, Value: "anything"}
+	for _, c := range []struct {
+		path    string
+		ui      fstest.MapFS
+		cookies []*http.Cookie
+		want    []string
+	}{
+		{"/soccer?team=910101&team=910102", testUI, nil, []string{teamLink}},
+		{"/soccer?team=910101", testUI, []*http.Cookie{member}, []string{teamLink}},
+		{"/soccer?after=910101", testUI, nil, []string{notice}},
+		// The redirect to the page's own address is no opening; the page is.
+		{"/Soccer/?team=910101", testUI, nil, []string{teamLink}},
+		{"/soccer", testUI, nil, nil},
+		{"/soccer?google=connected", testUI, []*http.Cookie{member}, nil},
+		{"/soccer?team=rovers", testUI, nil, nil},
+		{"/privacy?team=910101", testUI, nil, nil},
+		{"/foundry?team=910101", testUI, nil, nil},
+		{"/soccer?team=910101", fstest.MapFS{}, nil, nil},
+	} {
+		var logged strings.Builder
+		st := store.NewMemory()
+		h := &Handler{Store: st, Sessions: &session.Manager{Store: st}, UI: c.ui, Log: slog.New(slog.NewJSONHandler(&logged, nil))}
+		r := chi.NewRouter()
+		h.Routes(r)
+		srv := httptest.NewServer(r)
+		get(t, srv, c.path, c.cookies...)
+		srv.Close()
+		var lines []string
+		for line := range strings.Lines(logged.String()) {
+			if _, counted, ok := strings.Cut(line, `"level":"INFO",`); ok {
+				lines = append(lines, strings.TrimSpace(counted))
+			}
+		}
+		if !slices.Equal(lines, c.want) {
+			t.Errorf("%s logged %q, want %q", c.path, lines, c.want)
+		}
 	}
 }
 

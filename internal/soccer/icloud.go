@@ -209,6 +209,7 @@ func (t *Tool) icloudConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, icloudAnswer{Available: true, Connected: true, Account: c.Account, Calendars: cals, CalendarID: chosenCalendar(cals, c.CalendarID)})
+	count(t.Log, optionICloudConnect, clientNone)
 }
 
 // POST /api/soccer/icloud/add: the download's body plus calendar_id. The
@@ -257,6 +258,9 @@ func (t *Tool) icloudAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if tooManyPicked(w, choice) {
+		return
+	}
 	res, err := t.do(r, http.MethodPost, "/calendar", choice)
 	if err != nil {
 		t.unavailable(w, err)
@@ -342,6 +346,9 @@ writes:
 	failed := len(events) - added - updated
 	t.Log.Info("soccer: games added to iCloud Calendar", "added", added, "updated", updated, "failed", failed)
 	writeJSON(w, http.StatusOK, map[string]int{"added": added, "updated": updated, "failed": failed})
+	if added+updated > 0 {
+		count(t.Log, optionICloudAdd, clientNone)
+	}
 }
 
 // POST /api/soccer/icloud/daily {on, calendar_id}: the daily update's
@@ -389,6 +396,7 @@ func (t *Tool) icloudDaily(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"daily": in.On})
+	countDaily(t.Log, c.Daily, in.On, optionICloudDailyOn, optionICloudDailyOff)
 }
 
 // POST /api/soccer/icloud/disconnect: forget the connection. Apple gives a
@@ -405,4 +413,5 @@ func (t *Tool) icloudDisconnect(w http.ResponseWriter, r *http.Request) {
 	}
 	_, ready := t.icloudKey(r.Context())
 	writeJSON(w, http.StatusOK, icloudAnswer{Available: ready})
+	count(t.Log, optionICloudDisconnect, clientNone)
 }

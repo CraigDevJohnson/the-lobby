@@ -43,6 +43,7 @@ export function ConnectedCalendar({
   myTeamsFailed,
   googleBack,
   blocked,
+  offersAdd,
   working,
   setWorking,
 }: {
@@ -56,6 +57,8 @@ export function ConnectedCalendar({
   myTeamsFailed?: boolean;
   googleBack?: string | null;
   blocked?: string;
+  // Whether chosen games can be added here at all, now or once unblocked.
+  offersAdd: boolean;
   working: CalendarAction;
   setWorking: (action: CalendarAction) => void;
 }) {
@@ -249,7 +252,7 @@ export function ConnectedCalendar({
               </option>
             ))}
           </select>
-          {picks.teams.length > 0 && (
+          {offersAdd && (
             <>
               <button
                 type="button"

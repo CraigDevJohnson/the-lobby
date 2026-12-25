@@ -8,6 +8,7 @@
 //	POST /api/lobby/members/remove    {"email": ...}
 //	POST /api/lobby/members/grant     {"email": ..., "tool": ..., "granted": true|false}
 //	POST /api/lobby/members/sign-out  {"email": ...}
+//	POST /api/lobby/members/invite    {"email": ...}
 //	GET  /api/lobby/status            the Site card: this environment, its
 //	                                  version and each Tool's backend
 //	                                  (status.go)
@@ -15,9 +16,12 @@
 // Every answer to a Members route that succeeds is the whole list as the
 // table now has it, so the page shows what was stored rather than what was
 // asked. An add also emails the new Member their invite where the site
-// sends email (ADR 0014), and its answer says whether it went. No route
+// sends email (ADR 0014), the invite route emails it again, and both answers
+// say whether it went. No route
 // gives or takes lobby-admin, or removes a Member who holds it: only the
-// Owner command does (ADR 0013). Nothing here logs a Member's address.
+// Owner command does (ADR 0013). An admin Tool brings the Tool it runs, which
+// can't be taken while the admin Tool is held (tools.WithIncluded, #356).
+// Nothing here logs a Member's address.
 package members
 
 import (
@@ -61,6 +65,7 @@ const (
 	RemovePath  = "/api/lobby/members/remove"
 	GrantPath   = "/api/lobby/members/grant"
 	SignOutPath = "/api/lobby/members/sign-out"
+	InvitePath  = "/api/lobby/members/invite"
 )
 
 // maxBody bounds a change's body; the largest is an add naming every Tool.
@@ -83,7 +88,7 @@ type Tool struct {
 	Environment string
 	Calendars   bool
 	Backends    []Backend
-	// Invite sends a new Member their invite email (internal/invite). Nil
+	// Invite sends a Member their invite email (internal/invite). Nil
 	// sends none, as on a developer's computer or before SMTP_PARAMETERS is
 	// set.
 	Invite func(ctx context.Context, e invite.Email) error
@@ -101,6 +106,7 @@ func (t *Tool) Routes(r chi.Router) {
 	r.Post(RemovePath, t.remove)
 	r.Post(GrantPath, t.grant)
 	r.Post(SignOutPath, t.signOut)
+	r.Post(InvitePath, t.inviteAgain)
 	r.Get(StatusPath, t.status)
 }
 
@@ -125,12 +131,15 @@ type Listed struct {
 
 // List is every answer that succeeds: who is asking, so the page can mark
 // them and keep them from locking themselves out, and every Member, A to Z.
-// An add's answer also says whether the invite email went: "sent" or
-// "failed", left out where the site sends no email.
+// SendsEmail is whether the site can email an invite, so the page offers to
+// only where it can. The answer to an add, or to an invite sent again, also
+// says whether the email went: "sent" or "failed", left out where the site
+// sends no email.
 type List struct {
-	You     string   `json:"you"`
-	Members []Listed `json:"members"`
-	Invite  string   `json:"invite,omitempty"`
+	You        string   `json:"you"`
+	Members    []Listed `json:"members"`
+	SendsEmail bool     `json:"sends_email"`
+	Invite     string   `json:"invite,omitempty"`
 }
 
 func (t *Tool) list(w http.ResponseWriter, r *http.Request) {
@@ -141,8 +150,8 @@ func (t *Tool) list(w http.ResponseWriter, r *http.Request) {
 	t.answer(w, r.Context(), you, "")
 }
 
-// answer writes the list as the table has it now, with how an add's invite
-// email went.
+// answer writes the list as the table has it now, with how an invite email
+// this request sent went.
 func (t *Tool) answer(w http.ResponseWriter, ctx context.Context, you, invited string) {
 	members, err := t.Store.ListMembers(ctx)
 	if err != nil {
@@ -157,6 +166,7 @@ func (t *Tool) answer(w http.ResponseWriter, ctx context.Context, you, invited s
 		return
 	}
 	list := listOf(you, members, sessions, t.now())
+	list.SendsEmail = t.Invite != nil
 	list.Invite = invited
 	writeJSON(w, http.StatusOK, list)
 }
@@ -232,7 +242,12 @@ func ordered(tools []string) []string {
 	return out
 }
 
-// POST /api/lobby/members/add: a new Member with the Tools ticked. An
+// saved is what a record is given for ids: they and the Tools that come with
+// them, in the page's order.
+func saved(ids []string) []string { return ordered(tools.WithIncluded(ids)) }
+
+// POST /api/lobby/members/add: a new Member with the Tools ticked, and the
+// Tools that come with those. An
 // address that already has a record is refused, so an add never quietly
 // replaces someone's Tools, and so is one whose removal has not finished,
 // until Remove has been pressed again and gone through. Once the record is
@@ -279,7 +294,7 @@ func (t *Tool) add(w http.ResponseWriter, r *http.Request) {
 		t.unavailable(w, "add", err)
 		return
 	}
-	granted := ordered(tools)
+	granted := saved(tools)
 	member, err := store.NewMember(email, granted, t.now().UTC())
 	if err != nil {
 		t.unavailable(w, "add", err)
@@ -298,7 +313,7 @@ func (t *Tool) add(w http.ResponseWriter, r *http.Request) {
 	t.answer(w, ctx, you, t.sendInvite(ctx, email, granted))
 }
 
-// sendInvite emails a new Member their invite and says how it went: "sent",
+// sendInvite emails a Member their invite and says how it went: "sent",
 // "failed", or "" where the site sends no email. A Member with the
 // Launcher's grant gets the worlds' addresses when the backend can give
 // them, and a link to the Launcher when it can't. A failed send is logged
@@ -321,6 +336,36 @@ func (t *Tool) sendInvite(ctx context.Context, email string, tools []string) str
 	}
 	t.Log.Info("lobby admin: invite email sent")
 	return "sent"
+}
+
+// POST /api/lobby/members/invite: the Member's invite email again, listing
+// the Tools they hold now. It changes nothing and has no limit of its own,
+// since only someone with lobby-admin can ask (ADR 0014). A Member being
+// removed can't sign in, so they are answered as not a Member.
+func (t *Tool) inviteAgain(w http.ResponseWriter, r *http.Request) {
+	you, ok := t.change(w, r)
+	if !ok {
+		return
+	}
+	email, ok := t.named(w, r)
+	if !ok {
+		return
+	}
+	if t.Invite == nil {
+		writeError(w, http.StatusConflict, "no_email", "this site sends no email")
+		return
+	}
+	ctx := r.Context()
+	m, err := t.Store.GetMember(ctx, email)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_member", "that address isn't a Member")
+		return
+	case err != nil:
+		t.unavailable(w, "invite again", err)
+		return
+	}
+	t.answer(w, ctx, you, t.sendInvite(ctx, email, m.Tools))
 }
 
 // POST /api/lobby/members/remove: the Member record goes, with their Let's
@@ -370,7 +415,10 @@ func (t *Tool) remove(w http.ResponseWriter, r *http.Request) {
 // giving or taking lobby-admin, changed their Tools in between, the record is
 // read again and the one Tool changed on what it now holds, once: the two
 // changes touch different Tools, so both stand. Nobody gives or takes
-// lobby-admin here, their own included.
+// lobby-admin here, their own included. Giving an admin Tool also gives the
+// Tool that comes with it. That Tool can't be taken while the admin Tool is
+// held, and stays when the admin Tool is taken, since the record doesn't say
+// why it was given (#356).
 func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 	you, ok := t.change(w, r)
 	if !ok {
@@ -407,12 +455,17 @@ func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 	}
 	invitation := read.Generation
 	for tries := 1; ; tries++ {
+		// Asked of each read, so an admin Tool given meanwhile counts.
+		if !*body.Granted && tools.IncludedBy(tool, read.Tools) {
+			writeError(w, http.StatusConflict, "included", "that Tool comes with an admin Tool they hold; take that one first")
+			return
+		}
 		m := read
 		m.Tools = slices.DeleteFunc(slices.Clone(read.Tools), func(g string) bool { return g == tool })
 		if *body.Granted {
 			m.Tools = append(m.Tools, tool)
 		}
-		m.Tools = ordered(m.Tools)
+		m.Tools = saved(m.Tools)
 		err := t.Store.ReplaceMember(ctx, read, m)
 		if err == nil {
 			break

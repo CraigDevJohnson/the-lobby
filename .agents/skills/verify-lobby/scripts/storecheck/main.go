@@ -32,6 +32,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/useragent"
 )
 
 var (
@@ -43,9 +44,13 @@ var (
 	tokens   = []string{"", "token-one", "token-two", "token-three"}
 	buyers   = []string{"", "buyer-one", "buyer-two"}
 	sessions = []string{"session-one", "session-two", "session-three"}
+	// The empty one is a session from before the site kept its device.
+	devices  = []useragent.Device{{}, {System: useragent.IPhone, Browser: useragent.HomeScreenApp}, {System: useragent.Mac}, {Browser: useragent.Firefox}}
 	secrets  = []string{"secret-one", "secret-two"}
 	worlds   = []string{"survival", "creative"}
 	counters = []string{"diamond_ore", "logs", "mob_kills"}
+	changes  = []string{"The bridge has rails.", "The tower has a roof."}
+	steps    = []string{"", "Light the deck."}
 	creds    = []string{"credential-one", "credential-two"}
 	connIDs  = []string{"", "connection-one", "connection-two", "connection-three"}
 	calIDs   = []string{"primary", "calendar-two", "calendar-three"}
@@ -371,14 +376,17 @@ func (p *pair) one() {
 			what = 5
 		}
 	}
-	// A World's goal is one record by its own key: reading, saving and
-	// clearing it hold to a revision and, for a change, to the Member.
-	if p.r.Intn(10) == 0 {
-		what = 30 + p.r.Intn(3)
+	// A World's goal and its Build note are each one record by its own key:
+	// reading, saving and clearing or withdrawing it hold to a revision and,
+	// for a change, to the Member.
+	if p.r.Intn(8) == 0 {
+		what = 30 + p.r.Intn(6)
 	}
 	switch what {
 	case 30, 31, 32:
 		p.goal(what, email)
+	case 33, 34, 35:
+		p.note(what, email)
 	case 0, 1:
 		if what == 1 && p.r.Intn(3) == 0 {
 			p.seedNoTools(email)
@@ -413,11 +421,12 @@ func (p *pair) one() {
 		p.mark(email)
 		p.marked[email] = true
 	case 7:
-		s := store.Session{ID: pick(p, sessions), Email: email, MemberGeneration: p.member(email).Generation, CreatedAt: base, ExpiresAt: base.Add(time.Duration(24+p.r.Intn(3)) * time.Hour)}
+		s := store.Session{ID: pick(p, sessions), Email: email, MemberGeneration: p.member(email).Generation, CreatedAt: base, ExpiresAt: base.Add(time.Duration(24+p.r.Intn(3)) * time.Hour), Device: pick(p, devices)}
 		p.same("PutSession", func(st store.Store) (any, error) { return done(st.PutSession(p.ctx, s)) })
 	case 8:
 		id, from, to := pick(p, sessions), base.Add(time.Duration(24+p.r.Intn(3))*time.Hour), base.Add(time.Duration(27+p.r.Intn(3))*time.Hour)
-		p.same("RenewSession", func(s store.Store) (any, error) { return done(s.RenewSession(p.ctx, id, from, to)) })
+		device := pick(p, devices)
+		p.same("RenewSession", func(s store.Store) (any, error) { return done(s.RenewSession(p.ctx, id, from, to, device)) })
 	case 9:
 		id := pick(p, sessions)
 		p.same("DeleteSession", func(s store.Store) (any, error) { return done(s.DeleteSession(p.ctx, id)) })
@@ -591,6 +600,26 @@ func (p *pair) goal(what int, email string) {
 		p.same("SaveMinecraftGoal", func(s store.Store) (any, error) { return s.SaveMinecraftGoal(p.ctx, by, g) })
 	default:
 		p.same("ClearMinecraftGoal", func(s store.Store) (any, error) { return s.ClearMinecraftGoal(p.ctx, by, world, revision) })
+	}
+}
+
+// note reads, saves or withdraws one World's Build note, as goal does.
+func (p *pair) note(what int, email string) {
+	world := pick(p, worlds)
+	held, _ := p.memory.GetMinecraftNote(p.ctx, world)
+	revision := held.Revision
+	if !p.often() {
+		revision = int64(p.r.Intn(4))
+	}
+	by := p.editor(email, "soccer")
+	switch what {
+	case 33:
+		p.same("GetMinecraftNote", func(s store.Store) (any, error) { return s.GetMinecraftNote(p.ctx, world) })
+	case 34:
+		n := store.MinecraftNote{World: world, Changed: pick(p, changes), Next: pick(p, steps), By: by.Email, WrittenAt: pick(p, instants), Revision: revision}
+		p.same("SaveMinecraftNote", func(s store.Store) (any, error) { return s.SaveMinecraftNote(p.ctx, by, n) })
+	default:
+		p.same("WithdrawMinecraftNote", func(s store.Store) (any, error) { return s.WithdrawMinecraftNote(p.ctx, by, world, revision) })
 	}
 }
 
@@ -812,4 +841,4 @@ func (p *pair) everything() {
 }
 
 // storeMethods is how many methods store.Store has that storecheck knows of.
-const storeMethods = 46
+const storeMethods = 49
