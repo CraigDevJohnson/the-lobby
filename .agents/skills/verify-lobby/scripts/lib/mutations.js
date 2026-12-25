@@ -61,6 +61,7 @@ const MUTATIONS = [
   [STYLES, ".page {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n", ".page {\n  display: grid;\n", "fit: /foundry as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "@container (min-width: 14rem) {", "@container (min-width: 1rem) {", "fit: /lobby/admin as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "  min-height: 1.5rem;\n  margin-top: 0.375rem;\n", "  margin-top: 0.375rem;\n", "fit: /minecraft/admin as a Member fits 320 by 640 with 16 px text"],
+  [STYLES, "  width: 100%;\n  min-width: 0;\n  min-height: 3rem;\n", "  min-height: 3rem;\n", "fit: /foundry as a Member fits 320 by 640 with 32 px text"],
   [`${PAGE}/Admin.tsx`, "<HoldPlace on={[state]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as the mods and the goals arrive, 1280 by 900"],
   [`${PAGE}/AdminGoals.tsx`, "<HoldPlace on={[settings, read]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as the mods and the goals arrive, 1280 by 900"],
   [`${PAGE}/Admin.tsx`, "<HoldPlace on={[long]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as the mods and the goals arrive, 390 by 844"],

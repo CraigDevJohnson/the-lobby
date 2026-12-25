@@ -1078,7 +1078,26 @@ async function fit(bench) {
   await call("POST", "/api/foundry/server/start");
   let foundry = {};
   for (let i = 0; i < 3; i++) foundry = await call("GET", "/api/foundry/server");
-  bench.is("fit: control, the pages have something to show", share && remembered.teams?.length === 1 && foundry.state === "ready", { share: Boolean(share), remembered, foundry });
+  // The owner's group has a published recap, and the owner writes it: a draft
+  // that differs offers Publish beside Withdraw, and a text near its limit says
+  // how much of it is left.
+  const group = await call("POST", "/api/lobby/recap", { revision: 0, name: "Lantern Road", members: ["owner@example.test"], writer: "owner@example.test" });
+  const card = {
+    session: 11,
+    played_on: "2026-12-12",
+    last_decision: "You gave the brass key to the lamplighters instead of selling it to Master Vane.",
+    objective: "Reach the Hollow Bell before the new moon and find out what the key opens.",
+    open_question: "Who has been putting out the lanterns on the road north of Brindle?",
+  };
+  const written = await call("PUT", "/api/foundry/recap/draft", { revision: group.revision, draft: card });
+  const published = await call("POST", "/api/foundry/recap/publish", { revision: written.revision });
+  const objective = "Follow the map to the drowned chapel before the lamplighters get there. ".repeat(3).trim();
+  const recap = await call("PUT", "/api/foundry/recap/draft", { revision: published.revision, draft: { ...card, session: 12, objective } });
+  bench.is(
+    "fit: control, the pages have something to show",
+    share && remembered.teams?.length === 1 && foundry.state === "ready" && recap.standing?.kind === "published" && recap.changed,
+    { share: Boolean(share), remembered, foundry, recap },
+  );
 
   // Where a page shows most of what it can. The front page's two have no
   // address of their own: the site picks one by whether a session was sent.
