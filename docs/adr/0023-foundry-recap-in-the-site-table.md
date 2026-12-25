@@ -45,6 +45,8 @@ A guard on every read covers the time between the mark and the cleanup. The stor
 
 Taking `foundry` from a Member who is not the writer holds the recap as it was read, in the same transaction. A publish by someone who becomes the writer meanwhile cannot slip between the two.
 
+A player's access can also end while a request for the card is on its way. The route that answers the card checks who is asking twice, before it reads the recap and again after. It answers the card only when both checks pass. A card published after a player's access ended does not go to a request that passed the first check.
+
 ## No way to the Foundry backend
 
 `internal/recap` is a package of its own, apart from `internal/foundry`. It is given the store, the access check, a clock and a log. It has no backend address, no signer and no HTTP client, so no recap request can start, stop or ask the server for anything. A test holds the package to that, and another counts what reaches a stand-in backend.
@@ -60,5 +62,7 @@ The model answered every refusal before it read the recap. The site cannot, beca
 A second group needs more than a second record. Taking `foundry` away and removing a Member change the one group's record by its key, so a second group has to be added to both first. The routes name no group either.
 
 If the Owner saves the group while a Member in it is being removed, the ended membership can be written back after the cleanup. It lets nobody read or write, and the Owner's answer leaves it out. Its address stays in the record until the Owner next saves the group.
+
+The time an answer takes is not made the same for everyone. While a card is published, the guard's extra read also happens for a Member with `foundry` outside the group. Timing many answers could tell that Member that a card is up. It could not tell them the text or who is in the group. Nobody has measured it.
 
 The previous version of the site does not know the recap. While it runs nobody can read a card. If it takes `foundry` from the writer, the published card stays in the record. The guard hides it from this version for as long as the writer lacks the grant, but giving the grant back shows it again. If it removes a Member, their membership, and the writer's card and draft, stay in the record until the Owner next saves the group. The guard hides that card for good.

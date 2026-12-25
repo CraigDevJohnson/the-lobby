@@ -46,6 +46,10 @@
 // or 409 not_published. The Owner's change reads its body before the record,
 // and refuses an address that isn't a current Member with 404 not_member.
 //
+// A card is answered only after the first two are checked a second time,
+// once the record is read. A player whose access ended while the request was
+// on its way gets the refusal, and not a card published since.
+//
 // A card's text leaves in the two answers above alone. Nothing here logs a
 // card's text or an address, and nothing here can reach Foundry's backend: a
 // recap is only a record in the site's own table.
@@ -137,7 +141,15 @@ func (t *Tool) read(w http.ResponseWriter, r *http.Request) {
 		Writer bool      `json:"writer,omitempty"`
 	}
 	if recap.Shown != nil && recap.MayRead(m) {
-		out.Recap = cardOf(*recap.Shown)
+		// Asked again, after the recap was read: a card published after a
+		// player's access ended must not go to a request that passed its
+		// check before that.
+		if m, ok = t.allow(w, r, store.FoundryGrant); !ok {
+			return
+		}
+		if recap.MayRead(m) {
+			out.Recap = cardOf(*recap.Shown)
+		}
 	}
 	out.Writer = recap.MayWrite(m)
 	writeJSON(w, http.StatusOK, out)

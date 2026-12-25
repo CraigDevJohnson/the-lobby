@@ -72,17 +72,23 @@ var (
 )
 
 // recapStore is the site's store with a recap that can fail, or change
-// between a request's read of it and its write.
+// between a request's access check and its read of the recap, or between
+// that read and its write.
 type recapStore struct {
 	*store.Memory
-	fail      error
-	failWrite error
-	afterRead func()
+	fail       error
+	failWrite  error
+	beforeRead func()
+	afterRead  func()
 }
 
 func (s *recapStore) GetFoundryRecap(ctx context.Context, group string) (store.FoundryRecap, error) {
 	if s.fail != nil {
 		return store.FoundryRecap{}, s.fail
+	}
+	if then := s.beforeRead; then != nil {
+		s.beforeRead = nil
+		then()
 	}
 	r, err := s.Memory.GetFoundryRecap(ctx, group)
 	if then := s.afterRead; then != nil {
@@ -969,6 +975,50 @@ func TestRecapIsGoneFromTheRemovalsMark(t *testing.T) {
 	}
 	if now := s.stored(); now.Shown != nil || now.Draft != (store.RecapCard{}) || now.Writer != (store.RecapMember{}) || slices.Contains(now.Members, place(juniper)) {
 		t.Errorf("after the cleanup the store keeps %+v", now)
+	}
+}
+
+// A player's access ends while their request is on its way, and only then
+// does the writer publish the next card. The request passed its access check
+// before both, and it still answers as the next request does.
+func TestRecapPublishedAfterAccessEndedStaysFromARequestOnItsWay(t *testing.T) {
+	for name, c := range map[string]struct {
+		end  func(s *recapSite)
+		want string
+	}{
+		"the Owner takes foundry from the player": {func(s *recapSite) {
+			if got := s.post(recapOwner, members.GrantPath, map[string]any{"email": marlow, "tool": "foundry", "granted": false}); got.status != http.StatusOK {
+				s.t.Fatalf("taking foundry away: %s", got)
+			}
+		}, "403 no_access"},
+		"the player's removal is marked and goes no further": {func(s *recapSite) {
+			s.st.FailCleanup(errors.New("the table did not answer"))
+			if got := s.post(recapOwner, members.RemovePath, map[string]any{"email": marlow}); got.status == http.StatusOK {
+				s.t.Fatalf("the removal finished: %s", got)
+			}
+		}, "401 signed_out"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newRecapSite(t)
+			s.lanternRoad(store.RecapWithdrawn)
+			s.want("before, with nothing published", s.recapFor(marlow), http.StatusOK, noRecap)
+			s.st.beforeRead = func() {
+				c.end(s)
+				if got := s.ask(juniper, publish, store.RecapCard{}); got.status != http.StatusOK {
+					t.Fatalf("publishing session 12: %s", got)
+				}
+			}
+			onItsWay := s.recapFor(marlow)
+			if now := s.stored(); now.Shown == nil || *now.Shown != recapSession12 {
+				t.Fatalf("session 12 was not published: %+v", now)
+			}
+			s.wantCode("the request on its way", onItsWay, c.want)
+			if strings.Contains(onItsWay.body, "Hollow Bell") {
+				t.Errorf("a card published after the player's access ended went to the player: %s", onItsWay)
+			}
+			s.wantCode("the next request", s.recapFor(marlow), c.want)
+			s.want("another player", s.recapFor(tamsin), http.StatusOK, shownTo(recapSession12, false))
+		})
 	}
 }
 
