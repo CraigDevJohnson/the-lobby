@@ -30,6 +30,11 @@ const PAGE = "web/src/minecraft";
 const GROUPS = "web/vite.config.ts";
 const SHELL = "web/index.html";
 
+// A page that starts from copies of its files no more than once a minute.
+const ONCE_A_MINUTE = `if (starting) return;
+          if (Date.now() - sessionStorage.again < 60000) throw new Error("again");
+          sessionStorage.again = Date.now();`;
+
 const ALIKE = "store: both stores answer the same calls alike";
 
 // What the four stand-ins that share lib/local.js must each notice.
@@ -62,6 +67,27 @@ const MUTATIONS = [
   [SHELL, '<link rel="apple-touch-icon"', '<link rel="manifest" href="/manifest.webmanifest" />\n    <link rel="apple-touch-icon"', "first: /minecraft/admin waits for at most five files at once"],
   [SHELL, '<div id="root"', '<img src="/icon-192.png"><img src="/icon-512.png"><img src="/icon-maskable-512.png"><div id="root"', "first: /minecraft/admin waits for at most five files at once"],
   [SHELL, 'rel: "manifest"', 'rel: "help"', "first: every page links the manifest once it has loaded"],
+  [SHELL, 'addEventListener("vite:preloadError", () => start().catch(say));', "", "refused: /minecraft/admin opens after two refusals of Admin.js, loaded once"],
+  [SHELL, 'target.id === "entry"', "false", "refused: /minecraft/admin opens after two refusals of index.js, loaded once"],
+  [SHELL, 'target.rel === "stylesheet"', "false", "refused: /minecraft/admin opens after two refusals of index.css, loaded once"],
+  [SHELL, "pause <= 4000", "pause <= 125", "refused: /minecraft/admin opens after two refusals of index.js, loaded once"],
+  [SHELL, "copies[file] ?? name", "name", "first: /minecraft/admin opens after two refusals of each script and stylesheet"],
+  [SHELL, "() => start().catch(say)", "() => start().catch(() => {})", "refused: a script refused for good ends in a message, and the page is loaded once"],
+  [SHELL, "style(target).catch(say)", "style(target).catch(() => {})", "refused: a stylesheet refused for good ends in a message, and the page is loaded once"],
+  [SHELL, "() => location.reload(), () => {}", "() => {}, () => {}", "refused: the message's button opens the page once the script is back"],
+  [SHELL, "await ask(location.href, (answer) => answer.status < 500).then", "await Promise.resolve().then", "refused: the message's button keeps the page while the site refuses it, then opens it"],
+  [SHELL, "if (starting) document", "if (false) document", "refused: under the message nothing says the page is still at work"],
+  [SHELL, "          starting = false;\n", "", "refused: a message on a page that has started takes nothing from it"],
+  [SHELL, "() => start().catch(say)", "() => start().catch(() => location.reload())", "refused: a script that comes back wrong ends in a message, and the page is loaded once"],
+  [SHELL, 'target.id === "entry"', 'target.type === "module"', "refused: another address's script or stylesheet brings no message, and the page is started and loaded once"],
+  [SHELL, " && target.href.startsWith(`${location.origin}/assets/`)", "", "refused: another address's script or stylesheet brings no message, and the page is started and loaded once"],
+  // A page that starts again by a reload, then one that keeps count of its starts.
+  [SHELL, 'await import(copy(document.getElementById("entry").textContent));', "location.reload();", "refused: a link pressed while the page asks again still leads there"],
+  [SHELL, "if (starting) return;", "if (starting || sessionStorage.again) return;", "refused: a page that may not store anything opens after two refusals"],
+  [SHELL, "if (starting) return;", ONCE_A_MINUTE, "refused: a second page in the tab opens after two refusals of its script"],
+  // Only Safari's engine keeps a refused file: over a reload, and for an import.
+  [SHELL, "if (starting) return;", ONCE_A_MINUTE, "webkit: a third page's message opens it at the first press"],
+  [SHELL, "copies[file] ?? name", "`${location.origin}/assets/${file}`", "webkit: /minecraft/admin opens after two refusals of index.js, loaded once"],
 
   ...shared,
 

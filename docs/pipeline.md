@@ -144,7 +144,7 @@ The usual causes:
 
 - A page that sends more than five requests together. Minecraft Admin did until #368.
 - A tab left open from before such a fix. A tab keeps the scripts it loaded, so it sends the old burst each time it is shown again, with no second try, until it is reloaded or closed. The burst has the old page's count of reads, and the browser asked for no page in the hours before it.
-- A first visit after a deploy, when the page's files are not yet in Cloudflare's cache (#378).
+- First visits when the page's files are not in Cloudflare's cache. Since #378 one page asks for at most five files together and asks again for a refused one, so it takes two such visits in the same moment, and both still open.
 - A stranger's scan for files such as `/.env`. The requests come by the hundred in a minute and most answer 404. The cap is doing its work, and nothing needs repair.
 - A slow backend that holds each request open.
 

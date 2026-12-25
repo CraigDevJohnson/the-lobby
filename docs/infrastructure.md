@@ -26,7 +26,7 @@ flowchart LR
 
 Two consequences:
 
-- The app files can be cached by Cloudflare, so the Site Lambda rarely serves them.
+- Cloudflare caches the app files, but the Site Lambda still serves about half of the requests for them. In the eight days to December 24, 2026, 734 of 1,364 missed the cache, crawlers and tests included. A page has to open when Cloudflare holds none of its files (ADR 0003).
 - The browser is never trusted. It *shows* Member sections because the server told it the role, but every Member action is checked again on the server using the Sign-in session cookie.
 
 ## 2. The whole picture
@@ -85,7 +85,7 @@ sequenceDiagram
     participant L as League service
 
     B->>CF: GET /soccer
-    CF-->>B: app files (from cache after the first time)
+    CF-->>B: app files (from cache when it has them)
     Note over B: App starts, asks who it is talking to
     B->>S: GET /api/me (cookie if any)
     S-->>B: visitor, or member + Tools granted

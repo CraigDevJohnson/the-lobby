@@ -11,9 +11,83 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <title><!--title--></title>
     <script>
-      // The site answers five requests at once and refuses the rest (ADR 0003).
-      // In the page's head, the manifest would be one of the first five.
-      addEventListener("load", () => document.head.append(Object.assign(document.createElement("link"), { rel: "manifest", href: "/manifest.webmanifest" })));
+      // The site answers five requests at once and refuses the rest, so a first
+      // view can have a file refused (ADR 0003). This asks for it again.
+      (() => {
+        let starting = false;
+
+        // In the page's head, the manifest would be one of the first five.
+        addEventListener("load", () => {
+          document.head.append(Object.assign(document.createElement("link"), { rel: "manifest", href: "/manifest.webmanifest" }));
+        });
+
+        // Asks for about eight seconds, until an answer will do. Each wait lets
+        // the site finish the page's other files. A redirect is not followed: one
+        // to a sign-in on another site would fail, and the reload could never go there.
+        const ask = async (href, willDo = (answer) => answer.ok && answer.text()) => {
+          for (let pause = 125; pause <= 4000; pause *= 2) {
+            await new Promise((done) => setTimeout(done, pause));
+            const got = await fetch(href, { redirect: "manual" }).then(willDo).catch(() => null);
+            if (got) return got;
+          }
+          throw new Error(`${href} was refused`);
+        };
+
+        const say = () => {
+          // “Checking your access…” would never end. Once React has started, it is React's to remove.
+          if (starting) document.querySelectorAll(".lobby-status").forEach((each) => each.remove());
+          if (document.querySelector("[data-recover]")) return;
+          const line = document.createElement("p");
+          line.dataset.recover = "";
+          line.setAttribute("role", "alert");
+          line.style = "margin:0;padding:1rem;background:#fff;color:#1d2b4f";
+          const button = document.createElement("button");
+          button.type = "button";
+          button.style = "min-height:1.75rem;padding:0 .75rem";
+          button.textContent = "Reload the page";
+          button.onclick = async () => {
+            button.disabled = true;
+            // The browser would show a refused page as it is. An unknown address has a page too, with a 404.
+            await ask(location.href, (answer) => answer.status < 500).then(() => location.reload(), () => {});
+            button.disabled = false;
+          };
+          line.append("This page didn’t finish loading. ", button);
+          document.body.prepend(line);
+        };
+
+        const style = async (link) => {
+          const sheet = document.createElement("style");
+          sheet.textContent = await ask(link.href);
+          link.replaceWith(sheet);
+        };
+
+        // Safari keeps a refused script and never asks for it again, whatever
+        // imports it. So the page starts from copies of its files, and each
+        // copy imports the copies. React hasn't started, so it starts once.
+        const start = async () => {
+          if (starting) return;
+          starting = true;
+          const copies = {};
+          const copy = (code) => {
+            const own = code.replace(/(?:\.|\/assets)\/([\w-]+\.js)/g, (name, file) => copies[file] ?? name);
+            return URL.createObjectURL(new Blob([own], { type: "text/javascript" }));
+          };
+          // The page links a file after the ones it imports.
+          const files = [...document.querySelectorAll('link[rel="modulepreload"]')].map((each) => each.href);
+          const codes = await Promise.all(files.map((href) => ask(href)));
+          files.forEach((href, i) => (copies[href.split("/").pop()] = copy(codes[i])));
+          await import(copy(document.getElementById("entry").textContent));
+          starting = false;
+        };
+
+        // Only the page's own files, not one that Cloudflare or an extension added.
+        addEventListener("error", ({ target }) => {
+          if (target.rel === "stylesheet" && target.href.startsWith(`${location.origin}/assets/`)) style(target).catch(say);
+          if (target.id === "entry") start().catch(say);
+        }, true);
+        // Vite's word for a screen that could not be imported.
+        addEventListener("vite:preloadError", () => start().catch(say));
+      })();
     </script>
   </head>
   <body>
