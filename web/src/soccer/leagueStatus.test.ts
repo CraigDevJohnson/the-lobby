@@ -9,12 +9,14 @@ const settle = () => new Promise((done) => setImmediate(done));
 function page(t: TestContext) {
   const answers: { resolve: (answering: boolean) => void; reject: () => void }[] = [];
   const shown: boolean[] = [];
+  const answering = { times: 0 };
   const watch = watchLeague(
     () => new Promise((resolve, reject) => answers.push({ resolve, reject })),
     (down) => shown.push(down),
+    () => answering.times++,
   );
   t.after(watch.stop);
-  return { answers, shown, watch };
+  return { answers, shown, answering, watch };
 }
 
 // The site's answer to the page's next lookups.
@@ -54,6 +56,34 @@ test("no such Team is the league answering", async (t) => {
   site(t, 404, { code: "team_not_found" });
   await assert.rejects(nextSession("123456"));
   assert.deepEqual(p.shown, [true, false]);
+});
+
+test("every sign that the league answers is passed on, with a warning or without", async (t) => {
+  const p = await openedDown(t);
+  assert.equal(p.answering.times, 0);
+  p.watch.again();
+  p.answers[1].resolve(true);
+  await settle();
+  assert.equal(p.answering.times, 1);
+  site(t, 200, team);
+  await loadTeam("123456");
+  assert.equal(p.answering.times, 2, "no warning showed");
+  site(t, 200, { ...team, games, last_known: { checked_at }, as_of: checked_at });
+  await loadTeamOrLastKnown("123456");
+  site(t, 503, { code: "league_unavailable" });
+  await assert.rejects(loadTeam("123456"));
+  assert.equal(p.answering.times, 2, "the league answered neither");
+});
+
+test("coming back asks again for a Team that waits, with no warning showing", async (t) => {
+  const p = page(t);
+  p.answers[0].resolve(true);
+  await settle();
+  p.watch.again(true);
+  assert.equal(p.answers.length, 2);
+  p.answers[1].resolve(true);
+  await settle();
+  assert.deepEqual([p.shown, p.answering.times], [[], 2]);
 });
 
 test("a failed lookup keeps the warning", async (t) => {

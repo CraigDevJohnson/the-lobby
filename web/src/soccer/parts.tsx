@@ -1,5 +1,5 @@
 // Small pieces the Let's Plan Soccer sections share.
-import { useRef, type ReactNode, type Ref } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import type { TeamSummary } from "./logic";
 
 // The league's own site, for when its schedule service is not answering.
@@ -91,9 +91,27 @@ export function LeagueWarning() {
 
 // Some Teams show their last known games. Each says when it was last checked;
 // this says once what that means.
-export function LastKnownNotice({ asking, stillDown, onRetry }: { asking: boolean; stillDown: boolean; onRetry: () => void }) {
+export function LastKnownNotice({
+  asking,
+  stillDown,
+  onRetry,
+  onLeaveFocused,
+}: {
+  asking: boolean;
+  stillDown: boolean;
+  onRetry: () => void;
+  // Called as the notice goes away with focus still on it.
+  onLeaveFocused: () => void;
+}) {
+  const notice = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const shown = notice.current;
+    return () => {
+      if (shown?.contains(document.activeElement)) onLeaveFocused();
+    };
+  }, [onLeaveFocused]);
   return (
-    <div className="soccer-notice soccer-alert" role="group" aria-labelledby="last-known-title">
+    <div ref={notice} className="soccer-notice soccer-alert" role="group" aria-labelledby="last-known-title">
       <p id="last-known-title" className="soccer-notice-title">
         {LEAGUE_DOWN}
       </p>

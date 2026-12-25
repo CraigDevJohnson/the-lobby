@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   allGames,
   fieldName,
@@ -58,13 +58,10 @@ export function Games({
   // for. Choices on the other Teams stay for when there is.
   const waiting = picks.teams.some(isLastKnown);
   const live = picks.teams.filter((t) => !isLastKnown(t));
-  // The notice's Retry leaves with it once the league answers.
+  // The notice leaves once the league answers, perhaps by itself. Focus moves
+  // only when it was on the notice.
   const title = useRef<HTMLHeadingElement>(null);
-  const wasWaiting = useRef(waiting);
-  useEffect(() => {
-    if (wasWaiting.current && !waiting && document.activeElement === document.body) title.current?.focus({ preventScroll: true });
-    wasWaiting.current = waiting;
-  }, [waiting]);
+  const keepFocus = useCallback(() => title.current?.focus({ preventScroll: true }), []);
 
   const games = allGames(live);
   const choosing = !waiting || games.length > 0;
@@ -98,7 +95,7 @@ export function Games({
           </p>
         )}
       </div>
-      {waiting && <LastKnownNotice {...lastKnown} />}
+      {waiting && <LastKnownNotice {...lastKnown} onLeaveFocused={keepFocus} />}
       <p className="visually-hidden" role="status">
         {message}
       </p>

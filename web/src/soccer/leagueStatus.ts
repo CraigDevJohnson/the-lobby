@@ -13,14 +13,17 @@ export function heardLeague(heard: Heard) {
 }
 
 export type LeagueWatch = {
-  // Asks again while the warning shows, for a person who comes back to it.
-  again: () => void;
+  // Asks again for a person who comes back to the page, while the warning
+  // shows or a Team waits for the league. An outage newer than the page's
+  // question leaves Teams waiting with no warning.
+  again: (waiting?: boolean) => void;
   stop: () => void;
 };
 
 // Asks whether the league is answering and says when that changes. If the
-// question fails, nothing is known and nothing is said.
-export function watchLeague(ask: () => Promise<boolean>, onDown: (down: boolean) => void): LeagueWatch {
+// question fails, nothing is known and nothing is said. onAnswering hears
+// every sign that the league answers, also when no warning showed.
+export function watchLeague(ask: () => Promise<boolean>, onDown: (down: boolean) => void, onAnswering = () => {}): LeagueWatch {
   let down = false;
   // Only the newest question counts, and none sent before the league
   // answered a lookup.
@@ -34,7 +37,9 @@ export function watchLeague(ask: () => Promise<boolean>, onDown: (down: boolean)
     const id = ++latest;
     ask().then(
       (answering) => {
-        if (id === latest) set(!answering);
+        if (id !== latest) return;
+        set(!answering);
+        if (answering) onAnswering();
       },
       () => {},
     );
@@ -43,6 +48,7 @@ export function watchLeague(ask: () => Promise<boolean>, onDown: (down: boolean)
     if (heard === "team") {
       latest++;
       set(false);
+      onAnswering();
     } else if (down) {
       look();
     }
@@ -50,8 +56,8 @@ export function watchLeague(ask: () => Promise<boolean>, onDown: (down: boolean)
   listeners.add(listen);
   look();
   return {
-    again: () => {
-      if (down) look();
+    again: (waiting = false) => {
+      if (down || waiting) look();
     },
     stop: () => {
       latest++;

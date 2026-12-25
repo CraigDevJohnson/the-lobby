@@ -108,10 +108,11 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
   const [leagueDown, setLeagueDown] = useState(false);
+  const leagueBack = useRef(() => {});
   useEffect(() => {
-    const league = watchLeague(leagueAnswering, setLeagueDown);
+    const league = watchLeague(leagueAnswering, setLeagueDown, () => leagueBack.current());
     const onVisible = () => {
-      if (document.visibilityState === "visible") league.again();
+      if (document.visibilityState === "visible") league.again(chosenNow.current.some(isLastKnown));
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -276,17 +277,19 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
   // page with them would. What each shows stays in view until its own answer
   // is better.
   const [asking, setAsking] = useState(false);
+  const askingNow = useRef(false);
   const [stillDown, setStillDown] = useState(false);
   const waiting = picks.teams.some(isLastKnown);
   useEffect(() => {
     if (!waiting) setStillDown(false);
   }, [waiting]);
-  const retryLastKnown = async () => {
-    if (asking) return;
+  const retryLastKnown = async (pressed: boolean) => {
+    if (askingNow.current) return;
+    askingNow.current = true;
     setAsking(true);
     setStillDown(false);
     const old = await Promise.all(
-      picks.teams.filter(asksAgain).map(async ({ id }) => {
+      chosenNow.current.filter(asksAgain).map(async ({ id }) => {
         const answer = await readTeam(id);
         // The person can remove or retry a Team meanwhile.
         const team = chosenNow.current.find((t) => t.id === id);
@@ -300,8 +303,14 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
         return false;
       }),
     );
-    setStillDown(old.includes(true));
+    setStillDown(pressed && old.includes(true));
+    askingNow.current = false;
     setAsking(false);
+  };
+  // The page presses Retry itself once it hears the league answer, for another
+  // Team or on coming back to the page. What that asking hears starts no other.
+  leagueBack.current = () => {
+    if (chosenNow.current.some(isLastKnown)) void retryLastKnown(false);
   };
 
   // Once a removed Team's own controls are gone, focus goes to the Selected
@@ -558,7 +567,7 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
                 picks={picks}
                 onToggle={(gameId, on) => dispatch({ type: "toggle", gameId, on })}
                 onRetry={retry}
-                lastKnown={{ asking, stillDown, onRetry: () => void retryLastKnown() }}
+                lastKnown={{ asking, stillDown, onRetry: () => void retryLastKnown(true) }}
                 onRemove={remove}
                 onFindNextSession={(id) => findNextForTeams([id])}
               />
