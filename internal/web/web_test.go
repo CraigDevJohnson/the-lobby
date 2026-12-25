@@ -789,6 +789,50 @@ func TestLetsPlanSoccerIsPublic(t *testing.T) {
 	}
 }
 
+// An opening of the page from a Team link or an ended Session's notice is
+// counted, for a Visitor and a Member alike, once the page was sent (#344). The
+// line says only that the address held a Team.
+func TestAnOpeningFromATeamLinkIsCounted(t *testing.T) {
+	const teamLink, notice = `"msg":"soccer: counted","option":"team-link-visit","client":"none"}`, `"msg":"soccer: counted","option":"next-session-visit","client":"none"}`
+	member := &http.Cookie{Name: session.CookieName, Value: "anything"}
+	for _, c := range []struct {
+		path    string
+		ui      fstest.MapFS
+		cookies []*http.Cookie
+		want    []string
+	}{
+		{"/soccer?team=910101&team=910102", testUI, nil, []string{teamLink}},
+		{"/soccer?team=910101", testUI, []*http.Cookie{member}, []string{teamLink}},
+		{"/soccer?after=910101", testUI, nil, []string{notice}},
+		// The redirect to the page's own address is no opening; the page is.
+		{"/Soccer/?team=910101", testUI, nil, []string{teamLink}},
+		{"/soccer", testUI, nil, nil},
+		{"/soccer?google=connected", testUI, []*http.Cookie{member}, nil},
+		{"/soccer?team=rovers", testUI, nil, nil},
+		{"/privacy?team=910101", testUI, nil, nil},
+		{"/foundry?team=910101", testUI, nil, nil},
+		{"/soccer?team=910101", fstest.MapFS{}, nil, nil},
+	} {
+		var logged strings.Builder
+		st := store.NewMemory()
+		h := &Handler{Store: st, Sessions: &session.Manager{Store: st}, UI: c.ui, Log: slog.New(slog.NewJSONHandler(&logged, nil))}
+		r := chi.NewRouter()
+		h.Routes(r)
+		srv := httptest.NewServer(r)
+		get(t, srv, c.path, c.cookies...)
+		srv.Close()
+		var lines []string
+		for line := range strings.Lines(logged.String()) {
+			if _, counted, ok := strings.Cut(line, `"level":"INFO",`); ok {
+				lines = append(lines, strings.TrimSpace(counted))
+			}
+		}
+		if !slices.Equal(lines, c.want) {
+			t.Errorf("%s logged %q, want %q", c.path, lines, c.want)
+		}
+	}
+}
+
 // The Minecraft Launcher's, Minecraft Admin's, Foundry's, Foundry Admin's,
 // Lobby Admin's and Wish Lists' pages are the same checking state for
 // everyone: they carry nothing private, so they are served without looking

@@ -179,7 +179,9 @@ func (t *Tool) download(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	t.forward(w, r, http.MethodPost, "/calendar", body)
+	if t.forward(w, r, http.MethodPost, "/calendar", body) {
+		count(t.Log, optionDownload, clientNone)
+	}
 }
 
 // linkSince is sent as the backend's "since" for every Session link. The
@@ -241,6 +243,7 @@ func (t *Tool) createLink(w http.ResponseWriter, r *http.Request) {
 		"url":   t.base(r) + "/soccer/link/" + strings.TrimSuffix(made.Token, ".ics") + ".ics",
 		"teams": made.Teams,
 	})
+	count(t.Log, optionSessionLinkMade, clientNone)
 }
 
 // GET /soccer/link/{token}.ics: what a calendar app fetches. The backend's
@@ -255,23 +258,21 @@ func (t *Tool) serveLink(w http.ResponseWriter, r *http.Request) {
 	if t.refuseRetiredSessionLink(w, token) {
 		return
 	}
-	res, err := t.do(r, r.Method, "/links/"+token, nil)
-	if err != nil {
-		t.unavailable(w, err)
-		return
+	if t.forward(w, r, r.Method, "/links/"+token, nil) {
+		count(t.Log, optionSessionLinkFetch, clientOf(r.UserAgent()))
 	}
-	defer res.Body.Close()
-	t.relay(w, res)
 }
 
-func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path string, body []byte) {
+// forward asks the backend and passes its answer on. It reports whether that
+// was a 200, passed on whole.
+func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path string, body []byte) bool {
 	res, err := t.do(r, method, path, body)
 	if err != nil {
 		t.unavailable(w, err)
-		return
+		return false
 	}
 	defer res.Body.Close()
-	t.relay(w, res)
+	return t.relay(w, res)
 }
 
 var errNotConnected = errors.New("SOCCER_BACKEND_URL is unset")
@@ -358,11 +359,12 @@ func read(res *http.Response) ([]byte, error) {
 }
 
 // relay passes the backend's answer on as it is, once all of it has arrived.
-func (t *Tool) relay(w http.ResponseWriter, res *http.Response) {
+// It reports whether that was a 200.
+func (t *Tool) relay(w http.ResponseWriter, res *http.Response) bool {
 	answer, err := read(res)
 	if err != nil {
 		t.unavailable(w, err)
-		return
+		return false
 	}
 	for _, name := range []string{"Content-Type", "Content-Disposition", "Cache-Control"} {
 		if v := res.Header.Get(name); v != "" {
@@ -374,6 +376,7 @@ func (t *Tool) relay(w http.ResponseWriter, res *http.Response) {
 	}
 	w.WriteHeader(res.StatusCode)
 	_, _ = w.Write(answer)
+	return res.StatusCode == http.StatusOK
 }
 
 // unavailable answers when the backend itself cannot be reached, which is

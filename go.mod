@@ -8,6 +8,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.34.1
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.1
 	github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue v1.21.31
+	github.com/aws/aws-sdk-go-v2/service/cloudwatch v1.79.1
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.76.1
 	github.com/aws/aws-sdk-go-v2/service/ssm v1.86.1
 	github.com/awslabs/aws-lambda-go-api-proxy v0.16.2

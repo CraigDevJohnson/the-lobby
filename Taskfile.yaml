@@ -264,6 +264,14 @@ tasks:
           echo "plutil is not on this computer; the Go tests check the files parse (task test)"
         fi
 
+  # Reads CloudWatch in us-west-2 and changes nothing. The AWS session comes
+  # from AWS_PROFILE, workloads-admin unless set (aws sso login).
+  soccer:usage:
+    desc: Print how often each calendar option of Let's Plan Soccer was used in ENV (prod unless set), FROM one day TO another such as 2027-01-31 (the last 30 days unless set)
+    silent: true
+    cmds:
+      - AWS_PROFILE={{.AWS_PROFILE | default "workloads-admin" | shellQuote}} go run ./cmd/soccerusage -env {{.ENV | default "prod" | shellQuote}} -from {{.FROM | default "" | shellQuote}} -to {{.TO | default "" | shellQuote}}
+
   member:list:
     desc: List the Members and their Tools in ENV (dev, prod, or both when unset)
     cmds:

@@ -9,7 +9,8 @@ import { Robot } from "./Robot";
 // the emails when the league moves a game (ADR 0017) and when the update
 // stops (ADR 0022). Family devices covers the family's web filter on the
 // kids' iPads and the adults' iPhones, which Cloudflare runs and the site
-// only hands out profiles for (#284).
+// only hands out profiles for (#284). Running the site lists what is counted in
+// Let's Plan Soccer (internal/soccer/counted.go, #344).
 
 // Where privacy questions and membership-removal requests go.
 const CONTACT = "privacy@craigdevjohnson.com";
@@ -459,13 +460,20 @@ export function Privacy() {
                 app describes itself, and whether it worked. If someone who isn’t a Member gets through Cloudflare’s sign-in, the address they used is logged.
               </p>
               <p>
-                The logs are there to find and fix problems and to show who started or stopped a game server. Downloads,
-                new Session links and the calendar apps that fetch them are counted from these logs. The site adds no
-                analytics or tracking code to its pages.
+                The logs are there to find and fix problems and to show who started or stopped a game server. The site
+                adds no analytics or tracking code to its pages.
               </p>
               <p>
-                The Lobby and its Tools keep these logs for 30 days. Cloudflare and Amazon Web Services may keep their
-                own records of the requests they handle, under their own policies.
+                From these logs, The Lobby also counts how often each option of Let’s Plan Soccer is used. It counts
+                downloads, new Session links, and which kind of calendar app fetches a Session link or a Member link. It
+                counts connecting and disconnecting Google or iCloud Calendar, adding games there, and turning daily
+                updates on or off. It counts remembering and forgetting Teams, and visits from a{" "}
+                <strong>Share these teams</strong> link or from the notice that a Session has ended.
+              </p>
+              <p>
+                The Lobby and its Tools keep these logs for 30 days. Only the totals are kept longer, for up to 15
+                months, and they hold nothing about who. Cloudflare and Amazon Web Services may keep their own records of
+                the requests they handle, under their own policies.
               </p>
             </div>
           </section>
