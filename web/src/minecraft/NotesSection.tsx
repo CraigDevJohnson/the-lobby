@@ -4,7 +4,7 @@ import { useFocusNext } from "./focusNext";
 import { Bar, ClockGlyph, Retry } from "./GoalsSection";
 import { HoldPlace } from "./HoldPlace";
 import type { World } from "./logic";
-import { noteBoard, NOTHING, type Card, type NotesView, type Outcome } from "./noteBoard";
+import { cardOf, noteBoard, NOTHING, type Card, type NotesView, type Outcome } from "./noteBoard";
 import { ageLine, NO_NOTE, NOTES_UNCHECKED, NOTES_UNREADABLE, roomLine, started, type Field } from "./notes";
 import { useShownAgain } from "./useShownAgain";
 
@@ -43,7 +43,10 @@ export function NotesSection({ worlds, onLost, say }: { worlds: World[]; onLost:
     void board.reread();
   });
 
-  const cards = listed.flatMap((w) => (view.cards[w.id] ? [{ world: w, card: view.cards[w.id] }] : []));
+  const cards = listed.flatMap((w) => {
+    const card = cardOf(view.cards, w.id);
+    return card ? [{ world: w, card }] : [];
+  });
   const shown = cards.length > 0 || view.failed;
   useEffect(() => {
     if (!shown) return;

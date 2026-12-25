@@ -37,6 +37,11 @@ export type NotesView = { cards: Record<string, Card>; failed: boolean; retrying
 
 export const NOTHING: NotesView = { cards: {}, failed: false, retrying: false };
 
+// cardOf is a World's card. A World can have a name every object has, such as
+// constructor, so only a card the board put there counts.
+export const cardOf = (cards: Record<string, Card>, world: string): Card | undefined =>
+  Object.hasOwn(cards, world) ? cards[world] : undefined;
+
 // show hears every change before the page draws it.
 export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed-out" | "denied") => void) {
   let view = NOTHING;
@@ -47,10 +52,13 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
   // before then finds nothing to change.
   let era = 0;
   let newestRead = 0;
+  // Whether an answer has shown that this site has the trial. Until one has,
+  // a read that fails says nothing: the site may not offer notes at all.
+  let offered = false;
 
   const set = (next: Partial<NotesView>) => show((view = { ...view, ...next }));
   const setCard = (world: string, next: Partial<Card>) => {
-    const card = view.cards[world];
+    const card = cardOf(view.cards, world);
     if (card) set({ cards: { ...view.cards, [world]: { ...card, ...next } } });
   };
 
@@ -90,11 +98,12 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
   const take = (entries: readonly Entry[], message = NOTE_CHANGED) => {
     const cards = { ...view.cards };
     for (const entry of entries) {
-      const card = cards[entry.world] ?? { entry, draft: null, newer: null, asking: false, busy: null, problem: null };
-      if (entry.revision < card.entry.revision) continue;
+      const card = cardOf(cards, entry.world) ?? { entry, draft: null, newer: null, asking: false, busy: null, problem: null };
+      // A card with a write on its way waits for that write's own answer.
+      if (card.busy || entry.revision < card.entry.revision) continue;
       const { draft } = card;
       const next: Card = { ...card, entry, asking: card.asking && entry.revision === card.entry.revision };
-      if (!draft || card.busy || entry.revision <= draft.revision) cards[entry.world] = next;
+      if (!draft || entry.revision <= draft.revision) cards[entry.world] = next;
       else if (landed(entry.note, draft)) cards[entry.world] = { ...next, draft: null, newer: null, problem: null };
       else cards[entry.world] = { ...next, draft: { ...draft, revision: entry.revision }, newer: message };
     }
@@ -109,6 +118,7 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
       over = true;
       drop();
     }
+    if (read.kind === "notes") offered = true;
     return read.kind === "notes";
   };
 
@@ -122,13 +132,20 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
     const asked = era;
     const answer: NotesRead = who === "unknown" ? { kind: "failed" } : await getNotes(worlds);
     if (over || asked !== era) return;
-    const notes = hasNotes(answer) ? answer.entries : null;
+    const notes = hasNotes(answer) ? answer : null;
     if (over) return;
     if (notes && who === null) who = await whoReads();
-    if (over || asked !== era) return;
+    if (over) return;
+    const dropped = asked !== era;
+    // An answer read for another Member says whose each note is for them, so
+    // it is never shown. The account changed on the way: read again.
+    if (dropped || (notes && who !== "unknown" && notes.reader !== reader)) {
+      if (id === newestRead) await read();
+      return;
+    }
     const done = notes !== null && who !== "unknown";
-    if (done) take(notes);
-    if (id === newestRead) set({ failed: !done, retrying: false });
+    if (done) take(notes.entries);
+    if (id === newestRead) set({ failed: !done && offered, retrying: false });
   };
 
   // send asks for one write to a World and gives its answer, or null when the
@@ -186,20 +203,20 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
       return read();
     },
     write: (world: string) => {
-      const card = view.cards[world];
+      const card = cardOf(view.cards, world);
       if (card && !card.busy) setCard(world, { draft: { changed: "", next: "", revision: card.entry.revision }, problem: null });
     },
     edit: (world: string, field: Field, typed: string) => {
-      const card = view.cards[world];
+      const card = cardOf(view.cards, world);
       if (!card?.draft || card.busy) return;
       const other: Field = field === "changed" ? "next" : "changed";
       setCard(world, { draft: { ...card.draft, [field]: typed }, problem: card.problem?.at === other ? card.problem : null });
     },
     discard: (world: string) => {
-      if (!view.cards[world]?.busy) setCard(world, { draft: null, newer: null, problem: null });
+      if (!cardOf(view.cards, world)?.busy) setCard(world, { draft: null, newer: null, problem: null });
     },
     leave: async (world: string): Promise<Outcome> => {
-      const { draft, busy } = view.cards[world] ?? {};
+      const { draft, busy } = cardOf(view.cards, world) ?? {};
       if (!draft || busy) return null;
       const problem = firstProblem(draft);
       if (problem) {
@@ -207,7 +224,7 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
         return problem.at;
       }
       const answered = await send(world, "leave", () => leaveNote(world, draft));
-      const card = view.cards[world];
+      const card = cardOf(view.cards, world);
       if (!answered || !card) return null;
       if (!card.draft) return "done";
       if (card.problem) return card.problem.at;
@@ -216,13 +233,13 @@ export function noteBoard(show: (view: NotesView) => void, onLost: (why: "signed
       return "form";
     },
     ask: (world: string, asking: boolean) => {
-      if (!view.cards[world]?.busy) setCard(world, { asking, problem: null });
+      if (!cardOf(view.cards, world)?.busy) setCard(world, { asking, problem: null });
     },
     withdraw: async (world: string): Promise<Outcome> => {
-      const { entry, busy } = view.cards[world] ?? {};
+      const { entry, busy } = cardOf(view.cards, world) ?? {};
       if (!entry?.note || busy) return null;
       const answer = await send(world, "withdraw", () => withdrawNote(world, entry.revision));
-      const card = view.cards[world];
+      const card = cardOf(view.cards, world);
       if (!answer || !card) return null;
       setCard(world, { asking: false });
       if (!card.entry.note) return "done";

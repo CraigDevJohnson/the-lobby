@@ -229,7 +229,7 @@ A stopped World's card is the same as any other's. With no note, it says so and 
 
 When a newer note got there first, show it in the card above the form, say so in the form, and keep the Member's words. The button becomes **Leave mine instead**, so replacing somebody's note always takes a second press that names it. A failure says what happened to the words.
 
-Loading says nothing. A failed read is one line with **Try again** inside this section. Neither moves what the Member is using, and Start, Stop, Copy address and the joining guide never wait for a note. When the signed-in Member changes, or access ends, no note and no draft from before stays on the screen.
+Loading says nothing. A failed read is one line with **Try again** inside this section, once the site has shown it offers notes; before that it says nothing. Neither moves what the Member is using, and Start, Stop, Copy address and the joining guide never wait for a note. When the signed-in Member changes, or access ends, no note and no draft from before stays on the screen.
 
 Focus goes to the first field when the form opens, to the field or line that explains a refusal, and to **Leave the next note** once a note is saved or withdrawn. Say a save and a withdrawal through the page's one live region. Fields are at least 1rem so a phone does not zoom, and targets are 44px. On a phone the cards stack.
 

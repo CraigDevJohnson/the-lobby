@@ -125,11 +125,14 @@ func (t *Tool) notes(w http.ResponseWriter, r *http.Request) {
 		}
 		entries = append(entries, entryOf(n, reader))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"notes": entries})
+	// Reader is the asker's own address, so the page can tell whose answer
+	// this is when the account changes while it is on its way.
+	writeJSON(w, http.StatusOK, map[string]any{"reader": reader, "notes": entries})
 }
 
 // noteWriter is the Member a note is written as, once a write may go on.
 func (t *Tool) noteWriter(w http.ResponseWriter, r *http.Request, change string) (store.NoteEditor, bool) {
+	// The cross-site rule comes first on every write, offered or not.
 	if !sameSite(w, r, change+" from the Minecraft Launcher page") || !t.notesOffered(w) {
 		return store.NoteEditor{}, false
 	}
@@ -140,11 +143,13 @@ func (t *Tool) noteWriter(w http.ResponseWriter, r *http.Request, change string)
 }
 
 // noteLine is what a Member typed as one line of plain text: line breaks and
-// runs of spaces become one space. Any other control character refuses it, as
-// does a line longer than limit characters.
+// runs of spaces become one space. Any other control character refuses it, and
+// so does a character that shows nothing or turns the text around, except the
+// joiner inside an emoji. A line longer than limit characters is refused too.
 func noteLine(typed string, limit int) (string, bool) {
 	line := strings.Join(strings.Fields(typed), " ")
-	return line, utf8.RuneCountInString(line) <= limit && !strings.ContainsFunc(line, unicode.IsControl)
+	unseen := func(r rune) bool { return unicode.IsControl(r) || (unicode.Is(unicode.Cf, r) && r != '\u200d') }
+	return line, utf8.RuneCountInString(line) <= limit && !strings.ContainsFunc(line, unseen)
 }
 
 type noteRequest struct {
@@ -171,7 +176,7 @@ func (t *Tool) leaveNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	changed, ok := noteLine(*in.Changed, maxChanged)
-	if !ok || changed == "" {
+	if !ok || strings.Trim(changed, "\u200d") == "" {
 		writeError(w, http.StatusBadRequest, "bad_changed", fmt.Sprintf("Say what changed in 1 to %d characters of plain text.", maxChanged))
 		return
 	}

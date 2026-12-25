@@ -19,12 +19,13 @@ export function parseEntry(body: unknown): Entry | null {
   return { ...entry, note: { changed, next, writtenAt, mine } };
 }
 
-// parseNotes reads an answer that has to hold each World asked for, once.
-export function parseNotes(body: unknown, worlds: readonly string[]): Entry[] | null {
-  const listed = (body as { notes?: unknown } | null)?.notes;
-  if (!Array.isArray(listed) || listed.length !== worlds.length) return null;
+// parseNotes reads an answer that has to hold each World asked for, once, and
+// the Member it was read for.
+export function parseNotes(body: unknown, worlds: readonly string[]): { reader: string; entries: Entry[] } | null {
+  const { reader, notes: listed } = (body ?? {}) as Record<string, unknown>;
+  if (typeof reader !== "string" || !reader || !Array.isArray(listed) || listed.length !== worlds.length) return null;
   const entries = listed.map(parseEntry);
-  return worlds.every((id) => entries.some((e) => e?.world === id)) ? (entries as Entry[]) : null;
+  return worlds.every((id) => entries.some((e) => e?.world === id)) ? { reader, entries: entries as Entry[] } : null;
 }
 
 // What a Member is writing, and the revision of the note they are answering.

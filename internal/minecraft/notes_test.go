@@ -41,7 +41,7 @@ func readNotes(t *testing.T, s *goalSite, who, query string) string {
 func TestANoteIsPassedFromPlayerToPlayer(t *testing.T) {
 	s := noteSite(t)
 	if got, want := readNotes(t, s, "player", "?world=survival&world=creative"),
-		`{"notes":[{"world":"survival","revision":0,"note":null},{"world":"creative","revision":0,"note":null}]}`; got != want {
+		`{"notes":[{"world":"survival","revision":0,"note":null},{"world":"creative","revision":0,"note":null}],"reader":"player@example.test"}`; got != want {
 		t.Errorf("no notes yet\n got %s\nwant %s", got, want)
 	}
 	first := `{"world":"survival","revision":1,"note":{"changed":"The bridge has two pillars.","next":"Build the third.","written_at":"2026-12-20T20:00:00Z","mine":true}}`
@@ -50,7 +50,7 @@ func TestANoteIsPassedFromPlayerToPlayer(t *testing.T) {
 	}
 	// The next player sees it as someone else's, and only on its own World.
 	if got, want := readNotes(t, s, "both", "?world=creative&world=survival"),
-		`{"notes":[{"world":"creative","revision":0,"note":null},`+strings.Replace(first, `"mine":true`, `"mine":false`, 1)+`]}`; got != want {
+		`{"notes":[{"world":"creative","revision":0,"note":null},`+strings.Replace(first, `"mine":true`, `"mine":false`, 1)+`],"reader":"both@example.test"}`; got != want {
 		t.Errorf("the next player\n got %s\nwant %s", got, want)
 	}
 	// Anyone with the grant may leave the next one. A next step is optional.
@@ -60,6 +60,10 @@ func TestANoteIsPassedFromPlayerToPlayer(t *testing.T) {
 	}
 	if calls := s.seen(); len(calls) != 0 {
 		t.Errorf("notes reached the backend: %v", calls)
+	}
+	// The reader's own address is the only one an answer names.
+	if got := readNotes(t, s, "player", "?world=survival"); strings.Contains(got, "both@") {
+		t.Errorf("an answer names another Member: %s", got)
 	}
 	for _, leak := range []string{"bridge", "pillar", "example.test"} {
 		if strings.Contains(s.logs.String(), leak) {
@@ -81,7 +85,7 @@ func TestAStaleNoteNeverReplacesANewerOne(t *testing.T) {
 			t.Errorf("%s %s: %d %s", c.path, c.body, status, body)
 		}
 	}
-	if got := readNotes(t, s, "both", "?world=creative"); got != `{"notes":[`+newer+`]}` {
+	if got := readNotes(t, s, "both", "?world=creative"); got != `{"notes":[`+newer+`],"reader":"both@example.test"}` {
 		t.Errorf("after the stale writes: %s", got)
 	}
 }
@@ -194,6 +198,16 @@ func TestANoteIsShortPlainText(t *testing.T) {
 		if status, body := send(changed, ""); status != http.StatusBadRequest || code(t, body) != "bad_changed" {
 			t.Errorf("%s: %d %s", name, status, body)
 		}
+	}
+	// A note of characters that show nothing, or that turn the text around,
+	// is refused. The joiner inside an emoji is kept, but is no note alone.
+	for name, typed := range map[string]string{"zero width": "\u200b", "turned around": "Walls \u202e up", "byte order mark": "\ufeffWalls", "joiner alone": "\u200d"} {
+		if status, body := send(typed, ""); status != http.StatusBadRequest || code(t, body) != "bad_changed" {
+			t.Errorf("%s: %d %s", name, status, body)
+		}
+	}
+	if status, body := send("Family statue \U0001F468\u200d\U0001F469\u200d\U0001F467 is up.", ""); status != http.StatusOK {
+		t.Errorf("an emoji with joiners: %d %s", status, body)
 	}
 	// Markup is only characters.
 	if status, body := send("<b>Walls</b> & <script>", ""); status != http.StatusOK {

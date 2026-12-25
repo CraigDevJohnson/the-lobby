@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { noteBoard, NOTHING, type NotesView } from "./noteBoard.ts";
+import { cardOf, noteBoard, NOTHING, type NotesView } from "./noteBoard.ts";
 import { NOT_SAVED, NOTE_CHANGED, READER_UNKNOWN } from "./notes.ts";
 
 // Every Member and note here is invented.
@@ -36,7 +36,7 @@ function site(t: TestContext, who: object = ANN) {
     const { email, tools } = s.who as Partial<typeof ANN>;
     if (!email) return { status: 401, body: { code: "signed_out", message: "sign in" } };
     if (!tools?.includes("minecraft")) return { status: 403, body: { code: "no_access", message: "no access" } };
-    if (!body) return { status: 200, body: { notes: new URL(path, "https://lobby.test").searchParams.getAll("world").map((id) => entry(id, email)) } };
+    if (!body) return { status: 200, body: { reader: email, notes: new URL(path, "https://lobby.test").searchParams.getAll("world").map((id) => entry(id, email)) } };
     const world = body.world as string;
     if (s.notes[world].revision !== body.revision) return { status: 409, body: { code: "conflict", message: "The site says it changed." } };
     if (path.endsWith("/withdraw") && s.notes[world].note?.by !== email) return { status: 403, body: { code: "not_writer", message: "Only its writer." } };
@@ -69,7 +69,7 @@ function page() {
     board,
     lost,
     view: () => view,
-    card: (world: string) => view.cards[world],
+    card: (world: string) => cardOf(view.cards, world)!,
     draft: (world: string, changed: string) => {
       board.write(world);
       board.edit(world, "changed", changed);
@@ -96,6 +96,68 @@ test("a site without the trial is asked once a visit and shows nothing", async (
   assert.deepEqual(s.asked, ["GET /api/minecraft/notes"]);
   assert.deepEqual(p.view(), NOTHING);
   assert.deepEqual(p.lost, []);
+});
+
+test("a site that hasn't shown it has the trial says nothing when its read fails", async (t) => {
+  const s = site(t);
+  s.instead = (request) => (request === "GET /api/minecraft/notes" ? null : undefined);
+  const p = page();
+  await p.board.list(WORLDS);
+  await p.board.reread();
+  assert.deepEqual(p.view(), NOTHING);
+  s.instead = () => ({ status: 404, body: { code: "not_offered", message: "no" } });
+  await p.board.reread();
+  assert.deepEqual(p.view(), NOTHING);
+});
+
+test("a World named like something every object has gets a card of its own", async (t) => {
+  const s = site(t);
+  s.notes.constructor = { revision: 0, note: null };
+  const p = page();
+  assert.equal(cardOf(p.view().cards, "constructor"), undefined);
+  await p.board.list(["constructor"]);
+  p.draft("constructor", "The hall has a floor.");
+  assert.equal(await p.board.leave("constructor"), "done");
+  assert.equal(p.card("constructor").entry.note?.changed, "The hall has a floor.");
+});
+
+test("an answer read for the Member before is never shown to the next", async (t) => {
+  const s = site(t);
+  s.put("survival", "The bridge has two pillars.", "ann@example.test");
+  const p = page();
+  // Ann's first read is on its way when Bo signs in from another tab.
+  const slow = held();
+  s.gate = (request) => (request === "GET /api/minecraft/notes" ? slow.until : undefined);
+  const first = p.board.list(WORLDS);
+  await settle();
+  s.gate = null;
+  s.who = BO;
+  await p.board.reread();
+  assert.equal(p.card("survival").entry.note?.mine, false);
+  slow.release();
+  await first;
+  await settle();
+  assert.equal(p.card("survival").entry.note?.mine, false);
+  assert.deepEqual(p.lost, []);
+});
+
+test("a read that lands while a note is being sent leaves that card to the write's answer", async (t) => {
+  const s = site(t);
+  const p = page();
+  await p.board.list(WORLDS);
+  p.draft("survival", "The bridge has two pillars.");
+  s.put("survival", "The bridge is finished.");
+  const slow = held();
+  s.gate = (request) => (request.startsWith("POST") ? slow.until : undefined);
+  const saving = p.board.leave("survival");
+  await settle();
+  await p.board.reread();
+  assert.equal(p.card("survival").entry.revision, 0);
+  slow.release();
+  assert.equal(await saving, "newer");
+  assert.equal(p.card("survival").entry.note?.changed, "The bridge is finished.");
+  assert.equal(p.card("survival").newer, "The site says it changed.");
+  assert.equal(p.card("survival").draft?.revision, 1);
 });
 
 test("a note is left on one World, and nothing of it reaches another's card", async (t) => {

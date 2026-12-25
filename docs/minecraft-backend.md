@@ -227,16 +227,16 @@ All three routes need the `minecraft` grant. `minecraft-admin` alone is refused 
 - `GET /api/minecraft/notes?world=survival&world=creative` reads the notes of 1 to 8 different Worlds.
 
   ```json
-  {"notes":[{"world":"survival","revision":3,"note":{"changed":"The bridge has two pillars.","next":"Build the third pillar.","written_at":"2026-12-24T18:00:00Z","mine":true}},{"world":"creative","revision":0,"note":null}]}
+  {"reader":"member@example.test","notes":[{"world":"survival","revision":3,"note":{"changed":"The bridge has two pillars.","next":"Build the third pillar.","written_at":"2026-12-24T18:00:00Z","mine":true}},{"world":"creative","revision":0,"note":null}]}
   ```
 
-  `mine` says that the reader wrote the note. The answer never says who else did.
-- `POST /api/minecraft/notes` leaves a note, with a JSON body of `world`, `changed`, `next` and `revision`, the one the writer last read. It answers with that World's entry as saved. `changed` is 1 to 280 characters and `next` up to 140. Each is plain text on one line: the site makes runs of spaces and line breaks one space, and refuses other control characters with `400 bad_changed` or `400 bad_next`.
+  `mine` says that the reader wrote the note. The answer never says who else did. `reader` is the asker's own address: the page shows an answer only to the Member it was read for, and reads again when the account changed on the way.
+- `POST /api/minecraft/notes` leaves a note, with a JSON body of `world`, `changed`, `next` and `revision`, the one the writer last read. It answers with that World's entry as saved. `changed` is 1 to 280 characters and `next` up to 140. Each is plain text on one line: the site makes runs of spaces and line breaks one space, and refuses other control characters, and characters that show nothing or turn the text around (the joiner inside an emoji aside), with `400 bad_changed` or `400 bad_next`.
 - `POST /api/minecraft/notes/withdraw` takes `world` and `revision`, and answers with the entry, whose `note` is then `null`. Only the writer can withdraw a note. Anyone else gets `403 not_writer`.
 
 Every save and withdrawal moves the revision on, and the site keeps it after a withdrawal. A write that names an older one answers `409 conflict` and changes nothing. The page then reads the newer note, shows it and keeps the Member's draft, and only another press replaces that note. The write also holds only while the writer is still the Member the site checked, with the grant. The site logs the World's name, and never a note's words or its writer.
 
-The page reads the notes apart from the status. It gives a read 12 seconds, and a save or a withdrawal 15. A failed read shows one line with **Try again** under Pass the Build and nothing anywhere else. Notes and drafts are in the page's memory only. The page asks `GET /api/me` who is signed in when it is shown again and before each write. When that is another Member, it drops every note and draft and reads the notes again. When it is nobody, or the grant is gone, it drops them and shows the Launcher's own panel.
+The page reads the notes apart from the status. It gives a read 12 seconds, and a save or a withdrawal 15. A failed read shows one line with **Try again** under Pass the Build and nothing anywhere else, and only once an answer has shown that the site offers the trial. Before that a failed read shows nothing, since the site may have no notes to offer. Notes and drafts are in the page's memory only. The page asks `GET /api/me` who is signed in when it is shown again and before each write. When that is another Member, it drops every note and draft and reads the notes again. When it is nobody, or the grant is gone, it drops them and shows the Launcher's own panel.
 
 ## What the page does with it
 

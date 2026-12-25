@@ -26,9 +26,14 @@ test("an entry is read whole or not at all", () => {
 test("an answer has to hold each World asked for, once", () => {
   const survival = { world: "survival", revision: 3, note: sent };
   const creative = { world: "creative", revision: 0, note: null };
-  assert.deepEqual(parseNotes({ notes: [creative, survival] }, ["survival", "creative"])?.map((e) => e.world), ["creative", "survival"]);
+  const reader = "ann@example.test";
+  const read = parseNotes({ reader, notes: [creative, survival] }, ["survival", "creative"]);
+  assert.equal(read?.reader, reader);
+  assert.deepEqual(read?.entries.map((e) => e.world), ["creative", "survival"]);
   for (const notes of [undefined, [], [survival], [survival, survival], [survival, creative, creative], [survival, { ...creative, revision: null }]])
-    assert.equal(parseNotes({ notes }, ["survival", "creative"]), null, JSON.stringify(notes));
+    assert.equal(parseNotes({ reader, notes }, ["survival", "creative"]), null, JSON.stringify(notes));
+  // An answer that doesn't say whose it is can't be shown to anyone.
+  for (const whose of [undefined, "", 7]) assert.equal(parseNotes({ reader: whose, notes: [creative, survival] }, ["survival", "creative"]), null);
 });
 
 test("a note's age is in the largest whole unit", () => {
