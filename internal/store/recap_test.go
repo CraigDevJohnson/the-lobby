@@ -164,6 +164,12 @@ func TestReadingAndWritingARecap(t *testing.T) {
 	if who := (Member{Email: juniper.Email, Generation: "j1", Tools: []string{"foundry"}}); outside.MayRead(who) || outside.MayWrite(who) {
 		t.Error("a writer without a place in the group reads or writes")
 	}
+	// A place given to the address's next invitation leaves the writer behind.
+	again := RecapMember{juniper.Email, "j2"}
+	moved := FoundryRecap{Members: []RecapMember{again}, Writer: juniper}
+	if who := (Member{Email: again.Email, Generation: "j2", Tools: []string{"foundry"}}); !moved.MayRead(who) || moved.MayWrite(who) {
+		t.Error("an invitation is the writer that an earlier one was")
+	}
 	if (FoundryRecap{}).MayWrite(Member{Tools: []string{"foundry"}}) {
 		t.Error("a group with no writer has one")
 	}
