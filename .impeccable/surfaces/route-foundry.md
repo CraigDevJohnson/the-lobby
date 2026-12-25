@@ -78,7 +78,7 @@ One h1, two labelled sections in reading order, real links and buttons, 44px tar
 
 ## Scope and implementation boundaries
 
-The player page shows the status and the way in, with no player counts. Only Foundry Admin offers start and stop and can show a count in the stop question. Neither page offers restart, a world or campaign picker, or backups. A `ready` status means the join page answered. A claim that a game is open needs new backend evidence first.
+The player page shows the status, the way in and, for a group's players, their recap ("The recap" below), with no player counts. Only Foundry Admin offers start and stop and can show a count in the stop question. Neither page offers restart, a world or campaign picker, or backups. A `ready` status means the join page answered. A claim that a game is open needs new backend evidence first.
 
 The site owns the page, Sign-in sessions and the `foundry` grant check; the Foundry backend owns the status. The browser never calls the backend or AWS directly.
 
@@ -240,3 +240,90 @@ Each line needs its own field. Once the idle stop's time passes, its line goes, 
 **Player page.** Stopped and Responding each say once **Foundry stops by itself after an hour with nobody in it.** The page never gives the time or says who is connected. On phones the space above Check availability is as tight as Foundry Admin's, so Open Foundry stays in the first screen at 390x844.
 
 Not done here: a "Keep it on until …" control.
+
+## The recap, 2026-12-25 (#402)
+
+Status: decided by Craig on 2026-12-25 for [the-lobby #402](https://github.com/CraigDevJohnson/the-lobby/issues/402). Craig tried a model of the page on 2026-12-24, then took the recommendation on all four questions. [ADR 0023](../../docs/adr/0023-foundry-recap-in-the-site-table.md) and the package comment of `internal/recap` hold the record and its routes.
+
+On the player page only, this section supersedes:
+
+- the Scope line in Craig's brief, where it keeps the page to checking availability and opening Foundry
+- "Foundry's door, not its dashboard" in the direction contract's THESIS, where it leaves room only for the status and the way in
+- "The player page is as first built" in "Foundry Admin, 2026-11-14"
+
+"Scope and implementation boundaries" said that the player page shows the status and the way in. It now names the recap too.
+
+The page still refuses server controls, player counts, a "game ready" claim, a campaign picker and backups. Foundry Admin is unchanged.
+
+### Decisions
+
+1. **Who writes.** The Owner names one group and its one writer on Lobby Admin. The writer needs only the `foundry` grant. (Alternatives put to Craig: the writer adds the players, or Craig does it with a command and no screen.)
+2. **When the writer can no longer write.** The published card is withdrawn at that moment. When the Owner names another writer, or removes the Member, the draft goes too. (Alternative: the card stays up for the next writer to withdraw or replace.)
+3. **What a withdrawal keeps.** The site deletes the withdrawn card and keeps only the draft. (Alternative: keep the card for the writer to put back.)
+4. **How many groups.** One now, in a record of its own, so that a second can follow. (Alternative: several from the start.)
+
+### Where it stands
+
+The recap comes after the two-column workspace, in the markup and on the screen, at every width. Nothing above it changes size or place. It is not a step, so it has no number tile. It is there whatever Foundry is doing: stopped, starting, responding or out of reach. It leaves the screen with the workspace during an access problem, and comes back with it.
+
+The recap is its own request. It never delays or changes the status, **Open Foundry** or **Tell someone**. The page reads it when it loads and when its tab is shown again. The prerendered page holds nothing of it.
+
+**Open Foundry** stays the page's one custard control. The recap's controls are quiet, apart from **Yes, withdraw** in the Ink face.
+
+### What a player sees
+
+| The recap | What the page shows |
+| --- | --- |
+| On its way, no card, or a Member outside the group | Nothing. The page is as it was before the recap. |
+| Published | **Previously on…**, then a line such as **Session 11 · played Sat, Dec 12 · 12 days ago**, then **Last decision**, **Current objective** and **Open question**. |
+| Failed, or no answer within 12 seconds | **Previously on…** and **We couldn't load the recap just now. Open Foundry works as before.** Every Member with `foundry` gets the same note, and it names no group. |
+| Failed after a card was shown | The card stays, and the page says nothing. |
+| Refused (`401` or `403`) | Nothing. The status request speaks for access. |
+
+The age counts from the Member's own calendar day: today, yesterday, days up to 13, weeks up to 59 days, then months. A date in the future has no age.
+
+### What the writer sees
+
+Below the players' card, **Write the recap**, with this note: **Only you see this part, as the writer for your group. Players get the card after you publish it and lose it when you withdraw it.** The page asks for the draft only after the recap answer says that this Member is the writer.
+
+- **The form.** **Session**, **Date played** and the three texts of the card. A text takes 240 characters. When 40 or fewer are left, a small line under it says how many. It is not announced.
+- **What your group will see.** The preview is drawn by the component that draws the players' card, from the draft the site last answered. An empty part reads **Not written yet**.
+- **The standing line.** It says where the card stands, with the time in the writer's own time. Beside it are **Publish** and **Withdraw**.
+
+| Where the card stands | Standing line | Controls |
+| --- | --- | --- |
+| Never published | **Not published. Your group sees no recap.** | Publish |
+| Published, draft the same | **Published at 7:42 PM. Your group sees exactly this.** | Withdraw |
+| Published, draft changed | **Published at 7:42 PM. Your group still sees that card, without the changes in your draft.** | Publish, Withdraw |
+| Withdrawn | **Withdrawn at 7:42 PM. Your group sees no recap. Only your draft is kept, and publishing sends it as the preview shows.** | Publish |
+| Withdrawn, and the draft is empty | **Withdrawn at 7:42 PM. Your group sees no recap.** | Publish |
+
+A writer named after the card came down starts at the last row. The site deleted the draft of the writer before them, so the line says nothing of a draft that is kept.
+
+Publish reads **Publish these changes** over a published card, **Publish session 12** when the draft has a session, and **Publish** otherwise.
+
+### Saving
+
+Typing saves the draft 0.8 seconds after the last keystroke, one save at a time. The line under the form reads **Saving…**, then **Draft saved.** Publish waits for the last save, so the preview and the published card can't differ. Over a published card it is there, and unavailable, from the first keystroke, so it never appears under a press meant for Withdraw.
+
+- **A failed save** says **We couldn't save your draft. Your words are still here.** and offers **Try again**.
+- **A draft changed somewhere else** says **Your draft was changed in another tab or on another device. The preview shows that saved draft. Your words here aren't saved.** The writer chooses **Use the saved draft** or **Save my words over it**. When the two hold the same words, the page asks nothing.
+- **Leaving with unsaved words**, by a link, a reload or **Sign out**, brings the browser's own question.
+
+### Publishing and withdrawing
+
+- **Withdraw** asks in place, as Stop Foundry does: **Withdraw the recap? Your group will see nothing, and only your draft is kept.** The answers are **Keep it published**, first, and **Yes, withdraw**. Escape keeps the card.
+- **An incomplete card** says **Not published. Still to fill in:** and names the parts in the form's own words.
+- **A refused change** says **That didn't work. Nothing was published.** or **Nothing was withdrawn.** If the draft was replaced meanwhile, the page asks the writer to read the preview first.
+- **A lost answer** has the page read the draft again before it says anything. If that read fails too, the page says **We couldn't tell whether that worked. Check the recap before you try again.** and offers only **Check the recap**.
+- **A writer who is no longer the writer** loses the writer's part. The players' part stays, and the page says once **This page can no longer write the recap.** If words were unsaved, it adds **The changes you hadn't saved are gone.**
+
+### Focus, announcements and sizes
+
+Focus moves to the standing line after a publish, a withdrawal or a refusal. Pressing **Withdraw** puts focus on the question, and **Keep it published** and Escape put it back on **Withdraw**. When any other control the writer pressed goes, focus moves to the line that says what happened. It stays where it is when the writer has moved on to something else, such as the form. The recap has a status region of its own, because each status announcement replaces what the page's shared one says. It says how a save ended, and says **Draft saved.** once until a save ends another way.
+
+Controls are at least 2.75rem tall. The form and the preview sit side by side above 45rem and stack at 45rem and narrower, form first. **Session** and **Date played** share a row, and stack at 24rem and narrower. Nothing scrolls sideways from 320px up, also at 32px text.
+
+### Boundaries
+
+The page has no list of past recaps, no history of a card, no formatting and no names of who wrote or read one. A Member who can't see a card is told nothing about a group. The Owner names the group on Lobby Admin, which this document does not cover.

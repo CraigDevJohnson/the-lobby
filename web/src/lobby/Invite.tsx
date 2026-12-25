@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
-import { emailProblem, MINECRAFT, type Pending, type Roster } from "./members";
+import { emailProblem, MINECRAFT, type Roster, type Waiting } from "./members";
 import { withIncluded } from "../tools";
 import { CopyInvite, EmailInvite } from "./CopyInvite";
 import { Jump, PlayerFields, rowOf, ToolBoxes } from "./parts";
@@ -20,7 +20,7 @@ export function Invite({
   onEmail,
 }: {
   roster: Roster;
-  pending: Pending | null;
+  pending: Waiting | null;
   added: Added | null;
   allowlist: boolean;
   onAdd: (email: string, tools: string[], player?: Player) => Promise<boolean>;

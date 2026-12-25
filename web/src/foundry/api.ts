@@ -4,7 +4,7 @@
 // answer to a start or stop.
 import { readAnswer, readChange, type Answer, type Change, type ChangeAnswer } from "./logic.ts";
 
-async function fetchJSON(path: string, init?: RequestInit): Promise<{ status: number; body: unknown } | null> {
+export async function fetchJSON(path: string, init?: RequestInit): Promise<{ status: number; body: unknown } | null> {
   let res: Response;
   try {
     res = await fetch(`/api/foundry${path}`, {

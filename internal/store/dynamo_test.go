@@ -159,6 +159,7 @@ func TestDeleteMemberMarksTheMemberFirstAndDeletesThemLast(t *testing.T) {
 		"DeleteItem " + wishLinkKey("t1"),
 		"DeleteItem wish#personal#first#player@example.com",
 		"DeleteItem " + wishHoldsKey("wish#personal#first#player@example.com"),
+		"GetItem recap#main",
 		"DeleteItem member#player@example.com",
 	}
 	if got := sentRequests(t, ops, *bodies); !slices.Equal(got, want) {
@@ -274,7 +275,7 @@ func TestDeleteMemberWithoutSoccerOrWithoutTheMember(t *testing.T) {
 			"DeleteItem icloud#player@example.com",
 		}
 		if c.wish != "" {
-			want = append(want, "GetItem "+c.wish, "DeleteItem "+c.wish, "DeleteItem "+wishHoldsKey(c.wish), "DeleteItem member#player@example.com")
+			want = append(want, "GetItem "+c.wish, "DeleteItem "+c.wish, "DeleteItem "+wishHoldsKey(c.wish), "GetItem recap#main", "DeleteItem member#player@example.com")
 		}
 		if got := sentRequests(t, ops, *bodies); !slices.Equal(got, want) {
 			t.Fatalf("%s: requests %v, want %v", name, got, want)
@@ -346,7 +347,7 @@ func TestALateRemovalLeavesTheNextInvitationAlone(t *testing.T) {
 		switch {
 		case operation == "UpdateItem":
 			return http.StatusOK, markedMember
-		case operation == "DeleteItem" && len(ops) == 8:
+		case operation == "DeleteItem" && len(ops) == 9:
 			return http.StatusBadRequest, `{"__type":"com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException","message":"The conditional request failed"}`
 		}
 		return http.StatusOK, `{}`
@@ -355,7 +356,7 @@ func TestALateRemovalLeavesTheNextInvitationAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := sentRequests(t, ops, *bodies)
-	if len(got) != 8 || got[5] != "DeleteItem wish#personal#first#player@example.com" || got[7] != "DeleteItem member#player@example.com" {
+	if len(got) != 9 || got[5] != "DeleteItem wish#personal#first#player@example.com" || got[8] != "DeleteItem member#player@example.com" {
 		t.Fatalf("requests %v", got)
 	}
 }

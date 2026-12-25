@@ -414,3 +414,64 @@ func TestMemberRemoveThatFailedIsFinishedByRunningItAgain(t *testing.T) {
 		t.Errorf("the new Member has the old one's Google connection: %v", err)
 	}
 }
+
+// The Owner command withdraws the recap card a Member published when it takes
+// Foundry from them or removes them. Giving Foundry back leaves the card
+// withdrawn.
+func TestMemberCommandWithdrawsTheRecapOfItsWriter(t *testing.T) {
+	ctx := context.Background()
+	const writer, player = "juniper@example.test", "marlow@example.test"
+	st := store.NewMemory()
+	run := func(args ...string) {
+		t.Helper()
+		if err := memberCommand(ctx, st, args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	member := func(email string) store.Member {
+		t.Helper()
+		m, err := st.GetMember(ctx, email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	kept := func(r store.FoundryRecap, err error) store.FoundryRecap {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	run("add", "owner@example.test", "lobby-admin")
+	run("add", writer, "foundry", "minecraft")
+	run("add", player, "foundry")
+	by := store.NewRecapMember(writer, member(writer).Generation)
+	card := store.RecapCard{Session: 11, PlayedOn: "2026-12-12", LastDecision: "You kept the brass key.", Objective: "Reach the Hollow Bell.", OpenQuestion: "Who puts out the lanterns?"}
+	publish := func() {
+		t.Helper()
+		r := kept(st.GetFoundryRecap(ctx, store.RecapGroup))
+		r = kept(st.SetFoundryRecapGroup(ctx, store.WishEditor{Email: "owner@example.test", Generation: member("owner@example.test").Generation, Need: []string{"lobby-admin"}}, r,
+			store.RecapGroupSettings{Members: []store.RecapMember{by, store.NewRecapMember(player, member(player).Generation)}, Writer: by}, time.Now()))
+		r = kept(st.SaveFoundryRecapDraft(ctx, by, r, card))
+		kept(st.PublishFoundryRecap(ctx, by, r, time.Now()))
+	}
+
+	publish()
+	run("add", writer, "foundry")
+	if now := st.StoredFoundryRecap(store.RecapGroup); now.Standing() != store.RecapPublished {
+		t.Fatalf("taking another Tool changed the recap: %+v", now)
+	}
+	for _, tools := range [][]string{{"minecraft"}, {"foundry", "minecraft"}} {
+		run(append([]string{"add", writer}, tools...)...)
+		if now := st.StoredFoundryRecap(store.RecapGroup); now.Standing() != store.RecapWithdrawn || now.Draft != card || now.Writer != by {
+			t.Errorf("with %v the store keeps %+v, want the draft alone", tools, now)
+		}
+	}
+
+	publish()
+	run("remove", writer)
+	if now := st.StoredFoundryRecap(store.RecapGroup); now.Standing() != store.RecapWithdrawn || now.Draft != (store.RecapCard{}) || now.Writer != (store.RecapMember{}) || len(now.Members) != 1 {
+		t.Errorf("after the removal the store keeps %+v", now)
+	}
+}

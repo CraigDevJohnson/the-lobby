@@ -9,6 +9,7 @@ import {
   isListed,
   lastHereLine,
   lobbyAdminLine,
+  MINECRAFT,
   offersInvite,
   offersSignOut,
   otherGrants,
@@ -18,12 +19,13 @@ import {
   rowsOf,
   signOutAsk,
   type Member,
-  type Pending,
   type Roster,
   type Seen,
+  type Waiting,
 } from "./members";
 import { CopyInvite, EmailInvite } from "./CopyInvite";
 import { Jump, PlayerFields, rowId, ToolBoxes } from "./parts";
+import { FOUNDRY, foundryAsk, removalEnds, takesCardDown, writerLine, type Group } from "./recap";
 
 // What the last change did, about the Member with that address. It is said
 // in their row while the list has one, and under the list once it doesn't.
@@ -38,8 +40,9 @@ export type Draft = { edition: Edition; name: string; problem: string };
 export const NO_DRAFT: Draft = { edition: "java", name: "", problem: "" };
 
 // The one question the list asks, in one Member's row: whether to remove
-// them or sign them out, or their player for the allowlist.
-type Asks = { kind: "remove" | "sign-out"; email: string };
+// them, sign them out or take Foundry from the recap's writer, or their
+// player for the allowlist.
+type Asks = { kind: "remove" | "sign-out" | "foundry"; email: string };
 export type Asking = Asks | ({ kind: "allowlist"; email: string } & Draft);
 
 const KNOWN = TOOLS.map((t) => t.id);
@@ -49,6 +52,7 @@ export function Members({
   now,
   pending,
   asking,
+  recap,
   said,
   invited,
   listLine,
@@ -57,6 +61,7 @@ export function Members({
   question: questionRef,
   onGrant,
   onAsk,
+  onRecap,
   onRemove,
   onSignOut,
   onAllowlist,
@@ -64,8 +69,10 @@ export function Members({
 }: {
   roster: Roster;
   now: Date;
-  pending: Pending | null;
+  pending: Waiting | null;
   asking: Asking | null;
+  // The Foundry recap's group, or null while the page can't tell.
+  recap: Group | null;
   said: Said;
   // The Member whose invite the add's result is showing, with its own Copy
   // invite, so their row offers no second one.
@@ -79,6 +86,9 @@ export function Members({
   question: React.RefObject<HTMLDivElement | null>;
   onGrant: (m: Member, tool: string, granted: boolean) => void;
   onAsk: (a: Asking | null) => void;
+  // Answers the recap's group as it is now, for a question about this Member,
+  // whose tool is to be taken or who is to be removed.
+  onRecap: (email: string, tool?: string) => Promise<Group | null>;
   onRemove: (m: Member) => void;
   onSignOut: (m: Member, self: boolean) => void;
   onAllowlist: (m: Member, p: Player) => void;
@@ -88,28 +98,42 @@ export function Members({
   const questionLine = useRef<HTMLParagraphElement>(null);
   // The Remove and sign-out buttons, by the question each asks.
   const askers = useRef(new Map<string, HTMLButtonElement>());
-  const launchers = useRef(new Map<string, HTMLInputElement>());
+  const boxes = useRef(new Map<string, HTMLInputElement>());
   const focusNext = useFocusNext();
   const asker = (a: Asks) => `${a.kind} ${a.email}`;
 
   // Remove and the sign-outs ask first, and the question takes focus; the
-  // safe answer, or Escape, puts it back on the button that asked. Not now
-  // puts it back on the Minecraft Launcher tick that asked. Where that
-  // control has gone, it goes to the row's address line (row i), which is
-  // there while the row is.
+  // safe answer, or Escape, puts it back on the button that asked. A question
+  // that a tick asked puts it back on that Tool's box. Where that control has
+  // gone, it goes to the row's address line (row i), which is there while the
+  // row is.
   const ask = (a: Asks) => {
     if (pending) return;
     onAsk(a);
     focusNext(() => questionLine.current);
   };
 
+  // Remove, and the tick that takes Foundry, ask about the recap as the site
+  // has it now. The tick is sent at once when no card comes down with it.
+  const askRemove = async (email: string) => {
+    if (pending) return;
+    await onRecap(email);
+    ask({ kind: "remove", email });
+  };
+  const toggle = async (m: Member, tool: string, on: boolean) => {
+    const asks = tool === FOUNDRY && !on && takesCardDown(await onRecap(m.email, tool), m.email);
+    if (asks) ask({ kind: "foundry", email: m.email });
+    else onGrant(m, tool, on);
+  };
+
+  const boxOf = (tool: string, email: string) => `${tool} ${email}`;
   const putBack = (asked: Map<string, HTMLElement>, key: string, i: number) => {
     if (pending) return;
     onAsk(null);
     focusNext(() => asked.get(key) ?? document.getElementById(rowId(i)));
   };
   const keep = (a: Asks, i: number) => putBack(askers.current, asker(a), i);
-  const notNow = (email: string, i: number) => putBack(launchers.current, email, i);
+  const backToBox = (tool: string, email: string, i: number) => putBack(boxes.current, boxOf(tool, email), i);
 
   const onEscape = (close: () => void) => (e: KeyboardEvent) => {
     if (e.key !== "Escape" || pending) return;
@@ -139,6 +163,7 @@ export function Members({
             const leaving = pending?.kind === "remove" && pending.email === m.email;
             const signingOut = pending?.kind === "sign-out" && pending.email === m.email;
             const granting = pending?.kind === "grant" && pending.email === m.email ? pending : null;
+            const looking = pending?.kind === "look" && pending.email === m.email ? pending : null;
             const question = asking?.email === m.email ? asking : null;
             const canSignOut = offersSignOut(roster, m.email);
             const canRemove = removable(roster, m.email);
@@ -185,7 +210,8 @@ export function Members({
                         className="quiet-button"
                         type="button"
                         aria-disabled={busy}
-                        onClick={() => ask({ kind: "remove", email: m.email })}
+                        data-busy={(looking && !looking.tool) || undefined}
+                        onClick={() => void askRemove(m.email)}
                       >
                         Remove<span className="visually-hidden"> {m.email}</span>
                       </button>
@@ -209,11 +235,12 @@ export function Members({
                     who={m.email}
                     checked={(tool) => (granting?.tool === tool ? granting.granted : m.tools.includes(tool))}
                     busy={pending !== null}
-                    sending={granting?.tool}
-                    onToggle={(tool, on) => onGrant(m, tool, on)}
-                    launcher={register(launchers.current, m.email)}
+                    sending={granting?.tool ?? looking?.tool}
+                    onToggle={(tool, on) => void toggle(m, tool, on)}
+                    box={(tool) => register(boxes.current, boxOf(tool, m.email))}
                   />
                   {m.tools.includes(OWN_GRANT) && <p className="la-note">{lobbyAdminLine(self)}</p>}
+                  {recap?.writer === m.email && <p className="la-note">{writerLine(self)}</p>}
                   {extra.length > 0 && <p className="la-note">Also holds {extra.join(", ")}, which this page doesn’t offer.</p>}
                 </div>
 
@@ -221,7 +248,7 @@ export function Members({
                   <div ref={questionRef} className="la-asking">
                     <Confirm
                       className="mcx-confirm"
-                      question={removeQuestion(m.email)}
+                      question={removeQuestion(m.email, removalEnds(recap, m.email))}
                       keep="Keep"
                       confirm="Yes, remove"
                       waiting="Removing…"
@@ -247,6 +274,20 @@ export function Members({
                     />
                   </div>
                 )}
+                {question?.kind === "foundry" && (
+                  <div ref={questionRef} className="la-asking">
+                    <Confirm
+                      className="mcx-confirm"
+                      {...foundryAsk(recap, m.email, self)}
+                      waiting="Taking…"
+                      pending={granting?.tool === FOUNDRY}
+                      held={pending !== null && "both"}
+                      onKeep={() => backToBox(FOUNDRY, m.email, i)}
+                      onConfirm={() => onGrant(m, FOUNDRY, false)}
+                      questionRef={questionLine}
+                    />
+                  </div>
+                )}
                 {question?.kind === "allowlist" && (
                   <div ref={questionRef} className="la-asking">
                     <AllowlistAsk
@@ -254,8 +295,8 @@ export function Members({
                       pending={pending}
                       onDraft={(d) => onAsk({ ...question, ...d })}
                       onAdd={(p) => onAllowlist(m, p)}
-                      onNotNow={() => notNow(m.email, i)}
-                      onKeyDown={onEscape(() => notNow(m.email, i))}
+                      onNotNow={() => backToBox(MINECRAFT, m.email, i)}
+                      onKeyDown={onEscape(() => backToBox(MINECRAFT, m.email, i))}
                     />
                   </div>
                 )}
@@ -295,7 +336,7 @@ function AllowlistAsk({
   onKeyDown,
 }: {
   draft: Draft;
-  pending: Pending | null;
+  pending: Waiting | null;
   onDraft: (d: Draft) => void;
   onAdd: (p: Player) => void;
   onNotNow: () => void;

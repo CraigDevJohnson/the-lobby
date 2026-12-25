@@ -19,8 +19,8 @@ export type Member = {
 // sendsEmail: whether this site can email an invite, so the page offers to.
 export type Roster = { you: string; members: Member[]; sendsEmail: boolean };
 
-// The one change on its way. Every control waits for it, and when the site's
-// answer leaves it in doubt the page names it.
+// A change to the Members on its way. When the site's answer leaves it in
+// doubt the page names it.
 export type Pending =
   | { kind: "grant"; email: string; tool: string; granted: boolean }
   | { kind: "remove"; email: string }
@@ -31,6 +31,12 @@ export type Pending =
   | { kind: "allowlist"; email: string }
   // An invite on its way to a Member again.
   | { kind: "invite"; email: string };
+
+// The one thing on its way that every control waits for: a change to the
+// Members, the recap's group being saved, or the recap being read again
+// before a row asks about its writer. That is Remove, or the tick that takes
+// tool.
+export type Waiting = Pending | { kind: "recap" } | { kind: "look"; email: string; tool?: string };
 
 // rowsOf names the list's rows, so a line said about one list can tell when
 // a Member has come or gone since. Changes to their Tools don't count.
@@ -336,9 +342,10 @@ export function inviteOutcome(email: string, code: string, listed: boolean, invi
 }
 
 // Remove's question, naming everything the removal ends and deletes
-// (store.DeleteMember) in Privacy's words.
-export const removeQuestion = (email: string) =>
-  `Remove ${email}? This ends their access to their Tools and deletes their personal wish list, connected calendars, remembered teams and any Member link. It can’t be undone.`;
+// (store.DeleteMember) in Privacy's words, with what it does to the Foundry
+// recap for the Member who writes it (removalEnds).
+export const removeQuestion = (email: string, recap = "") =>
+  `Remove ${email}? This ends their access to their Tools and deletes their personal wish list, connected calendars, remembered teams and any Member link.${recap && ` ${recap}`} It can’t be undone.`;
 
 // The site never knew a Member's player, so it can't say whether one is on
 // the allowlist or take one off. These lines end by naming Minecraft Admin,

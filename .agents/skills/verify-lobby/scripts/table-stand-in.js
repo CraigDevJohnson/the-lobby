@@ -2,8 +2,8 @@
 "use strict";
 
 // A stand-in for the one DynamoDB table the site keeps its Members, Sign-in
-// sessions, calendars and wish lists in (internal/store/dynamo.go). It holds
-// the table in memory and answers the DynamoDB calls the site makes, so a
+// sessions, calendars, wish lists and a Foundry group's recap in
+// (internal/store/dynamo.go and recap.go). It holds the table in memory and answers the DynamoDB calls the site makes, so a
 // local instance and the `site member` Owner command share one store: the
 // command writes the Owner's record, and the running instance reads it.
 //
@@ -12,7 +12,7 @@
 // and talks to this process as it talks to DynamoDB.
 //
 // It answers only what the site's role may do (infra/modules/site/lambda.tf)
-// and only the expressions internal/store/dynamo.go writes today:
+// and only the expressions internal/store writes today:
 //
 //   GetItem, PutItem, UpdateItem, DeleteItem, Scan
 //   TransactWriteItems made of Put, Update and Delete (no ConditionCheck:
@@ -40,7 +40,7 @@
 // strong read and does not ask for one shows it here.
 //
 // It keeps a Member record, and an address in another record's key, email,
-// owner or members, only for an address that ends in .test, so a real
+// owner, members or writer, only for an address that ends in .test, so a real
 // person's address cannot become a Member's in a run. What counts is the
 // record a write would leave, however it is written.
 //
@@ -529,10 +529,12 @@ function mayBeKept(record) {
   for (const name of ["email", "owner"]) {
     if (record[name] && typeof record[name].S === "string" && !ADDRESS.test(record[name].S)) throw real();
   }
-  // A managed list's co-editors, each a generation and an address.
+  // A managed list's co-editors or a recap's group, each a generation and an
+  // address, and the group's writer, who is one of the same.
   for (const member of (record.members && record.members.SS) || []) {
     if (!ADDRESS.test(member.slice(member.lastIndexOf("#") + 1))) throw real();
   }
+  if (record.writer && !ADDRESS.test(String(record.writer.S).replace(/^.*#/s, ""))) throw real();
 }
 
 // One write, read into what it checks and what it does. Nothing is changed

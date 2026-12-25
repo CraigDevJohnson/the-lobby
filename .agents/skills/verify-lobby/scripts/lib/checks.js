@@ -18,6 +18,7 @@ const { launchBrowser } = require("./browser");
 const { look } = require("./fit");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
 const { stays, shown, left, returned } = require("./waiting");
+const { answered } = require("./recap");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
 const { open } = require("./local");
@@ -463,6 +464,7 @@ async function table(bench) {
     ["a calendar whose key holds a real address", "PutItem", { Item: { id: { S: "soccer#somebody@example.com" }, kind: { S: "soccer" } } }],
     ["a Wish list whose key holds a real address", "PutItem", { Item: { id: { S: "wish#personal#x#somebody@example.com" }, kind: { S: "wish" } } }],
     ["a co-editor with a real address", "PutItem", { Item: { id: { S: "wisheditors#x" }, kind: { S: "wisheditors" }, members: { SS: ["x#ok@example.test", "x#somebody@example.com"] } } }],
+    ["a recap whose writer has a real address", "PutItem", { Item: { id: { S: "recap#x" }, kind: { S: "recap" }, members: { SS: ["x#ok@example.test"] }, writer: { S: "x#somebody@example.com" } } }],
     ["a session of a real address", "PutItem", { Item: { id: { S: "session#z" }, kind: { S: "session" }, email: { S: "somebody@example.com" } } }],
   ];
   for (const each of real) await refused(...each);
@@ -509,6 +511,10 @@ async function table(bench) {
 
 // ---- the store on the table stand-in --------------------------------------------
 
+// What storecheck shows last: taking Foundry's player grant away is not held
+// to the recap's revision, which the recap's writer moves with every save.
+const UNHELD = "store: nothing the recap's writer saves or publishes between a read of the recap and the write after it holds up taking Foundry from a Member";
+
 // The site's two stores, asked the same things (storecheck/main.go).
 async function store(bench) {
   const stand = await tableFor(bench);
@@ -517,7 +523,9 @@ async function store(bench) {
   for (const seed of [1, 2, 3]) {
     const done = bench.launch(program, ["-endpoint", stand.url, "-table", TABLE, "-seed", String(seed), "-steps", "3000"], { HOME: path.join(bench.work, "home") });
     const status = await done.ended;
-    if (status !== 0 || !/answered every one alike/.test(done.read())) return bench.is("store: both stores answer the same calls alike", false, `exit ${status}: ${done.read()}`);
+    const said = done.read();
+    if (!/answered every one alike/.test(said)) return bench.is("store: both stores answer the same calls alike", false, `exit ${status}: ${said}`);
+    if (status !== 0 || !/held up taking Foundry from a Member/.test(said)) return bench.is(UNHELD, false, `exit ${status}: ${said}`);
     // The next seed starts from an empty table.
     if (seed < 3) {
       const ids = [];
@@ -531,6 +539,7 @@ async function store(bench) {
     }
   }
   bench.is("store: both stores answer the same calls alike", true);
+  bench.is(UNHELD, true);
 }
 
 // ---- the site's own checks, with stand-ins it trusts ------------------------------
@@ -603,7 +612,16 @@ async function siteFor(bench, backends = {}) {
   for (let i = 0; i < 400 && (await ask(address, "GET", "/healthz", { headers: through })).status !== 200; i++) await sleep(50);
   const invite = (email, ...tools) => spawnSync(bench.run.site.binary, ["member", "add", email, ...tools], { cwd: bench.work, env, encoding: "utf8" });
   const enter = (token, more = {}) => ask(address, "GET", "/signin", { headers: { ...through, ...more, "Cf-Access-Jwt-Assertion": token } });
-  return { address, originFile, secrets, list, edge, stand, asked, wallAt, env, served, through, invite, enter };
+  // A new Member's Sign-in session, and a request with one.
+  const signedIn = async (email, ...tools) => {
+    invite(email, ...tools);
+    return cookie(await enter((await edge.signIn("signin", email)).token), "site_session");
+  };
+  const callAs = (session) => async (method, route, body) => {
+    const headers = { ...through, Cookie: `site_session=${session}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" };
+    return parsed((await ask(address, method, route, { headers, body: body && JSON.stringify(body) })).body);
+  };
+  return { address, originFile, secrets, list, edge, stand, asked, wallAt, env, served, through, invite, enter, signedIn, callAs };
 }
 
 async function site(bench) {
@@ -1051,22 +1069,18 @@ async function fit(bench) {
   const [{ PAGES }, { TOOLS }] = await Promise.all(["pages.ts", "tools.ts"].map((name) => import(pathToFileURL(path.join(ROOT, "web/src", name)))));
   const backends = {};
   for (const name of ["soccer", "minecraft", "foundry"]) backends[name.toUpperCase()] = (await bench.standIn(`${name}-stand-in`, null)).url;
-  const { address, edge, through, invite, enter } = await siteFor(bench, backends);
+  const { edge, invite, enter, signedIn, callAs } = await siteFor(bench, backends);
 
   // Something for the pages to show. No wish has a Product link: the site would
   // ask that page for a picture.
-  invite("owner@example.test", ...TOOLS.map((tool) => tool.id));
+  const session = await signedIn("owner@example.test", ...TOOLS.map((tool) => tool.id));
   invite("somebody.with.a.long.address@example.test", "soccer", "minecraft");
-  const session = cookie(await enter((await edge.signIn("signin", "owner@example.test")).token), "site_session");
   // Two other devices, so Your devices has rows to list, with the longest name
   // a row can have, and offers to sign them all out.
   for (const browser of ["SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36", "Chrome/131.0.0.0 Mobile Safari/537.36"]) {
     await enter((await edge.signIn("signin", "owner@example.test")).token, { "User-Agent": `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) ${browser}` });
   }
-  const call = async (method, route, body) => {
-    const headers = { ...through, Cookie: `site_session=${session}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" };
-    return parsed((await ask(address, method, route, { headers, body: body && JSON.stringify(body) })).body);
-  };
+  const call = callAs(session);
   const wish = { title: "A wish whose title is long enough to wrap on a phone", notes: "Any colour but orange", occasion: "Birthday", priority: "high", category: "Clothes", budget: "25-49", quantity: 3 };
   const save = (kind, name, id) =>
     call("PUT", "/api/wish/lists", { id: id.repeat(32), kind, name, notes: "Shoes are a 9", links: ["https://lists.example.test/registry"], revision: 0, wishes: [{ id: id.repeat(32), ...wish }] });
@@ -1077,7 +1091,28 @@ async function fit(bench) {
   await call("POST", "/api/foundry/server/start");
   let foundry = {};
   for (let i = 0; i < 3; i++) foundry = await call("GET", "/api/foundry/server");
-  bench.is("fit: control, the pages have something to show", share && remembered.teams?.length === 1 && foundry.state === "ready", { share: Boolean(share), remembered, foundry });
+  // The owner's group has a published recap, and the owner writes it: a draft
+  // that differs offers Publish beside Withdraw, and a text near its limit says
+  // how much of it is left. On Lobby Admin the group has a long name, and a
+  // Member in it who can't open Foundry yet.
+  const members = ["owner@example.test", "somebody.with.a.long.address@example.test"];
+  const group = await call("POST", "/api/lobby/recap", { revision: 0, name: "The company of the long and winding road to the frozen lake", members, writer: members[0] });
+  const card = {
+    session: 11,
+    played_on: "2026-12-12",
+    last_decision: "You gave the brass key to the lamplighters instead of selling it to Master Vane.",
+    objective: "Reach the Hollow Bell before the new moon and find out what the key opens.",
+    open_question: "Who has been putting out the lanterns on the road north of Brindle?",
+  };
+  const written = await call("PUT", "/api/foundry/recap/draft", { revision: group.revision, draft: card });
+  const published = await call("POST", "/api/foundry/recap/publish", { revision: written.revision });
+  const objective = "Follow the map to the drowned chapel before the lamplighters get there. ".repeat(3).trim();
+  const recap = await call("PUT", "/api/foundry/recap/draft", { revision: published.revision, draft: { ...card, session: 12, objective } });
+  bench.is(
+    "fit: control, the pages have something to show",
+    share && remembered.teams?.length === 1 && foundry.state === "ready" && group.members?.length === 2 && recap.standing?.kind === "published" && recap.changed,
+    { share: Boolean(share), remembered, foundry, group, recap },
+  );
 
   // Where a page shows most of what it can. The front page's two have no
   // address of their own: the site picks one by whether a session was sent.
@@ -1109,11 +1144,7 @@ async function fit(bench) {
 
 async function waiting(bench) {
   const minecraft = await bench.standIn("minecraft-stand-in", null);
-  const { edge, invite, enter } = await siteFor(bench, { MINECRAFT: minecraft.url });
-  const session = async (email, ...tools) => {
-    invite(email, ...tools);
-    return cookie(await enter((await edge.signIn("signin", email)).token), "site_session");
-  };
+  const { edge, signedIn: session } = await siteFor(bench, { MINECRAFT: minecraft.url });
   const admin = await session("owner@example.test", "minecraft", "minecraft-admin");
   const player = await session("somebody@example.test", "minecraft");
   const turn = (name) => ask(minecraft.url, "POST", `/cdn-cgi/stand-in/${name}`);
@@ -1164,6 +1195,34 @@ async function waiting(bench) {
   bench.is("waiting: control, the lists answer before /api/me, and the restore check after it", gone.lists && gone.early && gone.asks, gone);
   bench.is("waiting: no list from before a sign-out is drawn while /api/me is on its way", gone.asks && !gone.drawn, gone);
   bench.is("waiting: a restore's result is not said once access has ended", gone.asks && !gone.said.length, gone);
+}
+
+// ---- Lobby Admin while the recap's answers are slow, lost or refused ----------------
+
+async function recap(bench) {
+  const { edge, signedIn, callAs } = await siteFor(bench);
+  const owner = await signedIn("owner@example.test", "foundry", "lobby-admin");
+  const who = "somebody.with.a.long.address@example.test";
+  const writer = callAs(await signedIn(who, "foundry"));
+  await callAs(owner)("POST", "/api/lobby/recap", { revision: 0, name: "The Lantern Company", members: [who], writer: who });
+  const draft = { session: 3, played_on: "2026-12-12", last_decision: "The lamplighters kept the tower key.", objective: "Cross the frozen lake before dawn.", open_question: "Who rang the drowned bell?" };
+  const { revision } = await writer("PUT", "/api/foundry/recap/draft", { revision: 1, draft });
+  await writer("POST", "/api/foundry/recap/publish", { revision });
+  const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
+  bench.closing.push(() => cdp.close());
+
+  const seen = await answered(cdp, edge.url, owner);
+  bench.is("recap: control, the card and the writer's row show the group, with a card published", seen.there, seen);
+  bench.is("recap: the card waits while a grant is on its way", seen.cardWaited, seen);
+  bench.is("recap: the group is read again after a grant", seen.readsAfterGrant === 1, seen);
+  bench.is("recap: the list waits while the card saves", seen.listWaited && seen.saved, seen);
+  bench.is("recap: a lost save is said only with what the site has", !seen.early && seen.lost && seen.name === "The Lantern Guild", seen);
+  bench.is("recap: a lost save that nothing can be read after says to check again", seen.unread, seen);
+  bench.is("recap: Remove and the Foundry tick ask conditionally when the group can't be read", seen.remove && seen.take, seen);
+  bench.is("recap: Check again says what the site has after a lost save", seen.again, seen);
+  bench.is("recap: the card and its questions fit 320 by 640 with 32 px text", seen.stands.every((each) => each?.width === 320), seen);
+  bench.is("recap: the card's controls and every answer are at least 2.75rem tall", seen.stands.every((each) => each && !each.low.length), seen);
+  bench.is("recap: Add Member is the one custard control", seen.stands.every((each) => each?.custard.join() === "Add Member"), seen);
 }
 
 // ---- a first view, with nothing kept anywhere, and a refused file ------------------
@@ -1527,7 +1586,7 @@ async function webkit(bench) {
   await refusals(bench, "webkit", site, show);
 }
 
-const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper, fit, waiting, first, refused, webkit };
+const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper, fit, waiting, recap, first, refused, webkit };
 
 // check runs the sections against the scripts in one folder, and returns each
 // check's name with whether it held.

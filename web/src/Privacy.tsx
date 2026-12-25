@@ -74,6 +74,10 @@ const TOPICS = [
             Any sign-in records left stop
             working and are deleted later.
           </p>
+          <p>
+            Removing your membership takes you out of your Foundry group. If you write the group’s recap, it also
+            deletes your draft and the published card.
+          </p>
         </>
       ),
     },
@@ -333,6 +337,12 @@ const TOPICS = [
           Minecraft access can read the note and how long ago it was left, but not who left it. The Lobby doesn’t log
           the note or send it to the game servers.
         </p>
+        <p>
+          A Foundry group can have a recap of its last game. The Lobby saves who is in the group, who writes its recap,
+          the writer’s draft and the card they publish. Only the writer is shown the draft, and only the group’s players
+          are shown the card. Craig chooses the group and its writer, and is told whether there is a draft or a card
+          without being shown the words.
+        </p>
       </>
     ),
     control: {
@@ -346,6 +356,10 @@ const TOPICS = [
           <p>
             You can withdraw a Build note you left. That deletes its words and the record that you left it, and so does
             the next player’s note.
+          </p>
+          <p>
+            The writer of a recap can withdraw the card on the Foundry page. The Lobby then deletes the card and keeps
+            the draft. If Craig names another writer, the draft and the card are both deleted.
           </p>
           <p>
             Removing your membership doesn’t remove your Minecraft account, your Foundry player name or a Build note

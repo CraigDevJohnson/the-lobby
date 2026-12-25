@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { browserEnv, deliverTell } from "../tell";
-import type { Pending } from "./members";
+import type { Waiting } from "./members";
 
 const COPY_FAILED = "Copying didn’t work here. The invite is selected above, so you can copy it yourself.";
 
@@ -88,7 +88,7 @@ export function EmailInvite({
   onEmail,
 }: {
   who: string;
-  pending: Pending | null;
+  pending: Waiting | null;
   onEmail: (email: string) => void;
 }) {
   const sending = pending?.kind === "invite" && pending.email === who;
