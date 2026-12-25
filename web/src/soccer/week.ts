@@ -203,7 +203,7 @@ async function within<T>(ms: number, stop: AbortSignal, read: (signal: AbortSign
 }
 
 // The site's Lambda runs five requests at a time for everyone and refuses the
-// rest, and a Member's five Remembered teams can have ten Team IDs. So a check
+// rest, and a Member's ten Remembered teams can have 20 Team IDs. So a check
 // reads four schedules at once and leaves one free.
 export const READS_AT_ONCE = 4;
 

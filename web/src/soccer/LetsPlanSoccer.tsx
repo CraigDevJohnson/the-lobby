@@ -8,7 +8,6 @@ import {
   getMyCalendar,
   leagueAnswering,
   loadTeamOrLastKnown,
-  MAX_MINE,
   problemOf,
   ToolError,
   type MyCalendar,
@@ -35,6 +34,7 @@ import {
   isLastKnown,
   lastCheckedText,
   listNames,
+  MAX_MINE,
   MAX_TEAMS,
   NO_PICKS,
   plural,
@@ -43,6 +43,7 @@ import {
   teamsKey,
   takesAnswer,
   teamsToRead,
+  toRemember,
   type Chosen,
   type GameChoices,
   type Problem,
@@ -424,8 +425,7 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
 
   // Remember, under Selected teams: the chosen Teams not yet remembered.
   const held = new Set(mine?.teams.flatMap((team) => team.team_ids));
-  const newToRemember = picks.teams.filter((t) => !held.has(t.id));
-  const rememberOver = (mine?.teams.length ?? 0) + newToRemember.length > MAX_MINE;
+  const { teams: newToRemember, over: rememberOver } = toRemember(picks.teams, mine?.teams ?? []);
   const [rememberWorking, setRememberWorking] = useState(false);
   const [rememberFailure, setRememberFailure] = useState<"add" | "full" | "league" | "gone" | null>(null);
   const rememberKey = JSON.stringify([owner, newToRemember.map((t) => t.id)]);

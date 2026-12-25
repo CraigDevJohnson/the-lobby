@@ -33,6 +33,7 @@ import {
   teamLink,
   teamsKey,
   teamsToRead,
+  toRemember,
   unchosenRememberedTeams,
   webcal,
   type Action,
@@ -40,6 +41,7 @@ import {
   type NextSessionAnswer,
   type Picks,
 } from "./logic.ts";
+import { addMyTeams } from "./api.ts";
 
 const game = (id: string, remaining: boolean, start = "2026-10-14T19:15:00-06:00"): Game => ({
   id,
@@ -87,7 +89,7 @@ test("adding another Team keeps the choices already made", () => {
   assert.deepEqual([...picks.checked].sort(), ["b", "c", "old"]);
 });
 
-test("the same Team is never added twice, and no more than the backend combines", () => {
+test("the same Team is never added twice, and no more than a pick holds", () => {
   assert.equal(run({ type: "add", team: comets }, { type: "add", team: comets }).teams.length, 1);
   const many = Array.from({ length: MAX_TEAMS + 2 }, (_, i): Action => ({
     type: "add",
@@ -434,6 +436,25 @@ test("Remembered teams not yet chosen are offered by their newest Team ID, each 
     { id: "333333", name: "Boise Comets" },
   ]);
   assert.deepEqual(unchosenRememberedTeams([], new Set()), []);
+});
+
+test("My calendar has room for ten Teams, and an eleventh is too many, alone or with the rest", () => {
+  const teams = Array.from({ length: 11 }, (_, i) => ({ id: String(100001 + i), name: `Team ${i + 1}` }));
+  const remembered = teams.map((t) => ({ name: t.name, team_ids: [t.id] }));
+
+  assert.deepEqual(toRemember(teams.slice(0, 10), []), { teams: teams.slice(0, 10), over: false });
+  assert.equal(toRemember(teams, []).over, true);
+  assert.deepEqual(toRemember(teams.slice(9), remembered.slice(0, 9)), { teams: teams.slice(9), over: true });
+  assert.deepEqual(toRemember(teams.slice(9, 10), remembered.slice(0, 9)), { teams: teams.slice(9, 10), over: false });
+  assert.deepEqual(toRemember(teams.slice(10), remembered.slice(0, 10)), { teams: teams.slice(10), over: true });
+  // A Team already remembered takes no room, by its Session before either.
+  const moved = remembered.slice(0, 10).map((r, i) => ({ ...r, team_ids: [...r.team_ids, String(200001 + i)] }));
+  assert.deepEqual(toRemember([teams[0], { id: "200001", name: "Team 1" }], moved), { teams: [], over: false });
+});
+
+test("the site's refusal of an eleventh Remembered team is told apart from a failure", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ code: "too_many_teams" }), { status: 409 }));
+  await assert.rejects(addMyTeams(["100011"]), { kind: "full" });
 });
 
 test("Remembered teams are read by each Team ID once, every newest one before any Session before", () => {

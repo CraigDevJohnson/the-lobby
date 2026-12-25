@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,12 +44,35 @@ type fakeLeague struct {
 	noLink int               // POST /links and a Session link's fetch answer this instead, when set
 }
 
+// tooMany answers as the backend does when a request holds more than most.
+func tooMany(w http.ResponseWriter, held, most int, what string) bool {
+	if held <= most {
+		return false
+	}
+	w.WriteHeader(http.StatusBadRequest)
+	_, _ = fmt.Fprintf(w, `{"code":"invalid_team_id","message":"check the team IDs","details":["at most %d %s"]}`+"\n", most, what)
+	return true
+}
+
+// tooManyIn is tooMany for the body of POST /events or POST /calendar, which
+// take the 20 Team IDs a Member can have (soccer's internal/api).
+func tooManyIn(w http.ResponseWriter, body []byte) bool {
+	var in struct {
+		TeamIDs []string `json:"team_ids"`
+	}
+	_ = json.Unmarshal(body, &in)
+	return tooMany(w, len(in.TeamIDs), 20, "teams can be combined")
+}
+
 func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/schedule":
+		if tooMany(w, len(r.URL.Query()["team"]), 10, "teams can be combined") {
+			return
+		}
 		var teams, failed []map[string]string
 		for _, id := range r.URL.Query()["team"] {
 			if name, ok := f.names[id]; ok && f.failed == "" {
@@ -71,10 +96,16 @@ func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && r.URL.Path == "/events":
 		b, _ := io.ReadAll(r.Body)
 		f.asked = append(f.asked, string(b))
+		if tooManyIn(w, b) {
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"events": f.events})
 	case r.Method == http.MethodPost && r.URL.Path == "/calendar":
 		b, _ := io.ReadAll(r.Body)
 		f.asked = append(f.asked, string(b))
+		if tooManyIn(w, b) {
+			return
+		}
 		if f.noFile != 0 {
 			w.WriteHeader(f.noFile)
 			_, _ = w.Write([]byte(`{"code":"team_not_found","message":"no team has that team ID"}`))
@@ -107,6 +138,9 @@ func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		var in struct{ Teams [][]string }
 		_ = json.Unmarshal(b, &in)
+		if tooMany(w, len(in.Teams), 10, "Remembered teams") {
+			return
+		}
 		for i, ids := range in.Teams {
 			if next, ok := f.follow[ids[0]]; ok {
 				in.Teams[i] = []string{next, ids[0]}
@@ -404,21 +438,100 @@ func pick(ids []string) string {
 	return string(b)
 }
 
-func TestMyCalendarHoldsFiveTeams(t *testing.T) {
+// atTheLimit is as many Remembered teams as a Member can have, each moved on
+// to its next Session: ten teams and 20 Team IDs.
+func atTheLimit() []store.RememberedTeam {
+	teams := make([]store.RememberedTeam, 10)
+	for i, id := range idsFrom(200001, 10) {
+		teams[i] = store.RememberedTeam{Name: "TEAM " + id, TeamIDs: []string{id, idsFrom(100001, 10)[i]}}
+	}
+	return teams
+}
+
+func TestMyCalendarHoldsTenTeams(t *testing.T) {
+	const full = `{"code":"too_many_teams","message":"My calendar holds up to 10 Teams"}` + "\n"
+	eleven := idsFrom(100001, 11)
 	m := newMemberSite(t)
-	for _, id := range []string{"100001", "100002", "100003", "100004", "100005", "100006"} {
+	for _, id := range eleven {
 		m.league.names[id] = "TEAM " + id
 	}
-	m.mine(t, http.MethodPost, "/api/soccer/me/teams", `{"team_ids":["100001","100002","100003","100004","100005"]}`)
-	res, body := m.call(t, http.MethodPost, "/api/soccer/me/teams", `{"team_ids":["100006"]}`)
-	if res.StatusCode != http.StatusConflict || errorCode(t, body) != "too_many_teams" {
-		t.Fatalf("%d %s", res.StatusCode, body)
+	refused := func(what string, ids []string, held int) {
+		t.Helper()
+		if res, body := m.call(t, http.MethodPost, "/api/soccer/me/teams", pick(ids)); res.StatusCode != http.StatusConflict || body != full {
+			t.Errorf("%s: %d %s", what, res.StatusCode, body)
+		}
+		if a := m.mine(t, http.MethodGet, "/api/soccer/me", ""); len(a.Teams) != held {
+			t.Errorf("%s: %d Teams kept, want %d", what, len(a.Teams), held)
+		}
 	}
-	// Six at once is the same answer.
-	m.mine(t, http.MethodDelete, "/api/soccer/me/teams/100001", "")
-	res, body = m.call(t, http.MethodPost, "/api/soccer/me/teams", `{"team_ids":["100001","100002","100003","100004","100005","100006"]}`)
-	if res.StatusCode != http.StatusConflict || errorCode(t, body) != "too_many_teams" {
-		t.Fatalf("six at once: %d %s", res.StatusCode, body)
+
+	refused("eleven at once", eleven, 0)
+	for i, id := range eleven[:10] {
+		if a := m.mine(t, http.MethodPost, "/api/soccer/me/teams", pick([]string{id})); len(a.Teams) != i+1 {
+			t.Fatalf("Team %d: %v", i+1, teams(a))
+		}
+	}
+	refused("an eleventh", eleven[10:], 10)
+	m.mine(t, http.MethodDelete, "/api/soccer/me/teams/"+eleven[0], "")
+	refused("two with room for one", []string{eleven[0], eleven[10]}, 9)
+	if a := m.mine(t, http.MethodPost, "/api/soccer/me/teams", pick(eleven[10:])); len(a.Teams) != 10 || newest(a.Teams[9]) != eleven[10] {
+		t.Errorf("one with room for one: %v", teams(a))
+	}
+}
+
+// The page offers as many Teams as the site takes.
+func TestThePageHasTheSitesLimits(t *testing.T) {
+	src, err := os.ReadFile("../../web/src/soccer/logic.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, limit := range map[string]int{"MAX_MINE": MaxRemembered, "MAX_TEAMS": maxPicked} {
+		if want := fmt.Sprintf("export const %s = %d;\n", name, limit); !strings.Contains(string(src), want) {
+			t.Errorf("web/src/soccer/logic.ts doesn't have %q", want)
+		}
+	}
+}
+
+func TestTenTeamsAreRememberedAtOnce(t *testing.T) {
+	m := newMemberSite(t)
+	ten := idsFrom(100001, 10)
+	for _, id := range ten {
+		m.league.names[id] = "TEAM " + id
+	}
+	if a := m.mine(t, http.MethodPost, "/api/soccer/me/teams", pick(ten)); len(a.Teams) != 10 {
+		t.Fatalf("teams = %v", teams(a))
+	}
+}
+
+// A Member link serves every Team of a Member at the limit, and a team that
+// moves on there changes nothing about how many there are.
+func TestAMemberLinkServesTenTeams(t *testing.T) {
+	m := newMemberSite(t)
+	m.legacyLink(t)
+	s, err := m.store.GetSoccer(t.Context(), memberEmail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.store.UpdateSoccerTeams(t.Context(), s, atTheLimit()); err != nil {
+		t.Fatal(err)
+	}
+	var sent [][]string
+	for _, rt := range atTheLimit() {
+		sent = append(sent, rt.TeamIDs)
+	}
+	m.league.follow = map[string]string{"200010": "300010"}
+	url := m.mine(t, http.MethodGet, "/api/soccer/me", "").URL
+	for range 2 {
+		body, _ := json.Marshal(map[string]any{"teams": sent})
+		m.league.feeds = nil
+		res, calendar := m.fetch(t, url)
+		if len(m.league.feeds) != 1 || m.league.feeds[0] != string(body) {
+			t.Fatalf("feed request %s, want %s", m.league.feeds, body)
+		}
+		sent[9] = []string{"300010", "200010"}
+		if res.StatusCode != http.StatusOK || !strings.Contains(calendar, "X-TEAMS:"+flat(sent)+"\r\n") {
+			t.Fatalf("%d %s", res.StatusCode, calendar)
+		}
 	}
 }
 

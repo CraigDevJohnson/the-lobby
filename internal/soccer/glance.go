@@ -18,6 +18,11 @@ import (
 // maxFieldName bounds a field's name in the line, which has a tile's width.
 const maxFieldName = 32
 
+// glanceReads is how many Teams one glance reads at once. A Member's
+// Remembered teams can hold 20 Team IDs, and The VIP Lobby asks for a glance
+// each time it opens, so the backend isn't sent them all together.
+const glanceReads = 5
+
 // numberedField is a field the backend gives as its number alone, which the
 // page calls "Field 3" (web/src/soccer/logic.ts, fieldName).
 var numberedField = regexp.MustCompile(`^[0-9]+[A-Za-z]?$`)
@@ -77,7 +82,7 @@ var errNoTeam = errors.New("the backend answered 404 Not Found")
 
 // rememberedGames reads the games of every Team ID of the Member's Remembered
 // teams, each once: a team moves to its next Session while the Session before
-// may still have games. At most MaxRemembered reads are out at once. One Team
+// may still have games. At most glanceReads reads are out at once. One Team
 // that can't be read fails them all: the game it hides may be the next one.
 // The league drops an old Session's Teams, so only one of those may be gone.
 func (t *Tool) rememberedGames(ctx context.Context, email string) ([]kickoff, error) {
@@ -106,7 +111,7 @@ func (t *Tool) rememberedGames(ctx context.Context, email string) ([]kickoff, er
 	}
 	games := make([][]kickoff, len(ids))
 	errs := make([]error, len(ids))
-	turns := make(chan struct{}, MaxRemembered)
+	turns := make(chan struct{}, glanceReads)
 	var wg sync.WaitGroup
 	for i, id := range ids {
 		turns <- struct{}{}
