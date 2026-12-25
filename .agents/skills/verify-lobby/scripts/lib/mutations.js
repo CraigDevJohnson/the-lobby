@@ -41,7 +41,8 @@ const SIX_MORE = `if (typeof window !== "undefined") {
 `;
 
 // A page that starts from copies of its files no more than once a minute.
-const ONCE_A_MINUTE = `if (starting) return;
+const ONCE = 'if (starting || marked("started")) return;';
+const ONCE_A_MINUTE = `${ONCE}
           if (Date.now() - sessionStorage.again < 60000) throw new Error("again");
           sessionStorage.again = Date.now();`;
 
@@ -78,28 +79,45 @@ const MUTATIONS = [
   [SHELL, '<div id="root"', '<img src="/icon-192.png"><img src="/icon-512.png"><img src="/icon-maskable-512.png"><div id="root"', "first: /minecraft/admin waits for at most five files at once"],
   [`${PAGE}/Admin.tsx`, "export function MinecraftAdmin(", `${SIX_MORE}export function MinecraftAdmin(`, "first: /minecraft/admin waits for at most five files at once"],
   [SHELL, 'rel: "manifest"', 'rel: "help"', "first: every page links the manifest once it has loaded"],
+  // What tells the page that a file was refused.
   [SHELL, 'addEventListener("vite:preloadError", () => start().catch(say));', "", "refused: /minecraft/admin opens after two refusals of Admin.js, loaded once"],
-  [SHELL, 'target.id === "entry"', "false", "refused: /minecraft/admin opens after two refusals of index.js, loaded once"],
+  [SHELL, 'target.id === "entry"', "false", "refused: a page that waits for another script opens after two refusals of index.js"],
+  [SHELL, 'marked("running") || start().catch(say)', "{}", "refused: index.js with nothing in it ends in a message, and the page is loaded once"],
   [SHELL, 'target.rel === "stylesheet"', "false", "refused: /minecraft/admin opens after two refusals of index.css, loaded once"],
-  [SHELL, "pause <= 4000", "pause <= 125", "refused: /minecraft/admin opens after two refusals of index.js, loaded once"],
+  [SHELL, 'document.addEventListener("load", look, true);', "", "refused: index.css with nothing in it ends in a message, and the page is loaded once"],
+  // How it asks again, and for how long.
+  [SHELL, "pause *= 2", "pause *= 100", "refused: /minecraft/admin opens after two refusals of index.js, loaded once"],
   [SHELL, "copies[file] ?? name", "name", "first: /minecraft/admin opens after two refusals of each script and stylesheet"],
-  [SHELL, "() => start().catch(say)", "() => start().catch(() => {})", "refused: a script refused for good ends in a message, and the page is loaded once"],
+  [SHELL, '{ redirect: "manual", signal }', '{ redirect: "manual" }', "refused: a stylesheet that isn't finished after a refusal ends in a message, and the page is loaded once"],
+  [SHELL, 'signal.addEventListener("abort", stop);', "", "refused: a stylesheet refused for good ends in a message, and the page is loaded once"],
+  [SHELL, 'marked("started") || say()', "{}", "refused: a script that the browser asks for again by itself, and isn't answered, ends in a message"],
+  [SHELL, 'target.rel === "modulepreload" && own(target.href) && deadline()', "{}", "refused: a script that the browser asks for again by itself, and isn't answered, ends in a message"],
+  // What it takes for a file.
+  [SHELL, 'answer.headers.get("content-type").includes(type) && ', "", "refused: a stylesheet that comes back as a page after a refusal ends in a message, and the page is loaded once"],
+  [SHELL, "if (empty(sheet)) throw", "if (false) throw", "refused: index.css with nothing in it ends in a message, and the page is loaded once"],
+  ["web/src/main.tsx", "if (!screen.type) {", "if (false) {", "refused: a script that comes back without its screen after two refusals ends in a message, and the page is loaded once"],
+  [FIRST, "now.drawn && ", "", "refused: a page with nothing drawn in it is not taken for open"],
+  // What it says when a file doesn't come.
+  [SHELL, "() => start().catch(say)", "() => start().catch(() => {})", "refused: Admin.js with nothing in it ends in a message, and the page is loaded once"],
+  [SHELL, "() => start().catch(say)", "() => start().catch(() => location.reload())", "refused: Admin.js with nothing in it ends in a message, and the page is loaded once"],
   [SHELL, "style(target).catch(say)", "style(target).catch(() => {})", "refused: a stylesheet refused for good ends in a message, and the page is loaded once"],
   [SHELL, "() => location.reload(), () => {}", "() => {}, () => {}", "refused: the message's button opens the page once the script is back"],
-  [SHELL, "await ask(location.href, (answer) => answer.status < 500).then", "await Promise.resolve().then", "refused: the message's button keeps the page while the site refuses it, then opens it"],
-  [SHELL, "if (starting) document", "if (false) document", "refused: under the message nothing says the page is still at work"],
-  [SHELL, "          starting = false;\n", "", "refused: a message on a page that has started takes nothing from it"],
-  [SHELL, "() => start().catch(say)", "() => start().catch(() => location.reload())", "refused: a script that comes back wrong ends in a message, and the page is loaded once"],
-  [SHELL, 'target.id === "entry"', 'target.type === "module"', "refused: another address's script or stylesheet brings no message, and the page is started and loaded once"],
-  [SHELL, " && target.href.startsWith(`${location.origin}/assets/`)", "", "refused: another address's script or stylesheet brings no message, and the page is started and loaded once"],
+  [SHELL, "await ask(location.href, (answer) => answer.status < 500, soon()).then", "await Promise.resolve().then", "refused: the message's button keeps the page while the site refuses it, then opens it"],
+  [SHELL, 'marked("started") ? [] : document.querySelectorAll("main[aria-busy]")', "[]", "refused: under the message nothing says the page is still at work"],
+  [SHELL, 'main.querySelectorAll("[role=status]")', 'main.querySelectorAll(".lobby-status")', "first: /foundry says that it didn't finish, and not that it is still at work"],
+  [SHELL, 'marked("started") ? [] : ', "", "refused: a message on a page that has started takes nothing from it"],
+  // What it leaves alone: files that somebody added, and a page that has started.
+  [SHELL, 'target.id === "entry"', 'target.type === "module"', "refused: files that somebody added bring no message, and the page is started and loaded once"],
+  [SHELL, '"stylesheet" && own(target.href)', '"stylesheet"', "refused: files that somebody added bring no message, and the page is started and loaded once"],
+  [SHELL, ".filter(own)", "", "refused: files that somebody added keep no page from opening after two refusals"],
+  [SHELL, ONCE, "if (starting) return;", "refused: a file that can't be imported later on changes nothing on a page that has started"],
   // A page that starts again by a reload, then one that keeps count of its starts.
   [SHELL, 'await import(copy(document.getElementById("entry").textContent));', "location.reload();", "refused: a link pressed while the page asks again still leads there"],
-  [SHELL, "if (starting) return;", "if (starting || sessionStorage.again) return;", "refused: a page that may not store anything opens after two refusals"],
-  [SHELL, "if (starting) return;", ONCE_A_MINUTE, "refused: a second page in the tab opens after two refusals of its script"],
+  [SHELL, ONCE, `${ONCE} if (sessionStorage.again) return;`, "refused: a page that may not store anything opens after two refusals"],
+  [SHELL, ONCE, ONCE_A_MINUTE, "refused: a second page in the tab opens after two refusals of its script"],
   // Only Safari's engine keeps a refused file: over a reload, and for an import.
-  [SHELL, "if (starting) return;", ONCE_A_MINUTE, "webkit: a third page's message opens it at the first press"],
+  [SHELL, ONCE, ONCE_A_MINUTE, "webkit: a third page's message opens it at the first press"],
   [SHELL, "copies[file] ?? name", "`${location.origin}/assets/${file}`", "webkit: /minecraft/admin opens after two refusals of index.js, loaded once"],
-  [FIRST, "now.drawn && ", "", "refused: a page with nothing drawn in it is not taken for open"],
   [WEBKIT, "`lobby-verify-webkit-${randomUUID()}`", '"lobby-verify-webkit"', "webkit: the helper leaves preferences it didn't make"],
   [WEBKIT, "parseInt(release, 10) < 23", "false", "helper: skips WebKit's checks on an older macOS, and says why"],
 
