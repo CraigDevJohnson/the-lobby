@@ -1,7 +1,7 @@
-// The VIP Lobby's arcade cabinet, the parts that are plain arithmetic: which
-// tile an arrow key moves to, how the marquee's bulbs are numbered, and the
-// selector's glide. No DOM here, so Node's test runner can check it
-// (cabinet.test.ts).
+// The VIP Lobby's arcade cabinet, the parts that need no page: which tile an
+// arrow key moves to, how the marquee's bulbs are numbered, what its lights
+// do, and the selector's glide. No DOM here, so Node's test runner can check
+// it (cabinet.test.ts).
 
 export type Box = { left: number; top: number; width: number; height: number };
 export type Direction = "left" | "right" | "up" | "down";
@@ -73,6 +73,25 @@ export function marquee(perRow: number, perSide: number): Marquee {
 // round the corner where it wraps. Change both together.
 export const MARQUEE = marquee(16, 2);
 export const CHASE_PHASES = 3;
+
+// A short answer to the Member, or to their Tools arriving. A second press
+// takes the other flash, which restarts it.
+export type Answer = "race" | "flash" | "flash-again";
+
+export type LightFacts = {
+  shown: boolean; // the Member's Tools are on screen
+  paused: boolean; // the Member paused the lights
+  still: boolean; // the device asks for reduced motion
+  inView: boolean; // the marquee is on screen
+  answer: Answer | null;
+};
+
+// What the marquee's lights do. An endless chase needs a way to stop it (WCAG
+// 2.2.2), so paused outranks everything, a pick and a press of Open included.
+export function lights({ shown, paused, still, inView, answer }: LightFacts): "rest" | "idle" | Answer {
+  if (still || paused) return "rest";
+  return answer ?? (shown && inView ? "idle" : "rest");
+}
 
 // The selector's glide as a CSS linear() easing: a sampled spring that
 // overshoots its target by `settle` pixels at most (and never more than 8% of

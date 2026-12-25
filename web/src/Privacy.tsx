@@ -66,6 +66,9 @@ const TOPICS = [
             stay a Member.
           </p>
           <p>
+            The VIP Lobby remembers when you pause its lights, in that browser only. Signing out doesn’t clear it.
+          </p>
+          <p>
             You can ask for your membership to be removed. That deletes your Member record and ends your access at
             once. It also deletes your remembered teams, stops any existing Member link and deletes your Google and iCloud connections.
             Any sign-in records left stop
