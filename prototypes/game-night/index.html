@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Game Night prototype</title>
+<style>
+  :root { color-scheme: dark; --bg: #14121c; --card: #1f1c2b; --line: #3a3550; --text: #ece9f5; --dim: #a9a3c0; --go: #7be0a4; --warn: #ffcf70; --stop: #ff8f8f; --accent: #b9a2ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 60rem; margin: 0 auto; padding: 1rem; display: grid; gap: 1rem; }
+  h1 { font-size: 1.75rem; line-height: 1.2; margin: 0; }
+  h2 { font-size: 1.3rem; line-height: 1.3; margin: 0 0 .25rem; }
+  h3 { font-size: 1rem; margin: 0; }
+  p { margin: .25rem 0; }
+  .note { color: var(--dim); font-size: .9rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: 1rem; }
+  .bar { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+  label { display: grid; gap: .25rem; min-width: 0; font-size: .9rem; color: var(--dim); }
+  select, button { font: inherit; color: var(--text); background: #2b2740; border: 1px solid var(--line); border-radius: .5rem; padding: .5rem .75rem; min-height: 2.75rem; }
+  select { width: 100%; min-width: 0; }
+  button { cursor: pointer; }
+  button[aria-pressed="true"] { border-color: var(--accent); background: #3d3566; }
+  button.primary { background: #2d5a43; border-color: var(--go); }
+  button.danger { border-color: var(--stop); }
+  button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .slots { display: grid; gap: .75rem; margin-top: .75rem; }
+  .slot { border: 1px solid var(--line); border-radius: .5rem; padding: .75rem; display: grid; gap: .5rem; }
+  .slot.playable { border-color: var(--go); }
+  .slot.decided { border-width: 2px; }
+  .chip { display: inline-block; border-radius: 1rem; padding: .1rem .6rem; font-size: .85rem; border: 1px solid currentColor; }
+  .chip.go { color: var(--go); } .chip.warn { color: var(--warn); } .chip.stop { color: var(--stop); }
+  .who { font-size: .9rem; color: var(--dim); }
+  .who b { color: var(--text); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .banner { border-radius: .5rem; padding: .75rem; border: 1px solid var(--line); margin-top: .75rem; }
+  .banner.go { border-color: var(--go); } .banner.warn { border-color: var(--warn); } .banner.stop { border-color: var(--stop); }
+  a { color: var(--accent); }
+  .two { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }
+  ol { margin: .25rem 0; padding-left: 1.25rem; font-size: .9rem; color: var(--dim); }
+  [role="status"] { min-height: 1.5rem; color: var(--warn); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Game Night prototype</h1>
+    <p class="note">A throwaway model for issue #242. Everyone here is invented. Nothing is saved, sent or started, and reloading the page starts over.</p>
+  </header>
+
+  <section class="card bar" aria-label="Prototype controls">
+    <label>Prepared poll
+      <select id="scenario"></select>
+    </label>
+    <label>Look at it as
+      <select id="viewer"></select>
+    </label>
+    <p class="note" id="look" style="grid-column: 1 / -1"></p>
+  </section>
+
+  <section class="card" id="poll" aria-live="polite"></section>
+
+  <div class="two">
+    <section class="card" id="plain"></section>
+    <section class="card">
+      <h2>What happened</h2>
+      <ol id="log"></ol>
+    </section>
+  </div>
+</main>
+
+<script type="module">
+import { board, cancel, confirm, plainPoll, viewFor, vote, when } from "./rule.js";
+import { PEOPLE, SCENARIOS, seen } from "./fixtures.js";
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter((k) => k !== null && k !== false));
+  return node;
+};
+
+let scenario, poll, viewer = "juniper", message = "", opened = null, lateChange = false, log = [];
+
+function load(id) {
+  scenario = SCENARIOS.find((s) => s.id === id);
+  poll = scenario.build();
+  message = ""; opened = null; lateChange = false;
+  log = [`Loaded “${scenario.title}”.`];
+  draw();
+}
+
+function act(result, said) {
+  if (result.ok) { poll = result.poll; message = ""; log.push(said); }
+  else { message = refusal(result); log.push(`Refused: ${message}`); }
+  draw();
+}
+
+function refusal(r) {
+  switch (r.reason) {
+    case "host-out": return "The host is not a yes for that time, so it cannot be confirmed.";
+    case "short": return `That time is now ${r.short} short of the minimum. Someone changed their answer. Nothing was confirmed.`;
+    case "only-host": return "Only the host can do that.";
+    case "confirmed": return "A time is already confirmed. To change it, cancel and start a new poll.";
+    case "cancelled": return "This Game Night was cancelled.";
+    default: return "That did not work.";
+  }
+}
+
+const list = (label, names) => names.length ? el("span", {}, el("b", { textContent: `${label} ` }), names.join(", "), ". ") : null;
+
+function standing(s, min) {
+  if (s.playable) return el("span", { className: "chip go", textContent: `Playable: host in, ${s.yes.length} of ${min} needed` });
+  const why = [!s.hostIn && "the host is not a yes", s.short > 0 && `${s.short} more yes needed`].filter(Boolean).join(", ");
+  return el("span", { className: "chip warn", textContent: `Not playable: ${why}` });
+}
+
+function draw() {
+  const me = PEOPLE[viewer];
+  $("look").textContent = `Try this: ${scenario.look}`;
+  const v = viewFor(poll, viewer, seen(poll, viewer));
+  const box = $("poll");
+  box.replaceChildren();
+
+  if (v === null) {
+    box.append(
+      el("h2", { textContent: "Nothing here" }),
+      el("p", { className: "note", textContent: `${me.name} is not invited to this poll, so the answer is the same as for a poll that does not exist. Holding Foundry or Minecraft makes no difference.` }),
+    );
+    drawSide(null);
+    return;
+  }
+
+  box.append(
+    el("h2", { textContent: `Game Night: ${v.title}` }),
+    el("p", { className: "note", textContent: `${v.youHost ? "You host" : `${v.host} hosts`}. On ${v.toolName}. Needs ${v.minimum} players, the host included. Times are shown for ${me.name}, in ${me.timeZone.replace("_", " ")}.` }),
+  );
+
+  const o = v.outcome;
+  if (o.kind === "confirmed") {
+    const banner = el("div", { className: "banner go" },
+      el("h3", { textContent: `Game Night is on: ${o.when}` }),
+    );
+    if (o.trouble) {
+      const why = [!o.trouble.hostIn && "the host is no longer a yes", o.trouble.short > 0 && `it is ${o.trouble.short} short of ${v.minimum} players`].filter(Boolean).join(" and ");
+      banner.className = "banner warn";
+      banner.append(el("p", { textContent: `Since it was confirmed, ${why}. The time has not moved. ${v.youHost ? "Keep it or cancel it." : `${v.host} can keep it or cancel it.`}` }));
+    }
+    if (v.destination.href) {
+      banner.append(el("p", {}, el("a", {
+        href: "#", textContent: `Go to ${v.destination.name}`,
+        onclick: (e) => { e.preventDefault(); opened = v.destination; log.push(`${me.name} opened ${v.destination.href}. Nothing was started.`); draw(); },
+      })));
+      if (opened) banner.append(el("p", { className: "note", textContent: `In the site this opens ${opened.href}, the ${opened.name} screen ${me.name} already has. This prototype stops here. Nothing starts until they press Start on that screen themselves.` }));
+    } else {
+      banner.append(el("p", { className: "note", textContent: `You are invited, but you do not have ${v.destination.name} in your Tools, so there is no way in from here. Ask the Owner for it.` }));
+    }
+    box.append(banner);
+  } else if (o.kind === "cancelled") {
+    box.append(el("div", { className: "banner stop" },
+      el("h3", { textContent: o.when ? `Cancelled. It was set for ${o.when}.` : "Cancelled before a time was confirmed." }),
+      el("p", { className: "note", textContent: "No other time takes its place. A new time needs a new poll." }),
+    ));
+  } else if (v.pick !== null) {
+    box.append(el("p", { className: "banner", textContent: `One time works best: ${v.slots[v.pick].when}. ${v.youHost ? "Confirm it when you are ready." : `Waiting for ${v.host} to confirm.`}` }));
+  } else if (v.tie.length) {
+    box.append(el("p", { className: "banner", textContent: `${v.tie.length} times are playable with the same number of yeses. ${v.youHost ? "Choose one." : `${v.host} chooses.`}` }));
+  } else {
+    box.append(el("p", { className: "banner warn", textContent: "No time is playable yet. A time needs the host and enough firm yeses. Maybes do not count." }));
+  }
+
+  const slots = el("div", { className: "slots" });
+  for (const s of v.slots) {
+    const decided = o.slot === s.slot;
+    const card = el("div", { className: `slot${s.playable && o.kind === "open" ? " playable" : ""}${decided ? " decided" : ""}` },
+      el("div", { className: "row" },
+        el("h3", { textContent: s.when }),
+        decided && o.kind === "confirmed" ? el("span", { className: "chip go", textContent: "Confirmed" }) : null,
+        decided && o.kind === "cancelled" ? el("span", { className: "chip stop", textContent: "Cancelled" }) : null,
+        o.kind === "open" ? standing(s, v.minimum) : null,
+      ),
+      el("p", { className: "who" }, list("Yes:", s.yes), list("Maybe:", s.maybe), list("No:", s.no), list("No answer:", s.waiting)),
+    );
+    if (v.can.vote) {
+      card.append(el("div", { className: "row", role: "group", ariaLabel: `Your answer for ${s.when}` },
+        ...["yes", "maybe", "no"].map((answer) => el("button", {
+          textContent: answer[0].toUpperCase() + answer.slice(1),
+          ariaPressed: String(s.yours === answer),
+          onclick: () => act(vote(poll, viewer, s.slot, answer), `${me.name} answered ${answer} for ${when(poll.slots[s.slot], me.timeZone)}.`),
+        })),
+      ));
+    }
+    if (v.can.confirm.includes(s.slot)) {
+      const late = scenario.lateChange?.slot === s.slot ? scenario.lateChange : null;
+      card.append(el("div", { className: "row" },
+        el("button", {
+          className: "primary", textContent: "Confirm this time",
+          onclick: () => {
+            // The screen the host pressed is the one drawn before this change.
+            if (late && lateChange) {
+              poll = vote(poll, late.member, late.slot, late.answer).poll;
+              log.push(`${PEOPLE[late.member].name} changed to ${late.answer} while ${me.name}'s screen still showed yes.`);
+            }
+            act(confirm(poll, viewer, s.slot), `${me.name} confirmed ${when(poll.slots[s.slot], me.timeZone)}.`);
+          },
+        }),
+        late ? el("label", { className: "row" },
+          el("input", { type: "checkbox", checked: lateChange, onchange: (e) => { lateChange = e.target.checked; } }),
+          `${PEOPLE[late.member].name} changes to ${late.answer} just before I press`,
+        ) : null,
+      ));
+    }
+    slots.append(card);
+  }
+  box.append(slots);
+
+  if (v.can.cancel) {
+    box.append(el("p", { className: "row", style: "margin-top: .75rem" }, el("button", {
+      className: "danger", textContent: "Cancel this Game Night",
+      onclick: () => act(cancel(poll, viewer), `${me.name} cancelled the Game Night.`),
+    })));
+  }
+  box.append(el("p", { role: "status", textContent: message }));
+  drawSide(v);
+}
+
+// The comparison: the same votes in an ordinary poll with a link pasted by hand.
+function drawSide(v) {
+  const side = $("plain");
+  side.replaceChildren(el("h2", { textContent: "An ordinary poll, same votes" }));
+  if (v === null) {
+    side.append(el("p", { className: "note", textContent: "Anyone with the poll's link sees it and its voters." }));
+  } else {
+    const plain = plainPoll(poll);
+    const b = board(poll);
+    const zone = PEOPLE[viewer].timeZone;
+    const names = plain.winners.map((i) => when(poll.slots[i], zone));
+    side.append(el("p", { textContent: plain.most === 0 ? "No yeses yet." : `Most yeses (${plain.most}): ${names.join(" and ")}.` }));
+    const bad = plain.winners.filter((i) => !b.slots[i].playable);
+    if (plain.most > 0 && bad.length) {
+      side.append(el("p", { className: "chip stop", textContent: `${bad.length === plain.winners.length ? "Its winner" : "A winner"} is not playable here` }));
+    }
+    side.append(el("p", { className: "note", textContent: "It does not know who hosts or how many are needed, it shows the time as the sender typed it unless the poll service converts it, and someone still pastes the link to the game by hand." }));
+  }
+  $("log").replaceChildren(...log.map((line) => el("li", { textContent: line })));
+}
+
+for (const s of SCENARIOS) $("scenario").append(el("option", { value: s.id, textContent: s.title }));
+for (const [id, p] of Object.entries(PEOPLE)) {
+  const role = id === "juniper" ? "host" : id === "quill" ? "not invited" : "invited";
+  $("viewer").append(el("option", { value: id, textContent: `${p.name} (${role}, ${p.timeZone.split("/")[1].replace("_", " ")}, has ${p.grants.join(" and ")})` }));
+}
+$("scenario").onchange = (e) => load(e.target.value);
+$("viewer").onchange = (e) => { viewer = e.target.value; message = ""; opened = null; draw(); };
+load(SCENARIOS[0].id);
+</script>
+</body>
+</html>
