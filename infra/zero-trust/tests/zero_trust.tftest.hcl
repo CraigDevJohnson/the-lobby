@@ -97,6 +97,7 @@ run "dns_policies_are_scoped_to_their_location_and_ordered" {
         cloudflare_zero_trust_gateway_policy.kids_safesearch,
         cloudflare_zero_trust_gateway_policy.kids_youtube_restricted,
         cloudflare_zero_trust_gateway_policy.adults_block_security,
+        cloudflare_zero_trust_gateway_policy.kids_block_private_relay,
       ] : p.filters == tolist(["dns"]) && p.enabled == true && strcontains(p.traffic, "dns.location in {\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\"}")
     ])
     error_message = "Every DNS policy must be a dns filter scoped to a location with the Location selector."
@@ -131,7 +132,8 @@ run "dns_policies_are_scoped_to_their_location_and_ordered" {
       cloudflare_zero_trust_gateway_policy.adults_block_security.precedence,
       cloudflare_zero_trust_gateway_policy.kids_allow_list.precedence,
       cloudflare_zero_trust_gateway_policy.kids_allow_for_an_hour.precedence,
-    ])) == 7
+      cloudflare_zero_trust_gateway_policy.kids_block_private_relay.precedence,
+    ])) == 8
     error_message = "Every DNS policy needs its own explicit precedence."
   }
 }
@@ -228,6 +230,36 @@ run "kids_block_policies_show_the_family_block_page" {
   assert {
     condition     = cloudflare_zero_trust_gateway_settings.account.settings.block_page.mailto_address == ""
     error_message = "The block page must carry no mailto link: the kids' profile blocks adding Mail accounts."
+  }
+}
+
+run "private_relay_cannot_carry_safari_past_the_kids_filter" {
+  command = plan
+
+  # An id of its own for Kids, so a policy scoped to Adults fails here.
+  override_resource {
+    target = cloudflare_zero_trust_dns_location.location["kids"]
+    values = {
+      id = "bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee"
+    }
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_gateway_policy.kids_block_private_relay.action == "block" && cloudflare_zero_trust_gateway_policy.kids_block_private_relay.traffic == "any(dns.domains[*] in {\"mask.icloud.com\" \"mask-h2.icloud.com\"}) and dns.location in {\"bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee\"}"
+    error_message = "The Kids location must block the two names Apple gives for turning Private Relay off on a network."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_gateway_policy.kids_block_private_relay.rule_settings == null
+    error_message = "The Private Relay block must not show the block page: the page's answer is an address, and Relay goes on when it gets one."
+  }
+
+  assert {
+    condition = cloudflare_zero_trust_gateway_policy.kids_block_private_relay.precedence < min(
+      cloudflare_zero_trust_gateway_policy.kids_allow_list.precedence,
+      cloudflare_zero_trust_gateway_policy.kids_allow_for_an_hour.precedence,
+    )
+    error_message = "The Private Relay block must run before the kids' allows, so allowing icloud.com cannot bring Relay back."
   }
 }
 
