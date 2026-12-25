@@ -132,7 +132,7 @@ A site the family filter blocks on an iPad shows a page that says "This site is 
 For iPads that got their profile before #284, in this order:
 
 1. Deploy the site, then download the new `kids-ipad.mobileconfig` on the Mac and add it to each iPad in Configurator (section 6). Nothing changes on the iPad yet.
-2. Run `task infra:zero-trust:plan` and read it. It should change the Gateway settings' block page and the two kids' block policies, and nothing else. If the dashboard's block page had a logo or a background colour, the plan removes it. Then `task infra:zero-trust:apply`.
+2. Run `task infra:zero-trust:plan` and read it. It should change the Gateway settings' block page and the two kids' block policies, and nothing else. The page's logo and background colour stay as the dashboard has them; Cloudflare needs both set. Then `task infra:zero-trust:apply`.
 3. On one iPad, run the two Safari checks in the [verification checklist](#verification-checklist).
 
 Applied the other way round, a blocked site shows a certificate warning until the iPad has the new profile. The site stays blocked either way.
