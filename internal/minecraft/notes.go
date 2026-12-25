@@ -148,7 +148,8 @@ func (t *Tool) noteWriter(w http.ResponseWriter, r *http.Request, change string)
 // so does a Unicode format character (Cf), such as a zero width space or a mark
 // that turns the text around, except the joiner inside an emoji. A line longer
 // than limit characters is refused too. The form in web/src/minecraft/notes.ts
-// keeps the same rules, and testdata/note_text.json holds both to them.
+// keeps the same rules, and testdata/note_text.json holds both to them. It
+// also refuses half of a character, which arrives here as U+FFFD.
 func noteLine(typed string, limit int) (string, bool) {
 	line := strings.Join(strings.Fields(typed), " ")
 	unseen := func(r rune) bool { return unicode.IsControl(r) || (unicode.Is(unicode.Cf, r) && r != '\u200d') }

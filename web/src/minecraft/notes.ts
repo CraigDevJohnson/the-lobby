@@ -36,7 +36,9 @@ export const LIMITS: Record<Field, number> = { changed: 280, next: 140 };
 
 // The site's own rules for the text are noteLine and blank in
 // internal/minecraft/notes.go. These are the same ones, and
-// internal/minecraft/testdata/note_text.json holds both to them.
+// internal/minecraft/testdata/note_text.json holds both to them. The form
+// refuses one thing more, half of a character, which the site never sees as
+// one: it arrives there as U+FFFD.
 
 // line is the text as the site keeps it: one line, single spaces. The site's
 // spaces aren't \s, which has U+FEFF and leaves out U+0085.

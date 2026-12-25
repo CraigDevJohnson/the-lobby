@@ -36,6 +36,19 @@ export function NotesSection({ worlds, onLost, say }: { worlds: World[]; onLost:
     }, onLost),
   );
 
+  // A press, a key or a scroll while the section is gone says the Member has
+  // gone on to something else.
+  useEffect(() => {
+    const on = () => {
+      had.current = null;
+    };
+    const says = ["pointerdown", "keydown", "wheel"] as const;
+    for (const type of says) document.addEventListener(type, on, { capture: true, passive: true });
+    return () => {
+      for (const type of says) document.removeEventListener(type, on, { capture: true });
+    };
+  }, []);
+
   const listed = worlds.filter((w): w is World & { id: string } => !!w.id).slice(0, MOST);
   const ids = listed.map((w) => w.id).join(" ");
   useEffect(() => {
