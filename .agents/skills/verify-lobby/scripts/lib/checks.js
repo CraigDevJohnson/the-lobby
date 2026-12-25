@@ -339,6 +339,10 @@ async function table(bench) {
   const inNull = await db("Scan", scan("contains(#l, :v)", { "#l": "l" }, v));
   bench.is("table: contains() finds nothing in a null", inNull.status === 200 && parsed(inNull.body).Count === 0, inNull.body);
   await db("DeleteItem", { Key: { id: { S: "session#null" } } });
+  await db("PutItem", { Item: { id: { S: "session#set" }, kind: { S: "session" }, s: { SS: ["one", "two"] } } });
+  const inSet = [await count("contains(#s, :v)", { "#s": "s" }, { ":v": { S: "two" } }), await count("contains(#s, :v)", { "#s": "s" }, { ":v": { S: "tw" } })];
+  bench.is("table: contains() finds a whole string in a set of them", inSet.join() === "1,0", inSet);
+  await db("DeleteItem", { Key: { id: { S: "session#set" } } });
   await refused("an attribute name without a placeholder", "Scan", scan("email = :v", undefined, v));
   await refused("a placeholder nothing uses", "Scan", scan("#a = :v", { ...a, "#b": "x" }, v));
   const update = (text, names, values, more = {}) => ({ Key: key, UpdateExpression: text, ExpressionAttributeNames: names, ExpressionAttributeValues: values, ...more });
@@ -392,6 +396,7 @@ async function table(bench) {
     ["an update that makes a record a Member", "UpdateItem", update("SET #a = :m", a, { ":m": { S: "member" } })],
     ["a calendar whose key holds a real address", "PutItem", { Item: { id: { S: "soccer#somebody@example.com" }, kind: { S: "soccer" } } }],
     ["a Wish list whose key holds a real address", "PutItem", { Item: { id: { S: "wish#personal#x#somebody@example.com" }, kind: { S: "wish" } } }],
+    ["a co-editor with a real address", "PutItem", { Item: { id: { S: "wisheditors#x" }, kind: { S: "wisheditors" }, members: { SS: ["x#ok@example.test", "x#somebody@example.com"] } } }],
     ["a session of a real address", "PutItem", { Item: { id: { S: "session#z" }, kind: { S: "session" }, email: { S: "somebody@example.com" } } }],
   ];
   for (const each of real) await refused(...each);
