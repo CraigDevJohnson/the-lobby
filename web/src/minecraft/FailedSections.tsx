@@ -65,9 +65,9 @@ export function RetryNotice({ failures, retryMods }: Mods & { failures: Failures
 
   return (
     <div className="mca-failed">
-      <HoldPlace on={[offered]} />
+      <HoldPlace on={[offered, line]} />
       <div id={lineId}>
-        {offered && !loaded && line && <p>{line}</p>}
+        {!loaded && line && <p role="status">{line}</p>}
         <p ref={status} className="mcx-said" role="status" tabIndex={-1}>
           {loaded && line}
         </p>

@@ -1,3 +1,4 @@
+import { AdminIcon } from "../AdminIcon";
 import { useId, useState, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
 import { emailProblem, MINECRAFT, type Roster, type Waiting } from "./members";
@@ -71,7 +72,7 @@ export function Invite({
   return (
     <section className="mcx la-invite" aria-labelledby="la-invite-title">
       <h2 id="la-invite-title" className="mcx-title" tabIndex={-1}>
-        Invite a Member
+        <AdminIcon name="invite" />Invite a Member
       </h2>
       <p className="mcx-lead">Their email address is how they sign in. Tick the Tools they can open; you can change them later.</p>
       <form className="la-add" onSubmit={(e) => void submit(e)} noValidate>

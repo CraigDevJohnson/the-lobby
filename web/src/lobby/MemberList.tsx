@@ -1,3 +1,4 @@
+import { AdminIcon } from "../AdminIcon";
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
 import { register, useFocusNext } from "../minecraft/focusNext";
@@ -144,7 +145,7 @@ export function Members({
   return (
     <section className="mcx la-members" aria-labelledby="la-members-title">
       <h2 id="la-members-title" className="mcx-title">
-        Members
+        <AdminIcon name="members" />Members
       </h2>
       <p className="mcx-lead">
         Everyone who can sign in here, you first and then A to Z. A change takes effect the next time they open a page.

@@ -1,3 +1,4 @@
+import { AdminIcon } from "../AdminIcon";
 import { useId, useRef, type FormEvent } from "react";
 import { Confirm } from "../Confirm";
 import { useFocusNext } from "../minecraft/focusNext";
@@ -30,7 +31,7 @@ export function RecapCard({
   return (
     <section ref={refs.card} className="mcx la-recap" aria-labelledby="la-recap-title">
       <h2 ref={refs.title} id="la-recap-title" className="mcx-title" tabIndex={-1}>
-        Foundry recap
+        <AdminIcon name="recap" />Foundry recap
       </h2>
       <p className="mcx-lead">One group reads a recap card on the Foundry page, and one Member writes it there.</p>
       {group === undefined && <p className="mcx-quiet">Reading the group…</p>}

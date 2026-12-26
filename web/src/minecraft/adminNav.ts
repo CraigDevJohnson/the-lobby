@@ -11,7 +11,7 @@ export const SECTIONS = {
 export function arrivalSection(hash: string) {
   try {
     const id = decodeURIComponent(hash.slice(1));
-    return id === "sections" || Object.hasOwn(SECTIONS, id) ? id : null;
+    return id === "sections" ? id : sectionIds.find((section) => section === id) ?? null;
   } catch {
     return null;
   }
@@ -33,28 +33,20 @@ export function countsFit({ covered, height, rem }: { covered: number; height: n
   return height - covered >= Math.max(20 * rem, 0.6 * height);
 }
 
-export function sectionAt(
-  headings: readonly { id: Section; top: number }[],
-  view: { edge: number; height: number; remaining: number },
-  target: string | null,
-): Section {
-  const { edge, height, remaining } = view;
-  const jump = headings.find(({ id }) => id === target);
-  if (jump && (Math.abs(jump.top - edge) <= 2 || (remaining <= 2 && jump.top > edge && jump.top < height))) return jump.id;
-  const readingLine = Math.max(edge, height / 4, height - remaining);
-  return headings.filter(({ top }) => top <= readingLine + 1).at(-1)?.id ?? "mods";
+export function sectionForHash(hash: string, current: Section = "mods"): Section {
+  const id = arrivalSection(hash);
+  if (id === "sections" || hash === "#retry-failed") return current;
+  return id ?? "mods";
 }
 
-type Page = { y: number; height: number };
-
-export type FocusHold = Page & { id: Section; settled: boolean };
-
-// Focus marks its section until the reader scrolls. The browser can also
-// move the page a frame after focus or a layout change, so neither counts
-// as a scroll until the next frame.
-export function keepHold(hold: FocusHold, page: Page): FocusHold | null {
-  if (hold.settled && hold.height === page.height) return hold.y === page.y ? hold : null;
-  return { id: hold.id, ...page, settled: !hold.settled };
+export function tabDestination(id: Section, key: string): Section | undefined {
+  const index = sectionIds.indexOf(id);
+  switch (key) {
+    case "Home": return sectionIds[0];
+    case "End": return sectionIds.at(-1);
+    case "ArrowLeft": return sectionIds[(index + sectionIds.length - 1) % sectionIds.length];
+    case "ArrowRight": return sectionIds[(index + 1) % sectionIds.length];
+  }
 }
 
 export const BACK_TO_ADMIN: Instead = {

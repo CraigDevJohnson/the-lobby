@@ -120,6 +120,8 @@ Keep focus visible and distinct, text contrast sufficient, and decorative glyphs
 
 ## Lobby Admin, 2026-11-15
 
+**Shared admin headings (#353).** Use a navy line icon with a small coral accent for Invite a Member, Members, Foundry recap and Site. Keep the existing card layout and navigation. Only Minecraft Admin uses tabs.
+
 Craig asked on 2026-11-15 for an admin page for managing The Lobby, its Members and their grants included, with any other admin actions that could be added. Target: `/lobby/admin`, for the `lobby-admin` grant (ADR 0013). Mode: Operate. It extends Minecraft Admin's world rather than starting one: the same header, card shell, rows, quiet buttons, status line and problem panels, with one custard control.
 
 - JOB: the Owner sees who can sign in to this environment and what each Member can open, and changes that without a terminal: tick or untick a Tool, invite someone, remove someone, or sign out a lost phone.

@@ -5031,12 +5031,12 @@ label.soccer-game {
   font-weight: 600;
 }
 
-.mca-jump a[aria-current] {
-  background: var(--limb);
+.mca-jump a:is([aria-current], [aria-selected="true"]) {
+  background: var(--custard);
   text-decoration: none;
 }
 
-.mca-jump ul:not([popover]) a[aria-current] {
+.mca-jump ul:not([popover]) a[aria-selected="true"] {
   padding: calc(0.375rem - 2px) calc(1rem - 2px);
   border: 2px solid var(--navy);
 }
@@ -5439,14 +5439,14 @@ label.soccer-game {
   margin-top: 1.25rem;
 }
 
-/* While the mods load, the card reaches past the first screen, so Goals isn't
-   shown there and then pushed out of it by the grid. */
-.mca-mods:has(> .mca-mods-loading) {
-  min-height: calc(100svh - 17rem);
-}
-
 .mca-failed + .mca-mods {
   margin-top: 1.5rem;
+}
+
+/* A short panel needs room to scroll by the height of a new failure
+   notice so the focused field can stay in place. */
+.mc-main:has(.mca-failed p:not(:empty)) {
+  min-height: 100svh;
 }
 
 .mca-failed {
@@ -5455,7 +5455,7 @@ label.soccer-game {
   line-height: 1.4;
 }
 
-.mca-failed:has(> button, .mcx-said:not(:empty)) {
+.mca-failed:has(> button, p:not(:empty)) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -5467,7 +5467,7 @@ label.soccer-game {
   background: var(--seafoam-light);
 }
 
-.mca-failed:has(> button, .mcx-said:not(:empty)) > div {
+.mca-failed:has(> button, p:not(:empty)) > div {
   flex: 1 1 16rem;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -5485,6 +5485,22 @@ label.soccer-game {
   padding: 0;
   border: 0;
   background: none;
+}
+
+.admin-icon {
+  display: inline-block;
+  width: 1.08em;
+  height: 1.08em;
+  margin-inline-end: 0.375em;
+  vertical-align: -0.18em;
+}
+
+.mc-admin section.mcx[hidden] {
+  display: none;
+}
+
+.mc-admin section.mcx:not(.mca-mods) {
+  margin-top: 1.5rem;
 }
 
 .mcx-title {

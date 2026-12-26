@@ -51,7 +51,7 @@ The Minecraft Launcher shows an approximate shutdown time on a ready world’s c
 
 When a World is ready, choose **Tell someone** or **Copy message** to share its name and a link to the Launcher. Tick **Include the address** to add the Java address or the Bedrock address and port. Console help shares only the name and link.
 
-Minecraft Admin at `/minecraft/admin` marks the current section as you scroll. Choose a section with **Sections** on a phone or the links on a wider screen. Press Tab at the top of the page for **Skip to Mods**. The marker follows the control you’re using until you scroll or move focus elsewhere.
+Minecraft Admin at `/minecraft/admin` shows one section at a time. On phones open **Sections** and choose a link. On wider screens choose a tab, or move between tabs with Left, Right, Home and End and press Enter or Space to select one. Your drafts stay in place when you switch. Back and Forward revisit your selections. Press Tab at the top of the page for **Skip to Mods**.
 
 If several lists fail to load, choose **Retry failed sections**. Minecraft Admin checks only the failed lists. It keeps your edits and never resends a change. Each failed list also has a retry button that names it. If the page can’t find the Worlds, Goals and Backups both link to **Retry failed sections**.
 

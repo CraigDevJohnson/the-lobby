@@ -6,17 +6,10 @@ import {
   BACK_TO_ADMIN,
   countsFit,
   findModShortcut,
-  keepHold,
-  sectionAt,
+  sectionForHash,
   stickyNav,
-  type Section,
+  tabDestination,
 } from "./adminNav.ts";
-
-const titles: [Section, number][] = [["mods", 300], ["goals", 5000], ["players", 5600], ["operators", 5800], ["backups", 6000]];
-function reading(y: number, target: string | null = null) {
-  const headings = titles.map(([id, top]) => ({ id, top: top - y + 100 }));
-  return sectionAt(headings, { edge: 100, height: 800, remaining: 5400 - y }, target);
-}
 
 test("section links stick as a picker or a row, and stay in the page where neither fits", () => {
   assert.equal(stickyNav({ narrow: true, rowFits: false, popover: true }), "picker");
@@ -43,44 +36,22 @@ test("world counts stay in view only while they leave the mod rows enough of the
   assert.equal(countsFit({ covered: picker + 288, height: 844, rem: 16 }), false, "wrapped counts");
 });
 
-test("the current section follows all five sections, including those too short to reach the top", () => {
-  const seen: Section[] = [];
-  for (let y = 0; y <= 5400; y += 10) {
-    const section = reading(y);
-    if (section !== seen.at(-1)) seen.push(section);
-  }
-  assert.deepEqual(seen, ["mods", "goals", "players", "operators", "backups"]);
-  assert.equal(reading(4400), "mods");
-});
-
-test("a direct jump to a short section stays marked until the reader scrolls away", () => {
-  for (const id of ["players", "operators", "backups"]) assert.equal(reading(5400, id), id);
-  assert.equal(reading(5400, "mods"), "backups");
-  assert.equal(reading(5000, "backups"), "goals");
-  assert.equal(reading(3000, "operators"), "mods");
-});
-
-test("showing the keyboard return link keeps the nearby heading current", () => {
-  const headings = [{ id: "mods", top: -4000 }, { id: "goals", top: 99 }] as const;
-  assert.equal(sectionAt(headings, { edge: 92, height: 844, remaining: 1686 }, "goals"), "goals");
-});
-
-test("a focused control keeps its section marked until the reader scrolls", () => {
-  for (const id of ["goals", "players"] as const) {
-    const focused = { id, y: 400, height: 3000, settled: false };
-    const settled = keepHold(focused, { y: 640, height: 3000 });
-    assert.deepEqual(settled, { id, y: 640, height: 3000, settled: true }, "the browser moved the page after focus");
-    assert.equal(keepHold(settled!, { y: 640, height: 3000 }), settled);
-    assert.equal(keepHold(settled!, { y: 641, height: 3000 }), null);
+test("deep links choose a panel and shared controls leave it open", () => {
+  assert.equal(sectionForHash("#%67oals"), "goals");
+  assert.equal(sectionForHash("#sections", "players"), "players");
+  assert.equal(sectionForHash("#retry-failed", "operators"), "operators");
+  for (const hash of ["", "#mod-survival.ledger", "#constructor", "#%"]) {
+    assert.equal(sectionForHash(hash, "backups"), "mods");
   }
 });
 
-test("a layout change that moves the page doesn't count as a scroll", () => {
-  const focused = { id: "goals", y: 900, height: 3800, settled: true } as const;
-  const changed = keepHold(focused, { y: 900, height: 3100 });
-  const moved = keepHold(changed!, { y: 210, height: 3100 });
-  assert.deepEqual(moved, { id: "goals", y: 210, height: 3100, settled: true });
-  assert.equal(keepHold(moved!, { y: 150, height: 3100 }), null);
+test("horizontal tab navigation wraps and leaves vertical scrolling alone", () => {
+  assert.equal(tabDestination("mods", "ArrowLeft"), "backups");
+  assert.equal(tabDestination("backups", "ArrowRight"), "mods");
+  assert.equal(tabDestination("players", "ArrowLeft"), "goals");
+  assert.equal(tabDestination("players", "Home"), "mods");
+  assert.equal(tabDestination("players", "End"), "backups");
+  assert.equal(tabDestination("players", "ArrowDown"), undefined);
 });
 
 test("the Launcher offers the way back to Backups only with the Minecraft Admin grant", () => {
