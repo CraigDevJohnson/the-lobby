@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useLatestRead } from "../useLatestRead";
 import { getGoal } from "./goalsApi";
 import {
   afterRead,
@@ -67,28 +68,26 @@ function GoalCard({
   const titleId = useId();
   const [view, setView] = useState<GoalView>({ kind: "loading" });
   const [retrying, setRetrying] = useState(false);
-  // Every read gets the next number, and only the newest read's answer is
-  // shown. An answer that access is gone is the exception: it is final, and
-  // nothing read before or after can show anything again.
-  const latest = useRef(0);
+  // Only the newest answer is shown. Loss of access always ends the view.
+  const goalRead = useLatestRead();
   const lost = useRef(false);
   const said = useRef("");
 
   const load = useCallback(async () => {
     if (lost.current) return;
-    const mine = ++latest.current;
-    const read = await getGoal(id);
+    const signal = goalRead.start();
+    const read = await getGoal(id, signal);
     if (read.kind === "lost") {
       lost.current = true;
-      latest.current++;
+      goalRead.cancel();
       setView((prev) => afterRead(prev, read));
       onLost(read.why);
       return;
     }
-    if (mine !== latest.current) return;
+    if (signal.aborted) return;
     const now = Date.now();
     setView((prev) => expireGoal(afterRead(prev, read), now));
-  }, [id, onLost]);
+  }, [id, onLost, goalRead]);
 
   useEffect(() => {
     void load();
@@ -107,13 +106,13 @@ function GoalCard({
       if (document.visibilityState === "visible") {
         void load();
       } else {
-        ++latest.current;
+        goalRead.cancel();
         setView({ kind: "loading" });
       }
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [load]);
+  }, [load, goalRead]);
 
   const cutoff = view.kind === "goal" && !view.goal.ended ? view.goal.endsAt : null;
   useEffect(

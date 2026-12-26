@@ -1,3 +1,5 @@
+import { latestRead } from "../pageReads.ts";
+
 // Whether the league's schedule service is down, as the page knows it: asked
 // once as the page opens, then corrected by what people's own lookups hear.
 
@@ -24,10 +26,11 @@ export type LeagueWatch = {
 // question fails, nothing is known and nothing is said. onAnswering hears
 // every sign that the league answers, also when no warning showed: "list" when
 // it is only the backend saying so, perhaps from a check it made earlier.
-export function watchLeague(ask: () => Promise<boolean>, onDown: (down: boolean) => void, onAnswering: (heard: Heard) => void = () => {}): LeagueWatch {
+export function watchLeague(ask: (signal: AbortSignal) => Promise<boolean>, onDown: (down: boolean) => void, onAnswering: (heard: Heard) => void = () => {}): LeagueWatch {
   let down = false;
   // Only the newest question counts, and none sent before the league
   // answered a lookup.
+  const pending = latestRead();
   let latest = 0;
   const set = (now: boolean) => {
     if (now === down) return;
@@ -36,7 +39,7 @@ export function watchLeague(ask: () => Promise<boolean>, onDown: (down: boolean)
   };
   const look = () => {
     const id = ++latest;
-    ask().then(
+    ask(pending.start()).then(
       (answering) => {
         if (id !== latest) return;
         set(!answering);
@@ -62,6 +65,7 @@ export function watchLeague(ask: () => Promise<boolean>, onDown: (down: boolean)
     },
     stop: () => {
       latest++;
+      pending.cancel();
       listeners.delete(listen);
     },
   };

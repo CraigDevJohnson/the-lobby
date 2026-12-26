@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
+import { cancelPageReads } from "../pageReads.ts";
 import { draftOf, PUBLISHED, SESSION_11, SESSION_12, wire, WITHDRAWN } from "./recap.fixtures.ts";
 import { canPublish, START, type Desk, type Draft, type Recap } from "./recap.ts";
 import { createRecapRequests } from "./recapRequests.ts";
@@ -15,7 +16,10 @@ type Call = {
 const settled = () => new Promise<void>((done) => setImmediate(done));
 
 beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-24T18:00:00Z") }));
-afterEach(() => {
+afterEach(async () => {
+  // Some scenarios end with a reconciliation read still on its way.
+  cancelPageReads();
+  await settled();
   mock.timers.reset();
   mock.restoreAll();
 });
@@ -34,7 +38,7 @@ function page() {
         body: init.body && JSON.parse(String(init.body)),
         signal: init.signal!,
         answer: (status, body) => {
-          resolve(new Response(typeof body === "string" ? body : JSON.stringify(body ?? null), { status }));
+          resolve(typeof body === "string" ? new Response(body, { status }) : Response.json(body ?? null, { status }));
           return settled();
         },
         drop,
@@ -290,4 +294,29 @@ test("a page left behind sends nothing more", async () => {
   p.requests.stop();
   await pause(5000);
   assert.deepEqual(p.asked(), []);
+});
+
+test("losing the writer role discards a draft that arrives late", async () => {
+  const p = page();
+  void p.requests.read();
+  await p.last().answer(200, { recap: null, writer: true });
+  const draft = p.last();
+  assert.equal(draft.what, "GET /draft");
+  void p.requests.read();
+  await p.last().answer(200, { recap: null, writer: false });
+  await draft.answer(200, wire(draftOf(SESSION_12, 3)));
+  assert.equal(p.recap().writer.kind, "none");
+  assert.equal(draft.signal.aborted, true);
+});
+
+test("a refusal waiting to retry cannot fetch a draft after the writer role is gone", async () => {
+  const p = page();
+  void p.requests.read();
+  await p.last().answer(200, { recap: null, writer: true });
+  await p.last().answer(503, { message: "Service Unavailable" });
+  void p.requests.read();
+  await p.last().answer(200, { recap: null, writer: false });
+  await pause(5000);
+  assert.deepEqual(p.asked(), ["GET /", "GET /draft", "GET /"]);
+  assert.equal(p.recap().writer.kind, "none");
 });

@@ -97,7 +97,7 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
   fixture wish-hold-ends EMAIL TITLE WHEN         set when every hold on the wish of that title on a Member's own list
                                                   ends, to a past instant as the day going by would. A run holds for
                                                   24 hours, and cannot wait them out
-  guards [--mutate]                               check what the run must refuse; --mutate breaks the guards it can and wants each noticed
+  guards [--mutate] [--read-matrix]               check the guards, optionally break them or repeat each API view 20 times
   cleanup [--all]                                 stop what the run started; keep the evidence.
                                                   --all stops every run of this checkout, other agents' too
 
@@ -974,7 +974,7 @@ async function fixtureWishHoldEnds(run, email, [title, when, ...extra]) {
 }
 
 async function cmdGuards(args) {
-  const { values } = parse(args, { mutate: { type: "boolean" } });
+  const { values } = parse(args, { mutate: { type: "boolean" }, "read-matrix": { type: "boolean" } });
   const run = liveRun(values.run);
   // storecheck is built from the checkout, and the site was built at launch.
   // Were they not the same source, the store checked would not be the site's.
@@ -982,11 +982,11 @@ async function cmdGuards(args) {
     fail(`the checkout has changed since run ${run.run} was launched, so the guards would check another store than the run's site has. Clean up and launch again`);
   }
   const step = nextStep(run);
-  const { ok, lines, pictures } = await guards(run, step, Boolean(values.mutate), (line) => console.log(line));
+  const { ok, lines, pictures } = await guards(run, step, Boolean(values.mutate), (line) => console.log(line), values["read-matrix"]);
   const file = path.join(evidenceDir(run), `${step}-guards.txt`);
   fs.writeFileSync(file, `${lines.join("\n")}\n`);
   console.log(`saved: ${rel(file)} and ${rel(pictures)}/`);
-  record(run, step, { ok, did: `guards${values.mutate ? " --mutate" : ""}: ${lines[lines.length - 1]}`, files: [rel(file), rel(pictures)] });
+  record(run, step, { ok, did: `guards${values.mutate ? " --mutate" : ""}${values["read-matrix"] ? " --read-matrix" : ""}: ${lines[lines.length - 1]}`, files: [rel(file), rel(pictures)] });
   return ok ? 0 : 1;
 }
 

@@ -59,6 +59,8 @@ const shared = ["table", "soccer", "minecraft", "foundry"].flatMap((name) => [
 
 const MUTATIONS = [
   // ---- the screens. Each is built and opened, which takes longest, so they go first.
+  ["web/src/pageReads.ts", "const READS_AT_ONCE = 4;", "const READS_AT_ONCE = 5;", "reads: soccer ten Teams Member asks for at most four reads at once"],
+  ["web/src/pageReads.ts", "attempt === 3", "attempt === 2", "reads: account Member recovers after two refusals"],
   [STYLES, ".page {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n", ".page {\n  display: grid;\n", "fit: /foundry as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "@container (min-width: 14rem) {", "@container (min-width: 1rem) {", "fit: /lobby/admin as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "  min-height: 1.5rem;\n  margin-top: 0.375rem;\n", "  margin-top: 0.375rem;\n", "fit: /minecraft/admin as a Member fits 320 by 640 with 16 px text"],
@@ -71,6 +73,7 @@ const MUTATIONS = [
   [`${PAGE}/Admin.tsx`, "there && !movedOn.current", "there", "waiting: what is in use stays put as the mods arrive after a scroll from the address's section, 390 by 844"],
   [`${PAGE}/launcherAccess.ts`, "onAdmin(held.admin)", 'onAdmin("granted")', "waiting: a Member without the grant is never shown a section"],
   [`${PAGE}/launcherAccess.ts`, "check(ask, true)", "check(ask)", "waiting: no list from before a sign-out is drawn while /api/me is on its way"],
+  [`${PAGE}/Admin.tsx`, "        cancelPageReads();\n        focusNext", "        focusNext", "waiting: losing access cancels the outstanding restore check"],
   [`${PAGE}/restores.ts`, "    left.set(world, started);\n", "", "waiting: a restore's result is not said once access has ended"],
   [`${PAGE}/Admin.tsx`, "    drop();\n    return ++latest.current;", "    return ++latest.current;", "waiting: a Member who signed in again after a return has the mods before an older read of them answers"],
   [`${PAGE}/AdminSection.tsx`, 'sectionForHash(typeof window === "undefined" ? "" : window.location.hash)', 'sectionForHash("")', "waiting: Players alone is visible before mods arrive, 390 by 844"],
@@ -106,6 +109,7 @@ const MUTATIONS = [
   // What it takes for a file.
   [SHELL, 'answer.headers.get("content-type").toLowerCase().includes(type) && ', "", "refused: a stylesheet that comes back as a page after a refusal ends in a message, and the page is loaded once"],
   [SHELL, "if (empty(sheet)) throw", "if (false) throw", "refused: index.css with nothing in it ends in a message, and the page is loaded once"],
+  [SHELL, "link.after(sheet);", "link.replaceWith(sheet);", "refused: the empty stylesheet message stays when React starts"],
   ["web/src/main.tsx", "if (!screen.type) {", "if (false) {", "refused: a script that comes back without its screen after two refusals ends in a message, and the page is loaded once"],
   [FIRST, "now.drawn && ", "", "refused: a page with nothing drawn in it is not taken for open"],
   // What it says when a file doesn't come.

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useLatestRead } from "../useLatestRead";
 import { changePlayer, playerOutcome, type Player } from "../minecraft/adminTools";
 import { useFocusNext } from "../minecraft/focusNext";
 import { DeniedHelp } from "../DeniedHelp";
@@ -249,12 +250,13 @@ export function LobbyAdmin() {
     [follow, followRecap, forgetRecap, hold, land, say, setAdded, setSaid],
   );
 
+  const rosterRead = useLatestRead();
   const load = useCallback(async () => {
     const id = ++latest.current;
     missed.current = false;
-    const answer = await getRoster();
+    const answer = await getRoster(rosterRead.start());
     return { answer, on: show(answer, id) };
-  }, [show]);
+  }, [rosterRead, show]);
 
   useEffect(() => {
     void load();
@@ -308,6 +310,7 @@ export function LobbyAdmin() {
     if (waiting.current) return false;
     waiting.current = true;
     latest.current++;
+    rosterRead.cancel();
     setPending(p);
     if (p.kind === "add") setAdded(null);
     setSaid(null);

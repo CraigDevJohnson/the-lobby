@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useLatestRead } from "../useLatestRead";
+import { fetchMe } from "../me";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import {
@@ -68,6 +70,7 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
   }, []);
   // The header offers sign-in to Visitors and the way back to a Member. The
   // page itself is the same for both; if the check fails, nothing changes.
+  const identity = useLatestRead();
   const [member, setMember] = useState(signedIn);
   // The signed-in Member with Let's Plan Soccer access, or "" for none. My
   // calendar is read again whenever this changes, so a different Member
@@ -84,21 +87,20 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
   // Checked again whenever the page is shown, so My calendar goes once
   // sign-in ends in another tab.
   useEffect(() => {
-    const check = () =>
-      fetch("/api/me", { credentials: "same-origin", headers: { Accept: "application/json" } })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((me: { role?: string; email?: string; tools?: string[] } | null) => {
-          setMember(me?.role === "member");
-          setOwner(me?.role === "member" && (me.tools ?? []).includes("soccer") ? (me.email ?? "member") : "");
-        })
-        .catch(() => {});
+    const check = async () => {
+      const signal = identity.start();
+      const me = await fetchMe(signal).catch(() => null);
+      if (signal.aborted) return;
+      if (me) setMember(me.role === "member");
+      setOwner(me?.role === "member" && me.tools?.includes("soccer") ? me.email : "");
+    };
     void check();
     const onVisible = () => {
       if (document.visibilityState === "visible") void check();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, []);
+  }, [identity]);
   const [leagueDown, setLeagueDown] = useState(false);
   // Whether the page has heard the league answer since a Team last got no
   // answer. Then last known games stay until the person presses Retry: live

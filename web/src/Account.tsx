@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLatestRead } from "./useLatestRead";
 import {
   getDevices,
   keyOf,
@@ -45,7 +46,7 @@ export function Account() {
   const [pending, setPending] = useState(false);
   const [said, setSaid] = useState("");
   // Only the newest read or change may update the screen.
-  const latest = useRef(0);
+  const devices = useLatestRead();
   const [now, setNow] = useState(() => new Date(0));
   const title = useRef<HTMLHeadingElement>(null);
   const line = useRef<HTMLParagraphElement>(null);
@@ -75,12 +76,12 @@ export function Account() {
 
   // read answers whether the devices couldn't be read.
   const read = useCallback(async () => {
-    const id = ++latest.current;
-    const answer = await getDevices();
-    if (id !== latest.current) return false;
+    const signal = devices.start();
+    const answer = await getDevices(signal);
+    if (signal.aborted) return false;
     show(answer);
     return answer.kind === "access-failed" || answer.kind === "unavailable";
-  }, [show]);
+  }, [devices, show]);
 
   useEffect(() => {
     void read();
@@ -125,7 +126,7 @@ export function Account() {
   const change = async (send: () => Promise<Answer>, outcome: (answer: Answer) => string) => {
     if (pending) return;
     setPending(true);
-    latest.current++;
+    devices.cancel();
     const answer = await send();
     setPending(false);
     setAsking(null);

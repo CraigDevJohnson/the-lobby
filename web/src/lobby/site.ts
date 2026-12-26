@@ -2,8 +2,8 @@
 // checks the lobby-admin grant first (internal/members/status.go): which
 // environment this is, the version it runs, whether Google and iCloud
 // calendars are offered, and whether each Tool's backend answered a quick
-// check just now. It answers "is it the site or the Tool?". It imports
-// nothing, so Node's test runner can load it on its own.
+// check just now. It answers "is it the site or the Tool?".
+import { pageRead } from "../pageReads.ts";
 
 // The Tools with a backend of their own, in the order the card lists them.
 const BACKENDS = ["soccer", "minecraft", "foundry"] as const;
@@ -92,12 +92,7 @@ export function versionWords(v: Version): string {
 }
 
 // getSite asks the site; null when it couldn't say.
-export async function getSite(): Promise<Site | null> {
-  try {
-    const res = await fetch("/api/lobby/status", { credentials: "same-origin", headers: { Accept: "application/json" } });
-    if (!res.ok) return null;
-    return parseSite(await res.json());
-  } catch {
-    return null;
-  }
+export async function getSite(signal?: AbortSignal): Promise<Site | null> {
+  const reply = await pageRead("/api/lobby/status", { signal });
+  return reply?.status === 200 ? parseSite(reply.body) : null;
 }

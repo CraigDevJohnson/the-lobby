@@ -1,5 +1,6 @@
 // Calls to the site's /api/soccer routes, which forward to the
 // Let's Plan Soccer backend. Every answer shown on the page comes from there.
+import { pageRead } from "../pageReads.ts";
 import { gameWhen, type Division, type Game, type LastKnown, type NextSessionAnswer, type Problem, type TeamSummary } from "./logic.ts";
 import { heardLeague } from "./leagueStatus.ts";
 
@@ -19,12 +20,6 @@ export class ToolError extends Error {
   constructor(kind: FailureKind) {
     super(kind);
     this.kind = kind;
-  }
-}
-
-export class GatewayRefusal extends ToolError {
-  constructor() {
-    super("tool");
   }
 }
 
@@ -50,7 +45,19 @@ const KINDS: Record<string, FailureKind> = {
   icloud_denied: "denied",
 };
 
-async function call(path: string, init?: RequestInit): Promise<Response> {
+function failure(body: unknown): ToolError {
+  const code = body && typeof body === "object" && "code" in body ? body.code : null;
+  return new ToolError(typeof code === "string" && Object.hasOwn(KINDS, code) ? KINDS[code] : "tool");
+}
+
+async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await pageRead(`/api/soccer${path}`, { signal });
+  if (response?.status !== 200 || !response.body) throw failure(response?.body);
+  return response.body as T;
+}
+
+// Changes, downloads and Session links go straight to the site, once.
+async function call(path: string, init: RequestInit): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(`/api/soccer${path}`, { ...init, headers: { Accept: "application/json", ...init?.headers } });
@@ -58,14 +65,10 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
     throw new ToolError("tool");
   }
   if (res.ok) return res;
-  const body: { code?: unknown; error?: unknown } | null = await res.json().catch(() => null);
-  // The site's own 503s carry a code or error. A refusal before the site sees the request has neither.
-  if (res.status === 503 && body?.code === undefined && body?.error === undefined) throw new GatewayRefusal();
-  const code = typeof body?.code === "string" ? body.code : "";
-  throw new ToolError(KINDS[code] ?? "tool");
+  throw failure(await res.json().catch(() => null));
 }
 
-async function json<T>(path: string, init?: RequestInit): Promise<T> {
+async function json<T>(path: string, init: RequestInit): Promise<T> {
   const res = await call(path, init);
   try {
     return (await res.json()) as T;
@@ -96,8 +99,8 @@ async function fromTeamList<T>(read: Promise<T>): Promise<T> {
 
 // Whether the league's schedule service is answering, as far as the backend
 // knows.
-export async function leagueAnswering(): Promise<boolean> {
-  const { answering } = await json<{ answering?: boolean }>("/league");
+export async function leagueAnswering(signal?: AbortSignal): Promise<boolean> {
+  const { answering } = await read<{ answering?: boolean }>("/league", signal);
   if (typeof answering !== "boolean") throw new ToolError("tool");
   return answering;
 }
@@ -109,15 +112,15 @@ const post = (body: unknown): RequestInit => ({
 });
 
 export async function searchTeams(query: string, signal?: AbortSignal): Promise<TeamSummary[]> {
-  return (await fromTeamList(json<{ teams: TeamSummary[] }>(`/teams?q=${encodeURIComponent(query)}`, { signal }))).teams;
+  return (await fromTeamList(read<{ teams: TeamSummary[] }>(`/teams?q=${encodeURIComponent(query)}`, signal))).teams;
 }
 
 export async function listDivisions(signal?: AbortSignal): Promise<Division[]> {
-  return (await fromTeamList(json<{ divisions: Division[] }>("/divisions", { signal }))).divisions;
+  return (await fromTeamList(read<{ divisions: Division[] }>("/divisions", signal))).divisions;
 }
 
 export async function divisionTeams(divisionID: string, signal?: AbortSignal): Promise<TeamSummary[]> {
-  return (await fromTeamList(json<{ teams: TeamSummary[] }>(`/divisions/${encodeURIComponent(divisionID)}/teams`, { signal }))).teams;
+  return (await fromTeamList(read<{ teams: TeamSummary[] }>(`/divisions/${encodeURIComponent(divisionID)}/teams`, signal))).teams;
 }
 
 // lastKnown is set only on last known games, as on a Chosen Team.
@@ -137,7 +140,7 @@ function scheduleOf(answer: TeamAnswer): TeamSchedule {
 
 // One Team and every game the league lists for it.
 export async function loadTeam(teamID: string, signal?: AbortSignal): Promise<TeamSchedule> {
-  return scheduleOf(await fromLeague(json<TeamAnswer>(`/teams/${encodeURIComponent(teamID)}`, { signal })));
+  return scheduleOf(await fromLeague(read<TeamAnswer>(`/teams/${encodeURIComponent(teamID)}`, signal)));
 }
 
 // The same, or while the league is down the Team's last known games. Those
@@ -145,7 +148,7 @@ export async function loadTeam(teamID: string, signal?: AbortSignal): Promise<Te
 // a date or games is the outage it stands in for.
 export async function loadTeamOrLastKnown(teamID: string, signal?: AbortSignal): Promise<TeamSchedule> {
   const answer = await fromLeague(
-    json<TeamAnswer>(`/teams/${encodeURIComponent(teamID)}?last_known=true`, { signal }),
+    read<TeamAnswer>(`/teams/${encodeURIComponent(teamID)}?last_known=true`, signal),
     (a) => a.last_known === undefined,
   );
   const schedule = scheduleOf(answer);
@@ -164,7 +167,7 @@ const MATCHES: readonly string[] = ["follow", "ask", "none"];
 // The Teams in a later Session that may be this ended Session's Team. The
 // backend only suggests; nothing is added until the person chooses.
 export async function nextSession(teamID: string, signal?: AbortSignal): Promise<NextSessionAnswer> {
-  const a = await fromLeague(json<Partial<NextSessionAnswer>>(`/teams/${encodeURIComponent(teamID)}/next`, { signal }));
+  const a = await fromLeague(read<Partial<NextSessionAnswer>>(`/teams/${encodeURIComponent(teamID)}/next`, signal));
   if (!a.team || !a.match || !MATCHES.includes(a.match)) throw new ToolError("tool");
   return { team: a.team, match: a.match, teams: a.teams ?? [], similar: a.similar ?? [] };
 }
@@ -193,12 +196,15 @@ export type RememberedTeam = { name: string; team_ids: string[] };
 // teams, plus any Member link issued before daily calendar updates.
 export type MyCalendar = { url?: string; teams: RememberedTeam[] };
 
-async function mine(path: string, init?: RequestInit): Promise<MyCalendar> {
-  const a = await json<Partial<MyCalendar>>(`/me${path}`, init);
+function calendar(a: Partial<MyCalendar>): MyCalendar {
   return { url: a.url, teams: a.teams ?? [] };
 }
 
-export const getMyCalendar = (signal?: AbortSignal) => mine("", { signal });
+async function mine(path: string, init: RequestInit): Promise<MyCalendar> {
+  return calendar(await json<Partial<MyCalendar>>(`/me${path}`, init));
+}
+
+export const getMyCalendar = async (signal?: AbortSignal) => calendar(await read<Partial<MyCalendar>>("/me", signal));
 
 // Adds Teams to My calendar. With after, the one Team carries on that
 // Remembered team from an ended Session, as a follow does.
@@ -223,13 +229,8 @@ export type CalendarStatus = {
 };
 export type CalendarAdded = { added: number; updated: number; failed: number };
 
-const CALENDAR_STATUS_TIMEOUT_MS = 12_000;
-
 async function readCalendarStatus(provider: CalendarProvider, signal?: AbortSignal): Promise<CalendarStatus> {
-  const deadline = AbortSignal.timeout(CALENDAR_STATUS_TIMEOUT_MS);
-  const status = await json<CalendarStatus>(`/${provider}`, {
-    signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
-  });
+  const status = await read<CalendarStatus>(`/${provider}`, signal);
   if (
     typeof status?.available !== "boolean" ||
     typeof status.connected !== "boolean" ||

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref, type RefObject } from "react";
+import { useLatestRead } from "../useLatestRead";
 import { divisionTeams, listDivisions, loadTeamOrLastKnown, searchTeams, ToolError, type FailureKind, type TeamSchedule } from "./api";
 import { checkTeamID, divisionLabels, hasNoGamesLeft, isLastKnown, MAX_TEAMS, plural, type Division, type TeamSummary } from "./logic";
 import { Dots, LeagueDown, LeagueWarning, TeamDetails, ToolDown } from "./parts";
@@ -53,7 +54,7 @@ export function Finder({
   const matches = useRef<HTMLUListElement>(null);
 
   // Only the newest lookup may fill the list.
-  const latest = useRef(0);
+  const lookup = useLatestRead();
   const retry = useRef<() => void>(() => {});
   // Set when focus should follow to the way's first control once it can
   // take it: after switching ways, or after retrying the divisions.
@@ -66,16 +67,16 @@ export function Finder({
   const saysLeagueDown =
     (results.kind === "failed" && results.why === "league") || (mode === "division" && divisionsFailed === "league");
 
-  async function look(what: string, find: () => Promise<Results>) {
-    const id = ++latest.current;
+  async function look(what: string, find: (signal: AbortSignal) => Promise<Results>) {
+    const signal = lookup.start();
     retry.current = () => void look(what, find);
     setCollapsedAdd(null);
     setResults({ kind: "loading", what });
     try {
-      const found = await find();
-      if (id === latest.current) setResults(found);
+      const found = await find(signal);
+      if (!signal.aborted) setResults(found);
     } catch (err) {
-      if (id === latest.current) setResults({ kind: "failed", why: err instanceof ToolError ? err.kind : "tool" });
+      if (!signal.aborted) setResults({ kind: "failed", why: err instanceof ToolError ? err.kind : "tool" });
     }
   }
 
@@ -89,8 +90,8 @@ export function Finder({
       return;
     }
     setFieldError("");
-    void look("Searching for teams…", async () => {
-      const teams = await searchTeams(q);
+    void look("Searching for teams…", async (signal) => {
+      const teams = await searchTeams(q, signal);
       return teams.length ? { kind: "found", teams } : { kind: "none", mode: "name" };
     });
   }
@@ -105,9 +106,9 @@ export function Finder({
       return;
     }
     setFieldError("");
-    void look("Looking up that Team ID…", async () => {
+    void look("Looking up that Team ID…", async (signal) => {
       try {
-        const schedule = await loadTeamOrLastKnown(check.id);
+        const schedule = await loadTeamOrLastKnown(check.id, signal);
         return { kind: "found", teams: [schedule.team], schedule };
       } catch (err) {
         if (err instanceof ToolError && (err.kind === "gone" || err.kind === "invalid")) return { kind: "none", mode: "id" };
@@ -119,19 +120,23 @@ export function Finder({
   function browse(id: string) {
     setDivision(id);
     if (!id) {
-      latest.current++;
+      lookup.cancel();
       setResults({ kind: "idle" });
       return;
     }
-    void look("Loading that division’s teams…", async () => {
-      const teams = await divisionTeams(id);
+    void look("Loading that division’s teams…", async (signal) => {
+      const teams = await divisionTeams(id, signal);
       return teams.length ? { kind: "found", teams } : { kind: "none", mode: "division" };
     });
   }
 
   function loadDivisions() {
     setDivisionsFailed(null);
-    listDivisions().then(setDivisions, (err: unknown) => setDivisionsFailed(err instanceof ToolError ? err.kind : "tool"));
+    const signal = lookup.start();
+    listDivisions(signal).then(
+      (found) => { if (!signal.aborted) setDivisions(found); },
+      (err: unknown) => { if (!signal.aborted) setDivisionsFailed(err instanceof ToolError ? err.kind : "tool"); },
+    );
   }
 
   // Retry leaves with its notice, so focus follows to the list once it loads.
@@ -141,7 +146,7 @@ export function Finder({
   }
 
   function change(next: Mode) {
-    latest.current++;
+    lookup.cancel();
     switched.current = true;
     setMode(next);
     setFieldError("");

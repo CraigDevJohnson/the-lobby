@@ -2,7 +2,7 @@
 // request, all of it in memory and all of it one Member's. It asks who is
 // signed in before it shows a first note, when the page is shown again and
 // before it sends anything. Another Member, or nobody, drops the lot.
-import { readerOf } from "./launcherAccess.ts";
+import { readerOf } from "../me.ts";
 import {
   CHANGE_UNREAD,
   firstProblem,
@@ -16,7 +16,7 @@ import {
   type Field,
 } from "./notes.ts";
 import { getNotes, leaveNote, withdrawNote, type NoteChange, type NotesRead } from "./notesApi.ts";
-import { pageRead } from "./pageReads.ts";
+import { pageRead } from "../pageReads.ts";
 
 export type Card = {
   entry: Entry;

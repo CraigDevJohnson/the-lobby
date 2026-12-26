@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { cancelPageReads } from "../pageReads";
 import { Confirm } from "../Confirm";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
@@ -206,6 +207,7 @@ export function MinecraftAdmin() {
     if (id !== latest.current) return false;
     keepFocus();
     setState((s) => afterMods(s, answer));
+    if (access.current === "granted" && (answer.kind === "signed-out" || answer.kind === "denied")) cancelPageReads();
     if (answer.kind === "mods") setFirst((f) => firstSeen(f, answer.worlds));
     setRetryUnchanged(false);
     return true;
@@ -223,7 +225,7 @@ export function MinecraftAdmin() {
   const load = useCallback(async () => {
     const id = ++latest.current;
     let answer = await getMods();
-    if (needsGrantCheck(access.current, answer)) answer = await checkGrant();
+    if (id === latest.current && needsGrantCheck(access.current, answer)) answer = await checkGrant();
     return { answer, shown: show(answer, id) };
   }, [show]);
   const { checking, start, drop } = useRetry(load);
@@ -242,8 +244,10 @@ export function MinecraftAdmin() {
   const end = useCallback(
     (answer: ModsAnswer) => {
       overtake();
-      if (access.current === "granted") focusNext(() => problemTitle.current);
-      else keepFocus();
+      if (access.current === "granted") {
+        cancelPageReads();
+        focusNext(() => problemTitle.current);
+      } else keepFocus();
       setState((s) => afterMods(s, answer));
       setRetryUnchanged(false);
     },

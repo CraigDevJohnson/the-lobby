@@ -14,7 +14,7 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 - `mc-mods` switches a mod for one World, and says so under its switch for the rest of the visit.
 - `mc-mods-down` keeps Goals, Players, Operators and Backups when the mods can't be read, and says so in the Mods section.
 - `mc-access-page` settles who may see Minecraft Admin only on the site's own answers: an error page in front of the site neither shows a signed-out visitor the sections nor takes them from a Member who may see them.
-- `mc-busy` opens Minecraft Admin, and comes back to its tab, while the site takes only a few requests at a time. Every section loads. A read the site refuses is sent once more without a press. A section refused twice keeps its own Retry.
+- `mc-busy` opens Minecraft Admin, and comes back to its tab, while the site takes only a few requests at a time. Every section loads. A read the gateway refuses gets up to two retries without a press. A section refused three times keeps its own Retry.
 - `mc-slow` opens Minecraft Admin while the backend takes seconds to answer. The tabs and selected heading show without it, the Mods section says it is loading, and then the grid comes with no section failed. While only the mods are slow, the player and operator lists are there and no World is named by its id. A link to a switch goes to it once the mods arrive, and a sign-out in another tab takes the page as soon as this one is shown again.
 - `mc-stale` keeps a list that can't be read again, with a quiet line and Retry, and says so in the outcome.
 - `mc-access-lost` hands a section's signed-out or no-access answer to the page's own panel at once, without reading the mods again, so it holds when the mods are behind an error page.
@@ -171,7 +171,7 @@ lobby-verify browser click --role radio --name "Java Edition"
 The site's Lambda runs five requests at a time and refuses the rest. The Access stand-in can do the same. Use a fresh run, launched with `lobby-verify launch --sign-in`.
 
 - **How many reads.** Opening the page asks for eight reads here, in three steps. The mods and `/api/me` go first. The players and the operators follow once either of them shows the grant. A goal and a restore for each of the stand-in's two Worlds wait for the mods, which name the Worlds. A return to the tab asks for the same eight together. Production has three Worlds, so ten. The page has at most four of them on their way at once.
-- **The numbers.** `at=5` is the Lambda's own limit, and `hold=1000` keeps each read in its slot long enough for reads sent together to overlap. `at=3` refuses the fourth read, so it shows the second try. The page waits 1 to 1.5 seconds before that, and with `hold=60` the slots are free by then. All four second tries would have to arrive within 60 ms of each other for one to be refused again, which happens less than once in a hundred runs. `at=1&hold=2000` keeps the one slot past every second try, so all but one read is refused twice.
+- **The numbers.** `at=5` matches the site’s limit. With a one-second hold, reads sent together overlap. At three slots the fourth read is refused. Its slot stays taken in the page while it waits 1 to 1.5 seconds. A 60 ms hold leaves time for the other requests to finish before the retry. At one slot, a 10-second hold keeps that slot busy through three groups of retries, below the 12-second read deadline.
 - **Without the page's limit.** The browser opens at most six connections to one address, and that still shows the fault. With `at=5`, a page that sends every read at once has three refused on the return to the tab.
 
 ```sh
@@ -207,7 +207,7 @@ lobby-verify browser snapshot --full-page
 lobby-verify file access-stand-in.log --match "refused past the limit" --none
 lobby-verify file access-stand-in.log --match '"taken":4'
 lobby-verify file access-stand-in.log --match '"taken":5' --none
-# The site takes three at a time. The refused reads are sent once more, with no press.
+# With three slots, the page retries refusals without a press.
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=3&hold=60"
 lobby-verify browser open /minecraft/admin
 lobby-verify browser click --role tab --name "Backups"
@@ -219,8 +219,8 @@ lobby-verify browser expect --role heading --name "Creative operators"
 lobby-verify file access-stand-in.log --match '"path":"/api/' --match '"did":"forwarded"' --match '"taken"' --count 24 --timeout 10000
 lobby-verify browser expect --role button --text "Retry" --absent --timeout 1000
 lobby-verify file access-stand-in.log --match "refused past the limit"
-# The site takes one at a time. Reads refused twice fail, and each section keeps its own Retry.
-curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=1&hold=2000"
+# With one slot, reads refused three times fail and each section keeps its own Retry.
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=1&hold=10000"
 lobby-verify browser return
 lobby-verify browser expect --role button --name "Retry failed sections" --timeout 10000
 lobby-verify browser click --role tab --name "Mods"

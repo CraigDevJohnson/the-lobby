@@ -505,7 +505,7 @@ test("who can edit one list is asked by its id and reads back with the revision 
   const members = [{ email: "mom@example.test", name: "Mom", assigned: true }, { email: "aunt@example.test", assigned: false }];
   const sent = server(t, { revision: 4, members });
   const result = await loadEditors(list.id);
-  assert.deepEqual(sent.map(({ path, method }) => ({ path, method })), [{ path: `/api/wish/editors?id=${list.id}`, method: undefined }]);
+  assert.deepEqual(sent.map(({ path, method }) => ({ path, method })), [{ path: `/api/wish/editors?id=${list.id}`, method: "GET" }]);
   assert.equal(result.kind, "ok");
   assert.deepEqual(result.value, { revision: 4, members: [members[0], { ...members[1], name: undefined }] });
 });

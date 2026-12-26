@@ -5,7 +5,7 @@
 // read is left out rather than shown with made-up values.
 import type { Problem } from "./api";
 import { parsePlayers, type Lost } from "./adminTools.ts";
-import { pageRead } from "./pageReads.ts";
+import { pageRead } from "../pageReads.ts";
 
 // The ids the site proxy accepts for a world or a mod. Written out here, as
 // in logic.ts, so the tests can load this file on its own.

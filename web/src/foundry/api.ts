@@ -2,9 +2,11 @@
 // grants. The site checks the Member's access first, then asks the Foundry
 // backend; every status shown on the page comes from there, and so does the
 // answer to a start or stop.
+import { fetchMe } from "../me.ts";
+import { pageRead } from "../pageReads.ts";
 import { readAnswer, readChange, type Answer, type Change, type ChangeAnswer } from "./logic.ts";
 
-export async function fetchJSON(path: string, init?: RequestInit): Promise<{ status: number; body: unknown } | null> {
+export async function fetchJSON(path: string, init: RequestInit): Promise<{ status: number; body: unknown } | null> {
   let res: Response;
   try {
     res = await fetch(`/api/foundry${path}`, {
@@ -26,20 +28,18 @@ export async function fetchJSON(path: string, init?: RequestInit): Promise<{ sta
 
 // Foundry Admin reads the status through its own route, which needs the
 // foundry-admin grant, so a Member without it is told so there.
-export async function getStatus(admin = false): Promise<Answer> {
-  const res = await fetchJSON(admin ? "/admin/server" : "/server", { signal: AbortSignal.timeout(12_000) });
+export async function getStatus(admin = false, signal?: AbortSignal): Promise<Answer> {
+  const res = await pageRead(admin ? "/api/foundry/admin/server" : "/api/foundry/server", { signal });
   return res ? readAnswer(res.status, res.body) : { kind: "unavailable" };
 }
 
 // holdsFoundryAdmin says whether the signed-in Member also holds
 // foundry-admin, so the player page can point them to where Foundry is
 // started. Any failure is a no: the link is a shortcut, never the only way.
-export async function holdsFoundryAdmin(): Promise<boolean> {
+export async function holdsFoundryAdmin(signal?: AbortSignal): Promise<boolean> {
   try {
-    const res = await fetch("/api/me", { credentials: "same-origin", headers: { Accept: "application/json" } });
-    if (!res.ok) return false;
-    const me = (await res.json()) as { role?: unknown; tools?: unknown };
-    return me.role === "member" && Array.isArray(me.tools) && me.tools.includes("foundry-admin");
+    const me = await fetchMe(signal);
+    return me.role === "member" && !!me.tools?.includes("foundry-admin");
   } catch {
     return false;
   }

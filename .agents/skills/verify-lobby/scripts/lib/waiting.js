@@ -101,8 +101,11 @@ async function panels(cdp, origin, session) {
   const shared = await page.read('location.hash === "#goals" && document.activeElement.id === "sections"');
   await select("players");
   const draft = await page.read(`(${field})?.value`);
-  await page.read('history.back()');
-  const restored = await until(page, 'location.hash === "#goals" && !document.getElementById("panel-goals").hidden');
+  // Without a history entry for Goals, Back can leave the page for about:blank.
+  const { entries, currentIndex } = await page.send("Page.getNavigationHistory");
+  const backToGoals = entries[currentIndex - 1]?.url === `${origin}/minecraft/admin#goals`;
+  if (backToGoals) await page.read("history.back()");
+  const restored = backToGoals && await until(page, 'location.hash === "#goals" && !document.getElementById("panel-goals").hidden');
   await page.read('location.hash = "#add-player"');
   const adding = await until(page, 'document.activeElement.id === "add-player" && !document.getElementById("panel-players").hidden');
   return { selected, visible, hash, draft, shared, restored, adding, direct };
@@ -137,6 +140,23 @@ function listen(name) {
   new MutationObserver(again).observe(document.body, { childList: true, subtree: true, characterData: true });
 }
 
+// Keep one response in flight even when the page cancels it. This lets
+// the guard witness cancellation and still exercise a late answer.
+function arriveLate(prefix) {
+  const send = window.fetch;
+  window.cancelled = false;
+  window.fetch = async (path, init) => {
+    if (!path.startsWith(prefix) || init?.method !== "GET") return send(path, init);
+    const cancel = () => { window.cancelled = true; };
+    init.signal.addEventListener("abort", cancel);
+    try {
+      return await send(path, { ...init, signal: undefined });
+    } finally {
+      init.signal.removeEventListener("abort", cancel);
+    }
+  };
+}
+
 // left is a sign-out in another tab while the page has four reads on their way
 // and more waiting: what it draws and says from the return on. The restore
 // check is the last to answer. Of the others, the lists hold a player the page
@@ -146,6 +166,7 @@ async function left(cdp, origin, session, { turn, signOut, add, slowSite }) {
   await page.open("/minecraft/admin#backups");
   const check = '[...document.querySelectorAll("button")].find((each) => each.textContent.startsWith("Check for a result of Survival"))';
   await until(page, check);
+  await page.read(`(${arriveLate})("/api/minecraft/admin/restore?world=survival")`);
   await turn("restore-restored?world=survival");
   await add("LatePlayer");
   await turn("slow?ms=4000");
@@ -167,7 +188,7 @@ async function left(cdp, origin, session, { turn, signOut, add, slowSite }) {
   const early = (await page.read(answers("/admin/restore?world=survival"))) === before.checks;
   await until(page, `${answers("/admin/restore?world=survival")} > ${before.checks}`);
   await sleep(100);
-  return { lists, early, ...(await page.read("window.heard")), asks: await page.read(SIGN_IN) };
+  return { lists, early, cancelled: await page.read("window.cancelled"), ...(await page.read("window.heard")), asks: await page.read(SIGN_IN) };
 }
 
 // returned is a sign-out in another tab and then a sign-in, all while a read of
@@ -177,7 +198,7 @@ async function returned(cdp, origin, session, { turn, signOut, signIn, bySwitch 
   const slow = () => turn("slow?ms=5000&path=/mods");
   const toggle = 'document.querySelector(".mca-grid [role=switch]")';
   if (!bySwitch) await slow();
-  const page = await tab(cdp, origin, session, WINDOWS[0]);
+  const page = await tab(cdp, origin, session, WINDOWS[0], `(${arriveLate})("/api/minecraft/mods");`);
   await page.open("/minecraft/admin");
   if (bySwitch) {
     await until(page, toggle);

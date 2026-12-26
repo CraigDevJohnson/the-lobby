@@ -1,3 +1,5 @@
+import { pageRead, type Read } from "../pageReads.ts";
+
 export type ListKind = "personal" | "managed";
 
 export const priorities = ["high", "normal", "low"] as const;
@@ -285,21 +287,30 @@ function parseShared(value: unknown): SharedList | null {
   return wishes && links && { name: value.name, notes: value.notes ?? "", links, wishes };
 }
 
+function answer<T>(ok: boolean, value: unknown, parse: (value: unknown) => T | null): Answer<T> {
+  if (ok) {
+    const parsed = parse(value);
+    return parsed === null ? unavailable : { kind: "ok", value: parsed };
+  }
+  if (record(value) && typeof value.code === "string" && typeof value.message === "string") {
+    return { kind: "problem", code: value.code, message: value.message };
+  }
+  return unavailable;
+}
+
+async function load<T>(target: Read, signal: AbortSignal | undefined, parse: (value: unknown) => T | null): Promise<Answer<T>> {
+  const reply = await pageRead(target, { signal });
+  return reply ? answer(reply.status === 200, reply.body, parse) : unavailable;
+}
+
 async function request<T>(path: string, options: RequestInit, parse: (value: unknown) => T | null): Promise<Answer<T>> {
   try {
     const response = await fetch(path, { credentials: "same-origin", cache: "no-store", ...options });
     const value: unknown = response.status === 204 ? undefined : await response.json();
-    if (response.ok) {
-      const parsed = parse(value);
-      return parsed === null ? unavailable : { kind: "ok", value: parsed };
-    }
-    if (record(value) && typeof value.code === "string" && typeof value.message === "string") {
-      return { kind: "problem", code: value.code, message: value.message };
-    }
+    return answer(response.ok, value, parse);
   } catch {
     return unavailable;
   }
-  return unavailable;
 }
 
 function json(method: "POST" | "PUT" | "DELETE", body: unknown): RequestInit {
@@ -311,7 +322,7 @@ function trimmed(value: string | undefined): string | undefined {
 }
 
 export function loadFamily(signal?: AbortSignal) {
-  return request("/api/wish", { signal }, parseFamily);
+  return load("/api/wish", signal, parseFamily);
 }
 
 export function saveList({ id, kind, name, notes, links, revision, wishes }: ListInput) {
@@ -358,7 +369,7 @@ export function moveWishToList(from: ListDetails, to: ListDetails, wishID: strin
 }
 
 export function loadEditors(listID: string, signal?: AbortSignal) {
-  return request(`/api/wish/editors?id=${listID}`, { signal }, parseCandidates);
+  return load(`/api/wish/editors?id=${listID}`, signal, parseCandidates);
 }
 
 export function setEditors(listID: string, revision: number, emails: string[]) {
@@ -374,7 +385,7 @@ export function setHold(listID: string, wishID: string, action: HoldAction) {
 }
 
 export function loadShared(token: string, signal?: AbortSignal) {
-  return request("/api/wish/shared", { ...json("POST", { token }), signal }, parseShared);
+  return load({ sharedList: token }, signal, parseShared);
 }
 
 export function setSharedPurchase(token: string, wishID: string, change: PurchaseChange) {

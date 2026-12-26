@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLatestRead } from "../useLatestRead";
+import { cancelPageReads } from "../pageReads";
 import { Confirm } from "../Confirm";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
@@ -169,6 +171,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
       if (!next) {
         // Signed out, no access, or no backend: nothing about Foundry stays.
         // An access check that failed only hides it until Retry's answer.
+        if (shown.current && (answer.kind === "signed-out" || answer.kind === "denied")) cancelPageReads();
         current.current = forget(current.current, answer);
         shown.current = null;
         setPicture(current.current);
@@ -191,12 +194,13 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
 
   // check also says whether its answer is the one on screen, as a newer call
   // may have overtaken it.
+  const statusRead = useLatestRead();
   const check = useCallback(async () => {
     const id = ++latest.current;
-    const answer = await getStatus(admin);
+    const answer = await getStatus(admin, statusRead.start());
     apply(answer, id);
     return { answer, shown: id === latest.current };
-  }, [admin, apply]);
+  }, [admin, apply, statusRead]);
 
   // age shows what the page can honestly say as of now, and says it if that
   // changed: a confirmed state nothing has confirmed again for a while reads
@@ -222,13 +226,11 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
 
   useEffect(() => {
     if (admin) return;
-    let live = true;
-    void holdsFoundryAdmin().then((yes) => {
-      if (live) setCanStart(yes);
+    const request = new AbortController();
+    void holdsFoundryAdmin(request.signal).then((yes) => {
+      if (!request.signal.aborted) setCanStart(yes);
     });
-    return () => {
-      live = false;
-    };
+    return () => request.abort();
   }, [admin]);
 
   const avail = view.kind === "foundry" ? availability(picture, now) : null;
@@ -358,7 +360,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     async (of: Change, answer: ChangeAnswer, id: number) => {
       if (answer.kind === "refused") {
         const checkId = ++latest.current;
-        const status = await getStatus(admin);
+        const status = await getStatus(admin, statusRead.start());
         const reason = refusalSaid(answer);
         // The stop's question goes with a refused stop. If focus was still
         // in it and Stop Foundry is still offered, focus goes back there;
@@ -394,7 +396,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
       // arrived; a screen reader hears the same, not a failed check.
       if (unsure && id === latest.current) say(unsureMessage(of));
     },
-    [admin, apply, noteFocus, say],
+    [admin, apply, noteFocus, say, statusRead],
   );
 
   // A start or a stop waits for Check again's answer, so it acts on the
@@ -405,8 +407,9 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     setRequest({ kind: "asking", of: "start" });
     say("Asking Foundry to start.");
     const id = ++latest.current;
+    statusRead.cancel();
     await settle("start", await startServer(), id);
-  }, [request, refreshing, settle, say]);
+  }, [request, refreshing, settle, say, statusRead]);
 
   // Stop Foundry asks first; nothing is sent until the question is answered.
   const confirmStop = useCallback(() => {
@@ -427,8 +430,9 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     setRequest({ kind: "asking", of: "stop" });
     say("Asking Foundry to stop.");
     const id = ++latest.current;
+    statusRead.cancel();
     await settle("stop", await stopServer(), id);
-  }, [request, refreshing, settle, say]);
+  }, [request, refreshing, settle, say, statusRead]);
 
   // Retry likewise keeps focus, and says and shows it when access still
   // can't be checked.

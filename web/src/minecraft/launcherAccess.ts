@@ -1,27 +1,12 @@
 import { useEffect, useState } from "react";
-import type { Me } from "../me.ts";
+import { readerOf } from "../me.ts";
 import type { GrantAnswer } from "./mods.ts";
-import { accessCheck, pageRead, type Reply } from "./pageReads.ts";
+import { accessCheck, pageRead, type Reply } from "../pageReads.ts";
 import { useShownAgain } from "./useShownAgain.ts";
 
 export type Held = { launcher: boolean; admin: GrantAnswer };
 
 const UNKNOWN: Held = { launcher: false, admin: null };
-
-// readerOf is who GET /api/me says is asking. Only an answer the site gives
-// counts: whoami in internal/web/web.go. A Visitor's is a role and nothing
-// else. A Member's always has an address, and leaves tools out when they have
-// none. Anything else is null, which settles nothing.
-export function readerOf(reply: Reply): Me | null {
-  if (reply?.status !== 200) return null;
-  const { role, email, tools, ...more } = (reply.body ?? {}) as Record<string, unknown>;
-  if (Object.keys(more).length) return null;
-  if (role === "visitor" && email === undefined && tools === undefined) return { role };
-  if (role !== "member" || typeof email !== "string" || !email) return null;
-  if (tools === undefined) return { role, email };
-  if (!Array.isArray(tools) || !tools.length || !tools.every((id) => typeof id === "string")) return null;
-  return { role, email, tools };
-}
 
 function grantsHeld(reply: Reply): Held {
   const who = readerOf(reply);

@@ -2,7 +2,7 @@
 // the site's /api/minecraft/admin routes, which check the minecraft-admin
 // grant first (docs/minecraft-backend.md). Nothing here guesses: an entry the
 // page can't read is left out.
-import { pageRead } from "./pageReads.ts";
+import { pageRead } from "../pageReads.ts";
 
 const ID = /^[a-z][a-z0-9-]{0,31}$/;
 const ARCHIVE = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z\.tar\.gz$/;
