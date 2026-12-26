@@ -129,6 +129,8 @@ The menu names and roles were checked on 2026-12-24 against Cloudflare's pages o
 
 A site the family filter blocks on an iPad shows a page that says "This site is blocked by the family filter. Ask a parent if you need it for school.", with the policy's reason (#284). Three things make it: the block page in the Gateway settings, `block_page_enabled` and a reason on the kids' two block policies (`infra/zero-trust`), and the Gateway root certificate in the kids' profile, which lets Safari accept the page. The iPads send nothing through the Gateway proxy, so the certificate lets nothing on them be inspected. The adults' policy shows no block page.
 
+Keep the block page logo on [GitHub](https://raw.githubusercontent.com/CraigDevJohnson/the-lobby/main/web/public/icon-512.png) (#406). Cloudflare's Hotlink Protection blocks the image when the block page loads it from The Lobby. Using GitHub keeps that protection in place. If you move or rename `web/public/icon-512.png` on `main`, update the logo URL in Zero Trust under Reusable components > Custom pages > Gateway block page. A missing logo doesn't affect blocking.
+
 For iPads that got their profile before #284, in this order:
 
 1. Deploy the site, then download the new `kids-ipad.mobileconfig` on the Mac and add it to each iPad in Configurator (section 6). Nothing changes on the iPad yet.
