@@ -31,25 +31,36 @@ function pause(signal: AbortSignal) {
   });
 }
 
-async function send(read: Read, stop: AbortSignal, { timeoutMs = 12_000, get = fetch }: Options): Promise<Reply> {
+async function request(read: Read, get: typeof fetch, signal: AbortSignal) {
   const shared = typeof read !== "string";
   const path = shared ? "/api/wish/shared" : read;
+  const res = await get(path, {
+    method: shared ? "POST" : "GET",
+    mode: "same-origin",
+    credentials: "same-origin",
+    cache: "no-store",
+    redirect: "error",
+    headers: { Accept: "application/json", ...(shared && { "Content-Type": "application/json" }) },
+    ...(shared && { body: JSON.stringify({ token: read.sharedList }) }),
+    signal,
+  });
+  if (signal.aborted) return null;
+  const body: unknown = await res.json().catch(() => null);
+  return { res, body };
+}
+
+async function send(read: Read, stop: AbortSignal, { timeoutMs = 12_000, get = fetch }: Options): Promise<Reply> {
   for (let attempt = 1; !stop.aborted; attempt++) {
     // The deadline starts at dispatch, includes the body and is fresh on each try.
-    const signal = AbortSignal.any([stop, AbortSignal.timeout(timeoutMs)]);
+    const deadline = AbortSignal.timeout(timeoutMs);
+    const signal = AbortSignal.any([stop, deadline]);
+    // A cancelled fetch can still be in flight. Keep its slot until it settles
+    // or the deadline expires, even if the transport ignores the abort.
+    const expired = new Promise<null>((resolve) => deadline.addEventListener("abort", () => resolve(null), { once: true }));
     try {
-      const res = await get(path, {
-        method: shared ? "POST" : "GET",
-        mode: "same-origin",
-        credentials: "same-origin",
-        cache: "no-store",
-        redirect: "error",
-        headers: { Accept: "application/json", ...(shared && { "Content-Type": "application/json" }) },
-        ...(shared && { body: JSON.stringify({ token: read.sharedList }) }),
-        signal,
-      });
-      const body: unknown = await res.json().catch(() => null);
-      if (signal.aborted) return null;
+      const reply = await Promise.race([request(read, get, signal), expired]);
+      if (!reply || signal.aborted) return null;
+      const { res, body } = reply;
       if (attempt === 3 || !gatewayRefused(res, body)) return { status: res.status, body };
     } catch {
       return null;

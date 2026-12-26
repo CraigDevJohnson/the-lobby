@@ -1,13 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { getMyCalendar, loadTeam } from "./soccer/api";
 import { fieldName, gameWhen, matchup } from "./soccer/logic";
-import { anyGone, dayText, weekChecker, weekView, whyNot, type WeekCheck, type WeekReads } from "./soccer/week";
-
-const READS: WeekReads = {
-  saved: async (signal) => (await getMyCalendar(signal)).teams,
-  games: async (teamID, signal) => (await loadTeam(teamID, signal)).games,
-};
+import { anyGone, dayText, weekChecker, weekView, whyNot, type WeekCheck } from "./soccer/week";
 
 // Next games on the Let's Plan Soccer tile (#241): one press reads the
 // Member's Remembered teams and shows their games on the next seven Boise
@@ -18,7 +12,7 @@ const READS: WeekReads = {
 // failed access check unmounts it: the reads stop, and no answer still on its
 // way has anywhere to put a result back.
 export function NextGames() {
-  const [checker] = useState(() => weekChecker(READS));
+  const [checker] = useState(weekChecker);
   const check = useSyncExternalStore(checker.subscribe, checker.get, checker.get);
   const opener = useRef<HTMLButtonElement>(null);
 

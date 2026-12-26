@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fetchGlance } from "../glance.ts";
 import { ToolError } from "./api.ts";
 import { gameWhen, type Game } from "./logic.ts";
 import {
@@ -535,31 +536,75 @@ test("a failed read says why, in the page's terms", async () => {
   ]);
 });
 
-test("a read that hangs ends as a failure, whether or not it listens", async () => {
-  const stopped: string[] = [];
-  const reads: WeekReads = {
-    // Never answers, and ignores being told to stop.
-    saved: () => new Promise(() => {}),
-    games: (id, signal) =>
-      new Promise((_, reject) => {
-        signal.addEventListener("abort", () => {
-          stopped.push(id);
-          reject(new Error("stopped"));
-        });
-      }),
+function clock(t: TestContext) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    const timer = new AbortController();
+    setTimeout(() => timer.abort(new DOMException("Timed out", "TimeoutError")), ms);
+    return timer.signal;
+  });
+  return async (ms: number) => {
+    t.mock.timers.tick(ms);
+    await new Promise<void>((resolve) => setImmediate(resolve));
   };
-  const checker = weekChecker(reads, 20);
+}
+
+test("waiting for the Lobby's live lines does not shorten the fourth Team's deadline", async (t) => {
+  const tick = clock(t);
+  const ids = ["910401", "910402", "910301", "910302"];
+  const sent: string[] = [];
+  t.mock.method(globalThis, "fetch", async (path: string) => {
+    if (path === "/api/lobby/glance") {
+      await new Promise((done) => setTimeout(done, 6000));
+      return Response.json({ lines: {} });
+    }
+    if (path === "/api/soccer/me") return Response.json({ teams: ids.map((id) => ({ name: id, team_ids: [id] })) });
+    const id = path.split("/").at(-1)!;
+    sent.push(id);
+    await new Promise((done) => setTimeout(done, 7000));
+    return Response.json({ teams: [{ id }], games: [] });
+  });
+  const glance = fetchGlance();
+  const checker = weekChecker();
   checker.check();
-  await sleep(60);
+  await tick(0);
+  assert.deepEqual(sent, ids.slice(0, 3));
+  await tick(6000);
+  await glance;
+  assert.deepEqual(sent, ids);
+  await tick(1000);
+  assert.deepEqual(states(checker.get()), ["910401 ready", "910402 ready", "910301 ready", "910302 loading"]);
+  await tick(6000);
+  assert.deepEqual(states(checker.get()), ids.map((id) => `${id} ready`));
+});
+
+test("a read that hangs ends as a failure, whether or not it listens", async (t) => {
+  const tick = clock(t);
+  const stopped: string[] = [];
+  let first = true;
+  t.mock.method(globalThis, "fetch", (path: string, { signal }: RequestInit) => {
+    if (first) {
+      first = false;
+      return new Promise(() => {});
+    }
+    if (path === "/api/soccer/me") return Promise.resolve(Response.json({ teams: SAVED.slice(0, 1) }));
+    return new Promise((_, reject) => {
+      signal!.addEventListener("abort", () => {
+        stopped.push(path);
+        reject(new Error("stopped"));
+      });
+    });
+  });
+  const checker = weekChecker();
+  checker.check();
+  await tick(12_000);
   assert.deepEqual(checker.get(), { kind: "teams", state: "failed" });
 
-  const io = fakeReads();
-  const second = weekChecker({ saved: io.reads.saved, games: reads.games }, 20);
-  second.check();
-  await io.answer("saved", SAVED.slice(0, 1));
-  await sleep(60);
-  assert.deepEqual(stopped, ["910401"]);
-  const check = second.get();
+  checker.retry();
+  await tick(0);
+  await tick(12_000);
+  assert.deepEqual(stopped, ["/api/soccer/teams/910401"]);
+  const check = checker.get();
   assert.deepEqual(check.kind === "games" && check.teams.map((t) => t.read), [{ state: "failed", problem: "tool" }]);
 });
 

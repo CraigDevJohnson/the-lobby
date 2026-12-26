@@ -115,6 +115,36 @@ test("a read keeps its slot until its whole answer has arrived", async (t) => {
   assert.equal(paths().at(-1), "/5");
 });
 
+test("cancelling a body still arriving does not start a fifth request", async (t) => {
+  const { sent, paths } = site(t);
+  const { read } = createPageReads();
+  const stop = new AbortController();
+  const first = follow(read("/1", { signal: stop.signal }));
+  for (const path of ["/2", "/3", "/4", "/5"]) void read(path);
+  const finish = await sent[0].begin(200);
+  stop.abort();
+  await settled();
+  assert.equal(sent.length, 4);
+  await finish();
+  assert.equal(first.answer, null);
+  assert.equal(paths().at(-1), "/5");
+});
+
+test("a body that ignores its deadline releases the slot and cannot finish the read twice", async (t) => {
+  const { sent, paths } = site(t);
+  const { read } = createPageReads();
+  const first = follow(read("/1"));
+  for (const path of ["/2", "/3", "/4", "/5", "/6"]) void read(path);
+  const finish = await sent[0].begin(200);
+  await sent[0].expire();
+  assert.equal(first.answer, null);
+  assert.equal(paths().at(-1), "/5");
+  await finish();
+  assert.equal(paths().at(-1), "/5");
+  await sent[1].answer(200);
+  assert.equal(paths().at(-1), "/6");
+});
+
 test("two reads of one address are two requests, and the browser holds neither for the other", (t) => {
   const { sent, paths } = site(t);
   const { read } = createPageReads();
