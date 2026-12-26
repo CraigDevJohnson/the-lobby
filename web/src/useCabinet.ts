@@ -516,6 +516,10 @@ function setup(root: HTMLElement): Cabinet {
   // stay readable throughout. The rest of the lobby goes inert underneath,
   // so neither the pointer nor the keyboard reaches what the screen hides.
   function launch() {
+    if (still()) {
+      reset();
+      return;
+    }
     const card = launching;
     const screenEl = overlay();
     const edge = screenEl?.querySelector<HTMLElement>(".cabinet-launch-edge");
@@ -748,7 +752,11 @@ function setup(root: HTMLElement): Cabinet {
     [screen, "click", onClick as EventListener],
     [screen, "animationend", onAnimationEnd as EventListener],
     [marquee, "animationend", onFlashEnd as EventListener],
-    [reduced, "change", () => light({ still: still() })],
+    [reduced, "change", () => {
+      const reduceMotion = still();
+      light({ still: reduceMotion });
+      if (reduceMotion && launching) reset();
+    }],
     [window, "pageshow", onPageShow as EventListener],
   ];
   for (const [target, type, fn, options] of on) target.addEventListener(type, fn, options);
