@@ -1,3 +1,4 @@
+import { AdminIcon } from "../AdminIcon";
 import { useCallback, useEffect, useState } from "react";
 import { TOOLS } from "../tools";
 import { backendWords, calendarWords, getSite, siteLead, versionWords, type Site } from "./site";
@@ -54,7 +55,7 @@ export function SiteCard() {
   return (
     <section className="mcx la-site" aria-labelledby="la-site-title">
       <h2 id="la-site-title" className="mcx-title">
-        Site
+        <AdminIcon name="site" />Site
       </h2>
       <p className="mcx-lead">{siteLead(window.location.host, site?.environment ?? "")}</p>
       {site === undefined && <p className="mcx-quiet">Checking the site…</p>}

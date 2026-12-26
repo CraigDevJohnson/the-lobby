@@ -17,7 +17,7 @@ const { ROOT, sleep } = require("./run");
 const { launchBrowser } = require("./browser");
 const { look } = require("./fit");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
-const { stays, shown, left, returned } = require("./waiting");
+const { panels, stays, shown, left, returned } = require("./waiting");
 const { answered } = require("./recap");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
@@ -1151,6 +1151,15 @@ async function waiting(bench) {
   const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
   bench.closing.push(() => cdp.close());
 
+  const tabs = await panels(cdp, edge.url, admin);
+  bench.is("waiting: Goals alone is visible after selection", tabs.visible.join() === "panel-goals", tabs);
+  bench.is("waiting: Goals is marked selected", tabs.selected === "tab-goals", tabs);
+  bench.is("waiting: the address follows the tab", tabs.hash === "#goals", tabs);
+  bench.is("waiting: Back returns to Goals after using Back to sections", tabs.shared && tabs.restored, tabs);
+  bench.is("waiting: a direct visit focuses the player field once loaded", tabs.direct, tabs);
+  bench.is("waiting: the add-player link opens Players and focuses the field", tabs.adding, tabs);
+  bench.is("waiting: a player draft survives a tab change", tabs.draft === "DraftPlayer", tabs);
+
   const held = async (what, seen) => {
     bench.is(`waiting: control, ${what} while the page was open`, seen.every((each) => each.waited), seen);
     for (const { size, stay, moved } of seen) bench.is(`waiting: what is in use stays put as ${what}, ${size}`, stay, `it moved ${moved} px`);
@@ -1159,16 +1168,16 @@ async function waiting(bench) {
   const heading = (id) => `document.getElementById("${id}")`;
   const goals = '[...document.querySelectorAll(".mcg-admin button")].length === 2 && document.querySelector(".mca-grid [role=switch]")';
   await turn("slow?ms=2000&path=/mods");
-  const first = await stays(cdp, edge.url, admin, { use: field, then: goals });
+  const first = await stays(cdp, edge.url, admin, { route: "/minecraft/admin#players", use: field, then: goals });
   await held("the mods and the goals arrive", first);
-  for (const { size, goals: under } of first) bench.is(`waiting: Goals is below the window until the mods arrive, ${size}`, under >= 0, `${under} px below`);
+  for (const { size, isolated } of first) bench.is(`waiting: Players alone is visible before mods arrive, ${size}`, isolated, size);
   await held("the mods arrive after a scroll from the address's section", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#players", use: heading("players"), wheel: -120, then: goals }));
   await turn("slow?ms=2000&path=/server/");
-  await held("the players and operators arrive", await stays(cdp, edge.url, admin, { use: heading("backups"), then: 'document.querySelector("section[aria-labelledby=players] .mcx-item") && document.querySelector("section[aria-labelledby=operators] select")' }));
+  await held("the players and operators arrive", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#backups", use: heading("backups"), then: 'document.querySelector("section[aria-labelledby=players] .mcx-item") && document.querySelector("section[aria-labelledby=operators] select")' }));
   await turn("mods-down");
   await turn("operators-down");
   await turn("slow?ms=2000");
-  await held("two reads fail", await stays(cdp, edge.url, admin, { use: heading("players"), then: 'document.getElementById("retry-failed")' }));
+  await held("two reads fail", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#players", use: heading("players"), then: 'document.getElementById("retry-failed")' }));
   for (const name of ["mods-up", "operators-up", "slow-off"]) await turn(name);
 
   const granted = await shown(cdp, edge.url, admin);

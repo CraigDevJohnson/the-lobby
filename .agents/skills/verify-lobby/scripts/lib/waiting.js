@@ -70,13 +70,42 @@ async function stays(cdp, origin, session, { route = "/minecraft/admin", use, wh
         await page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 200, y: 400, deltaX: 0, deltaY: wheel });
         await page.settle(1000);
       }
-      const goals = await page.read(`document.getElementById("goals").getBoundingClientRect().top + scrollY - innerHeight`);
+      const isolated = await page.read(`document.querySelectorAll("main > section.mcx:not([hidden])").length === 1 &&
+        Boolean((${use}).getClientRects().length)`);
       await page.read(`(${watch})(${use})`);
       const came = await until(page, then);
       const { moved } = await page.read("window.seen");
-      return { size: size.join(" by "), waited: early && came, moved, goals, stay: moved <= 2 };
+      return { size: size.join(" by "), waited: early && came, moved, isolated, stay: moved <= 2 && isolated };
     }),
   );
+}
+
+// Selecting a panel must not throw away a draft, even when the tab is hidden.
+async function panels(cdp, origin, session) {
+  const page = await tab(cdp, origin, session, WINDOWS[0]);
+  await page.open("/minecraft/admin#add-player");
+  const direct = await until(page, 'document.activeElement.id === "add-player"');
+  const field = 'document.getElementById("add-player")';
+  await page.read(`(${field}).focus()`);
+  await page.send("Input.insertText", { text: "DraftPlayer" });
+  const select = async (id) => {
+    await page.read(`document.getElementById("tab-${id}").click()`);
+    await page.settle();
+  };
+  await select("goals");
+  const selected = await page.read('document.querySelector("[aria-selected=true]")?.id');
+  const visible = await page.read('[...document.querySelectorAll("main > section.mcx")].filter(el => el.getClientRects().length).map(el => el.id)');
+  const hash = await page.read("location.hash");
+  await page.read('document.querySelector("#panel-goals .mcx-back").click()');
+  await page.settle();
+  const shared = await page.read('location.hash === "#goals" && document.activeElement.id === "sections"');
+  await select("players");
+  const draft = await page.read(`(${field})?.value`);
+  await page.read('history.back()');
+  const restored = await until(page, 'location.hash === "#goals" && !document.getElementById("panel-goals").hidden');
+  await page.read('location.hash = "#add-player"');
+  const adding = await until(page, 'document.activeElement.id === "add-player" && !document.getElementById("panel-players").hidden');
+  return { selected, visible, hash, draft, shared, restored, adding, direct };
 }
 
 // shown says whether the page ever showed a section while the mods' answer,
@@ -102,7 +131,7 @@ function listen(name) {
   window.heard = { said: [], drawn: false, ended: null };
   const again = () => {
     for (const line of document.querySelectorAll("[role=status]")) if (line.textContent && window.heard.said.at(-1) !== line.textContent) window.heard.said.push(line.textContent);
-    window.heard.drawn ||= document.body.innerText.includes(name);
+    window.heard.drawn ||= document.body.textContent.includes(name);
     if (document.querySelector("main > .lobby-problem")) window.heard.ended ??= Math.round(performance.now() - from);
   };
   new MutationObserver(again).observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -114,7 +143,7 @@ function listen(name) {
 // has never shown, and answer while /api/me is on its way.
 async function left(cdp, origin, session, { turn, signOut, add, slowSite }) {
   const page = await tab(cdp, origin, session, WINDOWS[0]);
-  await page.open("/minecraft/admin");
+  await page.open("/minecraft/admin#backups");
   const check = '[...document.querySelectorAll("button")].find((each) => each.textContent.startsWith("Check for a result of Survival"))';
   await until(page, check);
   await turn("restore-restored?world=survival");
@@ -169,4 +198,4 @@ async function returned(cdp, origin, session, { turn, signOut, signIn, bySwitch 
   return { asked, listed: await page.read(`Boolean(${toggle})`), reads: (await page.read(answers("/api/minecraft/mods"))) - before };
 }
 
-module.exports = { tab, until, stays, shown, left, returned };
+module.exports = { tab, until, panels, stays, shown, left, returned };

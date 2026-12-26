@@ -35,7 +35,7 @@ export class HoldPlace extends Component<{ on: readonly unknown[]; among?: strin
     if (!focused && window.scrollY === 0) return null;
     const root = document.documentElement;
     const headings = among ? [...document.querySelectorAll(among)] : sectionIds.flatMap((id) => document.getElementById(id) ?? []);
-    return spotToHold(focused, headings.map(spot), {
+    return spotToHold(focused, headings.filter((el) => el.getClientRects().length).map(spot), {
       top: parseFloat(getComputedStyle(root).scrollPaddingTop) || 0,
       bottom: root.clientHeight,
     });

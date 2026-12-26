@@ -46,7 +46,7 @@ import {
 } from "./mods";
 import { STILL_NO_ACCESS } from "./logic";
 import { arrivalSection, countsFit, FIND_KEYS, findModShortcut } from "./adminNav";
-import { AdminSection, DisclosureMark, SectionLinks } from "./AdminSection";
+import { AdminSection, AdminTabs, DisclosureMark, usePanel } from "./AdminSection";
 import { AdminTools } from "./AdminToolsPanel";
 import { HoldPlace } from "./HoldPlace";
 import { announcer } from "./announce";
@@ -305,8 +305,7 @@ export function MinecraftAdmin() {
 
   // The first fragment may arrive before the grant check renders its heading.
   // History can restore scroll position without restoring keyboard focus.
-  // The mods' first answer changes the height above every other section, and
-  // brings the switch a #mod- fragment names, so the page goes there again
+  // The mods answer brings the switch a #mod- fragment names. Revisit it
   // unless the Member has done something since.
   const answered = mods !== null;
   const movedOn = useRef(false);
@@ -330,7 +329,7 @@ export function MinecraftAdmin() {
     movedOn.current = false;
     const follow = () => {
       movedOn.current = false;
-      focusFragment();
+      focusFragment()?.scrollIntoView();
     };
     const move = () => {
       movedOn.current = true;
@@ -438,6 +437,7 @@ export function MinecraftAdmin() {
   const columns = mods?.kind === "listed" ? mods.worlds.length : 0;
   const skipToMods = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (modsTitle.current?.closest("[hidden]")) return;
     event.preventDefault();
     modsTitle.current?.focus();
   };
@@ -524,71 +524,71 @@ export function MinecraftAdmin() {
           </Problem>
         )}
 
-        {granted && <SectionLinks />}
-
         {granted && (
-          <FailedSections retryMods={scene === "mods-unavailable" && !pending ? retryMods : undefined}>
-            <AdminSection
-              id="mods"
-              lead="Changes apply the next time each world starts."
-              titleRef={modsTitle}
-              className="mca-mods"
-            >
-              {scene === "mods-loading" && <p className="mcx-quiet mca-mods-loading">Loading the mods…</p>}
+          <AdminTabs>
+            <FailedSections retryMods={scene === "mods-unavailable" && !pending ? retryMods : undefined}>
+              <AdminSection
+                id="mods"
+                lead="Changes apply the next time each world starts."
+                titleRef={modsTitle}
+                className="mca-mods"
+              >
+                {scene === "mods-loading" && <p className="mcx-quiet mca-mods-loading">Loading the mods…</p>}
 
-              {scene === "mods-unavailable" && (
-                <Problem
-                  titleRef={problemTitle}
-                  className="mca-notice"
-                  title="We can’t load the mods right now."
-                  detail={modsNotice(mods)}
-                >
-                  {retryButton(false)}
-                  {retryUnchanged && !checking && <p className="mc-rechecked" aria-hidden="true">{STILL_UNAVAILABLE}</p>}
-                </Problem>
-              )}
+                {scene === "mods-unavailable" && (
+                  <Problem
+                    titleRef={problemTitle}
+                    className="mca-notice"
+                    title="We can’t load the mods right now."
+                    detail={modsNotice(mods)}
+                  >
+                    {retryButton(false)}
+                    {retryUnchanged && !checking && <p className="mc-rechecked" aria-hidden="true">{STILL_UNAVAILABLE}</p>}
+                  </Problem>
+                )}
 
-              {scene === "no-worlds" && (
-                <Problem titleRef={problemTitle} className="mca-notice" title={NO_WORLDS.title} detail={NO_WORLDS.detail} calm>
-                  {retryButton(false)}
-                  {retryUnchanged && !checking && <p className="mc-rechecked" aria-hidden="true">{NO_WORLDS.still}</p>}
-                </Problem>
-              )}
+                {scene === "no-worlds" && (
+                  <Problem titleRef={problemTitle} className="mca-notice" title={NO_WORLDS.title} detail={NO_WORLDS.detail} calm>
+                    {retryButton(false)}
+                    {retryUnchanged && !checking && <p className="mc-rechecked" aria-hidden="true">{NO_WORLDS.still}</p>}
+                  </Problem>
+                )}
 
-              {scene === "no-mods" && (
-                <p className="mcx-quiet">
-                  {NO_MODS.title} {NO_MODS.detail}
-                </p>
-              )}
+                {scene === "no-mods" && (
+                  <p className="mcx-quiet">
+                    {NO_MODS.title} {NO_MODS.detail}
+                  </p>
+                )}
 
-              {scene === "grid" && mods?.kind === "listed" && (
-                <ModGrid
-                  ref={modGridHandle}
-                  worlds={mods.worlds}
-                  first={first}
-                  pending={pending}
-                  outcome={outcome}
-                  launcher={launcher}
-                  onDismiss={() => setOutcome(null)}
-                  onToggle={(w, m) => void toggle(w, m)}
-                />
-              )}
-            </AdminSection>
+                {scene === "grid" && mods?.kind === "listed" && (
+                  <ModGrid
+                    ref={modGridHandle}
+                    worlds={mods.worlds}
+                    first={first}
+                    pending={pending}
+                    outcome={outcome}
+                    launcher={launcher}
+                    onDismiss={() => setOutcome(null)}
+                    onToggle={(w, m) => void toggle(w, m)}
+                  />
+                )}
+              </AdminSection>
 
-            <AdminTools
-              worlds={known}
-              modsFailed={scene === "mods-unavailable"}
-              launcher={launcher}
-              ledger={{
-                nextStart: ledgerSetting(mods, pending),
-                revealSwitch: () => modGridHandle.current?.reveal(LEDGER.world, LEDGER.mod),
-              }}
-              onLost={lost}
-              restores={restores}
-              requests={requests}
-              say={say}
-            />
-          </FailedSections>
+              <AdminTools
+                worlds={known}
+                modsFailed={scene === "mods-unavailable"}
+                launcher={launcher}
+                ledger={{
+                  nextStart: ledgerSetting(mods, pending),
+                  revealSwitch: () => modGridHandle.current?.reveal(LEDGER.world, LEDGER.mod),
+                }}
+                onLost={lost}
+                restores={restores}
+                requests={requests}
+                say={say}
+              />
+            </FailedSections>
+          </AdminTabs>
         )}
 
         <p className="visually-hidden" role="status">
@@ -631,6 +631,7 @@ function ModGrid({
   onDismiss: () => void;
   onToggle: (world: ModWorld, mod: Mod) => void;
 }) {
+  const { activate } = usePanel();
   const [query, setQuery] = useState("");
   const lines = useMemo(() => modGrid(worlds), [worlds]);
   const shown = useMemo(() => findMods(lines, query), [lines, query]);
@@ -669,13 +670,14 @@ function ModGrid({
         if (target.isContentEditable || target.closest("input:not([role=switch]), textarea, select, [role=textbox]")) return;
       }
       event.preventDefault();
+      activate("mods");
       search.current.focus({ preventScroll: true });
       search.current.select();
       search.current.scrollIntoView({ block: "center" });
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [finding, mac]);
+  }, [activate, finding, mac]);
 
   // A new search is a new question, so the last switch's note goes rather
   // than sit over rows it has nothing to do with.
@@ -687,6 +689,7 @@ function ModGrid({
   const focusNext = useFocusNext();
   const trackCue = useFocusOnRemoval<HTMLAnchorElement>(() => noticeText.current);
   const reveal = (world: string, mod: string) => {
+    activate("mods");
     const id = switchId(world, mod);
     if (!document.getElementById(id)) refine("");
     focusNext(() => {

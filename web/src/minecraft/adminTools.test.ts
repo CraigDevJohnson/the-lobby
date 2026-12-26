@@ -320,16 +320,22 @@ test("the example for each edition passes its name check", () => {
   }
 });
 
-test("admin links resolve to labelled, focusable sections with a way back", async () => {
-  const { module: { AdminSection, SectionLinks } } = await runnerImport(import.meta.dirname + "/AdminSection.tsx");
-  const nav = renderToStaticMarkup(createElement(SectionLinks));
+test("admin tabs select only Mods initially and keep labelled panels mounted", async () => {
+  const { module: { AdminSection, AdminTabs } } = await runnerImport(import.meta.dirname + "/AdminSection.tsx");
+  const nav = renderToStaticMarkup(createElement(AdminTabs, null,
+    ...Object.keys(SECTIONS).map((id) => createElement(AdminSection, { key: id, id, lead: "Help" })),
+  ));
+  assert.match(nav, /role="tablist"/);
+  assert.equal(nav.match(/role="tabpanel"/g)?.length, 5);
+  assert.equal(nav.match(/aria-selected="true"/g)?.length, 1);
   assert.match(nav, /<nav[^>]*aria-label="Sections"/);
   for (const [id, title] of Object.entries(SECTIONS)) {
-    assert.match(nav, new RegExp(`<a href="#${id}">${title}</a>`));
+    assert.match(nav, new RegExp(`<a href="#${id}"[^>]*role="tab" aria-controls="panel-${id}" aria-selected="${id === "mods"}"[^>]*>${title}</a>`));
     assert.equal(arrivalSection(`#${id}`), id);
-    const html = renderToStaticMarkup(createElement(AdminSection, { id, lead: "Help" }));
+    const html = nav.match(new RegExp(`<section id="panel-${id}".*?</section>`))![0];
+    assert.equal(html.split(">")[0].includes("hidden="), id !== "mods");
     assert.match(html, new RegExp(`<section[^>]*aria-labelledby="${id}"`));
-    assert.match(html, new RegExp(`<h2[^>]*id="${id}"[^>]*tabindex="-1">${title}</h2>`));
+    assert.match(html, new RegExp(`<h2[^>]*id="${id}"[^>]*tabindex="-1"><svg[^>]*aria-hidden="true".*?</svg>${title}</h2>`));
     assert.match(html, /href="#sections".*Back to sections<\/a>/);
   }
   assert.equal(arrivalSection("#%70layers"), "players");
