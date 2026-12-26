@@ -7,7 +7,7 @@ related_targets: ["web/src/Account.tsx","web/src/myDevices.ts"]
 
 # Your devices design brief
 
-Status: confirmed by Craig on 2026-12-25 (#339). He chose rows that name each device by its system and browser, a label that older sign-ins gain when they renew, and keeping **Sign out other devices**. Lobby Admin's device count stays as it is. #340 decides what else the page holds, and each addition writes its part here.
+Status: confirmed by Craig on 2026-12-25 (#339). He chose rows that name each device by its system and browser, a label that older sign-ins gain when they renew, and keeping **Sign out other devices**. Lobby Admin's device count stays as it is. On 2026-12-26 he kept the page focused on devices and asked for a note about remote sign-out (#340, #439).
 
 Target: `/account`. Mode: Operate.
 
@@ -27,6 +27,7 @@ A Member opens Your devices from the header, beside Sign out, usually because a 
 
 - Keep the two cards. **This device** shows this device's own title and its sign-in day, with no button: the header's Sign out is how this device leaves. **Other devices** lists the rest, last used first.
 - Rows replace the count. With no other device the card says `No other devices are signed in.`
+- When the list has at least one device, explain once under **Other devices**, before the rows, what both sign-out actions do. They end The Lobby's sign-in on the selected devices and keep this one signed in. Cloudflare Access may still let someone using those browsers sign back in without a code. The header's **Sign out** also ends the Cloudflare Access sign-in.
 - Each other row ends in a quiet **Sign out** button whose accessible name carries the row's title and sign-in day, so two rows never share a name. Pressing it asks first, in the row, with the page's existing confirm and the keep choice focused. Only one question is open at a time.
 - **Sign out other devices** stays under the list when two or more other devices are listed. With one, the row's own button does the same thing.
 - After a sign-out the page reads the list again from the server, moves focus to the status line, and names what happened: the device signed out, or that it was already signed out.

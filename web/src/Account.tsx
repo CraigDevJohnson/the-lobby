@@ -220,23 +220,29 @@ export function Account() {
               {view.others.length === 0 ? (
                 <p>{NO_OTHERS}</p>
               ) : (
-                <ul className="mcx-list" role="list">
-                  {view.others.map((o) => (
-                    <li key={o.key} className="mcx-item">
-                      <DeviceLines device={o} now={now} />
-                      <AskedSignOut
-                        label="Sign out"
-                        name={signOutName(o, now)}
-                        ask={signOutAsk(o, now)}
-                        open={keyOf(asking) === o.key}
-                        pending={pending}
-                        onAsk={() => ask({ key: o.key })}
-                        onKeep={() => setAsking(null)}
-                        onConfirm={() => void change(() => signOut(o), (answer) => signOutOutcome(o, answer, now))}
-                      />
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <p>
+                    Signing out another device ends its sign-in to The Lobby. Cloudflare Access may still let someone
+                    using that browser sign back in without a code.
+                  </p>
+                  <ul className="mcx-list" role="list">
+                    {view.others.map((o) => (
+                      <li key={o.key} className="mcx-item">
+                        <DeviceLines device={o} now={now} />
+                        <AskedSignOut
+                          label="Sign out"
+                          name={signOutName(o, now)}
+                          ask={signOutAsk(o, now)}
+                          open={keyOf(asking) === o.key}
+                          pending={pending}
+                          onAsk={() => ask({ key: o.key })}
+                          onKeep={() => setAsking(null)}
+                          onConfirm={() => void change(() => signOut(o), (answer) => signOutOutcome(o, answer, now))}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </>
               )}
               {offersAll(view.others) && (
                 <AskedSignOut
