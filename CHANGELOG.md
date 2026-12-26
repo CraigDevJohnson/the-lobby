@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Turn on reduce motion while a Tool is launching, and the launch is cancelled: the launch screen closes and focus returns to the Tool you chose. Before, a launch could still open after reduce motion was on (#436).
 - Minecraft Admin shows one section at a time. Choose a tab on a wide screen or use **Sections** on a phone. Your drafts stay in place when you switch. Minecraft Admin and Lobby Admin now have matching section icons (#353).
 - When the site is busy, Let’s Plan Soccer tries again for any Team whose request the site refused. A Team link can now load all ten Teams without a press of **Retry**, including when you return from sign-in (#418).
 - A Foundry group gets a **Previously on…** card on the Foundry page, to remember where the story stood while Foundry is off. It shows the session and the day it was played, the last decision, the current objective and one open question. The group’s writer writes it on the same page, where the draft saves as they type, and publishes or withdraws it there. Only the group’s players who can open Foundry are shown the card. Craig names the group and its writer in **Foundry recap** on Lobby Admin, which says whether a card is published and shows none of its words. Privacy says what the recap keeps and who reads it (#402, ADR 0023).
