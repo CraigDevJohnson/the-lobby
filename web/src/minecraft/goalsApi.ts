@@ -3,9 +3,9 @@
 // minecraft-admin for Minecraft Admin's. Each answer is read strictly; one
 // that isn't the site's own is a failure, never a guess.
 import { parseGoalAnswer, parseSettings, type CounterId, type GoalRead, type Settings } from "./goals.ts";
-import { pageRead, type Reply } from "./pageReads.ts";
+import { pageRead, type Reply } from "../pageReads.ts";
 
-export async function call(path: string, init?: RequestInit): Promise<Reply> {
+export async function call(path: string, init: RequestInit): Promise<Reply> {
   let res: Response;
   try {
     res = await fetch(path, { credentials: "same-origin", ...init, headers: { Accept: "application/json", ...init?.headers } });
@@ -34,8 +34,8 @@ export function lost(reply: NonNullable<Reply>): "signed-out" | "denied" | null 
 
 // getGoal reads one World's goal and progress for the Launcher. It is bounded
 // to 12 seconds and never part of the status checks.
-export async function getGoal(world: string): Promise<GoalRead> {
-  const reply = await call(`/api/minecraft/goal?world=${encodeURIComponent(world)}`, { signal: AbortSignal.timeout(12_000) });
+export async function getGoal(world: string, signal?: AbortSignal): Promise<GoalRead> {
+  const reply = await pageRead(`/api/minecraft/goal?world=${encodeURIComponent(world)}`, { signal });
   if (!reply) return { kind: "failed" };
   const why = lost(reply);
   if (why) return { kind: "lost", why };

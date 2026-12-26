@@ -7,6 +7,8 @@ import {
   type CSSProperties,
   type MouseEvent,
 } from "react";
+import { useLatestRead } from "../useLatestRead";
+import { cancelPageReads } from "../pageReads";
 import { Confirm } from "../Confirm";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
@@ -204,6 +206,7 @@ export function Launcher() {
   // shown: nothing private stays on screen, and no answer still on its way
   // can put it back.
   const showProblem = useCallback((answer: Problem) => {
+    if (answer.kind === "signed-out" || answer.kind === "denied") cancelPageReads();
     const id = ++seq.current;
     lastCheck.current = id;
     for (const key of Object.keys(lastFor.current)) lastFor.current[key] = id;
@@ -308,13 +311,14 @@ export function Launcher() {
 
   // check also says whether its answer was shown. It is sent once no start
   // or stop is on its way.
+  const statusRead = useLatestRead();
   const check = useCallback(async () => {
     while (sending.current.size) await Promise.allSettled(sending.current);
     const id = ++seq.current;
     lastCheck.current = id;
-    const answer = await getStatus();
+    const answer = await getStatus(statusRead.start());
     return { answer, shown: applyCheck(answer, id) };
-  }, [applyCheck]);
+  }, [applyCheck, statusRead]);
 
   // First load.
   useEffect(() => {

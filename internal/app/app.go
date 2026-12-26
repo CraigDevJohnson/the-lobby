@@ -165,6 +165,11 @@ func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) 
 		Log:      log,
 	}
 	r := chi.NewRouter()
+	// A Tool can relay the same 503 body as API Gateway. Mark every API
+	// answer that reached the site so the browser only retries refusals.
+	r.Use(middleware.Maybe(middleware.SetHeader("X-Lobby-Response", "1"), func(r *http.Request) bool {
+		return strings.HasPrefix(r.URL.Path, "/api/")
+	}))
 	r.Use(middleware.RealIP)
 	r.Use(requestLogger(log))
 	r.Use(middleware.Recoverer)

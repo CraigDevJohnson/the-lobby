@@ -2,7 +2,7 @@
 // notes"). They are never part of the status checks, and each has a timeout.
 import { call, codeOf, lost, words } from "./goalsApi.ts";
 import { line, parseEntry, parseNotes, type Draft, type Entry } from "./notes.ts";
-import { pageRead } from "./pageReads.ts";
+import { pageRead } from "../pageReads.ts";
 
 type Lost = { kind: "lost"; why: "signed-out" | "denied" };
 

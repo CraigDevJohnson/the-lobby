@@ -2,6 +2,7 @@
 // /api/lobby/members routes, which check the lobby-admin grant first
 // (internal/members). Every change answers the whole list as the site now
 // has it, so the page shows what was saved rather than what was asked.
+import { pageRead } from "../pageReads.ts";
 import type { Edition, Player } from "../minecraft/adminTools";
 import { shortDate } from "../shortDate.ts";
 import { SECTIONS, TOOLS, type ToolEntry } from "../tools.ts";
@@ -434,13 +435,13 @@ export function readAnswer(status: number, body: unknown): Answer {
   return { kind: "unavailable" };
 }
 
-async function ask(path: string, body?: unknown): Promise<Answer> {
+async function ask(path: string, body: object): Promise<Answer> {
   try {
     const res = await fetch(`/api/lobby/members${path}`, {
       credentials: "same-origin",
-      method: body === undefined ? "GET" : "POST",
-      headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
     });
     const answer: unknown = await res.json().catch(() => null);
     return readAnswer(res.status, answer);
@@ -449,7 +450,11 @@ async function ask(path: string, body?: unknown): Promise<Answer> {
   }
 }
 
-export const getRoster = () => ask("");
+export async function getRoster(signal?: AbortSignal): Promise<Answer> {
+  const reply = await pageRead("/api/lobby/members", { signal });
+  return reply ? readAnswer(reply.status, reply.body) : { kind: "unavailable" };
+}
+
 export const addMember = (email: string, tools: string[]) => ask("/add", { email: email.trim(), tools });
 export const removeMember = (email: string) => ask("/remove", { email });
 export const setGrant = (email: string, tool: string, granted: boolean) => ask("/grant", { email, tool, granted });

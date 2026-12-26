@@ -4,6 +4,7 @@
 // ADR 0023). The answer says whether a card is published and whether the
 // draft holds anything. It never says what either of them says, and this page
 // asks no route that would.
+import { pageRead } from "../pageReads.ts";
 import type { Member, Roster } from "./members";
 
 // The Tool whose page shows the card. The group's players and its writer need
@@ -187,13 +188,13 @@ export function foundryAsk(g: Group | null, email: string, self: boolean) {
   };
 }
 
-async function ask(body?: unknown): Promise<{ status: number; body: unknown } | null> {
+async function ask(body: object): Promise<{ status: number; body: unknown } | null> {
   try {
     const res = await fetch("/api/lobby/recap", {
       credentials: "same-origin",
-      method: body === undefined ? "GET" : "POST",
-      headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
     return { status: res.status, body: await res.json() };
@@ -203,8 +204,8 @@ async function ask(body?: unknown): Promise<{ status: number; body: unknown } | 
 }
 
 // getGroup asks the site, and answers null when it couldn't say.
-export async function getGroup(): Promise<Group | null> {
-  const got = await ask();
+export async function getGroup(signal?: AbortSignal): Promise<Group | null> {
+  const got = await pageRead("/api/lobby/recap", { signal, timeoutMs: 10_000 });
   return got?.status === 200 ? parseGroup(got.body) : null;
 }
 

@@ -58,7 +58,7 @@ function site(t: TestContext, who: object = ANN) {
     const reply = instead === undefined ? answer(path, body) : instead;
     await s.gate?.(request);
     if (!reply) throw new TypeError("network");
-    return new Response(JSON.stringify(reply.body), { status: reply.status });
+    return Response.json(reply.body, { status: reply.status });
   });
   return s;
 }
@@ -114,10 +114,10 @@ test("a site that hasn't shown it has the trial says nothing when its read fails
 
 test("a first read answered by something other than the site shows nothing", async (t) => {
   // Neither answer is the site's own: an error page from in front of it, and
-  // the 503 API Gateway gives for a busy Lambda, which is asked once more.
+  // the 503 API Gateway gives for a busy Lambda, which gets two retries.
   for (const [status, body, reads] of [
     [502, null, 1],
-    [503, { message: "Service Unavailable" }, 2],
+    [503, { message: "Service Unavailable" }, 3],
   ] as const) {
     const s = site(t);
     s.instead = (request) => (request === "GET /api/minecraft/notes" ? { status, body } : undefined);

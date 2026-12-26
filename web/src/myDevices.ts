@@ -1,3 +1,4 @@
+import { pageRead } from "./pageReads.ts";
 import { shortDate } from "./shortDate.ts";
 
 // What /api/me/devices answers a Member: the device asking, then their others,
@@ -56,13 +57,13 @@ export function readAnswer(status: number, body: unknown): Answer {
 // Retry instead of waiting for ever.
 const TIMEOUT_MS = 10_000;
 
-async function ask(path: string, sent?: object): Promise<Answer> {
+async function ask(path: string, sent: object): Promise<Answer> {
   try {
     const res = await fetch(path, {
       credentials: "same-origin",
-      method: sent ? "POST" : "GET",
-      headers: { Accept: "application/json", ...(sent ? { "Content-Type": "application/json" } : {}) },
-      body: sent && JSON.stringify(sent),
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(sent),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const body: unknown = await res.json().catch(() => null);
@@ -72,7 +73,11 @@ async function ask(path: string, sent?: object): Promise<Answer> {
   }
 }
 
-export const getDevices = () => ask("/api/me/devices");
+export async function getDevices(signal?: AbortSignal): Promise<Answer> {
+  const reply = await pageRead("/api/me/devices", { signal, timeoutMs: TIMEOUT_MS });
+  return reply ? readAnswer(reply.status, reply.body) : { kind: "unavailable" };
+}
+
 export const signOut = (device: Other) => ask("/api/me/devices/sign-out", { key: device.key });
 export const signOutOthers = () => ask("/api/me/devices/sign-out-others", {});
 

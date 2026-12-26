@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { useLatestRead } from "../useLatestRead";
 import { useFocusNext } from "../minecraft/focusNext";
 import type { Roster } from "./members";
 import { getGroup, listedEdits, NO_EDITS, refusedLine, savedLine, saveGroup, type Edits, type Form, type Group, type Refusal } from "./recap";
@@ -23,7 +24,7 @@ export function useRecap() {
   // Said aloud: Check again that came back with nothing again.
   const [stillUnread, setStillUnread] = useState(false);
   // The newest read or save, whose answer is the only one shown.
-  const latest = useRef(0);
+  const groupRead = useLatestRead();
   const card = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const line = useRef<HTMLParagraphElement>(null);
@@ -57,12 +58,12 @@ export function useRecap() {
 
   // read answers what the site said, whether or not a newer read has the card.
   const read = useCallback(async () => {
-    const id = ++latest.current;
+    const signal = groupRead.start();
     setReading(true);
-    const got = await getGroup();
-    if (id === latest.current) show(got);
+    const got = await getGroup(signal);
+    if (!signal.aborted) show(got);
     return got;
-  }, [show]);
+  }, [groupRead, show]);
 
   // A new Members list may follow a change that took a place, the writer or
   // the card away, so the group is read again with each one.
@@ -76,14 +77,14 @@ export function useRecap() {
 
   // forget drops everything once the person can't see the Members any more.
   const forget = useCallback(() => {
-    latest.current++;
+    groupRead.cancel();
     setGroup(undefined);
     setReading(false);
     setEdits(NO_EDITS);
     setAsking(false);
     setSaid(null);
     setOwed(null);
-  }, [setAsking, setGroup, setOwed]);
+  }, [groupRead, setAsking, setGroup, setOwed]);
 
   const again = async () => {
     if (reading) return;

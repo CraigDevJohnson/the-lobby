@@ -4,7 +4,7 @@ import { changePlayer, getArchives, getOperators, getPlayers } from "./adminTool
 import { clearGoal, getSettings, saveGoal } from "./goalsApi.ts";
 import { grantCheck } from "./launcherAccess.ts";
 import { getMods, switchMod } from "./mods.ts";
-import { createPageReads } from "./pageReads.ts";
+import { createPageReads } from "../pageReads.ts";
 import { createRestoreRequests } from "./restores.ts";
 
 const REFUSED = { message: "Service Unavailable" };
@@ -42,7 +42,7 @@ function site(t: TestContext) {
         what: `${init.method ?? "GET"} ${path}`,
         cache: init.cache,
         done: false,
-        answer: (status, body = {}) => end(() => resolve(new Response(typeof body === "string" ? body : JSON.stringify(body), { status }))),
+        answer: (status, body = {}) => end(() => resolve(typeof body === "string" ? new Response(body, { status }) : Response.json(body, { status }))),
         begin: async (status) => {
           let rest!: ReadableStreamDefaultController;
           resolve(new Response(new ReadableStream({ start: (c) => void (rest = c) }), { status }));
@@ -124,44 +124,34 @@ test("two reads of one address are two requests, and the browser holds neither f
   assert.deepEqual(sent.map((s) => s.cache), ["no-store", "no-store"]);
 });
 
-for (const [name, body] of [["API Gateway's JSON", REFUSED], ["a page", "<!doctype html>"]] as const) {
-  test(`a read refused with ${name} is sent once more, about a second later, and recovers`, async (t) => {
-    const { sent, paths, wait } = site(t);
-    const read = follow(createPageReads().read("/mods"));
-    await sent[0].answer(503, body);
-    await wait(999);
-    assert.equal(sent.length, 1);
-    await wait(501);
-    assert.deepEqual(paths(), ["/mods", "/mods"]);
-    assert.equal(read.answer, undefined);
-    await sent[1].answer(200, { worlds: [] });
-    assert.deepEqual(read.answer, { status: 200, body: { worlds: [] } });
-  });
-}
-
-test("a read refused twice fails, and is not sent a third time", async (t) => {
-  const { sent, wait } = site(t);
-  const read = follow(createPageReads().read("/mods"));
-  await sent[0].answer(503, REFUSED);
-  await wait(1500);
-  await sent[1].answer(503, REFUSED);
-  assert.deepEqual(read.answer, { status: 503, body: REFUSED });
-  await wait(60_000);
-  assert.equal(sent.length, 2);
-});
-
-test("a refused read gives up its slot while it waits, and then takes its turn", async (t) => {
+test("a gateway refusal keeps its slot through both pauses, then the next read starts", async (t) => {
   const { sent, paths, wait } = site(t);
   const { read } = createPageReads();
-  for (const path of ["/1", "/2", "/3", "/4", "/5", "/6"]) void read(path);
+  const first = follow(read("/1"));
+  for (const path of ["/2", "/3", "/4", "/5"]) void read(path);
   await sent[0].answer(503, REFUSED);
-  assert.equal(paths().at(-1), "/5");
-  await wait(1500);
-  assert.equal(sent.length, 5);
-  await sent[1].answer(200);
-  assert.equal(paths().at(-1), "/6");
-  await sent[2].answer(200);
+  await wait(999);
+  assert.deepEqual(paths(), ["/1", "/2", "/3", "/4"]);
+  await wait(501);
   assert.equal(paths().at(-1), "/1");
+  await sent[4].answer(503, REFUSED);
+  await wait(1500);
+  assert.deepEqual(paths(), ["/1", "/2", "/3", "/4", "/1", "/1"]);
+  await sent[5].answer(200, { worlds: [] });
+  assert.deepEqual(first.answer, { status: 200, body: { worlds: [] } });
+  assert.equal(paths().at(-1), "/5");
+});
+
+test("three refusals leave the last answer for the section's manual retry", async (t) => {
+  const { sent, wait } = site(t);
+  const read = follow(createPageReads().read("/mods"));
+  for (let i = 0; i < 3; i++) {
+    await sent[i].answer(503, REFUSED);
+    await wait(1500);
+  }
+  assert.deepEqual(read.answer, { status: 503, body: REFUSED });
+  await wait(60_000);
+  assert.equal(sent.length, 3);
 });
 
 test("only a refusal is sent again: not the site's own answers, another status, a lost connection or a time limit", async (t) => {
@@ -170,6 +160,13 @@ test("only a refusal is sent again: not the site's own answers, another status, 
   const endings: ((n: number) => Promise<void>)[] = [
     (n) => sent[n].answer(503, { code: "tool_unavailable", message: "the Launcher isn't answering" }),
     (n) => sent[n].answer(503, { error: "access could not be checked" }),
+    (n) => sent[n].answer(503, "<!doctype html>"),
+    (n) => sent[n].answer(503, {}),
+    (n) => sent[n].answer(503, { ...REFUSED, code: "not_configured" }),
+    (n) => sent[n].answer(503, { ...REFUSED, error: null }),
+    (n) => sent[n].answer(503, { ...REFUSED, detail: "unrecognized" }),
+    (n) => sent[n].answer(401, REFUSED),
+    (n) => sent[n].answer(403, REFUSED),
     (n) => sent[n].answer(500, REFUSED),
     (n) => sent[n].answer(502, "<!doctype html>"),
     (n) => sent[n].answer(429, REFUSED),
@@ -279,12 +276,13 @@ test("a check the site refuses is sent once more before the reads that wait, and
   void check(true);
   await sent[0].answer(200);
   await sent[4].answer(503, REFUSED);
-  assert.equal(paths().at(-1), "/5");
+  assert.equal(sent.length, 5);
   await wait(1500);
-  await sent[1].answer(200);
   assert.equal(paths().at(-1), "/check");
+  await sent[1].answer(200);
+  assert.equal(paths().at(-1), "/5");
   assert.deepEqual(known(), [false, false, false, false, false]);
-  await sent[6].answer(200);
+  await sent[5].answer(200);
   assert.deepEqual(known(), [true, true, false, false, false]);
 });
 

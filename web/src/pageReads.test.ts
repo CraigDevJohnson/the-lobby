@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createPageReads } from "./pageReads.ts";
 import { fetchMe } from "./me.ts";
 import { getGoogle, getICloud, getMyCalendar, leagueAnswering, nextSession } from "./soccer/api.ts";
 import { createTeamReads } from "./soccer/teamReads.ts";
@@ -66,4 +67,67 @@ test("the shared list lookup can recover from two gateway refusals, a purchase i
   t.mock.timers.tick(60_000);
   assert.equal((await purchase).kind, "problem");
   assert.deepEqual(sent, [...Array(3).fill("POST /api/wish/shared"), "POST /api/wish/shared/purchase"]);
+});
+
+test("a relay that matches the gateway body, ambiguous content and a coded 503 all stop immediately", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const responses = [
+    Response.json({ message: "Service Unavailable" }, { status: 503, headers: { "X-Lobby-Response": "1" } }),
+    new Response('{"message":"Service Unavailable"}', { status: 503 }),
+    new Response("not JSON", { status: 503, headers: { "Content-Type": "application/json" } }),
+    Response.json({ code: "access_unavailable", message: "Service Unavailable" }, { status: 503 }),
+    Response.json({ error: "access could not be checked" }, { status: 503 }),
+  ];
+  const asked = t.mock.method(globalThis, "fetch", async () => responses.shift());
+  const count = responses.length;
+  for (let i = 0; i < count; i++) {
+    const read = assert.rejects(leagueAnswering(), { kind: "tool" });
+    await settled();
+    t.mock.timers.tick(60_000);
+    await read;
+    assert.equal(asked.mock.calls.length, i + 1);
+  }
+});
+
+test("cancelling a page stops active requests, queued reads and a retry pause, then releases all slots", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const page = createPageReads();
+  const calls: string[] = [];
+  const active: AbortSignal[] = [];
+  t.mock.method(globalThis, "fetch", async (path: string, { signal }: RequestInit) => {
+    calls.push(path);
+    if (path === "/refused") return refused();
+    if (path === "/fresh") return Response.json({ role: "visitor" });
+    active.push(signal!);
+    return new Promise<Response>((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
+  });
+  const reads = ["/refused", "/one", "/two", "/three", "/queued"].map((path) => page.read(path));
+  await settled();
+  page.cancel();
+  assert.deepEqual(await Promise.all(reads), Array(5).fill(null));
+  assert.ok(active.every((signal) => signal.aborted));
+  t.mock.timers.tick(60_000);
+  await settled();
+  assert.deepEqual(calls, ["/refused", "/one", "/two", "/three"]);
+  const fresh = Array.from({ length: 4 }, () => page.read("/fresh"));
+  assert.equal(calls.length, 8);
+  assert.ok((await Promise.all(fresh)).every((reply) => reply?.status === 200));
+});
+
+test("aborting a queued calendar lookup removes it without starting an attempt", async (t) => {
+  const blocker = Promise.withResolvers<void>();
+  const sent: string[] = [];
+  t.mock.method(globalThis, "fetch", async (path: string) => {
+    sent.push(path);
+    await blocker.promise;
+    return Response.json({ answering: true });
+  });
+  const full = Array.from({ length: 4 }, () => leagueAnswering());
+  const controller = new AbortController();
+  const queued = getGoogle(controller.signal);
+  controller.abort();
+  await assert.rejects(queued, { kind: "tool" });
+  blocker.resolve();
+  await Promise.all(full);
+  assert.deepEqual(sent, Array(4).fill("/api/soccer/league"));
 });

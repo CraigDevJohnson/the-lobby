@@ -2,6 +2,7 @@
 // the next seven Boise dates. Nothing here touches the page or sends a
 // request. The reads are handed in, so the tests run it whole.
 
+import { READS_AT_ONCE } from "../pageReads.ts";
 import { addDays, today } from "../boiseDay.ts";
 import { problemOf, ToolError } from "./api.ts";
 import { allGames, listNames, plural, teamsToRead, type Game, type Problem, type SessionTeam } from "./logic.ts";
@@ -202,13 +203,9 @@ async function within<T>(ms: number, stop: AbortSignal, read: (signal: AbortSign
   return Promise.race([read(AbortSignal.any([stop, deadline])), late]);
 }
 
-// The site's Lambda runs five requests at a time for everyone and refuses the
-// rest, and a Member's ten Remembered teams can have 20 Team IDs. So a check
-// reads four schedules at once and leaves one free.
-export const READS_AT_ONCE = 4;
-
-// Lets limit reads run at once. The rest wait their turn, in order.
-export function turns(limit: number) {
+// Only start deadlines for the current batch of up to 20 Team IDs.
+// The page queue also counts reads from outside the Next games sheet.
+function turns(limit: number) {
   let free = limit;
   const waiting: (() => void)[] = [];
   return async <T>(read: () => Promise<T>): Promise<T> => {

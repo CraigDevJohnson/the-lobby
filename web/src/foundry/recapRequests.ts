@@ -2,6 +2,7 @@
 // waits for the other. It holds the recap's state, sends one change at a time
 // with the revision that the page last read, and reads the draft again after
 // a conflict or a lost answer. recap.ts decides what each answer means.
+import { latestRead, pageRead } from "../pageReads.ts";
 import { fetchJSON } from "./api.ts";
 import {
   asStored,
@@ -24,24 +25,21 @@ import {
   type Send,
 } from "./recap.ts";
 
-const READ_MS = 12_000;
 const CHANGE_MS = 15_000;
 // The pause in typing that saves the draft.
 const PAUSE_MS = 800;
 
-const get = (path: string) => fetchJSON(path, { signal: AbortSignal.timeout(READ_MS) });
-
-async function getRecap(): Promise<RecapRead> {
-  const res = await get("/recap");
+async function getRecap(signal: AbortSignal): Promise<RecapRead> {
+  const res = await pageRead("/api/foundry/recap", { signal });
   return res ? readRecap(res.status, res.body) : { kind: "failed" };
 }
 
-async function getDraft(): Promise<DraftRead> {
-  const res = await get("/recap/draft");
+async function getDraft(signal: AbortSignal): Promise<DraftRead> {
+  const res = await pageRead("/api/foundry/recap/draft", { signal });
   return res ? readDraft(res.status, res.body) : { kind: "failed" };
 }
 
-async function sendChange(method: "PUT" | "POST", path: string, body: object): Promise<Outcome> {
+async function sendChange(method: "PUT" | "POST", path: string, body: object, reread: AbortSignal): Promise<Outcome> {
   const res = await fetchJSON(path, {
     method,
     headers: { "Content-Type": "application/json" },
@@ -50,7 +48,7 @@ async function sendChange(method: "PUT" | "POST", path: string, body: object): P
   });
   const answer: ChangeAnswer = res ? readChange(res.status, res.body) : { kind: "unsure" };
   if (answer.kind !== "stale" && answer.kind !== "unsure") return answer;
-  const read = await getDraft();
+  const read = await getDraft(reread);
   if (read.kind === "failed") return { kind: "unknown" };
   return read.kind === "draft" ? { kind: "reread", draft: read.draft } : read;
 }
@@ -59,8 +57,8 @@ export function createRecapRequests(show: (recap: Recap) => void) {
   let recap = START;
   // The newest read of the players' card, and the newest read of the draft or
   // change to it. An older answer that arrives late is dropped.
-  let latest = 0;
-  let turn = 0;
+  const playersRequest = latestRead();
+  const draftRequest = latestRead();
   let typedAt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -70,9 +68,10 @@ export function createRecapRequests(show: (recap: Recap) => void) {
   };
 
   const readPlayers = async (): Promise<RecapRead | null> => {
-    const id = ++latest;
-    const read = await getRecap();
-    if (id !== latest) return null;
+    const signal = playersRequest.start();
+    const read = await getRecap(signal);
+    if (signal.aborted) return null;
+    if ((read.kind === "recap" && !read.writer) || (read.kind === "refused" && !changing(recap))) draftRequest.cancel();
     apply({ type: "recap", read });
     return read;
   };
@@ -80,9 +79,9 @@ export function createRecapRequests(show: (recap: Recap) => void) {
   const readWriter = async () => {
     // A change on its way brings the draft with its own answer.
     if (changing(recap)) return;
-    const id = ++turn;
-    const read = await getDraft();
-    if (id !== turn) return;
+    const signal = draftRequest.start();
+    const read = await getDraft(signal);
+    if (signal.aborted) return;
     apply({ type: "draft", read });
     saveSoon();
   };
@@ -103,9 +102,10 @@ export function createRecapRequests(show: (recap: Recap) => void) {
     clearTimeout(timer);
     const { writer } = recap;
     if (writer.kind !== "open" || changing(recap)) return;
-    ++turn;
+    const signal = draftRequest.start();
     apply({ type: "saving", again });
-    const outcome = await sendChange("PUT", "/recap/draft", { revision: writer.draft.revision, draft: asStored(writer.form) });
+    const outcome = await sendChange("PUT", "/recap/draft", { revision: writer.draft.revision, draft: asStored(writer.form) }, signal);
+    if (signal.aborted) return;
     apply({ type: "saved", outcome });
     settled(outcome);
   };
@@ -119,12 +119,13 @@ export function createRecapRequests(show: (recap: Recap) => void) {
     const { writer } = recap;
     if (writer.kind !== "open" || !(of === "publish" ? canPublish(writer) : canWithdraw(writer))) return;
     clearTimeout(timer);
-    ++turn;
+    const signal = draftRequest.start();
     apply({ type: "sending", of });
-    const outcome = await sendChange("POST", `/recap/${of}`, { revision: writer.draft.revision });
+    const outcome = await sendChange("POST", `/recap/${of}`, { revision: writer.draft.revision }, signal);
+    if (signal.aborted) return;
     // A read of the players' card from before this answer may hold the card
     // from before the change.
-    ++latest;
+    playersRequest.cancel();
     apply({ type: "sent", of, outcome });
     settled(outcome);
   };
@@ -154,8 +155,8 @@ export function createRecapRequests(show: (recap: Recap) => void) {
     withdraw: () => send("withdraw"),
     stop() {
       clearTimeout(timer);
-      ++latest;
-      ++turn;
+      playersRequest.cancel();
+      draftRequest.cancel();
     },
   };
 }
