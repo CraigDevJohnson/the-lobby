@@ -18,6 +18,7 @@ Let's Plan Soccer puts a Team's games in a person's calendar, with no sign-in. A
 - `soccer-member-link-unknown` refuses a calendar app that asks for a Member link the site does not know, without asking the backend, and logs the request without the link's secret.
 - `soccer-next-session` offers the Teams that may carry on a Team from an ended Session.
 - `soccer-team-link` opens the page from a Team link with its Teams chosen and their remaining games checked, and makes such a link with Share these teams.
+- `soccer-team-link-ten` loads all ten Teams without a press of Retry while the site takes five requests at a time, including on return from sign-in.
 - `soccer-results` shows Won, Lost or Drew with the score on an earlier game whose answer carries a result, and leaves a game without one, with one the page cannot read, or still to play as it was.
 - `soccer-overlap` lists checked games that overlap in time under the count, opens each one's group and focuses its checkbox, leaves every game checked, and clears when a game is unchecked or its Team removed.
 - `soccer-no-games-left` marks a chosen Team whose games are all played, warns before a Session link for it, and looks up next Session's team.
@@ -39,9 +40,9 @@ Let's Plan Soccer puts a Team's games in a person's calendar, with no sign-in. A
 
 Preconditions:
 
-- A run from a plain `launch` is up and `lobby-verify doctor` exits 0. Its `soccer backend` line names the skill's stand-in.
+- Use a plain `launch` unless the walk calls for `--sign-in`. Run `lobby-verify doctor` and require exit 0. Its `soccer backend` line names the skill's stand-in.
 - Its played games end 7-5 (field 1, Rovers at home), 3-3 (field 2) and with a result the page cannot read (field 3). Field 4, still to play, has a score the real backend would never send. The ended Session's games have none. Only `GET /teams/{id}` carries a result, as the real backend does, goals by that Team first.
-- The stand-in knows four Teams: Verify Rovers (Team ID 910101) and Verify Comets (910102) in Stand-in Coed A, and Verify Rovers Two (910201) and Verify Newcomers (910299) in Stand-in Coed B. Stand-in Coed C has six more, used only by Flag overlapping games: Verify Falcons (910301), Herons (910302), Kestrels (910303), Larks (910304), Martins (910305) and Newts (910306). Stand-in Coed D has four, used only by [Next games](./lobby-next-games.md): Verify Otters (910401), Pikes (910402), Quails (910403) and Ravens (910404). Stand-in Coed E has two: Verify Siskins (910501) and Terns (910502). Next Session's Verify Siskins (920501) are signed up already, so a search for `siskins` finds two Teams. [Next games](./lobby-next-games.md) and [Let's Plan Soccer for a Member](./soccer-my-calendar.md) use them.
+- The stand-in knows four Teams: Verify Rovers (Team ID 910101) and Verify Comets (910102) in Stand-in Coed A, and Verify Rovers Two (910201) and Verify Newcomers (910299) in Stand-in Coed B. Stand-in Coed C has six more, used by Flag overlapping games and the ten-Team link: Verify Falcons (910301), Herons (910302), Kestrels (910303), Larks (910304), Martins (910305) and Newts (910306). Stand-in Coed D has four, used by [Next games](./lobby-next-games.md) and the ten-Team link: Verify Otters (910401), Pikes (910402), Quails (910403) and Ravens (910404). Stand-in Coed E has two: Verify Siskins (910501) and Terns (910502). Next Session's Verify Siskins (920501) are signed up already, so a search for `siskins` finds two Teams. [Next games](./lobby-next-games.md) and [Let's Plan Soccer for a Member](./soccer-my-calendar.md) use them.
 - It knows seven games, each on a field of its own, so `Field 4` names one game whatever the date. Fields 1, 2 and 3 were played 14, 7 and 6 days ago. Fields 4, 5, 6 and 7 are played in 7, 14, 15 and 21 days. Rovers play on fields 1, 2, 4, 5 and 7, Comets on 1, 3, 4, 6 and 7, Rovers Two on 2, 3, 5 and 6, and Newcomers have no games. Stand-in Coed C has three more, 28 days out on one evening: Falcons v Herons on field 11 from 6:00 to 6:45 pm, Kestrels v Larks on field 12 from 6:30 to 7:15 pm and Martins v Newts on field 13 from 6:40 to 7:25 pm. Each overlaps the other two. Stand-in Coed D has four, all within eight days: in two days at 7:00 pm, Otters v Pikes on field 21 and Quails v Ravens on field 22; in six days at 9:15 pm, Pikes v Ravens on field 24; in seven days at 7:00 pm, Otters v Quails on field 23. Stand-in Coed E has one: in three days at 7:00 pm, Siskins v Terns on field 31. Next Session's Siskins have none.
 - Team IDs 900101, 900102 and 900201 are from an ended Session. The league no longer lists those Teams, still answers for them by Team ID, and gives them games played 77 and 84 days ago. The Team name `league down` and the Team ID 999503 answer as the league's outage.
 - The stand-in serves a Session link only after the page has made it in this run. A run starts with none.
@@ -184,6 +185,61 @@ A request for a download with eleven Teams is refused. The site does that itself
 
 ```sh
 lobby-verify http POST /api/soccer/calendar --header "Content-Type: application/json" --data '{"team_ids":["910101","910102","910201","910299","910301","910302","910303","910304","910305","910306","910401"]}' --expect-status 400 --expect-body "at most 10 teams can be combined"
+```
+
+### Open a Team link of ten Teams while the site is busy
+
+Run `soccer-team-link-ten` in a fresh `lobby-verify launch --sign-in` run. Check that `lobby-verify doctor` names the Access stand-in. Open the page first so its files are already here. Then let the stand-in forward five requests at a time and hold each for a second.
+
+```sh
+lobby-verify cli -- site member add ten@example.test soccer
+lobby-verify browser open /soccer
+lobby-verify browser expect --role link --name "Sign in"
+lobby-verify browser expect --role region --name "Selected teams" --absent --timeout 1000
+CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=5&hold=1000"
+teams="/soccer?team=910102&team=910201&team=910301&team=910302&team=910303&team=910304&team=910305&team=910306&team=910401&team=910402"
+```
+
+Use the same shell throughout. For each visit, count the Teams with games as in [Choose these teams](./soccer-my-calendar.md#remember-ten-teams). The log counts successful Team reads across visits. Leave every **Retry** alone.
+
+```sh
+check_ten_teams() {
+  lobby-verify browser expect --role listitem --text " remaining" --in "region=Selected teams" --count 10 --timeout 10000 &&
+  lobby-verify browser expect --text "Games didn't load" --absent --timeout 1000 &&
+  lobby-verify browser snapshot --full-page &&
+  lobby-verify file access-stand-in.log --match '"path":"/api/soccer/teams/' --match '"status":200' --count "$1"
+}
+lobby-verify browser open "$teams"
+check_ten_teams 10
+lobby-verify browser expect --role status --text "10 of 13 games selected"
+lobby-verify file access-stand-in.log --match '"path":"/api/soccer/teams/' --match "refused past the limit"
+```
+
+Uncheck a game and sign in. The same ten Teams come back with that game still unchecked.
+
+```sh
+lobby-verify browser click --role checkbox --text "Field 5"
+lobby-verify browser expect --role status --text "9 of 13 games selected"
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "ten@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role region --name "Remembered teams" --url "$teams" --timeout 10000
+check_ten_teams 20
+lobby-verify browser expect --role checkbox --text "Field 5" --state unchecked
+lobby-verify browser expect --role status --text "9 of 13 games selected"
+```
+
+Open the link as a Member. All remaining games start checked again. Nothing was saved to My calendar.
+
+```sh
+lobby-verify browser open "$teams"
+lobby-verify browser expect --role region --name "Remembered teams" --url "$teams" --timeout 10000
+check_ten_teams 30
+lobby-verify browser expect --role status --text "10 of 13 games selected"
+lobby-verify browser expect --role checkbox --text "Field 5" --state checked
+lobby-verify file site.log --match '"method":"POST"' --match '/api/soccer/' --none
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit-off"
 ```
 
 ### Show the final score of an earlier game
