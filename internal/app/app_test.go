@@ -26,6 +26,30 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/wish"
 )
 
+func TestAPIResponsesIdentifyTheSiteEvenWhenTheBackendLooksLikeTheGateway(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"message":"Service Unavailable"}`))
+	}))
+	defer backend.Close()
+	site, err := New(t.Context(), Config{Env: "local", SoccerURL: backend.URL}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, status := range map[string]int{
+		"/api/me":            http.StatusOK,
+		"/api/me/devices":    http.StatusUnauthorized,
+		"/api/soccer/league": http.StatusServiceUnavailable,
+	} {
+		rec := httptest.NewRecorder()
+		site.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != status || rec.Result().Header.Get("X-Lobby-Response") != "1" {
+			t.Errorf("%s: got %d, want %d marked by the site", path, rec.Code, status)
+		}
+	}
+}
+
 func TestToolAPIMounts(t *testing.T) {
 	site, err := New(t.Context(), Config{Env: "local"}, slog.New(slog.DiscardHandler))
 	if err != nil {
