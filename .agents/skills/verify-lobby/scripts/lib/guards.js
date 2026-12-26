@@ -102,7 +102,7 @@ async function broken(run, root, index) {
   return say(!result.held, result.held ? "the check still passed" : `saw ${result.saw || "that it did not hold"}`);
 }
 
-async function guards(run, step, mutate, report) {
+async function guards(run, step, mutate, report, readMatrix = false) {
   const root = path.join(run.scratch, "guards");
   fs.rmSync(root, { recursive: true, force: true });
   buildStoreCheck(run);
@@ -111,7 +111,7 @@ async function guards(run, step, mutate, report) {
     lines.push(line);
     report(line);
   };
-  const base = await check(run, copyTo(path.join(root, "as-written")), path.join(root, "as-written", "work"));
+  const base = await check({ ...run, readMatrix }, copyTo(path.join(root, "as-written")), path.join(root, "as-written", "work"));
   const pictures = path.join(evidenceDir(run), `${step}-fit`);
   fs.cpSync(path.join(root, "as-written", "work", "fit", "pictures"), pictures, { recursive: true });
   for (const { name, held, saw, skipped } of base) say(skipped ? `SKIP  ${name}: ${skipped}` : `${held ? "PASS" : "FAIL"}  ${name}${held ? "" : `: ${saw}`}`);

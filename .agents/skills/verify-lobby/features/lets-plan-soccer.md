@@ -201,7 +201,7 @@ curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=5&hold=1000"
 teams="/soccer?team=910102&team=910201&team=910301&team=910302&team=910303&team=910304&team=910305&team=910306&team=910401&team=910402"
 ```
 
-Use the same shell throughout. For each visit, count the Teams with games as in [Choose these teams](./soccer-my-calendar.md#remember-ten-teams). The log counts successful Team reads across visits. Leave every **Retry** alone.
+Use the same shell throughout. For each visit, count the Teams with games as in [Choose these teams](./soccer-my-calendar.md#remember-ten-teams). The log counts successful Team reads across visits. Leave every **Retry** alone. The four slots cover every read on the page, so a refusal is no longer required. `lobby-verify guards --read-matrix` also checks the first visit with no files cached and forces two refusals per read in a separate visit.
 
 ```sh
 check_ten_teams() {
@@ -213,7 +213,7 @@ check_ten_teams() {
 lobby-verify browser open "$teams"
 check_ten_teams 10
 lobby-verify browser expect --role status --text "10 of 13 games selected"
-lobby-verify file access-stand-in.log --match '"path":"/api/soccer/teams/' --match "refused past the limit"
+lobby-verify file access-stand-in.log --match '"path":"/api/soccer/league"' --match '"status":200' --match '"taken"'
 ```
 
 Uncheck a game and sign in. The same ten Teams come back with that game still unchecked.
@@ -236,6 +236,10 @@ Open the link as a Member. All remaining games start checked again. Nothing was 
 lobby-verify browser open "$teams"
 lobby-verify browser expect --role region --name "Remembered teams" --url "$teams" --timeout 10000
 check_ten_teams 30
+for route in me google icloud; do
+  lobby-verify file access-stand-in.log --match "\"path\":\"/api/soccer/$route\"" --match '"status":200' --count 2
+done
+lobby-verify browser expect --role button --text "Retry" --absent --timeout 1000
 lobby-verify browser expect --role status --text "10 of 13 games selected"
 lobby-verify browser expect --role checkbox --text "Field 5" --state checked
 lobby-verify file site.log --match '"method":"POST"' --match '/api/soccer/' --none

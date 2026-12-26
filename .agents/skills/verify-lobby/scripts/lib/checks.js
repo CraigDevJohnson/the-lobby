@@ -16,6 +16,7 @@ const { pathToFileURL } = require("node:url");
 const { ROOT, sleep } = require("./run");
 const { launchBrowser } = require("./browser");
 const { look } = require("./fit");
+const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
 const { panels, stays, shown, left, returned } = require("./waiting");
 const { answered } = require("./recap");
@@ -1202,6 +1203,7 @@ async function waiting(bench) {
   const last = await mine();
   const gone = await left(cdp, edge.url, last, { ...away(last), add, slowSite });
   bench.is("waiting: control, the lists answer before /api/me, and the restore check after it", gone.lists && gone.early && gone.asks, gone);
+  bench.is("waiting: losing access cancels the outstanding restore check", gone.cancelled, gone);
   bench.is("waiting: no list from before a sign-out is drawn while /api/me is on its way", gone.asks && !gone.drawn, gone);
   bench.is("waiting: a restore's result is not said once access has ended", gone.asks && !gone.said.length, gone);
 }
@@ -1270,6 +1272,60 @@ async function limitNext(turn, limit) {
 }
 
 const seenAs = ({ page, started, styled, says, loads, ms }) => `${page || "no page"} ${styled ? "with" : "without"} its styles, ${started ? "taken over" : "not taken over"} by React${says ? `, says "${says}"` : ""}, after ${ms} ms and ${loads} loads`;
+
+// A file check can pass while a calendar, live line or whole list is
+// missing. Give every page a separate first view with its own five slots.
+async function reads(bench) {
+  const [{ PAGES }, { TOOLS }] = await Promise.all(["pages.ts", "tools.ts"].map((name) => import(pathToFileURL(path.join(ROOT, "web/src", name)))));
+  const backends = {};
+  for (const name of ["soccer", "minecraft", "foundry"]) backends[name.toUpperCase()] = (await bench.standIn(`${name}-stand-in`, null)).url;
+  const site = await siteFor(bench, backends);
+  const owner = "owner@example.test";
+  const session = await site.signedIn(owner, ...TOOLS.map((tool) => tool.id));
+  const limited = await site.signedIn("limited@example.test", "soccer");
+  const adult = (await site.edge.signIn("admin", "adult@example.test")).token;
+  const call = site.callAs(session);
+  // No Product link. A share makes the POST lookup real, and the writer
+  // reads a draft after the recap has answered.
+  const own = await call("PUT", "/api/wish/lists", {
+    id: "a".repeat(32), kind: "personal", name: "Robin", revision: 0,
+    wishes: [{ id: "b".repeat(32), title: "Watercolor set" }],
+  });
+  const { share } = await call("POST", "/api/wish/share", { id: own.id, kind: own.kind, revision: own.revision, action: "enable" });
+  const group = await call("POST", "/api/lobby/recap", { revision: 0, name: "The Lantern Guild", members: [owner], writer: owner });
+  bench.is("reads: control, a Member can open every Tool, write the recap and share a wish", session && limited && adult && share?.token && group.writer === owner);
+  const visits = readVisits(PAGES, share?.token, Boolean(bench.run.site.env.KIDS_DOH_URL));
+  const missing = Object.keys(PAGES).filter((page) => !visits.some((visit) => visit.page === page));
+  bench.is("reads: control, every page in pages.ts has an expected outcome", !missing.length, missing);
+  const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
+  bench.closing.push(() => cdp.close());
+  const count = bench.run.readMatrix ? 20 : 1;
+  const test = async (visit, url, turn) => {
+    const cookies = visit.member || visit.denied ? { site_session: visit.denied ? limited : session } : {};
+    if (visit.page === "devices") cookies.CF_Authorization = adult;
+    if (visit.page === "signed-out") cookies.site_signed_out = "1";
+    const open = async (refusals) => {
+      await limitNext(turn, LIMITS[0][1]);
+      return readView(cdp, url, visit, cookies, refusals);
+    };
+    const views = [];
+    for (let i = 0; i < count; i++) views.push(await open(0));
+    if (Object.keys(visit.reads).length) views.push(await open(2));
+    await turn("limit-off");
+    const most = Math.max(...views.map((view) => view.peak ?? 0));
+    const loaded = views.slice(0, count).filter((view) => view.ready).length;
+    bench.is(`reads: ${visit.name} asks for at most four reads at once`, most <= 4, most);
+    bench.is(`reads: ${visit.name} loads ${count}/${count} first views`, loaded === count, { loaded, failure: views.find((view) => !view.ready) });
+    if (views.length > count) bench.is(`reads: ${visit.name} recovers after two refusals`, views.at(-1).ready, views.at(-1));
+  };
+  // Only the first edge issued the Family devices token.
+  const devices = visits.filter((v) => v.page === "devices");
+  const others = visits.filter((v) => v.page !== "devices");
+  await lanes(bench, site, [
+    async (url, turn) => { for (const visit of devices) await test(visit, url, turn); },
+    ...others.map((visit) => (url, turn) => test(visit, url, turn)),
+  ]);
+}
 
 async function first(bench) {
   const { PAGES } = await import(pathToFileURL(path.join(ROOT, "web/src/pages.ts")));
@@ -1595,7 +1651,7 @@ async function webkit(bench) {
   await refusals(bench, "webkit", site, show);
 }
 
-const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper, fit, waiting, recap, first, refused, webkit };
+const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper, fit, waiting, recap, first, reads, refused, webkit };
 
 // check runs the sections against the scripts in one folder, and returns each
 // check's name with whether it held.
