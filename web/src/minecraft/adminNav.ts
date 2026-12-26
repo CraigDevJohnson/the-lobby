@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import type { Instead } from "../denied";
 
 export const SECTIONS = {
@@ -8,10 +9,13 @@ export const SECTIONS = {
   backups: "Backups",
 };
 
+export const ADD_PLAYER = "add-player";
+
 export function arrivalSection(hash: string) {
   try {
     const id = decodeURIComponent(hash.slice(1));
-    return id === "sections" ? id : sectionIds.find((section) => section === id) ?? null;
+    if (id === "sections" || id === "retry-failed" || id === ADD_PLAYER || id === "retry-mods") return id;
+    return sectionIds.find((section) => section === id) ?? null;
   } catch {
     return null;
   }
@@ -35,8 +39,20 @@ export function countsFit({ covered, height, rem }: { covered: number; height: n
 
 export function sectionForHash(hash: string, current: Section = "mods"): Section {
   const id = arrivalSection(hash);
-  if (id === "sections" || hash === "#retry-failed") return current;
+  if (id === "sections" || id === "retry-failed") return current;
+  if (id === ADD_PLAYER) return "players";
+  if (id === "retry-mods") return "mods";
   return id ?? "mods";
+}
+
+// Shared controls belong to every panel. Keep the panel URL for Back and Forward.
+export function focusSharedControl(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const target = document.getElementById(event.currentTarget.hash.slice(1));
+  if (!target) return;
+  event.preventDefault();
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: "nearest" });
 }
 
 export function tabDestination(id: Section, key: string): Section | undefined {

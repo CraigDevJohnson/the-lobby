@@ -45,6 +45,13 @@ test("deep links choose a panel and shared controls leave it open", () => {
   }
 });
 
+test("links into another panel reveal the control before focus moves", () => {
+  assert.equal(sectionForHash("#add-player", "operators"), "players");
+  assert.equal(arrivalSection("#add-player"), "add-player");
+  assert.equal(sectionForHash("#retry-mods", "goals"), "mods");
+  assert.equal(arrivalSection("#retry-mods"), "retry-mods");
+});
+
 test("horizontal tab navigation wraps and leaves vertical scrolling alone", () => {
   assert.equal(tabDestination("mods", "ArrowLeft"), "backups");
   assert.equal(tabDestination("backups", "ArrowRight"), "mods");

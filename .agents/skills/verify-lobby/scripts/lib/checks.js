@@ -1155,6 +1155,9 @@ async function waiting(bench) {
   bench.is("waiting: Goals alone is visible after selection", tabs.visible.join() === "panel-goals", tabs);
   bench.is("waiting: Goals is marked selected", tabs.selected === "tab-goals", tabs);
   bench.is("waiting: the address follows the tab", tabs.hash === "#goals", tabs);
+  bench.is("waiting: Back returns to Goals after using Back to sections", tabs.shared && tabs.restored, tabs);
+  bench.is("waiting: a direct visit focuses the player field once loaded", tabs.direct, tabs);
+  bench.is("waiting: the add-player link opens Players and focuses the field", tabs.adding, tabs);
   bench.is("waiting: a player draft survives a tab change", tabs.draft === "DraftPlayer", tabs);
 
   const held = async (what, seen) => {

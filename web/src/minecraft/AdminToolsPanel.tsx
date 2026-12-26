@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ADD_PLAYER, arrivalSection } from "./adminNav";
 import { Confirm } from "../Confirm";
 import {
   afterRead,
@@ -64,8 +65,6 @@ import { useShownAgain } from "./useShownAgain";
 // One change is sent at a time in a section, and the list is read again
 // after it, so the page shows what the server has rather than what was
 // asked.
-
-const ADD_PLAYER = "add-player";
 
 const key = (p: Player) => `${p.edition}:${p.name.toLowerCase()}`;
 
@@ -382,6 +381,14 @@ function Players({
   };
 
   const list = players.list;
+  // On a direct visit the fragment can arrive before the player list and its form.
+  const hasForm = list !== undefined;
+  useLayoutEffect(() => {
+    if (hasForm && document.activeElement === document.body && !window.scrollY && arrivalSection(location.hash) === ADD_PLAYER) {
+      field.current?.focus();
+    }
+  }, [hasForm]);
+
   const showNameHelp = !problem || !hasNameFormatError(edition, name.trim());
   return (
     <AdminSection id="players" lead="The player list (allowlist) controls who can join. All worlds share it." titleRef={title}>
@@ -433,7 +440,7 @@ function Players({
         </ul>
       )}
 
-      {list !== undefined && (
+      {hasForm && (
         <form className="mcx-add" onSubmit={add}>
           <fieldset className="mcx-edition">
             <legend className="mca-find-label">Edition</legend>

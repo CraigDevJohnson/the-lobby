@@ -83,8 +83,8 @@ async function stays(cdp, origin, session, { route = "/minecraft/admin", use, wh
 // Selecting a panel must not throw away a draft, even when the tab is hidden.
 async function panels(cdp, origin, session) {
   const page = await tab(cdp, origin, session, WINDOWS[0]);
-  await page.open("/minecraft/admin#players");
-  await until(page, 'document.getElementById("add-player")');
+  await page.open("/minecraft/admin#add-player");
+  const direct = await until(page, 'document.activeElement.id === "add-player"');
   const field = 'document.getElementById("add-player")';
   await page.read(`(${field}).focus()`);
   await page.send("Input.insertText", { text: "DraftPlayer" });
@@ -96,9 +96,16 @@ async function panels(cdp, origin, session) {
   const selected = await page.read('document.querySelector("[aria-selected=true]")?.id');
   const visible = await page.read('[...document.querySelectorAll("main > section.mcx")].filter(el => el.getClientRects().length).map(el => el.id)');
   const hash = await page.read("location.hash");
+  await page.read('document.querySelector("#panel-goals .mcx-back").click()');
+  await page.settle();
+  const shared = await page.read('location.hash === "#goals" && document.activeElement.id === "sections"');
   await select("players");
   const draft = await page.read(`(${field})?.value`);
-  return { selected, visible, hash, draft };
+  await page.read('history.back()');
+  const restored = await until(page, 'location.hash === "#goals" && !document.getElementById("panel-goals").hidden');
+  await page.read('location.hash = "#add-player"');
+  const adding = await until(page, 'document.activeElement.id === "add-player" && !document.getElementById("panel-players").hidden');
+  return { selected, visible, hash, draft, shared, restored, adding, direct };
 }
 
 // shown says whether the page ever showed a section while the mods' answer,

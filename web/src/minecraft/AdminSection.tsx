@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
-import { NARROW, ROW_FITS, sectionForHash, sectionIds, SECTIONS, stickyNav, tabDestination, type Section } from "./adminNav";
+import { focusSharedControl, NARROW, ROW_FITS, sectionForHash, sectionIds, SECTIONS, stickyNav, tabDestination, type Section } from "./adminNav";
 import { AdminIcon } from "../AdminIcon";
 import { useMedia } from "./useMedia";
 
@@ -154,7 +154,7 @@ export function AdminSection({
         <h2 ref={titleRef} id={id} className="mcx-title" tabIndex={-1}>
           <AdminIcon name={id} />{SECTIONS[id]}
         </h2>
-        <a className="mcx-back" href="#sections">
+        <a className="mcx-back" href="#sections" onClick={focusSharedControl}>
           <svg className="mcx-back-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M6 14.5l6-6 6 6" />
           </svg>

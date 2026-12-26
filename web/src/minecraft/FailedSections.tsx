@@ -1,3 +1,4 @@
+import { focusSharedControl } from "./adminNav";
 import { useContext, useId, useReducer, useRef, type ComponentProps, type ReactNode } from "react";
 import { WERE_NO_WORLDS, type WorldsRead } from "./adminTools";
 import { afterFailure, FailureReport, failuresLine, NO_FAILURES, retryFailed, useFailedRead, type Failures, type Retry } from "./failedReads";
@@ -25,7 +26,7 @@ export function WorldsUnread({ section, found }: { section: "goals" | "backups";
   return (
     <p className="mcx-quiet">
       {found === "unavailable" ? "We can’t load the worlds right now." : WERE_NO_WORLDS}
-      <a ref={keepFocus} className="mcx-next" href="#retry-failed">Go to Retry failed sections</a>
+      <a ref={keepFocus} className="mcx-next" href="#retry-failed" onClick={focusSharedControl}>Go to Retry failed sections</a>
     </p>
   );
 }
