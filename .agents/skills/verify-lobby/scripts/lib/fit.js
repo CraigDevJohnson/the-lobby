@@ -65,6 +65,34 @@ function measure(width) {
     faults.push(`${name(el)} is ${[boxes[0].width, boxes[0].height].map((px) => Number(px.toFixed(1))).join(" by ")} px`);
   }
 
+  if (document.getElementById("root")?.dataset.initial === "checking") {
+    const sign = document.querySelector(".lobby-marquee");
+    const title = sign?.querySelector("h1")?.firstChild;
+    const bulbs = sign?.querySelectorAll(".marquee-bulb");
+    if (!title || !bulbs?.length) {
+      faults.push("the marquee is missing its title or lights");
+    } else {
+      const bounds = sign.getBoundingClientRect();
+      for (const bulb of bulbs) {
+        const box = bulb.getBoundingClientRect();
+        if (box.left < bounds.left || box.right > bounds.right) {
+          faults.push("a marquee bulb extends past the sign");
+          break;
+        }
+        if (!box.width || box.width !== box.height) {
+          faults.push(`a marquee bulb is ${box.width} by ${box.height} px`);
+          break;
+        }
+      }
+      for (const word of title.textContent.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(title, word.index);
+        range.setEnd(title, word.index + word[0].length);
+        if (range.getClientRects().length !== 1) faults.push(`the marquee splits "${word[0]}"`);
+      }
+    }
+  }
+
   const letters = [...document.fonts].map((font) => font.status);
   return {
     faults,
@@ -105,6 +133,9 @@ async function walk(cdp, origin, { who, cookies, visits }, [width, height], text
 // look opens every person's pages at every size, all sizes at once.
 async function look(cdp, origin, people, pictures) {
   const walks = people.flatMap((person) => WINDOWS.flatMap((size) => TEXTS.map((text) => walk(cdp, origin, person, size, text, pictures))));
+  const member = people.find((person) => person.who === "Member");
+  const visits = member.visits.filter((visit) => visit.page === "checking");
+  walks.push(walk(cdp, origin, { ...member, visits }, [250, 640], 32, pictures));
   return (await Promise.all(walks)).flat();
 }
 
