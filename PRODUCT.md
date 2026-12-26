@@ -60,7 +60,7 @@ A Member with the `wish` grant can read all family wish lists and edit their own
 
 ### Technical and release constraints
 
-One site owns the screens and sign-in. The accepted interface is React and TypeScript built by Vite, served by Go/Chi, with Landing page HTML generated at build time. Tool backends generally have their own repository and data. Saved soccer calendars and Wish Lists use the site’s store (ADR 0011, ADR 0019). The server enforces access on Member actions.
+One site owns the screens and sign-in. The accepted interface is React and TypeScript built by Vite, served by Go/Chi, with Landing page HTML generated at build time. Tool backends generally have their own repository and data. Saved soccer calendars, Wish Lists and a Foundry group’s recap use the site’s store (ADR 0011, ADR 0019, ADR 0023). The server enforces access on Member actions.
 
 The agreed hosting uses AWS Lambda and DynamoDB behind Cloudflare and API Gateway. Keep operations small and affordable, with low Lambda concurrency caps and the site's planned $5 monthly cost alert. Code is public under the MIT licence and is not taking outside contributions.
 

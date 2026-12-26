@@ -34,11 +34,13 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/CraigDevJohnson/the-lobby/internal/store"
 )
 
 // Grant is the player Tool at /foundry: it lets a Member see the server's
 // status and the join page.
-const Grant = "foundry"
+const Grant = store.FoundryGrant
 
 // AdminGrant is the Foundry Admin Tool at /foundry/admin: it allows
 // everything Grant does, and starting and stopping the server (Craig's

@@ -290,6 +290,12 @@ test("Remove asks first and names everything the removal ends and deletes", () =
   assert.match(q, /can’t be undone/);
 });
 
+test("Remove's question says what goes from the recap, and nothing more for a Member it doesn't touch", () => {
+  const privately = "This ends their access to their Tools and deletes their personal wish list, connected calendars, remembered teams and any Member link.";
+  assert.equal(removeQuestion(KID), `Remove kid@example.com? ${privately} It can’t be undone.`);
+  assert.equal(removeQuestion(KID, "Their card comes down."), `Remove kid@example.com? ${privately} Their card comes down. It can’t be undone.`);
+});
+
 test("signing out asks first, naming whose devices go and what stays", () => {
   const other = signOutAsk("kid@example.com", false);
   assert.match(other.question, /^Sign out kid@example\.com everywhere\?/);

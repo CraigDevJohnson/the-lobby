@@ -27,6 +27,7 @@ const RUN = "lib/run.js";
 const EVIDENCE = "lib/evidence.js";
 const STYLES = "web/src/styles.css";
 const PAGE = "web/src/minecraft";
+const LOBBY = "web/src/lobby";
 const GROUPS = "web/vite.config.ts";
 const SHELL = "web/index.html";
 const FIRST = "lib/first.js";
@@ -61,6 +62,7 @@ const MUTATIONS = [
   [STYLES, ".page {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n", ".page {\n  display: grid;\n", "fit: /foundry as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "@container (min-width: 14rem) {", "@container (min-width: 1rem) {", "fit: /lobby/admin as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "  min-height: 1.5rem;\n  margin-top: 0.375rem;\n", "  margin-top: 0.375rem;\n", "fit: /minecraft/admin as a Member fits 320 by 640 with 16 px text"],
+  [STYLES, "  width: 100%;\n  min-width: 0;\n  min-height: 3rem;\n", "  min-height: 3rem;\n", "fit: /foundry as a Member fits 320 by 640 with 32 px text"],
   [`${PAGE}/Admin.tsx`, "<HoldPlace on={[state]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as the mods and the goals arrive, 1280 by 900"],
   [`${PAGE}/AdminGoals.tsx`, "<HoldPlace on={[settings, read]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as the mods and the goals arrive, 1280 by 900"],
   [`${PAGE}/Admin.tsx`, "<HoldPlace on={[long]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as the mods and the goals arrive, 390 by 844"],
@@ -72,6 +74,15 @@ const MUTATIONS = [
   [`${PAGE}/restores.ts`, "    left.set(world, started);\n", "", "waiting: a restore's result is not said once access has ended"],
   [`${PAGE}/Admin.tsx`, "    drop();\n    return ++latest.current;", "    return ++latest.current;", "waiting: a Member who signed in again after a return has the mods before an older read of them answers"],
   [STYLES, "min-height: calc(100svh - 17rem);", "", "waiting: Goals is below the window until the mods arrive, 390 by 844"],
+  [STYLES, ".la-writer select {\n  width: 100%;\n", ".la-writer select {\n", "fit: /lobby/admin as a Member fits 320 by 640 with 16 px text"],
+  [STYLES, ".la-recap {\n  overflow-wrap: anywhere;\n}", "", "recap: the card and its questions fit 320 by 640 with 32 px text"],
+  [STYLES, "  align-items: flex-start;\n  padding-block: 0.75rem;\n", "  align-items: flex-start;\n  min-height: 0;\n", "recap: the card's controls and every answer are at least 2.75rem tall"],
+  [`${LOBBY}/RecapCard.tsx`, '<button ref={save} className="quiet-button"', '<button ref={save} className="tactile"', "recap: Add Member is the one custard control"],
+  [`${LOBBY}/Admin.tsx`, "held={pending !== null}", "held={false}", "recap: the card waits while a grant is on its way"],
+  [`${LOBBY}/Admin.tsx`, "          followRecap(answer.roster);", "          if (!before) followRecap(answer.roster);", "recap: the group is read again after a grant"],
+  [`${LOBBY}/Admin.tsx`, '    if (!begin({ kind: "recap" })) return;\n', "", "recap: the list waits while the card saves"],
+  [`${LOBBY}/useRecap.ts`, "    await read();\n    return answer.why;", "    show(before);\n    return answer.why;", "recap: a lost save is said only with what the site has"],
+  [`${LOBBY}/recap.ts`, "if (!g) return \"If they write", "if (!g) return \"They write", "recap: Remove and the Foundry tick ask conditionally when the group can't be read"],
   // The build as it is without the groups, then with React in a file of its own.
   [GROUPS, "if (users.length === 1 && !users[0]!.isEntry) return null;", "if (users.length > 0) return null;", "first: /minecraft/admin waits for at most five files at once"],
   [GROUPS, '?.[1] ?? "index";', '?.[1] ?? "react";', "first: /minecraft/admin waits for at most five files at once"],
@@ -192,6 +203,7 @@ const MUTATIONS = [
   [TABLE, 'if (id.includes("@") && !ADDRESS.test(id.slice(id.lastIndexOf("#") + 1)))', "if (false)", "table: refuses a calendar whose key holds a real address"],
   [TABLE, 'for (const name of ["email", "owner"])', "for (const name of [])", "table: refuses a session of a real address"],
   [TABLE, "for (const member of (record.members && record.members.SS) || [])", "for (const member of [])", "table: refuses a co-editor with a real address"],
+  [TABLE, "if (record.writer && !ADDRESS.test(", "if (false && !ADDRESS.test(", "table: refuses a recap whose writer has a real address"],
   [TABLE, "const records = actions.map((action) => [action.id, action.after()]);\n    for (const [id, record] of records) keep(id, record);", "for (const action of actions) keep(action.id, action.after());", "table: a refused transaction changes nothing"],
   [TABLE, ".sort((a, b) => (order(a) < order(b) ? -1 : 1))", ".sort()", "table: a Scan answers in the order of the keys' SHA-1 digests"],
   [TABLE, "if (from >= 0 && from + limit < ids.length) answer.LastEvaluatedKey", "if (false) answer.LastEvaluatedKey", "table: a Scan answers a few items a page, and says there are more"],
