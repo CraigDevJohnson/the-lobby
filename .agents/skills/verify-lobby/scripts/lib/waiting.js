@@ -101,8 +101,11 @@ async function panels(cdp, origin, session) {
   const shared = await page.read('location.hash === "#goals" && document.activeElement.id === "sections"');
   await select("players");
   const draft = await page.read(`(${field})?.value`);
-  await page.read('history.back()');
-  const restored = await until(page, 'location.hash === "#goals" && !document.getElementById("panel-goals").hidden');
+  // Without a history entry for Goals, Back can leave the page for about:blank.
+  const { entries, currentIndex } = await page.send("Page.getNavigationHistory");
+  const backToGoals = entries[currentIndex - 1]?.url === `${origin}/minecraft/admin#goals`;
+  if (backToGoals) await page.read("history.back()");
+  const restored = backToGoals && await until(page, 'location.hash === "#goals" && !document.getElementById("panel-goals").hidden');
   await page.read('location.hash = "#add-player"');
   const adding = await until(page, 'document.activeElement.id === "add-player" && !document.getElementById("panel-players").hidden');
   return { selected, visible, hash, draft, shared, restored, adding, direct };
