@@ -921,6 +921,7 @@ a:hover {
 }
 
 .lobby-cabinet .lobby-intro {
+  container-type: inline-size;
   color: var(--seafoam-light);
   padding: clamp(1.25rem, 3.5vh, 2.5rem) 0 1.5rem;
   text-align: center;
@@ -1167,7 +1168,8 @@ a:hover {
    says which. */
 
 .lobby-marquee {
-  --bulb: clamp(0.5rem, 0.36rem + 0.42vw, 0.6875rem);
+  /* Leave room for gaps between 16 bulbs and scale the title padding with them. */
+  --bulb: min(6cqi, clamp(0.5rem, 0.36rem + 0.42vw, 0.6875rem));
   --step: 105ms;
   --idle-step: 480ms;
   position: relative;
