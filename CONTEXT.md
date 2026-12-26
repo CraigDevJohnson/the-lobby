@@ -1,45 +1,49 @@
 # Personal site
 
-The shared place for the Tools Craig builds for family and friends. Its public Landing page welcomes Visitors; signing in gives Members a different experience showing only the Tools they can access.
+The Lobby is where Craig shares what he builds for family and friends. The Landing page welcomes Visitors. Members sign in to open their Cabinets in The VIP Lobby.
 
 ## Language
 
 ### Site
 
 **Landing page**:
-The public front page, framed as "Welcome to The Lobby". It introduces the shared place rather than presenting a catalog of Tools.
+The public front page, framed as "Welcome to The Lobby". It introduces the site without listing its Cabinets.
 _Avoid_: Portfolio, home page
 
 **The VIP Lobby**:
-The signed-in experience, which shows only the Tools a Member has access to. Craig confirmed the name on 2026-10-07.
+The signed-in experience. Craig confirmed the name on 2026-10-07. The VIP Lobby is the arcade. Under **Your Cabinets**, each Member will see one collection of the destinations they can open, always including Let's Plan Soccer (#442).
 
-**Tool**:
-Anything the site offers for someone to use.
-_Avoid_: App, project
+**Cabinet**:
+One destination in The VIP Lobby, such as Foundry or Wish Lists. Each tile opens a Cabinet. The frame around all the tiles is part of the artwork. Craig chose Cabinet on 2026-12-26 (#338) for everything people read or hear, including screen reader labels, invitations and Privacy. The wording change (#443) leaves the stored `tools` key, grant names and server-side access checks unchanged.
+_Avoid_: Tool, App, Project (in anything a Visitor or Member reads or hears)
+
+**Admin access**:
+Permission to manage a Cabinet. A Member with admin access opens the same Cabinet as everyone else. Only Members with the corresponding admin grant will see Start and Stop on the Foundry status card (#440) or the Admin tab in Minecraft (#441).
+_Avoid_: Admin Cabinets
 
 **Visitor**:
 Anyone using the site without being signed in.
 
 **Member**:
-A person the Owner has invited to at least one Tool. Access is granted per Tool, except that Minecraft Admin also gives Minecraft Launcher, and Foundry Admin also gives Foundry (#356).
+A person the Owner has invited to The Lobby. The Owner grants access per Cabinet. Minecraft Admin includes Minecraft access and Foundry Admin includes Foundry access. Removing admin access leaves ordinary access in place (#356).
 _Avoid_: User, account
 
 **Owner**:
-Craig, the only person who invites Members and grants access to Tools.
+Craig, the only person who invites Members and grants access to Cabinets.
 _Avoid_: Admin
 
 **Lobby Admin**:
-The Owner's page at `/lobby/admin` for inviting and removing Members, choosing the Tools each can open, and naming the recap's group and its writer, behind the `lobby-admin` grant (ADR 0013, ADR 0023). It is a Tool in Admin Tools like Minecraft Admin, not a name for the Owner.
+The Owner's page at `/lobby/admin` for inviting and removing Members, choosing their access and naming the recap's group and writer (ADR 0013, ADR 0023). Only Members with the `lobby-admin` grant will see **Manage Lobby** in The VIP Lobby's header (#442). This page sits outside Your Cabinets.
 
 **Sign-in session**:
 The stretch of time during which the site keeps recognising a Member after they sign in.
-A Member sees their Sign-in sessions as devices on Your devices (`/account`), which is a page, not a Tool, and can sign out one of the others or all of them (ADR 0021).
+A Member sees their Sign-in sessions as devices on Your devices (`/account`), a page outside Your Cabinets. They can sign out one other device or all other devices (ADR 0021).
 _Avoid_: Session (on its own), login
 
 ### Soccer
 
 **Let's Plan Soccer**:
-The Tool that puts a Team's schedule in a person's calendar. It exists because the league offers no way to do this; it is unofficial and not affiliated with the league.
+The Cabinet that puts a Team's schedule in a person's calendar. It exists because the league offers no way to do this. It is unofficial and has no affiliation with the league.
 _Avoid_: Schedule Downloader
 
 **Facility**:
