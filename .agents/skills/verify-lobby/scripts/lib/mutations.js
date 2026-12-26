@@ -109,6 +109,7 @@ const MUTATIONS = [
   // What it takes for a file.
   [SHELL, 'answer.headers.get("content-type").toLowerCase().includes(type) && ', "", "refused: a stylesheet that comes back as a page after a refusal ends in a message, and the page is loaded once"],
   [SHELL, "if (empty(sheet)) throw", "if (false) throw", "refused: index.css with nothing in it ends in a message, and the page is loaded once"],
+  [SHELL, "link.after(sheet);", "link.replaceWith(sheet);", "refused: the empty stylesheet message stays when React starts"],
   ["web/src/main.tsx", "if (!screen.type) {", "if (false) {", "refused: a script that comes back without its screen after two refusals ends in a message, and the page is loaded once"],
   [FIRST, "now.drawn && ", "", "refused: a page with nothing drawn in it is not taken for open"],
   // What it says when a file doesn't come.

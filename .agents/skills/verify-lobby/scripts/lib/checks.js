@@ -1476,6 +1476,8 @@ async function refusals(bench, what, site, show) {
     }),
     view("script", spoil("refused", script), forGood),
     view("sheet", spoil("refused", sheet), forGood),
+    // Let the empty replacement arrive before React starts.
+    view("emptySheet", [spoil("empty", sheet), spoil("refused", script, 3)], (shown) => watch(shown, (now) => now.started && gaveUp(now), LONGEST)),
     ...Object.entries(wrong).map(([name, knobs]) => view(name, knobs, (shown) => watch(shown, gaveUp, LONGEST))),
     ...Object.entries(hollow).map(([name, knob]) => view(name, knob, (shown) => watch(shown, gaveUp, LONGEST / 2))),
     ...[script, sheet].map((file) => view(`${file} once`, spoil("page", file, 1), (shown) => watch(shown, opened))),
@@ -1519,6 +1521,7 @@ async function refusals(bench, what, site, show) {
     bench.is(`${what}: the message's button opens the page once the ${name} is back`, said.as && back.as, seenAs(back));
   }
   for (const name of Object.keys({ ...wrong, ...hollow })) bench.is(`${what}: ${name} ends in a message, and the page is loaded once`, seen[name].as && seen[name].loads === 1, seenAs(seen[name]));
+  bench.is(`${what}: the empty stylesheet message stays when React starts`, seen.emptySheet.as && seen.emptySheet.loads === 1, seenAs(seen.emptySheet));
   for (const file of [script, sheet]) bench.is(`${what}: ${ADMIN} opens when ${plainName(file)} comes back as a page once, loaded once`, seen[`${file} once`].as && seen[`${file} once`].loads === 1, seenAs(seen[`${file} once`]));
   bench.is(`${what}: control, the page says it is still at work until then`, html.includes('aria-busy="true"'));
   bench.is(`${what}: under the message nothing says the page is still at work`, seen.script.said.as && !seen.script.said.still, seen.script.said.still);
