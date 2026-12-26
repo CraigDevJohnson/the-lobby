@@ -16,7 +16,7 @@ import { Robot } from "./Robot";
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-12-25", label: "25 December 2026" };
+const UPDATED = { iso: "2026-12-26", label: "26 December 2026" };
 
 type Topic = {
   id: string;
@@ -59,11 +59,14 @@ const TOPICS = [
       body: (
         <>
           <p>
-            Signing out ends your sign-in to The Lobby on that browser and deletes its record. It also ends
-            Cloudflare’s sign-in, so signing in again needs a new code. Your other devices stay signed in to The
-            Lobby until you or Craig signs them out. You can sign out one of your other devices, or all of them,
-            yourself under <a href="/account">Your devices</a>, and that keeps the one you’re using signed in. You
-            stay a Member.
+            Choosing Sign out in the header ends your sign-in to The Lobby in this browser and deletes its record.
+            It also signs you out of Cloudflare Access, so you’ll need a new code to sign in again. Your other
+            devices stay signed in to The Lobby. You stay a Member.
+          </p>
+          <p>
+            On <a href="/account">Your devices</a>, you can sign out one or all of your other devices and stay
+            signed in here. This ends only their sign-ins to The Lobby. Cloudflare Access may still let someone
+            using one of those browsers sign back in without a code.
           </p>
           <p>
             The VIP Lobby remembers when you pause its lights, in that browser only. Signing out doesn’t clear it.
