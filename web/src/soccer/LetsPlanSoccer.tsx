@@ -7,11 +7,8 @@ import {
   getICloud,
   getMyCalendar,
   leagueAnswering,
-  loadTeamOrLastKnown,
-  problemOf,
   ToolError,
   type MyCalendar,
-  type TeamSchedule,
 } from "./api";
 import { PitchCalendar } from "./art";
 import { shownStatus, useCalendarRead } from "./calendarRead";
@@ -46,21 +43,11 @@ import {
   toRemember,
   type Chosen,
   type GameChoices,
-  type Problem,
   type TeamSummary,
 } from "./logic";
 import { Dots, Icon, LeagueDown, ToolDown } from "./parts";
-import { READS_AT_ONCE, turns } from "./week";
+import { createTeamReads, type TeamAnswer } from "./teamReads";
 import { Identity } from "../Identity";
-
-type TeamAnswer = TeamSchedule | { problem: Problem };
-
-// A Team link, and Choose these teams with ten Remembered teams, ask for ten
-// Teams together, and the site refuses what it has no room for (week.ts).
-const inTurn = turns(READS_AT_ONCE);
-
-const readTeam = (id: string): Promise<TeamAnswer> =>
-  inTurn(() => loadTeamOrLastKnown(id)).catch((err: unknown) => ({ problem: problemOf(err) }));
 
 // The Let's Plan Soccer screen (.impeccable/surfaces/route-soccer.md): find Boise
 // Teams, review their games, then take them to a calendar as a download or a
@@ -224,9 +211,12 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
     });
   };
 
+  const [teamReads] = useState(createTeamReads);
+  useEffect(() => teamReads.stop, [teamReads]);
   const load = useCallback(async (id: string, name: string, ready?: TeamAnswer) => {
     const askedAt = performance.now();
-    const answer = ready ?? (await readTeam(id));
+    const answer = ready ?? (await teamReads.read(id));
+    if (!answer) return;
     if ("problem" in answer) {
       dispatch({ type: "failed", id, problem: answer.problem });
       setSaid(`Games for ${name} didn’t load.`);
@@ -240,7 +230,7 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
         ? `The league’s schedule service isn’t answering. ${team.name} added with ${lastCheckedText(games.length, lastKnown.checkedOn)}.`
         : `${team.name} added with ${plural(games.length, "game")}.`,
     );
-  }, [setSaid, noAnswer]);
+  }, [teamReads, setSaid, noAnswer]);
 
   const add = useCallback(
     (team: TeamSummary, ready?: TeamAnswer, keep?: GameChoices) => {
@@ -312,10 +302,10 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
     const askedAt = performance.now();
     const old = await Promise.all(
       picks.teams.filter(asksAgain).map(async ({ id }) => {
-        const answer = await readTeam(id);
+        const answer = await teamReads.read(id);
         // The person can remove or retry a Team meanwhile.
         const team = chosenNow.current.find((t) => t.id === id);
-        if (!team || !asksAgain(team)) return false;
+        if (!answer || !team || !asksAgain(team)) return false;
         if (!takesAnswer(team, answer, Date.now())) return isLastKnown(team);
         if ("games" in answer && isLastKnown(answer)) {
           dispatch({ type: "loaded", id, ...answer });
@@ -339,11 +329,12 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
       const team = picks.teams.find((t) => t.id === id);
       if (!team) return;
       afterRemove.current = true;
+      teamReads.cancel(id);
       leaveTeamLink();
       dispatch({ type: "remove", id });
       setSaid(`${team.name} removed.`);
     },
-    [picks.teams, setSaid, leaveTeamLink],
+    [picks.teams, teamReads, setSaid, leaveTeamLink],
   );
   useEffect(() => {
     if (!afterRemove.current) return;
@@ -410,8 +401,8 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
       const moved = (mine?.teams ?? []).filter((t) => still.has(t.team_ids[0]));
       return teamsToRead(moved).filter((t) => t.previous && !chosen.has(t.id));
     };
-    const answers = new Map<string, TeamAnswer>();
-    await Promise.all(previous().map(async ({ id }) => answers.set(id, await readTeam(id))));
+    const answers = new Map<string, TeamAnswer | undefined>();
+    await Promise.all(previous().map(async ({ id }) => answers.set(id, await teamReads.read(id))));
     const adding = previous()
       .flatMap((team) => {
         const answer = answers.get(team.id);

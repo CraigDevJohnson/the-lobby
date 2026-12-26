@@ -22,6 +22,12 @@ export class ToolError extends Error {
   }
 }
 
+export class GatewayRefusal extends ToolError {
+  constructor() {
+    super("tool");
+  }
+}
+
 // Why a Team's schedule could not be read, as the page says it. A Team ID
 // the backend refuses is gone as far as the person is concerned.
 export function problemOf(err: unknown): Problem {
@@ -52,12 +58,10 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
     throw new ToolError("tool");
   }
   if (res.ok) return res;
-  let code = "";
-  try {
-    code = ((await res.json()) as { code?: string }).code ?? "";
-  } catch {
-    // Not one of the backend's own errors.
-  }
+  const body: { code?: unknown; error?: unknown } | null = await res.json().catch(() => null);
+  // The site's own 503s carry a code or error. A refusal before the site sees the request has neither.
+  if (res.status === 503 && body?.code === undefined && body?.error === undefined) throw new GatewayRefusal();
+  const code = typeof body?.code === "string" ? body.code : "";
   throw new ToolError(KINDS[code] ?? "tool");
 }
 
@@ -139,9 +143,9 @@ export async function loadTeam(teamID: string, signal?: AbortSignal): Promise<Te
 // The same, or while the league is down the Team's last known games. Those
 // are never shown without the date they were checked, so an answer that lacks
 // a date or games is the outage it stands in for.
-export async function loadTeamOrLastKnown(teamID: string): Promise<TeamSchedule> {
+export async function loadTeamOrLastKnown(teamID: string, signal?: AbortSignal): Promise<TeamSchedule> {
   const answer = await fromLeague(
-    json<TeamAnswer>(`/teams/${encodeURIComponent(teamID)}?last_known=true`),
+    json<TeamAnswer>(`/teams/${encodeURIComponent(teamID)}?last_known=true`, { signal }),
     (a) => a.last_known === undefined,
   );
   const schedule = scheduleOf(answer);
