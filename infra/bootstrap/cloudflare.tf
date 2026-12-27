@@ -87,6 +87,13 @@ resource "cloudflare_bot_management" "zone" {
   fight_mode = false
 }
 
+# Dev and production share one zone. On a cache miss, Cloudflare checks
+# an upper tier before asking the site for the file (ADR 0008).
+resource "cloudflare_tiered_cache" "zone" {
+  zone_id = data.cloudflare_zone.site.id
+  value   = "on"
+}
+
 # Members sign in by emailed one-time code. Google comes later.
 resource "cloudflare_zero_trust_access_identity_provider" "otp" {
   account_id = var.cloudflare_account_id

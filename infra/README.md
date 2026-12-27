@@ -4,7 +4,7 @@ OpenTofu for the site and for the family's Cloudflare Gateway. Five roots, one m
 
 | Path | What it is |
 |---|---|
-| `bootstrap/` | The account-level pieces, applied from a laptop: the private S3 bucket that holds every root's state (its own included), the three roles GitHub Actions assumes, the $5 monthly budget, and the Cloudflare pieces every environment shares (the origin-secret header rules, the calendar-link settings, Bot Fight Mode and the One-time PIN identity provider; ADR 0008). |
+| `bootstrap/` | Applied from a checkout, this root owns the private S3 bucket that holds every root's state (its own included), the three roles GitHub Actions assumes and the $5 monthly budget. It also owns the shared Cloudflare settings (ADR 0008) for the origin-secret header, calendar links, Bot Fight Mode, Smart Tiered Cache and the One-time PIN identity provider. |
 | `modules/site/` | Everything one environment of the site needs: the Lambda, API Gateway, the Sign-in sessions table, the Tool backends the site may call, the rule that starts [the daily calendar updates](#the-daily-calendar-updates), production's [alarms](../docs/pipeline.md#when-an-alarm-emails-you), and the Cloudflare DNS records and Access applications for its hostname: `/signin` for Members, and `/admin` for the family devices page (ADR 0010). |
 | `environments/dev/` | `dev.craigdevjohnson.com`. Calls the module, stores state in the bucket. |
 | `environments/prod/` | `craigdevjohnson.com`. The same module; its deployer role, boundary and state key come from `bootstrap`, so the two environments cannot drift apart. |
@@ -29,6 +29,8 @@ export CLOUDFLARE_API_TOKEN=...   # or leave it to the token file above
 ```
 
 The Cloudflare token needs: Zone / DNS Edit, Zone / Transform Rules Edit, Zone / Config Rules Edit, Zone / Bot Management Edit (or Zone Settings Edit on the free plan), Zone / Zone Read, and Account / Access: Apps and Policies Edit, Account / Access: Organizations, Identity Providers, and Groups Edit, all on `craigdevjohnson.com` and its account.
+
+For Smart Tiered Cache, the `bootstrap` token needs Zone / Zone Settings Edit ([Zone Settings Write in the API](https://developers.cloudflare.com/api/cache/settings/smart-tiered-cache/methods/create/)). If the token already has it for Bot Fight Mode, no change is needed. The Deploy workflow never applies `bootstrap`.
 
 The `zero-trust` root is applied by hand with a token that also has Account / Zero Trust Edit (the API calls it Zero Trust Write), for the locations, policies, certificate, Gateway and device settings and the device profile. Its Access needs, Apps and Policies Edit for the enrollment application and Organizations, Identity Providers, and Groups Read for the identity provider lookup, the token above already covers. The deploy token stays as it is: nothing in the pipeline applies this root.
 

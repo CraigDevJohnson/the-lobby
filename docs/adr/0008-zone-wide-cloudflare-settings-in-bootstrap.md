@@ -9,6 +9,8 @@ Cloudflare allows one zone ruleset per phase and one One-time PIN identity provi
 
 Until production existed, the dev root declared all of them. Production first served `next.craigdevjohnson.com` in the same zone, and its first apply would have failed on a second ruleset per phase.
 
+`infra/bootstrap` also declares Smart Tiered Cache once for the zone shared by dev and production (#450).
+
 ## Considered options
 
 - The production root owns the zone-wide pieces and takes dev's hostname and origin secret as inputs. Asymmetric: a change to dev's header would need a production deploy and its approval, and the production job would hold dev's secret.
