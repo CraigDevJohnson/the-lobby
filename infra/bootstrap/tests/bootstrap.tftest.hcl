@@ -109,6 +109,20 @@ run "bot_fight_mode_is_off_and_members_sign_in_by_one_time_code" {
   }
 }
 
+run "smart_tiered_cache_is_on_for_the_site_zone" {
+  command = plan
+
+  assert {
+    condition     = cloudflare_tiered_cache.zone.zone_id == data.cloudflare_zone.site.id
+    error_message = "Smart Tiered Cache must cover the zone shared by dev and production."
+  }
+
+  assert {
+    condition     = cloudflare_tiered_cache.zone.value == "on"
+    error_message = "Smart Tiered Cache must be on."
+  }
+}
+
 run "roles_trust_exactly_one_github_subject_each" {
   command = plan
 
