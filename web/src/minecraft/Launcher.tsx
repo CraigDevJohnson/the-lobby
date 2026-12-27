@@ -8,12 +8,9 @@ import {
   type MouseEvent,
 } from "react";
 import { useLatestRead } from "../useLatestRead";
-import { cancelPageReads } from "../pageReads";
+import { Checking, Problem as ProblemPanel } from "./MinecraftStatus";
+import type { LostAccess } from "./launcherAccess";
 import { Confirm } from "../Confirm";
-import { DeniedHelp } from "../DeniedHelp";
-import { SignOut } from "../SignOut";
-import { ToolFooter } from "../ToolChrome";
-import { BACK_TO_ADMIN } from "./adminNav";
 import { getStatus, startWorld, stopWorld, type Problem, type StatusAnswer, type WorldAnswer } from "./api";
 import { StatusGlyph } from "./art";
 import { Settle, useRise } from "./BoardMotion";
@@ -48,7 +45,6 @@ import {
 } from "./logic";
 import { variants, type Variant } from "./plot";
 import { WorldPlot } from "./WorldPlot";
-import { Identity } from "../Identity";
 
 // The Minecraft Launcher (.impeccable/surfaces/route-minecraft.md, "The board", in
 // the block motif of DESIGN.md): which worlds are up, start the one I want,
@@ -64,8 +60,6 @@ import { Identity } from "../Identity";
 // world to show, so there is nothing to show as unconfirmed either.
 type View =
   | { kind: "checking" }
-  | { kind: "signed-out" }
-  | { kind: "denied" }
   | { kind: Retryable; retrying: boolean; retried?: boolean }
   | { kind: "not-configured" }
   | { kind: "worlds"; worlds: World[] };
@@ -134,7 +128,7 @@ const cardOf = (el: Element | null) => el?.closest("[data-world]")?.getAttribute
 // backend that lists no worlds, which the page calls "the server".
 const named = (w: World) => (w.id ? w.name : undefined);
 
-export function Launcher() {
+export function Launcher({ onLost, wave }: { onLost: LostAccess; wave: () => void }) {
   const [view, setView] = useState<View>({ kind: "checking" });
   // Each world's request, by its key; a world not listed is idle.
   const [requests, setRequests] = useState<Record<string, Request>>({});
@@ -143,9 +137,6 @@ export function Launcher() {
   const [refreshing, setRefreshing] = useState<string | null>(null);
   const [rechecked, setRechecked] = useState<string | null>(null);
   const [said, setSaid] = useState("");
-  // The host waves once each time a world becomes ready while the page is
-  // open, never on arrival at a world that was already ready.
-  const [waves, setWaves] = useState(0);
   // Goes up with every status answer the page shows. A plot whose world is on
   // its way up or down answers each one with a beat, so the only thing that
   // moves while a world starts is the page hearing back.
@@ -206,18 +197,18 @@ export function Launcher() {
   // shown: nothing private stays on screen, and no answer still on its way
   // can put it back.
   const showProblem = useCallback((answer: Problem) => {
-    if (answer.kind === "signed-out" || answer.kind === "denied") cancelPageReads();
     const id = ++seq.current;
     lastCheck.current = id;
     for (const key of Object.keys(lastFor.current)) lastFor.current[key] = id;
     current.current = null;
+    if (answer.kind === "signed-out" || answer.kind === "denied") return onLost(answer.kind);
     noAnswer.current = answer.kind === "unavailable";
     setView(
       answer.kind === "access-failed" || answer.kind === "unavailable"
         ? { kind: answer.kind, retrying: false }
         : { kind: answer.kind },
     );
-  }, []);
+  }, [onLost]);
 
   const lostAccess = useCallback((kind: "signed-out" | "denied") => {
     rememberFocus(null);
@@ -245,7 +236,7 @@ export function Launcher() {
       });
       const was = (w: World) => before?.find((b) => worldKey(b) === worldKey(w))?.state;
       if (worlds.some((w) => changed(worldKey(w)) && was(w) && was(w) !== "ready" && w.state === "ready"))
-        setWaves((n) => n + 1);
+        wave();
       // Worlds that take the place of "no answer" are always said, even
       // when each is merely stopped, which a first arrival leaves unsaid.
       const answered = noAnswer.current;
@@ -256,7 +247,7 @@ export function Launcher() {
         ) || (answered ? ANSWERED : ""),
       );
     },
-    [say],
+    [say, wave],
   );
 
   // applyCheck shows a status check's answer: every world, except one that
@@ -514,191 +505,138 @@ export function Launcher() {
     }
   }, [view, check, say]);
 
-  // Sign out is there from the start, so the header doesn't shift when the
-  // first answer lands; only a signed-out answer takes it away.
-  const member = view.kind !== "signed-out";
-  // The lead says what to do now. Until access is confirmed it only says
-  // what the page is for, and a Member who can't use the Launcher sees the
-  // problem in its place.
-  const showLead = view.kind === "checking" || view.kind === "signed-out" || view.kind === "worlds";
+  const showLead = view.kind === "checking" || view.kind === "worlds";
 
   return (
-    <div className="page minecraft">
-      <header className="page-header">
-        <div className="page-header-inner">
-          <Identity member={member} />
-          {view.kind !== "signed-out" && (
-            <nav className="mc-header-nav" aria-label="Account and Tools">
-              <a className="page-back" href="/">
-                Back to Tools
+    <>
+      {/* The lead settles to its new height when its words change how it
+          wraps, so the board under it never jumps a line. It is a new
+          paragraph once the worlds are in, so nothing moves as they arrive. */}
+      {showLead && (
+        <Settle key={worlds ? "worlds" : "arriving"} as="p" className="mc-lead" box>
+          {lead(worlds).map((part) =>
+            typeof part === "string" ? (
+              part
+            ) : (
+              <a key={part.href} href={part.href} onClick={toCard}>
+                {part.world}
               </a>
-              {member && <SignOut />}
-            </nav>
+            ),
           )}
-        </div>
-      </header>
+          {worlds &&
+            (listsWorlds ? " Empty worlds turn themselves off after a while." : " An empty server turns itself off after a while.")}
+        </Settle>
+      )}
 
-      <main className="mc-main" aria-busy={view.kind === "checking" ? true : undefined}>
-        <h1 className="mc-title">Minecraft Launcher</h1>
-        {/* The lead settles to its new height when its words change how it
-            wraps, so the board under it never jumps a line. It is a new
-            paragraph once the worlds are in, so nothing moves as they arrive. */}
-        {showLead && (
-          <Settle key={worlds ? "worlds" : "arriving"} as="p" className="mc-lead" box>
-            {lead(worlds).map((part) =>
-              typeof part === "string" ? (
-                part
-              ) : (
-                <a key={part.href} href={part.href} onClick={toCard}>
-                  {part.world}
-                </a>
-              ),
-            )}
-            {worlds &&
-              (listsWorlds ? " Empty worlds turn themselves off after a while." : " An empty server turns itself off after a while.")}
-          </Settle>
-        )}
+      {view.kind === "checking" && <Checking>Checking server status…</Checking>}
 
-        <noscript>
-          <p className="mc-problem-inline">The Minecraft Launcher needs JavaScript to check the server and start it.</p>
-        </noscript>
-
-        {view.kind === "checking" && (
-          <p className="lobby-status mc-checking" role="status">
-            <Dots />
-            Checking your access…
-          </p>
-        )}
-
-        {view.kind === "signed-out" && (
-          <ProblemPanel
-            titleRef={problemTitle}
-            title="Sign in to use the Minecraft Launcher."
-            detail="It’s for Members Craig has invited. You’ll come back here after signing in."
+      {(view.kind === "access-failed" || view.kind === "unavailable") && (
+        <ProblemPanel titleRef={problemTitle} title={RETRYABLE[view.kind].title} detail={RETRYABLE[view.kind].detail}>
+          <button
+            className="tactile tactile-small"
+            type="button"
+            aria-disabled={view.retrying ? true : undefined}
+            data-busy={view.retrying || undefined}
+            onClick={retry}
           >
-            <a className="tactile tactile-small" href="/signin?next=/minecraft">
-              Sign in
-            </a>
-          </ProblemPanel>
-        )}
+            {view.retrying ? "Checking…" : RETRYABLE[view.kind].retry}
+          </button>
+          {view.retried && !view.retrying && <p className="mc-rechecked" aria-hidden="true">{RETRYABLE[view.kind].still}</p>}
+        </ProblemPanel>
+      )}
 
-        {view.kind === "denied" && (
-          <ProblemPanel titleRef={problemTitle} title="You don’t have access to this Tool.">
-            <DeniedHelp instead={BACK_TO_ADMIN} />
-          </ProblemPanel>
-        )}
+      {view.kind === "not-configured" && (
+        <ProblemPanel
+          titleRef={problemTitle}
+          title="The Minecraft server isn’t available here yet."
+          detail="No server is set up for the Launcher, so there’s nothing to start or join from this page."
+        >
+          <a className="tactile tactile-small" href="/">
+            Back to Tools
+          </a>
+        </ProblemPanel>
+      )}
 
-        {(view.kind === "access-failed" || view.kind === "unavailable") && (
-          <ProblemPanel titleRef={problemTitle} title={RETRYABLE[view.kind].title} detail={RETRYABLE[view.kind].detail}>
-            <button
-              className="tactile tactile-small"
-              type="button"
-              aria-disabled={view.retrying ? true : undefined}
-              data-busy={view.retrying || undefined}
-              onClick={retry}
-            >
-              {view.retrying ? "Checking…" : RETRYABLE[view.kind].retry}
-            </button>
-            {view.retried && !view.retrying && <p className="mc-rechecked" aria-hidden="true">{RETRYABLE[view.kind].still}</p>}
-          </ProblemPanel>
-        )}
-
-        {view.kind === "not-configured" && (
-          <ProblemPanel
-            titleRef={problemTitle}
-            title="The Minecraft server isn’t available here yet."
-            detail="No server is set up for the Launcher, so there’s nothing to start or join from this page."
-          >
-            <a className="tactile tactile-small" href="/">
-              Back to Tools
-            </a>
-          </ProblemPanel>
-        )}
-
-        {worlds && (
-          <div className="mc-workspace">
-            {/* The board: the device choice across its navy top bar, then a
-                column per world, each with its state, its one action and its
-                address, lined up with its neighbours'. Its rows settle when a
-                world's state, a Stop question or the device changes what they
-                hold: the board's own rows where the worlds stand side by
-                side, each world's where they stack. */}
-            <div className="mc-board">
-              <div className="mc-board-bar">
-                <DeviceTabs device={device} choose={choose} />
-              </div>
-              {checkBoard && (
-                <div className="mc-board-check">
-                  <button
-                    className="quiet-button mc-refresh"
-                    type="button"
-                    aria-disabled={refreshing !== null ? true : undefined}
-                    data-busy={refreshing !== null || undefined}
-                    onClick={refreshing !== null ? undefined : () => void refresh(BOARD)}
-                  >
-                    {refreshing !== null ? "Checking status…" : "Check status again"}
-                  </button>
-                  {rechecked !== null && refreshing === null && <p className="mc-rechecked" aria-hidden="true">{RECHECKED_ALL}</p>}
-                </div>
-              )}
-              <Settle
-                className="mc-worlds"
-                within=".mc-server"
-                style={{ "--mc-columns": columns } as CSSProperties}
-              >
-                {worlds.map((w, i) => {
-                  const key = worldKey(w);
-                  return (
-                    <WorldCard
-                      key={key}
-                      world={w}
-                      request={requests[key] ?? IDLE}
-                      refreshing={refreshing === key}
-                      anyRefreshing={refreshing !== null}
-                      rechecked={rechecked === key}
-                      boardChecks={checkBoard}
-                      say={say}
-                      onStart={() => void start(w)}
-                      onConfirmStop={() => confirmStop(key)}
-                      onStop={() => void stop(w)}
-                      onKeepPlaying={() => keepPlaying(key)}
-                      onRefresh={() => void refresh(key)}
-                      statusRef={register(statusLines.current, key)}
-                      stopRef={register(stopButtons.current, key)}
-                      questionRef={register(questions.current, key)}
-                      device={device}
-                      named={listsWorlds}
-                      beat={beats}
-                      variant={w.id ? flags.get(w.id) : undefined}
-                      order={i}
-                      span={i === count - 1 ? columnsLeft : 1}
-                    />
-                  );
-                })}
-              </Settle>
+      {worlds && (
+        <div className="mc-workspace">
+          {/* The board: the device choice across its navy top bar, then a
+              column per world, each with its state, its one action and its
+              address, lined up with its neighbours'. Its rows settle when a
+              world's state, a Stop question or the device changes what they
+              hold: the board's own rows where the worlds stand side by
+              side, each world's where they stack. */}
+          <div className="mc-board">
+            <div className="mc-board-bar">
+              <DeviceTabs device={device} choose={choose} />
             </div>
-            {/* Each World's family goal and Build note, read apart from the
-                status checks: access lost there ends the page of worlds here
-                too. */}
-            <GoalsSection worlds={worlds} onLost={lostAccess} say={say} />
-            <NotesSection worlds={worlds} onLost={lostAccess} say={say} />
-            <Settle as="section" className="mc-guide" aria-labelledby="join-title">
-              <h2 id="join-title" className="mc-guide-title">
-                Join from your device
-              </h2>
-              <JoinSteps worlds={worlds} device={device} choose={choose} />
+            {checkBoard && (
+              <div className="mc-board-check">
+                <button
+                  className="quiet-button mc-refresh"
+                  type="button"
+                  aria-disabled={refreshing !== null ? true : undefined}
+                  data-busy={refreshing !== null || undefined}
+                  onClick={refreshing !== null ? undefined : () => void refresh(BOARD)}
+                >
+                  {refreshing !== null ? "Checking status…" : "Check status again"}
+                </button>
+                {rechecked !== null && refreshing === null && <p className="mc-rechecked" aria-hidden="true">{RECHECKED_ALL}</p>}
+              </div>
+            )}
+            <Settle
+              className="mc-worlds"
+              within=".mc-server"
+              style={{ "--mc-columns": columns } as CSSProperties}
+            >
+              {worlds.map((w, i) => {
+                const key = worldKey(w);
+                return (
+                  <WorldCard
+                    key={key}
+                    world={w}
+                    request={requests[key] ?? IDLE}
+                    refreshing={refreshing === key}
+                    anyRefreshing={refreshing !== null}
+                    rechecked={rechecked === key}
+                    boardChecks={checkBoard}
+                    say={say}
+                    onStart={() => void start(w)}
+                    onConfirmStop={() => confirmStop(key)}
+                    onStop={() => void stop(w)}
+                    onKeepPlaying={() => keepPlaying(key)}
+                    onRefresh={() => void refresh(key)}
+                    statusRef={register(statusLines.current, key)}
+                    stopRef={register(stopButtons.current, key)}
+                    questionRef={register(questions.current, key)}
+                    device={device}
+                    named={listsWorlds}
+                    beat={beats}
+                    variant={w.id ? flags.get(w.id) : undefined}
+                    order={i}
+                    span={i === count - 1 ? columnsLeft : 1}
+                  />
+                );
+              })}
             </Settle>
           </div>
-        )}
+          {/* Each World's family goal and Build note, read apart from the
+              status checks: access lost there ends the page of worlds here
+              too. */}
+          <GoalsSection worlds={worlds} onLost={lostAccess} say={say} />
+          <NotesSection worlds={worlds} onLost={lostAccess} say={say} />
+          <Settle as="section" className="mc-guide" aria-labelledby="join-title">
+            <h2 id="join-title" className="mc-guide-title">
+              Join from your device
+            </h2>
+            <JoinSteps worlds={worlds} device={device} choose={choose} />
+          </Settle>
+        </div>
+      )}
 
-        <p className="visually-hidden" role="status">
-          {said}
-        </p>
-      </main>
-
-      {/* The host stands on the terrace's landing, under the board. */}
-      <ToolFooter waveKey={waves} />
-    </div>
+      <p className="visually-hidden" role="status">
+        {said}
+      </p>
+    </>
   );
 }
 
@@ -935,40 +873,4 @@ function useSlowStart(starting: boolean, say: (text: string) => void) {
     if (slow) say(SLOW_START);
   }, [slow, say]);
   return slow;
-}
-
-// A problem in place of the worlds. Only what went wrong is the alert, so a
-// control below it changing its label is never read out as a new alert.
-function ProblemPanel({
-  title,
-  detail,
-  titleRef,
-  children,
-}: {
-  title: string;
-  detail?: string;
-  titleRef: React.RefObject<HTMLParagraphElement | null>;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="lobby-problem">
-      <div className="mc-problem-says" role="alert">
-        <p ref={titleRef} className="lobby-problem-title" tabIndex={-1}>
-          {title}
-        </p>
-        {detail && <p>{detail}</p>}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function Dots() {
-  return (
-    <span className="lobby-status-dots" aria-hidden="true">
-      <span />
-      <span />
-      <span />
-    </span>
-  );
 }

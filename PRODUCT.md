@@ -54,6 +54,12 @@ The requirements below come from the earlier first-release baseline. The 2026-10
 
 These are agreed requirements, not a claim that all these capabilities are implemented. Detailed behavior remains in [the first-release baseline](docs/baseline.md) and [accepted decisions](docs/adr/).
 
+### Minecraft
+
+Minecraft Launcher opens on the World controls. Members with both grants can switch between **Worlds** and **Admin** in the same Cabinet (#338, #441). The existing Minecraft Admin entry in The VIP Lobby opens **Admin** until navigation changes in #442. Keep bookmarks and return to the requested section after sign-in.
+
+Only a confirmed `minecraft-admin` grant opens the management sections or starts their reads. When it goes, remove the sections, drafts and pending announcements. Keep the World controls for Members who retain `minecraft`. Older records can have admin access alone. They can still manage Worlds without player controls.
+
 ### Family Wish Lists
 
 A Member with the `wish` grant can read all family wish lists and edit their own. The Owner also manages named lists for family members who do not sign in, and can choose Members to edit each one. Each person has one ongoing list for gift ideas, with optional links and notes. Grant removal ends access. Membership removal deletes the personal list. The [design brief](.impeccable/surfaces/route-wish.md) records the full flow.

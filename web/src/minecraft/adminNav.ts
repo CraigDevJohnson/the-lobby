@@ -1,6 +1,10 @@
 import type { MouseEvent } from "react";
 import type { Instead } from "../denied";
 
+export const views = ["worlds", "admin"] as const;
+export type MinecraftView = (typeof views)[number];
+export const viewPath = { worlds: "/minecraft", admin: "/minecraft/admin" };
+
 export const SECTIONS = {
   mods: "Mods",
   goals: "Goals",
@@ -19,6 +23,15 @@ export function arrivalSection(hash: string) {
   } catch {
     return null;
   }
+}
+
+// Only send destinations the site can restore. In particular, a stray
+// fragment on a bookmark must not spoil the return to Minecraft.
+export function minecraftSignIn(view: MinecraftView, hash: string): string {
+  const next = "/signin?next=" + viewPath[view];
+  if (view !== "admin") return next;
+  const target = arrivalSection(hash) ?? (/^#mod-[a-z][a-z0-9-]{0,31}\.[a-z][a-z0-9-]{0,31}$/.test(hash) ? hash.slice(1) : null);
+  return target ? next + "%23" + target : next;
 }
 
 export type Section = keyof typeof SECTIONS;
@@ -55,13 +68,13 @@ export function focusSharedControl(event: MouseEvent<HTMLAnchorElement>) {
   target.scrollIntoView({ block: "nearest" });
 }
 
-export function tabDestination(id: Section, key: string): Section | undefined {
-  const index = sectionIds.indexOf(id);
+export function tabDestination<T extends string>(id: T, key: string, ids: readonly T[]): T | undefined {
+  const index = ids.indexOf(id);
   switch (key) {
-    case "Home": return sectionIds[0];
-    case "End": return sectionIds.at(-1);
-    case "ArrowLeft": return sectionIds[(index + sectionIds.length - 1) % sectionIds.length];
-    case "ArrowRight": return sectionIds[(index + 1) % sectionIds.length];
+    case "Home": return ids[0];
+    case "End": return ids.at(-1);
+    case "ArrowLeft": return ids[(index + ids.length - 1) % ids.length];
+    case "ArrowRight": return ids[(index + 1) % ids.length];
   }
 }
 

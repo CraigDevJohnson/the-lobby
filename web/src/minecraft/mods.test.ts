@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   adminScene,
-  afterMe,
   afterMods,
   START,
   type AdminState,
@@ -10,15 +9,12 @@ import {
   firstSeen,
   countLine,
   findMods,
-  grantReply,
   launcherCue,
   ledgerSetting,
-  lostAnswer,
   modGrid,
   modsNotice,
   modsOn,
   modsReply,
-  needsGrantCheck,
   notOffered,
   enabledLists,
   type ModWorld,
@@ -463,11 +459,11 @@ test("stackUnder widens with the number of worlds and never drops under a phone'
   assert.equal(stackUnder(8), 9999);
 });
 
-test("modsReply confirms the grant only on a mods list or a status and code the site sends past its check", () => {
+test("modsReply distinguishes a refusal from an unreadable list", () => {
   const listed = { worlds: [{ id: "creative", name: "Creative", mods: [fawe] }] };
   assert.deepEqual(modsReply(200, listed), { kind: "mods", worlds: parseMods(listed) });
   // The site's own answer, past its check of the grant.
-  assert.deepEqual(modsReply(503, { code: "tool_unavailable" }), { kind: "unavailable", confirmed: true });
+  assert.deepEqual(modsReply(503, { code: "tool_unavailable" }), { kind: "unavailable" });
   // The grant check's own answers, and what comes after it.
   assert.deepEqual(modsReply(401, { code: "signed_out" }), { kind: "signed-out" });
   assert.deepEqual(modsReply(403, { code: "no_access" }), { kind: "denied" });
@@ -492,7 +488,7 @@ test("modsReply confirms the grant only on a mods list or a status and code the 
     [200, { code: "signed_out" }],
     [503, { code: "no_server" }],
   ] as const) {
-    assert.deepEqual(modsReply(status, body), { kind: "unavailable", confirmed: false }, `${status} ${JSON.stringify(body)}`);
+    assert.deepEqual(modsReply(status, body), { kind: "unavailable" }, `${status} ${JSON.stringify(body)}`);
   }
 });
 
@@ -502,9 +498,9 @@ test("switchReply adds a switch's own answers to the mods'", () => {
   assert.deepEqual(switchReply(409, { code: "unknown_mod" }), { kind: "refused", code: "unknown_mod" });
   assert.deepEqual(switchReply(409, { code: "unknown_world" }), { kind: "refused", code: "unknown_world" });
   // The site reads a switch's body only past its check of the grant.
-  assert.deepEqual(switchReply(400, { code: "bad_request" }), { kind: "unavailable", confirmed: true });
+  assert.deepEqual(switchReply(400, { code: "bad_request" }), { kind: "unavailable" });
   assert.deepEqual(switchReply(403, { code: "no_access" }), { kind: "denied" });
-  assert.deepEqual(switchReply(503, { code: "tool_unavailable" }), { kind: "unavailable", confirmed: true });
+  assert.deepEqual(switchReply(503, { code: "tool_unavailable" }), { kind: "unavailable" });
   // Its refusals come only with their own status; cross_site comes before the check.
   for (const [status, body] of [
     [503, { code: "unknown_mod" }],
@@ -513,151 +509,31 @@ test("switchReply adds a switch's own answers to the mods'", () => {
     [403, { code: "cross_site" }],
     [502, null],
   ] as const) {
-    assert.deepEqual(switchReply(status, body), { kind: "unavailable", confirmed: false }, `${status} ${JSON.stringify(body)}`);
+    assert.deepEqual(switchReply(status, body), { kind: "unavailable" }, `${status} ${JSON.stringify(body)}`);
   }
 });
 
-test("grantReply settles the grant only on the players list or a status and code the site sends", () => {
-  assert.deepEqual(grantReply(200, { players: [] }), { kind: "unavailable", confirmed: true });
-  assert.deepEqual(grantReply(200, { players: [{ edition: "java", name: "Steve" }] }), { kind: "unavailable", confirmed: true });
-  // The site sends this only past its check, so the grant holds.
-  assert.deepEqual(grantReply(503, { code: "tool_unavailable" }), { kind: "unavailable", confirmed: true });
-  assert.deepEqual(grantReply(401, { code: "signed_out" }), { kind: "signed-out" });
-  assert.deepEqual(grantReply(403, { code: "no_access" }), { kind: "denied" });
-  assert.deepEqual(grantReply(503, { code: "access_unavailable" }), { kind: "access-failed" });
-  assert.deepEqual(grantReply(503, { code: "not_configured" }), { kind: "not-configured" });
-  assert.deepEqual(grantReply(404, { code: "no_server" }), { kind: "not-configured" });
-  for (const [status, body] of [
-    [200, null],
-    // JSON at 200 that isn't the players list, such as a page in front of the site.
-    [200, {}],
-    [200, { ok: true }],
-    [200, { players: "none" }],
-    [200, { code: "tool_unavailable" }],
-    [502, null],
-    [500, { message: "no code" }],
-    [403, { code: "cross_site" }],
-    // Neither read that checks the grant sends bad_request.
-    [400, { code: "bad_request" }],
-    [502, { code: "tool_unavailable" }],
-    [503, { code: "signed_out" }],
-    [401, { code: "no_access" }],
-  ] as const) {
-    assert.deepEqual(grantReply(status, body), { kind: "unavailable", confirmed: false }, `${status} ${JSON.stringify(body)}`);
-  }
-});
-
-test("the page asks the grant-checked read only while the grant is unknown and the mods settled nothing", () => {
-  const unsure = { kind: "unavailable" as const, confirmed: false };
-  assert.equal(needsGrantCheck("checking", unsure), true);
-  assert.equal(needsGrantCheck("granted", unsure), false);
-  assert.equal(needsGrantCheck("checking", { kind: "unavailable", confirmed: true }), false);
-  assert.equal(needsGrantCheck("checking", { kind: "mods", worlds: [] }), false);
-  assert.equal(needsGrantCheck("checking", { kind: "signed-out" }), false);
-  // From a panel that replaced the page, a Retry checks again.
-  assert.equal(needsGrantCheck("access-failed", unsure), true);
-});
-
-// What the page shows for a state: the scene, and the worlds Operators and
-// Backups get from the mods.
 const page = (state: AdminState) => ({ scene: adminScene(state), worlds: state.known?.map((w) => w.id) ?? null });
 
-test("a mods failure never takes away the grant once the site has shown it", () => {
+test("Mods starts loading after admission and a failed list leaves the other sections available", () => {
   const worlds = [{ id: "creative", name: "Creative", mods: [fawe] }];
   const listed = afterMods(START, { kind: "mods", worlds });
+  assert.deepEqual(page(START), { scene: "mods-loading", worlds: null });
   assert.deepEqual(page(listed), { scene: "grid", worlds: ["creative"] });
-  // A later read that fails, whoever answered, keeps the grant and the worlds.
-  for (const confirmed of [true, false]) {
-    assert.deepEqual(page(afterMods(listed, { kind: "unavailable", confirmed })), { scene: "mods-unavailable", worlds: ["creative"] });
+  for (const answer of [modsReply(503, { code: "tool_unavailable" }), modsReply(502, null), modsReply(503, { code: "access_unavailable" })]) {
+    assert.deepEqual(page(afterMods(START, answer)), { scene: "mods-unavailable", worlds: null });
+    assert.deepEqual(page(afterMods(listed, answer)), { scene: "mods-unavailable", worlds: ["creative"] });
   }
-  assert.deepEqual(page(afterMods(listed, { kind: "access-failed" })), { scene: "mods-unavailable", worlds: ["creative"] });
-  // Only signing out, losing the grant or the server going ends it.
-  assert.equal(adminScene(afterMods(listed, { kind: "signed-out" })), "signed-out");
-  assert.equal(adminScene(afterMods(listed, { kind: "denied" })), "denied");
   assert.equal(adminScene(afterMods(listed, { kind: "not-configured" })), "not-configured");
-});
-
-test("a section answered signed out or no access takes the page at once, whatever the mods last said", () => {
-  const worlds = [{ id: "creative", name: "Creative", mods: [fawe] }];
-  const listed = afterMods(START, { kind: "mods", worlds });
-  assert.equal(adminScene(afterMods(listed, lostAnswer("no_access"))), "denied");
-  assert.equal(adminScene(afterMods(listed, lostAnswer("signed_out"))), "signed-out");
-  // The grant was shown, then the mods went behind an error page, which
-  // settles nothing: the section's own answer still takes the page.
-  const behindPage = afterMods(listed, modsReply(502, null));
-  assert.equal(adminScene(behindPage), "mods-unavailable");
-  assert.equal(adminScene(afterMods(behindPage, lostAnswer("no_access"))), "denied");
-  assert.equal(adminScene(afterMods(behindPage, lostAnswer("signed_out"))), "signed-out");
-});
-
-test("before the grant is known, only an answer the site gave settles it", () => {
-  assert.deepEqual(page(START), { scene: "checking", worlds: null });
-  // A mods answer the site gave past its check: the page, with no worlds from the mods.
-  assert.deepEqual(page(afterMods(START, modsReply(503, { code: "tool_unavailable" }))), { scene: "mods-unavailable", worlds: null });
-  // An error page in front of the site settles nothing on its own...
-  const unsure = afterMods(START, modsReply(502, null));
-  assert.deepEqual(page(unsure), { scene: "unreachable", worlds: null });
-  // ...until the grant-checked read answers: the page, a panel, or still nothing.
-  assert.deepEqual(page(afterMods(START, grantReply(200, { players: [] }))), { scene: "mods-unavailable", worlds: null });
-  assert.equal(adminScene(afterMods(START, grantReply(401, { code: "signed_out" }))), "signed-out");
-  assert.equal(adminScene(afterMods(START, grantReply(403, { code: "no_access" }))), "denied");
-  assert.equal(adminScene(afterMods(START, grantReply(502, null))), "unreachable");
-  // A 200 the page can't read no longer shows the page to someone signed out.
-  assert.equal(adminScene(afterMods(START, modsReply(200, "<html>"))), "unreachable");
-  assert.equal(adminScene(afterMods(START, { kind: "access-failed" })), "access-failed");
-  // A Retry from there that the site answers brings the page with the grant.
-  assert.equal(adminScene(afterMods(unsure, { kind: "unavailable", confirmed: true })), "mods-unavailable");
-});
-
-test("the grant from /api/me shows the page while the mods load, and their answer still decides what follows", () => {
-  const loading = afterMe(START, "granted");
-  assert.deepEqual(page(loading), { scene: "mods-loading", worlds: null });
-  const worlds = [{ id: "creative", name: "Creative", mods: [fawe] }];
-  assert.deepEqual(page(afterMods(loading, { kind: "mods", worlds })), { scene: "grid", worlds: ["creative"] });
-  // A failure stays in the Mods section, even one the site didn't answer.
-  for (const failed of [modsReply(503, { code: "tool_unavailable" }), modsReply(502, null), modsReply(503, { code: "access_unavailable" })]) {
-    assert.deepEqual(page(afterMods(loading, failed)), { scene: "mods-unavailable", worlds: null });
+  for (const kind of ["signed-out", "denied"] as const) {
+    assert.equal(afterMods(listed, { kind }), START);
   }
-  // The site's word that the Member can't use the page takes the whole page.
-  assert.equal(adminScene(afterMods(loading, modsReply(401, { code: "signed_out" }))), "signed-out");
-  assert.equal(adminScene(afterMods(loading, modsReply(403, { code: "no_access" }))), "denied");
-  assert.equal(adminScene(afterMods(loading, modsReply(503, { code: "not_configured" }))), "not-configured");
-});
-
-test("/api/me and the mods end on the same page whichever answers first", () => {
-  const worlds = [{ id: "creative", name: "Creative", mods: [fawe] }];
-  for (const [answer, scene] of [
-    [{ kind: "mods", worlds }, "grid"],
-    [modsReply(503, { code: "tool_unavailable" }), "mods-unavailable"],
-    // An error page in front of the site, or a check of the grant that
-    // failed, leaves the grant to /api/me.
-    [modsReply(502, null), "mods-unavailable"],
-    [modsReply(503, { code: "access_unavailable" }), "mods-unavailable"],
-    [modsReply(401, { code: "signed_out" }), "signed-out"],
-    [modsReply(403, { code: "no_access" }), "denied"],
-    [modsReply(503, { code: "not_configured" }), "not-configured"],
-  ] as const) {
-    assert.equal(adminScene(afterMods(afterMe(START, "granted"), answer)), scene, `${scene}, /api/me first`);
-    assert.equal(adminScene(afterMe(afterMods(START, answer), "granted")), scene, `${scene}, mods first`);
-  }
-});
-
-test("an /api/me answer that a Member is signed out or has no access takes the page, and none changes nothing", () => {
-  const worlds = [{ id: "creative", name: "Creative", mods: [fawe] }];
-  const listed = afterMods(START, { kind: "mods", worlds });
-  const failed = afterMods(START, { kind: "access-failed" });
-  for (const state of [START, afterMe(START, "granted"), listed, failed]) {
-    assert.equal(adminScene(afterMe(state, "signed-out")), "signed-out");
-    assert.equal(adminScene(afterMe(state, "denied")), "denied");
-    assert.equal(afterMe(state, null), state);
-  }
-  assert.equal(afterMe(listed, "granted"), listed);
 });
 
 test("a note about an unconfirmed switch stays in the Mods section until the mods are read", () => {
   const worlds = [{ id: "creative", name: "Creative", mods: [fawe] }];
-  const noted: AdminState = { access: "granted", mods: { kind: "unavailable", note: "Unsure." }, known: worlds };
-  const failed = afterMods(noted, { kind: "unavailable", confirmed: true });
+  const noted: AdminState = { mods: { kind: "unavailable", note: "Unsure." }, known: worlds };
+  const failed = afterMods(noted, { kind: "unavailable" });
   assert.deepEqual(page(failed), { scene: "mods-unavailable", worlds: ["creative"] });
   assert.equal(modsNotice(failed.mods), "Unsure. Retry to see what the server has. Goals, Players, Operators and Backups can still load separately.");
   assert.deepEqual(page(afterMods(noted, { kind: "mods", worlds })), { scene: "grid", worlds: ["creative"] });
@@ -681,7 +557,7 @@ test("ledgerSetting is unknown, not off, when Creative or its Ledger isn't liste
 });
 
 test("ledgerSetting forgets an older answer once the mods can't be read, and has the new one after", () => {
-  const failed = afterMods(listing(["creative", ledger(true)]), { kind: "unavailable", confirmed: true });
+  const failed = afterMods(listing(["creative", ledger(true)]), { kind: "unavailable" });
   assert.deepEqual(page(failed), { scene: "mods-unavailable", worlds: ["creative"] });
   assert.equal(ledgerSetting(failed.mods, null), "unknown");
   const read = afterMods(failed, { kind: "mods", worlds: [{ id: "creative", name: "Creative", mods: [ledger(false)] }] });

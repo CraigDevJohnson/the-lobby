@@ -291,6 +291,10 @@ func (h *Handler) signin(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, returnTo(r), http.StatusSeeOther)
 }
 
+// Section links and individual mod switches can survive a trip through
+// sign-in. Only the fragment varies, never the catalog path or a query.
+var minecraftTarget = regexp.MustCompile(`^(mods|goals|players|operators|backups|sections|add-player|retry-mods|retry-failed|mod-[a-z][a-z0-9-]{0,31}\.[a-z][a-z0-9-]{0,31})$`)
+
 func returnTo(r *http.Request) string {
 	next := r.URL.Query().Get("next")
 	u, err := url.Parse(next)
@@ -303,6 +307,9 @@ func returnTo(r *http.Request) string {
 	for _, tool := range tools.All {
 		if next == tool.Path {
 			return next
+		}
+		if tool.ID == "minecraft-admin" && strings.HasPrefix(next, tool.Path+"#") && minecraftTarget.MatchString(u.Fragment) {
+			return tool.Path + "#" + u.Fragment
 		}
 		// Let's Plan Soccer keeps its query: the ?after= from a Member link's
 		// Session-over notice, a Team link's ?team=, and the ?signin= that brings

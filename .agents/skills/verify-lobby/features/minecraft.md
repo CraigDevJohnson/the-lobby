@@ -1,9 +1,10 @@
-# Minecraft Launcher and Minecraft Admin
+# Minecraft Launcher and its Admin tab
 
 A Member with the Minecraft grant sees each World's status, starts a stopped World, and stops a ready one when nobody is playing. A Member with the Minecraft Admin grant switches mods, sets family goals, manages players and operators, and restores backups.
 
 ## Sub-features
 
+- `mc-views` switches between Worlds and Admin with both grants. It keeps drafts and section history for the same Member, restores a bookmark after sign-in and clears management on revocation.
 - `mc-status` shows each World with its state and its address.
 - `mc-idle` shows the empty Creative world’s estimated stop time and drops it when someone joins.
 - `mc-join` chooses a device from a radio group, and names each Copy button by its own words first.
@@ -13,11 +14,11 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 - `mc-stop-refused` says someone is playing, and changes nothing.
 - `mc-mods` switches a mod for one World, and says so under its switch for the rest of the visit.
 - `mc-mods-down` keeps Goals, Players, Operators and Backups when the mods can't be read, and says so in the Mods section.
-- `mc-access-page` settles who may see Minecraft Admin only on the site's own answers: an error page in front of the site neither shows a signed-out visitor the sections nor takes them from a Member who may see them.
+- `mc-access-page` checks identity before requesting any management data. A player opening an admin bookmark gets the World controls and an explanation. A failed check on entry offers Retry.
 - `mc-busy` opens Minecraft Admin, and comes back to its tab, while the site takes only a few requests at a time. Every section loads. A read the gateway refuses gets up to two retries without a press. A section refused three times keeps its own Retry.
 - `mc-slow` opens Minecraft Admin while the backend takes seconds to answer. The tabs and selected heading show without it, the Mods section says it is loading, and then the grid comes with no section failed. While only the mods are slow, the player and operator lists are there and no World is named by its id. A link to a switch goes to it once the mods arrive, and a sign-out in another tab takes the page as soon as this one is shown again.
 - `mc-stale` keeps a list that can't be read again, with a quiet line and Retry, and says so in the outcome.
-- `mc-access-lost` hands a section's signed-out or no-access answer to the page's own panel at once, without reading the mods again, so it holds when the mods are behind an error page.
+- `mc-access-lost` removes the Admin tab and sections when the grant is taken. A Member who keeps player access can still use the World controls.
 - `mc-players` adds and removes a player, says under the name field when no account has the name, says which operator status a removal ends, and takes a removed player out of operators it can't read again. After a removal, focus is on the line that says so.
 - `mc-operators` makes a player an operator in each World.
 - `mc-restore` checks eligibility, asks before replacing a World, and shows the latest receipt across visits. A pending restore blocks another for that World.
@@ -38,7 +39,8 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 ## How to get to it (user POV)
 
 - Choose `Open Minecraft Launcher` or `Open Minecraft Admin` in The VIP Lobby.
-- Open `/minecraft` or `/minecraft/admin`, signed in.
+- Open `/minecraft` for Worlds. With both grants, choose **Admin** to manage Worlds and **Worlds** to return.
+- Follow a bookmark to `/minecraft/admin`, a section such as `/minecraft/admin#players`, or a switch such as `/minecraft/admin#mod-survival.fawe`. Sign in there when asked.
 
 ## Driving it with lobby-verify
 
@@ -49,8 +51,11 @@ Preconditions:
 - `miner@example.test` is not a Member yet, and no Minecraft step has run in this run.
 
 - **Control.** miner@example.test is a Member, and the browser is nobody's. Run `lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin`, `lobby-verify browser fresh` and `lobby-verify browser open /minecraft`, then `lobby-verify browser expect --role alert --text "Sign in to use the Minecraft Launcher."`.
-- **An error page settles nothing.** The Access stand-in stands for Cloudflare, and its control route is at the run's own address: `CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"`. Run `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-page?status=200"`, which answers `204`, and `lobby-verify browser open /minecraft/admin`. The requests line shows `200 GET /api/minecraft/mods`, `200 GET /api/me`, which names no Member, and then `401 GET /api/minecraft/admin/players`: the page asked the players route, which checks the grant. Run `lobby-verify browser expect --role alert --text "Sign in to use Minecraft Admin."` and `lobby-verify browser expect --role heading --name "Players" --absent --timeout 1000`. Then `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-forwarded"` and `lobby-verify browser open /minecraft`.
+- **A Visitor makes no management request.** Set `CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"`. Run `lobby-verify browser open /minecraft/admin`. Expect **Sign in to use Minecraft Admin.** Check that the only API request is `GET /api/me`. Run `lobby-verify browser expect --role tab --name Admin --absent`, then `lobby-verify browser open /minecraft`.
 - **Sign in.** Press Sign in, say who is signing in, and come back to the page. Run `lobby-verify browser click --role link --name "Sign in"`, `lobby-verify browser fill --role textbox --name "Email" --value "miner@example.test"` and `lobby-verify browser click --role button --name "Sign in"`, then `lobby-verify browser expect --role button --name "Start Survival" --url /minecraft` and `lobby-verify browser expect --role button --name "Stop Creative"`.
+- **Switch views** (`mc-views`). Expect **Worlds** selected and no request to `/api/minecraft/mods` or `/api/minecraft/admin/`. Run `lobby-verify browser click --role tab --name Worlds`, `lobby-verify browser press --key ArrowRight` and `lobby-verify browser expect --role tab --name Admin --state focused --url /minecraft`. Press Space. Expect **Admin** selected at `/minecraft/admin`. The site must answer `/api/me` before the lists load. Select Players, type a name without submitting, switch to Worlds, then return to Admin. Expect the draft in Players. Check Back and Forward with `lobby-verify guards`. Return to Worlds for the next steps.
+- **Bookmark through sign-in** (`mc-views`). In a separate fresh run give an invented Member both grants. Run `lobby-verify browser open /minecraft/admin#players`, sign in there and check `lobby-verify browser expect --role heading --name Players --state focused --url /minecraft/admin#players`. Try the same address as a player with only `minecraft`. Expect a notice, **Start Survival**, no Admin tab and no management reads, even while the page checks access. Repeat with no Minecraft grants and expect the denial without World controls.
+- **Change Members** (`mc-views`). Open Players as an admin and type a name without submitting. Use `lobby-verify browser return --as builder@example.test` after giving that Member admin access. Expect an empty field. Take away admin access with `lobby-verify cli -- site member add builder@example.test minecraft`. Return to the tab or leave it visible for the next access check. Expect the notice and the World controls. Give both grants back, return and select Admin. Verify the old name is gone. Repeat at 390 × 844 and at 320 × 640 with 32 px text.
 - **Idle stop** (`mc-idle`). After signing in, Creative is ready with a player. Check that it has no time. Have the last player leave, then have someone join again. Only the local stand-in accepts these controls.
 
 ```sh
@@ -163,14 +168,14 @@ lobby-verify browser click --role radio --name "Java Edition"
 - **Return from the Launcher** (`mc-jump`). With both `minecraft-admin` and `minecraft`, choose Backups in the picker. Follow **Check Survival on the Launcher** and use the browser’s Back button. Check that Backups takes focus. Repeat after selecting Backups and opening a list. Backups should take focus with its lists closed. Verify no restore POST. In a separate admin-only session (the fixture), open `/minecraft` directly. On the denied Launcher, follow **Back to Minecraft Admin**. Check `lobby-verify browser expect --role heading --name "Backups" --state focused --url /minecraft/admin#backups` and `lobby-verify browser expect --role button --name "Show backups of Survival"`.
 - **Empty Operators.** In a separate fresh run with `VerifyPlayer` removed, check for one **Add a player first** link and no operator rows. Follow the link to the Java name field. Add a player and assign them as an operator. Set `operators-down`, then remove the player. The old lists have an out-of-date warning and keep their World headings. Set `operators-up` and retry. Only the link remains once both reads confirm all lists are empty.
 - **Search shortcut.** The one-mod stand-in has no search. Check that `lobby-verify browser press --key Alt+/` has no effect there. In a separate read-only run with the three-World catalog, press Alt+/ (Option+/ on a Mac) from a heading or mod switch. **Find a mod** takes focus. Press Tab for **Skip to Goals** and Enter. The Goals heading takes focus. Repeat the shortcut and Tab twice to continue into the grid. Check all 45 switches in both directions. Check that the shortcut leaves the player name, activity, date and target fields alone.
-- **The grant taken away, with the mods behind an error page.** The page has the grant, and the mods go behind an error page: `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-page?status=502"`. miner@example.test loses minecraft-admin: `lobby-verify cli -- site member add miner@example.test minecraft`. Run `lobby-verify browser fill --role textbox --name "Java account name" --value "SecondPlayer"` and `lobby-verify browser click --role button --name "Add player"`. The requests line shows `403 POST /api/minecraft/admin/players` and no read of the mods after it. The section's answer takes the page at once: `lobby-verify browser expect --role alert --text "You don’t have access to this Tool."`, `lobby-verify browser expect --role paragraph --text "You don’t have access to this Tool." --state focused` and `lobby-verify browser expect --role heading --name "Players" --absent --timeout 1000`. The error page answered only the read in **Mods behind an error page**: `lobby-verify file access-stand-in.log --match "answered in place of the site" --match '"status":502' --count 1`. Then `curl -sS -X POST "$CF/cdn-cgi/stand-in/mods-forwarded"`, give the grant back with `lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin`, and run `lobby-verify browser open /minecraft/admin` and `lobby-verify browser expect --role heading --name "Players"`.
-- **The grant taken away.** miner@example.test loses minecraft-admin while the page is open: `lobby-verify cli -- site member add miner@example.test minecraft`. Run `lobby-verify browser fill --role textbox --name "Java account name" --value "SecondPlayer"` and `lobby-verify browser click --role button --name "Add player"`. The requests line shows `403 POST /api/minecraft/admin/players` and no read of the mods after it. The page's own panel takes over, and no section says it couldn't confirm the change: `lobby-verify browser expect --role alert --text "You don’t have access to this Tool."`, `lobby-verify browser expect --text "couldn’t confirm" --absent --timeout 1000` and `lobby-verify browser expect --role heading --name "Players" --absent --timeout 1000`. Give the grant back: `lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin`. To check for an old announcement, restore a failed mods read first. Confirm “The mods are listed now.” disappears from the accessibility tree when the denial appears.
+- **The grant taken away** (`mc-access-lost`). Open `/minecraft/admin#players`. Fill **Java account name** with `SecondPlayer`. Run `lobby-verify cli -- site member add miner@example.test minecraft`, then press **Add player** before the next access check. Expect a 403 on the POST and no new mods request. Check `lobby-verify browser expect --role alert --text "You don’t have access to Minecraft Admin." --state focused` and `lobby-verify browser expect --role button --name "Start Survival" --url /minecraft`. Neither the Admin tab nor Players should remain. A previous retry announcement must be gone too. Restore both grants and return. Admin opens a fresh copy.
+- **A refusal with a failed Mods list.** Repeat the previous step with `curl -fsS -X POST "$CF/cdn-cgi/stand-in/mods-page?status=502"` before opening Players. Check that the failure in Mods did not block Players and that the refusal still removed all admin content. Run `curl -fsS -X POST "$CF/cdn-cgi/stand-in/mods-forwarded"` afterward.
 
 ### Many reads at once (`mc-busy`)
 
 The site's Lambda runs five requests at a time and refuses the rest. The Access stand-in can do the same. Use a fresh run, launched with `lobby-verify launch --sign-in`.
 
-- **How many reads.** Opening the page asks for eight reads here, in three steps. The mods and `/api/me` go first. The players and the operators follow once either of them shows the grant. A goal and a restore for each of the stand-in's two Worlds wait for the mods, which name the Worlds. A return to the tab asks for the same eight together. Production has three Worlds, so ten. The page has at most four of them on their way at once.
+- **How many reads.** The first read checks `/api/me`. Once the grant is known the page asks for mods, players and operators. Goal settings and restore receipts follow for each World. With two Worlds, expect eight reads on opening Admin and eight on a return. Check counts before the next 30-second identity check. Only the identity check repeats on its own.
 - **The numbers.** `at=5` matches the site’s limit. With a one-second hold, reads sent together overlap. At three slots the fourth read is refused. Its slot stays taken in the page while it waits 1 to 1.5 seconds. A 60 ms hold leaves time for the other requests to finish before the retry. At one slot, a 10-second hold keeps that slot busy through three groups of retries, below the 12-second read deadline.
 - **Without the page's limit.** The browser opens at most six connections to one address, and that still shows the fault. With `at=5`, a page that sends every read at once has three refused on the return to the tab.
 
@@ -222,7 +227,7 @@ lobby-verify file access-stand-in.log --match "refused past the limit"
 # With one slot, reads refused three times fail and each section keeps its own Retry.
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=1&hold=10000"
 lobby-verify browser return
-lobby-verify browser expect --role button --name "Retry failed sections" --timeout 10000
+lobby-verify browser expect --role button --name "Retry failed sections" --timeout 20000
 lobby-verify browser click --role tab --name "Mods"
 lobby-verify browser expect --role button --name "Retry the mods"
 lobby-verify browser click --role tab --name "Players"
@@ -253,8 +258,8 @@ After a quiet spell the first request to the backend has to start it, which take
 
 - **The wait.** `ms=5000` leaves time to look at the page before the mods answer, and `ms=6500` a little more. The site gives up on these reads after 7 seconds, so a longer wait shows failed sections.
 - **Still loading.** The stand-in logs a request when it answers it, so one line for `/mods` says that only the read from signing in has been answered.
-- **Without `/api/me`.** A page that waits for the mods before it shows its sections fails at the first tab.
-- **Another tab.** `lobby-verify http POST /signout --as-browser` ends the browser's Sign-in session at the site, as a sign-out in another tab does. The page knows nothing of it until it is shown again.
+- **Without `/api/me`.** Withhold the identity answer. No management request should leave the browser. A failed check offers Retry.
+- **Another tab.** `lobby-verify http POST /signout --as-browser` ends the browser's Sign-in session at the site, as a sign-out in another tab does. Returning to the tab checks access immediately. An open Admin tab also checks every 30 seconds.
 
 ```sh
 MC="$(node -p 'require(process.argv[1]).minecraft.url' "$(lobby-verify where)/run.json")"

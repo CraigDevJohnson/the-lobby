@@ -8,6 +8,7 @@
 // page and what the backend is slow with.
 
 const { Page } = require("./page");
+const { find } = require("./aria");
 const { sleep } = require("./run");
 
 const WINDOWS = [
@@ -70,7 +71,7 @@ async function stays(cdp, origin, session, { route = "/minecraft/admin", use, wh
         await page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 200, y: 400, deltaX: 0, deltaY: wheel });
         await page.settle(1000);
       }
-      const isolated = await page.read(`document.querySelectorAll("main > section.mcx:not([hidden])").length === 1 &&
+      const isolated = await page.read(`document.querySelectorAll("#view-admin > section.mcx:not([hidden])").length === 1 &&
         Boolean((${use}).getClientRects().length)`);
       await page.read(`(${watch})(${use})`);
       const came = await until(page, then);
@@ -78,6 +79,132 @@ async function stays(cdp, origin, session, { route = "/minecraft/admin", use, wh
       return { size: size.join(" by "), waited: early && came, moved, isolated, stay: moved <= 2 && isolated };
     }),
   );
+}
+
+// An error page can have status 200. Retry still needs the site's answer
+// before it may show a section or ask for a list.
+async function retryAccess(cdp, origin, session) {
+  const page = await tab(cdp, origin, session, WINDOWS[0], `
+    let failures = 2;
+    const send = window.fetch;
+    window.fetch = (path, init) => {
+      if (path === "/api/me" && failures-- > 0) return Promise.resolve(new Response("<html>Unavailable</html>"));
+      return send(path, init);
+    };`);
+  await page.open("/minecraft/admin#operators");
+  const retry = async () => {
+    const [button] = find(await page.tree(), { role: "button", name: "Retry" });
+    if (button) await page.click(button);
+  };
+  await retry();
+  await page.settle();
+  const failed = await page.read(`!window.seen.sections && !document.getElementById("tab-admin") &&
+    document.activeElement.textContent === "Retry" && document.querySelector("main").innerText.includes("Still no answer") &&
+    !performance.getEntriesByType("resource").some((r) => r.name.includes("/api/minecraft/"))`);
+  await retry();
+  await page.settle();
+  const recovered = await page.read('document.activeElement.id === "operators" && !!document.querySelector("#panel-operators select")');
+  return { failed, recovered };
+}
+
+// Start from the player doorway. Count attempted reads, including any
+// started and then cancelled before the server could answer.
+async function switchViews(cdp, origin, session, change) {
+  const page = await tab(cdp, origin, session, WINDOWS[0], `
+    window.adminReads = 0;
+    const send = window.fetch;
+    window.fetch = async (path, init) => {
+      if (path.startsWith("/api/minecraft/admin/") || path === "/api/minecraft/mods") window.adminReads++;
+      const response = await send(path, init);
+      if (path === "/api/minecraft/admin/players" && init.method === "POST") {
+        await new Promise((resolve) => window.finishPlayer = resolve);
+      }
+      return response;
+    };`);
+  const seen = {};
+  const worlds = 'location.pathname === "/minecraft" && document.querySelector(".mc-board")?.getClientRects().length';
+  const selected = (id) => `document.getElementById("tab-${id}")?.ariaSelected === "true"`;
+  const click = (id) => page.read(`document.getElementById("tab-${id}")?.click()`);
+  const field = 'document.getElementById("add-player")';
+  await page.open("/minecraft");
+  seen.worlds = await page.read(`Boolean(${worlds} && ${selected("worlds")} && !window.adminReads && !window.seen.sections)`);
+  await page.read('document.getElementById("tab-worlds")?.focus()');
+  await page.press("ArrowRight");
+  seen.manual = await page.read(`document.activeElement.id === "tab-admin" && ${selected("worlds")} && !window.adminReads`);
+  await page.press("Space");
+  await page.settle();
+  seen.admin = await page.read(`location.pathname === "/minecraft/admin" && ${selected("admin")} && window.adminReads > 0 &&
+    document.activeElement.id === "tab-admin" && document.querySelectorAll("#section-links [role=tab]").length === 5`);
+  if (!seen.admin) return seen;
+  await click("players");
+  await page.read(`${field}.focus()`);
+  await page.send("Input.insertText", { text: "MemberDraft" });
+  await click("worlds");
+  await page.settle();
+  const here = await page.read(`Boolean(${worlds} && ${selected("worlds")})`);
+  const previous = async () => {
+    await page.read("history.back()");
+    await page.settle();
+    return page.read(`location.hash === "#players" && document.activeElement.id === "players" && ${selected("admin")} && ${selected("players")} && ${field}?.value === "MemberDraft"`);
+  };
+  const there = await previous();
+  await page.read("history.forward()");
+  await page.settle();
+  seen.history = here && there && !!(await page.read(worlds)) && await previous();
+
+  // A real write can finish after the page has learned of a revocation.
+  await page.read('document.querySelector("#panel-players button[type=submit]")?.click()');
+  const held = await until(page, "window.finishPlayer");
+  const before = await page.read("window.adminReads");
+  change("minecraft");
+  await back(page);
+  await page.settle();
+  seen.revoked = await page.read(`Boolean(${worlds} && !document.getElementById("tab-admin") && !${field} &&
+    window.adminReads === ${before} && document.querySelector("[role=alert]")?.textContent.includes("Minecraft Admin"))`);
+  await page.read("window.finishPlayer?.()");
+  await page.settle();
+  seen.late = held && await page.read(`window.adminReads === ${before} && !document.body.textContent.includes("MemberDraft")`);
+  change("minecraft", "minecraft-admin");
+  await back(page);
+  await page.settle();
+  await click("admin");
+  await page.settle();
+  seen.fresh = await page.read(`${selected("admin")} && ${field}?.value === "" && window.adminReads > ${before}`);
+  return seen;
+}
+
+// Hold an acceptance past revocation. No restore reaches the backend, so
+// the separate receipt check below starts with the same stopped World.
+async function lateRestore(cdp, origin, session, change) {
+  const page = await tab(cdp, origin, session, WINDOWS[0], `
+    window.checks = 0;
+    const send = window.fetch;
+    window.fetch = async (path, init) => {
+      if (path === "/api/minecraft/admin/restore" && init.method === "POST") {
+        await new Promise((resolve) => window.accept = resolve);
+        return new Response(null, { status: 202 });
+      }
+      if (path.startsWith("/api/minecraft/admin/restore?")) window.checks++;
+      return send(path, init);
+    };`);
+  await page.open("/minecraft/admin#backups");
+  for (const text of ["Show backups of Survival", "Review restore", "Yes, restore"]) {
+    const [button] = find(await page.tree(), { role: "button", text });
+    if (!button) return { missing: text };
+    await page.click(button);
+    await page.settle();
+  }
+  const held = await page.read('typeof window.accept === "function"');
+  const before = await page.read("window.checks");
+  change("minecraft");
+  await back(page);
+  await page.settle();
+  await page.read("window.accept?.()");
+  await page.settle();
+  const after = await page.read("window.checks");
+  const cleared = await page.read('!document.getElementById("backups") && !document.body.textContent.includes("Waiting")');
+  change("minecraft", "minecraft-admin");
+  return { held, before, after, cleared };
 }
 
 // Selecting a panel must not throw away a draft, even when the tab is hidden.
@@ -93,8 +220,8 @@ async function panels(cdp, origin, session) {
     await page.settle();
   };
   await select("goals");
-  const selected = await page.read('document.querySelector("[aria-selected=true]")?.id');
-  const visible = await page.read('[...document.querySelectorAll("main > section.mcx")].filter(el => el.getClientRects().length).map(el => el.id)');
+  const selected = await page.read('document.querySelector("#section-links [aria-selected=true]")?.id');
+  const visible = await page.read('[...document.querySelectorAll("#view-admin > section.mcx")].filter(el => el.getClientRects().length).map(el => el.id)');
   const hash = await page.read("location.hash");
   await page.read('document.querySelector("#panel-goals .mcx-back").click()');
   await page.settle();
@@ -114,11 +241,17 @@ async function panels(cdp, origin, session) {
 // shown says whether the page ever showed a section while the mods' answer,
 // held in the page itself, was still to come, and what it says in the end.
 async function shown(cdp, origin, session) {
-  const hold = `const ask = window.fetch; window.fetch = async (...all) => { if (all[0] === "/api/minecraft/mods") await new Promise((done) => setTimeout(done, 1500)); return ask(...all); };`;
+  const hold = `const ask = window.fetch;
+    window.seen.adminReads = 0;
+    window.fetch = async (...all) => {
+      if (all[0].startsWith("/api/minecraft/admin/") || all[0] === "/api/minecraft/mods") window.seen.adminReads++;
+      if (all[0] === "/api/minecraft/mods") await new Promise((done) => setTimeout(done, 1500));
+      return ask(...all);
+    };`;
   const page = await tab(cdp, origin, session, WINDOWS[0], hold);
   await page.open("/minecraft/admin");
-  const { sections } = await page.read("window.seen");
-  return { sections, says: await page.read(`document.querySelector("main").innerText.replace(/\\s+/g, " ").slice(0, 120)`) };
+  const { sections, adminReads } = await page.read("window.seen");
+  return { sections, adminReads, says: await page.read(`document.querySelector("main").innerText.replace(/\\s+/g, " ").slice(0, 120)`) };
 }
 
 // back is what a return to the tab sets off. The tab itself never went away.
@@ -219,4 +352,4 @@ async function returned(cdp, origin, session, { turn, signOut, signIn, bySwitch 
   return { asked, listed: await page.read(`Boolean(${toggle})`), reads: (await page.read(answers("/api/minecraft/mods"))) - before };
 }
 
-module.exports = { tab, until, panels, stays, shown, left, returned };
+module.exports = { tab, until, retryAccess, switchViews, lateRestore, panels, stays, shown, left, returned };

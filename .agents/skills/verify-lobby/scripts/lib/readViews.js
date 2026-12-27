@@ -39,10 +39,13 @@ function visits(pages, shared, profiles) {
       ...gate("foundry/server"), ...gate("foundry/recap"), me: 200,
       ...(member && { "foundry/recap/draft": 200 }),
     }, member ? ["Foundry is stopped", "What your group will see"] : signIn);
-    const launcher = gate("minecraft/server");
-    const admin = { ...gate("minecraft/mods"), me: 200 };
+    // Both addresses check identity before any World or management read.
+    // The Build notes trial also checks its reader before showing a note.
+    const launcher = { me: member ? [200, 200] : 200 };
+    const admin = { me: 200 };
     if (member) {
-      launcher.me = launcher["minecraft/notes"] = 200;
+      launcher["minecraft/server"] = launcher["minecraft/notes"] = 200;
+      admin["minecraft/mods"] = 200;
       admin["minecraft/admin/players"] = admin["minecraft/admin/operators"] = 200;
       for (const world of WORLDS) {
         launcher[`minecraft/goal?world=${world}`] = 200;
@@ -77,18 +80,18 @@ function visits(pages, shared, profiles) {
       add("soccer", reads, words, pages.soccer.path + (variant ? "?" + query : ""), variant);
     }
   }
-  // A denied panel asks for identity too. Minecraft Admin and Foundry
-  // already asked once on opening, so both answers are due there.
+  // A denied panel asks for identity too. Both Minecraft paths and
+  // Foundry already asked once on opening.
   for (const [page, denied] of Object.entries({
     wish: ["wish"],
     "lobby-admin": ["lobby/members"],
-    minecraft: ["minecraft/server"],
-    "minecraft-admin": ["minecraft/mods"],
+    minecraft: [],
+    "minecraft-admin": [],
     foundry: ["foundry/server", "foundry/recap"],
     "foundry-admin": ["foundry/admin/server"],
   })) {
     const reads = Object.fromEntries(denied.map((path) => [path, 403]));
-    reads.me = page === "minecraft-admin" || page === "foundry" ? [200, 200] : 200;
+    reads.me = page === "minecraft" || page === "minecraft-admin" || page === "foundry" ? [200, 200] : 200;
     cases.push({ page, route: pages[page].path, name: page + " without grant", denied: true, reads,
       words: ["You don’t have access", "You’re signed in as"] });
   }
