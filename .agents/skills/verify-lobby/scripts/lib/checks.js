@@ -1233,6 +1233,10 @@ async function waiting(bench) {
     bench.is(`waiting: a Member who signed in again after ${how} has the mods before an older read of them answers`, again.listed && again.reads === 1, again);
   }
 
+  // A Worlds tab polling /server would finish the stand-in's restore
+  // before the next tab can ask for its result.
+  const { browserContextIds } = await cdp.send("Target.getBrowserContexts");
+  for (const browserContextId of browserContextIds) await cdp.send("Target.disposeBrowserContext", { browserContextId });
   await ask(minecraft.url, "POST", "/server/restore", json({ world: "survival", archive: "20261016T031500Z.tar.gz" }));
   const add = (name) => ask(minecraft.url, "POST", "/server/allowlist", json({ operation: "add", edition: "java", name }));
   // So that /api/me takes long enough for the lists to answer before it.
