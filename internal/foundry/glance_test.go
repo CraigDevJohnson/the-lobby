@@ -57,6 +57,25 @@ func TestGlanceSaysTheServersState(t *testing.T) {
 	}
 }
 
+func TestGlanceNoWorld(t *testing.T) {
+	for _, tc := range []struct{ state, checks, want string }{
+		{"ready", `{"no_world":true}`, "No game open"},
+		{"ready", `{"no_world":false}`, "Up"},
+		{"ready", `{"no_world":"true"}`, "Up"},
+		{"ready", `{"NO_WORLD":true}`, "Up"},
+		{"ready", `{"world":"test-world"}`, "Up"},
+		{"ready", `{}`, "Up"},
+		{"stopping", `{"no_world":true}`, "Stopping"},
+		{"unknown", `{"no_world":true}`, ""},
+	} {
+		body := `{"state":"` + tc.state + `","join_url":"https://foundry.example.test/join","checks":` + tc.checks + `}`
+		line, ok, _ := glanceAt(t, t.Context(), answer(http.StatusOK, body))
+		if line != tc.want || ok != (tc.want != "") {
+			t.Errorf("%s %s: got %q %v, want %q", tc.state, tc.checks, line, ok, tc.want)
+		}
+	}
+}
+
 // Anything but a readable status is no line and a warning, never a guess.
 func TestGlanceHasNoLineWhenTheBackendIsInTrouble(t *testing.T) {
 	for name, backend := range map[string]http.HandlerFunc{

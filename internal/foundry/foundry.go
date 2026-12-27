@@ -357,16 +357,22 @@ func reason(answer []byte) string {
 	return text(answer, "code")
 }
 
-// text is the string a JSON object holds under exactly this key, or "" when
-// the answer is not an object or holds no string there. Decoding into a struct
-// would match a key in any case, but the page reads only the lowercase one.
-func text(answer []byte, key string) string {
-	var object map[string]json.RawMessage
-	if json.Unmarshal(answer, &object) != nil {
-		return ""
+// field follows exact keys, as the page does. Decoding into a struct would
+// match a key in any case.
+func field(answer []byte, keys ...string) json.RawMessage {
+	for _, key := range keys {
+		var object map[string]json.RawMessage
+		if json.Unmarshal(answer, &object) != nil {
+			return nil
+		}
+		answer = object[key]
 	}
+	return answer
+}
+
+func text(answer []byte, key string) string {
 	var value string
-	if json.Unmarshal(object[key], &value) != nil {
+	if json.Unmarshal(field(answer, key), &value) != nil {
 		return ""
 	}
 	return value

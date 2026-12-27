@@ -42,7 +42,7 @@ On wide screens **Check availability** sits on the left: a 24rem column (20rem u
 - **Status:** the state in the large state lettering beside a drawn mark, so it reads without colour, and a sentence on what it means for joining.
 - **When it was checked:** "Checked at 7:42 PM" in the player's own time, from the backend's `checked_at`. When the status couldn't be checked, the page says when it tried instead ("Tried at …"), even when the backend answered `unknown` with its own time.
 - **Check again:** a quiet control in the card, always offered once there is a status. Until the first answer it reads Check again and waits, as the card's own line already says it is checking; it reads Checking… only while a press is on its way. Each status check has a 12-second deadline, including the check after a refused change. A timeout keeps the refusal visible and marks an earlier status as possibly out of date. It stays in place while it asks, keeps focus, and says the result even when nothing changed: "The status hasn't changed." or "Still no answer.", as the time above it already says when. The page also checks by itself while it is visible: often while Foundry is starting or shutting down, about once a minute otherwise, and at once when the tab is shown again.
-- **Open Foundry:** a real link to the configured join page, with the address it opens shown under it. It takes the custard face, the column's full width, only when opening it is the sensible next step: Foundry is responding, the last confirmed state was Responding and is now stale, or nothing has been confirmed on this visit (Unavailable). Otherwise it is a quiet control, still working and only as wide as its words: whenever the last confirmed state is one where Foundry isn't answering players (stopped, starting, shutting down, not answering, no server), fresh or stale, with a line above the address saying why it may not open. It is never disabled or hidden once the page knows the link.
+- **Open Foundry** links to the configured join page, with the address below it. Hide both while a current check confirms no game is open. The link takes the full-width custard face while Foundry is responding, when the last check found it responding and is now stale, or when nothing has been confirmed on this visit. For stopped, starting, shutting down, not answering or no server, the link stays quiet and working with a line explaining why it may not open.
 
 A failed status check never takes the link away. The link comes with every status answer the backend gives. When the site cannot get a status from the backend at all, it sends its own copy of the configured link (`FOUNDRY_JOIN_URL`) with that failure, added with the site's side of the Foundry backend; the page reads it there when present, and otherwise uses a link it already received on this visit. A failed access check hides the link with everything else until Retry, but does not make the page forget it.
 
@@ -55,6 +55,7 @@ A failed status check never takes the link away. The link comes with every statu
 | Starting | **Foundry is starting.** The page checks again every few seconds. Open Foundry is quiet. No estimate, no progress. |
 | Shutting down | **Foundry is shutting down** (the backend's `stopping`). Treated with stopped and starting as a confirmed state that is not responding. |
 | Responding | **Foundry is responding.** Its join page answers; whether a game is open shows in Foundry. Open Foundry takes the custard face. Stop Foundry is offered, quiet. |
+| No game open | **Foundry is on. No game is open.** The lamp stays lit. The player page offers Check again and explains when to expect the link. Foundry Admin still offers Stop Foundry. |
 | Not answering | **Foundry isn't answering** (`unresponsive`): the server is on but the join page doesn't answer. If it lasts, players are told to message Craig. Foundry Admin's card says to stop Foundry, then start it again, and offers Stop Foundry. |
 | No server | **Foundry has no server right now** (`404 no_server`), for example during a rebuild. Check back later. |
 | Stale | The last confirmed state is kept in the past tense (**Foundry was responding**) with "Last checked at …", when a newer check failed or when it is more than five minutes old (the tab slept, say). Its mark is that state's own, drawn open and still on a dashed outline, so it reads apart from both a confirmed state and Unavailable. The meaning line opens with **This may be out of date.** Check again; Open Foundry stays available, with the custard face only when the last state was Responding. A hidden tab keeps what it showed; shown again, it checks at once and shows an old state as out of date only if that answer takes more than two seconds. |
@@ -220,6 +221,12 @@ Keep **Open Foundry** and its address together. Below them, a quiet button as wi
 
 Cancelling copies nothing. Where sharing is unavailable or refused, **Copy message** copies the text and announces “Message copied.” If the clipboard refuses, the page selects the text for the Member to copy.
 
+## No game open (foundry#108)
+
+Only a confirmed `ready` reading with `checks.no_world` set to `true` hides **Open Foundry**, the address, **Tell someone** and **Copy message**. Remove any selected message too. Keep the URL for a failed or stale check. The next answer without the flag follows the usual rules, even if it names no world. The recap stays independent.
+
+Both pages announce the change and lead the tab title with **No game open**. A failed stop still takes precedence on Foundry Admin. The host times and the stop question follow the same rules as for Responding. The Foundry Cabinet tile keeps its link to the page and reads **No game open**.
+
 ## Foundry Admin's stop question, 2026-12-16 (#264)
 
 For [#264](https://github.com/CraigDevJohnson/the-lobby/issues/264), a confirmed `ready` status with `checks.users` adds **Foundry reports 2 connected.** or **Foundry reports nobody connected.** before the question. Without a current count, the question stands alone. Even at zero, the Member must choose **Keep it running** or **Nobody is, stop**.
@@ -276,7 +283,7 @@ The recap is its own request. It never delays or changes the status, **Open Foun
 | --- | --- |
 | On its way, no card, or a Member outside the group | Nothing. The page is as it was before the recap. |
 | Published | **Previously on…**, then a line such as **Session 11 · played Sat, Dec 12 · 12 days ago**, then **Last decision**, **Current objective** and **Open question**. |
-| Failed, or no answer within 12 seconds | **Previously on…** and **We couldn't load the recap just now. Open Foundry works as before.** Every Member with `foundry` gets the same note, and it names no group. |
+| Failed, or no answer within 12 seconds | **Previously on…** and **We couldn't load the recap just now. You can still check Foundry's status.** Every Member with `foundry` gets the same note, and it names no group. |
 | Failed after a card was shown | The card stays, and the page says nothing. |
 | Refused (`401` or `403`) | Nothing. The status request speaks for access. |
 

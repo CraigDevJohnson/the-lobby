@@ -490,7 +490,7 @@ function ago(days: number): string {
 }
 
 export const NOT_WRITTEN = "Not written yet";
-export const NOT_LOADED = "We couldn’t load the recap just now. Open Foundry works as before.";
+export const NOT_LOADED = "We couldn’t load the recap just now. You can still check Foundry’s status.";
 export const UNREAD = "We couldn’t load your draft just now.";
 export const LOST = "We couldn’t tell whether that worked. Check the recap before you try again.";
 export const NOT_SAVED = "We couldn’t save your draft. Your words are still here.";

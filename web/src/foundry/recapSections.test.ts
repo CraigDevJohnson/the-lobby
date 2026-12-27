@@ -60,7 +60,7 @@ test("a player's card has the title, the session line and the three parts", () =
 test("a recap that couldn't be loaded is one note that names no group", () => {
   assert.equal(
     text(draw({ ...START, players: { kind: "failed" } })).trim(),
-    "Previously on… We couldn’t load the recap just now. Open Foundry works as before.",
+    "Previously on… We couldn’t load the recap just now. You can still check Foundry’s status.",
   );
 });
 

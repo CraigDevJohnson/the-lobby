@@ -287,6 +287,17 @@ func TestOnlyAdminStatusCarriesTheIdleStop(t *testing.T) {
 	}
 }
 
+func TestBothStatusRoutesKeepNoWorldAndJoinURL(t *testing.T) {
+	const setup = `{"state":"ready","join_url":"https://foundry.example.test/join","checks":{"no_world":true}}`
+	site, _ := newSite(t, Granted, nil, answer(http.StatusOK, setup))
+	for _, path := range []string{statusPath, adminStatusPath} {
+		res, body := call(t, http.MethodGet, site.URL+path)
+		if res.StatusCode != http.StatusOK || body != setup {
+			t.Errorf("%s: expected the complete setup status, got HTTP %d", path, res.StatusCode)
+		}
+	}
+}
+
 func TestMissingAdminRouteIsUnavailable(t *testing.T) {
 	site, rec := newSite(t, Granted, nil, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
