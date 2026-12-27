@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-23T18:31:59.592Z",
+  "generatedAt": "2026-12-27T05:36:09.414Z",
   "title": "Design System: The Lobby",
   "extensions": {
     "colorMeta": {
@@ -512,6 +512,10 @@
         "value": "48rem"
       },
       {
+        "name": "launcher-view-tabs-full-width",
+        "value": "48rem"
+      },
+      {
         "name": "tool-phone",
         "value": "45rem"
       },
@@ -634,6 +638,13 @@
       "css": ":root{--seafoam:#74cebf;--seafoam-light:#e2f6f1;--card:#dcf4ee;--navy:#233552;--custard:#ffd983;--custard-hover:#ffe29c;--coral:#ff845c;--ease-out:cubic-bezier(0.16,1,0.3,1);--font-display:\"Rubik Variable\",\"Rubik\",ui-rounded,system-ui,sans-serif;--font-body:\"Nunito Sans Variable\",\"Nunito Sans\",system-ui,sans-serif;} :host{width:100%;} .ds-ground{container-type:inline-size;box-sizing:border-box;width:100%;overflow-wrap:break-word;background:var(--seafoam);color:var(--seafoam-light);font-family:var(--font-body);line-height:1.5;} .ds-ground svg{display:block;width:100%;height:clamp(2.5rem,5cqw,4.5rem);margin-bottom:-1px;fill:var(--navy);} .ds-ground-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem 2rem;padding:0.5rem clamp(min(1.25rem,6.25cqw),5cqw,5.5rem) clamp(1.25rem,3vh,2rem);background:var(--navy);font-size:1.0625rem;} .ds-ground a{display:inline-flex;align-items:center;min-height:2.75rem;color:var(--custard);font-weight:700;text-decoration-thickness:0.09em;text-underline-offset:0.22em;} .ds-ground a:hover{text-decoration-thickness:0.14em;} .ds-ground a:focus-visible{outline:3px solid var(--custard);outline-offset:3px;border-radius:6px;} .ds-public{display:flex;flex-wrap:wrap;align-items:center;gap:0.25rem 1.25rem;margin:0;} .ds-public-note{padding-left:1.25rem;border-left:1.5px solid rgb(116 206 191 / 0.55);color:var(--seafoam);} @media (max-width:50rem){.ds-ground-bar{row-gap:1.25rem;}.ds-public{flex-direction:column;align-items:flex-start;gap:0;}.ds-public-note{padding-left:0;border-left:0;}} /* The preview only: a panel is narrower than its window, so the preview's own width stands in for the window's. The wave's height and the side gutter above are in cqw where the site has vw, and the site's step is repeated here by the preview's width. */ @container (max-width:50rem){.ds-ground-bar{row-gap:1.25rem;}.ds-public{flex-direction:column;align-items:flex-start;gap:0;}.ds-public-note{padding-left:0;border-left:0;}}"
     },
     {
+      "name": "Minecraft View Tabs",
+      "kind": "nav",
+      "description": "Members with both Minecraft grants see Worlds and Admin beside the Minecraft Launcher title. The two tabs wrap together and fill the row at 48rem or less. The selected view has a navy face and an underlined label. The custard tabs inside Admin choose a section. This preview narrows the tabs’ side padding when the panel leaves them 11rem or less.",
+      "html": "<div class=\"ds-mc-stage\"><div class=\"ds-mc-views\" role=\"tablist\" aria-label=\"Minecraft\"><a class=\"ds-mc-view\" href=\"#\" role=\"tab\" aria-selected=\"true\">Worlds</a><a class=\"ds-mc-view\" href=\"#\" role=\"tab\" aria-selected=\"false\" tabindex=\"-1\">Admin</a></div></div>",
+      "css": ":root,:host{--seafoam:#74cebf;--seafoam-light:#e2f6f1;--navy:#233552;--limb:#b9e7de;--font-display:\"Rubik Variable\",\"Rubik\",ui-rounded,system-ui,sans-serif;} :host{width:100%;} .ds-mc-stage{container-type:inline-size;box-sizing:border-box;display:flex;width:100%;padding:0.625rem;background:var(--seafoam);color:var(--navy);} .ds-mc-views{box-sizing:border-box;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;border:2px solid var(--navy);border-radius:0.875rem;background:var(--seafoam-light);} .ds-mc-view{box-sizing:border-box;display:grid;place-items:center;min-height:2.75rem;padding:0.375rem min(1.25rem,3vw);border-radius:0.6875rem;color:inherit;font:600 1rem/1.25 var(--font-display);overflow-wrap:anywhere;text-decoration:none;text-underline-offset:0.22em;} .ds-mc-view[aria-selected=\"true\"]{background:var(--navy);color:var(--seafoam-light);text-decoration:underline;text-underline-offset:0.25em;} .ds-mc-view[aria-selected=\"false\"]:is(:hover,:active){background:var(--limb);} .ds-mc-view:focus-visible{outline:3px solid var(--navy);outline-offset:4px;} @media (max-width:48rem){.ds-mc-views{width:100%;}} @container (max-width:11rem){.ds-mc-view{padding-inline:0.25rem;}}"
+    },
+    {
       "name": "Device Tabs",
       "kind": "nav",
       "description": "The device choice in the navy top bar of the Minecraft Launcher's board: each tab has its drawn device glyph, its label and a hint saying where it plays, in pale seafoam lettering; the chosen tab has a bolder label and a 4px seafoam marker under its words, and when the bar has 40rem or less inside its side padding the tabs share it evenly, each glyph over its name and hint. A window of 45rem or less narrows that padding from 1.5rem to 1rem, the gap between tabs to 0.5rem and the glyph from 1.75rem to 1.375rem; where the bar has 15rem or less, too little for three tabs to hold the longest word, the tabs stack, each glyph beside its name and hint, and at 6.5rem or less each glyph goes back over its words. A word too wide for its tab breaks. A panel can be narrower than its window, so this preview also goes by the bar's width inside that padding: at 15rem or less it takes the narrower gap and glyph, and at 4.5rem or less the tabs take 0.5rem of the bar's side padding.",
@@ -748,6 +759,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "ed45ec22c80d8c6cb783d58fecb3c2e5e28e413686eefe157181fe1f4a3fb812"
+    "digest": "9c4e0312bb6f5d21f445cb18fb58b68eb6a4e1442a425d219147148ef275896a"
   }
 }
