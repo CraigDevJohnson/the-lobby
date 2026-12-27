@@ -1,4 +1,4 @@
-import { Activity, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Confirm } from "../Confirm";
 import { DeniedHelp } from "../DeniedHelp";
 import { Identity } from "../Identity";
@@ -126,6 +126,26 @@ function ViewTabs({ view, adminHash, choose }: {
         </a>
       ))}
     </div>
+  );
+}
+
+// Activity disconnects its children's effects while Admin is open. Keep
+// this guard outside it so a refusal still counts until this Launcher unmounts.
+function WorldsView({ shown, onLost, wave }: { shown: boolean; onLost: LostAccess; wave: () => void }) {
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const lost = useCallback<LostAccess>((why) => {
+    if (mounted.current) onLost(why);
+  }, [onLost]);
+  return (
+    <Activity mode={shown ? "visible" : "hidden"}>
+      <Launcher onLost={lost} wave={wave} />
+    </Activity>
   );
 }
 
@@ -297,9 +317,7 @@ export function Minecraft({ initial }: { initial: MinecraftView }) {
           hidden={screen !== "worlds"}
         >
           {held?.launcher && (
-            <Activity mode={screen === "worlds" ? "visible" : "hidden"}>
-              <Launcher key={held.email} onLost={lostWorlds} wave={wave} />
-            </Activity>
+            <WorldsView key={held.email} shown={screen === "worlds"} onLost={lostWorlds} wave={wave} />
           )}
         </div>
         <div
