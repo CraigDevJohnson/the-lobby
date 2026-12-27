@@ -18,7 +18,7 @@ const { launchBrowser } = require("./browser");
 const { look } = require("./fit");
 const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
-const { panels, stays, shown, left, returned, retryAccess, switchViews, lateRestore } = require("./waiting");
+const { panels, stays, shown, left, returned, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
 const { answered } = require("./recap");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
@@ -1219,6 +1219,13 @@ async function waiting(bench) {
   // Each page has a Sign-in session of its own, which ends while it is open.
   const mine = () => session("owner@example.test", "minecraft", "minecraft-admin");
   const away = (of) => ({ turn, signOut: () => ask(edge.url, "POST", "/signout", { headers: { Cookie: `site_session=${of}` } }) });
+  const starting = await session("starter@example.test", "minecraft");
+  const signedOut = await lateWorld(cdp, edge.url, starting, { next: admin, action: "start", revoke: away(starting).signOut });
+  bench.is("waiting: a late Start sign-out leaves the next Member's worlds alone", signedOut.status === 401 && signedOut.ready && signedOut.kept, signedOut);
+  const stopping = await session("stopper@example.test", "minecraft");
+  const denied = await lateWorld(cdp, edge.url, stopping, { next: admin, action: "stop", revoke: () => invite("stopper@example.test") });
+  bench.is("waiting: a late Stop denial leaves the next Member's worlds alone", denied.status === 403 && denied.ready && denied.kept, denied);
+
   for (const [how, bySwitch] of [["a return", false], ["a switch", true]]) {
     const first = await mine();
     const again = await returned(cdp, edge.url, first, { ...away(first), signIn: mine, bySwitch });

@@ -173,6 +173,37 @@ async function switchViews(cdp, origin, session, change) {
   return seen;
 }
 
+// Hold a real Start or Stop refusal until another Member has a working board.
+async function lateWorld(cdp, origin, session, { next, action, revoke }) {
+  const page = await tab(cdp, origin, session, WINDOWS[0], `
+    const send = window.fetch;
+    window.fetch = async (path, init) => {
+      const response = await send(path, init);
+      if (path === "/api/minecraft/server/${action}" && init.method === "POST") {
+        window.refusal = response.status;
+        await new Promise((resolve) => window.finishWorld = resolve);
+      }
+      return response;
+    };`);
+  await page.open("/minecraft");
+  await revoke();
+  for (const name of action === "start" ? ["Start Survival"] : ["Stop Creative", "Stop Creative"]) {
+    const [button] = find(await page.tree(), { role: "button", name });
+    if (!button) return { missing: name };
+    await page.click(button);
+    await page.settle();
+  }
+  if (!(await until(page, "window.finishWorld"))) return { missing: action };
+  const status = await page.read("window.refusal");
+  await page.send("Network.setCookie", { name: "site_session", value: next, url: origin });
+  await back(page);
+  const board = 'document.getElementById("tab-worlds")?.ariaSelected === "true" && document.querySelector(".mc-start")?.innerText === "Start Survival"';
+  const ready = await until(page, board);
+  await page.read("window.finishWorld()");
+  await page.settle();
+  return { status, ready, kept: await page.read(`Boolean(${board})`) };
+}
+
 // Hold an acceptance past revocation. No restore reaches the backend, so
 // the separate receipt check below starts with the same stopped World.
 async function lateRestore(cdp, origin, session, change) {
@@ -352,4 +383,4 @@ async function returned(cdp, origin, session, { turn, signOut, signIn, bySwitch 
   return { asked, listed: await page.read(`Boolean(${toggle})`), reads: (await page.read(answers("/api/minecraft/mods"))) - before };
 }
 
-module.exports = { tab, until, retryAccess, switchViews, lateRestore, panels, stays, shown, left, returned };
+module.exports = { tab, until, retryAccess, switchViews, lateWorld, lateRestore, panels, stays, shown, left, returned };
