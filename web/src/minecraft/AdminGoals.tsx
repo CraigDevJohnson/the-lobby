@@ -52,7 +52,7 @@ import {
 } from "./goals.ts";
 import type { LedgerSetting } from "./mods";
 import { useMedia } from "./useMedia";
-import { useShownAgain } from "./useShownAgain";
+import { useAdminRefresh } from "./launcherAccess";
 
 const lostCode = (why: "signed-out" | "denied"): Lost => (why === "signed-out" ? "signed_out" : "no_access");
 
@@ -218,7 +218,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
     void load();
   }, [load]);
 
-  useShownAgain(() => {
+  useAdminRefresh(() => {
     if (busy || asking || read === "retrying") return;
     if (conflict && read === "ready") setRead("loading");
     void (read === "failed" ? retryTogether() : load());
@@ -291,6 +291,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
   };
 
   const landed = (answer: Change, done: string) => {
+    if (!toggle.current) return;
     setBusy(null);
     setAsking(null);
     if (answer.kind === "lost") return onLost(lostCode(answer.why));

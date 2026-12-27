@@ -7,6 +7,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 - When Foundry is on with no game open, the Cabinet tile and both Foundry pages say so. The player page hides joining and sharing while Foundry confirms that no game is open.
 - **Your devices** and Privacy now explain that after you sign out another device, Cloudflare Access may still let someone using that browser sign back in without a code (#439).
 - Minecraft Admin shows one section at a time. Choose a tab on a wide screen or use **Sections** on a phone. Your drafts stay in place when you switch. Minecraft Admin and Lobby Admin now have matching section icons (#353).
+- Minecraft Launcher opens on **Worlds**. Members with Minecraft Admin access can switch to **Admin** on the same page. Bookmarks still open the selected section, even after sign-in (#441).
 - When the site is busy, Let’s Plan Soccer tries again for any Team whose request the site refused. A Team link can now load all ten Teams without a press of **Retry**, including when you return from sign-in (#418).
 - When the site is busy, pages now wait their turn and try refused reads again. A Team link loads Remembered teams and calendar options alongside the schedules. Changes such as marking a purchase still need your press (#430).
 - If the site sends an empty stylesheet twice, **Reload the page** stays available even when the rest of the page finishes loading.

@@ -897,6 +897,17 @@ func TestSigninReturnsToKnownPagesOnly(t *testing.T) {
 		"//evil.example/soccer?after=1": "/",
 		"https://evil.example/soccer":   "/",
 		"/soccer/admin":                 "/",
+
+		"/minecraft/admin#players":           "/minecraft/admin#players",
+		"/minecraft/admin#add-player":        "/minecraft/admin#add-player",
+		"/minecraft/admin#mod-survival.fawe": "/minecraft/admin#mod-survival.fawe",
+		"/minecraft/admin#%67oals":           "/minecraft/admin#goals",
+		"/minecraft/admin#bogus":             "/",
+		"/minecraft/admin#mod-../../a.b":     "/",
+		"/minecraft/admin?x=1#mods":          "/",
+		"//other.test/minecraft/admin#mods":  "/",
+		"/minecraft/admin#mods%0A":           "/",
+		"/minecraft#players":                 "/",
 	} {
 		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/signin?next="+url.QueryEscape(next), nil)
 		req.Header.Set(access.Header, "good")

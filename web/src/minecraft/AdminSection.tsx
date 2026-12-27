@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
-import { focusSharedControl, NARROW, ROW_FITS, sectionForHash, sectionIds, SECTIONS, stickyNav, tabDestination, type Section } from "./adminNav";
+import { focusSharedControl, NARROW, ROW_FITS, sectionForHash, sectionIds, SECTIONS, stickyNav, tabDestination, viewPath, type Section } from "./adminNav";
 import { AdminIcon } from "../AdminIcon";
 import { useMedia } from "./useMedia";
 
@@ -18,11 +18,14 @@ export function usePanel() {
   return useContext(Panel)!;
 }
 
-export function AdminTabs({ children }: { children: ReactNode }) {
+export function AdminTabs({ onSection, children }: { onSection: (section: Section) => void; children: ReactNode }) {
   const [current, select] = useState(() => sectionForHash(typeof window === "undefined" ? "" : window.location.hash));
+  useLayoutEffect(() => onSection(current), [onSection, current]);
   useLayoutEffect(() => {
     // Reveal the destination before the page's fragment handler moves focus.
-    const follow = () => flushSync(() => select((prev) => sectionForHash(window.location.hash, prev)));
+    const follow = () => {
+      if (window.location.pathname === viewPath.admin) flushSync(() => select((prev) => sectionForHash(window.location.hash, prev)));
+    };
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, []);
@@ -104,7 +107,7 @@ function SectionLinks({ current, sticky, activate }: {
               tabIndex={compact || current === id ? 0 : -1}
               onKeyDown={(event) => {
                 if (compact || event.altKey || event.metaKey || event.ctrlKey) return;
-                const next = tabDestination(id, event.key);
+                const next = tabDestination(id, event.key, sectionIds);
                 if (!next && event.key !== " ") return;
                 event.preventDefault();
                 if (next) document.getElementById("tab-" + next)?.focus();

@@ -238,3 +238,10 @@ These captures show a signed-in Member comparing Survival with Creative on the l
 
 - [Desktop](minecraft-admin-compare-desktop.png) shows the differences and shared mods beside the World counts at 1440 × 900.
 - [Phone](minecraft-admin-compare-phone.png) shows the same comparison below the section picker at 390 × 844.
+
+## Worlds and Admin in Minecraft Launcher
+
+These Chromium captures use the local verification site with invented Worlds, addresses and mods. Both views belong to the same Member with player and admin access.
+
+- **Worlds** shows the usual start, stop and connection controls. [Desktop](minecraft-views-worlds-desktop.png) · [Phone](minecraft-views-worlds-phone.png)
+- **Admin** opens Mods. The five sections use tabs on [desktop](minecraft-views-admin-desktop.png) and a picker on [phones](minecraft-views-admin-phone.png).

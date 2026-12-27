@@ -4,7 +4,7 @@ import { WERE_NO_WORLDS, type WorldsRead } from "./adminTools";
 import { afterFailure, FailureReport, failuresLine, NO_FAILURES, retryFailed, useFailedRead, type Failures, type Retry } from "./failedReads";
 import { useFocusOnRemoval } from "./focusNext";
 import { HoldPlace } from "./HoldPlace";
-import { useShownAgain } from "./useShownAgain";
+import { useAdminRefresh } from "./launcherAccess";
 
 export function RetryButton({ what, checking, ...button }: { what: string; checking: boolean } & ComponentProps<"button">) {
   return (
@@ -53,7 +53,7 @@ export function RetryNotice({ failures, retryMods }: Mods & { failures: Failures
   const status = useRef<HTMLParagraphElement>(null);
   const keepFocus = useFocusOnRemoval(() => status.current?.textContent ? status.current : document.getElementById("sections"));
 
-  useShownAgain(() => {
+  useAdminRefresh(() => {
     if (document.activeElement !== status.current) report({ type: "clear" });
   });
 

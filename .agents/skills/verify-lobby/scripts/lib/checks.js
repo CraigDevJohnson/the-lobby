@@ -18,7 +18,7 @@ const { launchBrowser } = require("./browser");
 const { look } = require("./fit");
 const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
-const { panels, stays, shown, left, returned } = require("./waiting");
+const { panels, stays, shown, left, returned, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
 const { answered } = require("./recap");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
@@ -1157,12 +1157,41 @@ async function fit(bench) {
 
 async function waiting(bench) {
   const minecraft = await bench.standIn("minecraft-stand-in", null);
-  const { edge, signedIn: session } = await siteFor(bench, { MINECRAFT: minecraft.url });
+  const { edge, signedIn: session, invite } = await siteFor(bench, { MINECRAFT: minecraft.url });
   const admin = await session("owner@example.test", "minecraft", "minecraft-admin");
   const player = await session("somebody@example.test", "minecraft");
   const turn = (name) => ask(minecraft.url, "POST", `/cdn-cgi/stand-in/${name}`);
   const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
   bench.closing.push(() => cdp.close());
+
+  // React starting alone doesn't prove a recovered screen can open Admin.
+  const script = await ownScript(edge.url, "/minecraft/admin");
+  await ask(edge.url, "POST", "/cdn-cgi/stand-in/" + spoil("refused", script, 2));
+  const recovered = await chromeView(cdp, edge.url + "/minecraft/admin#goals", { cookies: { site_session: admin } });
+  const ready = await watch(recovered, opened);
+  await recovered.page.settle();
+  const refusals = recovered.page.requests.filter((line) => line === "503 GET " + script).length;
+  const focused = await recovered.read('document.activeElement.id === "goals" && !!document.querySelector("#panel-goals button")');
+  bench.is("waiting: an admin bookmark works after two script refusals", ready.as && ready.loads === 1 && refusals === 2 && focused, { refusals, focused });
+  await recovered.close();
+  await ask(edge.url, "POST", "/cdn-cgi/stand-in/file-forwarded");
+
+  const retry = await retryAccess(cdp, edge.url, admin);
+  bench.is("waiting: unreadable access keeps Retry focused and starts no management requests", retry.failed, retry);
+  bench.is("waiting: Retry opens the bookmarked section after access is confirmed", retry.recovered, retry);
+
+  const change = (...tools) => invite("owner@example.test", ...tools);
+  const views = await switchViews(cdp, edge.url, admin, change);
+  bench.is("waiting: control, Worlds opens with normal controls and no admin reads", views.worlds, views);
+  bench.is("waiting: arrow keys move focus without opening Admin", views.manual, views);
+  bench.is("waiting: the Admin tab loads all sections after confirmation", views.admin, views);
+  bench.is("waiting: Back and Forward restore the view, section and draft", views.history, views);
+  bench.is("waiting: revocation removes management and keeps the world controls", views.revoked, views);
+  bench.is("waiting: a late player change cannot start a read after revocation", views.late, views);
+  bench.is("waiting: returning after a grant starts with a fresh admin view", views.fresh, views);
+
+  const late = await lateRestore(cdp, edge.url, admin, change);
+  bench.is("waiting: an accepted restore after revocation stays silent and starts no read", late.held && late.cleared && late.before > 0 && late.before === late.after, late);
 
   const tabs = await panels(cdp, edge.url, admin);
   bench.is("waiting: Goals alone is visible after selection", tabs.visible.join() === "panel-goals", tabs);
@@ -1194,13 +1223,21 @@ async function waiting(bench) {
   for (const name of ["mods-up", "operators-up", "slow-off"]) await turn(name);
 
   const granted = await shown(cdp, edge.url, admin);
-  bench.is("waiting: control, a Member with the grant has the sections before the mods", granted.sections, granted);
+  bench.is("waiting: control, a Member with the grant has the sections before the mods", granted.sections && granted.adminReads > 0, granted);
   const refused = await shown(cdp, edge.url, player);
-  bench.is("waiting: a Member without the grant is never shown a section", !refused.sections && refused.says.includes("You don’t have access to this Tool."), refused);
+  bench.is("waiting: a Member without the grant is never shown a section", !refused.sections && refused.says.includes("You don’t have access to Minecraft Admin."), refused);
+  bench.is("waiting: a player following an admin bookmark makes no admin request", refused.adminReads === 0, refused);
 
   // Each page has a Sign-in session of its own, which ends while it is open.
   const mine = () => session("owner@example.test", "minecraft", "minecraft-admin");
   const away = (of) => ({ turn, signOut: () => ask(edge.url, "POST", "/signout", { headers: { Cookie: `site_session=${of}` } }) });
+  const starting = await session("starter@example.test", "minecraft");
+  const signedOut = await lateWorld(cdp, edge.url, starting, { next: admin, action: "start", revoke: away(starting).signOut });
+  bench.is("waiting: a late Start sign-out leaves the next Member's worlds alone", signedOut.status === 401 && signedOut.ready && signedOut.kept, signedOut);
+  const stopping = await session("stopper@example.test", "minecraft");
+  const denied = await lateWorld(cdp, edge.url, stopping, { next: admin, action: "stop", revoke: () => invite("stopper@example.test") });
+  bench.is("waiting: a late Stop denial leaves the next Member's worlds alone", denied.status === 403 && denied.ready && denied.kept, denied);
+
   for (const [how, bySwitch] of [["a return", false], ["a switch", true]]) {
     const first = await mine();
     const again = await returned(cdp, edge.url, first, { ...away(first), signIn: mine, bySwitch });
@@ -1208,6 +1245,10 @@ async function waiting(bench) {
     bench.is(`waiting: a Member who signed in again after ${how} has the mods before an older read of them answers`, again.listed && again.reads === 1, again);
   }
 
+  // A Worlds tab polling /server would finish the stand-in's restore
+  // before the next tab can ask for its result.
+  const { browserContextIds } = await cdp.send("Target.getBrowserContexts");
+  for (const browserContextId of browserContextIds) await cdp.send("Target.disposeBrowserContext", { browserContextId });
   await ask(minecraft.url, "POST", "/server/restore", json({ world: "survival", archive: "20261016T031500Z.tar.gz" }));
   const add = (name) => ask(minecraft.url, "POST", "/server/allowlist", json({ operation: "add", edition: "java", name }));
   // So that /api/me takes long enough for the lists to answer before it.
@@ -1509,18 +1550,21 @@ async function refusals(bench, what, site, show) {
       await shown.read(`void document.body.insertAdjacentHTML("beforeend", '<main aria-busy="true"><p role="status">Saving…</p></main>')`).catch(() => {});
       return { one, said: await watch(shown, gaveUp, LONGEST) };
     }),
-    // Two more pages in the tab, soon after the first.
+    // Each visit needs a different script. Worlds and Admin share one,
+    // so the second visit would otherwise reuse the browser's copy.
     view("tab", spoil("refused", script, 2), async (shown, turn, url) => {
       const go = async (route, times) => {
-        await turn(spoil("refused", await ownScript(url, route), times));
+        const file = await ownScript(url, route);
+        await turn(spoil("refused", file, times));
         await shown.read(`void (location.href = ${JSON.stringify(route)})`).catch(() => {});
+        return file;
       };
       const one = await watch(shown, opened);
-      await go("/minecraft", 2);
-      const two = await watch(shown, (now) => opened(now) && now.page === "minecraft");
-      await go("/wish");
+      const second = await go("/account", 2);
+      const two = await watch(shown, (now) => opened(now) && now.page === "account");
+      const third = await go("/wish");
       await watch(shown, (now) => now.page === "wish");
-      return { one, two, ...(await forGood(shown, turn)) };
+      return { one, two, scripts: [script, second, third], ...(await forGood(shown, turn)) };
     }),
     ...files.map((file) => view(file, spoil("refused", file, 2), (shown) => watch(shown, opened))),
   ], 15);
@@ -1543,6 +1587,7 @@ async function refusals(bench, what, site, show) {
   bench.is(`${what}: control, three files that somebody added fail in the page`, seen.strangers.failed === 3, seen.strangers.failed);
   bench.is(`${what}: files that somebody added bring no message, and the page is started and loaded once`, opened(seen.strangers) && seen.strangers.loads === 1, seenAs(seen.strangers));
   bench.is(`${what}: files that somebody added keep no page from opening after two refusals`, seen.ahead.as && seen.ahead.loads === 1, seenAs(seen.ahead));
+  bench.is(`${what}: control, three visits in one tab use distinct scripts`, new Set(seen.tab.scripts).size === 3, seen.tab.scripts);
   bench.is(`${what}: a second page in the tab opens after two refusals of its script`, seen.tab.one.as && seen.tab.two.as, seenAs(seen.tab.two));
   bench.is(`${what}: a third page's message opens it at the first press`, seen.tab.said.as && seen.tab.back.as, seenAs(seen.tab.back));
 }

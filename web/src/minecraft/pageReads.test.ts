@@ -254,8 +254,10 @@ test("an access check goes before the reads that wait, and takes no fifth slot",
   await sent[2].answer(200);
   assert.deepEqual(paths().slice(4), ["/check"]);
   await sent[0].answer(200);
+  assert.deepEqual(paths().slice(4), ["/check"]);
+  assert.equal(open(), 3);
+  await sent[4].answer(200);
   assert.deepEqual(paths().slice(4), ["/check", "/5"]);
-  assert.equal(open(), 4);
 });
 
 test("answers sent for before an access check wait until the page has taken the check's", async (t) => {
@@ -310,9 +312,10 @@ test("a check the site refuses is sent once more before the reads that wait, and
   await wait(1500);
   assert.equal(paths().at(-1), "/check");
   await sent[1].answer(200);
-  assert.equal(paths().at(-1), "/5");
+  assert.equal(paths().at(-1), "/check");
   assert.deepEqual(known(), [false, false, false, false, false]);
   await sent[5].answer(200);
+  assert.equal(paths().at(-1), "/5");
   assert.deepEqual(known(), [true, true, false, false, false]);
 });
 
@@ -334,7 +337,7 @@ function hearing() {
   return {
     heard,
     ask: () => lists.forEach(([name, get]) => void get().then(() => heard.push(name))),
-    check: grantCheck((held) => heard.push(`access ${held.admin}`)),
+    check: grantCheck((held) => heard.push(`access ${held.admin}`)).check,
   };
 }
 
@@ -343,7 +346,7 @@ test("back on the page with every slot taken, no list from before is heard until
     const { sent, paths, open } = site(t);
     const { heard, ask, check } = hearing();
     ask();
-    void check(true, true);
+    void check("return");
     await sent[0].answer(200, { worlds: [] });
     assert.equal(paths().at(-1), "/api/me");
     await sent[1].answer(200, { players: [] });
@@ -358,17 +361,26 @@ test("back on the page with every slot taken, no list from before is heard until
   }
 });
 
-test("when the page opens, no list waits for /api/me", async (t) => {
-  const { sent, open } = site(t);
-  const { heard, ask, check } = hearing();
-  void getMods().then(() => heard.push("mods"));
-  void check(true);
-  await sent[0].answer(200, { worlds: [] });
-  assert.deepEqual(heard, ["mods"]);
+test("an access loss cancels queued and late admin reads before another visit", async (t) => {
+  const { sent, paths, open } = site(t);
+  const access = grantCheck(() => {});
+  await Promise.all([access.check(), sent[0].answer(200, mine)]);
+  const mods = getMods();
+  const { ask } = hearing();
   ask();
+  assert.equal(open(), 4);
+  void access.check("return");
   await sent[2].answer(200, { worlds: [] });
-  assert.deepEqual(heard, ["mods", "mods"]);
-  while (open()) await sent.find((s) => !s.done)!.answer(200, mine);
+  assert.equal(paths().at(-1), "/api/me");
+  await sent.at(-1)!.answer(200, { role: "visitor" });
+  assert.equal((await mods).kind, "unavailable");
+  assert.ok(!paths().some((path) => /archives|goal/.test(path)));
+  const reopened = access.check("return");
+  await sent.at(-1)!.answer(200, mine);
+  await reopened;
+  const fresh = getMods();
+  await sent.at(-1)!.answer(200, { worlds: [] });
+  assert.equal((await fresh).kind, "mods");
 });
 
 test("the page's reads share the four slots, and its changes wait for none", async (t) => {
@@ -383,7 +395,7 @@ test("the page's reads share the four slots, and its changes wait for none", asy
   }
   void getPlayers();
   void getOperators();
-  void grantCheck((held) => launcher.push(held.launcher))(true);
+  void grantCheck((held) => launcher.push(held.launcher)).check();
   assert.equal(sent.length, 4);
 
   const changes = [changePlayer("add", player), switchMod("survival", "sit", true), saveGoal(goal), clearGoal("survival", 1)];

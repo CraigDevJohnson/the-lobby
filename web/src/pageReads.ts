@@ -87,8 +87,21 @@ export function latestRead() {
 export function createPageReads() {
   let free = READS_AT_ONCE;
   const waiting: (() => void)[] = [];
+  const checksWaiting: (() => void)[] = [];
+  let checking = false;
   let page = new AbortController();
   let newestCheck = Promise.resolve(true);
+
+  // While access is in doubt, hold queued data reads as well as replies.
+  // A refusal can then cancel them before they reach the server.
+  function fillSlots() {
+    while (free) {
+      const start = checksWaiting.pop() ?? (checking ? undefined : waiting.shift());
+      if (!start) return;
+      free--;
+      start();
+    }
+  }
 
   async function inSlot(target: Read, options: Options, stop: AbortSignal, checks: boolean): Promise<Reply> {
     let known = newestCheck;
@@ -97,9 +110,8 @@ export function createPageReads() {
       reply = await send(target, stop, options);
     } finally {
       // Hand off synchronously so a new request cannot pass one already waiting.
-      const next = waiting.shift();
-      if (next) next();
-      else free++;
+      free++;
+      fillSlots();
     }
 
     // On return to Minecraft Admin, a pre-return answer may belong to
@@ -117,21 +129,21 @@ export function createPageReads() {
   function inTurn(target: Read, options: Options, checks = false): Promise<Reply> {
     const stop = options.signal ? AbortSignal.any([page.signal, options.signal]) : page.signal;
     if (stop.aborted) return Promise.resolve(null);
-    if (free) {
+    if (free && (checks || !checking)) {
       free--;
       return inSlot(target, options, stop, checks);
     }
+    const queue = checks ? checksWaiting : waiting;
     return new Promise((resolve) => {
       const start = () => {
         stop.removeEventListener("abort", cancel);
         resolve(inSlot(target, options, stop, checks));
       };
       const cancel = () => {
-        waiting.splice(waiting.indexOf(start), 1);
+        queue.splice(queue.indexOf(start), 1);
         resolve(null);
       };
-      if (checks) waiting.unshift(start);
-      else waiting.push(start);
+      queue.push(start);
       stop.addEventListener("abort", cancel, { once: true });
     });
   }
@@ -140,12 +152,18 @@ export function createPageReads() {
     read: (target: Read, options: Options = {}) => inTurn(target, options),
     check: async (path: string, take: (reply: Reply) => boolean) => {
       let settle!: (settled: boolean) => void;
-      newestCheck = new Promise((done) => (settle = done));
+      const check = new Promise<boolean>((done) => (settle = done));
+      newestCheck = check;
+      checking = true;
       let settled = false;
       try {
         settled = take(await inTurn(path, {}, true));
       } finally {
         settle(settled);
+        if (check === newestCheck) {
+          checking = false;
+          fillSlots();
+        }
       }
     },
     cancel() {

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { grantCheck } from "./launcherAccess.ts";
-import { adminScene, afterMe, afterMods, START, type GrantAnswer, type AdminState, type ModsAnswer } from "./mods.ts";
+import { grantCheck, minecraftScreen, type Held } from "./launcherAccess.ts";
 
 const member = (...tools: string[]) => ({ role: "member", email: "sam@family.test", tools });
 
@@ -23,32 +22,35 @@ function ownRead(t: TestContext) {
       });
     });
   });
-  let launcher = false;
-  let state: AdminState = START;
-  const said: GrantAnswer[] = [];
-  const check = grantCheck((held) => {
-    launcher = held.launcher;
+  let access: Held | undefined;
+  const said: Held["admin"][] = [];
+  const { check, lost } = grantCheck((held) => {
+    access = held;
     said.push(held.admin);
-    state = afterMe(state, held.admin);
   });
   return {
-    reads,
-    check: (ask = true) => void check(ask),
-    launcher: () => launcher,
-    said,
-    scene: () => adminScene(state),
-    mods: (answer: ModsAnswer) => (state = afterMods(state, answer)),
+    reads, check, lost, said,
+    launcher: () => !!access?.launcher,
+    scene: () => minecraftScreen("admin", access),
+    player: () => minecraftScreen("worlds", access),
   };
 }
 
-test("a Member with Minecraft Admin's grant sees the sections before the mods answer, with the Launcher's or without", async (t) => {
-  for (const tools of [["minecraft-admin"], ["minecraft", "minecraft-admin"]]) {
-    const p = ownRead(t);
-    p.check();
-    assert.equal(p.scene(), "checking");
-    await p.reads[0].answer(member(...tools));
-    assert.equal(p.scene(), "mods-loading");
-    t.mock.restoreAll();
+test("the address chooses a view only within the Member's grants", async (t) => {
+  const p = ownRead(t);
+  assert.equal(p.scene(), "checking");
+  assert.equal(p.player(), "checking");
+  for (const [body, player, admin] of [
+    [member("minecraft", "minecraft-admin"), "worlds", "admin"],
+    [member("minecraft"), "worlds", "worlds"],
+    [member("minecraft-admin"), "denied", "admin"],
+    [{ role: "member", email: "sam@family.test" }, "denied", "denied"],
+    [{ role: "visitor" }, "signed-out", "signed-out"],
+  ] as const) {
+    void p.check();
+    await p.reads.at(-1)!.answer(body);
+    assert.equal(p.scene(), admin);
+    assert.equal(p.player(), player);
   }
 });
 
@@ -59,7 +61,7 @@ test("a Member without Minecraft Admin's grant is refused by /api/me, whatever o
     p.check();
     await p.reads[0].answer(body);
     assert.deepEqual(p.said, ["denied"], JSON.stringify(body));
-    assert.equal(p.scene(), "denied");
+    assert.equal(p.scene(), p.launcher() ? "worlds" : "denied");
     t.mock.restoreAll();
   }
 });
@@ -75,12 +77,12 @@ test("a Visitor is asked to sign in by /api/me", async (t) => {
 test("a return after a sign-out or a lost grant takes the page while the first reads are still on their way", async (t) => {
   for (const [body, scene] of [
     [{ role: "visitor" }, "signed-out"],
-    [member("minecraft"), "denied"],
+    [member("minecraft"), "worlds"],
   ] as const) {
     const p = ownRead(t);
     p.check();
     await p.reads[0].answer(member("minecraft", "minecraft-admin"));
-    assert.equal(p.scene(), "mods-loading");
+    assert.equal(p.scene(), "admin");
     p.check();
     await p.reads[1].answer(body);
     assert.equal(p.scene(), scene);
@@ -88,7 +90,7 @@ test("a return after a sign-out or a lost grant takes the page while the first r
   }
 });
 
-test("an /api/me answer that fails or can't be read settles nothing", async (t) => {
+test("an /api/me failure offers recovery without granting access or claiming denial", async (t) => {
   const p = ownRead(t);
   const answers = [
     [{ error: "access could not be checked" }, 503],
@@ -136,35 +138,27 @@ test("an /api/me answer that fails or can't be read settles nothing", async (t) 
     await p.reads.at(-1)!.drop();
     assert.equal(p.scene(), scene);
   };
-  await settlesNothing("checking");
-  // Nor does it take away the grant once the site has shown it.
-  p.mods({ kind: "mods", worlds: [] });
-  await settlesNothing("no-worlds");
+  await settlesNothing("access-failed");
+  p.check();
+  await p.reads.at(-1)!.answer(member("minecraft-admin"));
+  assert.equal(p.scene(), "admin");
+  await settlesNothing("access-failed");
 });
 
-test("an /api/me answer that lands after the mods refused the Member changes nothing", async (t) => {
+test("a refusal during revalidation beats a late grant and keeps only the surviving access", async (t) => {
   const p = ownRead(t);
-  p.check();
-  p.mods({ kind: "denied" });
-  p.check(false);
-  await p.reads[0].answer(member("minecraft", "minecraft-admin"));
-  assert.equal(p.scene(), "denied");
-  assert.equal(p.launcher(), false);
-});
-
-test("losing Admin access drops the previous answer and cancels a late grant without another read", async (t) => {
-  const p = ownRead(t);
-  p.check(false);
-  assert.equal(p.reads.length, 0);
-  p.check();
-  await p.reads[0].answer(member("minecraft-admin", "minecraft"));
-  assert.equal(p.launcher(), true);
-  p.check();
-  p.check(false);
-  assert.equal(p.launcher(), false);
-  await p.reads[1].answer(member("minecraft-admin", "minecraft"));
-  assert.equal(p.reads.length, 2);
-  assert.equal(p.launcher(), false);
+  for (const [why, expected] of [["denied", "worlds"], ["signed-out", "signed-out"]] as const) {
+    p.check();
+    await p.reads.at(-1)!.answer(member("minecraft", "minecraft-admin"));
+    assert.equal(p.scene(), "admin");
+    p.check("return");
+    p.lost("admin", why);
+    assert.equal(p.scene(), expected);
+    await p.reads.at(-1)!.answer(member("minecraft", "minecraft-admin"));
+    assert.equal(p.scene(), expected);
+    assert.equal(p.player(), expected);
+  }
+  assert.equal(p.reads.length, 4);
 });
 
 test("access lasts until the next answer, and goes when that answer fails or drops the grant", async (t) => {
@@ -203,4 +197,26 @@ test("an older answer that lands late changes nothing", async (t) => {
   await p.reads[3].answer(member("minecraft"));
   await p.reads[2].drop();
   assert.equal(p.launcher(), true);
+});
+
+test("an idle check can revoke Admin without refreshing the lists or discarding drafts on a network error", async (t) => {
+  const p = ownRead(t);
+  p.check();
+  await p.reads[0].answer(member("minecraft", "minecraft-admin"));
+  p.check("poll");
+  await p.reads[1].drop();
+  assert.equal(p.scene(), "admin");
+  p.check("poll");
+  await p.reads[2].answer(member("minecraft"));
+  assert.equal(p.scene(), "worlds");
+});
+
+test("a background check cannot overtake the grant check that should refresh the open sections", async (t) => {
+  const p = ownRead(t);
+  const refresh = p.check("return");
+  await p.check("poll");
+  assert.equal(p.reads.length, 1);
+  await p.reads[0].answer(member("minecraft-admin"));
+  await refresh;
+  assert.equal(p.scene(), "admin");
 });

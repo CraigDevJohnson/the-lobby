@@ -62,14 +62,14 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
     path: "/minecraft",
     title: "Minecraft Launcher · The Lobby",
     description: "Start a Minecraft world and join it.",
-    module: "src/minecraft/Launcher.tsx",
+    module: "src/minecraft/Minecraft.tsx",
   },
   "minecraft-admin": {
     file: "minecraft-admin.html",
     path: "/minecraft/admin",
     title: "Minecraft Admin · The Lobby",
     description: "Manage Minecraft mods, family goals, players, operators and backups.",
-    module: "src/minecraft/Admin.tsx",
+    module: "src/minecraft/Minecraft.tsx",
   },
   foundry: {
     file: "foundry.html",

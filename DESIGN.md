@@ -207,6 +207,7 @@ Map: web/src/cabinet.ts
 Map: web/src/ToolChrome.tsx
 Map: web/src/ToolWorlds.css
 Map: web/src/styles.css
+Map: web/src/minecraft/Minecraft.tsx
 Map: web/src/minecraft/plots/
 Map: web/src/minecraft/plots/View.tsx
 Full: .impeccable/design-full.md (read a section when you need its detail)

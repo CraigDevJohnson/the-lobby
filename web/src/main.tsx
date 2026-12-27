@@ -28,8 +28,8 @@ const screens: Record<Page, () => Promise<ReactElement>> = {
     import("./soccer/LetsPlanSoccer").then(({ LetsPlanSoccer }) => (
       <LetsPlanSoccer signedIn={root.dataset.signedIn !== undefined} />
     )),
-  minecraft: () => import("./minecraft/Launcher").then(({ Launcher }) => <Launcher />),
-  "minecraft-admin": () => import("./minecraft/Admin").then(({ MinecraftAdmin }) => <MinecraftAdmin />),
+  minecraft: () => import("./minecraft/Minecraft").then(({ Minecraft }) => <Minecraft initial="worlds" />),
+  "minecraft-admin": () => import("./minecraft/Minecraft").then(({ Minecraft }) => <Minecraft initial="admin" />),
   foundry: () => import("./foundry/Foundry").then(({ Foundry }) => <Foundry />),
   "foundry-admin": () => import("./foundry/Foundry").then(({ FoundryAdmin }) => <FoundryAdmin />),
   "lobby-admin": () => import("./lobby/Admin").then(({ LobbyAdmin }) => <LobbyAdmin />),
