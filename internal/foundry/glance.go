@@ -20,21 +20,17 @@ var glances = map[string]string{
 // can't be confirmed. The site checks the grant before it asks
 // (internal/web).
 func (t *Tool) Glance(ctx context.Context) (string, bool) {
-	state, err := t.state(ctx)
+	line, err := t.glanceLine(ctx)
 	if err != nil {
 		t.Log.Warn("foundry glance", "err", err)
 		return "", false
 	}
-	line, ok := glances[state]
-	if !ok {
-		t.Log.Warn("foundry glance: the state can't be confirmed", "state", state)
-	}
-	return line, ok
+	return line, true
 }
 
-// state reads the server's state from GET /server. Nobody is asking for
+// glanceLine reads the server's status from GET /server. Nobody is asking for
 // themselves, so it names no Member.
-func (t *Tool) state(ctx context.Context) (string, error) {
+func (t *Tool) glanceLine(ctx context.Context) (string, error) {
 	if t.Backend == "" {
 		return "", errNotConnected
 	}
@@ -54,5 +50,12 @@ func (t *Tool) state(ctx context.Context) (string, error) {
 	if !ok {
 		return "", errors.New("the backend answered " + res.Status + " without a status")
 	}
-	return state, nil
+	if state == "ready" && string(field(answer, "checks", "no_world")) == "true" {
+		return "No game open", nil
+	}
+	line, ok := glances[state]
+	if !ok {
+		return "", errors.New("the state can't be confirmed: " + state)
+	}
+	return line, nil
 }

@@ -62,7 +62,7 @@ Craig asked on 2026-12-24 for each granted Tool's tile to say how its Tool is no
 | --- | --- |
 | Let's Plan Soccer | The next game of the Member's Remembered teams, such as "Next game Tue 7:15, Field 3", in Boise time. A game six or more days away also gives its date, "Next game Thu 31 Dec 7:00, Field 4". For a team that has moved to its next Session, a game left in the Session before counts too. |
 | Minecraft Launcher | The Worlds that are running, such as "Survival and Creative are running", or else the ones that are starting, or else "All Worlds off". |
-| Foundry | "Up", "Off", "Starting" or "Stopping". |
+| Foundry | "Up", "No game open", "Off", "Starting" or "Stopping". Only a responding host with `checks.no_world` set to `true` gets "No game open". |
 
 - PLACE: under the Tool's name, where a tagline goes, in the tagline's type. A line takes the tagline's place. It has no icon, dot, colour or motion of its own, so the words carry the state.
 - ORDER: the tiles, their Open controls and the arrival motion come first. The page asks for the lines once the Tools are on screen, and all of them arrive together.

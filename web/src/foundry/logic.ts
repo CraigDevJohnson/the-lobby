@@ -1,7 +1,7 @@
 // What the Foundry page shows, worked out from what the site and the Foundry
 // backend say (docs/foundry-backend.md). Nothing here guesses: "ready" means
-// only that Foundry's join page answered, so the page says Foundry is
-// responding and never that a game is open.
+// only that Foundry's join page answered. The controller reports separately
+// when it knows no game is open.
 import { instant } from "../instant.ts";
 
 export const STATES = ["stopped", "starting", "ready", "stopping", "unresponsive", "unknown"] as const;
@@ -9,6 +9,7 @@ export type BackendState = (typeof STATES)[number];
 
 export type Status = {
   state: BackendState;
+  noWorld?: true;
   joinUrl?: string; // the configured join page, https only
   checkedAt?: number; // when the backend finished looking, in ms
   stopFailed?: boolean; // the latest stop sent since the host started failed, so the host stayed on
@@ -71,7 +72,8 @@ export function parseStatus(raw: unknown): Status | null {
   const idleStop = instant(r.idle_stop_at);
   if (idleStop !== undefined && (started === undefined || idleStop >= started)) status.idleStopAt = idleStop;
   if (r.checks && typeof r.checks === "object") {
-    const { stop, agent, users } = r.checks as Record<string, unknown>;
+    const { stop, agent, users, no_world } = r.checks as Record<string, unknown>;
+    if (status.state === "ready" && no_world === true) status.noWorld = true;
     if (stop === "failed") status.stopFailed = true;
     if (agent === "online" || agent === "offline") status.agent = agent;
     if (typeof users === "number" && Number.isSafeInteger(users) && users >= 0 && !Object.is(users, -0)) {
@@ -113,6 +115,7 @@ export type Confirmed = Exclude<BackendState, "unknown"> | "gone";
 
 export type Reading = {
   state: Confirmed;
+  noWorld?: true;
   checkedAt: number; // when it was checked, as shown on the page
   receivedAt: number; // when this page got it, by this browser's clock
   stopFailed?: boolean; // a stop sent earlier failed and the host is still on
@@ -159,6 +162,7 @@ export function take(p: Picture, a: Answer, at: number, admin = false): Picture 
         return { last: withoutConnected(p.last), failedAt: at, failedCheckedAt: a.status.checkedAt, link };
       }
       const last: Reading = { state: a.status.state, checkedAt: a.status.checkedAt ?? at, receivedAt: at };
+      if (a.status.noWorld) last.noWorld = true;
       if (admin && (last.state === "ready" || last.state === "unresponsive")) {
         // A failed stop is only news while the server is on: it is what Stop
         // Foundry is offered again for. A host that stopped some other way
@@ -208,7 +212,7 @@ export function availability(p: Picture, now: number): Availability | null {
 // Open Foundry shows the new address.
 export function key(a: Availability | null): string {
   if (!a) return "";
-  if (a.kind === "confirmed") return `confirmed:${a.reading.state}${a.reading.stopFailed ? ":stop-failed" : ""}`;
+  if (a.kind === "confirmed") return `confirmed:${a.reading.stopFailed ? "stop-failed" : playerState(a.reading)}`;
   return a.kind === "stale" ? `stale:${a.cause}` : a.kind;
 }
 
@@ -217,14 +221,20 @@ export type Mark = "on" | "off" | "busy" | "problem" | "unknown";
 // What the card shows a confirmed state as. Foundry Admin shows a failed
 // stop as a state of its own, since stopping is what that page is for. The
 // player page never keeps one (see take), so it shows the state Foundry is in.
-type Shown = Confirmed | "stop-failed";
+type PlayerState = Confirmed | "no-world";
+type Shown = PlayerState | "stop-failed";
+
+function playerState(r: Reading): PlayerState {
+  return r.noWorld ? "no-world" : r.state;
+}
 
 function shownAs(r: Reading, admin: boolean): Shown {
-  return admin && r.stopFailed ? "stop-failed" : r.state;
+  return admin && r.stopFailed ? "stop-failed" : playerState(r);
 }
 
 const LABELS: Record<Shown, string> = {
   ready: "Foundry is responding",
+  "no-world": "Foundry is on. No game is open",
   stopped: "Foundry is stopped",
   starting: "Foundry is starting",
   stopping: "Foundry is shutting down",
@@ -235,6 +245,7 @@ const LABELS: Record<Shown, string> = {
 
 const MARKS: Record<Shown, Mark> = {
   ready: "on",
+  "no-world": "on",
   stopped: "off",
   starting: "busy",
   stopping: "busy",
@@ -250,9 +261,10 @@ const STOPS_BY_ITSELF = "Foundry stops by itself after an hour with nobody in it
 // What each state means: on Foundry for joining, on Foundry Admin for the
 // Member who starts and stops it, with what to do next. Players can't start
 // Foundry, so they're told who does and how to reach him.
-const MEANINGS: { player: Record<Confirmed, string>; admin: Record<Shown, string> } = {
+const MEANINGS: { player: Record<PlayerState, string>; admin: Record<Shown, string> } = {
   player: {
     ready: `Its join page is answering. Whether a game is open yet, you’ll see in Foundry. ${STOPS_BY_ITSELF}`,
+    "no-world": `This page checks again about once a minute. ${STOPS_BY_ITSELF}`,
     stopped: `It isn’t running, so there’s no game to join yet. ${STOPS_BY_ITSELF} Craig starts it before a game, so message him if you’re expecting one.`,
     starting: "It’s on its way up. This page checks again every few seconds.",
     stopping: "There’s no game to join while it shuts down.",
@@ -261,6 +273,7 @@ const MEANINGS: { player: Record<Confirmed, string>; admin: Record<Shown, string
   },
   admin: {
     ready: "Its join page is answering, so players can open it. Stop Foundry once everyone is done.",
+    "no-world": "Players can join once a game opens in Foundry. Stop Foundry if everyone is done.",
     stopped: "Players can’t open it until you start it.",
     starting: "It’s on its way up. This page checks again every few seconds.",
     stopping: "It’s on its way down. This page checks again every few seconds.",
@@ -272,12 +285,13 @@ const MEANINGS: { player: Record<Confirmed, string>; admin: Record<Shown, string
 };
 
 function meaning(r: Reading, admin: boolean): string {
-  return admin ? MEANINGS.admin[shownAs(r, admin)] : MEANINGS.player[r.state];
+  return admin ? MEANINGS.admin[shownAs(r, admin)] : MEANINGS.player[playerState(r)];
 }
 
 // What a stale state was, in the past tense.
 const WAS: Record<Shown, string> = {
   ready: "Foundry was responding",
+  "no-world": "No game was open",
   stopped: "Foundry was stopped",
   starting: "Foundry was starting",
   stopping: "Foundry was shutting down",
@@ -312,7 +326,7 @@ export function describe(
         label: LABELS[shown],
         mark: MARKS[shown],
         stale: false,
-        lit: shown === "ready",
+        lit: shown === "ready" || shown === "no-world",
         when: `Checked ${clock(a.reading.checkedAt)}`,
         at: a.reading.checkedAt,
         message: meaning(a.reading, admin),
@@ -413,8 +427,13 @@ export function hostTimes(a: Availability, now: number, locale?: string, timeZon
   return times;
 }
 
+// A failed or stale check must still let a player try the saved link.
+export function noGameOpen(a: Availability | null): boolean {
+  return a?.kind === "confirmed" && a.reading.noWorld === true;
+}
+
 export function canTellFoundry(a: Availability | null): boolean {
-  return a !== null && a.kind === "confirmed" && a.reading.state === "ready";
+  return a?.kind === "confirmed" && playerState(a.reading) === "ready";
 }
 
 // Open Foundry takes the custard face when opening it is the sensible next
@@ -425,7 +444,7 @@ export function canTellFoundry(a: Availability | null): boolean {
 export function openIsPrimary(a: Availability): boolean {
   switch (a.kind) {
     case "confirmed":
-      return a.reading.state === "ready";
+      return canTellFoundry(a);
     case "stale":
       return a.last.state === "ready";
     case "unavailable":
@@ -495,6 +514,7 @@ export function pollDelay(a: Availability): number {
 
 const SHORT: Record<Shown, string> = {
   ready: "Responding",
+  "no-world": "No game open",
   stopped: "Stopped",
   starting: "Starting",
   stopping: "Shutting down",

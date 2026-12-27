@@ -23,6 +23,7 @@ import {
   hostTimes,
   IDLE,
   key,
+  noGameOpen,
   noLink,
   openIsPrimary,
   pageTitle,
@@ -563,7 +564,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
                 stopRef={stopButton}
                 questionRef={question}
               />
-              {admin ? <Players /> : <Join avail={avail} link={avail ? picture.link : null} />}
+              {admin ? <Players waiting={noGameOpen(avail)} /> : <Join avail={avail} link={avail ? picture.link : null} />}
             </div>
             <RecapSections recap={recap} requests={requests} />
           </>
@@ -820,6 +821,7 @@ function ChangeControls({
 // what happens next inside Foundry. Choosing it never touches the server.
 // Until the first answer, Open Foundry's place is kept empty.
 function Join({ avail, link }: { avail: Availability | null; link: string | null }) {
+  const waiting = noGameOpen(avail);
   const primary = avail ? openIsPrimary(avail) : false;
   const note = avail && link ? caveat(avail) : "";
   const canTell = canTellFoundry(avail);
@@ -832,6 +834,10 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
 
       {!avail ? (
         <div className="fd-open-area fd-open-pending" />
+      ) : waiting ? (
+        <p className="fd-no-link">
+          The join link will appear here when a game opens. If you’re expecting one, message&nbsp;Craig.
+        </p>
       ) : link ? (
         <div className="fd-open-area">
           <a className={primary ? "tactile fd-open" : "quiet-button fd-open"} href={link}>
@@ -863,7 +869,7 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
         </>
       )}
 
-      <h3 className="fd-steps-title">In Foundry</h3>
+      <h3 className="fd-steps-title">{waiting ? "When the game opens" : "In Foundry"}</h3>
       <ol className="fd-steps" role="list">
         <li>Choose your name from Foundry’s list of players.</li>
         <li>Enter your password, if you have one.</li>
@@ -871,10 +877,11 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
       </ol>
       <div className="fd-boundary">
         <p>Your Foundry name and password come from Craig, not from The Lobby.</p>
-        {/* "Message Craig." stays together, so the note never ends on a stray word. */}
-        <p>
-          If Foundry shows its setup screen instead of a list of players, no game is open yet. Message&nbsp;Craig.
-        </p>
+        {!waiting && (
+          <p>
+            If Foundry shows its setup screen instead of a list of players, no game is open yet. Message&nbsp;Craig.
+          </p>
+        )}
       </div>
     </section>
   );
@@ -883,15 +890,15 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
 // Foundry Admin's second section: where players go, as one quiet line.
 // Joining stays on the player page, so the two pages never offer the same
 // thing.
-function Players() {
+function Players({ waiting }: { waiting: boolean }) {
   return (
     <section className="fd-players" aria-labelledby="players-title">
       <h2 id="players-title" className="fd-section-title">
         For players
       </h2>
       <p>
-        Players see this status on <a href="/foundry">Foundry’s page</a> and open Foundry from there. They can’t start
-        or stop it.
+        Players see this status on <a href="/foundry">Foundry’s page</a>
+        {waiting ? " and can check again there." : " and open Foundry from there."} They can’t start or stop it.
       </p>
     </section>
   );

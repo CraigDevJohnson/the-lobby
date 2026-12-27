@@ -185,6 +185,13 @@ These captures show the signed-in local site with stand-in backends, fictional W
 - [Foundry desktop](tell-someone-foundry-desktop.png) shows responding Foundry with **Open Foundry**, its join address, **Include the address**, and **Tell someone** at 1280 × 900.
 - [Foundry phone](tell-someone-foundry-phone.png) shows the full player page with **Tell someone** at 390 pixels wide.
 
+## Foundry with no game open
+
+The local controller stand-in reported that Foundry was responding with no game open. The player page kept **Check again** and hid the join link, address and sharing controls.
+
+- [Desktop](foundry-no-game-desktop.png) shows the status beside the joining instructions at a 1280 × 900 viewport.
+- [Phone](foundry-no-game-phone.png) shows the full page in a 390 × 844 viewport.
+
 ## Share these teams
 
 These captures show the local site after opening a Team link to two fictional Teams and choosing **Share these teams**. Local Chrome ran with a stand-in clipboard. Real iPhone and Android share sheets stay unverified here.

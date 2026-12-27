@@ -892,6 +892,7 @@ async function foundry(bench) {
   await bench.closed("foundry", started, "/healthz");
   const named = { "X-Lobby-Member": "gm@example.test" };
   const users = (value) => call("POST", `/cdn-cgi/stand-in/users/${value}`);
+  const noWorld = (value) => call("POST", `/cdn-cgi/stand-in/no-world/${value}`);
   const startedAt = (value) => call("POST", `/cdn-cgi/stand-in/started-at/${value}`);
   const idleStopAt = (value) => call("POST", `/cdn-cgi/stand-in/idle-stop-at/${value}`);
   const admin = () => call("GET", "/admin/server", undefined, named);
@@ -920,6 +921,17 @@ async function foundry(bench) {
   await is("the player status omits zero too", player(), 200, "", both(ready, noCount));
   await is("control, clear the count", users("none"), 204);
   await is("admin omits a missing count", admin(), 200, "", both(ready, noCount));
+  const setup = (v) => v.checks.no_world === true;
+  const noFlag = (v) => !Object.hasOwn(v.checks, "no_world");
+  await is("control, return to setup", noWorld(true), 204);
+  await is("players see setup without a count or idle time", player(), 200, "", both(ready, setup, noCount, noIdleStop));
+  await is("admin also sees setup", admin(), 200, "", both(ready, setup, noCount));
+  await is("a start response omits the flag", call("POST", "/server/start"), 200, "", both(ready, noFlag));
+  await is("control, somebody connects", users(1), 204);
+  await is("a positive count overrides setup", player(), 200, "", both(ready, noFlag, noCount));
+  await is("control, clear the setup sample", noWorld(false), 204);
+  await is("control, clear the connected count", users("none"), 204);
+  await is("clearing setup drops the flag", admin(), 200, "", both(ready, noFlag));
   await is("a start time not in whole UTC seconds is refused", startedAt("2026-12-24T02:02:00.5Z"), 400, "bad_request");
   await is("control, set the start time", startedAt("2026-12-24T02:02:00Z"), 204);
   await is("both routes report the start time", player(), 200, "", both(ready, noIdleStop, (v) => v.started_at === "2026-12-24T02:02:00Z"));

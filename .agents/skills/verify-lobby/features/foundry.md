@@ -5,7 +5,8 @@ A Member with the Foundry grant sees whether Foundry is up and opens it. A Membe
 ## Sub-features
 
 - `fd-status` shows the server's state and the way in.
-- `fd-tell` lets a player share that the table is up only while Foundry responds. The join address is optional.
+- `fd-tell` lets a player share that the table is up while Foundry responds, except when it confirms no game is open. The join address is optional.
+- `fd-no-world` hides the link and sharing during setup. The Cabinet tile and both pages say no game is open. Admin keeps Stop and its confirmation.
 - `fd-start` starts a stopped server from Foundry Admin, and both pages show it responding.
 - `fd-stop` shows the count when Foundry reports one, asks whether anyone is playing even at zero, and stops only after confirmation.
 - `fd-times` shows on Foundry Admin when the host came on and when it will stop by itself, each only when Foundry reports it.
@@ -47,6 +48,37 @@ lobby-verify browser click --role checkbox --name "Include the address"
 lobby-verify browser expect --role paragraph --text "The table is up." --absent --timeout 600
 lobby-verify browser click --role button --name "Copy message"
 lobby-verify browser expect --role paragraph --text "The table is up. Join from The Lobby: $SITE/foundry Address: https://foundry.example.test/join"
+```
+
+- **No game open** (`fd-no-world`). Leave the message with the address selected. Report setup on the stand-in and recheck without reloading the player page. The message, address, link and sharing controls must all disappear. Check the Cabinet line and cancel a stop on Foundry Admin. Clear the sample and check again on the player page to restore the link.
+
+```sh
+FD="$(node -p 'require(process.argv[1]).foundry.url' "$(lobby-verify where)/run.json")"
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/no-world/true"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role status --text "Foundry is on. No game is open."
+lobby-verify browser expect --title "No game open · Foundry · The Lobby"
+lobby-verify browser expect --role link --name "Open Foundry" --absent
+lobby-verify browser expect --text "foundry.example.test" --absent
+lobby-verify browser expect --text "The table is up." --absent
+lobby-verify browser expect --role button --name "Copy message" --absent
+lobby-verify browser expect --role checkbox --name "Include the address" --absent
+lobby-verify browser open /
+lobby-verify browser expect --role status --text "Foundry: No game open."
+lobby-verify browser click --role link --name "Open Foundry Admin"
+lobby-verify browser expect --role paragraph --text "Foundry is on. No game is open"
+lobby-verify browser click --role button --name "Stop Foundry"
+lobby-verify browser expect --text "Is anyone playing or preparing a game in Foundry?"
+lobby-verify browser click --role button --name "Keep it running"
+lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --none
+lobby-verify browser open /foundry
+lobby-verify browser expect --role paragraph --text "Foundry is on. No game is open"
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/no-world/false"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role status --text "Foundry is responding."
+lobby-verify browser expect --role link --name "Open Foundry" --href "https://foundry.example.test/join"
+lobby-verify browser expect --role button --name "Copy message"
+lobby-verify browser expect --role checkbox --name "Include the address" --state unchecked
 ```
 
 - **Stop asks first.** Set the count to two on the stand-in. Only the stop question should show it. Check that Foundry Admin calls `GET /admin/server` and that the same Member sees no count on the player page, which calls `GET /server`.
@@ -290,9 +322,9 @@ lobby-verify browser expect --text "recap" --absent --timeout 600
 ```sh
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/recap-page?status=502"
 become bexley@example.test
-lobby-verify browser expect --role paragraph --text "We couldn't load the recap just now. Open Foundry works as before."
+lobby-verify browser expect --role paragraph --text "We couldn't load the recap just now. You can still check Foundry's status."
 become marlow@example.test
-lobby-verify browser expect --role paragraph --text "We couldn't load the recap just now. Open Foundry works as before."
+lobby-verify browser expect --role paragraph --text "We couldn't load the recap just now. You can still check Foundry's status."
 lobby-verify browser expect --role paragraph --text "Foundry is responding"
 lobby-verify browser expect --role link --name "Open Foundry" --href "https://foundry.example.test/join"
 lobby-verify browser expect --role button --name "Copy message"
@@ -325,6 +357,7 @@ lobby-verify browser expect --role definition --text "Who drew the map"
 - On the Access stand-in, `POST /cdn-cgi/stand-in/recap-page?status=502` and `draft-page?status=502` answer the recap's and the draft's routes with an error page, until `recap-forwarded` and `draft-forwarded`. The site never sees those requests. Its own answers for a record it can't read are `internal/recap`'s tests.
 - A recap that never answers ends in the same note after 12 seconds, and a Member who stops being the writer loses that part of the page. The recipe drives neither. `web/src/foundry/recapRequests.test.ts` and `recap.test.ts` do.
 - `Open Foundry` leads to an invented address, and the browser cannot follow it. Check its address.
+- Only the stand-in accepts `POST /cdn-cgi/stand-in/no-world/true` and `/cdn-cgi/stand-in/no-world/false`. They set and clear the sample. The flag appears on ready status reads unless the count is positive.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/users/2` sets a count, `/cdn-cgi/stand-in/users/0` reports zero and `/cdn-cgi/stand-in/users/none` returns to the default of no count. Each answers `204`. The next status check picks up the change.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/started-at/2026-12-24T02:02:00Z` sets when the host came on, and `/cdn-cgi/stand-in/idle-stop-at/2026-12-24T06:40:00Z` sets the idle stop. `none` clears either. Each answers `204`, and `400` to anything but a UTC time in whole seconds. Only the admin route gives the idle stop, and only while the server responds with nobody connected. The next start sets its own start time and clears the idle stop.
 - The stand-in moves a start or a stop on with each status check that names a Member. The page makes one every 10 seconds while one is under way, so `Check again` can find it already done.

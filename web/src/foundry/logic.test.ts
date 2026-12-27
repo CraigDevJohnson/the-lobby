@@ -15,6 +15,7 @@ import {
   hostTimes,
   joinLink,
   key,
+  noGameOpen,
   noLink,
   openIsPrimary,
   pageTitle,
@@ -166,6 +167,49 @@ test("a confirmed state shows the backend's own time", () => {
   assert.equal(d.mark, "on");
   assert.equal(d.when, "Checked at 12:59 AM");
   assert.equal(d.at, Date.parse("2026-10-14T00:59:58Z"));
+});
+
+test("a confirmed no-world reading changes the card, announcement and sharing, even with a saved link", () => {
+  const ready = seen([status("ready"), T0])!;
+  const before = availability(ready, T0)!;
+  const setup = take(ready, status("ready", { checks: { no_world: true } }), T0 + 1)!;
+  const during = availability(setup, T0 + 1)!;
+  const d = describe(during, true, clock);
+  assert.equal(d.label, "Foundry is on. No game is open");
+  assert.equal(d.mark, "on");
+  assert.equal(noGameOpen(during), true);
+  assert.equal(canTellFoundry(during), false);
+  assert.equal(openIsPrimary(during), false);
+  assert.equal(pageTitle(during), "No game open · Foundry · The Lobby");
+  assert.equal(announcement(before, during), "Foundry is on. No game is open.");
+  assert.equal(announcement(during, during), "");
+
+  for (const checks of [{ world: "test-world" }, {}, { no_world: false }, { no_world: "true" }, { NO_WORLD: true }]) {
+    const next = take(setup, status("ready", { checks }), T0 + 2)!;
+    const after = availability(next, T0 + 2)!;
+    assert.equal(announcement(during, after), "Foundry is responding.");
+    assert.equal(noGameOpen(after), false);
+    assert.equal(canTellFoundry(after), true);
+    assert.equal(openIsPrimary(after), true);
+    assert.equal(next.link, JOIN);
+  }
+  const stopping = availability(take(setup, status("stopping", { checks: { no_world: true } }), T0 + 2)!, T0 + 2)!;
+  assert.equal(describe(stopping, true, clock).label, "Foundry is shutting down");
+});
+
+test("a stale no-world reading leaves the fallback link available without sharing", () => {
+  const setup = seen([status("ready", { checks: { no_world: true } }), T0])!;
+  const failed = take(setup, { kind: "unavailable" }, T0 + 1)!;
+  const unknown = take(setup, status("unknown"), T0 + 1)!;
+  for (const p of [setup, failed, unknown]) {
+    const stale = availability(p, T0 + STALE_MS + 1)!;
+    assert.equal(stale.kind, "stale");
+    assert.equal(p.link, JOIN);
+    assert.equal(noGameOpen(stale), false);
+    assert.equal(openIsPrimary(stale), true);
+    assert.equal(canTellFoundry(stale), false);
+    assert.equal(describe(stale, true, clock).stale, true);
+  }
 });
 
 test("nothing on the page claims a game is open", () => {
@@ -445,6 +489,21 @@ const times = (a: Availability, now = EVENING) => {
 };
 const onAdmin = (extra: object, state = "ready", at = EVENING) =>
   availability(take(EMPTY, status(state, extra), at, true)!, at)!;
+
+test("setup keeps Stop, its question, the idle timer and the priority of a failed stop", () => {
+  const extra = { started_at: STARTED, idle_stop_at: IDLE_STOP, checks: { no_world: true } };
+  const admin = onAdmin(extra);
+  assert.equal(describe(admin, true, clock, true).label, "Foundry is on. No game is open");
+  assert.equal(announcement(null, admin, true), "Foundry is on. No game is open.");
+  assert.equal(control(admin), "stop");
+  assert.equal(stopQuestion(admin), stopQuestion(confirmed("ready")));
+  assert.deepEqual(times(admin), times(onAdmin({ started_at: STARTED, idle_stop_at: IDLE_STOP })));
+  const player = availability(seen([status("ready", extra), EVENING])!, EVENING)!;
+  assert.deepEqual(hostTimes(player, EVENING), {});
+  const failed = onAdmin({ checks: { no_world: true, stop: "failed" } });
+  assert.equal(describe(failed, true, clock, true).label, "Foundry’s stop failed");
+  assert.equal(control(failed), "stop");
+});
 
 test("Foundry Admin says when the host came on and when it will stop by itself, each only when the backend does", () => {
   const since = "On since 7:02 PM";
