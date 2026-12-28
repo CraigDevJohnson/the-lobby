@@ -190,6 +190,7 @@ function siteEnv(run, port, certificate) {
   // The other two Tool backends, on this computer and called plainly.
   if (run.minecraft.url) Object.assign(env, { MINECRAFT_BACKEND_URL: run.minecraft.url, MINECRAFT_BACKEND_SIGNING: "off" });
   if (run.foundry.url) Object.assign(env, { FOUNDRY_BACKEND_URL: run.foundry.url, FOUNDRY_BACKEND_SIGNING: "off" });
+  if (run.foundry.kind === "stand-in") env.FOUNDRY_CAMPAIGNS = JSON.stringify({ "test-world": "The Test Campaign" });
   return { ...env, ...signInEnv(run) };
 }
 

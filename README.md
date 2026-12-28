@@ -89,6 +89,8 @@ Bookmarks at `/foundry/admin` take you to Foundry, including after sign-in. If y
 
 The site checks each request. Either `foundry` or `foundry-admin` allows `GET /api/foundry/server`. Only `foundry-admin` allows `GET /api/foundry/admin/server`, `POST /api/foundry/server/start` and `POST /api/foundry/server/stop`. The [Foundry controller](https://github.com/CraigDevJohnson/foundry) reports the status and changes the server. [The backend contract](docs/foundry-backend.md) covers `FOUNDRY_BACKEND_URL`, `FOUNDRY_BACKEND_SIGNING` and the fallback `FOUNDRY_JOIN_URL`. Without a backend URL the page says no server is set up. If a status check fails, the site sends the configured join link to a Member with either grant. It logs a warning if the controller reports a different address. The foundry repo’s `task run` serves the controller locally for `curl`. With sign-in disabled the site answers `401 signed_out` before it can call that listener.
 
+When Foundry identifies the open world and Craig has named it, players and admins see **Open now: &lt;campaign name&gt;** under the checked time. The name stays off the Cabinet tile and shared messages.
+
 When Foundry is on but the controller confirms no game is open, the Foundry Cabinet says **No game open**. The page hides the join link, address and sharing until that confirmation clears. A failed status check still lets players try the link.
 
 When Foundry’s join page responds without that flag, players can choose **Tell someone** or **Copy message** to share a link to `/foundry`. Tick **Include the address** to add Foundry’s join link. The Lobby neither sends nor stores this message.

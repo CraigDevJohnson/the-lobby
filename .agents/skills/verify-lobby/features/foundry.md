@@ -9,6 +9,7 @@ Members check the status and join at `/foundry`. A Member with Foundry Admin acc
 - `fd-revoked` removes controls, host details and the stop question on a lost grant. The page says so once and keeps joining and the recap.
 - `fd-status` shows the server's state and the way in.
 - `fd-tell` lets a player share that the table is up while Foundry responds, except when it confirms no game is open. The join address is optional.
+- `fd-campaign` shows and announces the open campaign for players and admins when the site knows its name.
 - `fd-no-world` hides the link and sharing during setup. The tile and the page say no game is open. Admins can still stop Foundry.
 - `fd-start` starts a stopped server in Check availability and shows it responding.
 - `fd-count` shows admins the current connected count before they press Stop Foundry. Changes to the count stay out of announcements.
@@ -166,6 +167,47 @@ lobby-verify file foundry-stand-in.log --match '"path":"/admin/server"' --match 
 lobby-verify http POST /api/foundry/server/start --as-browser --expect-status 403 --expect-body '"code":"no_access"'
 lobby-verify http POST /api/foundry/server/stop --as-browser --header "Content-Type: application/json" --data '{"nobody_playing":true}' --expect-status 403 --expect-body '"code":"no_access"'
 lobby-verify file foundry-stand-in.log --match '"method":"POST"' --match '"member":"player@example.test"' --none
+become gm@example.test
+```
+
+- **Open campaign** (`fd-campaign`). Start on the admin card. Check the name under the checked time, the announcement and the unchanged message. A second read of the same campaign should announce only the check result. The Cabinet still says Up. Check the player wording, then make the sample unknown. Neither route should give the browser the ID.
+
+```sh
+lobby-verify browser expect --role paragraph --text "Foundry is responding"
+lobby-verify browser expect --text "Open now:" --absent
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/world/test-world"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Open now: The Test Campaign" --title "Responding · Foundry · The Lobby"
+lobby-verify browser expect --role status --text "Foundry is responding. Open now: The Test Campaign"
+lobby-verify browser expect --role paragraph --text "Stop Foundry once everyone is done."
+lobby-verify browser expect --role paragraph --text "Foundry reports 2 connected."
+lobby-verify http GET /api/foundry/admin/server --as-browser --expect-status 200 --save campaign-admin.json
+lobby-verify file http/campaign-admin.json --match '"campaign":"The Test Campaign"'
+lobby-verify file http/campaign-admin.json --match '"world"' --none
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role status --text "The status hasn't changed."
+lobby-verify browser click --role button --name "Copy message"
+lobby-verify browser expect --role paragraph --text "The table is up. Join from The Lobby: $SITE/foundry"
+lobby-verify browser expect --role paragraph --text "The Test Campaign" --count 1
+lobby-verify browser open /
+lobby-verify browser expect --role status --text "Foundry: Up."
+lobby-verify browser expect --text "The Test Campaign" --absent
+become player@example.test
+lobby-verify browser expect --role paragraph --text "Open now: The Test Campaign"
+lobby-verify browser expect --role paragraph --text "Its join page is answering. Foundry stops by itself after an hour with nobody in it."
+lobby-verify browser expect --text "Foundry reports" --absent
+lobby-verify http GET /api/foundry/server --as-browser --expect-status 200 --save campaign-player.json
+lobby-verify file http/campaign-player.json --match '"campaign":"The Test Campaign"'
+lobby-verify file http/campaign-player.json --match '"world"' --none
+for world in other-test-world none; do
+  curl -fsS -X POST "$FD/cdn-cgi/stand-in/world/$world"
+  lobby-verify browser click --role button --name "Check again"
+  lobby-verify browser expect --role paragraph --text "Whether a game is open yet"
+  lobby-verify browser expect --text "Open now:" --absent
+  lobby-verify http GET /api/foundry/server --as-browser --expect-status 200 --save "$world.json"
+  lobby-verify file "http/$world.json" --match '"world"' --none
+  lobby-verify file "http/$world.json" --match '"campaign"' --none
+done
 become gm@example.test
 ```
 
@@ -640,16 +682,19 @@ lobby-verify browser expect --role definition --text "Who drew the map"
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/recap-forwarded"
 ```
 
-- **Out of reach** (`fd-count`, `fd-recap`). Do this last. It stops the Foundry stand-in, which the run can't start again, so `lobby-verify doctor` fails after it. The stale card loses its count and Stop control. A fresh page has no count either. The recap stays.
+- **Out of reach** (`fd-campaign`, `fd-count`, `fd-recap`). Do this last. It stops the Foundry stand-in, which the run can't start again, so `lobby-verify doctor` fails after it. The stale card loses its campaign, count and Stop control. A fresh page has no count either. The recap stays.
 
 ```sh
 curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/2"
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/world/test-world"
 become gm@example.test
+lobby-verify browser expect --role paragraph --text "Open now: The Test Campaign"
 lobby-verify browser expect --role paragraph --text "Foundry reports 2 connected."
 lobby-verify browser expect --role button --name "Stop Foundry"
 kill "$(node -p 'require(process.argv[1]).foundry.pid' "$(lobby-verify where)/run.json")"
 lobby-verify browser click --role button --name "Check again"
 lobby-verify browser expect --role paragraph --text "Foundry was responding"
+lobby-verify browser expect --text "Open now:" --absent
 lobby-verify browser expect --text "Foundry reports" --absent
 lobby-verify browser expect --role button --name "Stop Foundry" --absent
 lobby-verify browser expect --role link --name "Open Foundry"
@@ -670,6 +715,7 @@ lobby-verify browser expect --role definition --text "Who drew the map"
 - On the Access stand-in, `me-page?status=502` returns an error page for `/api/me` until `me-forwarded`. Likewise, `POST /cdn-cgi/stand-in/recap-page?status=502` and `draft-page?status=502` answer the recap's and the draft's routes with an error page, until `recap-forwarded` and `draft-forwarded`. The site never sees those requests. Its own answers for a record it can't read are `internal/recap`'s tests.
 - A recap that never answers ends in the same note after 12 seconds, and a Member who stops being the writer loses that part of the page. The recipe drives neither. `web/src/foundry/recapRequests.test.ts` and `recap.test.ts` do.
 - `Open Foundry` leads to an invented address, and the browser cannot follow it. Check its address.
+- On the Foundry stand-in, `POST /cdn-cgi/stand-in/world/test-world` opens the invented campaign. Other valid IDs have no name. Use `none` to clear the ID. A new start clears it too. A no-world sample takes precedence over the ID.
 - Only the stand-in accepts `POST /cdn-cgi/stand-in/no-world/true` and `/cdn-cgi/stand-in/no-world/false`. They set and clear the sample. The flag appears on ready status reads unless the count is positive.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/users/<n>` sets the count to a number such as `2`, `1` or `0`. Use `none` to clear it. Each answers `204`. The next status check picks up the change.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/started-at/2026-12-24T02:02:00Z` sets when the host came on, and `/cdn-cgi/stand-in/idle-stop-at/2026-12-24T06:40:00Z` sets the idle stop. `none` clears either. Each answers `204`, and `400` to anything but a UTC time in whole seconds. Only the admin route gives the idle stop, and only while the server responds with nobody connected. The next start sets its own start time and clears the idle stop.

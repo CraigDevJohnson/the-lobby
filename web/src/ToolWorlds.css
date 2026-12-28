@@ -136,6 +136,15 @@
   height: auto;
 }
 
+.fd-campaign {
+  margin-top: 0.25rem;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
 @media (max-width: 45rem) {
   .soccer-opening {
     gap: 0.75rem;
@@ -172,6 +181,10 @@
 
   .fd-workspace {
     margin-top: 1rem;
+  }
+
+  .fd-workspace:has(.fd-campaign) {
+    row-gap: 1.25rem;
   }
 
   /* Make room for Start Foundry on the first screen of a phone. */
