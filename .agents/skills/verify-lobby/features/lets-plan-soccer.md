@@ -18,7 +18,7 @@ Let's Plan Soccer puts a Team's games in a person's calendar, with no sign-in. A
 - `soccer-member-link-unknown` refuses a calendar app that asks for a Member link the site does not know, without asking the backend, and logs the request without the link's secret.
 - `soccer-next-session` offers the Teams that may carry on a Team from an ended Session.
 - `soccer-team-link` opens the page from a Team link with its Teams chosen and their remaining games checked, and makes such a link with Share these teams.
-- `soccer-team-link-ten` loads all ten Teams without a press of Retry while the site takes five requests at a time, including on return from sign-in.
+- `soccer-team-link-ten` loads all ten Teams within the page's five-slot budget without a press of Retry, including on return from sign-in.
 - `soccer-results` shows Won, Lost or Drew with the score on an earlier game whose answer carries a result, and leaves a game without one, with one the page cannot read, or still to play as it was.
 - `soccer-overlap` lists checked games that overlap in time under the count, opens each one's group and focuses its checkbox, leaves every game checked, and clears when a game is unchecked or its Team removed.
 - `soccer-no-games-left` marks a chosen Team whose games are all played, warns before a Session link for it, and looks up next Session's team.
@@ -189,7 +189,7 @@ lobby-verify http POST /api/soccer/calendar --header "Content-Type: application/
 
 ### Open a Team link of ten Teams while the site is busy
 
-Run `soccer-team-link-ten` in a fresh `lobby-verify launch --sign-in` run. Check that `lobby-verify doctor` names the Access stand-in. Open the page first so its files are already here. Then let the stand-in forward five requests at a time and hold each for a second.
+Run `soccer-team-link-ten` in a fresh `lobby-verify launch --sign-in` run. Check that `lobby-verify doctor` names the Access stand-in. Open the page first so its files are already here. The site can answer ten requests at a time. Give the page half that capacity by setting the stand-in to forward five at a time. Hold each request for a second.
 
 ```sh
 lobby-verify cli -- site member add ten@example.test soccer

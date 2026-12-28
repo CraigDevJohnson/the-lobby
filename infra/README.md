@@ -391,7 +391,7 @@ The Tool backends stay out of this budget, because none of them carries `project
 
 Budgets and Cost Explorer are global services; the AWS provider sends their calls to us-east-1 by itself, so the root keeps its single us-west-2 provider.
 
-The other cost brake, the concurrency cap on the Lambda, lives in `modules/site`.
+The other cost brake is `reserved_concurrent_executions` in [the site module](modules/site/variables.tf) (ADR 0002). Dev and production each default to ten concurrent executions at 256 MB on arm64. With all slots busy all month, the estimated Lambda compute cost per environment rises from about $43 to about $86 (#432). The $5 alert stays in place.
 
 ## What the module does not do yet
 
