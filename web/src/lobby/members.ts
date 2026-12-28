@@ -5,7 +5,7 @@
 import { pageRead } from "../pageReads.ts";
 import type { Edition, Player } from "../minecraft/adminTools";
 import { shortDate } from "../shortDate.ts";
-import { SECTIONS, TOOLS, type ToolEntry } from "../tools.ts";
+import { TOOLS, type ToolEntry } from "../tools.ts";
 
 export type Member = {
   email: string;
@@ -51,13 +51,12 @@ export const toolName = (id: string) => TOOLS.find((t) => t.id === id)?.name ?? 
 
 export type ToolGroup = { title: string; tools: ToolEntry[] };
 
-// toolGroups is the page's boxes: The VIP Lobby's Tools in its sections and
-// order, all but Lobby Admin. A section with nothing to offer has no group.
 export function toolGroups(tools: readonly ToolEntry[]): ToolGroup[] {
-  return SECTIONS.map(({ section, title }) => ({
-    title,
-    tools: tools.filter((t) => t.section === section && t.id !== OWN_GRANT),
-  })).filter((g) => g.tools.length > 0);
+  const choices = tools.filter((t) => t.id !== OWN_GRANT);
+  return [
+    { title: "Your Tools", tools: choices.filter((t) => t.kind === "cabinet") },
+    { title: "Admin Tools", tools: choices.filter((t) => t.kind === "admin") },
+  ].filter((g) => g.tools.length > 0);
 }
 
 // The line in the row of a Member who holds Lobby Admin, in place of a box

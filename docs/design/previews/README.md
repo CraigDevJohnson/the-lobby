@@ -24,6 +24,13 @@ Captured on 2026-11-11 with headless Chrome from the local Vite render of `web/s
 - `vip-lobby-attract-mode-phone.png`: 390 × 844 viewport, full page, at rest.
 - `vip-lobby-attract-mode-launch.png`: 1440 × 1000 viewport, 160ms into Open on Minecraft Launcher, frozen by pausing the page's animations. The navigation was held back for the capture.
 
+## One tile per destination
+
+These Chromium captures show The VIP Lobby for an invented Member with every grant on the local verification site (#442). The four destinations share one **Your Tools** section. **Manage Lobby** sits before **Your devices** in the header.
+
+- [Desktop](vip-lobby-destinations-desktop.png) shows the full page at 1280px wide.
+- [Phone](vip-lobby-destinations-phone.png) shows the header and all four tiles at 390 × 844.
+
 ## Pocket Worlds
 
 Captured on 2026-11-12 with headless Chrome from the local Vite render of `web/src/minecraft/Launcher.tsx`, after giving each Minecraft world its own plot. Both images show the full page on made-up worlds with example addresses: Survival ready, Creative starting and Adventure stopped. No real server was started, and the captures contain no Member information.

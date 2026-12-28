@@ -66,7 +66,11 @@ lobby-verify browser click --role link --name "Sign in"
 lobby-verify browser fill --role textbox --name "Email" --value "owner@example.test"
 lobby-verify browser click --role button --name "Sign in"
 lobby-verify browser expect --role heading --name "The VIP Lobby" --url /
+lobby-verify browser expect --role link --count 4 --in "region=Your Tools"
+lobby-verify browser expect --role link --name "Manage Lobby" --in banner --href /lobby/admin
 ```
+
+The VIP Lobby lists each destination once. Open Foundry for its server controls or Minecraft Launcher for its Admin tab. Only Members with Lobby Admin see **Manage Lobby** before **Your devices** in this header.
 
 The site is not changed for this and has no test sign-in. The launch gives the same binary stand-ins, through settings it already reads:
 

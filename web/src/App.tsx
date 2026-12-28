@@ -112,7 +112,14 @@ export function App() {
   useEffect(() => {
     if (!inLobby) return;
     const onVisible = () => {
-      if (document.visibilityState === "visible") void check();
+      if (document.visibilityState !== "visible") return;
+      // Keep the tiles and their lines while the header waits for fresh access.
+      setView((was) =>
+        was.kind === "lobby" && was.lobby.kind === "ready"
+          ? { kind: "lobby", lobby: { ...was.lobby, rechecking: true } }
+          : was,
+      );
+      void check();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);

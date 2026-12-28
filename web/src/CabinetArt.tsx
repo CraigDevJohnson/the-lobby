@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { MARQUEE, type Bulb } from "./cabinet";
 import { ToolGlyph } from "./glyphs";
-import type { ToolEntry } from "./tools";
+import type { Cabinet } from "./tools";
 
 // The VIP Lobby's arcade cabinet, the drawn parts: the marquee's bulbs around
 // the title, the selector's corners, the control deck and the launch screen.
@@ -98,7 +98,7 @@ export function ControlDeck() {
 // Tool, shown on Open. The shown scene takes the focus and reads "Opening"
 // and the Tool's name; the drawing around it is hidden from assistive
 // technology.
-export function LaunchScreen({ tools }: { tools: ToolEntry[] }) {
+export function LaunchScreen({ tools }: { tools: Cabinet[] }) {
   return (
     <div className="cabinet-launch" hidden>
       <div className="cabinet-launch-edge" aria-hidden="true" />

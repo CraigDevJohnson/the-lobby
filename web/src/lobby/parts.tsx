@@ -43,8 +43,7 @@ export function OnMinecraftAdmin({ lead, linked }: { lead: string; linked: boole
   );
 }
 
-// The Tools' boxes in The VIP Lobby's sections, for a Member's row (named by
-// who) or the invite. Lobby Admin has none: only the Owner command gives it.
+// The same groups of boxes appear in a Member's row and in the invite.
 // A ticked Tool that comes with another one ticked can't be unticked, and a
 // line under its section says why.
 export function ToolBoxes({

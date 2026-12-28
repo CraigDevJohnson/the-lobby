@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
 import { fetchGlance, NO_LINES, spokenLines, type Lines } from "./glance.ts";
+import type { LobbyState } from "./VipLobby";
 import { collectionFor } from "./tools.ts";
 
 async function localSite(t: TestContext, respond: RequestListener) {
@@ -63,13 +64,15 @@ test("a glance that stalls is no lines after eight seconds", { timeout: 5000 }, 
   assert.deepEqual(await lines, NO_LINES);
 });
 
-const EVERY_TOOL = ["minecraft", "foundry", "wish", "minecraft-admin", "foundry-admin", "lobby-admin"];
+const EVERY_TOOL = ["minecraft", "soccer", "foundry", "wish", "minecraft-admin", "foundry-admin", "lobby-admin"];
+
+async function renderLobby(state: LobbyState) {
+  const { module } = await runnerImport(import.meta.dirname + "/VipLobby.tsx");
+  return renderToStaticMarkup(createElement(module.VipLobby, { state }));
+}
 
 async function lobby(grants: string[], lines: Lines) {
-  const { module } = await runnerImport(import.meta.dirname + "/VipLobby.tsx");
-  const collection = collectionFor(grants);
-  const state = { kind: "ready", email: "member@example.test", collection, lines };
-  const html = renderToStaticMarkup(createElement(module.VipLobby, { state }));
+  const html = await renderLobby({ kind: "ready", email: "member@example.test", collection: collectionFor(grants), lines });
   const tiles = [...html.matchAll(/<li class="tool-card" data-tool="([^"]+)".*?<\/li>/gs)].map(([tile, id]) => ({
     id,
     under: tile.match(/<p class="tool-card-tagline">([^<]*)<\/p>/)?.[1],
@@ -80,7 +83,7 @@ async function lobby(grants: string[], lines: Lines) {
     live: /role=|aria-live/.test(tile),
   }));
   const statuses = [...html.matchAll(/<p class="visually-hidden" role="status">([^<]*)<\/p>/g)].map((m) => m[1]);
-  return { tiles, statuses };
+  return { tiles, statuses, html };
 }
 
 const OPEN = [
@@ -88,21 +91,48 @@ const OPEN = [
   "/soccer Open Let’s Plan Soccer",
   "/minecraft Open Minecraft Launcher",
   "/wish Open Wish Lists",
-  "/foundry/admin Open Foundry Admin",
-  "/lobby/admin Open Lobby Admin",
-  "/minecraft/admin Open Minecraft Admin",
 ];
+
+test("Manage Lobby is a header link only for Members with Lobby Admin", async () => {
+  const { html } = await lobby(EVERY_TOOL, NO_LINES);
+  const header = html.match(/<header\b.*?<\/header>/s)?.[0] ?? "";
+  assert.match(header, /Pause lights.*<a [^>]*href="\/lobby\/admin"[^>]*>Manage Lobby<\/a>.*Your devices.*Sign out/s);
+  assert.doesNotMatch(html, /Admin Tools|Open (Foundry|Minecraft|Lobby) Admin/);
+
+  const player = await lobby(["minecraft", "minecraft-admin", "foundry", "foundry-admin"], NO_LINES);
+  assert.doesNotMatch(player.html, /Manage Lobby|\/lobby\/admin/);
+});
+
+test("the header leaves out Manage Lobby until access is confirmed", async () => {
+  const checking = await renderLobby({ kind: "checking" });
+  const failed = await renderLobby({ kind: "failed", retries: 0, retrying: false });
+  assert.doesNotMatch(checking, /Manage Lobby|\/lobby\/admin/);
+  assert.doesNotMatch(failed, /Manage Lobby|\/lobby\/admin/);
+});
+
+test("a recheck keeps the tiles and lines but hides Manage Lobby", async () => {
+  const html = await renderLobby({
+    kind: "ready",
+    rechecking: true,
+    email: "member@example.test",
+    collection: collectionFor(EVERY_TOOL),
+    lines: { foundry: "Up" },
+  });
+  assert.match(html, /Foundry: Up\./);
+  assert.match(html, /href="\/foundry">Open/);
+  assert.doesNotMatch(html, /Manage Lobby|\/lobby\/admin/);
+});
 
 test("the tiles are whole before any line, and stay so when none comes", async () => {
   const { tiles, statuses } = await lobby(EVERY_TOOL, NO_LINES);
   assert.deepEqual(tiles.map((t) => t.open), OPEN);
-  assert.deepEqual(tiles.map((t) => t.under), ["", "Link. Plan. Score", "", "", undefined, undefined, undefined]);
+  assert.deepEqual(tiles.map((t) => t.under), ["", "Link. Plan. Score", "", ""]);
   assert.deepEqual(statuses, ["Your Tools are ready.", ""]);
 });
 
 test("a line takes the tagline's place, and changes no other tile and no Open", async () => {
-  const { tiles, statuses } = await lobby(EVERY_TOOL, { soccer: "Next game Tue 7:15, Field 3", foundry: "Up" });
-  assert.deepEqual(tiles.map((t) => t.under), ["Up", "Next game Tue 7:15, Field 3", "", "", undefined, undefined, undefined]);
+  const { tiles, statuses } = await lobby(EVERY_TOOL, { soccer: "Next game Tue 7:15, Field 3", foundry: "Up", "foundry-admin": "Up" });
+  assert.deepEqual(tiles.map((t) => t.under), ["Up", "Next game Tue 7:15, Field 3", "", ""]);
   assert.deepEqual(tiles.map((t) => t.open), OPEN);
   assert.ok(tiles.every((t) => !t.live), "a visible line is read out by the status, not by itself");
   assert.deepEqual(statuses, ["Your Tools are ready.", "Foundry: Up. Let’s Plan Soccer: Next game Tue 7:15, Field 3."]);
@@ -116,10 +146,10 @@ test("a line adds no tile, and none is said for a Tool the Member doesn't have",
 });
 
 test("the lines are said in the lobby's order, whatever the answer's", () => {
-  const { yours } = collectionFor(EVERY_TOOL);
+  const { tiles } = collectionFor(EVERY_TOOL);
   assert.equal(
-    spokenLines(yours, { minecraft: "All Worlds off", foundry: "Up" }),
+    spokenLines(tiles, { minecraft: "All Worlds off", foundry: "Up" }),
     "Foundry: Up. Minecraft Launcher: All Worlds off.",
   );
-  assert.equal(spokenLines(yours, NO_LINES), "");
+  assert.equal(spokenLines(tiles, NO_LINES), "");
 });

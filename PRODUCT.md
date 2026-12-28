@@ -20,7 +20,7 @@ The public Landing page is a general welcome to The Lobby. Signing in changes th
 
 The planned inventory is Let's Plan Soccer, Minecraft Launcher, Minecraft Admin, Foundry, and Foundry Admin, and since 2026-11-15 Lobby Admin. On 2026-11-27 Craig added Wish Lists for invited family Members. These names do not establish their release order or imply that they all ship together. Detailed Minecraft and Foundry requirements remain open.
 
-The VIP Lobby always includes Let's Plan Soccer for every Member, even without access to its extra Member features. Granted Minecraft Admin, Foundry Admin and Lobby Admin entries belong in a separate Admin Tools section. Craig confirmed these collection rules on 2026-10-08.
+On 2026-12-26 Craig chose one collection in The VIP Lobby (#338). **Your Tools** shows one tile per destination, A to Z. Every Member sees Let's Plan Soccer, even without its extra Member features. Foundry, Minecraft Launcher and Wish Lists each need their own grant. Admin access adds controls inside Foundry or Minecraft Launcher. Only Members with `lobby-admin` see **Manage Lobby** in the header, just before **Your devices** (#442).
 
 The agreed purpose of Let's Plan Soccer is to put a Team's games into a person's calendar. Members with Let's Plan Soccer access can keep following Remembered teams across Sessions without repeatedly finding new Team IDs.
 
@@ -56,13 +56,13 @@ These are agreed requirements, not a claim that all these capabilities are imple
 
 ### Minecraft
 
-Minecraft Launcher opens on the World controls. Members with both grants can switch between **Worlds** and **Admin** in the same Cabinet (#338, #441). The existing Minecraft Admin entry in The VIP Lobby opens **Admin** until navigation changes in #442. Keep bookmarks and return to the requested section after sign-in.
+Minecraft Launcher opens on the World controls. Members with both grants can switch between **Worlds** and **Admin** in the same Cabinet (#338, #441). The VIP Lobby tile opens **Worlds**. Bookmarks at `/minecraft/admin` open **Admin** and keep the requested section through sign-in.
 
 Only a confirmed `minecraft-admin` grant opens the management sections or starts their reads. When it goes, remove the sections, drafts and pending announcements. Keep the World controls for Members who retain `minecraft`. Older records can have admin access alone. They can still manage Worlds without player controls.
 
 ### Foundry
 
-Members check availability and join at `/foundry`. With `foundry-admin`, the same status card shows host times, a failed stop and the control the confirmed state allows (#338, #440). A stop always asks for confirmation. Only its question shows the connected count. The Foundry Admin tile and old bookmarks at `/foundry/admin` lead to Foundry, including after sign-in.
+Members check availability and join at `/foundry`. With `foundry-admin`, the same status card shows host times, a failed stop and the control the confirmed state allows (#338, #440). A stop always asks for confirmation. The question shows the connected count when known. Bookmarks at `/foundry/admin` lead to Foundry, including after sign-in.
 
 Check the grants before choosing the status route and again on tab return. If admin access ends, remove the controls and admin details and say so once. Keep joining for anyone who can still open Foundry. An older record with only `foundry-admin` allows joining and server controls. The recap requires `foundry` itself and a place in the group (ADR 0023).
 
