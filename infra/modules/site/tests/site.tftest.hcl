@@ -1122,6 +1122,17 @@ run "production_routes_and_access_use_only_the_apex" {
 
   assert {
     condition = (
+      keys(cloudflare_workers_route.busy) == ["craigdevjohnson.com"] &&
+      cloudflare_workers_route.busy["craigdevjohnson.com"].pattern == "craigdevjohnson.com/*" &&
+      cloudflare_workers_route.busy["craigdevjohnson.com"].script == "site-prod-busy-page" &&
+      keys(terraform_data.busy_quota) == ["craigdevjohnson.com"] &&
+      alltrue([for route in values(cloudflare_workers_route.bypass) : startswith(route.pattern, "craigdevjohnson.com/") && route.script == null])
+    )
+    error_message = "Only the apex may use the production Worker and its bypass routes."
+  }
+
+  assert {
+    condition = (
       [for rule in cloudflare_zero_trust_access_application.admin[0].policies[0].include : rule.email.email] == ["one@example.test", "two+family@example.test"] &&
       aws_lambda_function.server.environment[0].variables["ACCESS_ADMIN_AUD"] == cloudflare_zero_trust_access_application.admin[0].aud
     )
@@ -1150,5 +1161,54 @@ run "production_routes_and_access_use_only_the_apex" {
       !contains(keys(aws_lambda_function.server.environment[0].variables), "SITE_ALTERNATE_HOSTNAME")
     )
     error_message = "The Lambda must use the apex as its only public address."
+  }
+}
+
+run "refusals_on_dev" {
+  command = plan
+
+  assert {
+    condition = (
+      cloudflare_workers_script.busy.script_name == "site-dev-busy-page" &&
+      cloudflare_workers_script.busy.main_module == "worker.js" &&
+      cloudflare_workers_script.busy.content == file("../../../edge/busy-page/worker.js") &&
+      !cloudflare_workers_script.busy.logpush && !cloudflare_workers_script.busy.observability.enabled &&
+      !cloudflare_workers_script_subdomain.busy.enabled && !cloudflare_workers_script_subdomain.busy.previews_enabled
+    )
+    error_message = "Ship the checked ES module only on site routes, with no logs, preview URLs or workers.dev hostname."
+  }
+
+  assert {
+    condition = (
+      keys(cloudflare_workers_route.busy) == ["dev.craigdevjohnson.com"] &&
+      cloudflare_workers_route.busy["dev.craigdevjohnson.com"].pattern == "dev.craigdevjohnson.com/*" &&
+      cloudflare_workers_route.busy["dev.craigdevjohnson.com"].script == "site-dev-busy-page" &&
+      toset(keys(terraform_data.busy_quota)) == toset(keys(cloudflare_workers_route.busy))
+    )
+    error_message = "Only dev should use the dev Worker and set its quota policy."
+  }
+
+  assert {
+    condition = alltrue([for r in values(cloudflare_workers_route.bypass) :
+      r.script == null && startswith(r.pattern, "dev.craigdevjohnson.com/") && endswith(r.pattern, "*") && length(regexall("[*?]", r.pattern)) == 1
+    ])
+    error_message = "Use host-specific bypass routes with no script. Query patterns or middle wildcards are not valid."
+  }
+
+  assert {
+    condition = alltrue([for address in [
+      "/api/me?x=1", "/assets/site.js", "/healthz", "/signout?confirm=yes", "/cdn-cgi/access/login",
+      "/admin/profiles/test.mobileconfig", "/soccer/link/test.ics", "/soccer/link/member/test.ics",
+      "/soccer/google/callback", "/favicon.ico", "/favicon.svg", "/apple-touch-icon.png",
+      "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/manifest.webmanifest",
+    ] : anytrue([for r in values(cloudflare_workers_route.bypass) : startswith("dev.craigdevjohnson.com${address}", trimsuffix(r.pattern, "*"))])])
+    error_message = "Each non-page URL must have a more-specific route that bypasses the Worker."
+  }
+
+  assert {
+    condition = toset([for r in values(cloudflare_workers_route.bypass) : r.pattern]) == toset([
+      for prefix in jsondecode(file("../../../edge/busy-page/bypass.json")) : "dev.craigdevjohnson.com${prefix}*"
+    ])
+    error_message = "The deployed bypasses must be the prefixes checked against the page catalog."
   }
 }
