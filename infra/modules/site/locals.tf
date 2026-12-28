@@ -13,6 +13,9 @@ locals {
   smtp_parameters = "/the-lobby/${var.environment}/smtp/"
   invite_from     = "The Lobby <lobby@craigdevjohnson.com>"
 
+  # Where Wish Lists' SecureString lives: buyer-key (#466).
+  wish_parameters = "/the-lobby/${var.environment}/wish/"
+
   # The Tool backends, keyed by the name the Go server uses in its
   # environment (SOCCER_BACKEND_URL, MINECRAFT_BACKEND_SIGNING, ...). Only
   # the connected ones, those with a URL, reach the Lambda and its role.
