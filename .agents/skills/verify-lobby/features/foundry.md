@@ -11,6 +11,7 @@ Members check the status and join at `/foundry`. A Member with Foundry Admin acc
 - `fd-tell` lets a player share that the table is up while Foundry responds, except when it confirms no game is open. The join address is optional.
 - `fd-no-world` hides the link and sharing during setup. The tile and the page say no game is open. Admins can still stop Foundry.
 - `fd-start` starts a stopped server in Check availability and shows it responding.
+- `fd-count` shows admins the current connected count before they press Stop Foundry. Changes to the count stay out of announcements.
 - `fd-stop` shows the count when Foundry reports one, asks whether anyone is playing even at zero, and stops only after confirmation.
 - `fd-times` shows admins when the host came on and when it will stop by itself, each only when Foundry reports it.
 - `fd-player` checks a Member with only `foundry`. The page explains automatic stops and requests no admin status. It shows no count, host times or controls to change the server.
@@ -123,13 +124,13 @@ lobby-verify browser expect --role button --name "Copy message"
 lobby-verify browser expect --role checkbox --name "Include the address" --state unchecked
 ```
 
-- **Cancel both ways** (`fd-stop`). The count appears only in the question. Check focus, the requests line and the stand-in log. Neither cancellation should send a stop.
+- **Cancel both ways** (`fd-stop`). The question repeats the count on the card. Check focus, the requests line and the stand-in log. Neither cancellation should send a stop.
 
 ```sh
 curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/2"
 lobby-verify browser click --role button --name "Check again"
 lobby-verify browser expect --role button --name "Stop Foundry"
-lobby-verify browser expect --text "Foundry reports" --absent
+lobby-verify browser expect --role paragraph --text "Foundry reports 2 connected." --count 1
 lobby-verify browser click --role button --name "Stop Foundry"
 lobby-verify browser expect --role paragraph --text "Foundry reports 2 connected. Is anyone playing or preparing a game in Foundry? Stopping disconnects them." --state focused
 lobby-verify browser click --role button --name "Keep it running"
@@ -175,7 +176,7 @@ lobby-verify browser open /
 curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/0"
 lobby-verify browser click --role link --name "Open Foundry"
 lobby-verify browser expect --role button --name "Stop Foundry" --url /foundry
-lobby-verify browser expect --text "connected" --absent
+lobby-verify browser expect --role paragraph --text "Foundry reports nobody connected."
 lobby-verify browser open /
 lobby-verify browser click --role link --name "Open Foundry Admin"
 lobby-verify browser expect --role button --name "Stop Foundry" --url /foundry
@@ -191,6 +192,7 @@ lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --none
 ```sh
 curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/none"
 lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --text "Foundry reports" --absent
 lobby-verify browser click --role button --name "Stop Foundry"
 lobby-verify browser expect --text "Is anyone playing or preparing a game in Foundry? Stopping disconnects them."
 lobby-verify browser expect --text "Foundry reports" --absent
@@ -222,6 +224,86 @@ curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/$(foundry_time -1)"
 become gm@example.test
 lobby-verify browser expect --role paragraph --text "On since"
 lobby-verify browser expect --text "Stops by itself" --absent
+```
+
+- **Connected count** (`fd-count`). Check the same admin card before pressing **Stop Foundry**. Read each screenshot and accessibility snapshot. The count comes after the meaning and before **On since**. Only the check result belongs in the status announcement. The last check removes the count without a reload.
+
+```sh
+lobby-verify browser device --width 1280 --height 900
+for users in 2 1 0 none; do
+  curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/$users"
+  lobby-verify browser click --role button --name "Check again"
+  lobby-verify browser expect --role paragraph --text "Foundry is responding"
+  lobby-verify browser expect --role button --name "Stop Foundry" --state enabled
+  case "$users" in
+    2|1) lobby-verify browser expect --role paragraph --text "Foundry reports $users connected." --count 1 ;;
+    0) lobby-verify browser expect --role paragraph --text "Foundry reports nobody connected." --count 1 ;;
+    none) lobby-verify browser expect --text "Foundry reports" --absent ;;
+  esac
+  lobby-verify browser expect --role status --text "The status hasn't changed."
+  lobby-verify browser expect --role status --text "Foundry reports" --absent
+done
+```
+
+- **Count without host times, then with both** (`fd-count`, `fd-times`). Check that the count fits on its own. With all three lines, check their order on desktop and at each phone width. At both text sizes the words must wrap without sideways scrolling. Check that **Stop Foundry**, **Check again** and **Open Foundry** remain usable.
+
+```sh
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/started-at/none"
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/0"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Foundry reports nobody connected."
+lobby-verify browser expect --text "On since" --absent
+lobby-verify browser expect --text "Stops by itself" --absent
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/started-at/$(foundry_time -90)"
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/$(foundry_time 50)"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Stops by itself around"
+lobby-verify browser snapshot
+for size in 16 32; do
+  for width in 390 320; do
+    case "$width" in 390) height=844 ;; 320) height=568 ;; esac
+    lobby-verify browser device --width "$width" --height "$height" --text "$size"
+    lobby-verify browser expect --role paragraph --text "Foundry reports nobody connected."
+    lobby-verify browser expect --role paragraph --text "On since"
+    lobby-verify browser expect --role paragraph --text "Stops by itself around"
+    lobby-verify browser snapshot
+    lobby-verify browser snapshot --full-page
+  done
+done
+lobby-verify browser device --reset
+```
+
+- **No game open** (`fd-count`). Leave zero set. The card should keep the host times and drop the count until the next Responding status.
+
+```sh
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/no-world/true"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Foundry is on. No game is open"
+lobby-verify browser expect --role paragraph --text "On since"
+lobby-verify browser expect --text "Foundry reports" --absent
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/no-world/false"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Foundry reports nobody connected."
+```
+
+- **The same counts as a player** (`fd-count`, `fd-player`). Give this browser a distinct name in the log. Each check should request only the player status. Check that neither the card nor the player response contains a count.
+
+```sh
+become player@example.test
+lobby-verify browser device --width 1280 --height 900 --user-agent "Mozilla/5.0 (Foundry player)"
+for users in 2 1 0 none; do
+  curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/$users"
+  lobby-verify browser click --role button --name "Check again"
+  lobby-verify browser expect --role paragraph --text "Foundry is responding"
+  lobby-verify browser expect --text "Foundry reports" --absent
+  lobby-verify browser expect --role button --name "Stop Foundry" --absent
+  lobby-verify http GET /api/foundry/server --as-browser --expect-status 200 --save "player-$users.json"
+  lobby-verify file "http/player-$users.json" --match '"users"' --none
+done
+lobby-verify file site.log --match 'Mozilla/5.0 (Foundry player)' --match '"/api/foundry/server"' --last '"status":200'
+lobby-verify file site.log --match 'Mozilla/5.0 (Foundry player)' --match '"/api/foundry/admin/server"' --none
+lobby-verify browser device --reset
+become gm@example.test
 ```
 
 - **Confirm a stop** (`fd-stop`, `fd-tell`). Look for `202 POST /api/foundry/server/stop` only after confirmation. The message button disappears while Foundry shuts down. The join link stays.
@@ -475,7 +557,7 @@ lobby-verify browser expect --role heading --name "Previously on…"
 for way in return confirm check; do
   lobby-verify browser expect --role button --name "Stop Foundry"
   lobby-verify browser click --role button --name "Stop Foundry"
-  lobby-verify browser expect --role paragraph --text "Foundry reports nobody connected." --state focused
+  lobby-verify browser expect --role paragraph --text "Foundry reports nobody connected. Is anyone playing" --state focused
   lobby-verify cli -- site member add gm@example.test foundry
   case "$way" in
     return) lobby-verify browser return ;;
@@ -556,12 +638,23 @@ lobby-verify browser expect --role definition --text "Who drew the map"
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/recap-forwarded"
 ```
 
-- **Out of reach** (`fd-recap`). Do this last. It stops the Foundry stand-in, which the run can't start again, so `lobby-verify doctor` fails after it.
+- **Out of reach** (`fd-count`, `fd-recap`). Do this last. It stops the Foundry stand-in, which the run can't start again, so `lobby-verify doctor` fails after it. The stale card loses its count and Stop control. A fresh page has no count either. The recap stays.
 
 ```sh
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/2"
+become gm@example.test
+lobby-verify browser expect --role paragraph --text "Foundry reports 2 connected."
+lobby-verify browser expect --role button --name "Stop Foundry"
 kill "$(node -p 'require(process.argv[1]).foundry.pid' "$(lobby-verify where)/run.json")"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Foundry was responding"
+lobby-verify browser expect --text "Foundry reports" --absent
+lobby-verify browser expect --role button --name "Stop Foundry" --absent
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify browser expect --role definition --text "Who drew the map"
 lobby-verify browser open /foundry
 lobby-verify browser expect --role paragraph --text "We can't check Foundry right now"
+lobby-verify browser expect --text "Foundry reports" --absent
 lobby-verify browser expect --role definition --text "Who drew the map"
 ```
 
@@ -576,7 +669,7 @@ lobby-verify browser expect --role definition --text "Who drew the map"
 - A recap that never answers ends in the same note after 12 seconds, and a Member who stops being the writer loses that part of the page. The recipe drives neither. `web/src/foundry/recapRequests.test.ts` and `recap.test.ts` do.
 - `Open Foundry` leads to an invented address, and the browser cannot follow it. Check its address.
 - Only the stand-in accepts `POST /cdn-cgi/stand-in/no-world/true` and `/cdn-cgi/stand-in/no-world/false`. They set and clear the sample. The flag appears on ready status reads unless the count is positive.
-- On the Foundry stand-in only, `POST /cdn-cgi/stand-in/users/2` sets a count, `/cdn-cgi/stand-in/users/0` reports zero and `/cdn-cgi/stand-in/users/none` returns to the default of no count. Each answers `204`. The next status check picks up the change.
+- On the Foundry stand-in only, `POST /cdn-cgi/stand-in/users/<n>` sets the count to a number such as `2`, `1` or `0`. Use `none` to clear it. Each answers `204`. The next status check picks up the change.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/started-at/2026-12-24T02:02:00Z` sets when the host came on, and `/cdn-cgi/stand-in/idle-stop-at/2026-12-24T06:40:00Z` sets the idle stop. `none` clears either. Each answers `204`, and `400` to anything but a UTC time in whole seconds. Only the admin route gives the idle stop, and only while the server responds with nobody connected. The next start sets its own start time and clears the idle stop.
 - The stand-in moves a start or a stop on with each status check that names a Member. The page makes one every 10 seconds while one is under way, so `Check again` can find it already done.
 - The stand-in never answers `unresponsive`, `unknown` or a failed stop. The controls guard supplies a failed stop and a 409 for an offline agent in the browser. The starting refusal above comes from the stand-in.

@@ -687,21 +687,21 @@ function CheckAvailability({
   );
 }
 
-// When the host came on and when it will stop by itself.
 // The page's clock moves only with an answer, so the stop's time passing on
 // screen takes its line away here.
 function HostTimes({ avail, now }: { avail: Availability; now: number }) {
   const [passed, setPassed] = useState(0);
-  const { onSince, stopsBy } = hostTimes(avail, Math.max(now, passed));
+  const { connected, onSince, stopsBy } = hostTimes(avail, Math.max(now, passed));
   const due = stopsBy?.at;
   useEffect(() => {
     if (due === undefined) return;
     const t = window.setTimeout(() => setPassed(Date.now()), due - Date.now() + 1);
     return () => window.clearTimeout(t);
   }, [due]);
-  if (!onSince && !stopsBy) return null;
+  if (!connected && !onSince && !stopsBy) return null;
   return (
     <div className="fd-host-times">
+      {connected && <p>{connected}</p>}
       {[onSince, stopsBy].map(
         (line) =>
           line && (

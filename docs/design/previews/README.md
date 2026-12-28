@@ -194,6 +194,10 @@ These full-page Chromium captures use the local Go site and the `verify-lobby` s
 
 The [status timeout captures](#game-status-checks) use the same setup. A second request started and stopped the stand-in while the page still showed Stopped. The stand-in refused Start during shutdown. The local Access stand-in delayed the follow-up status beyond the page’s 12-second deadline.
 
+## Foundry connected count
+
+These details from the local Chromium page show what an admin sees before pressing **Stop Foundry**. The Foundry stand-in reports [two connected on desktop](foundry-connected-desktop.png) at 1280 × 900 and [nobody connected on a phone](foundry-connected-phone.png) at 390 × 844. The phone shows the count above both host times.
+
 ## Foundry with no game open
 
 The local controller stand-in reported that Foundry was responding with no game open. The player’s card kept **Check again** and hid the join link, address and sharing controls.

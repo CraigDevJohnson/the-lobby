@@ -69,7 +69,9 @@ The VIP Lobby's live line asks `GET /server` for a Member with the `foundry` gra
 
 This route adds two optional fields to the status from `GET /server`: `checks.users` and `idle_stop_at`. When `state` is `ready`, `checks.users` counts people connected to the active world, including the GM. The controller omits the count unless it has a valid reading from this launch at most 30 seconds old. Start and stop responses never include it.
 
-Only admins see the count, and only in the stop question. It accepts non-negative safe integers, including an explicit `0`. A missing or invalid count clears the previous one and leaves the original question.
+Only admins see the count. The page accepts non-negative safe integers, including an explicit `0`. When the card confirms **Foundry is responding**, it shows the count before the host times. A stale or unconfirmed status, any other displayed state, or a missing or invalid count removes the line.
+
+The stop question still includes the count for a confirmed `ready` response that carries one, even after a failed stop. Zero reads **Foundry reports nobody connected.** The Member must still confirm the stop.
 
 The backend stops the host after 60 minutes with nobody connected or no world open. `idle_stop_at`, at the top level, is when that is due, in UTC (RFC 3339, whole seconds):
 

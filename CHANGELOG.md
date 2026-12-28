@@ -5,6 +5,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 ## Unreleased
 
 - Members with Foundry Admin access can start and stop Foundry on the same page where they join a game and read their group’s recap. The Foundry Admin tile and old bookmarks still work (#440).
+- When Foundry reports how many people are connected, admins can see the count on the status card before pressing **Stop Foundry** (#457).
 
 - When Foundry is on with no game open, the Cabinet tile and both Foundry pages say so. The player page hides joining and sharing while Foundry confirms that no game is open.
 - **Your devices** and Privacy now explain that after you sign out another device, Cloudflare Access may still let someone using that browser sign back in without a code (#439).

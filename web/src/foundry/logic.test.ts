@@ -575,24 +575,57 @@ test("the player page never keeps or says the host's times", () => {
   }
 });
 
-test("the stop question always asks, with a count only for a confirmed ready server", () => {
-  const question = "Is anyone playing or preparing a game in Foundry? Stopping disconnects them.";
-  assert.equal(stopQuestion(confirmed("ready", { users: 2 })), `Foundry reports 2 connected. ${question}`);
-  assert.equal(stopQuestion(confirmed("ready", { users: 1 })), `Foundry reports 1 connected. ${question}`);
-  assert.equal(stopQuestion(confirmed("ready", { users: 0 })), `Foundry reports nobody connected. ${question}`);
-  assert.equal(stopQuestion(confirmed("ready")), question);
-  assert.equal(stopQuestion(confirmed("unresponsive", { users: 2 })), question);
-  const last = confirmed("ready", { users: 2 }).reading;
-  assert.equal(stopQuestion({ kind: "stale", last, cause: "old" }), question);
-  assert.equal(stopQuestion({ kind: "stale", last, cause: "failed" }), question);
-  assert.equal(stopQuestion({ kind: "unavailable", at: T0 }), question);
+const question = "Is anyone playing or preparing a game in Foundry? Stopping disconnects them.";
+
+test("the admin card shows the count before Stop and the question repeats it, even at zero", () => {
+  for (const [users, sentence] of [
+    [2, "Foundry reports 2 connected."],
+    [1, "Foundry reports 1 connected."],
+    [0, "Foundry reports nobody connected."],
+  ] as const) {
+    const a = onAdmin({ checks: { users } });
+    assert.equal(hostTimes(a, EVENING).connected, sentence);
+    assert.equal(control(a), "stop");
+    assert.equal(stopQuestion(a), `${sentence} ${question}`);
+    const player = take(EMPTY, status("ready", { checks: { users } }), EVENING)!;
+    assert.deepEqual(hostTimes(availability(player, EVENING)!, EVENING), {});
+  }
+});
+
+test("the card and stop question drop a missing, invalid or stale count", () => {
+  const before = take(EMPTY, status("ready", { checks: { users: 2 } }), T0, true)!;
+  const next = (answer: ReturnType<typeof readAnswer>) => availability(take(before, answer, T0 + 1, true)!, T0 + 1)!;
+  for (const a of [
+    next(status("ready")),
+    next(status("ready", { checks: { users: -1 } })),
+    next(status("unknown")),
+    next({ kind: "unavailable" }),
+    availability(before, T0 + STALE_MS + 1)!,
+    { kind: "unavailable", at: T0 },
+    confirmed("unresponsive", { users: 2 }),
+  ] as const) {
+    assert.equal(hostTimes(a, T0).connected, undefined);
+    assert.equal(stopQuestion(a), question);
+  }
   assert.equal(stopQuestion(null), question);
 });
 
-test("a count change leaves the card, title and status announcements alone", () => {
+test("only the Responding card shows a count, even when another state carries one", () => {
+  for (const state of ["stopped", "starting", "stopping", "gone"] as const) {
+    assert.equal(hostTimes(confirmed(state, { users: 2 }), T0).connected, undefined, state);
+  }
+  const setup = onAdmin({ checks: { no_world: true, users: 0 } });
+  assert.equal(hostTimes(setup, EVENING).connected, undefined);
+  const failed = onAdmin({ checks: { stop: "failed", users: 2 } });
+  assert.equal(hostTimes(failed, EVENING).connected, undefined);
+  assert.equal(stopQuestion(failed), `Foundry reports 2 connected. ${question}`);
+});
+
+test("a count change leaves the status, controls, title and announcements alone", () => {
   const before = confirmed("ready", { users: 2 });
   for (const after of [confirmed("ready", { users: 0 }), confirmed("ready")]) {
     assert.equal(key(after), key(before));
+    assert.equal(control(after), control(before));
     assert.equal(rechecked(after), "The status hasn’t changed.");
     for (const admin of [true, false]) {
       assert.deepEqual(describe(after, true, clock, admin), describe(before, true, clock, admin));
