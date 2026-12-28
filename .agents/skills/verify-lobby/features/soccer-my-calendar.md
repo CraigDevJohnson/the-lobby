@@ -464,6 +464,15 @@ lobby-verify browser expect --role radio --name "Session link" --state checked
 lobby-verify browser click --role radio --name "Apple Calendar"
 lobby-verify browser expect --role status --text "Apple Calendar · Session link"
 lobby-verify browser expect --role button --name "Change" --state focused
+lobby-verify browser click --role button --name "Change"
+lobby-verify browser click --role radio --name "Outlook"
+lobby-verify browser expect --role status --text "Outlook · Session link"
+lobby-verify browser expect --role button --name "Change" --state focused
+lobby-verify browser click --role button --name "Change"
+lobby-verify browser expect --role radio --name "Outlook" --state focused
+lobby-verify browser expect --role radio --name "Session link" --state checked
+lobby-verify browser click --role button --name "Done"
+lobby-verify browser expect --role button --name "Change" --state collapsed
 CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/google-connected?account=player%40example.test&daily=on"
 lobby-verify browser device --width 1280 --height 900

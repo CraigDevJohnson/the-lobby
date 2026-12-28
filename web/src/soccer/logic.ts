@@ -503,6 +503,10 @@ export function rememberedFold(input: {
 export type DeliveryCalendar = "apple" | "google" | "outlook";
 export type DeliveryMethod = "link" | "file" | "google" | "icloud";
 
+export function methodForAnotherCalendar(method: DeliveryMethod | null) {
+  return method === "link" || method === "file" ? method : null;
+}
+
 export function deliveryFold(input: {
   manageOnly?: boolean;
   calendar: DeliveryCalendar | null;

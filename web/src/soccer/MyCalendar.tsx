@@ -76,9 +76,9 @@ export function MyCalendarCard({
 
   const anySelected = selectedIds.size > 0;
   useEffect(() => {
-    if (!anySelected) setUserOpen(false);
-    else if (needsAttention) setUserOpen(true);
-  }, [anySelected, needsAttention]);
+    if (userOpen && !anySelected) setUserOpen(false);
+    else if (anySelected && needsAttention) setUserOpen(true);
+  }, [anySelected, needsAttention, userOpen]);
 
   useEffect(() => {
     function followLink() {
@@ -163,7 +163,7 @@ export function MyCalendarCard({
       className="soccer-card"
       aria-labelledby="mine-label"
       onFocus={(e) => {
-        if (anySelected && (e.target === e.currentTarget || e.target === title.current)) setUserOpen(true);
+        if (e.target === e.currentTarget && location.hash === "#remembered-teams") setUserOpen(true);
       }}
     >
       <h2 ref={title} tabIndex={-1} id="mine-title" className="soccer-card-title">

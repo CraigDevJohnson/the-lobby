@@ -26,6 +26,7 @@ import {
   takesAnswer,
   matchup,
   MAX_TEAMS,
+  methodForAnotherCalendar,
   nextSummary,
   NO_PICKS,
   outlookAddLink,
@@ -652,6 +653,14 @@ test("Remembered teams folds with a selection but exposes notices and confirmati
   assert.deepEqual(rememberedFold({ ...saved, selectedCount: 0 }), { foldable: false, open: true });
   assert.deepEqual(rememberedFold({ ...saved, rememberedCount: 0 }), { foldable: false, open: true });
   assert.deepEqual(rememberedFold({ ...saved, needsAttention: true }), { foldable: false, open: true });
+});
+
+test("a Session link or download stays chosen when changing calendars, but a direct add belongs to its provider", () => {
+  assert.equal(methodForAnotherCalendar("link"), "link");
+  assert.equal(methodForAnotherCalendar("file"), "file");
+  assert.equal(methodForAnotherCalendar("google"), null);
+  assert.equal(methodForAnotherCalendar("icloud"), null);
+  assert.equal(methodForAnotherCalendar(null), null);
 });
 
 test("Get your calendar folds only when both choices are resolved, not while editing or in manage-only mode", () => {

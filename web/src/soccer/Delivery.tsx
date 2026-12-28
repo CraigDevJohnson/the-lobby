@@ -10,6 +10,7 @@ import {
   googleAddLink,
   hasNoGamesLeft,
   listNames,
+  methodForAnotherCalendar,
   outlookAddLink,
   plural,
   teamsKey,
@@ -554,8 +555,7 @@ export function Delivery({
         onClick={(e) => {
           if (!(e.target instanceof HTMLInputElement) || calendarAction !== null) return;
           const newCalendar = e.target.name === "calendar" && e.target.value !== calendar;
-          const methodChosenFirst = calendar === null && method !== null;
-          if (navigating.current || (newCalendar && !methodChosenFirst)) setEditing(true);
+          if (navigating.current || (newCalendar && !methodForAnotherCalendar(method))) setEditing(true);
           else finishChoosing();
         }}
       >
@@ -576,7 +576,7 @@ export function Delivery({
                   checked={calendar === c.id}
                   onChange={() => {
                     setCalendar(c.id);
-                    if (calendar && (owner || direct)) setMethod(null);
+                    setMethod(methodForAnotherCalendar(method));
                     setOutcome(null);
                   }}
                 />

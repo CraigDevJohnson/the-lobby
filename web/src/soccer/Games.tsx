@@ -99,6 +99,7 @@ export function Games({
   }, [waiting, titleRef]);
 
   const games = allGames(live);
+  const choosing = !waiting || games.length > 0;
   const selected = games.filter((g) => picks.checked.has(g.id));
   const earlier = selected.filter((g) => !g.remaining).length;
   // Which chosen Teams play in each game, to say when one is shared.
@@ -131,7 +132,7 @@ export function Games({
 
       {waiting && <LastKnownNotice {...lastKnown} />}
 
-      {!waiting && (
+      {choosing && (
         <p className="soccer-count" role="status">
           {selected.length} of {plural(games.length, "game")} selected{" "}
           {daily === "connected" ? "to add now" : "for your download"}
@@ -176,7 +177,7 @@ export function Games({
         </div>
       )}
 
-      {!waiting && (
+      {choosing && (
         <div className="soccer-view" role="group" aria-label="Games shown">
           <button type="button" className="soccer-view-option" aria-pressed={view === "remaining"} onClick={() => setView("remaining")}>
             Remaining games
@@ -186,8 +187,8 @@ export function Games({
           </button>
         </div>
       )}
-      {!waiting && viewNote && <p role="status" className="soccer-hint">{viewNote}</p>}
-      {!waiting && view === "remaining" && earlier > 0 && (
+      {viewNote && <p role="status" className="soccer-hint">{viewNote}</p>}
+      {view === "remaining" && earlier > 0 && (
         <p className="soccer-hint">You also selected {plural(earlier, "earlier game")}, shown under All games.</p>
       )}
 
