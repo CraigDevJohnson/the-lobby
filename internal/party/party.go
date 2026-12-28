@@ -88,8 +88,8 @@ func (t *Tool) read(w http.ResponseWriter, r *http.Request) {
 		writeNullParty(w)
 		return
 	}
-	if reader, ok := t.still(w, r, recap.MayRead); !reader {
-		t.log().Info("party", "outcome", string(outcomeNotReader), "members", 0, "companions", 0)
+	if out, ok := t.still(w, r, recap); out != outcomeOK {
+		t.log().Info("party", "outcome", string(out), "members", 0, "companions", 0)
 		if ok {
 			writeNullParty(w)
 		}
@@ -175,8 +175,8 @@ func (t *Tool) portrait(w http.ResponseWriter, r *http.Request) {
 		noPortrait(w)
 		return
 	}
-	if reader, ok := t.still(w, r, recap.MayRead); !reader {
-		t.log().Info("party portrait", "outcome", string(outcomeNotReader), "bytes", 0)
+	if out, ok := t.still(w, r, recap); out != outcomeOK {
+		t.log().Info("party portrait", "outcome", string(out), "bytes", 0)
 		if ok {
 			noPortrait(w)
 		}
@@ -229,13 +229,21 @@ func (t *Tool) allow(w http.ResponseWriter, r *http.Request) (store.Member, bool
 	return store.Member{}, false
 }
 
-// still asks who is asking a second time, once the backend has answered. It
-// answers the request itself when the Member can no longer use Foundry at
-// all. reader is false for a Member who lost only the place in the group, who
-// gets the answer of anyone who may not read.
-func (t *Tool) still(w http.ResponseWriter, r *http.Request, may func(store.Member) bool) (reader, ok bool) {
+// still makes the first check again once the backend has answered: who is
+// asking, and whether the group's record, read anew, still lets them have the
+// party of the world that was asked for. The backend can take seconds, and a
+// place or a campaign taken away meanwhile counts. ok is false when the
+// Member can no longer use Foundry at all, which still answers itself.
+func (t *Tool) still(w http.ResponseWriter, r *http.Request, read store.FoundryRecap) (out outcome, ok bool) {
 	m, ok := t.allow(w, r)
-	return ok && may(m), ok
+	if !ok {
+		return outcomeNotReader, false
+	}
+	now, out := t.world(r.Context(), m)
+	if out == outcomeOK && now.World != read.World {
+		out = outcomeNoWorld
+	}
+	return out, true
 }
 
 func writeNullParty(w http.ResponseWriter) {

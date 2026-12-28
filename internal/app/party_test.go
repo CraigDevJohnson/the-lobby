@@ -568,6 +568,47 @@ func TestPartyAccessChangeBetweenChecksGivesNoContent(t *testing.T) {
 			})
 		}
 
+		// The Member keeps Foundry, and the group's record changes under the
+		// read: they get what anyone who may not read gets.
+		for _, c := range []struct {
+			name   string
+			change func(*store.RecapGroupSettings)
+		}{
+			{"place in the group lost during backend read", func(to *store.RecapGroupSettings) {
+				to.Members = slices.DeleteFunc(slices.Clone(to.Members), func(m store.RecapMember) bool { return m.Email == marlow })
+			}},
+			{"campaign cleared during backend read", func(to *store.RecapGroupSettings) { to.World = "" }},
+		} {
+			t.Run(target+"/"+c.name, func(t *testing.T) {
+				s := newPartySite(t, campaignsJSON)
+				owner := store.WishEditor{Email: recapOwner, Generation: "first", Need: []string{members.Grant}}
+				save := func(change func(*store.RecapGroupSettings)) {
+					cur := s.st.StoredFoundryRecap(store.RecapGroup)
+					to := store.RecapGroupSettings{Name: cur.Name, World: partyWorldA, Members: cur.Members, Writer: cur.Writer}
+					change(&to)
+					if _, err := s.st.SetFoundryRecapGroup(context.Background(), owner, cur, to, time.Now()); err != nil {
+						t.Error(err)
+					}
+				}
+				save(func(*store.RecapGroupSettings) {})
+				s.backend.mu.Lock()
+				s.backend.onRequest = func(*http.Request) { save(c.change) }
+				s.backend.mu.Unlock()
+
+				rec := s.do(marlow, http.MethodGet, target, "")
+				var errBody struct{ Code string }
+				_ = json.Unmarshal(rec.Body.Bytes(), &errBody)
+				if target == party.Path {
+					if rec.Code != http.StatusOK || rec.Body.String() != "{\"party\":null}\n" {
+						t.Errorf("got %d %q, want 200 and the null answer", rec.Code, rec.Body.String())
+					}
+				} else if rec.Code != http.StatusNotFound || errBody.Code != "no_portrait" {
+					t.Errorf("got %d %q, want 404 no_portrait", rec.Code, rec.Body.String())
+				}
+				s.assertCleanLogsAndBody("mid-flight/"+c.name, rec)
+			})
+		}
+
 		// Outsider loses foundry and only then gets added to the group before the read.
 		t.Run(target+"/never held foundry and place at once", func(t *testing.T) {
 			s := newPartySite(t, campaignsJSON)
