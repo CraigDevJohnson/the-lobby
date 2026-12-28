@@ -139,4 +139,4 @@ async function look(cdp, origin, people, pictures) {
   return (await Promise.all(walks)).flat();
 }
 
-module.exports = { look };
+module.exports = { look, measure, WINDOWS, TEXTS };
