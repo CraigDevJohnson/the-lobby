@@ -542,6 +542,44 @@ run "the_site_reads_only_its_own_smtp_login" {
   }
 }
 
+run "the_site_reads_only_its_own_wish_settings" {
+  command = plan
+
+  assert {
+    condition     = aws_lambda_function.server.environment[0].variables["WISH_PARAMETERS"] == "/the-lobby/dev/wish/"
+    error_message = "The Lambda must be told where Wish Lists' settings live."
+  }
+
+  assert {
+    condition     = !contains(keys(aws_lambda_function.server.environment[0].variables), "WISH_BUYER_KEY")
+    error_message = "The module must never pass WISH_BUYER_KEY directly to the Lambda."
+  }
+
+  assert {
+    condition     = one([for s in data.aws_iam_policy_document.server.statement : s if s.sid == "WishSettings"]).actions == toset(["ssm:GetParameters"]) && one([for s in data.aws_iam_policy_document.server.statement : s if s.sid == "WishSettings"]).resources == toset(["arn:aws:ssm:us-west-2:123456789012:parameter/the-lobby/dev/wish/*"])
+    error_message = "The site role may read only this environment's Wish Lists settings."
+  }
+}
+
+run "production_reads_only_its_own_wish_settings" {
+  command = plan
+
+  variables {
+    environment = "prod"
+    hostname    = "craigdevjohnson.com"
+  }
+
+  assert {
+    condition     = aws_lambda_function.server.environment[0].variables["WISH_PARAMETERS"] == "/the-lobby/prod/wish/"
+    error_message = "Production's Lambda must be told where production's Wish Lists settings live."
+  }
+
+  assert {
+    condition     = one([for s in data.aws_iam_policy_document.server.statement : s if s.sid == "WishSettings"]).actions == toset(["ssm:GetParameters"]) && one([for s in data.aws_iam_policy_document.server.statement : s if s.sid == "WishSettings"]).resources == toset(["arn:aws:ssm:us-west-2:123456789012:parameter/the-lobby/prod/wish/*"])
+    error_message = "Production's site role may read only production's Wish Lists settings."
+  }
+}
+
 # Lobby Admin lists the Members and their Sign-in sessions by reading the
 # table whole (ADR 0013), and still reaches no other table.
 run "the_site_reads_its_own_table_whole" {

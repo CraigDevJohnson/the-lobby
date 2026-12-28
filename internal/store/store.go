@@ -300,9 +300,11 @@ func (w Wish) Wanted() int { return max(w.Quantity, 1) }
 
 // WishPurchase is a shopper's change to one wish's purchases. Buyers are the
 // shopper's opaque keys, at most a signed-in Member's and their browser's,
-// and what any of them holds is the shopper's own. Units is how many the
-// shopper holds afterwards, all under the first key that holds some already,
-// or the first key, and none to undo. AtLeast, a mark as made before
+// and what any of them holds is the shopper's own. Old is the read-only key
+// of Buyers[0] from before a buyer-key secret was configured: what it holds is
+// adopted under Buyers[0] and never written back under Old. Units is how many
+// the shopper holds afterwards, all under the first key that holds some
+// already, or the first key, and none to undo. AtLeast, a mark as made before
 // quantities, keeps what the shopper holds when that is more.
 //
 // A shopper who holds a unit of the wish uses the hold first: a purchase that
@@ -312,6 +314,7 @@ func (w Wish) Wanted() int { return max(w.Quantity, 1) }
 type WishPurchase struct {
 	WishID  string
 	Buyers  []string
+	Old     string
 	Units   int
 	AtLeast bool
 	Now     time.Time
@@ -322,11 +325,14 @@ const WishHoldFor = 24 * time.Hour
 
 // WishHold is a shopper's request to hold one unit of a wish, or to release
 // it. Buyer is the shopper's opaque key, the one their purchase marks use.
-// Now is when the shopper asked, which decides which holds have ended and
-// when a new one ends, WishHoldFor later; zero means the clock.
+// Old is Buyer's read-only key from before a buyer-key secret was configured:
+// what it holds on the wish is adopted under Buyer and never written back
+// under Old. Now is when the shopper asked, which decides which holds have
+// ended and when a new one ends, WishHoldFor later; zero means the clock.
 type WishHold struct {
 	WishID string
 	Buyer  string
+	Old    string
 	Now    time.Time
 }
 
@@ -562,6 +568,15 @@ type Store interface {
 	// conditions as HoldWish. A shopper with no hold on it leaves the list as
 	// it is, whatever the revision.
 	ReleaseWishHold(ctx context.Context, target WishList, shopper WishEditor, h WishHold) (WishList, error)
+	// RekeyWishLists moves purchase marks and holds on every wish list in the
+	// store, including personal lists hidden by ListWishLists, from each old
+	// buyer key in keys to its new buyer key. Units under both keys are added
+	// together, and a hold under both keeps the later end. With write false it
+	// writes nothing and reports what would move. Each written list advances
+	// its purchase revision under the same conditions a purchase write uses,
+	// retrying on conflict without double counting. Keys not among keys' values
+	// are counted as unknown.
+	RekeyWishLists(ctx context.Context, keys map[string]string, write bool) (WishRekey, error)
 	// GetMinecraftGoal is one Minecraft World's goal, read by its own key. A
 	// World that never had one, or whose goal was cleared, answers Set false
 	// with the revision a later write must name.
@@ -919,6 +934,8 @@ func (l WishList) purchased(p WishPurchase) (WishList, error) {
 	case p.Units < 0:
 		return WishList{}, fmt.Errorf("purchase of %d units", p.Units)
 	}
+	rev := l.PurchaseRevision
+	l, _ = l.Adopt(p.WishID, p.Old, p.Buyers[0])
 	marks := l.Purchases[p.WishID]
 	own, total := 0, 0
 	for b, n := range marks {
@@ -976,7 +993,7 @@ func (l WishList) purchased(p WishPurchase) (WishList, error) {
 		l.endHold(p.WishID, holds[spent].Buyer)
 		l.dropEndedHolds(now)
 	}
-	l.PurchaseRevision++
+	l.PurchaseRevision = rev + 1
 	return l, nil
 }
 

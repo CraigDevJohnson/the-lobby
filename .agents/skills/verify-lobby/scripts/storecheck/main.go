@@ -41,14 +41,15 @@ import (
 )
 
 var (
-	emails   = []string{"ada@example.test", "bea@example.test", "cal@example.test"}
-	grants   = []string{"wish", "soccer", "lobby-admin", store.FoundryGrant}
-	listIDs  = []string{"11111111111111111111111111111111", "22222222222222222222222222222222"}
-	wishIDs  = []string{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cccccccccccccccccccccccccccccccc"}
-	addedAts = []int64{0, 1764590400, 1765139898}
-	tokens   = []string{"", "token-one", "token-two", "token-three"}
-	buyers   = []string{"", "buyer-one", "buyer-two"}
-	sessions = []string{"session-one", "session-two", "session-three"}
+	emails    = []string{"ada@example.test", "bea@example.test", "cal@example.test"}
+	grants    = []string{"wish", "soccer", "lobby-admin", store.FoundryGrant}
+	listIDs   = []string{"11111111111111111111111111111111", "22222222222222222222222222222222"}
+	wishIDs   = []string{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cccccccccccccccccccccccccccccccc"}
+	addedAts  = []int64{0, 1764590400, 1765139898}
+	tokens    = []string{"", "token-one", "token-two", "token-three"}
+	buyers    = []string{"", "buyer-one", "buyer-two", "old-buyer-one", "old-buyer-two"}
+	oldBuyers = []string{"", "old-buyer-one", "old-buyer-two"}
+	sessions  = []string{"session-one", "session-two", "session-three"}
 	// The empty one is a session from before the site kept its device.
 	devices  = []useragent.Device{{}, {System: useragent.IPhone, Browser: useragent.HomeScreenApp}, {System: useragent.Mac}, {Browser: useragent.Firefox}}
 	secrets  = []string{"secret-one", "secret-two"}
@@ -399,7 +400,20 @@ func (p *pair) one() {
 	if p.r.Intn(8) == 0 {
 		what = 33
 	}
+	if p.r.Intn(14) == 0 {
+		what = 34
+	}
 	switch what {
+	case 34:
+		keys := map[string]string{}
+		if p.r.Intn(3) > 0 {
+			keys["old-buyer-one"] = "buyer-one"
+		}
+		if p.r.Intn(3) > 0 {
+			keys["old-buyer-two"] = "buyer-two"
+		}
+		write := p.r.Intn(2) == 0
+		p.same("RekeyWishLists", func(s store.Store) (any, error) { return s.RekeyWishLists(p.ctx, keys, write) })
 	case 33:
 		p.recap(email)
 	case 30, 31, 32:
@@ -541,7 +555,7 @@ func (p *pair) one() {
 		p.same("SetWishShare", func(s store.Store) (any, error) { return s.SetWishShare(p.ctx, by, l, share) })
 	case 24:
 		l, token := p.list(), pick(p, tokens)
-		purchase := store.WishPurchase{WishID: pick(p, wishIDs), Buyers: []string{pick(p, buyers)}, Units: p.r.Intn(4), AtLeast: p.r.Intn(3) == 0, Now: pick(p, instants)}
+		purchase := store.WishPurchase{WishID: pick(p, wishIDs), Buyers: []string{pick(p, buyers)}, Old: pick(p, oldBuyers), Units: p.r.Intn(4), AtLeast: p.r.Intn(3) == 0, Now: pick(p, instants)}
 		if p.r.Intn(3) == 0 {
 			purchase.Buyers = append(purchase.Buyers, pick(p, buyers))
 		}
@@ -582,7 +596,7 @@ func (p *pair) one() {
 		})
 	case 28, 29:
 		l := p.list()
-		h := store.WishHold{WishID: pick(p, wishIDs), Buyer: pick(p, buyers), Now: pick(p, instants)}
+		h := store.WishHold{WishID: pick(p, wishIDs), Buyer: pick(p, buyers), Old: pick(p, oldBuyers), Now: pick(p, instants)}
 		if len(l.Wishes) > 0 && p.often() {
 			h.WishID = pick(p, l.Wishes).ID
 		}
@@ -1054,12 +1068,24 @@ func (p *pair) seedLink(email string) {
 }
 
 // seedOldList leaves a wish list of an earlier invitation of the address,
-// which nobody may be shown. It is only written straight into both stores.
+// which nobody may be shown. It is only written straight into both stores,
+// with an old purchase mark and hold so RekeyWishLists exercises hidden lists.
 func (p *pair) seedOldList(email string) {
-	l := store.WishList{ID: "33333333333333333333333333333333", Kind: store.WishPersonal, Name: "An old list", Revision: 1, Wishes: []store.Wish{}, Owner: email, OwnerGeneration: "earlier"}
+	end := base.Add(24 * time.Hour).Unix()
+	l := store.WishList{
+		ID: "33333333333333333333333333333333", Kind: store.WishPersonal, Name: "An old list", Revision: 1,
+		Wishes: []store.Wish{{ID: wishIDs[0], Title: "Old wish"}}, Owner: email, OwnerGeneration: "earlier",
+		Purchases: map[string]map[string]int{wishIDs[0]: {"old-buyer-one": 1}},
+		Holds:     map[string]map[string]int64{wishIDs[0]: {"old-buyer-one": end}},
+	}
 	_ = p.memory.PutWishList(p.ctx, l)
-	p.put(map[string]any{"id": "wish#personal#earlier#" + email, "kind": "wish", "list_id": l.ID, "list_kind": l.Kind, "name": l.Name,
-		"revision": l.Revision, "wishes": l.Wishes, "owner": email, "owner_generation": l.OwnerGeneration})
+	key := "wish#personal#earlier#" + email
+	p.put(map[string]any{"id": key, "kind": "wish", "list_id": l.ID, "list_kind": l.Kind, "name": l.Name,
+		"revision": l.Revision, "wishes": l.Wishes, "owner": email, "owner_generation": l.OwnerGeneration,
+		"purchases": map[string]string{wishIDs[0]: "old-buyer-one"}})
+	digest := sha256.Sum256([]byte(key))
+	p.put(map[string]any{"id": "wishholds#" + hex.EncodeToString(digest[:]), "kind": "wishholds",
+		"holds": map[string]map[string]int64{wishIDs[0]: {"old-buyer-one": end}}, "expires_at": end})
 }
 
 // staleToken is a Share link's that no list has.
@@ -1132,10 +1158,13 @@ func (p *pair) everything() {
 	for _, token := range append(slices.Clone(tokens), staleToken) {
 		p.same("GetSharedWishList", func(s store.Store) (any, error) { return s.GetSharedWishList(p.ctx, token) })
 	}
+	p.same("RekeyWishLists check", func(s store.Store) (any, error) {
+		return s.RekeyWishLists(p.ctx, map[string]string{"old-buyer-one": "buyer-one", "old-buyer-two": "buyer-two"}, false)
+	})
 	if kind := reflect.TypeFor[store.Store]().NumMethod(); kind != storeMethods {
 		p.differ("the Store interface", fmt.Sprintf("%d methods", storeMethods), fmt.Sprintf("%d methods now: add the new ones to storecheck", kind))
 	}
 }
 
 // storeMethods is how many methods store.Store has that storecheck knows of.
-const storeMethods = 51
+const storeMethods = 52

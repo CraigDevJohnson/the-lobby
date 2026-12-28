@@ -69,6 +69,14 @@ data "aws_iam_policy_document" "server" {
     resources = ["arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter${local.smtp_parameters}*"]
   }
 
+  # Wish Lists' buyer key (#466), a SecureString Craig writes, decrypted the
+  # same way.
+  statement {
+    sid       = "WishSettings"
+    actions   = ["ssm:GetParameters"]
+    resources = ["arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter${local.wish_parameters}*"]
+  }
+
   # Calling the connected Tool backends' Function URLs with signed requests
   # (ADR 0006), within what the site permissions boundary allows. AWS needs
   # lambda:InvokeFunction alongside InvokeFunctionUrl for a Function URL,
@@ -139,6 +147,7 @@ resource "aws_lambda_function" "server" {
       GOOGLE_PARAMETERS  = local.google_parameters
       SMTP_PARAMETERS    = local.smtp_parameters
       INVITE_FROM        = local.invite_from
+      WISH_PARAMETERS    = local.wish_parameters
     }, local.backend_environment, local.foundry_environment, local.devices_environment)
   }
 

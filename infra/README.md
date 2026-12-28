@@ -324,6 +324,12 @@ Do the same with `dev` in place of `prod`; add `--overwrite` to replace a value.
 
 A cloud thread cannot send the wizard's test email, because it cannot reach port 465, and it is not given the app password. Craig can type the username and the password into Parameter Store in the AWS console instead, from a phone or any browser.
 
+## Wish Lists buyer key
+
+Alongside `google/` and `smtp/`, the site role can read `/the-lobby/<env>/wish/` with `ssm:GetParameters`. Lambda receives that path in `WISH_PARAMETERS`. Craig creates `/the-lobby/<env>/wish/buyer-key` by hand as a SecureString containing 32 random bytes in standard base64. Use a different key in each environment. Never overwrite, delete or copy it. `WISH_BUYER_KEY` supplies the same format directly for local tests only.
+
+Follow [#469](https://github.com/CraigDevJohnson/the-lobby/issues/469) for approvals and deployment order. After the dev deploy, `task wish:rekey:check ENV=dev` prints counts without writing and exits 1 if work remains. With Craig's approval, run `task wish:rekey ENV=dev` and repeat the check. Expect exit 0 and no units or holds to move. Unknown keys include guests and removed Members. Repeat with `ENV=prod` after production approval, deployment and smoke tests.
+
 ## Connecting a Cabinet backend
 
 Each Cabinet's backend is its own Lambda in its own repository, and the site calls it at the backend's Function URL with requests signed by the site's own role, the only caller AWS lets through (ADR 0006). The module takes three settings per Cabinet, named after the environment variables the Go server reads:
