@@ -5,7 +5,7 @@ Captured on 2026-11-07 from the local Vite render of `web/src/VipLobby.tsx`, aft
 - `vip-lobby-navy-frame-desktop.png`: 1440 × 1000 viewport.
 - `vip-lobby-navy-frame-phone.png`: 390 × 844 viewport, full-page capture.
 
-The local fixture grants the three ready Tools: Let's Plan Soccer, Minecraft Launcher and Foundry. These captures contain no Member information and do not establish live deployment or access to an actual account.
+The local fixture grants the three Cabinets: Let's Plan Soccer, Minecraft Launcher and Foundry. These captures contain no Member information and do not establish live deployment or access to an actual account.
 
 ## Arcade Cabinet
 
@@ -14,11 +14,11 @@ Captured on 2026-11-11 from the local Vite render of `web/src/VipLobby.tsx` afte
 - `vip-lobby-arcade-cabinet-desktop.png` uses a 1440 × 1000 viewport.
 - `vip-lobby-arcade-cabinet-phone.png` uses a 390 × 844 viewport.
 
-The all-Tools fixture includes the three entries under Your Tools and both entries under Admin Tools. The Foundry Admin tile in this earlier fixture was a preview. It now leads to Foundry. The captures use fixture data.
+The fixture includes all three destinations and both entries in the separate admin section of that capture. The Foundry Admin tile in this earlier fixture was a preview. It now leads to Foundry. The captures use fixture data.
 
 ## Attract Mode
 
-Captured on 2026-11-11 with headless Chrome from the local Vite render of `web/src/VipLobby.tsx`, after bringing Arcade Cabinet to life with Attract Mode. They use the same all-Tools fixture and contain no Member information.
+Captured on 2026-11-11 with headless Chrome from the local Vite render of `web/src/VipLobby.tsx`, after bringing Arcade Cabinet to life with Attract Mode. They use the same fixture and contain no Member information.
 
 - `vip-lobby-attract-mode-desktop.png`: 1440 wide, full page, taken with the viewport set to the page's 1214px height so the capture does not resize it (a resize re-fires hover and restarts the marquee's chase). The pointer rests on Minecraft Launcher, so the selector has closed around it; the marquee is at rest, every other bulb lit.
 - `vip-lobby-attract-mode-phone.png`: 390 × 844 viewport, full page, at rest.
@@ -26,7 +26,7 @@ Captured on 2026-11-11 with headless Chrome from the local Vite render of `web/s
 
 ## One tile per destination
 
-These Chromium captures show The VIP Lobby for an invented Member with every grant on the local verification site (#442). The four destinations share one **Your Tools** section. **Manage Lobby** sits before **Your devices** in the header.
+These Chromium captures show The VIP Lobby for an invented Member with every grant on the local verification site (#442). The four destinations share one section. **Manage Lobby** sits before **Your devices** in the header.
 
 - [Desktop](vip-lobby-destinations-desktop.png) shows the full page at 1280px wide.
 - [Phone](vip-lobby-destinations-phone.png) shows the header and all four tiles at 390 × 844.

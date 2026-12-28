@@ -17,7 +17,7 @@ flowchart LR
     end
     subgraph aws["AWS, Oregon"]
         apigw["API Gateway"]
-        site["Site Lambda (Go/Chi)<br/>serves app files + landing HTML<br/>sign-in session, who-am-I<br/>API for every Tool<br/>link addresses"]
+        site["Site Lambda (Go/Chi)<br/>serves app files + landing HTML<br/>sign-in session, who-am-I<br/>API for every Cabinet<br/>link addresses"]
     end
     app -- "app files, once" --> cache
     app -- "data: JSON requests" --> access --> apigw --> site
@@ -50,7 +50,7 @@ flowchart TB
 
     subgraph aws["AWS, Oregon (the account Craig uses for his other workloads)"]
         apigw["API Gateway (HTTP)"]
-        site["Site Lambda (Go/Chi)<br/>repo: the-lobby<br/>React files · landing HTML<br/>sign-in sessions · who-am-I<br/>calls Tool backends<br/>Add to Google Calendar<br/>Add to iCloud Calendar"]
+        site["Site Lambda (Go/Chi)<br/>repo: the-lobby<br/>React files · landing HTML<br/>sign-in sessions · who-am-I<br/>calls Cabinet backends<br/>Add to Google Calendar<br/>Add to iCloud Calendar"]
         siteDb[("DynamoDB<br/>sign-in sessions, Members, grants,<br/>Remembered teams, Member links,<br/>Google and iCloud access (encrypted),<br/>the games the daily update has added,<br/>each with its time and field")]
         ssm[("Parameter Store<br/>Google client and token key<br/>SMTP login for the site's emails")]
         soccer["Let's Plan Soccer backend Lambda (Go/Chi)<br/>repo: soccer<br/>teams · schedules · calendars<br/>Google event bodies"]
@@ -94,7 +94,7 @@ sequenceDiagram
     CF-->>B: app files (from cache when it has them)
     Note over B: App starts, asks who it is talking to
     B->>S: GET /api/me (cookie if any)
-    S-->>B: visitor, or member + Tools granted
+    S-->>B: visitor, or member + Cabinets granted
     Note over B: App shows the Visitor view,<br/>or the Member view with Remembered teams
     B->>S: GET /api/soccer/teams?q=rovers
     S->>SB: signed request

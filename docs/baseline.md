@@ -4,7 +4,7 @@ Confirmed by Craig on 2026-10-05, at the end of the design discussion. This is t
 
 ## Landing-page amendment, 2026-10-07
 
-Craig replaced the public per-Tool catalog below with a general "Welcome to The Lobby" page. Signing in changes the page substantially to a Member's own selection, showing only Tools they have access to. Craig confirmed "The VIP Lobby" as the name for that experience.
+Craig replaced the public Cabinet catalog below with a general "Welcome to The Lobby" page. Signing in changes the page substantially to a Member's own selection, showing only Cabinets they have access to. Craig confirmed "The VIP Lobby" as the name for that experience.
 
 The planned inventory is Let's Plan Soccer, Minecraft Launcher, Minecraft Admin, Foundry, and Foundry Admin. Their release order and the detailed Minecraft and Foundry workflows remain open. The older catalog's diagrams, code links, and bio have no newly agreed location. Craig confirmed that `/soccer` remains publicly usable without sign-in and that Visitors cannot request access for now. Calendar subscription links also work without interactive sign-in. [PRODUCT.md](../PRODUCT.md) carries the current product direction. The sections below retain the original baseline and its evidence.
 
@@ -18,15 +18,15 @@ Craig confirmed the Member link's build (#53). A Remembered team follows on to t
 
 ## What it is
 
-- A personal site fronting Tools Craig builds for family and friends, on `craigdevjohnson.com`.
-- Readers: Craig, the people who use each Tool, and a technical stranger looking at how it is built.
+- A personal site fronting Cabinets Craig builds for family and friends, on `craigdevjohnson.com`.
+- Readers: Craig, the people who use each Cabinet, and a technical stranger looking at how it is built.
 - Entirely new: new repos, design and code. Only the domain, the `/soccer` address and the two existing Google projects carry over from the previous site.
 
 ## First release, shipped together, then the switch
 
 ### Landing page
 
-- Public. An entry per Tool: what it is and how it is built, with a diagram and a link to the code. Two sentences about Craig and a GitHub link.
+- Public. An entry per Cabinet: what it is and how it is built, with a diagram and a link to the code. Two sentences about Craig and a GitHub link.
 - The Let's Plan Soccer entry says why it exists (the league offers no way to get a schedule into a calendar) and that it is unofficial and not affiliated with Let's Play Soccer.
 
 ### Let's Plan Soccer for Visitors
@@ -51,7 +51,7 @@ Craig confirmed the Member link's build (#53). A Remembered team follows on to t
 ### Sign-in
 
 - Invite-only, by emailed code or Google, with a 90-day Sign-in session renewed on each visit.
-- Craig adds Members in two steps: the Access invite list, kept in OpenTofu, then a command in the site that grants Tool access. There is no Owner screen in the first release.
+- Craig adds Members in two steps: the Access invite list, kept in OpenTofu, then a command in the site that grants Cabinet access. There is no Owner screen in the first release.
 
 ### Also
 
@@ -63,9 +63,9 @@ Craig confirmed the Member link's build (#53). A Remembered team follows on to t
 
 ## How it is built
 
-- One site owns every screen and sign-in: a React app served by a Go/Chi server. Each Tool has its own Go/Chi backend in its own repo with its own data (ADR 0001, 0003).
+- One site owns every screen and sign-in: a React app served by a Go/Chi server. Each Cabinet has its own Go/Chi backend in its own repo with its own data (ADR 0001, 0003).
 - Everything runs on AWS Lambda in Oregon, in the AWS account Craig already uses for his other workloads (ADR 0002), with DynamoDB for data.
-- Cloudflare sits in front and proves identity through Access, with Cognito as the fallback. API Gateway connects Cloudflare to the site; the site calls Tool backends with signed requests (ADR 0004, 0005, 0006).
+- Cloudflare sits in front and proves identity through Access, with Cognito as the fallback. API Gateway connects Cloudflare to the site; the site calls Cabinet backends with signed requests (ADR 0004, 0005, 0006).
 - The calendar link addresses sit outside Access. Browser Integrity Check is off for them and Bot Fight Mode is off for the domain, all set in OpenTofu.
 - Google projects: the two that exist, split by environment (dev and production), each serving both sign-in and calendars. The production one is published "In production", unverified. Members see Google's one-time warning when connecting a calendar; the project carries a lifetime cap of 100 people (ADR 0007).
 - The landing page's HTML is generated at build time.

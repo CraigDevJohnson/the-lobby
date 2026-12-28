@@ -1,5 +1,5 @@
 name: Feature request
-description: Something the site or one of its Tools should do.
+description: Something the site or one of its Cabinets should do.
 labels: ["enhancement", "needs-triage"]
 body:
   - type: textarea

@@ -125,7 +125,7 @@ fields @timestamp, method, path, status, rid | filter msg = "request" and status
 ```
 
 - `path` says which part of the site failed. The warnings and errors logged near that time say why.
-- Faults on the paths of one Tool usually mean that its backend, the league or a calendar provider is not answering. The backend may have its own alarm.
+- Faults on the paths of one Cabinet usually mean that its backend, the league or a calendar provider is not answering. The backend may have its own alarm.
 - Faults across the site right after a deploy usually mean a bad change. [Roll it back](#rolling-back).
 
 The alarm clears when 15 minutes pass with fewer than 3 faults.
@@ -150,7 +150,7 @@ Check what was using the slots when the request arrived.
 
 - Several people opening pages together. A page asks for at most five files at once and sends at most four API reads at once. Uncached files and API reads share the ten slots, and Firefox can have six requests in flight when they overlap (ADR 0003).
 - An old tab that still sends a burst of reads, as Minecraft Admin did before #368. Look for the same group of reads every time the tab comes back into view, with no recent page request. Reloading the tab picks up the current scripts.
-- A slow Tool backend or a scheduled calendar update that still holds a slot when another burst arrives.
+- A slow Cabinet backend or a scheduled calendar update that still holds a slot when another burst arrives.
 - A stranger's scan for files such as `/.env`. The requests come by the hundred in a minute and most answer 404. The cap is doing its work, and nothing needs repair.
 
 The alarm clears after 5 minutes without a throttle. If normal use keeps setting it off, raise the cap.
