@@ -184,18 +184,18 @@ function GoalCard({
   );
 }
 
-export function Bar({ name, kind = "Family goal" }: { name: string; kind?: string }) {
+function Bar({ name }: { name: string }) {
   return (
     <div className="mcg-bar">
       <h3 className="mcg-world">{name}</h3>
       <span className="mcg-kind" aria-hidden="true">
-        {kind}
+        Family goal
       </span>
     </div>
   );
 }
 
-export function Retry({ retrying, onClick }: { retrying: boolean; onClick: () => void }) {
+function Retry({ retrying, onClick }: { retrying: boolean; onClick: () => void }) {
   return (
     <button
       className="quiet-button mcg-retry"
@@ -267,7 +267,7 @@ function Board({ goal, progress }: { goal: Goal; progress: Extract<Progress, { k
   );
 }
 
-export function ClockGlyph() {
+function ClockGlyph() {
   return (
     <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
       <circle cx="10" cy="10" r="8" />

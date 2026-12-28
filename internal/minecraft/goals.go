@@ -487,16 +487,9 @@ func (t *Tool) writer(w http.ResponseWriter, r *http.Request, change string) (st
 		writeError(w, http.StatusServiceUnavailable, "not_configured", "the Minecraft Launcher has no goals configured")
 		return store.GoalEditor{}, false
 	}
-	return t.editor(w, r, AdminGrant)
-}
-
-// editor is the Member a JSON write is made as. Pass the membership
-// generation to the store so it can reject the write if the Member loses the
-// grant while the site is getting a goal's starting reading.
-func (t *Tool) editor(w http.ResponseWriter, r *http.Request, grant string) (store.WishEditor, bool) {
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "bad_request", "send the change as JSON")
-		return store.WishEditor{}, false
+		return store.GoalEditor{}, false
 	}
 	m, ok, err := t.Current(w, r)
 	switch {
@@ -505,12 +498,12 @@ func (t *Tool) editor(w http.ResponseWriter, r *http.Request, grant string) (sto
 		writeError(w, http.StatusServiceUnavailable, "access_unavailable", "access could not be checked")
 	case !ok:
 		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to use this Cabinet")
-	case !slices.Contains(m.Tools, grant):
+	case !slices.Contains(m.Tools, AdminGrant):
 		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Cabinet")
 	default:
-		return store.WishEditor{Email: m.Email, Generation: m.Generation, Need: []string{grant}}, true
+		return store.GoalEditor{Email: m.Email, Generation: m.Generation, Need: []string{AdminGrant}}, true
 	}
-	return store.WishEditor{}, false
+	return store.GoalEditor{}, false
 }
 
 func (t *Tool) stale(w http.ResponseWriter, err error) {
