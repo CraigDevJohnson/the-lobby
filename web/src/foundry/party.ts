@@ -2,7 +2,7 @@
 // boundary into one discriminated union so the view renders from this shape
 // alone. Unknown and absent render nothing.
 import { instant } from "../instant.ts";
-import { pageRead } from "../pageReads.ts";
+import { pageRead, pageReadImage } from "../pageReads.ts";
 
 export type Companion = { name: string; portrait: string | null };
 export type PartyMember = {
@@ -16,8 +16,15 @@ export type Party =
   | { kind: "absent" }
   | { kind: "present"; asOf: string; members: PartyMember[] };
 
+export type PortraitState =
+  | { kind: "none" }
+  | { kind: "loading"; src: string }
+  | { kind: "shown"; src: string; url: string }
+  | { kind: "failed"; src: string };
+
 export const UNKNOWN_PARTY: Party = { kind: "unknown" };
 export const ABSENT_PARTY: Party = { kind: "absent" };
+export const NO_PORTRAIT: PortraitState = { kind: "none" };
 
 const MAX_MEMBERS = 12;
 const MAX_COMPANIONS = 4;
@@ -91,6 +98,51 @@ export function readParty(status: number, body: unknown): Party {
 export async function getParty(signal?: AbortSignal): Promise<Party> {
   const res = await pageRead("/api/foundry/party", { signal });
   return res ? readParty(res.status, res.body) : ABSENT_PARTY;
+}
+
+export function initialPortrait(src: string | null): PortraitState {
+  return src === null ? NO_PORTRAIT : { kind: "loading", src };
+}
+
+export function portraitFor(src: string | null, state: PortraitState): PortraitState {
+  if (src === null) return NO_PORTRAIT;
+  return state.kind !== "none" && state.src === src ? state : { kind: "loading", src };
+}
+
+// Reads one portrait JPEG through the page's read queue and holds its object
+// URL until the tile unmounts, changes address or fails to decode.
+export function loadPortrait(
+  src: string,
+  show: (state: PortraitState) => void,
+): { fail: () => void; stop: () => void } {
+  const controller = new AbortController();
+  let objectUrl: string | null = null;
+  const revoke = () => {
+    if (!objectUrl) return;
+    URL.revokeObjectURL(objectUrl);
+    objectUrl = null;
+  };
+  show({ kind: "loading", src });
+  void pageReadImage(src, { signal: controller.signal }).then((res) => {
+    if (controller.signal.aborted) return;
+    if (res?.status === 200 && res.blob) {
+      objectUrl = URL.createObjectURL(res.blob);
+      show({ kind: "shown", src, url: objectUrl });
+    } else {
+      show({ kind: "failed", src });
+    }
+  });
+  return {
+    fail() {
+      if (controller.signal.aborted) return;
+      revoke();
+      show({ kind: "failed", src });
+    },
+    stop() {
+      controller.abort();
+      revoke();
+    },
+  };
 }
 
 // Formats as_of in the reader's time zone using the recap's played-day form:

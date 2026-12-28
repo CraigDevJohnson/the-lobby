@@ -1,7 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLatestRead } from "../useLatestRead";
 import type { Access } from "./api";
-import { asOfLine, getParty, UNKNOWN_PARTY, type Party } from "./party";
+import {
+  asOfLine,
+  getParty,
+  initialPortrait,
+  loadPortrait,
+  NO_PORTRAIT,
+  portraitFor,
+  UNKNOWN_PARTY,
+  type Party,
+  type PortraitState,
+} from "./party";
 
 // Reads /api/foundry/party once per load and again on tab return. Renders
 // nothing while unknown, absent, or paused on an inconclusive identity check.
@@ -67,28 +77,55 @@ export function PartySection({ party, now, timeZone }: { party: Party; now?: Dat
   );
 }
 
-// Swaps to the drawn placeholder when a member has no portrait or the image
-// fails to load. Keyed by portrait address so a newer export tries again.
+// Reads portraits through the page's queue so a large party stays within
+// READS_AT_ONCE, holding the fixed box while loading and swapping to the
+// drawn placeholder when absent or failed.
 function Portrait({ src, size }: { src: string | null; size: "member" | "companion" }) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const showImage = src !== null && failedSrc !== src;
+  const [state, setState] = useState<PortraitState>(() => initialPortrait(src));
+  const failRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    if (src === null) {
+      failRef.current = () => {};
+      setState(NO_PORTRAIT);
+      return;
+    }
+    const handle = loadPortrait(src, setState);
+    failRef.current = handle.fail;
+    return () => {
+      failRef.current = () => {};
+      handle.stop();
+    };
+  }, [src]);
+
+  return <PortraitTile state={portraitFor(src, state)} size={size} onError={() => failRef.current()} />;
+}
+
+export function PortraitTile({
+  state,
+  size,
+  onError,
+}: {
+  state: PortraitState;
+  size: "member" | "companion";
+  onError?: () => void;
+}) {
   const px = size === "member" ? 72 : 36;
   return (
     <span className={`fd-party-frame fd-party-frame-${size}`}>
-      {showImage ? (
+      {state.kind === "shown" ? (
         <img
           className="fd-party-portrait"
-          src={src}
+          src={state.url}
           alt=""
           width={px}
           height={px}
-          loading="lazy"
           decoding="async"
-          onError={() => setFailedSrc(src)}
+          onError={onError}
         />
-      ) : (
+      ) : state.kind === "none" || state.kind === "failed" ? (
         <PortraitPlaceholder />
-      )}
+      ) : null}
     </span>
   );
 }
