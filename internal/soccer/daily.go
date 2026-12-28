@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -385,12 +384,17 @@ type dailySelection struct {
 	Included []string  `json:"included,omitempty"`
 }
 
-var errBackendRequest = errors.New("the soccer backend request failed")
+func dailyRequestError(err error) backendRequestError {
+	if safe, ok := err.(backendRequestError); ok {
+		return safe
+	}
+	return "the soccer backend request failed"
+}
 
 func (d *dailyRun) feed(s store.Soccer) (feedAnswer, error) {
 	res, err := d.t.requestFeed(new(http.Request).WithContext(d.ctx), s)
 	if err != nil {
-		return feedAnswer{}, errBackendRequest
+		return feedAnswer{}, dailyRequestError(err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
@@ -406,7 +410,7 @@ func (d *dailyRun) upcoming(path string, selection dailySelection) ([]byte, erro
 	}
 	res, err := d.t.do(new(http.Request).WithContext(d.ctx), http.MethodPost, path, body)
 	if err != nil {
-		return nil, errBackendRequest
+		return nil, dailyRequestError(err)
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
@@ -426,11 +430,11 @@ func (d *dailyRun) upcoming(path string, selection dailySelection) ([]byte, erro
 type backendStatus int
 
 func (s backendStatus) Error() string {
-	return fmt.Sprintf("the backend answered %d %s", s, http.StatusText(int(s)))
+	return "the backend answered " + statusText(int(s))
 }
 
 func (d *dailyRun) feedFailed(err error) {
-	if d.ctx.Err() != nil || errors.Is(err, errBackendRequest) {
+	if _, shared := err.(backendRequestError); shared || d.ctx.Err() != nil {
 		d.stop(backendDown, err)
 		return
 	}

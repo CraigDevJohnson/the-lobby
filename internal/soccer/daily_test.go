@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"maps"
 	"net/http"
 	"os"
@@ -750,26 +751,54 @@ func TestDailyStopsWhenTheBackendIsDown(t *testing.T) {
 	}
 }
 
+type interruptedBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (b interruptedBody) Read([]byte) (int, error) {
+	b.cancel()
+	return 0, context.Canceled
+}
+
+type interruptRead struct {
+	path   string
+	cancel context.CancelFunc
+}
+
+func (i interruptRead) RoundTrip(r *http.Request) (*http.Response, error) {
+	res, err := http.DefaultTransport.RoundTrip(r)
+	if err == nil && r.URL.Path == i.path {
+		res.Body = interruptedBody{res.Body, i.cancel}
+	}
+	return res, err
+}
+
 func TestDailySharedBackendFailure(t *testing.T) {
 	for provider, upcoming := range map[string]string{"iCloud": "/calendar", "Google": "/events"} {
 		for _, read := range []string{"/feeds", upcoming} {
 			for _, tc := range []struct {
 				name   string
 				status int
+				cause  string
 			}{
-				{"no answer", 0},
-				{"redirect", 302},
-				{"unauthorized", 401},
-				{"forbidden", 403},
-				{"out of time", 503},
+				{"no answer", 0, "the soccer backend request failed"},
+				{"redirect", 302, "redirect: 302 Found"},
+				{"unauthorized", 401, "refused the site's request: 401 Unauthorized"},
+				{"forbidden", 403, "refused the site's request: 403 Forbidden"},
+				{"out of time", 503, ""},
+				{"out of time reading the body", 200, ""},
 			} {
 				t.Run(provider+read+"/"+tc.name, func(t *testing.T) {
 					m := dailyMembers(t, provider, "second@example.test")
 					m.league.follow = map[string]string{"111111": "311111"}
 					ctx, cancel := context.WithCancel(t.Context())
 					defer cancel()
+					if tc.status == 200 {
+						m.tool.Client = &http.Client{Transport: interruptRead{read, cancel}}
+					}
 					m.league.overrideFeedOrGames = func(w http.ResponseWriter, path string) bool {
-						if path != read {
+						if path != read || tc.status == 200 {
 							return false
 						}
 						if tc.status == 0 {
@@ -786,8 +815,10 @@ func TestDailySharedBackendFailure(t *testing.T) {
 						t.Fatal(err)
 					}
 					want := "the backend isn't answering"
-					if tc.status == 503 {
+					if tc.cause == "" {
 						want = "out of time"
+					} else if !strings.Contains(m.logs.String(), tc.cause) {
+						t.Errorf("log omitted %q", tc.cause)
 					}
 					if line := m.closing(); !strings.Contains(line, `"failed":0,"skipped":0,"switched_off":0,"stopped":"`+want+`"`) || !strings.HasSuffix(line, `"healthy":false}`) {
 						t.Errorf("closing line: %s", line)
