@@ -18,14 +18,10 @@
 
 # The domains allowed for good. It starts empty.
 #
-# The second adult's role: a resource-scoped one on this list ("Individual
-# Gateway lists", Beta) and another on the timed policy below. If the
-# account does not offer it, the fallback for the list is the account-level
-# "Zero Trust Account Lists Admin". Whoever makes that choice records it
-# here. Neither role may read Gateway logs, because the adults' logs show
-# full URLs.
-#
-# Role chosen: not yet; the invite waits for the first apply.
+# Roles chosen on 2026-12-27: resource-scoped Zero Trust Lists Admin on
+# Kids allowed and resource-scoped Zero Trust Gateway Policies Admin on
+# Kids: allow for an hour below. The invite is tracked in #460. Update these
+# roles only if #460 ends with different ones.
 resource "cloudflare_zero_trust_list" "kids_allowed" {
   account_id  = var.cloudflare_account_id
   name        = "Kids allowed"
@@ -38,10 +34,9 @@ resource "cloudflare_zero_trust_list" "kids_allowed" {
 }
 
 # Kids: allow what is on the list. A list is written into an expression as
-# $ and its id. The other expressions in this root are in the form the API
-# returns; for this one, the first plan after the apply shows whether the
-# API stores the id in another form (without its dashes, for example). If
-# that plan shows a change here, write the id the way the API has it.
+# $ and its id. The API returned the id with its dashes on 2026-12-27.
+# The plan after the apply showed no change to this policy (see the
+# 2026-12-25 status comment on #283).
 resource "cloudflare_zero_trust_gateway_policy" "kids_allow_list" {
   account_id  = var.cloudflare_account_id
   name        = "Family kids: allow the Kids allowed list"

@@ -106,24 +106,28 @@ Your login is for this list and this policy only. It isn't meant to open the log
 
 ### Craig, once: the invite
 
-This comes after an apply of `infra/zero-trust` that has made the list and the two policies (#285). If the block page of #284 is not applied yet, the same plan shows its changes too; follow [The kids' block page](#the-kids-block-page) for the order with the iPads' profile.
+The **Kids allowed** list and both allow policies went live on 2026-12-25. You can send the invite without an apply. [Issue #460](https://github.com/CraigDevJohnson/the-lobby/issues/460) tracks the invite and first run.
+
+The dashboard's invite labels still need to be checked. The steps below give the account API names and the names in Cloudflare's docs.
 
 1. In the Cloudflare dashboard, open **Manage Account**, then **Members**, and choose **Invite Members**. Enter the second adult's address.
-2. Add a permission policy with the resource-scoped role for individual Gateway lists that can edit. Under **Scope**, choose **Specific resources**, set **Resource type** to **Gateway lists** and pick **Kids allowed**.
-3. Add another with the role for individual Gateway policies that can edit, the resource type **Gateway policies** and the policy **Kids: allow for an hour**.
-4. If the account doesn't offer these roles, give **Zero Trust Account Lists Admin** instead. It covers every Gateway and Access list and no policy, so the second adult can then allow a site for good, and the hour stays with you.
-5. Record which role you gave in the comment beside the list in `infra/zero-trust/kids_allows.tf`.
+2. Add a permission policy with the resource-scoped **Zero Trust Lists Admin** role (**Individual Gateway lists** in the docs). Under **Scope**, choose **Specific resources**. Set **Resource type** to **Gateway lists** and pick **Kids allowed**.
+3. Add a permission policy with the resource-scoped **Zero Trust Gateway Policies Admin** role (**Individual Gateway policies** in the docs). The account-level role has the same name and covers all Gateway policies. Pick the role that lets you choose **Specific resources**. Set **Resource type** to **Gateway policies** and pick **Kids: allow for an hour**.
+4. If the account doesn't offer these roles, give **Zero Trust Account Lists Admin** instead. It covers every Gateway and Access list and no policy, so the second adult can then allow a site for good, and the hour stays with you. The account offered both scoped roles on 2026-12-27, so you should be able to use them.
+5. The comment in `infra/zero-trust/kids_allows.tf` records the planned roles. Update it only if #460 ends with different roles.
 
-Give no role that can read Gateway logs: the adults' logs show full URLs.
+Give no role that can read Gateway logs. The adults' logs show full URLs.
 
-None of this has been run yet. The first time, check each of these with the second adult's phone and a kids' iPad:
+Treat these four checks as unverified until #460 closes. Use the second adult's phone and a kids' iPad for the first run.
 
 - [ ] A domain added to **Kids allowed** opens on the iPad within a few minutes.
 - [ ] **Kids: allow for an hour**, turned on for one domain, opens it at once. About an hour later, plus up to five minutes, it is blocked again with nobody acting.
 - [ ] The second adult's login can use **Reset policy duration**. Cloudflare's pages don't say whether a resource-scoped role can.
 - [ ] That login cannot open the Gateway logs or any other policy.
 
-The menu names and roles were checked on 2026-12-24 against Cloudflare's pages on [lists](https://developers.cloudflare.com/cloudflare-one/reusable-components/lists/), [timed DNS policies](https://developers.cloudflare.com/cloudflare-one/traffic-controls/dns-policies/timed-policies/), [granular permissions](https://developers.cloudflare.com/cloudflare-one/traffic-controls/granular-permissions/), [roles](https://developers.cloudflare.com/fundamentals/manage-members/roles/) and the [maximum DNS TTL](https://developers.cloudflare.com/cloudflare-one/traffic-controls/dns-policies/maximum-dns-ttl/), not in the dashboard itself.
+If the second adult's login cannot run the one-hour allow, the hour stays with the Owner without granting a wider role.
+
+The menu and permission instructions were checked on 2026-12-27 against Cloudflare's pages on [lists](https://developers.cloudflare.com/cloudflare-one/reusable-components/lists/), [timed DNS policies](https://developers.cloudflare.com/cloudflare-one/traffic-controls/dns-policies/timed-policies/), [granular permissions](https://developers.cloudflare.com/cloudflare-one/traffic-controls/granular-permissions/), [roles](https://developers.cloudflare.com/fundamentals/manage-members/roles/) and the [maximum DNS TTL](https://developers.cloudflare.com/cloudflare-one/traffic-controls/dns-policies/maximum-dns-ttl/). The account role names came from the account's API on 2026-12-27.
 
 ## The kids' block page
 
