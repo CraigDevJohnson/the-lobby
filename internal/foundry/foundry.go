@@ -25,6 +25,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
 	"log/slog"
@@ -77,7 +78,8 @@ type Tool struct {
 	// address as the backend's own join_url. When the backend can't be
 	// asked, a Member with the grant is still given it, so a failed status
 	// check never keeps them from joining. Empty offers none.
-	JoinURL string
+	JoinURL            string
+	CampaignsByWorldID map[string]string
 	// Client sends requests to the backend; nil means a plain client. Its
 	// redirect policy is ignored: a redirect is never followed.
 	Client *http.Client
@@ -307,14 +309,12 @@ func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path, ema
 			trouble(w, errors.New("the backend answered "+res.Status+" in a state this change doesn't answer in"))
 			return
 		}
+		if answer, err = t.statusForPage(answer, state, path == adminStatusRoute); err != nil {
+			trouble(w, errors.New("the backend answered with an invalid status"))
+			return
+		}
 		if t.JoinURL != "" && joinURL != t.JoinURL {
 			t.Log.Warn("foundry join_url differs from FOUNDRY_JOIN_URL")
-		}
-		if path != adminStatusRoute {
-			if answer, err = without(answer, "idle_stop_at"); err != nil {
-				trouble(w, err)
-				return
-			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(res.StatusCode)
@@ -376,20 +376,44 @@ func text(answer []byte, key string) string {
 	return value
 }
 
-// without is the JSON object without key. An answer that doesn't hold the key
-// is returned byte for byte. The idle stop's time says nobody is connected,
-// which players are never told, so it never leaves by their route even if the
-// backend sends it there by mistake.
-func without(answer []byte, key string) ([]byte, error) {
-	var object map[string]json.RawMessage
-	if err := json.Unmarshal(answer, &object); err != nil {
+func (t *Tool) statusForPage(answer []byte, state string, admin bool) ([]byte, error) {
+	var status, checks map[string]json.RawMessage
+	if err := jsonv2.Unmarshal(answer, &status); err != nil {
 		return nil, err
 	}
-	if _, ok := object[key]; !ok {
+	if raw := status["checks"]; raw.Kind() == '{' {
+		if err := jsonv2.Unmarshal(raw, &checks); err != nil {
+			return nil, err
+		}
+	}
+	dropIdle := !admin && status["idle_stop_at"] != nil
+	world := checks["world"]
+	filterWorld := world != nil || checks["campaign"] != nil
+	if !filterWorld && !dropIdle {
 		return answer, nil
 	}
-	delete(object, key)
-	return json.Marshal(object)
+	if dropIdle {
+		delete(status, "idle_stop_at")
+	}
+	if filterWorld {
+		delete(checks, "world")
+		delete(checks, "campaign")
+		var id string
+		if world.Kind() == '"' {
+			if err := jsonv2.Unmarshal(world, &id); err != nil {
+				return nil, err
+			}
+		}
+		if name := t.CampaignsByWorldID[id]; name != "" && state == "ready" && string(checks["no_world"]) != "true" {
+			checks["campaign"], _ = json.Marshal(name)
+		}
+		updated, err := json.Marshal(checks)
+		if err != nil {
+			return nil, err
+		}
+		status["checks"] = updated
+	}
+	return json.Marshal(status)
 }
 
 var errNotConnected = errors.New("FOUNDRY_BACKEND_URL is unset")
