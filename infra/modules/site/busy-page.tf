@@ -47,7 +47,11 @@ resource "cloudflare_workers_route" "busy" {
 resource "terraform_data" "busy_quota" {
   for_each = cloudflare_workers_route.busy
 
-  triggers_replace = [each.value.id, each.value.pattern, each.value.script, filesha256("${path.module}/worker-quota.sh")]
+  triggers_replace = filesha256("${path.module}/worker-quota.sh")
+
+  lifecycle {
+    replace_triggered_by = [cloudflare_workers_route.busy[each.key]]
+  }
 
   provisioner "local-exec" {
     working_dir = path.module

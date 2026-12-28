@@ -39,7 +39,7 @@ Scope Workers Scripts to the account that holds `craigdevjohnson.com` and Worker
 
 The Plan token also needs Read for Zone, DNS, Access Apps and Access Identity Providers. Keep it separate from the token that can edit the zone.
 
-When it creates or changes a Worker route, OpenTofu runs [worker-quota.sh](modules/site/worker-quota.sh) with the deploy token. The [provider lacks the quota setting](https://github.com/cloudflare/terraform-provider-cloudflare/issues/1506). The script checks the route ID, pattern and Worker, sets `request_limit_fail_open` if needed and reads it back. A missing confirmation fails the apply. The provider cannot detect a later manual change to this flag. After an edit in the dashboard, check **Workers Routes** for **Fail open** on the site route.
+When OpenTofu creates, changes or repairs a site route, it runs [worker-quota.sh](modules/site/worker-quota.sh) with the deploy token. The [provider lacks the quota setting](https://github.com/cloudflare/terraform-provider-cloudflare/issues/1506). The script checks the route ID, pattern and Worker, sets `request_limit_fail_open` if needed and reads it back. A missing confirmation fails the apply. A change to the helper also runs this check. The provider cannot detect a manual change to the flag alone. After a dashboard edit, check **Workers Routes** for **Fail open** on the site route.
 
 The public job omits provider diagnostics. If a Workers step fails, check the dashboard and review a fresh plan privately before retrying. If Cloudflare asks for first-time Workers setup, stop and tell the Owner what it needs. Do not enable a paid plan.
 
