@@ -56,6 +56,10 @@ func (t *Tool) move(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	buyer, ok := t.memberShopper(w, r, m)
+	if !ok {
+		return
+	}
 	source, destination, err := t.Store.MoveWish(r.Context(), by, from.list(), to.list(), body.WishID)
 	switch {
 	case errors.Is(err, store.ErrListFull):
@@ -70,5 +74,5 @@ func (t *Tool) move(w http.ResponseWriter, r *http.Request) {
 	}
 	t.Log.Info("wish lists: wish moved", "from", source.Kind, "to", destination.Kind)
 	now := t.now()
-	writeJSON(w, http.StatusOK, movedJSON{shown(source, m, now), shown(destination, m, now)})
+	writeJSON(w, http.StatusOK, movedJSON{shown(source, m, buyer, now), shown(destination, m, buyer, now)})
 }

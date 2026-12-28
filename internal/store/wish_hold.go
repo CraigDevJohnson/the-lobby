@@ -77,6 +77,8 @@ func (l WishList) held(h WishHold) (WishList, error) {
 	case h.Buyer == "":
 		return WishList{}, ErrWishNotBuyer
 	}
+	rev := l.PurchaseRevision
+	l, _ = l.Adopt(h.WishID, h.Old, h.Buyer)
 	now := clock(h.Now)
 	active := l.activeHolds(i, now)
 	if slices.ContainsFunc(active, func(a Hold) bool { return a.Buyer == h.Buyer }) {
@@ -100,7 +102,7 @@ func (l WishList) held(h WishHold) (WishList, error) {
 		l.Holds[h.WishID] = map[string]int64{}
 	}
 	l.Holds[h.WishID][h.Buyer] = now + int64(WishHoldFor/time.Second)
-	l.PurchaseRevision++
+	l.PurchaseRevision = rev + 1
 	return l, nil
 }
 
@@ -111,12 +113,14 @@ func (l WishList) released(h WishHold) (WishList, error) {
 	case h.Buyer == "":
 		return WishList{}, ErrWishNotBuyer
 	}
+	rev := l.PurchaseRevision
+	l, _ = l.Adopt(h.WishID, h.Old, h.Buyer)
 	if _, ok := l.Holds[h.WishID][h.Buyer]; !ok {
 		return l, nil
 	}
 	l.endHold(h.WishID, h.Buyer)
 	l.dropEndedHolds(clock(h.Now))
-	l.PurchaseRevision++
+	l.PurchaseRevision = rev + 1
 	return l, nil
 }
 

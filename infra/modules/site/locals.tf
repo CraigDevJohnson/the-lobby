@@ -13,7 +13,6 @@ locals {
   smtp_parameters = "/the-lobby/${var.environment}/smtp/"
   invite_from     = "The Lobby <lobby@craigdevjohnson.com>"
 
-  # Where Wish Lists' SecureString lives: buyer-key (#466).
   wish_parameters = "/the-lobby/${var.environment}/wish/"
 
   # The Tool backends, keyed by the name the Go server uses in its

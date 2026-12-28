@@ -1010,7 +1010,7 @@ async function helper(bench) {
 
   const env = siteEnvOf(bench.run);
   bench.is("helper: control, finds no way out in the run's own environment", waysOut(env).length === 0, waysOut(env));
-  const ways = [{ AWS_ENDPOINT_URL: "https://dynamodb.us-west-2.amazonaws.com" }, { AWS_ENDPOINT_URL: "" }, { AWS_ENDPOINT_URL_SSM: "https://ssm.us-west-2.amazonaws.com" }, { AWS_PROFILE: "some-profile" }, { AWS_ACCESS_KEY_ID: "another" }, { FOUNDRY_BACKEND_URL: "https://site.example.test" }, { HTTP_PROXY: "http://192.0.2.1:80" }, { SMTP_PARAMETERS: "/verify/smtp/" }, { INVITE_FROM: "The Lobby <lobby@example.test>" }, { GOOGLE_PARAMETERS: "/verify/google/" }];
+  const ways = [{ AWS_ENDPOINT_URL: "https://dynamodb.us-west-2.amazonaws.com" }, { AWS_ENDPOINT_URL: "" }, { AWS_ENDPOINT_URL_SSM: "https://ssm.us-west-2.amazonaws.com" }, { AWS_PROFILE: "some-profile" }, { AWS_ACCESS_KEY_ID: "another" }, { FOUNDRY_BACKEND_URL: "https://site.example.test" }, { HTTP_PROXY: "http://192.0.2.1:80" }, { SMTP_PARAMETERS: "/verify/smtp/" }, { INVITE_FROM: "The Lobby <lobby@example.test>" }, { GOOGLE_PARAMETERS: "/verify/google/" }, { WISH_PARAMETERS: "/verify/wish/" }];
   bench.is("helper: finds each way out it is given", ways.every((way) => waysOut({ ...env, ...way }).length > 0), ways.filter((way) => !waysOut({ ...env, ...way }).length).map((way) => Object.keys(way)));
   const spelled = [{ FOUNDRY_BACKEND_URL: "http://0177.0.0.1:80" }, { SOCCER_BACKEND_URL: "http://127.0.0.1:80/" }, { ACCESS_TEAM_DOMAIN: "http://127.1:80" }];
   bench.is("helper: finds an address that is not written the one way", spelled.every((way) => waysOut({ ...env, ...way }).length > 0), spelled.filter((way) => !waysOut({ ...env, ...way }).length));
