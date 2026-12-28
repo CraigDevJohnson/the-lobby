@@ -36,8 +36,10 @@ const AT_ONCE = 2;
 // A copy of the scripts where they stand in a checkout, so that what they
 // work out from where they are stays inside the copy.
 function copyTo(folder) {
-  const copy = path.join(folder, "checkout", ".agents/skills/verify-lobby/scripts");
+  const checkout = path.join(folder, "checkout");
+  const copy = path.join(checkout, ".agents/skills/verify-lobby/scripts");
   fs.cpSync(SCRIPTS, copy, { recursive: true });
+  fs.cpSync(path.join(ROOT, "edge"), path.join(checkout, "edge"), { recursive: true });
   return copy;
 }
 
@@ -73,8 +75,9 @@ async function broken(run, folder, index, attempt, times) {
   const checkout = path.join(folder, "checkout");
   const scripts = copyTo(folder);
   const screens = file.startsWith("web/");
+  const worker = file.startsWith("edge/");
   if (screens) copySources(checkout);
-  const copy = screens ? checkout : scripts;
+  const copy = screens || worker ? checkout : scripts;
   const source = fs.readFileSync(path.join(copy, file), "utf8");
   const found = source.split(from).length - 1;
   const section = name.split(":")[0];

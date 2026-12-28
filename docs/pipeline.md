@@ -144,6 +144,8 @@ A line with `"msg":"start"` says which setting stopped the site from starting. I
 
 `site-prod-lambda-throttles` means that AWS refused to run the site's Lambda because all ten reserved executions were in use. The cap is `reserved_concurrent_executions` in `infra/modules/site/variables.tf`, a cost brake (ADR 0002).
 
+For a refused page, the [Worker](adr/0025-busy-page-at-cloudflare.md) shows **The Lobby is busy** with **Try again**, or **Continue signing in** on `/signin`. The status stays 503. Nothing retries automatically. If Cloudflare bypasses the Worker or the gateway sends a different error, the person sees the original response.
+
 A refused request never reaches the site's log. Look for a 5xx in API Gateway's log group, `/aws/apigateway/site-prod-http`, and compare the times with the request lines in the site's log. Cloudflare's record of requests names them too, for someone who cannot read the logs: a refused request has an origin status of 503, and the requests of the same second show the burst it was part of.
 
 Check what was using the slots when the request arrived.
@@ -241,9 +243,11 @@ Before you compare the totals:
 - The daily updates themselves are not counted, only turning them on or off.
 - A total holds nothing from before the counting reached the site, and CloudWatch keeps it for 455 days.
 
-## The one Cloudflare token
+## Cloudflare tokens
 
-Cloudflare offers no keyless sign-in, so an API token that may change the zone is stored as the secret `CLOUDFLARE_API_TOKEN` in the `dev` and `production` environments, where only deploy jobs can read it. A second token with read permissions only, `CLOUDFLARE_API_TOKEN_READ_ONLY`, serves pull-request plans. If it is missing, restore the read-only repository secret and rerun the failed Plan job. These are the only long-lived credentials the pipeline holds. Its permissions are listed in `infra/README.md`; it is scoped to the `craigdevjohnson.com` zone and its account. Only the `Deploy` workflow reads it, from `main`, the only ref the `dev` environment takes; the `Plan` workflow reads only the read-only token. The token that may change the zone can also read its Transform Rule, which holds both origin secrets as header values (ADR 0008), so whoever runs a deploy job could read production's origin secret through it. Limiting `dev` to `main` keeps that reach to code that has merged. If it leaks, roll it in the Cloudflare dashboard and replace the secret in GitHub.
+`Plan` takes the dedicated read-only token from the repository secret `CLOUDFLARE_API_TOKEN_READ_ONLY`. If it is missing, restore that secret and rerun the failed Plan job. Only the `Deploy` jobs on `main` use `CLOUDFLARE_API_TOKEN`, an environment secret in `dev` and `production`. These are the pipeline's only long-lived credentials. See the [permissions for each token](../infra/README.md#cloudflare-permissions).
+
+The token that may change the zone can also read its Transform Rule, which holds both origin secrets as header values (ADR 0008), so whoever runs a deploy job could read production's origin secret through it. Limiting `dev` to `main` keeps that reach to code that has merged. If it leaks, roll it in the Cloudflare dashboard and replace the secret in GitHub.
 
 On a developer's computer, `task infra:dev:plan` and `task infra:dev:apply` read the token from the `CLOUDFLARE_API_TOKEN` environment variable, or, if that is not set, from the file named by `CLOUDFLARE_API_TOKEN_FILE` (default `~/.config/craigdevjohnson/cloudflare_api_token`). They need `AWS_PROFILE` set and an `aws sso login` session. The secrets OpenTofu needs come from the gitignored `infra/environments/dev/secrets.auto.tfvars`; copy `secrets.auto.tfvars.example` to start, or fetch the file with `task infra:inputs:pull` where the state bucket holds one (`infra/README.md`).
 
