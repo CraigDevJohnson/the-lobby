@@ -28,13 +28,15 @@
 //
 // The Owner, with the lobby-admin grant:
 //
-//	GET  /api/lobby/recap  who is in the group
-//	POST /api/lobby/recap  {"revision": N, "name": ..., "members": [address, ...], "writer": address or ""}
+//	GET  /api/lobby/recap  who is in the group and its campaign
+//	POST /api/lobby/recap  {"revision": N, "name": ..., "members": [address, ...], "writer": address or "", "campaign": name or null (optional)}
 //
 // Both answer {"name": ..., "members": [address, ...], "writer": address or
-// "", "published": true|false, "draft": true|false, "revision": N}, with the
-// addresses of current memberships alone, sorted. draft says that the draft
-// holds anything. The answer never has a card's text, session or day.
+// "", "published": true|false, "draft": true|false, "revision": N,
+// "campaign": name or null, "campaigns": [name, ...]}, with the addresses of
+// current memberships alone, sorted, and the campaign names a save may pick,
+// sorted. draft says that the draft holds anything. The answer never has a
+// card's text, session, day or world ID.
 //
 // Refusals, in this order: 401 signed_out, 403 no_access without the grant,
 // and on a changing route 403 cross_site. Then 503 unavailable when the
@@ -56,6 +58,8 @@
 package recap
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -83,13 +87,21 @@ const (
 // they are read, so there is room for a longer paste.
 const maxBody = 32 << 10
 
+// Campaigns gives Lobby Admin's group route the plain campaign choices for a
+// request without giving this package any way to reach a backend (ADR 0023).
+type Campaigns interface {
+	Options(ctx context.Context, storedWorld, email string) (current string, byName map[string]string)
+}
+
 type Tool struct {
 	Store store.Store
 	// Current says who is asking: their Member record as read, or ok false
 	// for a Visitor, or an error when access couldn't be checked
 	// (web.Handler.CurrentMember).
 	Current func(w http.ResponseWriter, r *http.Request) (m store.Member, ok bool, err error)
-	Log     *slog.Logger
+	// Campaigns is optional; nil means no campaigns are configured.
+	Campaigns Campaigns
+	Log       *slog.Logger
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -256,10 +268,19 @@ type groupJSON struct {
 	Published bool     `json:"published"`
 	Draft     bool     `json:"draft"`
 	Revision  int64    `json:"revision"`
+	Campaign  *string  `json:"campaign"`
+	Campaigns []string `json:"campaigns"`
+}
+
+func (t *Tool) campaignOptions(ctx context.Context, storedWorld, email string) (string, map[string]string) {
+	if t.Campaigns == nil {
+		return "", nil
+	}
+	return t.Campaigns.Options(ctx, storedWorld, email)
 }
 
 // writeGroup answers with r's group, whose memberships are all current.
-func writeGroup(w http.ResponseWriter, r store.FoundryRecap) {
+func writeGroup(w http.ResponseWriter, r store.FoundryRecap, current string, byName map[string]string) {
 	out := groupJSON{
 		Name:      r.Name,
 		Members:   []string{},
@@ -267,7 +288,15 @@ func writeGroup(w http.ResponseWriter, r store.FoundryRecap) {
 		Published: r.Shown != nil,
 		Draft:     r.Draft != store.RecapCard{},
 		Revision:  r.Revision,
+		Campaigns: make([]string, 0, len(byName)),
 	}
+	if current != "" {
+		out.Campaign = &current
+	}
+	for name := range byName {
+		out.Campaigns = append(out.Campaigns, name)
+	}
+	slices.Sort(out.Campaigns)
 	for _, m := range r.Members {
 		out.Members = append(out.Members, m.Email)
 	}
@@ -276,7 +305,8 @@ func writeGroup(w http.ResponseWriter, r store.FoundryRecap) {
 }
 
 func (t *Tool) group(w http.ResponseWriter, r *http.Request) {
-	if _, ok := t.allow(w, r, members.Grant); !ok {
+	m, ok := t.allow(w, r, members.Grant)
+	if !ok {
 		return
 	}
 	recap, ok := t.recap(w, r)
@@ -285,8 +315,8 @@ func (t *Tool) group(w http.ResponseWriter, r *http.Request) {
 	}
 	// A place that a later invitation of the address does not have is left out.
 	var now []store.RecapMember
-	for _, m := range append(recap.Members, recap.Writer) {
-		live, err := t.Store.GetMember(r.Context(), m.Email)
+	for _, each := range append(recap.Members, recap.Writer) {
+		live, err := t.Store.GetMember(r.Context(), each.Email)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 		case err != nil:
@@ -296,11 +326,33 @@ func (t *Tool) group(w http.ResponseWriter, r *http.Request) {
 			now = append(now, store.NewRecapMember(live.Email, live.Generation))
 		}
 	}
-	recap.Members = slices.DeleteFunc(recap.Members, func(m store.RecapMember) bool { return !slices.Contains(now, m) })
+	recap.Members = slices.DeleteFunc(recap.Members, func(each store.RecapMember) bool { return !slices.Contains(now, each) })
 	if !slices.Contains(now, recap.Writer) {
 		recap.Writer = store.RecapMember{}
 	}
-	writeGroup(w, recap)
+	cur, byName := t.campaignOptions(r.Context(), recap.World, m.Email)
+	writeGroup(w, recap, cur, byName)
+}
+
+// sentCampaign distinguishes an absent campaign field from an explicit null or
+// a chosen campaign name on POST /api/lobby/recap.
+type sentCampaign struct {
+	set  bool
+	name *string
+}
+
+func (c *sentCampaign) UnmarshalJSON(data []byte) error {
+	c.set = true
+	if bytes.Equal(data, []byte("null")) {
+		c.name = nil
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	c.name = &s
+	return nil
 }
 
 func (t *Tool) setGroup(w http.ResponseWriter, r *http.Request) {
@@ -309,10 +361,11 @@ func (t *Tool) setGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var sent struct {
-		Revision *int64    `json:"revision"`
-		Name     *string   `json:"name"`
-		Members  *[]string `json:"members"`
-		Writer   *string   `json:"writer"`
+		Revision *int64       `json:"revision"`
+		Name     *string      `json:"name"`
+		Members  *[]string    `json:"members"`
+		Writer   *string      `json:"writer"`
+		Campaign sentCampaign `json:"campaign"`
 	}
 	if !decode(w, r, &sent) {
 		return
@@ -326,6 +379,26 @@ func (t *Tool) setGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	to := store.RecapGroupSettings{Name: *sent.Name}
+	var (
+		cur    string
+		byName map[string]string
+		loaded bool
+	)
+	switch {
+	case !sent.Campaign.set:
+		to.World = recap.World
+	case sent.Campaign.name == nil:
+		to.World = ""
+	default:
+		cur, byName = t.campaignOptions(r.Context(), recap.World, m.Email)
+		loaded = true
+		world, ok := byName[*sent.Campaign.name]
+		if !ok {
+			badBody(w)
+			return
+		}
+		to.World = world
+	}
 	for _, email := range *sent.Members {
 		place, ok := t.membership(w, r, email)
 		if !ok {
@@ -344,8 +417,17 @@ func (t *Tool) setGroup(w http.ResponseWriter, r *http.Request) {
 		t.refuse(w, "change the group", err)
 		return
 	}
+	switch {
+	case !loaded:
+		cur, byName = t.campaignOptions(r.Context(), next.World, m.Email)
+	case next.World == recap.World:
+	case recap.World == "":
+		cur = *sent.Campaign.name
+	default:
+		cur, byName = t.campaignOptions(r.Context(), next.World, m.Email)
+	}
 	t.Log.Info("recap: group changed", "members", len(next.Members))
-	writeGroup(w, next)
+	writeGroup(w, next, cur, byName)
 }
 
 // membership is the one this address has now. It answers the request itself

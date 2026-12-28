@@ -1200,25 +1200,25 @@ func TestRecapOwnerNamesTheGroup(t *testing.T) {
 	s.lanternRoad(store.RecapPublished)
 	revision := s.stored().Revision
 	s.want("the group", s.ask(recapOwner, getGroup, store.RecapCard{}), http.StatusOK,
-		fmt.Sprintf(`{"name":"Lantern Road","members":["%s","%s","%s","%s"],"writer":"%s","published":true,"draft":true,"revision":%d}`, juniper, marlow, okon, tamsin, juniper, revision))
+		fmt.Sprintf(`{"name":"Lantern Road","members":["%s","%s","%s","%s"],"writer":"%s","published":true,"draft":true,"revision":%d,"campaign":null,"campaigns":[]}`, juniper, marlow, okon, tamsin, juniper, revision))
 
 	// Addresses are read as sign-in reads them, once each, and the name is tidied.
 	got := s.changeGroup("  The \n Hollow   Bell "+strings.Repeat("x", 80), []string{"  Tamsin@Example.test ", juniper, tamsin}, "JUNIPER@example.test")
 	s.want("a change", got, http.StatusOK,
-		fmt.Sprintf(`{"name":"The Hollow Bell %s","members":["%s","%s"],"writer":"%s","published":true,"draft":true,"revision":%d}`, strings.Repeat("x", 44), juniper, tamsin, juniper, revision+1))
+		fmt.Sprintf(`{"name":"The Hollow Bell %s","members":["%s","%s"],"writer":"%s","published":true,"draft":true,"revision":%d,"campaign":null,"campaigns":[]}`, strings.Repeat("x", 44), juniper, tamsin, juniper, revision+1))
 	s.want("a player who left the group", s.recapFor(marlow), http.StatusOK, noRecap)
 	s.want("a player who stays", s.recapFor(tamsin), http.StatusOK, shownTo(recapSession11, false))
 
 	// A writer may be outside the group and without Foundry.
 	s.want("nobody in the group", s.changeGroup("", []string{}, okon), http.StatusOK,
-		fmt.Sprintf(`{"name":"","members":[],"writer":"%s","published":false,"draft":false,"revision":%d}`, okon, revision+2))
+		fmt.Sprintf(`{"name":"","members":[],"writer":"%s","published":false,"draft":false,"revision":%d,"campaign":null,"campaigns":[]}`, okon, revision+2))
 	s.wantCode("that writer", s.ask(okon, getDraft, store.RecapCard{}), "403 no_access")
 
 	s.people(map[string][]string{recapOwner: {"lobby-admin"}})
-	s.want("a site with no recap", s.ask(recapOwner, getGroup, store.RecapCard{}), http.StatusOK, `{"name":"","members":[],"writer":"","published":false,"draft":false,"revision":0}`)
+	s.want("a site with no recap", s.ask(recapOwner, getGroup, store.RecapCard{}), http.StatusOK, `{"name":"","members":[],"writer":"","published":false,"draft":false,"revision":0,"campaign":null,"campaigns":[]}`)
 	s.want("its first change", s.changeGroup("Lantern Road", nil, ""), http.StatusBadRequest, `{"code":"bad_request","message":"the change couldn't be read"}`)
 	s.want("its first change", s.changeGroup("Lantern Road", []string{recapOwner}, ""), http.StatusOK,
-		fmt.Sprintf(`{"name":"Lantern Road","members":["%s"],"writer":"","published":false,"draft":false,"revision":1}`, recapOwner))
+		fmt.Sprintf(`{"name":"Lantern Road","members":["%s"],"writer":"","published":false,"draft":false,"revision":1,"campaign":null,"campaigns":[]}`, recapOwner))
 }
 
 func TestRecapOwnerCanNameOnlyCurrentMembers(t *testing.T) {
