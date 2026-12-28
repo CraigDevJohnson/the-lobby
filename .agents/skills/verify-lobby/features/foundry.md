@@ -364,7 +364,7 @@ lobby-verify browser click --role button --name "Publish these changes"
 lobby-verify browser expect --role paragraph --text "Your group sees exactly this."
 ```
 
-- **A save that fails** (`fd-recap-fail`). The Access stand-in answers the draft's route with an error page, as Cloudflare does when the site fails. The words stay in the form, and **Try again** saves them once the site answers.
+- **A save that fails** (`fd-recap-fail`). The Access stand-in answers the draft's route with an error page, as Cloudflare does when the site fails. On two tab returns the identity check also fails. The page hides the writer’s form until it knows who is back. The same writer gets the unsaved words back and can save them with **Try again**.
 
 ```sh
 CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"
@@ -374,6 +374,16 @@ lobby-verify browser expect --role status --text "We couldn't save your draft. Y
 lobby-verify browser expect --role textbox --name "Open question" --value "Who drew the map, and why was it left in the bell?"
 lobby-verify browser expect --role button --name "Publish these changes" --state disabled
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/draft-forwarded"
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/me-page?status=502"
+lobby-verify browser return
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify browser expect --role heading --name "Write the recap" --absent
+lobby-verify browser return
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify browser expect --role heading --name "Write the recap" --absent
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/me-forwarded"
+lobby-verify browser return
+lobby-verify browser expect --role textbox --name "Open question" --value "Who drew the map, and why was it left in the bell?"
 lobby-verify browser click --role button --name "Try again"
 lobby-verify browser expect --role paragraph --text "Draft saved." --state focused
 lobby-verify browser click --role button --name "Publish these changes"
@@ -395,9 +405,16 @@ lobby-verify browser click --role button --name "Publish session 11"
 lobby-verify browser expect --role heading --name "Previously on…"
 ```
 
-- **Who sees the card** (`fd-recap`). A player in the group sees the published recap, without the form. A Member outside the group sees neither. Check an old admin-only record too, now that there is a card to read.
+- **Who sees the card** (`fd-recap`). On a fresh page, the writer can read the card while the identity check fails. The editor waits until the page knows whose draft to open. A player in the group sees only the card. A Member outside the group sees neither. Check an old admin-only record too.
 
 ```sh
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/me-page?status=502"
+lobby-verify browser open /foundry
+lobby-verify browser expect --role heading --name "Previously on…"
+lobby-verify browser expect --role heading --name "Write the recap" --absent
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/me-forwarded"
+lobby-verify browser return
+lobby-verify browser expect --role textbox --name "Open question" --value "Who drew the map, and why was it left in the bell?"
 become bexley@example.test
 lobby-verify browser expect --text "recap" --absent
 lobby-verify browser expect --text "Previously on" --absent

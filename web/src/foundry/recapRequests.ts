@@ -132,6 +132,7 @@ export function createRecapRequests(show: (recap: Recap) => void) {
 
   return {
     read,
+    readPlayers,
     edit(part: Part, value: string) {
       typedAt = Date.now();
       apply({ type: "edit", part, value });

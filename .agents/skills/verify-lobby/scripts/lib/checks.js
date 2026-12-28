@@ -15,10 +15,11 @@ const { spawn, spawnSync } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 const { ROOT, sleep } = require("./run");
 const { launchBrowser } = require("./browser");
+const { find } = require("./aria");
 const { look } = require("./fit");
 const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
-const { panels, stays, shown, left, returned, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
+const { panels, stays, shown, left, returned, until, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
 const { answered } = require("./recap");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
@@ -1293,7 +1294,7 @@ async function recap(bench) {
 // real grant changes. Count what the live region says, including repeats.
 async function controls(bench) {
   const backend = await bench.standIn("foundry-stand-in", null);
-  const { edge, signedIn, invite } = await siteFor(bench, { FOUNDRY: backend.url });
+  const { edge, signedIn, invite, callAs } = await siteFor(bench, { FOUNDRY: backend.url });
   const host = "host@example.test";
   const session = await signedIn(host, "foundry", "foundry-admin");
   const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
@@ -1399,6 +1400,38 @@ async function controls(bench) {
   invite(host, "foundry");
   const stop = await press("Nobody is, stop");
   bench.is("controls: refusing Stop keeps joining and closes the question", has("403 POST /api/foundry/server/stop") && await lost(stop, 4));
+
+  // A failed identity check hides the writer's form without abandoning it.
+  const owner = await signedIn("owner@example.test", "lobby-admin");
+  await callAs(owner)("POST", "/api/lobby/recap", { revision: 0, name: "Lantern Road", members: [host], writer: host });
+  await restore();
+  const turn = (name) => ask(edge.url, "POST", `/cdn-cgi/stand-in/${name}`);
+  const guarded = () => view.read('!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))');
+  const words = "Who drew the map?";
+  const [field] = find(await page.tree(), { role: "textbox", name: "Open question" });
+  await turn("draft-page?status=502");
+  if (field) await page.fill(field, words);
+  bench.is("controls: control, a failed draft save keeps the writer's words",
+    field && await until(page, 'document.body.textContent.includes("Your words are still here.")') && await guarded());
+  await turn("draft-forwarded");
+  await turn("me-page?status=502");
+  const unknown = await back();
+  bench.is("controls: unknown identity hides the editor and guards the unsaved draft",
+    player(unknown) && !unknown.includes("Write the recap") && await guarded());
+  await turn("me-forwarded");
+  const recovered = await back();
+  const saved = await press("Try again");
+  bench.is("controls: the same writer can save the original words after an inconclusive check",
+    recovered.includes(words) && saved.includes("Draft saved.") && !(await guarded()) &&
+    (await callAs(session)("GET", "/api/foundry/recap/draft")).draft?.open_question === words);
+
+  await turn("me-page?status=502");
+  await page.reload();
+  const first = await read();
+  await turn("me-forwarded");
+  const identified = await back();
+  bench.is("controls: a new editor waits for a confirmed identity",
+    player(first) && !first.includes("Write the recap") && identified.includes(words));
   await view.close();
 }
 

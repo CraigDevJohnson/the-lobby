@@ -95,7 +95,7 @@ const RECHECKED_MS = 10_000;
 const RETURN_GRACE_MS = 2000;
 
 export function Foundry() {
-  const [visit, setVisit] = useState<{ held: Access; lost: boolean }>();
+  const [visit, setVisit] = useState<{ held: Access; lost: boolean; recapFor?: string | null }>();
   const admin = visit?.held?.admin === true;
   const [view, setView] = useState<View>({ kind: "checking" });
   const [picture, setPicture] = useState<Picture>(EMPTY);
@@ -164,7 +164,9 @@ export function Foundry() {
       shown.current = availability(current.current, Date.now());
       setPicture(current.current);
     }
-    setVisit({ held, lost });
+    // An inconclusive check takes the controls away, but says nothing
+    // about who owns the unsaved draft.
+    setVisit((last) => ({ held, lost, recapFor: held ? held.email : last?.recapFor }));
   }));
 
   // Only the newest answer may change the card. Say a refusal and the
@@ -560,7 +562,7 @@ export function Foundry() {
           </div>
         )}
         {visit && visit.held?.player !== false && view.kind !== "denied" && view.kind !== "signed-out" && (
-          <GroupRecap key={visit.held?.email} visible={view.kind === "foundry"} />
+          <GroupRecap key={visit.recapFor} visit={visit} visible={view.kind === "foundry"} />
         )}
 
         <p className="visually-hidden" role="status">

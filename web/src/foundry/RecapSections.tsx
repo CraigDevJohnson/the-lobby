@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Confirm } from "../Confirm";
 import { holdDraft } from "../minecraft/draftGuard";
-import { useShownAgain } from "../minecraft/useShownAgain";
+import type { Access } from "./api";
 import { when } from "./logic";
 import {
   canPublish,
@@ -35,21 +35,26 @@ import { createRecapRequests, type RecapRequests } from "./recapRequests";
 
 // Keep the writer's work across status checks, including a temporary
 // access problem. A different Member gets a fresh component.
-export function GroupRecap({ visible }: { visible: boolean }) {
+export function GroupRecap({ visit, visible }: {
+  visit: { held: Access; recapFor?: string | null };
+  visible: boolean;
+}) {
   const [recap, setRecap] = useState(START);
   const [requests] = useState(() => createRecapRequests(setRecap));
 
+  // After an inconclusive check, hide the previous Member's work.
+  // On first load the card can open, but the editor needs an owner.
+  const paused = visit.held === null && !!visit.recapFor;
   useEffect(() => {
-    void requests.read();
-    return requests.stop;
-  }, [requests]);
-
-  useShownAgain(() => void requests.read());
+    if (visit.held) void requests.read();
+    else if (!paused) void requests.readPlayers();
+  }, [requests, visit, paused]);
+  useEffect(() => requests.stop, [requests]);
 
   const holds = unsaved(recap);
   useEffect(() => (holds ? holdDraft() : undefined), [holds]);
 
-  return visible ? <RecapSections recap={recap} requests={requests} /> : null;
+  return visible && !paused ? <RecapSections recap={recap} requests={requests} /> : null;
 }
 
 export function RecapSections({ recap, requests }: { recap: Recap; requests: RecapRequests }) {
