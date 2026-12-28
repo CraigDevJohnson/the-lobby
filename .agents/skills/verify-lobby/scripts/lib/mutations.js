@@ -32,6 +32,7 @@ const GROUPS = "web/vite.config.ts";
 const SHELL = "web/index.html";
 const FIRST = "lib/first.js";
 const WEBKIT = "lib/webkit.js";
+const WORKER = "edge/busy-page/worker.js";
 
 // Behavior-based mutations applied at the Access stand-in's HTTP boundary for
 // front-page routing, notices and stale-session checks without coupling to Go
@@ -167,6 +168,16 @@ const MUTATIONS = [
   [WEBKIT, "parseInt(release, 10) < 23", "false", "helper: skips WebKit's checks on an older macOS, and says why"],
 
   ...shared,
+
+  [WORKER, ' || response.headers.has("X-Lobby-Response")', "", "busy: passes a site-written 503 through untouched"],
+  [
+    WORKER,
+    'const replacement = busyResponse(path === "/signin", answer.headers);',
+    'const replacement = new Response(request.url + busyHtml(false), { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });',
+    "busy: busy page HTML and logs hold no part of the request URL",
+  ],
+  [WORKER, '  "/wish",\n', "", "busy: every page address and /signin shows the busy page in Chromium"],
+  [WORKER, "location.reload();</script>", "location.reload(); setTimeout(() => location.reload(), 250);</script>", "busy: does not reload automatically or loop while the site stays full"],
 
   // ---- the Access stand-in
   [ACCESS, 'url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || !url.port', "false", "access: will not start for a target off this computer"],

@@ -21,6 +21,7 @@ const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
 const { panels, stays, shown, left, returned, until, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
 const { answered } = require("./recap");
+const { busy } = require("./busy");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
 const { open } = require("./local");
@@ -45,18 +46,21 @@ const agent = new http.Agent({ keepAlive: true, maxSockets: 4 });
 
 // One request, sent as it is written: the path is not tidied on the way. Host
 // is the address it goes to, unless a header says otherwise.
-function ask(address, method, route, { headers = {}, body } = {}, again = true) {
+function ask(address, method, route, { headers = {}, body, binary = false } = {}, again = true) {
   const { hostname, port, host } = new URL(address);
   return new Promise((resolve) => {
     const req = http.request({ host: hostname, port, method, path: route, headers: { Host: host, ...headers }, agent, timeout: 10000 }, (res) => {
       const chunks = [];
       res.on("data", (chunk) => chunks.push(chunk));
-      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString() }));
+      res.on("end", () => {
+        const bytes = Buffer.concat(chunks);
+        resolve({ status: res.statusCode, headers: res.headers, body: binary ? bytes : bytes.toString() });
+      });
     });
     req.on("timeout", () => req.destroy(new Error("timeout")));
     req.on("error", (error) => {
       // The other end had closed a kept connection in the meantime: the request never arrived.
-      if (again && req.reusedSocket && error.code === "ECONNRESET") resolve(ask(address, method, route, { headers, body }, false));
+      if (again && req.reusedSocket && error.code === "ECONNRESET") resolve(ask(address, method, route, { headers, body, binary }, false));
       else resolve({ status: 0, headers: {}, body: error.message });
     });
     req.end(body);
@@ -1419,9 +1423,9 @@ async function controls(bench) {
 
 // ---- a first view, with nothing kept anywhere, and a refused file ------------------
 
-// The site's Lambda answers five requests at once and API Gateway refuses the
-// rest. The first answer of each of the five takes longest, since it has to
-// start. In the second, other people's requests have three of the five.
+// The local five-slot budget reserves half the site's ten slots for others.
+// The first answer in each slot includes startup. The second case leaves
+// this page only two of the five slots.
 const LAMBDA = "hold=400&warm=20&jitter=20";
 const AT_A_TIME = 5;
 const LIMITS = [
@@ -2236,7 +2240,10 @@ async function front(bench) {
   );
 }
 
-const SECTIONS = { access, table, store, site, front, soccer, minecraft, foundry, helper, fit, waiting, recap, controls, first, reads, refused, webkit };
+const SECTIONS = {
+  access, table, store, site, front, soccer, minecraft, foundry, helper, fit, waiting, recap, controls, first, reads, refused, webkit,
+  busy: (bench) => busy(bench, { ask, cookie, edgeFor, siteFor, aim, madeUp }),
+};
 
 // check runs the sections against the scripts in one folder, and returns each
 // check's name with whether it held.

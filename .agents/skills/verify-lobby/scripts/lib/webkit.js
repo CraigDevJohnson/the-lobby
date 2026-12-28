@@ -72,9 +72,9 @@ async function launchWebKit(program, folder, logFile, started, preferences = pat
     });
   return {
     // early is a script that every page of the view runs before its own.
-    async view(address, early = "") {
+    async view(address, early = "", cookies = {}) {
       const view = `${++views}`;
-      await order({ view, open: address, early });
+      await order({ view, open: address, early, cookies });
       return {
         read: async (expression) => JSON.parse(await order({ view, read: `JSON.stringify(${expression})` })),
         close: () => order({ view, close: true }),
