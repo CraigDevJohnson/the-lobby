@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Wish Lists now keeps a separate secret so the purchase and hold records alone don't reveal which Member bought or held a gift (#466).
 - The daily Google Calendar and iCloud Calendar updates now continue with the next Member when one Member's schedule cannot be read (#419).
 - The VIP Lobby now calls each destination a Cabinet. Invites list each Cabinet once, explain any admin access beside it and give **Manage Lobby** its own link (#443).
 - The VIP Lobby shows one tile per destination. Open Foundry or Minecraft Launcher to use its admin controls. Members with Lobby Admin access can choose **Manage Lobby** beside **Your devices** (#442).

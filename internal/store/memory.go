@@ -644,6 +644,29 @@ func (m *Memory) ReleaseWishHold(_ context.Context, target WishList, shopper Wis
 	return m.changeWish(holdChange(target, shopper, h, WishList.released))
 }
 
+func (m *Memory) RekeyWishLists(_ context.Context, keys map[string]string, write bool) (WishRekey, error) {
+	clean, known := cleanRekeyKeys(keys)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out WishRekey
+	for key, l := range m.wishes {
+		out.ListsRead++
+		next, moved := l.adoptAll(clean)
+		if moved != (Moved{}) {
+			out.ListsChanged++
+			out.UnitsMoved += moved.Units
+			out.HoldsMoved += moved.Holds
+			if write {
+				m.wishes[key] = next.clone()
+			}
+		}
+		unknown := next.unknownKeys(known)
+		out.UnknownUnits += unknown.Units
+		out.UnknownHolds += unknown.Holds
+	}
+	return out, nil
+}
+
 func (m *Memory) GetSharedWishList(_ context.Context, token string) (WishList, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

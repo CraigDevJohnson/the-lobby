@@ -179,6 +179,10 @@ func (t *Tool) setEditors(w http.ResponseWriter, r *http.Request) {
 		}
 		editors = append(editors, e)
 	}
+	buyer, ok := t.memberShopper(w, r, m)
+	if !ok {
+		return
+	}
 	saved, err := t.Store.SetWishCoEditors(r.Context(), by, target.list(), editors)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -189,7 +193,7 @@ func (t *Tool) setEditors(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.Log.Info("wish lists: co-editors set", "count", len(saved.Editors))
-	out := shown(saved, m, t.now())
+	out := shown(saved, m, buyer, t.now())
 	if out.Editors, err = t.showEditors(r.Context(), saved, m, lists); err != nil {
 		t.unavailable(w, "read co-editors", err)
 		return

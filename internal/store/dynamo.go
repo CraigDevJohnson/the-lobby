@@ -1283,6 +1283,99 @@ func (d *Dynamo) ReleaseWishHold(ctx context.Context, target WishList, shopper W
 	return d.changeWish(ctx, "release wish hold", c, err)
 }
 
+func (d *Dynamo) RekeyWishLists(ctx context.Context, keys map[string]string, write bool) (WishRekey, error) {
+	clean, known := cleanRekeyKeys(keys)
+	type scanned struct {
+		key  string
+		list WishList
+	}
+	var lists []scanned
+	holds := map[string]map[string]map[string]int64{}
+	p := dynamodb.NewScanPaginator(d.client, &dynamodb.ScanInput{
+		TableName:                 aws.String(d.table),
+		ConsistentRead:            aws.Bool(true),
+		FilterExpression:          aws.String("#kind = :wish OR #kind = :holds"),
+		ExpressionAttributeNames:  map[string]string{"#kind": "kind"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{":wish": &types.AttributeValueMemberS{Value: "wish"}, ":holds": &types.AttributeValueMemberS{Value: "wishholds"}},
+	})
+	for p.HasMorePages() {
+		page, err := p.NextPage(ctx)
+		if err != nil {
+			return WishRekey{}, fmt.Errorf("rekey wish: %w", err)
+		}
+		for _, raw := range page.Items {
+			kind, _ := raw["kind"].(*types.AttributeValueMemberS)
+			switch {
+			case kind == nil:
+			case kind.Value == "wish":
+				var it wishItem
+				if err := attributevalue.UnmarshalMap(raw, &it); err != nil {
+					return WishRekey{}, fmt.Errorf("rekey wish: %w", err)
+				}
+				l, err := it.list()
+				if err != nil {
+					return WishRekey{}, fmt.Errorf("rekey wish: %w", err)
+				}
+				lists = append(lists, scanned{key: it.ID, list: l})
+			case kind.Value == "wishholds":
+				var it wishHoldsItem
+				if err := attributevalue.UnmarshalMap(raw, &it); err != nil {
+					return WishRekey{}, fmt.Errorf("rekey wish: %w", err)
+				}
+				holds[it.ID] = it.Holds
+			}
+		}
+	}
+	var out WishRekey
+	for _, entry := range lists {
+		l := entry.list
+		l.Holds = holds[wishHoldsKey(entry.key)]
+		next, moved := l.adoptAll(clean)
+		if !write || moved == (Moved{}) {
+			out.ListsRead++
+			if moved != (Moved{}) {
+				out.ListsChanged++
+				out.UnitsMoved += moved.Units
+				out.HoldsMoved += moved.Holds
+			}
+			unknown := next.unknownKeys(known)
+			out.UnknownUnits += unknown.Units
+			out.UnknownHolds += unknown.Holds
+			continue
+		}
+		var (
+			present        bool
+			listMoved, unk Moved
+		)
+		c := wishChange{
+			keys: []string{entry.key},
+			apply: changeOneList(func(stored WishList) (WishList, error) {
+				if stored.ID == "" {
+					present, listMoved, unk = false, Moved{}, Moved{}
+					return stored, nil
+				}
+				updated, m := stored.adoptAll(clean)
+				present, listMoved, unk = true, m, updated.unknownKeys(known)
+				return updated, nil
+			}),
+		}
+		if _, err := d.changeWish(ctx, "rekey wish", c, nil); err != nil {
+			return WishRekey{}, err
+		}
+		if present {
+			out.ListsRead++
+			if listMoved != (Moved{}) {
+				out.ListsChanged++
+				out.UnitsMoved += listMoved.Units
+				out.HoldsMoved += listMoved.Holds
+			}
+			out.UnknownUnits += unk.Units
+			out.UnknownHolds += unk.Holds
+		}
+	}
+	return out, nil
+}
+
 func (d *Dynamo) GetSharedWishList(ctx context.Context, token string) (WishList, error) {
 	if token == "" {
 		return WishList{}, ErrNotFound

@@ -73,6 +73,13 @@ type Config struct {
 	// but emails nobody about it (ADR 0017, ADR 0022).
 	SMTPParameters string
 	InviteFrom     string // INVITE_FROM
+	// WISH_PARAMETERS: the Parameter Store path, ending in "/", under which
+	// Wish Lists' buyer-key SecureString lives (32 random bytes in standard
+	// base64). WISH_BUYER_KEY holds that value directly for local runs,
+	// verify-lobby and tests. Setting both refuses to start. With neither set,
+	// Wish Lists warns once and uses unkeyed Member buyer keys.
+	WishParameters string
+	WishBuyerKey   string
 	// The family device profiles (internal/profile): the two Gateway DNS
 	// locations' DNS over HTTPS endpoints and the account's Gateway root
 	// certificate as PEM. Unset means not configured yet.
@@ -104,6 +111,8 @@ func ConfigFromEnv() Config {
 		GoogleParameters: os.Getenv("GOOGLE_PARAMETERS"),
 		SMTPParameters:   os.Getenv("SMTP_PARAMETERS"),
 		InviteFrom:       os.Getenv("INVITE_FROM"),
+		WishParameters:   os.Getenv("WISH_PARAMETERS"),
+		WishBuyerKey:     os.Getenv("WISH_BUYER_KEY"),
 		KidsDoHURL:       os.Getenv("KIDS_DOH_URL"),
 		AdultsDoHURL:     os.Getenv("ADULTS_DOH_URL"),
 		GatewayRootCA:    os.Getenv("GATEWAY_ROOT_CA_PEM"),
@@ -233,7 +242,11 @@ func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) 
 	(&recap.Tool{Store: st, Current: h.CurrentMember, Log: log}).Routes(r)
 	// Wish Lists keeps the family's lists and their share settings in this
 	// environment's own table (ADR 0019).
-	newWish(h, st, log).Routes(r)
+	wishTool, err := newWish(cfg, h, st, log)
+	if err != nil {
+		return nil, err
+	}
+	wishTool.Routes(r)
 	family, err := newDevices(ctx, cfg, log)
 	if err != nil {
 		return nil, err
@@ -326,15 +339,90 @@ func newMembers(cfg Config, h *web.Handler, st store.Store, launcher *minecraft.
 	return tool
 }
 
-func newWish(h *web.Handler, st store.Store, log *slog.Logger) *wish.Tool {
+func newWish(cfg Config, h *web.Handler, st store.Store, log *slog.Logger) (*wish.Tool, error) {
+	buyerKey, err := WishBuyerKey(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if buyerKey == nil {
+		log.Warn("WISH_PARAMETERS and WISH_BUYER_KEY are unset: Wish Lists uses unkeyed buyer keys")
+	}
 	return &wish.Tool{
 		Store:         st,
 		Check:         h.CurrentMember,
 		SecureCookies: h.Env != "local",
 		Log:           log,
 		FindImage:     linkimage.New().Find,
+		BuyerKey:      buyerKey,
 		// Whose wish? is a trial that production leaves out (#350).
 		Game: h.Env != "prod",
+	}, nil
+}
+
+// WishBuyerKey returns the reader for Wish Lists' buyer-key secret from cfg:
+// WISH_PARAMETERS (Parameter Store, read lazily on first need and kept only
+// after a good read), WISH_BUYER_KEY (direct base64 for local runs and tests),
+// or nil when neither is set. Setting both is an error.
+func WishBuyerKey(cfg Config) (func(context.Context) (wish.Secret, error), error) {
+	switch {
+	case cfg.WishParameters != "" && cfg.WishBuyerKey != "":
+		return nil, errors.New("WISH_PARAMETERS and WISH_BUYER_KEY cannot both be set")
+	case cfg.WishBuyerKey != "":
+		key, err := wish.ParseSecret(cfg.WishBuyerKey)
+		if err != nil {
+			return nil, fmt.Errorf("WISH_BUYER_KEY: %w", err)
+		}
+		return func(context.Context) (wish.Secret, error) { return key, nil }, nil
+	case cfg.WishParameters != "":
+		return wishBuyerKey(cfg.WishParameters), nil
+	default:
+		return nil, nil
+	}
+}
+
+func wishBuyerKey(path string) func(context.Context) (wish.Secret, error) {
+	return cacheWishBuyerKey(func(ctx context.Context) (wish.Secret, error) {
+		awscfg, err := awsconfig.LoadDefaultConfig(ctx)
+		if err != nil {
+			return wish.Secret{}, fmt.Errorf("aws config: %w", err)
+		}
+		name := path + "buyer-key"
+		out, err := ssm.NewFromConfig(awscfg).GetParameters(ctx, &ssm.GetParametersInput{
+			Names:          []string{name},
+			WithDecryption: aws.Bool(true),
+		})
+		if err != nil {
+			return wish.Secret{}, fmt.Errorf("read the wish buyer key: %w", err)
+		}
+		if len(out.InvalidParameters) > 0 {
+			return wish.Secret{}, fmt.Errorf("the wish buyer key isn't set: missing %s", strings.Join(out.InvalidParameters, ", "))
+		}
+		for _, p := range out.Parameters {
+			if aws.ToString(p.Name) == name {
+				return wish.ParseSecret(aws.ToString(p.Value))
+			}
+		}
+		return wish.Secret{}, fmt.Errorf("the wish buyer key isn't set: missing %s", name)
+	})
+}
+
+func cacheWishBuyerKey(read func(context.Context) (wish.Secret, error)) func(context.Context) (wish.Secret, error) {
+	var (
+		mu  sync.Mutex
+		got *wish.Secret
+	)
+	return func(ctx context.Context) (wish.Secret, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if got != nil {
+			return *got, nil
+		}
+		key, err := read(ctx)
+		if err != nil {
+			return wish.Secret{}, err
+		}
+		got = &key
+		return key, nil
 	}
 }
 

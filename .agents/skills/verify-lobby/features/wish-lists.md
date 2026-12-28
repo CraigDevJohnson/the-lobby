@@ -22,6 +22,7 @@ A Member with the Wish Lists grant keeps a list of gift ideas, sees the family's
 - `wish-purchase-taken` refuses to mark a wish that another shopper has marked since the page was opened.
 - `wish-find` shows a shopper, under **Find a gift** in the family picker, the active wishes they can buy on every list but their own, never a Received one, starting on Available. Budget, Occasion, search and purchase status hold across every list, so Under $25 leaves out untagged wishes even on a list with no match, and a wish for two with one bought stays. **Show in list** opens the right list, two lists holding one wish ID included, with focus on that wish, and **Back to Find a gift** brings back the same search, read again after a purchase, an empty match included. A list deleted with its Member never shows.
 - `wish-game` shows the family a wish, then reveals its list name. Keyboard play keeps purchase details off the shared screen.
+- `wish-buyer-key` stores signed-in shoppers' purchase marks and holds under keyed buyer keys so the table stand-in alone names no Member, keeps pre-rekey marks and holds owned by their shopper, rewrites them with `site wish rekey` (with `--check` printing counts only, writing nothing and exiting 1 while work remains), and leaves the recipient's view unchanged byte for byte.
 - `wish-focus` keeps keyboard focus where a person can go on from. A closed panel gives it back to the control that opened it, or to the list's heading when that control is gone, and a wish's form, which opens in the wish's place, gives it back to that wish or the nearest one shown. Save keeps it while the site is slow to answer, and nothing in the panel changes, closes or is sent again until the answer comes. A refused Purchase mark gives focus to its problem on `/wish` and on a Share link, and the problem keeps it when the list read again takes the button away. In Your purchases, one that takes its control away gives focus to the problem, and one that leaves its control keeps focus there.
 
 ## How to get to it (user POV)
@@ -699,7 +700,106 @@ lobby-verify browser click --role button --name "Cancel"
 lobby-verify browser expect --role paragraph --text "Also edited by Craig"
 ```
 
-- **Proof.** For each sub-feature, report the control's files and the files after the action. For `wish-editors`, report Organizer's files before and after each save, Mom's and Uncle's files on Robin's list, and the two refused saves. Uncle's first page and Mom's last one show no edit controls, and Mom's page while they were an editor is the control for both. Report too the Editors panel before and after Mom and Uncle are Members, the `400` for a save that names Organizer with `choices-before.json`, `choices-after.json` and the result of `cmp`, and each form for a new list, with no **Also edited by** line, beside the page before it and after **Cancel**, which have the line. For `wish-hold`, report Holder's files before and after the hold, Buyer's, the guest's and Gardener's, the `409` of the guest's purchase request, `gardener-before.json` and `gardener-after.json` with the result of `cmp`, the files of Your purchases before and after the release, and the files of the two quantities. Say that the fixture `wish-hold-ends` moved the hold to a past instant, and that a request, not the page, was the guest's refused purchase. For `wish-purchase`, report both shoppers' files, the family's and the owner's on both pages. The owner's show nothing by themselves: the family's, with the mark on them, are their control. For `wish-added`, report the editor's files, the family's and the shopper's, the two answers the owner's page read and the four files of titles and dates that `cmp` compared. Say that the fixture `wish-added` wrote the dates of A yo-yo and A puzzle and took A ball's away. For `wish-external-links`, report the shopper's files before the links, the editor's, the family's and the shopper's with them, the editor's and the shopper's after the removal, and the answers saved as `book-links-before.json` and `links-removed.json`. For `wish-find`, report the files of the control on Gifter's own list, the default and Under $25 views, each `--state focused` check, the empty match after the purchase, Cousin's list opened from the same ID, the views after the removal, and `find-same-id.json` and `find-after-remove.json`. Say that a request saved Niece's Paint set ID on Cousin's list. For `wish-focus`, report the file of each check with `--state focused` and of the check beside it without, `puts-before.txt` and the `file` check of `site.log` after the slow save, and say that the slow save stopped the run's table stand-in with a signal.
+- **Keyed buyer keys and rekeying** (`wish-buyer-key`). Use a fresh signed-in run (`lobby-verify launch --sign-in`, keep `LOBBY_VERIFY_RUN` on every command, then `lobby-verify doctor`). Give no wish a Product link. Add the Owner and two Members with `wish`. The Owner starts a personal list with a wish of quantity 3 and a second wish. The first Member marks one unit and holds the second wish. `lobby-verify buyer-keys` reads the whole table stand-in, without asking the site, and looks everywhere in it for every Member's unkeyed SHA-256 (`"member\x00" + email + "\x00" + generation`). It prints counts only. `lobby-verify fixture wish-old-keys` puts the mark and hold back under old keys, so the recipe can show that their shopper keeps them and drive `site wish rekey`.
+
+```sh
+lobby-verify cli -- site member add owner@example.test wish lobby-admin
+lobby-verify cli -- site member add shopper1@example.test wish
+lobby-verify cli -- site member add shopper2@example.test wish
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "owner@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Start your list"
+lobby-verify browser fill --role textbox --name "Name your family will see" --value "Owner"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser expect --role status --text "List saved."
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "Kites"
+lobby-verify browser fill --role spinbutton --name "Quantity" --value "3"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser expect --role heading --name "Kites"
+lobby-verify browser click --role button --name "Add a wish"
+lobby-verify browser fill --role textbox --name "Wish title" --value "A book"
+lobby-verify browser click --role button --name "Save"
+lobby-verify browser expect --role heading --name "A book"
+lobby-verify http GET /api/wish --as-browser --expect-status 200 --save owner-rekey-before.json
+```
+
+  Shopper 1 marks one of the three Kites and holds A book. `buyer-keys` finds the unit and the hold, and no Member's unkeyed key. `site wish rekey --check` agrees: it exits 0 with nothing to move.
+
+```sh
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "shopper1@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser click --role button --name "Owner"
+lobby-verify browser select --role combobox --name "How many you bought of Kites" --option "1"
+lobby-verify browser click --role button --name "Mark purchased : Kites"
+lobby-verify browser expect --role status --text "You marked 1 purchased for Kites."
+lobby-verify browser expect --role paragraph --text "1 of 3 purchased, 1 by you" --in "region=Owner's list"
+lobby-verify browser click --role button --name "Hold for 24 hours : A book"
+lobby-verify browser expect --role status --text "Holding one of A book for you for 24 hours."
+lobby-verify browser expect --role paragraph --text "Held for you until" --in "region=Owner's list"
+lobby-verify buyer-keys --units 1 --holds 1 --old 0
+lobby-verify cli --expect-exit 0 --expect-line '^lists read: 1$' --expect-line '^lists to change: 0$' --expect-line '^units to move: 0$' --expect-line '^holds to move: 0$' --expect-line '^unknown units: 0$' --expect-line '^unknown holds: 0$' --expect-no-line '^(?!(lists read|lists to change|units to move|holds to move|unknown units|unknown holds): [0-9]+$)' -- site wish rekey --check
+```
+
+  Put the mark and hold back under old keys with the fixture. `buyer-keys` finds both, the control for the counts of 0, and Shopper 1 still owns both on `/wish`. `--check` reports 1 list, 1 unit and 1 hold, exits 1 and writes nothing. `site wish rekey` moves them. A second run moves nothing and writes nothing, and `--check` then exits 0. The old keys are gone from the table stand-in, and Shopper 1 still sees their mark and hold.
+
+```sh
+lobby-verify fixture wish-old-keys
+lobby-verify buyer-keys --units 1 --holds 1 --old 2
+lobby-verify browser open /wish
+lobby-verify browser click --role button --name "Owner"
+lobby-verify browser expect --role paragraph --text "1 of 3 purchased, 1 by you" --in "region=Owner's list"
+lobby-verify browser expect --role paragraph --text "Held for you until" --in "region=Owner's list"
+lobby-verify browser expect --role button --name "Release hold : A book" --in "region=Owner's list"
+grep -cE '"operation":"(Put|Update|Delete|TransactWrite|BatchWrite)Items?"' "$(lobby-verify where)/table-stand-in.log" > "$(lobby-verify where)/writes-before-check.txt"
+lobby-verify cli --expect-exit 1 --expect-line '^lists read: 1$' --expect-line '^lists to change: 1$' --expect-line '^units to move: 1$' --expect-line '^holds to move: 1$' --expect-line '^unknown units: 0$' --expect-line '^unknown holds: 0$' --expect-no-line '^(?!(lists read|lists to change|units to move|holds to move|unknown units|unknown holds): [0-9]+$)' -- site wish rekey --check
+grep -cE '"operation":"(Put|Update|Delete|TransactWrite|BatchWrite)Items?"' "$(lobby-verify where)/table-stand-in.log" > "$(lobby-verify where)/writes-after-check.txt"
+cmp "$(lobby-verify where)/writes-before-check.txt" "$(lobby-verify where)/writes-after-check.txt"
+lobby-verify cli --expect-exit 0 --expect-line '^lists read: 1$' --expect-line '^lists changed: 1$' --expect-line '^units moved: 1$' --expect-line '^holds moved: 1$' --expect-line '^unknown units: 0$' --expect-line '^unknown holds: 0$' --expect-no-line '^(?!(lists read|lists changed|units moved|holds moved|unknown units|unknown holds): [0-9]+$)' -- site wish rekey
+grep -cE '"operation":"(Put|Update|Delete|TransactWrite|BatchWrite)Items?"' "$(lobby-verify where)/table-stand-in.log" > "$(lobby-verify where)/writes-after-rekey.txt"
+test "$(cat "$(lobby-verify where)/writes-after-rekey.txt")" -gt "$(cat "$(lobby-verify where)/writes-after-check.txt")"
+lobby-verify cli --expect-exit 0 --expect-line '^lists read: 1$' --expect-line '^lists changed: 0$' --expect-line '^units moved: 0$' --expect-line '^holds moved: 0$' --expect-line '^unknown units: 0$' --expect-line '^unknown holds: 0$' --expect-no-line '^(?!(lists read|lists changed|units moved|holds moved|unknown units|unknown holds): [0-9]+$)' -- site wish rekey
+grep -cE '"operation":"(Put|Update|Delete|TransactWrite|BatchWrite)Items?"' "$(lobby-verify where)/table-stand-in.log" > "$(lobby-verify where)/writes-after-second.txt"
+cmp "$(lobby-verify where)/writes-after-rekey.txt" "$(lobby-verify where)/writes-after-second.txt"
+lobby-verify cli --expect-exit 0 --expect-line '^lists read: 1$' --expect-line '^lists to change: 0$' --expect-line '^units to move: 0$' --expect-line '^holds to move: 0$' --expect-line '^unknown units: 0$' --expect-line '^unknown holds: 0$' --expect-no-line '^(?!(lists read|lists to change|units to move|holds to move|unknown units|unknown holds): [0-9]+$)' -- site wish rekey --check
+lobby-verify buyer-keys --units 1 --holds 1 --old 0
+lobby-verify browser open /wish
+lobby-verify browser click --role button --name "Owner"
+lobby-verify browser expect --role paragraph --text "1 of 3 purchased, 1 by you" --in "region=Owner's list"
+lobby-verify browser expect --role paragraph --text "Held for you until" --in "region=Owner's list"
+lobby-verify browser expect --role button --name "Release hold : A book" --in "region=Owner's list"
+```
+
+  As the Owner on their own list, confirm that no purchase and no hold appear, and that `GET /api/wish` matches byte for byte the answer kept before Shopper 1 marked anything. Shopper 1's page, which shows both, is the control. The five saved outputs of `site wish rekey` and `site.log` hold no address, buyer key, list name or ID.
+
+```sh
+lobby-verify browser fresh
+lobby-verify browser open /wish
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value "owner@example.test"
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role heading --name "Kites" --in "region=Owner's list"
+lobby-verify browser expect --role paragraph --text "purchased" --in "region=Owner's list" --absent --timeout 1000
+lobby-verify browser expect --role paragraph --text "hold" --in "region=Owner's list" --absent --timeout 1000
+lobby-verify browser expect --role paragraph --text "Held" --in "region=Owner's list" --absent --timeout 1000
+lobby-verify browser expect --role button --text "Mark purchased" --in "region=Owner's list" --absent --timeout 1000
+lobby-verify browser expect --role button --text "Hold for 24 hours" --in "region=Owner's list" --absent --timeout 1000
+lobby-verify http GET /api/wish --as-browser --expect-status 200 --save owner-rekey-after.json
+cmp "$(lobby-verify where)/http/owner-rekey-before.json" "$(lobby-verify where)/http/owner-rekey-after.json"
+lobby-verify file site.log --match "@" --none
+lobby-verify file site.log --match "Owner" --none
+test "$(grep -cE '[0-9a-f]{32}' "$(lobby-verify where)/site.log")" = 0
+test "$(cat "$(lobby-verify where)"/*-cli-wish-rekey*.txt | grep -c '^lists read: 1$')" = 5
+test "$(cat "$(lobby-verify where)"/*-cli-wish-rekey*.txt | grep -cE '@|Owner|Kites|A book|[0-9a-f]{32}')" = 0
+```
+
+- **Proof.** For each sub-feature, report the control's files and the files after the action. For `wish-buyer-key`, report Shopper 1's files before the fixture, after `fixture wish-old-keys` and after `site wish rekey`, the five saved outputs of `site wish rekey`: `--check` before the fixture (exit 0) and after it (exit 1), the write, the second write and the last `--check` (exit 0), `writes-before-check.txt`, `writes-after-check.txt`, `writes-after-rekey.txt` and `writes-after-second.txt`, which show that only the first write wrote, the three `buyer-keys` lines, whose `old` goes from 0 to 2 to 0, `owner-rekey-before.json` and `owner-rekey-after.json` with `cmp`, and the `site.log` leak checks. Say that `fixture wish-old-keys` rewrote the stand-in's records straight into the table stand-in. For `wish-editors`, report Organizer's files before and after each save, Mom's and Uncle's files on Robin's list, and the two refused saves. Uncle's first page and Mom's last one show no edit controls, and Mom's page while they were an editor is the control for both. Report too the Editors panel before and after Mom and Uncle are Members, the `400` for a save that names Organizer with `choices-before.json`, `choices-after.json` and the result of `cmp`, and each form for a new list, with no **Also edited by** line, beside the page before it and after **Cancel**, which have the line. For `wish-hold`, report Holder's files before and after the hold, Buyer's, the guest's and Gardener's, the `409` of the guest's purchase request, `gardener-before.json` and `gardener-after.json` with the result of `cmp`, the files of Your purchases before and after the release, and the files of the two quantities. Say that the fixture `wish-hold-ends` moved the hold to a past instant, and that a request, not the page, was the guest's refused purchase. For `wish-purchase`, report both shoppers' files, the family's and the owner's on both pages. The owner's show nothing by themselves: the family's, with the mark on them, are their control. For `wish-added`, report the editor's files, the family's and the shopper's, the two answers the owner's page read and the four files of titles and dates that `cmp` compared. Say that the fixture `wish-added` wrote the dates of A yo-yo and A puzzle and took A ball's away. For `wish-external-links`, report the shopper's files before the links, the editor's, the family's and the shopper's with them, the editor's and the shopper's after the removal, and the answers saved as `book-links-before.json` and `links-removed.json`. For `wish-find`, report the files of the control on Gifter's own list, the default and Under $25 views, each `--state focused` check, the empty match after the purchase, Cousin's list opened from the same ID, the views after the removal, and `find-same-id.json` and `find-after-remove.json`. Say that a request saved Niece's Paint set ID on Cousin's list. For `wish-focus`, report the file of each check with `--state focused` and of the check beside it without, `puts-before.txt` and the `file` check of `site.log` after the slow save, and say that the slow save stopped the run's table stand-in with a signal.
 
 ## Gotchas
 
@@ -710,6 +810,7 @@ lobby-verify browser expect --role paragraph --text "Also edited by Craig"
 - The two refusals here are the site's. That the store holds a write to what was read, when two writes race, is not driven: the browser has one tab. `lobby-verify guards` asks the store and the table stand-in the same questions one after the other, which does not show a race either.
 - A run cannot wait a day, so `lobby-verify fixture wish-hold-ends` writes a past instant over every hold on a wish, straight into the table stand-in. It proves nothing about how long the site holds for, which the Go tests prove with a clock they set, only what the site does with a hold that has ended. The table's own removal of an expired item (TTL) is not driven.
 - A run cannot make a wish added on another day, or one saved before the site kept dates, so `lobby-verify fixture wish-added` writes those dates straight into the table stand-in. It proves nothing about how a date came to be, only what the site does with it.
+- A signed-in run always gets a random `WISH_BUYER_KEY` and writes keyed buyer keys, so `lobby-verify fixture wish-old-keys` rewrites a run's keyed marks and holds back under unkeyed SHA-256 keys straight in the table stand-in to drive pre-rekey reads and `site wish rekey`. It proves nothing about how old records were created, only what the site and `site wish rekey` do with them.
 - The fixtures' instants are at midday UTC, so the page shows the same day from UTC−11 to UTC+11. The recipe writes those days as the helper's browser shows them, in US English. Today's day differs between runs and between time zones, so a check finds it by the word `Added` alone.
 - From 2027 on, A puzzle shows its year too. `Added Nov 20` still matches it then, and the check for no year asks only for this year's.
 - The order of the wishes is read from a snapshot: the titles of its level 3 headings, in page order, with the list notes' heading first. On a Share link, whose page heading is the list's own, the wishes and the list notes are level 2. The files kept for `cmp` hold the headings and the `Added` lines of the page, without their indentation.
