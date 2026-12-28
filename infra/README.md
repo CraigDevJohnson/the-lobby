@@ -41,6 +41,8 @@ The Plan token also needs Read for Zone, DNS, Access Apps and Access Identity Pr
 
 When OpenTofu creates, changes or repairs a site route, it runs [worker-quota.sh](modules/site/worker-quota.sh) with the deploy token. The [provider lacks the quota setting](https://github.com/cloudflare/terraform-provider-cloudflare/issues/1506). The script checks the route ID, pattern and Worker, sets `request_limit_fail_open` if needed and reads it back. A missing confirmation fails the apply. A change to the helper also runs this check. The provider cannot detect a manual change to the flag alone. After a dashboard edit, check **Workers Routes** for **Fail open** on the site route.
 
+**If the quota check fails**, the route may already be serving requests. Stopping the apply does not remove it. Check **Workers Routes** for the affected hostname and hold any pending production approval. If you cannot confirm **Fail open**, [revert the Worker change through the deployment pipeline](../docs/pipeline.md#rolling-back). Check that the route no longer points to the Worker after the rollback reaches that environment.
+
 The public job omits provider diagnostics. If a Workers step fails, check the dashboard and review a fresh plan privately before retrying. If Cloudflare asks for first-time Workers setup, stop and tell the Owner what it needs. Do not enable a paid plan.
 
 For the existing DNS, Access and bootstrap resources, the token also needs Zone / DNS Edit, Zone / Transform Rules Edit, Zone / Config Rules Edit, Zone / Bot Management Edit (or Zone Settings Edit on the free plan), Zone / Zone Read, and Account / Access: Apps and Policies Edit, Account / Access: Organizations, Identity Providers, and Groups Edit, all on `craigdevjohnson.com` and its account.
