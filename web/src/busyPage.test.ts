@@ -131,7 +131,7 @@ test("the document never includes a request address or asks the browser to reloa
   const logs = (["log", "warn", "error", "info", "debug"] as const).map(k => t.mock.method(console, k, () => {}));
   for (const path of ["/wish/shared", "/signin"]) {
     const html = await (await request(path + "?private=marker429", refusal())).text();
-    assert.ok(!html.includes(path) && !html.includes(site) && !html.includes("marker429"));
+    assert.doesNotMatch(html, /lobby\.example\.test|\/wish\/shared|\/signin|private=|marker429/i);
     assert.doesNotMatch(html, /http-equiv\s*=\s*["']?refresh|\b(?:setTimeout|setInterval)\b/i);
   }
   for (const log of logs) assert.equal(log.mock.callCount(), 0);
