@@ -43,7 +43,7 @@ type fakeLeague struct {
 	noFile int               // POST /calendar answers this instead, when set
 	noLink int               // POST /links and a Session link's fetch answer this instead, when set
 
-	answer func(http.ResponseWriter, string) bool // overrides a feed or games answer
+	overrideFeedOrGames func(w http.ResponseWriter, path string) (handled bool)
 }
 
 // tooMany answers as the backend does when a request holds more than most.
@@ -98,7 +98,7 @@ func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && (r.URL.Path == "/events" || r.URL.Path == "/calendar"):
 		b, _ := io.ReadAll(r.Body)
 		f.asked = append(f.asked, string(b))
-		if tooManyIn(w, b) || f.answer != nil && f.answer(w, r.URL.Path) {
+		if tooManyIn(w, b) || f.overrideFeedOrGames != nil && f.overrideFeedOrGames(w, r.URL.Path) {
 			return
 		}
 		if r.URL.Path == "/events" {
@@ -127,7 +127,7 @@ func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && r.URL.Path == "/feeds":
 		b, _ := io.ReadAll(r.Body)
 		f.feeds = append(f.feeds, string(b))
-		if f.answer != nil && f.answer(w, r.URL.Path) {
+		if f.overrideFeedOrGames != nil && f.overrideFeedOrGames(w, r.URL.Path) {
 			return
 		}
 		if f.status != 0 {
@@ -624,6 +624,11 @@ func TestMemberLinkFailures(t *testing.T) {
 		t.Fatalf("invalid feed: %d %s", res.StatusCode, body)
 	}
 	m.league.feed = ""
+	m.league.follow = map[string]string{"111111": "311111"}
+	m.tool.Store = failedFollow{m.store, memberEmail}
+	if res, body := m.fetch(t, a.URL); res.StatusCode != http.StatusServiceUnavailable || errorCode(t, body) != "tool_unavailable" {
+		t.Fatalf("save failed: %d %s", res.StatusCode, body)
+	}
 	broken := &brokenStore{Memory: m.store}
 	tool := &Tool{Backend: "http://127.0.0.1:1", Log: slog.New(slog.NewJSONHandler(m.logs, nil)), Store: broken}
 	r := chi.NewRouter()

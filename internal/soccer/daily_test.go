@@ -593,29 +593,33 @@ func (m dailySite) checkWarnings(t *testing.T, provider string, want int) {
 
 func TestDailySkipsOneBadFeed(t *testing.T) {
 	const next = "second@example.test"
-	large, err := json.Marshal(map[string]any{
-		"calendar": gameFile(idsFrom(500001, 257)...), "teams": [][]string{{"311111", "111111"}},
-	})
-	if err != nil {
-		t.Fatal(err)
+	feed := func(calendar string, teams [][]string) string {
+		body, err := json.Marshal(map[string]any{"calendar": calendar, "teams": teams})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
 	}
+	large := feed(gameFile(idsFrom(500001, 257)...), [][]string{{"311111", "111111"}})
 	for provider, games := range map[string]string{"iCloud": "/calendar", "Google": "/events"} {
 		for _, tc := range []struct {
 			name, path string
 			status     int
 			body       string
 		}{
-			{"257 events", "/feeds", 200, string(large)},
+			{"257 events", "/feeds", 200, large},
 			{"invalid JSON", "/feeds", 200, "https://lobby.example/team/111111"},
 			{"missing calendar", "/feeds", 200, `{"teams":[["111111"]]}`},
-			{"wrong team count", "/feeds", 200, `{"calendar":"BEGIN:VCALENDAR","teams":[]}`},
-			{"invalid ID", "/feeds", 200, `{"calendar":"BEGIN:VCALENDAR","teams":[["bad"]]}`},
-			{"unrelated team", "/feeds", 200, `{"calendar":"BEGIN:VCALENDAR","teams":[["222222"]]}`},
+			{"wrong team count", "/feeds", 200, feed(gameFile(), [][]string{})},
+			{"invalid ID", "/feeds", 200, feed(gameFile(), [][]string{{"bad", "111111"}})},
+			{"unrelated team", "/feeds", 200, feed(gameFile(), [][]string{{"222222"}})},
 			{"feed 400", "/feeds", 400, ""},
 			{"feed 404", "/feeds", 404, ""},
 			{"feed 413", "/feeds", 413, ""},
 			{"feed 500", "/feeds", 500, ""},
 			{"feed 503", "/feeds", 503, ""},
+			{"short feed", "/feeds", 200, ""},
+			{"short games", games, 200, ""},
 			{"games 500", games, 500, ""},
 			{"games 503", games, 503, ""},
 			{"invalid games", games, 200, "111111"},
@@ -628,9 +632,12 @@ func TestDailySkipsOneBadFeed(t *testing.T) {
 				if tc.path == "save" {
 					m.tool.Store = failedFollow{m.store, memberEmail}
 				}
-				m.league.answer = func(w http.ResponseWriter, path string) bool {
+				m.league.overrideFeedOrGames = func(w http.ResponseWriter, path string) bool {
 					if len(m.league.feeds) != 1 || tc.path != path {
 						return false
+					}
+					if tc.status == 200 && tc.body == "" {
+						w.Header().Set("Content-Length", "10")
 					}
 					w.WriteHeader(tc.status)
 					_, _ = w.Write([]byte(tc.body))
@@ -662,36 +669,48 @@ func TestDailySkipsOneBadFeed(t *testing.T) {
 
 func TestDailyStopsWhenTheBackendIsDown(t *testing.T) {
 	const second, third, fourth = "second@example.test", "third@example.test", "zz@example.test"
+	twoMore := []string{second, third}
+	threeMore := []string{second, third, fourth}
 	type answers struct{ feed, games int }
+	withoutTeams := func(t *testing.T, m dailySite) {
+		if err := m.store.PutSoccer(t.Context(), store.Soccer{Email: second}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	withoutGrant := func(t *testing.T, m dailySite) {
+		if err := m.store.PutMember(t.Context(), store.Member{Email: second}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refuseSave := func(t *testing.T, m dailySite) {
+		m.league.follow = map[string]string{"111111": "311111"}
+		m.tool.Store = failedFollow{m.store, second}
+	}
 	for _, provider := range []string{"iCloud", "Google"} {
 		for _, tc := range []struct {
 			name         string
 			reads        []answers
-			others       []string
+			members      []string
+			changeSecond func(*testing.T, dailySite)
 			failed       int
 			stops, added bool
 		}{
-			{"two feeds", []answers{{503, 0}, {503, 0}}, []string{second, third}, 2, true, false},
-			{"two games", []answers{{0, 503}, {0, 503}}, []string{second, third}, 2, true, false},
-			{"one of each", []answers{{503, 0}, {0, 503}}, []string{second, third}, 2, true, false},
-			{"bad answer between", []answers{{0, 503}, {500, 0}, {503, 0}}, []string{second, third, fourth}, 3, true, false},
-			{"no Teams between", []answers{{503, 0}, {0, 503}}, []string{second, third, fourth}, 2, true, false},
-			{"success between", []answers{{503, 0}, {}, {0, 503}}, []string{second, third}, 2, false, true},
-			{"no games between", []answers{{503, 0}, {0, 404}, {503, 0}}, []string{second, third}, 2, false, false},
-			{"save failed between", []answers{{503, 0}, {}, {503, 0}}, []string{second, third, fourth}, 3, true, false},
+			{"two feeds", []answers{{503, 0}, {503, 0}}, twoMore, nil, 2, true, false},
+			{"two games", []answers{{0, 503}, {0, 503}}, twoMore, nil, 2, true, false},
+			{"one of each", []answers{{503, 0}, {0, 503}}, twoMore, nil, 2, true, false},
+			{"bad answer between", []answers{{0, 503}, {500, 0}, {503, 0}}, threeMore, nil, 3, true, false},
+			{"no Teams between", []answers{{503, 0}, {0, 503}}, threeMore, withoutTeams, 2, true, false},
+			{"no grant between", []answers{{503, 0}, {0, 503}}, threeMore, withoutGrant, 2, true, false},
+			{"save failed between", []answers{{503, 0}, {}, {503, 0}}, threeMore, refuseSave, 3, true, false},
+			{"success between", []answers{{503, 0}, {}, {0, 503}}, twoMore, nil, 2, false, true},
+			{"no games between", []answers{{503, 0}, {0, 404}, {503, 0}}, twoMore, nil, 2, false, false},
 		} {
 			t.Run(provider+"/"+tc.name, func(t *testing.T) {
-				m := dailyMembers(t, provider, tc.others...)
-				if tc.name == "save failed between" {
-					m.league.follow = map[string]string{"111111": "311111"}
-					m.tool.Store = failedFollow{m.store, second}
+				m := dailyMembers(t, provider, tc.members...)
+				if tc.changeSecond != nil {
+					tc.changeSecond(t, m)
 				}
-				if tc.name == "no Teams between" {
-					if err := m.store.PutSoccer(t.Context(), store.Soccer{Email: second}); err != nil {
-						t.Fatal(err)
-					}
-				}
-				m.league.answer = func(w http.ResponseWriter, path string) bool {
+				m.league.overrideFeedOrGames = func(w http.ResponseWriter, path string) bool {
 					i := len(m.league.feeds) - 1
 					if i >= len(tc.reads) {
 						return false
@@ -719,7 +738,7 @@ func TestDailyStopsWhenTheBackendIsDown(t *testing.T) {
 				if tc.stops {
 					wantStop = "the backend isn't answering"
 				}
-				if err := json.Unmarshal([]byte(m.closing()), &run); err != nil || run.Members != len(tc.others)+1 || run.Failed != tc.failed || run.Stopped != wantStop || run.Healthy {
+				if err := json.Unmarshal([]byte(m.closing()), &run); err != nil || run.Members != len(tc.members)+1 || run.Failed != tc.failed || run.Stopped != wantStop || run.Healthy {
 					t.Errorf("closing line: %s", m.closing())
 				}
 				if len(m.league.feeds) != len(tc.reads) || m.hasGame() != tc.added || len(m.written(memberEmail)) != 0 {
@@ -749,7 +768,7 @@ func TestDailySharedBackendFailure(t *testing.T) {
 					m.league.follow = map[string]string{"111111": "311111"}
 					ctx, cancel := context.WithCancel(t.Context())
 					defer cancel()
-					m.league.answer = func(w http.ResponseWriter, path string) bool {
+					m.league.overrideFeedOrGames = func(w http.ResponseWriter, path string) bool {
 						if path != read {
 							return false
 						}
@@ -787,16 +806,27 @@ func TestDailySharedBackendFailure(t *testing.T) {
 				})
 			}
 		}
-		t.Run(provider+"/not connected", func(t *testing.T) {
-			m := dailyMembers(t, provider, "second@example.test")
-			m.tool.Backend = ""
-			if err := m.run(t.Context()); err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(m.logs.String(), `"failed":0,"skipped":0,"switched_off":0,"stopped":"the backend isn't answering"`) || m.hasGame() {
-				t.Error("a missing backend did not stop the run")
-			}
-		})
+		for name, setup := range map[string]func(*Tool){
+			"not connected": func(tool *Tool) { tool.Backend = "" },
+			"signing error": func(tool *Tool) {
+				tool.Sign = func(*http.Request, []byte) error {
+					return errors.New("signing for " + memberEmail + " at https://lobby.example/team/111111")
+				}
+			},
+		} {
+			t.Run(provider+"/"+name, func(t *testing.T) {
+				m := dailyMembers(t, provider, "second@example.test")
+				setup(m.tool)
+				m.logs.Reset()
+				if err := m.run(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(m.logs.String(), `"failed":0,"skipped":0,"switched_off":0,"stopped":"the backend isn't answering"`) || m.hasGame() || len(m.league.feeds) != 0 {
+					t.Error("the run continued without a backend connection")
+				}
+				m.checkWarnings(t, provider, 0)
+			})
+		}
 	}
 }
 
@@ -819,7 +849,7 @@ func TestDailyConcurrentFollow(t *testing.T) {
 					t.Fatal(err)
 				}
 				edit := []store.RememberedTeam{{Name: "ROVERS", TeamIDs: tc.ids}}
-				m.league.answer = func(_ http.ResponseWriter, path string) bool {
+				m.league.overrideFeedOrGames = func(_ http.ResponseWriter, path string) bool {
 					if path != "/feeds" {
 						if err := m.store.UpdateSoccerTeams(ctx, before, edit); err != nil {
 							t.Errorf("competing save failed during the second read: %v", err)

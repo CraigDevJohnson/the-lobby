@@ -12,7 +12,7 @@ import (
 func (t *Tool) DailyGoogle(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, dailyBudget)
 	defer cancel()
-	if t.Store == nil || t.Backend == "" {
+	if t.Store == nil {
 		return nil
 	}
 	settings, ok := t.settings(ctx)
