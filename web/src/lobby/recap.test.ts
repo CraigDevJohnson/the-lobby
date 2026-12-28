@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { runnerImport } from "vite";
 import { removeQuestion, type Member, type Roster } from "./members.ts";
 import {
   differs,
@@ -45,43 +48,65 @@ const group = (over: Partial<Group> = {}): Group => ({
   name: "Tuesday table",
   members: [AMY, BEN],
   writer: AMY,
+  campaign: null,
+  campaigns: ["Lantern Road", "The Test Campaign"],
   published: true,
   draft: true,
   revision: 7,
   ...over,
 });
-const form = (over: Partial<Form> = {}): Form => ({ name: "Tuesday table", members: [AMY, BEN], writer: AMY, ...over });
+const form = (over: Partial<Form> = {}): Form => ({ name: "Tuesday table", members: [AMY, BEN], writer: AMY, campaign: null, ...over });
 const edits = (over: Partial<Edits> = {}): Edits => ({ ...NO_EDITS, ...over });
 
 test("the site's answer is read whole or not at all, and nothing but who is in the group and where the card stands is kept", () => {
   assert.deepEqual(parseGroup({ ...group(), recap: { last_decision: "The lamp stays lit" }, session: 11, played_on: "2026-12-12" }), group());
   assert.deepEqual(
-    parseGroup({ name: "", members: [], writer: "", published: false, draft: false, revision: 0 }),
-    { name: "", members: [], writer: "", published: false, draft: false, revision: 0 },
+    parseGroup({ name: "", members: [], writer: "", campaign: null, campaigns: [], published: false, draft: false, revision: 0 }),
+    { name: "", members: [], writer: "", campaign: null, campaigns: [], published: false, draft: false, revision: 0 },
+  );
+  assert.deepEqual(
+    parseGroup({ ...group({ campaign: "The Test Campaign" }) }),
+    group({ campaign: "The Test Campaign" }),
   );
   // The page warns by published and draft, so an answer without one is not read.
   for (const part of Object.keys(group())) assert.equal(parseGroup({ ...group(), [part]: undefined }), null, part);
-  for (const bad of [null, [], "group", { ...group(), members: [AMY, 7] }, { ...group(), revision: "7" }, { ...group(), published: "yes" }]) {
+  for (const bad of [
+    null,
+    [],
+    "group",
+    { ...group(), members: [AMY, 7] },
+    { ...group(), campaign: "" },
+    { ...group(), campaign: 7 },
+    { ...group(), campaign: "Not Offered" },
+    { ...group(), campaigns: [""] },
+    { ...group(), campaigns: [7] },
+    { ...group(), revision: "7" },
+    { ...group(), published: "yes" },
+  ]) {
     assert.equal(parseGroup(bad), null);
   }
 });
 
 test("the form is what the Owner changed over what the site has now, in the list's order", () => {
   assert.deepEqual(formOf(group({ members: [BEN, AMY] }), NO_EDITS, ROSTER), form());
-  const changed = edits({ name: "Lantern crew", places: new Map([[OWNER, true], [BEN, false]]), writer: BEN });
-  assert.deepEqual(formOf(group(), changed, ROSTER), { name: "Lantern crew", members: [OWNER, AMY], writer: BEN });
+  const changed = edits({ name: "Lantern crew", places: new Map([[OWNER, true], [BEN, false]]), writer: BEN, campaign: "The Test Campaign" });
+  assert.deepEqual(formOf(group(), changed, ROSTER), { name: "Lantern crew", members: [OWNER, AMY], writer: BEN, campaign: "The Test Campaign" });
+  // Selecting None overrides a saved campaign.
+  assert.equal(formOf(group({ campaign: "The Test Campaign" }), edits({ campaign: null }), ROSTER).campaign, null);
+  // A campaign that left the offered list falls back to None.
+  assert.equal(formOf(group({ campaigns: ["Lantern Road"] }), edits({ campaign: "The Test Campaign" }), ROSTER).campaign, null);
   // Another tab gave Cat a place meanwhile. It shows, and a save keeps it.
   assert.deepEqual(formOf(group({ members: [AMY, BEN, CAT], revision: 8 }), changed, ROSTER).members, [OWNER, AMY, CAT]);
 });
 
 test("an address the list no longer has is not offered, and one invited again starts with no place", () => {
   const without = { ...ROSTER, members: ROSTER.members.filter((m) => m.email !== BEN) };
-  const chosen = edits({ name: "Lantern crew", places: new Map([[BEN, true], [CAT, true]]), writer: BEN });
-  assert.deepEqual(formOf(group(), chosen, without), { name: "Lantern crew", members: [AMY, CAT], writer: "" });
+  const chosen = edits({ name: "Lantern crew", places: new Map([[BEN, true], [CAT, true]]), writer: BEN, campaign: "Lantern Road" });
+  assert.deepEqual(formOf(group(), chosen, without), { name: "Lantern crew", members: [AMY, CAT], writer: "", campaign: "Lantern Road" });
   // The site's answer has neither after the removal, and Ben is invited again.
   const after = group({ members: [AMY] });
-  assert.deepEqual(formOf(after, listedEdits(chosen, without), ROSTER), { name: "Lantern crew", members: [AMY, CAT], writer: AMY });
-  assert.deepEqual(formOf(after, listedEdits(chosen, ROSTER), ROSTER), { name: "Lantern crew", members: [AMY, BEN, CAT], writer: BEN });
+  assert.deepEqual(formOf(after, listedEdits(chosen, without), ROSTER), { name: "Lantern crew", members: [AMY, CAT], writer: AMY, campaign: "Lantern Road" });
+  assert.deepEqual(formOf(after, listedEdits(chosen, ROSTER), ROSTER), { name: "Lantern crew", members: [AMY, BEN, CAT], writer: BEN, campaign: "Lantern Road" });
 });
 
 test("there is something to save once the form differs from what the site would keep", () => {
@@ -90,6 +115,9 @@ test("there is something to save once the form differs from what the site would 
   assert.equal(differs(group(), form({ name: "" }), ROSTER), true);
   assert.equal(differs(group(), form({ members: [AMY] }), ROSTER), true);
   assert.equal(differs(group(), form({ writer: "" }), ROSTER), true);
+  assert.equal(differs(group(), form({ campaign: "The Test Campaign" }), ROSTER), true);
+  assert.equal(differs(group({ campaign: "The Test Campaign" }), form({ campaign: null }), ROSTER), true);
+  assert.equal(differs(group({ campaign: "The Test Campaign" }), form({ campaign: "The Test Campaign" }), ROSTER), false);
   // Ticked and unticked again is no change.
   assert.equal(differs(group(), formOf(group(), edits({ places: new Map([[BEN, true]]) }), ROSTER), ROSTER), false);
 });
@@ -105,8 +133,8 @@ test("a save takes away what the site takes away, and a save that takes nothing 
   // The writer still named, without a place.
   assert.deepEqual(saveEnds(group(), form({ members: [BEN] })), { card: true, draft: false });
   assert.deepEqual(saveEnds(group({ published: false }), form({ members: [BEN] })), none);
-  // A name, and anyone else's place.
-  for (const same of [form({ name: "Lantern crew" }), form({ members: [AMY] }), form({ members: [OWNER, AMY, BEN, CAT] })]) {
+  // A name, a campaign, and anyone else's place.
+  for (const same of [form({ name: "Lantern crew" }), form({ campaign: "The Test Campaign" }), form({ members: [AMY] }), form({ members: [OWNER, AMY, BEN, CAT] })]) {
     assert.deepEqual(saveEnds(group(), same), none);
     assert.equal(saveQuestion(group(), same), "");
   }
@@ -234,15 +262,52 @@ test("a save sends the whole form against the revision it was made from, and tel
     [200, {}],
     "lost",
   );
-  const sent = form({ name: "Lantern crew", writer: "" });
+  const sent = form({ name: "Lantern crew", writer: "", campaign: "The Test Campaign" });
   assert.deepEqual(await saveGroup(7, sent), { kind: "group", group: saved });
-  assert.deepEqual(calls[0], { path: "/api/lobby/recap", method: "POST", body: { revision: 7, name: "Lantern crew", members: [AMY, BEN], writer: "" } });
+  assert.deepEqual(calls[0], { path: "/api/lobby/recap", method: "POST", body: { revision: 7, name: "Lantern crew", members: [AMY, BEN], writer: "", campaign: "The Test Campaign" } });
   const whys = [];
   for (let i = 0; i < 8; i++) {
     const answer = await saveGroup(7, sent);
     whys.push(answer.kind === "refused" && answer.why);
   }
   assert.deepEqual(whys, ["conflict", "not_member", "lost", "lost", "unsure", "unsure", "unsure", "unsure"]);
+});
+
+test("a save sends campaign as null when None is chosen", async () => {
+  const saved = group({ campaign: null, revision: 8 });
+  const calls = site([200, saved]);
+  assert.deepEqual(await saveGroup(7, form({ campaign: null })), { kind: "group", group: saved });
+  assert.equal((calls[0].body as { campaign: unknown }).campaign, null);
+});
+
+test("the Campaign select puts None first and lists the offered campaigns", async () => {
+  const { module: card } = await runnerImport(import.meta.dirname + "/RecapCard.tsx");
+  const g = group({ campaign: "The Test Campaign" });
+  const html = renderToStaticMarkup(
+    createElement(card.RecapCard, {
+      recap: {
+        group: g,
+        reading: false,
+        edits: NO_EDITS,
+        asking: false,
+        said: null,
+        owed: false,
+        stillUnread: false,
+        refs: { card: { current: null }, title: { current: null }, line: { current: null } },
+        edit() {},
+        setAsking() {},
+        again() {},
+      },
+      roster: ROSTER,
+      held: false,
+      saving: false,
+      onSave() {},
+    }),
+  );
+  assert.match(
+    html,
+    /<label[^>]*>Campaign<\/label><select[^>]*><option value="">None<\/option><option value="Lantern Road">Lantern Road<\/option><option value="The Test Campaign" selected="">The Test Campaign<\/option><\/select>/,
+  );
 });
 
 test("nothing on Lobby Admin names a route that answers a card's text", () => {

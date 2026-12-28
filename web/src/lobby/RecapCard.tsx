@@ -162,6 +162,26 @@ function GroupForm({
           </p>
         )}
       </div>
+      <div className="mcx-pick la-writer">
+        <label className="mca-find-label" htmlFor={`${id}-campaign`}>
+          Campaign
+        </label>
+        <select
+          id={`${id}-campaign`}
+          value={form.campaign ?? ""}
+          aria-disabled={held || undefined}
+          onChange={(e) => {
+            if (!held) recap.edit({ campaign: e.target.value || null });
+          }}
+        >
+          <option value="">None</option>
+          {group.campaigns.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </div>
       <p className="la-standing">{standingLine(group)}</p>
       {recap.asking ? (
         <Confirm

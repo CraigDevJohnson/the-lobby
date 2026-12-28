@@ -2,7 +2,7 @@
 version: 1
 slug: "route-foundry"
 primary_target: "route:/foundry"
-related_targets: ["web/src/foundry/Foundry.tsx","web/src/foundry/logic.ts","web/src/foundry/RecapSections.tsx"]
+related_targets: ["web/src/foundry/Foundry.tsx","web/src/foundry/logic.ts","web/src/foundry/PartySection.tsx","web/src/foundry/party.ts","web/src/foundry/RecapSections.tsx"]
 ---
 
 # Foundry
@@ -10,6 +10,35 @@ related_targets: ["web/src/foundry/Foundry.tsx","web/src/foundry/logic.ts","web/
 Status: given by Craig on 2026-10-14 (his words below, as he wrote them). He asked to keep The Lobby's existing design and fixed the layout himself, so no layout options or new look were explored. This records design decisions; it does not authorize deployment or new grants. Server controls were kept off the page then; Craig added them on 2026-10-27 ("Start and stop" below).
 
 Target: `/foundry`. Mode: Operate. Visual authority: [DESIGN.md](../../DESIGN.md). Product authority: [PRODUCT.md](../../PRODUCT.md), [vocabulary](../../CONTEXT.md) and Craig's brief. Backend contract: `docs/foundry-backend.md`, which arrives with the site's side of the Foundry backend.
+
+## Party strip, 2026-12-27 (#463)
+
+Craig decided on 2026-12-27 during triage of [#463](https://github.com/CraigDevJohnson/the-lobby/issues/463) to show a Foundry group its campaign's party on `/foundry`. On 2026-12-28 he narrowed the first build to today's page because [#349](https://github.com/CraigDevJohnson/the-lobby/issues/349) and [#465](https://github.com/CraigDevJohnson/the-lobby/issues/465) are not built yet.
+
+### Decisions (2026-12-27)
+
+1. **Source.** A script on the Foundry host exports the open world's Party sheet on shutdown, and the Foundry backend serves the last export (`foundry#115`). The strip works while the host is off and is at most one session behind.
+2. **Shown fields.** Each character shows its portrait, name and one-line summary (such as `Level 5 dwarf cleric`) when present. Companions sit with their owner, smaller, with portrait and name only. Player names and Foundry user names never appear.
+3. **Portraits.** The backend resizes portraits to 384 by 384 JPEGs of at most 100 KB. The site streams them at `/api/foundry/party/portraits/{export}/{id}` with `Cache-Control: private, max-age=86400, immutable` and `X-Content-Type-Options: nosniff`, and stores no pictures or character names.
+4. **Art rights and opt-in.** Whoever uploaded a portrait in Foundry vouches for it. The site records no art source and adds no per-player opt-in. Removing a character from Foundry's Party sheet removes it at the next shutdown; clearing the group's campaign hides the strip at once.
+5. **World IDs and privacy.** The site stores only the group's world ID beside the recap. World IDs never reach a browser or a log. The picker shows and sends campaign names from `FOUNDRY_CAMPAIGNS`.
+6. **Silent absence.** No campaign, no export, an empty party, an outsider, a backend failure or a malformed answer all return the same `{"party":null}` bytes and render nothing. No loading state, error or retry appears.
+7. **Read-only backend calls.** Party reads send only `GET` requests to `/parties`, `/parties/{world}` and `/parties/{world}/{export}/portraits/{id}`, and never observe, start or stop the host.
+
+### 2026-12-28 scope on today's page
+
+- **Access.** Reading the party uses `store.FoundryRecap.MayRead(m)` as it stands today (a place in the group and `foundry`). Widening that method to Foundry Admins outside the group waits for #465.
+- **Campaign picker.** The Owner picks the group's campaign with the **Campaign** select (**None** first) on Lobby Admin's Foundry recap card (`/api/lobby/recap`). Moving or sharing the picker on `/foundry` waits for #465.
+- **Placement.** The strip sits directly after the two-column workspace and directly before **Previously on…** at every width. Placement under step tiles waits for #349.
+
+### Layout, materials and requests
+
+- **Request.** `GET /api/foundry/party` runs once per page load and again when the tab is shown again, for Members whose identity check does not rule out `foundry`. It never delays status or moves **Open Foundry**. The prerendered page holds no party text and no portrait address.
+- **Heading and date.** Section heading **Your party** (`h2`, `.fd-section-title`, no number tile), followed by one quiet semibold line (`As of Sat, Dec 26`, adding the year when it differs) formatted from `as_of` in the reader's time zone in the same form as the recap's played day.
+- **Tiles.** An auto-filling grid (`minmax(min(100%, 17rem), 1fr)`, `0.875rem` gap) holds one flat card-mint tile per member in export order (`2px` navy outline, `1rem` corners, `1rem` padding, no shadow, no custard, no coral). Each tile pairs a `4.5rem` square portrait frame (`2px` navy outline, `0.625rem` corners) beside the member's Rubik 700 name and optional Nunito Sans 600 summary.
+- **Companions.** Listed inside their owner's tile beneath a `1.5px` navy rule, each with a `2.25rem` square frame (`0.4rem` corners) and Rubik 600 name.
+- **Portraits and placeholder.** Each portrait is an `<img>` with `alt=""`, explicit `width` and `height`, and `loading="lazy"`. A missing portrait or one that fails to load swaps per tile (keyed by portrait address) to a flat-drawn Local Co-op bust silhouette SVG in the same frame size, leaving the name intact.
+- **Reflow.** Names and summaries wrap with `overflow-wrap: anywhere` so an 80-character name never overflows at 320px. Under `18rem` (320px at 32px text), tile side padding narrows to `0.5rem`, the member portrait shrinks to `3.5rem` and stacks above the name, and companion frames shrink to `1.75rem`.
 
 ## Open campaign, 2026-12-27 (#389)
 
@@ -124,7 +153,7 @@ One h1, two labelled sections in reading order, real links and buttons, 44px tar
 
 ## Scope and implementation boundaries
 
-Both grants allow status and joining on `/foundry`. Only `foundry-admin` allows server controls and a connected count on the card and in the stop question. The recap requires `foundry` itself and a place in the group. An old admin-only record allows controls and joining without a recap. No restart, campaign picker, backups or claim that a game is ready.
+Both grants allow status and joining on `/foundry`. Only `foundry-admin` allows server controls and a connected count on the card and in the stop question. The recap and the party strip each require `foundry` itself and a place in the group (until #465 widens that rule to Foundry Admins). An old admin-only record allows controls and joining without a recap or party strip. The Owner sets the group's campaign in Lobby Admin. No restart, player campaign picker, backups or claim that a game is ready.
 
 The site owns the page, Sign-in sessions and the grant checks. The Foundry backend owns the status. The browser never calls the backend or AWS directly.
 

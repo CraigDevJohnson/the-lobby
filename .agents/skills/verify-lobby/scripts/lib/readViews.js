@@ -36,11 +36,11 @@ function visits(pages, shared, profiles) {
     }, member ? ["Invite a Member", "Foundry recap", "Running version"] : signIn);
     if (member) {
       add("foundry", {
-        me: 200, "foundry/admin/server": 200, "foundry/recap": 200, "foundry/recap/draft": 200,
-      }, ["Foundry is stopped", "Start Foundry", "Open Foundry", "What your group will see"]);
+        me: 200, "foundry/admin/server": 200, "foundry/party": 200, "foundry/recap": 200, "foundry/recap/draft": 200,
+      }, ["Foundry is stopped", "Start Foundry", "Open Foundry", "Your party", "What your group will see"]);
       cases.push({
         page: "foundry", route: pages.foundry.path, name: "foundry player", player: true,
-        reads: { me: 200, "foundry/server": 200, "foundry/recap": 200 },
+        reads: { me: 200, "foundry/server": 200, "foundry/party": 200, "foundry/recap": 200 },
         words: ["Foundry is stopped", "Craig starts it", "Open Foundry"],
       });
     } else {

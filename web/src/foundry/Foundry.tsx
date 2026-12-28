@@ -52,6 +52,7 @@ import {
   type Request,
 } from "./logic";
 import { StatusMark } from "./marks";
+import { GroupParty } from "./PartySection";
 import { GroupRecap } from "./RecapSections";
 import { Identity } from "../Identity";
 
@@ -562,7 +563,10 @@ export function Foundry() {
           </div>
         )}
         {visit && visit.held?.player !== false && view.kind !== "denied" && view.kind !== "signed-out" && (
-          <GroupRecap key={visit.recapFor} visit={visit} visible={view.kind === "foundry"} />
+          <>
+            <GroupParty key={`party-${visit.recapFor ?? ""}`} visit={visit} visible={view.kind === "foundry"} />
+            <GroupRecap key={visit.recapFor} visit={visit} visible={view.kind === "foundry"} />
+          </>
         )}
 
         <p className="visually-hidden" role="status">
