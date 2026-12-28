@@ -56,9 +56,9 @@ variable "zip_path" {
 }
 
 variable "reserved_concurrent_executions" {
-  description = "Concurrency cap on the site's Lambda, the cost brake from ADR 0002."
+  description = "Maximum concurrent executions of the site's Lambda in this environment, the cost brake from ADR 0002."
   type        = number
-  default     = 5
+  default     = 10
 }
 
 variable "log_retention_days" {

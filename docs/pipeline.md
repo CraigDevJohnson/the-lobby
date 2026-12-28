@@ -142,17 +142,16 @@ A line with `"msg":"start"` says which setting stopped the site from starting. I
 
 ### Lambda throttles
 
-`site-prod-lambda-throttles` means that AWS refused to run the Lambda because all of its reserved concurrency was in use. The cap is `reserved_concurrent_executions` in `infra/modules/site/variables.tf`, a cost brake (ADR 0002).
+`site-prod-lambda-throttles` means that AWS refused to run the site's Lambda because all ten reserved executions were in use. The cap is `reserved_concurrent_executions` in `infra/modules/site/variables.tf`, a cost brake (ADR 0002).
 
 A refused request never reaches the site's log. Look for a 5xx in API Gateway's log group, `/aws/apigateway/site-prod-http`, and compare the times with the request lines in the site's log. Cloudflare's record of requests names them too, for someone who cannot read the logs: a refused request has an origin status of 503, and the requests of the same second show the burst it was part of.
 
-The usual causes:
+Check what was using the slots when the request arrived.
 
-- A page that sends more than five requests together. Minecraft Admin did until #368.
-- A tab left open from before such a fix. A tab keeps the scripts it loaded, so it sends the old burst each time it is shown again, with no second try, until it is reloaded or closed. The burst has the old page's count of reads, and the browser asked for no page in the hours before it.
-- First visits when the page's files are not in Cloudflare's cache. Since #378 a page waits for at most five files at once, though Firefox can have a sixth request on its way (ADR 0003). A refusal is now unlikely, and the page asks again for a script or a stylesheet that was refused.
+- Several people opening pages together. A page asks for at most five files at once and sends at most four API reads at once. Uncached files and API reads share the ten slots, and Firefox can have six requests in flight when they overlap (ADR 0003).
+- An old tab that still sends a burst of reads, as Minecraft Admin did before #368. Look for the same group of reads every time the tab comes back into view, with no recent page request. Reloading the tab picks up the current scripts.
+- A slow Tool backend or a scheduled calendar update that still holds a slot when another burst arrives.
 - A stranger's scan for files such as `/.env`. The requests come by the hundred in a minute and most answer 404. The cap is doing its work, and nothing needs repair.
-- A slow backend that holds each request open.
 
 The alarm clears after 5 minutes without a throttle. If normal use keeps setting it off, raise the cap.
 

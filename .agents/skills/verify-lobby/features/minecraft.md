@@ -15,7 +15,7 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 - `mc-mods` switches a mod for one World, and says so under its switch for the rest of the visit.
 - `mc-mods-down` keeps Goals, Players, Operators and Backups when the mods can't be read, and says so in the Mods section.
 - `mc-access-page` checks identity before requesting any management data. A player opening an admin bookmark gets the World controls and an explanation. A failed check on entry offers Retry.
-- `mc-busy` opens Minecraft Admin, and comes back to its tab, while the site takes only a few requests at a time. Every section loads. A read the gateway refuses gets up to two retries without a press. A section refused three times keeps its own Retry.
+- `mc-busy` opens Minecraft Admin and returns to its tab. Every section loads with five slots available. A read the gateway refuses gets up to two retries without a press. A section refused three times keeps its own Retry.
 - `mc-slow` opens Minecraft Admin while the backend takes seconds to answer. The tabs and selected heading show without it, the Mods section says it is loading, and then the grid comes with no section failed. While only the mods are slow, the player and operator lists are there and no World is named by its id. A link to a switch goes to it once the mods arrive, and a sign-out in another tab takes the page as soon as this one is shown again.
 - `mc-stale` keeps a list that can't be read again, with a quiet line and Retry, and says so in the outcome.
 - `mc-access-lost` removes the Admin tab and sections when the grant is taken. A Member who keeps player access can still use the World controls.
@@ -174,10 +174,10 @@ lobby-verify browser click --role radio --name "Java Edition"
 
 ### Many reads at once (`mc-busy`)
 
-The site's Lambda runs five requests at a time and refuses the rest. The Access stand-in can do the same. Use a fresh run, launched with `lobby-verify launch --sign-in`.
+The site's Lambda can answer ten requests at a time. The Access stand-in gives the page five slots, then fewer to test retries. Use a fresh run, launched with `lobby-verify launch --sign-in`.
 
 - **How many reads.** The first read checks `/api/me`. Once the grant is known the page asks for mods, players and operators. Goal settings and restore receipts follow for each World. With two Worlds, expect eight reads on opening Admin and eight on a return. Check counts before the next 30-second identity check. Only the identity check repeats on its own.
-- **The numbers.** `at=5` matches the site’s limit. With a one-second hold, reads sent together overlap. At three slots the fourth read is refused. Its slot stays taken in the page while it waits 1 to 1.5 seconds. A 60 ms hold leaves time for the other requests to finish before the retry. At one slot, a 10-second hold keeps that slot busy through three groups of retries, below the 12-second read deadline.
+- **The numbers.** `at=5` tests the page budget, half the site's limit. With a one-second hold, reads sent together overlap. At three slots the fourth read is refused. Its slot stays taken in the page while it waits 1 to 1.5 seconds. A 60 ms hold leaves time for the other requests to finish before the retry. At one slot, a 10-second hold keeps that slot busy through three groups of retries, below the 12-second read deadline.
 - **Without the page's limit.** The browser opens at most six connections to one address, and that still shows the fault. With `at=5`, a page that sends every read at once has three refused on the return to the tab.
 
 ```sh
@@ -190,7 +190,7 @@ lobby-verify browser fill --role textbox --name "Email" --value "miner@example.t
 lobby-verify browser click --role button --name "Sign in"
 lobby-verify browser click --role tab --name "Players"
 lobby-verify browser expect --role button --name "Remove VerifyPlayer"
-# The page opens while the site takes five requests at a time. Nothing is refused.
+# The page opens within its five-slot budget. Nothing is refused.
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=5&hold=1000"
 lobby-verify browser open /minecraft/admin
 lobby-verify browser click --role tab --name "Backups"
@@ -236,7 +236,7 @@ lobby-verify browser expect --role button --name "Retry the players"
 lobby-verify browser click --role tab --name "Operators"
 lobby-verify browser expect --role button --name "Retry the operators"
 lobby-verify browser snapshot --full-page
-# One section's own Retry, and then the shared one, while the site takes five.
+# Restore the page's five slots. Try one section's Retry, then the shared one.
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/limit?at=5&hold=1000"
 lobby-verify browser click --role tab --name "Players"
 lobby-verify browser click --role button --name "Retry the players"

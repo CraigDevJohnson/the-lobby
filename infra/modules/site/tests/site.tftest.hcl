@@ -427,8 +427,8 @@ run "lambda_has_a_concurrency_cap" {
   command = plan
 
   assert {
-    condition     = aws_lambda_function.server.reserved_concurrent_executions == 5
-    error_message = "The Lambda must carry the default concurrency cap of 5 (ADR 0002)."
+    condition     = aws_lambda_function.server.reserved_concurrent_executions == 10
+    error_message = "The Lambda must carry the default concurrency cap of 10 (ADR 0002)."
   }
 
   assert {
