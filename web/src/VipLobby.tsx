@@ -92,7 +92,7 @@ export function VipLobby({
                 Checking your access…
               </>
             )}
-            {ready && "Your Tools are ready."}
+            {ready && "Your Cabinets are ready."}
           </p>
           {/* Here before the lines are, so their arrival is read out, once: the
               text changes only when a line does. */}
@@ -104,7 +104,7 @@ export function VipLobby({
             <div ref={problemRef} className="lobby-problem" role="alert">
               <p className="lobby-problem-title">Your access couldn’t be checked just now.</p>
               <p>
-                Your Tools will show once it works. <a href="/soccer">Let’s Plan Soccer</a> is open to everyone in
+                Your Cabinets will show once it works. <a href="/soccer">Let’s Plan Soccer</a> is open to everyone in
                 the meantime.
               </p>
               <button
@@ -151,7 +151,7 @@ function ToolSection({ collection, lines, email }: Extract<LobbyState, { kind: "
   return (
     <section className="tool-section" aria-labelledby="your-tools">
       <h2 id="your-tools" className="tool-section-title" tabIndex={-1}>
-        Your Tools
+        Your Cabinets
       </h2>
       <ul className="tool-grid">
         {collection.tiles.map((t, i) => (
@@ -171,7 +171,7 @@ function ToolSection({ collection, lines, email }: Extract<LobbyState, { kind: "
         ))}
       </ul>
       {collection.noGrants && (
-        <p className="lobby-note">Craig hasn’t given you any Tools yet. Let’s Plan Soccer is open to everyone.</p>
+        <p className="lobby-note">Craig hasn’t given you any Cabinets yet. Let’s Plan Soccer is open to everyone.</p>
       )}
     </section>
   );

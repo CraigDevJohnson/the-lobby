@@ -74,7 +74,7 @@ export function Invite({
       <h2 id="la-invite-title" className="mcx-title" tabIndex={-1}>
         <AdminIcon name="invite" />Invite a Member
       </h2>
-      <p className="mcx-lead">Their email address is how they sign in. Tick the Tools they can open; you can change them later.</p>
+      <p className="mcx-lead">Their email address is how they sign in. Tick the Cabinets they can open; you can change them later.</p>
       <form className="la-add" onSubmit={(e) => void submit(e)} noValidate>
         <label className="mca-search la-email" htmlFor={field}>
           <span className="mca-find-label">Email address</span>

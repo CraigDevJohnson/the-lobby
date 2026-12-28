@@ -53,7 +53,7 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
                                                   build and start an instance, and a new run.
                                                   --sign-in puts stand-ins for Cloudflare Access, the
                                                   site's table and the Minecraft and Foundry backends
-                                                  beside it, so Members can sign in and use their Tools.
+                                                  beside it, so Members can sign in and use their Cabinets.
                                                   A URL is a backend you already run on this computer,
                                                   written as http://127.0.0.1:8081. Whatever it can reach,
                                                   the run can change: name only one that holds no
@@ -89,7 +89,7 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
   file NAME [--match TEXT]... [--count N | --none] [--last TEXT]... [--missing]
                                                   check a file of the run's evidence: a log, a download
   fixture member-link EMAIL [TEAM_ID]             give a Member the old kind of Member link, which the site no longer makes
-  fixture admin-only EMAIL                        take off a Member's record the Tools that came with their admin Tools, as
+  fixture admin-only EMAIL                        remove the Cabinet grants included with admin access, as on
                                                   a record saved before the site gave both. No command makes one now
   fixture wish-added EMAIL TITLE WHEN             set when the wish of that title on a Member's own list was added:
                                                   WHEN is an RFC 3339 instant, or none for a wish saved before the
@@ -943,7 +943,7 @@ async function fixtureAdminOnly(run, email, extra) {
   const step = nextStep(run);
   const tools = await takeBrought(run, email.toLowerCase());
   console.log(`FIXTURE, not something the site did: ${email} now holds ${tools.join(", ")}, as a record saved before 2026-12-25 may`);
-  record(run, step, { ok: true, did: `FIXTURE: wrote the Tools ${tools.join(", ")} for ${email} straight into the table stand-in` });
+  record(run, step, { ok: true, did: `FIXTURE: wrote the grants ${tools.join(", ")} for ${email} straight into the table stand-in` });
   return 0;
 }
 

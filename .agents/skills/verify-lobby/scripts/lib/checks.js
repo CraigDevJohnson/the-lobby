@@ -1493,7 +1493,7 @@ async function reads(bench) {
   });
   const { share } = await call("POST", "/api/wish/share", { id: own.id, kind: own.kind, revision: own.revision, action: "enable" });
   const group = await call("POST", "/api/lobby/recap", { revision: 0, name: "The Lantern Guild", members: [owner], writer: owner });
-  bench.is("reads: control, a Member can open every Tool, write the recap and share a wish", session && limited && player && adult && share?.token && group.writer === owner);
+  bench.is("reads: control, a Member can open every Cabinet, write the recap and share a wish", session && limited && player && adult && share?.token && group.writer === owner);
   const visits = readVisits(PAGES, share?.token, Boolean(bench.run.site.env.KIDS_DOH_URL));
   const missing = Object.keys(PAGES).filter((page) => !visits.some((visit) => visit.page === page));
   bench.is("reads: control, every page in pages.ts has an expected outcome", !missing.length, missing);

@@ -13,7 +13,7 @@ Target: `/soccer`. Mode: Operate. Visual authority: [DESIGN.md](../../DESIGN.md)
 
 ## Shared blocky world, 2026-10-15
 
-Craig approved extending Minecraft's blocky visual language across the Tool pages: Soccer gets pitch and calendar artwork; Foundry gets tabletop artwork. Each uses the existing palette, navy outlines, chunky controls, number tiles and shared stepped footer. This changes presentation, not Tool capabilities, access rules or deployment authority. The surface remains Operate mode. See DESIGN.md for the shared materials and state-linked illustration rules.
+Craig approved extending Minecraft's blocky visual language across the Cabinet pages: Soccer gets pitch and calendar artwork; Foundry gets tabletop artwork. Each uses the existing palette, navy outlines, chunky controls, number tiles and shared stepped footer. This changes presentation, not Cabinet capabilities, access rules or deployment authority. The surface remains Operate mode. See DESIGN.md for the shared materials and state-linked illustration rules.
 
 ## Job and outcome
 
@@ -21,7 +21,7 @@ A Visitor, often on a phone, wants their Boise Team's games in the calendar they
 
 Success is a correct calendar handoff with understandable instructions. A download request or copied link is not proof that the person saved or added it successfully. Show only the result the site can observe: **Download started**, **Session link copied**, or a handoff instruction. Never claim **Your calendar is connected** for a Visitor download or subscription.
 
-The Tool exists because the league offers no calendar export. Include a quiet, visible note: **Unofficial. Not affiliated with Let's Play Soccer.** The compact site identity returns to `/`; the footer links to `/privacy`. No invitation request, membership upsell, or sign-in gate belongs in the Visitor task.
+The Cabinet exists because the league offers no calendar export. Include a quiet, visible note: **Unofficial. Not affiliated with Let's Play Soccer.** The compact site identity returns to `/`; the footer links to `/privacy`. No invitation request, membership upsell, or sign-in gate belongs in the Visitor task.
 
 ## Selected direction and mockups
 
@@ -117,7 +117,7 @@ Phone first: design the task at 390px and check 320px through 430px. Use the com
 
 At tablet widths, retain the same reading order. On a wide screen, the recommended layout can place the finder and game review in a main column with a narrower calendar-setup area to its right once results exist; do not leave an empty side panel on first arrival. Keep the semantic order find → review → deliver, a bounded content width, and short instruction lines. No desktop-only task or data is hidden on phones.
 
-Use seafoam for the field, pale mint for work areas, and navy for text, rules, icons and focus. Rubik carries headings and actions; Nunito Sans carries help and game details. Only the current primary action gets the custard face and coral base. Cards and notices stay flat. Sun, foliage and wave scenery belong to the public welcome. This Tool uses the compact pitch and calendar miniature and shared stepped footer, with a decorative robot. Preserve DESIGN.md rather than redefining its tokens.
+Use seafoam for the field, pale mint for work areas, and navy for text, rules, icons and focus. Rubik carries headings and actions; Nunito Sans carries help and game details. Only the current primary action gets the custard face and coral base. Cards and notices stay flat. Sun, foliage and wave scenery belong to the public welcome. This Cabinet uses the compact pitch and calendar miniature and shared stepped footer, with a decorative robot. Preserve DESIGN.md rather than redefining its tokens.
 
 Use semantic headings, fieldsets and legends for delivery choices, native buttons and checkboxes, visible focus, full-row game labels, and programmatically named remove controls. Announce results, selection changes, copy success and errors without moving focus unexpectedly. Give each input a persistent label and associate errors with it. Preserve information at 200% zoom and reflow at 400%; validate contrast and keyboard operation in an actual build. Motion only explains a change; respect reduced motion. No raster mockup is evidence that these checks pass.
 
@@ -192,4 +192,4 @@ Inspected checkout: `f429b36`, detached isolated worktree `a801/the-lobby`, clea
 
 Deliverables are this brief, the selected Team builder mockup, two alternate revised phone mockups (`-v2`), their prompt records and a local composition review page. The original three images are retained as the preceding proposal, not the current selection set. Exact prompts and the revision relationship are in the adjacent JSON files; images were made with built-in image generation. Local references, JSON validity and embedded prompt provenance were checked. A separate read-only brief review found one wording issue, corrected to **Download started**. The calendar guidance was checked against the official sources cited above; no account was accessed while writing this brief.
 
-No application source, product baseline, design system, authentication, backend, infrastructure or live calendar was changed. No tests of the proposed route or real calendar accounts ran for this design-only request. Later, on 2026-10-18 and 2026-10-19, Craig's own Google Calendar was read to check game reminders on a Session link; that evidence is under [Google Calendar](#google-calendar). The app remains React/TypeScript/Vite served by Go/Chi; the Tool backend remains a separate repository and data boundary. Do not turn a layout approval into implementation or publication authorization.
+No application source, product baseline, design system, authentication, backend, infrastructure or live calendar was changed. No tests of the proposed route or real calendar accounts ran for this design-only request. Later, on 2026-10-18 and 2026-10-19, Craig's own Google Calendar was read to check game reminders on a Session link; that evidence is under [Google Calendar](#google-calendar). The app remains React/TypeScript/Vite served by Go/Chi; the Cabinet backend remains a separate repository and data boundary. Do not turn a layout approval into implementation or publication authorization.

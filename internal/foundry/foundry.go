@@ -214,7 +214,7 @@ func (t *Tool) allow(w http.ResponseWriter, r *http.Request, grants ...string) (
 	case a == SignedOut:
 		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to use Foundry")
 	case a != Granted || email == "":
-		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Tool")
+		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Cabinet")
 	default:
 		return email, true
 	}

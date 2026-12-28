@@ -13,17 +13,17 @@ Product authority: [PRODUCT.md](../../PRODUCT.md). Vocabulary: [CONTEXT.md](../.
 
 ## Job and audience
 
-The public `/` page welcomes people to The Lobby and gives invited Members a clear way to sign in. It is a shared-place introduction, with no public catalog of private Tools. Its mode is Persuade, with the narrow purpose of making arrival and the next action clear.
+The public `/` page welcomes people to The Lobby and gives invited Members a clear way to sign in. It is a shared-place introduction, with no public catalog of private Cabinets. Its mode is Persuade, with the narrow purpose of making arrival and the next action clear.
 
-Signing in changes the page substantially. Its title is **The VIP Lobby**. Its mode is Operate: people recognize the Tools they can use and open one. The shared visual identity connects the two experiences, but the large public greeting gives way to useful choices.
+Signing in changes the page substantially. Its title is **The VIP Lobby**. Its mode is Operate: people recognize the Cabinets they can use and open one. The shared visual identity connects the two experiences, but the large public greeting gives way to useful choices.
 
 ## Outcome and evidence
 
 Visitors can distinguish the primary **Sign in** action from the quiet **Let's Plan Soccer** link. `/soccer` remains public and does not require sign-in. The page explains that membership is by invitation and offers no sign-up or request-access flow.
 
-Members see only Tools they can actually use. Let's Plan Soccer always appears in every Member's collection, as confirmed on 2026-10-08. Its public access remains distinct from its granted Member features. Being invited to another Tool does not grant Remembered teams or Connected calendar access.
+Members see only Cabinets they can actually use. Let's Plan Soccer always appears in every Member's collection, as confirmed on 2026-10-08. Its public access remains distinct from its granted Member features. Being invited to another Cabinet does not grant Remembered teams or Connected calendar access.
 
-The planned inventory is Let's Plan Soccer, Minecraft Launcher, Minecraft Admin, Foundry, and Foundry Admin. These are planned names, not a promise that all five are implemented or will launch together. Admin Tools require their own access and appear in a separate Admin Tools section, as confirmed on 2026-10-08. Their names do not add an Owner access-management screen.
+The VIP Lobby shows one tile per Cabinet under **Your Cabinets** (#442, #443). Admin access adds controls inside Foundry or Minecraft Launcher. **Manage Lobby** and **Your devices** are header links outside the collection.
 
 ## Selected direction
 
@@ -36,35 +36,35 @@ The planned inventory is Let's Plan Soccer, Minecraft Launcher, Minecraft Admin,
 
 Avoid realistic people. A clearly illustrated or cartoon character is acceptable. Keep the result welcoming across ages rather than resembling a preschool game. The title-screen reference does not introduce player counts, multiplayer status, sounds, controller requirements, or a press-key gate.
 
-The VIP Lobby keeps the colours, type character, and control treatment, while reducing the greeting and illustration. Its focal point becomes a compact collection of accessible Tools. Use the Tool name and a clear open action; do not invent activity feeds, server status, statistics, or Tool-specific controls.
+The VIP Lobby keeps the colours, type character, and control treatment, while reducing the greeting and illustration. Its focal point becomes a compact collection of accessible Cabinets. Use the Cabinet name and a clear open action; do not invent activity feeds, server status, statistics, or Cabinet-specific controls.
 
 ## Scope and boundaries
 
 This brief covers the public welcome and the structural transition to the Member entry page. The selected image depicts only the public state. The Grouped Cards composition and Member entry behavior are recorded in the separate [VIP Lobby brief](web-src-viplobby-tsx.md), approved by Craig on 2026-10-08.
 
-It does not design Tool interiors, Minecraft or Foundry administration, a new authentication provider, invitations management, or an access-request workflow. It does not authorize application code, deployment, production cutover, or new infrastructure. Existing calendar-link access and the `/soccer` address remain intact.
+It does not design Cabinet interiors, Minecraft or Foundry administration, a new authentication provider, invitations management, or an access-request workflow. It does not authorize application code, deployment, production cutover, or new infrastructure. Existing calendar-link access and the `/soccer` address remain intact.
 
-The public welcome contains the site identity, greeting, one-sentence purpose, sign-in action, invitation explanation, public Let's Plan Soccer link with the sentence *Your team’s games, in your calendar.*, and privacy link. The earlier public Tool diagrams, technical articles, code links, and Craig bio have no newly agreed placement and are outside this page's content.
+The public welcome contains the site identity, greeting, purpose (“A shared place for family and friends to check schedules, share wish lists, and get into games.”), sign-in action, invitation explanation, public Let's Plan Soccer link with the sentence *Your team’s games, in your calendar.*, and privacy link. The earlier public Cabinet diagrams, technical articles, code links, and Craig bio have no newly agreed placement and are outside this page's content.
 
 ## States and content ranges
 
 | State | Intended behavior |
 | --- | --- |
 | Visitor | Show the public welcome, sign-in action, and public `/soccer` link. |
-| Checking identity or access | Keep a stable, clearly labelled loading state; show no private Tool names until access is known. |
-| Member with access | Show the VIP Lobby and the available Tools the person can use. Public access and private grants remain distinct. |
-| No grants | Say Craig hasn't given the Member any Tools yet. A Let's Plan Soccer grant is still a grant. Keep public Let's Plan Soccer access available; do not show locked private Tools. |
+| Checking identity or access | Keep a stable, clearly labelled loading state; show no private Cabinet names until access is known. |
+| Member with access | Show the VIP Lobby and the available Cabinets the person can use. Public access and private grants remain distinct. |
+| No grants | Say Craig hasn't given the Member any Cabinets yet. A Let's Plan Soccer grant is still a grant. Keep public Let's Plan Soccer access available; do not show locked private Cabinets. |
 | Access lookup fails | Say that access could not be checked and offer retry, also when the lookup has not answered within 10 seconds. After repeated failures, suggest signing out and in again or telling Craig. Do not misreport failure as an empty collection or reveal the private inventory. |
 | Sign-in fails or is cancelled | Return to a usable public welcome with a plain recovery message when appropriate. |
-| Sign-out or expired sign-in | Return to the public welcome and remove private Tool content. |
+| Sign-out or expired sign-in | Return to the public welcome and remove private Cabinet content. |
 
-Design for one usable Tool, a few Tools, and the five currently named Tools. The collection must feel complete at the small end. Give Minecraft Admin and Foundry Admin enough room to remain distinguishable from their ordinary counterparts. Do not add unavailable future Tools just to fill space.
+Design for one to four Cabinets. The collection must feel complete at the small end. Give Minecraft Admin and Foundry Admin enough room to remain distinguishable from their ordinary counterparts. Do not add unavailable future Cabinets just to fill space.
 
 ## Interaction and layout
 
 On desktop, the public page is a compact, complete welcome composition with its main action and utility links in view. On phones, preserve the same reading order and clear sign-in action, let the title wrap naturally, reduce the character, and allow normal scrolling when content or text size needs it. Do not shrink the desktop image into a phone layout or lock the page to viewport height.
 
-The Member page uses a smaller shared header, a clearly named Tool collection, and visible sign-out. Adapt the collection to a single reading column on narrow screens. Focus and hover may reinforce an action, but never reveal information needed to find or use it.
+The Member page uses a smaller shared header, a clearly named Cabinet collection, and visible sign-out. Adapt the collection to a single reading column on narrow screens. Focus and hover may reinforce an action, but never reveal information needed to find or use it.
 
 Use real text, links, and buttons in any eventual implementation. Keep focus visible, contrast sufficient, keyboard order logical, touch targets usable, and decorative imagery out of the accessibility tree. Decorative motion must respect reduced-motion preferences and must not delay content. These are agreed acceptance conditions, not completed accessibility tests.
 
@@ -72,9 +72,9 @@ Use real text, links, and buttons in any eventual implementation. Keep focus vis
 
 The platform is web. React and TypeScript with Vite, served by Go/Chi, remain the accepted stack. The public welcome must retain the agreed build-time HTML delivery. Private content must depend on server-verified access; hiding a link is not authorization.
 
-The selected preview establishes direction. It has not been implemented, and responsive behavior, authentication transitions, accessibility, and actual Tool routing have not been tested. Image-first remains the recorded workflow default. No DESIGN.md or implementation direction contract is created by shape.
+The selected preview establishes direction. It has not been implemented, and responsive behavior, authentication transitions, accessibility, and actual Cabinet routing have not been tested. Image-first remains the recorded workflow default. No DESIGN.md or implementation direction contract is created by shape.
 
-Later implementation preparation must resolve per-Tool destinations and grants, which Tools are ready to expose, final font assets, and the treatment of any unavailable Tool. It must not infer new Tool behavior or a release date from these previews.
+Later implementation preparation must resolve per-Cabinet destinations and grants, which Cabinets are ready to expose, final font assets, and the treatment of any unavailable Cabinet. It must not infer new Cabinet behavior or a release date from these previews.
 
 ## Direction contract
 

@@ -315,7 +315,7 @@ export function MinecraftAdmin({ launcher, onLost, onColumns, onSection, active,
           detail="No server is set up for the Launcher, so there are no mods to switch from this page."
         >
           <a className="tactile tactile-small" href="/">
-            Back to Tools
+            Back to Cabinets
           </a>
         </Problem>
       )}

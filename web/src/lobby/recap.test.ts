@@ -188,7 +188,7 @@ test("Remove's question says what goes with the recap's writer, and reads as it 
   const asks = (g: Group | null, email: string) => removeQuestion(email, removalEnds(g, email));
   assert.equal(
     asks(group(), AMY),
-    "Remove amy@example.test? This ends their access to their Tools and deletes their personal wish list, connected calendars, remembered teams and any Member link. They write the Foundry recap, so its published card comes down, its draft is deleted and its group has no writer. It can’t be undone.",
+    "Remove amy@example.test? This ends their access to their Cabinets and deletes their personal wish list, connected calendars, remembered teams and any Member link. They write the Foundry recap, so its published card comes down, its draft is deleted and its group has no writer. It can’t be undone.",
   );
   assert.equal(removalEnds(group({ published: false }), AMY), "They write the Foundry recap, so its draft is deleted and its group has no writer.");
   assert.equal(removalEnds(group({ draft: false }), AMY), "They write the Foundry recap, so its published card comes down and its group has no writer.");

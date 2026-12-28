@@ -57,9 +57,9 @@ function MinecraftHeader({ signedOut }: { signedOut: boolean }) {
       <div className="page-header-inner">
         <Identity member={!signedOut} />
         {!signedOut && (
-          <nav className="mc-header-nav" aria-label="Account and Tools">
+          <nav className="mc-header-nav" aria-label="Account and Cabinets">
             <a className="page-back mca-back-to-tools" href="/">
-              Back to Tools
+              Back to Cabinets
             </a>
             <SignOut mayLeave={mayLeave} buttonRef={button} />
           </nav>
@@ -284,7 +284,7 @@ export function Minecraft({ initial }: { initial: MinecraftView }) {
           </Problem>
         )}
         {screen === "denied" && (
-          <Problem titleRef={problem} title="You don’t have access to this Tool.">
+          <Problem titleRef={problem} title="You don’t have access to this Cabinet.">
             <DeniedHelp instead={admin ? undefined : BACK_TO_ADMIN} />
           </Problem>
         )}

@@ -552,7 +552,7 @@ export function Launcher({ onLost, wave }: { onLost: LostAccess; wave: () => voi
           detail="No server is set up for the Launcher, so there’s nothing to start or join from this page."
         >
           <a className="tactile tactile-small" href="/">
-            Back to Tools
+            Back to Cabinets
           </a>
         </ProblemPanel>
       )}

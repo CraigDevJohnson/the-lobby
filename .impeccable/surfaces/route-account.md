@@ -41,5 +41,5 @@ Checking, signed out, could not read, and ready stay as they are. New within rea
 ## Boundaries
 
 - No answer carries a Sign-in session's ID, the address or anything about another Member. A row is named to the server by a key that cannot be turned back into the session's ID.
-- Not here: a sign-in history, emails about a new browser, names a Member types, ending Cloudflare Access's sign-in, and any control over Tools or grants.
+- Not here: a sign-in history, emails about a new browser, names a Member types, ending Cloudflare Access's sign-in, and any control over Cabinets or grants.
 - Privacy says what is kept about a device and for how long, in the Signing in topic.

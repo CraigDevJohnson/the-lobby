@@ -40,11 +40,11 @@ This supersedes the separate screen, headings and **For players** block in “Fo
 
 Read `/api/me` before the first status and again on tab return. Show **Checking Foundry…** until the status arrives. A confirmed admin uses `/api/foundry/admin/server`. Everyone else uses `/api/foundry/server`, including when identity cannot be checked. A failed identity read never announces a lost grant. Recheck on the next return. An admin `403 no_access` on a read, start or stop falls back to the player route. Only a refusal there denies the page. A `401` asks for sign-in.
 
-The Foundry Admin tile and invite still link to `/foundry/admin`. That bookmark answers 303 to `/foundry`, signed in or out. An old sign-in return goes directly to `/foundry`.
+The tile and invite link to `/foundry`. The invite notes when the Member can also start and stop Foundry. The old `/foundry/admin` bookmark answers 303 to `/foundry`, signed in or out. An old sign-in return goes directly to `/foundry`.
 
 ## Shared blocky world, 2026-10-15
 
-Craig approved extending Minecraft's blocky visual language across the Tool pages: Soccer gets pitch and calendar artwork; Foundry gets tabletop artwork. Each uses the existing palette, navy outlines, chunky controls, number tiles and shared stepped footer. This changes presentation, not Tool capabilities, access rules or deployment authority. The surface remains Operate mode. See DESIGN.md for the shared materials and state-linked illustration rules.
+Craig approved extending Minecraft's blocky visual language across the Cabinet pages: Soccer gets pitch and calendar artwork; Foundry gets tabletop artwork. Each uses the existing palette, navy outlines, chunky controls, number tiles and shared stepped footer. This changes presentation, not Cabinet capabilities, access rules or deployment authority. The surface remains Operate mode. See DESIGN.md for the shared materials and state-linked illustration rules.
 
 ## Craig's brief
 
@@ -64,7 +64,7 @@ Success is a player opening Foundry's join page while Foundry is responding. A r
 
 ## Layout
 
-The Lobby's compact header retains the identity, Back to Tools, Your devices and an outlined Sign out. The identity reads The VIP Lobby for a signed-in Member, and The Lobby for a Visitor once the page knows nobody is signed in (#333). The page title **Foundry** and a one-line lead introduce the task. The availability card includes the tabletop miniature except for admins on phones; the shared stepped footer carries the decorative robot and Privacy.
+The Lobby's compact header retains the identity, Back to Cabinets, Your devices and an outlined Sign out. The identity reads The VIP Lobby for a signed-in Member, and The Lobby for a Visitor once the page knows nobody is signed in (#333). The page title **Foundry** and a one-line lead introduce the task. The availability card includes the tabletop miniature except for admins on phones; the shared stepped footer carries the decorative robot and Privacy.
 
 On wide screens **Check availability** sits on the left: a 24rem column (20rem under 64rem) holding the status card. **Join in Foundry** takes the wider right column. It shares the Minecraft Launcher's status-beside-help layout, number tiles, framed controls and stepped terrace, with its own tabletop artwork. Under 45rem the two stack in that order, which is also the markup and keyboard order.
 
@@ -94,9 +94,9 @@ A failed status check never takes the link away. The link comes with every statu
 | Unavailable | **We can't check Foundry right now** (the backend's `unknown`, the site's `tool_unavailable`, or no readable answer) with nothing confirmed earlier on this visit, with "Tried at …". That doesn't mean Foundry is down; Open Foundry takes the custard face when the link is known. Without it, Join in Foundry says **We don't have Foundry's link yet. Check again in a moment.** |
 | Signed out | "Sign in to use Foundry." and Sign in, returning to `/foundry`. Anything private leaves the screen. |
 | Admin access lost | Switch to the player’s card. Say **You can no longer start or stop Foundry.** once. |
-| No access | **You don’t have access to this Tool.** Explain that Craig handles invitations and show the signed-in address when known. The header’s Back to Tools is the way back. |
+| No access | **You don’t have access to this Cabinet.** Explain that Craig handles invitations and show the signed-in address when known. The header’s Back to Cabinets is the way back. |
 | Access check failed | "We couldn't check your access." and Retry, which keeps focus. Never treated as no access. |
-| Not set up | "Foundry isn't available here yet." and Back to Tools, when the site has no Foundry backend configured. |
+| Not set up | "Foundry isn't available here yet." and Back to Cabinets, when the site has no Foundry backend configured. |
 
 Announce state changes and Check again's result without moving focus. The tab title leads with the state. When focus was on something an answer removed, it moves to the new status or problem.
 
@@ -121,9 +121,9 @@ The site owns the page, Sign-in sessions and the grant checks. The Foundry backe
 Development-only build contract, recorded 2026-10-14 for the code-led build of Craig's pinned layout.
 
 - THESIS: Foundry's door, not its dashboard. One card says whether Foundry is responding and when that was checked, and the way in stays open beside it. It refuses a server console, a "game ready" claim, and any control that changes the server.
-- OWN-WORLD: The VIP Lobby's materials unchanged: seafoam field, 1.5px navy rules under the header and over the footer, a card-mint status card with a 2px navy outline and 1rem corners, the state in the Rubik state lettering beside a round navy mark from the Tool glyph stroke family, an outlined Check again, one custard Open Foundry on its coral base, the 40px robot in the footer.
+- OWN-WORLD: The VIP Lobby's materials unchanged: seafoam field, 1.5px navy rules under the header and over the footer, a card-mint status card with a 2px navy outline and 1rem corners, the state in the Rubik state lettering beside a round navy mark from the Cabinet glyph stroke family, an outlined Check again, one custard Open Foundry on its coral base, the 40px robot in the footer.
 - STORY: A player sees whether Foundry is responding and how fresh that is, checks again if they doubt it, and opens Foundry to finish joining there.
-- FIRST VIEWPORT: Compact header (The VIP Lobby for a Member, The Lobby for a Visitor; Back to Tools and outlined Sign out); "Foundry" with a one-line lead; on the left a 24rem column titled Check availability holding the status card (mark and state, checked time, meaning, Check again); on the right the wider Join in Foundry column with Open Foundry, the address it opens, and the steps inside Foundry. Phones stack the two in that order.
+- FIRST VIEWPORT: Compact header (The VIP Lobby for a Member, The Lobby for a Visitor; Back to Cabinets and outlined Sign out); "Foundry" with a one-line lead; on the left a 24rem column titled Check availability holding the status card (mark and state, checked time, meaning, Check again); on the right the wider Join in Foundry column with Open Foundry, the address it opens, and the steps inside Foundry. Phones stack the two in that order.
 - FORM: Craig's pinned two-column layout, in his words: "Keep The Lobby’s existing design. Place “Check availability” on the left and “Join in Foundry” on the right. Stack them in that order on phones." Structured like the Minecraft Launcher's status beside setup. A precisely specified request on the established world is shaped directly, so no concept roll ran: seed: none (layout pinned by Craig's brief, quoted here).
 - FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
 
@@ -181,7 +181,7 @@ The separate screen described here lasted until #440. The grant checks remain.
 
 Status: asked for by Craig on 2026-11-14: "Build out a foundry admin page to keep admin tasks in separate from the foundry page (move the start/stop to it) which should just have the join and other info." This replaces decision 1 of "Start and stop" above and his earlier "Every player" choice.
 
-- **Where.** Start Foundry and Stop Foundry live only on Foundry Admin at `/foundry/admin`, for Members with the `foundry-admin` grant, the way Minecraft Admin sits beside the Launcher. Its card shows in The VIP Lobby's Admin Tools.
+- **Where.** Start Foundry and Stop Foundry live only on Foundry Admin at `/foundry/admin`, for Members with the `foundry-admin` grant, the way Minecraft Admin sits beside the Launcher. At the time, it had its own tile in a separate section for admins.
 - **Foundry Admin.** The same status card, titled **Start and stop**, with everything "Start and stop" above describes: the controls, the stop's question, refusals, the unsure state and focus. Beside it, **For players** links to the Foundry page with one line saying players see the status and open Foundry from there. The page has no join link of its own.
 - **Foundry.** The player page is as first built: Check availability and Join in Foundry, with no controls. Its lead reads **See whether Foundry is up, then open it to join your game.**
 - **The site.** A start or stop needs `foundry-admin`; `foundry` alone is refused. Foundry Admin reads the status through `/api/foundry/admin/server`, which needs `foundry-admin` too (`docs/foundry-backend.md`). The backend is unchanged.

@@ -144,9 +144,9 @@ export function Account() {
           {/* Sign out is there from the start, so the header doesn't shift
               when the first answer lands. */}
           {view.kind !== "signed-out" && (
-            <nav className="ac-header-nav" aria-label="Tools and sign out">
+            <nav className="ac-header-nav" aria-label="Cabinets and sign out">
               <a className="page-back" href="/">
-                Back to Tools
+                Back to Cabinets
               </a>
               <SignOut devices={false} />
             </nav>

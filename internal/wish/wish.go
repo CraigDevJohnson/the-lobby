@@ -497,7 +497,7 @@ func (t *Tool) refused(w http.ResponseWriter, r *http.Request, by store.WishEdit
 	case !ok:
 		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to use Wish Lists")
 	case !slices.Contains(m.Tools, Grant):
-		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Tool")
+		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Cabinet")
 	case !may:
 		writeError(w, http.StatusForbidden, "not_editable", "you can't change this list")
 	default:
@@ -550,7 +550,7 @@ func (t *Tool) allow(w http.ResponseWriter, r *http.Request) (store.Member, bool
 	case !ok:
 		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to use Wish Lists")
 	case !slices.Contains(m.Tools, Grant):
-		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Tool")
+		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Cabinet")
 	default:
 		return m, true
 	}

@@ -97,7 +97,8 @@ test("Manage Lobby is a header link only for Members with Lobby Admin", async ()
   const { html } = await lobby(EVERY_TOOL, NO_LINES);
   const header = html.match(/<header\b.*?<\/header>/s)?.[0] ?? "";
   assert.match(header, /Pause lights.*<a [^>]*href="\/lobby\/admin"[^>]*>Manage Lobby<\/a>.*Your devices.*Sign out/s);
-  assert.doesNotMatch(html, /Admin Tools|Open (Foundry|Minecraft|Lobby) Admin/);
+  assert.match(html, /<h2\b[^>]*>Your Cabinets<\/h2>/);
+  assert.doesNotMatch(html, /Admin (?:Tools|Cabinets)|Open (Foundry|Minecraft|Lobby) Admin/);
 
   const player = await lobby(["minecraft", "minecraft-admin", "foundry", "foundry-admin"], NO_LINES);
   assert.doesNotMatch(player.html, /Manage Lobby|\/lobby\/admin/);
@@ -127,7 +128,7 @@ test("the tiles are whole before any line, and stay so when none comes", async (
   const { tiles, statuses } = await lobby(EVERY_TOOL, NO_LINES);
   assert.deepEqual(tiles.map((t) => t.open), OPEN);
   assert.deepEqual(tiles.map((t) => t.under), ["", "Link. Plan. Score", "", ""]);
-  assert.deepEqual(statuses, ["Your Tools are ready.", ""]);
+  assert.deepEqual(statuses, ["Your Cabinets are ready.", ""]);
 });
 
 test("a line takes the tagline's place, and changes no other tile and no Open", async () => {
@@ -135,14 +136,14 @@ test("a line takes the tagline's place, and changes no other tile and no Open", 
   assert.deepEqual(tiles.map((t) => t.under), ["Up", "Next game Tue 7:15, Field 3", "", ""]);
   assert.deepEqual(tiles.map((t) => t.open), OPEN);
   assert.ok(tiles.every((t) => !t.live), "a visible line is read out by the status, not by itself");
-  assert.deepEqual(statuses, ["Your Tools are ready.", "Foundry: Up. Let’s Plan Soccer: Next game Tue 7:15, Field 3."]);
+  assert.deepEqual(statuses, ["Your Cabinets are ready.", "Foundry: Up. Let’s Plan Soccer: Next game Tue 7:15, Field 3."]);
 });
 
-test("a line adds no tile, and none is said for a Tool the Member doesn't have", async () => {
+test("a line adds no tile, and none is said for a Cabinet the Member doesn't have", async () => {
   const { tiles, statuses } = await lobby(["foundry"], { foundry: "Off", minecraft: "All Worlds off", other: "Up" });
   assert.deepEqual(tiles.map((t) => t.id), ["foundry", "soccer"]);
   assert.deepEqual(tiles.map((t) => t.under), ["Off", "Link. Plan. Score"]);
-  assert.deepEqual(statuses, ["Your Tools are ready.", "Foundry: Off."]);
+  assert.deepEqual(statuses, ["Your Cabinets are ready.", "Foundry: Off."]);
 });
 
 test("the lines are said in the lobby's order, whatever the answer's", () => {

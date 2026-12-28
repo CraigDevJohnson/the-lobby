@@ -19,7 +19,7 @@ function visits(pages, shared, profiles) {
     };
     const gate = (path) => ({ [path]: member ? 200 : 401 });
     const signIn = ["Sign in to"];
-    if (member) add("checking", { me: 200, "lobby/glance": 200 }, ["Manage Lobby", "Your Tools are ready", "Foundry: Off"], "/");
+    if (member) add("checking", { me: 200, "lobby/glance": 200 }, ["Manage Lobby", "Your Cabinets are ready.", "Foundry: Off"], "/");
     else {
       add("welcome", {}, ["Welcome to The Lobby"], "/");
       add("signed-out", {}, ["You’re signed out"]);

@@ -265,7 +265,7 @@ func (t *Tool) noteRefused(w http.ResponseWriter, err error, conflict string) {
 	case errors.Is(err, store.ErrConflict):
 		writeError(w, http.StatusConflict, "conflict", conflict)
 	case errors.Is(err, store.ErrAccessChanged):
-		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Tool")
+		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Cabinet")
 	default:
 		t.notesUnavailable(w, err)
 	}
