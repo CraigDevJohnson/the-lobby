@@ -52,12 +52,12 @@ tasks:
       - go vet ./...
 
   tools:generate:
-    desc: Generate the Go Tool catalog from tools.ts and pages.ts (Node 22.18 or later)
+    desc: Generate the Go Cabinet catalog from tools.ts and pages.ts (Node 22.18 or later)
     cmds:
       - go generate ./internal/tools
 
   tools:check:
-    desc: Check the generated Tool catalog without changing it (Node 22.18 or later)
+    desc: Check the generated Cabinet catalog without changing it (Node 22.18 or later)
     dir: internal/tools
     cmds:
       - go run ./generate -check
@@ -273,13 +273,13 @@ tasks:
       - AWS_PROFILE={{.AWS_PROFILE | default "workloads-admin" | shellQuote}} go run ./cmd/soccerusage -env {{.ENV | default "prod" | shellQuote}} -from {{.FROM | default "" | shellQuote}} -to {{.TO | default "" | shellQuote}}
 
   member:list:
-    desc: List the Members and their Tools in ENV (dev, prod, or both when unset)
+    desc: List the Members and their Cabinets in ENV (dev, prod, or both when unset)
     cmds:
       - task: member
         vars: { ENV: '{{.ENV | default "dev prod"}}', ARGS: list }
 
   member:add:
-    desc: Invite MEMBER to ENV with TOOLS, or replace the Tools they have there
+    desc: Invite MEMBER to ENV with TOOLS, or replace the Cabinets they have there
     requires:
       vars: [ENV, MEMBER, TOOLS]
     preconditions:

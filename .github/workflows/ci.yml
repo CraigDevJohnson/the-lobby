@@ -44,7 +44,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Check the generated Tool catalog
+      - name: Check the generated Cabinet catalog
         run: task tools:check
 
       - name: gofmt
