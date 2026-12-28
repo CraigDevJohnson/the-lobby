@@ -273,9 +273,25 @@ async function access(bench) {
   }
   bench.is("access: a sign-in leads nowhere but the site", gone.length === 0, gone);
 
+  const turn = (name) => ask(edge.url, "POST", `/cdn-cgi/stand-in/${name}`);
+  for (const provider of ["google", "icloud"]) {
+    const route = `/api/soccer/${provider}`;
+    const fixture = (account) => turn(`${provider}-connected?account=${encodeURIComponent(account)}&daily=on`);
+    const read = async (method) => parsed((await ask(edge.url, method, route)).body);
+    const control = await fixture("player@example.test");
+    const status = await read("GET");
+    const connected = status.connected && status.account === "player@example.test" && status.calendars?.length === 2 && status.daily === true;
+    bench.is(`access: control, ${provider} shows an invented Connected calendar`, control.status === 204 && connected, control.status);
+    bench.is(`access: ${provider} fixture only answers GET`, (await read("POST")).path === route);
+    const refused = await fixture("player@example.com");
+    const unchanged = await read("GET");
+    bench.is(`access: ${provider} refuses a calendar account outside .test`, refused.status === 404 && unchanged.account === "player@example.test", refused.status);
+    await turn(`${provider}-forwarded`);
+    bench.is(`access: ${provider} forwards again`, (await read("GET")).path === route);
+  }
+
   // The limit a recipe can set on requests at a time.
   const HOLD = 400;
-  const turn = (name) => ask(edge.url, "POST", `/cdn-cgi/stand-in/${name}`);
   const timed = async (route = "/x") => {
     const began = Date.now();
     return { ...(await ask(edge.url, "GET", route)), ms: Date.now() - began };
