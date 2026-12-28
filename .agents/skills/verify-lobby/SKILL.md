@@ -18,7 +18,7 @@ Every command below is written as `lobby-verify ...`. A whole pass looks like th
 ```sh
 lobby-verify launch
 lobby-verify doctor
-lobby-verify browser open /
+lobby-verify browser open /lobby
 lobby-verify browser click --role link --name "Sign in"
 lobby-verify browser expect --role status --text "Sign-in isn't available right now"
 lobby-verify cleanup
@@ -41,7 +41,7 @@ The deployed site is not this skill's subject. The Deploy workflow checks it wit
 lobby-verify launch
 ```
 
-It builds the screens with `task ui:build`, builds the site with `go build ./cmd/site` into a scratch folder, and starts it on a free port. Then it waits until the site is usable: `/healthz` answers, the answer comes from the process this run started, and `/` serves the built Landing page. It prints the run id, the site's address and the evidence folder. The first launch in a fresh checkout also installs the screens' packages from the lockfile, which needs the network.
+It builds the screens with `task ui:build`, builds the site with `go build ./cmd/site` into a scratch folder, and starts it on a free port. Then it waits until the site is usable: `/healthz` answers, the answer comes from the process this run started, and `/lobby` serves the built Landing page. It prints the run id, the site's address and the evidence folder. The first launch in a fresh checkout also installs the screens' packages from the lockfile, which needs the network.
 
 A plain launch gives the site everything a local run can have:
 
@@ -61,11 +61,11 @@ A launch that fails exits 1, stops what it started and removes its scratch folde
 ```sh
 lobby-verify launch --sign-in
 lobby-verify cli -- site member add owner@example.test soccer minecraft foundry wish minecraft-admin foundry-admin lobby-admin
-lobby-verify browser open /
+lobby-verify browser open /lobby
 lobby-verify browser click --role link --name "Sign in"
 lobby-verify browser fill --role textbox --name "Email" --value "owner@example.test"
 lobby-verify browser click --role button --name "Sign in"
-lobby-verify browser expect --role heading --name "The VIP Lobby" --url /
+lobby-verify browser expect --role heading --name "The VIP Lobby" --url /vip
 lobby-verify browser expect --role link --count 4 --in "region=Your Cabinets"
 lobby-verify browser expect --role link --name "Manage Lobby" --in banner --href /lobby/admin
 ```
@@ -117,6 +117,7 @@ lobby-verify guards --mutate
 - what the stand-ins must refuse: a target that is not this computer, a request made to another name or sent by a page, an address off the `/admin` list or not ending in `.test`, an AWS call to any other service, and what the table stand-in does not implement or DynamoDB refuses;
 - what they must answer as the real thing does: a read that is not strong, a Scan's pages, each backend's codes and shapes, a request past the limit a recipe sets, a file one spoils, and the wait one sets on the Minecraft backend;
 - what the **site** must refuse. A token with the wrong audience, another key's signature or none, at `/signin`, and on `/admin`, a profile's address and `/api/devices/profiles`. A Sign-in session it has ended, and one its store does not know. A request that went around the stand-in. A recipe can show few of these, because there the stand-in refuses first, or the browser no longer holds the cookie;
+- that **front-page routing** redirects `/` and `/vip` without a Sign-in session cookie to `/lobby`, and `/` and `/lobby` with one to `/vip`, each with `303`, `Cache-Control: no-store` and the query kept; that a browser opening `/vip` with a cookie the site does not know ends on the Landing page at `/lobby` after one document request; and that every sign-in notice renders at `/lobby` both with and without that cookie;
 - that the site it starts stays on this computer. It asks another AWS service, Parameter Store, for the Google settings, and the call must arrive at the table stand-in. Its proxy is a server of the checks' own, which names a request to another computer, refuses it and sends nothing on, and there must be none. Adding a Member must try to send no email;
 - that the **store** does on the table stand-in what it does in memory. `scripts/storecheck` makes the same 9000 calls, chosen at random from fixed seeds, on `internal/store`'s memory store and on its DynamoDB code, and compares every answer and, every 20 calls, all that both hold. It notices a condition, an update or a transaction that is wrong, in the store or in the stand-in. It makes those calls one at a time, so they show nothing about two writes racing. After them it puts a write between the DynamoDB code's read of the recap and the write that follows, four ways. It checks that nothing the recap's writer saves or publishes meanwhile holds up taking Foundry's player grant away, and that the write follows a writer named meanwhile;
 - what the helper must refuse: a backend address written another way, a real address, a run record that is not the run's own, a proxy. It must also wait when this computer has no port to give, and not take a port it could not ask for a closed one;
@@ -143,7 +144,7 @@ Run it after a launch, and again whenever something looks off. It changes nothin
 - **site process**: the process this run started is still the one running.
 - **port**: the port is ours. Doctor asks `/healthz` with a one-time name and finds that request in this run's own `site.log`. Another program on the port fails this.
 - **screens**: the binary carries the built screens.
-- **sign-in**: disabled, as launched. `/api/me` answers `visitor`, and `/signin` sends the helper back to `/?signin=unavailable`. After `--sign-in` it reads on, as launched: `/api/me` answers `visitor` to the helper, which holds no session, `/signin` goes to the stand-in's sign-in page, and the site refuses a request that went around the stand-in.
+- **sign-in**: disabled, as launched. `/api/me` answers `visitor`, and `/signin` sends the helper back to `/lobby?signin=unavailable`. After `--sign-in` it reads on, as launched: `/api/me` answers `visitor` to the helper, which holds no session, `/signin` goes to the stand-in's sign-in page, and the site refuses a request that went around the stand-in.
 - **table stand-in** and **Access stand-in**, after `--sign-in`: each is the process this run started, and answers. A look-up the site makes shows in the table stand-in's own log, so the site's store is this run's.
 - **minecraft backend** and **foundry backend**, when the run has one: it answers. One you named is a `WARN`.
 - **closed off**: every AWS address and backend address in the site's environment is on this computer and written the one way every program reads alike, the AWS keys are the invented words, and no AWS profile, no proxy and no settings for email, Google or iCloud are named. It is a `WARN` when you named a backend: this line says nothing about what that program can reach.
@@ -154,7 +155,7 @@ Run it after a launch, and again whenever something looks off. It changes nothin
 
 A `STAND-IN` line follows for each stand-in in the run: what it replaces, and what it proves nothing about. A `WARN` line that begins `NAMED BACKEND` follows for each backend you named.
 
-These are all the requests doctor makes in a plain launch. It asks the site for `/healthz`, `/`, `/api/me`, `/signin` and `/api/devices/profiles`, and for `/api/soccer/divisions` when the run has no soccer backend. Each leaves a line in `site.log`, and the one for `/signin` also leaves the site's warning `sign-in attempted but Access is not configured`. It asks the soccer backend itself for `/healthz`, which with the stand-in leaves a line in `soccer-stand-in.log`, and it asks a started browser for its version. `launch` asks the site for `/healthz` and `/` while it waits. With `--sign-in` doctor also asks the site for `/healthz` around the stand-in and for `/api/me` with a made-up session, and each stand-in for its health. It follows no redirect.
+These are all the requests doctor makes in a plain launch. It asks the site for `/healthz`, `/lobby`, `/api/me`, `/signin` and `/api/devices/profiles`, and for `/api/soccer/divisions` when the run has no soccer backend. Each leaves a line in `site.log`, and the one for `/signin` also leaves the site's warning `sign-in attempted but Access is not configured`. It asks the soccer backend itself for `/healthz`, which with the stand-in leaves a line in `soccer-stand-in.log`, and it asks a started browser for its version. `launch` asks the site for `/healthz` and `/lobby` while it waits. With `--sign-in` doctor also asks the site for `/healthz` around the stand-in and for `/api/me` with a made-up session, and each stand-in for its health. It follows no redirect.
 
 So `site.log` holds lines that no person caused. Tell them apart by the name at the end of each request line, its `"ua"`. The helper's own requests, from `launch`, `doctor` and `http`, carry `lobby-verify/` and the run id. The browser's carry the browser's own name, which starts with `Mozilla/`. A line with the helper's name shows what the helper asked. Only a line with the browser's name shows what was done in the page.
 

@@ -36,7 +36,7 @@ function noticeText<K extends Kind>(notice: Extract<WelcomeNotice, { kind: K }>)
   return NOTICES[notice.kind](notice);
 }
 
-// The public front page. It arrives already showing any sign-in outcome
+// The Landing page. It arrives already showing any sign-in outcome
 // (internal/web/ui.go), which then leaves the address.
 export function WelcomePage({ notice }: { notice?: SignInNotice }) {
   useEffect(() => {
@@ -72,7 +72,7 @@ export function Welcome({
       </div>
 
       <header className="welcome-header">
-        <a className="identity" href="/">
+        <a className="identity" href="/lobby">
           The Lobby
         </a>
       </header>

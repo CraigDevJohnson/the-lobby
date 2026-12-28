@@ -24,7 +24,7 @@ for (const [page, spec] of Object.entries(PAGES)) {
 }
 
 // The welcome holding each sign-in outcome's notice, which the server answers
-// /?signin=<outcome> with (internal/web/ui.go).
+// /lobby?signin=<outcome> with (internal/web/ui.go).
 const welcomeLinks = routeHeadLinks(manifest, "index.html", PAGES.welcome.module);
 for (const [outcome, notice] of Object.entries(PRERENDERED_NOTICES)) {
   const html = renderDocument(template, "welcome", render("welcome", notice), welcomeLinks);

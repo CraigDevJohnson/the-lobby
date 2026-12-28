@@ -1,9 +1,10 @@
 // Each prerendered page: the file the Go server sends, the address that
 // serves it, what it says in the tab and in a shared link, and the module
-// that draws it (ADR 0003). The front page has two files and no address of
-// its own: the server picks the welcome or the VIP Lobby's checking state.
-// The not-found page has no address either: the server answers any address it
-// has no page for with it.
+// that draws it (ADR 0003). The front of the site is two pages: the Landing
+// page for a Visitor and The VIP Lobby, which opens on its checking state, for
+// a Member. / is neither: the server sends it on to one of them. The not-found
+// page has no address: the server answers any address it has no page for with
+// it.
 export type Page =
   | "welcome"
   | "checking"
@@ -34,8 +35,14 @@ const lobby =
   "A shared place for family and friends to check schedules, share wish lists, and get into games.";
 
 export const PAGES: Readonly<Record<Page, PageSpec>> = {
-  welcome: { file: "index.html", title: "Welcome to The Lobby", description: lobby },
-  checking: { file: "checking.html", title: "The VIP Lobby · The Lobby", description: lobby, module: "src/App.tsx" },
+  welcome: { file: "index.html", path: "/lobby", title: "Welcome to The Lobby", description: lobby },
+  checking: {
+    file: "checking.html",
+    path: "/vip",
+    title: "The VIP Lobby · The Lobby",
+    description: lobby,
+    module: "src/App.tsx",
+  },
   "not-found": {
     file: "not-found.html",
     title: "Page not found · The Lobby",
@@ -124,8 +131,9 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
 const pages = Object.keys(PAGES) as Page[];
 
 // The address decides when it names a page, so `npm run dev`, which serves
-// no prerendered marker, still opens the right screen. The front page falls
-// back to the server's choice, written into data-initial at build time.
+// no prerendered marker, still opens the right screen. Any other address opens
+// the page the server sent, written into data-initial at build time, or the
+// welcome under `npm run dev`, where nothing sends / on.
 export function pageFor(pathname: string, initial: string | undefined): Page {
   return (
     pages.find((page) => PAGES[page].path === pathname) ?? pages.find((page) => page === initial) ?? "welcome"
