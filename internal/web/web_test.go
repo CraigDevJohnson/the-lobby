@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -56,15 +57,15 @@ var testUI = fstest.MapFS{
 	"assets/index-abc123.js":   {Data: []byte("app")},
 }
 
-// signinOutcome asserts a redirect to the public welcome with the outcome it explains.
+// signinOutcome asserts a redirect to the Landing page with the outcome it explains.
 func signinOutcome(t *testing.T, res *http.Response, want string) {
 	t.Helper()
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("status %d, want 303", res.StatusCode)
 	}
 	loc, err := url.Parse(res.Header.Get("Location"))
-	if err != nil || loc.Path != "/" || loc.Query().Get("signin") != want {
-		t.Fatalf("redirect to %q, want /?signin=%s", res.Header.Get("Location"), want)
+	if err != nil || loc.Path != "/lobby" || loc.Query().Get("signin") != want {
+		t.Fatalf("redirect to %q, want /lobby?signin=%s", res.Header.Get("Location"), want)
 	}
 	if len(res.Cookies()) != 0 {
 		t.Fatalf("a failed sign-in set cookies: %v", res.Cookies())
@@ -594,8 +595,8 @@ func TestTheHoldsCopyHoldsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	res.Body.Close()
-	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/" {
-		t.Fatalf("sign-in with only the copy: %d to %q, want 303 to /", res.StatusCode, res.Header.Get("Location"))
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/vip" {
+		t.Fatalf("sign-in with only the copy: %d to %q, want 303 to /vip", res.StatusCode, res.Header.Get("Location"))
 	}
 	started := false
 	for _, c := range res.Cookies() {
@@ -641,11 +642,12 @@ func get(t *testing.T, srv *httptest.Server, path string, cookies ...*http.Cooki
 	return res, b.String()
 }
 
-// A sign-in outcome gets the welcome prerendered with its explanation, so
-// the explanation is there at first paint instead of pushing Sign in down
-// once the page has loaded (#197). Any other value gets the plain welcome,
-// and a Sign-in session cookie still gets The VIP Lobby's checking state.
-func TestIndexServesWelcomeForSigninOutcome(t *testing.T) {
+// A sign-in outcome gets the Landing page prerendered with its explanation,
+// so the explanation is there at first paint instead of pushing Sign in down
+// once the page has loaded (#197). Any other value gets the plain page. With a
+// Sign-in session cookie the outcome goes along to The VIP Lobby's checking
+// state, which shows it if the answer is Visitor.
+func TestTheLandingPageExplainsASigninOutcome(t *testing.T) {
 	srv, _ := newServer(t, nil)
 
 	for outcome, want := range map[string]string{
@@ -673,7 +675,7 @@ func TestIndexServesWelcomeForSigninOutcome(t *testing.T) {
 		// Only the ellipsis stands between the first character and the @.
 		"not-invited&as=j%3C%40example.test": "welcome not-invited That address",
 	} {
-		res, body := get(t, srv, "/?signin="+outcome)
+		res, body := get(t, srv, "/lobby?signin="+outcome)
 		if res.StatusCode != http.StatusOK || body != want {
 			t.Fatalf("?signin=%s: %d %q", outcome, res.StatusCode, body)
 		}
@@ -682,32 +684,99 @@ func TestIndexServesWelcomeForSigninOutcome(t *testing.T) {
 		}
 	}
 
-	if _, body := get(t, srv, "/?signin=elsewhere"); body != "welcome" {
+	if _, body := get(t, srv, "/lobby?signin=elsewhere"); body != "welcome" {
 		t.Fatalf("unknown outcome: %q", body)
 	}
 
-	if _, body := get(t, srv, "/?signin=failed", &http.Cookie{Name: session.CookieName, Value: "anything"}); body != "checking" {
-		t.Fatalf("outcome with cookie: %q", body)
+	// An address from before the pages had their own.
+	if _, body := get(t, srv, "/?signin=not-invited&as=j%E2%80%A6%40example.test"); body != "welcome not-invited j…@example.test" {
+		t.Fatalf("an old address: %q", body)
+	}
+
+	res, body := get(t, srv, "/lobby?signin=failed", &http.Cookie{Name: session.CookieName, Value: "anything"})
+	if at := res.Request.URL.RequestURI(); body != "checking" || at != "/vip?signin=failed" {
+		t.Fatalf("outcome with cookie: %q at %s", body, at)
 	}
 }
 
-// The public welcome is served to Visitors; a request carrying a Sign-in
-// session cookie gets The VIP Lobby's checking state instead, which shows no
-// private Tool names until /api/me answers.
-func TestIndexPicksScreenBySessionCookie(t *testing.T) {
+// Each front page has one address. The Sign-in session cookie, which is not
+// looked up, says which is the browser's own; the other one and / send it
+// there, with the query kept.
+func TestTheSessionCookiePicksTheFrontPage(t *testing.T) {
 	srv, _ := newServer(t, nil)
-
-	res, body := get(t, srv, "/")
-	if res.StatusCode != http.StatusOK || body != "welcome" {
-		t.Fatalf("visitor: %d %q", res.StatusCode, body)
+	srv.Client().CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	for _, c := range []struct {
+		name    string
+		cookies []*http.Cookie
+		own     string
+		page    string
+	}{
+		{"no cookie", nil, "/lobby", "welcome"},
+		{"an empty cookie", []*http.Cookie{{Name: session.CookieName, Value: ""}}, "/lobby", "welcome"},
+		{"a cookie", []*http.Cookie{{Name: session.CookieName, Value: "anything"}}, "/vip", "checking"},
+	} {
+		for _, path := range []string{"/", "/lobby", "/vip"} {
+			for _, query := range []string{"", "?b=2&a=%2F%2Fevil.example&b=1"} {
+				res, body := get(t, srv, path+query, c.cookies...)
+				if cc := res.Header.Get("Cache-Control"); cc != "no-store" {
+					t.Errorf("%s, %s: Cache-Control %q, want no-store", c.name, path+query, cc)
+				}
+				if path == c.own {
+					if res.StatusCode != http.StatusOK || body != c.page {
+						t.Errorf("%s, %s: %d %q, want 200 %q", c.name, path+query, res.StatusCode, body, c.page)
+					}
+				} else if to := res.Header.Get("Location"); res.StatusCode != http.StatusSeeOther || to != c.own+query {
+					t.Errorf("%s, %s: %d to %q, want 303 to %q", c.name, path+query, res.StatusCode, to, c.own+query)
+				}
+			}
+		}
 	}
-	if cc := res.Header.Get("Cache-Control"); cc != "no-store" {
-		t.Fatalf("visitor cache-control %q", cc)
-	}
+}
 
-	res, body = get(t, srv, "/", &http.Cookie{Name: session.CookieName, Value: "anything"})
-	if res.StatusCode != http.StatusOK || body != "checking" {
-		t.Fatalf("with cookie: %d %q", res.StatusCode, body)
+// A browser whose Sign-in session has ended is never sent back and forth, not
+// even when the site can't delete the session and so leaves the cookie.
+func TestAnEndedSessionNeverBouncesBetweenTheFrontPages(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		st    store.Store
+		after string // the front page once /api/me has answered Visitor
+	}{
+		{"the delete works", store.NewMemory(), "/lobby"},
+		{"the delete fails", undeletableStore{store.NewMemory()}, "/vip"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := &Handler{Store: c.st, Sessions: &session.Manager{Store: c.st}, UI: testUI, Log: slog.New(slog.DiscardHandler)}
+			r := chi.NewRouter()
+			h.Routes(r)
+			srv := httptest.NewServer(r)
+			t.Cleanup(srv.Close)
+			site, _ := url.Parse(srv.URL)
+			jar, _ := cookiejar.New(nil)
+			jar.SetCookies(site, []*http.Cookie{{Name: session.CookieName, Value: "ended"}})
+			client, sent := srv.Client(), 0
+			client.Jar = jar
+			client.CheckRedirect = func(_ *http.Request, via []*http.Request) error {
+				if sent = len(via); sent > 1 {
+					return http.ErrUseLastResponse
+				}
+				return nil
+			}
+			open := func(want string) {
+				t.Helper()
+				for _, path := range []string{"/", "/lobby", "/vip"} {
+					sent = 0
+					res, _ := get(t, srv, path)
+					if at := res.Request.URL.Path; res.StatusCode != http.StatusOK || at != want || sent > 1 {
+						t.Errorf("%s: %d at %s after %d redirects, want 200 at %s after one at most", path, res.StatusCode, at, sent, want)
+					}
+				}
+			}
+			open("/vip")
+			if _, body := get(t, srv, "/api/me"); body != `{"role":"visitor"}`+"\n" {
+				t.Fatalf("/api/me: %s", body)
+			}
+			open(c.after)
+		})
 	}
 }
 
@@ -882,7 +951,7 @@ func TestSharedWishListPageIsNotIndexedOrCached(t *testing.T) {
 // Lobby Admin, Wish Lists, a Member's devices at /account or
 // Let's Plan Soccer (with its
 // ?after=, from a Member link's notice, a Team link's ?team= and the ?signin=
-// mark) when it started there, and to The VIP Lobby for anything else, so
+// mark) when it started there, and to The VIP Lobby at /vip for anything else, so
 // ?next= can never lead off the site.
 func TestSigninReturnsToKnownPagesOnly(t *testing.T) {
 	srv, st := newServer(t, fakeAccess{emails: map[string]string{"good": "kid@example.com"}})
@@ -892,42 +961,42 @@ func TestSigninReturnsToKnownPagesOnly(t *testing.T) {
 	for next, want := range map[string]string{
 		"/minecraft":                    "/minecraft",
 		"/foundry":                      "/foundry",
-		"":                              "/",
-		"https://evil.example/":         "/",
-		"//evil.example/":               "/",
+		"":                              "/vip",
+		"https://evil.example/":         "/vip",
+		"//evil.example/":               "/vip",
 		"/minecraft/admin":              "/minecraft/admin",
-		"/minecraft/admin/x":            "/",
+		"/minecraft/admin/x":            "/vip",
 		"/foundry/admin":                "/foundry",
-		"/foundry/admin?x=1":            "/",
-		"/foundry/admin#stop":           "/",
-		"/foundry/admin/x":              "/",
+		"/foundry/admin?x=1":            "/vip",
+		"/foundry/admin#stop":           "/vip",
+		"/foundry/admin/x":              "/vip",
 		"/lobby/admin":                  "/lobby/admin",
-		"/lobby/admin/x":                "/",
+		"/lobby/admin/x":                "/vip",
 		"/wish":                         "/wish",
 		"/account":                      "/account",
-		"/account/":                     "/",
-		"/account?x=1":                  "/",
-		"/wish/":                        "/",
-		"/wish?list=1":                  "/",
-		"//evil.example/wish":           "/",
+		"/account/":                     "/vip",
+		"/account?x=1":                  "/vip",
+		"/wish/":                        "/vip",
+		"/wish?list=1":                  "/vip",
+		"//evil.example/wish":           "/vip",
 		"/soccer":                       "/soccer",
 		"/soccer?after=311111":          "/soccer?after=311111",
 		"/soccer?after=311111&signin=1": "/soccer?after=311111&signin=1",
 		"/soccer?team=2&team=1":         "/soccer?team=2&team=1",
-		"//evil.example/soccer?after=1": "/",
-		"https://evil.example/soccer":   "/",
-		"/soccer/admin":                 "/",
+		"//evil.example/soccer?after=1": "/vip",
+		"https://evil.example/soccer":   "/vip",
+		"/soccer/admin":                 "/vip",
 
 		"/minecraft/admin#players":           "/minecraft/admin#players",
 		"/minecraft/admin#add-player":        "/minecraft/admin#add-player",
 		"/minecraft/admin#mod-survival.fawe": "/minecraft/admin#mod-survival.fawe",
 		"/minecraft/admin#%67oals":           "/minecraft/admin#goals",
-		"/minecraft/admin#bogus":             "/",
-		"/minecraft/admin#mod-../../a.b":     "/",
-		"/minecraft/admin?x=1#mods":          "/",
-		"//other.test/minecraft/admin#mods":  "/",
-		"/minecraft/admin#mods%0A":           "/",
-		"/minecraft#players":                 "/",
+		"/minecraft/admin#bogus":             "/vip",
+		"/minecraft/admin#mod-../../a.b":     "/vip",
+		"/minecraft/admin?x=1#mods":          "/vip",
+		"//other.test/minecraft/admin#mods":  "/vip",
+		"/minecraft/admin#mods%0A":           "/vip",
+		"/minecraft#players":                 "/vip",
 	} {
 		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/signin?next="+url.QueryEscape(next), nil)
 		req.Header.Set(access.Header, "good")
@@ -942,15 +1011,20 @@ func TestSigninReturnsToKnownPagesOnly(t *testing.T) {
 	}
 }
 
-func TestIndexWithoutBuiltScreens(t *testing.T) {
+func TestFrontPagesWithoutBuiltScreens(t *testing.T) {
 	st := store.NewMemory()
 	h := &Handler{Store: st, Sessions: &session.Manager{Store: st}, UI: fstest.MapFS{}, Log: slog.Default()}
 	r := chi.NewRouter()
 	h.Routes(r)
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
-	if res, _ := get(t, srv, "/"); res.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("got %d", res.StatusCode)
+	for path, cookies := range map[string][]*http.Cookie{
+		"/lobby": nil,
+		"/vip":   {{Name: session.CookieName, Value: "anything"}},
+	} {
+		if res, _ := get(t, srv, path, cookies...); res.StatusCode != http.StatusServiceUnavailable || res.Request.URL.Path != path {
+			t.Errorf("%s: got %d at %s, want 503 there", path, res.StatusCode, res.Request.URL.Path)
+		}
 	}
 }
 

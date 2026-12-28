@@ -2,14 +2,14 @@
 version: 1
 slug: "web-src-viplobby-tsx"
 primary_target: "web/src/VipLobby.tsx"
-related_targets: ["route:/lobby/admin","web/src/lobby/Admin.tsx"]
+related_targets: ["route:/vip","route:/lobby/admin","web/src/lobby/Admin.tsx"]
 ---
 
 # The VIP Lobby design brief
 
 Craig approved access, grouping, and state behavior on 2026-10-08. On 2026-11-11, Craig selected **Arcade Cabinet** from five overdrive variants, and the same day chose **Attract Mode** from three overdrive directions to bring it to life. The accepted layout is implemented in `web/src/VipLobby.tsx` and `web/src/styles.css`; its living cabinet adds `web/src/useCabinet.ts`, `web/src/CabinetArt.tsx` and `web/src/cabinet.ts`. On 2026-12-24, Craig asked for one live line on each granted Cabinet's tile (#280), which amends this brief's rule against server status: see [Live lines](#live-lines-2026-12-24). Issue #241, built the same day, puts one control on the Let’s Plan Soccer tile, which amends its rule against Cabinet-specific operations: see [Next games](#next-games-2026-12-24). On 2026-12-23 he asked for the marquee's idle chase back, and on 2026-12-25 he said yes to a control that pauses it (#334): see [Attract Mode](#attract-mode).
 
-Target: the signed-in state of `/`. Mode: Operate. This extends the confirmed [landing-page brief](route.md) and [product context](../../PRODUCT.md).
+Target: `/vip` (reached directly or by `303` redirect from `/` and `/lobby` when a Sign-in session cookie is present; ADR 0024). Mode: Operate. This extends the confirmed [landing-page brief](route.md) and [product context](../../PRODUCT.md).
 
 ## Job and outcome
 
@@ -110,7 +110,7 @@ Issue #241 asks for one action on the VIP Lobby's soccer card that shows a Membe
 - **No line:** Wish Lists has none. Let's Plan Soccer has none without a Remembered team or a game to come, and Minecraft Launcher and Foundry have none in a state their backend can't confirm. The tile shows its tagline or nothing.
 - **Coming back to the page:** hide Manage Lobby until the new check confirms its grant. The lines on screen stay until the new ones arrive. A Cabinet whose line can't be read again loses it. A failed access check, a sign-out or another Member takes every line away.
 - **Access changes:** re-render the permitted collection when updated access is known. A removed grant must not remain usable through a stale screen; the server checks every protected action.
-- **Sign-out or expiry:** return to the public welcome and remove private Cabinet content. Preserve the recovery behavior described in the parent brief for sign-in failures.
+- **Sign-out or expiry:** return to the public welcome and remove private Cabinet content. When `/api/me` answers Visitor on `/vip`, render the Landing page in place and rewrite the address to `/lobby` with `history.replaceState` without navigating (ADR 0024). Preserve the recovery behavior described in the parent brief for sign-in failures.
 
 Do not add locked cards, unavailable future placeholders, upgrade language, request-access controls, or totals that count hidden Cabinets.
 

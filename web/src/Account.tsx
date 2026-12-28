@@ -145,7 +145,7 @@ export function Account() {
               when the first answer lands. */}
           {view.kind !== "signed-out" && (
             <nav className="ac-header-nav" aria-label="Cabinets and sign out">
-              <a className="page-back" href="/">
+              <a className="page-back" href="/vip">
                 Back to Cabinets
               </a>
               <SignOut devices={false} />

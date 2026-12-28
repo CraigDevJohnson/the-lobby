@@ -331,7 +331,7 @@ async function cmdDoctor(args) {
         const keys = await statusOf(`${run.access.url}/cdn-cgi/access/certs`);
         add("Access stand-in", startedBy(run, commandOf(run.access.pid)) && keys === 200, `${run.access.url}/cdn-cgi/access/certs answered ${keys}`);
       } else {
-        const disabled = me === '{"role":"visitor"}' && signin.status === 303 && signin.headers.location === "/?signin=unavailable";
+        const disabled = me === '{"role":"visitor"}' && signin.status === 303 && signin.headers.location === "/lobby?signin=unavailable";
         add("sign-in", disabled, disabled ? "disabled, as launched: /api/me says visitor and /signin answers unavailable" : answered);
       }
 

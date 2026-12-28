@@ -261,8 +261,12 @@ case "$url" in
     read -r code redirect <<<"${STUB_ACCESS:-302 https://family.cloudflareaccess.com/login}"
     ;;
   https://dev.example.test/)
+    code=${STUB_ROOT:-303} redirect=${STUB_LOCATION:-/lobby} cache=${STUB_ROOT_CACHE:-no-store} ;;
+  https://dev.example.test/vip)
+    code=${STUB_VIP:-303} redirect=${STUB_VIP_LOCATION:-/lobby} cache=${STUB_VIP_CACHE:-no-store} ;;
+  https://dev.example.test/lobby)
     code=${STUB_PAGE:-200} name=new-_1
-    if [ "$(grep -c 'test/$' "$STUB_CURL_LOG")" -le "${STUB_STALE:-0}" ]; then
+    if [ "$(grep -c 'test/lobby$' "$STUB_CURL_LOG")" -le "${STUB_STALE:-0}" ]; then
       name=old
     fi
     # Cloudflare adds its challenge-platform script to every page.
@@ -289,6 +293,7 @@ format=${format//'%{http_code}'/$code}
 format=${format//'%{content_type}'/$type}
 format=${format//'%{redirect_url}'/$redirect}
 format=${format//'%header{cache-control}'/$cache}
+format=${format//'%header{location}'/$redirect}
 format=${format//'%header{cf-mitigated}'/$mitigated}
 format=${format//'%header{cf-cache-status}'/$cf}
 printf '%s' "$format"
@@ -317,7 +322,9 @@ smoke() {
 smoke
 [ "$status" -eq 0 ] || fail "smoke refused a healthy site: $out"
 [ "$waits" -eq 0 ] || fail "smoke waited for a healthy site"
-says 'https://dev.example.test/: 200'
+says 'https://dev.example.test/: 303 to /lobby'
+says 'https://dev.example.test/vip: 303 to /lobby'
+says 'https://dev.example.test/lobby: 200'
 says 'https://dev.example.test/assets/index-new-_1.js: 200'
 says 'https://dev.example.test/soccer/link/smoke-check!.ics: 404 invalid_link'
 grep -q -- '-A Google-Calendar-Importer .*smoke-check!' "$STUB_CURL_LOG" ||
@@ -342,9 +349,15 @@ smoke_refuses STUB_API=000 'straight at API Gateway answered 000'
 smoke_refuses STUB_ACCESS=503 '/admin answered 503'
 smoke ""
 [ "$status" -ne 0 ] || fail "smoke accepted a missing Access application"
-smoke_refuses STUB_PAGE=503 'https://dev.example.test/ answered 503'
+smoke_refuses STUB_ROOT=200 '/ answered 200, expected 303'
+smoke_refuses STUB_LOCATION=/vip '/ answered 303, expected 303 to /lobby'
+smoke_refuses STUB_ROOT_CACHE=public '/ answered 303, expected 303 to /lobby with cache-control: no-store'
+smoke_refuses STUB_VIP=308 '/vip answered 308, expected 303'
+smoke_refuses STUB_VIP_LOCATION=/ '/vip answered 303, expected 303 to /lobby'
+smoke_refuses STUB_VIP_CACHE=public '/vip answered 303, expected 303 to /lobby with cache-control: no-store'
+smoke_refuses STUB_PAGE=503 'https://dev.example.test/lobby answered 503'
 smoke_refuses STUB_SCRIPT=main.js 'names an /assets/index-*.js file'
-smoke_refuses STUB_SCRIPT=index-gone.js '/assets/index-gone.js, which the home page names, answered 404'
+smoke_refuses STUB_SCRIPT=index-gone.js '/assets/index-gone.js, which /lobby names, answered 404'
 [ "$waits" -eq 5 ] || fail "smoke waited $waits times for a script that never came"
 smoke_refuses STUB_CACHE=no-store 'expected 200 with cache-control: public, max-age=31536000, immutable'
 smoke_refuses STUB_LINK=header 'answered 403 to a calendar app'

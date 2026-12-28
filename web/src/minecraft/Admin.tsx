@@ -314,7 +314,7 @@ export function MinecraftAdmin({ launcher, onLost, onColumns, onSection, active,
           title="The Minecraft server isn’t available here yet."
           detail="No server is set up for the Launcher, so there are no mods to switch from this page."
         >
-          <a className="tactile tactile-small" href="/">
+          <a className="tactile tactile-small" href="/vip">
             Back to Cabinets
           </a>
         </Problem>

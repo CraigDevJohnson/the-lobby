@@ -472,7 +472,7 @@ export function Foundry() {
           <Identity member={member} />
           {member && (
             <nav className="fd-header-nav" aria-label="Account and Cabinets">
-              <a className="page-back" href="/">
+              <a className="page-back" href="/vip">
                 Back to Cabinets
               </a>
               <SignOut />
@@ -532,7 +532,7 @@ export function Foundry() {
             title="Foundry isn’t available here yet."
             detail="No Foundry server is set up for this site, so there’s nothing to check or open from this page."
           >
-            <a className="tactile tactile-small" href="/">
+            <a className="tactile tactile-small" href="/vip">
               Back to Cabinets
             </a>
           </Problem>

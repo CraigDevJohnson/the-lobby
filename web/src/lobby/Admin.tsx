@@ -528,7 +528,7 @@ export function LobbyAdmin() {
           <Identity member={member} />
           {view.kind !== "signed-out" && (
             <nav className="la-header-nav" aria-label="Account and Cabinets">
-              <a className="page-back" href="/">
+              <a className="page-back" href="/vip">
                 Back to Cabinets
               </a>
               {member && <SignOut />}

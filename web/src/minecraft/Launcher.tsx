@@ -550,7 +550,7 @@ export function Launcher({ onLost, wave }: { onLost: LostAccess; wave: () => voi
           title="The Minecraft server isn’t available here yet."
           detail="No server is set up for the Launcher, so there’s nothing to start or join from this page."
         >
-          <a className="tactile tactile-small" href="/">
+          <a className="tactile tactile-small" href="/vip">
             Back to Cabinets
           </a>
         </ProblemPanel>

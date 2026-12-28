@@ -27,7 +27,7 @@ flowchart LR
 Two consequences:
 
 - Cloudflare caches the app files. After the smoke test passes, each [deploy](pipeline.md#on-main) requests every file under `/assets/` through Cloudflare to warm the cache. In the eight days to December 24, 2026, 734 of 1,364 missed the cache, crawlers and tests included. A page has to open when Cloudflare holds none of its files (ADR 0003).
-- The browser is never trusted. It *shows* Member sections because the server told it the role, but every Member action is checked again on the server using the Sign-in session cookie.
+- The browser is never trusted. `/` redirects (`303`, `Cache-Control: no-store`) to `/vip` when a Sign-in session cookie is present and to `/lobby` otherwise (ADR 0024). The cookie chooses the address only: the browser *shows* Member sections because the server told it the role, and every Member action is checked again on the server using the Sign-in session cookie.
 
 Dev and production each reserve ten concurrent executions of the Site Lambda (ADR 0002). Requests for pages, uncached files and API calls share those slots. Each page asks for at most five files at once and sends at most four API reads at once (ADR 0003).
 
