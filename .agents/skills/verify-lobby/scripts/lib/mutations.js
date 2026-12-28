@@ -383,6 +383,12 @@ const MUTATIONS = [
   [FOUNDRY, 'admin && phase === "ready" && !users', 'phase === "ready" && !users', "foundry: the player status omits the idle stop"],
   [FOUNDRY, " && !users", "", "foundry: admin omits the idle stop while someone is connected"],
   [FOUNDRY, 'phase === "ready" && !users', "!users", "foundry: the host stops, with nothing checked and no idle stop"],
+  [FOUNDRY, 'partyMode === "none" ? [] : [PARTY_WORLD]', "[PARTY_WORLD]", "foundry: no export answers an empty worlds list"],
+  [FOUNDRY, "if (!manifest || targetWorld !== PARTY_WORLD)", "if (!manifest)", "foundry: an unknown world has no party"],
+  [FOUNDRY, "exportID !== manifest.export", "false", "foundry: an older export ID returns no_portrait"],
+  [FOUNDRY, "each.portrait === true", "true", "foundry: a member without a portrait returns no_portrait"],
+  [FOUNDRY, 'if (partyMode === "fail") return [503, { code: "unavailable" }];\n  return [200, { worlds:', 'return [200, { worlds:', "foundry: fail answers unavailable on /parties"],
+  [FOUNDRY, 'if (partyMode === "broken-portrait" && id === "m1") return [404, { code: "no_portrait" }];', "", "foundry: broken-portrait fails m1 while serving m2"],
 
   // ---- the helper
   [CLOSED, "if (!LOCAL.test(text)) return null;", "", "helper: refuses a backend off this computer"],

@@ -605,6 +605,7 @@ async function siteFor(bench, backends = {}) {
     AWS_SHARED_CREDENTIALS_FILE: path.join(bench.work, "none"),
   };
   for (const [name, url] of Object.entries(backends)) Object.assign(env, { [`${name}_BACKEND_URL`]: url, [`${name}_BACKEND_SIGNING`]: "off" });
+  if (backends.FOUNDRY) env.FOUNDRY_CAMPAIGNS = JSON.stringify({ "test-world": "The Test Campaign" });
   // The profiles' settings, as the run was given them, so a file can be served.
   for (const name of ["KIDS_DOH_URL", "ADULTS_DOH_URL", "GATEWAY_ROOT_CA_PEM"]) if (bench.run.site.env[name]) env[name] = bench.run.site.env[name];
   // Before it starts. A guard is broken on purpose here, and a broken stand-in
@@ -941,6 +942,86 @@ async function foundry(bench) {
   await is("and is stopped", player(), 200, "", both(checks("stopped", "not_checked", "not_checked", "not_checked"), noCount, (v) => v.state === "stopped"));
   await is("another method is refused", call("POST", "/server", {}), 405, "method_not_allowed");
   await is("a path not in clean form is no route", call("GET", "//server"), 404, "not_found");
+
+  // Party reads and stand-in modes.
+  const party = (mode) => call("POST", `/cdn-cgi/stand-in/party/${mode}`);
+  const jpg = (route) => ask(started.url, "GET", route, { binary: true });
+  const isJpeg = (res) =>
+    res.status === 200 &&
+    res.headers["content-type"] === "image/jpeg" &&
+    res.body.length > 0 &&
+    res.body.length <= 100000 &&
+    res.body[0] === 0xff &&
+    res.body[1] === 0xd8 &&
+    res.body[2] === 0xff &&
+    res.body[res.body.length - 2] === 0xff &&
+    res.body[res.body.length - 1] === 0xd9;
+  const startsBefore = started.read().split('"/server/start"').length - 1;
+  const stopsBefore = started.read().split('"/server/stop"').length - 1;
+  await is("control, /parties lists the invented world", call("GET", "/parties"), 200, "", (v) => v.worlds?.join() === "test-world");
+  const full = await call("GET", "/parties/test-world");
+  bench.is(
+    "foundry: /parties/{world} answers the invented party in export order",
+    full.status === 200 &&
+      /^[A-Za-z0-9-]{1,40}$/.test(full.value.export || "") &&
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(full.value.exported_at || "") &&
+      full.value.members?.length === 4 &&
+      full.value.members[0].id === "m1" &&
+      full.value.members[0].companions?.[0]?.id === "m1c1" &&
+      full.value.members[2].portrait === false &&
+      full.value.members[3].summary === undefined,
+    full.saw,
+  );
+  await is("an unknown world has no party", call("GET", "/parties/other-world"), 404, "no_party");
+  const m1 = await jpg(`/parties/test-world/${full.value.export}/portraits/m1`);
+  const m1c1 = await jpg(`/parties/test-world/${full.value.export}/portraits/m1c1`);
+  bench.is("foundry: portrait routes serve drawn JPEGs under 100 KB", isJpeg(m1) && isJpeg(m1c1), `${m1.status}/${m1.body.length} ${m1c1.status}/${m1c1.body.length}`);
+  await is("a member without a portrait returns no_portrait", call("GET", `/parties/test-world/${full.value.export}/portraits/m3`), 404, "no_portrait");
+  await is("an older export ID returns no_portrait", call("GET", "/parties/test-world/older-export/portraits/m1"), 404, "no_portrait");
+  await is("a non-GET party request is refused", call("POST", "/parties", {}), 405, "method_not_allowed");
+  await is("an unknown party mode is refused", party("bogus"), 400, "bad_request");
+
+  await is("control, switch party to one", party("one"), 204);
+  const one = await call("GET", "/parties/test-world");
+  bench.is("foundry: party of one has one member and a new export ID", one.status === 200 && one.value.members?.length === 1 && one.value.export !== full.value.export, one.saw);
+  await is("the previous export ID is rejected after switching modes", call("GET", `/parties/test-world/${full.value.export}/portraits/m1`), 404, "no_portrait");
+  const oneJpg = await jpg(`/parties/test-world/${one.value.export}/portraits/m1`);
+  bench.is("foundry: party of one serves its portrait JPEG", isJpeg(oneJpg), `${oneJpg.status}/${oneJpg.body.length}`);
+
+  await is("control, switch party to empty", party("empty"), 204);
+  await is("an empty export still lists the world", call("GET", "/parties"), 200, "", (v) => v.worlds?.join() === "test-world");
+  await is("an empty export answers an empty members array", call("GET", "/parties/test-world"), 200, "", (v) => Array.isArray(v.members) && v.members.length === 0);
+
+  await is("control, switch party to none", party("none"), 204);
+  await is("no export answers an empty worlds list", call("GET", "/parties"), 200, "", (v) => Array.isArray(v.worlds) && v.worlds.length === 0);
+  await is("no export returns no_party", call("GET", "/parties/test-world"), 404, "no_party");
+
+  await is("control, switch party to malformed", party("malformed"), 204);
+  await is("malformed answers an invalid export payload", call("GET", "/parties/test-world"), 200, "", (v) => v.export === "bad export!");
+
+  await is("control, switch party to fail", party("fail"), 204);
+  await is("fail answers unavailable on /parties", call("GET", "/parties"), 503, "unavailable");
+  await is("fail answers unavailable on /parties/{world}", call("GET", "/parties/test-world"), 503, "unavailable");
+  await is("fail answers unavailable on portraits", call("GET", `/parties/test-world/${full.value.export}/portraits/m1`), 503, "unavailable");
+
+  await is("control, switch party to broken-portrait", party("broken-portrait"), 204);
+  const broken = await call("GET", "/parties/test-world");
+  await is("broken-portrait fails m1 while serving m2", call("GET", `/parties/test-world/${broken.value.export}/portraits/m1`), 404, "no_portrait");
+  const brokenM2 = await jpg(`/parties/test-world/${broken.value.export}/portraits/m2`);
+  bench.is("foundry: broken-portrait keeps serving other portraits", isJpeg(brokenM2), `${brokenM2.status}/${brokenM2.body.length}`);
+
+  await is("control, switch party to long", party("long"), 204);
+  await is("long answers an 80-character name and summary", call("GET", "/parties/test-world"), 200, "", (v) => v.members?.[0]?.name?.length === 80 && v.members?.[0]?.summary?.length === 80);
+
+  await is("control, restore default party", party("default"), 204);
+  const logText = started.read();
+  bench.is(
+    "foundry: party reads log every request without starting or stopping the host",
+    logText.includes('"/parties"') &&
+      logText.split('"/server/start"').length - 1 === startsBefore &&
+      logText.split('"/server/stop"').length - 1 === stopsBefore,
+    `starts=${logText.split('"/server/start"').length - 1} stops=${logText.split('"/server/stop"').length - 1}`,
+  );
 }
 
 // ---- the helper --------------------------------------------------------------------
@@ -1097,7 +1178,7 @@ async function fit(bench) {
   // how much of it is left. On Lobby Admin the group has a long name, and a
   // Member in it who can't open Foundry yet.
   const members = ["owner@example.test", "somebody.with.a.long.address@example.test"];
-  const group = await call("POST", "/api/lobby/recap", { revision: 0, name: "The company of the long and winding road to the frozen lake", members, writer: members[0] });
+  const group = await call("POST", "/api/lobby/recap", { revision: 0, name: "The company of the long and winding road to the frozen lake", members, writer: members[0], campaign: "The Test Campaign" });
   const card = {
     session: 11,
     played_on: "2026-12-12",
@@ -1111,7 +1192,7 @@ async function fit(bench) {
   const recap = await call("PUT", "/api/foundry/recap/draft", { revision: published.revision, draft: { ...card, session: 12, objective } });
   bench.is(
     "fit: control, the pages have something to show",
-    share && remembered.teams?.length === 1 && foundry.state === "ready" && group.members?.length === 2 && recap.standing?.kind === "published" && recap.changed,
+    share && remembered.teams?.length === 1 && foundry.state === "ready" && group.members?.length === 2 && group.campaign === "The Test Campaign" && recap.standing?.kind === "published" && recap.changed,
     { share: Boolean(share), remembered, foundry, group, recap },
   );
 
@@ -1478,8 +1559,8 @@ async function reads(bench) {
     wishes: [{ id: "b".repeat(32), title: "Watercolor set" }],
   });
   const { share } = await call("POST", "/api/wish/share", { id: own.id, kind: own.kind, revision: own.revision, action: "enable" });
-  const group = await call("POST", "/api/lobby/recap", { revision: 0, name: "The Lantern Guild", members: [owner], writer: owner });
-  bench.is("reads: control, a Member can open every Cabinet, write the recap and share a wish", session && limited && player && adult && share?.token && group.writer === owner);
+  const group = await call("POST", "/api/lobby/recap", { revision: 0, name: "The Lantern Guild", members: [owner], writer: owner, campaign: "The Test Campaign" });
+  bench.is("reads: control, a Member can open every Cabinet, write the recap and share a wish", session && limited && player && adult && share?.token && group.writer === owner && group.campaign === "The Test Campaign");
   const visits = readVisits(PAGES, share?.token, Boolean(bench.run.site.env.KIDS_DOH_URL));
   const missing = Object.keys(PAGES).filter((page) => !visits.some((visit) => visit.page === page));
   bench.is("reads: control, every page in pages.ts has an expected outcome", !missing.length, missing);
