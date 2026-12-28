@@ -15,7 +15,7 @@ const { open } = require("./local");
 const { startStandIn, signInEnv, pointAccessAt, SECRET } = require("./signin");
 
 // What a change to the running site would touch. `doctor` compares these with launch.
-const SOURCES = ["cmd", "internal", "web", "go.mod", "go.sum", "Taskfile.yaml"];
+const SOURCES = ["cmd", "internal", "web", "edge", "go.mod", "go.sum", "Taskfile.yaml"];
 // What go must not be told from outside: flags that swap files or add tags, a
 // workspace, and a settings file that holds either. The binary is built from
 // this checkout and nothing else.
