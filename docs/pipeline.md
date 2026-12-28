@@ -24,9 +24,15 @@ Dependabot leaves the `go` line to the Owner. When a newer patch is available, r
 
 A push to `main` (normally a merged pull request) starts the `Deploy` workflow:
 
-1. **Build**, once. The tests run, `task lambda` makes `dist/site.zip`, and the zip is saved as a workflow artifact named after the commit.
-2. **dev**, with no approval. The same zip is downloaded, the dev deployer role is assumed, and `tofu apply` runs for `infra/environments/dev`. The smoke test expects `200 ok` at `/healthz` and `403` at the raw API Gateway address. It requires a Family devices audience and checks that `/admin` and a profile download both redirect to Access. It also loads the home page and the `/assets/index-*.js` script it names, which must be cacheable for good. Last, it asks for a malformed calendar link as Google Calendar would and expects the site's own `404`. A Cloudflare challenge there would stop every subscribed calendar and leave nothing in the site's log. The smoke test's log names only the site's own hostname.
-3. **production**, after approval. Only after dev succeeded, and only once `infra/environments/prod` exists. The job waits for Craig to approve it, then does the same against production with the production role and secret, and checks production at `craigdevjohnson.com`.
+1. **Build**, once. After the tests, `task lambda` makes `dist/site.zip`. The job lists every file under `internal/web/dist/assets`, including fonts, in `dist/assets.txt`. It saves both files in one workflow artifact named after the commit.
+2. **dev**, with no approval. The job downloads the zip and asset list, assumes the dev deployer role and runs `tofu apply` for `infra/environments/dev`. The smoke test expects `200 ok` at `/healthz` and `403` at the raw API Gateway address. It requires a Family devices audience and checks that `/admin` and a profile download both redirect to Access. It also loads the home page and the `/assets/index-*.js` script it names, which must be cacheable for good. Last, it asks for a malformed calendar link as Google Calendar would and expects the site's own `404`. A Cloudflare challenge there would stop every subscribed calendar and leave nothing in the site's log. The smoke test's log names only the site's own hostname. Once the test passes, the job warms Cloudflare's cache.
+3. **production**, after approval. The job runs only if dev succeeded and `infra/environments/prod` exists. Once Craig approves, it deploys the same zip with the production role and secret. After the smoke test passes at `craigdevjohnson.com`, the job warms the cache there with the same asset list.
+
+**Cache warm-up.** [warm-assets.sh](../.github/scripts/warm-assets.sh) requests the build's `/assets/` files through Cloudflare one at a time. That uses at most one Lambda slot. Each path appears twice in the log, first without `Origin`, then with `Origin: https://<hostname>`. Cloudflare caches these copies separately.
+
+In a local `verify-lobby` run on `/` and `/privacy`, Chrome and WebKit both sent the page's origin for scripts and the stylesheet. Chrome also sent it for both fonts. WebKit omitted it for both fonts.
+
+Each request logs the HTTP status and `cf-cache-status` when available. A `200` with `MISS` is normal for a new file. Any status other than `200` produces a `::warning::`. The script uses `000` when the transfer fails. Cloudflare may have to fetch that file on the next visit. The warm-up allows 20 seconds per request and three minutes in all. A failed warm-up never fails the deploy.
 
 A push that changes only `CHANGELOG.md` starts no deploy: nothing in it reaches the site, so there is nothing to build or approve.
 
