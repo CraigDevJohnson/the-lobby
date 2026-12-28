@@ -55,7 +55,7 @@ Keep implementation details out of the map. Name only the person's paths, stable
 
 ## Features
 
-- [Landing page](./landing-page.md) covers the public welcome, Home Screen icons and sign-in guidance, sign-in failures, the footer's links and Privacy.
+- [Landing page](./landing-page.md) covers the public welcome at `/lobby`, the `/` and `/vip` redirects for a Visitor, Home Screen icons and sign-in guidance, sign-in failures, the footer's links and Privacy.
 - [Let's Plan Soccer](./lets-plan-soccer.md) covers finding Teams three ways, choosing games, the final score of an earlier game, the calendar download, the Session link, the links that open Google Calendar or Outlook.com with it, a Team link opened and shared, the Next Session card, the outage notices, and the refusal of a Member link the site does not know.
 - [Not found](./not-found.md) covers the page an unknown address gets, the redirect of a page address with a slash or the wrong case, the addresses that must not redirect, and the answers that keep their plain or JSON form.
 - [Cabinets and Lobby Admin for a Visitor](./tool-pages-for-a-visitor.md) covers the pages and routes behind sign-in, which must ask a Visitor to sign in and give nothing away.
@@ -64,7 +64,7 @@ Keep implementation details out of the map. Name only the person's paths, stable
 
 Signed in, after `lobby-verify launch --sign-in`:
 
-- [Signing in](./signing-in.md) covers being turned away, the Owner command, the Sign-in session, coming back to a page, removal, signing out and the minute after it.
+- [Signing in](./signing-in.md) covers being turned away, the Owner command, the Sign-in session, landing on `/vip` and the `/` and `/lobby` redirects for a Member, coming back to a page, an ended session's cookie at `/vip` without a bounce, removal, signing out and the minute after it.
 - [Cabinet access for a Member](./tool-access.md) covers The VIP Lobby's one collection, Manage Lobby on a change of access, its Retry when access can't be checked, the refusal of a Cabinet not given on its page and on every route of it, a Cabinet given and taken, and Cabinets with no server.
 - [Live lines in The VIP Lobby](./lobby-lines.md) covers each Cabinet's line under its name, the hidden status that says them, a Remembered team's next game, no line for a Cabinet not given, new lines on coming back, and a backend that doesn't answer.
 - [Next games in The VIP Lobby](./lobby-next-games.md) covers the button on the Let's Plan Soccer tile for a Member who holds its grant, no read before the press, a week across Remembered teams with a shared game once, a Team that can't be read and a Retry of that Team alone, the Remembered teams read failing, another time zone, a phone's width by keyboard, the grant or the sign-in going, and a Remembered team that has moved to its next Session with a game still to play, in the sheet and in the tile's live line.

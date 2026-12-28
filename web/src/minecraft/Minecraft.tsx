@@ -58,7 +58,7 @@ function MinecraftHeader({ signedOut }: { signedOut: boolean }) {
         <Identity member={!signedOut} />
         {!signedOut && (
           <nav className="mc-header-nav" aria-label="Account and Cabinets">
-            <a className="page-back mca-back-to-tools" href="/">
+            <a className="page-back mca-back-to-tools" href="/vip">
               Back to Cabinets
             </a>
             <SignOut mayLeave={mayLeave} buttonRef={button} />

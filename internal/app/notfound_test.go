@@ -34,8 +34,8 @@ func TestUnknownAddressesAreAnsweredByTheSiteRouter(t *testing.T) {
 	}
 
 	// Each page's variants go to the page's own address, and that address is
-	// a route, so the redirect cannot lead to another one.
-	pages := []string{"/privacy", "/account", devices.PagePath}
+	// a route. The Landing page and The VIP Lobby can then redirect by cookie.
+	pages := []string{"/lobby", "/vip", "/privacy", "/account", devices.PagePath}
 	for _, tool := range tools.All {
 		pages = append(pages, tool.Path)
 	}

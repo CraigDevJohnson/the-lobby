@@ -448,11 +448,11 @@ Run `mine-connected` in a fresh `lobby-verify launch --sign-in` run. Check `lobb
 
 ```sh
 lobby-verify cli -- site member add player@example.test soccer
-lobby-verify browser open /
+lobby-verify browser open /lobby
 lobby-verify browser click --role link --name "Sign in"
 lobby-verify browser fill --role textbox --name "Email" --value "player@example.test"
 lobby-verify browser click --role button --name "Sign in"
-lobby-verify browser expect --role heading --name "The VIP Lobby"
+lobby-verify browser expect --role heading --name "The VIP Lobby" --url /vip
 teams="/soccer?team=910101&team=910102&team=910201&team=910301"
 lobby-verify browser open "$teams"
 lobby-verify browser click --role button --name "Remember 4 selected teams"

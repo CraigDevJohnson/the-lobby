@@ -18,7 +18,7 @@ The Landing page and shared links describe The Lobby in one sentence.
 
 > A shared place for family and friends to check schedules, share wish lists, and get into games.
 
-The public Landing page is a general welcome to The Lobby. Signing in changes the experience substantially to a Member's own selection of Cabinets. A person sees only Cabinets they have access to. Craig confirmed this direction on 2026-10-07, replacing the earlier public Cabinet catalog. Visitors cannot request access for now. Let's Plan Soccer remains publicly usable at `/soccer` without signing in.
+The public Landing page at `/lobby` is a general welcome to The Lobby. Signing in brings a Member to The VIP Lobby at `/vip`, showing only the Cabinets they have access to. Requests to `/` redirect to `/lobby` for Visitors and to `/vip` for browsers with a Sign-in session cookie (ADR 0024). Craig confirmed this welcome direction on 2026-10-07, replacing the earlier public Cabinet catalog. Visitors cannot request access for now. Let's Plan Soccer remains publicly usable at `/soccer` without signing in.
 
 Craig added Lobby Admin on 2026-11-15 and Wish Lists for invited family Members on 2026-11-27. Manage Lobby and Your devices are pages outside Your Cabinets.
 
@@ -90,7 +90,7 @@ Calendar events are titled with the person's Team first, then its opponent, then
 
 ## Brand Commitments
 
-The name is The Lobby. The approved shared-place framing is "The Lobby centers the people using it," with "Meet me in The Lobby" as a spoken invitation. Copy should welcome the people using the Cabinets and explain what they can do. "Welcome to The Lobby" is the public page's framing. "The VIP Lobby" is the confirmed name for the signed-in experience, recorded in the [landing-page brief](.impeccable/surfaces/route.md) on 2026-10-07. Craig chose on 2026-12-24 that a signed-in Member's header reads The VIP Lobby on The VIP Lobby, every Cabinet page, Lobby Admin and Your devices (#333). Visitors' headers, tab titles and the Home Screen name stay The Lobby.
+The name is The Lobby. The approved shared-place framing is "The Lobby centers the people using it," with "Meet me in The Lobby" as a spoken invitation. Copy should welcome the people using the Cabinets and explain what they can do. "Welcome to The Lobby" is the public page's framing at `/lobby`. "The VIP Lobby" is the confirmed name for the signed-in experience at `/vip`, recorded in the [landing-page brief](.impeccable/surfaces/route.md) on 2026-10-07. Craig chose on 2026-12-24 that a signed-in Member's header reads The VIP Lobby on The VIP Lobby, every Cabinet page, Lobby Admin and Your devices (#333). Visitors' headers, tab titles and the Home Screen name stay The Lobby. A Member's header name and **Back to Cabinets** link to `/vip`, a Visitor's header name links to `/lobby`, and shared pages link to `/` (#332, ADR 0024).
 
 [CONTEXT.md](CONTEXT.md) owns the vocabulary: Landing page, Cabinet, Visitor, Member, Owner, Sign-in session, and Connected calendar. A Soccer Session is one run of league play and is distinct from a Sign-in session. Preserve the meanings and avoided terms documented there.
 

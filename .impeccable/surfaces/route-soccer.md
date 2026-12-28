@@ -21,7 +21,7 @@ A Visitor, often on a phone, wants their Boise Team's games in the calendar they
 
 Success is a correct calendar handoff with understandable instructions. A download request or copied link is not proof that the person saved or added it successfully. Show only the result the site can observe: **Download started**, **Session link copied**, or a handoff instruction. Never claim **Your calendar is connected** for a Visitor download or subscription.
 
-The Cabinet exists because the league offers no calendar export. Include a quiet, visible note: **Unofficial. Not affiliated with Let's Play Soccer.** The compact site identity returns to `/`; the footer links to `/privacy`. No invitation request, membership upsell, or sign-in gate belongs in the Visitor task.
+The Cabinet exists because the league offers no calendar export. Include a quiet, visible note: **Unofficial. Not affiliated with Let's Play Soccer.** The compact site identity returns to `/lobby` for a Visitor and to `/vip` for a signed-in Member (ADR 0024); the footer links to `/privacy`. No invitation request, membership upsell, or sign-in gate belongs in the Visitor task.
 
 ## Selected direction and mockups
 
@@ -117,7 +117,7 @@ Source checked for this draft: [Microsoft import and subscription instructions](
 
 ## Layout, access and interaction
 
-Phone first: design the task at 390px and check 320px through 430px. Use the compact shared header and footer. The header reads The Lobby with Sign in for a Visitor, and The VIP Lobby with Your devices and Sign out for a signed-in Member. The server sends a browser with a Sign-in session cookie the page opening with a Member's header, so the longer name doesn't push the page down when the check answers (#333). Use an approximately 17px body size, labelled controls, and at least 44px touch targets. Titles may wrap. Keep the finder's submission action below the input when needed; long Team names wrap rather than truncate the distinguishing information. Calendar choices may stack. Avoid a horizontal schedule table, clipped tabs, sticky overlays above the keyboard, and bottom bars that cover controls or device safe areas.
+Phone first: design the task at 390px and check 320px through 430px. Use the compact shared header and footer. The header reads The Lobby (linking to `/lobby`) with Sign in for a Visitor, and The VIP Lobby (linking to `/vip`) with Your devices and Sign out for a signed-in Member. The server sends a browser with a Sign-in session cookie the page opening with a Member's header, so the longer name doesn't push the page down when the check answers (#333, #332). Use an approximately 17px body size, labelled controls, and at least 44px touch targets. Titles may wrap. Keep the finder's submission action below the input when needed; long Team names wrap rather than truncate the distinguishing information. Calendar choices may stack. Avoid a horizontal schedule table, clipped tabs, sticky overlays above the keyboard, and bottom bars that cover controls or device safe areas.
 
 **Layout, 2026-12-27 (#345).** On a phone, show **Find a team**, **Selected teams**, **Next Session**, **Remembered teams** and **Get your calendar** in that order when they apply. At wide sizes put the first two on the left and the rest on the right. Start both columns at the top and leave no empty side panel on arrival.
 

@@ -1,8 +1,8 @@
 ---
 version: 1
 slug: "route"
-primary_target: "route:/"
-related_targets: ["web/src/Welcome.tsx"]
+primary_target: "route:/lobby"
+related_targets: ["web/src/Welcome.tsx", "route:/"]
 ---
 
 # The Lobby landing-page brief
@@ -13,9 +13,9 @@ Product authority: [PRODUCT.md](../../PRODUCT.md). Vocabulary: [CONTEXT.md](../.
 
 ## Job and audience
 
-The public `/` page welcomes people to The Lobby and gives invited Members a clear way to sign in. It is a shared-place introduction, with no public catalog of private Cabinets. Its mode is Persuade, with the narrow purpose of making arrival and the next action clear.
+The public Landing page at `/lobby` welcomes people to The Lobby and gives invited Members a clear way to sign in. Requests to `/` without a Sign-in session cookie redirect here (ADR 0024). It is a shared-place introduction, with no public catalog of private Cabinets. Its mode is Persuade, with the narrow purpose of making arrival and the next action clear.
 
-Signing in changes the page substantially. Its title is **The VIP Lobby**. Its mode is Operate: people recognize the Cabinets they can use and open one. The shared visual identity connects the two experiences, but the large public greeting gives way to useful choices.
+Signing in takes a Member to **The VIP Lobby** at `/vip`. Requests to `/` or `/lobby` with a Sign-in session cookie redirect there. Its mode is Operate: people recognize the Cabinets they can use and open one. The shared visual identity connects the two experiences, but the large public greeting gives way to useful choices.
 
 ## Outcome and evidence
 
@@ -55,8 +55,8 @@ The public welcome contains the site identity, greeting, purpose (“A shared pl
 | Member with access | Show the VIP Lobby and the available Cabinets the person can use. Public access and private grants remain distinct. |
 | No grants | Say Craig hasn't given the Member any Cabinets yet. A Let's Plan Soccer grant is still a grant. Keep public Let's Plan Soccer access available; do not show locked private Cabinets. |
 | Access lookup fails | Say that access could not be checked and offer retry, also when the lookup has not answered within 10 seconds. After repeated failures, suggest signing out and in again or telling Craig. Do not misreport failure as an empty collection or reveal the private inventory. |
-| Sign-in fails or is cancelled | Return to a usable public welcome with a plain recovery message when appropriate. |
-| Sign-out or expired sign-in | Return to the public welcome and remove private Cabinet content. |
+| Sign-in fails or is cancelled | Return to a usable public welcome at `/lobby` with a plain recovery message when appropriate. |
+| Sign-out or expired sign-in | Return to the public welcome and remove private Cabinet content. When an ended Sign-in session cookie opens `/vip`, render the public welcome in place and rewrite the address to `/lobby` without navigating (ADR 0024). |
 
 Design for one to four Cabinets. The collection must feel complete at the small end. Give Minecraft Admin and Foundry Admin enough room to remain distinguishable from their ordinary counterparts. Do not add unavailable future Cabinets just to fill space.
 

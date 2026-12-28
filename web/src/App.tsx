@@ -13,9 +13,9 @@ import { VisitorWelcome } from "./Welcome";
 // new view's heading.
 type View = ({ kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby: LobbyState }) & { refocus?: boolean };
 
-// The server sends this checking state, rather than the public welcome, when
-// the request carried a Sign-in session cookie (ADR 0003). Only the answer
-// from /api/me ever puts private Tool names on screen.
+// The server sends this checking state at /vip, rather than the public welcome
+// at /lobby, when the request carried a Sign-in session cookie (ADR 0003). Only
+// the answer from /api/me ever puts private Tool names on screen.
 export function App() {
   const [view, setView] = useState<View>({ kind: "lobby", lobby: { kind: "checking" } });
 
@@ -86,7 +86,7 @@ export function App() {
   // First load: any sign-in outcome is taken off the address and kept for the
   // answer, and the server is asked who this is.
   useEffect(() => {
-    arrived.current = takeSignInNotice();
+    arrived.current ??= takeSignInNotice();
     void check();
   }, [check]);
 
@@ -127,6 +127,11 @@ export function App() {
 
   useEffect(() => {
     document.title = PAGES[view.kind === "lobby" ? "checking" : "welcome"].title;
+    // A failed session deletion leaves the cookie in place. A new request
+    // for /lobby would then redirect back to /vip.
+    if (view.kind === "welcome") {
+      window.history.replaceState(null, "", "/lobby" + window.location.search + window.location.hash);
+    }
   }, [view.kind]);
 
   // Runs in the commit that takes the problem block or the sheet away. A sheet
