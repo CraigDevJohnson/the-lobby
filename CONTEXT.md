@@ -33,7 +33,7 @@ Craig, the only person who invites Members and grants access to Cabinets.
 _Avoid_: Admin
 
 **Lobby Admin**:
-The Owner's page at `/lobby/admin` for inviting and removing Members, choosing their access and naming the recap's group and writer (ADR 0013, ADR 0023). Only Members with the `lobby-admin` grant see **Manage Lobby** just before **Your devices** in The VIP Lobby's header (#442). This page sits outside the collection.
+The Owner's page at `/lobby/admin` for inviting and removing Members, choosing their access, and naming the Foundry group, its writer, and its campaign (ADR 0013, ADR 0023, ADR 0026). Only Members with the `lobby-admin` grant see **Manage Lobby** just before **Your devices** in The VIP Lobby's header (#442). This page sits outside the collection.
 
 **Sign-in session**:
 The stretch of time during which the site keeps recognising a Member after they sign in.
@@ -113,14 +113,20 @@ A shared target for one World and one activity, such as mining 200 diamond ore b
 ### Foundry
 
 **Campaign name**:
-The friendly name the Owner gives a Foundry world. Anyone with Foundry access can see it while that world is open. Group membership governs only the recap.
+The friendly name the Owner gives a Foundry world in `FOUNDRY_CAMPAIGNS`. Anyone with Foundry access can see it on the status card while that world is open. Group membership governs the recap and the party.
+
+**Campaign**:
+The Foundry world tied to a group, chosen on Lobby Admin by its Campaign name so the world ID never reaches a browser (ADR 0026). Clearing the group's Campaign hides the party strip on the next read.
+
+**Party**:
+The characters and companions on a group's Foundry Party sheet, exported at shutdown and served by the Foundry backend while the host is on or off (ADR 0026). The Lobby shows each character's name, one-line summary, portrait, and companions without storing them. Only Members who may read the group's recap (`FoundryRecap.MayRead`) see the party.
 
 **Recap**:
 The "Previously on…" card that tells one group's players where the story stood: the Foundry session, the day it was played, the last decision, the current objective and one open question (ADR 0023). The site keeps it, so it can be read while the Foundry server is off.
 _Avoid_: Summary, notes, session notes
 
 **Group**:
-The Members the Owner has picked to read one recap. A Member reads it with a place in the group and Foundry access, both. There is one group now.
+The Members the Owner has picked to read one recap and one party. A Member reads them with a place in the group and Foundry access, both. There is one group now.
 _Avoid_: Party, campaign, table
 
 **Writer**:
