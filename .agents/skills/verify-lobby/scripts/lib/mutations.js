@@ -83,6 +83,7 @@ const MUTATIONS = [
   // ---- the screens. Each is built and opened, which takes longest, so they go first.
   ["web/src/pageReads.ts", "const READS_AT_ONCE = 4;", "const READS_AT_ONCE = 5;", "reads: soccer ten Teams Member asks for at most four reads at once"],
   ["web/src/pageReads.ts", "attempt === 3", "attempt === 2", "reads: account Member recovers after two refusals"],
+  ["web/src/foundry/party.ts", "pageReadImage(src, { signal: controller.signal })", '(void pageReadImage, fetch(src, { signal: controller.signal }).then(async (r) => ({ status: r.status, blob: r.ok ? await r.blob() : null })))', "reads: foundry Member recovers after two refusals"],
   ["web/src/foundry/api.ts", 'holds("foundry-admin")', 'holds("foundry")', "reads: foundry player recovers after two refusals"],
   ["web/src/foundry/logic.ts", 'httpStatus === 403 ? { kind: "admin-lost" }', 'httpStatus === 418 ? { kind: "admin-lost" }', "controls: refusing Start keeps the player card and announces the loss once"],
   ["web/src/foundry/Foundry.tsx", '    setSaid("");', '    if (!text) return;\n    setSaid("");', "controls: the next automatic answer clears the loss from the live region"],
