@@ -11,11 +11,27 @@ Status: given by Craig on 2026-10-14 (his words below, as he wrote them). He ask
 
 Target: `/foundry`. Mode: Operate. Visual authority: [DESIGN.md](../../DESIGN.md). Product authority: [PRODUCT.md](../../PRODUCT.md), [vocabulary](../../CONTEXT.md) and Craig's brief. Backend contract: `docs/foundry-backend.md`, which arrives with the site's side of the Foundry backend.
 
+## Connected count on the admin card, 2026-12-27 (#457)
+
+An admin can check how many people are connected before pressing **Stop Foundry**. Craig chose this in [#354](https://github.com/CraigDevJohnson/the-lobby/issues/354). [#457](https://github.com/CraigDevJohnson/the-lobby/issues/457) supersedes the earlier limit to the stop question in #440, #264 and Scope below.
+
+With `foundry-admin`, show the count only when the card confirms **Foundry is responding** and the latest answer includes a valid `checks.users`. Put it directly below the meaning, before **On since** and **Stops by itself around**, in the same type. It can stand alone. A screen reader finds the line in the card. The page never announces the count or its changes.
+
+Use the same sentence on the card and in the stop question.
+
+- **Foundry reports 2 connected.**
+- **Foundry reports 1 connected.**
+- **Foundry reports nobody connected.**
+
+Remove the line as soon as an answer lacks a count. Omit it for a stale or unconfirmed status and every other state, including **No game is open** and a failed stop.
+
+The count changes no controls. The question keeps its count and both answers. Even at zero, only **Nobody is, stop** sends a stop. Players never request the admin status or see a count. The Cabinet tile shows no count.
+
 ## Start and stop on Foundry, 2026-12-27 (#440)
 
 Craig chose one destination for players and admins in [#338](https://github.com/CraigDevJohnson/the-lobby/issues/338). These are his four decisions for [#440](https://github.com/CraigDevJohnson/the-lobby/issues/440).
 
-1. **Keep the admin card.** With `foundry-admin` the meaning speaks to the Member who can act. Keep seconds on the checked time, a failed stop as its own state, **On since** and **Stops by itself around** when known, and the count only in the stop question. Read in order from the state through the checked time, meaning, host times, allowed change and **Check again**. Confirm every stop, even at zero. Keep the question, refusals, deadlines and focus rules below. Players get their usual words and minute precision.
+1. **Keep the admin card.** With `foundry-admin` the meaning speaks to the Member who can act. Keep seconds on the checked time, a failed stop as its own state, **On since** and **Stops by itself around** when known. Read in order from the state through the checked time, meaning, host times, allowed change and **Check again**. The count stayed in the stop question until #457 added it before the host times. Confirm every stop, even at zero. Keep the question, refusals, deadlines and focus rules below. Players get their usual words and minute precision.
 2. **Keep the same page.** The heading is **Foundry**. The lead reads “See whether Foundry is up, then open it to join your game.” Both roles see **1 Check availability** and **2 Join in Foundry**. Use the same tab title suffix for everyone, including **Stop failed · Foundry · The Lobby**. Keep joining, the address, sharing and the group’s recap under their usual conditions. When checking fails with a known link, say **You can still try opening it.** For an admin, **Start Foundry** takes the only custard face while stopped. **Open Foundry** takes it while responding. **Stop Foundry** stays quiet.
 3. **Put controls first on phones.** Under 45rem, keep the player’s tabletop and omit it for admins. Use tighter spacing in the admin card. Let **Stop Foundry** and **Check again** share a row where they fit. A question or refusal takes the full row. At 320 × 568 the full Start label belongs on the first screen. At 390 × 844 keep Open on the first screen for a player and aim for it with both host times for an admin.
 4. **Say a lost grant once.** Remove the controls, question, host times, count and admin words. Show and announce **You can no longer start or stop Foundry.** once in the refusal’s place. Clear it on the next status answer. If a focused control goes, move focus to the status. Keep the player’s card, joining and the recap while access to them lasts.
@@ -96,7 +112,7 @@ One h1, two labelled sections in reading order, real links and buttons, 44px tar
 
 ## Scope and implementation boundaries
 
-Both grants allow status and joining on `/foundry`. Only `foundry-admin` allows server controls and a connected count in the stop question. The recap requires `foundry` itself and a place in the group. An old admin-only record allows controls and joining without a recap. No restart, campaign picker, backups or claim that a game is ready.
+Both grants allow status and joining on `/foundry`. Only `foundry-admin` allows server controls and a connected count on the card and in the stop question. The recap requires `foundry` itself and a place in the group. An old admin-only record allows controls and joining without a recap. No restart, campaign picker, backups or claim that a game is ready.
 
 The site owns the page, Sign-in sessions and the grant checks. The Foundry backend owns the status. The browser never calls the backend or AWS directly.
 

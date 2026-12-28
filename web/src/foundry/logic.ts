@@ -121,7 +121,7 @@ export type Reading = {
   checkedAt: number; // when it was checked, as shown on the page
   receivedAt: number; // when this page got it, by this browser's clock
   stopFailed?: boolean; // a stop sent earlier failed and the host is still on
-  users?: number; // only for an admin's stop question
+  users?: number; // only for an admin's card and stop question
   startedAt?: number; // only for an admin's "On since"
   idleStopAt?: number; // only for an admin's "Stops by itself"
 };
@@ -401,18 +401,19 @@ export function when(at: number, now: number, locale?: string, timeZone?: string
 const FIVE_MINUTES = 5 * 60_000;
 
 export type HostTime = { at: number; text: string };
-export type HostTimes = { onSince?: HostTime; stopsBy?: HostTime };
+export type HostTimes = { connected?: string; onSince?: HostTime; stopsBy?: HostTime };
 
-// hostTimes is when the host came on and when it will stop by itself, for
-// an admin (take keeps neither for a player). Only a
-// confirmed state has them. The backend looks every few minutes, so the stop
-// comes a little after its time: the estimate rounds up to five minutes, and
-// a time that has already passed is no longer said. It is under an hour away,
-// so it never names the day.
+function connectedLine(users: number): string {
+  return `Foundry reports ${users === 0 ? "nobody" : users} connected.`;
+}
+
+// The backend checks for an idle host every few minutes. Round the estimate
+// up to five minutes and drop it when the reported time passes.
 export function hostTimes(a: Availability, now: number, locale?: string, timeZone?: string): HostTimes {
   if (a.kind !== "confirmed") return {};
-  const { startedAt, idleStopAt } = a.reading;
+  const { users, startedAt, idleStopAt } = a.reading;
   const times: HostTimes = {};
+  if (users !== undefined && shownAs(a.reading, true) === "ready") times.connected = connectedLine(users);
   if (startedAt !== undefined) {
     const { day, time } = dayAndTime(startedAt, now, locale, timeZone);
     times.onSince = { at: startedAt, text: `On since ${day ? `${day} at ` : ""}${time}` };
@@ -682,6 +683,5 @@ export const STOP_KEEP = "Keep it running";
 
 export function stopQuestion(a: Availability | null): string {
   if (a?.kind !== "confirmed" || a.reading.state !== "ready" || a.reading.users === undefined) return STOP_QUESTION;
-  const connected = a.reading.users === 0 ? "nobody" : a.reading.users;
-  return `Foundry reports ${connected} connected. ${STOP_QUESTION}`;
+  return `${connectedLine(a.reading.users)} ${STOP_QUESTION}`;
 }
