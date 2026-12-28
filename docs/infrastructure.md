@@ -35,7 +35,7 @@ Two consequences:
 
 Dev and production each reserve ten concurrent executions of the Site Lambda (ADR 0002). Requests for pages, uncached files and API calls share those slots. Each page asks for at most five files at once and sends at most four API reads at once (ADR 0003).
 
-When all ten slots are busy, API Gateway can refuse a page before Go or any browser recovery code can run. The [busy-page Worker](adr/0024-busy-page-at-cloudflare.md) replaces that JSON 503 with **The Lobby is busy**. The page loads no files. **Try again** reloads the current address once, including a shared link. On `/signin`, **Continue signing in** retries the sign-in request. A refusal after a successful sign-in retries only the destination.
+When all ten slots are busy, API Gateway can refuse a page before Go or any browser recovery code can run. The [busy-page Worker](adr/0025-busy-page-at-cloudflare.md) replaces that JSON 503 with **The Lobby is busy**. The page loads no files. **Try again** reloads the current address once, including a shared link. On `/signin`, **Continue signing in** retries the sign-in request. A refusal after a successful sign-in retries only the destination.
 
 The [bootstrap root](../infra/bootstrap/cloudflare.tf) sets [Smart Tiered Cache](https://developers.cloudflare.com/cache/how-to/tiered-cache/) to `on` for the `craigdevjohnson.com` zone. A separate `bootstrap` apply with the Owner's approval turns it on for dev and production together. When a Cloudflare location lacks a cached app file, it asks an upper tier. Only if that tier also misses does it fetch the file from the Site Lambda.
 

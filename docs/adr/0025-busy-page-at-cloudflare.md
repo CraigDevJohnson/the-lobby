@@ -9,6 +9,8 @@ If every reserved execution of the Site Lambda is busy, API Gateway can refuse t
 
 A [Cloudflare Worker](../../edge/busy-page/worker.js) now runs in the path of page requests. This changes [ADR 0005](0005-api-gateway-between-cloudflare-and-lambda.md), which chose to keep code out of that path. The Worker considered there called Lambda directly with a long-lived AWS key. This one forwards the original request to the existing origin through API Gateway. It needs no AWS credentials, bindings or access to the site's data. Access still checks `/signin` and `/admin`.
 
+Cover both [front pages](0024-separate-lobby-and-vip-addresses.md), `/lobby` and `/vip`, and the redirect from `/` that chooses between them. Keep the old `/foundry/admin` bookmark working.
+
 For a GET on a known page address or `/signin`, replace only an unmarked JSON 503 whose body is exactly `{"message":"Service Unavailable"}`. Preserve the status and any `Retry-After`. A redirect, a site error or a request that changes something keeps the original answer. If inspecting the response fails, return that answer without asking the site again.
 
 The page needs no other requests. Its only button reloads the current address when pressed. The browser keeps the query and fragment, so a shared wish list still opens and a sign-in can finish at the requested Cabinet. Neither the HTML nor a Worker log contains the address. A second refusal gives the person the same choice again.

@@ -62,7 +62,7 @@ test("a refused non-page or a variant that Go redirects stays a refusal", async 
     "/manifest.webmanifest", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png",
     "/icon-maskable-512.png", "/admin/profiles/example.mobileconfig", "/healthz", "/signout",
     "/soccer/link/example.ics", "/soccer/link/member/example.ics", "/soccer/google/callback",
-    "/cdn-cgi/access/login", "/nope", "/privacy/", "/Privacy", "/soccer/child", "/wish/shared/",
+    "/cdn-cgi/access/login", "/nope", "/vip/", "/Lobby", "/lobby/child", "/privacy/", "/Privacy", "/soccer/child", "/wish/shared/",
     "/signin/", "/foundry/admin/more", "/wishlist",
   ]) {
     await unchanged(path + "?test=1", refusal());

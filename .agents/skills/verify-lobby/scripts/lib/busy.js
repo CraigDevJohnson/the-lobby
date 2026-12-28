@@ -337,6 +337,8 @@ async function busy(bench, helpers) {
   const entered = await ask(url, "GET", "/signin?next=/wish", { headers: { Cookie: `CF_Authorization=${signin}` } });
   const justSignedIn = cookie(entered, "site_session");
   const recoveries = [
+    { name: "a Visitor's root query", route: "/?from=bookmark", page: "welcome", expected: "/lobby?from=bookmark" },
+    { name: "a Member's root query", route: "/?from=bookmark", page: "checking", cookies: { site_session: session }, expected: "/vip?from=bookmark", text: "Your Cabinets are ready." },
     { name: "the original query", route: "/privacy?check=again", page: "privacy", keyboard: true },
     { name: "the shared wish and its fragment", route: `/wish/shared?ref=check429#${share.token}`, page: "wish-shared", text: "Watercolor set" },
     { name: "the old Foundry bookmark", route: "/foundry/admin", page: "foundry", cookies: { site_session: session }, expected: "/foundry" },

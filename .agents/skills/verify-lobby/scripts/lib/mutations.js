@@ -39,23 +39,21 @@ const WORKER = "edge/busy-page/worker.js";
 // or React source text.
 const FORWARD_PATH = "path: req.url, headers, agent: false";
 const FORWARD_SECRET = '  if (secrets.originSecret) headers["x-origin-secret"] = secrets.originSecret;';
-const FORWARD_SEND = "      res.writeHead(answer.statusCode, answer.headers);\n      answer.pipe(res);";
+const FORWARD_SEND = "  res.writeHead(result.status, headers);";
 const mutateResponse = (code) =>
-  `      let status = answer.statusCode;\n      const h = { ...answer.headers };\n      ${code}\n      res.writeHead(status, h);\n      answer.pipe(res);`;
+  `  let status = result.status;
+  const h = headers;
+  ${code}
+  res.writeHead(status, h);`;
 const mutateHtml = (match, change) =>
-  `      if (answer.statusCode === 200 && (${match})) {\n` +
-  `        const chunks = [];\n` +
-  `        answer.on("data", (chunk) => chunks.push(chunk));\n` +
-  `        answer.on("end", () => {\n` +
-  `          const body = Buffer.concat(chunks).toString("utf8")${change};\n` +
-  `          const h = { ...answer.headers, "content-length": String(Buffer.byteLength(body)) };\n` +
-  `          delete h["transfer-encoding"];\n` +
-  `          res.writeHead(200, h);\n` +
-  `          res.end(body);\n` +
-  `        });\n` +
-  `        return;\n` +
-  `      }\n` +
-  FORWARD_SEND;
+  `  if (result.status === 200 && (${match})) {
+    const body = (await result.text())${change};
+    headers["content-length"] = String(Buffer.byteLength(body));
+    res.writeHead(200, headers);
+    res.end(body);
+    return;
+  }
+${FORWARD_SEND}`;
 
 // A screen that asks for six more files as it starts, once the page has loaded.
 const SIX_MORE = `if (typeof window !== "undefined") {

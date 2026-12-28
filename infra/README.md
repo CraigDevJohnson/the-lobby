@@ -30,7 +30,7 @@ export CLOUDFLARE_API_TOKEN=...   # or leave it to the token file above
 
 ### Cloudflare permissions
 
-Scope Workers Scripts to the account that holds `craigdevjohnson.com` and Workers Routes to that zone. Use the following [busy-page Worker](../docs/adr/0024-busy-page-at-cloudflare.md) permissions for dev and production.
+Scope Workers Scripts to the account that holds `craigdevjohnson.com` and Workers Routes to that zone. Use the following [busy-page Worker](../docs/adr/0025-busy-page-at-cloudflare.md) permissions for dev and production.
 
 | Token | Account / Workers Scripts | Zone / Workers Routes |
 | --- | --- | --- |

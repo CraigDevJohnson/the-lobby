@@ -1,5 +1,7 @@
 const pagePaths = new Set([
   "/",
+  "/lobby",
+  "/vip",
   "/privacy",
   "/soccer",
   "/minecraft",

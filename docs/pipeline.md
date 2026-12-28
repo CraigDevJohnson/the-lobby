@@ -144,7 +144,7 @@ A line with `"msg":"start"` says which setting stopped the site from starting. I
 
 `site-prod-lambda-throttles` means that AWS refused to run the site's Lambda because all ten reserved executions were in use. The cap is `reserved_concurrent_executions` in `infra/modules/site/variables.tf`, a cost brake (ADR 0002).
 
-For a refused page, the [Worker](adr/0024-busy-page-at-cloudflare.md) shows **The Lobby is busy** with **Try again**, or **Continue signing in** on `/signin`. The status stays 503. Nothing retries automatically. If Cloudflare bypasses the Worker or the gateway sends a different error, the person sees the original response.
+For a refused page, the [Worker](adr/0025-busy-page-at-cloudflare.md) shows **The Lobby is busy** with **Try again**, or **Continue signing in** on `/signin`. The status stays 503. Nothing retries automatically. If Cloudflare bypasses the Worker or the gateway sends a different error, the person sees the original response.
 
 A refused request never reaches the site's log. Look for a 5xx in API Gateway's log group, `/aws/apigateway/site-prod-http`, and compare the times with the request lines in the site's log. Cloudflare's record of requests names them too, for someone who cannot read the logs: a refused request has an origin status of 503, and the requests of the same second show the burst it was part of.
 
