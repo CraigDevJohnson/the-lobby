@@ -15,11 +15,13 @@ export const FOUNDRY = "foundry";
 export const NAME_LIMIT = 60;
 
 // The group as the site has it. members and writer are current memberships
-// alone, and writer is "" for nobody.
+// alone, writer is "" for nobody, and campaign is null for none.
 export type Group = {
   name: string;
   members: string[];
   writer: string;
+  campaign: string | null;
+  campaigns: string[];
   published: boolean;
   draft: boolean;
   revision: number;
@@ -29,31 +31,36 @@ export type Group = {
 // the page warns by published and draft, so it can't guess either.
 export function parseGroup(raw: unknown): Group | null {
   const r = (raw ?? {}) as Record<string, unknown>;
-  const { name, members, writer, published, draft, revision } = r;
+  const { name, members, writer, campaign, campaigns, published, draft, revision } = r;
   if (typeof name !== "string" || typeof writer !== "string") return null;
   if (!Array.isArray(members) || !members.every((m): m is string => typeof m === "string")) return null;
+  if (campaign !== null && (typeof campaign !== "string" || !campaign)) return null;
+  if (!Array.isArray(campaigns) || !campaigns.every((c): c is string => typeof c === "string" && c.length > 0)) return null;
+  if (campaign !== null && !campaigns.includes(campaign)) return null;
   if (typeof published !== "boolean" || typeof draft !== "boolean" || !Number.isSafeInteger(revision)) return null;
-  return { name, members, writer, published, draft, revision: revision as number };
+  return { name, members, writer, campaign, campaigns, published, draft, revision: revision as number };
 }
 
 // What the Owner has changed in the form and not saved. The form is these
 // over what the site has now, so a newer answer shows under them and a save
 // can't undo a change it brought.
-export type Edits = { name?: string; places: ReadonlyMap<string, boolean>; writer?: string };
+export type Edits = { name?: string; places: ReadonlyMap<string, boolean>; writer?: string; campaign?: string | null };
 export const NO_EDITS: Edits = { places: new Map() };
 
 // The form as it stands, its members in the list's order.
-export type Form = { name: string; members: string[]; writer: string };
+export type Form = { name: string; members: string[]; writer: string; campaign: string | null };
 
-// formOf offers the listed Members alone, so an address the list no longer
-// has is not in the form.
+// formOf offers the listed Members and offered campaigns alone, so a Member
+// or campaign that left the list is not sent.
 export function formOf(g: Group, e: Edits, r: Roster): Form {
   const listed = r.members.map((m) => m.email);
   const writer = e.writer ?? g.writer;
+  const chosen = e.campaign !== undefined ? e.campaign : g.campaign;
   return {
     name: e.name ?? g.name,
     members: listed.filter((email) => e.places.get(email) ?? g.members.includes(email)),
     writer: listed.includes(writer) ? writer : "",
+    campaign: chosen !== null && g.campaigns.includes(chosen) ? chosen : null,
   };
 }
 
@@ -65,6 +72,7 @@ export function listedEdits(e: Edits, r: Roster): Edits {
     name: e.name,
     places: new Map([...e.places].filter(([email]) => listed(email))),
     writer: e.writer && !listed(e.writer) ? undefined : e.writer,
+    campaign: e.campaign,
   };
 }
 
@@ -74,7 +82,12 @@ const tidied = (name: string) => name.trim().replace(/\s+/g, " ");
 // differs says whether the form has anything to save.
 export function differs(g: Group, form: Form, r: Roster): boolean {
   const now = formOf(g, NO_EDITS, r);
-  return tidied(form.name) !== g.name || form.writer !== now.writer || form.members.join("\n") !== now.members.join("\n");
+  return (
+    tidied(form.name) !== g.name ||
+    form.writer !== now.writer ||
+    form.campaign !== now.campaign ||
+    form.members.join("\n") !== now.members.join("\n")
+  );
 }
 
 const listOf = (parts: (string | false)[]) => new Intl.ListFormat("en-GB").format(parts.filter((part) => part !== false));
@@ -219,8 +232,8 @@ const REFUSALS: Record<string, Refusal> = {
 };
 
 // saveGroup sends the whole form against the revision it was made from.
-export async function saveGroup(revision: number, { name, members, writer }: Form): Promise<Saved> {
-  const got = await ask({ revision, name, members, writer });
+export async function saveGroup(revision: number, { name, members, writer, campaign }: Form): Promise<Saved> {
+  const got = await ask({ revision, name, members, writer, campaign });
   const group = got?.status === 200 ? parseGroup(got.body) : null;
   if (group) return { kind: "group", group };
   const code = (got?.body as { code?: unknown } | null | undefined)?.code;
