@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/CraigDevJohnson/the-lobby/internal/app"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
+	"github.com/CraigDevJohnson/the-lobby/internal/wish"
 )
 
 // TestMain runs the site itself when a test starts this binary as the site.
@@ -473,5 +475,249 @@ func TestMemberCommandWithdrawsTheRecapOfItsWriter(t *testing.T) {
 	run("remove", writer)
 	if now := st.StoredFoundryRecap(store.RecapGroup); now.Standing() != store.RecapWithdrawn || now.Draft != (store.RecapCard{}) || now.Writer != (store.RecapMember{}) || len(now.Members) != 1 {
 		t.Errorf("after the removal the store keeps %+v", now)
+	}
+}
+
+func TestWishRekeyCommandMovesMarksPrintsCountsOnlyAndChecksIdempotency(t *testing.T) {
+	ctx := context.Background()
+	var secret wish.Secret
+	for i := range secret {
+		secret[i] = byte(i + 1)
+	}
+	keyFn := func(context.Context) (wish.Secret, error) { return secret, nil }
+	st := store.NewMemory()
+
+	ada := store.Member{Email: "Ada@Example.Test", Tools: []string{store.WishGrant}, Generation: "ada-1"}
+	legacy := store.Member{Email: "legacy@example.test", Tools: []string{store.WishGrant}, Generation: ""}
+	owner := store.Member{Email: "owner@example.test", Tools: []string{store.WishGrant, "lobby-admin"}, Generation: "owner-1"}
+	for _, m := range []store.Member{ada, legacy, owner} {
+		if err := st.PutMember(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	adaBuyer, err := wish.MemberBuyer(ctx, keyFn, ada)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyBuyer, err := wish.MemberBuyer(ctx, keyFn, legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		listID  = "0123456789abcdef0123456789abcdef"
+		hidden  = "fedcba9876543210fedcba9876543210"
+		wishID1 = "11111111111111111111111111111111"
+		wishID2 = "22222222222222222222222222222222"
+	)
+	if err := st.PutWishList(ctx, store.WishList{
+		ID: listID, Kind: store.WishPersonal, Name: "Owner Secret List", Revision: 1,
+		Owner: owner.Email, OwnerGeneration: owner.Generation,
+		Wishes: []store.Wish{{ID: wishID1, Title: "Kite", Quantity: 4}, {ID: wishID2, Title: "Book"}},
+		Purchases: map[string]map[string]int{
+			wishID1: {adaBuyer.Old: 2, adaBuyer.Key: 1, "guest-unknown-key": 1},
+			wishID2: {legacyBuyer.Old: 1},
+		},
+		Holds: map[string]map[string]int64{
+			wishID1: {adaBuyer.Old: 2000, adaBuyer.Key: 1500, "removed-member-key": 1800},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutWishList(ctx, store.WishList{
+		ID: hidden, Kind: store.WishPersonal, Name: "Earlier List", Revision: 1,
+		Owner: owner.Email, OwnerGeneration: "earlier",
+		Wishes:    []store.Wish{{ID: wishID1, Title: "Old Kite"}},
+		Purchases: map[string]map[string]int{wishID1: {adaBuyer.Old: 1}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	assertClean := func(t *testing.T, output string) {
+		t.Helper()
+		for _, private := range []string{
+			"@", "ada", "legacy", "owner", "Owner Secret List", "Earlier List",
+			listID, hidden, wishID1, wishID2,
+			adaBuyer.Old, adaBuyer.Key, legacyBuyer.Old, legacyBuyer.Key,
+			"guest-unknown-key", "removed-member-key",
+			base64.StdEncoding.EncodeToString(secret[:]),
+		} {
+			if strings.Contains(output, private) {
+				t.Errorf("rekey output leaked %q:\n%s", private, output)
+			}
+		}
+	}
+
+	var checkOut bytes.Buffer
+	err = rekeyWishLists(ctx, st, keyFn, true, &checkOut)
+	if !errors.Is(err, errRekeyNeeded) {
+		t.Fatalf("first --check: err=%v, want errRekeyNeeded", err)
+	}
+	wantCheck := "lists read: 2\nlists to change: 2\nunits to move: 4\nholds to move: 1\nunknown units: 1\nunknown holds: 1\n"
+	if checkOut.String() != wantCheck {
+		t.Fatalf("first --check output:\n%s\nwant:\n%s", checkOut.String(), wantCheck)
+	}
+	assertClean(t, checkOut.String())
+	if lists, _ := st.ListWishLists(ctx); lists[0].Purchases[wishID1][adaBuyer.Old] != 2 {
+		t.Fatalf("--check modified the store: %+v", lists[0].Purchases)
+	}
+
+	var writeOut bytes.Buffer
+	if err := rekeyWishLists(ctx, st, keyFn, false, &writeOut); err != nil {
+		t.Fatalf("rekey write: %v", err)
+	}
+	wantWrite := "lists read: 2\nlists changed: 2\nunits moved: 4\nholds moved: 1\nunknown units: 1\nunknown holds: 1\n"
+	if writeOut.String() != wantWrite {
+		t.Fatalf("rekey write output:\n%s\nwant:\n%s", writeOut.String(), wantWrite)
+	}
+	assertClean(t, writeOut.String())
+
+	lists, _ := st.ListWishLists(ctx)
+	if lists[0].Purchases[wishID1][adaBuyer.Key] != 3 || lists[0].Purchases[wishID1][adaBuyer.Old] != 0 ||
+		lists[0].Purchases[wishID2][legacyBuyer.Key] != 1 || lists[0].Holds[wishID1][adaBuyer.Key] != 2000 ||
+		lists[0].Holds[wishID1][adaBuyer.Old] != 0 {
+		t.Fatalf("rekey left unexpected state: purchases=%v holds=%v", lists[0].Purchases, lists[0].Holds)
+	}
+
+	var secondCheck, secondWrite bytes.Buffer
+	if err := rekeyWishLists(ctx, st, keyFn, true, &secondCheck); err != nil {
+		t.Fatalf("second --check: %v", err)
+	}
+	if secondCheck.String() != "lists read: 2\nlists to change: 0\nunits to move: 0\nholds to move: 0\nunknown units: 1\nunknown holds: 1\n" {
+		t.Fatalf("second --check output:\n%s", secondCheck.String())
+	}
+	if err := rekeyWishLists(ctx, st, keyFn, false, &secondWrite); err != nil {
+		t.Fatalf("second write: %v", err)
+	}
+	if secondWrite.String() != "lists read: 2\nlists changed: 0\nunits moved: 0\nholds moved: 0\nunknown units: 1\nunknown holds: 1\n" {
+		t.Fatalf("second write output:\n%s", secondWrite.String())
+	}
+}
+
+func TestWishRekeyCommandRefusesMissingConflictingOrUnreadableKey(t *testing.T) {
+	ctx := context.Background()
+	var secret wish.Secret
+	valid := base64.StdEncoding.EncodeToString(secret[:])
+	var out bytes.Buffer
+
+	if err := wishCommand(ctx, app.Config{}, []string{"rekey"}, &out); err == nil || !strings.Contains(err.Error(), "WISH_PARAMETERS") {
+		t.Fatalf("no key: got %v", err)
+	}
+	if err := wishCommand(ctx, app.Config{WishParameters: "/the-lobby/dev/wish/", WishBuyerKey: valid}, []string{"rekey"}, &out); err == nil || !strings.Contains(err.Error(), "cannot both be set") {
+		t.Fatalf("both set: got %v", err)
+	}
+	const bad = "bad-secret-value"
+	if err := wishCommand(ctx, app.Config{WishBuyerKey: bad}, []string{"rekey"}, &out); err == nil || strings.Contains(err.Error(), bad) {
+		t.Fatalf("malformed WISH_BUYER_KEY: got %v", err)
+	}
+	st := store.NewMemory()
+	keyErr := errors.New("ssm unavailable")
+	if err := rekeyWishLists(ctx, st, func(context.Context) (wish.Secret, error) { return wish.Secret{}, keyErr }, true, &out); !errors.Is(err, keyErr) {
+		t.Fatalf("unreadable key with 0 Members: got %v, want %v", err, keyErr)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("failed rekey printed output: %q", out.String())
+	}
+}
+
+func TestWishRekeyBinaryExitCodesAndCleanStderr(t *testing.T) {
+	var secret wish.Secret
+	for i := range secret {
+		secret[i] = byte(i + 7)
+	}
+	encoded := base64.StdEncoding.EncodeToString(secret[:])
+	ada := store.Member{Email: "ada@example.test", Tools: []string{store.WishGrant}, Generation: "ada-1"}
+	adaBuyer, err := wish.MemberBuyer(context.Background(), func(context.Context) (wish.Secret, error) { return secret, nil }, ada)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const listKey = "wish#managed#0123456789abcdef0123456789abcdef"
+	items := map[string]string{
+		"member#ada@example.test": `{"id":{"S":"member#ada@example.test"},"kind":{"S":"member"},"email":{"S":"ada@example.test"},"tools":{"L":[{"S":"wish"}]},"added_at":{"S":"2026-10-01T12:00:00Z"},"generation":{"S":"ada-1"}}`,
+		listKey:                   `{"id":{"S":"` + listKey + `"},"kind":{"S":"wish"},"list_id":{"S":"0123456789abcdef0123456789abcdef"},"list_kind":{"S":"managed"},"name":{"S":"Baby"},"revision":{"N":"1"},"wishes":{"L":[{"M":{"id":{"S":"11111111111111111111111111111111"},"title":{"S":"Rattle"}}}]},"purchases":{"M":{"11111111111111111111111111111111":{"S":"` + adaBuyer.Old + `"}}}}`,
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/x-amz-json-1.0")
+		switch r.Header.Get("X-Amz-Target") {
+		case "DynamoDB_20120810.Scan":
+			var list []string
+			for id, raw := range items {
+				if strings.Contains(string(body), `"member"`) && strings.HasPrefix(id, "member#") {
+					list = append(list, raw)
+				} else if strings.Contains(string(body), `"wish"`) && strings.HasPrefix(id, "wish#") {
+					list = append(list, raw)
+				}
+			}
+			_, _ = io.WriteString(w, `{"Items":[`+strings.Join(list, ",")+`]}`)
+		case "DynamoDB_20120810.GetItem":
+			var get struct {
+				Key struct{ ID struct{ S string } }
+			}
+			_ = json.Unmarshal(body, &get)
+			if raw, ok := items[get.Key.ID.S]; ok {
+				_, _ = io.WriteString(w, `{"Item":`+raw+`}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{}`)
+		case "DynamoDB_20120810.TransactWriteItems":
+			var tx struct {
+				TransactItems []struct {
+					Put *struct{ Item map[string]json.RawMessage }
+				}
+			}
+			_ = json.Unmarshal(body, &tx)
+			for _, act := range tx.TransactItems {
+				if act.Put != nil {
+					var id struct{ S string }
+					_ = json.Unmarshal(act.Put.Item["id"], &id)
+					raw, _ := json.Marshal(act.Put.Item)
+					items[id.S] = string(raw)
+				}
+			}
+			_, _ = io.WriteString(w, `{}`)
+		default:
+			t.Errorf("unexpected target %s", r.Header.Get("X-Amz-Target"))
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer srv.Close()
+
+	runCLI := func(args ...string) (int, string, string) {
+		cmd := exec.Command(os.Args[0], args...)
+		cmd.Env = []string{
+			"SITE_TEST_CA=",
+			"SESSIONS_TABLE=site-test-sessions",
+			"WISH_BUYER_KEY=" + encoded,
+			"AWS_ENDPOINT_URL=" + srv.URL,
+			"AWS_REGION=us-west-2",
+			"AWS_ACCESS_KEY_ID=AKIDEXAMPLE",
+			"AWS_SECRET_ACCESS_KEY=stand-in",
+			"AWS_EC2_METADATA_DISABLED=true",
+		}
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		code := 0
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			code = exitErr.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return code, stdout.String(), stderr.String()
+	}
+
+	code, stdout, stderr := runCLI("wish", "rekey", "--check")
+	if code != 1 || stderr != "" || !strings.Contains(stdout, "units to move: 1\n") {
+		t.Fatalf("first --check: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	code, stdout, stderr = runCLI("wish", "rekey")
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "units moved: 1\n") {
+		t.Fatalf("rekey: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	code, stdout, stderr = runCLI("wish", "rekey", "--check")
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "units to move: 0\n") {
+		t.Fatalf("second --check: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }

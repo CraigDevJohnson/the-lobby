@@ -91,7 +91,7 @@ function waysOut(env) {
     // Where the site looks for the login it sends email with, and for what it
     // calls Google and Apple with. It has those addresses built in, so a table
     // stand-in that refuses the look-up must not be all that stops it.
-    if (["SMTP_PARAMETERS", "INVITE_FROM", "GOOGLE_PARAMETERS"].includes(name)) out.push(`${name} is set`);
+    if (["SMTP_PARAMETERS", "INVITE_FROM", "GOOGLE_PARAMETERS", "WISH_PARAMETERS"].includes(name)) out.push(`${name} is set`);
   }
   if (env.AWS_ACCESS_KEY_ID && env.AWS_ACCESS_KEY_ID !== "AKIDEXAMPLE") out.push("AWS_ACCESS_KEY_ID is not the invented word");
   if (env.AWS_EC2_METADATA_DISABLED !== "true") out.push("AWS_EC2_METADATA_DISABLED is not true");

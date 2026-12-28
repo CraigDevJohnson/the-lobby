@@ -450,7 +450,11 @@ func TestWishGameIsOfferedOutsideProduction(t *testing.T) {
 		st := store.NewMemory()
 		sessions := &session.Manager{Store: st}
 		r := chi.NewRouter()
-		newWish(&web.Handler{Env: c.env, Store: st, Sessions: sessions, Log: log}, st, log).Routes(r)
+		wishTool, err := newWish(Config{Env: c.env}, &web.Handler{Env: c.env, Store: st, Sessions: sessions, Log: log}, st, log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wishTool.Routes(r)
 		if err := st.PutMember(t.Context(), store.Member{Email: "kid@example.com", Tools: []string{wish.Grant}, Generation: "kid-1"}); err != nil {
 			t.Fatal(err)
 		}
@@ -487,7 +491,11 @@ func TestRequestLogKeepsWishListsOut(t *testing.T) {
 	h := &web.Handler{Store: st, Sessions: sessions, Log: log}
 	r := chi.NewRouter()
 	r.Use(requestLogger(log))
-	newWish(h, st, log).Routes(r)
+	wishTool, err := newWish(Config{Env: "local"}, h, st, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wishTool.Routes(r)
 	_ = st.PutMember(ctx, store.Member{Email: "kid@example.com", Tools: []string{wish.Grant}, Generation: "kid-1"})
 	rec := httptest.NewRecorder()
 	if _, err := sessions.Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), "kid@example.com"); err != nil {
