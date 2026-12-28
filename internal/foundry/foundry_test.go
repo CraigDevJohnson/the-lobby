@@ -778,3 +778,79 @@ func TestPingAsksTheHealthCheckWithoutAMember(t *testing.T) {
 		t.Error("no backend counted as answering")
 	}
 }
+
+func TestGetSendsSignedGetOnly(t *testing.T) {
+	var signed []string
+	var payload = []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10}
+	var tool *Tool
+	_, rec := newSite(t, Granted, nil, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/parties/secret-world":
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write(payload)
+		case "/redirect":
+			http.Redirect(w, r, "https://elsewhere.example/parties", http.StatusFound)
+		case "/denied":
+			w.WriteHeader(http.StatusForbidden)
+		}
+	}, func(c *Tool) {
+		c.Sign = func(req *http.Request, body []byte) error {
+			signed = append(signed, req.Method+" "+req.URL.Path)
+			if body != nil {
+				t.Errorf("Get passed non-nil body to Sign: %q", body)
+			}
+			return nil
+		}
+		tool = c
+	})
+
+	res, err := tool.Get(context.Background(), "/parties/secret-world", "player@example.test")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	got, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil || res.StatusCode != http.StatusOK || !bytes.Equal(got, payload) {
+		t.Fatalf("got %d %x (%v), want 200 %x", res.StatusCode, got, err, payload)
+	}
+	if calls := rec.seen(); len(calls) != 1 || calls[0] != (seen{http.MethodGet, "/parties/secret-world", "player@example.test", ""}) {
+		t.Errorf("backend saw %v", calls)
+	}
+	if len(signed) != 1 || signed[0] != "GET /parties/secret-world" {
+		t.Errorf("signed %v", signed)
+	}
+
+	// Redirects are returned, never followed.
+	res, err = tool.Get(context.Background(), "/redirect", "player@example.test")
+	if err != nil {
+		t.Fatalf("redirect: %v", err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusFound {
+		t.Errorf("redirect status = %d, want 302", res.StatusCode)
+	}
+
+	// AWS IAM refusals return an error.
+	if res, err := tool.Get(context.Background(), "/denied", "player@example.test"); err == nil || res != nil {
+		t.Errorf("403: got %v, %v; want error", res, err)
+	}
+
+	// Invalid paths and unset backend are refused without calling the backend.
+	for _, bad := range []string{"", "parties", "//evil.example/parties"} {
+		if _, err := tool.Get(context.Background(), bad, "player@example.test"); err == nil || strings.Contains(err.Error(), "evil.example") {
+			t.Errorf("bad path %q: err = %v", bad, err)
+		}
+	}
+
+	// Cancelled context returns an error without echoing the path.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := tool.Get(ctx, "/parties/secret-world", "player@example.test"); err == nil || strings.Contains(err.Error(), "secret-world") {
+		t.Errorf("cancelled context: err = %v", err)
+	}
+
+	tool.Backend = ""
+	if _, err := tool.Get(context.Background(), "/parties", "player@example.test"); err == nil {
+		t.Error("unset backend succeeded")
+	}
+}

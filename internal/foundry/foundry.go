@@ -14,6 +14,9 @@
 //	POST /server/stop   shut Foundry down and stop the host
 //	GET  /healthz       204, for Lobby Admin's Site card (Ping)
 //
+// Party reads (internal/party) call the controller's read-only party routes
+// through Tool.Get, which can send only a signed GET.
+//
 // The VIP Lobby's live line also reads GET /server, naming no Member
 // (glance.go).
 //
@@ -33,6 +36,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -417,6 +421,18 @@ func (t *Tool) statusForPage(answer []byte, state string, admin bool) ([]byte, e
 }
 
 var errNotConnected = errors.New("FOUNDRY_BACKEND_URL is unset")
+
+// Get sends one signed GET request to path on the backend, naming the Member
+// when given one. It cannot send any other HTTP method.
+func (t *Tool) Get(ctx context.Context, path, email string) (*http.Response, error) {
+	if t.Backend == "" {
+		return nil, errNotConnected
+	}
+	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		return nil, errors.New("foundry path must start with /")
+	}
+	return t.do(ctx, http.MethodGet, path, email, nil)
+}
 
 // Ping asks the backend's GET /healthz, which answers 204, for Lobby Admin's
 // Site card. It names no Member.
