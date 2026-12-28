@@ -476,3 +476,43 @@ export function googleAddLink(url: string): string {
 export function outlookAddLink(url: string, name: string): string {
   return `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}`;
 }
+
+export function isTeamGamesOpen(id: string, teamCount: number, opened: Readonly<Record<string, boolean>>): boolean {
+  return opened[id] ?? teamCount === 1;
+}
+
+export function gameViewNote(games: readonly Game[], shared: boolean, view: "remaining" | "all"): string {
+  if (games.length === 0) return "";
+  const earlier = games.filter((game) => !game.remaining).length;
+  const notes = shared ? ["Shared games count once in the total."] : [];
+  if (earlier) notes.push(`${plural(earlier, "earlier game")} ${view === "all" ? "included" : "hidden"}.`);
+  else if (view === "all") notes.push("No earlier games.");
+  return notes.join(" ");
+}
+
+export function rememberedFold(input: {
+  rememberedCount: number;
+  selectedCount: number;
+  needsAttention: boolean;
+  userOpen: boolean;
+}) {
+  const foldable = input.rememberedCount > 0 && input.selectedCount > 0 && !input.needsAttention;
+  return { foldable, open: !foldable || input.userOpen };
+}
+
+export type DeliveryCalendar = "apple" | "google" | "outlook";
+export type DeliveryMethod = "link" | "file" | "google" | "icloud";
+
+export function methodForAnotherCalendar(method: DeliveryMethod | null) {
+  return method === "link" || method === "file" ? method : null;
+}
+
+export function deliveryFold(input: {
+  manageOnly?: boolean;
+  calendar: DeliveryCalendar | null;
+  method: DeliveryMethod | null;
+  editing: boolean;
+}) {
+  const canFold = !input.manageOnly && input.calendar !== null && input.method !== null;
+  return { canFold, folded: canFold && !input.editing };
+}
