@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,6 +38,12 @@ var ErrRecapIncomplete = errors.New("the recap's draft has an empty part")
 
 // ErrRecapNotPublished is a withdrawal refused because no card is published.
 var ErrRecapNotPublished = errors.New("the recap has no published card")
+
+// ErrInvalidWorld is a group change refused because the Foundry world ID is
+// outside ^[a-z0-9][a-z0-9-]{0,63}$.
+var ErrInvalidWorld = errors.New("invalid foundry world")
+
+var recapWorldID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 // errRecapMoved is a transaction refused because the recap is no longer what
 // the write read: its revision, or who its writer is.
@@ -159,15 +166,17 @@ func recapMemberSet(members []RecapMember) []RecapMember {
 	return slices.Compact(set)
 }
 
-// FoundryRecap is one group's record at recap#<group>. Writer is the zero
-// value when the group has none, and need not be in Members. Draft is the
-// writer's one working copy. Shown is what the group's players get, and nil
-// unless a card is published. At is when it was published, or when the last
-// card was withdrawn, and zero when no card ever was. Revision is zero for a
-// group with no record, and every change to the record adds one.
+// FoundryRecap is one group's record at recap#<group>. World is the Foundry
+// world ID tied to the group, or "" for none. Writer is the zero value when
+// the group has none, and need not be in Members. Draft is the writer's one
+// working copy. Shown is what the group's players get, and nil unless a card
+// is published. At is when it was published, or when the last card was
+// withdrawn, and zero when no card ever was. Revision is zero for a group with
+// no record, and every change to the record adds one.
 type FoundryRecap struct {
 	Group    string
 	Name     string
+	World    string
 	Members  []RecapMember
 	Writer   RecapMember
 	Draft    RecapCard
@@ -179,6 +188,7 @@ type FoundryRecap struct {
 // RecapGroupSettings is what the Owner sets for a group.
 type RecapGroupSettings struct {
 	Name    string
+	World   string
 	Members []RecapMember
 	Writer  RecapMember
 }
@@ -252,7 +262,7 @@ func (r FoundryRecap) guarded(writer Member, now time.Time) FoundryRecap {
 
 func (r FoundryRecap) setGroup(to RecapGroupSettings, at time.Time) FoundryRecap {
 	was := r.Writer
-	r.Name, r.Members, r.Writer = tidied(to.Name, maxRecapName), recapMemberSet(to.Members), NewRecapMember(to.Writer.Email, to.Writer.Generation)
+	r.Name, r.World, r.Members, r.Writer = tidied(to.Name, maxRecapName), to.World, recapMemberSet(to.Members), NewRecapMember(to.Writer.Email, to.Writer.Generation)
 	switch {
 	case r.Writer != was:
 		r = r.dropWriterWork(at)
@@ -342,6 +352,9 @@ func writerChange(by RecapMember, read FoundryRecap, change func(FoundryRecap) (
 }
 
 func setRecapGroup(by WishEditor, read FoundryRecap, to RecapGroupSettings, at time.Time) (recapWrite, error) {
+	if to.World != "" && !recapWorldID.MatchString(to.World) {
+		return recapWrite{}, ErrInvalidWorld
+	}
 	// The lists a Member co-edits are no part of this change, so neither
 	// store holds it to them.
 	by.CoEdits = nil
@@ -372,6 +385,7 @@ type foundryRecapItem struct {
 	ID       string     `dynamodbav:"id"`
 	Kind     string     `dynamodbav:"kind"`
 	Name     string     `dynamodbav:"name"`
+	World    string     `dynamodbav:"world,omitempty"`
 	Members  []string   `dynamodbav:"members,stringset,omitempty"`
 	Writer   string     `dynamodbav:"writer,omitempty"`
 	Draft    RecapCard  `dynamodbav:"draft"`
@@ -381,7 +395,7 @@ type foundryRecapItem struct {
 }
 
 func newFoundryRecapItem(r FoundryRecap) foundryRecapItem {
-	it := foundryRecapItem{ID: recapKey(r.Group), Kind: "recap", Name: r.Name, Draft: r.Draft, Shown: r.Shown, Revision: r.Revision}
+	it := foundryRecapItem{ID: recapKey(r.Group), Kind: "recap", Name: r.Name, World: r.World, Draft: r.Draft, Shown: r.Shown, Revision: r.Revision}
 	for _, m := range r.Members {
 		it.Members = append(it.Members, m.member())
 	}
@@ -395,7 +409,10 @@ func newFoundryRecapItem(r FoundryRecap) foundryRecapItem {
 }
 
 func (it foundryRecapItem) recap(group string) (FoundryRecap, error) {
-	r := FoundryRecap{Group: group, Name: it.Name, Draft: it.Draft, Shown: it.Shown, Revision: it.Revision}
+	if it.World != "" && !recapWorldID.MatchString(it.World) {
+		return FoundryRecap{}, ErrInvalidWorld
+	}
+	r := FoundryRecap{Group: group, Name: it.Name, World: it.World, Draft: it.Draft, Shown: it.Shown, Revision: it.Revision}
 	for _, member := range it.Members {
 		r.Members = append(r.Members, recapMemberFrom(member))
 	}

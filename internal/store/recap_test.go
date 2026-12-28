@@ -221,20 +221,21 @@ func TestMemoryOwnerChangesTheGroup(t *testing.T) {
 		to               RecapGroupSettings
 		published, draft bool
 	}{
-		"another name and one more Member":        {RecapGroupSettings{"The Bell", []RecapMember{juniper, marlow, bexley}, juniper}, true, true},
-		"a player leaves":                         {RecapGroupSettings{"Lantern Road", []RecapMember{juniper}, juniper}, true, true},
-		"another writer":                          {RecapGroupSettings{"Lantern Road", []RecapMember{juniper, marlow}, marlow}, false, false},
-		"no writer":                               {RecapGroupSettings{"Lantern Road", []RecapMember{juniper, marlow}, RecapMember{}}, false, false},
-		"the writer's address, invited again":     {RecapGroupSettings{"Lantern Road", []RecapMember{juniper, marlow}, RecapMember{juniper.Email, "j2"}}, false, false},
-		"the writer leaves the group":             {RecapGroupSettings{"Lantern Road", []RecapMember{marlow}, juniper}, false, true},
-		"another writer, who is not in the group": {RecapGroupSettings{"Lantern Road", []RecapMember{juniper, marlow}, bexley}, false, false},
+		"another name and one more Member":        {RecapGroupSettings{Name: "The Bell", Members: []RecapMember{juniper, marlow, bexley}, Writer: juniper}, true, true},
+		"a player leaves":                         {RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{juniper}, Writer: juniper}, true, true},
+		"another world":                           {RecapGroupSettings{Name: "Lantern Road", World: "lantern-world", Members: []RecapMember{juniper, marlow}, Writer: juniper}, true, true},
+		"another writer":                          {RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{juniper, marlow}, Writer: marlow}, false, false},
+		"no writer":                               {RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{juniper, marlow}}, false, false},
+		"the writer's address, invited again":     {RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{juniper, marlow}, Writer: RecapMember{juniper.Email, "j2"}}, false, false},
+		"the writer leaves the group":             {RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{marlow}, Writer: juniper}, false, true},
+		"another writer, who is not in the group": {RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{juniper, marlow}, Writer: bexley}, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, ok := context.Background(), must(t)
 			m, before := publishedRecap(t)
 			after := ok(m.SetFoundryRecapGroup(ctx, craig, before, c.to, recapLater))
 			want := before
-			want.Name, want.Members, want.Writer, want.Revision = c.to.Name, recapMemberSet(c.to.Members), c.to.Writer, before.Revision+1
+			want.Name, want.World, want.Members, want.Writer, want.Revision = c.to.Name, c.to.World, recapMemberSet(c.to.Members), c.to.Writer, before.Revision+1
 			if !c.published {
 				want.Shown, want.At = nil, recapLater
 			}
@@ -601,7 +602,7 @@ func TestDynamoRecapIsOneConditionalRecord(t *testing.T) {
 	}
 	ok(d.SetFoundryRecapGroup(ctx, craig, r, RecapGroupSettings{Name: "Lantern Road"}, recapLater))
 	put = sent()[1].Put
-	for _, gone := range []string{"members", "writer", "shown"} {
+	for _, gone := range []string{"world", "members", "writer", "shown"} {
 		if _, has := put.Item[gone]; has {
 			t.Errorf("a group with nobody in it sent %s: %v", gone, put.Item)
 		}
@@ -985,5 +986,110 @@ func TestDynamoRemovalTakesTheMemberOutOfTheRecap(t *testing.T) {
 	err, ops, _ = run([]FoundryRecap{asWriter}, func(int) (int, string) { return http.StatusInternalServerError, serverError })
 	if err == nil || errors.Is(err, ErrMarkUnconfirmed) || ops[len(ops)-1] != "TransactWriteItems" || strings.Contains(err.Error(), "@") {
 		t.Errorf("a failed cleanup: %v after %v", err, ops)
+	}
+}
+
+func TestRecapWorldInBothStores(t *testing.T) {
+	ctx, ok := context.Background(), must(t)
+	valid64 := strings.Repeat("a", 64)
+	for _, world := range []string{"", "0", "a", "lantern-world-1", valid64} {
+		m, before := publishedRecap(t)
+		to := road
+		to.World = world
+		after := ok(m.SetFoundryRecapGroup(ctx, craig, before, to, recapLater))
+		if after.World != world || after.Shown == nil || *after.Shown != session11() || after.Draft != session12() || after.Writer != juniper || !slices.Equal(after.Members, []RecapMember{juniper, marlow}) {
+			t.Errorf("memory world %q: got %+v", world, after)
+		}
+		if got := ok(m.GetFoundryRecap(ctx, RecapGroup)); !reflect.DeepEqual(got, after) {
+			t.Errorf("memory read back %q: got %+v, want %+v", world, got, after)
+		}
+
+		d, bodies := fakeTable(t, func(string) (int, string) { return http.StatusOK, `{}` })
+		gotDynamo := ok(d.SetFoundryRecapGroup(ctx, craig, before, to, recapLater))
+		if !reflect.DeepEqual(gotDynamo, after) {
+			t.Errorf("dynamo world %q: got %+v, want %+v", world, gotDynamo, after)
+		}
+		put := sentTransaction(t, (*bodies)[0])[1].Put
+		if world == "" {
+			if _, has := put.Item["world"]; has {
+				t.Errorf("empty world wrote world attribute: %v", put.Item)
+			}
+		} else if !reflect.DeepEqual(put.Item["world"], map[string]any{"S": world}) {
+			t.Errorf("world %q wrote %v", world, put.Item["world"])
+		}
+
+		// Round-trip through DynamoDB read preserves World.
+		itemJSON := tableItem(t, gotDynamo)
+		reads := 0
+		dRead, _ := fakeTable(t, func(string) (int, string) {
+			if reads++; reads == 1 {
+				return http.StatusOK, itemJSON
+			}
+			return http.StatusOK, storedMember(Member{Email: juniper.Email, Tools: []string{"foundry"}, Generation: "j1"})
+		})
+		readBack := ok(dRead.GetFoundryRecap(ctx, RecapGroup))
+		if !reflect.DeepEqual(readBack, after) {
+			t.Errorf("dynamo round-trip %q: got %+v, want %+v", world, readBack, after)
+		}
+	}
+
+	// Clearing World leaves cards, writer and members alone.
+	m, before := publishedRecap(t)
+	set := road
+	set.World = "lantern-world"
+	withWorld := ok(m.SetFoundryRecapGroup(ctx, craig, before, set, recapLater))
+	cleared := ok(m.SetFoundryRecapGroup(ctx, craig, withWorld, road, recapLater))
+	if cleared.World != "" || cleared.Shown == nil || *cleared.Shown != session11() || cleared.Draft != session12() || cleared.Writer != juniper {
+		t.Errorf("clearing world altered recap: %+v", cleared)
+	}
+
+	// Draft, publish, withdraw and Member changes preserve World.
+	r := ok(m.SetFoundryRecapGroup(ctx, craig, cleared, set, recapLater))
+	r = ok(m.SaveFoundryRecapDraft(ctx, juniper, r, session11()))
+	r = ok(m.PublishFoundryRecap(ctx, juniper, r, recapLater))
+	r = ok(m.WithdrawFoundryRecap(ctx, juniper, r, recapLater))
+	if r.World != "lantern-world" {
+		t.Errorf("card writes dropped world: %+v", r)
+	}
+	writer, err := m.GetMember(ctx, juniper.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutFoundry := writer
+	withoutFoundry.Tools = []string{"minecraft"}
+	if err := m.ReplaceMember(ctx, writer, withoutFoundry); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.StoredFoundryRecap(RecapGroup); got.World != "lantern-world" {
+		t.Errorf("ReplaceMember dropped world: %+v", got)
+	}
+	if err := m.DeleteMember(ctx, marlow.Email); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.StoredFoundryRecap(RecapGroup); got.World != "lantern-world" {
+		t.Errorf("DeleteMember dropped world: %+v", got)
+	}
+
+	// Invalid world IDs are refused by both stores without writing or echoing the ID.
+	for _, bad := range []string{
+		" ", " lantern-world", "lantern-world ", "-leading", "Upper", "under_score",
+		"has space", "a/b", "a..b", "é", strings.Repeat("a", 65), "bad\nworld",
+	} {
+		to := road
+		to.World = bad
+		if _, err := m.SetFoundryRecapGroup(ctx, craig, r, to, recapLater); !errors.Is(err, ErrInvalidWorld) || err.Error() != ErrInvalidWorld.Error() {
+			t.Errorf("memory accepted or leaked %q: %v", bad, err)
+		}
+		d, bodies := fakeTable(t, func(string) (int, string) { return http.StatusOK, `{}` })
+		if _, err := d.SetFoundryRecapGroup(ctx, craig, r, to, recapLater); !errors.Is(err, ErrInvalidWorld) || err.Error() != ErrInvalidWorld.Error() || len(*bodies) != 0 {
+			t.Errorf("dynamo accepted, sent, or leaked %q: %v (%d requests)", bad, err, len(*bodies))
+		}
+	}
+
+	// A corrupted DynamoDB item with an invalid world fails on read without echoing it.
+	corrupt := strings.Replace(tableItem(t, withWorld), "lantern-world", "Bad_World", 1)
+	dBad, _ := fakeTable(t, func(string) (int, string) { return http.StatusOK, corrupt })
+	if _, err := dBad.GetFoundryRecap(ctx, RecapGroup); !errors.Is(err, ErrInvalidWorld) || strings.Contains(err.Error(), "Bad_World") {
+		t.Errorf("corrupted item read: %v", err)
 	}
 }

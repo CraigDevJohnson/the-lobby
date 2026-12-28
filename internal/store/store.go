@@ -599,7 +599,9 @@ type Store interface {
 	// SetFoundryRecapGroup is the Owner's change to the group, made to the
 	// recap as read and answered one revision on. Naming another writer or
 	// none drops the draft and withdraws the published card. Leaving the
-	// writer out of the Members withdraws the card alone. It holds only while
+	// writer out of the Members withdraws the card alone. Changing World leaves
+	// cards, writer and members alone; a non-empty World outside
+	// ^[a-z0-9][a-z0-9-]{0,63}$ answers ErrInvalidWorld. It holds only while
 	// by is still the Member checked with every grant in by.Need (else
 	// ErrAccessChanged) and the record is still at read's revision, none for
 	// 0 (else ErrConflict).
