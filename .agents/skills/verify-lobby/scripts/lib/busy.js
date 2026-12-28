@@ -125,12 +125,15 @@ async function refused(bench, site, ask, visits, signin, admin) {
     }
   }
   const touched = [];
-  for (const route of ["/privacy", "/signout", "/api/me", "/assets/index.js", "/healthz", "/soccer/link/none.ics", "/nope", "/privacy/", "/Privacy"]) {
-    const method = ["/privacy", "/signout"].includes(route) ? "POST" : "GET";
+  const others = ["/api/me", "/assets/index.js", "/healthz", "/soccer/link/none.ics", "/nope", "/privacy/", "/Privacy"];
+  for (const [method, route] of [
+    ["POST", "/privacy"], ["POST", "/signout"], ["TRACE", "/privacy"],
+    ...others.map(route => ["GET", route]),
+  ]) {
     const r = await ask(url, method, route);
-    if (r.status !== 503 || r.headers["content-type"] !== "application/json" || r.body !== GATEWAY) touched.push(route);
+    if (r.status !== 503 || r.headers["content-type"] !== "application/json" || r.body !== GATEWAY) touched.push(`${method} ${route}`);
   }
-  bench.is("busy: non-page addresses and POST requests keep the gateway 503 untouched", !touched.length, touched);
+  bench.is("busy: non-page addresses and non-GET requests keep the gateway 503 untouched", !touched.length, touched);
 
   const before = site.edge.read().length;
   const goBefore = site.served.read().length;
@@ -256,34 +259,23 @@ async function fit(bench, cdp, url, signin) {
   bench.is("busy: light and dark pages fit a phone at larger text with the button first in focus order", !failures.length, failures);
 }
 
-async function recover(bench, site, ask, browser, visit) {
-  const { route, page, cookies, expected = route, text, keyboard, destination } = visit;
-  const label = action(route.split("?")[0]);
-  const release = await occupy(site, ask);
-  let view;
-  try {
-    view = await browser.open(route, cookies);
-    const seen = await inspect(view, label);
-    await release();
-    const before = site.served.read().length;
-    if (keyboard && view.page) {
-      await view.page.press("Tab");
-      await view.page.press("Enter");
-    } else {
-      await view.press(label);
-    }
-    const loaded = await watch(view, (state) => opened(state) && state.page === page, 8000);
-    const loc = await view.read("location.pathname + location.search + location.hash");
-    const content = !text || await visible(view, text);
-    const asked = site.served.read().slice(before);
-    const extraSignIn = destination && asked.includes('"path":"/signin"');
-    bench.is(`busy: ${browser.name} recovers ${visit.name} on the first press`,
-      seen && loaded.as && loc === expected && content && !extraSignIn,
-      { busy: !!seen, opened: loaded.as, page: loaded.page, sameAddress: loc === expected, content, extraSignIn });
-  } finally {
-    await release();
-    await view?.close();
+async function recover(bench, site, { browser, visit, view, label, seen }) {
+  const { route, page, expected = route, text, keyboard, destination } = visit;
+  const before = site.served.read().length;
+  if (keyboard && view.page) {
+    await view.page.press("Tab");
+    await view.page.press("Enter");
+  } else {
+    await view.press(label);
   }
+  const loaded = await watch(view, (state) => opened(state) && state.page === page, 8000);
+  const loc = await view.read("location.pathname + location.search + location.hash");
+  const content = !text || await visible(view, text);
+  const asked = site.served.read().slice(before);
+  const extraSignIn = destination && asked.includes('"path":"/signin"');
+  bench.is(`busy: ${browser.name} recovers ${visit.name} on the first press`,
+    seen && loaded.as && loc === expected && content && !extraSignIn,
+    { busy: !!seen, opened: loaded.as, page: loaded.page, sameAddress: loc === expected, content, extraSignIn });
 }
 
 async function visible(view, words) {
@@ -342,19 +334,6 @@ async function busy(bench, helpers) {
     });
   }
 
-  const release = await occupy(site, ask);
-  const before = countRequests(site, false);
-  try {
-    await refused(bench, site, ask, visits, signin, admin);
-    for (const browser of browsers) await showAll(bench, site.edge, browser, visits);
-    const stable = await Promise.all(browsers.map(staysBusy));
-    bench.is("busy: does not reload automatically or loop while the site stays full", stable.every(Boolean), stable);
-    await fit(bench, cdp, url, signin);
-    bench.is("busy: no refused document reached Go", countRequests(site, false) === before);
-  } finally {
-    await release();
-  }
-
   const entered = await ask(url, "GET", "/signin?next=/wish", { headers: { Cookie: `CF_Authorization=${signin}` } });
   const justSignedIn = cookie(entered, "site_session");
   const recoveries = [
@@ -364,8 +343,37 @@ async function busy(bench, helpers) {
     { name: "sign-in and its return address", route: "/signin?next=/wish", page: "wish", cookies: { CF_Authorization: signin }, expected: "/wish", text: "Family lists" },
     { name: "the destination without repeating sign-in", route: "/wish", page: "wish", cookies: { site_session: justSignedIn }, text: "Family lists", destination: true },
   ];
-  for (const browser of browsers) {
-    for (const visit of recoveries) await recover(bench, site, ask, browser, visit);
+
+  // Open every retry during one hold. A late file from a recovered page
+  // could take one of the next hold's five slots.
+  const waiting = [];
+  const release = await occupy(site, ask);
+  const before = countRequests(site, false);
+  try {
+    await refused(bench, site, ask, visits, signin, admin);
+    for (const browser of browsers) await showAll(bench, site.edge, browser, visits);
+    const stable = await Promise.all(browsers.map(staysBusy));
+    bench.is("busy: does not reload automatically or loop while the site stays full", stable.every(Boolean), stable);
+    await fit(bench, cdp, url, signin);
+    for (const browser of browsers) {
+      for (const visit of recoveries) {
+        const view = await browser.open(visit.route, visit.cookies);
+        const label = action(visit.route.split("?")[0]);
+        const seen = await inspect(view, label);
+        waiting.push({ browser, visit, view, label, seen });
+      }
+    }
+    bench.is("busy: no refused document reached Go", countRequests(site, false) === before);
+  } finally {
+    await release();
+  }
+
+  for (const tab of waiting) {
+    try {
+      await recover(bench, site, tab);
+    } finally {
+      await tab.view.close();
+    }
   }
 }
 

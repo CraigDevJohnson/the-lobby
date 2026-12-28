@@ -589,7 +589,8 @@ async function forwardOrigin(req, token) {
 
 async function forward(req, res, token) {
   let result;
-  if (bypassesWorker(req.url)) {
+  // Node accepts TRACE on the wire but the Fetch Request constructor rejects it.
+  if (bypassesWorker(req.url) || req.method === "TRACE") {
     result = await forwardOrigin(req, token);
   } else {
     const request = new Request(ISSUER + req.url, { method: req.method, headers: req.headers, redirect: "manual" });
