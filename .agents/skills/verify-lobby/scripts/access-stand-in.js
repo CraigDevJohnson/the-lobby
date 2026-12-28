@@ -22,8 +22,7 @@
 // Lobby's address with no Origin, until POST /cdn-cgi/stand-in/mods-forwarded.
 // google-page and google-forwarded do the same for /api/soccer/google,
 // icloud-page and icloud-forwarded for /api/soccer/icloud, teams-page and
-// teams-forwarded for /api/soccer/me, notes-page and notes-forwarded for
-// /api/minecraft/notes, me-page and me-forwarded for /api/me,
+// teams-forwarded for /api/soccer/me, me-page and me-forwarded for /api/me,
 // recap-page and recap-forwarded for /api/foundry/recap, and
 // draft-page and draft-forwarded for
 // /api/foundry/recap/draft. Any status from 200 to 599 will do. Nothing else
@@ -396,7 +395,6 @@ const routeByKnob = {
   google: "/api/soccer/google",
   icloud: "/api/soccer/icloud",
   teams: "/api/soccer/me",
-  notes: "/api/minecraft/notes",
   recap: "/api/foundry/recap",
   draft: "/api/foundry/recap/draft",
 };

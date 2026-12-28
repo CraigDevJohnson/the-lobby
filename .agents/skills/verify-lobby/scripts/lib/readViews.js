@@ -47,11 +47,10 @@ function visits(pages, shared, profiles) {
       add("foundry", { me: 200, "foundry/server": 401 }, signIn);
     }
     // Both addresses check identity before any World or management read.
-    // The Build notes trial also checks its reader before showing a note.
-    const launcher = { me: member ? [200, 200] : 200 };
+    const launcher = { me: 200 };
     const admin = { me: 200 };
     if (member) {
-      launcher["minecraft/server"] = launcher["minecraft/notes"] = 200;
+      launcher["minecraft/server"] = 200;
       admin["minecraft/mods"] = 200;
       admin["minecraft/admin/players"] = admin["minecraft/admin/operators"] = 200;
       for (const world of WORLDS) {
@@ -59,7 +58,7 @@ function visits(pages, shared, profiles) {
         admin[`minecraft/admin/goal?world=${world}`] = admin[`minecraft/admin/restore?world=${world}`] = 200;
       }
     }
-    add("minecraft", launcher, member ? ["Survival", "Creative", "Pass the Build"] : signIn);
+    add("minecraft", launcher, member ? ["Survival", "Creative", "Join from your device"] : signIn);
     add("minecraft-admin", admin, member ? ["Stand-in Builder", "Creative goal", "Survival operators", "Show backups"] : signIn);
 
     for (const variant of ["", "ten Teams", "Next Session", "both links"]) {
@@ -114,7 +113,7 @@ function observe(refusals) {
     const url = new URL(input.url ?? input, location.href);
     if (url.origin !== location.origin || !url.pathname.startsWith("/api/")) return send(input, init);
     const method = init?.method ?? input.method ?? "GET";
-    const world = url.searchParams.has("world") && !url.pathname.endsWith("/notes") ? "?world=" + url.searchParams.get("world") : "";
+    const world = url.searchParams.has("world") ? "?world=" + url.searchParams.get("world") : "";
     const key = (method === "GET" ? "" : method + " ") + url.pathname.slice(5) + world;
     if (["foundry/server", "foundry/admin/server"].includes(key) && !seen.calls.me?.some((r) => r.site)) {
       seen.earlyStatus = true;
