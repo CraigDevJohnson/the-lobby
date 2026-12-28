@@ -263,7 +263,7 @@ func (t *Tool) add(w http.ResponseWriter, r *http.Request) {
 		Tools []string `json:"tools"`
 	}
 	if !decode(w, r, &body) || body.Email == nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "send the address and the Tools")
+		writeError(w, http.StatusBadRequest, "bad_request", "send the address and the Cabinets")
 		return
 	}
 	email, valid := address(*body.Email)
@@ -274,7 +274,7 @@ func (t *Tool) add(w http.ResponseWriter, r *http.Request) {
 	tools := []string{}
 	for _, g := range body.Tools {
 		if !slices.Contains(Grants, g) {
-			writeError(w, http.StatusBadRequest, "unknown_tool", "that isn't one of the site's Tools")
+			writeError(w, http.StatusBadRequest, "unknown_tool", "that isn't one of the site's Cabinets")
 			return
 		}
 		if !slices.Contains(tools, g) {
@@ -430,13 +430,13 @@ func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 		Granted *bool   `json:"granted"`
 	}
 	if !decode(w, r, &body) || body.Email == nil || body.Tool == nil || body.Granted == nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "send the address, the Tool and whether it is granted")
+		writeError(w, http.StatusBadRequest, "bad_request", "send the address, the Cabinet and whether access is granted")
 		return
 	}
 	email := store.NormalizeEmail(*body.Email)
 	tool := *body.Tool
 	if !slices.Contains(Grants, tool) {
-		writeError(w, http.StatusBadRequest, "unknown_tool", "that isn't one of the site's Tools")
+		writeError(w, http.StatusBadRequest, "unknown_tool", "that isn't one of the site's Cabinets")
 		return
 	}
 	if tool == Grant {
@@ -457,7 +457,7 @@ func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 	for tries := 1; ; tries++ {
 		// Asked of each read, so an admin Tool given meanwhile counts.
 		if !*body.Granted && tools.IncludedBy(tool, read.Tools) {
-			writeError(w, http.StatusConflict, "included", "that Tool comes with an admin Tool they hold; take that one first")
+			writeError(w, http.StatusConflict, "included", "that Cabinet comes with their admin access. Take that away first")
 			return
 		}
 		m := read
@@ -487,7 +487,7 @@ func (t *Tool) grant(w http.ResponseWriter, r *http.Request) {
 			t.unavailable(w, "grant", err)
 			return
 		case tries == 2:
-			t.unavailable(w, "grant", errors.New("their Tools changed again while this ran"))
+			t.unavailable(w, "grant", errors.New("their access changed again while this ran"))
 			return
 		}
 	}
@@ -642,7 +642,7 @@ func (t *Tool) allow(w http.ResponseWriter, r *http.Request) (string, bool) {
 	case email == "":
 		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to use Lobby Admin")
 	case !slices.Contains(tools, Grant):
-		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Tool")
+		writeError(w, http.StatusForbidden, "no_access", "you don't have access to Lobby Admin")
 	default:
 		return store.NormalizeEmail(email), true
 	}

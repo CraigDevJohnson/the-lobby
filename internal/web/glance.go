@@ -38,7 +38,7 @@ func (h *Handler) glance(w http.ResponseWriter, r *http.Request) {
 		h.Log.Error("glance access check", "err", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "access_unavailable", "message": "access could not be checked"})
 	case email == "":
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"code": "signed_out", "message": "sign in to see your Tools"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"code": "signed_out", "message": "sign in to see your Cabinets"})
 	default:
 		writeJSON(w, http.StatusOK, map[string]map[string]string{"lines": h.lines(r.Context(), email, grants)})
 	}

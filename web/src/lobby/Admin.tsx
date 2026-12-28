@@ -403,7 +403,7 @@ export function LobbyAdmin() {
     if (asked) setAsking(null);
     if (code === null) return;
     const along = comesAlong(m, tool, granted);
-    const text = grantOutcome(m.email, toolName(tool), granted, code, listed(m.email), along && toolName(along));
+    const text = grantOutcome(m.email, tool, granted, code, listed(m.email), along && toolName(along));
     say(m.email, outcome(text, p, m, code), asked);
     if (code === "" && granted && (tool === MINECRAFT || along === MINECRAFT) && allowlist) setAsking({ kind: "allowlist", email: m.email, ...NO_DRAFT });
   };
@@ -527,9 +527,9 @@ export function LobbyAdmin() {
         <div className="page-header-inner">
           <Identity member={member} />
           {view.kind !== "signed-out" && (
-            <nav className="la-header-nav" aria-label="Account and Tools">
+            <nav className="la-header-nav" aria-label="Account and Cabinets">
               <a className="page-back" href="/">
-                Back to Tools
+                Back to Cabinets
               </a>
               {member && <SignOut />}
             </nav>
@@ -542,7 +542,7 @@ export function LobbyAdmin() {
           Lobby Admin
         </h1>
         {showLead && (
-          <p className="la-lead">Who can sign in to The Lobby, and which Tools each Member can open.</p>
+          <p className="la-lead">Who can sign in to The Lobby, and which Cabinets each Member can open.</p>
         )}
 
         <noscript>
@@ -573,7 +573,7 @@ export function LobbyAdmin() {
         )}
 
         {view.kind === "denied" && (
-          <Problem titleRef={problemTitle} title="You don’t have access to this Tool.">
+          <Problem titleRef={problemTitle} title="You don’t have access to Lobby Admin.">
             <DeniedHelp />
           </Problem>
         )}

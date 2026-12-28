@@ -31,7 +31,7 @@ export type PageSpec = {
 };
 
 const lobby =
-  "The Lobby is a shared place for family and friends to check schedules, reach Tools, and get into games.";
+  "A shared place for family and friends to check schedules, share wish lists, and get into games.";
 
 export const PAGES: Readonly<Record<Page, PageSpec>> = {
   welcome: { file: "index.html", title: "Welcome to The Lobby", description: lobby },
@@ -81,7 +81,7 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
     file: "lobby-admin.html",
     path: "/lobby/admin",
     title: "Lobby Admin · The Lobby",
-    description: "Invite Members to The Lobby and choose the Tools each can open.",
+    description: "Invite Members to The Lobby and choose the Cabinets each can open.",
     module: "src/lobby/Admin.tsx",
   },
   wish: {

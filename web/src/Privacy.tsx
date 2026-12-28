@@ -32,10 +32,10 @@ const TOPICS = [
     keep: (
       <>
         <p>
-          Craig invites each Member by email address. For each Member, The Lobby keeps that address, which Tools they
-          can use, and when Craig added them or last changed their Tools. When Craig adds a Member on the site, The
-          Lobby emails them their invite from lobby@craigdevjohnson.com, through Fastmail, Craig’s email provider. Craig
-          can send that invite again.
+          Craig invites each Member by email address. The Lobby keeps that address, which Cabinets the Member can
+          use, and what admin access they have. It also keeps when Craig added them or last changed their access.
+          When Craig adds a Member on the site, The Lobby emails them their invite from lobby@craigdevjohnson.com,
+          through Fastmail, Craig’s email provider. Craig can send that invite again.
           When a Member turns on daily calendar updates, The Lobby emails them what changed when the league moves a
           game it tracks in their Google or iCloud calendar. It also emails them once if it turns those updates off
           because it can no longer use their connection. It sends no other email to that address.
@@ -432,7 +432,7 @@ export function Privacy() {
         <div className="privacy">
           <div className="privacy-opening">
             <h1 className="privacy-title">Privacy</h1>
-            <p className="privacy-lead">How The Lobby uses information when you visit, sign in, and use its Tools.</p>
+            <p className="privacy-lead">How The Lobby uses information when you visit, sign in, and use its Cabinets.</p>
             <p className="privacy-visiting">
               <strong>Visiting</strong> Let’s Plan Soccer is open to everyone, with no sign-in needed.
             </p>
@@ -491,7 +491,7 @@ export function Privacy() {
                 <strong>Share these teams</strong> link or from the notice that a Session has ended.
               </p>
               <p>
-                The Lobby and its Tools keep these logs for 30 days. Only the totals are kept longer, for up to 15
+                The Lobby and its Cabinets keep these logs for 30 days. Only the totals are kept longer, for up to 15
                 months, and they hold nothing about who. Cloudflare and Amazon Web Services may keep their own records of
                 the requests they handle, under their own policies.
               </p>

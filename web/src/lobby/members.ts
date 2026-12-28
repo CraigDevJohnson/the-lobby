@@ -54,8 +54,8 @@ export type ToolGroup = { title: string; tools: ToolEntry[] };
 export function toolGroups(tools: readonly ToolEntry[]): ToolGroup[] {
   const choices = tools.filter((t) => t.id !== OWN_GRANT);
   return [
-    { title: "Your Tools", tools: choices.filter((t) => t.kind === "cabinet") },
-    { title: "Admin Tools", tools: choices.filter((t) => t.kind === "admin") },
+    { title: "Cabinets", tools: choices.filter((t) => t.kind === "cabinet") },
+    { title: "Admin access", tools: choices.filter((t) => t.kind === "admin") },
   ].filter((g) => g.tools.length > 0);
 }
 
@@ -75,7 +75,7 @@ export function comesAlong(m: Member, tool: string, granted: boolean): string | 
 }
 
 // Why a box can't be unticked: its Tool comes with one they hold.
-export const staysTicked = (tool: string, by: string) => `${tool} comes with ${by}, so it stays ticked.`;
+export const staysTicked = (tool: string, by: string) => `${tool} comes with ${by}, which they hold. Take that away first.`;
 
 // The Tool whose players join through the Minecraft allowlist.
 export const MINECRAFT = "minecraft";
@@ -281,13 +281,16 @@ const notMember = (email: string, listed: boolean) =>
 // What the page says after a change. code is empty when it went through;
 // tool is the Tool's name as the page shows it; listed is notMember's; along
 // is the name of the Tool comesAlong found.
-export function grantOutcome(email: string, tool: string, granted: boolean, code: string, listed: boolean, along?: string): string {
+export function grantOutcome(email: string, id: string, granted: boolean, code: string, listed: boolean, along?: string): string {
+  const tool = toolName(id);
   switch (code) {
     case "":
       if (granted) return `${email} can open ${along ? `${tool} and ${along}` : tool} now.`;
       return `${email} can’t open ${tool} any more.${along ? ` They can still open ${along}.` : ""}`;
-    case "included":
-      return `${tool} comes with an admin Tool they hold. Take that one away first.`;
+    case "included": {
+      const by = TOOLS.find((t) => t.includes === id);
+      return by ? staysTicked(tool, by.name) : `Remove their admin access before removing access to ${tool}.`;
+    }
     case "owner_command":
       return "Lobby Admin is given and taken only with the Owner command.";
     case "not_member":
@@ -318,7 +321,7 @@ export function addOutcome(email: string, code: string, invite?: InviteEmail): s
     case "owner_command":
       return "Lobby Admin is given only with the Owner command. Nobody was added.";
     case "unknown_tool":
-      return "One of those Tools isn’t offered any more. The list has been read again.";
+      return "One of those Cabinets isn’t offered any more. The list has been read again.";
     default:
       return `We couldn’t tell whether ${email} was added. The list has been read again and shows what the site has.`;
   }
@@ -345,7 +348,7 @@ export function inviteOutcome(email: string, code: string, listed: boolean, invi
 // (store.DeleteMember) in Privacy's words, with what it does to the Foundry
 // recap for the Member who writes it (removalEnds).
 export const removeQuestion = (email: string, recap = "") =>
-  `Remove ${email}? This ends their access to their Tools and deletes their personal wish list, connected calendars, remembered teams and any Member link.${recap && ` ${recap}`} It can’t be undone.`;
+  `Remove ${email}? This ends their access to their Cabinets and deletes their personal wish list, connected calendars, remembered teams and any Member link.${recap && ` ${recap}`} It can’t be undone.`;
 
 // The site never knew a Member's player, so it can't say whether one is on
 // the allowlist or take one off. These lines end by naming Minecraft Admin,

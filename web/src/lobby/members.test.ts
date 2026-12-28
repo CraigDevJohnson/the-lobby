@@ -33,6 +33,7 @@ import {
   signOutAsk,
   signOutOutcome,
   staysInDoubt,
+  staysTicked,
   stillSaid,
   toolGroups,
   unsureNote,
@@ -198,9 +199,9 @@ test("otherGrants keeps the grants the page has no box for", () => {
 });
 
 test("each change says what happened, and what to do when it didn't", () => {
-  assert.equal(grantOutcome("kid@example.com", "Foundry", true, "", true), "kid@example.com can open Foundry now.");
-  assert.equal(grantOutcome("kid@example.com", "Foundry", false, "", true), "kid@example.com can’t open Foundry any more.");
-  assert.match(grantOutcome("kid@example.com", "Foundry", true, "unavailable", true), /couldn’t tell/);
+  assert.equal(grantOutcome("kid@example.com", "foundry", true, "", true), "kid@example.com can open Foundry now.");
+  assert.equal(grantOutcome("kid@example.com", "foundry", false, "", true), "kid@example.com can’t open Foundry any more.");
+  assert.match(grantOutcome("kid@example.com", "foundry", true, "unavailable", true), /couldn’t tell/);
   assert.equal(removeOutcome("kid@example.com", "", false), "kid@example.com is no longer a Member and is signed out everywhere.");
   assert.equal(signOutOutcome("owner@example.com", true, "", true), "Your other devices are signed out.");
   assert.match(signOutOutcome("kid@example.com", false, "", true), /can sign in again/);
@@ -256,18 +257,18 @@ test("the boxes keep catalog order within each group and leave out Lobby Admin",
   const judge: ToolEntry = { ...page, id: "judge", name: "Referee", kind: "admin" };
   const owner: ToolEntry = { ...judge, id: "lobby-admin", name: "Lobby Admin" };
   assert.deepEqual(toolGroups([judge, dice, owner, chess]), [
-    { title: "Your Tools", tools: [dice, chess] },
-    { title: "Admin Tools", tools: [judge] },
+    { title: "Cabinets", tools: [dice, chess] },
+    { title: "Admin access", tools: [judge] },
   ]);
-  assert.deepEqual(toolGroups([judge]), [{ title: "Admin Tools", tools: [judge] }]);
+  assert.deepEqual(toolGroups([judge]), [{ title: "Admin access", tools: [judge] }]);
   assert.deepEqual(toolGroups([owner]), []);
 });
 
-test("every current Tool except Lobby Admin gets one box", () => {
+test("every current grant except Lobby Admin gets one box", () => {
   const groups = toolGroups(TOOLS).map(({ title, tools }) => ({ title, ids: tools.map((t) => t.id) }));
   assert.deepEqual(groups, [
-    { title: "Your Tools", ids: ["foundry", "soccer", "minecraft", "wish"] },
-    { title: "Admin Tools", ids: ["foundry-admin", "minecraft-admin"] },
+    { title: "Cabinets", ids: ["foundry", "soccer", "minecraft", "wish"] },
+    { title: "Admin access", ids: ["foundry-admin", "minecraft-admin"] },
   ]);
   const ids = groups.flatMap((group) => group.ids);
   assert.deepEqual([...ids, "lobby-admin"].sort(), TOOLS.map((tool) => tool.id).sort());
@@ -280,7 +281,7 @@ test("an address already listed is found as the site would read it", () => {
   assert.equal(isListed(roster, "new@example.com"), false);
 });
 
-test("the list's rows change when a Member comes or goes, not when their Tools do", () => {
+test("the list's rows change when a Member comes or goes, not when their grants do", () => {
   const before = { you: KID, members: [member({ email: KID })] };
   assert.equal(rowsOf(before), rowsOf({ you: KID, members: [member({ email: KID, tools: ["wish"] })] }));
   assert.notEqual(rowsOf(before), rowsOf({ you: KID, members: [member({ email: KID }), member({ email: "new@example.com" })] }));
@@ -290,14 +291,14 @@ test("the list's rows change when a Member comes or goes, not when their Tools d
 test("Remove asks first and names everything the removal ends and deletes", () => {
   const q = removeQuestion(KID);
   assert.match(q, /^Remove kid@example\.com\? /);
-  for (const deleted of ["access to their Tools", "personal wish list", "connected calendars", "remembered teams", "Member link"]) {
+  for (const deleted of ["access to their Cabinets", "personal wish list", "connected calendars", "remembered teams", "Member link"]) {
     assert.ok(q.includes(deleted), `${deleted} in: ${q}`);
   }
   assert.match(q, /can’t be undone/);
 });
 
 test("Remove's question says what goes from the recap, and nothing more for a Member it doesn't touch", () => {
-  const privately = "This ends their access to their Tools and deletes their personal wish list, connected calendars, remembered teams and any Member link.";
+  const privately = "This ends their access to their Cabinets and deletes their personal wish list, connected calendars, remembered teams and any Member link.";
   assert.equal(removeQuestion(KID), `Remove kid@example.com? ${privately} It can’t be undone.`);
   assert.equal(removeQuestion(KID, "Their card comes down."), `Remove kid@example.com? ${privately} Their card comes down. It can’t be undone.`);
 });
@@ -346,7 +347,7 @@ test("Lobby Admin, and a Member who holds it, are changed only by the Owner comm
   assert.equal(lobbyAdminLine(false), "Holds Lobby Admin. Only the Owner command gives or takes it, or removes them.");
   assert.equal(lobbyAdminLine(true), "You hold Lobby Admin. Only the Owner command gives or takes it.");
   assert.equal(removeOutcome(KID, "owner_command", true), "kid@example.com holds Lobby Admin, so only the Owner command removes them.");
-  assert.equal(grantOutcome(KID, "Lobby Admin", true, "owner_command", true), "Lobby Admin is given and taken only with the Owner command.");
+  assert.equal(grantOutcome(KID, "lobby-admin", true, "owner_command", true), "Lobby Admin is given and taken only with the Owner command.");
   assert.equal(addOutcome(KID, "owner_command"), "Lobby Admin is given only with the Owner command. Nobody was added.");
 });
 
@@ -389,7 +390,7 @@ test("a change refused because the Member is gone says so under the list, and so
   // No row has the address: said under the list, that they aren't a Member.
   assert.equal(isListed(without, KID), false);
   const gone = "kid@example.com isn’t a Member any more.";
-  assert.equal(grantOutcome(KID, "Foundry", true, "not_member", isListed(without, KID)), gone);
+  assert.equal(grantOutcome(KID, "foundry", true, "not_member", isListed(without, KID)), gone);
   assert.equal(removeOutcome(KID, "not_member", isListed(without, KID)), gone);
   assert.equal(signOutOutcome(KID, false, "not_member", isListed(without, KID)), gone);
   // The list read after it has a row for the address: said in that row,
@@ -397,7 +398,7 @@ test("a change refused because the Member is gone says so under the list, and so
   assert.equal(isListed(again, KID), true);
   const instead =
     "That change wasn’t made: kid@example.com was removed and invited again, or is being removed. The list shows them as they are now.";
-  assert.equal(grantOutcome(KID, "Foundry", true, "not_member", isListed(again, KID)), instead);
+  assert.equal(grantOutcome(KID, "foundry", true, "not_member", isListed(again, KID)), instead);
   assert.equal(removeOutcome(KID, "not_member", isListed(again, KID)), instead);
   assert.equal(signOutOutcome(KID, false, "not_member", isListed(again, KID)), instead);
 });
@@ -479,7 +480,7 @@ test("an outcome stays while the Member's row is as the change left it", () => {
   assert.equal(stillSaid(null, roster(null)), null);
 });
 
-test("a change to an admin Tool also says what came with it, or what stays", () => {
+test("a change to admin access also says what came with it, or what stays", () => {
   for (const [admin, tool, name] of [
     ["minecraft-admin", "minecraft", "Minecraft Launcher"],
     ["foundry-admin", "foundry", "Foundry"],
@@ -495,7 +496,13 @@ test("a change to an admin Tool also says what came with it, or what stays", () 
   }
 });
 
-test("a Tool the site won't take alone says why", () => {
+test("a locked box names the admin access to take away first", () => {
   assert.deepEqual(readAnswer(409, { code: "included" }), { kind: "refused", code: "included" });
-  assert.equal(grantOutcome(KID, "Foundry", false, "included", true), "Foundry comes with an admin Tool they hold. Take that one away first.");
+  const why = "Foundry comes with Foundry Admin, which they hold. Take that away first.";
+  assert.equal(staysTicked("Foundry", "Foundry Admin"), why);
+  assert.equal(grantOutcome(KID, "foundry", false, "included", true), why);
+  assert.equal(
+    grantOutcome(KID, "minecraft", false, "included", true),
+    "Minecraft Launcher comes with Minecraft Admin, which they hold. Take that away first.",
+  );
 });

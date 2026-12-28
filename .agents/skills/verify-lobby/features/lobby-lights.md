@@ -4,10 +4,10 @@ The lights around The VIP Lobby's title chase slowly while a Member does nothing
 
 ## Sub-features
 
-- `lights-idle` keeps the lights chasing once the Tools have arrived and nobody acts.
+- `lights-idle` keeps the lights chasing once the Cabinets have arrived and nobody acts.
 - `lights-pause` stops them with **Pause lights** and starts them with **Play lights**. The one control's label says what a press will do.
 - `lights-remembered` keeps the choice in that browser across visits, and leaves another browser alone.
-- `lights-keyboard` reaches the control before the marquee and the Tools, right after the name.
+- `lights-keyboard` reaches the control before the marquee and the Cabinets, right after the name.
 - `lights-phone` fits the control in a phone's header, with larger text too.
 - `lights-reduced` shows no control to a device that asks for reduced motion, where the lights never move.
 
@@ -35,7 +35,7 @@ Preconditions:
 ## Gotchas
 
 - Whether the lights move shows only as a difference between pictures. A picture can catch the lights at the same point as the one before, so the recipe takes five. One picture never shows that they move, and none shows how it looks to a person: the speed, the race after a pick and the flash after Open are for a browser you can watch.
-- Keep the page as it is while the pictures are taken. A line that arrives under a Tool's name, or the ring on a control, changes the picture too. Look at the lights in both.
+- Keep the page as it is while the pictures are taken. A line that arrives under a Cabinet's name, or the ring on a control, changes the picture too. Look at the lights in both.
 - `guards` measures the page with reduced motion, so it never measures this control. The phone step is the only look at it there.
 - The recipe does not cover the lights at rest after a failed check, out of view, behind Next games or in a hidden tab, or a browser that refuses to remember. The rules are in `task ui:test`, but for Next games.
 - `browser fresh` forgets the choice with the rest of the browser's storage.

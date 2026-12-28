@@ -471,9 +471,9 @@ export function Foundry() {
         <div className="page-header-inner">
           <Identity member={member} />
           {member && (
-            <nav className="fd-header-nav" aria-label="Account and Tools">
+            <nav className="fd-header-nav" aria-label="Account and Cabinets">
               <a className="page-back" href="/">
-                Back to Tools
+                Back to Cabinets
               </a>
               <SignOut />
             </nav>
@@ -502,7 +502,7 @@ export function Foundry() {
         )}
 
         {view.kind === "denied" && (
-          <Problem titleRef={problemTitle} title="You don’t have access to this Tool.">
+          <Problem titleRef={problemTitle} title="You don’t have access to this Cabinet.">
             <DeniedHelp />
           </Problem>
         )}
@@ -533,7 +533,7 @@ export function Foundry() {
             detail="No Foundry server is set up for this site, so there’s nothing to check or open from this page."
           >
             <a className="tactile tactile-small" href="/">
-              Back to Tools
+              Back to Cabinets
             </a>
           </Problem>
         )}

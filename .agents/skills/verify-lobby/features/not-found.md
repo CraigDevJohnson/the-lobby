@@ -4,7 +4,7 @@ A person who follows an address the site has no page for, or one that a chat app
 
 ## Sub-features
 
-- `not-found-page` answers an unknown address with a `404` HTML page, that no cache keeps, with the site's header, a link to `/` and a link to `/soccer`, and no other Tool.
+- `not-found-page` answers an unknown address with a `404` HTML page, that no cache keeps, with the site's header, a link to `/` and a link to `/soccer`, and no other Cabinet.
 - `not-found-redirect` sends a known page's address with a trailing slash or capitals to the page's own address with `308`, keeping the query, for a GET and a HEAD.
 - `not-found-no-open-redirect` shows the page, and never redirects, for an address that starts with two slashes or a backslash, or encodes them.
 - `not-found-unchanged` leaves the API, the built files, a calendar link, the health check, the sign-out route and a Share link's page as they were.

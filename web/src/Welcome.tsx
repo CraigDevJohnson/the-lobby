@@ -82,7 +82,7 @@ export function Welcome({
           <span className="welcome-title-lead">Welcome to</span> <span className="welcome-title-name">The Lobby</span>
         </h1>
         <p className="welcome-purpose">
-          A shared place for family and friends to check schedules, reach Tools, and get into games.
+          A shared place for family and friends to check schedules, share wish lists, and get into games.
         </p>
 
         {/* There from the first paint, empty until a sign-in outcome is

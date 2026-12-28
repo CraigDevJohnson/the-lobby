@@ -21,7 +21,7 @@ Members check the status and join at `/foundry`. A Member with Foundry Admin acc
 
 ## How to get to it (user POV)
 
-- Choose `Open Foundry` under Your Tools in The VIP Lobby. Admins use the same tile.
+- Choose `Open Foundry` under Your Cabinets in The VIP Lobby. Admins use the same tile.
 - Open `/foundry` or follow an old `/foundry/admin` link. Sign in if asked.
 
 ## Driving it with lobby-verify
@@ -108,7 +108,7 @@ lobby-verify browser expect --role button --name "Copy message" --absent
 lobby-verify browser expect --role checkbox --name "Include the address" --absent
 lobby-verify browser open /
 lobby-verify browser expect --role status --text "Foundry: No game open."
-lobby-verify browser click --role link --name "Open Foundry" --in "region=Your Tools"
+lobby-verify browser click --role link --name "Open Foundry" --in "region=Your Cabinets"
 lobby-verify browser expect --role paragraph --text "Foundry is on. No game is open" --url /foundry
 lobby-verify browser click --role button --name "Stop Foundry"
 lobby-verify browser expect --text "Is anyone playing or preparing a game in Foundry?"
@@ -327,7 +327,7 @@ lobby-verify browser expect --role paragraph --text "Craig starts it"
 lobby-verify browser expect --role button --name "Start Foundry" --absent
 ```
 
-- **Neither grant** (`fd-access`). A Member with another Tool gets a refusal even at the old bookmark.
+- **Neither grant** (`fd-access`). A Member with another Cabinet gets a refusal even at the old bookmark.
 
 ```sh
 lobby-verify cli -- site member add other@example.test wish
@@ -336,7 +336,7 @@ lobby-verify browser open /foundry/admin
 lobby-verify browser click --role link --name "Sign in"
 lobby-verify browser fill --role textbox --name "Email" --value other@example.test
 lobby-verify browser click --role button --name "Sign in"
-lobby-verify browser expect --role alert --text "You don't have access to this Tool." --url /foundry
+lobby-verify browser expect --role alert --text "You don't have access to this Cabinet." --url /foundry
 lobby-verify browser expect --role link --name "Open Foundry" --absent
 lobby-verify browser expect --role button --text "Foundry" --absent
 ```

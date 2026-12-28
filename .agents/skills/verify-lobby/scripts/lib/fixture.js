@@ -101,7 +101,7 @@ async function takeBrought(run, email) {
   if (!member) fail(`${email} is not a Member of this run`);
   const held = member.tools.L.map((tool) => tool.S);
   const brought = held.filter((tool) => held.some((admin) => BRINGS[admin] === tool));
-  if (!brought.length) fail(`${email} holds no Tool that came with an admin Tool. Give them minecraft-admin or foundry-admin first`);
+  if (!brought.length) fail(`${email} has no Cabinet grant included with admin access. Give them minecraft-admin or foundry-admin first`);
   const tools = held.filter((tool) => !brought.includes(tool));
   await call(run, "PutItem", { Item: { ...member, tools: { L: tools.map((S) => ({ S })) } } });
   return tools;

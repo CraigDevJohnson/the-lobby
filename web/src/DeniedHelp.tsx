@@ -37,7 +37,7 @@ export function DeniedHelp({ instead }: { instead?: Instead }) {
 
   return (
     <>
-      <p>Craig handles invitations. Ask him if you need this Tool.</p>
+      <p>Craig handles invitations. Ask him if you need access.</p>
       {email && (
         <p>
           You’re signed in as <span className="denied-address">{email}</span>. If Craig invited another address, sign

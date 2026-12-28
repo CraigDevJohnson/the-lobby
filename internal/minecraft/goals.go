@@ -504,9 +504,9 @@ func (t *Tool) editor(w http.ResponseWriter, r *http.Request, grant string) (sto
 		t.Log.Error("minecraft access check", "err", err)
 		writeError(w, http.StatusServiceUnavailable, "access_unavailable", "access could not be checked")
 	case !ok:
-		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to use this Tool")
+		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to use this Cabinet")
 	case !slices.Contains(m.Tools, grant):
-		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Tool")
+		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Cabinet")
 	default:
 		return store.WishEditor{Email: m.Email, Generation: m.Generation, Need: []string{grant}}, true
 	}
@@ -518,7 +518,7 @@ func (t *Tool) stale(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrConflict):
 		writeError(w, http.StatusConflict, "conflict", "This goal was changed by someone else. Its latest settings are shown. Check them and save again.")
 	case errors.Is(err, store.ErrAccessChanged):
-		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Tool")
+		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Cabinet")
 	default:
 		t.goalsUnavailable(w, err)
 	}

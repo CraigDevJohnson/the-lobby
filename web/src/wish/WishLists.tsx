@@ -83,7 +83,7 @@ function WishProblem({ problem, reload }: { problem: Problem; reload: () => void
   const unchecked = problem.code === "access_unavailable";
   const failed = !signedOut && !denied && !unchecked;
   const title = signedOut ? "Sign in to use Wish Lists."
-    : denied ? "You don’t have access to Wish Lists."
+    : denied ? "You don’t have access to this Cabinet."
     : unchecked ? "We couldn’t check your access."
     : "We couldn’t load the wish lists.";
 
@@ -189,8 +189,8 @@ export function WishLists() {
         <div className="page-header-inner">
           <Identity member={!signedOut} />
           {!signedOut && (
-            <nav className="wish-header-nav" aria-label="Account and Tools">
-              <a className="page-back" href="/">Back to Tools</a>
+            <nav className="wish-header-nav" aria-label="Account and Cabinets">
+              <a className="page-back" href="/">Back to Cabinets</a>
               <SignOut />
             </nav>
           )}

@@ -3,6 +3,16 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PAGES, pageFor, renderDocument, routeHeadLinks, type ManifestChunk, type Page } from "./pages.ts";
 
+test("the welcome, access check and signed-out page share the public description", () => {
+  const template = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const description = "A shared place for family and friends to check schedules, share wish lists, and get into games.";
+  for (const page of ["welcome", "checking", "signed-out"] as const) {
+    const html = renderDocument(template, page, "", { stylesheets: [], preloads: [] });
+    assert.ok(html.includes(`name="description" content="${description}"`), page);
+    assert.ok(html.includes(`property="og:description" content="${description}"`), page);
+  }
+});
+
 test("every page advertises the same Home Screen app at the site root", () => {
   const template = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const app = JSON.parse(readFileSync(new URL("../public/manifest.webmanifest", import.meta.url), "utf8"));

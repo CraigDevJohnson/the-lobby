@@ -1,11 +1,11 @@
 # Your devices
 
-A Member, whatever Tools they hold, opens Your devices at `/account` to see each device they are signed in on: its system and browser, the day it signed in and the day it was last used. They sign out one of the others from its row, or all of them at once, while the one they are using stays signed in. A Visitor is asked to sign in.
+A Member, whatever grants they hold, opens Your devices at `/account` to see each device they are signed in on: its system and browser, the day it signed in and the day it was last used. They sign out one of the others from its row, or all of them at once, while the one they are using stays signed in. A Visitor is asked to sign in.
 
 ## Sub-features
 
 - `devices-gate` answers a Visitor `401 signed_out` on all three routes, and shows the page as a request to sign in that comes back to `/account`.
-- `devices-list` shows This device and a row for each other device, last used first, each named as its browser describes itself, to a Member with no Tool as well as one with every Tool.
+- `devices-list` shows This device and a row for each other device, last used first, each named as its browser describes itself, to a Member with no grants as well as one with every grant.
 - `devices-sign-out-note` explains once above a nonempty list that Cloudflare Access may still let someone sign back in without a code.
 - `devices-again` keeps one device for one browser: signing in again on it adds no row.
 - `devices-sign-out-one` asks first in the row, with Keep it signed in focused and one question open at a time. Then it signs that device out, keeps the rest, and names the device on a line that takes focus.
@@ -13,11 +13,11 @@ A Member, whatever Tools they hold, opens Your devices at `/account` to see each
 - `devices-sign-out` signs all the other devices out, asking first, and keeps this one. It is offered from two other devices on.
 - `devices-admin` makes Lobby Admin count each device signed out.
 - `devices-refused` refuses both sign-outs from another site with `403 cross_site`, and a body that is not JSON with `415`.
-- `devices-link` shows Your devices beside Sign out in the header of The VIP Lobby and of the Tools' pages, and not as a Tool's tile.
+- `devices-link` shows Your devices beside Sign out in the header of The VIP Lobby and of the Cabinets' pages, and not as a Cabinet's tile.
 
 ## How to get to it (user POV)
 
-- Choose `Your devices` beside `Sign out` in the header of The VIP Lobby or a Tool's page. Only The VIP Lobby can show `Manage Lobby` before it.
+- Choose `Your devices` beside `Sign out` in the header of The VIP Lobby or a Cabinet's page. Only The VIP Lobby can show `Manage Lobby` before it.
 - Choose `Your devices` in Privacy's Signing in and Signing out and leaving topics.
 - Open `/account` while signed out, or press `Sign in` on it, which comes back to it.
 
@@ -46,7 +46,7 @@ Preconditions:
 - **Lobby Admin.** `lobby-verify http GET /api/lobby/members --as-browser --expect-status 200 --expect-body '"devices":1'`.
 - **After signing out the others.** Run `lobby-verify browser expect --role paragraph --in "region=Other devices" --text "Cloudflare Access" --absent --timeout 1000`. For `devices-sign-out-note`, keep this result and the snapshots with one and several other devices.
 - **Refused.** For each of the two, run it from another site and then as text: `lobby-verify http POST /api/me/devices/sign-out --as-browser --header "Content-Type: application/json" --header "Sec-Fetch-Site: cross-site" --data '{"key":"any"}' --expect-status 403 --expect-body '"code":"cross_site"'`, `lobby-verify http POST /api/me/devices/sign-out --as-browser --header "Content-Type: text/plain" --data '{"key":"any"}' --expect-status 415`, `lobby-verify http POST /api/me/devices/sign-out-others --as-browser --header "Content-Type: application/json" --header "Sec-Fetch-Site: cross-site" --data '{}' --expect-status 403 --expect-body '"code":"cross_site"'` and `lobby-verify http POST /api/me/devices/sign-out-others --as-browser --header "Content-Type: text/plain" --data '{}' --expect-status 415`.
-- **A Member with no Tool.** Run `lobby-verify browser fresh`, `lobby-verify browser open /`, `lobby-verify browser click --role link --name "Sign in"`, `lobby-verify browser fill --role textbox --name "Email" --value "plain@example.test"` and `lobby-verify browser click --role button --name "Sign in"`, then `lobby-verify browser expect --role link --name "Your devices" --href /account --in banner`, `lobby-verify browser expect --role link --name "Manage Lobby" --absent`, `lobby-verify browser click --role link --name "Your devices" --in banner` and `lobby-verify browser expect --role paragraph --text "No other devices are signed in."`. The VIP Lobby shows no tile for it: `lobby-verify browser open /` and `lobby-verify browser expect --role heading --name "Your devices" --absent --timeout 1000`.
+- **A Member with no grants.** Run `lobby-verify browser fresh`, `lobby-verify browser open /`, `lobby-verify browser click --role link --name "Sign in"`, `lobby-verify browser fill --role textbox --name "Email" --value "plain@example.test"` and `lobby-verify browser click --role button --name "Sign in"`, then `lobby-verify browser expect --role link --name "Your devices" --href /account --in banner`, `lobby-verify browser expect --role link --name "Manage Lobby" --absent`, `lobby-verify browser click --role link --name "Your devices" --in banner` and `lobby-verify browser expect --role paragraph --text "No other devices are signed in."`. The VIP Lobby shows no tile for it: `lobby-verify browser open /` and `lobby-verify browser expect --role heading --name "Your devices" --absent --timeout 1000`.
 - **Privacy.** Run `lobby-verify browser open /privacy` and `lobby-verify browser expect --role link --name "Your devices" --href /account --count 2`.
 - **Two ways to sign out.** In Privacy, run `lobby-verify browser expect --role paragraph --in "region=Signing in" --text "signs you out of Cloudflare Access"` and `lobby-verify browser expect --role paragraph --in "region=Signing in" --text "sign back in without a code"`.
 - **Proof.** For `devices-list`, report the file of The third device. For `devices-sign-out-one`, report the files of Asking first and Sign out one device, and the `site.log` line `lobby-verify file site.log --match '"path":"/api/me/devices/sign-out"' --match '"status":200'`. For `devices-sign-out`, report the files of Sign out other devices and the line `lobby-verify file site.log --match '"path":"/api/me/devices/sign-out-others"' --match '"status":200'`. For `devices-gone`, report its file. For `devices-again` and `devices-admin`, report the `devices` counts. For `devices-gate` and `devices-refused`, report the saved `http` answers.
