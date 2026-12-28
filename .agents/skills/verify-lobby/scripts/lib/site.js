@@ -300,10 +300,10 @@ async function answersAsOurs(run) {
 
 // Does the binary carry the screens? Without them the site answers 503.
 async function servesScreens(run) {
-  const res = await request(run, "GET", "/");
+  const res = await request(run, "GET", "/lobby");
   const body = res.body.toString();
-  if (res.status === 200 && body.includes('data-initial="welcome"')) return { ok: true, detail: "/ serves the public welcome built into the binary" };
-  return { ok: false, detail: `/ answered ${res.status}: ${body.slice(0, 120).trim()}` };
+  if (res.status === 200 && body.includes('data-initial="welcome"')) return { ok: true, detail: "/lobby serves the Landing page built into the binary" };
+  return { ok: false, detail: `/lobby answered ${res.status}: ${body.slice(0, 120).trim()}` };
 }
 
 // startSite runs the binary on a free port and waits until it is usable: it

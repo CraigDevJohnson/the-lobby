@@ -107,7 +107,7 @@ lobby-verify browser expect --text "foundry.example.test" --absent
 lobby-verify browser expect --text "The table is up." --absent
 lobby-verify browser expect --role button --name "Copy message" --absent
 lobby-verify browser expect --role checkbox --name "Include the address" --absent
-lobby-verify browser open /
+lobby-verify browser open /vip
 lobby-verify browser expect --role status --text "Foundry: No game open."
 lobby-verify browser click --role link --name "Open Foundry" --in "region=Your Cabinets"
 lobby-verify browser expect --role paragraph --text "Foundry is on. No game is open" --url /foundry
@@ -189,8 +189,9 @@ lobby-verify browser expect --role status --text "The status hasn't changed."
 lobby-verify browser click --role button --name "Copy message"
 lobby-verify browser expect --role paragraph --text "The table is up. Join from The Lobby: $SITE/foundry"
 lobby-verify browser expect --role paragraph --text "The Test Campaign" --count 1
-lobby-verify browser open /
-lobby-verify browser expect --role status --text "Foundry: Up."
+lobby-verify browser expect --role link --name "Back to Cabinets" --href /vip
+lobby-verify browser click --role link --name "Back to Cabinets"
+lobby-verify browser expect --role status --text "Foundry: Up." --url /vip
 lobby-verify browser expect --text "The Test Campaign" --absent
 become player@example.test
 lobby-verify browser expect --role paragraph --text "Open now: The Test Campaign"
@@ -214,12 +215,12 @@ become gm@example.test
 - **Zero still needs confirmation.** The Foundry tile and the old bookmark lead to the same controls. Choose **Keep it running** and check that nothing stopped.
 
 ```sh
-lobby-verify browser open /
+lobby-verify browser open /vip
 curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/0"
 lobby-verify browser click --role link --name "Open Foundry"
 lobby-verify browser expect --role button --name "Stop Foundry" --url /foundry
 lobby-verify browser expect --role paragraph --text "Foundry reports nobody connected."
-lobby-verify browser open /
+lobby-verify browser open /vip
 lobby-verify browser expect --role link --name "Open Foundry" --href /foundry --count 1
 lobby-verify browser expect --role link --name "Open Foundry Admin" --absent
 lobby-verify browser open /foundry/admin

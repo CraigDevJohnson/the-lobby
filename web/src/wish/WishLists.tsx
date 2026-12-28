@@ -190,7 +190,7 @@ export function WishLists() {
           <Identity member={!signedOut} />
           {!signedOut && (
             <nav className="wish-header-nav" aria-label="Account and Cabinets">
-              <a className="page-back" href="/">Back to Cabinets</a>
+              <a className="page-back" href="/vip">Back to Cabinets</a>
               <SignOut />
             </nav>
           )}

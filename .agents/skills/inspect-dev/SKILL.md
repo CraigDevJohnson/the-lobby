@@ -97,8 +97,8 @@ The pass is `blocked` when nobody answers, when the code ran out or was refused,
 
 ### 4. The VIP Lobby
 
-1. Follow `Back to Cabinets`, or open `/`.
-2. Under `Your Cabinets` there are four links: `Open Foundry`, `Open Let's Plan Soccer`, `Open Minecraft Launcher` and `Open Wish Lists`, in that order. The header has Your devices and Sign out.
+1. Follow `Back to Cabinets` (which links to `/vip`), or open `/vip`. Opening `/` while signed in also redirects to `/vip`.
+2. Check that the address is `https://dev.craigdevjohnson.com/vip`. Under `Your Cabinets` there are four links: `Open Foundry`, `Open Let's Plan Soccer`, `Open Minecraft Launcher` and `Open Wish Lists`, in that order. The header has Your devices and Sign out.
 3. If the header shows `Manage Lobby` or a tile is missing, stop, press Sign out, and report the step as `failed`. The signed-in Member or their grants may differ from the test setup.
 
 ### 5. Granted Cabinets
