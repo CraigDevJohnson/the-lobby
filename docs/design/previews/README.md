@@ -265,3 +265,7 @@ These Chromium captures use the local verification site with invented Worlds, ad
 
 - **Worlds** shows the usual start, stop and connection controls. [Desktop](minecraft-views-worlds-desktop.png) · [Phone](minecraft-views-worlds-phone.png)
 - **Admin** opens Mods. The five sections use tabs on [desktop](minecraft-views-admin-desktop.png) and a picker on [phones](minecraft-views-admin-phone.png).
+
+## Busy page
+
+With five local slots in use, the Worker returned the busy page before Privacy could open (#429). [Desktop](busy-page-desktop.png) shows the page at 1280 × 900 and [phone](busy-page-phone.png) at 390 × 844. [Sign-in in dark mode](busy-page-signin-dark.png) shows the return from the Access stand-in at 390 × 844. The only action retries the current address.

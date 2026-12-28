@@ -17,7 +17,7 @@ func say(_ answer: [String: Any]) {
   FileHandle.standardOutput.write(line + Data("\n".utf8))
 }
 
-func open(_ address: URL, as view: String, early: String, rules: WKContentRuleList) {
+func open(_ address: URL, as view: String, early: String, cookies: [String: String], rules: WKContentRuleList, done: @escaping () -> Void) {
   let setup = WKWebViewConfiguration()
   // A store of its own, so no view has a file from the one before.
   setup.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())
@@ -32,15 +32,33 @@ func open(_ address: URL, as view: String, early: String, rules: WKContentRuleLi
   window.contentView = page
   window.orderBack(nil)
   windows[view] = window
-  page.load(URLRequest(url: address))
+  let group = DispatchGroup()
+  let cookieStore = setup.websiteDataStore.httpCookieStore
+  for (name, value) in cookies {
+    if let cookie = HTTPCookie(properties: [
+      .domain: address.host ?? "127.0.0.1",
+      .path: "/",
+      .name: name,
+      .value: value,
+    ]) {
+      group.enter()
+      cookieStore.setCookie(cookie) { group.leave() }
+    }
+  }
+  group.notify(queue: .main) {
+    page.load(URLRequest(url: address))
+    done()
+  }
 }
 
 func follow(_ order: [String: Any], rules: WKContentRuleList) {
   let id = order["id"]!
   let view = order["view"] as! String
   if let address = order["open"] as? String {
-    open(URL(string: address)!, as: view, early: order["early"] as! String, rules: rules)
-    say(["id": id])
+    let cookies = order["cookies"] as? [String: String] ?? [:]
+    open(URL(string: address)!, as: view, early: order["early"] as! String, cookies: cookies, rules: rules) {
+      say(["id": id])
+    }
   } else if let expression = order["read"] as? String {
     (windows[view]!.contentView as! WKWebView).evaluateJavaScript(expression) { value, error in
       say(["id": id, "value": value ?? NSNull(), "error": error?.localizedDescription ?? NSNull()])

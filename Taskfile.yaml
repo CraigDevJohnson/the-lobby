@@ -125,6 +125,7 @@ tasks:
       - for: [infra/bootstrap, infra/modules/site, infra/environments/dev, infra/environments/prod, infra/zero-trust]
         cmd: tofu -chdir={{.ITEM}} init -backend=false -input=false -lockfile=readonly >/dev/null && tofu -chdir={{.ITEM}} validate
       - tofu -chdir=infra/modules/site test
+      - bash infra/modules/site/worker-quota_test.sh
       - tofu -chdir=infra/bootstrap test
       - tofu -chdir=infra/zero-trust test
       - task: infra:zero-trust:scope

@@ -32,29 +32,28 @@ const GROUPS = "web/vite.config.ts";
 const SHELL = "web/index.html";
 const FIRST = "lib/first.js";
 const WEBKIT = "lib/webkit.js";
+const WORKER = "edge/busy-page/worker.js";
 
 // Behavior-based mutations applied at the Access stand-in's HTTP boundary for
 // front-page routing, notices and stale-session checks without coupling to Go
 // or React source text.
 const FORWARD_PATH = "path: req.url, headers, agent: false";
 const FORWARD_SECRET = '  if (secrets.originSecret) headers["x-origin-secret"] = secrets.originSecret;';
-const FORWARD_SEND = "      res.writeHead(answer.statusCode, answer.headers);\n      answer.pipe(res);";
+const FORWARD_SEND = "  res.writeHead(result.status, headers);";
 const mutateResponse = (code) =>
-  `      let status = answer.statusCode;\n      const h = { ...answer.headers };\n      ${code}\n      res.writeHead(status, h);\n      answer.pipe(res);`;
+  `  let status = result.status;
+  const h = headers;
+  ${code}
+  res.writeHead(status, h);`;
 const mutateHtml = (match, change) =>
-  `      if (answer.statusCode === 200 && (${match})) {\n` +
-  `        const chunks = [];\n` +
-  `        answer.on("data", (chunk) => chunks.push(chunk));\n` +
-  `        answer.on("end", () => {\n` +
-  `          const body = Buffer.concat(chunks).toString("utf8")${change};\n` +
-  `          const h = { ...answer.headers, "content-length": String(Buffer.byteLength(body)) };\n` +
-  `          delete h["transfer-encoding"];\n` +
-  `          res.writeHead(200, h);\n` +
-  `          res.end(body);\n` +
-  `        });\n` +
-  `        return;\n` +
-  `      }\n` +
-  FORWARD_SEND;
+  `  if (result.status === 200 && (${match})) {
+    const body = (await result.text())${change};
+    headers["content-length"] = String(Buffer.byteLength(body));
+    res.writeHead(200, headers);
+    res.end(body);
+    return;
+  }
+${FORWARD_SEND}`;
 
 // A screen that asks for six more files as it starts, once the page has loaded.
 const SIX_MORE = `if (typeof window !== "undefined") {
@@ -167,6 +166,16 @@ const MUTATIONS = [
   [WEBKIT, "parseInt(release, 10) < 23", "false", "helper: skips WebKit's checks on an older macOS, and says why"],
 
   ...shared,
+
+  [WORKER, ' || response.headers.has("X-Lobby-Response")', "", "busy: passes a site-written 503 through untouched"],
+  [
+    WORKER,
+    'const replacement = busyResponse(path === "/signin", answer.headers);',
+    'const replacement = new Response(request.url + busyHtml(false), { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });',
+    "busy: busy page HTML and logs hold no part of the request URL",
+  ],
+  [WORKER, '  "/wish",\n', "", "busy: every page address and /signin shows the busy page in Chromium"],
+  [WORKER, "location.reload();</script>", "location.reload(); setTimeout(() => location.reload(), 250);</script>", "busy: does not reload automatically or loop while the site stays full"],
 
   // ---- the Access stand-in
   [ACCESS, 'url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || !url.port', "false", "access: will not start for a target off this computer"],
