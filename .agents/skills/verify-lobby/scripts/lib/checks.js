@@ -1589,6 +1589,8 @@ async function first(bench) {
   bench.is("first: control, a limit of two refuses some of what each page asks for", edges.every((edge) => edge.read().includes("refused past the limit")));
   const unlinked = visits.filter(({ free }) => free.asked.manifest !== "/manifest.webmanifest");
   bench.is("first: every page links the manifest once it has loaded", !unlinked.length, unlinked.map(({ at }) => at).join(" "));
+  const lobby = visits.find(({ page }) => page === "checking").html;
+  bench.is("first: the VIP Lobby waits for access before showing Manage Lobby", lobby.includes('href="/account"') && !lobby.includes('href="/lobby/admin"'));
   const busy = visits.filter(({ html }) => html.includes('aria-busy="true"'));
   bench.is("first: control, most pages say that they are at work until React has started", busy.length > visits.length / 2, busy.map(({ at }) => at).join(" "));
   for (const { at, free, names, limited, refused, said } of visits) {

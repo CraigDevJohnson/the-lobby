@@ -1,5 +1,5 @@
 import { pageRead } from "./pageReads.ts";
-import type { ToolEntry } from "./tools";
+import type { Cabinet } from "./tools";
 
 // Each Tool's live line for its tile, by Tool id, as /api/lobby/glance
 // answers. A Tool with no line now is absent.
@@ -23,6 +23,6 @@ export async function fetchGlance(signal?: AbortSignal): Promise<Lines> {
 
 // What a screen reader hears when the lines arrive, such as "Foundry: Up.
 // Minecraft Launcher: All Worlds off." Only the Tools on screen are named.
-export function spokenLines(tools: readonly ToolEntry[], lines: Lines): string {
+export function spokenLines(tools: readonly Cabinet[], lines: Lines): string {
   return tools.flatMap((t) => (lines[t.id] ? [`${t.name}: ${lines[t.id]}.`] : [])).join(" ");
 }

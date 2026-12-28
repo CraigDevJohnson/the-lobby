@@ -199,7 +199,10 @@ Don't:
 - Don't borrow Minecraft's own art for the block motif or the plots: no logo, textures, grass or dirt colours, block faces, tools, creatures, hard offset "block" shadows or pixel fonts.
 - Don't let a plot say more than its words: no light before the backend says ready, no loop, and nothing that reads as progress while a world starts.
 - Don't use colour alone or a custard surface to say a server's state; the state is said in words, with a drawn glyph beside them.
+- Don't give admin grants their own tiles. Keep one tile per destination under Your Tools. Manage Lobby belongs just before Your devices in The VIP Lobby’s header.
 - Don't give the control deck's drawn buttons a custard face at rest, or anything to do; the custard Open control is the one thing to press.
+Map: web/src/VipLobby.tsx
+Map: web/src/SignOut.tsx
 Map: web/src/useCabinet.ts
 Map: web/src/CabinetArt.tsx
 Map: web/src/NextGames.tsx

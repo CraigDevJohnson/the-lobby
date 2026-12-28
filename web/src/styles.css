@@ -524,10 +524,15 @@ a:hover {
   font-size: 1.625rem;
 }
 
-/* Narrow headers: the name stays on one line, and the header's other link
-   drops beneath it rather than squeezing it. */
+/* Let the links and Sign out move together to the next row before the
+   identity or Pause lights has to wrap. */
+.lobby-header-inner {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
+  padding-block: 0.5rem;
+}
+
 @media (max-width: 45rem) {
-  .lobby-header-inner,
   .page-header-inner {
     flex-wrap: wrap;
     row-gap: 0.5rem;
@@ -770,10 +775,6 @@ a:hover {
   margin-top: clamp(2.25rem, 4.5vh, 3rem);
 }
 
-.tool-section + .tool-section {
-  margin-top: clamp(2.75rem, 6vh, 3.75rem);
-}
-
 .tool-section-title {
   font-size: 1.625rem;
   font-weight: 700;
@@ -884,8 +885,8 @@ a:hover {
   background: var(--seafoam);
 }
 
-/* Pause lights sits with Your devices and Sign out, across from the name. On
-   a phone it shares the name's row and they drop beneath it. */
+/* Pause lights comes before the links and Sign out. On a phone the links
+   and Sign out wrap beneath the name. */
 .lobby-lights {
   margin-inline: auto 0.5rem;
 }
@@ -948,10 +949,6 @@ a:hover {
   margin-top: 0;
 }
 
-.lobby-cabinet .tool-section + .tool-section {
-  margin-top: 2.5rem;
-}
-
 .lobby-cabinet .tool-section-title {
   font-size: 1.25rem;
   font-weight: 650;
@@ -959,8 +956,6 @@ a:hover {
   border-bottom: 2px solid var(--navy);
 }
 
-/* auto-fill keeps the same columns in both sections, so Admin Tools line up
-   under Your Tools and the arrow keys move straight down them. */
 .lobby-cabinet .tool-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
   gap: 0.875rem;
@@ -1326,8 +1321,7 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
 .tool-glyph .glyph-lid,
 .tool-glyph .glyph-page,
 .tool-glyph .glyph-rings,
-.tool-glyph .glyph-dot,
-.tool-glyph .glyph-gear {
+.tool-glyph .glyph-dot {
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -1588,8 +1582,7 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
   }
 }
 
-/* A laptop's browser window is often shorter than 50rem. There the sign gives
-   up some height, so Admin Tools start nearer the fold. */
+/* Keep more of the collection in view on a short screen. */
 @media (max-height: 50rem) {
   .lobby-cabinet .lobby-intro {
     padding-block: 0.75rem 1rem;
@@ -6279,7 +6272,7 @@ label.soccer-game {
   text-wrap: balance;
 }
 
-/* The Tools, in The VIP Lobby's sections: Your Tools, then Admin Tools.
+/* Lobby Admin groups the boxes under Your Tools and Admin Tools.
    Where a row is narrow, as on a phone or beside the list, each section's
    name sits over its boxes two to a line, a long name wrapping under its
    box, or one to a line where larger text leaves no room for two. Where
@@ -8542,13 +8535,13 @@ label.soccer-game {
   }
 }
 
-.signout-devices {
+.signout-link {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
 }
 
-.lobby-cabinet .lobby-header .signout-devices {
+.lobby-cabinet .lobby-header .signout-link {
   color: var(--seafoam-light);
 }
 

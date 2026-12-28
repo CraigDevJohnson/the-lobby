@@ -4,19 +4,15 @@ import { CHASE_PHASES, glide, lights, MARQUEE, marquee, neighbour, type Answer, 
 
 const box = (left: number, top: number, width = 200, height = 200): Box => ({ left, top, width, height });
 
-// Desktop, all five Tools: three under Your Tools, then two wider ones under
-// Admin Tools.
+// Uneven rows exercise ties between tiles of different widths.
 const desktop = [box(0, 0), box(214, 0), box(428, 0), box(0, 300, 307), box(321, 300, 307)];
 
-// Three Your Tools over one full-width Admin tile: a Member who holds only
-// one of the admin grants.
 const threeOverOne = [box(0, 0), box(214, 0), box(428, 0), box(0, 300, 628)];
 
-// A tablet's two columns: the third of Your Tools alone on the second row, then both Admin Tools.
+// A gap tests that arrows never skip the next row.
 const tablet = [box(0, 0, 300), box(314, 0, 300), box(0, 214, 300), box(0, 500, 300), box(314, 500, 300)];
 
-// All seven Tools in three columns, as measured at 1440x900 (#201): Wish
-// Lists alone on the second row, then the three Admin Tools.
+// A single tile between two full rows, to test up and down from both sides.
 const laptop = [
   box(0, 0, 271, 270),
   box(285, 0, 271, 270),
@@ -41,7 +37,7 @@ test("left and right stay in the row and stop at its ends", () => {
   assert.equal(neighbour(desktop, 4, "right"), -1);
 });
 
-test("a full-width Admin tile under three Tools moves only up", () => {
+test("a full-width tile under three others moves only up", () => {
   assert.equal(neighbour(threeOverOne, 3, "left"), -1);
   assert.equal(neighbour(threeOverOne, 3, "right"), -1);
   assert.equal(neighbour(threeOverOne, 3, "down"), -1);
@@ -68,11 +64,18 @@ test("up and down take the next row, even when it holds one tile", () => {
   assert.equal(neighbour(laptop, 3, "up"), 0);
 });
 
-test("down moves into Admin Tools under the same column", () => {
+test("four tiles in two columns move straight up and down", () => {
+  const grid = [box(0, 0), box(214, 0), box(0, 214), box(214, 214)];
+  for (const i of [0, 1]) {
+    assert.equal(neighbour(grid, i, "down"), i + 2);
+    assert.equal(neighbour(grid, i + 2, "up"), i);
+  }
+});
+
+test("down chooses the nearest tile and resolves ties in reading order", () => {
   assert.equal(neighbour(desktop, 0, "down"), 3);
   assert.equal(neighbour(desktop, 2, "down"), 4);
-  // The middle tile sits over both Admin tiles, centred between them; the
-  // first in reading order wins the tie.
+  // The middle tile is centred between two tiles.
   assert.equal(neighbour(desktop, 1, "down"), 3);
   // Off-centre, the nearer one wins.
   const skewed = [box(0, 0), box(300, 0), box(0, 300, 307), box(321, 300, 307)];

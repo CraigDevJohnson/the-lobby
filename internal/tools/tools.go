@@ -1,4 +1,4 @@
-// Package tools lists the site's Tools in The VIP Lobby's display order.
+// Package tools lists the site's grants in invite order.
 package tools
 
 import "slices"
@@ -6,11 +6,11 @@ import "slices"
 //go:generate go run ./generate
 
 type Tool struct {
-	ID, Name, Path, Section, File string
-	Redirect                      string // Destination path instead of an HTML file.
-	PrivacyTopic                  string
-	APIPrefix                     string // Empty for a Tool without an API.
-	Includes                      string // The ID of the Tool that comes with this one, or empty.
+	ID, Name, Path, Kind, File string
+	Redirect                   string // Destination path instead of an HTML file.
+	PrivacyTopic               string
+	APIPrefix                  string // Empty for a Tool without an API.
+	Includes                   string // The ID of the Tool that comes with this one, or empty.
 }
 
 // WithIncluded is ids with the Tools that come with any of them added at the

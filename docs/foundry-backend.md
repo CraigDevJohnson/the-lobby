@@ -1,6 +1,6 @@
 # What Foundry asks its backend
 
-Foundry at `/foundry` shows the status and the way into Craig’s Foundry Virtual Tabletop server. Members with admin access start and stop it from the same status card (#440). The Foundry Admin tile and old bookmarks still use `/foundry/admin`. The site answers that address with a 303 to `/foundry` and sends sign-in returns there too.
+Foundry at `/foundry` shows the status and the way into Craig’s Foundry Virtual Tabletop server. Members with admin access start and stop it from the same status card (#440). Old bookmarks still use `/foundry/admin`. The site answers that address with a 303 to `/foundry` and sends sign-in returns there too.
 
 The site owns the page, sign-in and access checks. The Foundry backend owns the server’s status and changes it ([ADR 0001](adr/0001-one-site-separate-tool-backends.md)). The site never reaches the Foundry host or AWS on a Member’s behalf.
 

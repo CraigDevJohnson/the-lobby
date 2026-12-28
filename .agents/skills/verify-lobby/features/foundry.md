@@ -4,7 +4,7 @@ Members check the status and join at `/foundry`. A Member with Foundry Admin acc
 
 ## Sub-features
 
-- `fd-entry` brings both Lobby tiles, the old bookmark and sign-in returns to Foundry.
+- `fd-entry` brings the Foundry tile, the old bookmark and sign-in returns to the same page.
 - `fd-access` separates players, admins, old admin-only records and Members without access. A failed identity check leaves the player page working.
 - `fd-revoked` removes controls, host details and the stop question on a lost grant. The page says so once and keeps joining and the recap.
 - `fd-status` shows the server's state and the way in.
@@ -21,7 +21,7 @@ Members check the status and join at `/foundry`. A Member with Foundry Admin acc
 
 ## How to get to it (user POV)
 
-- Choose `Open Foundry` or `Open Foundry Admin` in The VIP Lobby.
+- Choose `Open Foundry` under Your Tools in The VIP Lobby. Admins use the same tile.
 - Open `/foundry` or follow an old `/foundry/admin` link. Sign in if asked.
 
 ## Driving it with lobby-verify
@@ -93,7 +93,7 @@ lobby-verify browser click --role button --name "Copy message"
 lobby-verify browser expect --role paragraph --text "The table is up. Join from The Lobby: $SITE/foundry Address: https://foundry.example.test/join"
 ```
 
-- **No game open** (`fd-no-world`). Leave the message with the address selected. Report setup on the stand-in and recheck without reloading. The message, address, link and sharing controls must all disappear. Check the Cabinet line and follow the Foundry Admin tile to cancel a stop. Clear the sample and check again to restore the link.
+- **No game open** (`fd-no-world`). Leave the message with the address selected. Report setup on the stand-in and recheck without reloading. The message, address, link and sharing controls must all disappear. Check the Cabinet line and follow the Foundry tile to cancel a stop. Clear the sample and check again to restore the link.
 
 ```sh
 FD="$(node -p 'require(process.argv[1]).foundry.url' "$(lobby-verify where)/run.json")"
@@ -108,7 +108,7 @@ lobby-verify browser expect --role button --name "Copy message" --absent
 lobby-verify browser expect --role checkbox --name "Include the address" --absent
 lobby-verify browser open /
 lobby-verify browser expect --role status --text "Foundry: No game open."
-lobby-verify browser click --role link --name "Open Foundry Admin"
+lobby-verify browser click --role link --name "Open Foundry" --in "region=Your Tools"
 lobby-verify browser expect --role paragraph --text "Foundry is on. No game is open" --url /foundry
 lobby-verify browser click --role button --name "Stop Foundry"
 lobby-verify browser expect --text "Is anyone playing or preparing a game in Foundry?"
@@ -169,7 +169,7 @@ lobby-verify file foundry-stand-in.log --match '"method":"POST"' --match '"membe
 become gm@example.test
 ```
 
-- **Zero still needs confirmation.** Both Lobby tiles lead to the controls on Foundry. Choose **Keep it running** and check that nothing stopped.
+- **Zero still needs confirmation.** The Foundry tile and the old bookmark lead to the same controls. Choose **Keep it running** and check that nothing stopped.
 
 ```sh
 lobby-verify browser open /
@@ -178,7 +178,9 @@ lobby-verify browser click --role link --name "Open Foundry"
 lobby-verify browser expect --role button --name "Stop Foundry" --url /foundry
 lobby-verify browser expect --role paragraph --text "Foundry reports nobody connected."
 lobby-verify browser open /
-lobby-verify browser click --role link --name "Open Foundry Admin"
+lobby-verify browser expect --role link --name "Open Foundry" --href /foundry --count 1
+lobby-verify browser expect --role link --name "Open Foundry Admin" --absent
+lobby-verify browser open /foundry/admin
 lobby-verify browser expect --role button --name "Stop Foundry" --url /foundry
 lobby-verify browser click --role button --name "Stop Foundry"
 lobby-verify browser expect --text "Foundry reports nobody connected. Is anyone playing or preparing a game in Foundry? Stopping disconnects them."

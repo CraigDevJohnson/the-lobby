@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectionFor, includedBy, SECTIONS, TOOLS, withIncluded, type ToolEntry } from "./tools.ts";
+import { collectionFor, includedBy, TOOLS, withIncluded, type ToolEntry } from "./tools.ts";
 
 const ids = (tools: ToolEntry[]) => tools.map((t) => t.id);
 
@@ -8,29 +8,52 @@ test("a Member with no grants is told apart from one given Let’s Plan Soccer",
   const none = collectionFor([]);
   const soccer = collectionFor(["soccer"]);
   // Both see only the public Tool.
-  assert.deepEqual(ids(none.yours), ["soccer"]);
-  assert.deepEqual(ids(soccer.yours), ["soccer"]);
+  assert.deepEqual(ids(none.tiles), ["soccer"]);
+  assert.deepEqual(ids(soccer.tiles), ["soccer"]);
   assert.equal(none.noGrants, true);
+  assert.equal(none.manageLobby, false);
   assert.equal(soccer.noGrants, false);
 });
 
-test("each section lists its Tools from A to Z, for a few Tools and for all of them", () => {
-  assert.deepEqual(ids(collectionFor(["soccer", "foundry"]).yours), ["foundry", "soccer"]);
+test("only the four destinations have tiles, in name order, whatever the order of the grants", () => {
+  const players = ["minecraft", "foundry"];
+  const both = [...players, "minecraft-admin", "foundry-admin"];
+  for (const grants of [players, both]) {
+    const collection = collectionFor(grants);
+    assert.deepEqual(ids(collection.tiles), ["foundry", "soccer", "minecraft"]);
+    assert.equal(collection.manageLobby, false);
+  }
   const all = collectionFor(TOOLS.map((t) => t.id).reverse());
-  assert.deepEqual(ids(all.yours), ["foundry", "soccer", "minecraft", "wish"]);
-  assert.deepEqual(ids(all.admin), ["foundry-admin", "lobby-admin", "minecraft-admin"]);
+  assert.deepEqual(ids(all.tiles), ["foundry", "soccer", "minecraft", "wish"]);
+  assert.equal(all.manageLobby, true);
 });
 
-test("the catalog keeps each section A to Z by the name a Member reads", () => {
-  for (const { section, title } of SECTIONS) {
-    const names = TOOLS.filter((t) => t.section === section).map((t) => t.name);
-    assert.deepEqual(names, names.toSorted((a, b) => a.localeCompare(b, "en")), title);
+test("Lobby Admin alone gives Manage Lobby and counts as a grant", () => {
+  const c = collectionFor(["lobby-admin"]);
+  assert.deepEqual(ids(c.tiles), ["soccer"]);
+  assert.equal(c.manageLobby, true);
+  assert.equal(c.noGrants, false);
+});
+
+test("old admin grants without their player grants add neither a tile nor Manage Lobby", () => {
+  for (const grants of [["minecraft-admin"], ["foundry-admin"], ["minecraft-admin", "foundry-admin"]]) {
+    const c = collectionFor(grants);
+    assert.deepEqual(ids(c.tiles), ["soccer"]);
+    assert.equal(c.manageLobby, false);
+    assert.equal(c.noGrants, false);
+  }
+});
+
+test("the catalog keeps both kinds of grant A to Z by the name a Member reads", () => {
+  for (const kind of ["cabinet", "admin"]) {
+    const names = TOOLS.filter((t) => t.kind === kind).map((t) => t.name);
+    assert.deepEqual(names, names.toSorted((a, b) => a.localeCompare(b, "en")), kind);
   }
 });
 
 test("a grant the page has no ready Tool for is still a grant", () => {
   const c = collectionFor(["retired"]);
-  assert.deepEqual(ids(c.yours), ["soccer"]);
+  assert.deepEqual(ids(c.tiles), ["soccer"]);
   assert.equal(c.noGrants, false);
 });
 
@@ -38,7 +61,7 @@ test("Next games is offered only to a Member who holds the Let’s Plan Soccer g
   // Every Member sees the tile, so the tile alone says nothing about the grant.
   for (const grants of [[], ["minecraft"], ["wish", "foundry", "lobby-admin"], ["retired"], ["Soccer"], ["soccer-admin"]]) {
     const c = collectionFor(grants);
-    assert.deepEqual(ids(c.yours).includes("soccer"), true);
+    assert.deepEqual(ids(c.tiles).includes("soccer"), true);
     assert.equal(c.nextGames, false, grants.join(" "));
   }
   assert.equal(collectionFor(["soccer"]).nextGames, true);

@@ -249,21 +249,27 @@ test("the note for a change nobody could confirm names it, and doesn't claim the
   );
 });
 
-test("the boxes keep display order within each section and leave out Lobby Admin", () => {
-  const chess: ToolEntry = { ...TOOLS[0], id: "chess", name: "Chess", section: "yours" };
+test("the boxes keep catalog order within each group and leave out Lobby Admin", () => {
+  const page = { ready: true, href: "/play", privacyTopic: "Signing in", apiPrefix: null } as const;
+  const chess: ToolEntry = { ...page, id: "chess", name: "Chess", kind: "cabinet", glyph: "cube" };
   const dice: ToolEntry = { ...chess, id: "dice", name: "Dice" };
-  const judge: ToolEntry = { ...chess, id: "judge", name: "Referee", section: "admin" };
+  const judge: ToolEntry = { ...page, id: "judge", name: "Referee", kind: "admin" };
   const owner: ToolEntry = { ...judge, id: "lobby-admin", name: "Lobby Admin" };
   assert.deepEqual(toolGroups([judge, dice, owner, chess]), [
     { title: "Your Tools", tools: [dice, chess] },
     { title: "Admin Tools", tools: [judge] },
   ]);
   assert.deepEqual(toolGroups([judge]), [{ title: "Admin Tools", tools: [judge] }]);
+  assert.deepEqual(toolGroups([owner]), []);
 });
 
 test("every current Tool except Lobby Admin gets one box", () => {
-  const ids = toolGroups(TOOLS).flatMap((group) => group.tools.map((tool) => tool.id));
-  assert.ok(!ids.includes("lobby-admin"));
+  const groups = toolGroups(TOOLS).map(({ title, tools }) => ({ title, ids: tools.map((t) => t.id) }));
+  assert.deepEqual(groups, [
+    { title: "Your Tools", ids: ["foundry", "soccer", "minecraft", "wish"] },
+    { title: "Admin Tools", ids: ["foundry-admin", "minecraft-admin"] },
+  ]);
+  const ids = groups.flatMap((group) => group.ids);
   assert.deepEqual([...ids, "lobby-admin"].sort(), TOOLS.map((tool) => tool.id).sort());
 });
 
