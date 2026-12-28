@@ -389,7 +389,7 @@ const MUTATIONS = [
   [CLOSED, "const out = [word.replace(/\\\\u0040/gi, \"@\")];", "const out = [word];", "helper: refuses an address that does not end in .test"],
   [CLOSED, "for (let i = 0; i < 2; i++) {", "for (let i = 0; i < 0; i++) {", "helper: refuses an address that does not end in .test"],
   [CLOSED, "/^AWS_ENDPOINT_URL/.test(name)", "false", "helper: finds each way out it is given"],
-  [CLOSED, '["SMTP_PARAMETERS", "INVITE_FROM", "GOOGLE_PARAMETERS"].includes(name)', "false", "helper: finds each way out it is given"],
+  [CLOSED, '["SMTP_PARAMETERS", "INVITE_FROM", "GOOGLE_PARAMETERS", "WISH_PARAMETERS"].includes(name)', "false", "helper: finds each way out it is given"],
   [CLOSED, "const here = localAddress(value) === value;", "const here = /^http:/.test(value) && new URL(value).hostname === \"127.0.0.1\";", "helper: finds an address that is not written the one way"],
   [CLOSED, 'env.NODE_USE_ENV_PROXY && env.NODE_USE_ENV_PROXY !== "0"', "false", "helper: will not run where its requests would go to a proxy"],
   [RUN, "run.site.binary !== path.join(scratchOf(id), \"site\")", "false", "helper: refuses a record that names another program"],

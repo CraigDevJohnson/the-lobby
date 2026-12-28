@@ -7,7 +7,7 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { fail, evidenceDir } = require("./run");
+const { fail, evidenceDir, secretsOf } = require("./run");
 
 async function call(run, operation, input) {
   const res = await fetch(run.table.url, {
@@ -107,4 +107,133 @@ async function takeBrought(run, email) {
   return tools;
 }
 
-module.exports = { addMemberLink, addedAt, takeBrought, setHoldEnds, setWishAdded };
+async function scanAll(run) {
+  const items = [];
+  let start;
+  for (;;) {
+    const page = await call(run, "Scan", { ConsistentRead: true, ...(start ? { ExclusiveStartKey: start } : {}) });
+    items.push(...(page.Items || []));
+    if (!page.LastEvaluatedKey) break;
+    start = page.LastEvaluatedKey;
+  }
+  return items;
+}
+
+// The buyer key the site gave a Member before #466: the SHA-256 of what their
+// own record holds, so a reader of the table alone can make it.
+function oldBuyer(member) {
+  const scope = `member\0${member.email.S.trim().toLowerCase()}\0${member.generation?.S || ""}`;
+  return { scope, key: crypto.createHash("sha256").update(scope).digest("hex") };
+}
+
+// What a reader of the table alone finds in Wish Lists: the units marked, the
+// holds, and how many times any Member's old buyer key is written anywhere in
+// the table. Counts only, so no key or address leaves here.
+async function countBuyers(run) {
+  const items = await scanAll(run);
+  const members = items.filter((item) => item.kind?.S === "member");
+  const table = JSON.stringify(items);
+  let units = 0;
+  let holds = 0;
+  for (const item of items) {
+    if (item.kind?.S === "wish") {
+      for (const { S: raw } of Object.values(item.purchases?.M || {})) {
+        units += raw.startsWith("v2:") ? Object.values(JSON.parse(raw.slice(3))).reduce((sum, n) => sum + n, 0) : 1;
+      }
+    }
+    if (item.kind?.S === "wishholds") {
+      for (const each of Object.values(item.holds?.M || {})) holds += Object.keys(each.M).length;
+    }
+  }
+  const old = members.reduce((sum, member) => sum + table.split(oldBuyer(member).key).length - 1, 0);
+  return { members: members.length, units, holds, old };
+}
+
+async function rewriteWishOldKeys(run) {
+  const { wishBuyerKey } = secretsOf(run);
+  if (!wishBuyerKey) fail("this run has no WISH_BUYER_KEY (launch with --sign-in)");
+  const secret = Buffer.from(wishBuyerKey, "base64");
+  if (secret.length !== 32) fail("this run's WISH_BUYER_KEY is not 32 bytes in base64");
+
+  const items = await scanAll(run);
+  const toOld = new Map();
+  for (const item of items) {
+    if (item.kind?.S !== "member" || !item.email?.S) continue;
+    const { scope, key } = oldBuyer(item);
+    toOld.set(crypto.createHmac("sha256", secret).update(scope).digest("hex"), key);
+  }
+
+  const holdsToList = new Map();
+  const listsChanged = new Set();
+  let unitsMoved = 0;
+  let holdsMoved = 0;
+
+  for (const item of items) {
+    if (item.kind?.S !== "wish") continue;
+    holdsToList.set(`wishholds#${crypto.createHash("sha256").update(item.id.S).digest("hex")}`, item.id.S);
+    if (!item.purchases?.M) continue;
+    let changed = false;
+    for (const [wishID, attr] of Object.entries(item.purchases.M)) {
+      const raw = attr.S;
+      if (typeof raw !== "string") continue;
+      if (raw.startsWith("v2:")) {
+        const marks = JSON.parse(raw.slice(3));
+        const next = {};
+        let wishChanged = false;
+        for (const [buyer, count] of Object.entries(marks)) {
+          const target = toOld.has(buyer) ? toOld.get(buyer) : buyer;
+          if (target !== buyer) {
+            unitsMoved += count;
+            wishChanged = true;
+          }
+          next[target] = (next[target] || 0) + count;
+        }
+        if (wishChanged) {
+          const entries = Object.entries(next);
+          item.purchases.M[wishID] =
+            entries.length === 1 && entries[0][1] === 1 && !entries[0][0].startsWith("v2:")
+              ? { S: entries[0][0] }
+              : { S: `v2:${JSON.stringify(next)}` };
+          changed = true;
+        }
+      } else if (toOld.has(raw)) {
+        item.purchases.M[wishID] = { S: toOld.get(raw) };
+        unitsMoved += 1;
+        changed = true;
+      }
+    }
+    if (changed) {
+      await call(run, "PutItem", { Item: item });
+      listsChanged.add(item.id.S);
+    }
+  }
+
+  for (const item of items) {
+    if (item.kind?.S !== "wishholds" || !item.holds?.M) continue;
+    let changed = false;
+    for (const wishHolds of Object.values(item.holds.M)) {
+      if (!wishHolds.M) continue;
+      for (const [buyer, endAttr] of Object.entries({ ...wishHolds.M })) {
+        if (!toOld.has(buyer)) continue;
+        const old = toOld.get(buyer);
+        const end = Number(endAttr.N);
+        const prev = wishHolds.M[old] ? Number(wishHolds.M[old].N) : 0;
+        wishHolds.M[old] = { N: String(Math.max(prev, end)) };
+        delete wishHolds.M[buyer];
+        holdsMoved += 1;
+        changed = true;
+      }
+    }
+    if (changed) {
+      await call(run, "PutItem", { Item: item });
+      listsChanged.add(holdsToList.get(item.id.S) || item.id.S);
+    }
+  }
+
+  if (unitsMoved === 0 && holdsMoved === 0) {
+    fail("this run has no keyed Wish Lists purchase marks or holds to rewrite. Mark or hold a wish as a Member first");
+  }
+  return { listsChanged: listsChanged.size, unitsMoved, holdsMoved };
+}
+
+module.exports = { addMemberLink, addedAt, takeBrought, setHoldEnds, setWishAdded, rewriteWishOldKeys, countBuyers };

@@ -330,3 +330,41 @@ tasks:
           AWS_PROFILE={{.AWS_PROFILE | default "workloads-admin" | shellQuote}} AWS_REGION=us-west-2 SESSIONS_TABLE="site-$env-sessions" \
             go run ./cmd/site member {{.ARGS}} || exit 1
         done
+
+  wish:rekey:check:
+    desc: Count old Wish Lists buyer keys in ENV without writing (exits 1 if any remain)
+    requires:
+      vars: [ENV]
+    cmds:
+      - task: wish:rekey:run
+        vars: { ENV: '{{.ENV}}', ARGS: '--check' }
+
+  wish:rekey:
+    desc: Move current Members' old Wish Lists purchase marks and holds to keyed buyer keys in ENV
+    requires:
+      vars: [ENV]
+    cmds:
+      - task: wish:rekey:run
+        vars: { ENV: '{{.ENV}}', ARGS: '' }
+
+  wish:rekey:run:
+    internal: true
+    silent: true
+    requires:
+      vars: [ENV]
+    preconditions:
+      - sh: |
+          envs={{.ENV | replace "," " " | trim | shellQuote}}
+          [ -n "$envs" ] || exit 1
+          for env in $envs; do
+            case "$env" in dev|prod) ;; *) exit 1 ;; esac
+          done
+        msg: 'ENV is dev, prod, or both ("dev prod"), not "{{.ENV}}"'
+    cmds:
+      - |
+        for env in {{.ENV | replace "," " "}}; do
+          echo "$env (site-$env-sessions):"
+          AWS_PROFILE={{.AWS_PROFILE | default "workloads-admin" | shellQuote}} AWS_REGION=us-west-2 SESSIONS_TABLE="site-$env-sessions" \
+            WISH_PARAMETERS="/the-lobby/$env/wish/" \
+            go run ./cmd/site wish rekey {{.ARGS}} || exit 1
+        done

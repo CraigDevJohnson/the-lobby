@@ -38,20 +38,21 @@ type sharedJSON struct {
 	Wishes []wishJSON `json:"wishes"`
 }
 
-// wishShopper is who is shopping: key is their buyer key, a Member's own
-// when they are signed in with the grant, and guestKey their browser's on a
-// shared list, which they own as well. Neither is set for the recipient.
+// wishShopper is who is shopping: Buyer holds their writable buyer key (and
+// their read-only old key when a secret is configured), and guestKey holds
+// their browser's key on a shared list, which they own as well. None is set
+// for the recipient.
 type wishShopper struct {
-	key      string
+	Buyer
 	guestKey string
 	member   *store.WishEditor
 }
 
 func (s wishShopper) buyers() []string {
-	if s.guestKey == "" || s.guestKey == s.key {
-		return []string{s.key}
+	if s.guestKey == "" || s.guestKey == s.Key {
+		return []string{s.Key}
 	}
-	return []string{s.key, s.guestKey}
+	return []string{s.Key, s.guestKey}
 }
 
 // purchaseAsk is what a purchase request asks: purchased, as before
@@ -127,12 +128,16 @@ func (t *Tool) setShare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "choose a share action")
 		return
 	}
+	buyer, ok := t.memberShopper(w, r, m)
+	if !ok {
+		return
+	}
 	saved, err := t.Store.SetWishShare(r.Context(), by, l, share)
 	if err != nil {
 		t.refused(w, r, by, "change sharing", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, shown(saved, m, t.now()))
+	writeJSON(w, http.StatusOK, shown(saved, m, buyer, t.now()))
 }
 
 func (t *Tool) shared(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +160,10 @@ func (t *Tool) shared(w http.ResponseWriter, r *http.Request) {
 		t.wishReadError(w, err)
 		return
 	}
-	buyer := t.sharedBuyer(w, r, l, m)
+	buyer, ok := t.sharedBuyer(w, r, l, m)
+	if !ok {
+		return
+	}
 	writeJSON(w, http.StatusOK, showShared(l, buyer, t.now()))
 }
 
@@ -218,19 +226,24 @@ func (t *Tool) setPurchase(w http.ResponseWriter, r *http.Request, resolve func(
 			writeError(w, http.StatusForbidden, "not_shopper", "purchase marks are hidden on your own list")
 			return
 		}
-		if buyer.key == "" {
+		if buyer.Key == "" {
+			var ok bool
 			if token == "" {
-				buyer = memberShopper(m)
+				buyer, ok = t.memberShopper(w, r, m)
 			} else {
-				buyer = t.sharedBuyer(w, r, l, m)
+				buyer, ok = t.sharedBuyer(w, r, l, m)
+			}
+			if !ok {
+				return
 			}
 		}
 		p.Buyers = buyer.buyers()
+		p.Old = buyer.Old
 		saved, err := t.Store.SetWishPurchase(r.Context(), l, token, buyer.member, p)
 		switch {
 		case err == nil:
 			if token == "" {
-				writeJSON(w, http.StatusOK, shown(saved, m, p.Now))
+				writeJSON(w, http.StatusOK, shown(saved, m, buyer, p.Now))
 			} else {
 				writeJSON(w, http.StatusOK, showShared(saved, buyer, p.Now))
 			}
@@ -278,8 +291,7 @@ func (t *Tool) hold(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "send the list, wish, and whether to reserve or release")
 		return
 	}
-	buyer := memberShopper(m)
-	h := store.WishHold{WishID: body.WishID, Buyer: buyer.key}
+	var buyer wishShopper
 	for range 3 {
 		l, err := t.familyList(r.Context(), body.ID)
 		if err != nil {
@@ -290,7 +302,13 @@ func (t *Tool) hold(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "not_shopper", "purchase marks are hidden on your own list")
 			return
 		}
-		h.Now = t.now()
+		if buyer.Key == "" {
+			buyer, ok = t.memberShopper(w, r, m)
+			if !ok {
+				return
+			}
+		}
+		h := store.WishHold{WishID: body.WishID, Buyer: buyer.Key, Old: buyer.Old, Now: t.now()}
 		var saved store.WishList
 		if body.Action == "reserve" {
 			saved, err = t.Store.HoldWish(r.Context(), l, *buyer.member, h)
@@ -299,7 +317,7 @@ func (t *Tool) hold(w http.ResponseWriter, r *http.Request) {
 		}
 		switch {
 		case err == nil:
-			writeJSON(w, http.StatusOK, shown(saved, m, h.Now))
+			writeJSON(w, http.StatusOK, shown(saved, m, buyer, h.Now))
 		case errors.Is(err, store.ErrConflict):
 			continue
 		case errors.Is(err, store.ErrWishPurchased):
@@ -372,29 +390,35 @@ func recipient(l store.WishList, m store.Member) bool {
 		l.Owner == store.NormalizeEmail(m.Email) && l.OwnerGeneration == m.Generation
 }
 
-func memberBuyer(m store.Member) string {
-	return buyerKey("member\x00" + store.NormalizeEmail(m.Email) + "\x00" + m.Generation)
+func (t *Tool) memberShopper(w http.ResponseWriter, r *http.Request, m store.Member) (wishShopper, bool) {
+	b, err := MemberBuyer(r.Context(), t.BuyerKey, m)
+	if err != nil {
+		t.Log.Error("wish lists: buyer key", "err", err)
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "wish lists are unavailable right now")
+		return wishShopper{}, false
+	}
+	return wishShopper{Buyer: b, member: &store.WishEditor{Email: m.Email, Generation: m.Generation, Need: []string{Grant}}}, true
 }
 
-func memberShopper(m store.Member) wishShopper {
-	return wishShopper{key: memberBuyer(m), member: &store.WishEditor{Email: m.Email, Generation: m.Generation, Need: []string{Grant}}}
-}
-
-func (t *Tool) sharedBuyer(w http.ResponseWriter, r *http.Request, l store.WishList, m store.Member) wishShopper {
+func (t *Tool) sharedBuyer(w http.ResponseWriter, r *http.Request, l store.WishList, m store.Member) (wishShopper, bool) {
 	if recipient(l, m) {
-		return wishShopper{}
+		return wishShopper{}, true
 	}
 	var buyer wishShopper
 	if slices.Contains(m.Tools, Grant) {
-		buyer = memberShopper(m)
+		var ok bool
+		buyer, ok = t.memberShopper(w, r, m)
+		if !ok {
+			return wishShopper{}, false
+		}
 	}
 	secret := ""
 	if cookie, err := r.Cookie(guestCookie); err == nil && secretPattern.MatchString(cookie.Value) {
 		secret = cookie.Value
 	}
 	if secret == "" {
-		if buyer.key != "" {
-			return buyer
+		if buyer.Key != "" {
+			return buyer, true
 		}
 		secret = newSecret()
 	}
@@ -403,10 +427,10 @@ func (t *Tool) sharedBuyer(w http.ResponseWriter, r *http.Request, l store.WishL
 		HttpOnly: true, Secure: t.SecureCookies, SameSite: http.SameSiteLaxMode,
 	})
 	buyer.guestKey = buyerKey("guest\x00" + secret)
-	if buyer.key == "" {
-		buyer.key = buyer.guestKey
+	if buyer.Key == "" {
+		buyer.Key = buyer.guestKey
 	}
-	return buyer
+	return buyer, true
 }
 
 func buyerKey(scope string) string {
