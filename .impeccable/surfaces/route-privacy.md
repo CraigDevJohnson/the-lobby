@@ -44,11 +44,11 @@ The focal moment is the connection between information and a person’s choices.
 
 The chosen preview establishes reading structure, not every generated detail. Use modest page-heading scale, navy rules, a smooth reading ground, and a footer robot no larger than the existing compact 40px treatment. Keep prose around 60–75 characters per line on larger screens; do not stretch it to fill the frame or copy an oversized heading, footer wave, or generated texture.
 
-The page needs a clear reading hierarchy, a comfortable prose measure, and a standard return link to `/`. Keep all substantive content visible rather than hiding it in accordions, tabs, tooltips, or sign-in states. On phones, turn each pair into a topic section: its data explanation immediately followed by its choices, then the next topic. Do not place all data explanations before all choices or require horizontal scrolling. All content remains visible. Use normal document scrolling; no topic rail is needed for this selected layout.
+The page needs a clear reading hierarchy, a comfortable prose measure, and a standard return link to `/` (which redirects Visitors to `/lobby` and signed-in Members to `/vip`, ADR 0024). Keep all substantive content visible rather than hiding it in accordions, tabs, tooltips, or sign-in states. On phones, turn each pair into a topic section: its data explanation immediately followed by its choices, then the next topic. Do not place all data explanations before all choices or require horizontal scrolling. All content remains visible. Use normal document scrolling; no topic rail is needed for this selected layout.
 
 ## Scope, behavior, and constraints
 
-The page is public and identical for Visitors and Members. It must open directly and from both existing footers without checking access or requiring sign-in. The return link lets the existing root route choose the welcome or VIP Lobby. An expired session must not prevent reading Privacy.
+The page is public and identical for Visitors and Members. It must open directly and from both existing footers without checking access or requiring sign-in. Its return links stay at `/` so the server redirects Visitors to the Landing page at `/lobby` and signed-in Members to The VIP Lobby at `/vip`. An expired session must not prevent reading Privacy.
 
 Use the existing React/TypeScript/Vite and Go/Chi architecture, with readable HTML available without client-side JavaScript. Reuse the current typography, links, focus treatment, and spacing conventions. No new UI library or service is needed. Use semantic headings and landmarks, visible keyboard focus, readable contrast, useful touch targets, and layouts that survive zoom and long text.
 

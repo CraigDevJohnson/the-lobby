@@ -7,11 +7,11 @@ The Lobby is where Craig shares what he builds for family and friends. The Landi
 ### Site
 
 **Landing page**:
-The public front page, framed as "Welcome to The Lobby". It introduces the site without listing its Cabinets.
+The public front page at `/lobby`, framed as "Welcome to The Lobby". It introduces the site without listing its Cabinets (ADR 0024).
 _Avoid_: Portfolio, home page
 
 **The VIP Lobby**:
-The signed-in experience. Craig confirmed the name on 2026-10-07. The VIP Lobby is the arcade. Each Member sees one collection of the destinations they can open, always including Let's Plan Soccer (#442). The heading is **Your Cabinets** (#443).
+The signed-in experience at `/vip` (ADR 0024). Craig confirmed the name on 2026-10-07. The VIP Lobby is the arcade. Each Member sees one collection of the destinations they can open, always including Let's Plan Soccer (#442). The heading is **Your Cabinets** (#443).
 
 **Cabinet**:
 One destination in The VIP Lobby, such as Foundry or Wish Lists. Each tile opens a Cabinet. The frame around all the tiles is part of the artwork. Craig chose Cabinet on 2026-12-26 (#338) for everything people read or hear, including screen reader labels, invitations and Privacy. The wording change (#443) leaves the stored `tools` key, grant names and server-side access checks unchanged.

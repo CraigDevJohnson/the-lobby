@@ -640,11 +640,11 @@ async function site(bench) {
 
   const good = await enter(signin.token);
   const session = cookie(good, "site_session");
-  bench.is("site: control, accepts the Owner's token and starts a session", good.headers.location === "/" && session, good.headers.location);
+  bench.is("site: control, accepts the Owner's token and starts a session", good.headers.location === "/vip" && session, good.headers.location);
   const audience = await enter(adult.token);
-  bench.is("site: refuses a token with the wrong audience", audience.headers.location === "/?signin=failed" && /expected audience/.test(why()), `${audience.headers.location} ${why()}`);
+  bench.is("site: refuses a token with the wrong audience", audience.headers.location === "/lobby?signin=failed" && /expected audience/.test(why()), `${audience.headers.location} ${why()}`);
   const other = await enter(foreign.signin);
-  bench.is("site: refuses a token another key signed", other.headers.location === "/?signin=failed" && /failed to verify signature/.test(why()), `${other.headers.location} ${why()}`);
+  bench.is("site: refuses a token another key signed", other.headers.location === "/lobby?signin=failed" && /failed to verify signature/.test(why()), `${other.headers.location} ${why()}`);
 
   // /admin, where the Sign-in session plays no part and the token is all there is.
   for (const route of ["/admin", "/admin/profiles/kids-ipad.mobileconfig", "/api/devices/profiles"]) {
@@ -1114,10 +1114,9 @@ async function fit(bench) {
     { share: Boolean(share), remembered, foundry, group, recap },
   );
 
-  // Where a page shows most of what it can. The front page's two have no
-  // address of their own: the site picks one by whether a session was sent.
-  // The not-found page is what any address without a page of its own gets.
-  const routes = { welcome: "/", checking: "/", "not-found": "/nope", soccer: "/soccer?team=910101&team=910301&team=910303&team=910305", "wish-shared": `/wish/shared#${share?.token}` };
+  // Where a page shows most of what it can. The not-found page has no address
+  // of its own: the site answers any address without a page of its own with it.
+  const routes = { "not-found": "/nope", soccer: "/soccer?team=910101&team=910301&team=910303&team=910305", "wish-shared": `/wish/shared#${share?.token}` };
   const visits = Object.entries(PAGES).map(([page, { path: at }]) => ({ page, at: at || routes[page], route: routes[page] || at }));
   const lost = visits.filter(({ route }) => !route).map(({ page }) => page);
   bench.is("fit: control, every page in pages.ts has an address to open", visits.length > 0 && !lost.length, `no address for ${lost}: give it one in fit() in checks.js`);
@@ -1560,7 +1559,7 @@ async function first(bench) {
   // somebody who has just signed out.
   const session = cookie(await site.enter((await site.edge.signIn("signin", "owner@example.test")).token), "site_session");
   const cookies = { devices: { CF_Authorization: (await site.edge.signIn("admin", "adult@example.test")).token }, checking: { site_session: session }, "signed-out": { site_signed_out: "1" } };
-  const routes = { welcome: "/", checking: "/", "not-found": "/nope" };
+  const routes = { "not-found": "/nope" };
   const visits = Object.entries(PAGES).map(([page, { path: at }]) => ({ page, at: at || page, route: at || routes[page], cookies: cookies[page] }));
   const show = (visit, url) => chromeView(cdp, url + visit.route, { cookies: visit.cookies });
   // The site has another file of this one for a Member.
@@ -1805,7 +1804,7 @@ async function refused(bench) {
     // leads to takes longer to answer than the script to come back.
     view(
       "leaving",
-      "/",
+      "/lobby",
       3,
       (page) => meet(page, "*/signin*", later(page, 3000)),
       async (shown) => {
@@ -1869,7 +1868,7 @@ async function webkit(bench) {
     const view = await browser.view(address, early);
     return { ...view, press: () => view.read('document.querySelector("[data-recover] button").click()') };
   };
-  const views = ["/", "/minecraft/admin", "/soccer", "/wish"].flatMap((route) => LIMITS.map(([how, limit]) => ({ route, how, limit })));
+  const views = ["/lobby", "/minecraft/admin", "/soccer", "/wish"].flatMap((route) => LIMITS.map(([how, limit]) => ({ route, how, limit })));
   await lanes(
     bench,
     site,
@@ -1885,7 +1884,400 @@ async function webkit(bench) {
   await refusals(bench, "webkit", site, show);
 }
 
-const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper, fit, waiting, recap, controls, first, reads, refused, webkit };
+// ---- the front of the site: /lobby, /vip, the three redirects and notices ---------
+
+const FRONT_DOC = /^\d+ GET \/(?:$|\?|#|(?:lobby|vip)(?:$|\?|#))/;
+const FRONT_NOTICES = [
+  { name: "failed", query: "signin=failed", text: "Sign-in didn’t finish. Please try again." },
+  { name: "not-invited", query: "signin=not-invited", text: "That address hasn’t been invited to The Lobby." },
+  { name: "not-invited masked", query: "signin=not-invited&as=j%E2%80%A6%40example.test", text: "j…@example.test hasn’t been invited to The Lobby." },
+  { name: "unavailable", query: "signin=unavailable", text: "Sign-in isn’t available right now. Please try again later." },
+];
+
+async function visitFront(cdp, origin, route, { cookies = {}, want, ms = 3000 }) {
+  const early = `
+    window.frontSeen = { checking: false };
+    const note = () => {
+      const root = document.getElementById("root");
+      if (root?.dataset.initial === "checking" && root.textContent.includes("Checking your access")) {
+        window.frontSeen.checking = true;
+      }
+    };
+    document.addEventListener("DOMContentLoaded", note);
+    new MutationObserver(note).observe(document, { childList: true, subtree: true });
+  `;
+  const view = await chromeView(cdp, origin + route, { cookies, early });
+  const readNow = () =>
+    view
+      .read(
+        `(() => {
+          const root = document.getElementById("root");
+          const status = [...document.querySelectorAll("[role=status]")].map((el) => el.innerText.trim()).join(" ");
+          return {
+            page: root?.dataset.initial || "",
+            started: Object.keys(root ?? {}).filter((key) => key.startsWith("__reactContainer$")).length === 1,
+            pathname: location.pathname,
+            search: location.search,
+            title: document.title,
+            text: root?.innerText || "",
+            status,
+            checking: Boolean(window.frontSeen?.checking),
+            load: (window.lobbyVerify ??= Math.random()),
+          };
+        })()`,
+      )
+      .catch(() => null);
+  const wait = async (predicate, timeout = ms) => {
+    const loads = (view.frontLoads ??= new Set());
+    const began = Date.now();
+    let now = null;
+    while (Date.now() - began < timeout) {
+      now = await readNow();
+      if (now?.page) loads.add(now.load);
+      if (now && predicate(now)) break;
+      await sleep(50);
+    }
+    await view.page.settle(1500);
+    now = (await readNow()) || now || {};
+    if (now.page) loads.add(now.load);
+    const docs = view.page.requests.filter((line) => FRONT_DOC.test(line));
+    let banner = [];
+    try {
+      banner = find(await view.page.tree(), { role: "link", within: "banner" }).map(({ name, url }) => ({ name, url }));
+    } catch {
+      banner = [];
+    }
+    return { ...now, loads: loads.size, docs, banner };
+  };
+  const first = await wait(want);
+  return { view, first, wait };
+}
+
+async function front(bench) {
+  const { edge, signedIn } = await siteFor(bench);
+  const member = await signedIn("owner@example.test", "soccer", "lobby-admin");
+  const memberCookie = { Cookie: `site_session=${member}` };
+  const staleValue = "ended-session-cookie";
+  const emptyCookie = { Cookie: "site_session=" };
+  const get = (route, headers = {}) => ask(edge.url, "GET", route, { headers });
+  const saw = (res) => `${res.status} location=${res.headers.location ?? "none"} cache=${res.headers["cache-control"] ?? "none"}`;
+  const redirect = (res, status, location) =>
+    res.status === status && res.headers.location === location && res.headers["cache-control"] === "no-store";
+  const sameSite = (res, wantPath) => {
+    const loc = res.headers.location || "";
+    if (!loc.startsWith(`${wantPath}?`) || loc.startsWith("//")) return false;
+    try {
+      const url = new URL(loc, edge.url);
+      return url.origin === edge.url && url.pathname === wantPath;
+    } catch {
+      return false;
+    }
+  };
+
+  const landing = await get("/lobby");
+  bench.is(
+    "front: control, /lobby serves the Landing page to a Visitor",
+    landing.status === 200 && landing.headers["cache-control"] === "no-store" && landing.body.includes('data-initial="welcome"'),
+    saw(landing),
+  );
+  const vip = await get("/vip", memberCookie);
+  bench.is(
+    "front: control, /vip serves the checking page to a Member",
+    vip.status === 200 && vip.headers["cache-control"] === "no-store" && vip.body.includes('data-initial="checking"'),
+    saw(vip),
+  );
+
+  const rootVisitor = await get("/");
+  bench.is("front: / redirects a Visitor to /lobby", redirect(rootVisitor, 303, "/lobby"), saw(rootVisitor));
+  const rootMember = await get("/", memberCookie);
+  bench.is("front: / redirects a Member to /vip", redirect(rootMember, 303, "/vip"), saw(rootMember));
+  const lobbyMember = await get("/lobby", memberCookie);
+  bench.is("front: /lobby redirects a Member to /vip", redirect(lobbyMember, 303, "/vip"), saw(lobbyMember));
+  const vipVisitor = await get("/vip");
+  bench.is("front: /vip redirects a Visitor to /lobby", redirect(vipVisitor, 303, "/lobby"), saw(vipVisitor));
+
+  const emptyAnswers = await Promise.all([get("/", emptyCookie), get("/lobby", emptyCookie), get("/vip", emptyCookie)]);
+  bench.is(
+    "front: an empty session cookie counts as a Visitor",
+    redirect(emptyAnswers[0], 303, "/lobby") &&
+      emptyAnswers[1].status === 200 &&
+      emptyAnswers[1].headers["cache-control"] === "no-store" &&
+      emptyAnswers[1].body.includes('data-initial="welcome"') &&
+      redirect(emptyAnswers[2], 303, "/lobby"),
+    emptyAnswers.map(saw).join("; "),
+  );
+
+  const carried = await Promise.all([
+    get("/?signin=failed"),
+    get("/?signin=failed&from=home", memberCookie),
+    get("/lobby?signin=not-invited&as=j%E2%80%A6%40example.test", memberCookie),
+    get("/vip?from=bookmark&x=1"),
+  ]);
+  const maskedLoc = (() => {
+    try {
+      return new URL(carried[2].headers.location || "", edge.url);
+    } catch {
+      return null;
+    }
+  })();
+  bench.is(
+    "front: the three redirects carry the query string",
+    redirect(carried[0], 303, "/lobby?signin=failed") &&
+      redirect(carried[1], 303, "/vip?signin=failed&from=home") &&
+      carried[2].status === 303 &&
+      carried[2].headers["cache-control"] === "no-store" &&
+      String(carried[2].headers.location || "").startsWith("/vip?") &&
+      maskedLoc?.pathname === "/vip" &&
+      maskedLoc?.searchParams.get("signin") === "not-invited" &&
+      maskedLoc?.searchParams.get("as") === "j…@example.test" &&
+      redirect(carried[3], 303, "/lobby?from=bookmark&x=1"),
+    carried.map(saw).join("; "),
+  );
+
+  const uncached = [rootVisitor, rootMember, lobbyMember, vipVisitor];
+  bench.is(
+    "front: the three redirects are never cached",
+    uncached.every((res) => res.status === 303 && res.headers["cache-control"] === "no-store"),
+    uncached.map(saw).join("; "),
+  );
+
+  const hostile = await Promise.all([
+    get("/?//evil.test"),
+    get("/?https://evil.test", memberCookie),
+    get("/lobby?//evil.test", memberCookie),
+    get("/vip?//evil.test"),
+  ]);
+  bench.is(
+    "front: no redirect leads off the site",
+    hostile[0].status === 303 &&
+      sameSite(hostile[0], "/lobby") &&
+      hostile[1].status === 303 &&
+      sameSite(hostile[1], "/vip") &&
+      hostile[2].status === 303 &&
+      sameSite(hostile[2], "/vip") &&
+      hostile[3].status === 303 &&
+      sameSite(hostile[3], "/lobby"),
+    hostile.map(saw).join("; "),
+  );
+
+  const variants = await Promise.all(
+    [
+      ["/lobby/", "/lobby"],
+      ["/Lobby?signin=failed", "/lobby?signin=failed"],
+      ["/vip/", "/vip"],
+      ["/VIP?a=1", "/vip?a=1"],
+    ].map(async ([route, want]) => ({ route, want, res: await get(route) })),
+  );
+  bench.is(
+    "front: slash and case variants of /lobby and /vip redirect 308 with query and no-store",
+    variants.every(({ want, res }) => redirect(res, 308, want)),
+    variants.map(({ route, res }) => `${route}: ${saw(res)}`).join("; "),
+  );
+
+  const ownerToken = (await edge.signIn("signin", "owner@example.test")).token;
+  const strangerToken = (await edge.signIn("signin", "stranger@example.test")).token;
+  const [signedDefault, signedBadNext, signedStranger] = await Promise.all([
+    get("/signin", { Cookie: `CF_Authorization=${ownerToken}` }),
+    get("/signin?next=https://evil.test", { Cookie: `CF_Authorization=${ownerToken}` }),
+    get("/signin", { Cookie: `CF_Authorization=${strangerToken}` }),
+  ]);
+  const strangerLoc = (() => {
+    try {
+      return new URL(signedStranger.headers.location || "", edge.url);
+    } catch {
+      return null;
+    }
+  })();
+  bench.is(
+    "front: /signin returns to /vip by default and to /lobby for a non-member",
+    signedDefault.status === 303 &&
+      signedDefault.headers.location === "/vip" &&
+      signedBadNext.status === 303 &&
+      signedBadNext.headers.location === "/vip" &&
+      signedStranger.status === 303 &&
+      String(signedStranger.headers.location || "").startsWith("/lobby?") &&
+      strangerLoc?.pathname === "/lobby" &&
+      strangerLoc?.searchParams.get("signin") === "not-invited" &&
+      strangerLoc?.searchParams.get("as") === "s…@example.test",
+    [signedDefault, signedBadNext, signedStranger].map(saw).join("; "),
+  );
+
+  const paint = await Promise.all(
+    FRONT_NOTICES.map(async (notice) => ({ notice, res: await get(`/lobby?${notice.query}`) })),
+  );
+  bench.is(
+    "front: /lobby serves each sign-in notice at first paint",
+    paint.every(
+      ({ notice, res }) =>
+        res.status === 200 &&
+        res.headers["cache-control"] === "no-store" &&
+        res.body.includes('data-initial="welcome"') &&
+        res.body.includes(notice.text),
+    ),
+    paint.map(({ notice, res }) => `${notice.name}: ${res.status} has=${res.body.includes(notice.text)}`).join("; "),
+  );
+  const unmasked = await get("/lobby?signin=not-invited&as=plain@example.test");
+  bench.is(
+    "front: /lobby ignores an unmasked as= address on a not-invited notice",
+    unmasked.status === 200 &&
+      unmasked.body.includes("That address hasn’t been invited to The Lobby.") &&
+      !unmasked.body.includes("plain@example.test"),
+    `${unmasked.status} leaked=${unmasked.body.includes("plain@example.test")}`,
+  );
+
+  const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
+  bench.closing.push(() => cdp.close());
+
+  const runVisit = async (route, options) => {
+    const run = await visitFront(cdp, edge.url, route, options);
+    try {
+      return run.first;
+    } finally {
+      await run.view.close();
+    }
+  };
+  const isLanding = (now) =>
+    now.started && now.pathname === "/lobby" && now.search === "" && /Welcome to\s+The Lobby/.test(now.text);
+  const isVip = (now) =>
+    now.started && now.pathname === "/vip" && now.text.includes("The VIP Lobby") && now.text.includes("Your Cabinets are ready.");
+  const bannerHref = (state, name) => state.banner.find((link) => link.name === name)?.url || "";
+
+  const vipDirect = await runVisit("/vip", { cookies: { site_session: member }, want: isVip });
+  bench.is(
+    "front: control, /vip opens The VIP Lobby for a signed-in Member",
+    isVip(vipDirect) &&
+      vipDirect.loads === 1 &&
+      vipDirect.docs.join() === "200 GET /vip" &&
+      bannerHref(vipDirect, "The VIP Lobby") === "/vip",
+    { pathname: vipDirect.pathname, loads: vipDirect.loads, docs: vipDirect.docs, banner: vipDirect.banner },
+  );
+
+  const [visitorRoot, visitorLobby, visitorVip] = await Promise.all([
+    runVisit("/", { want: isLanding }),
+    runVisit("/lobby", { want: isLanding }),
+    runVisit("/vip", { want: isLanding }),
+  ]);
+  bench.is(
+    "front: a Visitor opening /, /lobby or /vip sees the Landing page at /lobby",
+    [visitorRoot, visitorLobby, visitorVip].every((seen) => isLanding(seen) && bannerHref(seen, "The Lobby") === "/lobby") &&
+      visitorRoot.docs.join() === "303 GET /,200 GET /lobby" &&
+      visitorLobby.docs.join() === "200 GET /lobby" &&
+      visitorVip.docs.join() === "303 GET /vip,200 GET /lobby",
+    [visitorRoot, visitorLobby, visitorVip].map(({ pathname, docs, banner }) => ({ pathname, docs, banner })),
+  );
+
+  const manifestRes = await get("/manifest.webmanifest");
+  const manifest = parsed(manifestRes.body);
+  const [memberRoot, memberLobby] = await Promise.all([
+    runVisit(manifest.start_url || "/", { cookies: { site_session: member }, want: isVip }),
+    runVisit("/lobby", { cookies: { site_session: member }, want: isVip }),
+  ]);
+  bench.is(
+    "front: a Member opening / or /lobby sees The VIP Lobby at /vip",
+    manifestRes.status === 200 &&
+      manifest.id === "/" &&
+      manifest.start_url === "/" &&
+      manifest.scope === "/" &&
+      [memberRoot, memberLobby].every((seen) => isVip(seen) && bannerHref(seen, "The VIP Lobby") === "/vip") &&
+      memberRoot.docs.join() === "303 GET /,200 GET /vip" &&
+      memberLobby.docs.join() === "303 GET /lobby,200 GET /vip",
+    { manifest: { id: manifest.id, start_url: manifest.start_url, scope: manifest.scope }, root: memberRoot.docs, lobby: memberLobby.docs },
+  );
+
+  const staleRun = await visitFront(cdp, edge.url, "/vip", {
+    cookies: { site_session: staleValue },
+    want: isLanding,
+  });
+  let staleReload;
+  try {
+    staleRun.view.page.requests.length = 0;
+    await staleRun.view.page.reload();
+    staleReload = await staleRun.wait(isLanding);
+  } finally {
+    await staleRun.view.close();
+  }
+  const staleFromLobby = await runVisit("/lobby", {
+    cookies: { site_session: staleValue },
+    want: isLanding,
+  });
+  const stale = staleRun.first;
+  bench.is(
+    "front: an unknown session cookie on /vip ends on the Landing page at /lobby in one document",
+    stale.page === "checking" &&
+      stale.checking &&
+      isLanding(stale) &&
+      stale.title === "Welcome to The Lobby" &&
+      !stale.text.includes("The VIP Lobby") &&
+      stale.loads === 1 &&
+      stale.docs.join() === "200 GET /vip" &&
+      isLanding(staleReload) &&
+      staleReload.docs.join() === "200 GET /lobby" &&
+      staleFromLobby.page === "checking" &&
+      isLanding(staleFromLobby) &&
+      staleFromLobby.loads === 1 &&
+      staleFromLobby.docs.join() === "303 GET /lobby,200 GET /vip",
+    {
+      vip: { page: stale.page, checking: stale.checking, pathname: stale.pathname, loads: stale.loads, docs: stale.docs },
+      reload: { pathname: staleReload.pathname, docs: staleReload.docs },
+      fromLobby: { pathname: staleFromLobby.pathname, loads: staleFromLobby.loads, docs: staleFromLobby.docs },
+    },
+  );
+
+  const visitorNoticeCases = [
+    ...FRONT_NOTICES.map((notice) => ({ ...notice, route: `/lobby?${notice.query}`, redirect: false })),
+    { name: "old /?signin=failed", query: "signin=failed", text: FRONT_NOTICES[0].text, route: "/?signin=failed", redirect: true },
+  ];
+  const visitorNotices = await Promise.all(
+    visitorNoticeCases.map(async (each) => {
+      const seen = await runVisit(each.route, {
+        want: (now) => isLanding(now) && now.status.includes(each.text),
+      });
+      return { each, seen };
+    }),
+  );
+  bench.is(
+    "front: each sign-in notice at /lobby shows and cleans the address",
+    visitorNotices.every(({ each, seen }) =>
+      isLanding(seen) &&
+      seen.status.includes(each.text) &&
+      seen.loads === 1 &&
+      (each.redirect
+        ? seen.docs.join() === "303 GET /?signin=failed,200 GET /lobby?signin=failed"
+        : seen.docs.length === 1 && seen.docs[0].startsWith("200 GET /lobby?")),
+    ),
+    visitorNotices.map(({ each, seen }) => `${each.name}: ${seen.pathname}${seen.search} status="${seen.status.slice(0, 40)}" docs=${seen.docs.join()}`).join("; "),
+  );
+
+  const staleNoticeCases = [
+    ...FRONT_NOTICES.map((notice) => ({ ...notice, route: `/lobby?${notice.query}`, start: "303 GET /lobby?" })),
+    { name: "old /?signin=failed", query: "signin=failed", text: FRONT_NOTICES[0].text, route: "/?signin=failed", start: "303 GET /?" },
+  ];
+  const staleNotices = await Promise.all(
+    staleNoticeCases.map(async (each) => {
+      const seen = await runVisit(each.route, {
+        cookies: { site_session: staleValue },
+        want: (now) => isLanding(now) && now.status.includes(each.text),
+      });
+      return { each, seen };
+    }),
+  );
+  bench.is(
+    "front: each sign-in notice at /lobby survives the redirect for an ended session",
+    staleNotices.every(
+      ({ each, seen }) =>
+        seen.page === "checking" &&
+        isLanding(seen) &&
+        seen.status.includes(each.text) &&
+        seen.loads === 1 &&
+        seen.docs.length === 2 &&
+        seen.docs[0].startsWith(each.start) &&
+        seen.docs[1].startsWith("200 GET /vip?"),
+    ),
+    staleNotices.map(({ each, seen }) => `${each.name}: ${seen.pathname}${seen.search} status="${seen.status.slice(0, 40)}" loads=${seen.loads} docs=${seen.docs.join()}`).join("; "),
+  );
+}
+
+const SECTIONS = { access, table, store, site, front, soccer, minecraft, foundry, helper, fit, waiting, recap, controls, first, reads, refused, webkit };
 
 // check runs the sections against the scripts in one folder, and returns each
 // check's name with whether it held.

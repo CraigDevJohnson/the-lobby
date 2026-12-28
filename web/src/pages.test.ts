@@ -44,11 +44,11 @@ test("an address that names a page opens it, whatever the marker says", () => {
   }
 });
 
-test("the front page opens what the server chose, and the welcome without a choice", () => {
-  assert.equal(pageFor("/", "checking"), "checking");
-  assert.equal(pageFor("/", "welcome"), "welcome");
+test("the Landing page and The VIP Lobby each have an address, and / opens the welcome under npm run dev", () => {
+  assert.equal(PAGES.welcome.path, "/lobby");
+  assert.equal(PAGES.checking.path, "/vip");
+  // Vite sends index.html as it is written, and nothing sends / on.
   assert.equal(pageFor("/", "<!--initial-->"), "welcome");
-  assert.equal(pageFor("/", undefined), "welcome");
 });
 
 test("an address with no page opens the not-found screen the server chose, and has no address of its own", () => {

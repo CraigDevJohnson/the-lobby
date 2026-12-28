@@ -4,8 +4,9 @@
 # Checks after a deploy. Through Cloudflare, /healthz must answer 200 with the
 # body "ok". Straight at API Gateway, without the secret header, it must answer
 # 403: nothing reaches the site around Cloudflare (ADR 0005). Both /admin and a
-# profile download must redirect to Access (ADR 0020). The home page must load
-# and name a script that loads and can be cached for good. And a calendar app
+# profile download must redirect to Access (ADR 0020). / and /vip without a
+# cookie must redirect 303 to /lobby without caching, and /lobby must load and
+# name a script that loads and can be cached for good. And a calendar app
 # must get the site's own answer to a calendar link, not a Cloudflare
 # challenge, which would stop every subscribed calendar and never reach the
 # site's log.
@@ -22,16 +23,16 @@ api=${api%/}
 body=$(mktemp)
 trap 'rm -f "$body"' EXIT
 
-# get <path> [curl option...] asks the site and sets code, type, cache and
-# mitigated. The answer's body goes to $body.
+# get <path> [curl option...] asks the site and sets code, type, cache,
+# mitigated and location. The answer's body goes to $body.
 get() {
   local path=$1 answer
   shift
   : >"$body"
   answer=$(curl -sS --max-time 20 -o "$body" \
-    -w '%{http_code}|%{content_type}|%header{cache-control}|%header{cf-mitigated}' \
+    -w '%{http_code}|%{content_type}|%header{cache-control}|%header{cf-mitigated}|%header{location}' \
     "$@" "https://$host$path" || true)
-  IFS='|' read -r code type cache mitigated <<<"$answer"
+  IFS='|' read -r code type cache mitigated location <<<"$answer"
 }
 
 fail() {
@@ -78,16 +79,24 @@ done
 
 # page_and_script sets problem when it fails.
 page_and_script() {
-  get /
-  if [ "$code" != 200 ] || [[ $type != text/html* ]] ||
+  local path
+  for path in / /vip; do
+    get "$path"
+    if [ -n "$mitigated" ] || [ "$code" != 303 ] || [ "$cache" != "no-store" ] || [ "$location" != "/lobby" ]; then
+      problem="https://$host$path answered $code, expected 303 to /lobby with cache-control: no-store"
+      return 1
+    fi
+  done
+  get /lobby
+  if [ -n "$mitigated" ] || [ "$code" != 200 ] || [[ $type != text/html* ]] ||
     ! [[ $(cat "$body") =~ /assets/index-[A-Za-z0-9_-]+\.js ]]; then
-    problem="https://$host/ answered $code, expected 200 and HTML that names an /assets/index-*.js file"
+    problem="https://$host/lobby answered $code, expected 200 and HTML that names an /assets/index-*.js file"
     return 1
   fi
   script=${BASH_REMATCH[0]}
   get "$script"
-  if [ "$code" != 200 ] || [ "$cache" != "public, max-age=31536000, immutable" ]; then
-    problem="https://$host$script, which the home page names, answered $code, expected 200 with cache-control: public, max-age=31536000, immutable"
+  if [ -n "$mitigated" ] || [ "$code" != 200 ] || [ "$cache" != "public, max-age=31536000, immutable" ]; then
+    problem="https://$host$script, which /lobby names, answered $code, expected 200 with cache-control: public, max-age=31536000, immutable"
     return 1
   fi
 }
@@ -104,8 +113,10 @@ do
   fi
   sleep 10
 done
-echo "https://$host/: 200 HTML"
+echo "https://$host/: 303 to /lobby, not cached"
+echo "https://$host/lobby: 200 HTML"
 echo "https://$host$script: 200, cached for good"
+echo "https://$host/vip: 303 to /lobby, not cached"
 
 # The site refuses this malformed link itself, without asking the soccer
 # backend, so its 404 proves that Cloudflare let a calendar app through.

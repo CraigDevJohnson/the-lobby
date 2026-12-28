@@ -75,6 +75,8 @@ func TestGenerateRejectsIncompleteRegistrations(t *testing.T) {
 		{`"href":"/play"`, `"href":"/signin"`, "reserved"},
 		{`"href":"/play"`, `"href":"/healthz"`, "reserved"},
 		{`"href":"/play"`, `"href":"/account"`, "reserved"},
+		{`"href":"/play"`, `"href":"/lobby"`, "reserved"},
+		{`"href":"/play"`, `"href":"/vip"`, "reserved"},
 		{`"href":"/play"`, `"href":"/api/wish"`, "reserved"},
 		{`"path":"/play"`, `"path":"/other"`, "web/src/pages.ts"},
 		{`"file":"board.html",`, ``, "web/src/pages.ts"},
@@ -88,6 +90,14 @@ func TestGenerateRejectsIncompleteRegistrations(t *testing.T) {
 				t.Errorf("got %v, want error naming %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// Only the two front pages' own addresses are taken, not what is under them.
+func TestACabinetCanBeUnderAFrontPagesAddress(t *testing.T) {
+	src, err := generate([]byte(strings.ReplaceAll(input, "/play/judge", "/lobby/admin")))
+	if err != nil || !strings.Contains(string(src), `Path: "/lobby/admin"`) {
+		t.Errorf("/lobby/admin: %v\n%s", err, src)
 	}
 }
 

@@ -33,6 +33,29 @@ const SHELL = "web/index.html";
 const FIRST = "lib/first.js";
 const WEBKIT = "lib/webkit.js";
 
+// Behavior-based mutations applied at the Access stand-in's HTTP boundary for
+// front-page routing, notices and stale-session checks without coupling to Go
+// or React source text.
+const FORWARD_PATH = "path: req.url, headers, agent: false";
+const FORWARD_SECRET = '  if (secrets.originSecret) headers["x-origin-secret"] = secrets.originSecret;';
+const FORWARD_SEND = "      res.writeHead(answer.statusCode, answer.headers);\n      answer.pipe(res);";
+const mutateResponse = (code) =>
+  `      let status = answer.statusCode;\n      const h = { ...answer.headers };\n      ${code}\n      res.writeHead(status, h);\n      answer.pipe(res);`;
+const mutateHtml = (match, change) =>
+  `      if (answer.statusCode === 200 && (${match})) {\n` +
+  `        const chunks = [];\n` +
+  `        answer.on("data", (chunk) => chunks.push(chunk));\n` +
+  `        answer.on("end", () => {\n` +
+  `          const body = Buffer.concat(chunks).toString("utf8")${change};\n` +
+  `          const h = { ...answer.headers, "content-length": String(Buffer.byteLength(body)) };\n` +
+  `          delete h["transfer-encoding"];\n` +
+  `          res.writeHead(200, h);\n` +
+  `          res.end(body);\n` +
+  `        });\n` +
+  `        return;\n` +
+  `      }\n` +
+  FORWARD_SEND;
+
 // A screen that asks for six more files as it starts, once the page has loaded.
 const SIX_MORE = `if (typeof window !== "undefined") {
   if (document.readyState !== "complete") await new Promise((done) => addEventListener("load", done));
@@ -263,6 +286,33 @@ const MUTATIONS = [
   [TABLE, 'if (kind === "Delete") return undefined;', 'if (kind === "Delete") return was;', "site: refuses a session it has ended"],
   [TABLE, 'if (kind === "Delete") return undefined;', 'if (kind === "Delete") return was;', "site: refuses a session the store does not know"],
   [TABLE, 'throw new Refusal("com.amazon.coral.service#UnknownOperationException", "the table stand-in answers DynamoDB calls only");', "return answer(res, 200, {});", "site: a call to another AWS service goes to the table stand-in, which refuses it"],
+
+  // ---- the front of the site: /lobby, /vip, the three redirects and notices
+  [ACCESS, FORWARD_PATH, 'path: req.url === "/" && !headers.cookie ? "/lobby" : req.url, headers, agent: false', "front: / redirects a Visitor to /lobby"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (req.url === "/" && status === 303) status = 308;'), "front: / redirects a Visitor to /lobby"],
+  [ACCESS, FORWARD_PATH, 'path: req.url === "/" && headers.cookie ? "/vip" : req.url, headers, agent: false', "front: / redirects a Member to /vip"],
+  [ACCESS, FORWARD_SECRET, '  if (req.url === "/") delete headers.cookie;\n' + FORWARD_SECRET, "front: / redirects a Member to /vip"],
+  [ACCESS, FORWARD_SECRET, '  if (req.url.split("?")[0] === "/lobby") delete headers.cookie;\n' + FORWARD_SECRET, "front: /lobby redirects a Member to /vip"],
+  [ACCESS, FORWARD_SECRET, '  if (req.url.split("?")[0] === "/vip" && !headers.cookie) headers.cookie = "site_session=forged";\n' + FORWARD_SECRET, "front: /vip redirects a Visitor to /lobby"],
+  [ACCESS, FORWARD_SECRET, '  if (headers.cookie === "site_session=") headers.cookie = "site_session=nonempty";\n' + FORWARD_SECRET, "front: an empty session cookie counts as a Visitor"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 303 && h.location) h.location = h.location.split("?")[0];'), "front: the three redirects carry the query string"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 303) delete h["cache-control"];'), "front: the three redirects are never cached"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 303 && req.url.includes("evil.test")) h.location = "//evil.test";'), "front: no redirect leads off the site"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 308 && h.location) h.location = h.location.split("?")[0];'), "front: slash and case variants of /lobby and /vip redirect 308 with query and no-store"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 308) delete h["cache-control"];'), "front: slash and case variants of /lobby and /vip redirect 308 with query and no-store"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 303 && req.url.startsWith("/signin") && h.location === "/vip") h.location = "/";'), "front: /signin returns to /vip by default and to /lobby for a non-member"],
+  [ACCESS, FORWARD_PATH, 'path: req.url.startsWith("/lobby?signin=") ? "/lobby" : req.url, headers, agent: false', "front: /lobby serves each sign-in notice at first paint"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url.includes("plain@example.test")', '.replace("That address", "plain@example.test")'), "front: /lobby ignores an unmasked as= address on a not-invited notice"],
+  [ACCESS, FORWARD_PATH, 'path: req.url === "/" && !headers.cookie ? "/lobby" : req.url, headers, agent: false', "front: a Visitor opening /, /lobby or /vip sees the Landing page at /lobby"],
+  [ACCESS, FORWARD_PATH, 'path: req.url === "/" && headers.cookie ? "/vip" : req.url, headers, agent: false', "front: a Member opening / or /lobby sees The VIP Lobby at /vip"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url === "/manifest.webmanifest"', '.replace(/"start_url"\\s*:\\s*"\\/"/, \'"start_url":"/vip"\')'), "front: a Member opening / or /lobby sees The VIP Lobby at /vip"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url === "/vip"', '.replace("<head>", "<head><script>History.prototype.replaceState = (_, __, to) => location.assign(to);</script>")'), "front: an unknown session cookie on /vip ends on the Landing page at /lobby in one document"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url === "/vip"', '.replace("<head>", "<head><script>History.prototype.replaceState = () => {};</script>")'), "front: an unknown session cookie on /vip ends on the Landing page at /lobby in one document"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url.startsWith("/lobby?signin=")', '.replace("<head>", "<head><script>History.prototype.replaceState = () => {};</script>")'), "front: each sign-in notice at /lobby shows and cleans the address"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 303 && req.url.startsWith("/?signin=") && h.location) h.location = h.location.split("?")[0];'), "front: each sign-in notice at /lobby shows and cleans the address"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 303 && req.url.startsWith("/lobby?signin=") && h.location) h.location = h.location.split("?")[0];'), "front: each sign-in notice at /lobby survives the redirect for an ended session"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url.startsWith("/vip?signin=")', '.replace("<head>", "<head><script>History.prototype.replaceState = (_, __, to) => location.assign(to);</script>")'), "front: each sign-in notice at /lobby survives the redirect for an ended session"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url.startsWith("/vip?signin=")', '.replace("<head>", "<head><script>History.prototype.replaceState = () => {};</script>")'), "front: each sign-in notice at /lobby survives the redirect for an ended session"],
 
   // ---- the backends
   [SOCCER, "const all = teams.length ? whole(teams.flat(), true, MAX_MEMBER_TEAMS) : { ids: [] };", "const all = whole(teams.flat(), true, MAX_MEMBER_TEAMS);", "soccer: no Remembered teams are an empty calendar"],
