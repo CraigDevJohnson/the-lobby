@@ -252,7 +252,17 @@ func TestPartyAccessRefusalsComeFirst(t *testing.T) {
 				rec := h.get(target)
 				var body struct{ Code string }
 				_ = json.Unmarshal(rec.Body.Bytes(), &body)
-				if rec.Code != c.status || body.Code != c.code {
+				if c.status == 0 {
+					// A Member who lost only the place in the group gets
+					// what anyone who may not read gets.
+					if target == Path {
+						if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), nullParty) {
+							t.Errorf("got %d %q, want 200 and the null answer", rec.Code, rec.Body.String())
+						}
+					} else if rec.Code != http.StatusNotFound || body.Code != "no_portrait" {
+						t.Errorf("got %d %q, want 404 no_portrait", rec.Code, rec.Body.String())
+					}
+				} else if rec.Code != c.status || body.Code != c.code {
 					t.Errorf("got %d %s, want %d %s", rec.Code, rec.Body.String(), c.status, c.code)
 				}
 				if rec.Header().Get("Cache-Control") != "no-store" {
@@ -650,7 +660,7 @@ func TestSecondAccessCheckBlocksTextAndBytes(t *testing.T) {
 		}, http.StatusForbidden, "no_access"},
 		{"new generation", func() (store.Member, bool, error) {
 			return store.Member{Email: playerEmail, Tools: []string{store.FoundryGrant}, Generation: "m2"}, true, nil
-		}, http.StatusForbidden, "no_access"},
+		}, 0, ""},
 		{"store error", func() (store.Member, bool, error) { return store.Member{}, false, errors.New("down") }, http.StatusServiceUnavailable, "access_unavailable"},
 	}
 
@@ -674,7 +684,17 @@ func TestSecondAccessCheckBlocksTextAndBytes(t *testing.T) {
 				rec := h.get(target)
 				var body struct{ Code string }
 				_ = json.Unmarshal(rec.Body.Bytes(), &body)
-				if rec.Code != c.status || body.Code != c.code {
+				if c.status == 0 {
+					// A Member who lost only the place in the group gets
+					// what anyone who may not read gets.
+					if target == Path {
+						if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), nullParty) {
+							t.Errorf("got %d %q, want 200 and the null answer", rec.Code, rec.Body.String())
+						}
+					} else if rec.Code != http.StatusNotFound || body.Code != "no_portrait" {
+						t.Errorf("got %d %q, want 404 no_portrait", rec.Code, rec.Body.String())
+					}
+				} else if rec.Code != c.status || body.Code != c.code {
 					t.Errorf("got %d %q, want %d %s", rec.Code, rec.Body.String(), c.status, c.code)
 				}
 				if strings.Contains(rec.Body.String(), "Skylark") || bytes.Contains(rec.Body.Bytes(), jpg) {

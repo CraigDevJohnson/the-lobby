@@ -88,48 +88,68 @@ func (t *Tool) read(w http.ResponseWriter, r *http.Request) {
 		writeNullParty(w)
 		return
 	}
-	if !t.still(w, r, recap.MayRead) {
+	if reader, ok := t.still(w, r, recap.MayRead); !reader {
 		t.log().Info("party", "outcome", string(outcomeNotReader), "members", 0, "companions", 0)
+		if ok {
+			writeNullParty(w)
+		}
 		return
 	}
 	t.log().Info("party", "outcome", string(outcomeOK), "members", len(exp.members), "companions", exp.companionCount())
 	writeJSON(w, http.StatusOK, exp.answer())
 }
 
-func (t *Tool) decideParty(ctx context.Context, m store.Member) (*partyExport, store.FoundryRecap, outcome) {
+// world is the group's record and its world for m, or the outcome that says
+// why the backend is not asked: only a Member who may read, for a world in
+// the map, gets a request sent.
+func (t *Tool) world(ctx context.Context, m store.Member) (store.FoundryRecap, outcome) {
 	recap, err := t.Store.GetFoundryRecap(ctx, store.RecapGroup)
-	if err != nil {
-		return nil, store.FoundryRecap{}, outcomeBackendFailed
+	switch {
+	case err != nil:
+		return store.FoundryRecap{}, outcomeBackendFailed
+	case !recap.MayRead(m):
+		return recap, outcomeNotReader
+	case recap.World == "":
+		return recap, outcomeNoWorld
+	case t.Campaigns[recap.World] == "":
+		return recap, outcomeNotInMap
+	case t.Get == nil:
+		return recap, outcomeBackendFailed
 	}
-	if !recap.MayRead(m) {
-		return nil, recap, outcomeNotReader
-	}
-	if recap.World == "" {
-		return nil, recap, outcomeNoWorld
-	}
-	if t.Campaigns[recap.World] == "" {
-		return nil, recap, outcomeNotInMap
-	}
-	if t.Get == nil {
-		return nil, recap, outcomeBackendFailed
-	}
-	bctx, cancel := context.WithTimeout(ctx, t.backendTimeout())
+	return recap, outcomeOK
+}
+
+// fetch reads at most limit+1 bytes of the backend's answer to path.
+func (t *Tool) fetch(ctx context.Context, path, email string, limit int64) ([]byte, outcome) {
+	ctx, cancel := context.WithTimeout(ctx, t.backendTimeout())
 	defer cancel()
-	res, err := t.Get(bctx, "/parties/"+recap.World, m.Email)
+	res, err := t.Get(ctx, path, email)
 	if err != nil {
-		return nil, recap, outcomeBackendFailed
+		return nil, outcomeBackendFailed
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusNotFound:
-		return nil, recap, outcomeNoExport
+		return nil, outcomeNoExport
 	case http.StatusOK:
 	default:
-		return nil, recap, outcomeBackendFailed
+		return nil, outcomeBackendFailed
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxPartyBody+1))
+	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil {
-		return nil, recap, outcomeBackendFailed
+		return nil, outcomeBackendFailed
+	}
+	return body, outcomeOK
+}
+
+func (t *Tool) decideParty(ctx context.Context, m store.Member) (*partyExport, store.FoundryRecap, outcome) {
+	recap, out := t.world(ctx, m)
+	if out != outcomeOK {
+		return nil, recap, out
+	}
+	body, out := t.fetch(ctx, "/parties/"+recap.World, m.Email, maxPartyBody)
+	if out != outcomeOK {
+		return nil, recap, out
 	}
 	if len(body) > maxPartyBody {
 		return nil, recap, outcomeMalformed
@@ -155,8 +175,11 @@ func (t *Tool) portrait(w http.ResponseWriter, r *http.Request) {
 		noPortrait(w)
 		return
 	}
-	if !t.still(w, r, recap.MayRead) {
+	if reader, ok := t.still(w, r, recap.MayRead); !reader {
 		t.log().Info("party portrait", "outcome", string(outcomeNotReader), "bytes", 0)
+		if ok {
+			noPortrait(w)
+		}
 		return
 	}
 	t.log().Info("party portrait", "outcome", string(outcomeOK), "bytes", len(img))
@@ -171,39 +194,13 @@ func (t *Tool) decidePortrait(ctx context.Context, m store.Member, exportID, por
 	if !exportIDPattern.MatchString(exportID) || !portraitIDPattern.MatchString(portraitID) {
 		return nil, store.FoundryRecap{}, outcomeMalformed
 	}
-	recap, err := t.Store.GetFoundryRecap(ctx, store.RecapGroup)
-	if err != nil {
-		return nil, store.FoundryRecap{}, outcomeBackendFailed
+	recap, out := t.world(ctx, m)
+	if out != outcomeOK {
+		return nil, recap, out
 	}
-	if !recap.MayRead(m) {
-		return nil, recap, outcomeNotReader
-	}
-	if recap.World == "" {
-		return nil, recap, outcomeNoWorld
-	}
-	if t.Campaigns[recap.World] == "" {
-		return nil, recap, outcomeNotInMap
-	}
-	if t.Get == nil {
-		return nil, recap, outcomeBackendFailed
-	}
-	bctx, cancel := context.WithTimeout(ctx, t.backendTimeout())
-	defer cancel()
-	res, err := t.Get(bctx, "/parties/"+recap.World+"/"+exportID+"/portraits/"+portraitID, m.Email)
-	if err != nil {
-		return nil, recap, outcomeBackendFailed
-	}
-	defer res.Body.Close()
-	switch res.StatusCode {
-	case http.StatusNotFound:
-		return nil, recap, outcomeNoExport
-	case http.StatusOK:
-	default:
-		return nil, recap, outcomeBackendFailed
-	}
-	img, err := io.ReadAll(io.LimitReader(res.Body, maxPortraitBytes+1))
-	if err != nil {
-		return nil, recap, outcomeBackendFailed
+	img, out := t.fetch(ctx, "/parties/"+recap.World+"/"+exportID+"/portraits/"+portraitID, m.Email, maxPortraitBytes)
+	if out != outcomeOK {
+		return nil, recap, out
 	}
 	if !validJPEG(img) {
 		return nil, recap, outcomeMalformed
@@ -232,13 +229,13 @@ func (t *Tool) allow(w http.ResponseWriter, r *http.Request) (store.Member, bool
 	return store.Member{}, false
 }
 
-func (t *Tool) still(w http.ResponseWriter, r *http.Request, may func(store.Member) bool) bool {
+// still asks who is asking a second time, once the backend has answered. It
+// answers the request itself when the Member can no longer use Foundry at
+// all. reader is false for a Member who lost only the place in the group, who
+// gets the answer of anyone who may not read.
+func (t *Tool) still(w http.ResponseWriter, r *http.Request, may func(store.Member) bool) (reader, ok bool) {
 	m, ok := t.allow(w, r)
-	if ok && !may(m) {
-		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Cabinet")
-		return false
-	}
-	return ok
+	return ok && may(m), ok
 }
 
 func writeNullParty(w http.ResponseWriter) {
