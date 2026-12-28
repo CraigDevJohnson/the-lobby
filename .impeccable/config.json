@@ -1,5 +1,8 @@
 {
   "buildPath": "comp",
+  "reports": {
+    "commit": true
+  },
   "detector": {
     "ignoreRules": [],
     "ignoreFiles": [],

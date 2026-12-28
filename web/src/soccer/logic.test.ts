@@ -7,6 +7,7 @@ import {
   allGames,
   checkTeamID,
   dailySupport,
+  deliveryFold,
   directScopeLabel,
   divisionLabels,
   downloadChoice,
@@ -14,12 +15,14 @@ import {
   earlierName,
   fieldName,
   gameSpan,
+  gameViewNote,
   gameWhen,
   googleAddLink,
   hasActiveDailyUpdate,
   hasNoGamesLeft,
   asksAgain,
   isLastKnown,
+  isTeamGamesOpen,
   takesAnswer,
   matchup,
   MAX_TEAMS,
@@ -28,6 +31,7 @@ import {
   outlookAddLink,
   overlappingGames,
   reduce,
+  rememberedFold,
   resultText,
   teamIDs,
   teamLink,
@@ -618,4 +622,43 @@ test("last known times never decide an overlap between live games", () => {
   };
   assert.equal(pairs(slot("other", "18:15", "19:00")), 0);
   assert.equal(pairs(slot("other", "20:15", "21:00")), 1);
+});
+
+test("Team lists follow the selection size until the person opens or closes them", () => {
+  assert.equal(isTeamGamesOpen(comets.id, 1, {}), true);
+  assert.equal(isTeamGamesOpen(comets.id, 2, {}), false);
+
+  const opened = { [comets.id]: true, [owls.id]: false };
+  assert.equal(isTeamGamesOpen(comets.id, 3, opened), true);
+  assert.equal(isTeamGamesOpen(owls.id, 1, opened), false);
+  assert.equal(isTeamGamesOpen("333333", 3, opened), false);
+});
+
+test("the game view explains shared totals and earlier games even with every list closed", () => {
+  const past = game("past", false);
+  const future = game("future", true);
+  const games = allGames([{ games: [past, future] }, { games: [past] }]);
+  assert.equal(gameViewNote(games, true, "remaining"), "Shared games count once in the total. 1 earlier game hidden.");
+  assert.equal(gameViewNote(games, true, "all"), "Shared games count once in the total. 1 earlier game included.");
+  assert.equal(gameViewNote([future], false, "remaining"), "");
+  assert.equal(gameViewNote([future], false, "all"), "No earlier games.");
+  assert.equal(gameViewNote([], false, "all"), "");
+});
+
+test("Remembered teams folds with a selection but exposes notices and confirmations", () => {
+  const saved = { rememberedCount: 4, selectedCount: 1, needsAttention: false, userOpen: false };
+  assert.deepEqual(rememberedFold(saved), { foldable: true, open: false });
+  assert.deepEqual(rememberedFold({ ...saved, userOpen: true }), { foldable: true, open: true });
+  assert.deepEqual(rememberedFold({ ...saved, selectedCount: 0 }), { foldable: false, open: true });
+  assert.deepEqual(rememberedFold({ ...saved, rememberedCount: 0 }), { foldable: false, open: true });
+  assert.deepEqual(rememberedFold({ ...saved, needsAttention: true }), { foldable: false, open: true });
+});
+
+test("Get your calendar folds only when both choices are resolved, not while editing or in manage-only mode", () => {
+  assert.deepEqual(deliveryFold({ calendar: null, method: null, editing: false }), { canFold: false, folded: false });
+  assert.deepEqual(deliveryFold({ calendar: "apple", method: null, editing: false }), { canFold: false, folded: false });
+  assert.deepEqual(deliveryFold({ calendar: null, method: "link", editing: false }), { canFold: false, folded: false });
+  assert.deepEqual(deliveryFold({ calendar: "apple", method: "link", editing: false }), { canFold: true, folded: true });
+  assert.deepEqual(deliveryFold({ calendar: "apple", method: "link", editing: true }), { canFold: true, folded: false });
+  assert.deepEqual(deliveryFold({ manageOnly: true, calendar: "google", method: "google", editing: false }), { canFold: false, folded: false });
 });

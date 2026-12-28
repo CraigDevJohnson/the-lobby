@@ -28,6 +28,10 @@
 // /api/foundry/recap/draft. Any status from 200 to 599 will do. Nothing else
 // is answered that way, and the site never sees those requests.
 //
+// google-connected and icloud-connected take account (a .test address) and
+// daily (on or off). Only the provider's status GET gets this answer, until
+// the corresponding -forwarded or -page control.
+//
 // A recipe can also make it take only a few requests at a time, as the site's
 // Lambda does: POST /cdn-cgi/stand-in/limit?at=5&hold=1000, sent the same way,
 // until POST /cdn-cgi/stand-in/limit-off. It then forwards five requests at a
@@ -399,6 +403,7 @@ const routeByKnob = {
   draft: "/api/foundry/recap/draft",
 };
 const errorStatusByRoute = new Map();
+const connectedByRoute = new Map();
 
 // The limit a recipe set, or null: how many of its slots are taken, and how
 // many more have answered before.
@@ -451,14 +456,31 @@ function turn(name, query) {
     spoiled.set(file, [...(spoiled.get(file) ?? []), { way: name, times }]);
     return { did: "spoils a file", file, way: name, times };
   }
-  const [, which, action] = /^([a-z]+)-(page|forwarded)$/.exec(name) || [];
+  const [, which, action] = /^([a-z]+)-(page|connected|forwarded)$/.exec(name) || [];
   const path = Object.hasOwn(routeByKnob, which || "") ? routeByKnob[which] : null;
+  if (action === "connected" && (which === "google" || which === "icloud")) {
+    const account = query.get("account") ?? "";
+    const daily = query.get("daily");
+    if (!invented(account) || (daily !== "on" && daily !== "off")) return null;
+    errorStatusByRoute.delete(path);
+    connectedByRoute.set(path, {
+      available: true,
+      connected: true,
+      account,
+      calendars: [{ id: "practice", name: "Practice" }, { id: "games", name: "Game days" }],
+      calendar_id: "games",
+      daily: daily === "on",
+    });
+    return { did: `shows a connected calendar for ${path}`, daily };
+  }
   const status = Number(query.get("status"));
   if (path && action === "page" && Number.isInteger(status) && status >= 200 && status <= 599) {
+    connectedByRoute.delete(path);
     errorStatusByRoute.set(path, status);
     return { did: `answers ${path} with its own page`, status };
   }
   if (path && action === "forwarded") {
+    connectedByRoute.delete(path);
     errorStatusByRoute.delete(path);
     return { did: `forwards ${path} again` };
   }
@@ -580,6 +602,13 @@ async function answer(req, res) {
     if (!here && asked === "POST login") return await login(req, res);
     page(res, 404, "Not found", "<h1>The stand-in does not answer this Cloudflare address</h1>");
     log(req, "does not answer this address");
+    return;
+  }
+  const calendar = connectedByRoute.get(pathname);
+  if (calendar && req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(calendar));
+    log(req, "showed a connected calendar fixture");
     return;
   }
   const errorPage = errorStatusByRoute.get(pathname);

@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useFocusNext } from "../minecraft/focusNext";
 import { createLink, downloadCalendar, ToolError, type FailureKind, type CalendarStatus } from "./api";
 import { ConnectedCalendar, type CalendarAction } from "./ConnectedCalendar";
 import {
   allGames,
+  deliveryFold,
   directScopeLabel,
   downloadChoice,
   googleAddLink,
@@ -12,18 +14,40 @@ import {
   plural,
   teamsKey,
   webcal,
+  type DeliveryCalendar,
+  type DeliveryMethod as Method,
   type Picks,
 } from "./logic";
 import { Dots, Icon, LeagueDown, ToolDown } from "./parts";
 
-export type Calendar = "apple" | "google" | "outlook";
-type Method = "link" | "file" | "google" | "icloud";
+export type Calendar = DeliveryCalendar;
 
 const CALENDARS: { id: Calendar; name: string }[] = [
   { id: "apple", name: "Apple Calendar" },
   { id: "google", name: "Google Calendar" },
   { id: "outlook", name: "Outlook" },
 ];
+
+const METHODS: Record<Method, { title: string; about: string }> = {
+  google: {
+    title: "Add to Google Calendar",
+    about: "Add your checked games now, or turn on daily updates for your remembered teams.",
+  },
+  icloud: {
+    title: "Add to iCloud Calendar",
+    about: "Add your checked games now, or turn on daily updates for your remembered teams.",
+  },
+  link: {
+    title: "Session link",
+    about:
+      "Subscribe to all games for your chosen Teams in this league Session, including games posted later. Use a new link for the next Session.",
+  },
+  file: {
+    title: "Download .ics",
+    about:
+      "Save a one-time copy of your selected games. Imported events won’t receive later schedule changes. Importing again may create duplicates.",
+  },
+};
 
 // What must be true before starting, shown above the action. These are the
 // limits each calendar's own instructions state; none of it has been proved
@@ -173,6 +197,7 @@ export function Delivery({
 }) {
   const [chosenCalendar, setCalendar] = useState<Calendar | null>(googleBack ? "google" : null);
   const [preferredMethod, setMethod] = useState<Method | null>(owner && googleBack ? "google" : null);
+  const [editing, setEditing] = useState(false);
   // Connected calendar offers only the calendars The Lobby can add to
   // itself, and picks one when there is nothing to choose between.
   const manageCalendars = CALENDARS.filter((c) =>
@@ -196,6 +221,7 @@ export function Delivery({
     : preferredMethod === "google" && google?.available === false
       ? null
       : preferredMethod ?? defaultMethod;
+  const fold = deliveryFold({ manageOnly, calendar, method, editing });
   // Straight into the Member's own calendar, with no steps to follow.
   const direct = method === "google" || method === "icloud";
   const status = method === "google" ? google : icloud;
@@ -204,6 +230,14 @@ export function Delivery({
   const [calendarAction, setCalendarAction] = useState<CalendarAction>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const linkField = useRef<HTMLInputElement>(null);
+  const changeButton = useRef<HTMLButtonElement>(null);
+  const choices = useRef<HTMLDivElement>(null);
+  const navigating = useRef(false);
+  const focusNext = useFocusNext();
+
+  useLayoutEffect(function focusAfterProviderCheck() {
+    if (fold.folded && choices.current?.contains(document.activeElement)) changeButton.current?.focus();
+  }, [fold.folded]);
 
   const teams = picks.teams;
   const key = teamsKey(teams);
@@ -450,68 +484,129 @@ export function Delivery({
     );
   }
 
+  const calendarName = CALENDARS.find((c) => c.id === calendar)?.name;
+  const methodInfo = method ? METHODS[method] : null;
+
+  const methods: Method[] = defaultMethod ? [defaultMethod, "link", "file"] : ["link", "file"];
+
+  function finishChoosing() {
+    setEditing(false);
+    focusNext(() => changeButton.current);
+  }
+
   return (
     <section id="get-your-calendar" className="soccer-card soccer-deliver" aria-labelledby="deliver-title">
       <h2 id="deliver-title" className="soccer-card-title soccer-task-title">
         <span className="tool-step" aria-hidden="true">3</span>
         <span>Get your calendar</span>
       </h2>
-      <p className="soccer-help">{owner
-        ? "Choose the calendar where you want your games."
-        : "No Lobby sign-in needed. Your calendar provider may ask you to sign in."}</p>
+      <div className="soccer-chosen" data-chosen={fold.canFold || undefined}>
+        <div className="soccer-chosen-current" role="status">
+          {fold.canFold && calendarName && methodInfo && (
+            <p className="soccer-chosen-value">
+              <span className="visually-hidden">Current choice: </span>
+              {direct ? methodInfo.title : `${calendarName} · ${methodInfo.title}`}
+            </p>
+          )}
+        </div>
+        {fold.canFold && (
+          <button
+            ref={changeButton}
+            type="button"
+            className="soccer-link soccer-change"
+            aria-expanded={editing}
+            aria-controls="delivery-choices"
+            aria-disabled={calendarAction !== null || undefined}
+            onClick={() => {
+              if (calendarAction !== null) return;
+              if (editing) {
+                setEditing(false);
+                return;
+              }
+              setEditing(true);
+              focusNext(() => choices.current?.querySelector<HTMLInputElement>('input[name="calendar"]:checked'));
+            }}
+          >
+            {editing ? "Done" : "Change"}
+          </button>
+        )}
+      </div>
 
-      <fieldset className="soccer-choice" disabled={calendarAction !== null}>
-        <legend className="soccer-label">Your calendar</legend>
-        <div className="soccer-options soccer-options-calendars">
-          {CALENDARS.map((c) => (
-            <label key={c.id} className="soccer-option">
-              <input
-                type="radio"
-                name="calendar"
-                value={c.id}
-                checked={calendar === c.id}
-                onChange={() => {
-                  setCalendar(c.id);
-                  if (owner || direct) setMethod(null);
+      {fold.folded && methodInfo && <p className="soccer-hint">{methodInfo.about}</p>}
+
+      <div
+        ref={choices}
+        id="delivery-choices"
+        hidden={fold.folded}
+        onPointerDown={() => { navigating.current = false; }}
+        onKeyDown={(e) => {
+          // Arrow keys move through a native radio group. Leave every option
+          // reachable until the person confirms their choice.
+          navigating.current = e.key.startsWith("Arrow");
+          if (calendarAction !== null || !fold.canFold) return;
+          const confirms = (e.key === "Enter" || e.key === " ") && e.target instanceof HTMLInputElement && e.target.checked;
+          if (e.key === "Escape" || confirms) {
+            e.preventDefault();
+            finishChoosing();
+          }
+        }}
+        onKeyUp={() => { navigating.current = false; }}
+        onClick={(e) => {
+          if (!(e.target instanceof HTMLInputElement) || calendarAction !== null) return;
+          const newCalendar = e.target.name === "calendar" && e.target.value !== calendar;
+          const methodChosenFirst = calendar === null && method !== null;
+          if (navigating.current || (newCalendar && !methodChosenFirst)) setEditing(true);
+          else finishChoosing();
+        }}
+      >
+        <p className="soccer-help">
+          {owner
+            ? "Choose the calendar where you want your games."
+            : "No Lobby sign-in needed. Your calendar provider may ask you to sign in."}
+        </p>
+        <fieldset className="soccer-choice" disabled={calendarAction !== null}>
+          <legend className="soccer-label">Your calendar</legend>
+          <div className="soccer-options soccer-options-calendars">
+            {CALENDARS.map((c) => (
+              <label key={c.id} className="soccer-option">
+                <input
+                  type="radio"
+                  name="calendar"
+                  value={c.id}
+                  checked={calendar === c.id}
+                  onChange={() => {
+                    setCalendar(c.id);
+                    if (calendar && (owner || direct)) setMethod(null);
+                    setOutcome(null);
+                  }}
+                />
+                <span className="soccer-option-name">{c.name}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="soccer-choice" disabled={calendarAction !== null}>
+          <legend className="soccer-label">How you want it</legend>
+          <div className="soccer-options">
+            {methods.map((value) => (
+              <MethodOption
+                key={value}
+                value={value}
+                checked={method === value}
+                busy={calendarAction !== null}
+                onChoose={() => {
+                  setMethod(value);
                   setOutcome(null);
                 }}
               />
-              <span className="soccer-option-name">{c.name}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset className="soccer-choice" disabled={calendarAction !== null}>
-        <legend className="soccer-label">How you want it</legend>
-        <div className="soccer-options">
-          {googleOffered && (
-            <MethodOption value="google" title="Add to Google Calendar" checked={method === "google"} busy={calendarAction !== null}
-              onChoose={() => { setMethod("google"); setOutcome(null); }}>
-              Add your checked games now, or turn on daily updates for your remembered teams.
-            </MethodOption>
-          )}
-          {icloudOffered && (
-            <MethodOption value="icloud" title="Add to iCloud Calendar" checked={method === "icloud"} busy={calendarAction !== null}
-              onChoose={() => { setMethod("icloud"); setOutcome(null); }}>
-              Add your checked games now, or turn on daily updates for your remembered teams.
-            </MethodOption>
-          )}
-          <MethodOption value="link" title="Session link" checked={method === "link"} busy={calendarAction !== null}
-            onChoose={() => { setMethod("link"); setOutcome(null); }}>
-            Subscribe to all games for your chosen Teams in this league Session, including games posted later. Use a new
-            link for the next Session.
-          </MethodOption>
-          <MethodOption value="file" title="Download .ics" checked={method === "file"} busy={calendarAction !== null}
-            onChoose={() => { setMethod("file"); setOutcome(null); }}>
-            Save a one-time copy of your selected games. Imported events won’t receive later schedule changes. Importing
-            again may create duplicates.
-          </MethodOption>
-        </div>
-        <p className="soccer-hint">
-          A Session is one run of league play. The games you check apply to one-time copies.
-        </p>
-      </fieldset>
+            ))}
+          </div>
+          <p className="soccer-hint">
+            A Session is one run of league play. The games you check apply to one-time copies.
+          </p>
+        </fieldset>
+      </div>
 
       {(!calendar || !method) && (
         <p className="soccer-next">
@@ -582,7 +677,7 @@ export function Delivery({
               {current && (
                 <div className="soccer-linkbox">
                   <label className="soccer-label" htmlFor="session-link">
-                    Session link for {names}
+                    Session link<span className="visually-hidden"> for {names}</span>
                   </label>
                   <input
                     ref={linkField}
@@ -655,7 +750,7 @@ export function Delivery({
           {/* How to finish in the calendar app, below the action that starts it. */}
           {!direct && teams.length > 0 && (
             <div className="soccer-setup">
-              <p className="soccer-label soccer-setup-title">In {CALENDARS.find((c) => c.id === calendar)?.name}</p>
+              <p className="soccer-label soccer-setup-title">In {calendarName}</p>
               <ol className="soccer-steps" role="list">
                 {(method === "file" ? FILE_STEPS : LINK_STEPS)[calendar].map((step, i) => (
                   <li key={i}>{step}</li>
@@ -712,19 +807,16 @@ function ProviderAdd({ title, href, children }: { title: string; href: string; c
 // anywhere on the box still chooses it.
 function MethodOption({
   value,
-  title,
   checked,
   busy,
   onChoose,
-  children,
 }: {
   value: Method;
-  title: string;
   checked: boolean;
   busy: boolean;
   onChoose: () => void;
-  children: ReactNode;
 }) {
+  const { title, about } = METHODS[value];
   const inputId = `method-${value}`;
   const aboutId = `${value}-about`;
   return (
@@ -736,13 +828,21 @@ function MethodOption({
         document.getElementById(inputId)?.click();
       }}
     >
-      <input id={inputId} type="radio" name="method" value={value} checked={checked} onChange={onChoose} aria-describedby={aboutId} />
+      <input
+        id={inputId}
+        type="radio"
+        name="method"
+        value={value}
+        checked={checked}
+        onChange={onChoose}
+        aria-describedby={aboutId}
+      />
       <span className="soccer-option-body">
         <label className="soccer-option-name" htmlFor={inputId}>
           {title}
         </label>
         <span id={aboutId} className="soccer-option-about">
-          {children}
+          {about}
         </span>
       </span>
     </div>
