@@ -26,7 +26,7 @@ flowchart LR
 
 Two consequences:
 
-- Cloudflare caches the app files, but the Site Lambda still serves about half of the requests for them. In the eight days to December 24, 2026, 734 of 1,364 missed the cache, crawlers and tests included. A page has to open when Cloudflare holds none of its files (ADR 0003).
+- Cloudflare caches the app files. After the smoke test passes, each [deploy](pipeline.md#on-main) requests every file under `/assets/` through Cloudflare to warm the cache. In the eight days to December 24, 2026, 734 of 1,364 missed the cache, crawlers and tests included. A page has to open when Cloudflare holds none of its files (ADR 0003).
 - The browser is never trusted. It *shows* Member sections because the server told it the role, but every Member action is checked again on the server using the Sign-in session cookie.
 
 The [bootstrap root](../infra/bootstrap/cloudflare.tf) sets [Smart Tiered Cache](https://developers.cloudflare.com/cache/how-to/tiered-cache/) to `on` for the `craigdevjohnson.com` zone. A separate `bootstrap` apply with the Owner's approval turns it on for dev and production together. When a Cloudflare location lacks a cached app file, it asks an upper tier. Only if that tier also misses does it fetch the file from the Site Lambda.

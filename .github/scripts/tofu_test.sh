@@ -233,16 +233,18 @@ cat >"$work/bin/curl" <<'STUB'
 #!/usr/bin/env bash
 set -eu
 echo "$*" >>"$STUB_CURL_LOG"
-url=${!#} out=/dev/null format='' loud=''
+url=${!#} out=/dev/null format='' loud='' header=''
 while [ $# -gt 1 ]; do
   case "$1" in
     -o) out=$2; shift ;;
     -w) format=$2; shift ;;
+    -H) header=$2; shift ;;
     -sS) loud=yes ;;
   esac
   shift
 done
-code=200 type='text/html; charset=utf-8' cache=no-store mitigated='' redirect='' text=''
+echo "$url${header:+ $header}" >>"$STUB_CURL_LOG.requests"
+code=200 type='text/html; charset=utf-8' cache=no-store mitigated='' redirect='' text='' cf=''
 immutable='public, max-age=31536000, immutable'
 case "$url" in
   https://dev.example.test/healthz)
@@ -267,7 +269,9 @@ case "$url" in
     text="<script src=\"/assets/${STUB_SCRIPT:-index-$name.js}\"></script><script>/cdn-cgi/challenge-platform/</script>"
     ;;
   https://dev.example.test/assets/index-new-_1.js) type='text/javascript' cache=${STUB_CACHE:-$immutable} ;;
-  https://dev.example.test/assets/*) code=404 type=text/plain ;;
+  https://dev.example.test/assets/fonts/test.woff2) cf=HIT ;;
+  https://dev.example.test/assets/offline.js) exit 7 ;;
+  https://dev.example.test/assets/*) code=404 type=text/plain cf='STUB-PRIVATE' text='STUB-BODY' ;;
   'https://dev.example.test/soccer/link/smoke-check!.ics')
     code=404 type=application/json text='{"code":"invalid_link","message":"this calendar link is not valid"}'
     case "${STUB_LINK:-}" in
@@ -286,6 +290,7 @@ format=${format//'%{content_type}'/$type}
 format=${format//'%{redirect_url}'/$redirect}
 format=${format//'%header{cache-control}'/$cache}
 format=${format//'%header{cf-mitigated}'/$mitigated}
+format=${format//'%header{cf-cache-status}'/$cf}
 printf '%s' "$format"
 STUB
 cat >"$work/bin/sleep" <<'STUB'
@@ -348,4 +353,31 @@ smoke_refuses STUB_LINK=header-only 'Cloudflare challenged the request'
 smoke_refuses STUB_LINK=body 'Cloudflare challenged the request'
 smoke_refuses STUB_LINK=blocked 'check Browser Integrity Check and Bot Fight Mode'
 smoke_refuses STUB_LINK=other 'answered 404 to a calendar app'
+
+cat >"$work/assets.txt" <<'ASSETS'
+assets/missing.css
+assets/../STUB-PRIVATE
+assets/offline.js
+https://elsewhere.example.test/STUB-PRIVATE
+assets/fonts/test.woff2
+ASSETS
+: >"$STUB_CURL_LOG.requests"
+out=$(bash "$here/warm-assets.sh" https://dev.example.test "$work/assets.txt" 2>&1) ||
+  fail "a warm-up warning failed the deploy"
+diff -u - "$STUB_CURL_LOG.requests" <<'REQUESTS' || fail "unexpected warm-up requests"
+https://dev.example.test/assets/missing.css
+https://dev.example.test/assets/missing.css Origin: https://dev.example.test
+https://dev.example.test/assets/offline.js
+https://dev.example.test/assets/offline.js Origin: https://dev.example.test
+https://dev.example.test/assets/fonts/test.woff2
+https://dev.example.test/assets/fonts/test.woff2 Origin: https://dev.example.test
+REQUESTS
+says '::warning::https://dev.example.test/assets/missing.css: 404'
+says '::warning::https://dev.example.test/assets/offline.js: 000'
+says 'https://dev.example.test/assets/fonts/test.woff2: 200 cf-cache-status: HIT'
+[[ $out != *STUB-* ]] || fail "warm-up printed private data"
+
+out=$(bash "$here/warm-assets.sh" https://dev.example.test "$work/missing" 2>&1) ||
+  fail "a missing list failed the deploy"
+says '::warning::'
 echo "tofu_test: ok"
