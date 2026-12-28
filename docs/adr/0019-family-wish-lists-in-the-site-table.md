@@ -13,11 +13,23 @@ Each list has its own record. The wishes array stores the editor's order. The si
 
 An editor can enable sharing for one list. The URL fragment holds a random token. The browser sends the token in the API request body to keep it out of request paths and referrers. A record keyed by the token digest points to the list. The site confirms that the token is still active on the list and that a personal list's recipient still has the `wish` grant. Replacing or revoking a link updates both records in one transaction. The public response includes notes only when the editor opts in. Shared responses request no caching and no search indexing.
 
-Each wish can request between one and ten units. A new wish saved without a quantity requests one. An edit that omits quantity keeps the saved value. The list record keeps purchase counts by wish and by opaque buyer key. The key comes from the purchasing Member's membership or the guest's browser cookie. A stored mark from before quantities were introduced represents one unit. Shoppers see the total and their own count. The recipient's signed-in response omits purchase information.
+Each wish can request between one and ten units. A new wish saved without a quantity requests one. An edit that omits quantity keeps the saved value. The list record keeps purchase counts by wish and by opaque buyer key. The key comes from the purchasing Member's membership and a secret outside the table, or from the guest's browser cookie. A stored mark from before quantities were introduced represents one unit. Shoppers see the total and their own count. The recipient's signed-in response omits purchase information.
 
 Purchase writes advance a separate revision from list and share edits. Conditional writes protect against concurrent purchases, edits, and link changes. If an editor lowers the requested quantity below the total already purchased, the wish shows as purchased. Shoppers can still reduce or undo their own purchases. Removing a wish drops its purchases in the same write. Revoking a link leaves the purchases in place.
 
 The table keeps purchase marks as strings. Single-unit marks keep the original buyer key format. Other marks use a versioned string so a revert can still read the list and preserve purchases. The previous version shows a versioned mark as purchased, with no undo action. If it writes a list, that list's requested quantities revert to one.
+
+## Buyer keys
+
+On 2026-12-27 we chose HMAC-SHA-256 for a Member's purchase marks and holds. The input stays `member\x00` followed by the normalized email address, a zero byte and the membership generation. The result stays in lowercase hexadecimal. A guest's key still comes from the random secret in their browser cookie.
+
+The table contains the email and generation. With the old SHA-256 key, a reader could match them to purchases. After the rewrite, the table alone cannot identify a current Member's marks. An administrator who can also read the secret can still match them.
+
+Craig creates a different 32-byte secret for each environment by hand in Parameter Store. OpenTofu would keep a copy in state. The SecureString is the only copy. We do not rotate it. Never delete or overwrite it. Losing it leaves purchases visible to shoppers but prevents Members from changing or undoing their previous marks.
+
+The site recognizes the old key for reads and writes Member changes under the new key. After deployment the Owner runs `site wish rekey` to move current Members' marks and holds. It adds units and keeps the later hold end when both keys exist. It leaves guests and removed Members alone.
+
+A revert loses no marks. The earlier site sees rewritten purchases as someone else's, offers no undo and counts rewritten holds as someone else's until they end. It writes new marks under the old key. Run the command again after rolling forward.
 
 ## Moving a wish between lists
 

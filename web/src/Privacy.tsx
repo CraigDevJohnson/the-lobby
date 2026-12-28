@@ -130,8 +130,10 @@ const TOPICS = [
         </p>
         <p>
           The Lobby keeps an identifier with each purchase mark so the shopper can undo it. For guests, a cookie
-          identifies the browser. The cookie lasts up to a year and renews when you use a share link. Shoppers see
-          the mark without the buyer’s identity. The recipient’s signed-in view hides purchase marks.
+          identifies the browser. The cookie lasts up to a year and renews when you use a share link. For a signed-in
+          shopper, the identifier is made from their membership and a secret The Lobby keeps apart from its records,
+          so the records alone don't show who bought a gift. Craig runs the site and could work it out by using both.
+          He doesn't look. Shoppers see the mark without the buyer’s identity. The recipient’s signed-in view hides purchase marks.
         </p>
         <p>
           A signed-in shopper can hold one unit of a wish for 24 hours. The Lobby keeps an identifier with the hold
