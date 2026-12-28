@@ -678,6 +678,79 @@ run "a_foundry_controller_alias_is_accepted" {
   }
 }
 
+run "no_foundry_campaigns_by_default" {
+  command = plan
+
+  assert {
+    condition     = !contains(keys(aws_lambda_function.server.environment[0].variables), "FOUNDRY_CAMPAIGNS")
+    error_message = "Without a map the Lambda must get no FOUNDRY_CAMPAIGNS."
+  }
+}
+
+run "foundry_campaigns_reach_the_lambda" {
+  command = plan
+
+  variables {
+    foundry_campaigns = jsonencode({ test-world = "The Test Campaign", other = "A \"Quoted\" Name" })
+    foundry_join_url  = "https://foundry.example.net/join"
+  }
+
+  assert {
+    condition     = aws_lambda_function.server.environment[0].variables["FOUNDRY_CAMPAIGNS"] == var.foundry_campaigns && aws_lambda_function.server.environment[0].variables["FOUNDRY_JOIN_URL"] == var.foundry_join_url
+    error_message = "The campaign map and the join link must both reach the Lambda."
+  }
+}
+
+run "foundry_campaigns_reject_invalid_json" {
+  command = plan
+
+  variables {
+    foundry_campaigns = "{"
+  }
+
+  expect_failures = [var.foundry_campaigns]
+}
+
+run "foundry_campaigns_reject_arrays" {
+  command = plan
+
+  variables {
+    foundry_campaigns = jsonencode(["An invented name"])
+  }
+
+  expect_failures = [var.foundry_campaigns]
+}
+
+run "foundry_campaigns_reject_bad_ids" {
+  command = plan
+
+  variables {
+    foundry_campaigns = jsonencode({ "-invalid" = "An invented name" })
+  }
+
+  expect_failures = [var.foundry_campaigns]
+}
+
+run "foundry_campaigns_reject_non_string_names" {
+  command = plan
+
+  variables {
+    foundry_campaigns = jsonencode({ test-world = 12 })
+  }
+
+  expect_failures = [var.foundry_campaigns]
+}
+
+run "foundry_campaigns_reject_duplicate_ids" {
+  command = plan
+
+  variables {
+    foundry_campaigns = "{\"test-world\":\"One\",\"test-world\":\"Two\"}"
+  }
+
+  expect_failures = [var.foundry_campaigns]
+}
+
 run "no_foundry_join_page_by_default" {
   command = plan
 

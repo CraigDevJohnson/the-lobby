@@ -52,6 +52,7 @@ No AWS keys. Each job signs in to AWS with a short-lived token that GitHub issue
 | `CLOUDFLARE_API_TOKEN_READ_ONLY` | secret | A second Cloudflare token with read permissions only | Plan |
 | `ORIGIN_SECRET_DEV` | secret | The secret header value Cloudflare adds and the dev site checks | Plan, Deploy dev |
 | `ORIGIN_SECRET_PROD` | environment secret, in `production` | The same for production | Deploy production |
+| `FOUNDRY_CAMPAIGNS` | secret | Optional [world ID to campaign name map](foundry-backend.md#campaign-names). Both controllers watch the same host, so dev and production share it. | Plan, Deploy dev, Deploy production |
 | `KIDS_DOH_URL` | secret | The Kids Gateway location's DNS over HTTPS endpoint, from the Zero Trust root's `kids_doh_url` output (`infra/zero-trust`); shared by both environments | Plan, Deploy dev, Deploy production |
 | `ADULTS_DOH_URL` | secret | The Adults location's endpoint, the root's `adults_doh_url` output | Plan, Deploy dev, Deploy production |
 | `GATEWAY_ROOT_CA_PEM` | variable | The Gateway root certificate as PEM, the root's `gateway_root_ca_pem` output | Plan, Deploy dev, Deploy production |
@@ -65,7 +66,7 @@ Plan and each Deploy job read the [shared Family devices access list](../infra/R
 
 Each origin secret lives in three places that must agree: GitHub (`ORIGIN_SECRET_<ENV>`, for the deploy that gives it to the Lambda), the environment's `secrets.auto.tfvars` where one is kept, and `infra/bootstrap`'s `origin_secrets`, from which Cloudflare's header rule gets it (ADR 0008). The last two sit in private input files, `secrets.auto.tfvars` and `bootstrap.auto.tfvars`, which `task infra:inputs:pull` and `task infra:inputs:push` carry between a checkout and the state bucket (ADR 0016, `infra/README.md`). Rotating one means all three, then a `bootstrap` apply and a deploy, and a push of the files that changed.
 
-The `CI` workflow reads none of these. The `Plan` workflow reads the read-only token, the dev origin secret, the three profile settings and the planner role. Each deploy job reads only its own environment's secret and role, plus the token and the three profile settings.
+The `CI` workflow reads none of these. `Plan` reads the read-only token, the dev origin secret and the planner role. Each deploy job reads its own environment's origin secret, token and role. All three jobs also read the profile settings and the optional Foundry campaign map.
 
 The two GitHub environments: `dev` has no reviewers; `production` requires Craig's approval. Only `main` may use `dev` (its deployment branches and tags rule). Without that rule, a branch pushed to this repository could add its own job that names `environment: dev` and get the dev deployer role and `CLOUDFLARE_API_TOKEN` without a merge, and that token can read production's origin secret from the zone's Transform Rule (see below). Both are under Settings, Environments; check the rule with the two commands below. The first prints `null` when any branch or tag may use `dev`; it shows only whether a list is in force, so the second prints the list, which should be exactly `branch main`.
 

@@ -128,10 +128,6 @@ resource "aws_lambda_function" "server" {
   reserved_concurrent_executions = var.reserved_concurrent_executions
   publish                        = true
 
-  # The Tool backends' addresses and signing overrides join the site's own
-  # settings when a backend is connected (locals.tf), Foundry's join page
-  # when it is set, and the family devices page's audience and profile
-  # settings when they are (ADR 0010).
   environment {
     variables = merge({
       SITE_ENV           = var.environment
@@ -143,7 +139,7 @@ resource "aws_lambda_function" "server" {
       GOOGLE_PARAMETERS  = local.google_parameters
       SMTP_PARAMETERS    = local.smtp_parameters
       INVITE_FROM        = local.invite_from
-    }, local.backend_environment, local.join_environment, local.devices_environment)
+    }, local.backend_environment, local.foundry_environment, local.devices_environment)
   }
 
   depends_on = [
