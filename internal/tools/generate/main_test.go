@@ -33,6 +33,31 @@ func TestGeneratePreservesToolOrderAndPageFiles(t *testing.T) {
 	}
 }
 
+func TestToolCanOpenAnotherToolsPage(t *testing.T) {
+	alias := strings.Replace(input, `"includes":"chess"`, `"includes":"chess","opens":"chess"`, 1)
+	alias = strings.Replace(alias, `,"arbiter":{"file":"judge.html","path":"/play/judge"}`, "", 1)
+	src, err := generate([]byte(alias))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, entry, ok := strings.Cut(string(src), `ID: "arbiter"`)
+	if !ok || !strings.Contains(entry, `Path: "/play/judge"`) || !strings.Contains(entry, `Redirect: "/play"`) ||
+		!strings.Contains(entry, `Includes: "chess"`) || strings.Contains(entry, ".html") {
+		t.Fatalf("expected a redirect and the original grant:\n%s", src)
+	}
+	for _, bad := range []string{
+		strings.Replace(alias, `"opens":"chess"`, `"opens":"missing"`, 1),
+		strings.Replace(alias, `"opens":"chess"`, `"opens":"arbiter"`, 1),
+		strings.Replace(alias, `"href":"/play/judge"`, `"href":"/play"`, 1),
+		strings.Replace(input, `"includes":"chess"`, `"opens":"chess"`, 1),
+		strings.Replace(strings.Replace(alias, `"pages":{`, `"pages":{"welcome":{"path":"/","file":"welcome.html"},`, 1), `"opens":"chess"`, `"opens":"welcome"`, 1),
+	} {
+		if _, err := generate([]byte(bad)); err == nil {
+			t.Errorf("accepted invalid redirect: %s", bad)
+		}
+	}
+}
+
 func TestGenerateRejectsIncompleteRegistrations(t *testing.T) {
 	for _, tc := range []struct{ old, replacement, want string }{
 		{`"tools":[`, `"tools":[null,`, "web/src/tools.ts"},

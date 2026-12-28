@@ -72,6 +72,11 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get(AccountPath, h.account)
 	for _, tool := range tools.All {
 		r.Get(tool.Path, func(w http.ResponseWriter, r *http.Request) {
+			if tool.Redirect != "" {
+				w.Header().Set("Cache-Control", "no-store")
+				http.Redirect(w, r, tool.Redirect, http.StatusSeeOther)
+				return
+			}
 			file := tool.File
 			if tool.ID == "soccer" && sentSession(r) {
 				file = soccerMemberPage
@@ -306,6 +311,9 @@ func returnTo(r *http.Request) string {
 	}
 	for _, tool := range tools.All {
 		if next == tool.Path {
+			if tool.Redirect != "" {
+				return tool.Redirect
+			}
 			return next
 		}
 		if tool.ID == "minecraft-admin" && strings.HasPrefix(next, tool.Path+"#") && minecraftTarget.MatchString(u.Fragment) {

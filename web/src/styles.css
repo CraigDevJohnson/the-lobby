@@ -7708,12 +7708,7 @@ label.soccer-game {
   outline-offset: 6px;
 }
 
-/* Until the first answer, the card keeps the room that answer takes in the
-   usual states, so Check again and what follows the card stay put when it
-   lands: a state of two lines, when it was checked and the meaning, and on
-   Foundry Admin Start Foundry. A state on one line, or Stop Foundry in
-   place of Start, leaves the card a line or so shorter. On Foundry Admin
-   the host's times add their lines when they come. */
+/* Reserve room for the answer and, for an admin, the server control. */
 .fd-state-checking {
   min-height: 2.1em;
 }
@@ -7777,7 +7772,7 @@ label.soccer-game {
   text-wrap: pretty;
 }
 
-/* When the host came on and when it will stop by itself, on Foundry Admin:
+/* When the host came on and when it will stop by itself, for admins:
    facts like the time above the meaning line, so they are set the same. */
 .fd-host-times {
   margin-top: 0.75rem;
@@ -7790,17 +7785,6 @@ label.soccer-game {
 
 .fd-host-times p + p {
   margin-top: 0.25rem;
-}
-
-/* A text link, not a button face: it goes to the page that starts Foundry
-   and starts nothing itself. It keeps a full touch target. */
-.fd-admin-link {
-  display: flex;
-  align-items: center;
-  width: fit-content;
-  min-height: 2.75rem;
-  margin-top: 0.25rem;
-  font-weight: 600;
 }
 
 .fd-again {
@@ -7925,15 +7909,6 @@ label.soccer-game {
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--seafoam-light);
-  font-weight: 600;
-  line-height: 1.4;
-  text-wrap: pretty;
-}
-
-/* Foundry Admin's For players: one quiet line with a link in it. */
-.fd-players p {
-  max-width: 44ch;
-  margin-top: 1rem;
   font-weight: 600;
   line-height: 1.4;
   text-wrap: pretty;

@@ -14,7 +14,7 @@ Captured on 2026-11-11 from the local Vite render of `web/src/VipLobby.tsx` afte
 - `vip-lobby-arcade-cabinet-desktop.png` uses a 1440 × 1000 viewport.
 - `vip-lobby-arcade-cabinet-phone.png` uses a 390 × 844 viewport.
 
-The all-Tools fixture includes the three entries under Your Tools and both entries under Admin Tools. Foundry Admin is included to review the full layout and remains preview-only. The captures use fixture data.
+The all-Tools fixture includes the three entries under Your Tools and both entries under Admin Tools. The Foundry Admin tile in this earlier fixture was a preview. It now leads to Foundry. The captures use fixture data.
 
 ## Attract Mode
 
@@ -36,7 +36,7 @@ Captured on 2026-11-12 with headless Chrome from the local Vite render of `web/s
 These captures show the signed-in site with local stand-ins for both game servers. The browser held a status request until its 12-second deadline.
 
 - Minecraft Launcher offers **Check again** after the first check times out. [Desktop](minecraft-status-timeout-desktop.png) · [Phone](minecraft-status-timeout-phone.png)
-- Foundry Admin keeps the reason it refused a start and marks the last status as possibly out of date. [Desktop](foundry-status-timeout-desktop.png) · [Phone](foundry-status-timeout-phone.png)
+- Foundry keeps the start refusal and marks the previous status as possibly out of date. The joining instructions and link stay on the same page. [Desktop](foundry-status-timeout-desktop.png) · [Phone](foundry-status-timeout-phone.png)
 
 The desktop viewport was 1280 × 900. The phone viewport was 390 × 844.
 
@@ -185,9 +185,18 @@ These captures show the signed-in local site with stand-in backends, fictional W
 - [Foundry desktop](tell-someone-foundry-desktop.png) shows responding Foundry with **Open Foundry**, its join address, **Include the address**, and **Tell someone** at 1280 × 900.
 - [Foundry phone](tell-someone-foundry-phone.png) shows the full player page with **Tell someone** at 390 pixels wide.
 
+## Foundry controls and joining
+
+These full-page Chromium captures use the local Go site and the `verify-lobby` stand-ins with an invented Member who holds both Foundry grants. The only join address is the stand-in’s example address. No live host was involved.
+
+- [Desktop](foundry-controls-desktop.png) at 1280 × 900 shows both host times and **Stop Foundry** beside the way in. **Open Foundry** is the one custard action.
+- [Phone](foundry-controls-phone.png) at 390 × 844 shows **Start Foundry** above **Check again**. The tabletop is hidden and the join link stays available.
+
+The [status timeout captures](#game-status-checks) use the same setup. A second request started and stopped the stand-in while the page still showed Stopped. The stand-in refused Start during shutdown. The local Access stand-in delayed the follow-up status beyond the page’s 12-second deadline.
+
 ## Foundry with no game open
 
-The local controller stand-in reported that Foundry was responding with no game open. The player page kept **Check again** and hid the join link, address and sharing controls.
+The local controller stand-in reported that Foundry was responding with no game open. The player’s card kept **Check again** and hid the join link, address and sharing controls.
 
 - [Desktop](foundry-no-game-desktop.png) shows the status beside the joining instructions at a 1280 × 900 viewport.
 - [Phone](foundry-no-game-phone.png) shows the full page in a 390 × 844 viewport.

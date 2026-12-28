@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { Account } from "./Account";
 import { App } from "./App";
 import { FamilyDevices } from "./Devices";
-import { Foundry, FoundryAdmin } from "./foundry/Foundry";
+import { Foundry } from "./foundry/Foundry";
 import { NotFound } from "./NotFound";
 import { Minecraft } from "./minecraft/Minecraft";
 import { LobbyAdmin } from "./lobby/Admin";
@@ -29,7 +29,6 @@ const screens: Record<Page, ReactNode> = {
   minecraft: <Minecraft initial="worlds" />,
   "minecraft-admin": <Minecraft initial="admin" />,
   foundry: <Foundry />,
-  "foundry-admin": <FoundryAdmin />,
   "lobby-admin": <LobbyAdmin />,
   wish: <WishLists />,
   "wish-shared": <SharedWishList />,

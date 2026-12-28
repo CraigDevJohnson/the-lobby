@@ -21,6 +21,7 @@ export type ToolEntry = {
   name: string;
   tagline?: string; // shown under the name on its card
   href: string;
+  opens?: string; // The Tool whose page this address opens, if it has no page of its own.
   section: Section;
   privacyTopic: PrivacyTopic;
   apiPrefix: `/api/${string}` | null;
@@ -57,7 +58,7 @@ export const TOOLS: readonly ToolEntry[] = [
     id: "foundry-admin", name: "Foundry Admin", href: "/foundry/admin",
     section: "admin", glyph: "foundry-admin", ready: true,
     privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/foundry/admin",
-    includes: "foundry",
+    includes: "foundry", opens: "foundry",
   },
   {
     id: "lobby-admin", name: "Lobby Admin", href: "/lobby/admin",

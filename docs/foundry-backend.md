@@ -1,12 +1,16 @@
 # What Foundry asks its backend
 
-Foundry at `/foundry` is the Cabinet for Craig's Foundry Virtual Tabletop server. Its player page is the-lobby #24, which shows the status and the way in; Foundry Admin at `/foundry/admin` starts and stops the server (the brief's "Start and stop" and "Foundry Admin" sections). This is the site's side of the server's status, and of starting and stopping it. The site owns the pages, sign-in and the access check; the Foundry backend owns the server's status and the changes to it ([ADR 0001](adr/0001-one-site-separate-tool-backends.md)). The site never reaches the Foundry host or AWS on a Member's behalf.
+Foundry at `/foundry` shows the status and the way into Craig’s Foundry Virtual Tabletop server. Members with admin access start and stop it from the same status card (#440). The Foundry Admin tile and old bookmarks still use `/foundry/admin`. The site answers that address with a 303 to `/foundry` and sends sign-in returns there too.
+
+The site owns the page, sign-in and access checks. The Foundry backend owns the server’s status and changes it ([ADR 0001](adr/0001-one-site-separate-tool-backends.md)). The site never reaches the Foundry host or AWS on a Member’s behalf.
 
 The backend lives in the [foundry](https://github.com/CraigDevJohnson/foundry) repo: its controller, one Lambda per site environment named `foundry-<environment>-controller`, deployed by that repo's Deploy workflow (`infra/README.md`, The controller). Its `docs/status-api.md` is the backend's own copy of this contract; this page is the contract the site's side (`internal/foundry`) is built against. Until `FOUNDRY_BACKEND_URL` names a backend, a Member with the `foundry` grant is told Foundry has no server configured; there is no local default. Nothing is simulated. The controller can be tried on its own: the foundry repo's `task run` serves it at `http://127.0.0.1:8083` (it needs AWS read credentials), and `curl http://127.0.0.1:8083/server` reads the status (its `docs/status-api.md`). It can't be reached through the site on a developer's computer: sign-in is disabled there, so `/api/foundry/server` answers `401 signed_out` and never calls the backend.
 
 ## How the site calls it
 
-The site checks the Member's grant first: `foundry` or `foundry-admin` to read the status from the player page at `/foundry`, and `foundry-admin` alone to start or stop the server, which only Foundry Admin offers (Craig's choice on 2026-11-14, replacing "Every player"). Giving a Member `foundry-admin` also gives them `foundry`, never the reverse (#356). Only then does it call the backend, signing each request, body included, outside a developer's computer as for Let's Plan Soccer ([ADR 0006](adr/0006-signed-requests-to-tool-backends.md)); `FOUNDRY_BACKEND_SIGNING` overrides that the same way `SOCCER_BACKEND_SIGNING` does. The controller's Function URL uses `AWS_IAM` auth and lets only `site-<environment>-server` call it. The Member is named in `X-Lobby-Member` (their email). Reading the status does not use it, and the backend never logs it for a read; a start or stop logs it as who asked, with the site role AWS verified for the signature.
+The site checks the stored grant on every request. Either `foundry` or `foundry-admin` allows the player status and join link. Only `foundry-admin` allows the admin status, start and stop. Giving a Member `foundry-admin` also gives them `foundry`, never the reverse (#356). An older record with only `foundry-admin` still allows joining and server controls. The group’s recap requires `foundry` itself (ADR 0023).
+
+After the check, the site calls the backend. Outside a developer’s computer it signs each request, body included, as for Let’s Plan Soccer ([ADR 0006](adr/0006-signed-requests-to-tool-backends.md)); `FOUNDRY_BACKEND_SIGNING` overrides that the same way `SOCCER_BACKEND_SIGNING` does. The controller's Function URL uses `AWS_IAM` auth and lets only `site-<environment>-server` call it. The Member is named in `X-Lobby-Member` (their email). Reading the status does not use it, and the backend never logs it for a read; a start or stop logs it as who asked, with the site role AWS verified for the signature.
 
 ### `GET /server`
 
@@ -35,21 +39,21 @@ The site checks the Member's grant first: `foundry` or `foundry-admin` to read t
   - `unresponsive`: the host is running but Foundry's join page has not answered 200, 10 minutes or more after the host started (or the backend can't tell when it started). A license screen or crash can cause this.
   - `unknown`: the backend could not read the host's state, or the host is running and the stop recorded on it could not be read, so a stop may be under way. It never guesses one.
 - `join_url`: the join page players open. Always present.
-- `started_at`: when the host last started, in UTC (RFC 3339). Present only while `checks.host` is `pending` or `running` and EC2 gave a start time; the page must not count on it. Foundry Admin shows it as **On since 7:02 PM** while `state` is `ready` or `unresponsive`. The player page ignores it.
+- `started_at`: when the host last started, in UTC (RFC 3339). Present only while `checks.host` is `pending` or `running` and EC2 gave a start time; the page must not count on it. Only admins see **On since 7:02 PM**, and only while `state` is `ready` or `unresponsive`.
 - `checked_at`: when the backend finished looking, in UTC (RFC 3339).
 - `checks` records what the controller observed.
   - `host`: the EC2 instance's state: `pending`, `running`, `stopping`, `stopped`, `shutting-down` or `unknown`.
   - `agent`: whether Systems Manager can reach the host: `online`, `offline`, `unknown` or `not_checked`.
   - `foundry`: what the join page answered: `responding`, `unexpected_response`, `unreachable`, `unknown` or `not_checked`.
   - `stop`: the latest stop sent since the host last started: `none` (also when its record has expired, long after it ended), `in_progress`, `succeeded` (Foundry is down and the host powers off a minute later), `failed` (it failed, timed out or was cancelled, and the host stays on), `unknown` or `not_checked`.
-  - `world`: the open world's ID, when known on a `ready` host. Neither page displays it.
+  - `world`: the open world's ID, when known on a `ready` host. The page never displays it.
   - `no_world`: only the boolean `true`, only on a `ready` host when the controller knows that no world is open. The two world fields are mutually exclusive.
 
 Both status routes use the controller's observation from this launch, at most 30 seconds old. A missing, invalid or stale sample leaves both world fields out. A fresh positive count overrides a conflicting no-world sample. Zero alone says nothing about whether a game is open. Start and stop responses omit both fields.
 
-On a confirmed `ready` response with `checks.no_world` set to `true`, both pages say **Foundry is on. No game is open.** A failed stop still takes precedence on Foundry Admin. Stop and its confirmation stay available.
+On a confirmed `ready` response with `checks.no_world` set to `true`, the page says **Foundry is on. No game is open.** For admins, a failed stop still takes precedence. Stop and its confirmation stay available to them.
 
-The player page hides **Open Foundry**, the address and sharing, including any message already on screen. The URL stays in the response and in the page's memory. A new reading without the flag restores ordinary behavior. A failed or stale check still offers the known link with a warning, without sharing.
+The page hides **Open Foundry**, the address and sharing, including any message already on screen. The URL stays in the response and in the page's memory. A new reading without the flag restores ordinary behavior. A failed or stale check still offers the known link with a warning, without sharing.
 
 The Lobby can ship first. An older controller leaves out the flag. An older page ignores it and keeps offering the link.
 
@@ -59,13 +63,13 @@ The Lobby can ship first. An older controller leaves out the flag. An older page
 
 The backend looks for at most 6 seconds. The site gives up on it after 7 and answers within 8, so a slow look is reported as unavailable, never cut off. The backend also answers `GET /healthz` with `204` for its own post-deploy check. Lobby Admin's Site card asks it too, signed and naming no Member, and shows only whether a `2xx` came back within 6 seconds.
 
-The VIP Lobby's live line asks `GET /server` for a Member with the `foundry` grant, signed and naming no Member. For `ready`, the Cabinet tile says "No game open" when `checks.no_world` is `true` and "Up" otherwise. The other lines are "Off", "Starting" and "Stopping". Any other state, a refusal, or no answer within 6 seconds gives no line, and Foundry's tile stays as it was. So a backend that uses all its 6 seconds to look gives no line, though the player page still waits for it.
+The VIP Lobby's live line asks `GET /server` for a Member with the `foundry` grant, signed and naming no Member. For `ready`, the Cabinet tile says "No game open" when `checks.no_world` is `true` and "Up" otherwise. The other lines are "Off", "Starting" and "Stopping". Any other state, a refusal, or no answer within 6 seconds gives no line, and Foundry's tile stays as it was. So a backend that uses all its 6 seconds to look gives no line, though Foundry’s page still waits for it.
 
 ### `GET /admin/server`
 
 This route adds two optional fields to the status from `GET /server`: `checks.users` and `idle_stop_at`. When `state` is `ready`, `checks.users` counts people connected to the active world, including the GM. The controller omits the count unless it has a valid reading from this launch at most 30 seconds old. Start and stop responses never include it.
 
-Foundry Admin uses the count only in the stop question. It accepts non-negative safe integers, including an explicit `0`. A missing or invalid count clears the previous one and leaves the original question.
+Only admins see the count, and only in the stop question. It accepts non-negative safe integers, including an explicit `0`. A missing or invalid count clears the previous one and leaves the original question.
 
 The backend stops the host after 60 minutes with nobody connected or no world open. `idle_stop_at`, at the top level, is when that is due, in UTC (RFC 3339, whole seconds):
 
@@ -75,7 +79,7 @@ The backend stops the host after 60 minutes with nobody connected or no world op
 
 It is present only while the host is running, the backend's idle timer is counting, no stop is under way and nobody is connected. So its presence says that nobody is connected, which players are never told (foundry#78). `GET /server` and the start and stop responses never carry it.
 
-Foundry Admin shows it as **Stops by itself around 11:40 PM if nobody joins**, in the Member's time zone, rounded up to five minutes. A missing or invalid time, one before `started_at` or one that has passed shows no line. Without a confirmed `ready` or `unresponsive` status there is no line either.
+Admins see **Stops by itself around 11:40 PM if nobody joins**, in the Member's time zone, rounded up to five minutes. A missing or invalid time, one before `started_at` or one that has passed shows no line. Without a confirmed `ready` or `unresponsive` status there is no line either.
 
 Only the configured site's IAM role session can read this route. The controller returns `404` with `{"code":"not_found"}` for other callers, including its local listener.
 
@@ -106,9 +110,13 @@ A stop takes no backup; it is not a game session's end. Both site environments' 
 
 Every route always answers JSON with `Cache-Control: no-store`. Nothing about the server reaches anyone without the route's grant, and the backend is never called for them.
 
+The page reads `/api/me` before its first status check and again when its tab returns. With confirmed admin access it asks for the admin status. Otherwise it uses the player route and omits host times, counts and failed stops. A failed identity read leaves the player page available and makes no claim about lost access.
+
+When the Member loses admin access, or an admin request returns `403 no_access`, the page closes any stop question and checks the player route. The card says **You can no longer start or stop Foundry.** once. Only a refusal on the player route denies the whole page. A `401 signed_out` asks the person to sign in.
+
 ### `GET /api/foundry/server`
 
-The site calls `GET /server` for Members with the `foundry` or `foundry-admin` grant. The player page never receives a count or `idle_stop_at`, even for Members with both grants. The backend leaves both out of `GET /server`. The site also removes `idle_stop_at` from that answer, and from the answers to a start or stop, in case the backend sends it by mistake.
+The site calls `GET /server` for Members with the `foundry` or `foundry-admin` grant. This route never returns a count or `idle_stop_at`, even for a Member with both grants. The backend leaves both out of `GET /server`. The site also removes `idle_stop_at` from that answer, and from the answers to a start or stop, in case the backend sends it by mistake.
 
 | Answer | When |
 |---|---|

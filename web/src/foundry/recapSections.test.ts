@@ -24,7 +24,7 @@ function desk(draft: Draft, { save = { kind: "kept", saved: true }, step = { kin
   return { players, writer: { kind: "open", draft, kept, form: objective === undefined ? kept : { ...kept, objective }, save, step }, said: "" };
 }
 
-test("the prerendered pages hold nothing of the recap", async () => {
+test("the prerendered Foundry page has no controls or recap", async () => {
   assert.equal(draw(START), "");
   // The stylesheets play no part in the markup, and the runner can't load them.
   const noStyles = {
@@ -34,11 +34,11 @@ test("the prerendered pages hold nothing of the recap", async () => {
     load: (id: string) => (id === "\0no-styles" ? "export {}" : null),
   };
   const { module: site } = await runnerImport(import.meta.dirname + "/../entry-server.tsx", { plugins: [noStyles] });
-  for (const name of ["foundry", "foundry-admin"]) {
-    const html = site.render(name);
-    assert.match(html, /class="fd-workspace"/);
-    assert.doesNotMatch(html, /recap|previously/i);
-  }
+  const html = site.render("foundry");
+  assert.match(html, /class="fd-workspace"/);
+  assert.match(html, /Checking Foundry…/);
+  assert.match(html, /Join in Foundry/);
+  assert.doesNotMatch(html, /recap|previously|Start Foundry|Stop Foundry|Foundry Admin|For players/i);
 });
 
 test("a player's card has the title, the session line and the three parts", () => {

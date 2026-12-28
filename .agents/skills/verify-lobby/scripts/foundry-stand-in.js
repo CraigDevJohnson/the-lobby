@@ -7,7 +7,7 @@
 //
 // It answers what the controller answers, checked against internal/api/api.go,
 // internal/api/idle.go, internal/status/status.go and docs/status-api.md in
-// the foundry repo at f3a40af, plus the no_world flag in foundry#108.
+// the foundry repo at d8c2794 (including no_world).
 // SKILL.md says when to compare again.
 //
 // It holds one invented server, stopped at first. A start or a stop is under

@@ -15,7 +15,6 @@ const OPENING_NAME: Record<string, string> = {
   minecraft: "The VIP Lobby",
   "minecraft-admin": "The VIP Lobby",
   foundry: "The VIP Lobby",
-  "foundry-admin": "The VIP Lobby",
   "lobby-admin": "The VIP Lobby",
   wish: "The VIP Lobby",
   "wish-shared": "The Lobby",

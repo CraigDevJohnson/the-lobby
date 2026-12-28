@@ -35,7 +35,9 @@ func TestToolRegistrations(t *testing.T) {
 	}
 	pages := fstest.MapFS{}
 	for _, tool := range tools.All {
-		pages[tool.File] = &fstest.MapFile{Data: []byte(tool.File)}
+		if tool.File != "" {
+			pages[tool.File] = &fstest.MapFile{Data: []byte(tool.File)}
+		}
 	}
 	r := chi.NewRouter()
 	h := &Handler{UI: pages, Log: slog.New(slog.DiscardHandler)}
@@ -45,12 +47,20 @@ func TestToolRegistrations(t *testing.T) {
 		if !titles[tool.PrivacyTopic] {
 			t.Errorf("%s: no topic %q in web/src/Privacy.tsx. Check privacyTopic in web/src/tools.ts", tool.ID, tool.PrivacyTopic)
 		}
+		target := tool.Path
+		if tool.Redirect != "" {
+			target = tool.Redirect
+		}
 		if r.Find(chi.NewRouteContext(), http.MethodGet, tool.Path) != tool.Path {
 			t.Errorf("%s: register GET %s in Handler.Routes in internal/web/web.go", tool.ID, tool.Path)
 		} else {
 			w := httptest.NewRecorder()
 			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tool.Path, nil))
-			if w.Code != http.StatusOK || w.Body.String() != tool.File {
+			if tool.Redirect != "" {
+				if w.Code != http.StatusSeeOther || w.Header().Get("Location") != target {
+					t.Errorf("%s: GET %s returned %d to %q, want 303 to %q", tool.ID, tool.Path, w.Code, w.Header().Get("Location"), target)
+				}
+			} else if w.Code != http.StatusOK || w.Body.String() != tool.File {
 				t.Errorf("%s: GET %s returned %d %q, want 200 %q. Check internal/web/ui.go", tool.ID, tool.Path, w.Code, w.Body.String(), tool.File)
 			}
 			if cache := w.Header().Get("Cache-Control"); cache != "no-store" {
@@ -58,8 +68,8 @@ func TestToolRegistrations(t *testing.T) {
 			}
 		}
 		req := httptest.NewRequest(http.MethodGet, "/signin?next="+url.QueryEscape(tool.Path), nil)
-		if got := returnTo(req); got != tool.Path {
-			t.Errorf("%s: sign-in returns to %q, want %q. Check internal/web/web.go", tool.ID, got, tool.Path)
+		if got := returnTo(req); got != target {
+			t.Errorf("%s: sign-in returns to %q, want %q. Check internal/web/web.go", tool.ID, got, target)
 		}
 	}
 }

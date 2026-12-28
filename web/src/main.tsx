@@ -31,7 +31,6 @@ const screens: Record<Page, () => Promise<ReactElement>> = {
   minecraft: () => import("./minecraft/Minecraft").then(({ Minecraft }) => <Minecraft initial="worlds" />),
   "minecraft-admin": () => import("./minecraft/Minecraft").then(({ Minecraft }) => <Minecraft initial="admin" />),
   foundry: () => import("./foundry/Foundry").then(({ Foundry }) => <Foundry />),
-  "foundry-admin": () => import("./foundry/Foundry").then(({ FoundryAdmin }) => <FoundryAdmin />),
   "lobby-admin": () => import("./lobby/Admin").then(({ LobbyAdmin }) => <LobbyAdmin />),
   wish: () => import("./wish/WishLists").then(({ WishLists }) => <WishLists />),
   "wish-shared": () => import("./wish/SharedWishList").then(({ SharedWishList }) => <SharedWishList />),

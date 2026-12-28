@@ -206,6 +206,7 @@ Map: web/src/NextGames.tsx
 Map: web/src/cabinet.ts
 Map: web/src/ToolChrome.tsx
 Map: web/src/ToolWorlds.css
+Map: web/src/foundry/Foundry.tsx
 Map: web/src/styles.css
 Map: web/src/minecraft/Minecraft.tsx
 Map: web/src/minecraft/plots/

@@ -33,31 +33,23 @@ import {
 } from "./recap";
 import { createRecapRequests, type RecapRequests } from "./recapRequests";
 
-// The recap on the player page (.impeccable/surfaces/route-foundry.md, "The
-// recap, 2026-12-25"). The group's card comes after Join in Foundry, and the
-// group's writer writes it below. A Member with no card and nothing to write
-// gets nothing here, not even a heading.
-
-// useRecap reads the recap beside the status and holds it for the page. on is
-// false on Foundry Admin, which has no recap and asks for none.
-export function useRecap(on: boolean): { recap: Recap; requests: RecapRequests } {
+// Keep the writer's work across status checks, including a temporary
+// access problem. A different Member gets a fresh component.
+export function GroupRecap({ visible }: { visible: boolean }) {
   const [recap, setRecap] = useState(START);
   const [requests] = useState(() => createRecapRequests(setRecap));
 
   useEffect(() => {
-    if (!on) return;
     void requests.read();
     return requests.stop;
-  }, [on, requests]);
+  }, [requests]);
 
-  useShownAgain(() => {
-    if (on) void requests.read();
-  });
+  useShownAgain(() => void requests.read());
 
   const holds = unsaved(recap);
   useEffect(() => (holds ? holdDraft() : undefined), [holds]);
 
-  return { recap, requests };
+  return visible ? <RecapSections recap={recap} requests={requests} /> : null;
 }
 
 export function RecapSections({ recap, requests }: { recap: Recap; requests: RecapRequests }) {

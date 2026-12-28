@@ -74,7 +74,7 @@ Signed in, after `lobby-verify launch --sign-in`:
 - [Wish Lists](./wish-lists.md) covers a Member's list, moves between editable lists, the Owner choosing who else edits a managed list, a save from a page that is behind, list notes and their optional visibility on a Share link, when each wish was added and sorting newest first, with dates from other days through a fixture, a Member's Purchase mark from `/wish` and its undoing in Your purchases, a 24-hour hold on one unit with a fixture for its end, two active Share links, a shopper's Purchase marks and their undoing, what the owner does not see, turning sharing off, external wish lists shown as store logos to the editor, the family and a shopper, and where keyboard focus goes when a panel closes, while a save waits and after a refused Purchase mark.
 - [Let's Plan Soccer for a Member](./soccer-my-calendar.md) covers Remembered teams, one chosen after it has moved to its next Session, chosen Teams that stay through sign-in, from a Team link too, who else sees a Member's Teams, an old Member link through a fixture, with Teams, with a Team that is gone and with none, remembering next Session's Team, ten Remembered teams with an eleventh refused, all ten chosen while the site takes only five requests at a time, and retrying a Google or iCloud Calendar status check that failed.
 - [Minecraft Launcher and Minecraft Admin](./minecraft.md) covers a World's start and stop, mods, players, operators and a restore, against the stand-in, the Build notes trial and its decision test, and Minecraft Admin's reads when the site takes only a few requests at a time and when the backend is slow.
-- [Foundry and Foundry Admin](./foundry.md) covers the status, start and stop, against the stand-in, and a group's recap.
+- [Foundry](./foundry.md) covers joining, sharing, a group’s recap and the admin controls on one page. It checks the old bookmark, both tiles, the admin-only fixture, failed identity checks and revoked access.
 - [Family devices behind Access](./family-devices-access.md) covers who the stand-in lets through to `/admin`, and which token the site takes there.
 
 ## Not covered by a local run
@@ -85,7 +85,7 @@ Reachable after `--sign-in`, with no recipe yet. Drive them as a person would, a
 
 - Wish Lists: saving a rename, editing a wish beyond its title, removing a Member's own list, individual wish notes, tags, filters and the sorts by a tag, Replace link, a managed list beyond adding and removing one and choosing its editors, Purchase marks made from `/wish` beyond one mark, its undoing and the refusals the recipe drives, the limits on external wish lists, returning to a tab with an open draft or on a Share link, and the skip link.
 - The Minecraft Launcher: the other states, Bedrock and console help, removing an operator.
-- Foundry: `unresponsive`, a failed stop, and the refusals of a start or stop.
+- Foundry: `unresponsive` and a failed stop. The controls guard simulates a failed stop and an offline agent in the browser.
 - Lobby Admin: adding a Minecraft player with an invite, the problem panels when the Members can't be read, and the Site card under them.
 
 Not covered by any local run. The Go tests (`task test`) and the screens' logic tests (`task ui:test`) cover their rules, and only the deployed dev site shows them:
