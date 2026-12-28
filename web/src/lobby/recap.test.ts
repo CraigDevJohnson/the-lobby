@@ -93,8 +93,12 @@ test("the form is what the Owner changed over what the site has now, in the list
   assert.deepEqual(formOf(group(), changed, ROSTER), { name: "Lantern crew", members: [OWNER, AMY], writer: BEN, campaign: "The Test Campaign" });
   // Selecting None overrides a saved campaign.
   assert.equal(formOf(group({ campaign: "The Test Campaign" }), edits({ campaign: null }), ROSTER).campaign, null);
-  // A campaign that left the offered list falls back to None.
+  // An unsaved campaign that left the offered list falls back to the saved campaign.
   assert.equal(formOf(group({ campaigns: ["Lantern Road"] }), edits({ campaign: "The Test Campaign" }), ROSTER).campaign, null);
+  assert.equal(
+    formOf(group({ campaign: "Lantern Road", campaigns: ["Lantern Road"] }), edits({ campaign: "The Test Campaign" }), ROSTER).campaign,
+    "Lantern Road",
+  );
   // Another tab gave Cat a place meanwhile. It shows, and a save keeps it.
   assert.deepEqual(formOf(group({ members: [AMY, BEN, CAT], revision: 8 }), changed, ROSTER).members, [OWNER, AMY, CAT]);
 });
@@ -278,6 +282,36 @@ test("a save sends campaign as null when None is chosen", async () => {
   const calls = site([200, saved]);
   assert.deepEqual(await saveGroup(7, form({ campaign: null })), { kind: "group", group: saved });
   assert.equal((calls[0].body as { campaign: unknown }).campaign, null);
+});
+
+test("saving a name after a refreshed list drops an unsaved campaign keeps the saved campaign, while explicit None clears it", async () => {
+  const refreshed = parseGroup(group({ campaign: "Lantern Road", campaigns: ["Lantern Road"] }));
+  assert.ok(refreshed);
+  assert.equal(differs(refreshed, formOf(refreshed, edits({ campaign: "The Test Campaign" }), ROSTER), ROSTER), false);
+  const unsaved = edits({ name: "Wednesday table", campaign: "The Test Campaign" });
+  const keptForm = formOf(refreshed, unsaved, ROSTER);
+  assert.equal(differs(refreshed, keptForm, ROSTER), true);
+
+  const clearedForm = formOf(refreshed, edits({ name: "Wednesday table", campaign: null }), ROSTER);
+  assert.equal(differs(refreshed, clearedForm, ROSTER), true);
+
+  const calls = site(
+    [200, group({ name: "Wednesday table", campaign: "Lantern Road", campaigns: ["Lantern Road"], revision: 8 })],
+    [200, group({ name: "Wednesday table", campaign: null, campaigns: ["Lantern Road"], revision: 9 })],
+  );
+  assert.equal((await saveGroup(refreshed.revision, keptForm)).kind, "group");
+  assert.deepEqual(calls[0], {
+    path: "/api/lobby/recap",
+    method: "POST",
+    body: { revision: 7, name: "Wednesday table", members: [AMY, BEN], writer: AMY, campaign: "Lantern Road" },
+  });
+
+  assert.equal((await saveGroup(8, clearedForm)).kind, "group");
+  assert.deepEqual(calls[1], {
+    path: "/api/lobby/recap",
+    method: "POST",
+    body: { revision: 8, name: "Wednesday table", members: [AMY, BEN], writer: AMY, campaign: null },
+  });
 });
 
 test("the Campaign select puts None first and lists the offered campaigns", async () => {

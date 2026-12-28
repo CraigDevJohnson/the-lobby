@@ -51,16 +51,23 @@ export const NO_EDITS: Edits = { places: new Map() };
 export type Form = { name: string; members: string[]; writer: string; campaign: string | null };
 
 // formOf offers the listed Members and offered campaigns alone, so a Member
-// or campaign that left the list is not sent.
+// or campaign that left the list is not sent. An unsaved campaign that is no
+// longer offered falls back to the group's saved campaign rather than None.
 export function formOf(g: Group, e: Edits, r: Roster): Form {
   const listed = r.members.map((m) => m.email);
   const writer = e.writer ?? g.writer;
-  const chosen = e.campaign !== undefined ? e.campaign : g.campaign;
+  const saved = g.campaign !== null && g.campaigns.includes(g.campaign) ? g.campaign : null;
+  const campaign =
+    e.campaign === null
+      ? null
+      : e.campaign !== undefined && g.campaigns.includes(e.campaign)
+        ? e.campaign
+        : saved;
   return {
     name: e.name ?? g.name,
     members: listed.filter((email) => e.places.get(email) ?? g.members.includes(email)),
     writer: listed.includes(writer) ? writer : "",
-    campaign: chosen !== null && g.campaigns.includes(chosen) ? chosen : null,
+    campaign,
   };
 }
 
