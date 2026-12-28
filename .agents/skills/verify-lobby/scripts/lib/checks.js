@@ -848,6 +848,7 @@ async function minecraft(bench) {
 
   // The wait a recipe can set on the backend's answers.
   const HOLD = 400;
+  const minHold = HOLD - 5;
   const turn = (name) => call("POST", `/cdn-cgi/stand-in/${name}`);
   const timed = async (...request) => {
     const began = Date.now();
@@ -856,10 +857,10 @@ async function minecraft(bench) {
   const short = (answers) => answers.map(({ saw, ms }) => `${ms} ms ${saw.slice(0, 30)}`).join(", ");
   const set = await turn(`slow?ms=${HOLD}`);
   const slowed = await Promise.all([timed("GET", "/mods"), timed("GET", "/server/allowlist"), timed("GET", "/server/restore?world=survival"), timed("POST", "/server/stop", { world: "nether" })]);
-  bench.is("minecraft: slow holds each of the backend's answers", set.status === 204 && slowed.every((each) => each.ms >= HOLD - 5), `${set.status}, ${short(slowed)}`);
+  bench.is("minecraft: slow holds each of the backend's answers", set.status === 204 && slowed.every((each) => each.ms >= minHold), `${set.status}, ${short(slowed)}`);
   bench.is("minecraft: a slow answer is the answer it would have been", slowed.map((each) => each.status).join() === "200,200,200,409" && slowed[0].value.worlds.length === 2, short(slowed));
   const own = await timed("GET", "/cdn-cgi/stand-in/health");
-  bench.is("minecraft: slow does not hold the stand-in's own addresses", own.status === 204 && own.ms < HOLD, short([own]));
+  bench.is("minecraft: slow does not hold the stand-in's own addresses", own.status === 204 && own.ms < minHold, short([own]));
   const nonsense = await Promise.all(["slow", "slow?ms=0", "slow?ms=-1", "slow?ms=1.5", "slow?ms=soon"].map(turn));
   bench.is("minecraft: refuses a wait it cannot read", nonsense.every((each) => each.status === 400), short(nonsense));
   const long = await turn("slow?ms=2147483648");
@@ -868,17 +869,17 @@ async function minecraft(bench) {
   bench.is("minecraft: refuses to hold a path it has no route for", nowhere.status === 400, short([nowhere]));
   await turn(`slow?ms=${HOLD}&path=/server/a`);
   const [held, ...free] = await Promise.all([timed("GET", "/server/allowlist"), timed("GET", "/server/operators"), timed("GET", "/mods")]);
-  bench.is("minecraft: slow with a path holds the routes that begin with it", held.ms >= HOLD - 5, short([held]));
-  bench.is("minecraft: slow with a path holds no other route", free.every((each) => each.status === 200 && each.ms < HOLD), short(free));
+  bench.is("minecraft: slow with a path holds the routes that begin with it", held.ms >= minHold, short([held]));
+  bench.is("minecraft: slow with a path holds no other route", free.every((each) => each.status === 200 && each.ms < minHold), short(free));
   await turn("slow-off");
   const quick = await timed("GET", "/server/allowlist");
-  bench.is("minecraft: slow-off answers at once again", quick.status === 200 && quick.ms < HOLD, short([quick]));
+  bench.is("minecraft: slow-off answers at once again", quick.status === 200 && quick.ms < minHold, short([quick]));
   const unknownWorld = await Promise.all([turn(`slow?ms=${HOLD}&path=/server/restore&world=nether`), turn(`slow?ms=${HOLD}&path=/server/restore&world=`)]);
   bench.is("minecraft: refuses to hold a world it does not have", unknownWorld.every((each) => each.status === 400), unknownWorld.map((each) => each.status));
   await turn(`slow?ms=${HOLD}&path=/server/restore&world=survival`);
   const [heldWorld, otherWorld] = await Promise.all([timed("GET", "/server/restore?world=survival"), timed("GET", "/server/restore?world=creative")]);
-  bench.is("minecraft: slow with a world holds that world", heldWorld.status === 200 && heldWorld.ms >= HOLD - 5, `Survival answered ${heldWorld.status} after ${heldWorld.ms} ms`);
-  bench.is("minecraft: slow with a world holds no other world", otherWorld.status === 200 && otherWorld.ms < HOLD, `Creative answered ${otherWorld.status} after ${otherWorld.ms} ms`);
+  bench.is("minecraft: slow with a world holds that world", heldWorld.status === 200 && heldWorld.ms >= minHold, `Survival answered ${heldWorld.status} after ${heldWorld.ms} ms`);
+  bench.is("minecraft: slow with a world holds no other world", otherWorld.status === 200 && otherWorld.ms < minHold, `Creative answered ${otherWorld.status} after ${otherWorld.ms} ms`);
   await turn("slow-off");
 }
 
