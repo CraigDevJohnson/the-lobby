@@ -19,7 +19,7 @@ const { find } = require("./aria");
 const { look } = require("./fit");
 const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
-const { panels, stays, shown, left, returned, until, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
+const { panels, stays, holdSummary, holdGoal, shown, left, returned, until, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
 const { answered } = require("./recap");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
@@ -865,6 +865,13 @@ async function minecraft(bench) {
   await turn("slow-off");
   const quick = await timed("GET", "/server/allowlist");
   bench.is("minecraft: slow-off answers at once again", quick.status === 200 && quick.ms < HOLD, short([quick]));
+  const unknownWorld = await Promise.all([turn(`slow?ms=${HOLD}&path=/server/restore&world=nether`), turn(`slow?ms=${HOLD}&path=/server/restore&world=`)]);
+  bench.is("minecraft: refuses to hold a world it does not have", unknownWorld.every((each) => each.status === 400), unknownWorld.map((each) => each.status));
+  await turn(`slow?ms=${HOLD}&path=/server/restore&world=survival`);
+  const [heldWorld, otherWorld] = await Promise.all([timed("GET", "/server/restore?world=survival"), timed("GET", "/server/restore?world=creative")]);
+  bench.is("minecraft: slow with a world holds that world", heldWorld.status === 200 && heldWorld.ms >= HOLD - 5, `Survival answered ${heldWorld.status} after ${heldWorld.ms} ms`);
+  bench.is("minecraft: slow with a world holds no other world", otherWorld.status === 200 && otherWorld.ms < HOLD, `Creative answered ${otherWorld.status} after ${otherWorld.ms} ms`);
+  await turn("slow-off");
 }
 
 async function foundry(bench) {
@@ -1194,13 +1201,39 @@ async function waiting(bench) {
   await held("the mods and the goals arrive", first);
   for (const { size, isolated } of first) bench.is(`waiting: Players alone is visible before mods arrive, ${size}`, isolated, size);
   await held("the mods arrive after a scroll from the address's section", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#players", use: heading("players"), wheel: -120, then: goals }));
-  await turn("slow?ms=2000&path=/server/");
+  await turn("slow?ms=2000&path=/server/allowlist");
   await held("the players and operators arrive", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#backups", use: heading("backups"), then: 'document.querySelector("section[aria-labelledby=players] .mcx-item") && document.querySelector("section[aria-labelledby=operators] select")' }));
   await turn("mods-down");
   await turn("operators-down");
-  await turn("slow?ms=2000");
+  await turn("slow?ms=2000&path=/server/operators");
   await held("two reads fail", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#players", use: heading("players"), then: 'document.getElementById("retry-failed")' }));
   for (const name of ["mods-up", "operators-up", "slow-off"]) await turn(name);
+
+  const footer = `document.querySelector('footer a[href="/privacy"]')`;
+  await turn("slow?ms=2000&path=/mods");
+  await held("the mods arrive above the footer", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#mods", use: footer, then: 'document.querySelector(".mca-grid [role=switch]")' }));
+  await turn("slow?ms=2000&path=/server/allowlist");
+  await held("the player list arrives above the footer", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#players", use: footer, then: field }));
+  await turn("slow-off");
+  await held(
+    "a mod's summary folds",
+    await stays(cdp, edge.url, admin, {
+      route: "/minecraft/admin#mod-survival.fawe",
+      hold: holdSummary,
+      use: 'document.getElementById("mod-survival.fawe")',
+      then: 'document.querySelector(".mca-mod-summary[data-long]")',
+    }),
+  );
+  await held(
+    "a World's goal arrives",
+    await stays(cdp, edge.url, admin, {
+      route: "/minecraft/admin#goals",
+      hold: holdGoal,
+      use: 'document.querySelector(".mcg-admin + .mcg-admin .mcg-summary button")',
+      wheel: -20,
+      then: 'document.querySelectorAll(".mcg-admin .mcg-summary button").length === 2',
+    }),
+  );
 
   const granted = await shown(cdp, edge.url, admin);
   bench.is("waiting: control, a Member with the grant has the sections before the mods", granted.sections && granted.adminReads > 0, granted);
@@ -1239,6 +1272,18 @@ async function waiting(bench) {
   bench.is("waiting: losing access cancels the outstanding restore check", gone.cancelled, gone);
   bench.is("waiting: no list from before a sign-out is drawn while /api/me is on its way", gone.asks && !gone.drawn, gone);
   bench.is("waiting: a restore's result is not said once access has ended", gone.asks && !gone.said.length, gone);
+
+  await ask(edge.url, "POST", "/cdn-cgi/stand-in/limit-off");
+  await turn("slow?ms=2000&path=/server/restore&world=survival");
+  await held(
+    "a World's restore receipt arrives",
+    await stays(cdp, edge.url, await mine(), {
+      route: "/minecraft/admin#backups",
+      use: 'document.querySelector("#panel-backups .mcx-world + .mcx-world .mcx-toggle")',
+      then: 'document.getElementById("panel-backups").innerText.includes("Restored")',
+    }),
+  );
+  await turn("slow-off");
 }
 
 // ---- Lobby Admin while the recap's answers are slow, lost or refused ----------------

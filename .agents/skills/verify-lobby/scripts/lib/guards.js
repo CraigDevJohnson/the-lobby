@@ -67,9 +67,9 @@ async function buildSite(checkout, binary) {
   await build("go", ["build", "-o", binary, "./cmd/site"], checkout);
 }
 
-async function broken(run, root, index) {
+async function broken(run, folder, index, attempt, times) {
   const [file, from, to, name] = MUTATIONS[index];
-  const folder = path.join(root, `mutant-${index + 1}`);
+  const label = `mutant ${index + 1}${times > 1 ? ` (${attempt}/${times})` : ""}`;
   const checkout = path.join(folder, "checkout");
   const scripts = copyTo(folder);
   const screens = file.startsWith("web/");
@@ -78,7 +78,7 @@ async function broken(run, root, index) {
   const source = fs.readFileSync(path.join(copy, file), "utf8");
   const found = source.split(from).length - 1;
   const section = name.split(":")[0];
-  const say = (caught, saw) => ({ caught, line: `${caught ? "CAUGHT" : "MISSED"}  mutant ${index + 1}: ${file}: ${name}: ${saw}` });
+  const say = (caught, saw) => ({ caught, line: `${caught ? "CAUGHT" : "MISSED"}  ${label}: ${file}: ${name}: ${saw}` });
   if (found !== 1) return say(false, `the text to break is there ${found} times, not once`);
   if (!SECTIONS[section]) return say(false, `there is no section ${section}`);
   fs.writeFileSync(path.join(copy, file), source.replace(from, () => to));
@@ -92,9 +92,8 @@ async function broken(run, root, index) {
     }
   }
   const results = await check({ ...run, site }, scripts, path.join(folder, "work"), [section]);
-  fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
   const skipped = results.find((each) => each.skipped);
-  if (skipped) return { skipped: true, line: `SKIP    mutant ${index + 1}: ${file}: ${name}: ${skipped.skipped}` };
+  if (skipped) return { skipped: true, line: `SKIP    ${label}: ${file}: ${name}: ${skipped.skipped}` };
   const result = results.find((each) => each.name === name);
   if (!result) return say(false, `there is no such check${results.some((each) => !each.held) ? `; ${results.find((each) => !each.held).saw}` : ""}`);
   // A break that leaves nothing working fails every check, and shows nothing about this one.
@@ -102,18 +101,28 @@ async function broken(run, root, index) {
   return say(!result.held, result.held ? "the check still passed" : `saw ${result.saw || "that it did not hold"}`);
 }
 
-async function guards(run, step, mutate, report, readMatrix = false) {
+async function guards(run, step, report, { mutate, only, times, readMatrix }) {
+  const selected = [];
+  for (const [index, [file, , , name]] of MUTATIONS.entries()) {
+    if (!only || file.includes(only) || name.includes(only)) selected.push(index);
+  }
+  if (!selected.length) fail(`--only ${JSON.stringify(only)} matched no guard in mutations.js`);
+  const total = selected.length * times;
+  if (!Number.isSafeInteger(total)) fail("--times is too large for the selected guards");
+  const sections = only ? [...new Set(selected.map((index) => MUTATIONS[index][3].split(":")[0]))] : Object.keys(SECTIONS);
   const root = path.join(run.scratch, "guards");
   fs.rmSync(root, { recursive: true, force: true });
-  buildStoreCheck(run);
+  if (sections.includes("store")) buildStoreCheck(run);
   const lines = [];
   const say = (line) => {
     lines.push(line);
     report(line);
   };
-  const base = await check({ ...run, readMatrix }, copyTo(path.join(root, "as-written")), path.join(root, "as-written", "work"));
-  const pictures = path.join(evidenceDir(run), `${step}-fit`);
-  fs.cpSync(path.join(root, "as-written", "work", "fit", "pictures"), pictures, { recursive: true });
+  if (only) say(`PARTIAL  --only ${JSON.stringify(only)}: checked only ${sections.join(", ")}`);
+  const work = path.join(root, "as-written", "work");
+  const base = await check({ ...run, readMatrix }, copyTo(path.join(root, "as-written")), work, sections);
+  const pictures = sections.includes("fit") ? path.join(evidenceDir(run), `${step}-fit`) : null;
+  if (pictures) fs.cpSync(path.join(work, "fit", "pictures"), pictures, { recursive: true });
   for (const { name, held, saw, skipped } of base) say(skipped ? `SKIP  ${name}: ${skipped}` : `${held ? "PASS" : "FAIL"}  ${name}${held ? "" : `: ${saw}`}`);
   let ok = base.every((each) => each.held);
   let noticed = 0;
@@ -122,19 +131,25 @@ async function guards(run, step, mutate, report, readMatrix = false) {
     const results = [];
     let next = 0;
     const worker = async () => {
-      while (next < MUTATIONS.length) {
-        const index = next++;
-        results[index] = await broken(run, root, index);
-        noticed += results[index].caught ? 1 : 0;
-        skipped += results[index].skipped ? 1 : 0;
-        report(results[index].line);
+      while (next < total) {
+        const slot = next++;
+        const index = selected[Math.floor(slot / times)];
+        const folder = path.join(root, `mutant-${slot + 1}`);
+        try {
+          results[slot] = await broken(run, folder, index, (slot % times) + 1, times);
+        } finally {
+          fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+        }
+        noticed += results[slot].caught ? 1 : 0;
+        skipped += results[slot].skipped ? 1 : 0;
+        report(results[slot].line);
       }
     };
     await Promise.all(Array.from({ length: AT_ONCE }, worker));
-    lines.push(...results.map((each) => each.line));
-    ok = noticed + skipped === MUTATIONS.length;
+    for (const result of results) lines.push(result.line);
+    ok = noticed + skipped === total;
   }
-  say(`${base.filter((each) => each.held).length} of ${base.length} checks held${mutate ? `, and ${noticed} of ${MUTATIONS.length - skipped} broken guards were noticed` : ""}`);
+  say(`${base.filter((each) => each.held).length} of ${base.length} checks held${mutate ? `, and ${noticed} of ${total - skipped} broken guards were noticed` : ""}`);
   return { ok, lines, pictures };
 }
 
