@@ -7,8 +7,8 @@
 // The site calls these routes on the foundry repo's controller
 // (docs/foundry-backend.md):
 //
-//	GET  /server        the player page's status, without a count
-//	GET  /admin/server  Foundry Admin's status, with a count when known and
+//	GET  /server        the status for players, without a count
+//	GET  /admin/server  the status for admins, with a count when known and
 //	                    the idle stop's time while nobody is connected
 //	POST /server/start  start the host
 //	POST /server/stop   shut Foundry down and stop the host
@@ -17,8 +17,8 @@
 // The VIP Lobby's live line also reads GET /server, naming no Member
 // (glance.go).
 //
-// Reading the status needs the foundry or foundry-admin grant. Starting and
-// stopping, and Foundry Admin's own status route, need foundry-admin.
+// Reading the player status needs either grant. The admin status, start
+// and stop require foundry-admin.
 package foundry
 
 import (
@@ -38,13 +38,11 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 )
 
-// Grant is the player Tool at /foundry: it lets a Member see the server's
-// status and the join page.
+// Grant lets a Member see the status and join link at /foundry.
 const Grant = store.FoundryGrant
 
-// AdminGrant is the Foundry Admin Tool at /foundry/admin: it allows
-// everything Grant does, and starting and stopping the server (Craig's
-// choice on 2026-11-14, replacing "Every player").
+// AdminGrant adds host details and start and stop controls to /foundry.
+// It also allows joining, even on an old record without Grant.
 const AdminGrant = "foundry-admin"
 
 // MemberHeader names the Member in each request to the backend. The backend
@@ -121,7 +119,7 @@ const (
 // see who is.
 var confirmation = []byte(`{"nobody_playing":true}`)
 
-// GET /api/foundry/server: the player page reads it.
+// GET /api/foundry/server: the status for players.
 func (t *Tool) status(w http.ResponseWriter, r *http.Request) {
 	email, ok := t.allow(w, r, Grant, AdminGrant)
 	if !ok {
@@ -134,7 +132,7 @@ func (t *Tool) status(w http.ResponseWriter, r *http.Request) {
 // connected.
 const adminStatusRoute = "/admin/server"
 
-// GET /api/foundry/admin/server: only Foundry Admin can read the count and
+// GET /api/foundry/admin/server: only admins can read the count and
 // the idle stop's time.
 func (t *Tool) adminStatus(w http.ResponseWriter, r *http.Request) {
 	email, ok := t.allow(w, r, AdminGrant)

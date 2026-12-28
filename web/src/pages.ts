@@ -13,7 +13,6 @@ export type Page =
   | "minecraft"
   | "minecraft-admin"
   | "foundry"
-  | "foundry-admin"
   | "lobby-admin"
   | "wish"
   | "wish-shared"
@@ -76,13 +75,6 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
     path: "/foundry",
     title: "Foundry · The Lobby",
     description: "See whether Foundry is up and open it to join your game.",
-    module: "src/foundry/Foundry.tsx",
-  },
-  "foundry-admin": {
-    file: "foundry-admin.html",
-    path: "/foundry/admin",
-    title: "Foundry Admin · The Lobby",
-    description: "Start and stop Foundry.",
     module: "src/foundry/Foundry.tsx",
   },
   "lobby-admin": {

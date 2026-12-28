@@ -15,10 +15,11 @@ const { spawn, spawnSync } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 const { ROOT, sleep } = require("./run");
 const { launchBrowser } = require("./browser");
+const { find } = require("./aria");
 const { look } = require("./fit");
 const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
-const { panels, stays, shown, left, returned, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
+const { panels, stays, shown, left, returned, until, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
 const { answered } = require("./recap");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
@@ -1289,6 +1290,151 @@ async function recap(bench) {
   bench.is("recap: Add Member is the one custard control", seen.stands.every((each) => each?.custard.join() === "Add Member"), seen);
 }
 
+// The status card can lose admin access between any two requests. Use
+// real grant changes. Count what the live region says, including repeats.
+async function controls(bench) {
+  const backend = await bench.standIn("foundry-stand-in", null);
+  const { edge, signedIn, invite, callAs } = await siteFor(bench, { FOUNDRY: backend.url });
+  const host = "host@example.test";
+  const session = await signedIn(host, "foundry", "foundry-admin");
+  const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
+  bench.closing.push(() => cdp.close());
+  const loss = "You can no longer start or stop Foundry.";
+  const view = await chromeView(cdp, edge.url + "/foundry", {
+    cookies: { site_session: session },
+    early: `
+      // The stand-in doesn't fail a stop or report an offline agent.
+      // Change only those answers, and only when the check asks for it.
+      const send = window.fetch;
+      window.fetch = async (url, init) => {
+        if (window.offline && url === "/api/foundry/server/stop") {
+          return Response.json({ code: "agent_offline" }, { status: 409 });
+        }
+        const res = await send(url, init);
+        if (!window.failedStop || url !== "/api/foundry/admin/server" || !res.ok) return res;
+        const body = await res.json();
+        body.checks.stop = "failed";
+        return Response.json(body);
+      };
+      window.losses = 0;
+      new MutationObserver((changes) => {
+        for (const { target } of changes) {
+          const el = target.nodeType === 3 ? target.parentElement : target;
+          if (el?.matches?.('[role=status]') && el.textContent.includes(${JSON.stringify(loss)})) window.losses++;
+        }
+      }).observe(document, { childList: true, characterData: true, subtree: true });
+    `,
+  });
+  const { page } = view;
+  const read = async () => (await page.settle()).snapshot;
+  const press = async (name) => {
+    await view.press(name);
+    return read();
+  };
+  const back = async () => {
+    // This isolated context stays visible behind another window. The
+    // recipe drives a real tab return in the main browser.
+    await page.read('void document.dispatchEvent(new Event("visibilitychange"))');
+    return read();
+  };
+  const restore = async () => {
+    invite(host, "foundry", "foundry-admin");
+    return back();
+  };
+  const player = (s) => s.includes('link "Open Foundry"') && s.includes("Foundry stops by itself after an hour") &&
+    !/button "(Start Foundry|Stop Foundry|Nobody is, stop)"|On since|Stops by itself around|Foundry reports/.test(s);
+  const lost = async (s, count) => player(s) && s.includes("paragraph: " + loss) &&
+    s.includes("status: " + loss) && await view.read("window.losses") === count;
+  const has = (name) => page.requests.includes(name);
+  const initial = await read();
+  bench.is("controls: control, the admin can start and join on Foundry", initial.includes('button "Start Foundry"') &&
+    initial.includes('link "Open Foundry"') && has("200 GET /api/foundry/admin/server"));
+
+  invite(host, "foundry");
+  const start = await press("Start Foundry");
+  bench.is("controls: refusing Start keeps the player card and announces the loss once",
+    has("403 POST /api/foundry/server/start") && has("200 GET /api/foundry/server") && await lost(start, 1));
+  const checked = await press("Check again");
+  bench.is("controls: the next answer clears the loss", player(checked) && !checked.includes(loss) && await view.read("window.losses") === 1);
+
+  await restore();
+  const starting = await press("Start Foundry");
+  await press("Check again");
+  await ask(backend.url, "POST", "/cdn-cgi/stand-in/users/2");
+  const ready = await press("Check again");
+  bench.is("controls: starting leads to joining and a quiet Stop", starting.includes("status: Foundry is starting.") &&
+    ready.includes('button "Stop Foundry"') && ready.includes("On since") && ready.includes('button "Copy message"') &&
+    await view.read('[...document.querySelectorAll("main .tactile")].map(el => el.textContent).join() === "Open Foundry"'));
+  for (const how of ["Keep it running", "Escape"]) {
+    const question = await press("Stop Foundry");
+    if (how === "Escape") await page.press("Escape");
+    else await view.press(how);
+    const kept = await read();
+    bench.is(`controls: ${how} returns focus and sends no stop`, question.includes("Foundry reports 2 connected.") &&
+      kept.includes('button "Stop Foundry" [focused]') && !page.requests.some((s) => s.includes("POST /api/foundry/server/stop")));
+  }
+
+  await view.read("window.offline = true");
+  await press("Stop Foundry");
+  const refused = await press("Nobody is, stop");
+  bench.is("controls: a refused stop returns focus while Stop is still offered",
+    refused.includes("couldn’t take a stop a moment ago") && refused.includes('button "Stop Foundry" [focused]'));
+  await view.read("window.offline = false; window.failedStop = true");
+  const failed = await press("Check again");
+  bench.is("controls: a failed stop has its own title and announcement",
+    (await page.state()).title === "Stop failed · Foundry · The Lobby" &&
+    failed.includes("status: Foundry’s stop failed. Press Stop Foundry to try again."));
+  await press("Stop Foundry");
+  invite(host, "foundry");
+  const returned = await back();
+  bench.is("controls: tab return clears the question and admin details", await lost(returned, 2) && returned.includes('button "Copy message"'));
+  await view.read("window.failedStop = false");
+  const regained = await restore();
+  bench.is("controls: the next automatic answer clears the loss from the live region",
+    regained.includes('button "Stop Foundry"') && !regained.includes(loss));
+  invite(host, "foundry");
+  const status = await press("Check again");
+  bench.is("controls: a refused status switches to player reads", has("403 GET /api/foundry/admin/server") && await lost(status, 3));
+  await restore();
+  await press("Stop Foundry");
+  invite(host, "foundry");
+  const stop = await press("Nobody is, stop");
+  bench.is("controls: refusing Stop keeps joining and closes the question", has("403 POST /api/foundry/server/stop") && await lost(stop, 4));
+
+  // A failed identity check hides the writer's form without abandoning it.
+  const owner = await signedIn("owner@example.test", "lobby-admin");
+  await callAs(owner)("POST", "/api/lobby/recap", { revision: 0, name: "Lantern Road", members: [host], writer: host });
+  await restore();
+  const turn = (name) => ask(edge.url, "POST", `/cdn-cgi/stand-in/${name}`);
+  const guarded = () => view.read('!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))');
+  const words = "Who drew the map?";
+  const [field] = find(await page.tree(), { role: "textbox", name: "Open question" });
+  await turn("draft-page?status=502");
+  if (field) await page.fill(field, words);
+  bench.is("controls: control, a failed draft save keeps the writer's words",
+    field && await until(page, 'document.body.textContent.includes("Your words are still here.")') && await guarded());
+  await turn("draft-forwarded");
+  await turn("me-page?status=502");
+  const unknown = await back();
+  bench.is("controls: unknown identity hides the editor and guards the unsaved draft",
+    player(unknown) && !unknown.includes("Write the recap") && await guarded());
+  await turn("me-forwarded");
+  const recovered = await back();
+  const saved = await press("Try again");
+  bench.is("controls: the same writer can save the original words after an inconclusive check",
+    recovered.includes(words) && saved.includes("Draft saved.") && !(await guarded()) &&
+    (await callAs(session)("GET", "/api/foundry/recap/draft")).draft?.open_question === words);
+
+  await turn("me-page?status=502");
+  await page.reload();
+  const first = await read();
+  await turn("me-forwarded");
+  const identified = await back();
+  bench.is("controls: a new editor waits for a confirmed identity",
+    player(first) && !first.includes("Write the recap") && identified.includes(words));
+  await view.close();
+}
+
 // ---- a first view, with nothing kept anywhere, and a refused file ------------------
 
 // The site's Lambda answers five requests at once and API Gateway refuses the
@@ -1336,6 +1482,7 @@ async function reads(bench) {
   const owner = "owner@example.test";
   const session = await site.signedIn(owner, ...TOOLS.map((tool) => tool.id));
   const limited = await site.signedIn("limited@example.test", "soccer");
+  const player = await site.signedIn("player@example.test", "foundry");
   const adult = (await site.edge.signIn("admin", "adult@example.test")).token;
   const call = site.callAs(session);
   // No Product link. A share makes the POST lookup real, and the writer
@@ -1346,7 +1493,7 @@ async function reads(bench) {
   });
   const { share } = await call("POST", "/api/wish/share", { id: own.id, kind: own.kind, revision: own.revision, action: "enable" });
   const group = await call("POST", "/api/lobby/recap", { revision: 0, name: "The Lantern Guild", members: [owner], writer: owner });
-  bench.is("reads: control, a Member can open every Tool, write the recap and share a wish", session && limited && adult && share?.token && group.writer === owner);
+  bench.is("reads: control, a Member can open every Tool, write the recap and share a wish", session && limited && player && adult && share?.token && group.writer === owner);
   const visits = readVisits(PAGES, share?.token, Boolean(bench.run.site.env.KIDS_DOH_URL));
   const missing = Object.keys(PAGES).filter((page) => !visits.some((visit) => visit.page === page));
   bench.is("reads: control, every page in pages.ts has an expected outcome", !missing.length, missing);
@@ -1354,7 +1501,8 @@ async function reads(bench) {
   bench.closing.push(() => cdp.close());
   const count = bench.run.readMatrix ? 20 : 1;
   const test = async (visit, url, turn) => {
-    const cookies = visit.member || visit.denied ? { site_session: visit.denied ? limited : session } : {};
+    const reader = visit.player ? player : visit.denied ? limited : visit.member ? session : null;
+    const cookies = reader ? { site_session: reader } : {};
     if (visit.page === "devices") cookies.CF_Authorization = adult;
     if (visit.page === "signed-out") cookies.site_signed_out = "1";
     const open = async (refusals) => {
@@ -1711,7 +1859,7 @@ async function webkit(bench) {
   await refusals(bench, "webkit", site, show);
 }
 
-const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper, fit, waiting, recap, first, reads, refused, webkit };
+const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper, fit, waiting, recap, controls, first, reads, refused, webkit };
 
 // check runs the sections against the scripts in one folder, and returns each
 // check's name with whether it held.

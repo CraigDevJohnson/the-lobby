@@ -23,8 +23,9 @@
 // google-page and google-forwarded do the same for /api/soccer/google,
 // icloud-page and icloud-forwarded for /api/soccer/icloud, teams-page and
 // teams-forwarded for /api/soccer/me, notes-page and notes-forwarded for
-// /api/minecraft/notes, recap-page and recap-forwarded for
-// /api/foundry/recap, and draft-page and draft-forwarded for
+// /api/minecraft/notes, me-page and me-forwarded for /api/me,
+// recap-page and recap-forwarded for /api/foundry/recap, and
+// draft-page and draft-forwarded for
 // /api/foundry/recap/draft. Any status from 200 to 599 will do. Nothing else
 // is answered that way, and the site never sees those requests.
 //
@@ -390,6 +391,7 @@ function logout(req, res) {
 // ---- a recipe's own Cloudflare error page ----------------------------------
 
 const routeByKnob = {
+  me: "/api/me",
   mods: "/api/minecraft/mods",
   google: "/api/soccer/google",
   icloud: "/api/soccer/icloud",

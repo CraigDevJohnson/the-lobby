@@ -1,16 +1,19 @@
-# Foundry and Foundry Admin
+# Foundry
 
-A Member with the Foundry grant sees whether Foundry is up and opens it. A Member with the Foundry Admin grant starts it, and stops it once they say nobody is playing. A group's players read their recap there, whatever Foundry is doing, and the group's one writer writes it.
+Members check the status and join at `/foundry`. A Member with Foundry Admin access can also start the server and confirm a stop in the same card. A group’s players read their recap here, whatever Foundry is doing, and the group’s writer writes it.
 
 ## Sub-features
 
+- `fd-entry` brings both Lobby tiles, the old bookmark and sign-in returns to Foundry.
+- `fd-access` separates players, admins, old admin-only records and Members without access. A failed identity check leaves the player page working.
+- `fd-revoked` removes controls, host details and the stop question on a lost grant. The page says so once and keeps joining and the recap.
 - `fd-status` shows the server's state and the way in.
 - `fd-tell` lets a player share that the table is up while Foundry responds, except when it confirms no game is open. The join address is optional.
-- `fd-no-world` hides the link and sharing during setup. The Cabinet tile and both pages say no game is open. Admin keeps Stop and its confirmation.
-- `fd-start` starts a stopped server from Foundry Admin, and both pages show it responding.
+- `fd-no-world` hides the link and sharing during setup. The tile and the page say no game is open. Admins can still stop Foundry.
+- `fd-start` starts a stopped server in Check availability and shows it responding.
 - `fd-stop` shows the count when Foundry reports one, asks whether anyone is playing even at zero, and stops only after confirmation.
-- `fd-times` shows on Foundry Admin when the host came on and when it will stop by itself, each only when Foundry reports it.
-- `fd-player` keeps counts and the host's times off the player page, says that Foundry stops by itself, and offers neither Start nor Stop.
+- `fd-times` shows admins when the host came on and when it will stop by itself, each only when Foundry reports it.
+- `fd-player` checks a Member with only `foundry`. The page explains automatic stops and requests no admin status. It shows no count, host times or controls to change the server.
 - `fd-recap` shows a group's published card after Join in Foundry, to the group's players only. Everyone else's page has nothing of it.
 - `fd-recap-write` saves the writer's draft as they type, shows it as the group will see it, publishes it and withdraws it.
 - `fd-recap-fail` keeps the status and the way in as they are when the recap can't be read, and the writer's words when they can't be saved.
@@ -18,7 +21,7 @@ A Member with the Foundry grant sees whether Foundry is up and opens it. A Membe
 ## How to get to it (user POV)
 
 - Choose `Open Foundry` or `Open Foundry Admin` in The VIP Lobby.
-- Open `/foundry` or `/foundry/admin`, signed in.
+- Open `/foundry` or follow an old `/foundry/admin` link. Sign in if asked.
 
 ## Driving it with lobby-verify
 
@@ -26,14 +29,53 @@ Preconditions:
 
 - The run was launched with `lobby-verify launch --sign-in` and no `--foundry-backend`, and `lobby-verify doctor` exits 0. Its `sign-in` line reads `on, as launched`.
 - Its `foundry backend` line names the skill's stand-in, whose one server is stopped. Never run this recipe against a NAMED BACKEND: it starts and stops the server, and the checks of the stand-in's log fail there, because there is no such log.
-- `gm@example.test` is not a Member yet, and no Foundry step has run in this run.
+- Start with a fresh run, no Members and no group. Run the blocks in order in one shell so the addresses and `become` stay available.
 
-- **Control.** gm@example.test is a Member, and the browser is nobody's. Run `lobby-verify cli -- site member add gm@example.test foundry foundry-admin`, `lobby-verify browser fresh` and `lobby-verify browser open /foundry/admin`, then `lobby-verify browser expect --role alert --text "Sign in to use Foundry Admin."`.
-- **Sign in.** Press Sign in, say who is signing in, and come back to the page. Run `lobby-verify browser click --role link --name "Sign in"`, `lobby-verify browser fill --role textbox --name "Email" --value "gm@example.test"` and `lobby-verify browser click --role button --name "Sign in"`, then `lobby-verify browser expect --role status --text "Foundry is stopped." --url /foundry/admin`.
-- **Start control.** Nothing has been asked: `lobby-verify file foundry-stand-in.log --match '"path":"/server/start"' --none` and `lobby-verify browser expect --role button --name "Stop Foundry" --absent --timeout 1000`. The player page offers no Start: `lobby-verify browser open /foundry`, `lobby-verify browser expect --role button --text "Start" --absent --timeout 1000` and `lobby-verify browser expect --role link --name "Open Foundry" --href "https://foundry.example.test/join"`.
-- **Stopped** (`fd-tell`). Check the player page with `lobby-verify browser expect --role paragraph --text "Foundry is stopped"` and `lobby-verify browser expect --role button --name "Copy message" --absent --timeout 600`.
-- **Start.** Run `lobby-verify browser open /foundry/admin` and `lobby-verify browser click --role button --name "Start Foundry"`. The requests line shows `202 POST /api/foundry/server/start`. Run `lobby-verify browser expect --role status --text "Foundry is starting."`, `lobby-verify browser click --role button --name "Check again"`, `lobby-verify browser click --role button --name "Check again"` and `lobby-verify browser expect --role paragraph --text "Foundry is responding"`. Check that Foundry Admin has no message button with `lobby-verify browser expect --role button --name "Copy message" --absent --timeout 600`. The backend was asked in the Member's name: `lobby-verify file foundry-stand-in.log --match '"path":"/server/start"' --match '"member":"gm@example.test"'`. The player page agrees, and offers no Stop: `lobby-verify browser open /foundry`, `lobby-verify browser expect --role paragraph --text "Foundry is responding"`, `lobby-verify browser expect --role button --name "Stop Foundry" --absent --timeout 1000` and `lobby-verify browser expect --role button --text "Stop" --absent --timeout 1000`.
-- **Tell someone** (`fd-tell`). On the responding player page, the browser offers **Copy message** and refuses the clipboard. Check the selected message. It links to the player page and adds the join link only after you tick **Include the address** and copy again.
+- **Old bookmark and sign-in** (`fd-entry`). Check the redirect on both sides of sign-in. The address bar and the sign-in link should both use the one Foundry page. Also test an old sign-in URL directly.
+
+```sh
+lobby-verify cli -- site member add gm@example.test foundry foundry-admin
+lobby-verify cli -- site member add player@example.test foundry
+lobby-verify browser fresh
+lobby-verify http GET /foundry/admin --expect-status 303 --expect-header "Location: /foundry"
+lobby-verify browser open /foundry/admin
+lobby-verify browser expect --role alert --text "Sign in to use Foundry." --url /foundry
+lobby-verify browser expect --role link --name "Sign in" --href "/signin?next=/foundry"
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value gm@example.test
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role status --text "Foundry is stopped." --url /foundry
+lobby-verify http GET /foundry/admin --as-browser --expect-status 303 --expect-header "Location: /foundry"
+lobby-verify browser fresh
+lobby-verify browser open "/signin?next=/foundry/admin"
+lobby-verify browser fill --role textbox --name "Email" --value gm@example.test
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role button --name "Start Foundry" --url /foundry
+```
+
+- **Control and start** (`fd-status`, `fd-start`, `fd-tell`). Check that the requests line has `GET /api/me` before `GET /api/foundry/admin/server`. Start sends one `202 POST /api/foundry/server/start`. The join link stays in place.
+
+```sh
+lobby-verify file foundry-stand-in.log --match '"path":"/server/start"' --none
+lobby-verify browser expect --role heading --name "Foundry" --title "Stopped · Foundry · The Lobby"
+lobby-verify browser expect --role heading --name "Check availability"
+lobby-verify browser expect --role heading --name "Join in Foundry"
+lobby-verify browser expect --role paragraph --text "Players can't open it until you start it."
+lobby-verify browser expect --role button --name "Stop Foundry" --absent
+lobby-verify browser expect --role button --name "Copy message" --absent
+lobby-verify browser expect --role link --name "Open Foundry" --href "https://foundry.example.test/join"
+lobby-verify browser click --role button --name "Start Foundry"
+lobby-verify browser expect --role status --text "Foundry is starting."
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Foundry is responding"
+lobby-verify browser expect --role button --name "Stop Foundry"
+lobby-verify browser expect --role paragraph --text "Opens foundry.example.test"
+lobby-verify file foundry-stand-in.log --match '"path":"/server/start"' --match '"member":"gm@example.test"' --count 1
+```
+
+- **Tell someone** (`fd-tell`). On the same page, the browser offers **Copy message** and refuses the clipboard. Check the selected message. It links to the player page and adds the join link only after you tick **Include the address** and copy again.
 
 ```sh
 SITE="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"
@@ -50,7 +92,7 @@ lobby-verify browser click --role button --name "Copy message"
 lobby-verify browser expect --role paragraph --text "The table is up. Join from The Lobby: $SITE/foundry Address: https://foundry.example.test/join"
 ```
 
-- **No game open** (`fd-no-world`). Leave the message with the address selected. Report setup on the stand-in and recheck without reloading the player page. The message, address, link and sharing controls must all disappear. Check the Cabinet line and cancel a stop on Foundry Admin. Clear the sample and check again on the player page to restore the link.
+- **No game open** (`fd-no-world`). Leave the message with the address selected. Report setup on the stand-in and recheck without reloading. The message, address, link and sharing controls must all disappear. Check the Cabinet line and follow the Foundry Admin tile to cancel a stop. Clear the sample and check again to restore the link.
 
 ```sh
 FD="$(node -p 'require(process.argv[1]).foundry.url' "$(lobby-verify where)/run.json")"
@@ -66,7 +108,7 @@ lobby-verify browser expect --role checkbox --name "Include the address" --absen
 lobby-verify browser open /
 lobby-verify browser expect --role status --text "Foundry: No game open."
 lobby-verify browser click --role link --name "Open Foundry Admin"
-lobby-verify browser expect --role paragraph --text "Foundry is on. No game is open"
+lobby-verify browser expect --role paragraph --text "Foundry is on. No game is open" --url /foundry
 lobby-verify browser click --role button --name "Stop Foundry"
 lobby-verify browser expect --text "Is anyone playing or preparing a game in Foundry?"
 lobby-verify browser click --role button --name "Keep it running"
@@ -81,35 +123,62 @@ lobby-verify browser expect --role button --name "Copy message"
 lobby-verify browser expect --role checkbox --name "Include the address" --state unchecked
 ```
 
-- **Stop asks first.** Set the count to two on the stand-in. Only the stop question should show it. Check that Foundry Admin calls `GET /admin/server` and that the same Member sees no count on the player page, which calls `GET /server`.
+- **Cancel both ways** (`fd-stop`). The count appears only in the question. Check focus, the requests line and the stand-in log. Neither cancellation should send a stop.
 
 ```sh
-FD="$(node -p 'require(process.argv[1]).foundry.url' "$(lobby-verify where)/run.json")"
 curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/2"
-lobby-verify browser open /foundry/admin
+lobby-verify browser click --role button --name "Check again"
 lobby-verify browser expect --role button --name "Stop Foundry"
 lobby-verify browser expect --text "Foundry reports" --absent
 lobby-verify browser click --role button --name "Stop Foundry"
-lobby-verify browser expect --text "Foundry reports 2 connected. Is anyone playing or preparing a game in Foundry? Stopping disconnects them."
+lobby-verify browser expect --role paragraph --text "Foundry reports 2 connected. Is anyone playing or preparing a game in Foundry? Stopping disconnects them." --state focused
 lobby-verify browser click --role button --name "Keep it running"
+lobby-verify browser expect --role button --name "Stop Foundry" --state focused
+lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --none
+lobby-verify browser press --key Enter
+lobby-verify browser expect --role button --name "Nobody is, stop"
+lobby-verify browser press --key Escape
+lobby-verify browser expect --role button --name "Stop Foundry" --state focused
 lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --none
 lobby-verify file foundry-stand-in.log --match '"method":"GET"' --match '"path":"/admin/server"' --match '"member":"gm@example.test"' --last '"state":"ready"'
-lobby-verify browser open /foundry
-lobby-verify browser expect --role paragraph --text "Foundry is responding"
-lobby-verify browser expect --text "connected" --absent
-lobby-verify file foundry-stand-in.log --match '"method":"GET"' --match '"path":"/server"' --match '"member":"gm@example.test"' --last '"state":"ready"'
 ```
 
-- **Zero still needs confirmation.** Use both links in The VIP Lobby. Check that the player page stays count-free. On Foundry Admin, choose **Keep it running** and check that nothing stopped.
+- **A player without admin access** (`fd-player`). Look for `GET /api/foundry/server` in the browser’s requests. There must be no `GET /api/foundry/admin/server`. The two POSTs below check the site independently.
+
+```sh
+become() {
+  lobby-verify browser fresh
+  lobby-verify browser open /foundry
+  lobby-verify browser click --role link --name "Sign in"
+  lobby-verify browser fill --role textbox --name "Email" --value "$1"
+  lobby-verify browser click --role button --name "Sign in"
+  lobby-verify browser expect --role paragraph --text "Foundry is" --url /foundry
+}
+become player@example.test
+lobby-verify browser expect --role paragraph --text "Foundry is responding"
+lobby-verify browser expect --role button --name "Stop Foundry" --absent
+lobby-verify browser expect --text "connected" --absent
+lobby-verify browser expect --text "On since" --absent
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify file foundry-stand-in.log --match '"path":"/server"' --match '"member":"player@example.test"' --last '"state":"ready"'
+lobby-verify file foundry-stand-in.log --match '"path":"/admin/server"' --match '"member":"player@example.test"' --none
+lobby-verify http POST /api/foundry/server/start --as-browser --expect-status 403 --expect-body '"code":"no_access"'
+lobby-verify http POST /api/foundry/server/stop --as-browser --header "Content-Type: application/json" --data '{"nobody_playing":true}' --expect-status 403 --expect-body '"code":"no_access"'
+lobby-verify file foundry-stand-in.log --match '"method":"POST"' --match '"member":"player@example.test"' --none
+become gm@example.test
+```
+
+- **Zero still needs confirmation.** Both Lobby tiles lead to the controls on Foundry. Choose **Keep it running** and check that nothing stopped.
 
 ```sh
 lobby-verify browser open /
 curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/0"
 lobby-verify browser click --role link --name "Open Foundry"
-lobby-verify browser expect --role paragraph --text "Foundry is responding"
+lobby-verify browser expect --role button --name "Stop Foundry" --url /foundry
 lobby-verify browser expect --text "connected" --absent
 lobby-verify browser open /
 lobby-verify browser click --role link --name "Open Foundry Admin"
+lobby-verify browser expect --role button --name "Stop Foundry" --url /foundry
 lobby-verify browser click --role button --name "Stop Foundry"
 lobby-verify browser expect --text "Foundry reports nobody connected. Is anyone playing or preparing a game in Foundry? Stopping disconnects them."
 lobby-verify browser expect --role button --name "Nobody is, stop"
@@ -129,48 +198,89 @@ lobby-verify browser click --role button --name "Keep it running"
 lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --none
 ```
 
-- **The host's times** (`fd-times`, `fd-player`). Clear both times on the stand-in. Foundry Admin shows neither line. Then set a start time and an idle stop 50 minutes away. Both lines appear on Foundry Admin, in this computer's time zone, and neither appears on the player page. Last, set an idle stop that has passed. Its line goes and **On since** stays.
+- **Host times** (`fd-times`, `fd-player`). Check each time against the stand-in. The admin gets both, the player gets neither, and a past idle stop disappears.
 
 ```sh
 curl -fsS -X POST "$FD/cdn-cgi/stand-in/started-at/none"
 curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/none"
-lobby-verify browser open /foundry/admin
+lobby-verify browser click --role button --name "Check again"
 lobby-verify browser expect --role button --name "Stop Foundry"
 lobby-verify browser expect --text "On since" --absent
 lobby-verify browser expect --text "Stops by itself" --absent
-at() { node -p 'new Date(Date.now() + process.argv[1] * 60000).toISOString().slice(0, 19) + "Z"' -- "$1"; }
-curl -fsS -X POST "$FD/cdn-cgi/stand-in/started-at/$(at -90)"
-curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/$(at 50)"
+foundry_time() { node -p 'new Date(Date.now() + process.argv[1] * 60000).toISOString().slice(0, 19) + "Z"' -- "$1"; }
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/started-at/$(foundry_time -90)"
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/$(foundry_time 50)"
 lobby-verify browser click --role button --name "Check again"
 lobby-verify browser expect --role paragraph --text "On since"
 lobby-verify browser expect --role paragraph --text "Stops by itself around"
-lobby-verify browser open /foundry
+become player@example.test
 lobby-verify browser expect --role paragraph --text "Foundry stops by itself after an hour with nobody in it."
 lobby-verify browser expect --text "On since" --absent
 lobby-verify browser expect --text "if nobody joins" --absent
 lobby-verify http GET /api/foundry/server --as-browser --expect-status 200
-curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/$(at -1)"
-lobby-verify browser open /foundry/admin
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/$(foundry_time -1)"
+become gm@example.test
 lobby-verify browser expect --role paragraph --text "On since"
 lobby-verify browser expect --text "Stops by itself" --absent
 ```
 
-- **Stop and check the player page** (`fd-stop`, `fd-tell`). Run the block together so you return to the player page before the next automatic check. Check for `202 POST /api/foundry/server/stop` after you confirm. The message button disappears while Foundry shuts down and stays gone once it stops. Finish back on Foundry Admin.
+- **Confirm a stop** (`fd-stop`, `fd-tell`). Look for `202 POST /api/foundry/server/stop` only after confirmation. The message button disappears while Foundry shuts down. The join link stays.
 
 ```sh
-lobby-verify browser expect --role button --name "Stop Foundry"
 lobby-verify browser click --role button --name "Stop Foundry"
 lobby-verify browser click --role button --name "Nobody is, stop"
-lobby-verify browser open /foundry
-lobby-verify browser expect --role paragraph --text "Foundry is shutting down"
-lobby-verify browser expect --role button --name "Copy message" --absent --timeout 600
-lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --match nobody_playing
+lobby-verify browser expect --role status --text "Foundry is shutting down."
+lobby-verify browser expect --role button --name "Copy message" --absent
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --match nobody_playing --count 1
+lobby-verify browser click --role button --name "Check again"
 lobby-verify browser click --role button --name "Check again"
 lobby-verify browser expect --role paragraph --text "Foundry is stopped"
-lobby-verify browser expect --role button --name "Copy message" --absent --timeout 600
+lobby-verify browser expect --role button --name "Copy message" --absent
+lobby-verify browser expect --role button --name "Start Foundry"
+become player@example.test
+lobby-verify browser expect --role paragraph --text "Craig starts it"
+lobby-verify browser expect --role button --name "Start Foundry" --absent
+```
+
+- **Neither grant** (`fd-access`). A Member with another Tool gets a refusal even at the old bookmark.
+
+```sh
+lobby-verify cli -- site member add other@example.test wish
+lobby-verify browser fresh
 lobby-verify browser open /foundry/admin
+lobby-verify browser click --role link --name "Sign in"
+lobby-verify browser fill --role textbox --name "Email" --value other@example.test
+lobby-verify browser click --role button --name "Sign in"
+lobby-verify browser expect --role alert --text "You don't have access to this Tool." --url /foundry
+lobby-verify browser expect --role link --name "Open Foundry" --absent
+lobby-verify browser expect --role button --text "Foundry" --absent
+```
+
+- **Old record and uncertain access** (`fd-access`). The fixture removes the ordinary grant. Check that this Member can start and join, with no recap read. For a Member with both grants, make only the identity check fail. The page should fall back to the player’s status until the next tab return.
+
+```sh
+lobby-verify cli -- site member add legacy@example.test foundry-admin
+lobby-verify fixture admin-only legacy@example.test
+become legacy@example.test
+lobby-verify browser expect --role button --name "Start Foundry"
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify browser expect --text "recap" --absent
+lobby-verify http GET /api/foundry/recap --as-browser --expect-status 403 --expect-body '"code":"no_access"'
+become gm@example.test
+lobby-verify browser expect --role button --name "Start Foundry"
+curl -fsS -X POST "$SITE/cdn-cgi/stand-in/me-page?status=502"
+lobby-verify browser open /foundry
+lobby-verify browser expect --role paragraph --text "Craig starts it"
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify browser expect --role button --name "Start Foundry" --absent
+lobby-verify browser expect --role alert --absent
+lobby-verify browser expect --text "You can no longer" --absent
+curl -fsS -X POST "$SITE/cdn-cgi/stand-in/me-forwarded"
+lobby-verify browser return
 lobby-verify browser expect --role button --name "Start Foundry"
 ```
+
 - **A recap's group** (`fd-recap`). Foundry is stopped, and nobody in this run is in a group yet. The Owner names the players and the writer. Every Member here is invented, and so is the story.
 
 ```sh
@@ -178,17 +288,9 @@ lobby-verify cli -- site member add owner@example.test foundry foundry-admin lob
 lobby-verify cli -- site member add juniper@example.test foundry
 lobby-verify cli -- site member add marlow@example.test foundry
 lobby-verify cli -- site member add bexley@example.test foundry
-become() {
-  lobby-verify browser fresh
-  lobby-verify browser open /foundry
-  lobby-verify browser click --role link --name "Sign in"
-  lobby-verify browser fill --role textbox --name "Email" --value "$1"
-  lobby-verify browser click --role button --name "Sign in"
-  lobby-verify browser expect --role paragraph --text "Foundry is" --url /foundry
-}
 become owner@example.test
 lobby-verify http GET /api/lobby/recap --as-browser --expect-status 200 --expect-body '"revision":0'
-lobby-verify http POST /api/lobby/recap --as-browser --header "Content-Type: application/json" --data '{"revision":0,"name":"Lantern Road","members":["juniper@example.test","marlow@example.test"],"writer":"juniper@example.test"}' --expect-status 200
+lobby-verify http POST /api/lobby/recap --as-browser --header "Content-Type: application/json" --data '{"revision":0,"name":"Lantern Road","members":["juniper@example.test","marlow@example.test","gm@example.test"],"writer":"juniper@example.test"}' --expect-status 200
 ```
 
 - **Nothing before a publish** (`fd-recap`). A player of the group sees the page without a recap, and is refused the draft. The page as it is served holds nothing of a recap, whoever asks.
@@ -262,7 +364,7 @@ lobby-verify browser click --role button --name "Publish these changes"
 lobby-verify browser expect --role paragraph --text "Your group sees exactly this."
 ```
 
-- **A save that fails** (`fd-recap-fail`). The Access stand-in answers the draft's route with an error page, as Cloudflare does when the site fails. The words stay in the form, and **Try again** saves them once the site answers.
+- **A save that fails** (`fd-recap-fail`). The Access stand-in answers the draft's route with an error page, as Cloudflare does when the site fails. On two tab returns the identity check also fails. The page hides the writer’s form until it knows who is back. The same writer gets the unsaved words back and can save them with **Try again**.
 
 ```sh
 CF="$(node -p 'require(process.argv[1]).access.url' "$(lobby-verify where)/run.json")"
@@ -272,6 +374,16 @@ lobby-verify browser expect --role status --text "We couldn't save your draft. Y
 lobby-verify browser expect --role textbox --name "Open question" --value "Who drew the map, and why was it left in the bell?"
 lobby-verify browser expect --role button --name "Publish these changes" --state disabled
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/draft-forwarded"
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/me-page?status=502"
+lobby-verify browser return
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify browser expect --role heading --name "Write the recap" --absent
+lobby-verify browser return
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify browser expect --role heading --name "Write the recap" --absent
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/me-forwarded"
+lobby-verify browser return
+lobby-verify browser expect --role textbox --name "Open question" --value "Who drew the map, and why was it left in the bell?"
 lobby-verify browser click --role button --name "Try again"
 lobby-verify browser expect --role paragraph --text "Draft saved." --state focused
 lobby-verify browser click --role button --name "Publish these changes"
@@ -293,28 +405,134 @@ lobby-verify browser click --role button --name "Publish session 11"
 lobby-verify browser expect --role heading --name "Previously on…"
 ```
 
-- **Who sees the card** (`fd-recap`). A Member with Foundry outside the group sees the page without a recap. A player of the group sees the card and no form, on a stopped, a starting and a responding Foundry. Foundry Admin has no recap.
+- **Who sees the card** (`fd-recap`). On a fresh page, the writer can read the card while the identity check fails. The editor waits until the page knows whose draft to open. A player in the group sees only the card. A Member outside the group sees neither. Check an old admin-only record too.
 
 ```sh
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/me-page?status=502"
+lobby-verify browser open /foundry
+lobby-verify browser expect --role heading --name "Previously on…"
+lobby-verify browser expect --role heading --name "Write the recap" --absent
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/me-forwarded"
+lobby-verify browser return
+lobby-verify browser expect --role textbox --name "Open question" --value "Who drew the map, and why was it left in the bell?"
 become bexley@example.test
 lobby-verify browser expect --text "recap" --absent
-lobby-verify browser expect --text "Previously on" --absent --timeout 600
+lobby-verify browser expect --text "Previously on" --absent
+become legacy@example.test
+lobby-verify browser expect --role button --name "Start Foundry"
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify browser expect --text "Previously on" --absent
 become marlow@example.test
 lobby-verify browser expect --role paragraph --text "Foundry is stopped"
 lobby-verify browser expect --role definition --text "Who drew the map, and why was it left in the bell?" --count 1
-lobby-verify browser expect --role heading --name "Write the recap" --absent --timeout 600
-become owner@example.test
-lobby-verify http POST /api/foundry/server/start --as-browser --expect-status 202
-become marlow@example.test
+lobby-verify browser expect --role heading --name "Write the recap" --absent
+```
+
+- **A refused start** (`fd-revoked`). Take admin access just before the press. Look for `403 POST /api/foundry/server/start` then `200 GET /api/foundry/server`. Check the visible notice and the announcement separately. The next check clears the notice.
+
+```sh
+become gm@example.test
 lobby-verify browser expect --role heading --name "Previously on…"
+lobby-verify browser expect --role button --name "Start Foundry"
+lobby-verify cli -- site member add gm@example.test foundry
+lobby-verify browser click --role button --name "Start Foundry"
+lobby-verify browser expect --role status --text "You can no longer start or stop Foundry." --count 1
+lobby-verify browser expect --role paragraph --text "You can no longer start or stop Foundry." --count 1
+lobby-verify browser expect --role paragraph --text "Craig starts it"
+lobby-verify browser expect --role button --name "Start Foundry" --absent
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify browser expect --role heading --name "Previously on…"
+lobby-verify browser expect --role alert --absent
+lobby-verify file foundry-stand-in.log --match '"path":"/server/start"' --count 1
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --text "You can no longer" --absent
+```
+
+- **Admin access returns** (`fd-start`, `fd-recap`). Start on the page with the recap. Check joining and the recap as the server starts.
+
+```sh
+lobby-verify cli -- site member add gm@example.test foundry foundry-admin
+lobby-verify browser return
+lobby-verify browser expect --role button --name "Start Foundry"
+lobby-verify browser click --role button --name "Start Foundry"
+lobby-verify browser expect --role status --text "Foundry is starting."
+lobby-verify browser expect --role heading --name "Previously on…"
+lobby-verify browser expect --role link --name "Open Foundry"
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/0"
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/$(foundry_time 50)"
 lobby-verify browser click --role button --name "Check again"
 lobby-verify browser click --role button --name "Check again"
 lobby-verify browser expect --role paragraph --text "Foundry is responding"
+lobby-verify browser expect --role paragraph --text "On since"
+lobby-verify browser expect --role paragraph --text "Stops by itself around"
+lobby-verify browser expect --role button --name "Copy message"
 lobby-verify browser expect --role heading --name "Previously on…"
-become owner@example.test
-lobby-verify browser open /foundry/admin
+```
+
+- **Revoke with the stop question open** (`fd-revoked`). The first time, return to the tab. Then repeat before pressing the confirmation. Finally let **Check again** discover the loss. Each refusal should leave the player’s card and one announcement. No second stop should reach the stand-in.
+
+```sh
+for way in return confirm check; do
+  lobby-verify browser expect --role button --name "Stop Foundry"
+  lobby-verify browser click --role button --name "Stop Foundry"
+  lobby-verify browser expect --role paragraph --text "Foundry reports nobody connected." --state focused
+  lobby-verify cli -- site member add gm@example.test foundry
+  case "$way" in
+    return) lobby-verify browser return ;;
+    confirm) lobby-verify browser click --role button --name "Nobody is, stop" ;;
+    check) lobby-verify browser click --role button --name "Check again" ;;
+  esac
+  lobby-verify browser expect --role status --text "You can no longer start or stop Foundry." --count 1
+  lobby-verify browser expect --role paragraph --text "You can no longer start or stop Foundry." --count 1
+  lobby-verify browser expect --role paragraph --text "Foundry stops by itself after an hour"
+  lobby-verify browser expect --role button --name "Stop Foundry" --absent
+  lobby-verify browser expect --text "Is anyone playing" --absent
+  lobby-verify browser expect --text "connected" --absent
+  lobby-verify browser expect --text "On since" --absent
+  lobby-verify browser expect --text "if nobody joins" --absent
+  lobby-verify browser expect --role alert --absent
+  lobby-verify browser expect --role link --name "Open Foundry"
+  lobby-verify browser expect --role button --name "Copy message"
+  lobby-verify browser expect --role definition --text "Who drew the map"
+  lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --count 1
+  lobby-verify cli -- site member add gm@example.test foundry foundry-admin
+  lobby-verify browser return
+  lobby-verify browser expect --text "You can no longer" --absent
+done
+```
+
+- **A stop refused while starting** (`fd-stop`). Leave the responding page open. Use a second view to stop and start the stand-in again before a press. The page’s stop should get a 409, recheck the status and announce the refusal and the new state together.
+
+```sh
 lobby-verify browser expect --role button --name "Stop Foundry"
-lobby-verify browser expect --text "recap" --absent --timeout 600
+lobby-verify http POST /api/foundry/server/stop --as-browser --header "Content-Type: application/json" --data '{"nobody_playing":true}' --expect-status 202
+lobby-verify http GET /api/foundry/admin/server --as-browser --expect-status 200
+lobby-verify http POST /api/foundry/server/start --as-browser --expect-status 202
+lobby-verify browser click --role button --name "Stop Foundry"
+lobby-verify browser click --role button --name "Nobody is, stop"
+lobby-verify browser expect --role status --text "so it wasn’t stopped. Foundry is starting."
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Foundry is responding"
+```
+
+- **Stop with the recap on screen** (`fd-stop`, `fd-recap`). Check that joining and the recap stay. Start it again and check the player’s view as it comes up.
+
+```sh
+lobby-verify browser click --role button --name "Stop Foundry"
+lobby-verify browser click --role button --name "Nobody is, stop"
+lobby-verify browser expect --role status --text "Foundry is shutting down."
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify browser expect --role definition --text "Who drew the map"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Foundry is stopped"
+lobby-verify browser expect --role definition --text "Who drew the map"
+lobby-verify browser click --role button --name "Start Foundry"
+become marlow@example.test
+lobby-verify browser expect --role heading --name "Previously on…"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Foundry is responding"
+lobby-verify browser expect --role heading --name "Previously on…"
 ```
 
 - **A recap that can't be read** (`fd-recap-fail`). The recap's route fails. The status, **Open Foundry** and **Copy message** are as they were, and a Member outside the group gets the same note as a player. A tab shown again reads the recap again. A failure after that keeps the card.
@@ -354,12 +572,12 @@ lobby-verify browser expect --role definition --text "Who drew the map"
 - This browser can show the selected message. It cannot verify a phone’s share sheet or a successful clipboard write.
 - The stand-in is not the controller, and nothing here reaches the Foundry host. The real controller is the foundry repo's, and its own verification skill drives it. `--foundry-backend` names one you already run on this computer. Doctor then checks only that it answers, and warns that whatever that program can reach, the run can change.
 - `browser fill` can't set a date field. The recipe reaches the date with Tab and types its digits with `browser press`, month first.
-- On the Access stand-in, `POST /cdn-cgi/stand-in/recap-page?status=502` and `draft-page?status=502` answer the recap's and the draft's routes with an error page, until `recap-forwarded` and `draft-forwarded`. The site never sees those requests. Its own answers for a record it can't read are `internal/recap`'s tests.
+- On the Access stand-in, `me-page?status=502` returns an error page for `/api/me` until `me-forwarded`. Likewise, `POST /cdn-cgi/stand-in/recap-page?status=502` and `draft-page?status=502` answer the recap's and the draft's routes with an error page, until `recap-forwarded` and `draft-forwarded`. The site never sees those requests. Its own answers for a record it can't read are `internal/recap`'s tests.
 - A recap that never answers ends in the same note after 12 seconds, and a Member who stops being the writer loses that part of the page. The recipe drives neither. `web/src/foundry/recapRequests.test.ts` and `recap.test.ts` do.
 - `Open Foundry` leads to an invented address, and the browser cannot follow it. Check its address.
 - Only the stand-in accepts `POST /cdn-cgi/stand-in/no-world/true` and `/cdn-cgi/stand-in/no-world/false`. They set and clear the sample. The flag appears on ready status reads unless the count is positive.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/users/2` sets a count, `/cdn-cgi/stand-in/users/0` reports zero and `/cdn-cgi/stand-in/users/none` returns to the default of no count. Each answers `204`. The next status check picks up the change.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/started-at/2026-12-24T02:02:00Z` sets when the host came on, and `/cdn-cgi/stand-in/idle-stop-at/2026-12-24T06:40:00Z` sets the idle stop. `none` clears either. Each answers `204`, and `400` to anything but a UTC time in whole seconds. Only the admin route gives the idle stop, and only while the server responds with nobody connected. The next start sets its own start time and clears the idle stop.
 - The stand-in moves a start or a stop on with each status check that names a Member. The page makes one every 10 seconds while one is under way, so `Check again` can find it already done.
-- The stand-in never answers `unresponsive`, `unknown` or a failed stop, so the recipe does not drive Foundry Admin's words for them. Its 409 answers can be made by changing its server behind the page between the page's own checks, as another Member would: with Foundry Admin showing Responding, send `lobby-verify http POST /api/foundry/server/stop --as-browser --header 'Content-Type: application/json' --data '{"nobody_playing":true}'`, then `lobby-verify http GET /api/foundry/admin/server --as-browser` and `lobby-verify http POST /api/foundry/server/start --as-browser`, and press Stop Foundry and Nobody is, stop in the page. The refusal checks the status at once, which finds Foundry starting, so the refusal goes with Stop Foundry and the status line says both: `lobby-verify browser expect --role status --text "so it wasn’t stopped. Foundry is starting."`.
+- The stand-in never answers `unresponsive`, `unknown` or a failed stop. The controls guard supplies a failed stop and a 409 for an offline agent in the browser. The starting refusal above comes from the stand-in.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.

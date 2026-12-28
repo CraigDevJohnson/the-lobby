@@ -61,8 +61,8 @@ func checkCatalog(src []byte) error {
 func generate(input []byte) ([]byte, error) {
 	var catalog struct {
 		Tools []struct {
-			ID, Name, Href, Section, PrivacyTopic, Includes string
-			APIPrefix                                       json.RawMessage
+			ID, Name, Href, Section, PrivacyTopic, Includes, Opens string
+			APIPrefix                                              json.RawMessage
 		}
 		Sections []string
 		Pages    map[string]struct{ File, Path string }
@@ -122,12 +122,24 @@ func generate(input []byte) ([]byte, error) {
 				return nil, fmt.Errorf("web/src/tools.ts: %s needs an apiPrefix under /api/ or null for a page without an API", t.ID)
 			}
 		}
-		page, ok := catalog.Pages[t.ID]
-		if !ok || page.Path != t.Href {
-			return nil, fmt.Errorf("web/src/pages.ts: need page %q with path %q from web/src/tools.ts", t.ID, t.Href)
+		fmt.Fprintf(&b, "{ID:%q, Name:%q, Path:%q, Section:%q", t.ID, t.Name, t.Href, t.Section)
+		page, hasPage := catalog.Pages[t.ID]
+		if t.Opens != "" {
+			// Resolve only a Tool with a page. Redirects cannot form a chain.
+			target, found := catalog.Pages[t.Opens]
+			_, isTool := includes[t.Opens]
+			if hasPage || paths[t.Href] || !isTool || !found {
+				return nil, fmt.Errorf("web/src/tools.ts: %s opens %q, which needs its own Tool page and a different path", t.ID, t.Opens)
+			}
+			paths[t.Href] = true
+			fmt.Fprintf(&b, ", Redirect:%q", target.Path)
+		} else {
+			if !hasPage || page.Path != t.Href {
+				return nil, fmt.Errorf("web/src/pages.ts: need page %q with path %q from web/src/tools.ts", t.ID, t.Href)
+			}
+			fmt.Fprintf(&b, ", File:%q", page.File)
 		}
-		fmt.Fprintf(&b, "{ID:%q, Name:%q, Path:%q, Section:%q, File:%q, PrivacyTopic:%q, APIPrefix:%q",
-			t.ID, t.Name, t.Href, t.Section, page.File, t.PrivacyTopic, prefix)
+		fmt.Fprintf(&b, ", PrivacyTopic:%q, APIPrefix:%q", t.PrivacyTopic, prefix)
 		if t.Includes != "" {
 			fmt.Fprintf(&b, ", Includes:%q", t.Includes)
 		}

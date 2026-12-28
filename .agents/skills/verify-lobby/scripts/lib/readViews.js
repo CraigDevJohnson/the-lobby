@@ -34,11 +34,18 @@ function visits(pages, shared, profiles) {
       ...gate("lobby/members"),
       ...(member && { "lobby/recap": 200, "lobby/status": 200 }),
     }, member ? ["Invite a Member", "Foundry recap", "Running version"] : signIn);
-    add("foundry-admin", gate("foundry/admin/server"), member ? ["Foundry is stopped"] : signIn);
-    add("foundry", {
-      ...gate("foundry/server"), ...gate("foundry/recap"), me: 200,
-      ...(member && { "foundry/recap/draft": 200 }),
-    }, member ? ["Foundry is stopped", "What your group will see"] : signIn);
+    if (member) {
+      add("foundry", {
+        me: 200, "foundry/admin/server": 200, "foundry/recap": 200, "foundry/recap/draft": 200,
+      }, ["Foundry is stopped", "Start Foundry", "Open Foundry", "What your group will see"]);
+      cases.push({
+        page: "foundry", route: pages.foundry.path, name: "foundry player", player: true,
+        reads: { me: 200, "foundry/server": 200, "foundry/recap": 200 },
+        words: ["Foundry is stopped", "Craig starts it", "Open Foundry"],
+      });
+    } else {
+      add("foundry", { me: 200, "foundry/server": 401 }, signIn);
+    }
     // Both addresses check identity before any World or management read.
     // The Build notes trial also checks its reader before showing a note.
     const launcher = { me: member ? [200, 200] : 200 };
@@ -87,8 +94,7 @@ function visits(pages, shared, profiles) {
     "lobby-admin": ["lobby/members"],
     minecraft: [],
     "minecraft-admin": [],
-    foundry: ["foundry/server", "foundry/recap"],
-    "foundry-admin": ["foundry/admin/server"],
+    foundry: ["foundry/server"],
   })) {
     const reads = Object.fromEntries(denied.map((path) => [path, 403]));
     reads.me = page === "minecraft" || page === "minecraft-admin" || page === "foundry" ? [200, 200] : 200;
@@ -110,6 +116,9 @@ function observe(refusals) {
     const method = init?.method ?? input.method ?? "GET";
     const world = url.searchParams.has("world") && !url.pathname.endsWith("/notes") ? "?world=" + url.searchParams.get("world") : "";
     const key = (method === "GET" ? "" : method + " ") + url.pathname.slice(5) + world;
+    if (["foundry/server", "foundry/admin/server"].includes(key) && !seen.calls.me?.some((r) => r.site)) {
+      seen.earlyStatus = true;
+    }
     const attempts = seen.calls[key] ??= [];
     const current = { status: 0 };
     attempts.push(current);
@@ -130,11 +139,12 @@ function observe(refusals) {
 // Include mounted sections hidden by an admin tab. A page that drew its
 // headings before receiving data must still finish every expected request.
 function result({ reads, words }, refusals) {
-  const { calls, active, peak, last } = window.lobbyReads;
+  const { calls, active, peak, last, earlyStatus } = window.lobbyReads;
   const root = document.getElementById("root");
   const missing = words.filter((word) => !root.textContent.includes(word));
   if (Array.from(root.querySelectorAll("button")).some((button) => /^(Retry|Try again)/.test(button.textContent.trim()))) missing.push("still offering Retry");
   const extra = Object.keys(calls).filter((name) => !(name in reads));
+  if (earlyStatus) extra.push("Foundry status before identity");
   const failed = Object.entries(reads).flatMap(([name, status]) => {
     const tries = calls[name] ?? [];
     const wanted = Array.isArray(status) ? status : [status];

@@ -174,14 +174,39 @@
     margin-top: 1rem;
   }
 
-  /* On Foundry Admin the controls come first, so Start Foundry is in the
-     first screen of a phone. */
+  /* Make room for Start Foundry on the first screen of a phone. */
   .fd-admin .fd-tabletop {
     display: none;
   }
 
-  .fd-admin .fd-change {
-    margin-top: 1rem;
+  .fd-admin {
+    margin-top: 0.625rem;
+    padding-block: 0.875rem 1rem;
+  }
+
+  .fd-admin .fd-when {
+    margin-top: 0.5rem;
+  }
+
+  .fd-admin .fd-change,
+  .fd-admin .fd-change + .fd-again {
+    margin-top: 0.75rem;
+  }
+}
+
+/* Leave room for Open Foundry after the host times. A question or a
+   refusal still gets the whole row. */
+@media (min-width: 23rem) and (max-width: 45rem) {
+  .fd-admin .fd-change:has(.fd-stop:only-child) {
+    display: inline-block;
+    vertical-align: top;
+    margin-inline-end: 0.75rem;
+  }
+
+  .fd-admin .fd-stop,
+  .fd-admin .fd-again {
+    padding-inline: 0.875rem;
+    vertical-align: top;
   }
 }
 

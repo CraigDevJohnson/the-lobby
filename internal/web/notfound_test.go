@@ -12,6 +12,8 @@ import (
 	"testing/fstest"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 )
 
 func notFoundRouter() http.Handler {
@@ -175,9 +177,15 @@ func TestEveryPageAddressIsSentOrLeftOutOnPurpose(t *testing.T) {
 			t.Errorf("%s: it must be in pagePaths in internal/web/ui.go or on the left-out list here, not both and not neither", path)
 		}
 	}
+	// A bookmarked Tool address may now point at another Tool's page.
+	for _, tool := range tools.All {
+		if tool.Redirect != "" && seen[tool.Redirect] {
+			seen[tool.Path] = true
+		}
+	}
 	for path := range pagePaths {
 		if !seen[path] {
-			t.Errorf("%s is in pagePaths but is not a path in web/src/pages.ts", path)
+			t.Errorf("%s is in pagePaths but neither serves nor redirects to a page in web/src/pages.ts", path)
 		}
 	}
 }

@@ -47,8 +47,8 @@ const routes = [
     body: { worlds: [{ id: "survival", name: "Survival", state: "ready" }] },
     expected: { kind: "worlds", worlds: [{ id: "survival", name: "Survival", state: "ready", connection: {} }] },
   },
-  { name: "Foundry", path: "/api/foundry/server", read: () => foundry.getStatus(), body: stopped, expected: foundryStatus },
-  { name: "Foundry Admin", path: "/api/foundry/admin/server", read: () => foundry.getStatus(true), body: stopped, expected: foundryStatus },
+  { name: "Foundry as a player", path: "/api/foundry/server", read: () => foundry.getStatus(), body: stopped, expected: foundryStatus },
+  { name: "Foundry with admin access", path: "/api/foundry/admin/server", read: () => foundry.getStatus(true), body: stopped, expected: foundryStatus },
 ];
 
 for (const route of routes) {
@@ -106,4 +106,46 @@ test("starts and stops are sent once without a status deadline and preserve a re
     "POST /api/foundry/server/start",
     "POST /api/foundry/server/stop",
   ]);
+});
+
+test("only an admin refusal leaves player access to check", { timeout: 5000 }, async (t) => {
+  const { sent } = await localSite(t, (_req, res) => {
+    res.writeHead(403).end(JSON.stringify({ code: "no_access" }));
+  });
+  assert.deepEqual(await foundry.getStatus(true), { kind: "admin-lost" });
+  assert.deepEqual(await foundry.startServer(), { kind: "admin-lost" });
+  assert.deepEqual(await foundry.stopServer(), { kind: "admin-lost" });
+  assert.deepEqual(await foundry.getStatus(false), { kind: "denied" });
+  assert.deepEqual(sent, [
+    "GET /api/foundry/admin/server",
+    "POST /api/foundry/server/start",
+    "POST /api/foundry/server/stop",
+    "GET /api/foundry/server",
+  ]);
+});
+
+test("a late identity answer cannot restore controls after the site refused an admin request", { timeout: 5000 }, async (t) => {
+  const host = { role: "member", email: "host@example.test", tools: ["foundry", "foundry-admin"] };
+  const returning = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let reads = 0;
+  const { sent } = await localSite(t, async (_req, res) => {
+    if (++reads === 2) {
+      returning.resolve();
+      await release.promise;
+    }
+    res.end(JSON.stringify(host));
+  });
+  const controls: boolean[] = [];
+  const access = foundry.foundryAccess((held) => controls.push(held?.admin === true));
+  await access.check();
+  const back = access.check(true);
+  await returning.promise;
+  access.lost();
+  release.resolve();
+  await back;
+  assert.deepEqual(controls, [true, false]);
+  await access.check(true);
+  assert.deepEqual(controls, [true, false, true]);
+  assert.deepEqual(sent, ["GET /api/me", "GET /api/me", "GET /api/me"]);
 });

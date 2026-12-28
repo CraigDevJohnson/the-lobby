@@ -61,6 +61,10 @@ const MUTATIONS = [
   // ---- the screens. Each is built and opened, which takes longest, so they go first.
   ["web/src/pageReads.ts", "const READS_AT_ONCE = 4;", "const READS_AT_ONCE = 5;", "reads: soccer ten Teams Member asks for at most four reads at once"],
   ["web/src/pageReads.ts", "attempt === 3", "attempt === 2", "reads: account Member recovers after two refusals"],
+  ["web/src/foundry/api.ts", 'holds("foundry-admin")', 'holds("foundry")', "reads: foundry player recovers after two refusals"],
+  ["web/src/foundry/logic.ts", 'httpStatus === 403 ? { kind: "admin-lost" }', 'httpStatus === 418 ? { kind: "admin-lost" }', "controls: refusing Start keeps the player card and announces the loss once"],
+  ["web/src/foundry/Foundry.tsx", '    setSaid("");', '    if (!text) return;\n    setSaid("");', "controls: the next automatic answer clears the loss from the live region"],
+  ["web/src/foundry/Foundry.tsx", "key={visit.recapFor}", "key={visit.held?.email}", "controls: the same writer can save the original words after an inconclusive check"],
   [STYLES, ".page {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n", ".page {\n  display: grid;\n", "fit: /foundry as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "@container (min-width: 14rem) {", "@container (min-width: 1rem) {", "fit: /lobby/admin as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "  min-height: 1.5rem;\n  margin-top: 0.375rem;\n", "  margin-top: 0.375rem;\n", "fit: /minecraft/admin as a Member fits 320 by 640 with 16 px text"],

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Confirm } from "../Confirm";
 import { holdDraft } from "../minecraft/draftGuard";
-import { useShownAgain } from "../minecraft/useShownAgain";
+import type { Access } from "./api";
 import { when } from "./logic";
 import {
   canPublish,
@@ -33,31 +33,28 @@ import {
 } from "./recap";
 import { createRecapRequests, type RecapRequests } from "./recapRequests";
 
-// The recap on the player page (.impeccable/surfaces/route-foundry.md, "The
-// recap, 2026-12-25"). The group's card comes after Join in Foundry, and the
-// group's writer writes it below. A Member with no card and nothing to write
-// gets nothing here, not even a heading.
-
-// useRecap reads the recap beside the status and holds it for the page. on is
-// false on Foundry Admin, which has no recap and asks for none.
-export function useRecap(on: boolean): { recap: Recap; requests: RecapRequests } {
+// Keep the writer's work across status checks, including a temporary
+// access problem. A different Member gets a fresh component.
+export function GroupRecap({ visit, visible }: {
+  visit: { held: Access; recapFor?: string | null };
+  visible: boolean;
+}) {
   const [recap, setRecap] = useState(START);
   const [requests] = useState(() => createRecapRequests(setRecap));
 
+  // After an inconclusive check, hide the previous Member's work.
+  // On first load the card can open, but the editor needs an owner.
+  const paused = visit.held === null && !!visit.recapFor;
   useEffect(() => {
-    if (!on) return;
-    void requests.read();
-    return requests.stop;
-  }, [on, requests]);
-
-  useShownAgain(() => {
-    if (on) void requests.read();
-  });
+    if (visit.held) void requests.read();
+    else if (!paused) void requests.readPlayers();
+  }, [requests, visit, paused]);
+  useEffect(() => requests.stop, [requests]);
 
   const holds = unsaved(recap);
   useEffect(() => (holds ? holdDraft() : undefined), [holds]);
 
-  return { recap, requests };
+  return visible && !paused ? <RecapSections recap={recap} requests={requests} /> : null;
 }
 
 export function RecapSections({ recap, requests }: { recap: Recap; requests: RecapRequests }) {

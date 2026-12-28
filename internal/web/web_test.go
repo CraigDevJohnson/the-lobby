@@ -47,7 +47,6 @@ var testUI = fstest.MapFS{
 	"minecraft.html":           {Data: []byte("minecraft")},
 	"minecraft-admin.html":     {Data: []byte("minecraft/admin")},
 	"foundry.html":             {Data: []byte("foundry")},
-	"foundry-admin.html":       {Data: []byte("foundry/admin")},
 	"lobby-admin.html":         {Data: []byte("lobby/admin")},
 	"wish.html":                {Data: []byte("wish")},
 	"wish-shared.html":         {Data: []byte("shared wish list")},
@@ -833,18 +832,37 @@ func TestAnOpeningFromATeamLinkIsCounted(t *testing.T) {
 	}
 }
 
-// The Minecraft Launcher's, Minecraft Admin's, Foundry's, Foundry Admin's,
+// The Minecraft Launcher's, Minecraft Admin's, Foundry's,
 // Lobby Admin's and Wish Lists' pages are the same checking state for
 // everyone: they carry nothing private, so they are served without looking
 // at the session, and each page's own call does the access check.
 func TestToolPagesHoldNothingPrivate(t *testing.T) {
 	srv, _ := newServer(t, nil)
-	for _, page := range []string{"minecraft", "minecraft/admin", "foundry", "foundry/admin", "lobby/admin", "wish"} {
+	for _, page := range []string{"minecraft", "minecraft/admin", "foundry", "lobby/admin", "wish"} {
 		for _, cookies := range [][]*http.Cookie{nil, {{Name: session.CookieName, Value: "anything"}}} {
 			res, body := get(t, srv, "/"+page, cookies...)
 			if res.StatusCode != http.StatusOK || body != page || res.Header.Get("Cache-Control") != "no-store" {
 				t.Fatalf("%s, cookies %v: %d %q", page, cookies, res.StatusCode, body)
 			}
+		}
+	}
+}
+
+func TestFoundryAdminRedirectsToFoundry(t *testing.T) {
+	srv, st := newServer(t, nil)
+	srv.Client().CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	member := store.Member{Email: "host@example.test", Tools: []string{"foundry", "foundry-admin"}}
+	if err := st.PutMember(t.Context(), member); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	if _, err := (&session.Manager{Store: st}).Start(t.Context(), rec, httptest.NewRequest(http.MethodGet, "/signin", nil), member.Email); err != nil {
+		t.Fatal(err)
+	}
+	for _, cookies := range [][]*http.Cookie{nil, rec.Result().Cookies()} {
+		res, _ := get(t, srv, "/foundry/admin", cookies...)
+		if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/foundry" {
+			t.Fatalf("signed in %t: got %d to %q, want 303 to /foundry", len(cookies) > 0, res.StatusCode, res.Header.Get("Location"))
 		}
 	}
 }
@@ -861,7 +879,7 @@ func TestSharedWishListPageIsNotIndexedOrCached(t *testing.T) {
 }
 
 // Sign-in comes back to the Minecraft Launcher, Minecraft Admin, Foundry,
-// Foundry Admin, Lobby Admin, Wish Lists, a Member's devices at /account or
+// Lobby Admin, Wish Lists, a Member's devices at /account or
 // Let's Plan Soccer (with its
 // ?after=, from a Member link's notice, a Team link's ?team= and the ?signin=
 // mark) when it started there, and to The VIP Lobby for anything else, so
@@ -879,7 +897,9 @@ func TestSigninReturnsToKnownPagesOnly(t *testing.T) {
 		"//evil.example/":               "/",
 		"/minecraft/admin":              "/minecraft/admin",
 		"/minecraft/admin/x":            "/",
-		"/foundry/admin":                "/foundry/admin",
+		"/foundry/admin":                "/foundry",
+		"/foundry/admin?x=1":            "/",
+		"/foundry/admin#stop":           "/",
 		"/foundry/admin/x":              "/",
 		"/lobby/admin":                  "/lobby/admin",
 		"/lobby/admin/x":                "/",

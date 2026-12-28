@@ -94,6 +94,14 @@ test("only the writer's page asks for the draft, and only after the recap says s
   assert.equal(p.desk().form.session, "12");
 });
 
+test("without a confirmed identity even the writer can read the card without loading the draft", async () => {
+  const p = page();
+  void p.requests.readPlayers();
+  await p.last().answer(200, { recap: SESSION_11, writer: true });
+  assert.deepEqual(p.asked(), ["GET /"]);
+  assert.deepEqual(p.recap(), { players: { kind: "card", card: SESSION_11 }, writer: { kind: "none" }, said: "" });
+});
+
 test("a read that never answers ends in the note after 12 seconds, and a change after 15", async () => {
   const deadlines: { ms: number; over: AbortController }[] = [];
   mock.method(AbortSignal, "timeout", (ms: number) => {

@@ -26,7 +26,8 @@ test("every page advertises the same Home Screen app at the site root", () => {
 test("an address that names a page opens it, whatever the marker says", () => {
   assert.equal(pageFor("/wish/shared", "welcome"), "wish-shared");
   assert.equal(pageFor("/admin", undefined), "devices");
-  assert.equal(pageFor("/foundry/admin", "<!--initial-->"), "foundry-admin");
+  assert.equal(pageFor("/foundry", "<!--initial-->"), "foundry");
+  assert.ok(!Object.values(PAGES).some((p) => p.path === "/foundry/admin" || p.file === "foundry-admin.html"));
   for (const page of Object.keys(PAGES) as Page[]) {
     const path = PAGES[page].path;
     if (path) assert.equal(pageFor(path, undefined), page, path);
