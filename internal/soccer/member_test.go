@@ -42,6 +42,8 @@ type fakeLeague struct {
 	file   string            // the calendar file POST /calendar answers
 	noFile int               // POST /calendar answers this instead, when set
 	noLink int               // POST /links and a Session link's fetch answer this instead, when set
+
+	overrideFeedOrGames func(w http.ResponseWriter, path string) (handled bool)
 }
 
 // tooMany answers as the backend does when a request holds more than most.
@@ -93,17 +95,14 @@ func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"teams": teams, "games": []any{}, "failed": failed})
-	case r.Method == http.MethodPost && r.URL.Path == "/events":
+	case r.Method == http.MethodPost && (r.URL.Path == "/events" || r.URL.Path == "/calendar"):
 		b, _ := io.ReadAll(r.Body)
 		f.asked = append(f.asked, string(b))
-		if tooManyIn(w, b) {
+		if tooManyIn(w, b) || f.overrideFeedOrGames != nil && f.overrideFeedOrGames(w, r.URL.Path) {
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"events": f.events})
-	case r.Method == http.MethodPost && r.URL.Path == "/calendar":
-		b, _ := io.ReadAll(r.Body)
-		f.asked = append(f.asked, string(b))
-		if tooManyIn(w, b) {
+		if r.URL.Path == "/events" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"events": f.events})
 			return
 		}
 		if f.noFile != 0 {
@@ -128,6 +127,9 @@ func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && r.URL.Path == "/feeds":
 		b, _ := io.ReadAll(r.Body)
 		f.feeds = append(f.feeds, string(b))
+		if f.overrideFeedOrGames != nil && f.overrideFeedOrGames(w, r.URL.Path) {
+			return
+		}
 		if f.status != 0 {
 			w.WriteHeader(f.status)
 			_, _ = w.Write([]byte(`{"code":"league_unavailable","message":"down"}`))
@@ -604,12 +606,29 @@ func TestMemberLinkFailures(t *testing.T) {
 	m := newMemberSite(t)
 	m.legacyLink(t)
 	a := m.mine(t, http.MethodPost, "/api/soccer/me/teams", `{"team_ids":["111111"]}`)
-	m.league.status = http.StatusServiceUnavailable
-	if res, body := m.fetch(t, a.URL); res.StatusCode != http.StatusServiceUnavailable || errorCode(t, body) != "league_unavailable" {
-		t.Fatalf("league down: %d %s", res.StatusCode, body)
+	for _, status := range []int{400, 404, 413, 500, 503} {
+		m.league.status = status
+		if res, body := m.fetch(t, a.URL); res.StatusCode != status || body != `{"code":"league_unavailable","message":"down"}` {
+			t.Errorf("backend status %d: got %d %s", status, res.StatusCode, body)
+		}
 	}
-
+	for _, status := range []int{302, 401, 403} {
+		m.league.status = status
+		if res, body := m.fetch(t, a.URL); res.StatusCode != http.StatusServiceUnavailable || errorCode(t, body) != "tool_unavailable" {
+			t.Errorf("backend status %d: got %d %s", status, res.StatusCode, body)
+		}
+	}
 	m.league.status = 0
+	m.league.feed = "invalid calendar"
+	if res, body := m.fetch(t, a.URL); res.StatusCode != http.StatusServiceUnavailable || errorCode(t, body) != "tool_unavailable" {
+		t.Fatalf("invalid feed: %d %s", res.StatusCode, body)
+	}
+	m.league.feed = ""
+	m.league.follow = map[string]string{"111111": "311111"}
+	m.tool.Store = failedFollow{m.store, memberEmail}
+	if res, body := m.fetch(t, a.URL); res.StatusCode != http.StatusServiceUnavailable || errorCode(t, body) != "tool_unavailable" {
+		t.Fatalf("save failed: %d %s", res.StatusCode, body)
+	}
 	broken := &brokenStore{Memory: m.store}
 	tool := &Tool{Backend: "http://127.0.0.1:1", Log: slog.New(slog.NewJSONHandler(m.logs, nil)), Store: broken}
 	r := chi.NewRouter()

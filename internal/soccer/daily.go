@@ -56,7 +56,8 @@ type dailyRun struct {
 	// above 0, emails about stopped updates are held back: each can wait for
 	// the next run, and a mail server that doesn't answer would take the run's
 	// time from the other Members.
-	emailFailed int
+	emailFailed    int
+	consecutive503 int
 }
 
 func (d *dailyRun) report() {
@@ -128,18 +129,14 @@ func updateDaily[E any](d *dailyRun, cal dailyCalendar[E]) {
 		d.skip(err)
 		return
 	}
-	f, res, err := t.feed(new(http.Request).WithContext(ctx), s)
-	if res != nil {
-		res.Body.Close()
-		err = errors.New("the backend answered " + res.Status)
-	}
+	f, err := d.feed(s)
 	if err != nil {
-		d.stop(backendDown, err)
+		d.feedFailed(err)
 		return
 	}
 	all, err := icloud.Events([]byte(f.Calendar))
 	if err != nil {
-		d.stop(backendDown, err)
+		d.feedFailed(err)
 		return
 	}
 	selection := dailySelection{TeamIDs: slices.Concat(f.Teams...), Since: time.Now().UTC()}
@@ -157,9 +154,17 @@ func updateDaily[E any](d *dailyRun, cal dailyCalendar[E]) {
 	}
 	games, err := cal.upcoming(selection, notices)
 	if err != nil {
-		d.stop(backendDown, err)
+		d.feedFailed(err)
 		return
 	}
+	if ctx.Err() != nil {
+		return
+	}
+	if err := t.keepFollows(ctx, s, f); err != nil {
+		d.feedFailed(err)
+		return
+	}
+	d.consecutive503 = 0
 	// The two provider tasks can follow the same Team concurrently. Use the
 	// persisted selection after both league reads so either task can proceed
 	// with an identical follow, and a Member's edit wins over a stale feed.
@@ -379,6 +384,25 @@ type dailySelection struct {
 	Included []string  `json:"included,omitempty"`
 }
 
+func dailyRequestError(err error) backendRequestError {
+	if safe, ok := err.(backendRequestError); ok {
+		return safe
+	}
+	return "the soccer backend request failed"
+}
+
+func (d *dailyRun) feed(s store.Soccer) (feedAnswer, error) {
+	res, err := d.t.requestFeed(new(http.Request).WithContext(d.ctx), s)
+	if err != nil {
+		return feedAnswer{}, dailyRequestError(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return feedAnswer{}, backendStatus(res.StatusCode)
+	}
+	return readFeed(res, s)
+}
+
 func (d *dailyRun) upcoming(path string, selection dailySelection) ([]byte, error) {
 	body, err := json.Marshal(selection)
 	if err != nil {
@@ -386,16 +410,41 @@ func (d *dailyRun) upcoming(path string, selection dailySelection) ([]byte, erro
 	}
 	res, err := d.t.do(new(http.Request).WithContext(d.ctx), http.MethodPost, path, body)
 	if err != nil {
-		return nil, err
+		return nil, dailyRequestError(err)
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusNotFound:
 		return nil, nil
 	case http.StatusOK:
-		return read(res)
+		games, err := read(res)
+		if err != nil {
+			return nil, errors.New("could not read upcoming games")
+		}
+		return games, nil
 	default:
-		return nil, errors.New("the backend answered " + res.Status)
+		return nil, backendStatus(res.StatusCode)
+	}
+}
+
+type backendStatus int
+
+func (s backendStatus) Error() string {
+	return "the backend answered " + statusText(int(s))
+}
+
+func (d *dailyRun) feedFailed(err error) {
+	if _, shared := err.(backendRequestError); shared || d.ctx.Err() != nil {
+		d.stop(backendDown, err)
+		return
+	}
+	d.failed++
+	d.t.Log.Warn(d.label()+": could not use a Member's feed", "err", err)
+	if errors.Is(err, backendStatus(http.StatusServiceUnavailable)) {
+		d.consecutive503++
+		if d.consecutive503 == 2 {
+			d.stopped = backendDown
+		}
 	}
 }
 

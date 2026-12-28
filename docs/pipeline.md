@@ -168,9 +168,11 @@ Each run ends with one of these lines, so a day has two. `healthy` is true when 
 | What you see | What it means | What usually clears it |
 |---|---|---|
 | No line for a provider | The run did not start, did not finish, or has no settings. A line that says the update "isn't set up here" means no settings. | Check the rule `site-prod-icloud-daily`, the Lambda errors alarm, and the provider's SecureStrings. |
-| `stopped` has text | The run ended early, for the reason it gives: the soccer backend, the site's table, a provider's limit, time, or Google refusing the site's own client. | The next run tries again. A refused client stays refused until the Owner repairs the Google client's SecureStrings. |
-| `failed` above 0 | Apple or Google refused that many games. A warning before the line gives each error. | The next run tries each game again. One that is refused every day keeps the alarm on. |
+| `stopped` has text | The soccer backend did not answer, refused the site's signature, redirected a request or returned 503 for two Members in a row. The run also stops for a table outage, a provider's limit, lack of time or Google refusing the site's client. | The next run tries again. A refused client stays refused until the Owner repairs the Google client's SecureStrings. |
+| `failed` above 0 | The count includes each game Apple or Google refused. It also includes one failure per Member when the run cannot read their feed or upcoming games, or save their Remembered teams. A warning gives each error. | The next run tries again. A repeated failure keeps the alarm on. |
 | `email_failed` above 0 | That many emails to Members did not send. A warning gives the mail server's answer. | The next run sends an email about a stopped update. It does not send one about a moved game again. If every email fails, check the Fastmail login. |
+
+A 503 on either read counts once in `failed`. The run continues after the first. The run resets the count of consecutive 503s when both reads succeed and the site saves any new Team IDs. A 404 for upcoming games counts as success with no games. Other failures and Members who need no reads leave that count alone.
 
 `skipped` and `switched_off` do not make a run unhealthy. A Member's revoked connection does not set off this alarm. The run turns that Member's daily update off, counts it once in `switched_off` and emails the Member (ADR 0022).
 
