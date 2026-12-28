@@ -5,7 +5,7 @@ OpenTofu for the site and for the family's Cloudflare Gateway. Five roots, one m
 | Path | What it is |
 |---|---|
 | `bootstrap/` | Applied from a checkout, this root owns the private S3 bucket that holds every root's state (its own included), the three roles GitHub Actions assumes and the $5 monthly budget. It also owns the shared Cloudflare settings (ADR 0008) for the origin-secret header, calendar links, Bot Fight Mode, Smart Tiered Cache and the One-time PIN identity provider. |
-| `modules/site/` | Everything one environment of the site needs: the Lambda, API Gateway, the Sign-in sessions table, the Cabinet backends the site may call, the rule that starts [the daily calendar updates](#the-daily-calendar-updates), production's [alarms](../docs/pipeline.md#when-an-alarm-emails-you), and the Cloudflare DNS records and Access applications for its hostname: `/signin` for Members, and `/admin` for the family devices page (ADR 0010). |
+| `modules/site/` | Everything one environment of the site needs: the Lambda, API Gateway, the Sign-in sessions table, the Cabinet backends the site may call, the rule that starts [the daily calendar updates](#the-daily-calendar-updates), production's [alarms](../docs/pipeline.md#when-an-alarm-emails-you), and the Cloudflare DNS records, busy-page Worker, routes and Access applications for its hostname: `/signin` for Members, and `/admin` for the family devices page (ADR 0010). |
 | `environments/dev/` | `dev.craigdevjohnson.com`. Calls the module, stores state in the bucket. |
 | `environments/prod/` | `craigdevjohnson.com`. The same module; its deployer role, boundary and state key come from `bootstrap`, so the two environments cannot drift apart. |
 | `zero-trust/` | The family's Cloudflare Gateway configuration (ADR 0009): the Kids and Adults DNS locations and their policies, the second adult's two ways to allow a site for the kids, device enrollment, the Gateway root certificate, the Do Not Inspect policies, and the inspection and proxy switches. Account-wide and nothing of the site's; applied from a laptop like `bootstrap`. See [The family Gateway configuration](#the-family-gateway-configuration). |
@@ -28,7 +28,22 @@ aws sso login
 export CLOUDFLARE_API_TOKEN=...   # or leave it to the token file above
 ```
 
-The Cloudflare token needs: Zone / DNS Edit, Zone / Transform Rules Edit, Zone / Config Rules Edit, Zone / Bot Management Edit (or Zone Settings Edit on the free plan), Zone / Zone Read, and Account / Access: Apps and Policies Edit, Account / Access: Organizations, Identity Providers, and Groups Edit, all on `craigdevjohnson.com` and its account.
+### Cloudflare permissions
+
+Scope Workers Scripts to the account that holds `craigdevjohnson.com` and Workers Routes to that zone. Use the following [busy-page Worker](../docs/adr/0024-busy-page-at-cloudflare.md) permissions for dev and production.
+
+| Token | Account / Workers Scripts | Zone / Workers Routes |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` for deploys and local applies | Edit | Edit |
+| `CLOUDFLARE_API_TOKEN_READ_ONLY` for pull-request plans | Read | Read |
+
+The Plan token also needs Read for Zone, DNS, Access Apps and Access Identity Providers. Keep it separate from the token that can edit the zone.
+
+When it creates or changes a Worker route, OpenTofu runs [worker-quota.sh](modules/site/worker-quota.sh) with the deploy token. The [provider lacks the quota setting](https://github.com/cloudflare/terraform-provider-cloudflare/issues/1506). The script checks the route ID, pattern and Worker, sets `request_limit_fail_open` if needed and reads it back. A missing confirmation fails the apply. The provider cannot detect a later manual change to this flag. After an edit in the dashboard, check **Workers Routes** for **Fail open** on the site route.
+
+The public job omits provider diagnostics. If a Workers step fails, check the dashboard and review a fresh plan privately before retrying. If Cloudflare asks for first-time Workers setup, stop and tell the Owner what it needs. Do not enable a paid plan.
+
+For the existing DNS, Access and bootstrap resources, the token also needs Zone / DNS Edit, Zone / Transform Rules Edit, Zone / Config Rules Edit, Zone / Bot Management Edit (or Zone Settings Edit on the free plan), Zone / Zone Read, and Account / Access: Apps and Policies Edit, Account / Access: Organizations, Identity Providers, and Groups Edit, all on `craigdevjohnson.com` and its account.
 
 For Smart Tiered Cache, the `bootstrap` token needs Zone / Zone Settings Edit ([Zone Settings Write in the API](https://developers.cloudflare.com/api/cache/settings/smart-tiered-cache/methods/create/)). If the token already has it for Bot Fight Mode, no change is needed. The Deploy workflow never applies `bootstrap`.
 
