@@ -292,3 +292,9 @@ A Foundry Admin who has no place in the group sees the party and published recap
 These full-page captures show a player when Foundry is responding. [Desktop](foundry-stage-desktop.png) uses a 1280 × 900 window and [phone](foundry-stage-phone.png) uses 390 × 844.
 
 The [before and after gallery](foundry-stage/README.md) covers eight views at three sizes, including the first screen of each. The [tabletop sheet](foundry-stage/tabletop.png) shows the component in twelve states. All Members, characters and game details come from local verification with invented data (#349).
+
+## Wish Lists gift tags
+
+June marked the sketchbook purchased and held one set of pencils. The solid stamp and dashed tag show her which is which. The table of presents stays the same for everyone (#351).
+
+These full-page Chromium captures use the local verification site with invented Members and wishes. [Desktop](wish-gift-tags-desktop.png) uses a 1280 × 900 window and [phone](wish-gift-tags-phone.png) uses 390 × 844. **Play Whose wish?** appears locally and on dev. Production hides it.

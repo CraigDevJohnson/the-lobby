@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-29T07:35:04.000Z",
+  "generatedAt": "2026-12-29T08:50:56.150Z",
   "title": "Design System: The Lobby",
   "extensions": {
     "colorMeta": {
@@ -256,7 +256,7 @@
       },
       "action-hero": {
         "displayName": "Action hero",
-        "purpose": "The hero Sign in label."
+        "purpose": "Sign in on the welcome and Start your list when the family has no lists."
       },
       "lead": {
         "displayName": "Lead",
@@ -268,7 +268,7 @@
       },
       "state": {
         "displayName": "State",
-        "purpose": "A Minecraft world's state (\"Ready to join\"), the biggest words in its column; Foundry's state on its stage under 45rem."
+        "purpose": "A Minecraft world's state (\"Ready to join\"), the biggest words in its column; Foundry's state on its stage under 45rem. The chosen list name in Wish Lists also uses this size."
       },
       "state-stage": {
         "displayName": "Stage state",
@@ -302,7 +302,7 @@
       {
         "name": "ground-shadow",
         "value": "rgb(35 53 82 / 0.22)",
-        "purpose": "The flat navy footprint at 22% alpha: the ellipse under the robot host and the footprints under the Cabinet miniatures (Soccer's pitch, Foundry's tabletop, each Launcher plot). It also colours the Launcher board's drop."
+        "purpose": "The flat navy footprint at 22% alpha: the ellipse under the robot host and the footprints under the Cabinet miniatures (Soccer's pitch, Foundry's tabletop, each Launcher plot and the Wish Lists table). It also colours the Launcher board's drop."
       },
       {
         "name": "board-drop",
@@ -350,6 +350,26 @@
         "name": "tool-stamp",
         "value": "200ms cubic-bezier(0.16, 1, 0.3, 1)",
         "purpose": "Soccer's decorative calendar check settles from scale 1.2 to 1 when a Team is selected. Disabled under reduced motion."
+      },
+      {
+        "name": "wish-land",
+        "value": "400ms var(--ease-out), staggered by 90ms, 580ms total",
+        "purpose": "The presents land on the table once when the family board or a shared list first opens."
+      },
+      {
+        "name": "wish-hop",
+        "value": "420ms, ease-out up and var(--ease-out) down",
+        "purpose": "The presents hop once after saving a new wish."
+      },
+      {
+        "name": "wish-stamp",
+        "value": "200ms var(--ease-out)",
+        "purpose": "The Purchased stamp settles from scale 1.2 to 1 when the shopper buys the last unit."
+      },
+      {
+        "name": "wish-hold",
+        "value": "300ms var(--ease-out)",
+        "purpose": "The dashed tag swings in when the shopper places a hold. All Wish moves skip hidden tabs, off-screen elements and reduced motion."
       },
       {
         "name": "foundry-scene-arrive",
@@ -494,7 +514,7 @@
       {
         "name": "reduced-motion",
         "value": "*, *::before, *::after { animation: none !important; transition: none !important; }",
-        "purpose": "All CSS motion off under prefers-reduced-motion. The cabinet's scripted moves (glyph moves, marquee, joystick, host, launch) never start: the selector still marks the picked tile without travelling, and Open simply navigates. The Minecraft Launcher's scripted moves (the plots' one-shots, the rows' settle, the custard rise) never start either: the board and its plots simply change. Foundry's scene changes the same way."
+        "purpose": "All CSS motion off under prefers-reduced-motion. The cabinet's scripted moves (glyph moves, marquee, joystick, host, launch) never start: the selector still marks the picked tile without travelling, and Open simply navigates. The Minecraft Launcher's scripted moves (the plots' one-shots, the rows' settle, the custard rise) never start either: the board and its plots simply change. Foundry's scene changes the same way. The Wish Lists drawing, stamps, holds and rows stay still."
       }
     ],
     "breakpoints": [
@@ -745,7 +765,7 @@
   ],
   "narrative": {
     "northStar": "Local Co-op",
-    "overview": "The Lobby looks like the title screen of a friendly couch co-op game: a matte seafoam field, deep navy lettering and outlines, and one fat custard button sitting on a coral base, waiting to be pressed. Everything is drawn as flat, outlined shapes in a small palette, the way a cartoon game menu is drawn, and the depth that exists is physical (a button you press down) rather than atmospheric.\n\nThe public welcome at `/lobby` is a single title menu with giant centred lettering, one action, a low custard sun, and layered seafoam foliage. A small robot host waves once beside the navy ground wave. The signed-in VIP Lobby at `/vip` uses **Arcade Cabinet**, selected by Craig on 2026-11-11, and **Attract Mode**, chosen the same day to bring it to life. The title is centred inside a marquee of bulbs on the navy field above a pale seafoam cabinet. Each seafoam Cabinet tile acts as a launch key, with a navy glyph, a full Cabinet name, and a custard Open control. Picking a tile closes a navy selector around it and plays its glyph's move; pressing Open grows the tile into a launch screen while the Cabinet loads. A seafoam control deck with a joystick and two buttons sits under the cabinet. The launcher keeps the robot at 40px in its navy footer. Requests to `/` redirect to `/lobby` or `/vip` by Sign-in session cookie (ADR 0024).\n\nCabinet interiors share a blocky world drawn in those same materials: isometric miniatures, navy number tiles, framed controls and a stepped navy ground. Minecraft has a plot for each world, Soccer a pitch and calendar, and Foundry a tabletop scene. Each drawing belongs to its task and leaves the working controls in reach.\n\nNavy does every structural job (type, outlines, rules, glyphs, focus rings, the ground). Custard is the action and drawn light (the welcome's sun, the one light on each Minecraft plot). Coral is the tactile base and the robot's body, never text. Seafoam and its lighter tints are the field and the surfaces.",
+    "overview": "The Lobby looks like the title screen of a friendly couch co-op game: a matte seafoam field, deep navy lettering and outlines, and one fat custard button sitting on a coral base, waiting to be pressed. Everything is drawn as flat, outlined shapes in a small palette, the way a cartoon game menu is drawn, and the depth that exists is physical (a button you press down) rather than atmospheric.\n\nThe public welcome at `/lobby` is a single title menu with giant centred lettering, one action, a low custard sun, and layered seafoam foliage. A small robot host waves once beside the navy ground wave. The signed-in VIP Lobby at `/vip` uses **Arcade Cabinet**, selected by Craig on 2026-11-11, and **Attract Mode**, chosen the same day to bring it to life. The title is centred inside a marquee of bulbs on the navy field above a pale seafoam cabinet. Each seafoam Cabinet tile acts as a launch key, with a navy glyph, a full Cabinet name, and a custard Open control. Picking a tile closes a navy selector around it and plays its glyph's move; pressing Open grows the tile into a launch screen while the Cabinet loads. A seafoam control deck with a joystick and two buttons sits under the cabinet. The launcher keeps the robot at 40px in its navy footer. Requests to `/` redirect to `/lobby` or `/vip` by Sign-in session cookie (ADR 0024).\n\nCabinet interiors share a blocky world drawn in those same materials: isometric miniatures, navy number tiles, framed controls and a stepped navy ground. Minecraft has a plot for each world, Soccer a pitch and calendar, Foundry a tabletop scene and Wish Lists a table of wrapped presents. Each drawing belongs to its task and leaves the working controls in reach.\n\nNavy does every structural job (type, outlines, rules, glyphs, focus rings, the ground). Custard marks the action and drawn light. The ribbons and bows on the Wish Lists presents are the one extra use in a drawing. Coral is the tactile base and the robot's body, never text. Seafoam and its lighter tints are the field and the surfaces.",
     "keyCharacteristics": [
       "Matte seafoam field with navy type and navy outlines on everything drawn.",
       "One tactile control: custard face, navy outline, coral base, sinks when pressed.",
@@ -762,7 +782,7 @@
       },
       {
         "name": "The One Thing to Press Rule",
-        "body": "Custard on a coral base means \"press me\". Do not use custard as a surface fill for cards, panels or banners, and do not use coral for anything that is not a tactile base or the robot. Outside the tactile control, custard appears only as drawn light: the welcome's sun, the Minecraft plots' lights and the tabletop lamp, the VIP marquee's lit bulbs, and the control deck's first button while Open is pressed. The deck's buttons are drawn, never pressable, so they stay pale at rest.",
+        "body": "Custard on a coral base means \"press me\". Do not use custard as a surface fill for cards, panels or banners, and do not use coral for anything that is not a tactile base or the robot. Use custard for the welcome's sun, the Minecraft plots' lights, the tabletop lamp, the VIP marquee's lit bulbs and the control deck's first button while Open is pressed. Only the Wish Lists miniature also uses custard for ribbons and bows. The deck's buttons are drawn, never pressable, so they stay pale at rest.",
         "section": "colors"
       },
       {
@@ -795,7 +815,7 @@
     "donts": [
       "**Don't** give cards, panels, notices or the quiet button a shadow or a coral base; depth belongs to the pressable control. The Launcher's board alone rests on a drawn ground shadow, which marks where it sits rather than that it can be pressed.",
       "**Don't** set text in coral or custard on the seafoam field.",
-      "**Don't** fill cards or banners with custard; custard is the action and drawn light (the sun, the Minecraft plots' lights and the tabletop lamp, the VIP marquee's bulbs and the deck's pressed button).",
+      "**Don't** fill cards or banners with custard. Keep it for the action, drawn light (the sun, the Minecraft plots' lights, the tabletop lamp, the VIP marquee's bulbs and the deck's pressed button) and the ribbons and bows on the Wish Lists presents.",
       "**Don't** introduce a second line colour, gradients, or backdrop-blur glass; the world is matte and flat-drawn (the welcome's faint print grain is the only texture).",
       "**Don't** borrow Minecraft's own art for the block motif or the plots: no logo, textures, grass or dirt colours, block faces, tools, creatures, hard offset \"block\" shadows or pixel fonts.",
       "**Don't** let a plot say more than its words: no light before the backend says ready, no loop, and nothing that reads as progress while a world starts.",
@@ -807,6 +827,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "1a6240ee28faa118092fad864d9070d359c4a5ad13fa5d0d7ad04b7332f00b1d"
+    "digest": "1d7bfabe1e2addb37de2dfcd807654f3e7216552ddab75a7235fccb89c7f26e1"
   }
 }
