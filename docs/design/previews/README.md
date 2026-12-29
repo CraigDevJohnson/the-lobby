@@ -276,3 +276,13 @@ These Chromium captures use the local verification site with invented Worlds, ad
 ## Busy page
 
 With five local slots in use, the Worker returned the busy page before Privacy could open (#429). [Desktop](busy-page-desktop.png) shows the page at 1280 × 900 and [phone](busy-page-phone.png) at 390 × 844. [Sign-in in dark mode](busy-page-signin-dark.png) shows the return from the Access stand-in at 390 × 844. The only action retries the current address.
+
+## Foundry Admins outside the group
+
+A Foundry Admin who has no place in the group sees the party and published recap, shares the draft and manages the group (#465). These full-page Chromium captures use the local verification site with invented Members, characters, portraits, campaign and story. One character in the full party has no portrait.
+
+| Viewport | Full party | Party of one |
+| --- | --- | --- |
+| 1280 × 900 | [Full party](foundry-recap-admin-1280.png) | [Party of one](foundry-recap-admin-one-1280.png) |
+| 390 × 844 | [Full party](foundry-recap-admin-390.png) | [Party of one](foundry-recap-admin-one-390.png) |
+| 320 × 568 | [Full party](foundry-recap-admin-320.png) | [Party of one](foundry-recap-admin-one-320.png) |
