@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- In Let’s Plan Soccer, open a Team to see its games, expand Remembered teams to choose more, or press **Change** to edit your calendar choice (#345).
 - Members can bookmark The VIP Lobby at `/vip`. Visitors find the Landing page at `/lobby`. Opening `craigdevjohnson.com` takes you to the right page for your sign-in session (#332, ADR 0024).
 - If The Lobby is too busy to open a page, you can try again at the same address. If sign-in was interrupted, choose **Continue signing in** (#429).
 - Wish Lists now keeps a separate secret so the purchase and hold records alone don't reveal which Member bought or held a gift (#466).
@@ -12,6 +13,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 - The VIP Lobby shows one tile per destination. Open Foundry or Minecraft Launcher to use its admin controls. Members with Lobby Admin access can choose **Manage Lobby** beside **Your devices** (#442).
 - Members with Foundry Admin access can start and stop Foundry on the same page where they join a game and read their group’s recap. The Foundry Admin tile and old bookmarks still work (#440).
 - When Foundry reports how many people are connected, admins can see the count on the status card before pressing **Stop Foundry** (#457).
+- When Craig has named the open campaign, players and admins can see its name under the checked time on Foundry (#389).
 
 - When Foundry is on with no game open, the Cabinet tile and both Foundry pages say so. The player page hides joining and sharing while Foundry confirms that no game is open.
 - **Your devices** and Privacy now explain that after you sign out another device, Cloudflare Access may still let someone using that browser sign back in without a code (#439).

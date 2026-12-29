@@ -642,6 +642,7 @@ function CheckAvailability({
             <p className="fd-when">
               <time dateTime={new Date(d.at).toISOString()}>{d.when}</time>
             </p>
+            {d.campaignLine && <p className="fd-campaign">{d.campaignLine}</p>}
             <p className="fd-message">{message}</p>
             {admin && avail && <HostTimes avail={avail} now={now} />}
           </>

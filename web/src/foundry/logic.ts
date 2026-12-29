@@ -10,6 +10,7 @@ export type BackendState = (typeof STATES)[number];
 export type Status = {
   state: BackendState;
   noWorld?: true;
+  campaign?: string;
   joinUrl?: string; // the configured join page, https only
   checkedAt?: number; // when the backend finished looking, in ms
   stopFailed?: boolean; // the latest stop sent since the host started failed, so the host stayed on
@@ -50,6 +51,12 @@ export function joinLink(v: unknown): string | undefined {
   return url.href;
 }
 
+function campaignName(v: unknown): string | undefined {
+  if (typeof v !== "string" || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(v)) return undefined;
+  const trimmed = v.trim();
+  return trimmed && Array.from(trimmed).length <= 60 ? trimmed : undefined;
+}
+
 // parseStatus reads the backend's status. Anything without a known state is
 // null, which the page treats like a backend that did not answer.
 export function parseStatus(raw: unknown): Status | null {
@@ -73,8 +80,12 @@ export function parseStatus(raw: unknown): Status | null {
   const idleStop = instant(r.idle_stop_at);
   if (idleStop !== undefined && (started === undefined || idleStop >= started)) status.idleStopAt = idleStop;
   if (r.checks && typeof r.checks === "object") {
-    const { stop, agent, users, no_world } = r.checks as Record<string, unknown>;
+    const { stop, agent, users, no_world, campaign } = r.checks as Record<string, unknown>;
     if (status.state === "ready" && no_world === true) status.noWorld = true;
+    else if (status.state === "ready") {
+      const name = campaignName(campaign);
+      if (name) status.campaign = name;
+    }
     if (stop === "failed") status.stopFailed = true;
     if (agent === "online" || agent === "offline") status.agent = agent;
     if (typeof users === "number" && Number.isSafeInteger(users) && users >= 0 && !Object.is(users, -0)) {
@@ -118,6 +129,7 @@ export type Confirmed = Exclude<BackendState, "unknown"> | "gone";
 export type Reading = {
   state: Confirmed;
   noWorld?: true;
+  campaign?: string;
   checkedAt: number; // when it was checked, as shown on the page
   receivedAt: number; // when this page got it, by this browser's clock
   stopFailed?: boolean; // a stop sent earlier failed and the host is still on
@@ -144,12 +156,9 @@ export function forget(p: Picture, a: Answer): Picture {
   return a.kind === "access-failed" ? p : EMPTY;
 }
 
-// A failed check leaves the last confirmed state on the card, but who was
-// connected belongs only to the check that reported it: the count, and the
-// idle stop, which the backend sends only while nobody is.
-function withoutConnected(last: Reading | null): Reading | null {
+function afterFailedCheck(last: Reading | null): Reading | null {
   if (!last) return last;
-  const { users: _, idleStopAt: __, ...reading } = last;
+  const { users, idleStopAt, campaign, ...reading } = last;
   return reading;
 }
 
@@ -171,10 +180,11 @@ export function take(p: Picture, a: Answer, at: number, admin = false): Picture 
     case "status": {
       const link = a.status.joinUrl ?? p.link;
       if (a.status.state === "unknown") {
-        return { last: withoutConnected(p.last), failedAt: at, failedCheckedAt: a.status.checkedAt, link };
+        return { last: afterFailedCheck(p.last), failedAt: at, failedCheckedAt: a.status.checkedAt, link };
       }
       const last: Reading = { state: a.status.state, checkedAt: a.status.checkedAt ?? at, receivedAt: at };
       if (a.status.noWorld) last.noWorld = true;
+      if (a.status.campaign) last.campaign = a.status.campaign;
       if (admin && (last.state === "ready" || last.state === "unresponsive")) {
         // A failed stop is only news while the server is on: it is what Stop
         // Foundry is offered again for. A host that stopped some other way
@@ -189,7 +199,7 @@ export function take(p: Picture, a: Answer, at: number, admin = false): Picture 
     case "no-server":
       return { last: { state: "gone", checkedAt: at, receivedAt: at }, failedAt: null, link: p.link };
     case "unavailable":
-      return { last: withoutConnected(p.last), failedAt: at, link: a.joinUrl ?? p.link };
+      return { last: afterFailedCheck(p.last), failedAt: at, link: a.joinUrl ?? p.link };
     default:
       return null;
   }
@@ -217,14 +227,15 @@ export function availability(p: Picture, now: number): Availability | null {
   return { kind: "unavailable", at: p.failedCheckedAt ?? p.failedAt };
 }
 
-// key names the status on screen, so the page speaks only when it changes. A
-// stale state's cause is part of it: a check failing after the state had
-// already aged changes what the card says. The join link's address is not:
-// it is the configured join page rather than a status, and when it moves,
-// Open Foundry shows the new address.
+// Check again and the live region compare the same status, including the
+// open campaign but excluding the time, link and connected count.
 export function key(a: Availability | null): string {
   if (!a) return "";
-  if (a.kind === "confirmed") return `confirmed:${a.reading.stopFailed ? "stop-failed" : playerState(a.reading)}`;
+  if (a.kind === "confirmed") {
+    const shown = shownAs(a.reading, true);
+    const campaign = campaignLine(a.reading, shown);
+    return campaign ? `confirmed:${shown}:${campaign}` : `confirmed:${shown}`;
+  }
   return a.kind === "stale" ? `stale:${a.cause}` : a.kind;
 }
 
@@ -240,6 +251,10 @@ function playerState(r: Reading): PlayerState {
 
 function shownAs(r: Reading, admin: boolean): Shown {
   return admin && r.stopFailed ? "stop-failed" : playerState(r);
+}
+
+function campaignLine(r: Reading, shown: Shown): string | undefined {
+  return shown === "ready" && r.campaign ? `Open now: ${r.campaign}` : undefined;
 }
 
 const LABELS: Record<Shown, string> = {
@@ -315,6 +330,7 @@ export type Description = {
   lit: boolean; // the tabletop's lamp: only a fresh responding state
   when: string; // when it was checked
   at: number; // the same moment, for a <time> element
+  campaignLine?: string;
   message: string; // what it means for joining, or what an admin can do
 };
 
@@ -329,6 +345,7 @@ export function describe(
   switch (a.kind) {
     case "confirmed": {
       const shown = shownAs(a.reading, admin);
+      const campaign = campaignLine(a.reading, shown);
       return {
         label: LABELS[shown],
         mark: MARKS[shown],
@@ -336,7 +353,8 @@ export function describe(
         lit: shown === "ready" || shown === "no-world",
         when: `Checked ${clock(a.reading.checkedAt)}`,
         at: a.reading.checkedAt,
-        message: meaning(a.reading, admin),
+        campaignLine: campaign,
+        message: campaign && !admin ? `Its join page is answering. ${STOPS_BY_ITSELF}` : meaning(a.reading, admin),
       };
     }
     case "stale": {
@@ -484,7 +502,10 @@ export function announcement(before: Availability | null, after: Availability | 
   switch (after.kind) {
     case "confirmed": {
       const shown = shownAs(after.reading, admin);
-      return shown === "stop-failed" ? `${LABELS[shown]}. Press Stop Foundry to try again.` : `${LABELS[shown]}.`;
+      if (shown === "stop-failed") return `${LABELS[shown]}. Press Stop Foundry to try again.`;
+      const line = campaignLine(after.reading, shown);
+      if (line) return `${LABELS[shown]}. ${line}${/[.!?]$/.test(line) ? "" : "."}`;
+      return `${LABELS[shown]}.`;
     }
     case "stale":
       return after.cause === "failed"

@@ -58,6 +58,7 @@ type Config struct {
 	FoundryURL       string // FOUNDRY_BACKEND_URL: Foundry's backend, the foundry repo's controller
 	FoundrySigning   string // FOUNDRY_BACKEND_SIGNING: lambda, off, or empty for automatic
 	FoundryJoinURL   string // FOUNDRY_JOIN_URL: Foundry's join page, offered when its status can't be checked
+	FoundryCampaigns string // FOUNDRY_CAMPAIGNS
 	// GOOGLE_PARAMETERS: the Parameter Store path, ending in "/", under
 	// which Add to Google Calendar's client-id, client-secret and token-key
 	// SecureStrings live. Unset means that method isn't offered, and nor is
@@ -108,6 +109,7 @@ func ConfigFromEnv() Config {
 		FoundryURL:       os.Getenv("FOUNDRY_BACKEND_URL"),
 		FoundrySigning:   os.Getenv("FOUNDRY_BACKEND_SIGNING"),
 		FoundryJoinURL:   os.Getenv("FOUNDRY_JOIN_URL"),
+		FoundryCampaigns: os.Getenv("FOUNDRY_CAMPAIGNS"),
 		GoogleParameters: os.Getenv("GOOGLE_PARAMETERS"),
 		SMTPParameters:   os.Getenv("SMTP_PARAMETERS"),
 		InviteFrom:       os.Getenv("INVITE_FROM"),
@@ -710,11 +712,12 @@ func newFoundry(ctx context.Context, cfg Config, h *web.Handler, log *slog.Logge
 		return nil, fmt.Errorf("FOUNDRY_JOIN_URL %q: want exactly https://host[:port]/join, or unset", cfg.FoundryJoinURL)
 	}
 	tool := &foundry.Tool{
-		Backend: strings.TrimSuffix(cfg.FoundryURL, "/"),
-		Check:   foundryAccess(h),
-		JoinURL: cfg.FoundryJoinURL,
-		Client:  &http.Client{Timeout: 7 * time.Second},
-		Log:     log,
+		Backend:            strings.TrimSuffix(cfg.FoundryURL, "/"),
+		Check:              foundryAccess(h),
+		JoinURL:            cfg.FoundryJoinURL,
+		CampaignsByWorldID: foundry.LoadCampaigns(cfg.FoundryCampaigns, log),
+		Client:             &http.Client{Timeout: 7 * time.Second},
+		Log:                log,
 	}
 	local := cfg.Env == "local"
 	sign, err := signing("FOUNDRY_BACKEND_SIGNING", cfg.FoundrySigning, local)

@@ -7,7 +7,7 @@
 //
 // It answers what the controller answers, checked against internal/api/api.go,
 // internal/api/idle.go, internal/status/status.go and docs/status-api.md in
-// the foundry repo at d8c2794 (including no_world).
+// the foundry repo at de4bd65 (including world and no_world).
 // SKILL.md says when to compare again.
 //
 // It holds one invented server, stopped at first. A start or a stop is under
@@ -26,6 +26,7 @@ const { serve, target, log } = require("./lib/local");
 const JOIN = "https://foundry.example.test/join";
 const USERS = "/cdn-cgi/stand-in/users/";
 const NO_WORLD = "/cdn-cgi/stand-in/no-world/";
+const WORLD = "/cdn-cgi/stand-in/world/";
 const STARTED = "/cdn-cgi/stand-in/started-at/";
 const IDLE_STOP = "/cdn-cgi/stand-in/idle-stop-at/";
 const MAX_CONFIRMATION = 1 << 10;
@@ -46,6 +47,7 @@ let phase = "stopped";
 let startedAt = "";
 let users = null;
 let noWorld = false;
+let world = "";
 let idleStopAt = "";
 
 function status(of = phase) {
@@ -74,6 +76,7 @@ function readStatus({ member }, admin = false) {
   if (member && (phase === "pending" || phase === "draining")) phase = PHASES[phase].next;
   const seen = status();
   if (!users && noWorld && phase === "ready") seen.checks = { ...seen.checks, no_world: true };
+  if (world && !noWorld && phase === "ready") seen.checks = { ...seen.checks, world };
   if (admin && phase === "ready" && users !== null) seen.checks = { ...seen.checks, users };
   // The idle timer counts only while the host runs and nobody is connected.
   if (admin && phase === "ready" && !users && idleStopAt) seen.idle_stop_at = idleStopAt;
@@ -100,6 +103,11 @@ function setTime(value, set) {
 // What a run sets on the stand-in itself, by the start of the path.
 const CONTROLS = {
   [USERS]: setUsers,
+  [WORLD]: (value) => {
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(value)) return [400, { code: "bad_request" }];
+    world = value === "none" ? "" : value;
+    return [204];
+  },
   [NO_WORLD]: (value) => {
     if (value !== "true" && value !== "false") return [400, { code: "bad_request" }];
     noWorld = value === "true";
@@ -119,6 +127,7 @@ const ROUTES = {
     phase = "pending";
     startedAt = "";
     noWorld = false;
+    world = "";
     idleStopAt = "";
     const answer = status();
     startedAt = now();
@@ -149,7 +158,7 @@ function answer(req, res, body) {
     ...(code === 405 ? { Allow: known.map((each) => each.split(" ")[0].replace("GET", "GET, HEAD")).join(", ") } : {}),
   });
   res.end(value === undefined ? "" : JSON.stringify(value));
-  log({ method: req.method, path: req.url, member, body, status: code, state: PHASES[phase].state });
+  log({ method: req.method, path: req.url.startsWith(WORLD) ? WORLD : req.url, member, body, status: code, state: PHASES[phase].state });
 }
 
 serve({ portFile: process.argv[2], answer });

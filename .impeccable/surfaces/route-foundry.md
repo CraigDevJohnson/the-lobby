@@ -11,6 +11,18 @@ Status: given by Craig on 2026-10-14 (his words below, as he wrote them). He ask
 
 Target: `/foundry`. Mode: Operate. Visual authority: [DESIGN.md](../../DESIGN.md). Product authority: [PRODUCT.md](../../PRODUCT.md), [vocabulary](../../CONTEXT.md) and Craig's brief. Backend contract: `docs/foundry-backend.md`, which arrives with the site's side of the Foundry backend.
 
+## Open campaign, 2026-12-27 (#389)
+
+Craig chose how to name the open campaign in [#389](https://github.com/CraigDevJohnson/the-lobby/issues/389).
+
+1. The Owner names worlds in the private `FOUNDRY_CAMPAIGNS` GitHub secret. The Go server looks up the open world's ID and removes it from every answer. Only the mapped name reaches the browser.
+2. Everyone with Foundry access can see the name, regardless of who can read a recap. Keep it off the Cabinet tile, tab title and shared messages.
+3. Keep **Foundry is responding**. Put **Open now: &lt;name&gt;** on a quiet line directly below the checked time, before the meaning. Wrap even a 60-character word. Announce the line with the status and once when the name changes.
+
+Show the line only on a fresh, confirmed Responding card. Omit it for an unknown name, no open game or a failed stop on the admin card. With the line, players read “Its join page is answering. Foundry stops by itself after an hour with nobody in it.” The admin meaning stays the same.
+
+The local [admin desktop](../../docs/design/previews/foundry-campaign-desktop.png) and [player phone](../../docs/design/previews/foundry-campaign-phone.png) captures use an invented campaign and the Foundry stand-in.
+
 ## Connected count on the admin card, 2026-12-27 (#457)
 
 An admin can check how many people are connected before pressing **Stop Foundry**. Craig chose this in [#354](https://github.com/CraigDevJohnson/the-lobby/issues/354). [#457](https://github.com/CraigDevJohnson/the-lobby/issues/457) supersedes the earlier limit to the stop question in #440, #264 and Scope below.
@@ -60,7 +72,7 @@ Craig approved extending Minecraft's blocky visual language across the Cabinet p
 
 A Member with `foundry` or `foundry-admin` wants to get into a game on Craig's Foundry Virtual Tabletop server. The page answers two questions in order: **Is Foundry up, and how sure are we? How do I get in?** Joining itself happens inside Foundry, where the player picks their name and enters their password; The Lobby does not sign anyone in to Foundry.
 
-Success is a player opening Foundry's join page while Foundry is responding. A responding join page is not evidence that a game is open, so the page never says a game or world is ready. Opening the link is not evidence that the player joined.
+Success is a player opening Foundry's join page while Foundry is responding. A responding join page alone says nothing about which game is open. Only a separate observation from the controller can identify the open campaign. Opening the link is not evidence that the player joined.
 
 ## Layout
 
@@ -252,7 +264,7 @@ Status: fixes for [the-lobby #204](https://github.com/CraigDevJohnson/the-lobby/
 
 Only a current **Foundry is responding** check offers **Tell someone** for either role. A stale check can keep **Open Foundry** in custard, but the message option goes away.
 
-Keep **Open Foundry** and its address together. Below them, a quiet button as wide as its words opens the device’s share sheet. “The table is up” means the join page answered. Players still check inside Foundry for an open game. The message links to `/foundry` on this site. **Include the address** starts unchecked and adds the full join link. Without that link, omit the checkbox.
+Keep **Open Foundry** and its address together. Below them, a quiet button as wide as its words opens the device’s share sheet. “The table is up” means the join page answered. The message links to `/foundry` on this site and never names the open campaign. **Include the address** starts unchecked and adds the full join link. Without that link, omit the checkbox.
 
 Cancelling copies nothing. Where sharing is unavailable or refused, **Copy message** copies the text and announces “Message copied.” If the clipboard refuses, the page selects the text for the Member to copy.
 
@@ -266,7 +278,7 @@ The page announces the change and leads the tab title with **No game open**. A f
 
 For [#264](https://github.com/CraigDevJohnson/the-lobby/issues/264), a confirmed `ready` status with `checks.users` adds **Foundry reports 2 connected.** or **Foundry reports nobody connected.** before the question. Without a current count, the question stands alone. Even at zero, the Member must choose **Keep it running** or **Nobody is, stop**.
 
-[foundry#78](https://github.com/CraigDevJohnson/foundry/issues/78) shipped no world field. The player page stays unchanged.
+[foundry#104](https://github.com/CraigDevJohnson/foundry/issues/104) later added the open world ID. The campaign line in #389 uses it without changing the stop question.
 
 ## Foundry stops by itself, 2026-12-24 (#265)
 

@@ -113,6 +113,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TF_VAR_origin_secret: ${{ secrets.ORIGIN_SECRET_DEV }}
+          TF_VAR_foundry_campaigns: ${{ secrets.FOUNDRY_CAMPAIGNS }}
           TF_VAR_kids_doh_url: ${{ secrets.KIDS_DOH_URL }}
           TF_VAR_adults_doh_url: ${{ secrets.ADULTS_DOH_URL }}
           TF_VAR_gateway_root_ca_pem: ${{ vars.GATEWAY_ROOT_CA_PEM }}
@@ -170,6 +171,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           DEV_ADMIN_LIST_REVISION: ${{ needs.dev.outputs.admin_list_revision }}
           TF_VAR_origin_secret: ${{ secrets.ORIGIN_SECRET_PROD }}
+          TF_VAR_foundry_campaigns: ${{ secrets.FOUNDRY_CAMPAIGNS }}
           TF_VAR_kids_doh_url: ${{ secrets.KIDS_DOH_URL }}
           TF_VAR_adults_doh_url: ${{ secrets.ADULTS_DOH_URL }}
           TF_VAR_gateway_root_ca_pem: ${{ vars.GATEWAY_ROOT_CA_PEM }}

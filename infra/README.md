@@ -367,6 +367,14 @@ The values go in `dev.tfvars` or `prod.tfvars`, committed. They are not secret: 
 
 Calendar apps fetch Session links at `/soccer/link/<token>.ics` with their own headers rather than a browser's, so `bootstrap` turns Browser Integrity Check off on that path of every hostname with a Cloudflare configuration rule (ADR 0005).
 
+### Campaign names
+
+| Variable | Where it lands | What it is |
+|---|---|---|
+| `foundry_campaigns` | the Lambda's `FOUNDRY_CAMPAIGNS` | Optional [JSON map of world IDs to campaign names](../docs/foundry-backend.md#campaign-names). Both environments use the same GitHub secret. |
+
+Keep this map out of committed inputs. For a local plan, use the environment’s ignored `secrets.auto.tfvars`. An empty value omits the setting. Keep the map small enough to fit with the other settings in [Lambda's 4 KB environment](https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars.html).
+
 ## The daily calendar updates
 
 The EventBridge rule `site-<environment>-icloud-daily` runs at 16:00 UTC. It invokes the site's `live` Lambda alias twice with distinct inputs, `{"task":"icloud-daily"}` and `{"task":"google-daily"}`. Each provider gets a separate deadline for following Teams, copying upcoming games and emailing Members about moves and stopped updates. The existing permission on the alias covers both targets of this rule (ADR 0018).
