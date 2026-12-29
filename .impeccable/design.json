@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-28T23:00:00.000Z",
+  "generatedAt": "2026-12-29T07:35:04.000Z",
   "title": "Design System: The Lobby",
   "extensions": {
     "colorMeta": {
@@ -268,7 +268,11 @@
       },
       "state": {
         "displayName": "State",
-        "purpose": "A Minecraft world's state (\"Ready to join\"), the biggest words in its column; Foundry's state in its status card."
+        "purpose": "A Minecraft world's state (\"Ready to join\"), the biggest words in its column; Foundry's state on its stage under 45rem."
+      },
+      "state-stage": {
+        "displayName": "Stage state",
+        "purpose": "Foundry's state on its stage from 45rem up. Under 45rem the stage uses State, capped at 12.75vw for \"responding\"."
       },
       "value": {
         "displayName": "Value",
@@ -310,7 +314,7 @@
       {
         "name": "ease-out",
         "value": "cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "The house easing (expo ease-out): state transitions, the tile rise, the launch screen, and the fallback for the selector's glide. On the Minecraft Launcher it carries the rows' settle, the device marker, the copy feedback, the status glyph's change, the plots' arrival and parts of the plots' one-shots (EXPO_OUT in minecraft/plots/stage.ts). The cabinet adds its own sampled glide and spring (the Launcher's plots and custard rise reuse the spring), and the glyph and host moves shape each keyframe with their own curves, as some plot moves do."
+        "purpose": "The house easing (expo ease-out): state transitions, the tile rise, the launch screen, the moves of Foundry's scene, and the fallback for the selector's glide. On the Minecraft Launcher it carries the rows' settle, the device marker, the copy feedback, the status glyph's change, the plots' arrival and parts of the plots' one-shots (EXPO_OUT in minecraft/plots/stage.ts). The cabinet adds its own sampled glide and spring (the Launcher's plots and custard rise reuse the spring), and the glyph and host moves shape each keyframe with their own curves, as some plot moves do."
       },
       {
         "name": "duration-state",
@@ -346,6 +350,21 @@
         "name": "tool-stamp",
         "value": "200ms cubic-bezier(0.16, 1, 0.3, 1)",
         "purpose": "Soccer's decorative calendar check settles from scale 1.2 to 1 when a Team is selected. Disabled under reduced motion."
+      },
+      {
+        "name": "foundry-scene-arrive",
+        "value": "440ms var(--ease-out), once; from translateY(-8px)",
+        "purpose": "Foundry's scene settles into its state on the first answer of a page load."
+      },
+      {
+        "name": "foundry-screen-fold",
+        "value": "520ms var(--ease-out), once; the panel and its two wings turn on their hinges",
+        "purpose": "The game screen on Foundry's table rises or folds when an answer changes how the table is set. A check that changes nothing moves nothing, and no move reads as progress. Skipped off screen, in a hidden tab and under reduced motion."
+      },
+      {
+        "name": "foundry-lamp-on",
+        "value": "opacity 280ms var(--ease-out), once",
+        "purpose": "The lamp on Foundry's table brightens as it comes on, only while a fresh reading confirms that Foundry is on and answering. It goes off at once. Skipped as the screen's fold is."
       },
       {
         "name": "glide",
@@ -475,10 +494,14 @@
       {
         "name": "reduced-motion",
         "value": "*, *::before, *::after { animation: none !important; transition: none !important; }",
-        "purpose": "All CSS motion off under prefers-reduced-motion. The cabinet's scripted moves (glyph moves, marquee, joystick, host, launch) never start: the selector still marks the picked tile without travelling, and Open simply navigates. The Minecraft Launcher's scripted moves (the plots' one-shots, the rows' settle, the custard rise) never start either: the board and its plots simply change."
+        "purpose": "All CSS motion off under prefers-reduced-motion. The cabinet's scripted moves (glyph moves, marquee, joystick, host, launch) never start: the selector still marks the picked tile without travelling, and Open simply navigates. The Minecraft Launcher's scripted moves (the plots' one-shots, the rows' settle, the custard rise) never start either: the board and its plots simply change. Foundry's scene changes the same way."
       }
     ],
     "breakpoints": [
+      {
+        "name": "foundry-stage-compact",
+        "value": "75rem"
+      },
       {
         "name": "admin-grid-stack-five-worlds",
         "value": "70rem"
@@ -520,6 +543,10 @@
         "value": "45rem"
       },
       {
+        "name": "foundry-stage-stack",
+        "value": "45rem"
+      },
+      {
         "name": "wish-directory-stack",
         "value": "45rem"
       },
@@ -540,7 +567,7 @@
         "value": "35rem"
       },
       {
-        "name": "foundry-quiet-buttons-share-row",
+        "name": "foundry-stage-narrow",
         "value": "23rem"
       },
       {
@@ -622,7 +649,7 @@
       "name": "Notice",
       "kind": "custom",
       "refersTo": "panel-notice",
-      "description": "Sign-in outcome message on the welcome, centred and balanced over its lines as it is there; on the Minecraft Launcher, a refused stop and the console limitation; on Foundry, why there is no link to open; on Lobby Admin, the invite to send a new Member. A panel can be narrower than any page gives a notice, so this preview has a step of its own: where it has under 6rem, the side padding narrows from 1.25rem to 0.75rem.",
+      "description": "Sign-in outcome message on the welcome, centred and balanced over its lines as it is there; on the Minecraft Launcher, a refused stop and the console limitation; on Lobby Admin, the invite to send a new Member. A panel can be narrower than any page gives a notice, so this preview has a step of its own: where it has under 6rem, the side padding narrows from 1.25rem to 0.75rem.",
       "html": "<p class=\"ds-notice\" role=\"status\">Sign-in didn’t finish. Please try again.</p>",
       "css": ":root{--seafoam:#74cebf;--seafoam-light:#e2f6f1;--card:#dcf4ee;--navy:#233552;--custard:#ffd983;--custard-hover:#ffe29c;--coral:#ff845c;--ease-out:cubic-bezier(0.16,1,0.3,1);--font-display:\"Rubik Variable\",\"Rubik\",ui-rounded,system-ui,sans-serif;--font-body:\"Nunito Sans Variable\",\"Nunito Sans\",system-ui,sans-serif;} :host{container-type:inline-size;width:100%;} .ds-notice{box-sizing:border-box;width:fit-content;margin:0 auto;max-width:34rem;padding:0.75rem 1.25rem;border:2px solid var(--navy);border-radius:1rem;background:var(--seafoam-light);color:var(--navy);font-family:var(--font-body);font-size:1.0625rem;font-weight:600;line-height:1.5;text-align:center;text-wrap:balance;overflow-wrap:anywhere;} /* The preview only: a panel can be narrower than any page gives a notice, so this goes by the panel's width. The longest word needs 5.86rem with the side padding at doubled text. */ @container (width < 6rem){.ds-notice{padding-inline:0.75rem;}}"
     },
@@ -674,7 +701,7 @@
       "name": "Number tile",
       "kind": "custom",
       "refersTo": "tile-step",
-      "description": "Navy tiles with 0.4rem corners and pale seafoam numerals: at 1.625rem they number a Cabinet's instructions from the list's own counter, so list semantics are kept, shown here on Let's Plan Soccer's steps for Outlook; Foundry's joining steps use the same tile outlined in navy, with no fill; at 1.75rem beside a heading they number the Cabinet's tasks in order and are decorative. A panel can be narrower than any page gives these steps, so this preview has a step of its own: where the list has under 7.5rem, each tile sits over its words.",
+      "description": "Navy tiles with 0.4rem corners and pale seafoam numerals: at 1.625rem they number a Cabinet's instructions from the list's own counter, so list semantics are kept, shown here on Let's Plan Soccer's steps for Outlook; Foundry's joining tiles set the numeral larger, with no tile behind it; at 1.75rem beside a heading they number the Cabinet's tasks in order and are decorative. A panel can be narrower than any page gives these steps, so this preview has a step of its own: where the list has under 7.5rem, each tile sits over its words.",
       "html": "<ol class=\"ds-steps\" role=\"list\"><li>In Outlook on the web, open <b>Calendar</b> → <b>Add calendar</b> → <b>Subscribe from web</b>.</li><li>Paste the Session link and finish adding it.</li></ol>",
       "css": ":root{--seafoam:#74cebf;--seafoam-light:#e2f6f1;--card:#dcf4ee;--navy:#233552;--custard:#ffd983;--custard-hover:#ffe29c;--coral:#ff845c;--ease-out:cubic-bezier(0.16,1,0.3,1);--font-display:\"Rubik Variable\",\"Rubik\",ui-rounded,system-ui,sans-serif;--font-body:\"Nunito Sans Variable\",\"Nunito Sans\",system-ui,sans-serif;} :host{width:100%;} .ds-steps{container-type:inline-size;box-sizing:border-box;width:100%;max-width:60ch;margin:0;padding:0;list-style:none;counter-reset:ds-step;color:var(--navy);font:400 1.0625rem/1.5 var(--font-body);text-wrap:pretty;} .ds-steps li + li{margin-top:0.4rem;} .ds-steps li{position:relative;min-height:1.75rem;padding-left:2.5rem;counter-increment:ds-step;} .ds-steps li::before{content:counter(ds-step);position:absolute;top:0.025rem;left:0;display:grid;place-items:center;width:1.625rem;height:1.625rem;border-radius:0.4rem;background:var(--navy);color:var(--seafoam-light);font-family:var(--font-display);font-size:1rem;font-weight:600;font-variant-numeric:tabular-nums;} /* The preview only: a panel can be narrower than any page gives these steps, so this goes by the list's width. The longest word beside a tile needs 7.35rem; the site's Family devices steps put the tile over the words the same way in a window of 24rem or less. */ @container (width < 7.5rem){.ds-steps li{padding-left:0;padding-top:2.25rem;}}"
     },
@@ -700,6 +727,14 @@
       "css": ".ds-wish-tags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 0.375rem;\n  margin: 0.5rem 0 0;\n  padding: 0;\n  list-style: none;\n  color: var(--navy, #233552);\n  font: 400 1.0625rem/1.5 var(--font-body, \"Nunito Sans Variable\", \"Nunito Sans\", system-ui, sans-serif);\n}\n.ds-wish-tags li {\n  border: 1.5px solid var(--navy, #233552);\n  border-radius: 0.4rem;\n  background: var(--limb, #b9e7de);\n  padding: 0.0625rem 0.5rem;\n  font-size: 0.9375rem;\n  font-weight: 600;\n}\n.ds-wish-tag-label {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  margin: -1px;\n  padding: 0;\n  overflow: hidden;\n  clip-path: inset(50%);\n  white-space: nowrap;\n  border: 0;\n}"
     },
     {
+      "name": "Foundry Stage",
+      "kind": "card",
+      "refersTo": "panel-stage",
+      "description": "The responding player sees the set table with a lit lamp, a status, Check again, the joining link, its address and the sharing controls. The three numbered tiles sit below the stage. Below 45rem the scene sits above the status and the tiles stack.",
+      "html": "<div class=\"ds-stage-field\"><div class=\"ds-stage\"><svg class=\"ds-stage-art\" viewBox=\"0 0 420 344\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M16 232 196 143 406 242 221 338Z\" fill=\"var(--ground-shadow)\"></path><g stroke=\"var(--navy)\" stroke-width=\"4\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><g fill=\"var(--leaf-mid)\"><path d=\"M39 200v43l18 9 18-9v-30M337 213v40l18 9 18-9v-43M202 280v40l18 9 18-9v-40\"></path><path d=\"M39 200v43l18 9v-45M337 216v37l18 9v-45M202 280v40l18 9v-42\" fill=\"var(--limb)\"></path></g><path d=\"M14 174 220 277v23L14 197Z\" fill=\"var(--leaf-soft)\"></path><path d=\"M220 277 406 184v23L220 300Z\" fill=\"var(--leaf-deep)\"></path><path d=\"M14 174 200 81 406 184 220 277Z\" fill=\"var(--seafoam-light)\"></path><path d=\"M36 174 200 92 384 184 220 266Z\" fill=\"var(--seafoam)\" stroke-width=\"3\"></path><path d=\"m45 197 19 9m116 58 16 8m49 4 17-8m94-47 19-9\" fill=\"none\" stroke-width=\"3\"></path><g transform=\"translate(162 132)\"><g style=\"transform:matrix(1, .5, 0, 1, 0, 0)\" opacity=\"1\"><g class=\"fd-wing\" style=\"transform:skewY(-43deg) scaleX(1)\"><path d=\"M0 0h-50v-88h50Z\" fill=\"var(--leaf-mid)\"></path><path d=\"M-41-12h32m-16-10v9m0-59-14 26h7l-10 21h34l-10-21h7Z\" fill=\"var(--limb)\" stroke-width=\"3\"></path></g><g transform=\"translate(100 0)\"><g class=\"fd-wing\" style=\"transform:skewY(-43deg) scaleX(1)\"><path d=\"M0 0h60v-88H0Z\" fill=\"var(--leaf-deep)\"></path><path d=\"m7-15 19-34 9 16 7-10 12 28Z\" fill=\"var(--limb)\" stroke-width=\"3\"></path><path d=\"M35-76a14 14 0 1 0 14 20 17 17 0 0 1-14-20Z\" fill=\"var(--seafoam-light)\" stroke-width=\"3\"></path></g></g><path d=\"M0 0v-94h100V0Z\" fill=\"var(--leaf-soft)\"></path><path d=\"M8-8v-78h84v78Z\" fill=\"var(--navy)\" stroke-width=\"2\"></path><g fill=\"var(--seafoam-light)\" stroke-width=\"3\"><path d=\"M38-22v-35h24v35M31-57l19-24 19 24Z\"></path><path d=\"M17-13v-35h6v6h6v-6h6v16h30v-16h6v6h6v-6h6v35Z\" fill=\"var(--limb)\"></path><path d=\"M44-13v-6a6 6 0 0 1 12 0v6M50-48v6\" fill=\"var(--navy)\"></path><path d=\"m23-78 2 7 6 3-6 2-2 7-2-7-6-2 6-3Zm54 3 2 6 5 2-5 2-2 6-2-6-5-2 5-2Z\" stroke=\"none\"></path></g></g></g><g stroke-width=\"3\"><path d=\"m88 185 76-38 128 64-76 38Z\" fill=\"var(--seafoam-light)\"></path><path d=\"M113 172.5l128 64M139 159.5l128 64M120 201l76-38m-44 54 76-38m-44 54 76-38\" stroke-width=\"2\" opacity=\".22\" fill=\"none\"></path><path d=\"M124 186c40-21 84-5 58 11s31 33 63 12\" fill=\"none\" stroke-dasharray=\"4 7\"></path><path d=\"m243 202 15 9m-16-1 17-8\"></path><ellipse cx=\"123\" cy=\"186\" rx=\"5\" ry=\"3\" fill=\"var(--navy)\"></ellipse></g><g transform=\"translate(156 189)\" fill=\"var(--leaf-deep)\" stroke-width=\"3.5\"><ellipse rx=\"15\" ry=\"7\"></ellipse><path d=\"M-12-4q6-9 6-20H6q0 11 6 20-12 7-24 0Z\"></path><circle cy=\"-29\" r=\"11\"></circle></g><g transform=\"translate(214 216)\" fill=\"var(--limb)\" stroke-width=\"3.5\"><ellipse rx=\"15\" ry=\"7\"></ellipse><path d=\"M-12-4q6-9 6-20H6q0 11 6 20-12 7-24 0Z\"></path><circle cy=\"-29\" r=\"11\"></circle></g><g transform=\"translate(317 176) scale(.88)\" stroke-width=\"3.5\"><path d=\"m-25 0 25-13L25 0 0 13Z\" fill=\"var(--seafoam-light)\"></path><path d=\"M-25 0 0 13v27l-25-13Z\" fill=\"var(--limb)\"></path><path d=\"M25 0 0 13v27l25-13Z\" fill=\"var(--leaf-soft)\"></path><g fill=\"var(--navy)\" stroke=\"none\"><ellipse rx=\"4.5\" ry=\"2.7\"></ellipse><g transform=\"translate(0 13) skewY(27)\"><circle cx=\"-18\" cy=\"8\" r=\"3\"></circle><circle cx=\"-7\" cy=\"19\" r=\"3\"></circle></g><g transform=\"translate(0 13) skewY(-27)\"><circle cx=\"7\" cy=\"8\" r=\"3\"></circle><circle cx=\"13\" cy=\"14\" r=\"3\"></circle><circle cx=\"19\" cy=\"20\" r=\"3\"></circle></g></g></g><g transform=\"translate(68 168)\"><path d=\"M-22-3v7a22 9 0 0 0 44 0v-7\" fill=\"var(--leaf-deep)\"></path><ellipse cy=\"-3\" rx=\"22\" ry=\"9\" fill=\"var(--limb)\"></ellipse><path d=\"M-5-5v-55H5v55q-5 4-10 0Z\" fill=\"var(--leaf-soft)\"></path><path d=\"M18-49v19\"></path><circle cx=\"18\" cy=\"-28\" r=\"3\" fill=\"var(--navy)\" stroke-width=\"2\"></circle><circle cy=\"-94\" r=\"6\" fill=\"var(--leaf-soft)\"></circle><path d=\"M-20-89Q0-98 20-89L35-51Q0-35-35-51Z\" fill=\"var(--limb)\"></path><g><path d=\"M-20-89Q0-98 20-89L35-51Q0-35-35-51Z\" fill=\"var(--custard)\"></path><path d=\"m-43-69-13-3m19-15-10-9m11 47-12 6M0-112v-11\"></path></g><path d=\"m-9-91-7 44m25-44 7 44M-33-57q33 13 66 0\" fill=\"none\" stroke-width=\"2.5\"></path></g></g></svg><div class=\"ds-stage-body\"><p class=\"ds-stage-state\"><svg class=\"ds-stage-mark\" viewBox=\"0 0 32 32\" aria-hidden=\"true\"><circle cx=\"16\" cy=\"16\" r=\"12.75\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2.5\"/><path d=\"M7.5 16.5h4l2.25-5 4.5 10 2.25-5h4\" fill=\"none\" stroke=\"var(--seafoam-light)\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg><span>Foundry is responding</span></p><p class=\"ds-stage-when\">Checked at 7:42 PM</p><p class=\"ds-stage-says\">Its join page is answering. Whether a game is open yet, you’ll see in Foundry. Foundry stops by itself after an hour with nobody in it.</p><button class=\"ds-quiet\" type=\"button\">Check again</button><div class=\"ds-stage-join\"><button class=\"ds-tactile ds-tactile-small\" type=\"button\">Open Foundry</button><p class=\"ds-stage-address\">Opens <b>foundry.example.test</b></p><div class=\"ds-stage-share\"><label><input type=\"checkbox\"> Include the address</label><button class=\"ds-quiet\" type=\"button\">Copy message</button></div></div></div></div><h3 class=\"ds-stage-title\">In Foundry</h3><ol class=\"ds-stage-steps\" role=\"list\"><li>Choose your name from Foundry’s list of players.</li><li>Enter your password, if you have one.</li><li>Join the game.</li></ol></div>",
+      "css": ":root,:host{--seafoam:#74cebf;--seafoam-light:#e2f6f1;--card:#dcf4ee;--navy:#233552;--custard:#ffd983;--custard-hover:#ffe29c;--coral:#ff845c;--limb:#b9e7de;--leaf-deep:#3a9887;--leaf-mid:#4fae9d;--leaf-soft:#5fbcab;--ground-shadow:rgb(35 53 82 / 0.22);--ease-out:cubic-bezier(0.16,1,0.3,1);--font-display:\"Rubik Variable\",\"Rubik\",ui-rounded,system-ui,sans-serif;--font-body:\"Nunito Sans Variable\",\"Nunito Sans\",system-ui,sans-serif;} :host{width:100%;} .ds-stage-field{container-type:inline-size;box-sizing:border-box;width:100%;padding:1rem;background:var(--seafoam);color:var(--navy);font-family:var(--font-body);} .ds-stage-field p{margin:0;} .ds-stage{display:grid;grid-template-columns:minmax(17rem,1fr) minmax(0,1.12fr);column-gap:clamp(1.25rem,4cqi,4rem);align-items:center;box-sizing:border-box;padding:clamp(1.25rem,3cqi,2.5rem);border:2px solid var(--navy);border-radius:1rem;background:var(--card);} .ds-stage-art{display:block;width:100%;height:auto;} .ds-stage-body{min-width:0;}.ds-stage-body button{max-width:100%;box-sizing:border-box;} .ds-stage-state{display:flex;align-items:flex-start;gap:0.75rem;font:700 clamp(2.5rem,3.4cqi,2.875rem)/1.05 var(--font-display);letter-spacing:-0.02em;text-wrap:balance;} .ds-stage-state span{min-width:0;} .ds-stage-mark{flex:none;width:2.375rem;height:2.375rem;margin-top:calc((1.05em - 2.375rem) / 2);} .ds-stage .ds-stage-when{margin-top:1rem;font-weight:700;font-variant-numeric:tabular-nums;} .ds-stage .ds-stage-says{margin:0.375rem 0 1rem;font:600 1.0625rem/1.45 var(--font-body);text-wrap:pretty;} .ds-stage-join{margin-top:1.25rem;padding-top:1.25rem;border-top:1.5px solid var(--navy);} .ds-stage-join .ds-tactile{width:100%;min-height:3.375rem;} .ds-stage .ds-stage-address{margin-top:1rem;font-size:0.9375rem;font-weight:600;overflow-wrap:anywhere;} .ds-stage-address b{font-family:var(--font-display);font-weight:600;} .ds-stage-share{display:flex;flex-wrap:wrap;gap:.375rem 1rem;align-items:center;border-top:1.5px solid rgb(35 53 82 / .35);margin-top:1rem;padding-top:.5rem;} .ds-stage-share label{display:flex;align-items:center;gap:.625rem;font-weight:600;min-height:2.75rem;} .ds-stage-share input{width:1.25rem;height:1.25rem;margin:0;accent-color:var(--navy);} .ds-stage-title{margin:2rem 0 0;font:700 1.5rem/1.2 var(--font-display);letter-spacing:-0.01em;} .ds-stage-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.875rem;margin:1rem 0 0;padding:0;list-style:none;counter-reset:ds-step;} .ds-stage-steps li{display:flex;align-items:center;gap:1rem;padding:1rem;border:2px solid var(--navy);border-radius:1rem;background:var(--seafoam-light);font-weight:600;line-height:1.4;text-wrap:pretty;counter-increment:ds-step;} .ds-stage-steps li::before{content:counter(ds-step);flex:none;font:700 2rem/1 var(--font-display);} .ds-tactile{--lift:0.5rem;--radius:999px;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:0.6em;margin-bottom:var(--lift);border:3px solid var(--navy);border-radius:var(--radius);background:var(--custard);color:var(--navy);font-family:var(--font-display);font-weight:600;line-height:1;text-decoration:none;cursor:pointer;box-shadow:0 var(--lift) 0 -1px var(--coral),0 calc(var(--lift) + 6px) 14px -6px rgb(35 53 82 / 0.35);transition:transform 160ms var(--ease-out),box-shadow 160ms var(--ease-out),background-color 160ms var(--ease-out);} .ds-tactile:hover,.ds-tactile:focus-visible{outline:none;background:var(--custard-hover);transform:translateY(-2px);box-shadow:0 calc(var(--lift) + 2px) 0 -1px var(--coral),0 calc(var(--lift) + 10px) 18px -6px rgb(35 53 82 / 0.32);} .ds-tactile::after{content:\"\";position:absolute;inset:-8px -8px calc(-8px - var(--lift));border:3px solid var(--navy);border-radius:calc(var(--radius) + 8px);opacity:0;pointer-events:none;} .ds-tactile:focus-visible::after{opacity:1;inset:-8px -8px calc(-10px - var(--lift));} .ds-tactile:active{transform:translateY(calc(var(--lift) - 2px));box-shadow:0 2px 0 -1px var(--coral),0 4px 8px -4px rgb(35 53 82 / 0.3);transition-duration:60ms;} .ds-tactile-small{--lift:0.3rem;--radius:0.875rem;min-width:min(7.5rem,100%);min-height:2.75rem;padding:0.5rem 1.5rem;border-width:2.5px;font-size:1.1875rem;} .ds-tactile-small:disabled{cursor:progress;opacity:0.7;transform:none;} .ds-quiet{min-height:2.75rem;padding:0.4rem 1.25rem;border:2px solid var(--navy);border-radius:0.75rem;background:transparent;color:var(--navy);font:600 1.0625rem/1 var(--font-display);cursor:pointer;transition:background-color 160ms var(--ease-out);} .ds-quiet:hover{background:rgb(226 246 241 / 0.55);} .ds-quiet:focus-visible{outline:3px solid var(--navy);outline-offset:3px;} @container (width < 45rem){.ds-stage,.ds-stage-steps{grid-template-columns:minmax(0,1fr);}.ds-stage{padding:1rem;}.ds-stage-art{width:min(100%,clamp(4.5rem,37svh - 8.7rem,14rem));margin:0 auto 0.5rem;}.ds-stage-state{font-size:min(1.75rem,12.75cqi);}} @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important;transition:none !important;}}"
+    },
+    {
       "name": "Foundry Party Strip",
       "kind": "card",
       "refersTo": "tile-party",
@@ -710,7 +745,7 @@
   ],
   "narrative": {
     "northStar": "Local Co-op",
-    "overview": "The Lobby looks like the title screen of a friendly couch co-op game: a matte seafoam field, deep navy lettering and outlines, and one fat custard button sitting on a coral base, waiting to be pressed. Everything is drawn as flat, outlined shapes in a small palette, the way a cartoon game menu is drawn, and the depth that exists is physical (a button you press down) rather than atmospheric.\n\nThe public welcome at /lobby is a single title menu with giant centred lettering, one action, a low custard sun, and layered seafoam foliage. A small robot host waves once beside the navy ground wave. The signed-in VIP Lobby at /vip uses **Arcade Cabinet**, selected by Craig on 2026-11-11, and **Attract Mode**, chosen the same day to bring it to life. The title is centred inside a marquee of bulbs on the navy field above a pale seafoam cabinet. Each seafoam Cabinet tile acts as a launch key, with a navy glyph, a full Cabinet name, and a custard Open control. Picking a tile closes a navy selector around it and plays its glyph's move; pressing Open grows the tile into a launch screen while the Cabinet loads. A seafoam control deck with a joystick and two buttons sits under the cabinet. The launcher keeps the robot at 40px in its navy footer. Requests to / redirect to /lobby or /vip by Sign-in session cookie.\n\nCabinet interiors share a blocky world drawn in those same materials: isometric miniatures, navy number tiles, framed controls and a stepped navy ground. Minecraft has a plot for each world, Soccer a pitch and calendar, and Foundry a tabletop scene. Each drawing belongs to its task and leaves the working controls in reach.\n\nNavy does every structural job (type, outlines, rules, glyphs, focus rings, the ground). Custard is the action and drawn light (the welcome's sun, the one light on each Minecraft plot). Coral is the tactile base and the robot's body, never text. Seafoam and its lighter tints are the field and the surfaces.",
+    "overview": "The Lobby looks like the title screen of a friendly couch co-op game: a matte seafoam field, deep navy lettering and outlines, and one fat custard button sitting on a coral base, waiting to be pressed. Everything is drawn as flat, outlined shapes in a small palette, the way a cartoon game menu is drawn, and the depth that exists is physical (a button you press down) rather than atmospheric.\n\nThe public welcome at `/lobby` is a single title menu with giant centred lettering, one action, a low custard sun, and layered seafoam foliage. A small robot host waves once beside the navy ground wave. The signed-in VIP Lobby at `/vip` uses **Arcade Cabinet**, selected by Craig on 2026-11-11, and **Attract Mode**, chosen the same day to bring it to life. The title is centred inside a marquee of bulbs on the navy field above a pale seafoam cabinet. Each seafoam Cabinet tile acts as a launch key, with a navy glyph, a full Cabinet name, and a custard Open control. Picking a tile closes a navy selector around it and plays its glyph's move; pressing Open grows the tile into a launch screen while the Cabinet loads. A seafoam control deck with a joystick and two buttons sits under the cabinet. The launcher keeps the robot at 40px in its navy footer. Requests to `/` redirect to `/lobby` or `/vip` by Sign-in session cookie (ADR 0024).\n\nCabinet interiors share a blocky world drawn in those same materials: isometric miniatures, navy number tiles, framed controls and a stepped navy ground. Minecraft has a plot for each world, Soccer a pitch and calendar, and Foundry a tabletop scene. Each drawing belongs to its task and leaves the working controls in reach.\n\nNavy does every structural job (type, outlines, rules, glyphs, focus rings, the ground). Custard is the action and drawn light (the welcome's sun, the one light on each Minecraft plot). Coral is the tactile base and the robot's body, never text. Seafoam and its lighter tints are the field and the surfaces.",
     "keyCharacteristics": [
       "Matte seafoam field with navy type and navy outlines on everything drawn.",
       "One tactile control: custard face, navy outline, coral base, sinks when pressed.",
@@ -772,6 +807,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "7b4edde51d51f8876ee9100f7414810cff22e869f3eed7cdaa88a3c7154aaf1c"
+    "digest": "1a6240ee28faa118092fad864d9070d359c4a5ad13fa5d0d7ad04b7332f00b1d"
   }
 }

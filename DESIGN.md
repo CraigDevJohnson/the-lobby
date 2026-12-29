@@ -73,6 +73,12 @@ typography:
     fontWeight: 700
     lineHeight: 1.05
     letterSpacing: "-0.02em"
+  state-stage:
+    fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
+    fontSize: "clamp(2.5rem, 3.4vw, 2.875rem)"
+    fontWeight: 700
+    lineHeight: 1.05
+    letterSpacing: "-0.02em"
   value:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
     fontSize: "1.375rem"
@@ -156,6 +162,16 @@ components:
     textColor: "{colors.navy}"
     rounded: "{rounded.control}"
     padding: "0.625rem 0.875rem"
+  panel-stage:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.navy}"
+    rounded: "{rounded.card}"
+    padding: "clamp(1.25rem, 3vw, 2.5rem)"
+  tile-joining-step:
+    backgroundColor: "{colors.seafoam-light}"
+    textColor: "{colors.navy}"
+    rounded: "{rounded.card}"
+    padding: "1rem"
   tile-party:
     backgroundColor: "{colors.card}"
     textColor: "{colors.navy}"
@@ -186,7 +202,7 @@ components:
 <!-- impeccable:design-map -->
 Name: The Lobby
 Colors: primary: custard #ffd983; secondary: coral #ff845c; tertiary: limb #b9e7de; neutral: seafoam #74cebf; primary: custard-hover #ffe29c; tertiary: leaf-deep #3a9887; tertiary: leaf-mid #4fae9d (+7 more in the sidecar)
-Fonts: Rubik Variable (display, display-lead, headline, title, card-title, action, action-hero, state, value); Nunito Sans Variable (lead, body, hint)
+Fonts: Rubik Variable (display, display-lead, headline, title, card-title, action, action-hero, state, state-stage, value); Nunito Sans Variable (lead, body, hint)
 Spacing: gutter clamp(min(1.25rem, 6.25vw), 5vw, 5.5rem), page-max 84rem, lobby-max 67rem, card-gap 0.875rem, card-pad clamp(0.875rem, 2vw, 1.5rem), section 2.5rem
 Radius: focus 6px, tile 0.4rem, quiet 0.75rem, control 0.875rem, card 1rem, hero 2rem, pill 999px
 North Star: "Local Co-op"
@@ -215,6 +231,7 @@ Map: web/src/cabinet.ts
 Map: web/src/ToolChrome.tsx
 Map: web/src/ToolWorlds.css
 Map: web/src/foundry/Foundry.tsx
+Map: web/src/foundry/art.tsx
 Map: web/src/foundry/PartySection.tsx
 Map: web/src/styles.css
 Map: web/src/minecraft/Minecraft.tsx

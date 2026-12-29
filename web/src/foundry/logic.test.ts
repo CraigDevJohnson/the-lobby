@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { runnerImport } from "vite";
 import {
   address,
   afterAnswer,
   announcement,
   askingMessage,
   availability,
+  BARE_TABLE,
   canTellFoundry,
   caveat,
   control,
@@ -27,6 +31,7 @@ import {
   rechecked,
   refusalNotice,
   refusalSaid,
+  sceneMoves,
   segments,
   STALE_MS,
   stopQuestion,
@@ -37,6 +42,7 @@ import {
   type Picture,
   type Refusal,
   type Request,
+  type Scene,
 } from "./logic.ts";
 
 const JOIN = "https://foundry.example.net:30000/join";
@@ -869,7 +875,7 @@ test("a failed stop is a state of its own for an admin", () => {
     const d = describe(a, true, clock, true);
     assert.equal(d.label, "Foundry’s stop failed", state);
     assert.equal(d.mark, "problem", state);
-    assert.equal(d.lit, false, state);
+    assert.equal(d.scene.lit, false, state);
     assert.equal(
       d.message,
       "A stop sent earlier didn’t finish, so Foundry’s server is still on. Craig has been alerted. Press Stop Foundry to try again.",
@@ -882,14 +888,83 @@ test("a failed stop is a state of its own for an admin", () => {
   }
 });
 
-test("the tabletop's lamp is lit only while Foundry is confirmed responding", () => {
-  assert.equal(describe(confirmed("ready"), true, clock).lit, true);
-  assert.equal(describe(confirmed("ready"), true, clock, true).lit, true);
-  for (const state of ["stopped", "starting", "stopping", "unresponsive", "gone"] as const) {
-    assert.equal(describe(confirmed(state), true, clock, true).lit, false, state);
+test("the table follows the words for both roles and only its light goes out on a stale answer", () => {
+  const bare = { table: "bare", pieces: false, lit: false };
+  const ready = { table: "set", pieces: true, lit: true };
+  const dark = { table: "set", pieces: false, lit: false };
+  const setup = { table: "set", pieces: false, lit: true };
+  const half = { table: "half", pieces: false, lit: false };
+  assert.deepEqual(BARE_TABLE, bare);
+  for (const admin of [false, true]) {
+    assert.deepEqual(describe({ kind: "unavailable", at: T0 }, true, clock, admin).scene, bare);
+    for (const [answer, expected] of [
+      [readAnswer(404, { code: "no_server" }), bare],
+      [status("stopped"), { table: "packed", pieces: false, lit: false }],
+      [status("starting"), half],
+      [status("stopping"), half],
+      [status("ready"), ready],
+      [status("ready", { checks: { no_world: true } }), setup],
+      [status("unresponsive"), dark],
+      [status("ready", { checks: { stop: "failed" } }), admin ? dark : ready],
+      [status("ready", { checks: { no_world: true, stop: "failed" } }), admin ? dark : setup],
+      [status("unresponsive", { checks: { stop: "failed" } }), dark],
+    ] as const) {
+      const picture = take(EMPTY, answer, T0, admin)!;
+      const fresh = availability(picture, T0)!;
+      assert.deepEqual(describe(fresh, true, clock, admin).scene, expected);
+      for (const stale of [
+        availability(picture, T0 + STALE_MS + 1)!,
+        availability(take(picture, readAnswer(503, {}), T0 + 1, admin)!, T0 + 1)!,
+      ]) {
+        assert.deepEqual(describe(stale, true, clock, admin).scene, { ...expected, lit: false });
+      }
+    }
   }
-  const stale = availability(seen([status("ready"), T0], [readAnswer(503, {}), T0])!, T0)!;
-  assert.equal(describe(stale, true, clock).lit, false);
+});
+
+test("the checking table is bare and each distinct scene has its own decorative drawing", async () => {
+  const { module: art } = await runnerImport(import.meta.dirname + "/art.tsx");
+  const draw = (scene: Scene | null) => renderToStaticMarkup(createElement(art.Tabletop, { scene }));
+  const scenes: Scene[] = [
+    BARE_TABLE,
+    { table: "packed", pieces: false, lit: false },
+    { table: "half", pieces: false, lit: false },
+    { table: "set", pieces: false, lit: false },
+    { table: "set", pieces: false, lit: true },
+    { table: "set", pieces: true, lit: false },
+    { table: "set", pieces: true, lit: true },
+  ];
+  assert.equal(draw(null), draw(BARE_TABLE));
+  assert.equal(new Set(scenes.map(draw)).size, scenes.length);
+  for (const scene of scenes) {
+    const svg = draw(scene);
+    assert.match(svg, /<svg [^>]*aria-hidden="true"/);
+    assert.match(svg, /<svg [^>]*focusable="false"/);
+    assert.equal(svg.includes("var(--custard)"), scene.lit);
+    assert.doesNotMatch(svg, /--coral|<image|href=/);
+  }
+});
+
+test("arrival, folding and lighting each play once, only when visible and wanted", () => {
+  const visible = { reduced: false, hidden: false, onScreen: true };
+  const still = { settle: false, hinge: false, brighten: false };
+  const packed: Scene = { table: "packed", pieces: false, lit: false };
+  const half: Scene = { table: "half", pieces: false, lit: false };
+  const set: Scene = { table: "set", pieces: true, lit: true };
+  assert.deepEqual(sceneMoves(null, BARE_TABLE, visible), { ...still, settle: true });
+  assert.deepEqual(sceneMoves(null, set, visible), { ...still, settle: true, brighten: true });
+  assert.deepEqual(sceneMoves(packed, half, visible), { ...still, hinge: true });
+  assert.deepEqual(sceneMoves(half, set, visible), { ...still, hinge: true, brighten: true });
+  assert.deepEqual(sceneMoves(set, half, visible), { ...still, hinge: true });
+  assert.deepEqual(sceneMoves(half, packed, visible), { ...still, hinge: true });
+  assert.deepEqual(sceneMoves(set, { ...set }, visible), still);
+  assert.deepEqual(sceneMoves(set, { ...set, lit: false }, visible), still);
+  assert.deepEqual(sceneMoves(set, { ...set, pieces: false }, visible), still);
+  assert.deepEqual(sceneMoves({ ...set, lit: false }, set, visible), { ...still, brighten: true });
+  for (const off of [{ reduced: true }, { hidden: true }, { onScreen: false }]) {
+    assert.deepEqual(sceneMoves(null, set, { ...visible, ...off }), still);
+    assert.deepEqual(sceneMoves(half, set, { ...visible, ...off }), still);
+  }
 });
 
 test("an admin's tab title still leads with the state", () => {

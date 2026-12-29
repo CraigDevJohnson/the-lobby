@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- On the Foundry page, the game screen folds flat when the server stops and the lamp lights up when it responds. The status and **Open Foundry** sit together above three joining steps. The table stays still with reduced motion (#349).
 - Members with Foundry Admin access can now see the group’s recap and party on the Foundry page without a place in the group. They share the draft with the group’s writer, and can publish or withdraw the card. They can also change the group’s name, Members, writer and campaign there, choosing from the email addresses of Members with Foundry access. If the Member who published a card can no longer write the recap, the card comes down. Players see the same card as before (#465, ADR 0027).
 - A Foundry group can now see its campaign’s party directly before **Previously on…** on the Foundry page, including while Foundry is off. Each character shows its portrait, name, one-line summary and companions from the last shutdown export, with a quiet **As of** date. Craig picks the group’s campaign in **Foundry recap** on Lobby Admin, and Privacy explains where the party comes from and who sees it (#463).
 - In Let’s Plan Soccer, open a Team to see its games, expand Remembered teams to choose more, or press **Change** to edit your calendar choice (#345).

@@ -286,3 +286,9 @@ A Foundry Admin who has no place in the group sees the party and published recap
 | 1280 × 900 | [Full party](foundry-recap-admin-1280.png) | [Party of one](foundry-recap-admin-one-1280.png) |
 | 390 × 844 | [Full party](foundry-recap-admin-390.png) | [Party of one](foundry-recap-admin-one-390.png) |
 | 320 × 568 | [Full party](foundry-recap-admin-320.png) | [Party of one](foundry-recap-admin-one-320.png) |
+
+## Foundry game-night stage
+
+These full-page captures show a player when Foundry is responding. [Desktop](foundry-stage-desktop.png) uses a 1280 × 900 window and [phone](foundry-stage-phone.png) uses 390 × 844.
+
+The [before and after gallery](foundry-stage/README.md) covers eight views at three sizes, including the first screen of each. The [tabletop sheet](foundry-stage/tabletop.png) shows the component in twelve states. All Members, characters and game details come from local verification with invented data (#349).
