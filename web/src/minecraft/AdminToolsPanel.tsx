@@ -341,8 +341,7 @@ function Players({
       if (code === "") setName("");
     } else {
       setAsking("");
-      // The question and its buttons are gone, so focus goes to what happened.
-      focusNext(() => saidLine.current);
+      focusNext(() => document.activeElement === document.body ? saidLine.current : null);
     }
   };
 

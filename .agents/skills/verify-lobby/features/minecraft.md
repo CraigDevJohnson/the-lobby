@@ -20,7 +20,7 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 - `mc-slow` checks the Admin bookmark with a slow identity answer, then with a slow backend. The tabs and selected heading show without it, the Mods section says it is loading, and then the grid comes with no section failed. While only the mods are slow, the player and operator lists are there and no World is named by its id. A link to a switch goes to it once the mods arrive, and a sign-out in another tab takes the page as soon as this one is shown again.
 - `mc-stale` keeps a list that can't be read again, with a quiet line and Retry, and says so in the outcome.
 - `mc-access-lost` removes the Admin tab and sections when the grant is taken. A Member who keeps player access can still use the World controls.
-- `mc-players` adds and removes a player, says under the name field when no account has the name, says which operator status a removal ends, and takes a removed player out of operators it can't read again. After a removal, focus is on the line that says so.
+- `mc-players` adds and removes a player, says under the name field when no account has the name, says which operator status a removal ends, and takes a removed player out of operators it can't read again. After a removal, focus moves to the result unless the admin already moved it elsewhere.
 - `mc-operators` makes a player an operator in each World.
 - `mc-restore` checks eligibility, asks before replacing a World, and shows the latest receipt across visits. A pending restore blocks another for that World.
 - `mc-jump` follows the phone picker or desktop tabs to each panel and checks that Back and Forward restore focus.
