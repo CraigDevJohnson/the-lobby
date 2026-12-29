@@ -625,6 +625,10 @@ a:hover {
   width: auto;
 }
 
+.fd-tell .tell-outcome:empty {
+  position: absolute;
+}
+
 .fd-tell :is(.tell-outcome, .tell-fallback) {
   flex-basis: 100%;
 }
@@ -7777,7 +7781,8 @@ label.soccer-game {
 }
 
 .fd-when {
-  margin-top: 1rem;
+  margin-top: auto;
+  padding-top: 0.75rem;
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.35;
@@ -7786,6 +7791,7 @@ label.soccer-game {
 }
 
 .fd-message {
+  max-width: 52ch;
   margin-top: 0.375rem;
   font-size: 1.0625rem;
   font-weight: 600;
@@ -8245,6 +8251,23 @@ label.soccer-game {
   .fd-open-area {
     min-height: 15rem;
   }
+
+  .fd-stop,
+  .fd-again {
+    padding-inline: 0.875rem;
+  }
+
+  .fd-check:has(.fd-campaign) :is(.fd-campaign, .fd-message, .fd-host-times) {
+    line-height: 1.25;
+  }
+
+  .fd-host-times {
+    margin-top: 0.5rem;
+  }
+
+  .fd-host-times p + p {
+    margin-top: 0.125rem;
+  }
 }
 
 @media (width < 45rem) {
@@ -8258,7 +8281,7 @@ label.soccer-game {
   }
 
   .fd-workspace {
-    --stage-pad: 1.125rem;
+    --stage-pad: min(1.125rem, 5.625vw);
     grid-template-rows: auto [status] auto [entry] auto [instructions] auto;
   }
 
@@ -8272,17 +8295,12 @@ label.soccer-game {
   }
 
   .fd-when {
-    margin-top: 0.5rem;
+    padding-top: 0.5rem;
   }
 
   .fd-actions {
     gap: 0.75rem;
     padding-top: 0.75rem;
-  }
-
-  .fd-stop,
-  .fd-again {
-    padding-inline: 0.875rem;
   }
 
   .fd-open-area {
@@ -8297,9 +8315,11 @@ label.soccer-game {
 
 @media (width < 23rem) {
   .fd-check {
-    min-height: 20rem;
+    min-height: clamp(21.5rem, 54rem - 200vw, 34rem);
   }
+}
 
+@media (18rem < width < 23rem) {
   .fd-actions:has(.fd-start) {
     flex-grow: 1;
     align-content: space-between;
@@ -8316,7 +8336,7 @@ label.soccer-game {
   }
 
   .fd-when {
-    margin-top: 0.375rem;
+    padding-top: 0.375rem;
   }
 
   .fd-actions {
@@ -8332,6 +8352,20 @@ label.soccer-game {
 
   .fd-recap-desk {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 18rem) {
+  .fd-open-area {
+    min-height: 17rem;
+  }
+
+  .fd-start,
+  .fd-stop,
+  .fd-again,
+  .fd-open,
+  .fd-tell .tell-action {
+    padding-inline: 0.5rem;
   }
 }
 
