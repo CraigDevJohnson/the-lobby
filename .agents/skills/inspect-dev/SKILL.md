@@ -73,7 +73,7 @@ Do the steps in order. Each says what to look for. Keep a note of each step's re
 ### 1. Visitor
 
 1. Open `https://dev.craigdevjohnson.com/account`. Check the address the browser ended on.
-2. Wait until `Checking your devices…` is gone. The page arrives with a Member's header and that line, and only the answer to its request settles what it shows. A reading taken before that is wrong.
+2. Wait until `Checking your devices…` is gone. With no session cookie, the page opens with **The Lobby** and that line. Wait for the answer before checking the sign-in prompt.
 3. Look for the alert `Sign in to see your devices.`, the link `Sign in` to `/signin?next=/account`, and the header's name `The Lobby`. There is no `This device` heading and no `Sign out`.
 4. The request list shows `401 GET /api/me/devices`. The console's one error is that 401. This is what a Visitor gets.
 

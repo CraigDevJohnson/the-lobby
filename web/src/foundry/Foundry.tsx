@@ -59,7 +59,7 @@ import { Identity } from "../Identity";
 // Status and joining share one page. The admin grant changes only the
 // status card. The group's recap has its own access check and request.
 type View =
-  | { kind: "checking" }
+  | { kind: "checking"; member: boolean }
   | { kind: "signed-out" }
   | { kind: "denied" }
   | { kind: "access-failed"; retrying: boolean; retried?: boolean }
@@ -95,10 +95,10 @@ const RECHECKED_MS = 10_000;
 // doesn't flash "out of date" on its way to the same state.
 const RETURN_GRACE_MS = 2000;
 
-export function Foundry() {
+export function Foundry({ signedIn }: { signedIn: boolean }) {
   const [visit, setVisit] = useState<{ held: Access; lost: boolean; recapFor?: string | null }>();
   const admin = visit?.held?.admin === true;
-  const [view, setView] = useState<View>({ kind: "checking" });
+  const [view, setView] = useState<View>({ kind: "checking", member: signedIn });
   const [picture, setPicture] = useState<Picture>(EMPTY);
   const [request, setRequest] = useState<Request>(IDLE);
   // This browser's clock as of the newest answer, or of the moment a
@@ -158,7 +158,7 @@ export function Foundry() {
       setRequest(IDLE);
       if (changed) {
         cancelPageReads();
-        setView({ kind: "checking" });
+        setView({ kind: "checking", member: true });
         say("");
       }
       current.current = changed ? EMPTY : playerPicture(current.current);
@@ -457,9 +457,7 @@ export function Foundry() {
     }
   }, [view, check, say]);
 
-  // Sign out is there from the start, so the header doesn't shift when the
-  // first answer lands; only a signed-out answer takes it away.
-  const member = view.kind !== "signed-out";
+  const member = view.kind === "checking" ? view.member : view.kind !== "signed-out";
   // The lead says what the page is for, to a Member and to a Visitor about
   // to sign in. A Member who can't use Foundry yet isn't told to open
   // anything; the problem says what's wrong.

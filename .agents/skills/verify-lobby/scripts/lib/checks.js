@@ -16,7 +16,8 @@ const { pathToFileURL } = require("node:url");
 const { ROOT, sleep } = require("./run");
 const { launchBrowser } = require("./browser");
 const { find } = require("./aria");
-const { look } = require("./fit");
+const { look, WINDOWS, TEXTS } = require("./fit");
+const { loadShift } = require("./shift");
 const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
 const { panels, stays, holdSummary, holdGoal, shown, left, returned, until, privateWorlds, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
@@ -1252,6 +1253,31 @@ async function fit(bench) {
   for (const { at, who, size, faults } of seen) bench.is(`fit: ${at} as a ${who} fits ${size}`, !faults.length, faults.join("; "));
 }
 
+async function shift(bench) {
+  const { PAGES } = await import(pathToFileURL(path.join(ROOT, "web/src/pages.ts")));
+  const pages = Object.entries(PAGES).filter(([, spec]) => spec.memberFile);
+  const soccer = await bench.standIn("soccer-stand-in", null);
+  const { edge } = await siteFor(bench, { SOCCER: soccer.url });
+  const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
+  bench.closing.push(() => cdp.close());
+
+  const sizes = WINDOWS.flatMap(([width, height]) => TEXTS.map((text) => ({ width, height, text })));
+  bench.is("shift: control, the catalog has pages with two openings", pages.length > 0);
+  for (const [page, { path: route }] of pages) {
+    const results = await Promise.all(sizes.map((size) => loadShift(cdp, edge.url, route, size)));
+    const over = [];
+    for (const [i, seen] of results.entries()) {
+      const { width, height, text } = sizes[i];
+      const label = `${route} at ${width} by ${height} with ${text} px text`;
+      const statuses = seen.answers.map((answer) => answer.responseStatus);
+      const valid = seen.valid && seen.page === page && seen.signIn === route && statuses.every((status) => status === 200 || status === 401);
+      bench.is(`shift: control, ${label} painted before the answers, shift ${seen.total.toFixed(4)}`, valid, seen);
+      if (valid && seen.total >= 0.1) over.push(`${label}: ${seen.total.toFixed(4)}`);
+    }
+    bench.is(`shift: ${route} stays below 0.1 for a Visitor`, !over.length, over.join("; "));
+  }
+}
+
 // ---- Minecraft Admin while its answers are on their way ----------------------------
 
 async function waiting(bench) {
@@ -1715,8 +1741,9 @@ async function first(bench) {
   const routes = { "not-found": "/nope" };
   const visits = Object.entries(PAGES).map(([page, { path: at }]) => ({ page, at: at || page, route: at || routes[page], cookies: cookies[page] }));
   const show = (visit, url) => chromeView(cdp, url + visit.route, { cookies: visit.cookies });
-  // The site has another file of this one for a Member.
-  visits.push({ page: "soccer", at: "/soccer for a Member", route: "/soccer", cookies: { site_session: session } });
+  for (const [page, { path: route, memberFile }] of Object.entries(PAGES)) {
+    if (memberFile) visits.push({ page, at: `${route} for a Member`, route, cookies: { site_session: session } });
+  }
   // First, so that it is behind the site's own Access stand-in.
   visits.sort((a, b) => Number(b.page === "devices") - Number(a.page === "devices"));
   const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
@@ -2431,7 +2458,7 @@ async function front(bench) {
 }
 
 const SECTIONS = {
-  access, table, store, site, front, soccer, minecraft, foundry, helper, fit, waiting, recap, controls, first, reads, refused, webkit,
+  access, table, store, site, front, soccer, minecraft, foundry, helper, fit, shift, waiting, recap, controls, first, reads, refused, webkit,
   busy: (bench) => busy(bench, { ask, cookie, edgeFor, siteFor, aim, madeUp }),
 };
 

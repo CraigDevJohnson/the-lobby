@@ -140,7 +140,7 @@ function useStickyWhileItFits(ref: RefObject<HTMLElement | null>) {
   }, [ref]);
 }
 
-export function WishLists() {
+export function WishLists({ signedIn }: { signedIn: boolean }) {
   const [view, setView] = useState<View>({ kind: "checking" });
   const [request, setRequest] = useState(0);
   const reload = useCallback(() => {
@@ -166,9 +166,7 @@ export function WishLists() {
   }, []);
   // The header follows the problem shown, and an open draft's once access is lost.
   const problem = view.kind === "problem" ? view : view.kind === "ok" ? view.lost : undefined;
-  // Sign out is there from the start, so the header doesn't shift when the
-  // first answer lands; only a signed-out answer takes it away.
-  const signedOut = problem?.code === "signed_out";
+  const signedOut = view.kind === "checking" && request === 0 ? !signedIn : problem?.code === "signed_out";
   const { presentsRef, hopPresents } = usePresents(view.kind === "ok");
 
   return (

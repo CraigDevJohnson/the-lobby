@@ -812,9 +812,7 @@ func TestPrivacyIsPublic(t *testing.T) {
 	}
 }
 
-// An unknown session, even with the store down, only changes the opening
-// header. Each page still makes its own access check.
-func TestSessionCookiePicksTheOpeningHeader(t *testing.T) {
+func TestUnverifiedSessionCookiePicksTheOpeningHeader(t *testing.T) {
 	st := failingStore{store.NewMemory()}
 	h := &Handler{Store: st, Sessions: &session.Manager{Store: st}, UI: testUI, Log: slog.Default()}
 	r := chi.NewRouter()

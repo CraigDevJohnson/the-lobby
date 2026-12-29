@@ -7,7 +7,7 @@ A Visitor who opens Minecraft, its Admin tab, Foundry, Lobby Admin or Wish Lists
 - `gate-page` asks a Visitor to sign in on each of the five pages, by name, and shows no controls for that page.
 - `gate-return` gives each page's Sign in the page to come back to, so a Member lands where they were going.
 - `gate-api` answers `401 signed_out` to a Visitor on each page's protected routes, for reading and for changing.
-- `gate-whoami` answers `visitor` at `/api/me`, the answer every page reads first.
+- `gate-whoami` answers `visitor` at `/api/me` for a browser with no Sign-in session.
 - `gate-signin` takes a Visitor who presses Sign in on a protected page through `/signin`. In a plain launch that ends on the Landing page with its notice.
 
 ## How to get to it (user POV)
@@ -39,7 +39,7 @@ Preconditions:
 - This recipe proves the closed side only: a Visitor gets nothing. It cannot show what a Member can open. [Cabinet access for a Member](./tool-access.md) covers what a Member sees on these pages.
 - Each page first shows a checking state and then the notice, once its own request has been refused. `browser open` waits for that. The `browser console` line with `401 (Unauthorized)` is that refused request, not a fault.
 - Wish Lists says it with a heading inside a part of the page named the same. The other four use an alert.
-- A page's header has a part named `Account and Cabinets`. It is empty for a Visitor.
+- With no Sign-in session cookie or an empty one, the checking page already says **The Lobby**. There is no **Back to Cabinets**, **Your devices** or **Sign out** in its header. A nonempty cookie opens the Member header. If the session has ended, the page drops the links when the answer arrives and can jump once.
 - Coming back to the page after signing in (`next=`) happens only after a real sign-in, so [Signing in](./signing-in.md) covers the return. This recipe checks that each Sign in asks for the right page.
 - The requests of `Changing is refused` are refused before the body is read. Their names and addresses are invented. Never put a real one in a command. In a run with sign-in they would be sent on by a site with a fault, so run them only in a plain launch, whose Minecraft and Foundry have no backend.
 - A new route of a Cabinet is not in these two steps until somebody adds it. Compare them with the routes in `internal/*/` after a change there.

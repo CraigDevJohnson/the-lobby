@@ -64,7 +64,10 @@ func generate(input []byte) ([]byte, error) {
 			ID, Name, Href, Kind, PrivacyTopic, Includes, Opens string
 			APIPrefix                                           json.RawMessage
 		}
-		Pages map[string]struct{ File, Path string }
+		Pages map[string]struct {
+			File, Path string
+			MemberFile *string
+		}
 	}
 	if err := json.Unmarshal(input, &catalog); err != nil {
 		return nil, fmt.Errorf("web/src/tools.ts and web/src/pages.ts: %w", err)
@@ -76,13 +79,20 @@ func generate(input []byte) ([]byte, error) {
 	files, paths := map[string]bool{}, map[string]bool{}
 	for _, id := range slices.Sorted(maps.Keys(catalog.Pages)) {
 		page := catalog.Pages[id]
-		if !htmlFile.MatchString(page.File) || files[page.File] {
-			return nil, fmt.Errorf("web/src/pages.ts: %s has invalid or duplicate file %q", id, page.File)
+		names := []string{page.File}
+		if page.MemberFile != nil {
+			names = append(names, *page.MemberFile)
+		}
+		for _, name := range names {
+			if !htmlFile.MatchString(name) || files[name] {
+				return nil, fmt.Errorf("web/src/pages.ts: %s has invalid or duplicate file %q", id, name)
+			}
+			files[name] = true
 		}
 		if page.Path != "" && paths[page.Path] {
 			return nil, fmt.Errorf("web/src/pages.ts: duplicate path %q", page.Path)
 		}
-		files[page.File], paths[page.Path] = true, true
+		paths[page.Path] = true
 	}
 
 	var b bytes.Buffer
@@ -137,6 +147,9 @@ func generate(input []byte) ([]byte, error) {
 				return nil, fmt.Errorf("web/src/pages.ts: need page %q with path %q from web/src/tools.ts", t.ID, t.Href)
 			}
 			fmt.Fprintf(&b, ", File:%q", page.File)
+			if page.MemberFile != nil {
+				fmt.Fprintf(&b, ", MemberFile:%q", *page.MemberFile)
+			}
 		}
 		fmt.Fprintf(&b, ", PrivacyTopic:%q, APIPrefix:%q", t.PrivacyTopic, prefix)
 		if t.Includes != "" {

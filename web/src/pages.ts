@@ -23,6 +23,7 @@ export type Page =
 
 export type PageSpec = {
   file: string;
+  memberFile?: string;
   path?: string;
   title: string;
   description: string;
@@ -58,6 +59,7 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
   },
   soccer: {
     file: "soccer.html",
+    memberFile: "soccer-member.html",
     path: "/soccer",
     title: "Let’s Plan Soccer · The Lobby",
     description: "Put a Boise soccer team’s games in your calendar. Unofficial; not affiliated with Let’s Play Soccer.",
@@ -65,6 +67,7 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
   },
   minecraft: {
     file: "minecraft.html",
+    memberFile: "minecraft-member.html",
     path: "/minecraft",
     title: "Minecraft · The Lobby",
     description: "Start a Minecraft world and join it.",
@@ -72,6 +75,7 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
   },
   "minecraft-admin": {
     file: "minecraft-admin.html",
+    memberFile: "minecraft-admin-member.html",
     path: "/minecraft/admin",
     title: "Minecraft Admin · The Lobby",
     description: "Manage Minecraft mods, family goals, players, operators and backups.",
@@ -79,6 +83,7 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
   },
   foundry: {
     file: "foundry.html",
+    memberFile: "foundry-member.html",
     path: "/foundry",
     title: "Foundry · The Lobby",
     description: "See whether Foundry is up and open it to join your game.",
@@ -86,6 +91,7 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
   },
   "lobby-admin": {
     file: "lobby-admin.html",
+    memberFile: "lobby-admin-member.html",
     path: "/lobby/admin",
     title: "Lobby Admin · The Lobby",
     description: "Invite Members to The Lobby and choose the Cabinets each can open.",
@@ -93,6 +99,7 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
   },
   wish: {
     file: "wish.html",
+    memberFile: "wish-member.html",
     path: "/wish",
     title: "Wish Lists · The Lobby",
     description: "Private family wish lists for invited Members.",
@@ -114,6 +121,7 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
   },
   account: {
     file: "account.html",
+    memberFile: "account-member.html",
     path: "/account",
     title: "Your devices · The Lobby",
     description: "Where you’re signed in to The Lobby, and a way to sign out your other devices.",
@@ -182,8 +190,10 @@ export function routeHeadLinks(
 // head, after the base stylesheet, so its screen's rules win ties the way the
 // screen's own import order would. The crossorigin attribute matches Vite's
 // links, so the screen's import finds them and adds no second copy.
-export function renderDocument(template: string, page: Page, appHtml: string, links: HeadLinks): string {
+export function renderDocument(template: string, page: Page, appHtml: string, links: HeadLinks, signedIn = false): string {
   const spec = PAGES[page];
+  const marker = 'data-initial="<!--initial-->"';
+  if (!template.includes(marker)) throw new Error("index.html has no data-initial to mark the page for hydration");
   const head = [
     ...links.preloads.map((href) => `<link rel="modulepreload" crossorigin href="${href}">`),
     ...links.stylesheets.map((href) => `<link rel="stylesheet" crossorigin href="${href}">`),
@@ -193,7 +203,7 @@ export function renderDocument(template: string, page: Page, appHtml: string, li
   return template
     .replaceAll("<!--title-->", () => spec.title)
     .replaceAll("<!--description-->", () => spec.description)
-    .replace("<!--initial-->", () => page)
+    .replace(marker, () => `data-initial="${page}"${signedIn ? " data-signed-in" : ""}`)
     .replace("<!--app-->", () => appHtml)
     .replace("</head>", () => `${head}</head>`);
 }

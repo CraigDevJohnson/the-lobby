@@ -40,7 +40,7 @@ type View =
 
 const STILL_FAILED = "Checked just now. We still can’t read your devices.";
 
-export function Account() {
+export function Account({ signedIn }: { signedIn: boolean }) {
   const [view, setView] = useState<View>({ kind: "checking" });
   const [asking, setAsking] = useState<Asking>(null);
   const [pending, setPending] = useState(false);
@@ -136,14 +136,13 @@ export function Account() {
     focusNext(() => line.current);
   };
 
+  const member = view.kind === "checking" ? signedIn : view.kind !== "signed-out";
   return (
     <div className="page account">
       <header className="page-header">
         <div className="page-header-inner">
-          <Identity member={view.kind !== "signed-out"} />
-          {/* Sign out is there from the start, so the header doesn't shift
-              when the first answer lands. */}
-          {view.kind !== "signed-out" && (
+          <Identity member={member} />
+          {member && (
             <nav className="ac-header-nav" aria-label="Cabinets and sign out">
               <a className="page-back" href="/vip">
                 Back to Cabinets

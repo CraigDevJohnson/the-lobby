@@ -40,6 +40,7 @@ This folder is the maintained source for verifying what a person can do on The L
 - Report a path you could not reach with the command you tried and the precondition that was missing.
 - Do not report a skipped entry point as verified through another one.
 - Say which program made a refusal. The stand-in for Cloudflare refuses before the site is asked, and the cookie is gone after a sign-out, so `lobby-verify guards` is what shows the site's own refusals of a token and of a Sign-in session.
+- In `lobby-verify guards`, the `shift:` lines measure how far a Visitor's first view moves on a phone while the site checks access. A missing answer or a first paint after the answer invalidates the measurement.
 - Name every stand-in that answered, from the run's `stand-ins.txt`, with any `NAMED BACKEND` line, and give doctor's `binary` line. Stand-ins show the site and its screens. They prove nothing about Cloudflare, AWS, the real backends or the real filter. Name any fixture you used.
 
 ## Feature entry contract

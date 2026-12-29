@@ -20,35 +20,22 @@ export { PAGES, renderDocument, routeHeadLinks } from "./pages";
 export { PRERENDERED_NOTICES };
 
 // The same screen main.tsx hydrates for each page.
-const screens: Record<Page, ReactNode> = {
-  welcome: <WelcomePage />,
-  checking: <App />,
-  "not-found": <NotFound />,
-  privacy: <Privacy />,
-  soccer: <LetsPlanSoccer />,
-  minecraft: <Minecraft initial="worlds" />,
-  "minecraft-admin": <Minecraft initial="admin" />,
-  foundry: <Foundry />,
-  "lobby-admin": <LobbyAdmin />,
-  wish: <WishLists />,
-  "wish-shared": <SharedWishList />,
-  "signed-out": <SignedOut />,
-  account: <Account />,
-  devices: <FamilyDevices />,
-};
-
-// Let's Plan Soccer as it opens for a browser that sent a Sign-in session
-// cookie. The server sends it as soccer-member.html (internal/web/ui.go).
-export function renderSoccerForMember(): string {
-  return renderToString(
-    <StrictMode>
-      <LetsPlanSoccer signedIn />
-    </StrictMode>,
-  );
-}
-
-// A notice is a sign-in outcome for the welcome to explain.
-export function render(page: Page, notice?: SignInNotice): string {
-  const screen = page === "welcome" && notice ? <WelcomePage notice={notice} /> : screens[page];
-  return renderToString(<StrictMode>{screen}</StrictMode>);
+export function render(page: Page, { signedIn = false, notice }: { signedIn?: boolean; notice?: SignInNotice } = {}): string {
+  const screens: Record<Page, ReactNode> = {
+    welcome: <WelcomePage notice={notice} />,
+    checking: <App />,
+    "not-found": <NotFound />,
+    privacy: <Privacy />,
+    soccer: <LetsPlanSoccer signedIn={signedIn} />,
+    minecraft: <Minecraft initial="worlds" signedIn={signedIn} />,
+    "minecraft-admin": <Minecraft initial="admin" signedIn={signedIn} />,
+    foundry: <Foundry signedIn={signedIn} />,
+    "lobby-admin": <LobbyAdmin signedIn={signedIn} />,
+    wish: <WishLists signedIn={signedIn} />,
+    "wish-shared": <SharedWishList />,
+    "signed-out": <SignedOut />,
+    account: <Account signedIn={signedIn} />,
+    devices: <FamilyDevices />,
+  };
+  return renderToString(<StrictMode>{screens[page]}</StrictMode>);
 }

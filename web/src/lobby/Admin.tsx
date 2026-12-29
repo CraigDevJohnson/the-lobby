@@ -96,7 +96,7 @@ const answers = (p: Waiting, a: Asking) =>
   p.email === a.email &&
   (a.kind === "foundry" ? p.kind === "grant" && p.tool === FOUNDRY : p.kind === a.kind);
 
-export function LobbyAdmin() {
+export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   const [view, setView] = useState<View>({ kind: "checking" });
   const [pending, setPending] = useState<Waiting | null>(null);
   const [said, saying, setSaid] = useHeld<Said>(null);
@@ -513,9 +513,7 @@ export function LobbyAdmin() {
     return code === "";
   };
 
-  // Sign out is there from the start, so the header doesn't shift when the
-  // first answer lands; only a signed-out answer takes it away.
-  const member = view.kind !== "signed-out";
+  const member = view.kind === "checking" ? signedIn : view.kind !== "signed-out";
   // The lead says what the page is for, to the Owner and to a Visitor about
   // to sign in; a problem says what's wrong instead.
   const showLead = view.kind === "checking" || view.kind === "roster" || view.kind === "signed-out";
@@ -527,12 +525,12 @@ export function LobbyAdmin() {
       <header className="page-header">
         <div className="page-header-inner">
           <Identity member={member} />
-          {view.kind !== "signed-out" && (
+          {member && (
             <nav className="la-header-nav" aria-label="Account and Cabinets">
               <a className="page-back" href="/vip">
                 Back to Cabinets
               </a>
-              {member && <SignOut />}
+              <SignOut />
             </nav>
           )}
         </div>

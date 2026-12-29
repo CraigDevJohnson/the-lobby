@@ -306,6 +306,8 @@ const MUTATIONS = [
   [TABLE, 'if (kind === "Delete") return undefined;', 'if (kind === "Delete") return was;', "site: refuses a session the store does not know"],
   [TABLE, 'throw new Refusal("com.amazon.coral.service#UnknownOperationException", "the table stand-in answers DynamoDB calls only");', "return answer(res, 200, {});", "site: a call to another AWS service goes to the table stand-in, which refuses it"],
 
+  [ACCESS, FORWARD_SECRET, '  if (req.url === "/wish") headers.cookie = "site_session=expired";\n' + FORWARD_SECRET, "shift: /wish stays below 0.1 for a Visitor"],
+
   // ---- the front of the site: /lobby, /vip, the three redirects and notices
   [ACCESS, FORWARD_PATH, 'path: req.url === "/" && !headers.cookie ? "/lobby" : req.url, headers, agent: false', "front: / redirects a Visitor to /lobby"],
   [ACCESS, FORWARD_SEND, mutateResponse('if (req.url === "/" && status === 303) status = 308;'), "front: / redirects a Visitor to /lobby"],

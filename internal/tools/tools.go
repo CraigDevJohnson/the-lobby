@@ -7,6 +7,7 @@ import "slices"
 
 type Tool struct {
 	ID, Name, Path, Kind, File string
+	MemberFile                 string
 	Redirect                   string // Destination path instead of an HTML file.
 	PrivacyTopic               string
 	APIPrefix                  string // Empty for a Tool without an API.

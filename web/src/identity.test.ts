@@ -43,12 +43,17 @@ test("only pages with a changing header have a second file", () => {
 });
 
 for (const page of openings) {
-  test(`${page} opens with the same content and only a Member gets the account controls`, () => {
+  test(`${page} opens with account controls only for a browser that sent a session cookie`, () => {
     const header = /<header class="page-header">.*?<\/header>/s;
     const visitor = module.render(page);
     const member = module.render(page, { signedIn: true });
-    assert.equal(member.replace(header, ""), visitor.replace(header, ""));
-    if (page !== "soccer") assert.match(visitor, /<main [^>]*aria-busy="true"/);
+    if (page === "soccer") {
+      assert.match(visitor, /Boise · No sign-in needed/);
+      assert.equal(member.replace(header, ""), visitor.replace(header, "").replace("Boise · No sign-in needed", "Boise · Signed in"));
+    } else {
+      assert.match(visitor, /<main [^>]*aria-busy="true"/);
+      assert.equal(member.replace(header, ""), visitor.replace(header, ""));
+    }
 
     const plain = visitor.match(header)?.[0] ?? "";
     assert.equal(nameIn(plain), VISITOR);
