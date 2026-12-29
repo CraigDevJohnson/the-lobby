@@ -443,7 +443,7 @@ lobby-verify browser expect --role combobox --name "Writer" --value "juniper@exa
 lobby-verify http GET /api/lobby/recap --as-browser --expect-status 200 --expect-body '"members":["gm@example.test","juniper@example.test","marlow@example.test"],"writer":"juniper@example.test"'
 ```
 
-- **Nothing before a publish** (`fd-recap`). A player of the group sees the page without a recap, and is refused the draft. The served page may name the shared script. It must contain no recap, group or roster.
+- **Nothing before a publish** (`fd-recap`). A player of the group sees the page without a recap, and is refused the draft. The HTML the site serves holds no recap, group or roster.
 
 ```sh
 become marlow@example.test
@@ -460,7 +460,7 @@ lobby-verify http GET /api/foundry/recap/draft --as-browser --expect-status 403 
 lobby-verify http GET /foundry --as-browser --expect-status 200 --save foundry.html
 lobby-verify file http/foundry.html --match "Join in Foundry"
 lobby-verify file http/foundry.html --match "Previously" --none
-node -e 'const html = require("node:fs").readFileSync(process.argv[1], "utf8").replace(/href="\/assets\/recapGroup-[\w-]+\.js"/g, ""); if (/recap|Group settings|The Lantern Company|@example\.test/i.test(html)) throw Error("Private content in the served page")' "$(lobby-verify where)/http/foundry.html"
+node -e 'const html = require("node:fs").readFileSync(process.argv[1], "utf8"); if (/recap|Group settings|The Lantern Company|@example\.test/i.test(html)) throw Error("Private content in the served page")' "$(lobby-verify where)/http/foundry.html"
 ```
 
 - **Write** (`fd-recap-write`). The writer publishes too early, and is told what is missing. Each part is saved as it is typed, and the preview follows. The date is typed one key at a time, from the field before it.
