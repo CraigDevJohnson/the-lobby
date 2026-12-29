@@ -789,6 +789,28 @@ run "foundry_campaigns_reject_duplicate_ids" {
   expect_failures = [var.foundry_campaigns]
 }
 
+run "foundry_campaigns_accept_paired_surrogates_and_literal_backslashes" {
+  command = plan
+
+  variables {
+    foundry_campaigns = <<-JSON
+      {"pair":"\uD83D\udc09","literal":"\\ud800"}
+    JSON
+  }
+}
+
+run "foundry_campaigns_reject_unpaired_surrogates" {
+  command = plan
+
+  variables {
+    foundry_campaigns = <<-JSON
+      {"test-world":"\ud800"}
+    JSON
+  }
+
+  expect_failures = [var.foundry_campaigns]
+}
+
 run "no_foundry_join_page_by_default" {
   command = plan
 

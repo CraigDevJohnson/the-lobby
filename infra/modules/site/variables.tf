@@ -231,6 +231,12 @@ variable "foundry_campaigns" {
     condition = var.foundry_campaigns == "" || try(
       contains(range(1, 17), length(keys(jsondecode(var.foundry_campaigns)))) &&
       length(regexall("\"([^\"\\\\]|\\\\.)*\"", var.foundry_campaigns)) == 2 * length(jsondecode(var.foundry_campaigns)) &&
+      # jsondecode replaces lone UTF-16 surrogates. Skip literal backslashes
+      # and complete pairs, then reject any half the server would refuse.
+      length(regexall("(?i)\\\\ud[89a-f]", replace(
+        replace(var.foundry_campaigns, "\\\\", " "),
+        "/(?i)\\\\ud[89ab]..\\\\ud[c-f]../", " "
+      ))) == 0 &&
       alltrue([for id, name in jsondecode(var.foundry_campaigns) :
         can(regex("^[a-z0-9][a-z0-9-]{0,63}$", id)) && name == tostring(name) &&
         can(regex("^.{1,60}$", trimspace(name))) && !can(regex("[\\p{Cc}\\p{Zl}\\p{Zp}]", name))

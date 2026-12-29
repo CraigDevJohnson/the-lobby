@@ -2360,6 +2360,42 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
   font-weight: 600;
 }
 
+.soccer-count {
+  margin-top: 0.5rem;
+}
+
+.soccer-card-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.soccer-card-toggle-label {
+  min-width: 0;
+  letter-spacing: inherit;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.soccer-card:has(.soccer-card-toggle[aria-expanded="false"]) {
+  padding-block: 0.875rem;
+}
+
+.soccer-card-toggle-meta {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
 .soccer-help {
   max-width: 60ch;
   margin-top: 0.35rem;
@@ -2728,6 +2764,10 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
   margin-top: 0.5rem;
 }
 
+.soccer-view + .soccer-hint {
+  text-wrap: balance;
+}
+
 .soccer-view-option {
   min-height: 2.75rem;
   padding: 0.5rem 0;
@@ -2748,21 +2788,57 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
 @media (hover: hover) {
   .soccer-view-option[aria-pressed="false"]:hover,
   .soccer-option:hover:not(:has(input:disabled)) .soccer-option-name,
-  .soccer-team-toggle:hover .soccer-team-name {
+  .soccer-team-toggle:hover .soccer-team-name,
+  .soccer-card-toggle:hover .soccer-card-toggle-label,
+  .soccer-disclosure:hover span {
     text-decoration: underline;
     text-decoration-thickness: 0.09em;
     text-underline-offset: 0.22em;
   }
 }
 
+.soccer-teams {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border-bottom: 1.5px solid var(--navy);
+  list-style: none;
+}
+
 .soccer-team {
-  margin-top: 1rem;
   border-top: 1.5px solid var(--navy);
 }
 
+.soccer-teams > .soccer-team > .soccer-notice {
+  margin: 0 0 0.75rem;
+}
+
+.soccer-teams > .soccer-team > div > .soccer-hint {
+  margin-bottom: 0.5rem;
+}
+
+.soccer-team-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.soccer-team-row .soccer-remove {
+  border-inline-start: 1px solid color-mix(in srgb, var(--navy) 30%, transparent);
+  border-radius: 0;
+}
+
 .soccer-team-heading {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   font: inherit;
+}
+
+.soccer-team-static {
+  display: grid;
+  align-content: center;
+  min-height: 3rem;
+  padding: 0.6rem 0;
 }
 
 .soccer-team-toggle {
@@ -2791,15 +2867,32 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
 
 .soccer-team-summary {
   grid-column: 1;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.125rem;
+  overflow: clip;
+  overflow-wrap: anywhere;
   font-size: 0.9375rem;
+}
+
+.soccer-team-summary > span {
+  position: relative;
+}
+
+.soccer-team-summary > span + span::before {
+  position: absolute;
+  inset-inline-start: -0.7rem;
+  content: "·" / "";
+  font-weight: 700;
 }
 
 .soccer-team-toggle .soccer-icon {
   grid-area: 1 / 2 / span 2;
   font-size: 1.125rem;
-  transition: transform 200ms var(--ease-out);
 }
 
+.soccer-card-toggle[aria-expanded="true"] .soccer-icon,
+.soccer-disclosure[aria-expanded="true"] .soccer-icon,
 .soccer-team-toggle[aria-expanded="true"] .soccer-icon {
   transform: rotate(180deg);
 }
@@ -2881,6 +2974,44 @@ label.soccer-game {
 }
 
 /* Delivery */
+
+.soccer-deliver :is(p, li) a,
+.soccer-card:has(#teams-title) .soccer-notice a {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  max-width: 100%;
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+
+.soccer-chosen[data-chosen] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1.5px solid var(--navy);
+}
+
+.soccer-chosen-current {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.soccer-chosen-value {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.soccer-change {
+  flex: none;
+  min-width: 2.75rem;
+}
 
 .soccer-choice {
   min-width: 0;
@@ -3114,9 +3245,9 @@ label.soccer-game {
   }
 }
 
-/* Wide screens: Find a team, Selected teams and Games on the left, the rest
-   on the right, each column packed to its top. A phone reads the same order
-   straight down. */
+/* Wide screens: Find a team and Selected teams on the left, the rest on the
+   right, each column packed to its top. A phone reads the same order straight
+   down. */
 @media (min-width: 64rem) {
   .soccer-flow {
     max-width: 72rem;
@@ -3138,11 +3269,6 @@ label.soccer-game {
 
   .soccer-flow[data-columns] .soccer-options-calendars {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* Get your calendar is beside Selected teams here, in the other column. */
-  .soccer-flow[data-columns] .soccer-jump {
-    display: none;
   }
 }
 
@@ -8303,6 +8429,7 @@ label.soccer-game {
 .soccer-switch {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.625rem;
   min-height: 2.75rem;
@@ -8320,12 +8447,21 @@ label.soccer-game {
 }
 
 .soccer-switch-name {
-  flex: 1;
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.25;
   text-wrap: balance;
+}
+
+.soccer-switch-control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: inherit;
 }
 
 .soccer-switch-track {
@@ -8442,6 +8578,35 @@ label.soccer-game {
   line-height: 1.25;
   white-space: nowrap;
   pointer-events: none;
+}
+
+.soccer-disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  font: 600 0.9375rem/1.3 var(--font-display);
+  text-align: left;
+  cursor: pointer;
+}
+
+.soccer-disclosure span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.soccer-disclosure .soccer-icon {
+  font-size: 1rem;
+}
+
+.soccer-disclosure-body > .soccer-hint:first-child {
+  margin-top: 0.25rem;
 }
 
 /* A phone at a large text size, or zoomed in: under 18rem cards and buttons
