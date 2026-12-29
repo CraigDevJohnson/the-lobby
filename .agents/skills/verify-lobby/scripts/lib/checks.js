@@ -1266,15 +1266,17 @@ async function shift(bench) {
   for (const [page, { path: route }] of pages) {
     const results = await Promise.all(sizes.map((size) => loadShift(cdp, edge.url, route, size)));
     const over = [];
+    let complete = true;
     for (const [i, seen] of results.entries()) {
       const { width, height, text } = sizes[i];
       const label = `${route} at ${width} by ${height} with ${text} px text`;
       const statuses = seen.answers.map((answer) => answer.responseStatus);
       const valid = seen.valid && seen.page === page && seen.signIn === route && statuses.every((status) => status === 200 || status === 401);
       bench.is(`shift: control, ${label} painted before the answers, shift ${seen.total.toFixed(4)}`, valid, seen);
-      if (valid && seen.total >= 0.1) over.push(`${label}: ${seen.total.toFixed(4)}`);
+      if (!valid) complete = false;
+      else if (seen.total >= 0.1) over.push(`${label}: ${seen.total.toFixed(4)}`);
     }
-    bench.is(`shift: ${route} stays below 0.1 for a Visitor`, !over.length, over.join("; "));
+    if (complete) bench.is(`shift: ${route} stays below 0.1 for a Visitor`, !over.length, over.join("; "));
   }
 }
 

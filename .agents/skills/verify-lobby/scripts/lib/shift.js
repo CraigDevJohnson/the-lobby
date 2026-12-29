@@ -45,9 +45,13 @@ async function loadShift(cdp, origin, route, { width, height, text }, cookies = 
     const ready = await watch(view, opened);
     const { page } = view;
     const until = Date.now() + 15000;
-    do {
+    let settled = false;
+    while (!settled && Date.now() < until) {
+      const idle = !page.pending.size;
+      const reads = held.length;
       await page.settle();
-    } while (page.pending.size && Date.now() < until);
+      settled = idle && !page.pending.size && reads === held.length;
+    }
     const seen = await view.read("window.loadShift()");
     if (!seen) throw new Error(`${route}: no layout-shift measurement`);
     const { answers, paint } = seen;
@@ -55,7 +59,7 @@ async function loadShift(cdp, origin, route, { width, height, text }, cookies = 
     const afterPaint = paint > 0 && answers.every(({ startTime, responseStart }) =>
       responseStart > paint && responseStart - startTime >= HOLD_MS - 1);
     const rightSize = seen.width === width && seen.height === height && seen.text === text;
-    const valid = ready.as && ready.loads === 1 && !page.pending.size && rightSize && seen.reduced && delayed && afterPaint;
+    const valid = ready.as && ready.loads === 1 && settled && rightSize && seen.reduced && delayed && afterPaint;
     return { ...seen, valid, page: ready.page };
   } finally {
     await view.close();

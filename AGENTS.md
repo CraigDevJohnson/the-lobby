@@ -12,7 +12,7 @@ The site behind craigdevjohnson.com: a Go server on AWS Lambda, behind Cloudflar
 
 ## Adding a Cabinet
 
-1. Add the Cabinet in `web/src/tools.ts` and a page with the same ID and path in `web/src/pages.ts`. Set the page's `file` to its prerendered HTML filename.
+1. Add the Cabinet in `web/src/tools.ts` and a page with the same ID and path in `web/src/pages.ts`. Set the page's `file` to its prerendered HTML filename. If the header changes with sign-in, set `memberFile` for the Member opening too.
 2. Register the screen in `web/src/main.tsx` and `web/src/entry-server.tsx`.
 3. Cover the Cabinet in `web/src/Privacy.tsx`. Use the topic's exact title for `privacyTopic` in the Cabinet entry.
 4. If the Cabinet has an API, mount it in `internal/app/app.go` and set `apiPrefix` to its route prefix. Set `apiPrefix` to `null` for a page alone.
