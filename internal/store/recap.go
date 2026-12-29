@@ -403,8 +403,15 @@ func setRecapGroup(ctx context.Context, member func(context.Context, string) (Me
 	}
 	by.CoEdits = nil
 	w := recapWrite{fences: []recapFence{{member: by, refused: ErrAccessChanged}}, read: read, next: read.setGroup(to, at)}
+	return w.holdPublisher(ctx, member, at)
+}
+
+// holdPublisher keeps the card of a writer who loses their place in the group
+// only while they are a Foundry Admin, and holds the write to that answer.
+func (w recapWrite) holdPublisher(ctx context.Context, member func(context.Context, string) (Member, error), at time.Time) (recapWrite, error) {
 	keeper := w.next.Publisher
-	if w.next.Shown == nil || keeper != read.Writer || !read.has(keeper) || w.next.has(keeper) {
+	losesPlace := keeper == w.read.Writer && w.read.has(keeper) && !w.next.has(keeper)
+	if w.next.Shown == nil || !losesPlace {
 		return w, nil
 	}
 
@@ -419,7 +426,7 @@ func setRecapGroup(ctx context.Context, member func(context.Context, string) (Me
 
 	// DynamoDB accepts only one action per item. An Owner editing their
 	// own place needs the grant check and the publisher check together.
-	if NormalizeEmail(by.Email) != keeper.Email {
+	if NormalizeEmail(w.fences[0].member.Email) != keeper.Email {
 		w.fences = append(w.fences, recapFence{member: WishEditor{Email: keeper.Email, Generation: keeper.Generation}})
 	}
 	f := &w.fences[len(w.fences)-1]
@@ -447,16 +454,24 @@ func withdrawRecap(by RecapMember, read FoundryRecap, at time.Time) recapWrite {
 	return cardChange(by, read, func(r FoundryRecap) (FoundryRecap, error) { return r.withdraw(at) })
 }
 
-// losesFoundry reports whether replacing read with m takes one of Foundry's
-// grants away.
-func losesFoundry(read, m Member) bool {
-	return slices.ContainsFunc([]string{FoundryGrant, FoundryAdminGrant}, func(g string) bool {
-		return slices.Contains(read.Tools, g) && !slices.Contains(m.Tools, g)
-	})
-}
+type foundryChange int
 
-func gainsFoundry(read, m Member) bool {
-	return !slices.Contains(read.Tools, FoundryGrant) && slices.Contains(m.Tools, FoundryGrant)
+const (
+	noFoundryChange foundryChange = iota
+	gainsFoundry
+	losesFoundryOrAdmin
+)
+
+func foundryChangeOf(read, m Member) foundryChange {
+	gains := func(grant string) bool { return !slices.Contains(read.Tools, grant) && slices.Contains(m.Tools, grant) }
+	loses := func(grant string) bool { return slices.Contains(read.Tools, grant) && !slices.Contains(m.Tools, grant) }
+	switch {
+	case gains(FoundryGrant):
+		return gainsFoundry
+	case loses(FoundryGrant), loses(FoundryAdminGrant):
+		return losesFoundryOrAdmin
+	}
+	return noFoundryChange
 }
 
 func recapKey(group string) string { return "recap#" + group }
@@ -636,6 +651,9 @@ func (d *Dynamo) transact(ctx context.Context, operation string, held ...heldAct
 	return nil
 }
 
+// keepRecap is the update that leaves a record as it was.
+const keepRecap = "SET #kind = :kind"
+
 // recapAction holds the group's record to read and leaves next there. The site
 // role cannot perform a ConditionCheck (ADR 0011), so a record that stays as
 // it was is held by a write that changes nothing: an update of its kind to
@@ -661,7 +679,7 @@ func (d *Dynamo) recapAction(read, next FoundryRecap) (types.TransactWriteItem, 
 			ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, nil
 	}
 	names["#kind"], values[":kind"] = "kind", &types.AttributeValueMemberS{Value: "recap"}
-	return types.TransactWriteItem{Update: &types.Update{TableName: aws.String(d.table), Key: itemKey(key), UpdateExpression: aws.String("SET #kind = :kind"),
+	return types.TransactWriteItem{Update: &types.Update{TableName: aws.String(d.table), Key: itemKey(key), UpdateExpression: aws.String(keepRecap),
 		ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, nil
 }
 
@@ -680,10 +698,12 @@ func (d *Dynamo) lostFoundry(read FoundryRecap, now Member) (types.TransactWrite
 		}
 		theirs = "(attribute_not_exists(#publisher) OR #publisher = :member)"
 	}
-	update := "SET #kind = :kind"
+	var update string
 	switch {
 	case read.MayWrite(now):
+		update = keepRecap
 	case next.Revision == read.Revision:
+		update = keepRecap
 		condition += " AND (attribute_not_exists(#shown) OR NOT " + theirs + ")"
 	case next.Shown != nil:
 		update = "ADD #revision :one"
@@ -722,7 +742,7 @@ func (d *Dynamo) gainedFoundry(read FoundryRecap, m RecapMember) (types.Transact
 		update, condition = "ADD #revision :one", "#writer = :member OR contains(#members, :member)"
 		names["#revision"], values[":one"] = "revision", &types.AttributeValueMemberN{Value: "1"}
 	} else {
-		update = "SET #kind = :kind"
+		update = keepRecap
 		condition = "attribute_exists(#id) AND (attribute_not_exists(#writer) OR NOT #writer = :member) AND NOT contains(#members, :member)"
 		names["#id"], names["#kind"], values[":kind"] = "id", "kind", &types.AttributeValueMemberS{Value: "recap"}
 	}

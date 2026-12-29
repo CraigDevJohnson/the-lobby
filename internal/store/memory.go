@@ -89,10 +89,10 @@ func (m *Memory) ReplaceMember(_ context.Context, read, mem Member) error {
 	}
 	m.members[mem.Email] = mem
 	left := Member{Email: mem.Email, Generation: read.Generation, Tools: mem.Tools}
-	switch {
-	case gainsFoundry(read, mem):
+	switch foundryChangeOf(read, mem) {
+	case gainsFoundry:
 		m.recapWithMember(func(r FoundryRecap) FoundryRecap { return r.withFoundry(recapMemberOf(left)) })
-	case losesFoundry(read, mem):
+	case losesFoundryOrAdmin:
 		m.recapWithMember(func(r FoundryRecap) FoundryRecap { return r.withoutGrant(left, m.now()) })
 	}
 	return nil

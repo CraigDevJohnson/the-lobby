@@ -290,8 +290,8 @@ func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
 	} else {
 		values[":generation"] = &types.AttributeValueMemberS{Value: read.Generation}
 	}
-	gains := gainsFoundry(read, m)
-	if !gains && !losesFoundry(read, m) {
+	change := foundryChangeOf(read, m)
+	if change == noFoundryChange {
 		return d.putMember(ctx, m, condition, names, values)
 	}
 	put, err := d.memberPut(m, condition, names, values)
@@ -300,7 +300,7 @@ func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
 	}
 	left := Member{Email: m.Email, Generation: read.Generation, Tools: m.Tools}
 	return d.recapWithMember(ctx, "put member", func(recap FoundryRecap) (types.TransactWriteItem, bool, error) {
-		if gains {
+		if change == gainsFoundry {
 			action, err := d.gainedFoundry(recap, recapMemberOf(left))
 			return action, true, err
 		}
