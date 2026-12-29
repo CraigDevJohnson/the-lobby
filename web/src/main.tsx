@@ -16,6 +16,7 @@ import "./wish/game.css";
 performance.mark("running");
 
 const root = document.getElementById("root")!;
+const signedIn = root.hasAttribute("data-signed-in");
 
 // Each page downloads only its own screen. PAGES names the same modules, so
 // the build can link their files from the prerendered HTML. The welcome is in
@@ -25,21 +26,18 @@ const screens: Record<Page, () => Promise<ReactElement>> = {
   checking: () => import("./App").then(({ App }) => <App />),
   "not-found": () => import("./NotFound").then(({ NotFound }) => <NotFound />),
   privacy: () => import("./Privacy").then(({ Privacy }) => <Privacy />),
-  soccer: () =>
-    import("./soccer/LetsPlanSoccer").then(({ LetsPlanSoccer }) => (
-      <LetsPlanSoccer signedIn={root.dataset.signedIn !== undefined} />
-    )),
+  soccer: () => import("./soccer/LetsPlanSoccer").then(({ LetsPlanSoccer }) => <LetsPlanSoccer signedIn={signedIn} />),
   minecraft: () => {
     const takeFirst = shareOpeningReads(document);
-    return import("./minecraft/Minecraft").then(({ Minecraft }) => <Minecraft initial="worlds" takeFirst={takeFirst} />);
+    return import("./minecraft/Minecraft").then(({ Minecraft }) => <Minecraft initial="worlds" signedIn={signedIn} takeFirst={takeFirst} />);
   },
-  "minecraft-admin": () => import("./minecraft/Minecraft").then(({ Minecraft }) => <Minecraft initial="admin" />),
-  foundry: () => import("./foundry/Foundry").then(({ Foundry }) => <Foundry />),
-  "lobby-admin": () => import("./lobby/Admin").then(({ LobbyAdmin }) => <LobbyAdmin />),
-  wish: () => import("./wish/WishLists").then(({ WishLists }) => <WishLists />),
+  "minecraft-admin": () => import("./minecraft/Minecraft").then(({ Minecraft }) => <Minecraft initial="admin" signedIn={signedIn} />),
+  foundry: () => import("./foundry/Foundry").then(({ Foundry }) => <Foundry signedIn={signedIn} />),
+  "lobby-admin": () => import("./lobby/Admin").then(({ LobbyAdmin }) => <LobbyAdmin signedIn={signedIn} />),
+  wish: () => import("./wish/WishLists").then(({ WishLists }) => <WishLists signedIn={signedIn} />),
   "wish-shared": () => import("./wish/SharedWishList").then(({ SharedWishList }) => <SharedWishList />),
   "signed-out": () => import("./SignedOut").then(({ SignedOut }) => <SignedOut />),
-  account: () => import("./Account").then(({ Account }) => <Account />),
+  account: () => import("./Account").then(({ Account }) => <Account signedIn={signedIn} />),
   devices: () => import("./Devices").then(({ FamilyDevices }) => <FamilyDevices />),
 };
 

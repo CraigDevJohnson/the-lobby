@@ -151,7 +151,11 @@ function WorldsView({ takeFirst, shown, onLost, wave }: { takeFirst?: TakeFirst;
 
 // Both bookmarks open this screen. The path selects a view and the
 // fragment selects a section inside Admin. Neither grants access.
-export function Minecraft({ initial, takeFirst }: { initial: MinecraftView; takeFirst?: TakeFirst }) {
+export function Minecraft({ initial, signedIn, takeFirst }: {
+  initial: MinecraftView;
+  signedIn: boolean;
+  takeFirst?: TakeFirst;
+}) {
   const [view, setView] = useState(initial);
   const [held, setHeld] = useState<Held>();
   const [adminReader, setAdminReader] = useState<string>();
@@ -265,7 +269,7 @@ export function Minecraft({ initial, takeFirst }: { initial: MinecraftView; take
           Skip to Mods
         </a>
       )}
-      <MinecraftHeader signedOut={screen === "signed-out"} />
+      <MinecraftHeader signedOut={held ? screen === "signed-out" : !signedIn} />
       <main className="mc-main" aria-busy={screen === "checking" || undefined}>
         <div className="mc-heading">
           <h1 className="mc-title" tabIndex={-1} ref={title}>{both ? "Minecraft" : name}</h1>

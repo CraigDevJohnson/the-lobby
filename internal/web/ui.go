@@ -44,14 +44,11 @@ const (
 	// The VIP Lobby's checking state, which shows nothing private until
 	// /api/me answers.
 	checkingPage = "checking.html"
-	// Let's Plan Soccer opening with a Member's header, served in place of
-	// soccer.html while a Sign-in session cookie is present, so a Member's
-	// header doesn't grow and push the page down when /api/me answers.
-	soccerMemberPage = "soccer-member.html"
 	// The public privacy note, the same for Visitors and Members.
-	privacyPage    = "privacy.html"
-	accountPage    = "account.html"
-	sharedWishPage = "wish-shared.html"
+	privacyPage       = "privacy.html"
+	accountPage       = "account.html"
+	accountMemberPage = "account-member.html"
+	sharedWishPage    = "wish-shared.html"
 	// Where sign-out lands: the public welcome saying the Member is signed
 	// out, with a hidden frame that ends Cloudflare Access's sign-in too.
 	// Served only just after a sign-out; see signedOutCookie.
@@ -127,11 +124,15 @@ func (h *Handler) privacy(w http.ResponseWriter, _ *http.Request) {
 	h.page(w, privacyPage)
 }
 
-// account is the same page for everyone, as a Tool's is: the screen asks
-// /api/me/devices, which answers a Visitor 401, and the page then asks them
-// to sign in and comes back here. It holds nothing private.
-func (h *Handler) account(w http.ResponseWriter, _ *http.Request) {
-	h.page(w, accountPage)
+func openingFile(r *http.Request, file, memberFile string) string {
+	if memberFile != "" && sentSession(r) {
+		return memberFile
+	}
+	return file
+}
+
+func (h *Handler) account(w http.ResponseWriter, r *http.Request) {
+	h.page(w, openingFile(r, accountPage, accountMemberPage))
 }
 
 func (h *Handler) sharedWish(w http.ResponseWriter, _ *http.Request) {

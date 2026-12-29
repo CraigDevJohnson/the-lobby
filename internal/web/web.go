@@ -79,10 +79,7 @@ func (h *Handler) Routes(r chi.Router) {
 				http.Redirect(w, r, tool.Redirect, http.StatusSeeOther)
 				return
 			}
-			file := tool.File
-			if tool.ID == "soccer" && sentSession(r) {
-				file = soccerMemberPage
-			}
+			file := openingFile(r, tool.File, tool.MemberFile)
 			if h.page(w, file) && tool.ID == "soccer" {
 				soccer.CountVisit(h.Log, r.URL.Query())
 			}

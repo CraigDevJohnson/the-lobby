@@ -12,7 +12,7 @@ const input = `{
 		{"id":"chess","name":"Chess","href":"/play","kind":"cabinet","privacyTopic":"Games","apiPrefix":null},
 		{"id":"arbiter","name":"Referee","href":"/play/judge","kind":"admin","privacyTopic":"Games","apiPrefix":"/api/ref","includes":"chess"}
 	],
-	"pages":{"chess":{"file":"board.html","path":"/play"},"arbiter":{"file":"judge.html","path":"/play/judge"}}
+	"pages":{"chess":{"file":"board.html","memberFile":"player.html","path":"/play"},"arbiter":{"file":"judge.html","path":"/play/judge"}}
 }`
 
 func TestGeneratePreservesToolOrderAndPageFiles(t *testing.T) {
@@ -26,6 +26,7 @@ func TestGeneratePreservesToolOrderAndPageFiles(t *testing.T) {
 	}
 	first, second, ok := strings.Cut(string(src), `ID: "arbiter"`)
 	if !ok || !strings.Contains(first, `ID: "chess"`) || !strings.Contains(first, `File: "board.html"`) ||
+		!strings.Contains(first, `MemberFile: "player.html"`) || strings.Contains(second, "MemberFile") ||
 		!strings.Contains(first, `Kind: "cabinet"`) || !strings.Contains(second, `Kind: "admin"`) ||
 		!strings.Contains(second, `File: "judge.html"`) || !strings.Contains(second, `APIPrefix: "/api/ref"`) ||
 		strings.Contains(first, "Includes") || !strings.Contains(second, `Includes: "chess"`) {
@@ -81,6 +82,11 @@ func TestGenerateRejectsIncompleteRegistrations(t *testing.T) {
 		{`"path":"/play"`, `"path":"/other"`, "web/src/pages.ts"},
 		{`"file":"board.html",`, ``, "web/src/pages.ts"},
 		{`"board.html"`, `"nested/board.html"`, "web/src/pages.ts"},
+		{`"player.html"`, `""`, "web/src/pages.ts"},
+		{`"player.html"`, `"nested/player.html"`, "web/src/pages.ts"},
+		{`"player.html"`, `"board.html"`, "duplicate file"},
+		{`"player.html"`, `"judge.html"`, "duplicate file"},
+		{`"pages":{`, `"pages":{"other":{"file":"other.html","memberFile":"player.html"},`, "duplicate file"},
 		{`"pages":{`, `"pages":{"other":{"file":"board.html"},`, "duplicate file"},
 		{`"pages":{`, `"pages":{"other":{"file":"other.html","path":"/play"},`, "duplicate path"},
 	} {
