@@ -3,15 +3,13 @@ import { BARE_TABLE, sceneMoves, type Scene } from "./logic";
 
 const SHADE = "M-20-89Q0-98 20-89L35-51Q0-35-35-51Z";
 
-// The bottom edge stays planted along the table's near-facing diagonal.
-// The second column projects the height of the screen onto the tabletop
-// when packed. Its two wings fold behind it at the same time.
-const PACKED = { panel: "matrix(1, .5, -.56, .28, 0, 0)", wing: "skewY(0deg) scaleX(0)" };
+const panelOnDiagonal = (lean: number, height: number) => `matrix(1, .5, ${lean}, ${height}, 0, 0)`;
+const PACKED = { panel: panelOnDiagonal(-0.56, 0.28), wing: "skewY(0deg) scaleX(0)" };
 const POSE = {
   bare: PACKED,
   packed: PACKED,
-  half: { panel: "matrix(1, .5, -.6, .78, 0, 0)", wing: "skewY(-30deg) scaleX(.48)" },
-  set: { panel: "matrix(1, .5, 0, 1, 0, 0)", wing: "skewY(-43deg) scaleX(1)" },
+  half: { panel: panelOnDiagonal(-0.6, 0.78), wing: "skewY(-30deg) scaleX(.48)" },
+  set: { panel: panelOnDiagonal(0, 1), wing: "skewY(-43deg) scaleX(1)" },
 };
 
 export function Tabletop({ scene }: { scene: Scene | null }) {
@@ -57,7 +55,6 @@ export function Tabletop({ scene }: { scene: Scene | null }) {
     <svg ref={art} className="fd-tabletop-art" viewBox="0 0 420 344" aria-hidden="true" focusable="false">
       <path d="M16 232 196 143 406 242 221 338Z" fill="var(--ground-shadow)" />
       <g stroke="var(--navy)" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
-        {/* Feet, rail and inset playing surface. */}
         <g fill="var(--leaf-mid)">
           <path d="M39 200v43l18 9 18-9v-30M337 213v40l18 9 18-9v-43M202 280v40l18 9 18-9v-40" />
           <path d="M39 200v43l18 9v-45M337 216v37l18 9v-45M202 280v40l18 9v-42" fill="var(--limb)" />
@@ -68,7 +65,6 @@ export function Tabletop({ scene }: { scene: Scene | null }) {
         <path d="M36 174 200 92 384 184 220 266Z" fill="var(--seafoam)" strokeWidth="3" />
         <path d="m45 197 19 9m116 58 16 8m49 4 17-8m94-47 19-9" fill="none" strokeWidth="3" />
 
-        {/* Folded leaves sit just below the cover. */}
         {table === "packed" && (
           <path d="m162 132 100 50 53-26.5v9l-53 26.5-100-50Zm100 50v9" fill="var(--limb)" />
         )}
@@ -96,7 +92,6 @@ export function Tabletop({ scene }: { scene: Scene | null }) {
           </g>
         </g>
 
-        {/* The route is printed on the map. Only the pawns and die are loose. */}
         {table !== "bare" && (
           <g strokeWidth="3">
             <path d="m88 185 76-38 128 64-76 38Z" fill="var(--seafoam-light)" />
@@ -110,27 +105,28 @@ export function Tabletop({ scene }: { scene: Scene | null }) {
           <>
             <Pawn x={156} y={189} fill="var(--leaf-deep)" />
             <Pawn x={214} y={216} fill="var(--limb)" />
-            <g transform="translate(317 176) scale(.88)" strokeWidth="3.5">
-              <path d="m-25 0 25-13L25 0 0 13Z" fill="var(--seafoam-light)" />
-              <path d="M-25 0 0 13v27l-25-13Z" fill="var(--limb)" />
-              <path d="M25 0 0 13v27l25-13Z" fill="var(--leaf-soft)" />
-              <g fill="var(--navy)" stroke="none">
-                <ellipse rx="4.5" ry="2.7" />
-                <g transform="translate(0 13) skewY(27)">
-                  <circle cx="-18" cy="8" r="3" />
-                  <circle cx="-7" cy="19" r="3" />
-                </g>
-                <g transform="translate(0 13) skewY(-27)">
-                  <circle cx="7" cy="8" r="3" />
-                  <circle cx="13" cy="14" r="3" />
-                  <circle cx="19" cy="20" r="3" />
-                </g>
-              </g>
-            </g>
           </>
         )}
+        {table === "set" && (
+          <g transform="translate(317 176) scale(.88)" strokeWidth="3.5">
+            <path d="m-25 0 25-13L25 0 0 13Z" fill="var(--seafoam-light)" />
+            <path d="M-25 0 0 13v27l-25-13Z" fill="var(--limb)" />
+            <path d="M25 0 0 13v27l25-13Z" fill="var(--leaf-soft)" />
+            <g fill="var(--navy)" stroke="none">
+              <ellipse rx="4.5" ry="2.7" />
+              <g transform="translate(0 13) skewY(27)">
+                <circle cx="-18" cy="8" r="3" />
+                <circle cx="-7" cy="19" r="3" />
+              </g>
+              <g transform="translate(0 13) skewY(-27)">
+                <circle cx="7" cy="8" r="3" />
+                <circle cx="13" cy="14" r="3" />
+                <circle cx="19" cy="20" r="3" />
+              </g>
+            </g>
+          </g>
+        )}
 
-        {/* A reading lamp with a pull chain and a fluted shade. */}
         <g transform="translate(68 168)">
           <path d="M-22-3v7a22 9 0 0 0 44 0v-7" fill="var(--leaf-deep)" />
           <ellipse cy="-3" rx="22" ry="9" fill="var(--limb)" />

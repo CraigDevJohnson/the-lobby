@@ -539,27 +539,24 @@ export function Foundry() {
         )}
 
         {(view.kind === "checking" || avail) && (
-          <div className="fd-workspace">
-            <Stage
-              admin={admin}
-              avail={avail}
-              link={avail ? picture.link : null}
-              now={now}
-              refreshing={refreshing}
-              outcome={outcome}
-              onRefresh={refresh}
-              statusRef={statusLine}
-              offered={offered}
-              request={request}
-              onStart={start}
-              onConfirmStop={confirmStop}
-              onStop={stop}
-              onKeep={keepRunning}
-              stopRef={stopButton}
-              questionRef={question}
-            />
-            <Steps waiting={noGameOpen(avail)} />
-          </div>
+          <Stage
+            admin={admin}
+            avail={avail}
+            link={avail ? picture.link : null}
+            now={now}
+            refreshing={refreshing}
+            outcome={outcome}
+            onRefresh={refresh}
+            statusRef={statusLine}
+            offered={offered}
+            request={request}
+            onStart={start}
+            onConfirmStop={confirmStop}
+            onStop={stop}
+            onKeep={keepRunning}
+            stopRef={stopButton}
+            questionRef={question}
+          />
         )}
         {visit && visit.held?.player !== false && view.kind !== "denied" && view.kind !== "signed-out" && (
           <>
@@ -627,7 +624,7 @@ function Stage({
         ? unsureMessage(request.of)
         : d.message;
   return (
-    <div className={admin ? "fd-card fd-stage fd-admin" : "fd-card fd-stage"}>
+    <div className="fd-workspace">
       <div className="fd-tabletop">
         <Tabletop scene={d?.scene ?? null} />
       </div>
@@ -650,41 +647,40 @@ function Stage({
             {admin && avail && <HostTimes avail={avail} now={now} />}
           </>
         ) : (
-          <>
-            <p className="fd-state fd-state-checking" role="status">
-              <span className="fd-mark fd-mark-checking">
-                <Dots />
-              </span>
-              <span className="fd-state-words">Checking Foundry…</span>
-            </p>
-            <div className={admin ? "fd-answer-pending fd-answer-pending-admin" : "fd-answer-pending"} />
-          </>
+          <p className="fd-state" role="status">
+            <span className="fd-mark fd-mark-checking">
+              <Dots />
+            </span>
+            <span className="fd-state-words">Checking Foundry…</span>
+          </p>
         )}
-        {d && (offered || request.kind === "refused") && (
-          <ChangeControls
-            offered={offered}
-            question={stopQuestion(avail)}
-            request={request}
-            refreshing={refreshing}
-            onStart={onStart}
-            onConfirmStop={onConfirmStop}
-            onStop={onStop}
-            onKeep={onKeep}
-            stopRef={stopRef}
-            questionRef={questionRef}
-          />
-        )}
-        {/* Until the first answer, the card's own line says it is checking;
-            Check again only waits, and reads as busy once it is pressed. */}
-        <button
-          className="quiet-button fd-again"
-          type="button"
-          aria-disabled={!d || refreshing || waiting ? true : undefined}
-          data-busy={refreshing || undefined}
-          onClick={d && !waiting ? onRefresh : undefined}
-        >
-          {refreshing ? "Checking…" : "Check again"}
-        </button>
+        <div className="fd-actions">
+          {d && (offered || request.kind === "refused") && (
+            <ChangeControls
+              offered={offered}
+              question={stopQuestion(avail)}
+              request={request}
+              refreshing={refreshing}
+              onStart={onStart}
+              onConfirmStop={onConfirmStop}
+              onStop={onStop}
+              onKeep={onKeep}
+              stopRef={stopRef}
+              questionRef={questionRef}
+            />
+          )}
+          {/* Until the first answer, the card's own line says it is checking;
+              Check again only waits, and reads as busy once it is pressed. */}
+          <button
+            className="quiet-button fd-again"
+            type="button"
+            aria-disabled={!d || refreshing || waiting ? true : undefined}
+            data-busy={refreshing || undefined}
+            onClick={d && !waiting ? onRefresh : undefined}
+          >
+            {refreshing ? "Checking…" : "Check again"}
+          </button>
+        </div>
         {outcome && !refreshing && <p className="fd-rechecked" aria-hidden="true">{outcome}</p>}
       </section>
       <Join avail={avail} link={link} />
@@ -799,8 +795,6 @@ function ChangeControls({
   );
 }
 
-// A failed check keeps the last known link.
-// Until the first answer, Open Foundry's place is kept empty.
 function Join({ avail, link }: { avail: Availability | null; link: string | null }) {
   const waiting = noGameOpen(avail);
   const primary = avail ? openIsPrimary(avail) : false;
@@ -813,49 +807,50 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
         Join in Foundry
       </h2>
 
-      {!avail ? (
-        <div className="fd-open-area fd-open-pending" />
-      ) : waiting ? (
-        <p className="fd-no-link">
-          The join link will appear here when a game opens. If you’re expecting one, message&nbsp;Craig.
-        </p>
-      ) : link ? (
-        <div className="fd-open-area">
-          <a className={primary ? "tactile fd-open" : "quiet-button fd-open"} href={link}>
-            Open Foundry
-          </a>
-          {note && <p className="fd-caveat">{note}</p>}
-          <p className="fd-address">
-            {/* The line is seen in parts and read whole, as one piece. The
-                read copy comes first, so the seen line stays one run for a
-                selection. */}
-            <span className="visually-hidden fd-address-whole">Opens {address(link)}</span>
-            <span aria-hidden="true">
-              Opens{" "}
-              <span className="fd-host">
-                {segments(address(link)).map((part, i) => (
-                  <span key={i} className="fd-seg">
-                    {part}
-                  </span>
-                ))}
-              </span>
-            </span>
+      <div className="fd-open-area">
+        {waiting ? (
+          <p className="fd-no-link">
+            The join link will appear here when a game opens. If you’re expecting one, message&nbsp;Craig.
           </p>
-          {canTell && <TellSomeone className="fd-tell" target={{ kind: "foundry", address: link }} pagePath="/foundry" />}
-        </div>
-      ) : (
-        <>
-          <p className="fd-no-link">{noLink(avail)}</p>
-          {canTell && <TellSomeone className="fd-tell" target={{ kind: "foundry" }} pagePath="/foundry" />}
-        </>
-      )}
+        ) : avail && link ? (
+          <>
+            <a className={primary ? "tactile fd-open" : "quiet-button fd-open"} href={link}>
+              Open Foundry
+            </a>
+            {note && <p className="fd-caveat">{note}</p>}
+            <p className="fd-address">
+              {/* The line is seen in parts and read whole, as one piece. The
+                  read copy comes first, so the seen line stays one run for a
+                  selection. */}
+              <span className="visually-hidden fd-address-whole">Opens {address(link)}</span>
+              <span aria-hidden="true">
+                Opens{" "}
+                <span className="fd-host">
+                  {segments(address(link)).map((part, i) => (
+                    <span key={i} className="fd-seg">
+                      {part}
+                    </span>
+                  ))}
+                </span>
+              </span>
+            </p>
+            {canTell && <TellSomeone className="fd-tell" target={{ kind: "foundry", address: link }} pagePath="/foundry" />}
+          </>
+        ) : avail ? (
+          <>
+            <p className="fd-no-link">{noLink(avail)}</p>
+            {canTell && <TellSomeone className="fd-tell" target={{ kind: "foundry" }} pagePath="/foundry" />}
+          </>
+        ) : null}
+      </div>
+      <Steps waiting={waiting} />
     </section>
   );
 }
 
 function Steps({ waiting }: { waiting: boolean }) {
   return (
-    <>
+    <div className="fd-instructions">
       <h3 className="fd-steps-title">{waiting ? "When the game opens" : "In Foundry"}</h3>
       <ol className="fd-steps" role="list">
         <li>Choose your name from Foundry’s list of players.</li>
@@ -870,7 +865,7 @@ function Steps({ waiting }: { waiting: boolean }) {
           </p>
         )}
       </div>
-    </>
+    </div>
   );
 }
 

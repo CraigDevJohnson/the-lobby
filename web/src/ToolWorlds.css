@@ -138,8 +138,9 @@
 }
 
 .fd-tabletop {
-  grid-row: 1 / span 2;
+  grid-area: 1 / 1 / instructions / 2;
   align-self: center;
+  margin-left: var(--stage-pad);
 }
 
 .fd-tabletop-art {
@@ -187,29 +188,15 @@
 
 @media (width < 45rem) {
   .fd-tabletop {
-    grid-row: auto;
-    width: min(52vw, 14rem);
-    margin: 0 auto 0.75rem;
-  }
-
-  .fd-admin .fd-tabletop {
-    display: none;
+    grid-row: 1;
+    width: min(100%, clamp(4.5rem, 37svh - 8.7rem, 14rem));
+    margin: 0.625rem auto 0.5rem;
   }
 }
 
-/* Leave room for Open Foundry after the host times. A question or a
-   refusal still gets the whole row. */
-@media (23rem <= width < 45rem) {
-  .fd-admin .fd-change:has(.fd-stop:only-child) {
-    display: inline-block;
-    vertical-align: top;
-    margin-inline-end: 0.75rem;
-  }
-
-  .fd-admin .fd-stop,
-  .fd-admin .fd-again {
-    padding-inline: 0.875rem;
-    vertical-align: top;
+@media (width < 45rem) and (height <= 40rem) {
+  .fd-tabletop {
+    margin-bottom: 0.125rem;
   }
 }
 

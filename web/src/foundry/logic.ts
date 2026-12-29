@@ -340,16 +340,16 @@ const SCENES: Record<Shown, Scene> = {
   "stop-failed": { table: "set", pieces: false, lit: false },
 };
 
-// Null is the first check, distinct from an answer that leaves the table bare.
 export function sceneMoves(
   before: Scene | null,
   after: Scene,
   view: { reduced: boolean; hidden: boolean; onScreen: boolean },
 ) {
+  const firstAnswer = before === null;
   const move = !view.reduced && !view.hidden && view.onScreen;
   return {
-    settle: move && before === null,
-    hinge: move && before !== null && before.table !== after.table,
+    settle: move && firstAnswer,
+    hinge: move && !firstAnswer && before.table !== after.table,
     brighten: move && !before?.lit && after.lit,
   };
 }

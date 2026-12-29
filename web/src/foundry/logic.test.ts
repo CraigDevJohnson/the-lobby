@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { runnerImport } from "vite";
 import {
   address,
   afterAnswer,
@@ -916,6 +919,29 @@ test("the table follows the words for both roles and only its light goes out on 
         assert.deepEqual(describe(stale, true, clock, admin).scene, { ...expected, lit: false });
       }
     }
+  }
+});
+
+test("the checking table is bare and each distinct scene has its own decorative drawing", async () => {
+  const { module: art } = await runnerImport(import.meta.dirname + "/art.tsx");
+  const draw = (scene: Scene | null) => renderToStaticMarkup(createElement(art.Tabletop, { scene }));
+  const scenes: Scene[] = [
+    BARE_TABLE,
+    { table: "packed", pieces: false, lit: false },
+    { table: "half", pieces: false, lit: false },
+    { table: "set", pieces: false, lit: false },
+    { table: "set", pieces: false, lit: true },
+    { table: "set", pieces: true, lit: false },
+    { table: "set", pieces: true, lit: true },
+  ];
+  assert.equal(draw(null), draw(BARE_TABLE));
+  assert.equal(new Set(scenes.map(draw)).size, scenes.length);
+  for (const scene of scenes) {
+    const svg = draw(scene);
+    assert.match(svg, /<svg [^>]*aria-hidden="true"/);
+    assert.match(svg, /<svg [^>]*focusable="false"/);
+    assert.equal(svg.includes("var(--custard)"), scene.lit);
+    assert.doesNotMatch(svg, /--coral|<image|href=/);
   }
 });
 
