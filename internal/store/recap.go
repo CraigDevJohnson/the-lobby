@@ -359,6 +359,16 @@ func (r FoundryRecap) withoutGrant(now Member, at time.Time) FoundryRecap {
 	return r
 }
 
+// A Foundry Admin's settings leave out whoever has no Foundry. The revision
+// moves when m, who has a place or is the writer, gains it, so a save made
+// from settings that left m out can't drop them.
+func (r FoundryRecap) withFoundry(m RecapMember) FoundryRecap {
+	if r.Writer == m || r.has(m) {
+		r.Revision++
+	}
+	return r
+}
+
 // withoutMember is r once m is no longer a Member. The card goes if m
 // published it, and the draft if m was the writer, since the next writer may
 // be a player.
@@ -474,6 +484,12 @@ func losesFoundry(read, m Member) bool {
 	return slices.ContainsFunc([]string{FoundryGrant, FoundryAdminGrant}, func(g string) bool {
 		return slices.Contains(read.Tools, g) && !slices.Contains(m.Tools, g)
 	})
+}
+
+// The stores ask this before losesFoundry. A Member who had no Foundry had no
+// card up, so losing Foundry Admin in the same change takes nothing down.
+func gainsFoundry(read, m Member) bool {
+	return !slices.Contains(read.Tools, FoundryGrant) && slices.Contains(m.Tools, FoundryGrant)
 }
 
 func recapKey(group string) string { return "recap#" + group }
@@ -737,6 +753,29 @@ func (d *Dynamo) lostFoundry(read FoundryRecap, now Member) (types.TransactWrite
 	unused := func(placeholder string) bool { return !strings.Contains(update+condition, placeholder) }
 	maps.DeleteFunc(names, func(name, _ string) bool { return unused(name) })
 	maps.DeleteFunc(values, func(value string, _ types.AttributeValue) bool { return unused(value) })
+	return types.TransactWriteItem{Update: &types.Update{TableName: aws.String(d.table), Key: itemKey(recapKey(read.Group)), UpdateExpression: aws.String(update),
+		ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, nil
+}
+
+// Hold whether m has a place or is the writer, never the revision, so a draft
+// save cannot hold up the grant. The Owner naming m or taking them out
+// meanwhile makes the change retry against the new record.
+func (d *Dynamo) gainedFoundry(read FoundryRecap, m RecapMember) (types.TransactWriteItem, error) {
+	after := read.withFoundry(m)
+	if read.Revision == 0 {
+		return d.recapAction(read, after)
+	}
+	names := map[string]string{"#writer": "writer", "#members": "members"}
+	values := map[string]types.AttributeValue{":member": &types.AttributeValueMemberS{Value: m.member()}}
+	var update, condition string
+	if after.Revision != read.Revision {
+		update, condition = "ADD #revision :one", "#writer = :member OR contains(#members, :member)"
+		names["#revision"], values[":one"] = "revision", &types.AttributeValueMemberN{Value: "1"}
+	} else {
+		update = "SET #kind = :kind"
+		condition = "attribute_exists(#id) AND (attribute_not_exists(#writer) OR NOT #writer = :member) AND NOT contains(#members, :member)"
+		names["#id"], names["#kind"], values[":kind"] = "id", "kind", &types.AttributeValueMemberS{Value: "recap"}
+	}
 	return types.TransactWriteItem{Update: &types.Update{TableName: aws.String(d.table), Key: itemKey(recapKey(read.Group)), UpdateExpression: aws.String(update),
 		ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, nil
 }

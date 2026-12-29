@@ -373,15 +373,15 @@ type Store interface {
 	// read is left as it is, and the answer is ErrConflict: a late change
 	// never brings back a removed Member, replaces the new invitation's Tools
 	// and Generation, undoes a removal's mark, or puts back a grant that
-	// another writer gave or took meanwhile. When m no longer has FoundryGrant
-	// or FoundryAdminGrant, read had it, and this membership can no longer
-	// write the recap, the same write withdraws the card that this membership
-	// published, whatever they saved or published meanwhile. It moves the
-	// recap's revision for them and for the group's writer. A card that
-	// someone else published stays. A recap that can't be read, or a write
-	// that keeps meeting another transaction, or a writer or publisher new
-	// since each read, leaves the Member as they were with an error that is
-	// not ErrConflict.
+	// another writer gave or took meanwhile. When a grant change ends the
+	// publisher's right to write, the same transaction withdraws their recap
+	// card. A writer losing FoundryGrant moves the revision even without a
+	// card, so an earlier save cannot land after the grant returns. The
+	// writer or a Member with a place in the group gaining FoundryGrant moves
+	// it too, so group settings read while they were left out can't drop
+	// them. For anyone else, gaining it leaves the recap as it is. If the
+	// recap can't be read or keeps changing hands, the Member stays as
+	// they were and the error is distinct from ErrConflict.
 	ReplaceMember(ctx context.Context, read, m Member) error
 	// DeleteMember first marks the Member's record as being removed, which
 	// ends their access at once (GetMember), and their personal wish list's

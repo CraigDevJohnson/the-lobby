@@ -834,15 +834,8 @@ func gapCard(session int) store.RecapCard {
 	return store.RecapCard{Session: session, PlayedOn: "2026-12-12", LastDecision: "You kept the brass key.", Objective: "Reach the Hollow Bell.", OpenQuestion: "Who puts out the lanterns?"}
 }
 
-// gaps shows what taking one of Foundry's grants from a Member does when
-// another write lands between the DynamoDB store's read of the recap and the
-// write that follows it. That write is held to what the Member is to the recap,
-// its writer or its card's publisher, and not to the revision, which the writer
-// and the admins move with every save. So no save or publish of theirs holds
-// it up, none brings a card back, and none loses a card that someone else
-// published. It shows the same of a change to the group, which can rest on a
-// Member's grant. It shows nothing about a removal, whose cleanup still checks
-// the revision. It answers what went wrong, or nothing.
+// gaps runs a competing write after the table read and before the
+// transaction that changes a grant or the group.
 func (p *pair) gaps(options dynamodb.Options) string {
 	gap := &between{kind: "recap"}
 	options.HTTPClient = gap
@@ -1106,6 +1099,62 @@ func (p *pair) gaps(options dynamodb.Options) string {
 			fail(c.scene, "intervening write %v, change %v, read %v, kept %v", first, err, check, kept)
 		}
 		gap.then = nil
+	}
+	// Foundry comes back to someone while an admin saves after every read, and
+	// while the Owner gives them a place or takes it. The settings read while
+	// they had no Foundry are then behind, if they have a part in the group.
+	for _, scene := range []string{"writer-returns", "player-returns", "given-a-place", "loses-the-place"} {
+		writer, player, read, ok := stage(scene, false)
+		if !ok {
+			continue
+		}
+		admin := store.Member{Email: scene + "-admin@example.test", Tools: []string{store.FoundryGrant, store.FoundryAdminGrant}, Generation: "gap", AddedAt: added}
+		who := player
+		if scene == "writer-returns" {
+			who = writer
+		}
+		apart := store.RecapGroupSettings{Name: "Lantern Road", Members: []store.RecapMember{placeOf(writer)}, Writer: placeOf(writer)}
+		together := apart
+		together.Members = []store.RecapMember{placeOf(writer), placeOf(player)}
+		err := errors.Join(p.dynamo.CreateMember(p.ctx, admin), p.dynamo.ReplaceMember(p.ctx, who, without(who)))
+		if err == nil && scene == "given-a-place" {
+			_, err = p.dynamo.SetFoundryRecapGroup(p.ctx, by, read, apart, at)
+		}
+		if err == nil {
+			read, err = p.dynamo.GetFoundryRecap(p.ctx, store.RecapGroup)
+		}
+		if err != nil {
+			fail(scene, "Foundry could not be taken first: %v", err)
+			continue
+		}
+
+		gap.sent = 0
+		wantTransactions, moves := 1, int64(1)
+		var meanwhile error
+		switch scene {
+		case "given-a-place":
+			wantTransactions = 2
+			gap.then = once(func() { read, meanwhile = p.dynamo.SetFoundryRecapGroup(p.ctx, by, read, together, at) })
+		case "loses-the-place":
+			wantTransactions, moves = 2, 0
+			gap.then = once(func() { read, meanwhile = p.dynamo.SetFoundryRecapGroup(p.ctx, by, read, apart, at) })
+		default:
+			gap.then = func() {
+				read, meanwhile = p.dynamo.SaveFoundryRecapDraft(p.ctx, placeOf(admin), read, gapCard(2))
+			}
+		}
+		gave := late.ReplaceMember(p.ctx, without(who), who)
+		gap.then = nil
+		now, memberErr := p.dynamo.GetMember(p.ctx, who.Email)
+		kept, recordErr := p.record(store.RecapGroup)
+		if err := errors.Join(meanwhile, gave, memberErr, recordErr); err != nil || gap.sent != wantTransactions || !slices.Contains(now.Tools, store.FoundryGrant) || kept.Draft != read.Draft || kept.Revision != read.Revision+moves {
+			fail(scene, "%v after %d transactions, the Member has %v and the table keeps %v, from revision %d", err, gap.sent, now.Tools, kept, read.Revision)
+		}
+		manager := store.WishEditor{Email: admin.Email, Generation: admin.Generation, Need: []string{store.FoundryAdminGrant}}
+		_, stale := p.dynamo.SetFoundryRecapGroup(p.ctx, manager, read, store.RecapGroupSettings{Name: "Bell Road"}, at)
+		if after, err := p.record(store.RecapGroup); moves == 1 && (err != nil || !errors.Is(stale, store.ErrConflict) || !reflect.DeepEqual(after, kept)) || moves == 0 && stale != nil {
+			fail(scene, "settings from before: %v, %v, and the table keeps %v", stale, err, after)
+		}
 	}
 	return strings.Join(wrong, "; ")
 }

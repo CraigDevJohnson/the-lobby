@@ -88,8 +88,11 @@ func (m *Memory) ReplaceMember(_ context.Context, read, mem Member) error {
 		return ErrConflict
 	}
 	m.members[mem.Email] = mem
-	if losesFoundry(read, mem) {
-		left := Member{Email: mem.Email, Generation: read.Generation, Tools: mem.Tools}
+	left := Member{Email: mem.Email, Generation: read.Generation, Tools: mem.Tools}
+	switch {
+	case gainsFoundry(read, mem):
+		m.recapWithMember(func(r FoundryRecap) FoundryRecap { return r.withFoundry(recapMemberOf(left)) })
+	case losesFoundry(read, mem):
 		m.recapWithMember(func(r FoundryRecap) FoundryRecap { return r.withoutGrant(left, m.now()) })
 	}
 	return nil

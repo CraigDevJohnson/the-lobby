@@ -306,6 +306,7 @@ func TestMemoryTakingFoundryAwayWithdrawsTheWritersCard(t *testing.T) {
 
 	// The draft waits for the writer to get Foundry back, and the card does not.
 	replace(juniper.Email, "foundry")
+	want.Revision++
 	if got := ok(m.GetFoundryRecap(ctx, RecapGroup)); !reflect.DeepEqual(got, want) {
 		t.Errorf("with Foundry back: %+v, want %+v", got, want)
 	}
@@ -1203,6 +1204,76 @@ func TestDynamoTakingFoundryAwayMeetsOtherWrites(t *testing.T) {
 		}
 		if sent != c.sent {
 			t.Errorf("%s: %d requests, want %d", name, sent, c.sent)
+		}
+	}
+}
+
+// The transaction holds whether the Member has a part in the group while
+// leaving the draft free to move.
+func TestDynamoGivingFoundryHoldsTheMembersPlace(t *testing.T) {
+	const (
+		inGroup = "#writer = :member OR contains(#members, :member)"
+		outside = "attribute_exists(#id) AND (attribute_not_exists(#writer) OR NOT #writer = :member) AND NOT contains(#members, :member)"
+	)
+	member := func(m RecapMember) Member {
+		return Member{Email: m.Email, Tools: []string{"minecraft"}, Generation: m.Generation, AddedAt: recapStart}
+	}
+	noPlace, named := writtenRecap(true), writtenRecap(true)
+	noPlace.Members = []RecapMember{marlow}
+	bexley := RecapMember{"bexley@example.test", "b1"}
+	named.Members, named.Revision = []RecapMember{bexley, juniper, marlow}, 5
+	for name, c := range map[string]struct {
+		who    RecapMember
+		reads  []FoundryRecap // the recap at each read, the last one's write being taken
+		update string
+		holds  string
+	}{
+		"the writer":                       {juniper, []FoundryRecap{writtenRecap(true)}, "ADD #revision :one", inGroup},
+		"the writer, who has no place":     {juniper, []FoundryRecap{noPlace}, "ADD #revision :one", inGroup},
+		"a player":                         {marlow, []FoundryRecap{writtenRecap(true)}, "ADD #revision :one", inGroup},
+		"a Member outside the group":       {bexley, []FoundryRecap{writtenRecap(true)}, "SET #kind = :kind", outside},
+		"a later invitation of the writer": {RecapMember{juniper.Email, "j2"}, []FoundryRecap{writtenRecap(true)}, "SET #kind = :kind", outside},
+		"a Member given a place meanwhile": {bexley, []FoundryRecap{writtenRecap(true), named}, "ADD #revision :one", inGroup},
+		"a Member who leaves meanwhile":    {bexley, []FoundryRecap{named, writtenRecap(true)}, "SET #kind = :kind", outside},
+		"a group made meanwhile":           {marlow, []FoundryRecap{{}, writtenRecap(true)}, "ADD #revision :one", inGroup},
+		"no group":                         {marlow, []FoundryRecap{{}}, "", "attribute_not_exists(#id)"},
+	} {
+		reads, writes := 0, 0
+		d, bodies := fakeTable(t, func(operation string) (int, string) {
+			if operation == "GetItem" {
+				if reads++; c.reads[reads-1].Revision == 0 {
+					return http.StatusOK, `{}`
+				}
+				return http.StatusOK, tableItem(t, c.reads[reads-1])
+			}
+			if writes++; writes < len(c.reads) {
+				return http.StatusBadRequest, canceled("None", "ConditionalCheckFailed")
+			}
+			return http.StatusOK, `{}`
+		})
+		read := member(c.who)
+		next := read
+		next.Tools = []string{"minecraft", "foundry"}
+		if err := d.ReplaceMember(context.Background(), read, next); err != nil || reads != len(c.reads) || writes != len(c.reads) {
+			t.Errorf("%s: %v after %d reads and %d writes", name, err, reads, writes)
+			continue
+		}
+		body := (*bodies)[len(*bodies)-1]
+		actions := sentTransaction(t, body)
+		if len(actions) != 2 || actions[0].Put == nil || !reflect.DeepEqual(actions[0].Put.Item["id"], map[string]any{"S": "member#" + c.who.Email}) ||
+			actions[0].Put.ConditionExpression != "#generation = :generation AND attribute_not_exists(#removing) AND #tools = :tools" {
+			t.Errorf("%s: the Member's write %s", name, body)
+			continue
+		}
+		if c.update == "" {
+			if gone := actions[1].Delete; gone == nil || gone.Key["id"]["S"] != "recap#main" || gone.ConditionExpression != c.holds {
+				t.Errorf("%s: the recap's action %s", name, body)
+			}
+			continue
+		}
+		if sent := actions[1].Update; sent == nil || sent.Key["id"]["S"] != "recap#main" || sent.UpdateExpression != c.update || sent.ConditionExpression != c.holds ||
+			sent.ExpressionAttributeValues[":member"]["S"] != c.who.member() {
+			t.Errorf("%s: the recap's action %s", name, body)
 		}
 	}
 }
