@@ -63,7 +63,7 @@ type Props = {
 export function AdminGoals({ worlds, found, ledger, onLost }: Props) {
   const [active, setActive] = useState<string | null>(null);
   return (
-    <AdminSection id="goals" lead="Set one family goal per world. Progress updates on the Launcher when that world stops.">
+    <AdminSection id="goals" lead="Set one family goal per world. Progress updates on the Worlds tab when that world stops.">
       {found === "loading" && <p className="mcx-quiet">Loading the worlds…</p>}
       {found === "stale" && <p className="mcx-quiet">The world list may be out of date.</p>}
       {found === "empty" && (
@@ -572,7 +572,7 @@ function GoalRow({ world, ledger, onLost, open, onOpen, onClose }: RowProps) {
           <fieldset className="mcx-edition mcg-board" aria-disabled={off || undefined} aria-describedby={boardProblem ? `${boardNoteId} ${boardId}` : boardNoteId}>
             <legend className="mca-find-label">{GOAL_LABELS.leaderboard}</legend>
             <p id={boardNoteId} className="mcg-hint">
-              Only signed-in Members with Minecraft access see the goal on the Launcher.{!goal && " Choose one."}
+              Only signed-in Members with Minecraft access see the goal on the Worlds tab.{!goal && " Choose one."}
             </p>
             <label>
               <input

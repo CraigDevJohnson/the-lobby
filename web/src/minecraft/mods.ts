@@ -276,8 +276,8 @@ export function switched(world: ModWorld, m: Mod): string {
 // doing, because this page doesn't know.
 export function launcherCue(launcher: boolean) {
   return launcher
-    ? { before: "Worlds start and stop on ", link: "the Launcher", after: "." }
-    : { before: "Someone with Launcher access can start or stop the world.", link: "", after: "" };
+    ? { before: "Worlds start and stop on ", link: "the Worlds tab", after: "." }
+    : { before: "Someone with Minecraft access can start or stop the world.", link: "", after: "" };
 }
 
 // What the page says in place of a list it has nothing to put in.

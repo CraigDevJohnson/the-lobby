@@ -144,7 +144,7 @@ func (t *Tool) status(w http.ResponseWriter, r *http.Request) {
 // a second request while the server starts or runs changes nothing and gets
 // the same status back, so repeated taps and several Members agree.
 func (t *Tool) start(w http.ResponseWriter, r *http.Request) {
-	if !sameSite(w, r, "start the server from the Minecraft Launcher page") {
+	if !sameSite(w, r, "start the server from the Minecraft page") {
 		return
 	}
 	email, ok := t.allow(w, r, Grant)
@@ -163,7 +163,7 @@ func (t *Tool) start(w http.ResponseWriter, r *http.Request) {
 // kicks anyone, and the site never asks it to. As with starting, a second
 // request while the server stops changes nothing and gets the status back.
 func (t *Tool) stop(w http.ResponseWriter, r *http.Request) {
-	if !sameSite(w, r, "stop the server from the Minecraft Launcher page") {
+	if !sameSite(w, r, "stop the server from the Minecraft page") {
 		return
 	}
 	email, ok := t.allow(w, r, Grant)
@@ -290,7 +290,7 @@ func (t *Tool) allow(w http.ResponseWriter, r *http.Request, grants ...string) (
 		t.Log.Error("minecraft access check", "err", err)
 		writeError(w, http.StatusServiceUnavailable, "access_unavailable", "access could not be checked")
 	case a == SignedOut:
-		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to use the Minecraft Launcher")
+		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to use Minecraft")
 	case a != Granted || email == "":
 		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Cabinet")
 	default:
@@ -445,7 +445,7 @@ func (t *Tool) do(ctx context.Context, method, path, email string, body []byte) 
 
 func (t *Tool) writeBackendError(w http.ResponseWriter, err error) {
 	if errors.Is(err, errNotConnected) {
-		writeError(w, http.StatusServiceUnavailable, "not_configured", "the Minecraft Launcher has no server configured")
+		writeError(w, http.StatusServiceUnavailable, "not_configured", "Minecraft has no server configured")
 		return
 	}
 	t.unavailable(w, err)

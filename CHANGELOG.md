@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Minecraft Launcher is now called **Minecraft** on its page, in The VIP Lobby, in Lobby Admin and in invites. Lines on the Admin tab point to **the Worlds tab** (#346).
 - Wish Lists now has a table of presents and a gift tag for each wish. A tilted **Purchased** stamp and a dashed tag for holds help shoppers tell them apart (#351).
 - On the Foundry page, the game screen folds flat when the server stops and the lamp lights up when it responds. The status and **Open Foundry** sit together above three joining steps. The table stays still with reduced motion (#349).
 - Members with Foundry Admin access can now see the group’s recap and party on the Foundry page without a place in the group. They share the draft with the group’s writer, and can publish or withdraw the card. They can also change the group’s name, Members, writer and campaign there, choosing from the email addresses of Members with Foundry access. If the Member who published a card can no longer write the recap, the card comes down. Players see the same card as before (#465, ADR 0027).

@@ -5,7 +5,7 @@ package tools
 var All = []Tool{
 	{ID: "foundry", Name: "Foundry", Path: "/foundry", Kind: "cabinet", File: "foundry.html", PrivacyTopic: "Minecraft and Foundry", APIPrefix: "/api/foundry/server"},
 	{ID: "soccer", Name: "Let’s Plan Soccer", Path: "/soccer", Kind: "cabinet", File: "soccer.html", PrivacyTopic: "Session links and downloads", APIPrefix: "/api/soccer"},
-	{ID: "minecraft", Name: "Minecraft Launcher", Path: "/minecraft", Kind: "cabinet", File: "minecraft.html", PrivacyTopic: "Minecraft and Foundry", APIPrefix: "/api/minecraft/server"},
+	{ID: "minecraft", Name: "Minecraft", Path: "/minecraft", Kind: "cabinet", File: "minecraft.html", PrivacyTopic: "Minecraft and Foundry", APIPrefix: "/api/minecraft/server"},
 	{ID: "wish", Name: "Wish Lists", Path: "/wish", Kind: "cabinet", File: "wish.html", PrivacyTopic: "Wish Lists", APIPrefix: "/api/wish"},
 	{ID: "foundry-admin", Name: "Foundry Admin", Path: "/foundry/admin", Kind: "admin", Redirect: "/foundry", PrivacyTopic: "Minecraft and Foundry", APIPrefix: "/api/foundry/admin", Includes: "foundry"},
 	{ID: "lobby-admin", Name: "Lobby Admin", Path: "/lobby/admin", Kind: "admin", File: "lobby-admin.html", PrivacyTopic: "Signing in", APIPrefix: "/api/lobby"},

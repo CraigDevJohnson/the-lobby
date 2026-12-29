@@ -214,7 +214,7 @@ Elevation:
 - Tactile base: 0 var(--lift) 0 -1px var(--coral), 0 calc(var(--lift) + 6px) 14px -6px rgb(35 53 82 / 0.35)
 - (+1 more)
 Don't:
-- Don't give cards, panels, notices or the quiet button a shadow or a coral base; depth belongs to the pressable control. The Launcher's board alone rests on a drawn ground shadow, which marks where it sits rather than that it can be pressed.
+- Don't give cards, panels, notices or the quiet button a shadow or a coral base; depth belongs to the pressable control. Minecraft's board alone rests on a drawn ground shadow, which marks where it sits rather than that it can be pressed.
 - Don't set text in coral or custard on the seafoam field.
 - Don't fill cards or banners with custard. Keep it for the action, drawn light (the sun, the Minecraft plots' lights, the tabletop lamp, the VIP marquee's bulbs and the deck's pressed button) and the ribbons and bows on the Wish Lists presents.
 - Don't introduce a second line colour, gradients, or backdrop-blur glass; the world is matte and flat-drawn (the welcome's faint print grain is the only texture).

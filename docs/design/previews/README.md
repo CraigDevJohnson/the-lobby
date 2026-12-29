@@ -5,7 +5,7 @@ Captured on 2026-11-07 from the local Vite render of `web/src/VipLobby.tsx`, aft
 - `vip-lobby-navy-frame-desktop.png`: 1440 × 1000 viewport.
 - `vip-lobby-navy-frame-phone.png`: 390 × 844 viewport, full-page capture.
 
-The local fixture grants the three Cabinets: Let's Plan Soccer, Minecraft Launcher and Foundry. These captures contain no Member information and do not establish live deployment or access to an actual account.
+The local fixture grants the three Cabinets: Let's Plan Soccer, Minecraft and Foundry. These captures contain no Member information and do not establish live deployment or access to an actual account.
 
 ## Arcade Cabinet
 
@@ -20,9 +20,9 @@ The fixture includes all three destinations and both entries in the separate adm
 
 Captured on 2026-11-11 with headless Chrome from the local Vite render of `web/src/VipLobby.tsx`, after bringing Arcade Cabinet to life with Attract Mode. They use the same fixture and contain no Member information.
 
-- `vip-lobby-attract-mode-desktop.png`: 1440 wide, full page, taken with the viewport set to the page's 1214px height so the capture does not resize it (a resize re-fires hover and restarts the marquee's chase). The pointer rests on Minecraft Launcher, so the selector has closed around it; the marquee is at rest, every other bulb lit.
+- `vip-lobby-attract-mode-desktop.png`: 1440 wide, full page, taken with the viewport set to the page's 1214px height so the capture does not resize it (a resize re-fires hover and restarts the marquee's chase). The pointer rests on Minecraft, so the selector has closed around it; the marquee is at rest, every other bulb lit.
 - `vip-lobby-attract-mode-phone.png`: 390 × 844 viewport, full page, at rest.
-- `vip-lobby-attract-mode-launch.png`: 1440 × 1000 viewport, 160ms into Open on Minecraft Launcher, frozen by pausing the page's animations. The navigation was held back for the capture.
+- `vip-lobby-attract-mode-launch.png`: 1440 × 1000 viewport, 160ms into Open on Minecraft, frozen by pausing the page's animations. The navigation was held back for the capture.
 
 ## One tile per destination
 
@@ -42,14 +42,14 @@ Captured on 2026-11-12 with headless Chrome from the local Vite render of `web/s
 
 These captures show the signed-in site with local stand-ins for both game servers. The browser held a status request until its 12-second deadline.
 
-- Minecraft Launcher offers **Check again** after the first check times out. [Desktop](minecraft-status-timeout-desktop.png) · [Phone](minecraft-status-timeout-phone.png)
+- The Minecraft page offers **Check again** after the first check times out. [Desktop](minecraft-status-timeout-desktop.png) · [Phone](minecraft-status-timeout-phone.png)
 - Foundry keeps the start refusal and marks the previous status as possibly out of date. The joining instructions and link stay on the same page. [Desktop](foundry-status-timeout-desktop.png) · [Phone](foundry-status-timeout-phone.png)
 
 The desktop viewport was 1280 × 900. The phone viewport was 390 × 844.
 
 ## Board moves
 
-Captured on 2026-11-13 with headless Chrome from the local Vite render of `web/src/minecraft/Launcher.tsx`, after giving the Launcher's board its moves. Each image is a strip of frames from one move: the page's animations were paused the instant the change arrived and stepped to the time under each frame. They use the same made-up worlds with example addresses. No real server was started, and the captures contain no Member information.
+Captured on 2026-11-13 with headless Chrome from the local Vite render of `web/src/minecraft/Launcher.tsx`, after giving Minecraft's board its moves. Each image is a strip of frames from one move: the page's animations were paused the instant the change arrived and stepped to the time under each frame. They use the same made-up worlds with example addresses. No real server was started, and the captures contain no Member information.
 
 - `minecraft-board-moves-desktop.png`: 1440 × 1000 viewport, the board as the device changes from Java Edition to Bedrock. The words change at once, the rows open for the port, and the underline travels to the new tab.
 - `minecraft-board-moves-ready.png`: the same viewport, Creative's column as its world turns ready. Its rows close, and Copy address turns custard and then rises onto its coral base.
@@ -171,7 +171,7 @@ These captures use fictional family lists in the local site. The browser loaded 
 
 ## When an empty Minecraft world turns off
 
-The signed-in local Launcher shows a fictional empty Creative world. The stand-in reports a time that falls at 7:40 PM in Boise. The stopped Survival world has no estimate.
+The signed-in local Minecraft page shows a fictional empty Creative world. The stand-in reports a time that falls at 7:40 PM in Boise. The stopped Survival world has no estimate.
 
 - [Desktop](minecraft-idle-desktop.png) shows both worlds at 1440 × 960.
 - [Phone](minecraft-idle-phone.png) shows Creative at 390 × 844 after following its link in the opening paragraph.
@@ -187,8 +187,8 @@ Chrome opened the local Landing page in a standalone window. The guidance under 
 
 These captures show the signed-in local site with stand-in backends, fictional Worlds, and a fictional Foundry host. Desktop and phone captures use local Chrome with simulated Web Share. Real iPhone and Android share sheets stay unverified here.
 
-- [Minecraft Launcher desktop](tell-someone-minecraft-desktop.png) shows stopped Survival without the control beside ready Creative with **Include the address** and **Tell someone** at 1280 × 980.
-- [Minecraft Launcher phone](tell-someone-minecraft-phone.png) shows Creative’s card and **Tell someone** above the joining steps at 390 × 844.
+- [Minecraft desktop](tell-someone-minecraft-desktop.png) shows stopped Survival without the control beside ready Creative with **Include the address** and **Tell someone** at 1280 × 980.
+- [Minecraft phone](tell-someone-minecraft-phone.png) shows Creative’s card and **Tell someone** above the joining steps at 390 × 844.
 - [Foundry desktop](tell-someone-foundry-desktop.png) shows responding Foundry with **Open Foundry**, its join address, **Include the address**, and **Tell someone** at 1280 × 900.
 - [Foundry phone](tell-someone-foundry-phone.png) shows the full player page with **Tell someone** at 390 pixels wide.
 
@@ -237,8 +237,8 @@ These captures show the local site after making a Session link for two fictional
 
 Captured on 2026-12-20 with headless Chrome against the local site run by `lobby-verify launch --sign-in`, with the Minecraft stand-in. Every name is invented (AlexTest, Bedrock Two, BuilderTest, LoneMiner) and every Member is on `example.test`. No real server, account or player is involved.
 
-- [Launcher, desktop](minecraft-family-goals-launcher-desktop.png) shows Survival and Creative goals at 1440 × 1000, each with the family total against its target, twenty lamps, and a leaderboard in which two players share rank 2.
-- [Launcher, phone](minecraft-family-goals-launcher-phone.png) shows the same at 390 × 844, with each bar on a row under its name.
+- [Worlds tab, desktop](minecraft-family-goals-launcher-desktop.png) shows Survival and Creative goals at 1440 × 1000, each with the family total against its target, twenty lamps, and a leaderboard in which two players share rank 2.
+- [Worlds tab, phone](minecraft-family-goals-launcher-phone.png) shows the same at 390 × 844, with each bar on a row under its name.
 - [Minecraft Admin, desktop](minecraft-family-goals-admin-desktop.png) shows the Goals section at 1440 × 1000 with Survival's activity changed, so the form says that saving starts a new goal.
 - [Minecraft Admin, phone](minecraft-family-goals-admin-phone.png) shows the form at 390 × 844.
 
@@ -246,8 +246,8 @@ Captured on 2026-12-20 with headless Chrome against the local site run by `lobby
 
 Captured on 2026-12-21 with headless Chrome against the local site run by `lobby-verify launch --sign-in`, with the Minecraft stand-in and invented players only (AlexTest, BuilderTest, LoneMiner) and Members on `example.test`. No real server, account or player is involved.
 
-- [Launcher, desktop](minecraft-blocks-placed-launcher-desktop.png) shows Creative's goal “Place 300 blocks” at 1440 × 1000, 12 of 300, with ranks 1, 1 and 3.
-- [Launcher, phone](minecraft-blocks-placed-launcher-phone.png) shows the same at 390 × 844.
+- [Worlds tab, desktop](minecraft-blocks-placed-launcher-desktop.png) shows Creative's goal “Place 300 blocks” at 1440 × 1000, 12 of 300, with ranks 1, 1 and 3.
+- [Worlds tab, phone](minecraft-blocks-placed-launcher-phone.png) shows the same at 390 × 844.
 - [Minecraft Admin, desktop](minecraft-blocks-placed-admin-desktop.png) shows Creative's form at 1440 × 1000 after choosing **Blocks placed** while the stand-in acts as an older backend: the note on what counts, and the refusal that leaves the saved “Craft 300 items” goal in place.
 - [Minecraft Admin, phone](minecraft-blocks-placed-admin-phone.png) shows the same at 390 × 844.
 - [Minecraft Admin, narrow](minecraft-blocks-placed-admin-narrow.png) shows the Goals section at 360 × 740, where the activities are radios: Survival offers five and Creative six.
@@ -261,12 +261,12 @@ These captures show the local Let’s Plan Soccer page in Chrome with two games 
 
 ## Compare enabled mods in Minecraft Admin
 
-These captures show a signed-in Member comparing Survival with Creative on the local site in Chromium. The Launcher ran against local stand-ins. Choosing a mod name focuses its switch without changing the setting.
+These captures show a signed-in Member comparing Survival with Creative on the local site in Chromium. The Minecraft page ran against local stand-ins. Choosing a mod name focuses its switch without changing the setting.
 
 - [Desktop](minecraft-admin-compare-desktop.png) shows the differences and shared mods beside the World counts at 1440 × 900.
 - [Phone](minecraft-admin-compare-phone.png) shows the same comparison below the section picker at 390 × 844.
 
-## Worlds and Admin in Minecraft Launcher
+## Worlds and Admin in Minecraft
 
 These Chromium captures use the local verification site with invented Worlds, addresses and mods. Both views belong to the same Member with player and admin access.
 

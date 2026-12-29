@@ -89,7 +89,7 @@ async function lobby(grants: string[], lines: Lines) {
 const OPEN = [
   "/foundry Open Foundry",
   "/soccer Open Let’s Plan Soccer",
-  "/minecraft Open Minecraft Launcher",
+  "/minecraft Open Minecraft",
   "/wish Open Wish Lists",
 ];
 
@@ -125,7 +125,8 @@ test("a recheck keeps the tiles and lines but hides Manage Lobby", async () => {
 });
 
 test("the tiles are whole before any line, and stay so when none comes", async () => {
-  const { tiles, statuses } = await lobby(EVERY_TOOL, NO_LINES);
+  const { tiles, statuses, html } = await lobby(EVERY_TOOL, NO_LINES);
+  assert.match(html, />Opening <\/span>Minecraft<\/p>/);
   assert.deepEqual(tiles.map((t) => t.open), OPEN);
   assert.deepEqual(tiles.map((t) => t.under), ["", "Link. Plan. Score", "", ""]);
   assert.deepEqual(statuses, ["Your Cabinets are ready.", ""]);
@@ -150,7 +151,7 @@ test("the lines are said in the lobby's order, whatever the answer's", () => {
   const { tiles } = collectionFor(EVERY_TOOL);
   assert.equal(
     spokenLines(tiles, { minecraft: "All Worlds off", foundry: "Up" }),
-    "Foundry: Up. Minecraft Launcher: All Worlds off.",
+    "Foundry: Up. Minecraft: All Worlds off.",
   );
   assert.equal(spokenLines(tiles, NO_LINES), "");
 });

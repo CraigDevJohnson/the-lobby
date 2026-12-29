@@ -224,10 +224,10 @@ test("describe never points at details that aren't there", () => {
 });
 
 test("pageTitle puts the server's state first", () => {
-  assert.equal(pageTitle(null), "Minecraft Launcher · The Lobby");
+  assert.equal(pageTitle(null), "Minecraft · The Lobby");
   assert.equal(
     pageTitle([{ name: "s", state: "ready", connection: {} }]),
-    "Ready to join · Minecraft Launcher · The Lobby",
+    "Ready to join · Minecraft · The Lobby",
   );
 });
 
@@ -348,23 +348,23 @@ test("with several worlds, the lead and the tab title name the ones that are up"
   const worlds = parseWorlds(listed)!;
   const oneUp = worlds.map((w) => (w.id === "adventure" ? { ...w, state: "stopped" as const } : w));
   assert.equal(leadText(lead(oneUp)), "Creative is up. Copy its address and join from Minecraft.");
-  assert.equal(pageTitle(oneUp), "Creative is ready · Minecraft Launcher · The Lobby");
+  assert.equal(pageTitle(oneUp), "Creative is ready · Minecraft · The Lobby");
   const twoUp = oneUp.map((w) => (w.id === "survival" ? { ...w, state: "ready" as const } : w));
   assert.equal(leadText(lead(twoUp)), "Survival and Creative are up. Copy an address and join from Minecraft.");
-  assert.equal(pageTitle(twoUp), "Survival and Creative are ready · Minecraft Launcher · The Lobby");
+  assert.equal(pageTitle(twoUp), "Survival and Creative are ready · Minecraft · The Lobby");
   const noneUp = worlds.map((w) => (w.id === "creative" ? { ...w, state: "stopped" as const } : w));
   assert.equal(leadText(lead(noneUp)), "Get set up to join while Adventure starts.");
-  assert.equal(pageTitle(noneUp), "Adventure starting · Minecraft Launcher · The Lobby");
+  assert.equal(pageTitle(noneUp), "Adventure starting · Minecraft · The Lobby");
   const allStopped = worlds.map((w) => ({ ...w, state: "stopped" as const }));
   assert.equal(leadText(lead(allStopped)), "Each world runs on its own. Start the one you want, then join it from Minecraft.");
-  assert.equal(pageTitle(allStopped), "Minecraft Launcher · The Lobby");
+  assert.equal(pageTitle(allStopped), "Minecraft · The Lobby");
   assert.equal(leadText(lead(allUnconfirmed(worlds))), "Check the worlds’ status before starting one or joining.");
 });
 
 test("a world starting beside a ready one is still named in the lead and the tab title", () => {
   // Survival stopped, Creative ready, Adventure starting.
   const worlds = parseWorlds(listed)!;
-  assert.equal(pageTitle(worlds), "Creative is ready, Adventure starting · Minecraft Launcher · The Lobby");
+  assert.equal(pageTitle(worlds), "Creative is ready, Adventure starting · Minecraft · The Lobby");
   assert.equal(
     leadText(lead(worlds)),
     "Creative is up. Copy its address and join from Minecraft. Adventure is starting.",
@@ -372,7 +372,7 @@ test("a world starting beside a ready one is still named in the lead and the tab
   const twoStarting = worlds.map((w) => (w.id === "survival" ? { ...w, state: "starting" as const } : w));
   assert.equal(
     pageTitle(twoStarting),
-    "Creative is ready, Survival and Adventure starting · Minecraft Launcher · The Lobby",
+    "Creative is ready, Survival and Adventure starting · Minecraft · The Lobby",
   );
   assert.equal(
     leadText(lead(twoStarting)),

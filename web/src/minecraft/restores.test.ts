@@ -503,10 +503,10 @@ test("each world keeps its own dated receipt beside a closed list, apart from it
   assert.match(records[1], /^<p[^>]*><strong[^>]*>Restored<\/strong> Creative/);
   assert.ok(records[0].includes(`Restore accepted for Survival with the backup from ${madeAt(older.made)}.`));
   assert.ok(records[0].includes(`Accepted ${madeAt(new Date("2026-12-23T10:00:00Z"))}.`));
-  assert.match(records[0], /Check progress on the Launcher/);
+  assert.match(records[0], /Check progress on the Worlds tab/);
   assert.ok(records[1].includes(`Creative’s last restore put the backup from ${madeAt(newer.made)} in place.`));
   for (const record of records) assert.doesNotMatch(record, /role="(status|alert)"/);
-  assert.deepEqual([...html.matchAll(/>Check ([A-Z]\w+) on the Launcher</g)].map(([, name]) => name), ["Creative", "Skyblock"]);
+  assert.deepEqual([...html.matchAll(/>Check ([A-Z]\w+) on the Worlds tab</g)].map(([, name]) => name), ["Creative", "Skyblock"]);
 
   const denied = await drawRestores(restores, requests, false, worlds);
   assert.deepEqual(launcherLinks(denied), []);
@@ -515,32 +515,32 @@ test("each world keeps its own dated receipt beside a closed list, apart from it
   assert.match(pending, recheckSurvival);
 });
 
-test("an uncertain restore links to the Launcher only with its grant", async () => {
+test("an uncertain restore links to the Worlds tab only with Minecraft access", async () => {
   const p = await sending();
   await p.post.drop();
   const draw = (launcher: boolean) => drawRestores(p.all(), p.requests, launcher, [{ id: "survival", name: "Survival" }]);
 
   const granted = await draw(true);
-  assert.deepEqual(launcherLinks(granted), ["Open the Launcher"]);
-  assert.match(granted, /Check Survival on the Launcher before trying again\./);
-  assert.doesNotMatch(granted, /someone with Launcher access/);
+  assert.deepEqual(launcherLinks(granted), ["Open the Worlds tab"]);
+  assert.match(granted, /Check Survival on the Worlds tab before trying again\./);
+  assert.doesNotMatch(granted, /someone with Minecraft access/);
 
   const denied = await draw(false);
   assert.deepEqual(launcherLinks(denied), []);
-  assert.match(denied, /Ask someone with Launcher access to check Survival before trying again\./);
+  assert.match(denied, /Ask someone with Minecraft access to check Survival before trying again\./);
   assert.match(denied, recheckSurvival);
 });
 
-test("a refusal to restore a world that isn't stopped links to the Launcher only with its grant", async () => {
+test("a refusal to restore a world that isn't stopped links to the Worlds tab only with Minecraft access", async () => {
   const { module: { ReviewRefusal } } = await runnerImport(import.meta.dirname + "/RestoreRecord.tsx");
   const draw = (launcher: boolean, why: Refusal) =>
     renderToStaticMarkup(createElement(ReviewRefusal, { world: "Creative", review: { step: "refused", backup: older, why }, launcher }));
-  assert.deepEqual(launcherLinks(draw(true, "not_stopped")), ["Open the Launcher"]);
+  assert.deepEqual(launcherLinks(draw(true, "not_stopped")), ["Open the Worlds tab"]);
   assert.deepEqual(launcherLinks(draw(true, "bad_backup")), []);
   assert.deepEqual(launcherLinks(draw(false, "not_stopped")), []);
   assert.match(
     draw(false, "not_stopped"),
-    /^<p[^>]*>Creative has to be stopped first\. Ask someone with Launcher access to stop Creative, then try again\. Stopping saves a backup\.<\/p>$/,
+    /^<p[^>]*>Creative has to be stopped first\. Ask someone with Minecraft access to stop Creative, then try again\. Stopping saves a backup\.<\/p>$/,
   );
 });
 
@@ -596,10 +596,10 @@ test("every receipt leads with its state, and an unclear answer never reads as a
   }
 });
 
-test("a refusal says what to do with the Launcher's grant, and what else can be done", () => {
+test("a refusal says what to do with Minecraft access, and what else can be done", () => {
   assert.equal(
     refusalWords("Creative", "not_stopped", true),
-    "Creative has to be stopped first. Stop it on the Launcher, then try again. Stopping saves a backup.",
+    "Creative has to be stopped first. Stop it on the Worlds tab, then try again. Stopping saves a backup.",
   );
   assert.match(refusalWords("Survival", "unchecked"), /nothing was restored.*Review restore/);
   assert.doesNotMatch(refusalWords("Survival", "unknown_world"), /ask someone/);

@@ -285,8 +285,8 @@ export function unsureWords(world: string, { made }: Backup, launcher = false): 
     lead: `We couldn’t tell whether the server accepted the restore of ${world} with the backup from ${madeAt(made)}.`,
     notes: [
       launcher
-        ? `Check ${world} on the Launcher before trying again.`
-        : `Ask someone with Launcher access to check ${world} before trying again.`,
+        ? `Check ${world} on the Worlds tab before trying again.`
+        : `Ask someone with Minecraft access to check ${world} before trying again.`,
     ],
   };
 }
@@ -303,7 +303,7 @@ export const sentWords = (world: string, { backup, answer }: Sent) =>
 export function refusalWords(world: string, why: Refusal, launcher = false): string {
   switch (why) {
     case "not_stopped": {
-      const stop = launcher ? "Stop it on the Launcher" : `Ask someone with Launcher access to stop ${world}`;
+      const stop = launcher ? "Stop it on the Worlds tab" : `Ask someone with Minecraft access to stop ${world}`;
       return `${world} has to be stopped first. ${stop}, then try again. Stopping saves a backup.`;
     }
     case "unfinished":

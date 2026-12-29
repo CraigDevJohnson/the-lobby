@@ -98,10 +98,11 @@ func TestOnlyGrantedMembersReachTheServer(t *testing.T) {
 		err    error
 		status int
 		code   string
+		says   string
 	}{
-		{"signed out", SignedOut, nil, http.StatusUnauthorized, "signed_out"},
-		{"no grant", NoAccess, nil, http.StatusForbidden, "no_access"},
-		{"check failed", SignedOut, errors.New("store down"), http.StatusServiceUnavailable, "access_unavailable"},
+		{"signed out", SignedOut, nil, http.StatusUnauthorized, "signed_out", `"sign in to use Minecraft"`},
+		{"no grant", NoAccess, nil, http.StatusForbidden, "no_access", `"you don't have access to this Cabinet"`},
+		{"check failed", SignedOut, errors.New("store down"), http.StatusServiceUnavailable, "access_unavailable", `"access could not be checked"`},
 	} {
 		site, calls := newSite(t, c.access, c.err, statusBackend)
 		for _, req := range []struct{ method, path string }{
@@ -110,8 +111,8 @@ func TestOnlyGrantedMembersReachTheServer(t *testing.T) {
 			{http.MethodPost, "/api/minecraft/server/stop"},
 		} {
 			res, body := call(t, req.method, site.URL+req.path, nil)
-			if res.StatusCode != c.status || code(t, body) != c.code {
-				t.Errorf("%s %s %s: %d %s, want %d %s", c.name, req.method, req.path, res.StatusCode, body, c.status, c.code)
+			if res.StatusCode != c.status || code(t, body) != c.code || !strings.Contains(body, c.says) {
+				t.Errorf("%s %s %s: %d %s, want %d %s %s", c.name, req.method, req.path, res.StatusCode, body, c.status, c.code, c.says)
 			}
 			if strings.Contains(body, "Family server") || strings.Contains(body, "mc.example.net") {
 				t.Errorf("%s: server details leaked: %s", c.name, body)
@@ -147,9 +148,11 @@ func TestGrantedMemberGetsStatusAndStarts(t *testing.T) {
 // Another site cannot start or stop the server through a Member's browser.
 func TestStartAndStopRefuseCrossSiteRequests(t *testing.T) {
 	site, calls := newSite(t, Granted, nil, statusBackend)
-	for _, path := range []string{"/api/minecraft/server/start", "/api/minecraft/server/stop"} {
+	for _, change := range []string{"start", "stop"} {
+		path := "/api/minecraft/server/" + change
 		res, body := call(t, http.MethodPost, site.URL+path, map[string]string{"Sec-Fetch-Site": "cross-site"})
-		if res.StatusCode != http.StatusForbidden || code(t, body) != "cross_site" || len(*calls) != 0 {
+		if res.StatusCode != http.StatusForbidden || code(t, body) != "cross_site" || len(*calls) != 0 ||
+			!strings.Contains(body, `"`+change+` the server from the Minecraft page"`) {
 			t.Fatalf("cross-site %s: %d %s, backend calls %v", path, res.StatusCode, body, *calls)
 		}
 	}
@@ -235,7 +238,7 @@ func TestBackendTroubleIsReportedNotGuessed(t *testing.T) {
 	unset := httptest.NewServer(r)
 	t.Cleanup(unset.Close)
 	res, body = call(t, http.MethodGet, unset.URL+"/api/minecraft/server", nil)
-	if res.StatusCode != http.StatusServiceUnavailable || code(t, body) != "not_configured" {
+	if res.StatusCode != http.StatusServiceUnavailable || code(t, body) != "not_configured" || !strings.Contains(body, `"Minecraft has no server configured"`) {
 		t.Fatalf("no backend: %d %s", res.StatusCode, body)
 	}
 

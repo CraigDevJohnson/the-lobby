@@ -90,6 +90,10 @@ _Avoid_: Analytics, tracking
 
 ### Minecraft
 
+**Minecraft**:
+The Cabinet where a Member starts or stops a World and gets its address. It opens on **Worlds**. A Member with Minecraft Admin also gets an **Admin** tab on the same page (#441). In a sentence that points at it, say "the Minecraft page", or "the Worlds tab" from the Admin tab, because Minecraft alone also means the game. The backend that starts the Machines keeps the name launcher.
+_Avoid_: Minecraft Launcher, the Launcher (in anything a Member reads)
+
 **World**:
 A Minecraft game environment: its blocks, terrain and saved data. The family plays three, Survival, Creative and Adventure, and each runs on its own Server and Machine, at its own address, so it starts and stops on its own (2026-11-10).
 _Avoid_: Server (when referring to the game environment)

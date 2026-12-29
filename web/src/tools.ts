@@ -36,7 +36,7 @@ export const TOOLS: readonly ToolEntry[] = [
     privacyTopic: "Session links and downloads", apiPrefix: "/api/soccer",
   },
   {
-    id: "minecraft", name: "Minecraft Launcher", href: "/minecraft",
+    id: "minecraft", name: "Minecraft", href: "/minecraft",
     kind: "cabinet", glyph: "cube", ready: true,
     privacyTopic: "Minecraft and Foundry", apiPrefix: "/api/minecraft/server",
   },

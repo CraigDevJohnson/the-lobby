@@ -293,21 +293,26 @@ async function sections(worlds: World[], launcher: boolean) {
   );
 }
 
-test("Backups explains local times once and links each world's check to the Launcher with its grant", async () => {
+test("Backups explains local times once and links each world's check to the Worlds tab with Minecraft access", async () => {
   const html = await sections([survival, creative], true);
-  const checks = [...html.matchAll(/<a([^>]*)>Check (\w+) on the Launcher<\/a>/g)];
+  const checks = [...html.matchAll(/<a([^>]*)>Check (\w+) on the Worlds tab<\/a>/g)];
   assert.deepEqual(checks.map(([, , name]) => name), ["Survival", "Creative"]);
   for (const [, link] of checks) {
     assert.match(link, /href="\/minecraft"/);
     assert.doesNotMatch(link, /target=/);
   }
-  assert.doesNotMatch(html, /someone with Launcher access/);
+  assert.doesNotMatch(html, /someone with Minecraft access/);
   assert.equal(html.match(/Dates and times are local to this device\./g)?.length, 1);
 });
 
-test("without the Launcher's grant, Backups names each world to ask about and offers no Launcher link", async () => {
+test("Goals says progress shows on the Worlds tab", async () => {
+  const html = await sections([survival, creative], true);
+  assert.match(html, />Set one family goal per world\. Progress updates on the Worlds tab when that world stops\.</);
+});
+
+test("without Minecraft access, Backups names each world to ask about and offers no link to the Worlds tab", async () => {
   const html = await sections([survival, creative], false);
-  const asks = [...html.matchAll(/If (\w+) needs to stop, ask someone with Launcher access\./g)];
+  const asks = [...html.matchAll(/If (\w+) needs to stop, ask someone with Minecraft access\./g)];
   assert.deepEqual(asks.map(([, name]) => name), ["Survival", "Creative"]);
   assert.doesNotMatch(html, /href="\/minecraft"/);
 });

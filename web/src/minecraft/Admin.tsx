@@ -327,7 +327,7 @@ function MinecraftAdmin({ launcher, onLost, onColumns, onSection, active, backup
         <Problem
           titleRef={problemTitle}
           title="The Minecraft server isn’t available here yet."
-          detail="No server is set up for the Launcher, so there are no mods to switch from this page."
+          detail="No server is set up for Minecraft, so there are no mods to switch from this page."
         >
           <a className="tactile tactile-small" href="/vip">
             Back to Cabinets

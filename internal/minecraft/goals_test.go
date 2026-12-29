@@ -753,7 +753,7 @@ func TestTheGoalRoutesNeedGoalsConfigured(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest(req.method, req.path, strings.NewReader(req.body)))
-		if rec.Code != http.StatusServiceUnavailable || code(t, rec.Body.String()) != "not_configured" {
+		if rec.Code != http.StatusServiceUnavailable || code(t, rec.Body.String()) != "not_configured" || !strings.Contains(rec.Body.String(), `"Minecraft has no goals configured"`) {
 			t.Errorf("%s %s: %d %s", req.method, req.path, rec.Code, rec.Body)
 		}
 	}
