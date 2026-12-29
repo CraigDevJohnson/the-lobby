@@ -59,8 +59,9 @@
 // A recipe can make the backend slow, as a Launcher that has to start first
 // is: POST /cdn-cgi/stand-in/slow?ms=1500 holds the answer of every route
 // below for 1500 ms, until slow-off. With &path=/mods it holds only the routes
-// whose path begins with that, and the others answer at once. The newest slow
-// is the one that counts, and a request keeps the wait it arrived to. Requests
+// whose path begins with that. Add &world=survival to hold only requests with
+// that world in the query. An empty or unknown world gets 400. The newest
+// slow counts, and a request keeps the wait it arrived to. Requests
 // that overlap wait beside each other, as they do when each starts a Launcher
 // of its own. What a request changes is changed when it arrives. This
 // stand-in's own addresses still answer at once, and so does all that the site
@@ -82,7 +83,6 @@ const SLOW = /^\/cdn-cgi\/stand-in\/slow(-off)?$/;
 const down = new Set();
 // The longest wait setTimeout keeps. It takes a longer one for none at all.
 const LONGEST = 2 ** 31 - 1;
-// How long an answer is held, in milliseconds, and how its route's path begins.
 let hold = null;
 const WORLDS = [
   { id: "survival", name: "Survival", state: "stopped", busy: false, operators: [] },
@@ -411,9 +411,11 @@ function answer(req, res, body) {
   } else if (req.method === "POST" && slow) {
     const ms = Number(url.searchParams.get("ms"));
     const from = url.searchParams.get("path") ?? "/";
+    const world = url.searchParams.get("world");
     const known = Object.keys(ROUTES).some((each) => each.split(" ")[1].startsWith(from));
     if (slow[1]) hold = null;
-    else if (Number.isInteger(ms) && ms > 0 && ms <= LONGEST && known) hold = { ms, from };
+    else if (world !== null && !worldOf(world)) [code, value] = BAD;
+    else if (Number.isInteger(ms) && ms > 0 && ms <= LONGEST && known) hold = { ms, from, world };
     else [code, value] = BAD;
     code ??= 204;
   } else if (route) [code, value] = route({ body, member, query: url.searchParams });
@@ -426,7 +428,7 @@ function answer(req, res, body) {
     res.end(text);
     log({ method: req.method, path: req.url, member, body, status: code });
   };
-  if (route && hold && pathname.startsWith(hold.from)) setTimeout(send, hold.ms);
+  if (route && hold && pathname.startsWith(hold.from) && (!hold.world || url.searchParams.get("world") === hold.world)) setTimeout(send, hold.ms);
   else send();
 }
 

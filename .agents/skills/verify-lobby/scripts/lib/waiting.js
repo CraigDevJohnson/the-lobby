@@ -44,9 +44,28 @@ async function tab(cdp, origin, session, [width, height], more = "") {
   await cdp.send("Storage.setCookies", { browserContextId, cookies: [{ name: "site_session", value: session, url: origin }] });
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank", browserContextId });
   const page = await Page.attach(cdp, targetId, origin);
+  page.close = () => cdp.send("Target.disposeBrowserContext", { browserContextId });
   await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 500 });
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `(${look})();${more}` });
   return page;
+}
+
+function holdSummary() {
+  window.ResizeObserver = class extends ResizeObserver {
+    observe(el, options) {
+      if (el.matches(".mca-mod-summary")) window.release = () => super.observe(el, options);
+      else super.observe(el, options);
+    }
+  };
+}
+
+function holdGoal() {
+  const send = window.fetch;
+  window.fetch = async (...args) => {
+    const response = await send(...args);
+    if (args[0] === "/api/minecraft/admin/goal?world=survival") await new Promise((done) => window.release = done);
+    return response;
+  };
 }
 
 // until waits for what the page shows once its answers are in, and then for
@@ -58,14 +77,14 @@ async function until(page, expression) {
   return there;
 }
 
-// stays opens the page at every size, uses one element of it, and says how far
-// that moved by the time the answers were in.
-async function stays(cdp, origin, session, { route = "/minecraft/admin", use, wheel = 0, then }) {
+// Hold one answer alone until the Member is using the page. When two answers
+// arrive together, another HoldPlace can hide the break in some arrival orders.
+async function stays(cdp, origin, session, { route = "/minecraft/admin", use, wheel = 0, then, hold }) {
   return Promise.all(
     WINDOWS.map(async (size) => {
-      const page = await tab(cdp, origin, session, size);
+      const page = await tab(cdp, origin, session, size, hold ? `(${hold})();` : "");
       await page.open(route);
-      const early = !(await page.read(`Boolean(${then})`));
+      const held = !hold || await until(page, "window.release");
       await page.read(`(() => { const el = ${use}; el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); })()`);
       if (wheel) {
         await page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 200, y: 400, deltaX: 0, deltaY: wheel });
@@ -73,10 +92,13 @@ async function stays(cdp, origin, session, { route = "/minecraft/admin", use, wh
       }
       const isolated = await page.read(`document.querySelectorAll("#view-admin > section.mcx:not([hidden])").length === 1 &&
         Boolean((${use}).getClientRects().length)`);
+      const early = !(await page.read(`Boolean(${then})`));
       await page.read(`(${watch})(${use})`);
+      if (hold) await page.read("window.release?.()");
       const came = await until(page, then);
       const { moved } = await page.read("window.seen");
-      return { size: size.join(" by "), waited: early && came, moved, isolated, stay: moved <= 2 && isolated };
+      await page.close();
+      return { size: size.join(" by "), waited: held && early && came, moved, isolated, stay: moved <= 2 && isolated };
     }),
   );
 }
@@ -383,4 +405,4 @@ async function returned(cdp, origin, session, { turn, signOut, signIn, bySwitch 
   return { asked, listed: await page.read(`Boolean(${toggle})`), reads: (await page.read(answers("/api/minecraft/mods"))) - before };
 }
 
-module.exports = { tab, until, retryAccess, switchViews, lateWorld, lateRestore, panels, stays, shown, left, returned };
+module.exports = { tab, until, holdSummary, holdGoal, retryAccess, switchViews, lateWorld, lateRestore, panels, stays, shown, left, returned };
