@@ -120,6 +120,7 @@
 .fd-steps li::before {
   position: static;
   flex: none;
+  height: auto;
   background: none;
   color: var(--navy);
   font-size: 2rem;
@@ -137,10 +138,15 @@
   to { transform: scale(1); }
 }
 
-.fd-tabletop {
-  grid-area: 1 / 1 / instructions / 2;
-  align-self: center;
-  margin-left: var(--stage-pad);
+@media (width >= 45rem) {
+  .fd-tabletop {
+    grid-area: 1 / 1 / instructions / 2;
+    align-self: start;
+    display: grid;
+    align-content: center;
+    min-height: calc(var(--status-height) + var(--entry-height) + 1.25rem);
+    margin: var(--stage-pad) 0 0 var(--stage-pad);
+  }
 }
 
 .fd-tabletop-art {
@@ -188,7 +194,7 @@
 
 @media (width < 45rem) {
   .fd-tabletop {
-    grid-row: 1;
+    grid-area: 1 / 1;
     width: min(100%, clamp(4.5rem, 37svh - 8.7rem, 14rem));
     margin: 0.625rem auto 0.5rem;
   }

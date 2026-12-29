@@ -613,7 +613,6 @@ a:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 0.375rem 1rem;
 }
 
@@ -7681,6 +7680,8 @@ label.soccer-game {
 
 .fd-workspace {
   --stage-pad: clamp(1.25rem, 3vw, 2.5rem);
+  --status-height: 18rem;
+  --entry-height: 12rem;
   display: grid;
   grid-template-columns: minmax(calc(17rem + var(--stage-pad)), 1fr) minmax(0, 1.12fr);
   grid-template-rows: [status] auto [entry] auto [instructions] auto;
@@ -7714,10 +7715,13 @@ label.soccer-game {
 
 .fd-check {
   grid-area: status / -2;
+  margin: var(--stage-pad) var(--stage-pad) 0 0;
+}
+
+.fd-status {
   display: flex;
   flex-direction: column;
-  min-height: 18rem;
-  margin: var(--stage-pad) var(--stage-pad) 0 0;
+  min-height: var(--status-height);
 }
 
 .fd-join {
@@ -7781,8 +7785,7 @@ label.soccer-game {
 }
 
 .fd-when {
-  margin-top: auto;
-  padding-top: 0.75rem;
+  margin-top: 1rem;
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.35;
@@ -7839,6 +7842,11 @@ label.soccer-game {
   width: 100%;
 }
 
+.fd-change .confirm {
+  padding-top: 0.5rem;
+  gap: 1.375rem;
+}
+
 .fd-start {
   width: 100%;
   min-height: 3.375rem;
@@ -7869,7 +7877,7 @@ label.soccer-game {
   align-content: start;
   justify-items: start;
   gap: 1rem;
-  min-height: 12rem;
+  min-height: var(--entry-height);
   margin: 1.25rem var(--stage-pad) var(--stage-pad) 0;
   padding-top: 1.25rem;
   border-top: 1.5px solid var(--navy);
@@ -8244,12 +8252,9 @@ label.soccer-game {
 }
 
 @media (width < 75rem) {
-  .fd-check {
-    min-height: 23rem;
-  }
-
-  .fd-open-area {
-    min-height: 15rem;
+  .fd-workspace {
+    --status-height: 23rem;
+    --entry-height: 15rem;
   }
 
   .fd-stop,
@@ -8282,11 +8287,11 @@ label.soccer-game {
 
   .fd-workspace {
     --stage-pad: min(1.125rem, 5.625vw);
+    --status-height: 18.5rem;
     grid-template-rows: auto [status] auto [entry] auto [instructions] auto;
   }
 
   .fd-check {
-    min-height: 18.5rem;
     margin: 0 var(--stage-pad);
   }
 
@@ -8295,7 +8300,7 @@ label.soccer-game {
   }
 
   .fd-when {
-    padding-top: 0.5rem;
+    margin-top: 0.5rem;
   }
 
   .fd-actions {
@@ -8314,8 +8319,8 @@ label.soccer-game {
 }
 
 @media (width < 23rem) {
-  .fd-check {
-    min-height: clamp(21.5rem, 54rem - 200vw, 34rem);
+  .fd-workspace {
+    --status-height: clamp(21.5rem, 54rem - 200vw, 34rem);
   }
 }
 
@@ -8336,7 +8341,7 @@ label.soccer-game {
   }
 
   .fd-when {
-    padding-top: 0.375rem;
+    margin-top: 0.375rem;
   }
 
   .fd-actions {
@@ -8356,8 +8361,8 @@ label.soccer-game {
 }
 
 @media (max-width: 18rem) {
-  .fd-open-area {
-    min-height: 17rem;
+  .fd-workspace {
+    --entry-height: 17rem;
   }
 
   .fd-start,

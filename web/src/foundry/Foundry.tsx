@@ -633,53 +633,55 @@ function Stage({
           <span className="tool-step" aria-hidden="true">1</span>
           Check availability
         </h2>
-        {d ? (
-          <>
-            <p ref={statusRef} className="fd-state" tabIndex={-1}>
-              <StatusMark mark={d.mark} stale={d.stale} />
-              <span className="fd-state-words">{d.label}</span>
+        <div className="fd-status">
+          {d ? (
+            <>
+              <p ref={statusRef} className="fd-state" tabIndex={-1}>
+                <StatusMark mark={d.mark} stale={d.stale} />
+                <span className="fd-state-words">{d.label}</span>
+              </p>
+              <p className="fd-when">
+                <time dateTime={new Date(d.at).toISOString()}>{d.when}</time>
+              </p>
+              {d.campaignLine && <p className="fd-campaign">{d.campaignLine}</p>}
+              <p className="fd-message">{message}</p>
+              {admin && avail && <HostTimes avail={avail} now={now} />}
+            </>
+          ) : (
+            <p className="fd-state" role="status">
+              <span className="fd-mark fd-mark-checking">
+                <Dots />
+              </span>
+              <span className="fd-state-words">Checking Foundry…</span>
             </p>
-            <p className="fd-when">
-              <time dateTime={new Date(d.at).toISOString()}>{d.when}</time>
-            </p>
-            {d.campaignLine && <p className="fd-campaign">{d.campaignLine}</p>}
-            <p className="fd-message">{message}</p>
-            {admin && avail && <HostTimes avail={avail} now={now} />}
-          </>
-        ) : (
-          <p className="fd-state" role="status">
-            <span className="fd-mark fd-mark-checking">
-              <Dots />
-            </span>
-            <span className="fd-state-words">Checking Foundry…</span>
-          </p>
-        )}
-        <div className="fd-actions">
-          {d && (offered || request.kind === "refused") && (
-            <ChangeControls
-              offered={offered}
-              question={stopQuestion(avail)}
-              request={request}
-              refreshing={refreshing}
-              onStart={onStart}
-              onConfirmStop={onConfirmStop}
-              onStop={onStop}
-              onKeep={onKeep}
-              stopRef={stopRef}
-              questionRef={questionRef}
-            />
           )}
-          {/* Until the first answer, the card's own line says it is checking;
-              Check again only waits, and reads as busy once it is pressed. */}
-          <button
-            className="quiet-button fd-again"
-            type="button"
-            aria-disabled={!d || refreshing || waiting ? true : undefined}
-            data-busy={refreshing || undefined}
-            onClick={d && !waiting ? onRefresh : undefined}
-          >
-            {refreshing ? "Checking…" : "Check again"}
-          </button>
+          <div className="fd-actions">
+            {d && (offered || request.kind === "refused") && (
+              <ChangeControls
+                offered={offered}
+                question={stopQuestion(avail)}
+                request={request}
+                refreshing={refreshing}
+                onStart={onStart}
+                onConfirmStop={onConfirmStop}
+                onStop={onStop}
+                onKeep={onKeep}
+                stopRef={stopRef}
+                questionRef={questionRef}
+              />
+            )}
+            {/* Until the first answer, the card's own line says it is checking;
+                Check again only waits, and reads as busy once it is pressed. */}
+            <button
+              className="quiet-button fd-again"
+              type="button"
+              aria-disabled={!d || refreshing || waiting ? true : undefined}
+              data-busy={refreshing || undefined}
+              onClick={d && !waiting ? onRefresh : undefined}
+            >
+              {refreshing ? "Checking…" : "Check again"}
+            </button>
+          </div>
         </div>
         {outcome && !refreshing && <p className="fd-rechecked" aria-hidden="true">{outcome}</p>}
       </section>
