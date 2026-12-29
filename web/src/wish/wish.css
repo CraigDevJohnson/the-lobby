@@ -1424,9 +1424,11 @@
   transform-origin: calc(-1 * var(--string)) 50%;
 }
 
-.wish-held time {
-  display: inline-block;
-  max-width: calc(100% - 0.35em);
+@media (min-width: 18.01rem) {
+  .wish-held time {
+    display: inline-block;
+    max-width: calc(100% - 0.35em);
+  }
 }
 
 @media (forced-colors: active) {
