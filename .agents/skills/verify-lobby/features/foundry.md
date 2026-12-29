@@ -1,6 +1,6 @@
 # Foundry
 
-Members check the status and join at `/foundry`. A Member with Foundry Admin access can also start the server and confirm a stop in the same card. A group’s players read their recap here, whatever Foundry is doing, and the group’s writer writes it.
+Members check the status and join at `/foundry`. A Member with Foundry Admin access can also start the server and confirm a stop in the same card. A group’s players read their recap here, whatever Foundry is doing, and the group’s writer and Foundry Admins share a draft. Foundry Admins can also change the group and its campaign.
 
 ## Sub-features
 
@@ -16,10 +16,10 @@ Members check the status and join at `/foundry`. A Member with Foundry Admin acc
 - `fd-stop` shows the count when Foundry reports one, asks whether anyone is playing even at zero, and stops only after confirmation.
 - `fd-times` shows admins when the host came on and when it will stop by itself, each only when Foundry reports it.
 - `fd-player` checks a Member with only `foundry`. The page explains automatic stops and requests no admin status. It shows no count, host times or controls to change the server.
-- `fd-recap` shows a group's published card after Join in Foundry, to the group's players only. Everyone else's page has nothing of it.
-- `fd-recap-write` saves the writer's draft as they type, shows it as the group will see it, publishes it and withdraws it.
-- `fd-recap-fail` keeps the status and the way in as they are when the recap can't be read, and the writer's words when they can't be saved.
-- `fd-party` shows a group's campaign party before the recap for players in the group, lets the Owner pick or clear the campaign in Lobby Admin, and omits the strip for outsiders, missing exports, failures and invalid answers.
+- `fd-recap` shows a group's published card after Join in Foundry, to the group's players and Foundry Admins. Only Foundry Admins see Group settings.
+- `fd-recap-write` saves the shared draft as the writer or a Foundry Admin types, shows it as the group will see it, publishes it and withdraws it.
+- `fd-recap-fail` keeps the status and the way in as they are when the recap can't be read, and the writer's words when they can't be saved. A failed group read has its own retry.
+- `fd-party` shows a group's campaign party before the recap for players in the group, lets the Owner and Foundry Admins pick or clear the campaign, and omits the strip for non-admins outside the group, missing exports, failures and invalid answers.
 
 ## How to get to it (user POV)
 
@@ -409,7 +409,7 @@ lobby-verify browser return
 lobby-verify browser expect --role button --name "Start Foundry"
 ```
 
-- **A recap's group** (`fd-recap`). Foundry is stopped, and nobody in this run is in a group yet. The Owner names the players and the writer. Every Member here is invented, and so is the story.
+- **A recap's group** (`fd-recap`). Foundry is stopped, and nobody in this run is in a group yet. The Owner starts the group. A Foundry Admin will pick the writer. Every Member here is invented, and so is the story.
 
 ```sh
 lobby-verify cli -- site member add owner@example.test foundry foundry-admin lobby-admin
@@ -418,21 +418,49 @@ lobby-verify cli -- site member add marlow@example.test foundry
 lobby-verify cli -- site member add bexley@example.test foundry
 become owner@example.test
 lobby-verify http GET /api/lobby/recap --as-browser --expect-status 200 --expect-body '"revision":0'
-lobby-verify http POST /api/lobby/recap --as-browser --header "Content-Type: application/json" --data '{"revision":0,"name":"Lantern Road","members":["juniper@example.test","marlow@example.test","gm@example.test"],"writer":"juniper@example.test"}' --expect-status 200
+lobby-verify http POST /api/lobby/recap --as-browser --header "Content-Type: application/json" --data '{"revision":0,"name":"Lantern Road","members":["marlow@example.test","gm@example.test"],"writer":"marlow@example.test"}' --expect-status 200
 ```
 
-- **Nothing before a publish** (`fd-recap`). A player of the group sees the page without a recap, and is refused the draft. The page as it is served holds nothing of a recap, whoever asks.
+- **Change the group on Foundry** (`fd-recap`). Give Rowan Foundry Admin. That includes Foundry. Leave Rowan outside the group. The choices omit the Member with only Wish Lists and the old admin-only record. Confirm the change on Lobby Admin.
+
+```sh
+lobby-verify cli -- site member add rowan@example.test foundry-admin
+become rowan@example.test
+lobby-verify browser expect --role textbox --name "Group name" --value "Lantern Road" --in "region=Group settings"
+lobby-verify browser expect --role checkbox --name "rowan@example.test" --state unchecked --in "region=Group settings"
+lobby-verify browser expect --role checkbox --count 7 --in "region=Group settings"
+lobby-verify http GET /api/foundry/recap/group --as-browser --expect-status 200 --expect-body '"roster":["bexley@example.test","gm@example.test","juniper@example.test","marlow@example.test","owner@example.test","player@example.test","rowan@example.test"]'
+lobby-verify http GET /api/lobby/recap --as-browser --expect-status 403 --expect-body '"code":"no_access"'
+lobby-verify browser fill --role textbox --name "Group name" --value "The Lantern Company"
+lobby-verify browser click --role checkbox --name "juniper@example.test" --in "region=Group settings"
+lobby-verify browser select --role combobox --name "Writer" --option "juniper@example.test"
+lobby-verify browser click --role button --name "Save group"
+lobby-verify browser expect --role status --text "Group saved." --in "region=Group settings"
+become owner@example.test
+lobby-verify browser open /lobby/admin
+lobby-verify browser expect --role textbox --name "Group name" --value "The Lantern Company"
+lobby-verify browser expect --role combobox --name "Writer" --value "juniper@example.test"
+lobby-verify http GET /api/lobby/recap --as-browser --expect-status 200 --expect-body '"members":["gm@example.test","juniper@example.test","marlow@example.test"],"writer":"juniper@example.test"'
+```
+
+- **Nothing before a publish** (`fd-recap`). A player of the group sees the page without a recap, and is refused the draft. The served page may name the shared script. It must contain no recap, group or roster.
 
 ```sh
 become marlow@example.test
 lobby-verify browser expect --text "Previously on" --absent
 lobby-verify browser expect --text "recap" --absent --timeout 600
-lobby-verify http GET /api/foundry/recap --as-browser --expect-status 200 --expect-body '{"recap":null}'
+lobby-verify http GET /api/foundry/recap --as-browser --expect-status 200 --expect-body '{"recap":null}' --save no-card.json
+no_settings() {
+  lobby-verify browser expect --role region --name "Group settings" --absent
+  lobby-verify http GET /api/foundry/recap/group --as-browser --expect-status 403 --expect-body '"code":"no_access"'
+  lobby-verify http POST /api/foundry/recap/group --as-browser --header "Content-Type: application/json" --data '{}' --expect-status 403 --expect-body '"code":"no_access"'
+}
+no_settings
 lobby-verify http GET /api/foundry/recap/draft --as-browser --expect-status 403 --expect-body '"code":"no_access"'
 lobby-verify http GET /foundry --as-browser --expect-status 200 --save foundry.html
 lobby-verify file http/foundry.html --match "Join in Foundry"
 lobby-verify file http/foundry.html --match "Previously" --none
-lobby-verify file http/foundry.html --match "recap" --none
+node -e 'const html = require("node:fs").readFileSync(process.argv[1], "utf8").replace(/href="\/assets\/recapGroup-[\w-]+\.js"/g, ""); if (/recap|Group settings|The Lantern Company|@example\.test/i.test(html)) throw Error("Private content in the served page")' "$(lobby-verify where)/http/foundry.html"
 ```
 
 - **Write** (`fd-recap-write`). The writer publishes too early, and is told what is missing. Each part is saved as it is typed, and the preview follows. The date is typed one key at a time, from the field before it.
@@ -440,6 +468,8 @@ lobby-verify file http/foundry.html --match "recap" --none
 ```sh
 become juniper@example.test
 lobby-verify browser expect --role heading --name "Write the recap"
+no_settings
+lobby-verify http GET /api/foundry/recap --as-browser --expect-status 200 --expect-body '{"recap":null,"writer":true}'
 lobby-verify browser expect --role paragraph --text "Not published. Your group sees no recap."
 lobby-verify browser expect --role definition --text "Not written yet" --count 3
 lobby-verify browser click --role button --name "Publish"
@@ -462,6 +492,8 @@ lobby-verify browser click --role button --name "Publish session 11"
 lobby-verify browser expect --role paragraph --text "Your group sees exactly this." --state focused
 lobby-verify browser expect --role heading --name "Previously on…"
 lobby-verify browser expect --role definition --text "You gave the brass key" --count 2
+lobby-verify http GET /foundry --as-browser --expect-status 200 --save writer.html
+cmp "$(lobby-verify where)/http/foundry.html" "$(lobby-verify where)/http/writer.html"
 lobby-verify browser expect --role button --text "Publish" --absent --timeout 600
 ```
 
@@ -482,7 +514,7 @@ lobby-verify browser expect --role definition --text "Follow the map" --count 2
 N="$(lobby-verify http GET /api/foundry/recap/draft --as-browser | sed -n 's/.*"revision":\([0-9]*\).*/\1/p' | tail -1)"
 lobby-verify http PUT /api/foundry/recap/draft --as-browser --header "Content-Type: application/json" --data '{"revision":'"$N"',"draft":{"session":11,"played_on":"2026-12-12","last_decision":"You gave the brass key to the lamplighters instead of selling it to Master Vane.","objective":"Ask the ferryman.","open_question":"Who has been putting out the lanterns on the road north of Brindle?"}}' --expect-status 200
 lobby-verify browser fill --role textbox --name "Open question" --value "Who drew the map?"
-lobby-verify browser expect --role paragraph --text "Your draft was changed in another tab or on another device."
+lobby-verify browser expect --role paragraph --text "The draft was changed somewhere else after this page read it."
 lobby-verify browser expect --role textbox --name "Open question" --value "Who drew the map?"
 lobby-verify browser expect --role definition --text "Ask the ferryman."
 lobby-verify browser click --role button --name "Save my words over it"
@@ -533,7 +565,7 @@ lobby-verify browser click --role button --name "Publish session 11"
 lobby-verify browser expect --role heading --name "Previously on…"
 ```
 
-- **Who sees the card** (`fd-recap`). On a fresh page, the writer can read the card while the identity check fails. The editor waits until the page knows whose draft to open. A player in the group sees only the card. A Member outside the group sees neither. Check an old admin-only record too.
+- **Who sees the card** (`fd-recap`). On a fresh page, the writer can read the card while the identity check fails. The editor waits until the page knows whose draft to open. A player in the group sees only the card. A player outside the group sees neither. Check an old admin-only record too.
 
 ```sh
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/me-page?status=502"
@@ -546,7 +578,12 @@ lobby-verify browser expect --role textbox --name "Open question" --value "Who d
 become bexley@example.test
 lobby-verify browser expect --text "recap" --absent
 lobby-verify browser expect --text "Previously on" --absent
+no_settings
+lobby-verify http GET /api/foundry/recap/draft --as-browser --expect-status 403 --expect-body '"code":"no_access"'
+lobby-verify http GET /api/foundry/recap --as-browser --expect-status 200 --save outsider.json
+cmp "$(lobby-verify where)/http/no-card.json" "$(lobby-verify where)/http/outsider.json"
 become legacy@example.test
+no_settings
 lobby-verify browser expect --role button --name "Start Foundry"
 lobby-verify browser expect --role link --name "Open Foundry"
 lobby-verify browser expect --text "Previously on" --absent
@@ -556,12 +593,26 @@ lobby-verify browser expect --role definition --text "Who drew the map, and why 
 lobby-verify browser expect --role heading --name "Write the recap" --absent
 ```
 
+- **A player cannot change the card** (`fd-recap`). Stay signed in as Marlow. A published card gives no access to the draft or the roster.
+
+```sh
+no_settings
+lobby-verify http GET /api/foundry/recap --as-browser --expect-status 200 --save player-card.json
+lobby-verify file http/player-card.json --match "Who drew the map"
+lobby-verify file http/player-card.json --match "@" --none
+lobby-verify http PUT /api/foundry/recap/draft --as-browser --header "Content-Type: application/json" --data '{}' --expect-status 403 --expect-body '"code":"no_access"'
+for action in publish withdraw; do
+  lobby-verify http POST "/api/foundry/recap/$action" --as-browser --header "Content-Type: application/json" --data '{}' --expect-status 403 --expect-body '"code":"no_access"'
+done
+```
+
 - **A refused start** (`fd-revoked`). Take admin access just before the press. Look for `403 POST /api/foundry/server/start` then `200 GET /api/foundry/server`. Check the visible notice and the announcement separately. The next check clears the notice.
 
 ```sh
 become gm@example.test
 lobby-verify browser expect --role heading --name "Previously on…"
 lobby-verify browser expect --role button --name "Start Foundry"
+lobby-verify browser expect --role region --name "Group settings"
 lobby-verify cli -- site member add gm@example.test foundry
 lobby-verify browser click --role button --name "Start Foundry"
 lobby-verify browser expect --role status --text "You can no longer start or stop Foundry." --count 1
@@ -570,6 +621,8 @@ lobby-verify browser expect --role paragraph --text "Craig starts it"
 lobby-verify browser expect --role button --name "Start Foundry" --absent
 lobby-verify browser expect --role link --name "Open Foundry"
 lobby-verify browser expect --role heading --name "Previously on…"
+lobby-verify browser expect --role region --name "Group settings" --absent
+lobby-verify browser expect --role heading --name "Write the recap" --absent
 lobby-verify browser expect --role alert --absent
 lobby-verify file foundry-stand-in.log --match '"path":"/server/start"' --count 1
 lobby-verify browser click --role button --name "Check again"
@@ -614,6 +667,8 @@ for way in return confirm check; do
   lobby-verify browser expect --role paragraph --text "You can no longer start or stop Foundry." --count 1
   lobby-verify browser expect --role paragraph --text "Foundry stops by itself after an hour"
   lobby-verify browser expect --role button --name "Stop Foundry" --absent
+  lobby-verify browser expect --role region --name "Group settings" --absent
+  lobby-verify browser expect --role heading --name "Write the recap" --absent
   lobby-verify browser expect --text "Is anyone playing" --absent
   lobby-verify browser expect --text "connected" --absent
   lobby-verify browser expect --text "On since" --absent
@@ -822,6 +877,75 @@ lobby-verify browser expect --role heading --name "Your party" --absent --timeou
 lobby-verify browser expect --role heading --name "Previously on…"
 ```
 
+- **The group fails to load** (`fd-recap-fail`, `fd-recap-write`). Rowan can still check the server, join, read the card and edit the draft. Only the group's **Check again** should restore the roster.
+
+```sh
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/group-page?status=502"
+become rowan@example.test
+lobby-verify browser expect --role paragraph --text "We couldn't read the group just now." --in "region=Group settings"
+lobby-verify browser expect --role textbox --name "Group name" --absent
+lobby-verify browser click --role button --name "Check again" --in "region=Check availability"
+lobby-verify browser expect --role button --name "Stop Foundry"
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify browser expect --role definition --text "Who drew the map" --in "region=Previously on…"
+lobby-verify browser expect --role textbox --name "Open question" --value "Who drew the map, and why was it left in the bell?"
+lobby-verify http GET /api/foundry/recap --as-browser --expect-status 200 --expect-body '"writer":true,"admin":true'
+lobby-verify browser fill --role textbox --name "Open question" --value "Who drew the map on the back of the bell?"
+lobby-verify browser expect --role paragraph --text "Draft saved."
+curl -fsS -X POST "$CF/cdn-cgi/stand-in/group-forwarded"
+lobby-verify browser click --role button --name "Check again" --in "region=Group settings"
+lobby-verify browser expect --role checkbox --name "rowan@example.test" --state unchecked --in "region=Group settings"
+lobby-verify browser expect --role textbox --name "Open question" --value "Who drew the map on the back of the bell?"
+```
+
+- **Publish outside the group** (`fd-recap-write`, `fd-party`). Leave the campaign choice open while publishing. Save it, check the party on return, then withdraw and publish again. The group answer must omit the story and the world ID.
+
+```sh
+lobby-verify browser select --role combobox --name "Campaign" --option "The Test Campaign"
+lobby-verify browser click --role button --name "Publish these changes"
+lobby-verify browser expect --role definition --text "Who drew the map on the back" --count 2
+lobby-verify browser expect --role combobox --name "Campaign" --value "The Test Campaign"
+lobby-verify browser click --role button --name "Save group"
+lobby-verify browser expect --role status --text "Group saved." --in "region=Group settings"
+lobby-verify http GET /api/foundry/recap/group --as-browser --expect-status 200 --save admin-group.json
+lobby-verify file http/admin-group.json --match '"campaign":"The Test Campaign"'
+lobby-verify file http/admin-group.json --match "test-world" --none
+lobby-verify file http/admin-group.json --match "Who drew" --none
+lobby-verify browser return
+lobby-verify browser expect --role paragraph --text "Brindle Oakhollow" --in "region=Your party"
+lobby-verify browser click --role button --name "Withdraw"
+lobby-verify browser click --role button --name "Yes, withdraw"
+lobby-verify browser expect --role paragraph --text "No card is published." --in "region=Group settings"
+lobby-verify browser expect --role heading --name "Previously on…" --absent
+lobby-verify browser click --role button --name "Publish session 11"
+lobby-verify browser expect --role paragraph --text "A card is published." --in "region=Group settings"
+become marlow@example.test
+lobby-verify browser expect --role definition --text "Who drew the map on the back" --count 1
+```
+
+- **The publisher loses admin access** (`fd-revoked`, `fd-recap`). Rowan keeps Foundry. The card comes down for Marlow, the roster disappears and Juniper keeps the shared draft. Publish it again as Juniper.
+
+```sh
+become rowan@example.test
+lobby-verify browser expect --role checkbox --name "juniper@example.test" --in "region=Group settings"
+lobby-verify cli -- site member add rowan@example.test foundry
+lobby-verify browser return
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify browser expect --role button --name "Stop Foundry" --absent
+lobby-verify browser expect --role heading --name "Previously on…" --absent
+lobby-verify browser expect --role heading --name "Your party" --absent
+lobby-verify browser expect --role textbox --name "Open question" --absent
+no_settings
+become marlow@example.test
+lobby-verify http GET /api/foundry/recap --as-browser --expect-status 200 --save after-revocation.json
+cmp "$(lobby-verify where)/http/no-card.json" "$(lobby-verify where)/http/after-revocation.json"
+lobby-verify browser expect --role heading --name "Previously on…" --absent
+become juniper@example.test
+lobby-verify browser expect --role textbox --name "Open question" --value "Who drew the map on the back of the bell?"
+lobby-verify browser click --role button --name "Publish session 11"
+lobby-verify browser expect --role heading --name "Previously on…"
+```
+
 - **Out of reach** (`fd-campaign`, `fd-count`, `fd-recap`). Do this last. It stops the Foundry stand-in, which the run can't start again, so `lobby-verify doctor` fails after it. The stale card loses its campaign, count and Stop control. A fresh page has no count either. The recap stays.
 
 ```sh
@@ -845,14 +969,14 @@ lobby-verify browser expect --text "Foundry reports" --absent
 lobby-verify browser expect --role definition --text "Who drew the map"
 ```
 
-- **Proof.** For each action, report its control, the files of the action and of the check after it, and the request in `foundry-stand-in.log`.
+- **Proof.** For each action, report its control and the files of the action and the check after it. Use `foundry-stand-in.log` for the server and party. For the recap, report the group, draft and card answers and both comparisons to `no-card.json`.
 
 ## Gotchas
 
 - This browser can show the selected message. It cannot verify a phone’s share sheet or a successful clipboard write.
 - The stand-in is not the controller, and nothing here reaches the Foundry host. The real controller is the foundry repo's, and its own verification skill drives it. `--foundry-backend` names one you already run on this computer. Doctor then checks only that it answers, and warns that whatever that program can reach, the run can change.
 - `browser fill` can't set a date field. The recipe reaches the date with Tab and types its digits with `browser press`, month first.
-- On the Access stand-in, `me-page?status=502` returns an error page for `/api/me` until `me-forwarded`. Likewise, `POST /cdn-cgi/stand-in/recap-page?status=502` and `draft-page?status=502` answer the recap's and the draft's routes with an error page, until `recap-forwarded` and `draft-forwarded`. The site never sees those requests. Its own answers for a record it can't read are `internal/recap`'s tests.
+- On the Access stand-in, `me-page?status=502` returns an error page for `/api/me` until `me-forwarded`. Likewise, `POST /cdn-cgi/stand-in/recap-page?status=502`, `draft-page?status=502` and `group-page?status=502` answer the recap, draft and group routes with an error page until `recap-forwarded`, `draft-forwarded` and `group-forwarded`. The site never sees those requests. Its own answers for a record it can't read are `internal/recap`'s tests.
 - A recap that never answers ends in the same note after 12 seconds, and a Member who stops being the writer loses that part of the page. The recipe drives neither. `web/src/foundry/recapRequests.test.ts` and `recap.test.ts` do.
 - `Open Foundry` leads to an invented address, and the browser cannot follow it. Check its address.
 - On the Foundry stand-in, `POST /cdn-cgi/stand-in/world/test-world` opens the invented campaign. Other valid IDs have no name. Use `none` to clear the ID. A new start clears it too. A no-world sample takes precedence over the ID.

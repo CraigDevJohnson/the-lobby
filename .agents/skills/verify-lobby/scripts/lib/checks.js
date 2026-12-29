@@ -20,7 +20,7 @@ const { look } = require("./fit");
 const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
 const { panels, stays, holdSummary, holdGoal, shown, left, returned, until, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
-const { answered } = require("./recap");
+const { answered, sharedDraft } = require("./recap");
 const { busy } = require("./busy");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
@@ -491,6 +491,7 @@ async function table(bench) {
     ["a Wish list whose key holds a real address", "PutItem", { Item: { id: { S: "wish#personal#x#somebody@example.com" }, kind: { S: "wish" } } }],
     ["a co-editor with a real address", "PutItem", { Item: { id: { S: "wisheditors#x" }, kind: { S: "wisheditors" }, members: { SS: ["x#ok@example.test", "x#somebody@example.com"] } } }],
     ["a recap whose writer has a real address", "PutItem", { Item: { id: { S: "recap#x" }, kind: { S: "recap" }, members: { SS: ["x#ok@example.test"] }, writer: { S: "x#somebody@example.com" } } }],
+    ["a recap whose publisher has a real address", "PutItem", { Item: { id: { S: "recap#x" }, kind: { S: "recap" }, members: { SS: ["x#ok@example.test"] }, publisher: { S: "x#somebody@example.com" } } }],
     ["a session of a real address", "PutItem", { Item: { id: { S: "session#z" }, kind: { S: "session" }, email: { S: "somebody@example.com" } } }],
   ];
   for (const each of real) await refused(...each);
@@ -1394,7 +1395,8 @@ async function waiting(bench) {
 // ---- Lobby Admin while the recap's answers are slow, lost or refused ----------------
 
 async function recap(bench) {
-  const { edge, signedIn, callAs } = await siteFor(bench);
+  const backend = await bench.standIn("foundry-stand-in", null);
+  const { edge, signedIn, invite, callAs } = await siteFor(bench, { FOUNDRY: backend.url });
   const owner = await signedIn("owner@example.test", "foundry", "lobby-admin");
   const who = "somebody.with.a.long.address@example.test";
   const writer = callAs(await signedIn(who, "foundry"));
@@ -1417,6 +1419,17 @@ async function recap(bench) {
   bench.is("recap: the card and its questions fit 320 by 640 with 32 px text", seen.stands.every((each) => each?.width === 320), seen);
   bench.is("recap: the card's controls and every answer are at least 2.75rem tall", seen.stands.every((each) => each && !each.low.length), seen);
   bench.is("recap: Add Member is the one custard control", seen.stands.every((each) => each?.custard.join() === "Add Member"), seen);
+
+  const admin = "host@example.test";
+  const session = await signedIn(admin, "foundry-admin");
+  const shared = await sharedDraft(cdp, edge.url, session, async () => {
+    const { revision } = await writer("GET", "/api/foundry/recap/draft");
+    await writer("PUT", "/api/foundry/recap/draft", { revision, draft: { ...draft, open_question: "Who took the key?" } });
+  }, () => invite(admin, "foundry"));
+  bench.is("recap: control, a Foundry Admin outside the group sees the roster and shared draft", shared.opened, shared);
+  bench.is("recap: the writer's save and the admin's unsaved words survive a conflict", shared.conflict, shared);
+  bench.is("recap: a group failure leaves joining, Start and the draft alone", shared.isolated, shared);
+  bench.is("recap: a late group answer cannot restore the roster after admin access ends", shared.dropped, shared);
 }
 
 // The status card can lose admin access between any two requests. Use
@@ -1471,13 +1484,13 @@ async function controls(bench) {
     return back();
   };
   const player = (s) => s.includes('link "Open Foundry"') && s.includes("Foundry stops by itself after an hour") &&
-    !/button "(Start Foundry|Stop Foundry|Nobody is, stop)"|On since|Stops by itself around|Foundry reports/.test(s);
+    !/button "(Start Foundry|Stop Foundry|Nobody is, stop)"|On since|Stops by itself around|Foundry reports|Group settings|Write the recap/.test(s);
   const lost = async (s, count) => player(s) && s.includes("paragraph: " + loss) &&
     s.includes("status: " + loss) && await view.read("window.losses") === count;
   const has = (name) => page.requests.includes(name);
   const initial = await read();
   bench.is("controls: control, the admin can start and join on Foundry", initial.includes('button "Start Foundry"') &&
-    initial.includes('link "Open Foundry"') && has("200 GET /api/foundry/admin/server"));
+    initial.includes('link "Open Foundry"') && initial.includes("Group settings") && initial.includes("Write the recap") && has("200 GET /api/foundry/admin/server"));
 
   invite(host, "foundry");
   const start = await press("Start Foundry");
@@ -1546,7 +1559,7 @@ async function controls(bench) {
   await turn("me-page?status=502");
   const unknown = await back();
   bench.is("controls: unknown identity hides the editor and guards the unsaved draft",
-    player(unknown) && !unknown.includes("Write the recap") && await guarded());
+    player(unknown) && await guarded());
   await turn("me-forwarded");
   const recovered = await back();
   const saved = await press("Try again");
@@ -1560,7 +1573,12 @@ async function controls(bench) {
   await turn("me-forwarded");
   const identified = await back();
   bench.is("controls: a new editor waits for a confirmed identity",
-    player(first) && !first.includes("Write the recap") && identified.includes(words));
+    player(first) && identified.includes(words));
+  invite(host, "foundry");
+  const writer = await back();
+  bench.is("controls: the named writer keeps the editor without admin access",
+    identified.includes("Group settings") && writer.includes(words) && writer.includes("Write the recap") &&
+    writer.includes('link "Open Foundry"') && !writer.includes("Group settings") && !writer.includes('button "Stop Foundry"'));
   await view.close();
 }
 

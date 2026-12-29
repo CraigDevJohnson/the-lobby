@@ -1,9 +1,9 @@
 "use strict";
 
-// Does Lobby Admin keep its word on the Foundry recap while the site's answers
-// are slow, lost or refused? No recipe can make them so. Here the page's own
-// fetch does. checks.js says who opens the page and what the group is.
+// Both pages share the Foundry group. Delay, lose or refuse the site's
+// answers in the page. checks.js sets up the group and the Members.
 
+const { find } = require("./aria");
 const { tab, until } = require("./waiting");
 
 // This runs in the page. A call's turn says what becomes of it: "hold" keeps
@@ -93,10 +93,10 @@ async function answered(cdp, origin, session) {
   await press(CARD, "Save group");
   seen.unread = await until(page, says(CARD, "Check again to see whether your change was saved."));
   await press(ROW, "Remove");
-  seen.remove = await until(page, says(ROW, "If they write the Foundry recap, its published card comes down, its draft is deleted and its group has no writer."));
+  seen.remove = await until(page, says(ROW, "If they’re the Foundry group’s writer, its draft is deleted and the group has no writer. If they published the card, it comes down."));
   await press(ROW, "Keep");
   await press(ROW, "Foundry");
-  seen.take = await until(page, says(ROW, "We couldn’t read the Foundry recap. If they write it, its published card comes down."));
+  seen.take = await until(page, says(ROW, "We couldn’t read the Foundry recap. If they published its card, the card comes down. Giving Foundry back doesn’t bring it back."));
   await press(ROW, "Keep Foundry");
   await turn({});
   await press(CARD, "Check again");
@@ -129,4 +129,46 @@ async function answered(cdp, origin, session) {
   return seen;
 }
 
-module.exports = { answered };
+// The named writer saves while an admin outside the group has the same
+// draft open. Then the admin loses access with a successful retry in flight.
+async function sharedDraft(cdp, origin, session, saveAsWriter, revoke) {
+  const page = await tab(cdp, origin, session, [1280, 900], `(${between})();`);
+  const group = "GET /api/foundry/recap/group";
+  const writer = "somebody.with.a.long.address@example.test";
+  const question = { role: "textbox", name: "Open question" };
+  const seen = {};
+  const opened = await page.open("/foundry");
+  const [field] = find(opened.tree, question);
+  seen.opened = opened.snapshot.includes(writer) && field?.value === "Who rang the drowned bell?";
+  await saveAsWriter();
+  const mine = "Who left the key?";
+  if (field) await page.fill(field, mine);
+  await until(page, says("document.body", "The draft was changed somewhere else"));
+  const changed = await page.state();
+  seen.conflict = page.requests.includes("409 PUT /api/foundry/recap/draft") &&
+    find(changed.tree, question)[0]?.value === mine && changed.snapshot.includes("Who took the key?") &&
+    changed.snapshot.includes('button "Use the saved draft"');
+
+  await page.read(`window.turns[${JSON.stringify(group)}] = "refuse"`);
+  await page.read('void document.dispatchEvent(new Event("visibilitychange"))');
+  await until(page, says("document.body", "We couldn’t read the group just now."));
+  const failed = await page.state();
+  const [retry] = find(failed.tree, { role: "button", name: "Check again", within: "region=Group settings" });
+  seen.isolated = Boolean(retry) && !failed.snapshot.includes(writer) && failed.snapshot.includes('link "Open Foundry"') &&
+    failed.snapshot.includes('button "Start Foundry"') && find(failed.tree, question)[0]?.value === mine;
+
+  await page.read(`window.turns[${JSON.stringify(group)}] = "hold"`);
+  const before = page.requests.length;
+  if (retry) await page.click(retry);
+  const held = await until(page, "window.letGo") && page.requests.slice(before).includes(`200 ${group}`);
+  revoke();
+  await page.read('void document.dispatchEvent(new Event("visibilitychange"))');
+  const lost = await until(page, says("document.body", "You can no longer start or stop Foundry."));
+  await page.read("window.letGo?.()");
+  const after = (await page.settle()).snapshot;
+  seen.dropped = held && lost && after.includes('link "Open Foundry"') &&
+    !after.includes(writer) && !after.includes("Group settings") && !after.includes("Write the recap") && !after.includes(mine);
+  return seen;
+}
+
+module.exports = { answered, sharedDraft };

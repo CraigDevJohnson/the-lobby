@@ -26,7 +26,8 @@
 // google-page and google-forwarded do the same for /api/soccer/google,
 // icloud-page and icloud-forwarded for /api/soccer/icloud, teams-page and
 // teams-forwarded for /api/soccer/me, me-page and me-forwarded for /api/me,
-// recap-page and recap-forwarded for /api/foundry/recap, and
+// recap-page and recap-forwarded for /api/foundry/recap,
+// group-page and group-forwarded for /api/foundry/recap/group, and
 // draft-page and draft-forwarded for
 // /api/foundry/recap/draft. Any status from 200 to 599 will do. Nothing else
 // is answered that way, and the site never sees those requests.
@@ -425,6 +426,7 @@ const routeByKnob = {
   teams: "/api/soccer/me",
   recap: "/api/foundry/recap",
   draft: "/api/foundry/recap/draft",
+  group: "/api/foundry/recap/group",
 };
 const errorStatusByRoute = new Map();
 const connectedByRoute = new Map();

@@ -44,7 +44,8 @@ function visits(pages, shared, profiles) {
         ...Object.fromEntries(PARTY_PORTRAITS.map((id) => [`foundry/party/portraits/${PARTY_EXPORT}/${id}`, 200])),
         "foundry/recap": 200,
         "foundry/recap/draft": 200,
-      }, ["Foundry is stopped", "Start Foundry", "Open Foundry", "Your party", "What your group will see"]);
+        "foundry/recap/group": 200,
+      }, ["Foundry is stopped", "Start Foundry", "Open Foundry", "Your party", "What your group will see", "Group settings", "Save group"]);
       cases.at(-1).portraits = PARTY_PORTRAITS.length;
       cases.push({
         page: "foundry", route: pages.foundry.path, name: "foundry player", player: true,

@@ -28,6 +28,7 @@ const EVIDENCE = "lib/evidence.js";
 const STYLES = "web/src/styles.css";
 const PAGE = "web/src/minecraft";
 const LOBBY = "web/src/lobby";
+const GROUP = "web/src/recapGroup";
 const GROUPS = "web/vite.config.ts";
 const SHELL = "web/index.html";
 const FIRST = "lib/first.js";
@@ -85,9 +86,11 @@ const MUTATIONS = [
   ["web/src/pageReads.ts", "attempt === 3", "attempt === 2", "reads: account Member recovers after two refusals"],
   ["web/src/foundry/party.ts", "pageReadImage(src, { signal: controller.signal })", '(void pageReadImage, fetch(src, { signal: controller.signal }).then(async (r) => ({ status: r.status, blob: r.ok ? await r.blob() : null })))', "reads: foundry Member recovers after two refusals"],
   ["web/src/foundry/api.ts", 'holds("foundry-admin")', 'holds("foundry")', "reads: foundry player recovers after two refusals"],
+  ["web/src/foundry/recapRequests.ts", "&& read.admin && (visit || !had)", "&& !read.admin && (visit || !had)", "reads: foundry Member recovers after two refusals"],
   ["web/src/foundry/logic.ts", 'httpStatus === 403 ? { kind: "admin-lost" }', 'httpStatus === 418 ? { kind: "admin-lost" }', "controls: refusing Start keeps the player card and announces the loss once"],
   ["web/src/foundry/Foundry.tsx", '    setSaid("");', '    if (!text) return;\n    setSaid("");', "controls: the next automatic answer clears the loss from the live region"],
   ["web/src/foundry/Foundry.tsx", "key={visit.recapFor}", "key={visit.held?.email}", "controls: the same writer can save the original words after an inconclusive check"],
+  ["web/src/foundry/recap.ts", "const writer = body.writer === true;", "const writer = body.admin === true;", "controls: the named writer keeps the editor without admin access"],
   [STYLES, ".page {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n", ".page {\n  display: grid;\n", "fit: /foundry as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "@container (min-width: 14rem) {", "@container (min-width: 1rem) {", "fit: /lobby/admin as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "  min-height: 1.5rem;\n  margin-top: 0.375rem;\n", "  margin-top: 0.375rem;\n", "fit: /minecraft/admin as a Member fits 320 by 640 with 16 px text"],
@@ -115,12 +118,16 @@ const MUTATIONS = [
   [STYLES, ".la-writer select {\n  width: 100%;\n", ".la-writer select {\n", "fit: /lobby/admin as a Member fits 320 by 640 with 16 px text"],
   [STYLES, ".la-recap {\n  overflow-wrap: anywhere;\n}", "", "recap: the card and its questions fit 320 by 640 with 32 px text"],
   [STYLES, "  align-items: flex-start;\n  padding-block: 0.75rem;\n", "  align-items: flex-start;\n  min-height: 0;\n", "recap: the card's controls and every answer are at least 2.75rem tall"],
-  [`${LOBBY}/RecapCard.tsx`, '<button ref={save} className="quiet-button"', '<button ref={save} className="tactile"', "recap: Add Member is the one custard control"],
+  [`${GROUP}/GroupSettings.tsx`, '<button ref={save} className="quiet-button"', '<button ref={save} className="tactile"', "recap: Add Member is the one custard control"],
   [`${LOBBY}/Admin.tsx`, "held={pending !== null}", "held={false}", "recap: the card waits while a grant is on its way"],
-  [`${LOBBY}/Admin.tsx`, "          followRecap(answer.roster);", "          if (!before) followRecap(answer.roster);", "recap: the group is read again after a grant"],
+  [`${LOBBY}/Admin.tsx`, "          followRecap(choicesOf(answer.roster));", "          if (!before) followRecap(choicesOf(answer.roster));", "recap: the group is read again after a grant"],
   [`${LOBBY}/Admin.tsx`, '    if (!begin({ kind: "recap" })) return;\n', "", "recap: the list waits while the card saves"],
-  [`${LOBBY}/useRecap.ts`, "    await read();\n    return answer.why;", "    show(before);\n    return answer.why;", "recap: a lost save is said only with what the site has"],
-  [`${LOBBY}/recap.ts`, "if (!g) return \"If they write", "if (!g) return \"They write", "recap: Remove and the Foundry tick ask conditionally when the group can't be read"],
+  [`${GROUP}/groupRequests.ts`, "      await read();\n      return answer.why;", "      show(before);\n      return answer.why;", "recap: a lost save is said only with what the site has"],
+  [`${LOBBY}/recap.ts`, "If they’re the Foundry group’s writer", "They’re the Foundry group’s writer", "recap: Remove and the Foundry tick ask conditionally when the group can't be read"],
+  [`${GROUP}/group.ts`, "group.roster.map((email)", "group.roster.filter((email) => email !== group.writer).map((email)", "recap: control, a Foundry Admin outside the group sees the roster and shared draft"],
+  ["web/src/foundry/recap.ts", 'if (desk.save.kind !== "kept") return { ...next, save: { kind: "conflict" } };', "", "recap: the writer's save and the admin's unsaved words survive a conflict"],
+  ["web/src/foundry/RecapSections.tsx", '{(writer.kind === "open" || writer.kind === "unread") && (', '{group.group !== null && (writer.kind === "open" || writer.kind === "unread") && (', "recap: a group failure leaves joining, Start and the draft alone"],
+  ["web/src/foundry/recap.ts", "settings: !read.admin", "settings: false", "recap: a late group answer cannot restore the roster after admin access ends"],
   // The build as it is without the groups, then with React in a file of its own.
   [GROUPS, "if (users.length === 1 && !users[0]!.isEntry) return null;", "if (users.length > 0) return null;", "first: /minecraft/admin waits for at most five files at once"],
   [GROUPS, '?.[1] ?? "index";', '?.[1] ?? "react";', "first: /minecraft/admin waits for at most five files at once"],
@@ -252,7 +259,8 @@ const MUTATIONS = [
   [TABLE, 'if (id.includes("@") && !ADDRESS.test(id.slice(id.lastIndexOf("#") + 1)))', "if (false)", "table: refuses a calendar whose key holds a real address"],
   [TABLE, 'for (const name of ["email", "owner"])', "for (const name of [])", "table: refuses a session of a real address"],
   [TABLE, "for (const member of (record.members && record.members.SS) || [])", "for (const member of [])", "table: refuses a co-editor with a real address"],
-  [TABLE, "if (record.writer && !ADDRESS.test(", "if (false && !ADDRESS.test(", "table: refuses a recap whose writer has a real address"],
+  [TABLE, '["writer", "publisher"]', '["publisher"]', "table: refuses a recap whose writer has a real address"],
+  [TABLE, '["writer", "publisher"]', '["writer"]', "table: refuses a recap whose publisher has a real address"],
   [TABLE, "const records = actions.map((action) => [action.id, action.after()]);\n    for (const [id, record] of records) keep(id, record);", "for (const action of actions) keep(action.id, action.after());", "table: a refused transaction changes nothing"],
   [TABLE, ".sort((a, b) => (order(a) < order(b) ? -1 : 1))", ".sort()", "table: a Scan answers in the order of the keys' SHA-1 digests"],
   [TABLE, "if (from >= 0 && from + limit < ids.length) answer.LastEvaluatedKey", "if (false) answer.LastEvaluatedKey", "table: a Scan answers a few items a page, and says there are more"],

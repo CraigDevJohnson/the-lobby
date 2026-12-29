@@ -534,8 +534,9 @@ function mayBeKept(record) {
   for (const member of (record.members && record.members.SS) || []) {
     if (!ADDRESS.test(member.slice(member.lastIndexOf("#") + 1))) throw real();
   }
-  if (record.writer && !ADDRESS.test(String(record.writer.S).replace(/^.*#/s, ""))) throw real();
-  if (record.publisher && !ADDRESS.test(String(record.publisher.S).replace(/^.*#/s, ""))) throw real();
+  for (const name of ["writer", "publisher"]) {
+    if (record[name] && !ADDRESS.test(String(record[name].S).replace(/^.*#/s, ""))) throw real();
+  }
 }
 
 // One write, read into what it checks and what it does. Nothing is changed
