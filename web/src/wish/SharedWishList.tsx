@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ToolGlyph } from "../glyphs";
 import { ToolFooter } from "../ToolChrome";
 import { loadShared, setSharedPurchase, tokenFrom, type Answer, type Problem, type PurchaseChange, type SharedList, type Wish } from "./api";
+import { BlankTag, Presents } from "./art";
+import { purchaseMove, type RowOutcome } from "./motion";
+import { usePresents } from "./Moves";
 import { ExternalWishLists } from "./StoreLogo";
-import { purchaseOutcome, type Outcome } from "./purchases";
+import { purchaseOutcome } from "./purchases";
 import { refreshedVisit, returningVisit } from "./storeVisit";
 import { ListNotes, WishCollection } from "./WishCollection";
 
@@ -41,6 +43,7 @@ export function SharedWishList() {
   const [opening, setOpening] = useState(true);
   const [name, setName] = useState<string | null>(null);
   const checking = token === undefined || (token !== null && opening);
+  const { presentsRef } = usePresents(name !== null);
   useEffect(() => {
     const read = () => setToken(tokenFrom(window.location.hash));
     read();
@@ -57,8 +60,8 @@ export function SharedWishList() {
       </header>
       <main className="wish-main wish-shared" aria-busy={checking ? true : undefined}>
         <div className="wish-opening">
-          <span className="wish-opening-icon"><ToolGlyph glyph="gift" /></span>
           <h1 id="wish-shared-heading">{name ? `${name}’s wish list` : "Shared wish list"}</h1>
+          <Presents ref={presentsRef} />
         </div>
         <noscript><p>Turn on JavaScript to open this list.</p></noscript>
         {token === undefined && <Checking />}
@@ -153,16 +156,20 @@ function OpenList({ token, onChecking, onName }: {
     window.scrollTo(0, back.top);
   }, [view]);
 
-  async function purchase(wish: Wish, change: PurchaseChange): Promise<Outcome> {
+  async function purchase(wish: Wish, change: PurchaseChange): Promise<RowOutcome> {
     const started = current.current;
     const sending = setSharedPurchase(token, wish.id, change);
     purchasing.current = sending;
     const answer = await sending;
-    if (started === current.current) {
+    const latest = started === current.current;
+    if (latest) {
       if (answer.kind === "ok") setView(answer);
       else refresh();
     }
-    return purchaseOutcome(wish, change, answer.kind === "ok" ? null : answer);
+    return {
+      ...purchaseOutcome(wish, change, answer.kind === "ok" ? null : answer),
+      move: latest && answer.kind === "ok" ? purchaseMove(wish, answer.value.wishes) : undefined,
+    };
   }
 
   if (view.kind === "problem") return <SharedProblem problem={view} retry={recheck} />;
@@ -176,7 +183,12 @@ function OpenList({ token, onChecking, onName }: {
           <>
             <ExternalWishLists links={list.links} />
             <ListNotes notes={list.notes} headingLevel="h2" />
-            {list.wishes.length === 0 && list.links.length === 0 && <p className="wish-empty">This list has no wishes yet.</p>}
+            {list.wishes.length === 0 && list.links.length === 0 && (
+              <>
+                <BlankTag />
+                <p className="wish-empty">This list has no wishes yet.</p>
+              </>
+            )}
             {hidden && <p className="wish-hint">This is your list, so purchase marks are hidden.</p>}
             {list.wishes.length > 0 && !hidden && (
               <p className="wish-hint">
