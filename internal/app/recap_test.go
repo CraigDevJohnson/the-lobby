@@ -1720,6 +1720,100 @@ func TestRecapFoundryAdminKeepsWhoTheyAreNotShown(t *testing.T) {
 	holdsPlaces("an invitation that ended", juniper, marlow)
 }
 
+// Settings read while someone in the group has no Foundry don't show them, so
+// a save made from that read once they have it again would drop them.
+func TestRecapRefusesSettingsReadBeforeFoundryCameBack(t *testing.T) {
+	s := newRecapSite(t)
+	settings := func() groupAnswer {
+		t.Helper()
+		var out groupAnswer
+		if got := s.ask(quill, getFoundryGroup, store.RecapCard{}); got.status != http.StatusOK || json.Unmarshal([]byte(got.body), &out) != nil {
+			t.Fatalf("the settings: %s", got)
+		}
+		return out
+	}
+	save := func(form groupAnswer) recapAnswer {
+		t.Helper()
+		return s.post(quill, recap.FoundryGroupPath, map[string]any{"revision": form.Revision, "name": "Bell Road", "members": form.Members, "writer": form.Writer, "campaign": form.Campaign})
+	}
+	loses := func(who string) { s.grant(who, "foundry", false) }
+	neverHad := func(string) {}
+	invitedAgain := func(who string) {
+		if err := s.st.PutMember(context.Background(), store.Member{Email: who, Tools: []string{"minecraft"}, Generation: "second"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	everyone := []string{juniper, marlow, tamsin, okon}
+	for name, c := range map[string]struct {
+		places  []string
+		who     string
+		without func(who string) // how they come to have no Foundry
+		given   string           // the Tool that gives it to them
+		inGroup bool
+	}{
+		"the writer":                     {everyone, juniper, loses, "foundry", true},
+		"the writer, who has no place":   {[]string{marlow}, juniper, loses, "foundry", true},
+		"a player":                       {everyone, marlow, loses, "foundry", true},
+		"a player, with Foundry Admin":   {everyone, marlow, loses, "foundry-admin", true},
+		"a player who never had Foundry": {everyone, okon, neverHad, "foundry", true},
+		"a Member outside the group":     {everyone, bexley, loses, "foundry", false},
+		"a player since invited again":   {everyone, okon, invitedAgain, "foundry", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s.lanternRoad(store.RecapDraft)
+			if got := s.changeGroup("Lantern Road", c.places, juniper); got.status != http.StatusOK {
+				t.Fatal(got)
+			}
+			c.without(c.who)
+			form, before := settings(), s.stored()
+			if form.Writer == c.who || slices.Contains(form.Members, c.who) {
+				t.Fatalf("the settings show %s without Foundry: %+v", c.who, form)
+			}
+			s.grant(c.who, c.given, true)
+
+			if c.inGroup {
+				before.Revision++
+			}
+			if now := s.stored(); !reflect.DeepEqual(now, before) {
+				t.Errorf("Foundry given: the store keeps %+v, want %+v", now, before)
+			}
+			got := save(form)
+			if !c.inGroup {
+				if now := s.stored(); got.status != http.StatusOK || now.Name != "Bell Road" || now.Writer != before.Writer || now.Draft != before.Draft {
+					t.Errorf("a save the grant has no part in: %s, and the store keeps %+v", got, now)
+				}
+				return
+			}
+			s.wantCode("a save from before", got, "409 conflict")
+			if now := s.stored(); !reflect.DeepEqual(now, before) {
+				t.Errorf("a save from before: the store keeps %+v, want %+v", now, before)
+			}
+
+			if got := save(settings()); got.status != http.StatusOK {
+				t.Errorf("a save from now: %s", got)
+			}
+			before.Name = "Bell Road"
+			before.Revision++
+			if now := s.stored(); !reflect.DeepEqual(now, before) {
+				t.Errorf("a save from now: the store keeps %+v, want %+v", now, before)
+			}
+		})
+	}
+}
+
+// Giving Foundry makes no record for a group that has none.
+func TestRecapFoundryGivenBeforeThereIsAGroup(t *testing.T) {
+	s := newRecapSite(t)
+	s.people(map[string][]string{recapOwner: {"lobby-admin"}, juniper: {"minecraft"}})
+	s.grant(juniper, "foundry", true)
+	if now := s.stored(); !reflect.DeepEqual(now, store.FoundryRecap{Group: store.RecapGroup}) {
+		t.Errorf("the store keeps %+v", now)
+	}
+	if got := s.changeGroup("Lantern Road", []string{juniper}, juniper); got.status != http.StatusOK || s.stored().Revision != 1 {
+		t.Errorf("the group's first save: %s", got)
+	}
+}
+
 func TestRecapRosterIsWhoHoldsFoundryNow(t *testing.T) {
 	s := newRecapSite(t)
 	s.lanternRoad(store.RecapPublished)
