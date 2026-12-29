@@ -34,8 +34,6 @@ const BEN = "ben@example.test";
 const CAT = "cat@example.test";
 const DOT = "dot@example.test";
 
-// Lobby Admin's list: the Owner, then A to Z. Cat can't open Foundry, and Dot
-// is a Foundry Admin.
 const LISTED: Choice[] = [
   { email: OLA, foundry: true, admin: false },
   { email: AMY, foundry: true, admin: false },
@@ -134,8 +132,6 @@ test("a save that names another writer, or none, asks about exactly what the sit
     assert.equal(asks(group({ draft: false }), form({ writer: "" })), `${start}the published card comes down. It can’t be undone.`);
     assert.equal(asks(group({ published: false }), form({ writer: "" })), `${start}the draft is deleted. It can’t be undone.`);
     assert.equal(asks(group({ published: false, draft: false }), form({ writer: BEN })), "");
-    // A Foundry Admin can write for a group with no writer, and naming its
-    // first one takes that away too.
     assert.equal(
       asks(group({ writer: "" }), form({ writer: BEN })),
       "Save the group? ben@example.test becomes the writer, so the published card comes down and the draft is deleted. It can’t be undone.",
@@ -155,9 +151,7 @@ test("a writer who loses only their place is asked about by what could come down
   assert.equal(asks(group(), form({ members: [BEN] })), `${out} The draft stays.`);
   assert.equal(asks(group({ draft: false }), form({ members: [BEN] })), out);
   assert.equal(asks(group({ published: false }), form({ members: [BEN] })), "");
-  // A place that was gone before takes nothing now.
   assert.equal(asks(group({ members: [BEN] }), form({ members: [BEN], name: "Lantern crew" })), "");
-  // Dot writes without a place. The Foundry page isn't told that of anyone.
   const dots = group({ members: [AMY, DOT], writer: DOT });
   assert.equal(asks(dots, form({ writer: DOT })), "");
   assert.match(saveQuestion(dots, form({ writer: DOT }), ADMIN.choices({ ...dots, roster: [AMY, BEN, DOT] }), "admin"), /^Save the group\? dot@example\.test is the writer/);
@@ -186,7 +180,6 @@ test("a save the site refused or may have made says so beside what the site has 
     for (const why of ["conflict", "not_member"] as const) assert.match(refusedLine(why, by), /nothing was saved.*This is what the site has now\.$/i);
     for (const why of ["unsure", "lost"] as const) assert.match(refusedLine(why, by), /^We couldn’t tell whether.*This is what the site has now\.$/);
   }
-  // The site doesn't tell a Foundry Admin whether that was a Member.
   assert.doesNotMatch(refusedLine("not_member", "admin"), /Member|removed/);
   // While the group can't be read, nothing is claimed about the save.
   assert.equal(unreadLine(false), "We couldn’t read the group just now.");

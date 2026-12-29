@@ -1,8 +1,3 @@
-// What Lobby Admin says of the Foundry recap in the Members' rows (#402,
-// #465): who writes it, and what a change to a Member takes away from it. The
-// group's own settings are in recapGroup, which the Foundry page shares. The
-// site never says who published the card, so where that decides what comes
-// down, these say what happens if it was that Member.
 import { listOf, type Choice, type Group } from "../recapGroup/group.ts";
 import type { Member, Roster } from "./members";
 
@@ -12,7 +7,6 @@ export const FOUNDRY = "foundry";
 
 const isFoundryAdmin = (m: Member) => m.tools.includes("foundry-admin");
 
-// The Members list as the group's form offers it.
 export const choicesOf = (r: Roster): Choice[] =>
   r.members.map((m) => ({ email: m.email, foundry: m.tools.includes(FOUNDRY), admin: isFoundryAdmin(m) }));
 

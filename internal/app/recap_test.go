@@ -343,13 +343,10 @@ func shownTo(c store.RecapCard, writer bool) string {
 	return `{"recap":` + asJSON(cardBody(c)) + `}`
 }
 
-// shownToAdmin is a Foundry Admin's answer with this card.
 func shownToAdmin(c store.RecapCard) string {
 	return `{"recap":` + asJSON(cardBody(c)) + `,"writer":true,"admin":true}`
 }
 
-// groupAnswer is the group's settings as a page gets them. Roster is nil on
-// the Owner's route, where the answer has no such key.
 type groupAnswer struct {
 	Name      string    `json:"name"`
 	Members   []string  `json:"members"`
@@ -470,7 +467,6 @@ func TestRecapRoutesRefuseWhoeverTheyAreNotFor(t *testing.T) {
 		}
 		s.wantCode("a Visitor "+route, s.ask(visitor, route, store.RecapCard{}), "401 signed_out")
 	}
-	// Each way to manage the group has its own grant.
 	for _, route := range []string{getGroup, postGroup} {
 		for _, who := range recapAdmins {
 			s.wantCode(who+" "+route, s.ask(who, route, store.RecapCard{}), "403 no_access")
@@ -674,7 +670,6 @@ func TestRecapFailureSaysTheSameToEveryone(t *testing.T) {
 		for _, who := range recapAdmins {
 			s.want(who+" "+route, s.ask(who, route, store.RecapCard{}), http.StatusServiceUnavailable, failure)
 		}
-		// Anyone else is refused before the recap is read.
 		for _, who := range []string{juniper, marlow, bexley, okon, recapOwner} {
 			s.wantCode(who+" "+route, s.ask(who, route, store.RecapCard{}), "403 no_access")
 		}
@@ -922,7 +917,6 @@ func TestRecapInEveryMix(t *testing.T) {
 							want := groupAnswer{Name: "Lantern Road", Members: []string{other}, Writer: other, Published: published, Draft: true,
 								Revision: before.Revision, Campaigns: []string{}, Roster: &[]string{other, subject}}
 							if route == postFoundryGroup {
-								// The other player is the writer now, or still.
 								want.Name, want.Revision = "Bell Road", before.Revision+1
 								want.Published, want.Draft = published && !designated, !designated
 							} else {
@@ -994,14 +988,11 @@ func (s *recapSite) changeGroup(name string, emails []string, writer string) rec
 	return s.post(recapOwner, recap.GroupPath, map[string]any{"revision": s.stored().Revision, "name": name, "members": emails, "writer": writer})
 }
 
-// changeFoundryGroup is changeGroup on the Foundry page, by an admin who is
-// outside the group.
 func (s *recapSite) changeFoundryGroup(name string, emails []string, writer string) recapAnswer {
 	s.t.Helper()
 	return s.post(quill, recap.FoundryGroupPath, map[string]any{"revision": s.stored().Revision, "name": name, "members": emails, "writer": writer})
 }
 
-// grant gives or takes a Member's grant through Lobby Admin.
 func (s *recapSite) grant(email, tool string, granted bool) {
 	s.t.Helper()
 	if got := s.post(recapOwner, members.GrantPath, map[string]any{"email": email, "tool": tool, "granted": granted}); got.status != http.StatusOK {
@@ -1499,8 +1490,6 @@ func TestRequestLogKeepsRecapsOut(t *testing.T) {
 	}
 }
 
-// A Foundry Admin writes beside the named writer, and with no writer named,
-// whether or not they have a place in the group.
 func TestRecapIsWrittenByFoundryAdminsToo(t *testing.T) {
 	s := newRecapSite(t)
 	for _, who := range recapAdmins {
@@ -1529,8 +1518,6 @@ func TestRecapIsWrittenByFoundryAdminsToo(t *testing.T) {
 	}
 }
 
-// The draft, the card and the group's settings share a revision, so whoever
-// is behind is refused, whichever of them the other person changed.
 func TestRecapRefusesTheSecondOfTwoWriters(t *testing.T) {
 	s := newRecapSite(t)
 	for _, pair := range [][2]string{{juniper, quill}, {quill, juniper}, {tamsin, quill}} {
@@ -1561,7 +1548,6 @@ func TestRecapRefusesTheSecondOfTwoWriters(t *testing.T) {
 	}
 }
 
-// Decision 6: a card goes down with whoever published it, and with nobody else.
 func TestRecapIsWithdrawnWithTheAdminWhoPublishedIt(t *testing.T) {
 	s := newRecapSite(t)
 	for name, c := range map[string]struct {
@@ -1598,7 +1584,6 @@ func TestRecapIsWithdrawnWithTheAdminWhoPublishedIt(t *testing.T) {
 		}
 	}
 
-	// The grant that comes back does not bring the card with it.
 	s.lanternRoad(store.RecapDraft)
 	s.ask(quill, publish, store.RecapCard{}).draft(t)
 	s.grant(quill, "foundry-admin", false)
@@ -1606,8 +1591,6 @@ func TestRecapIsWithdrawnWithTheAdminWhoPublishedIt(t *testing.T) {
 	s.want("an admin again", s.recapFor(quill), http.StatusOK, noRecapAdmin)
 }
 
-// The group as a Foundry Admin gets it: okon has a place and no Foundry, and
-// the Owner has no Foundry either, so neither is in the answer.
 func TestRecapFoundryAdminNamesTheGroup(t *testing.T) {
 	s := newRecapSite(t)
 	s.lanternRoad(store.RecapPublished)
@@ -1625,7 +1608,6 @@ func TestRecapFoundryAdminNamesTheGroup(t *testing.T) {
 	s.want("a player who was added", s.recapFor(bexley), http.StatusOK, shownTo(recapSession11, false))
 	s.want("a player who left", s.recapFor(marlow), http.StatusOK, noRecap)
 
-	// Whoever can't be named is refused in the same words.
 	s.lanternRoad(store.RecapPublished)
 	s.st.FailCleanup(errors.New("the table did not answer"))
 	_ = s.st.DeleteMember(context.Background(), bexley)
@@ -1647,8 +1629,6 @@ func TestRecapFoundryAdminNamesTheGroup(t *testing.T) {
 	}
 }
 
-// A place or a writer without Foundry is not in a Foundry Admin's answer, so
-// a save made from that answer keeps them, and the draft with them.
 func TestRecapFoundryAdminKeepsWhoTheyAreNotShown(t *testing.T) {
 	s := newRecapSite(t)
 	untold := func(what string, got recapAnswer, hidden ...string) groupAnswer {
@@ -1693,7 +1673,6 @@ func TestRecapFoundryAdminKeepsWhoTheyAreNotShown(t *testing.T) {
 		t.Errorf("the writer comes back to %+v", out)
 	}
 
-	// Naming someone is a change of writer, whoever it was before.
 	s.grant(juniper, "foundry", false)
 	untold("another writer", s.changeFoundryGroup("Bell Road", []string{tamsin}, tamsin), juniper, okon)
 	holdsPlaces("another writer", juniper, okon, tamsin)
@@ -1701,7 +1680,6 @@ func TestRecapFoundryAdminKeepsWhoTheyAreNotShown(t *testing.T) {
 		t.Errorf("another writer: the store keeps %+v", now)
 	}
 
-	// A writer with no place is kept as that and given none.
 	s.lanternRoad(store.RecapDraft)
 	s.changeGroup("Lantern Road", []string{marlow}, okon)
 	untold("a writer outside the group", s.changeFoundryGroup("Bell Road", []string{marlow, bexley}, ""), okon)
@@ -1710,8 +1688,6 @@ func TestRecapFoundryAdminKeepsWhoTheyAreNotShown(t *testing.T) {
 		t.Errorf("a writer outside the group: the store keeps %+v", now)
 	}
 
-	// A place whose invitation ended is no Member's, so it goes as it does
-	// when the Owner saves.
 	s.lanternRoad(store.RecapDraft)
 	if err := s.st.PutMember(context.Background(), store.Member{Email: okon, Tools: []string{"minecraft"}, Generation: "second"}); err != nil {
 		t.Fatal(err)
@@ -1720,8 +1696,6 @@ func TestRecapFoundryAdminKeepsWhoTheyAreNotShown(t *testing.T) {
 	holdsPlaces("an invitation that ended", juniper, marlow)
 }
 
-// Settings read while someone in the group has no Foundry don't show them, so
-// a save made from that read once they have it again would drop them.
 func TestRecapRefusesSettingsReadBeforeFoundryCameBack(t *testing.T) {
 	s := newRecapSite(t)
 	settings := func() groupAnswer {
@@ -1747,8 +1721,8 @@ func TestRecapRefusesSettingsReadBeforeFoundryCameBack(t *testing.T) {
 	for name, c := range map[string]struct {
 		places  []string
 		who     string
-		without func(who string) // how they come to have no Foundry
-		given   string           // the Tool that gives it to them
+		without func(who string)
+		given   string
 		inGroup bool
 	}{
 		"the writer":                     {everyone, juniper, loses, "foundry", true},
@@ -1801,7 +1775,6 @@ func TestRecapRefusesSettingsReadBeforeFoundryCameBack(t *testing.T) {
 	}
 }
 
-// Giving Foundry makes no record for a group that has none.
 func TestRecapFoundryGivenBeforeThereIsAGroup(t *testing.T) {
 	s := newRecapSite(t)
 	s.people(map[string][]string{recapOwner: {"lobby-admin"}, juniper: {"minecraft"}})
@@ -1823,7 +1796,6 @@ func TestRecapRosterIsWhoHoldsFoundryNow(t *testing.T) {
 		Revision: s.stored().Revision, Campaigns: []string{}, Roster: &[]string{bexley, juniper, quill, tamsin}}
 	s.want("with a player being removed", s.ask(quill, getFoundryGroup, store.RecapCard{}), http.StatusOK, asJSON(want))
 
-	// The list is in no order, and may be behind the records it lists.
 	s.st.list = &[]store.Member{{Email: tamsin}, {Email: marlow, Tools: []string{"foundry"}}, {Email: okon, Tools: []string{"foundry"}}, {Email: bexley}, {Email: tamsin}}
 	want.Members, want.Writer, want.Roster = []string{tamsin}, "", &[]string{bexley, tamsin}
 	s.want("listed out of order", s.ask(quill, getFoundryGroup, store.RecapCard{}), http.StatusOK, asJSON(want))
@@ -1832,7 +1804,6 @@ func TestRecapRosterIsWhoHoldsFoundryNow(t *testing.T) {
 	s.want("nobody listed", s.ask(quill, getFoundryGroup, store.RecapCard{}), http.StatusOK, asJSON(want))
 }
 
-// Foundry Admin is taken, or someone's Foundry, while a request is on its way.
 func TestRecapAnswersAFoundryAdminAsTheyAreNow(t *testing.T) {
 	s := newRecapSite(t)
 	private := func(what string, got recapAnswer) {
@@ -1860,7 +1831,6 @@ func TestRecapAnswersAFoundryAdminAsTheyAreNow(t *testing.T) {
 	s.st.afterRead = taken(tamsin)
 	s.want("an admin who is now a player", s.recapFor(tamsin), http.StatusOK, shownTo(recapSession11, false))
 
-	// The change was saved, and its answer is still not theirs to have.
 	s.lanternRoad(store.RecapPublished)
 	was := s.stored().Revision
 	s.st.afterSet = taken(quill)
@@ -1881,8 +1851,6 @@ func TestRecapAnswersAFoundryAdminAsTheyAreNow(t *testing.T) {
 	}
 }
 
-// The settings are their own request: when the Members can't be listed, only
-// they fail.
 func TestRecapGroupFailureIsTheSettingsAlone(t *testing.T) {
 	s := newRecapSite(t)
 	const failure = `{"code":"unavailable","message":"the recap isn't available right now"}`
@@ -1904,7 +1872,6 @@ func TestRecapGroupFailureIsTheSettingsAlone(t *testing.T) {
 	}
 	s.wantCode("a player", s.ask(marlow, getFoundryGroup, store.RecapCard{}), "403 no_access")
 
-	// A save is made before its answer is, so sending it again meets it.
 	was := s.stored().Revision
 	s.want("a save", s.askAt(quill, postFoundryGroup, was, store.RecapCard{}), http.StatusServiceUnavailable, failure)
 	s.st.failList = nil

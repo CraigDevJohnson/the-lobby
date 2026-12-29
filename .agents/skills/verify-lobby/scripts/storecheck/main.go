@@ -226,7 +226,6 @@ func (p *pair) member(email string) store.Member {
 func (p *pair) tools() []string {
 	out := []string{}
 	for _, g := range grants {
-		// Half the Members are no Foundry Admin, so the recap has players too.
 		if p.r.Intn(8) > 0 && (g != store.FoundryAdminGrant || p.r.Intn(2) == 0) {
 			out = append(out, g)
 		}
@@ -717,8 +716,6 @@ func (p *pair) recap(email string) {
 	}
 }
 
-// forgetPublisher leaves the table's record as one from before it kept who
-// published the card, who was then always the writer.
 func (p *pair) forgetPublisher(group string) {
 	_, err := p.client.UpdateItem(p.ctx, &dynamodb.UpdateItemInput{TableName: aws.String(p.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: "recap#" + group}},
 		UpdateExpression: aws.String("REMOVE #publisher"), ExpressionAttributeNames: map[string]string{"#publisher": "publisher"}})
@@ -782,7 +779,6 @@ type keptRecord struct {
 	Revision  int64            `dynamodbav:"revision"`
 }
 
-// memberOf is how the table keeps a membership.
 func memberOf(m store.RecapMember) string { return m.Generation + "#" + m.Email }
 
 func (k keptRecord) String() string {
@@ -834,8 +830,6 @@ func gapCard(session int) store.RecapCard {
 	return store.RecapCard{Session: session, PlayedOn: "2026-12-12", LastDecision: "You kept the brass key.", Objective: "Reach the Hollow Bell.", OpenQuestion: "Who puts out the lanterns?"}
 }
 
-// gaps runs a competing write after the table read and before the
-// transaction that changes a grant or the group.
 func (p *pair) gaps(options dynamodb.Options) string {
 	gap := &between{kind: "recap"}
 	options.HTTPClient = gap
@@ -979,7 +973,6 @@ func (p *pair) gaps(options dynamodb.Options) string {
 		m.Tools = []string{store.FoundryGrant, store.FoundryAdminGrant}
 		return m
 	}
-	// publish publishes the draft again, over any card, and follows the record.
 	publish := func(by store.Member, read *store.FoundryRecap) error {
 		next, err := p.dynamo.PublishFoundryRecap(p.ctx, placeOf(by), *read, at)
 		if err == nil {
@@ -987,12 +980,8 @@ func (p *pair) gaps(options dynamodb.Options) string {
 		}
 		return err
 	}
-	// The writer or an admin with no place in the group publishes after the
-	// read, while one of them loses the grant they write by. The write finds
-	// another publisher than it read, and reads again. The card goes with its
-	// own publisher alone.
 	for i, c := range []struct {
-		card, by, loses string // whose card is up, who publishes, who loses the grant
+		card, by, loses string
 		stays           bool
 		moves           int64
 	}{
@@ -1027,7 +1016,6 @@ func (p *pair) gaps(options dynamodb.Options) string {
 			fail(scene, "%v and %v after %d transactions, and the table keeps %v, from revision %d", published, err, gap.sent, kept, read.Revision)
 		}
 	}
-	// The admin who published saves after every read.
 	if _, _, read, ok := stage("admin-saves", true); ok {
 		who, saves := admin(store.Member{Email: "admin-saves-admin@example.test", Generation: "gap", AddedAt: added}), 0
 		err := errors.Join(p.dynamo.CreateMember(p.ctx, who), publish(who, &read))
@@ -1044,8 +1032,6 @@ func (p *pair) gaps(options dynamodb.Options) string {
 			fail("the admin who published saves after every read", "%v after %d transactions and %d saves, and the table keeps %v, from revision %d", err, gap.sent, saves, kept, read.Revision)
 		}
 	}
-	// The publisher may write as the named writer in the group, as an admin,
-	// or both. Make a change to one right while the other is being taken.
 	for _, c := range []struct {
 		scene                 string
 		groupFirst, keepsCard bool
@@ -1100,9 +1086,6 @@ func (p *pair) gaps(options dynamodb.Options) string {
 		}
 		gap.then = nil
 	}
-	// Foundry comes back to someone while an admin saves after every read, and
-	// while the Owner gives them a place or takes it. The settings read while
-	// they had no Foundry are then behind, if they have a part in the group.
 	for _, scene := range []string{"writer-returns", "player-returns", "given-a-place", "loses-the-place"} {
 		writer, player, read, ok := stage(scene, false)
 		if !ok {

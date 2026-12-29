@@ -30,8 +30,6 @@ afterEach(async () => {
 
 type Call = { what: string; body: unknown; answer: (status: number, body?: unknown) => Promise<void>; drop: () => Promise<void> };
 
-// An answer is given even to a call that was given up, as a slow one can
-// arrive then too.
 function page<G extends Group>(route: Route<G>, { focused = false, refusable = true } = {}) {
   const calls: Call[] = [];
   mock.method(globalThis, "fetch", (_: string, init: RequestInit) =>
@@ -67,7 +65,6 @@ function page<G extends Group>(route: Route<G>, { focused = false, refusable = t
   };
 }
 
-// admin is a Foundry Admin's page with this group read.
 async function admin(g = group()) {
   const p = page(ADMIN);
   void p.requests.read();
@@ -97,7 +94,6 @@ test("a read or a save that answers after the settings went brings nothing back"
   assert.deepEqual(saving.held(), START);
   assert.deepEqual(saving.asked(), ["POST"]);
 
-  // A save whose answer sends the page to read again is not followed up.
   const refused = await admin();
   void refused.requests.save(form(refused));
   refused.requests.forget();
@@ -131,7 +127,6 @@ test("a refusal drops the group and says so to a page that can lose it", async (
     assert.equal(saving.timesLost(), 1);
     assert.deepEqual(saving.asked(), ["POST"]);
   }
-  // Lobby Admin says that of the whole page, and here offers Check again.
   const owner = page(OWNER, { refusable: false });
   void owner.requests.read();
   await owner.last().answer(403, NO_ACCESS);
@@ -213,7 +208,6 @@ test("this page's own change to the draft or card moves the group on without a r
 test("a change someone else made is read, under the edits already in the form", async () => {
   const p = await admin();
   p.requests.edit({ name: "Lantern crew" });
-  // The draft's answer is over revision 8, which this page never had.
   p.requests.heard({ revision: 9, published: true, draft: true }, 8);
   assert.deepEqual(p.asked(), ["GET"]);
   await p.last().answer(200, group({ members: [AMY, BEN], revision: 9 }));
@@ -239,7 +233,6 @@ test("someone who left the list loses what was chosen for them, and the rest of 
   void p.requests.read();
   await p.last().answer(200, group({ roster: [AMY, DOT], revision: 8 }));
   assert.deepEqual(form(p), { name: "Lantern crew", members: [AMY, DOT], writer: AMY, campaign: null });
-  // Ben can open Foundry again, and starts with no place.
   void p.requests.read();
   await p.last().answer(200, group({ revision: 9 }));
   assert.deepEqual(form(p).members, [AMY, DOT]);

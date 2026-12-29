@@ -1,6 +1,3 @@
-// The group's requests, and what a page holds of the group's settings between
-// them. useGroup.ts shows it. The newest read or save is the only one whose
-// answer counts, and forget drops that one too.
 import { latestRead } from "../pageReads.ts";
 import { getGroup, listedEdits, NO_EDITS, refusedLine, savedLine, saveGroup, type Choice, type Edits, type Form, type Group, type Refusal, type Route } from "./group.ts";
 
@@ -24,18 +21,12 @@ export const START: Held<never> = { group: undefined, reading: false, edits: NO_
 
 export type Page<G extends Group> = {
   show: (held: Held<G>) => void;
-  // Called before an answer is shown. "line": what a save did replaces what
-  // was pressed. "title": what had focus may go. It says whether focus was in
-  // the settings.
   refocus: (to: "line" | "title") => boolean;
-  // The site refused this Member the group. Without it, that is a group the
-  // page can't read.
   lost?: () => void;
 };
 
 export function createGroupRequests<G extends Group>(route: Route<G>, page: Page<G>) {
   let held: Held<G> = START;
-  // The newest revision this page has heard of from the draft's answers.
   let newest = 0;
   const latest = latestRead();
 
@@ -77,7 +68,6 @@ export function createGroupRequests<G extends Group>(route: Route<G>, page: Page
       return null;
     }
     const group = got === "lost" ? null : got;
-    // It was read before a change this page has made since.
     if (group && group.revision < newest) return read();
     show(group);
     return group;
@@ -121,10 +111,6 @@ export function createGroupRequests<G extends Group>(route: Route<G>, page: Page
       await read();
       return answer.why;
     },
-    // heard takes what the draft's answer says of the same record. When this
-    // page's own change moved it on from the group on screen, nothing else in
-    // the group has changed. Otherwise the group is read again, unless a read
-    // is on its way, which looks at newest when it answers.
     heard(now: { revision: number; published: boolean; draft: boolean }, from?: number) {
       newest = now.revision;
       const { group } = held;

@@ -7,7 +7,6 @@ import { choicesOf, foundryAsk, mayWrite, removalEnds, takesCardDown, writerLine
 
 const member = (email: string, ...tools: string[]): Member => ({ email, tools, addedAt: null, lastHere: null, devices: 0 });
 
-// Cat can't open Foundry, and Dot is a Foundry Admin.
 const OLA = member("ola@example.test", "lobby-admin", "foundry");
 const AMY = member("amy@example.test", "foundry");
 const BEN = member("ben@example.test", "foundry");

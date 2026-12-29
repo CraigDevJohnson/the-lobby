@@ -64,9 +64,7 @@ function page() {
     requests,
     settings,
     group: () => group,
-    // The group's form as it stands.
     form: () => formOf(group.group!, group.edits, ADMIN.choices(group.group!)),
-    // The newest call of this kind that is still without an answer.
     to(what: string) {
       const call = calls.findLast((c) => c.what === what && !c.answered);
       assert.ok(call, `${what} was not asked`);
@@ -352,8 +350,6 @@ test("a refusal waiting to retry cannot fetch a draft after the writer role is g
   assert.equal(p.recap().writer.kind, "none");
 });
 
-// ---- the group's settings ----
-
 const AMY = "amy@example.test";
 const BEN = "ben@example.test";
 const groupAt = (revision: number, over: Partial<AdminGroup> = {}): AdminGroup => ({
@@ -371,8 +367,6 @@ const groupAt = (revision: number, over: Partial<AdminGroup> = {}): AdminGroup =
 const admits = (card: typeof SESSION_11 | null = null) => ({ recap: card, writer: true, admin: true });
 const NO_ACCESS = [403, refusal("no_access")] as const;
 
-// admin is a page whose Member is a Foundry Admin, with this draft and the
-// group at the same revision read.
 async function admin(draft: Draft, card: typeof SESSION_11 | null = null) {
   const p = page();
   void p.requests.read();
@@ -473,7 +467,6 @@ test("when the group's own route refuses, the page asks who this is and leaves t
   assert.equal(p.recap().settings, "ended");
   assert.deepEqual(p.group(), NOT_ASKED);
   assert.deepEqual(p.asked(), ["GET /group", "GET /"]);
-  // The two answers can cross a change to the grant.
   await p.last().answer(200, admits());
   await p.to("GET /draft").answer(200, wire(draftOf(SESSION_12, 3)));
   assert.equal(p.desk().draft.revision, 3);
@@ -491,7 +484,6 @@ test("the page's own save and publish move the group on without a read, and keep
   const p = await admin(draftOf(SESSION_12, 3));
   p.settings.edit({ name: "Lantern crew" });
   p.requests.edit("objective", "Find the chapel.");
-  // The group's save waits for the words that are about to go.
   await p.requests.saveGroup(p.form());
   await pause(800);
   await p.last().answer(200, wire(draftOf(objective("Find the chapel."), 4)));
@@ -521,7 +513,6 @@ test("naming another writer saves alone, and then the page reads the card and dr
   const p = await admin(draftOf(SESSION_12, 3, PUBLISHED), SESSION_12);
   p.settings.edit({ writer: BEN });
   void p.requests.saveGroup(p.form());
-  // Words typed meanwhile wait, and so do Publish, Withdraw and a second save.
   p.requests.edit("objective", "Find the chapel.");
   await pause(5000);
   await p.requests.withdraw();
@@ -533,7 +524,6 @@ test("naming another writer saves alone, and then the page reads the card and dr
   await p.last().answer(200, admits());
   assert.deepEqual(p.recap().players, { kind: "none" });
   await p.last().answer(200, wire(draftOf(EMPTY_CARD, 4, WITHDRAWN)));
-  // The draft those words were over is gone, so whether they stay is asked.
   assert.equal(p.desk().save.kind, "conflict");
   assert.equal(p.desk().form.objective, "Find the chapel.");
   assert.deepEqual(p.asked(), ["POST /group", "GET /", "GET /draft"]);

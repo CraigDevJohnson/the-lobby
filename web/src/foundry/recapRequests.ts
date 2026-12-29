@@ -1,9 +1,7 @@
 // The recap's requests (ADR 0023), kept apart from the status so that neither
 // waits for the other. It holds the recap's state, sends one change at a time
 // with the revision that the page last read, and reads the draft again after
-// a conflict or a lost answer. recap.ts decides what each answer means. A
-// Foundry Admin's page has the group's settings too, which are part of the
-// same record and have requests of their own (recapGroup/groupRequests.ts).
+// a conflict or a lost answer. recap.ts decides what each answer means.
 import { latestRead, pageRead } from "../pageReads.ts";
 import type { AdminGroup, Form as GroupForm } from "../recapGroup/group.ts";
 import type { GroupRequests } from "../recapGroup/groupRequests.ts";
@@ -65,9 +63,6 @@ type GroupLink = Pick<GroupRequests<AdminGroup>, "read" | "save" | "forget" | "h
 
 export function createRecapRequests(show: (recap: Recap) => void, group: GroupLink) {
   let recap = START;
-  // Whether the recap's answer may open the group's settings. It may not until
-  // the page knows whose answer it is, nor once the group's own route has
-  // refused them, until the next visit.
   let admits = false;
   // The newest read of the players' card, and the newest read of the draft or
   // change to it. An older answer that arrives late is dropped.
@@ -83,14 +78,10 @@ export function createRecapRequests(show: (recap: Recap) => void, group: GroupLi
     show(recap);
   };
 
-  // tell keeps the group's settings at the draft's revision. from is the one
-  // that this page's own change was made over.
   const tell = ({ card, standing, revision }: Draft, from?: number) => {
     if (manages(recap)) group.heard({ revision, published: standing.kind === "published", draft: !isEmpty(card) }, from);
   };
 
-  // A visit reads the group again as well as the card. Any other read of the
-  // card asks for the group only when its answer opens the settings.
   const readPlayers = async (visit = false): Promise<RecapRead | null> => {
     const signal = playersRequest.start();
     let read = await getRecap(signal);
@@ -162,8 +153,6 @@ export function createRecapRequests(show: (recap: Recap) => void, group: GroupLi
     settled(outcome, revision);
   };
 
-  // The group's save can take the card down and delete the draft, so both are
-  // read again after it, whatever came of it.
   const saveGroup = async (form: GroupForm) => {
     if (!canSaveGroup(recap)) return;
     clearTimeout(timer);
@@ -176,15 +165,12 @@ export function createRecapRequests(show: (recap: Recap) => void, group: GroupLi
   };
 
   return {
-    // For a page that knows who it is for.
     read() {
       admits = true;
       return read(true);
     },
-    // For one that doesn't. The writer's part and the settings need an owner.
     readPlayers: () => readPlayers(),
     saveGroup,
-    // The group's route refused this Member, who may still be the writer.
     async groupLost() {
       admits = false;
       apply({ type: "group-lost" });

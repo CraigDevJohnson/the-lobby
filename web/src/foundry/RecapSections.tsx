@@ -139,8 +139,6 @@ function Ended({ children }: { children: string }) {
   );
 }
 
-// The group's settings, in the form that Lobby Admin has. They save one at a
-// time with the draft and the card, which are part of the same record.
 function Settings({ recap, group, requests }: { recap: Recap; group: GroupHeld<AdminGroup>; requests: RecapRequests }) {
   const saving = recap.settings === "saving";
   return (
@@ -164,7 +162,6 @@ function Settings({ recap, group, requests }: { recap: Recap; group: GroupHeld<A
   );
 }
 
-// held says that a save of the group is on its way, which the card waits for.
 function Writing({ writer, held, requests }: {
   writer: Extract<Writer, { kind: "open" | "unread" }>;
   held: boolean;

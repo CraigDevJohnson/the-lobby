@@ -223,24 +223,15 @@ func (r FoundryRecap) Standing() RecapStanding {
 	return RecapDraft
 }
 
-// memberStanding is what a Member is to a recap. Each may do all that the one
-// before it may.
 type memberStanding int
 
 const (
-	// recapOutsider gets what a player gets when nothing is published.
 	recapOutsider memberStanding = iota
-	// recapPlayer has a place in the group, and reads the published card.
 	recapPlayer
-	// recapWriter is the player who reads and saves the draft, publishes and
-	// withdraws.
 	recapWriter
-	// recapAdmin holds Foundry Admin, and changes the group too.
 	recapAdmin
 )
 
-// standingOf is what m, their Member record as read, is to r. Everything that
-// decides who may do what with a recap asks it.
 func (r FoundryRecap) standingOf(m Member) memberStanding {
 	who := recapMemberOf(m)
 	switch {
@@ -268,9 +259,6 @@ func (r FoundryRecap) MayWrite(m Member) bool { return r.standingOf(m) >= recapW
 // not for this.
 func (r FoundryRecap) MayManage(m Member) bool { return r.standingOf(m) == recapAdmin }
 
-// writeNeed is the grants m has to hold to write r: the player grant alone for
-// the writer with a place in the group, and Foundry Admin's too for anyone
-// else.
 func (r FoundryRecap) writeNeed(m RecapMember) []string {
 	if r.MayWrite(Member{Email: m.Email, Generation: m.Generation, Tools: []string{FoundryGrant}}) {
 		return []string{FoundryGrant}
@@ -303,9 +291,6 @@ func (r FoundryRecap) guarded(publisher Member, now time.Time) FoundryRecap {
 	return r.dropShown(now)
 }
 
-// setGroup is r with these settings. Another writer, or none, takes the card
-// and the draft away, whoever they are from: the draft can hold what the next
-// writer must not read.
 func (r FoundryRecap) setGroup(to RecapGroupSettings, at time.Time) FoundryRecap {
 	was := r.Writer
 	r.Name, r.World, r.Members, r.Writer = tidied(to.Name, maxRecapName), to.World, recapMemberSet(to.Members), NewRecapMember(to.Writer.Email, to.Writer.Generation)
@@ -341,12 +326,6 @@ func (r FoundryRecap) withdraw(at time.Time) (FoundryRecap, error) {
 	return r, nil
 }
 
-// withoutGrant is r once a Member has lost one of Foundry's grants and is left
-// as now. It changes for the writer and the card's publisher alone, and only
-// once they can no longer write. The card goes if they published it. The
-// revision moves even when it stays or there is none, so that a save made from
-// the record as it was is refused. The draft, the writer and the places in the
-// group stay.
 func (r FoundryRecap) withoutGrant(now Member, at time.Time) FoundryRecap {
 	who := recapMemberOf(now)
 	if r.MayWrite(now) || r.Writer != who && r.Publisher != who {
@@ -359,9 +338,6 @@ func (r FoundryRecap) withoutGrant(now Member, at time.Time) FoundryRecap {
 	return r
 }
 
-// A Foundry Admin's settings leave out whoever has no Foundry. The revision
-// moves when m, who has a place or is the writer, gains it, so a save made
-// from settings that left m out can't drop them.
 func (r FoundryRecap) withFoundry(m RecapMember) FoundryRecap {
 	if r.Writer == m || r.has(m) {
 		r.Revision++
@@ -369,9 +345,7 @@ func (r FoundryRecap) withFoundry(m RecapMember) FoundryRecap {
 	return r
 }
 
-// withoutMember is r once m is no longer a Member. The card goes if m
-// published it, and the draft if m was the writer, since the next writer may
-// be a player.
+// withoutMember is r once m is no longer a Member.
 func (r FoundryRecap) withoutMember(m RecapMember, at time.Time) FoundryRecap {
 	if r.Writer != m && r.Publisher != m && !r.has(m) {
 		return r
@@ -404,8 +378,6 @@ type recapWrite struct {
 	refused    error
 }
 
-// cardChange is a change to the draft or the card. It names the grants itself,
-// so no caller can leave one out.
 func cardChange(by RecapMember, read FoundryRecap, change func(FoundryRecap) (FoundryRecap, error)) recapWrite {
 	editor := WishEditor{Email: by.Email, Generation: by.Generation, Need: read.writeNeed(by)}
 	w := recapWrite{fences: []recapFence{{member: editor, refused: ErrAccessChanged}}, read: read, next: read}
@@ -417,9 +389,6 @@ func cardChange(by RecapMember, read FoundryRecap, change func(FoundryRecap) (Fo
 	return w
 }
 
-// If a group edit takes the publisher out of the group, the card stays
-// only while they can still write as an admin. A change of writer has
-// already removed the card.
 func setRecapGroup(ctx context.Context, member func(context.Context, string) (Member, error), by WishEditor, read FoundryRecap, to RecapGroupSettings, at time.Time) (recapWrite, error) {
 	if to.World != "" && !recapWorldID.MatchString(to.World) {
 		return recapWrite{}, ErrInvalidWorld
@@ -486,8 +455,6 @@ func losesFoundry(read, m Member) bool {
 	})
 }
 
-// The stores ask this before losesFoundry. A Member who had no Foundry had no
-// card up, so losing Foundry Admin in the same change takes nothing down.
 func gainsFoundry(read, m Member) bool {
 	return !slices.Contains(read.Tools, FoundryGrant) && slices.Contains(m.Tools, FoundryGrant)
 }
@@ -698,18 +665,6 @@ func (d *Dynamo) recapAction(read, next FoundryRecap) (types.TransactWriteItem, 
 		ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, nil
 }
 
-// lostFoundry is the recap's part of a write that takes one of Foundry's
-// grants from a Member and leaves them as now, for the record as read. It
-// makes the change withoutGrant makes, and holds only what that change rests
-// on: whether they are the writer, with a place in the group or without, and
-// whether the published card is theirs. It never holds the revision, which the
-// writer and the admins move with every save. So no save fails its condition,
-// and a publish does only when it changes whose card is up. The change is then
-// tried again (recapWithMember), as it is when a write under way at the same
-// moment cancels the transaction. Taking the card away is one update that
-// names no draft, so the draft stays as it was last saved, and a card the
-// writer published after a read that showed none goes too. The record then
-// keeps the time that card was published as the time it went.
 func (d *Dynamo) lostFoundry(read FoundryRecap, now Member) (types.TransactWriteItem, error) {
 	if read.Revision == 0 {
 		// No record names nobody. It is held to there being none still.
@@ -723,13 +678,11 @@ func (d *Dynamo) lostFoundry(read FoundryRecap, now Member) (types.TransactWrite
 		if !read.has(who) {
 			condition = "#writer = :member AND NOT contains(#members, :member)"
 		}
-		// A card with no publisher recorded is the writer's.
 		theirs = "(attribute_not_exists(#publisher) OR #publisher = :member)"
 	}
 	update := "SET #kind = :kind"
 	switch {
 	case read.MayWrite(now):
-		// The writer, who needs no Foundry Admin. Whoever's card is up stays.
 	case next.Revision == read.Revision:
 		condition += " AND (attribute_not_exists(#shown) OR NOT " + theirs + ")"
 	case next.Shown != nil:
@@ -757,9 +710,6 @@ func (d *Dynamo) lostFoundry(read FoundryRecap, now Member) (types.TransactWrite
 		ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, nil
 }
 
-// Hold whether m has a place or is the writer, never the revision, so a draft
-// save cannot hold up the grant. The Owner naming m or taking them out
-// meanwhile makes the change retry against the new record.
 func (d *Dynamo) gainedFoundry(read FoundryRecap, m RecapMember) (types.TransactWriteItem, error) {
 	after := read.withFoundry(m)
 	if read.Revision == 0 {

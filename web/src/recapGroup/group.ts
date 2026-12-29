@@ -22,8 +22,6 @@ export type Group = {
   revision: number;
 };
 
-// A Foundry Admin's answer also names who they can choose. The Owner's page
-// has the Members list for that.
 export type AdminGroup = Group & { roster: string[] };
 
 const isTexts = (v: unknown): v is string[] => Array.isArray(v) && v.every((each) => typeof each === "string");
@@ -47,12 +45,8 @@ export function parseAdminGroup(raw: unknown): AdminGroup | null {
   return group && isTexts(roster) ? { ...group, roster } : null;
 }
 
-// Someone the form offers: whether they can open Foundry, and whether they are
-// a Foundry Admin. admin is undefined where the page isn't told.
 export type Choice = { email: string; foundry: boolean; admin?: boolean };
 
-// Who is changing the group, and the route that answers them. choices is
-// there when the answer itself says who can be chosen.
 export type Route<G extends Group> = {
   by: "owner" | "admin";
   path: string;
@@ -138,8 +132,6 @@ export function saveQuestion(g: Group, form: Form, choices: Choice[], by: Route<
     return `Save the group? ${who}, so ${what}. It can’t be undone.`;
   }
   if (!g.writer) {
-    // The Owner's save also clears a writer who isn't a Member now, whom the
-    // answer leaves out. A Foundry Admin's keeps one it wasn't told of.
     return by === "owner" ? `Save the group? If the last writer isn’t a Member any more, ${what}. It can’t be undone.` : "";
   }
   const losesPlace = g.members.includes(g.writer) && !form.members.includes(g.writer);
@@ -186,8 +178,7 @@ export const standingLine = (g: Group) => (g.published ? "A card is published." 
 // The note beside a Member whose place in the group reads nothing yet.
 export const placeNote = (c: Choice) => (c.foundry ? "" : "Can’t open Foundry yet");
 
-// Why the Member the form names can't write yet, or "" when they can. A
-// Foundry Admin writes without a place in the group.
+// Why the Member the form names can't write yet, or "" when they can.
 export function writerNote(form: Form, choices: Choice[]): string {
   const c = choices.find((each) => each.email === form.writer);
   if (!c) return "";
@@ -197,8 +188,6 @@ export function writerNote(form: Form, choices: Choice[]): string {
   return lacks && `${c.email} can’t write yet. They need ${lacks}.`;
 }
 
-// "lost" is a Member who is signed out or without the grant now, and null a
-// site that couldn't say.
 export async function getGroup<G extends Group>(route: Route<G>, signal: AbortSignal): Promise<G | "lost" | null> {
   const got = await pageRead(route.path, { signal, timeoutMs: 10_000 });
   if (got?.status === 200) return route.parse(got.body);

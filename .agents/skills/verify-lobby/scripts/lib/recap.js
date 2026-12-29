@@ -1,8 +1,5 @@
 "use strict";
 
-// Both pages share the Foundry group. Delay, lose or refuse the site's
-// answers in the page. checks.js sets up the group and the Members.
-
 const { find } = require("./aria");
 const { tab, until } = require("./waiting");
 
@@ -129,8 +126,6 @@ async function answered(cdp, origin, session) {
   return seen;
 }
 
-// The named writer saves while an admin outside the group has the same
-// draft open. Then the admin loses access with a successful retry in flight.
 async function sharedDraft(cdp, origin, session, saveAsWriter, revoke) {
   const page = await tab(cdp, origin, session, [1280, 900], `(${between})();`);
   const group = "GET /api/foundry/recap/group";

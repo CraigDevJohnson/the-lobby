@@ -333,8 +333,6 @@ func TestMemoryTakingFoundryAwayWithdrawsTheWritersCard(t *testing.T) {
 	}
 }
 
-// A card goes down with the Member who published it, at the change that leaves
-// them unable to write, and with nobody else.
 func TestMemoryACardGoesDownWithItsPublisher(t *testing.T) {
 	ctx := context.Background()
 	const player, admin = "foundry", "foundry foundry-admin"
@@ -345,10 +343,10 @@ func TestMemoryACardGoesDownWithItsPublisher(t *testing.T) {
 		group   func(writer RecapMember, members ...RecapMember)
 	}
 	for name, c := range map[string]struct {
-		before func(site) // what comes first, the card's publication included
+		before func(site)
 		change func(site)
-		card   bool // still up after the change
-		draft  bool // still kept
+		card   bool
+		draft  bool
 		moves  int64
 	}{
 		"an admin loses Foundry Admin": {
@@ -448,7 +446,6 @@ func TestMemoryACardGoesDownWithItsPublisher(t *testing.T) {
 			if read := ok(m.GetFoundryRecap(ctx, RecapGroup)); !reflect.DeepEqual(read, got) {
 				t.Errorf("a read answers %+v, and the store keeps %+v", read, got)
 			}
-			// Giving the grants back brings no card back.
 			for _, who := range []RecapMember{juniper, quill} {
 				if _, err := m.GetMember(ctx, who.Email); err == nil {
 					tools(who, admin)
@@ -461,8 +458,6 @@ func TestMemoryACardGoesDownWithItsPublisher(t *testing.T) {
 	}
 }
 
-// An admin with no place in the group does all that the writer does, and the
-// two share one draft.
 func TestMemoryAnAdminOutsideTheGroupWritesTheRecap(t *testing.T) {
 	ctx, ok := context.Background(), must(t)
 	m, r := publishedRecap(t)
@@ -479,21 +474,18 @@ func TestMemoryAnAdminOutsideTheGroupWritesTheRecap(t *testing.T) {
 	if *r.Shown != session12() || r.Publisher != quill || !r.At.Equal(recapLater) {
 		t.Fatalf("an admin's card: %+v", r)
 	}
-	// Each takes down what the other published.
 	r = ok(m.WithdrawFoundryRecap(ctx, juniper, r, recapNow))
 	r = ok(m.PublishFoundryRecap(ctx, juniper, r, recapNow))
 	r = ok(m.WithdrawFoundryRecap(ctx, quill, r, recapNow))
 	if r.Shown != nil || r.Publisher != (RecapMember{}) || r.Draft != session12() {
 		t.Fatalf("withdrawn by an admin: %+v", r)
 	}
-	// An admin names the group, held to both of Foundry's grants.
 	by := WishEditor{Email: quill.Email, Generation: quill.Generation, Need: []string{"foundry", "foundry-admin"}}
 	r = ok(m.SetFoundryRecapGroup(ctx, by, r, RecapGroupSettings{Name: "The Bell", Members: []RecapMember{marlow, bexley}, Writer: marlow}, recapNow))
 	if r.Name != "The Bell" || r.Writer != marlow || r.Draft != (RecapCard{}) {
 		t.Errorf("a group an admin named: %+v", r)
 	}
 
-	// With no record at all, an admin starts one.
 	empty := recapMemory(t)
 	r = ok(empty.SaveFoundryRecapDraft(ctx, quill, ok(empty.GetFoundryRecap(ctx, RecapGroup)), session11()))
 	if r = ok(empty.PublishFoundryRecap(ctx, quill, r, recapStart)); r.Shown == nil || r.Revision != 2 {
@@ -501,9 +493,6 @@ func TestMemoryAnAdminOutsideTheGroupWritesTheRecap(t *testing.T) {
 	}
 }
 
-// A writer who leaves the group keeps their card up by Foundry Admin alone. The
-// write that takes the place is held to it, so losing it at the same moment
-// leaves no card that its publisher can't take down.
 func TestMemoryGroupChangeIsHeldToAPublishersFoundryAdmin(t *testing.T) {
 	ctx, ok := context.Background(), must(t)
 	m, r := publishedRecap(t)
@@ -885,8 +874,6 @@ func TestDynamoRecapWriteRefusals(t *testing.T) {
 		}
 	}
 
-	// Anyone the record as read does not name as its writer writes only as an
-	// admin, whatever the record would refuse them.
 	empty := r
 	empty.Draft, empty.Shown, empty.Publisher = RecapCard{}, nil, RecapMember{}
 	outside := r
@@ -1059,13 +1046,6 @@ func TestDynamoRecapReadsThatNeedNoGuardOrFail(t *testing.T) {
 	}
 }
 
-// A change that takes one of Foundry's grants away holds what the Member is to
-// the recap: its writer, with a place or without, and the published card's
-// publisher. It never holds the revision, which the writer and the admins move
-// with every save. So no save between the read and the write refuses it, and a
-// publish does only when it changes whose card is up. Taking the card away
-// names no draft, so the draft stays as it was last saved. storecheck runs
-// these against a table.
 func TestDynamoTakingFoundryAwayHoldsWhatTheMemberIsToTheRecap(t *testing.T) {
 	ctx := context.Background()
 	const (
@@ -1208,8 +1188,6 @@ func TestDynamoTakingFoundryAwayMeetsOtherWrites(t *testing.T) {
 	}
 }
 
-// The transaction holds whether the Member has a part in the group while
-// leaving the draft free to move.
 func TestDynamoGivingFoundryHoldsTheMembersPlace(t *testing.T) {
 	const (
 		inGroup = "#writer = :member OR contains(#members, :member)"
@@ -1224,7 +1202,7 @@ func TestDynamoGivingFoundryHoldsTheMembersPlace(t *testing.T) {
 	named.Members, named.Revision = []RecapMember{bexley, juniper, marlow}, 5
 	for name, c := range map[string]struct {
 		who    RecapMember
-		reads  []FoundryRecap // the recap at each read, the last one's write being taken
+		reads  []FoundryRecap
 		update string
 		holds  string
 	}{
@@ -1326,8 +1304,6 @@ func TestDynamoRemovalTakesTheMemberOutOfTheRecap(t *testing.T) {
 		t.Errorf("removing a player: %v, sent %s", err, bodies[8])
 	}
 
-	// An admin with no place in the group: the card they published goes, and
-	// one they did not is no reason to write.
 	asAdmin := writtenRecap(true)
 	asAdmin.Publisher = place
 	err, _, bodies = run([]FoundryRecap{asAdmin}, done)
@@ -1338,7 +1314,6 @@ func TestDynamoRemovalTakesTheMemberOutOfTheRecap(t *testing.T) {
 	if err, ops, _ := run([]FoundryRecap{writtenRecap(true)}, done); err != nil || slices.Contains(ops, "TransactWriteItems") {
 		t.Errorf("removing an admin who did not publish: %v after %v", err, ops)
 	}
-	// The writer goes with the draft, and an admin's card stays.
 	adminsCard := asWriter
 	adminsCard.Publisher = quill
 	err, _, bodies = run([]FoundryRecap{adminsCard}, done)
@@ -1372,8 +1347,6 @@ func TestDynamoRemovalTakesTheMemberOutOfTheRecap(t *testing.T) {
 	}
 }
 
-// Taking the writer out of the group asks whether they keep their card up by
-// Foundry Admin, and holds the write to the answer.
 func TestDynamoGroupChangeIsHeldToAPublishersFoundryAdmin(t *testing.T) {
 	ctx := context.Background()
 	read := writtenRecap(true)
@@ -1385,7 +1358,7 @@ func TestDynamoGroupChangeIsHeldToAPublishersFoundryAdmin(t *testing.T) {
 		by     WishEditor
 		member string
 		write  string
-		holds  map[string][]string // the grants held, by Member
+		holds  map[string][]string
 		card   bool
 		want   error
 	}{
@@ -1442,7 +1415,6 @@ func TestDynamoGroupChangeIsHeldToAPublishersFoundryAdmin(t *testing.T) {
 	}
 }
 
-// A card published before the record kept its publisher is the writer's.
 func TestDynamoRecapFromBeforeItKeptItsPublisher(t *testing.T) {
 	ctx, ok := context.Background(), must(t)
 	want := writtenRecap(true)
@@ -1471,7 +1443,6 @@ func TestDynamoRecapFromBeforeItKeptItsPublisher(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("with its writer: %+v, want %+v", got, want)
 	}
-	// An admin's save does not make the card theirs.
 	ok(d.SaveFoundryRecapDraft(ctx, quill, got, session11()))
 	if put := sentTransaction(t, (*bodies)[len(*bodies)-1])[1].Put; put == nil || !reflect.DeepEqual(put.Item["publisher"], map[string]any{"S": juniper.member()}) {
 		t.Errorf("an admin's save sent %s", (*bodies)[len(*bodies)-1])

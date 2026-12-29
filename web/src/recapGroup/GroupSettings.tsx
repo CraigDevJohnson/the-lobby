@@ -8,10 +8,9 @@ const STILL_UNREAD = "Checked just now. We still couldn’t read the group.";
 
 type Props = {
   recap: GroupHeld<Group>;
-  // Who the form offers, in its order.
   choices: Choice[];
   // Something is on its way, so every control waits, and saving when it is
-  // this form's save. waits holds back the save alone.
+  // this form's save.
   held: boolean;
   saving: boolean;
   waits?: boolean;

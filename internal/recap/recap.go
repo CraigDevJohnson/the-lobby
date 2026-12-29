@@ -133,19 +133,14 @@ func (t *Tool) Routes(r chi.Router) {
 	}
 }
 
-// groupScope is what a group route lets its Member manage. The route fixes
-// it, so nothing that a request sends can choose it.
 type groupScope struct {
-	may  func(store.Member) bool // who manages the group here
-	need []string                // the grants that a save holds them to
-	// only is the grant of the Members they are told of and can name, or ""
-	// for every Member.
+	may  func(store.Member) bool
+	need []string
 	only string
 }
 
 var (
 	ownersGroup = groupScope{may: holds(members.Grant), need: []string{members.Grant}}
-	// A Foundry Admin manages any group, so no record has to be read to ask.
 	adminsGroup = groupScope{
 		may:  store.FoundryRecap{}.MayManage,
 		need: []string{store.FoundryGrant, store.FoundryAdminGrant},
@@ -308,8 +303,7 @@ func (t *Tool) withdraw(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// groupJSON is the answer to whoever manages the group. Roster is nil, and
-// left out, on the Owner's route.
+// groupJSON is the answer to whoever manages the group.
 type groupJSON struct {
 	Name      string   `json:"name"`
 	Members   []string `json:"members"`
@@ -378,9 +372,6 @@ func (t *Tool) group(w http.ResponseWriter, r *http.Request, scope groupScope) {
 	writeGroup(w, groupOf(recap, live), nil, cur, byName)
 }
 
-// answerWithRoster answers with everyone the scope can name, and the part of
-// the group that is among them. The addresses leave only for someone who
-// manages the group now.
 func (t *Tool) answerWithRoster(w http.ResponseWriter, r *http.Request, scope groupScope, recap store.FoundryRecap, current string, byName map[string]string) {
 	all, err := t.Store.ListMembers(r.Context())
 	if err != nil {
@@ -391,7 +382,6 @@ func (t *Tool) answerWithRoster(w http.ResponseWriter, r *http.Request, scope gr
 	for i, each := range all {
 		emails[i] = each.Email
 	}
-	// ListMembers has Members who are being removed as well.
 	live, err := t.live(r.Context(), emails)
 	if err != nil {
 		t.unavailable(w, "read the roster", err)
@@ -408,7 +398,6 @@ func (t *Tool) answerWithRoster(w http.ResponseWriter, r *http.Request, scope gr
 	}
 }
 
-// live is the Members these addresses have now. One being removed has none.
 func (t *Tool) live(ctx context.Context, emails []string) ([]store.Member, error) {
 	var out []store.Member
 	for _, email := range emails {
@@ -424,7 +413,6 @@ func (t *Tool) live(ctx context.Context, emails []string) ([]store.Member, error
 	return out, nil
 }
 
-// groupAddresses is everyone the group's record names.
 func groupAddresses(r store.FoundryRecap) []string {
 	emails := []string{r.Writer.Email}
 	for _, m := range r.Members {
@@ -437,8 +425,6 @@ func membershipOf(m store.Member) store.RecapMember {
 	return store.NewRecapMember(m.Email, m.Generation)
 }
 
-// groupOf is r with only the places and the writer that these Members hold. A
-// place that a later invitation of the address does not have is left out.
 func groupOf(r store.FoundryRecap, live []store.Member) store.FoundryRecap {
 	gone := func(each store.RecapMember) bool {
 		return !slices.ContainsFunc(live, func(m store.Member) bool { return membershipOf(m) == each })
@@ -528,7 +514,6 @@ func (t *Tool) setGroup(w http.ResponseWriter, r *http.Request, scope groupScope
 		}
 	}
 	if scope.only != "" {
-		// The sender was not told of these, so the change can't mean to drop them.
 		live, err := t.live(r.Context(), groupAddresses(recap))
 		if err != nil {
 			t.unavailable(w, "read the group's Members", err)
@@ -578,10 +563,6 @@ func (t *Tool) membership(w http.ResponseWriter, r *http.Request, scope groupSco
 	return store.RecapMember{}, false
 }
 
-// allow answers the request itself unless it comes from a Member who may. A
-// read that gives out text or a roster asks it a second time, once the
-// records are read, so that access that ended while the request was on its
-// way is seen before any of it leaves.
 func (t *Tool) allow(w http.ResponseWriter, r *http.Request, may func(store.Member) bool) (store.Member, bool) {
 	m, ok, err := t.Current(w, r)
 	switch {

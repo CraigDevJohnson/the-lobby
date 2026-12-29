@@ -42,7 +42,6 @@ test("the recap's answer holds a whole card, no card, or an error", () => {
   assert.deepEqual(readRecap(200, { recap: null }), { kind: "recap", card: null, writer: false, admin: false });
   assert.deepEqual(readRecap(200, { recap: null, writer: true }), { kind: "recap", card: null, writer: true, admin: false });
   assert.deepEqual(readRecap(200, { recap: null, writer: true, admin: true }), { kind: "recap", card: null, writer: true, admin: true });
-  // Only the site's own true opens anything.
   assert.deepEqual(readRecap(200, { recap: null, writer: 1, admin: "true" }), { kind: "recap", card: null, writer: false, admin: false });
 
   const unreadable = [
@@ -453,8 +452,6 @@ test("a draft that couldn't be loaded can be asked for again", () => {
   assert.equal(deskOf(run(unread, { type: "checking" }, read(draftOf(SESSION_12, 3, NOT_PUBLISHED)))).draft.revision, 3);
 });
 
-// ---- the group's settings ----
-
 const recapFor = (writer: boolean, admin: boolean): Event => ({ type: "recap", read: { kind: "recap", card: SESSION_12, writer, admin } });
 const ADMIN = run(START, recapFor(true, true), read(draftOf(SESSION_12, 3, PUBLISHED)));
 
@@ -464,9 +461,7 @@ test("only the recap's answer to a Foundry Admin opens the settings", () => {
   assert.ok(!manages(PUBLISHED_WRITER) && !canSaveGroup(PUBLISHED_WRITER));
   assert.equal(ADMIN.settings, "open");
   assert.ok(manages(ADMIN) && canSaveGroup(ADMIN));
-  // The draft couldn't be loaded, and the settings don't need it.
   assert.ok(canSaveGroup(run(START, recapFor(true, true), { type: "draft", read: { kind: "failed" } })));
-  // A read that failed says nothing about who this is.
   assert.equal(run(ADMIN, { type: "recap", read: { kind: "failed" } }).settings, "open");
   assert.equal(run(ADMIN, { type: "recap", read: { kind: "refused" } }).settings, "none");
 });
@@ -502,6 +497,5 @@ test("one change to the recap's record goes at a time, whichever part it is from
   const meanwhile = run(saving, type("Find the chapel."));
   assert.ok(!waitsToSave(meanwhile) && unsaved(meanwhile));
   assert.ok(waitsToSave(run(meanwhile, { type: "group-saved" })));
-  // The answer to a read on its way leaves the save as it is.
   assert.equal(run(saving, recapFor(true, true)).settings, "saving");
 });

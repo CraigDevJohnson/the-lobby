@@ -271,9 +271,6 @@ func (d *Dynamo) CreateMember(ctx context.Context, m Member) error {
 // The Tools compare as a list, in order, as they were read. No Tools read
 // from an item that holds them as an empty list, as null, as one written
 // before #206 with none does, or not at all: each is what was read.
-// Losing either Foundry grant may withdraw a card, and gaining Foundry may
-// move the recap's revision. Hold what decides that in the same transaction
-// as the Member's new grants.
 func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
 	tools, err := attributevalue.Marshal(nonNil(read.Tools))
 	if err != nil {

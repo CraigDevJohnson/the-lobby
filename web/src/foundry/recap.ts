@@ -115,8 +115,7 @@ const codeOf = (body: unknown) => (isObject(body) ? body.code : undefined);
 const noAccess = (status: number, body: unknown) => status === 403 && codeOf(body) === "no_access";
 
 // What a read of the players' card came back with. "refused" is an answer
-// about access, which the status request speaks for. writer is for the group's
-// writer and every Foundry Admin, and admin for a Foundry Admin alone.
+// about access, which the status request speaks for.
 export type RecapRead =
   | { kind: "recap"; card: Card | null; writer: boolean; admin: boolean }
   | { kind: "refused" }
@@ -222,10 +221,6 @@ export type Writer =
   | Desk
   | { kind: "ended"; unsaved: boolean }; // could write earlier on this visit
 
-// The group's settings, which only the recap's answer to a Foundry Admin opens.
-//   saving: their save is on its way. It changes the record that the draft and
-//           the card are in, and the page sends one change to it at a time.
-//   ended:  this Member could change them earlier on this visit.
 export type Settings = "none" | "open" | "saving" | "ended";
 
 // said is what the recap's own status region says.
@@ -489,11 +484,8 @@ export const canPublish = (desk: Desk) => offersPublish(desk) && desk.save.kind 
 export const canWithdraw = ({ draft, save, step }: Desk) =>
   draft.standing.kind === "published" && save.kind !== "saving" && (step.kind === "idle" || step.kind === "asking");
 
-// manages says that this Member has the group's settings.
 export const manages = ({ settings }: Recap) => settings === "open" || settings === "saving";
 
-// canSaveGroup waits for the draft's last save, as Publish does. A save of
-// either moves the revision that the other sends.
 export const canSaveGroup = (recap: Recap) => recap.settings === "open" && !changing(recap) && !waitsToSave(recap);
 
 // ---- words ----

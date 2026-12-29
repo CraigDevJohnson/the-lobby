@@ -332,8 +332,6 @@ func TestPartyEndToEndAndBackendVerbAudit(t *testing.T) {
 		t.Fatalf("backend saw %v, want %v", got, wantCalls)
 	}
 
-	// 5. A Foundry Admin outside the group gets the party and its portraits as
-	//    a player does, by the recap's own rule.
 	for _, target := range []string{party.Path, portraitAddr} {
 		player, admin := s.do(marlow, http.MethodGet, target, ""), s.do(quill, http.MethodGet, target, "")
 		if admin.Code != http.StatusOK || !bytes.Equal(admin.Body.Bytes(), player.Body.Bytes()) || !reflect.DeepEqual(admin.Header(), player.Header()) {
@@ -342,8 +340,6 @@ func TestPartyEndToEndAndBackendVerbAudit(t *testing.T) {
 		s.assertCleanLogsAndBody("admin "+target, admin)
 	}
 
-	//    An outsider gets the byte-identical null party and a 404 on a copied
-	//    portrait address, with zero backend calls.
 	s.backend.clearRequests()
 	pRec := s.do(bexley, http.MethodGet, party.Path, "")
 	if pRec.Code != http.StatusOK || pRec.Body.String() != noWorldAns.Body.String() || !reflect.DeepEqual(pRec.Header(), noWorldAns.Header()) {
@@ -471,8 +467,6 @@ func TestPartyEndToEndAndBackendVerbAudit(t *testing.T) {
 	s.assertCleanLogsAndBody("final", rec)
 }
 
-// A Foundry Admin picks the campaign on the Foundry page by the rules of the
-// Owner's form. Only those settings ask the backend, and only for the list.
 func TestPartyCampaignIsAFoundryAdminsToPick(t *testing.T) {
 	s := newPartySite(t, fmt.Sprintf(`{%q:"Lantern Road",%q:"Empty Harbor",%q:"Duplicate Name",%q:"Duplicate Name"}`, partyWorldA, partyWorldB, partyWorldC, partyWorldD))
 	revision := func() int64 { return s.st.StoredFoundryRecap(store.RecapGroup).Revision }
@@ -525,7 +519,6 @@ func TestPartyCampaignIsAFoundryAdminsToPick(t *testing.T) {
 	answers("none", save(`,"campaign":null`), "")
 	holds("none", "")
 
-	// The card and the draft are the table's own, whoever asks.
 	s.backend.clearRequests()
 	for _, who := range []string{juniper, quill, bexley, recapOwner} {
 		s.do(who, http.MethodGet, recap.Path, "")
@@ -534,7 +527,6 @@ func TestPartyCampaignIsAFoundryAdminsToPick(t *testing.T) {
 		s.do(who, http.MethodPost, recap.PublishPath, fmt.Sprintf(`{"revision":%d}`, revision()))
 		s.do(who, http.MethodPost, recap.WithdrawPath, fmt.Sprintf(`{"revision":%d}`, revision()))
 	}
-	// Nor does anyone who doesn't manage the group get it asked.
 	for _, who := range []string{juniper, marlow, bexley, recapOwner} {
 		if rec := s.do(who, http.MethodGet, recap.FoundryGroupPath, ""); rec.Code != http.StatusForbidden {
 			t.Errorf("%s: %d %s", who, rec.Code, rec.Body.String())
@@ -545,8 +537,6 @@ func TestPartyCampaignIsAFoundryAdminsToPick(t *testing.T) {
 	}
 }
 
-// The backend can take seconds to list the campaigns. Access that ends
-// meanwhile, the asker's or anyone's on the roster, is seen in the answer.
 func TestPartyCampaignLookupDoesNotOutliveAccess(t *testing.T) {
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
 		for _, c := range []struct {

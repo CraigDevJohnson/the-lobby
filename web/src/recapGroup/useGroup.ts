@@ -4,8 +4,7 @@ import type { Group, Route } from "./group";
 import { createGroupRequests, START, type Held } from "./groupRequests";
 
 // The recap's group as a page holds it, for its settings and for whatever else
-// on the page speaks of it. lost is called when the site refuses this Member
-// the group.
+// on the page speaks of it.
 export type GroupHeld<G extends Group> = ReturnType<typeof useGroup<G>>;
 
 export function useGroup<G extends Group>(route: Route<G>, lost?: () => void) {
