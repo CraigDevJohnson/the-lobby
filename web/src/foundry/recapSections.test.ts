@@ -4,11 +4,32 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
 import { draftOf, EMPTY_CARD, PUBLISHED, SESSION_11, SESSION_12 } from "./recap.fixtures.ts";
+import type { AdminGroup } from "../recapGroup/group.ts";
+import { START as NOT_ASKED, type Held } from "../recapGroup/groupRequests.ts";
 import { formOf, START, type Draft, type Players, type Recap, type Save, type Step } from "./recap.ts";
 
 const { module: view } = await runnerImport(import.meta.dirname + "/RecapSections.tsx");
 
-const draw = (recap: Recap) => renderToStaticMarkup(createElement(view.RecapSections, { recap, requests: {} }));
+const GROUP: AdminGroup = {
+  name: "Tuesday table",
+  members: ["amy@example.test"],
+  writer: "amy@example.test",
+  campaign: null,
+  campaigns: ["Lantern Road"],
+  published: false,
+  draft: true,
+  revision: 3,
+  roster: ["amy@example.test", "ben@example.test"],
+};
+const settings = (over: Partial<Held<AdminGroup>> = {}) => ({
+  ...NOT_ASKED,
+  group: GROUP,
+  by: "admin",
+  refs: { card: { current: null }, title: { current: null }, line: { current: null } },
+  ...over,
+});
+
+const draw = (recap: Recap, group = settings()) => renderToStaticMarkup(createElement(view.RecapSections, { recap, requests: {}, group }));
 const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").replace(/&#x27;/g, "'");
 const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(([tag, words]) => ({
   words,
@@ -21,7 +42,7 @@ function desk(draft: Draft, { save = { kind: "kept", saved: true }, step = { kin
   save?: Save; step?: Step; players?: Players; objective?: string;
 } = {}): Recap {
   const kept = formOf(draft.card);
-  return { players, writer: { kind: "open", draft, kept, form: objective === undefined ? kept : { ...kept, objective }, save, step }, said: "" };
+  return { ...START, players, writer: { kind: "open", draft, kept, form: objective === undefined ? kept : { ...kept, objective }, save, step } };
 }
 
 test("the prerendered Foundry page has no controls or recap", async () => {
@@ -38,7 +59,7 @@ test("the prerendered Foundry page has no controls or recap", async () => {
   assert.match(html, /class="fd-workspace"/);
   assert.match(html, /Checking Foundry…/);
   assert.match(html, /Join in Foundry/);
-  assert.doesNotMatch(html, /recap|previously|Your party|fd-party|portraits|Start Foundry|Stop Foundry|Foundry Admin|For players/i);
+  assert.doesNotMatch(html, /recap|previously|Your party|fd-party|portraits|Start Foundry|Stop Foundry|Foundry Admin|For players|Group settings|In the group/i);
 });
 
 test("a player's card has the title, the session line and the three parts", () => {
@@ -117,4 +138,33 @@ test("the recap speaks through a status region of its own", () => {
   const html = draw({ ...START, writer: { kind: "ended", unsaved: false }, said: "This page can no longer write the recap." });
   assert.match(html, /<p class="visually-hidden" role="status">This page can no longer write the recap\.<\/p>/);
   assert.doesNotMatch(html, /Write the recap|<button|<textarea/);
+});
+
+test("the group's settings are drawn for a Foundry Admin alone, after the writer's part", () => {
+  const writer = desk(draftOf(SESSION_12, 3));
+  for (const kind of ["none", "ended"] as const) assert.doesNotMatch(draw({ ...writer, settings: kind }), /Group settings|@example\.test|Tuesday table|<select/);
+  assert.match(text(draw({ ...writer, settings: "ended" })), /This page can no longer change the group\./);
+
+  const html = draw({ ...writer, settings: "open" });
+  assert.deepEqual([...html.matchAll(/<h2[^>]*>([^<]*)</g)].map(([, words]) => words), ["Write the recap", "Group settings"]);
+  assert.match(html, /<input[^>]*value="Tuesday table"/);
+  assert.match(html, /<option value="ben@example\.test">ben@example\.test<\/option>/);
+  assert.deepEqual(buttons(html).at(-1), { words: "Save group", off: true, quiet: true });
+});
+
+test("a group that couldn't be read is one line and Check again, and leaves the recap as it was", () => {
+  const writer = desk(draftOf(SESSION_12, 3));
+  const html = draw({ ...writer, settings: "open" }, settings({ group: null }));
+  assert.match(text(html), /We couldn’t read the group just now\./);
+  assert.deepEqual(buttons(html).map((b) => [b.words, b.off]), [["Publish session 12", false], ["Check again", false]]);
+});
+
+test("the settings and the card wait for each other's save", () => {
+  const edits = { ...NOT_ASKED.edits, name: "Lantern crew" };
+  const live = desk(draftOf(SESSION_12, 3, PUBLISHED, true));
+  const at = (recap: Recap) => buttons(draw(recap, settings({ edits }))).map((b) => [b.words, b.off]);
+  assert.deepEqual(at({ ...live, settings: "open" }), [["Publish these changes", false], ["Withdraw", false], ["Save group", false]]);
+  assert.deepEqual(at({ ...live, settings: "saving" }), [["Publish these changes", true], ["Withdraw", true], ["Saving…", true]]);
+  const typing = desk(draftOf(SESSION_12, 3, PUBLISHED, true), { save: { kind: "unsaved" } });
+  assert.deepEqual(at({ ...typing, settings: "open" }).at(-1), ["Save group", true]);
 });

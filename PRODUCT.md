@@ -66,7 +66,7 @@ Only a confirmed `minecraft-admin` grant opens the management sections or starts
 
 Members check availability and join at `/foundry`. With `foundry-admin`, the same status card shows host times, a failed stop and the control the confirmed state allows (#338, #440). A stop always asks for confirmation. The question shows the connected count when known. Bookmarks at `/foundry/admin` lead to Foundry, including after sign-in.
 
-Check the grants before choosing the status route and again on tab return. If admin access ends, remove the controls and admin details and say so once. Keep joining for anyone who can still open Foundry. An older record with only `foundry-admin` allows joining and server controls. The recap requires `foundry` itself and a place in the group (ADR 0023).
+Check the grants before choosing the status route and again on tab return. If admin access ends, remove the controls and admin details and say so once. Keep joining for anyone who can still open Foundry. An older record with only `foundry-admin` allows joining and server controls. The recap and party require `foundry` and either a place in the group or `foundry-admin`. Foundry Admins share the draft with the named writer and manage the group on Foundry (ADR 0027).
 
 ### Family Wish Lists
 

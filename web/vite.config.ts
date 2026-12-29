@@ -11,10 +11,8 @@ function usersOf(id: string, build: Rolldown.ChunkingContext, seen = new Set<str
   return module.isEntry || module.dynamicImporters.length > 0 ? [module, ...users] : users;
 }
 
-// The site answers five requests at once and refuses the rest, so a page has
-// to ask for few files (ADR 0003). What one screen uses stays in that screen's
-// file. What several use goes in one file for their Tool, or else in one for
-// the site, with React.
+// A page can wait for five files at once (ADR 0003). A module used on only
+// one screen stays in its file. Code for the whole site goes with React.
 function fileFor(id: string, build: Rolldown.ChunkingContext): string | null {
   // The entry names every screen's file, so it stays out of the file that they
   // share. A change to one screen would give that a new name.
@@ -23,6 +21,10 @@ function fileFor(id: string, build: Rolldown.ChunkingContext): string | null {
   if (users.length === 1 && !users[0]!.isEntry) return null;
   // Every Tool uses this one, wherever it is kept.
   if (id.endsWith("/minecraft/focusNext.ts")) return "index";
+  // Foundry and Lobby Admin use both of these folders, and two files would be
+  // one too many. Files are made in the order of their names, each with all it
+  // imports, so a name before "index" would take React out of that one.
+  if (/\/web\/src\/(minecraft|recapGroup)\//.test(id)) return "manage";
   return /\/web\/src\/(\w+)\//.exec(id)?.[1] ?? "index";
 }
 

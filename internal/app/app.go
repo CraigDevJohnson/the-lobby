@@ -252,7 +252,7 @@ func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) 
 	partyTool.Routes(r)
 	// A Foundry group's recap is a record in this environment's own table
 	// (ADR 0023). It is given no backend; partyTool supplies only the plain
-	// campaign choices for Lobby Admin's group form.
+	// campaign choices for the group's settings.
 	(&recap.Tool{Store: st, Current: h.CurrentMember, Campaigns: partyTool, Log: log}).Routes(r)
 	// Wish Lists keeps the family's lists and their share settings in this
 	// environment's own table (ADR 0019).

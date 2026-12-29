@@ -373,22 +373,24 @@ type Store interface {
 	// read is left as it is, and the answer is ErrConflict: a late change
 	// never brings back a removed Member, replaces the new invitation's Tools
 	// and Generation, undoes a removal's mark, or puts back a grant that
-	// another writer gave or took meanwhile. When m no longer has
-	// FoundryGrant and read had it, the same write withdraws the recap card
-	// that this membership published and moves the recap's revision, whatever
-	// they saved or published meanwhile. A recap that can't be read, or a
-	// write that keeps meeting another transaction or a writer named
-	// meanwhile, leaves the Member as they were with an error that is not
-	// ErrConflict.
+	// another writer gave or took meanwhile. When a grant change ends the
+	// publisher's right to write, the same transaction withdraws their recap
+	// card. A writer losing FoundryGrant moves the revision even without a
+	// card, so an earlier save cannot land after the grant returns. The
+	// writer or a Member with a place in the group gaining FoundryGrant moves
+	// it too, so group settings read while they were left out can't drop
+	// them. For anyone else, gaining it leaves the recap as it is. If the
+	// recap can't be read or keeps changing hands, the Member stays as
+	// they were and the error is distinct from ErrConflict.
 	ReplaceMember(ctx context.Context, read, m Member) error
 	// DeleteMember first marks the Member's record as being removed, which
 	// ends their access at once (GetMember), and their personal wish list's
 	// public link with it. Then it stops their Member link, deletes their
 	// Let's Plan Soccer calendar, forgets their Google and iCloud access,
 	// deletes the personal wish list of the membership it marked, takes that
-	// membership out of the recap's group, dropping the draft and the
-	// published card if it was the group's writer, and deletes the record
-	// last, only while it is still the record it marked.
+	// membership out of the recap's group, dropping the published card if it
+	// published that and the draft if it was the group's writer, and deletes
+	// the record last, only while it is still the record it marked.
 	// If any of that fails, the marked record stays: the address can't be
 	// added again, and the removal can be tried again until it finishes. A
 	// removal that runs late, after the address was invited again, leaves
@@ -592,32 +594,35 @@ type Store interface {
 	ClearMinecraftGoal(ctx context.Context, by GoalEditor, world string, revision int64) (MinecraftGoal, error)
 	// GetFoundryRecap is one group's recap, read by its own key. A group with
 	// no record answers one with nothing but its Group. A published card
-	// comes back only while the group's writer can still write: a current
-	// Member with FoundryGrant and a place in the group. Otherwise the answer
-	// is the recap with its card withdrawn now, and the record stays as it is.
+	// comes back only while the membership that published it can still write
+	// (FoundryRecap.MayWrite). Otherwise the answer is the recap with its card
+	// withdrawn now, and the record stays as it is.
 	GetFoundryRecap(ctx context.Context, group string) (FoundryRecap, error)
-	// SetFoundryRecapGroup is the Owner's change to the group, made to the
-	// recap as read and answered one revision on. Naming another writer or
-	// none drops the draft and withdraws the published card. Leaving the
-	// writer out of the Members withdraws the card alone. Changing World leaves
-	// cards, writer and members alone; a non-empty World outside
-	// ^[a-z0-9][a-z0-9-]{0,63}$ answers ErrInvalidWorld. It holds only while
-	// by is still the Member checked with every grant in by.Need (else
-	// ErrAccessChanged) and the record is still at read's revision, none for
-	// 0 (else ErrConflict).
+	// SetFoundryRecapGroup is a change to the group by the Owner, for whom
+	// by.Need is Lobby Admin's grant, or by an admin, for whom it is
+	// FoundryGrant and FoundryAdminGrant. It is made to the recap as read and
+	// answered one revision on. Naming another writer or none drops the draft
+	// and withdraws the published card. Leaving the writer out of the Members
+	// withdraws the card alone, and only if they published it and don't hold
+	// Foundry Admin. Changing World leaves cards, writer and members alone; a
+	// non-empty World outside ^[a-z0-9][a-z0-9-]{0,63}$ answers
+	// ErrInvalidWorld. It holds only while by is still the Member checked with
+	// every grant in by.Need (else ErrAccessChanged), the record is still at
+	// read's revision, none for 0, and a publisher whose card stays up by
+	// Foundry Admin still holds it (else ErrConflict).
 	SetFoundryRecapGroup(ctx context.Context, by WishEditor, read FoundryRecap, to RecapGroupSettings, at time.Time) (FoundryRecap, error)
 	// SaveFoundryRecapDraft replaces the draft and changes nothing the
 	// group's players get. It holds only while by is a current Member with
-	// FoundryGrant and read's writer with a place in the group (else
-	// ErrAccessChanged), and the record is still at read's revision (else
-	// ErrConflict).
+	// FoundryGrant who is read's writer with a place in the group or holds
+	// FoundryAdminGrant too (else ErrAccessChanged), and the record is still
+	// at read's revision, none for 0 (else ErrConflict).
 	SaveFoundryRecapDraft(ctx context.Context, by RecapMember, read FoundryRecap, c RecapCard) (FoundryRecap, error)
 	// PublishFoundryRecap gives the group's players a copy of the draft, on
-	// the same conditions. A draft with an empty part answers
-	// ErrRecapIncomplete.
+	// the same conditions, and makes by the card's publisher. A draft with an
+	// empty part answers ErrRecapIncomplete.
 	PublishFoundryRecap(ctx context.Context, by RecapMember, read FoundryRecap, at time.Time) (FoundryRecap, error)
-	// WithdrawFoundryRecap drops the published card and keeps the draft, on
-	// the same conditions. With no card published it answers
+	// WithdrawFoundryRecap drops the published card, whoever published it, and
+	// keeps the draft, on the same conditions. With no card published it answers
 	// ErrRecapNotPublished.
 	WithdrawFoundryRecap(ctx context.Context, by RecapMember, read FoundryRecap, at time.Time) (FoundryRecap, error)
 }

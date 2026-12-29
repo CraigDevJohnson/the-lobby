@@ -16,7 +16,7 @@ import { Robot } from "./Robot";
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-12-28", label: "28 December 2026" };
+const UPDATED = { iso: "2026-12-29", label: "29 December 2026" };
 
 type Topic = {
   id: string;
@@ -78,8 +78,8 @@ const TOPICS = [
             working and are deleted later.
           </p>
           <p>
-            Removing your membership takes you out of your Foundry group. If you write the group’s recap, it also
-            deletes your draft and the published card.
+            Removing your membership takes you out of your Foundry group. If you’re the named writer, The Lobby
+            deletes the shared draft. If you published the current card, The Lobby deletes it too.
           </p>
         </>
       ),
@@ -338,15 +338,18 @@ const TOPICS = [
         </p>
         <p>
           A Foundry group can have a recap of its last game. The Lobby saves who is in the group, who writes its recap,
-          the writer’s draft and the card they publish. Only the writer is shown the draft, and only the group’s players
-          are shown the card. Craig chooses the group and its writer, and is told whether there is a draft or a card
-          without being shown the words.
+          the draft, the published card and who published it. Only the group’s writer and Foundry Admins, the Members
+          who run Foundry, are shown the draft. They and the group’s players are shown the card.
+        </p>
+        <p>
+          Craig and Foundry Admins choose the group and its writer. To do that, Foundry Admins see the email addresses
+          of Members with Foundry access. Craig’s admin page says whether there is a draft or a card, without the words.
         </p>
         <p>
           The Foundry page can also show a group its party. The names, the one-line summaries and the portraits come
           from Foundry, where the players and the GM put them. The program that runs the Foundry server copies them
-          when Foundry shuts down, and The Lobby shows that copy without keeping it. Only the group’s players see it.
-          The Lobby keeps which campaign the group plays.
+          when Foundry shuts down, and The Lobby shows that copy without keeping it. Only the group’s players and
+          Foundry Admins see it. The Lobby keeps which campaign the group plays.
         </p>
       </>
     ),
@@ -359,8 +362,9 @@ const TOPICS = [
             doesn’t clear it.
           </p>
           <p>
-            The writer of a recap can withdraw the card on the Foundry page. The Lobby then deletes the card and keeps
-            the draft. If Craig names another writer, the draft and the card are both deleted.
+            The group’s writer and Foundry Admins can withdraw the card on the Foundry page. The Lobby then deletes the
+            card and keeps the draft. If another writer is named, or none, the draft and the card are both deleted. The
+            card is also deleted when the Member who published it can no longer write the recap.
           </p>
           <p>
             To have a character or a portrait removed from the Foundry page, change it in Foundry or ask whoever runs

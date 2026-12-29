@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -18,9 +19,14 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
 
-// FoundryGrant is Foundry's player grant, which a group's recap needs its
-// readers and its writer to hold.
+// FoundryGrant is Foundry's player grant, which everyone who reads or writes a
+// group's recap has to hold.
 const FoundryGrant = "foundry"
+
+// FoundryAdminGrant is Foundry Admin's grant. A Member who holds it beside
+// FoundryGrant reads, writes and manages a group's recap, with or without a
+// place in the group (#465).
+const FoundryAdminGrant = "foundry-admin"
 
 // RecapGroup is the one group that has a recap now (ADR 0023). Each group has
 // a record of its own. ReplaceMember and DeleteMember change this group's
@@ -46,7 +52,7 @@ var ErrInvalidWorld = errors.New("invalid foundry world")
 var recapWorldID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 // errRecapMoved is a transaction refused because the recap is no longer what
-// the write read: its revision, or who its writer is.
+// the write read: its revision, or what a Member is to it.
 var errRecapMoved = errors.New("the recap changed while this ran")
 
 // RecapCard is what a recap says: the Foundry session, the day it was played
@@ -168,24 +174,26 @@ func recapMemberSet(members []RecapMember) []RecapMember {
 
 // FoundryRecap is one group's record at recap#<group>. World is the Foundry
 // world ID tied to the group, or "" for none. Writer is the zero value when
-// the group has none, and need not be in Members. Draft is the writer's one
-// working copy. Shown is what the group's players get, and nil unless a card
-// is published. At is when it was published, or when the last card was
-// withdrawn, and zero when no card ever was. Revision is zero for a group with
-// no record, and every change to the record adds one.
+// the group has none, and need not be in Members. Draft is the one working
+// copy, which the writer and every admin share. Shown is what the group's
+// players get, and nil unless a card is published. Publisher is who published
+// it, and the zero value when Shown is nil. At is when it was published, or
+// when the last card was withdrawn, and zero when no card ever was. Revision
+// is zero for a group with no record, and every change to the record adds one.
 type FoundryRecap struct {
-	Group    string
-	Name     string
-	World    string
-	Members  []RecapMember
-	Writer   RecapMember
-	Draft    RecapCard
-	Shown    *RecapCard
-	At       time.Time
-	Revision int64
+	Group     string
+	Name      string
+	World     string
+	Members   []RecapMember
+	Writer    RecapMember
+	Draft     RecapCard
+	Shown     *RecapCard
+	Publisher RecapMember
+	At        time.Time
+	Revision  int64
 }
 
-// RecapGroupSettings is what the Owner sets for a group.
+// RecapGroupSettings is what the Owner or an admin sets for a group.
 type RecapGroupSettings struct {
 	Name    string
 	World   string
@@ -215,16 +223,47 @@ func (r FoundryRecap) Standing() RecapStanding {
 	return RecapDraft
 }
 
-// MayRead reports whether m, their Member record as read, gets what the
-// group's players get: a place in the group and Foundry's player grant, both.
-func (r FoundryRecap) MayRead(m Member) bool {
-	return r.has(recapMemberOf(m)) && slices.Contains(m.Tools, FoundryGrant)
+type memberStanding int
+
+const (
+	recapOutsider memberStanding = iota
+	recapPlayer
+	recapWriter
+	recapAdmin
+)
+
+func (r FoundryRecap) standingOf(m Member) memberStanding {
+	who := recapMemberOf(m)
+	switch {
+	case who.Email == "" || !slices.Contains(m.Tools, FoundryGrant):
+		return recapOutsider
+	case slices.Contains(m.Tools, FoundryAdminGrant):
+		return recapAdmin
+	case !r.has(who):
+		return recapOutsider
+	case r.Writer == who:
+		return recapWriter
+	}
+	return recapPlayer
 }
 
-// MayWrite reports whether m is the group's writer and can still read. No
-// other grant plays a part in it.
-func (r FoundryRecap) MayWrite(m Member) bool {
-	return r.Writer == recapMemberOf(m) && r.MayRead(m)
+// MayRead reports whether m gets what the group's players get.
+func (r FoundryRecap) MayRead(m Member) bool { return r.standingOf(m) >= recapPlayer }
+
+// MayWrite reports whether m reads and saves the draft, publishes and
+// withdraws.
+func (r FoundryRecap) MayWrite(m Member) bool { return r.standingOf(m) >= recapWriter }
+
+// MayManage reports whether m changes the group from the Foundry page. The
+// Owner changes it on Lobby Admin, which asks for that page's own grant and
+// not for this.
+func (r FoundryRecap) MayManage(m Member) bool { return r.standingOf(m) == recapAdmin }
+
+func (r FoundryRecap) writeNeed(m RecapMember) []string {
+	if r.MayWrite(Member{Email: m.Email, Generation: m.Generation, Tools: []string{FoundryGrant}}) {
+		return []string{FoundryGrant}
+	}
+	return []string{FoundryGrant, FoundryAdminGrant}
 }
 
 func (r FoundryRecap) has(m RecapMember) bool { return slices.Contains(r.Members, m) }
@@ -237,24 +276,16 @@ func recapTime(t time.Time) time.Time { return time.Unix(clock(t), 0).UTC() }
 // copy of it.
 func (r FoundryRecap) dropShown(at time.Time) FoundryRecap {
 	if r.Shown != nil {
-		r.Shown, r.At = nil, recapTime(at)
+		r.Shown, r.Publisher, r.At = nil, RecapMember{}, recapTime(at)
 	}
 	return r
 }
 
-// dropWriterWork withdraws the published card and drops the draft, which can
-// hold what the next writer must not read.
-func (r FoundryRecap) dropWriterWork(at time.Time) FoundryRecap {
-	r = r.dropShown(at)
-	r.Draft = RecapCard{}
-	return r
-}
-
-// guarded is r as a read answers it while writer is what the site has for the
-// group's writer now, the zero Member for none. It has no published card once
-// the writer can no longer write.
-func (r FoundryRecap) guarded(writer Member, now time.Time) FoundryRecap {
-	if r.MayWrite(writer) {
+// guarded is r as a read answers it while publisher is what the site has now
+// for the Member who published the card, the zero Member for none. It has no
+// published card once that membership can no longer write.
+func (r FoundryRecap) guarded(publisher Member, now time.Time) FoundryRecap {
+	if r.Publisher == recapMemberOf(publisher) && r.MayWrite(publisher) {
 		return r
 	}
 	return r.dropShown(now)
@@ -263,11 +294,9 @@ func (r FoundryRecap) guarded(writer Member, now time.Time) FoundryRecap {
 func (r FoundryRecap) setGroup(to RecapGroupSettings, at time.Time) FoundryRecap {
 	was := r.Writer
 	r.Name, r.World, r.Members, r.Writer = tidied(to.Name, maxRecapName), to.World, recapMemberSet(to.Members), NewRecapMember(to.Writer.Email, to.Writer.Generation)
-	switch {
-	case r.Writer != was:
-		r = r.dropWriterWork(at)
-	case !r.has(r.Writer):
+	if r.Writer != was {
 		r = r.dropShown(at)
+		r.Draft = RecapCard{}
 	}
 	r.Revision++
 	return r
@@ -279,11 +308,11 @@ func (r FoundryRecap) saveDraft(c RecapCard) FoundryRecap {
 	return r
 }
 
-func (r FoundryRecap) publish(at time.Time) (FoundryRecap, error) {
+func (r FoundryRecap) publish(by RecapMember, at time.Time) (FoundryRecap, error) {
 	if len(r.Draft.Missing()) > 0 {
 		return FoundryRecap{}, ErrRecapIncomplete
 	}
-	r.Shown, r.At = new(r.Draft), recapTime(at)
+	r.Shown, r.Publisher, r.At = new(r.Draft), by, recapTime(at)
 	r.Revision++
 	return r, nil
 }
@@ -297,101 +326,170 @@ func (r FoundryRecap) withdraw(at time.Time) (FoundryRecap, error) {
 	return r, nil
 }
 
-// withoutFoundry is r once m has lost Foundry's player grant. Only the
-// writer's loss changes it. The card goes, and the revision moves even with no
-// card to drop, so that a save made from the record as it was is refused. The
-// draft, the writer and the place in the group stay.
-func (r FoundryRecap) withoutFoundry(m RecapMember, at time.Time) FoundryRecap {
-	if r.Writer != m {
+func (r FoundryRecap) withoutGrant(now Member, at time.Time) FoundryRecap {
+	who := recapMemberOf(now)
+	if r.MayWrite(now) || r.Writer != who && r.Publisher != who {
 		return r
 	}
-	r = r.dropShown(at)
+	if r.Publisher == who {
+		r = r.dropShown(at)
+	}
 	r.Revision++
+	return r
+}
+
+func (r FoundryRecap) withFoundry(m RecapMember) FoundryRecap {
+	if r.Writer == m || r.has(m) {
+		r.Revision++
+	}
 	return r
 }
 
 // withoutMember is r once m is no longer a Member.
 func (r FoundryRecap) withoutMember(m RecapMember, at time.Time) FoundryRecap {
-	if r.Writer != m && !r.has(m) {
+	if r.Writer != m && r.Publisher != m && !r.has(m) {
 		return r
 	}
 	r.Members = slices.DeleteFunc(slices.Clone(r.Members), func(each RecapMember) bool { return each == m })
+	if r.Publisher == m {
+		r = r.dropShown(at)
+	}
 	if r.Writer == m {
-		r.Writer = RecapMember{}
-		r = r.dropWriterWork(at)
+		r.Writer, r.Draft = RecapMember{}, RecapCard{}
 	}
 	r.Revision++
 	return r
 }
 
-// recapWrite is a change to the recap as its caller read it: the Member it
+type recapFence struct {
+	member       WishEditor
+	refused      error
+	withoutAdmin bool
+}
+
+// recapWrite is a change to the recap as its caller read it: the Members it
 // holds only for, the record it holds only over, and what it leaves. A change
 // that the record itself refuses leaves the record as read and carries the
-// refusal. A store answers it once the Member and the record have both held,
+// refusal. A store answers it once the Members and the record have all held,
 // so that it never judges a record that changed after it was read.
 type recapWrite struct {
-	by         WishEditor
+	fences     []recapFence
 	read, next FoundryRecap
 	refused    error
 }
 
-// writerChange is a change by the group's writer. It names the grant itself,
-// so no caller can leave it out.
-func writerChange(by RecapMember, read FoundryRecap, change func(FoundryRecap) (FoundryRecap, error)) (recapWrite, error) {
-	by = NewRecapMember(by.Email, by.Generation)
-	if read.Writer != by || !read.has(by) {
-		return recapWrite{}, ErrAccessChanged
-	}
-	w := recapWrite{by: WishEditor{Email: by.Email, Generation: by.Generation, Need: []string{FoundryGrant}}, read: read, next: read}
+func cardChange(by RecapMember, read FoundryRecap, change func(FoundryRecap) (FoundryRecap, error)) recapWrite {
+	editor := WishEditor{Email: by.Email, Generation: by.Generation, Need: read.writeNeed(by)}
+	w := recapWrite{fences: []recapFence{{member: editor, refused: ErrAccessChanged}}, read: read, next: read}
 	if next, err := change(read); err != nil {
 		w.refused = err
 	} else {
 		w.next = next
 	}
-	return w, nil
+	return w
 }
 
-func setRecapGroup(by WishEditor, read FoundryRecap, to RecapGroupSettings, at time.Time) (recapWrite, error) {
+func setRecapGroup(ctx context.Context, member func(context.Context, string) (Member, error), by WishEditor, read FoundryRecap, to RecapGroupSettings, at time.Time) (recapWrite, error) {
 	if to.World != "" && !recapWorldID.MatchString(to.World) {
 		return recapWrite{}, ErrInvalidWorld
 	}
-	// The lists a Member co-edits are no part of this change, so neither
-	// store holds it to them.
+	if !slices.Contains(by.Need, "lobby-admin") {
+		if !slices.Contains(by.Need, FoundryAdminGrant) {
+			return recapWrite{}, ErrAccessChanged
+		}
+		if !slices.Contains(by.Need, FoundryGrant) {
+			by.Need = append(slices.Clone(by.Need), FoundryGrant)
+		}
+	}
 	by.CoEdits = nil
-	return recapWrite{by: by, read: read, next: read.setGroup(to, at)}, nil
+	w := recapWrite{fences: []recapFence{{member: by, refused: ErrAccessChanged}}, read: read, next: read.setGroup(to, at)}
+	return w.holdPublisher(ctx, member, at)
 }
 
-func saveRecapDraft(by RecapMember, read FoundryRecap, c RecapCard) (recapWrite, error) {
-	return writerChange(by, read, func(r FoundryRecap) (FoundryRecap, error) { return r.saveDraft(c), nil })
+// holdPublisher keeps the card of a writer who loses their place in the group
+// only while they are a Foundry Admin, and holds the write to that answer.
+func (w recapWrite) holdPublisher(ctx context.Context, member func(context.Context, string) (Member, error), at time.Time) (recapWrite, error) {
+	keeper := w.next.Publisher
+	losesPlace := keeper == w.read.Writer && w.read.has(keeper) && !w.next.has(keeper)
+	if w.next.Shown == nil || !losesPlace {
+		return w, nil
+	}
+
+	publisher, err := member(ctx, keeper.Email)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return recapWrite{}, err
+	}
+	w.next = w.next.guarded(publisher, at)
+	if recapMemberOf(publisher) != keeper {
+		return w, nil
+	}
+
+	// DynamoDB accepts only one action per item. An Owner editing their
+	// own place needs the grant check and the publisher check together.
+	if NormalizeEmail(w.fences[0].member.Email) != keeper.Email {
+		w.fences = append(w.fences, recapFence{member: WishEditor{Email: keeper.Email, Generation: keeper.Generation}})
+	}
+	f := &w.fences[len(w.fences)-1]
+	if !slices.Contains(f.member.Need, FoundryAdminGrant) {
+		f.refused = ErrConflict
+		if w.next.Shown == nil {
+			f.withoutAdmin = true
+		} else {
+			f.member.Need = slices.Concat(f.member.Need, w.next.writeNeed(keeper))
+		}
+	}
+	return w, nil
 }
 
-func publishRecap(by RecapMember, read FoundryRecap, at time.Time) (recapWrite, error) {
-	return writerChange(by, read, func(r FoundryRecap) (FoundryRecap, error) { return r.publish(at) })
+func saveRecapDraft(by RecapMember, read FoundryRecap, c RecapCard) recapWrite {
+	return cardChange(by, read, func(r FoundryRecap) (FoundryRecap, error) { return r.saveDraft(c), nil })
 }
 
-func withdrawRecap(by RecapMember, read FoundryRecap, at time.Time) (recapWrite, error) {
-	return writerChange(by, read, func(r FoundryRecap) (FoundryRecap, error) { return r.withdraw(at) })
+func publishRecap(by RecapMember, read FoundryRecap, at time.Time) recapWrite {
+	by = NewRecapMember(by.Email, by.Generation)
+	return cardChange(by, read, func(r FoundryRecap) (FoundryRecap, error) { return r.publish(by, at) })
 }
 
-// losesFoundry reports whether replacing read with m takes Foundry's player
-// grant away.
-func losesFoundry(read, m Member) bool {
-	return slices.Contains(read.Tools, FoundryGrant) && !slices.Contains(m.Tools, FoundryGrant)
+func withdrawRecap(by RecapMember, read FoundryRecap, at time.Time) recapWrite {
+	return cardChange(by, read, func(r FoundryRecap) (FoundryRecap, error) { return r.withdraw(at) })
+}
+
+type foundryChange int
+
+const (
+	noFoundryChange foundryChange = iota
+	gainsFoundry
+	losesFoundryOrAdmin
+)
+
+func foundryChangeOf(read, m Member) foundryChange {
+	gains := func(grant string) bool { return !slices.Contains(read.Tools, grant) && slices.Contains(m.Tools, grant) }
+	loses := func(grant string) bool { return slices.Contains(read.Tools, grant) && !slices.Contains(m.Tools, grant) }
+	switch {
+	case gains(FoundryGrant):
+		return gainsFoundry
+	case loses(FoundryGrant), loses(FoundryAdminGrant):
+		return losesFoundryOrAdmin
+	}
+	return noFoundryChange
 }
 
 func recapKey(group string) string { return "recap#" + group }
 
 type foundryRecapItem struct {
-	ID       string     `dynamodbav:"id"`
-	Kind     string     `dynamodbav:"kind"`
-	Name     string     `dynamodbav:"name"`
-	World    string     `dynamodbav:"world,omitempty"`
-	Members  []string   `dynamodbav:"members,stringset,omitempty"`
-	Writer   string     `dynamodbav:"writer,omitempty"`
-	Draft    RecapCard  `dynamodbav:"draft"`
-	Shown    *RecapCard `dynamodbav:"shown,omitempty"`
-	At       string     `dynamodbav:"at,omitempty"`
-	Revision int64      `dynamodbav:"revision"`
+	ID      string     `dynamodbav:"id"`
+	Kind    string     `dynamodbav:"kind"`
+	Name    string     `dynamodbav:"name"`
+	World   string     `dynamodbav:"world,omitempty"`
+	Members []string   `dynamodbav:"members,stringset,omitempty"`
+	Writer  string     `dynamodbav:"writer,omitempty"`
+	Draft   RecapCard  `dynamodbav:"draft"`
+	Shown   *RecapCard `dynamodbav:"shown,omitempty"`
+	// Publisher is missing beside a card published before #465, which only the
+	// writer could publish.
+	Publisher string `dynamodbav:"publisher,omitempty"`
+	At        string `dynamodbav:"at,omitempty"`
+	Revision  int64  `dynamodbav:"revision"`
 }
 
 func newFoundryRecapItem(r FoundryRecap) foundryRecapItem {
@@ -401,6 +499,9 @@ func newFoundryRecapItem(r FoundryRecap) foundryRecapItem {
 	}
 	if r.Writer != (RecapMember{}) {
 		it.Writer = r.Writer.member()
+	}
+	if r.Publisher != (RecapMember{}) {
+		it.Publisher = r.Publisher.member()
 	}
 	if !r.At.IsZero() {
 		it.At = r.At.UTC().Format(time.RFC3339)
@@ -419,6 +520,13 @@ func (it foundryRecapItem) recap(group string) (FoundryRecap, error) {
 	r.Members = recapMemberSet(r.Members)
 	if it.Writer != "" {
 		r.Writer = recapMemberFrom(it.Writer)
+	}
+	switch {
+	case it.Shown == nil:
+	case it.Publisher == "":
+		r.Publisher = r.Writer
+	default:
+		r.Publisher = recapMemberFrom(it.Publisher)
 	}
 	if it.At != "" {
 		at, err := time.Parse(time.RFC3339, it.At)
@@ -462,43 +570,51 @@ func (d *Dynamo) GetFoundryRecap(ctx context.Context, group string) (FoundryReca
 		return r, err
 	}
 	// After the recap: a card is withdrawn in the write that takes the grant
-	// away, so a writer who can write now could when the card was read.
-	writer, err := d.GetMember(ctx, r.Writer.Email)
+	// away, so a publisher who can write now could when the card was read.
+	publisher, err := d.GetMember(ctx, r.Publisher.Email)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return FoundryRecap{}, err
 	}
-	return r.guarded(writer, d.now()), nil
+	return r.guarded(publisher, d.now()), nil
 }
 
 func (d *Dynamo) SetFoundryRecapGroup(ctx context.Context, by WishEditor, read FoundryRecap, to RecapGroupSettings, at time.Time) (FoundryRecap, error) {
-	w, err := setRecapGroup(by, read, to, at)
-	return d.writeRecap(ctx, "set recap group", w, err)
+	w, err := setRecapGroup(ctx, d.GetMember, by, read, to, at)
+	if err != nil {
+		return FoundryRecap{}, err
+	}
+	return d.writeRecap(ctx, "set recap group", w)
 }
 
 func (d *Dynamo) SaveFoundryRecapDraft(ctx context.Context, by RecapMember, read FoundryRecap, c RecapCard) (FoundryRecap, error) {
-	w, err := saveRecapDraft(by, read, c)
-	return d.writeRecap(ctx, "save recap draft", w, err)
+	return d.writeRecap(ctx, "save recap draft", saveRecapDraft(by, read, c))
 }
 
 func (d *Dynamo) PublishFoundryRecap(ctx context.Context, by RecapMember, read FoundryRecap, at time.Time) (FoundryRecap, error) {
-	w, err := publishRecap(by, read, at)
-	return d.writeRecap(ctx, "publish recap", w, err)
+	return d.writeRecap(ctx, "publish recap", publishRecap(by, read, at))
 }
 
 func (d *Dynamo) WithdrawFoundryRecap(ctx context.Context, by RecapMember, read FoundryRecap, at time.Time) (FoundryRecap, error) {
-	w, err := withdrawRecap(by, read, at)
-	return d.writeRecap(ctx, "withdraw recap", w, err)
+	return d.writeRecap(ctx, "withdraw recap", withdrawRecap(by, read, at))
 }
 
-func (d *Dynamo) writeRecap(ctx context.Context, operation string, w recapWrite, err error) (FoundryRecap, error) {
-	if err != nil {
-		return FoundryRecap{}, err
+func (d *Dynamo) writeRecap(ctx context.Context, operation string, w recapWrite) (FoundryRecap, error) {
+	var held []heldAction
+	for _, f := range w.fences {
+		action := d.fence(f.member)
+		if f.withoutAdmin {
+			update := action.Update
+			update.ExpressionAttributeNames["#tools"] = "tools"
+			update.ExpressionAttributeValues[":admin"] = &types.AttributeValueMemberS{Value: FoundryAdminGrant}
+			update.ConditionExpression = aws.String(*update.ConditionExpression + " AND NOT contains(#tools, :admin)")
+		}
+		held = append(held, heldAction{action, f.refused})
 	}
 	recap, err := d.recapAction(w.read, w.next)
 	if err != nil {
 		return FoundryRecap{}, err
 	}
-	if err := d.transact(ctx, operation, heldAction{d.fence(w.by), ErrAccessChanged}, heldAction{recap, ErrConflict}); err != nil {
+	if err := d.transact(ctx, operation, append(held, heldAction{recap, ErrConflict})...); err != nil {
 		return FoundryRecap{}, err
 	}
 	if w.refused != nil {
@@ -535,6 +651,9 @@ func (d *Dynamo) transact(ctx context.Context, operation string, held ...heldAct
 	return nil
 }
 
+// keepRecap is the update that leaves a record as it was.
+const keepRecap = "SET #kind = :kind"
+
 // recapAction holds the group's record to read and leaves next there. The site
 // role cannot perform a ConditionCheck (ADR 0011), so a record that stays as
 // it was is held by a write that changes nothing: an update of its kind to
@@ -560,43 +679,75 @@ func (d *Dynamo) recapAction(read, next FoundryRecap) (types.TransactWriteItem, 
 			ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, nil
 	}
 	names["#kind"], values[":kind"] = "kind", &types.AttributeValueMemberS{Value: "recap"}
-	return types.TransactWriteItem{Update: &types.Update{TableName: aws.String(d.table), Key: itemKey(key), UpdateExpression: aws.String("SET #kind = :kind"),
+	return types.TransactWriteItem{Update: &types.Update{TableName: aws.String(d.table), Key: itemKey(key), UpdateExpression: aws.String(keepRecap),
 		ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, nil
 }
 
-// lostFoundry is the recap's part of a write that takes Foundry's player grant
-// from m, for the record as read. It holds who the writer is, which only the
-// Owner changes, and never the revision, which the writer moves with every
-// save. So no save, publish or withdrawal of the writer's fails its condition.
-// One that is under way at the same moment can still cancel the transaction,
-// which is then tried again (recapWithMember). For the writer it is one update
-// that takes the card away and moves the revision. So the draft stays as it
-// was last saved, a card published after the read goes too, and a save made
-// from an earlier copy is refused. When the read showed no card, the record
-// keeps the time that card was published as the time it went. For anyone
-// else it changes nothing, and holds that they are still not the writer.
-func (d *Dynamo) lostFoundry(read FoundryRecap, m RecapMember) (types.TransactWriteItem, error) {
+func (d *Dynamo) lostFoundry(read FoundryRecap, now Member) (types.TransactWriteItem, error) {
 	if read.Revision == 0 {
-		// No record names no writer. It is held to there being none still.
+		// No record names nobody. It is held to there being none still.
 		return d.recapAction(read, read)
 	}
-	table, key := aws.String(d.table), itemKey(recapKey(read.Group))
-	member := &types.AttributeValueMemberS{Value: m.member()}
-	if read.Writer != m {
-		return types.TransactWriteItem{Update: &types.Update{TableName: table, Key: key, UpdateExpression: aws.String("SET #kind = :kind"),
-			ConditionExpression:       aws.String("attribute_exists(#id) AND (attribute_not_exists(#writer) OR NOT #writer = :member)"),
-			ExpressionAttributeNames:  map[string]string{"#id": "id", "#kind": "kind", "#writer": "writer"},
-			ExpressionAttributeValues: map[string]types.AttributeValue{":kind": &types.AttributeValueMemberS{Value: "recap"}, ":member": member}}}, nil
+	who, next := recapMemberOf(now), read.withoutGrant(now, d.now())
+	condition := "attribute_exists(#id) AND (attribute_not_exists(#writer) OR NOT #writer = :member)"
+	theirs := "(attribute_exists(#publisher) AND #publisher = :member)"
+	if read.Writer == who {
+		condition = "#writer = :member AND contains(#members, :member)"
+		if !read.has(who) {
+			condition = "#writer = :member AND NOT contains(#members, :member)"
+		}
+		theirs = "(attribute_not_exists(#publisher) OR #publisher = :member)"
 	}
-	update := "REMOVE #shown ADD #revision :one"
-	names := map[string]string{"#shown": "shown", "#revision": "revision", "#writer": "writer"}
-	values := map[string]types.AttributeValue{":one": &types.AttributeValueMemberN{Value: "1"}, ":member": member}
-	if read.Shown != nil {
-		update = "SET #at = :at " + update
-		names["#at"], values[":at"] = "at", &types.AttributeValueMemberS{Value: recapTime(d.now()).Format(time.RFC3339)}
+	var update string
+	switch {
+	case read.MayWrite(now):
+		update = keepRecap
+	case next.Revision == read.Revision:
+		update = keepRecap
+		condition += " AND (attribute_not_exists(#shown) OR NOT " + theirs + ")"
+	case next.Shown != nil:
+		update = "ADD #revision :one"
+		condition += " AND attribute_exists(#shown) AND NOT " + theirs
+	default:
+		update = "REMOVE #shown, #publisher ADD #revision :one"
+		if read.Shown != nil {
+			update = "SET #at = :at " + update
+		}
+		condition += " AND (attribute_not_exists(#shown) OR " + theirs + ")"
 	}
-	return types.TransactWriteItem{Update: &types.Update{TableName: table, Key: key, UpdateExpression: aws.String(update),
-		ConditionExpression: aws.String("#writer = :member"), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, nil
+	names := map[string]string{"#at": "at", "#id": "id", "#kind": "kind", "#members": "members", "#publisher": "publisher", "#revision": "revision", "#shown": "shown", "#writer": "writer"}
+	values := map[string]types.AttributeValue{
+		":at":     &types.AttributeValueMemberS{Value: next.At.Format(time.RFC3339)},
+		":kind":   &types.AttributeValueMemberS{Value: "recap"},
+		":member": &types.AttributeValueMemberS{Value: who.member()},
+		":one":    &types.AttributeValueMemberN{Value: "1"},
+	}
+	// DynamoDB refuses a placeholder that neither expression uses.
+	unused := func(placeholder string) bool { return !strings.Contains(update+condition, placeholder) }
+	maps.DeleteFunc(names, func(name, _ string) bool { return unused(name) })
+	maps.DeleteFunc(values, func(value string, _ types.AttributeValue) bool { return unused(value) })
+	return types.TransactWriteItem{Update: &types.Update{TableName: aws.String(d.table), Key: itemKey(recapKey(read.Group)), UpdateExpression: aws.String(update),
+		ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, nil
+}
+
+func (d *Dynamo) gainedFoundry(read FoundryRecap, m RecapMember) (types.TransactWriteItem, error) {
+	after := read.withFoundry(m)
+	if read.Revision == 0 {
+		return d.recapAction(read, after)
+	}
+	names := map[string]string{"#writer": "writer", "#members": "members"}
+	values := map[string]types.AttributeValue{":member": &types.AttributeValueMemberS{Value: m.member()}}
+	var update, condition string
+	if after.Revision != read.Revision {
+		update, condition = "ADD #revision :one", "#writer = :member OR contains(#members, :member)"
+		names["#revision"], values[":one"] = "revision", &types.AttributeValueMemberN{Value: "1"}
+	} else {
+		update = keepRecap
+		condition = "attribute_exists(#id) AND (attribute_not_exists(#writer) OR NOT #writer = :member) AND NOT contains(#members, :member)"
+		names["#id"], names["#kind"], values[":kind"] = "id", "kind", &types.AttributeValueMemberS{Value: "recap"}
+	}
+	return types.TransactWriteItem{Update: &types.Update{TableName: aws.String(d.table), Key: itemKey(recapKey(read.Group)), UpdateExpression: aws.String(update),
+		ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}}, nil
 }
 
 // recapAttempts is how many times a change to a Member is tried while its
@@ -650,15 +801,19 @@ func (m *Memory) GetFoundryRecap(_ context.Context, group string) (FoundryRecap,
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.storedRecap(group)
-	var writer Member
-	if m.current(r.Writer.Email) {
-		writer = m.members[r.Writer.Email]
+	var publisher Member
+	if m.current(r.Publisher.Email) {
+		publisher = m.members[r.Publisher.Email]
 	}
-	return r.guarded(writer, m.now()), nil
+	return r.guarded(publisher, m.now()), nil
 }
 
-func (m *Memory) SetFoundryRecapGroup(_ context.Context, by WishEditor, read FoundryRecap, to RecapGroupSettings, at time.Time) (FoundryRecap, error) {
-	return m.writeRecap(setRecapGroup(by, read, to, at))
+func (m *Memory) SetFoundryRecapGroup(ctx context.Context, by WishEditor, read FoundryRecap, to RecapGroupSettings, at time.Time) (FoundryRecap, error) {
+	w, err := setRecapGroup(ctx, m.GetMember, by, read, to, at)
+	if err != nil {
+		return FoundryRecap{}, err
+	}
+	return m.writeRecap(w)
 }
 
 func (m *Memory) SaveFoundryRecapDraft(_ context.Context, by RecapMember, read FoundryRecap, c RecapCard) (FoundryRecap, error) {
@@ -673,14 +828,13 @@ func (m *Memory) WithdrawFoundryRecap(_ context.Context, by RecapMember, read Fo
 	return m.writeRecap(withdrawRecap(by, read, at))
 }
 
-func (m *Memory) writeRecap(w recapWrite, err error) (FoundryRecap, error) {
-	if err != nil {
-		return FoundryRecap{}, err
-	}
+func (m *Memory) writeRecap(w recapWrite) (FoundryRecap, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.editing(w.by) {
-		return FoundryRecap{}, ErrAccessChanged
+	for _, f := range w.fences {
+		if !m.editing(f.member) || f.withoutAdmin && slices.Contains(m.members[NormalizeEmail(f.member.Email)].Tools, FoundryAdminGrant) {
+			return FoundryRecap{}, f.refused
+		}
 	}
 	if m.recaps[w.read.Group].Revision != w.read.Revision {
 		return FoundryRecap{}, ErrConflict

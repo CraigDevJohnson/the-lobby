@@ -26,7 +26,8 @@ import {
 } from "./members";
 import { CopyInvite, EmailInvite } from "./CopyInvite";
 import { Jump, PlayerFields, rowId, ToolBoxes } from "./parts";
-import { FOUNDRY, foundryAsk, removalEnds, takesCardDown, writerLine, type Group } from "./recap";
+import type { Group } from "../recapGroup/group";
+import { FOUNDRY, foundryAsk, removalEnds, takesCardDown, writerLine } from "./recap";
 
 // What the last change did, about the Member with that address. It is said
 // in their row while the list has one, and under the list once it doesn't.
@@ -89,7 +90,7 @@ export function Members({
   onAsk: (a: Asking | null) => void;
   // Answers the recap's group as it is now, for a question about this Member,
   // whose tool is to be taken or who is to be removed.
-  onRecap: (email: string, tool?: string) => Promise<Group | null>;
+  onRecap: (m: Member, tool?: string) => Promise<Group | null>;
   onRemove: (m: Member) => void;
   onSignOut: (m: Member, self: boolean) => void;
   onAllowlist: (m: Member, p: Player) => void;
@@ -116,13 +117,13 @@ export function Members({
 
   // Remove, and the tick that takes Foundry, ask about the recap as the site
   // has it now. The tick is sent at once when no card comes down with it.
-  const askRemove = async (email: string) => {
+  const askRemove = async (m: Member) => {
     if (pending) return;
-    await onRecap(email);
-    ask({ kind: "remove", email });
+    await onRecap(m);
+    ask({ kind: "remove", email: m.email });
   };
   const toggle = async (m: Member, tool: string, on: boolean) => {
-    const asks = tool === FOUNDRY && !on && takesCardDown(await onRecap(m.email, tool), m.email);
+    const asks = tool === FOUNDRY && !on && takesCardDown(await onRecap(m, tool), m.email);
     if (asks) ask({ kind: "foundry", email: m.email });
     else onGrant(m, tool, on);
   };
@@ -212,7 +213,7 @@ export function Members({
                         type="button"
                         aria-disabled={busy}
                         data-busy={(looking && !looking.tool) || undefined}
-                        onClick={() => void askRemove(m.email)}
+                        onClick={() => void askRemove(m)}
                       >
                         Remove<span className="visually-hidden"> {m.email}</span>
                       </button>
@@ -249,7 +250,7 @@ export function Members({
                   <div ref={questionRef} className="la-asking">
                     <Confirm
                       className="mcx-confirm"
-                      question={removeQuestion(m.email, removalEnds(recap, m.email))}
+                      question={removeQuestion(m.email, removalEnds(recap, m))}
                       keep="Keep"
                       confirm="Yes, remove"
                       waiting="Removing…"

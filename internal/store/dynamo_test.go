@@ -575,12 +575,12 @@ func TestMemberWritesAreConditional(t *testing.T) {
 	}
 
 	changed := m
-	changed.Tools = []string{"soccer", "foundry"}
+	changed.Tools = []string{"soccer", "wish"}
 	if err := d.ReplaceMember(ctx, m, changed); err != nil {
 		t.Fatal(err)
 	}
 	if sent := last(); sent.Item["id"]["S"] != "member#player@example.com" || sent.Item["generation"]["S"] != "first" ||
-		fmt.Sprint(sent.Item["tools"]["L"]) != "[map[S:soccer] map[S:foundry]]" ||
+		fmt.Sprint(sent.Item["tools"]["L"]) != "[map[S:soccer] map[S:wish]]" ||
 		sent.ConditionExpression != "#generation = :generation AND attribute_not_exists(#removing) AND #tools = :tools" || len(sent.ExpressionAttributeNames) != 3 ||
 		sent.ExpressionAttributeNames["#generation"] != "generation" || sent.ExpressionAttributeNames["#removing"] != "removing" || sent.ExpressionAttributeNames["#tools"] != "tools" ||
 		len(sent.ExpressionAttributeValues) != 2 || sent.ExpressionAttributeValues[":generation"]["S"] != "first" ||

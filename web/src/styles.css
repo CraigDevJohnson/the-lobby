@@ -5854,17 +5854,17 @@ label.soccer-game {
 /* A control waiting on another change, or with nothing to send yet, dims
    and takes no press; the one whose change is on its way keeps its full
    strength and says to wait. */
-.mcx [aria-disabled="true"],
-.mcx label:has(> input[aria-disabled="true"]) {
+:is(.mcx, .fd-group) [aria-disabled="true"],
+:is(.mcx, .fd-group) label:has(> input[aria-disabled="true"]) {
   cursor: not-allowed;
 }
 
-.mcx [aria-disabled="true"]:where(:not([role="switch"])) {
+:is(.mcx, .fd-group) [aria-disabled="true"]:where(:not([role="switch"])) {
   opacity: 0.7;
 }
 
-.mcx [data-busy],
-.mcx label:has(> input[data-busy]) {
+:is(.mcx, .fd-group) [data-busy],
+:is(.mcx, .fd-group) label:has(> input[data-busy]) {
   opacity: 1;
   cursor: progress;
 }
@@ -6243,10 +6243,11 @@ label.soccer-game {
   margin-top: 0;
 }
 
-/* Lobby Admin's live regions stay in the accessibility tree while they are
-   empty, so what they say next is read out, and take no room until then:
-   out of the grid, they leave no gap in a row or under Add Member. */
-.lobby-admin :is(.mcx-said, .la-added > p, .la-copy > p)[role="status"]:empty {
+/* The live regions of Lobby Admin and the group's settings stay in the
+   accessibility tree while they are empty, so what they say next is read out,
+   and take no room until then: out of the grid, they leave no gap in a row or
+   under Add Member. */
+:is(.lobby-admin, .fd-group) :is(.mcx-said, .la-added > p, .la-copy > p)[role="status"]:empty {
   display: block;
   position: absolute;
   width: 1px;
@@ -8077,6 +8078,11 @@ label.soccer-game {
 
 .fd-recap-ended {
   margin-top: 1.5rem;
+}
+
+.fd-group {
+  max-width: 44rem;
+  overflow-wrap: anywhere;
 }
 
 .fd-recap-card {

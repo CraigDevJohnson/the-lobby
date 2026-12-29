@@ -1,15 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Confirm } from "../Confirm";
 import { holdDraft } from "../minecraft/draftGuard";
+import { ADMIN, type AdminGroup } from "../recapGroup/group";
+import { GroupSettings } from "../recapGroup/GroupSettings";
+import { useGroup, type GroupHeld } from "../recapGroup/useGroup";
 import type { Access } from "./api";
 import { when } from "./logic";
 import {
   canPublish,
+  canSaveGroup,
   canWithdraw,
   charactersLeft,
   endedWords,
   LABELS,
   localDay,
+  manages,
   MAX_TEXT,
   NOT_LOADED,
   NOT_WRITTEN,
@@ -17,6 +22,7 @@ import {
   publishLabel,
   saveLine,
   sessionLine,
+  SETTINGS_ENDED,
   standingLines,
   START,
   TEXTS,
@@ -34,13 +40,15 @@ import {
 import { createRecapRequests, type RecapRequests } from "./recapRequests";
 
 // Keep the writer's work across status checks, including a temporary
-// access problem. A different Member gets a fresh component.
+// access problem, and a Foundry Admin's changes to the group with it. A
+// different Member gets a fresh component.
 export function GroupRecap({ visit, visible }: {
   visit: { held: Access; recapFor?: string | null };
   visible: boolean;
 }) {
   const [recap, setRecap] = useState(START);
-  const [requests] = useState(() => createRecapRequests(setRecap));
+  const group = useGroup(ADMIN, () => void requests.groupLost());
+  const [requests] = useState(() => createRecapRequests(setRecap, group));
 
   // After an inconclusive check, hide the previous Member's work.
   // On first load the card can open, but the editor needs an owner.
@@ -54,12 +62,12 @@ export function GroupRecap({ visit, visible }: {
   const holds = unsaved(recap);
   useEffect(() => (holds ? holdDraft() : undefined), [holds]);
 
-  return visible && !paused ? <RecapSections recap={recap} requests={requests} /> : null;
+  return visible && !paused ? <RecapSections recap={recap} requests={requests} group={group} /> : null;
 }
 
-export function RecapSections({ recap, requests }: { recap: Recap; requests: RecapRequests }) {
-  const { players, writer, said } = recap;
-  if (players.kind === "none" && writer.kind === "none") return null;
+export function RecapSections({ recap, requests, group }: { recap: Recap; requests: RecapRequests; group: GroupHeld<AdminGroup> }) {
+  const { players, writer, settings, said } = recap;
+  if (players.kind === "none" && writer.kind === "none" && settings === "none") return null;
   return (
     <>
       {players.kind !== "none" && (
@@ -70,8 +78,12 @@ export function RecapSections({ recap, requests }: { recap: Recap; requests: Rec
           {players.kind === "card" ? <RecapCard card={players.card} /> : <p className="fd-recap-note">{NOT_LOADED}</p>}
         </section>
       )}
-      {writer.kind === "ended" && <Ended unsaved={writer.unsaved} />}
-      {(writer.kind === "open" || writer.kind === "unread") && <Writing writer={writer} requests={requests} />}
+      {writer.kind === "ended" && <Ended>{endedWords(writer.unsaved)}</Ended>}
+      {(writer.kind === "open" || writer.kind === "unread") && (
+        <Writing writer={writer} groupSaving={settings === "saving"} requests={requests} />
+      )}
+      {settings === "ended" && <Ended>{SETTINGS_ENDED}</Ended>}
+      {manages(recap) && <Settings recap={recap} group={group} requests={requests} />}
       {/* The page's own status region is replaced by each status
           announcement, so the recap speaks through this one. */}
       <p className="visually-hidden" role="status">
@@ -115,19 +127,46 @@ function useFocusOnChange<T>(state: T, area: RefObject<HTMLElement | null>, find
   });
 }
 
-function Ended({ unsaved }: { unsaved: boolean }) {
+function Ended({ children }: { children: string }) {
   const note = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
     if (document.activeElement === document.body) note.current?.focus({ preventScroll: true });
   }, []);
   return (
     <p ref={note} className="fd-recap-note fd-recap-ended" tabIndex={-1}>
-      {endedWords(unsaved)}
+      {children}
     </p>
   );
 }
 
-function Writing({ writer, requests }: { writer: Extract<Writer, { kind: "open" | "unread" }>; requests: RecapRequests }) {
+function Settings({ recap, group, requests }: { recap: Recap; group: GroupHeld<AdminGroup>; requests: RecapRequests }) {
+  const saving = recap.settings === "saving";
+  return (
+    <section ref={group.refs.card} className="fd-recap fd-group" aria-labelledby="group-title">
+      <h2 ref={group.refs.title} id="group-title" className="fd-section-title" tabIndex={-1}>
+        Group settings
+      </h2>
+      <p className="fd-recap-note">
+        Only Foundry Admins see this part. Choose who reads the recap and sees the party here, and who writes the recap
+        with you.
+      </p>
+      <GroupSettings
+        recap={group}
+        choices={group.group ? ADMIN.choices(group.group) : []}
+        held={saving}
+        saving={saving}
+        saveHeld={!canSaveGroup(recap)}
+        onSave={(form) => void requests.saveGroup(form)}
+      />
+    </section>
+  );
+}
+
+function Writing({ writer, groupSaving, requests }: {
+  writer: Extract<Writer, { kind: "open" | "unread" }>;
+  groupSaving: boolean;
+  requests: RecapRequests;
+}) {
   const section = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const asked = writer.kind === "unread" && writer.checking;
@@ -139,8 +178,8 @@ function Writing({ writer, requests }: { writer: Extract<Writer, { kind: "open" 
         Write the recap
       </h2>
       <p className="fd-recap-note">
-        Only you see this part, as the writer for your group. Players get the card after you publish it and lose it when
-        you withdraw it.
+        Only the group’s writer and Foundry Admins see this part, and they share one draft. Players get the card after
+        one of you publishes it and lose it when one of you withdraws it.
       </p>
       {writer.kind === "open" ? (
         <div className="fd-recap-desk">
@@ -148,7 +187,7 @@ function Writing({ writer, requests }: { writer: Extract<Writer, { kind: "open" 
           <div className="fd-recap-preview">
             <h3 className="fd-recap-subtitle">What your group will see</h3>
             <RecapCard card={writer.draft.card} />
-            <Publishing desk={writer} requests={requests} />
+            <Publishing desk={writer} groupSaving={groupSaving} requests={requests} />
           </div>
         </div>
       ) : (
@@ -223,7 +262,7 @@ function DraftForm({ desk: { form, save }, requests }: { desk: Desk; requests: R
 
 // Publishing says where the card stands and offers what can be done about it.
 // Withdraw asks in place first, as Stop Foundry does.
-function Publishing({ desk, requests }: { desk: Desk; requests: RecapRequests }) {
+function Publishing({ desk, groupSaving, requests }: { desk: Desk; groupSaving: boolean; requests: RecapRequests }) {
   const { draft, step } = desk;
   const area = useRef<HTMLDivElement>(null);
   const standing = useRef<HTMLParagraphElement>(null);
@@ -237,8 +276,8 @@ function Publishing({ desk, requests }: { desk: Desk; requests: RecapRequests })
 
   const publishing = step.kind === "sending" && step.of === "publish";
   const withdrawing = step.kind === "sending" && step.of === "withdraw";
-  const publishOff = !canPublish(desk);
-  const withdrawOff = !canWithdraw(desk);
+  const publishOff = groupSaving || !canPublish(desk);
+  const withdrawOff = groupSaving || !canWithdraw(desk);
   const now = Date.now();
 
   return (
