@@ -151,6 +151,10 @@ async function guards(run, step, report, { mutate, only, times, readMatrix }) {
     await Promise.all(Array.from({ length: AT_ONCE }, worker));
     for (const result of results) lines.push(result.line);
     ok = noticed + skipped === total;
+    if (only && skipped === total) {
+      say("FAIL  this computer skipped every break selected by --only");
+      ok = false;
+    }
   }
   say(`${base.filter((each) => each.held).length} of ${base.length} checks held${mutate ? `, and ${noticed} of ${total - skipped} broken guards were noticed` : ""}`);
   return { ok, lines, pictures };

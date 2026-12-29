@@ -1306,8 +1306,8 @@ async function waiting(bench) {
   await held("the mods and the goals arrive", first);
   for (const { size, isolated } of first) bench.is(`waiting: Players alone is visible before mods arrive, ${size}`, isolated, size);
   await held("the mods arrive after a scroll from the address's section", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#players", use: heading("players"), wheel: -120, then: goals }));
-  await turn("slow?ms=2000&path=/server/allowlist");
-  await held("the players and operators arrive", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#backups", use: heading("backups"), then: 'document.querySelector("section[aria-labelledby=players] .mcx-item") && document.querySelector("section[aria-labelledby=operators] select")' }));
+  await turn("slow?ms=2000&path=/server/operators");
+  await held("the operators arrive after the players", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#backups", use: heading("backups"), then: 'document.querySelector("section[aria-labelledby=players] .mcx-item") && document.querySelector("section[aria-labelledby=operators] select")' }));
   await turn("mods-down");
   await turn("operators-down");
   await turn("slow?ms=2000&path=/server/operators");
