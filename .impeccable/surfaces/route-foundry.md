@@ -11,9 +11,59 @@ Status: given by Craig on 2026-10-14 (his words below, as he wrote them). He ask
 
 Target: `/foundry`. Mode: Operate. Visual authority: [DESIGN.md](../../DESIGN.md). Product authority: [PRODUCT.md](../../PRODUCT.md), [vocabulary](../../CONTEXT.md) and Craig's brief. Backend contract: `docs/foundry-backend.md`, which arrives with the site's side of the Foundry backend.
 
+## Foundry Admins and the recap, 2026-12-28 (#465)
+
+Craig decided on 2026-12-27 that Foundry Admins have admin-level access to everything on this page, the recap and its group included ([#465](https://github.com/CraigDevJohnson/the-lobby/issues/465)). [ADR 0027](../../docs/adr/0027-foundry-admins-share-the-recap-and-group.md) records the decisions and the access rule. This section covers the page.
+
+It amends two earlier decisions.
+
+- in "The recap, 2026-12-25", that admin access gives nobody the right to read or write the recap, that only the writer sees the draft, and that a card goes when the writer can no longer write (it goes when the Member who published it can’t)
+- in "Party strip, 2026-12-27", that Foundry Admins outside the group and a campaign picker on this page wait for #465
+
+### Who sees what
+
+| Member | Party and recap card | Draft and its controls | Group settings |
+| --- | --- | --- | --- |
+| `foundry`, no place in the group | Nothing | Nothing | Nothing |
+| Player in the group | Shown | Nothing | Nothing |
+| Named writer | Shown | Shown | Nothing |
+| Foundry Admin | Shown, with or without a place | Shown | Shown |
+
+A Foundry Admin needs `foundry` as well. An old record with `foundry-admin` alone keeps the status card’s controls and joining, and sees no party, recap or settings.
+
+Players keep the same card. Foundry Admins use the same editor as the named writer.
+
+### The group’s settings
+
+- **Place.** After the writer’s part, as the last section before the footer, at every width. Nothing above it moves.
+- **Form.** Both pages share the same form with **Group name**, **In the group**, **Writer**, **Campaign** and **Save group**, with the same labels, rules and question before a save that takes something away. **Save group** stays quiet, so **Start Foundry** or **Open Foundry** keeps the only custard face.
+- **Who it lists.** Only current Members who can open Foundry, by email address. The Owner can give a place to someone who can’t open Foundry yet. The form leaves that Member out, and saving keeps their place.
+- **When it shows.** Only after a current recap answer says `admin: true`. The page never decides from its own reading of the grants. The prerendered page holds none of it.
+- **Its own request.** The group is read through the page’s read queue. A failed read has its own retry and leaves the status, joining, Start and Stop, the party and the recap as they were.
+
+### One record, two forms
+
+The draft, the card and the settings share one revision, so each form has to follow the other’s saves.
+
+- After a group save, the recap and the draft are read again. After a draft save, a publish or a withdrawal, the settings are brought up to date.
+- Neither update discards what the Member has typed and not saved.
+- When another person’s change got in first, the save is refused. The page shows what the site has now and keeps the Member’s own words, as it does for a second tab.
+- The party follows a changed campaign on its next read.
+
+### Lost access
+
+When a Foundry Admin loses the grant, the settings go at the next answer. The draft goes too, unless the site still says that they are the writer. The card and the party stay only for a player in the group. A late answer, or one meant for another Member, never brings any of it back.
+
+### Words
+
+- The writer’s part must not say that only the writer sees the draft. Foundry Admins see it too.
+- The settings and Lobby Admin must not say that one Member alone writes the recap.
+- A warning before a save must hold for every publisher. The form is never told who published the card. Where that decides what happens, say what could happen and when.
+- The page never says who published a card.
+
 ## Party strip, 2026-12-27 (#463)
 
-Craig decided on 2026-12-27 during triage of [#463](https://github.com/CraigDevJohnson/the-lobby/issues/463) to show a Foundry group its campaign's party on `/foundry`. On 2026-12-28 he narrowed the first build to today's page because [#349](https://github.com/CraigDevJohnson/the-lobby/issues/349) and [#465](https://github.com/CraigDevJohnson/the-lobby/issues/465) are not built yet.
+Craig decided on 2026-12-27 during triage of [#463](https://github.com/CraigDevJohnson/the-lobby/issues/463) to show a Foundry group its campaign's party on `/foundry`. On 2026-12-28 he narrowed the first build to today's page because [#349](https://github.com/CraigDevJohnson/the-lobby/issues/349) and [#465](https://github.com/CraigDevJohnson/the-lobby/issues/465) were not built yet. #465 has since given Foundry Admins the party and a **Campaign** choice on this page (above).
 
 ### Decisions (2026-12-27)
 
@@ -27,8 +77,8 @@ Craig decided on 2026-12-27 during triage of [#463](https://github.com/CraigDevJ
 
 ### 2026-12-28 scope on today's page
 
-- **Access.** Reading the party uses `store.FoundryRecap.MayRead(m)` as it stands today (a place in the group and `foundry`). Widening that method to Foundry Admins outside the group waits for #465.
-- **Campaign picker.** The Owner picks the group's campaign with the **Campaign** select (**None** first) on Lobby Admin's Foundry recap card (`/api/lobby/recap`). Moving or sharing the picker on `/foundry` waits for #465.
+- **Access.** The first version used `store.FoundryRecap.MayRead(m)` to require a place in the group and `foundry`. #465 extended that rule to Foundry Admins outside the group.
+- **Campaign picker.** The Owner picks the group's campaign with the **Campaign** select (**None** first) on Lobby Admin's Foundry recap card (`/api/lobby/recap`). #465 added the same picker on `/foundry`.
 - **Placement.** The strip sits directly after the two-column workspace and directly before **Previously on…** at every width. Placement under step tiles waits for #349.
 
 ### Layout, materials and requests
@@ -153,7 +203,7 @@ One h1, two labelled sections in reading order, real links and buttons, 44px tar
 
 ## Scope and implementation boundaries
 
-Both grants allow status and joining on `/foundry`. Only `foundry-admin` allows server controls and a connected count on the card and in the stop question. The recap and the party strip each require `foundry` itself and a place in the group (until #465 widens that rule to Foundry Admins). An old admin-only record allows controls and joining without a recap or party strip. The Owner sets the group's campaign in Lobby Admin. No restart, player campaign picker, backups or claim that a game is ready.
+Both grants allow status and joining on `/foundry`. Only `foundry-admin` allows server controls and a connected count on the card and in the stop question. The recap and the party strip each require `foundry` itself, with a place in the group or `foundry-admin` (#465). An old admin-only record allows controls and joining without a recap or party strip. A Foundry Admin changes the group and its campaign here, and the Owner does so on Lobby Admin. No restart, campaign picker for players, backups or claim that a game is ready.
 
 The site owns the page, Sign-in sessions and the grant checks. The Foundry backend owns the status. The browser never calls the backend or AWS directly.
 
@@ -336,7 +386,7 @@ On the player page only, this section supersedes:
 
 "Scope and implementation boundaries" said that the player page shows the status and the way in. It now names the recap too.
 
-The recap gives nobody the right to start or stop Foundry. Admin access gives nobody the right to read or write the recap.
+The recap gives nobody the right to start or stop Foundry. Until #465, admin access gave nobody the right to read or write the recap. "Foundry Admins and the recap" above has the current rule.
 
 ### Decisions
 
@@ -367,7 +417,7 @@ The age counts from the Member's own calendar day: today, yesterday, days up to 
 
 ### What the writer sees
 
-Below the players' card, **Write the recap**, with this note: **Only you see this part, as the writer for your group. Players get the card after you publish it and lose it when you withdraw it.** The page asks for the draft only after the recap answer says that this Member is the writer.
+The page asks for the draft only after the recap answer says that this Member can write. **Write the recap** sits below the players’ card. Since #465, the note explains that the writer and Foundry Admins share the draft.
 
 - **The form.** **Session**, **Date played** and the three texts of the card. A text takes 240 characters. When 40 or fewer are left, a small line under it says how many. It is not announced.
 - **What your group will see.** The preview is drawn by the component that draws the players' card, from the draft the site last answered. An empty part reads **Not written yet**.
@@ -409,4 +459,4 @@ Controls are at least 2.75rem tall. The form and the preview sit side by side ab
 
 ### Boundaries
 
-The page has no list of past recaps, no history of a card, no formatting and no names of who wrote or read one. A Member who can't see a card is told nothing about a group. The Owner names the group on Lobby Admin, which this document does not cover.
+The page has no list of past recaps, no history of a card, no formatting and no names of who wrote or read one. A Member who can't see a card is told nothing about a group. The Owner names the group on Lobby Admin, which this document does not cover. Since #465 a Foundry Admin can also change it on this page.
