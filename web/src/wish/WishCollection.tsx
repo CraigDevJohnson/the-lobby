@@ -85,7 +85,9 @@ function HoldSummary({ purchase, quantity, ref }: { purchase: Purchase; quantity
   return (
     <p ref={ref} className="wish-held">
       <HeldString />
-      {holdEnds ? <>Held for you until <time dateTime={holdEnds.toISOString()}>{holdEnd(holdEnds)}</time>.</> : quantity === 1 ? "On hold for now." : `${held} on hold for now.`}
+      {holdEnds ? (
+        <>Held for you until <span className="wish-deadline"><time dateTime={holdEnds.toISOString()}>{holdEnd(holdEnds)}</time>.</span></>
+      ) : quantity === 1 ? "On hold for now." : `${held} on hold for now.`}
       {holdEnds && others > 0 && ` ${others} more on hold.`}
     </p>
   );

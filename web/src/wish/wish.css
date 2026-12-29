@@ -1424,11 +1424,9 @@
   transform-origin: calc(-1 * var(--string)) 50%;
 }
 
-@media (min-width: 18.01rem) {
-  .wish-held time {
-    display: inline-block;
-    max-width: calc(100% - 0.35em);
-  }
+.wish-deadline {
+  display: inline-block;
+  max-width: 100%;
 }
 
 @media (forced-colors: active) {
