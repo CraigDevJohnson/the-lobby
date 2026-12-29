@@ -83,6 +83,7 @@ const MUTATIONS = [
   // ---- the screens. Each is built and opened, which takes longest, so they go first.
   ["web/src/pageReads.ts", "const READS_AT_ONCE = 4;", "const READS_AT_ONCE = 5;", "reads: soccer ten Teams Member asks for at most four reads at once"],
   ["web/src/pageReads.ts", "attempt === 3", "attempt === 2", "reads: account Member recovers after two refusals"],
+  ["web/src/foundry/party.ts", "pageReadImage(src, { signal: controller.signal })", '(void pageReadImage, fetch(src, { signal: controller.signal }).then(async (r) => ({ status: r.status, blob: r.ok ? await r.blob() : null })))', "reads: foundry Member recovers after two refusals"],
   ["web/src/foundry/api.ts", 'holds("foundry-admin")', 'holds("foundry")', "reads: foundry player recovers after two refusals"],
   ["web/src/foundry/logic.ts", 'httpStatus === 403 ? { kind: "admin-lost" }', 'httpStatus === 418 ? { kind: "admin-lost" }', "controls: refusing Start keeps the player card and announces the loss once"],
   ["web/src/foundry/Foundry.tsx", '    setSaid("");', '    if (!text) return;\n    setSaid("");', "controls: the next automatic answer clears the loss from the live region"],
@@ -383,6 +384,12 @@ const MUTATIONS = [
   [FOUNDRY, 'admin && phase === "ready" && !users', 'phase === "ready" && !users', "foundry: the player status omits the idle stop"],
   [FOUNDRY, " && !users", "", "foundry: admin omits the idle stop while someone is connected"],
   [FOUNDRY, 'phase === "ready" && !users', "!users", "foundry: the host stops, with nothing checked and no idle stop"],
+  [FOUNDRY, 'partyMode === "none" ? [] : [PARTY_WORLD]', "[PARTY_WORLD]", "foundry: no export answers an empty worlds list"],
+  [FOUNDRY, "if (!manifest || targetWorld !== PARTY_WORLD)", "if (!manifest)", "foundry: an unknown world has no party"],
+  [FOUNDRY, "exportID !== manifest.export", "false", "foundry: an older export ID returns no_portrait"],
+  [FOUNDRY, "each.portrait === true", "true", "foundry: a member without a portrait returns no_portrait"],
+  [FOUNDRY, 'if (partyMode === "fail") return [503, { code: "unavailable" }];\n  return [200, { worlds:', 'return [200, { worlds:', "foundry: fail answers unavailable on /parties"],
+  [FOUNDRY, 'if (partyMode === "broken-portrait" && id === "m1") return [404, { code: "no_portrait" }];', "", "foundry: broken-portrait fails m1 while serving m2"],
 
   // ---- the helper
   [CLOSED, "if (!LOCAL.test(text)) return null;", "", "helper: refuses a backend off this computer"],

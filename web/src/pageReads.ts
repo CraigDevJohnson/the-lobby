@@ -3,16 +3,21 @@
 // so the rest of the queue doesn't run straight into the same limit.
 export const READS_AT_ONCE = 4;
 export type Reply = { status: number; body: unknown } | null;
+export type ImageReply = { status: number; blob: Blob | null } | null;
 
 // GETs and one lookup that keeps its token out of the URL. No arbitrary
 // method or request body is accepted here.
 export type Read = string | { sharedList: string };
 type Options = { signal?: AbortSignal; timeoutMs?: number; get?: typeof fetch };
+type Attempt<R> = { refused: boolean; reply: R } | null;
+type Fetcher<R> = (get: typeof fetch, signal: AbortSignal) => Promise<Attempt<R>>;
+
+const mediaType = (res: Response) => res.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
 
 // The site marks its answers, even when it relays a backend's 503 verbatim.
 function gatewayRefused(res: Response, body: unknown): boolean {
   if (res.status !== 503 || res.headers.has("X-Lobby-Response")) return false;
-  if (res.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") return false;
+  if (mediaType(res) !== "application/json") return false;
   return (
     typeof body === "object" && body !== null && Object.keys(body).length === 1 &&
     "message" in body && body.message === "Service Unavailable"
@@ -31,7 +36,7 @@ function pause(signal: AbortSignal) {
   });
 }
 
-async function request(read: Read, get: typeof fetch, signal: AbortSignal) {
+async function requestJson(read: Read, get: typeof fetch, signal: AbortSignal): Promise<Attempt<Reply>> {
   const shared = typeof read !== "string";
   const path = shared ? "/api/wish/shared" : read;
   const res = await get(path, {
@@ -46,10 +51,35 @@ async function request(read: Read, get: typeof fetch, signal: AbortSignal) {
   });
   if (signal.aborted) return null;
   const body: unknown = await res.json().catch(() => null);
-  return { res, body };
+  return { refused: gatewayRefused(res, body), reply: { status: res.status, body } };
 }
 
-async function send(read: Read, stop: AbortSignal, { timeoutMs = 12_000, get = fetch }: Options): Promise<Reply> {
+async function requestJpeg(path: string, get: typeof fetch, signal: AbortSignal): Promise<Attempt<ImageReply>> {
+  const res = await get(path, {
+    method: "GET",
+    mode: "same-origin",
+    credentials: "same-origin",
+    cache: "default",
+    redirect: "error",
+    headers: { Accept: "image/jpeg" },
+    signal,
+  });
+  if (signal.aborted) return null;
+  if (res.status === 503 && !res.headers.has("X-Lobby-Response") && mediaType(res) === "application/json") {
+    const body: unknown = await res.json().catch(() => null);
+    if (signal.aborted) return null;
+    return { refused: gatewayRefused(res, body), reply: { status: res.status, blob: null } };
+  }
+  if (res.status !== 200 || mediaType(res) !== "image/jpeg") {
+    void res.body?.cancel().catch(() => {});
+    return { refused: false, reply: { status: res.status, blob: null } };
+  }
+  const blob = await res.blob().catch(() => null);
+  if (signal.aborted) return null;
+  return { refused: false, reply: { status: res.status, blob: blob && blob.size > 0 ? blob : null } };
+}
+
+async function send<R>(run: Fetcher<R>, stop: AbortSignal, { timeoutMs = 12_000, get = fetch }: Options): Promise<R | null> {
   for (let attempt = 1; !stop.aborted; attempt++) {
     // The deadline starts at dispatch, includes the body and is fresh on each try.
     const deadline = AbortSignal.timeout(timeoutMs);
@@ -58,10 +88,9 @@ async function send(read: Read, stop: AbortSignal, { timeoutMs = 12_000, get = f
     // or the deadline expires, even if the transport ignores the abort.
     const expired = new Promise<null>((resolve) => deadline.addEventListener("abort", () => resolve(null), { once: true }));
     try {
-      const reply = await Promise.race([request(read, get, signal), expired]);
-      if (!reply || signal.aborted) return null;
-      const { res, body } = reply;
-      if (attempt === 3 || !gatewayRefused(res, body)) return { status: res.status, body };
+      const outcome = await Promise.race([run(get, signal), expired]);
+      if (!outcome || signal.aborted) return null;
+      if (attempt === 3 || !outcome.refused) return outcome.reply;
     } catch {
       return null;
     }
@@ -103,11 +132,16 @@ export function createPageReads() {
     }
   }
 
-  async function inSlot(target: Read, options: Options, stop: AbortSignal, checks: boolean): Promise<Reply> {
+  async function inSlot<R extends { status: number } | null>(
+    run: Fetcher<R>,
+    options: Options,
+    stop: AbortSignal,
+    checks: boolean,
+  ): Promise<R | null> {
     let known = newestCheck;
-    let reply: Reply;
+    let reply: R | null;
     try {
-      reply = await send(target, stop, options);
+      reply = await send(run, stop, options);
     } finally {
       // Hand off synchronously so a new request cannot pass one already waiting.
       free++;
@@ -123,21 +157,25 @@ export function createPageReads() {
       settled = await known;
     }
     if (stop.aborted) return null;
-    return settled || reply?.status !== 200 ? reply : inTurn(target, options);
+    return settled || reply?.status !== 200 ? reply : inTurn(run, options, checks);
   }
 
-  function inTurn(target: Read, options: Options, checks = false): Promise<Reply> {
+  function inTurn<R extends { status: number } | null>(
+    run: Fetcher<R>,
+    options: Options,
+    checks = false,
+  ): Promise<R | null> {
     const stop = options.signal ? AbortSignal.any([page.signal, options.signal]) : page.signal;
     if (stop.aborted) return Promise.resolve(null);
     if (free && (checks || !checking)) {
       free--;
-      return inSlot(target, options, stop, checks);
+      return inSlot(run, options, stop, checks);
     }
     const queue = checks ? checksWaiting : waiting;
     return new Promise((resolve) => {
       const start = () => {
         stop.removeEventListener("abort", cancel);
-        resolve(inSlot(target, options, stop, checks));
+        resolve(inSlot(run, options, stop, checks));
       };
       const cancel = () => {
         queue.splice(queue.indexOf(start), 1);
@@ -149,7 +187,8 @@ export function createPageReads() {
   }
 
   return {
-    read: (target: Read, options: Options = {}) => inTurn(target, options),
+    read: (target: Read, options: Options = {}) => inTurn((get, signal) => requestJson(target, get, signal), options),
+    image: (path: string, options: Options = {}) => inTurn((get, signal) => requestJpeg(path, get, signal), options),
     check: async (path: string, take: (reply: Reply) => boolean) => {
       let settle!: (settled: boolean) => void;
       const check = new Promise<boolean>((done) => (settle = done));
@@ -157,7 +196,7 @@ export function createPageReads() {
       checking = true;
       let settled = false;
       try {
-        settled = take(await inTurn(path, {}, true));
+        settled = take(await inTurn((get, signal) => requestJson(path, get, signal), {}, true));
       } finally {
         settle(settled);
         if (check === newestCheck) {
@@ -173,5 +212,10 @@ export function createPageReads() {
   };
 }
 
-export const { read: pageRead, check: accessCheck, cancel: cancelPageReads } = createPageReads();
+export const {
+  read: pageRead,
+  image: pageReadImage,
+  check: accessCheck,
+  cancel: cancelPageReads,
+} = createPageReads();
 if (typeof window !== "undefined") window.addEventListener("pagehide", cancelPageReads);

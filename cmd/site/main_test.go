@@ -9,7 +9,11 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -22,8 +26,10 @@ import (
 	"time"
 
 	"github.com/aws/aws-lambda-go/events"
+	"github.com/go-chi/chi/v5"
 
 	"github.com/CraigDevJohnson/the-lobby/internal/app"
+	"github.com/CraigDevJohnson/the-lobby/internal/party"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 	"github.com/CraigDevJohnson/the-lobby/internal/wish"
 )
@@ -249,6 +255,119 @@ func TestLambdaTellsTheDailyEventFromARequest(t *testing.T) {
 	}
 	if served != 2 || daily != 1 {
 		t.Fatalf("an unknown event ran something: %d daily runs, %d requests", daily, served)
+	}
+}
+
+// Portraits are the site's first binary answer. Prove through lambdaHandler's
+// httpadapter.NewV2 that JPEG bytes leave base64-encoded and decode unchanged,
+// with the portrait headers intact.
+func TestLambdaAdapterPreservesPortraitBytes(t *testing.T) {
+	ctx := context.Background()
+	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	for y := range 16 {
+		for x := range 16 {
+			img.Set(x, y, color.RGBA{R: uint8(x * 15), G: uint8(y * 15), B: 200, A: 255})
+		}
+	}
+	var jpgBuf bytes.Buffer
+	if err := jpeg.Encode(&jpgBuf, img, &jpeg.Options{Quality: 85}); err != nil {
+		t.Fatal(err)
+	}
+	jpg := jpgBuf.Bytes()
+
+	st := store.NewMemory()
+	player := store.Member{Email: "marlow@example.test", Tools: []string{store.FoundryGrant}, Generation: "m1"}
+	owner := store.Member{Email: "owner@example.test", Tools: []string{"lobby-admin"}, Generation: "o1"}
+	for _, m := range []store.Member{player, owner} {
+		if err := st.PutMember(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recap, err := st.GetFoundryRecap(ctx, store.RecapGroup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetFoundryRecapGroup(ctx, store.WishEditor{Email: owner.Email, Generation: owner.Generation, Need: []string{"lobby-admin"}}, recap, store.RecapGroupSettings{
+		Name:    "Lantern Road",
+		World:   "lantern-world",
+		Members: []store.RecapMember{store.NewRecapMember(player.Email, player.Generation)},
+	}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	const exportID = "c9491f50-391f-46e9-a955-8577665723e2"
+	tool := &party.Tool{
+		Store:     st,
+		Campaigns: map[string]string{"lantern-world": "Lantern Road"},
+		Current:   func(http.ResponseWriter, *http.Request) (store.Member, bool, error) { return player, true, nil },
+		Get: func(_ context.Context, path, _ string) (*http.Response, error) {
+			if path == "/parties/lantern-world/"+exportID+"/portraits/m1" {
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"image/jpeg"}},
+					Body:       io.NopCloser(bytes.NewReader(jpg)),
+				}, nil
+			}
+			return &http.Response{
+				StatusCode: http.StatusNotFound,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"code":"no_portrait"}`)),
+			}, nil
+		},
+		Log: slog.New(slog.DiscardHandler),
+	}
+	r := chi.NewRouter()
+	tool.Routes(r)
+	handle := lambdaHandler(&app.Site{Handler: r})
+
+	portraitPath := party.PortraitPrefix + exportID + "/m1"
+	reqBytes, err := json.Marshal(events.APIGatewayV2HTTPRequest{
+		Version: "2.0",
+		RawPath: portraitPath,
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{Method: http.MethodGet, Path: portraitPath},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := handle(ctx, reqBytes)
+	if err != nil {
+		t.Fatalf("lambdaHandler portrait: %v", err)
+	}
+	res, ok := out.(events.APIGatewayV2HTTPResponse)
+	if !ok || res.StatusCode != http.StatusOK || !res.IsBase64Encoded {
+		t.Fatalf("portrait response: ok=%t status=%d base64=%t", ok, res.StatusCode, res.IsBase64Encoded)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(res.Body)
+	if err != nil {
+		t.Fatalf("base64 decode: %v", err)
+	}
+	if !bytes.Equal(decoded, jpg) {
+		t.Fatalf("portrait bytes changed through httpadapter.NewV2: got %d bytes, want %d", len(decoded), len(jpg))
+	}
+	if res.Headers["Content-Type"] != "image/jpeg" ||
+		res.Headers["X-Content-Type-Options"] != "nosniff" ||
+		res.Headers["Cache-Control"] != "private, max-age=86400, immutable" {
+		t.Errorf("portrait headers: %v", res.Headers)
+	}
+
+	// Control: a 404 portrait answer stays plain JSON, not base64-encoded.
+	missingPath := party.PortraitPrefix + exportID + "/m2"
+	missingReq, _ := json.Marshal(events.APIGatewayV2HTTPRequest{
+		Version: "2.0",
+		RawPath: missingPath,
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{Method: http.MethodGet, Path: missingPath},
+		},
+	})
+	out, err = handle(ctx, missingReq)
+	if err != nil {
+		t.Fatalf("lambdaHandler missing portrait: %v", err)
+	}
+	res, ok = out.(events.APIGatewayV2HTTPResponse)
+	if !ok || res.StatusCode != http.StatusNotFound || res.IsBase64Encoded || res.Headers["Cache-Control"] != "no-store" {
+		t.Fatalf("missing portrait response: %+v", res)
 	}
 }
 

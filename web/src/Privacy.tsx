@@ -16,7 +16,7 @@ import { Robot } from "./Robot";
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-12-26", label: "26 December 2026" };
+const UPDATED = { iso: "2026-12-28", label: "28 December 2026" };
 
 type Topic = {
   id: string;
@@ -342,6 +342,12 @@ const TOPICS = [
           are shown the card. Craig chooses the group and its writer, and is told whether there is a draft or a card
           without being shown the words.
         </p>
+        <p>
+          The Foundry page can also show a group its party. The names, the one-line summaries and the portraits come
+          from Foundry, where the players and the GM put them. The program that runs the Foundry server copies them
+          when Foundry shuts down, and The Lobby shows that copy without keeping it. Only the group’s players see it.
+          The Lobby keeps which campaign the group plays.
+        </p>
       </>
     ),
     control: {
@@ -355,6 +361,10 @@ const TOPICS = [
           <p>
             The writer of a recap can withdraw the card on the Foundry page. The Lobby then deletes the card and keeps
             the draft. If Craig names another writer, the draft and the card are both deleted.
+          </p>
+          <p>
+            To have a character or a portrait removed from the Foundry page, change it in Foundry or ask whoever runs
+            the game.
           </p>
           <p>
             Removing your membership doesn’t remove your Minecraft account or Foundry player name. Ask Craig for those

@@ -4,7 +4,7 @@ Foundry at `/foundry` shows the status and the way into Craig’s Foundry Virtua
 
 The site owns the page, sign-in and access checks. The Foundry backend owns the server’s status and changes it ([ADR 0001](adr/0001-one-site-separate-tool-backends.md)). The site never reaches the Foundry host or AWS on a Member’s behalf.
 
-The backend lives in the [foundry](https://github.com/CraigDevJohnson/foundry) repo: its controller, one Lambda per site environment named `foundry-<environment>-controller`, deployed by that repo's Deploy workflow (`infra/README.md`, The controller). Its `docs/status-api.md` is the backend's own copy of this contract; this page is the contract the site's side (`internal/foundry`) is built against. Until `FOUNDRY_BACKEND_URL` names a backend, a Member with the `foundry` grant is told Foundry has no server configured; there is no local default. Nothing is simulated. The controller can be tried on its own: the foundry repo's `task run` serves it at `http://127.0.0.1:8083` (it needs AWS read credentials), and `curl http://127.0.0.1:8083/server` reads the status (its `docs/status-api.md`). It can't be reached through the site on a developer's computer: sign-in is disabled there, so `/api/foundry/server` answers `401 signed_out` and never calls the backend.
+The backend lives in the [foundry](https://github.com/CraigDevJohnson/foundry) repo: its controller, one Lambda per site environment named `foundry-<environment>-controller`, deployed by that repo's Deploy workflow (`infra/README.md`, The controller). Its `docs/status-api.md` is the backend's own copy of this contract; this page is the contract the site's side (`internal/foundry` and `internal/party`) is built against. Until `FOUNDRY_BACKEND_URL` names a backend, a Member with the `foundry` grant is told Foundry has no server configured; there is no local default. Nothing is simulated. The controller can be tried on its own: the foundry repo's `task run` serves it at `http://127.0.0.1:8083` (it needs AWS read credentials), and `curl http://127.0.0.1:8083/server` reads the status (its `docs/status-api.md`). It can't be reached through the site on a developer's computer: sign-in is disabled there, so `/api/foundry/server` answers `401 signed_out` and never calls the backend.
 
 ## How the site calls it
 
@@ -108,6 +108,14 @@ Shuts Foundry down as the foundry repo's `task host:stop` does, then powers the 
 
 A stop takes no backup; it is not a game session's end. Both site environments' backends act on the one host, so a Member on the dev site stops the host production shows.
 
+### Party routes (`GET /parties`, `GET /parties/{world}`, `GET /parties/{world}/{export}/portraits/{id}`)
+
+The site also reads exported party data through three read-only backend routes ([ADR 0026](adr/0026-foundry-party-from-backend.md)). None of these routes can observe, start, or stop the host. They read only the last shutdown exports stored by the Foundry controller, so they answer whether the host is stopped, starting, or ready. Only the configured site's IAM role session can call them; other callers receive `404` `not_found`. `internal/party` calls them through `*foundry.Tool.Get`, which can send only a signed `GET`, and bounds each request at 5 seconds.
+
+- `GET /parties`: `200` with `{"worlds":["<world-id>"]}` listing each world ID with a current export, or `{"worlds":[]}`. Lobby Admin's group route uses it to build the selectable `campaigns` list.
+- `GET /parties/{world}`: `200` with `export` (1 to 40 ASCII letters, digits, or hyphens), `exported_at` (RFC 3339 UTC), and `members` (0 to 12 entries). Each member carries `id` (`m1` to `m12`), `name`, optional `summary`, boolean `portrait`, and 0 to 4 `companions` (`id` `m1c1` to `m12c4`, `name`, and boolean `portrait`). The route returns `404` `{"code":"no_party"}` when the world has no export and `503` `{"code":"unavailable"}` on store errors.
+- `GET /parties/{world}/{export}/portraits/{id}`: `200` with `Content-Type: image/jpeg` and a 384 by 384 pixel JPEG of at most 100,000 bytes. The route returns `404` `{"code":"no_portrait"}` for an invalid segment, older export, unknown character, or unusable image, and `503` `{"code":"unavailable"}` on store errors.
+
 ## What the site answers the page
 
 Every route always answers JSON with `Cache-Control: no-store`. Nothing about the server reaches anyone without the route's grant, and the backend is never called for them.
@@ -162,3 +170,16 @@ Starting and stopping, for Members with the `foundry-admin` grant, in this order
 | `404` `no_server` | As for the status. |
 | `409` with only the backend's `code` | The backend refused for a reason that route gives: `stopping` for a start, `starting` or `agent_offline` for a stop. Nothing else from the refusal comes through, and any other reason is `tool_unavailable`. |
 | `503` `tool_unavailable` | Anything else, as for the status, including a `409` without one of those codes, the backend's own `503`s and `400`. The message is "Foundry's server can't be changed right now". The page can't tell whether the change happened, so it reads the status rather than asking again. |
+
+### `GET /api/foundry/party` and `GET /api/foundry/party/portraits/{export}/{id}`
+
+Both routes require a Sign-in session and the `foundry` grant, answering `401 signed_out`, `403 no_access`, or `503 access_unavailable` before reading the group or calling the backend. Who may read the party is decided by `store.FoundryRecap.MayRead` (a place in the group and `foundry`), checked before the backend call and again before any text or byte leaves. World IDs never appear in any response or log line.
+
+- `GET /api/foundry/party` answers `200` with `{"party":{"as_of":...,"members":[...]}}` (`Cache-Control: no-store`) when the Member may read, the group has a world in `FOUNDRY_CAMPAIGNS`, and the backend returns a valid non-empty export. Each portrait is either a `/api/foundry/party/portraits/{export}/{id}` path or `null`, `summary` is omitted when absent, and `companions` is always an array. Every other non-auth outcome (not a reader, no world, world outside the map, no export, empty export, backend failure, or malformed answer) returns the exact same `200` `{"party":null}` body.
+- `GET /api/foundry/party/portraits/{export}/{id}` validates `{export}` (`^[A-Za-z0-9-]{1,40}$`) and `{id}` (`^m([1-9]|1[0-2])(c[1-4])?$`), reads the group's stored world on the server, and answers `200` with `Content-Type: image/jpeg`, `X-Content-Type-Options: nosniff`, and `Cache-Control: private, max-age=86400, immutable` only when the backend returns `200` with JPEG bytes (`FF D8 FF`) of at most 100,000 bytes. Every other non-auth outcome returns the same `404` `no_portrait` JSON answer (`Cache-Control: no-store`).
+
+### Group campaign on `GET` and `POST /api/lobby/recap`
+
+Lobby Admin's group routes add `campaign` and `campaigns` to the group answer. `campaign` is the `FOUNDRY_CAMPAIGNS` name of the group's stored world, or `null` when none is set or the world left the map. `campaigns` is the sorted list of names for worlds that are in `FOUNDRY_CAMPAIGNS` and listed by `GET /parties`, minus any name shared by two such worlds. The group's current campaign always stays in `campaigns` and maps to the stored world, so an unchanged save works when the backend cannot be reached.
+
+`POST /api/lobby/recap` accepts an optional `campaign` field with an offered name or `null` to clear the world. Omitting `campaign` keeps the stored world so an older open page does not clear it. A name that is not offered returns `400 bad_request`.
