@@ -131,3 +131,51 @@ test("aborting a queued calendar lookup removes it without starting an attempt",
   await Promise.all(full);
   assert.deepEqual(sent, Array(4).fill("/api/soccer/league"));
 });
+
+test("JSON and JPEG portrait reads share the four-slot queue and refusal retry rules", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const page = createPageReads();
+  const blocker = Promise.withResolvers<void>();
+  let active = 0;
+  let peak = 0;
+  const sent: string[] = [];
+  let portraitTries = 0;
+  t.mock.method(globalThis, "fetch", async (path: string, init: RequestInit) => {
+    sent.push(`${init.method} ${path}`);
+    peak = Math.max(peak, ++active);
+    try {
+      if (path.startsWith("/api/foundry/party/portraits/")) {
+        portraitTries++;
+        if (portraitTries === 1) return refused();
+        return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), {
+          status: 200,
+          headers: { "Content-Type": "image/jpeg", "X-Lobby-Response": "1" },
+        });
+      }
+      await blocker.promise;
+      return Response.json({ ok: true });
+    } finally {
+      active--;
+    }
+  });
+
+  const jsonReads = ["/api/foundry/admin/server", "/api/foundry/party", "/api/foundry/recap", "/api/foundry/recap/draft"].map(
+    (path) => page.read(path),
+  );
+  const portrait = page.image("/api/foundry/party/portraits/exp-1/m1");
+  await settled();
+  assert.equal(sent.length, 4);
+  assert.equal(peak, 4);
+
+  blocker.resolve();
+  await Promise.all(jsonReads);
+  await settled();
+  assert.equal(sent.length, 5);
+  assert.equal(peak, 4);
+
+  t.mock.timers.tick(1500);
+  const img = await portrait;
+  assert.equal(img?.status, 200);
+  assert.equal(img?.blob?.size, 4);
+  assert.equal(portraitTries, 2);
+});

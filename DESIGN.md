@@ -156,6 +156,11 @@ components:
     textColor: "{colors.navy}"
     rounded: "{rounded.control}"
     padding: "0.625rem 0.875rem"
+  tile-party:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.navy}"
+    rounded: "{rounded.card}"
+    padding: "1rem"
   panel-problem:
     backgroundColor: "{colors.card}"
     textColor: "{colors.navy}"
@@ -210,6 +215,7 @@ Map: web/src/cabinet.ts
 Map: web/src/ToolChrome.tsx
 Map: web/src/ToolWorlds.css
 Map: web/src/foundry/Foundry.tsx
+Map: web/src/foundry/PartySection.tsx
 Map: web/src/styles.css
 Map: web/src/minecraft/Minecraft.tsx
 Map: web/src/minecraft/plots/

@@ -51,16 +51,18 @@ var (
 	oldBuyers = []string{"", "old-buyer-one", "old-buyer-two"}
 	sessions  = []string{"session-one", "session-two", "session-three"}
 	// The empty one is a session from before the site kept its device.
-	devices  = []useragent.Device{{}, {System: useragent.IPhone, Browser: useragent.HomeScreenApp}, {System: useragent.Mac}, {Browser: useragent.Firefox}}
-	secrets  = []string{"secret-one", "secret-two"}
-	worlds   = []string{"survival", "creative"}
-	groups   = []string{store.RecapGroup, store.RecapGroup, store.RecapGroup, "another-group"}
-	counters = []string{"diamond_ore", "logs", "mob_kills"}
-	creds    = []string{"credential-one", "credential-two"}
-	connIDs  = []string{"", "connection-one", "connection-two", "connection-three"}
-	calIDs   = []string{"primary", "calendar-two", "calendar-three"}
-	teamIDs  = []string{"910101", "910102", "910201"}
-	base     = time.Now().UTC().Truncate(time.Second)
+	devices = []useragent.Device{{}, {System: useragent.IPhone, Browser: useragent.HomeScreenApp}, {System: useragent.Mac}, {Browser: useragent.Firefox}}
+	secrets = []string{"secret-one", "secret-two"}
+	worlds  = []string{"survival", "creative"}
+	// Foundry's worlds: none, two that a group may have, and one no store takes.
+	campaigns = []string{"", "test-world", "other-test-world", "Not A World"}
+	groups    = []string{store.RecapGroup, store.RecapGroup, store.RecapGroup, "another-group"}
+	counters  = []string{"diamond_ore", "logs", "mob_kills"}
+	creds     = []string{"credential-one", "credential-two"}
+	connIDs   = []string{"", "connection-one", "connection-two", "connection-three"}
+	calIDs    = []string{"primary", "calendar-two", "calendar-three"}
+	teamIDs   = []string{"910101", "910102", "910201"}
+	base      = time.Now().UTC().Truncate(time.Second)
 	// instants are when calls on holds say they are made: a day apart at most,
 	// so that holds come to their ends between calls, and never in the past,
 	// so that the table has no reason to remove a hold's item by its time.
@@ -150,7 +152,7 @@ func class(err error) string {
 	}{
 		{store.ErrRemoving, "removing"}, {store.ErrNotFound, "not found"}, {store.ErrConflict, "conflict"},
 		{store.ErrAccessChanged, "access changed"}, {store.ErrWishPurchased, "purchased"}, {store.ErrWishHeld, "held"}, {store.ErrWishNotBuyer, "not buyer"},
-		{store.ErrRecapIncomplete, "incomplete"}, {store.ErrRecapNotPublished, "not published"},
+		{store.ErrRecapIncomplete, "incomplete"}, {store.ErrRecapNotPublished, "not published"}, {store.ErrInvalidWorld, "invalid world"},
 	} {
 		if errors.Is(err, each.err) {
 			return each.name
@@ -654,7 +656,7 @@ func (p *pair) recap(email string) {
 	}
 	switch what {
 	case 0, 1:
-		to := store.RecapGroupSettings{Name: pick(p, []string{"", "Lantern Road", " The  Hollow Bell "}), Writer: read.Writer}
+		to := store.RecapGroupSettings{Name: pick(p, []string{"", "Lantern Road", " The  Hollow Bell "}), World: pick(p, campaigns), Writer: read.Writer}
 		if !read.MayWrite(writer) || p.r.Intn(4) == 0 {
 			to.Writer = p.membership(p.holder(store.FoundryGrant, email))
 		}
@@ -727,13 +729,14 @@ func (p *pair) membership(email string) store.RecapMember {
 func (p *pair) keptRecap(group string) {
 	kept := p.memory.StoredFoundryRecap(group)
 	item, err := p.record(group)
-	if m, d := answer([]any{kept.Draft, kept.Shown, kept.Revision}, nil), answer([]any{item.Draft, item.Shown, item.Revision}, err); m != d {
+	if m, d := answer([]any{kept.World, kept.Draft, kept.Shown, kept.Revision}, nil), answer([]any{item.World, item.Draft, item.Shown, item.Revision}, err); m != d {
 		p.differ("a recap's record", m, d)
 	}
 }
 
 // keptRecord is what the table keeps of a group's recap.
 type keptRecord struct {
+	World    string           `dynamodbav:"world"`
 	Draft    store.RecapCard  `dynamodbav:"draft"`
 	Shown    *store.RecapCard `dynamodbav:"shown"`
 	At       string           `dynamodbav:"at"`

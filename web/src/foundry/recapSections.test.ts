@@ -38,7 +38,7 @@ test("the prerendered Foundry page has no controls or recap", async () => {
   assert.match(html, /class="fd-workspace"/);
   assert.match(html, /Checking Foundry…/);
   assert.match(html, /Join in Foundry/);
-  assert.doesNotMatch(html, /recap|previously|Start Foundry|Stop Foundry|Foundry Admin|For players/i);
+  assert.doesNotMatch(html, /recap|previously|Your party|fd-party|portraits|Start Foundry|Stop Foundry|Foundry Admin|For players/i);
 });
 
 test("a player's card has the title, the session line and the three parts", () => {

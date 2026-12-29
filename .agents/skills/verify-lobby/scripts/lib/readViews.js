@@ -6,6 +6,8 @@ const { sleep } = require("./run");
 const TEAMS = ["910102", "910201", "910301", "910302", "910303", "910304", "910305", "910306", "910401", "910402"];
 const AFTER = ["900101", "900102", "900201"];
 const WORLDS = ["survival", "creative"];
+const PARTY_EXPORT = "c9491f50-391f-46e9-a955-8577665723e2";
+const PARTY_PORTRAITS = ["m1", "m1c1", "m2", "m4"];
 
 // The outcome of each opening read, even when the page says nothing on
 // failure. Names omit /api/ and GET. No body, address fragment or token is
@@ -36,11 +38,17 @@ function visits(pages, shared, profiles) {
     }, member ? ["Invite a Member", "Foundry recap", "Running version"] : signIn);
     if (member) {
       add("foundry", {
-        me: 200, "foundry/admin/server": 200, "foundry/recap": 200, "foundry/recap/draft": 200,
-      }, ["Foundry is stopped", "Start Foundry", "Open Foundry", "What your group will see"]);
+        me: 200,
+        "foundry/admin/server": 200,
+        "foundry/party": 200,
+        ...Object.fromEntries(PARTY_PORTRAITS.map((id) => [`foundry/party/portraits/${PARTY_EXPORT}/${id}`, 200])),
+        "foundry/recap": 200,
+        "foundry/recap/draft": 200,
+      }, ["Foundry is stopped", "Start Foundry", "Open Foundry", "Your party", "What your group will see"]);
+      cases.at(-1).portraits = PARTY_PORTRAITS.length;
       cases.push({
         page: "foundry", route: pages.foundry.path, name: "foundry player", player: true,
-        reads: { me: 200, "foundry/server": 200, "foundry/recap": 200 },
+        reads: { me: 200, "foundry/server": 200, "foundry/party": 200, "foundry/recap": 200 },
         words: ["Foundry is stopped", "Craig starts it", "Open Foundry"],
       });
     } else {
@@ -137,10 +145,16 @@ function observe(refusals) {
 
 // Include mounted sections hidden by an admin tab. A page that drew its
 // headings before receiving data must still finish every expected request.
-function result({ reads, words }, refusals) {
+function result({ reads, words, portraits = 0 }, refusals) {
   const { calls, active, peak, last, earlyStatus } = window.lobbyReads;
   const root = document.getElementById("root");
   const missing = words.filter((word) => !root.textContent.includes(word));
+  if (portraits) {
+    const imgs = Array.from(root.querySelectorAll("img.fd-party-portrait"));
+    if (imgs.length !== portraits || imgs.some((img) => !img.src.startsWith("blob:") || !img.complete || img.naturalWidth === 0)) {
+      missing.push(`party portraits (${imgs.length}/${portraits})`);
+    }
+  }
   if (Array.from(root.querySelectorAll("button")).some((button) => /^(Retry|Try again)/.test(button.textContent.trim()))) missing.push("still offering Retry");
   const extra = Object.keys(calls).filter((name) => !(name in reads));
   if (earlyStatus) extra.push("Foundry status before identity");
@@ -163,8 +177,8 @@ async function readView(cdp, origin, visit, cookies, refusals) {
   try {
     const openedPage = await watch(view, opened);
     if (!openedPage.as || openedPage.page !== visit.page || openedPage.loads !== 1) return { ready: false, page: openedPage.page };
-    const { reads, words } = visit;
-    const look = `(${result})(${JSON.stringify({ reads, words })}, ${refusals})`;
+    const { reads, words, portraits = 0 } = visit;
+    const look = `(${result})(${JSON.stringify({ reads, words, portraits })}, ${refusals})`;
     const until = Date.now() + 20000;
     let now;
     do {

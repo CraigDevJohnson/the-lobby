@@ -34,6 +34,7 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/members"
 	"github.com/CraigDevJohnson/the-lobby/internal/minecraft"
 	"github.com/CraigDevJohnson/the-lobby/internal/origin"
+	"github.com/CraigDevJohnson/the-lobby/internal/party"
 	"github.com/CraigDevJohnson/the-lobby/internal/profile"
 	"github.com/CraigDevJohnson/the-lobby/internal/recap"
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
@@ -239,9 +240,20 @@ func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) 
 	owner.Routes(r)
 	// A Member's own page about the devices they are signed in on (ADR 0021).
 	(&account.Tool{Store: st, Current: h.CurrentMember, Log: log}).Routes(r)
+	// A Foundry group's party is read from Foundry's backend through a signed
+	// GET-only method (ADR 0026).
+	partyTool := &party.Tool{
+		Store:     st,
+		Current:   h.CurrentMember,
+		Campaigns: tabletop.CampaignsByWorldID,
+		Get:       tabletop.Get,
+		Log:       log,
+	}
+	partyTool.Routes(r)
 	// A Foundry group's recap is a record in this environment's own table
-	// (ADR 0023). It is given no backend, so reading it never calls Foundry's.
-	(&recap.Tool{Store: st, Current: h.CurrentMember, Log: log}).Routes(r)
+	// (ADR 0023). It is given no backend; partyTool supplies only the plain
+	// campaign choices for Lobby Admin's group form.
+	(&recap.Tool{Store: st, Current: h.CurrentMember, Campaigns: partyTool, Log: log}).Routes(r)
 	// Wish Lists keeps the family's lists and their share settings in this
 	// environment's own table (ADR 0019).
 	wishTool, err := newWish(cfg, h, st, log)

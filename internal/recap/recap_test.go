@@ -24,7 +24,7 @@ func TestTheRecapHasNoWayToABackend(t *testing.T) {
 		t.Fatalf("the package's dependencies were not read: %v", deps)
 	}
 	for _, dep := range deps {
-		if strings.HasSuffix(dep, "/the-lobby/internal/backend") || strings.HasSuffix(dep, "/the-lobby/internal/foundry") {
+		if strings.HasSuffix(dep, "/the-lobby/internal/backend") || strings.HasSuffix(dep, "/the-lobby/internal/foundry") || strings.HasSuffix(dep, "/the-lobby/internal/party") {
 			t.Errorf("the recap brings in %s", dep)
 		}
 	}

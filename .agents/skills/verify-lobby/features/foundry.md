@@ -19,6 +19,7 @@ Members check the status and join at `/foundry`. A Member with Foundry Admin acc
 - `fd-recap` shows a group's published card after Join in Foundry, to the group's players only. Everyone else's page has nothing of it.
 - `fd-recap-write` saves the writer's draft as they type, shows it as the group will see it, publishes it and withdraws it.
 - `fd-recap-fail` keeps the status and the way in as they are when the recap can't be read, and the writer's words when they can't be saved.
+- `fd-party` shows a group's campaign party before the recap for players in the group, lets the Owner pick or clear the campaign in Lobby Admin, and omits the strip for outsiders, missing exports, failures and invalid answers.
 
 ## How to get to it (user POV)
 
@@ -683,6 +684,144 @@ lobby-verify browser expect --role definition --text "Who drew the map"
 curl -fsS -X POST "$CF/cdn-cgi/stand-in/recap-forwarded"
 ```
 
+- **No party before a campaign is picked** (`fd-party`). With no campaign chosen, a group player and an outsider both see no strip and receive identical `{"party":null}` bytes. An old admin-only record without `foundry` is refused. The prerendered page holds no party text or portrait address.
+
+```sh
+become marlow@example.test
+lobby-verify browser expect --role heading --name "Your party" --absent --timeout 600
+lobby-verify http GET /api/foundry/party --as-browser --expect-status 200 --save party-no-campaign.json
+lobby-verify file http/party-no-campaign.json --match '{"party":null}'
+become bexley@example.test
+lobby-verify browser expect --role heading --name "Your party" --absent --timeout 600
+lobby-verify http GET /api/foundry/party --as-browser --expect-status 200 --save party-outsider-before.json
+cmp "$(lobby-verify where)/http/party-no-campaign.json" "$(lobby-verify where)/http/party-outsider-before.json"
+become legacy@example.test
+lobby-verify browser expect --role heading --name "Your party" --absent --timeout 600
+lobby-verify http GET /api/foundry/party --as-browser --expect-status 403 --expect-body '"code":"no_access"'
+lobby-verify file http/foundry.html --match "Your party" --none
+lobby-verify file http/foundry.html --match "portraits" --none
+```
+
+- **Pick the group's campaign in Lobby Admin** (`fd-party`). The Owner selects the invented campaign on Lobby Admin's group form. The answer holds campaign names only, never a world ID.
+
+```sh
+become owner@example.test
+lobby-verify browser open /lobby/admin
+lobby-verify browser expect --role combobox --name "Campaign" --in "region=Foundry recap" --value "None"
+lobby-verify browser select --role combobox --name "Campaign" --in "region=Foundry recap" --option "The Test Campaign"
+lobby-verify browser click --role button --name "Save group" --in "region=Foundry recap"
+lobby-verify browser expect --role status --text "Group saved."
+lobby-verify http GET /api/lobby/recap --as-browser --expect-status 200 --save group-campaign.json
+lobby-verify file http/group-campaign.json --match '"campaign":"The Test Campaign"'
+lobby-verify file http/group-campaign.json --match '"campaigns":["The Test Campaign"]'
+lobby-verify file http/group-campaign.json --match "test-world" --none
+```
+
+- **Party strip for a group player and an outsider** (`fd-party`). Check the strip directly before **Previously on…**, the date in the reader's time zone, member order, optional summary, companions and portrait headers. An outsider still gets the exact `{"party":null}` bytes and `404` for a copied portrait address.
+
+```sh
+become marlow@example.test
+lobby-verify browser device --time-zone America/Boise
+lobby-verify browser expect --role heading --name "Your party"
+lobby-verify browser expect --role paragraph --text "As of Sat, Dec 26"
+lobby-verify browser expect --role paragraph --text "Brindle Oakhollow"
+lobby-verify browser expect --role paragraph --text "Level 5 dwarf cleric"
+lobby-verify browser expect --text "Pebble" --in "region=Your party"
+lobby-verify browser expect --role paragraph --text "Skylark"
+lobby-verify browser expect --role paragraph --text "Coriander Moss"
+lobby-verify browser expect --text "Bramble" --in "region=Your party"
+lobby-verify browser expect --role paragraph --text "Tamsin Finch"
+lobby-verify browser expect --role heading --name "Previously on…"
+lobby-verify browser device --time-zone Pacific/Auckland
+lobby-verify browser expect --role paragraph --text "As of Sun, Dec 27"
+lobby-verify browser device --reset
+lobby-verify http GET /api/foundry/party --as-browser --expect-status 200 --save party-player.json
+lobby-verify file http/party-player.json --match '"name":"Brindle Oakhollow"'
+lobby-verify file http/party-player.json --match "test-world" --none
+PORTRAIT="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).party.members[0].portrait' "$(lobby-verify where)/http/party-player.json")"
+lobby-verify http GET "$PORTRAIT" --as-browser --expect-status 200 --expect-header "Content-Type: image/jpeg" --expect-header "X-Content-Type-Options: nosniff" --expect-header "Cache-Control: private, max-age=86400, immutable"
+become bexley@example.test
+lobby-verify browser expect --role heading --name "Your party" --absent --timeout 600
+lobby-verify browser expect --text "Brindle Oakhollow" --absent --timeout 600
+lobby-verify http GET /api/foundry/party --as-browser --expect-status 200 --save party-outsider.json
+cmp "$(lobby-verify where)/http/party-no-campaign.json" "$(lobby-verify where)/http/party-outsider.json"
+lobby-verify http GET "$PORTRAIT" --as-browser --expect-status 404
+```
+
+- **Edge modes, broken portrait and long names** (`fd-party`). Missing export, empty party, malformed answer and backend failure each hide the strip without an error, retry or moved control. A failed portrait keeps the character's name with the drawn placeholder. Check a party of one and an 80-character name at 320px with 32px text.
+
+```sh
+become marlow@example.test
+for mode in none empty malformed fail; do
+  curl -fsS -X POST "$FD/cdn-cgi/stand-in/party/$mode"
+  lobby-verify browser return
+  lobby-verify browser expect --role heading --name "Your party" --absent --timeout 600
+  lobby-verify browser expect --role link --name "Open Foundry"
+  lobby-verify browser expect --role heading --name "Previously on…"
+  lobby-verify http GET /api/foundry/party --as-browser --expect-status 200 --save "party-$mode.json"
+  cmp "$(lobby-verify where)/http/party-no-campaign.json" "$(lobby-verify where)/http/party-$mode.json"
+done
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/party/broken-portrait"
+lobby-verify browser return
+lobby-verify browser expect --role heading --name "Your party"
+lobby-verify browser expect --role paragraph --text "Brindle Oakhollow"
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/party/one"
+lobby-verify browser return
+lobby-verify browser expect --role heading --name "Your party"
+lobby-verify browser expect --role paragraph --text "Brindle Oakhollow"
+lobby-verify browser expect --text "Skylark" --absent --timeout 600
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/party/long"
+lobby-verify browser device --width 320 --height 568 --text 32
+lobby-verify browser expect --role heading --name "Your party"
+lobby-verify browser expect --role paragraph --text "Bartholomeus-Windwalker"
+lobby-verify browser snapshot
+lobby-verify browser device --reset
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/party/default"
+lobby-verify browser return
+lobby-verify browser expect --role paragraph --text "Tamsin Finch"
+```
+
+- **Party reads never touch the host and work while Foundry is stopped** (`fd-party`). Stop Foundry and confirm the strip stays while stopped, starting and responding. Count stand-in requests around a tab return: party reads call only `/parties/{world}` (and portraits), never `/server`, `/admin/server`, `/server/start` or `/server/stop`.
+
+```sh
+become gm@example.test
+lobby-verify browser expect --role heading --name "Your party"
+lobby-verify browser click --role button --name "Stop Foundry"
+lobby-verify browser click --role button --name "Nobody is, stop"
+lobby-verify browser expect --role status --text "Foundry is shutting down."
+lobby-verify browser expect --role heading --name "Your party"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Foundry is stopped"
+lobby-verify browser expect --role heading --name "Your party"
+STARTS="$(grep -c '"/server/start"' "$(lobby-verify where)/foundry-stand-in.log" || true)"
+STOPS="$(grep -c '"/server/stop"' "$(lobby-verify where)/foundry-stand-in.log" || true)"
+lobby-verify http GET /api/foundry/party --as-browser --expect-status 200
+lobby-verify file foundry-stand-in.log --match '"/server/start"' --count "$STARTS"
+lobby-verify file foundry-stand-in.log --match '"/server/stop"' --count "$STOPS"
+lobby-verify file foundry-stand-in.log --match '"/parties/test-world"'
+lobby-verify browser click --role button --name "Start Foundry"
+lobby-verify browser expect --role status --text "Foundry is starting."
+lobby-verify browser expect --role heading --name "Your party"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Foundry is responding"
+lobby-verify browser expect --role heading --name "Your party"
+```
+
+- **Clearing the campaign removes the strip** (`fd-party`). Setting Campaign back to **None** removes **Your party** on the next read while leaving the recap alone.
+
+```sh
+become owner@example.test
+lobby-verify browser open /lobby/admin
+lobby-verify browser select --role combobox --name "Campaign" --in "region=Foundry recap" --option "None"
+lobby-verify browser click --role button --name "Save group" --in "region=Foundry recap"
+lobby-verify browser expect --role status --text "Group saved."
+become marlow@example.test
+lobby-verify browser expect --role heading --name "Your party" --absent --timeout 600
+lobby-verify browser expect --role heading --name "Previously on…"
+```
+
 - **Out of reach** (`fd-campaign`, `fd-count`, `fd-recap`). Do this last. It stops the Foundry stand-in, which the run can't start again, so `lobby-verify doctor` fails after it. The stale card loses its campaign, count and Stop control. A fresh page has no count either. The recap stays.
 
 ```sh
@@ -720,6 +859,7 @@ lobby-verify browser expect --role definition --text "Who drew the map"
 - Only the stand-in accepts `POST /cdn-cgi/stand-in/no-world/true` and `/cdn-cgi/stand-in/no-world/false`. They set and clear the sample. The flag appears on ready status reads unless the count is positive.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/users/<n>` sets the count to a number such as `2`, `1` or `0`. Use `none` to clear it. Each answers `204`. The next status check picks up the change.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/started-at/2026-12-24T02:02:00Z` sets when the host came on, and `/cdn-cgi/stand-in/idle-stop-at/2026-12-24T06:40:00Z` sets the idle stop. `none` clears either. Each answers `204`, and `400` to anything but a UTC time in whole seconds. Only the admin route gives the idle stop, and only while the server responds with nobody connected. The next start sets its own start time and clears the idle stop.
+- On the Foundry stand-in only, `POST /cdn-cgi/stand-in/party/<mode>` switches what `GET /parties`, `GET /parties/{world}` and `GET /parties/{world}/{export}/portraits/{id}` answer: `default` (four invented characters, one without a portrait, two with companions), `one` (one character), `empty` (empty party), `none` (no export), `malformed` (invalid export payload), `fail` (`503 unavailable`), `broken-portrait` (`m1` portrait returns `404`), or `long` (80-character name and summary). Each mode with an export uses its own export ID and draws 384 by 384 JPEGs in code. Party reads never change host state.
 - The stand-in moves a start or a stop on with each status check that names a Member. The page makes one every 10 seconds while one is under way, so `Check again` can find it already done.
 - The stand-in never answers `unresponsive`, `unknown` or a failed stop. The controls guard supplies a failed stop and a 409 for an offline agent in the browser. The starting refusal above comes from the stand-in.
 - The stand-ins are not what they stand in for. Name the ones `lobby-verify doctor` lists when you report.

@@ -212,6 +212,13 @@ The local controller stand-in reported that Foundry was responding with no game 
 - [Desktop](foundry-no-game-desktop.png) shows the status beside the joining instructions at a 1280 × 900 viewport.
 - [Phone](foundry-no-game-phone.png) shows the full page in a 390 × 844 viewport.
 
+## Foundry party
+
+These full-page Chromium captures show **Your party** to a player in the group on the local site run by `lobby-verify launch --sign-in` (#463). The Foundry stand-in supplies the party. Every character, companion and Member is invented, and the stand-in draws the portraits in code. No live host was involved.
+
+- [Desktop](foundry-party-desktop.png) at 1280 × 900 shows four characters before **Previously on…**. Coriander Moss and the companion Bramble have no portrait, so each shows the drawn placeholder.
+- [Phone](foundry-party-phone.png) at 390 × 844 shows the same party in one column, below the way in.
+
 ## Share these teams
 
 These captures show the local site after opening a Team link to two fictional Teams and choosing **Share these teams**. Local Chrome ran with a stand-in clipboard. Real iPhone and Android share sheets stay unverified here.

@@ -7939,6 +7939,128 @@ label.soccer-game {
   text-wrap: pretty;
 }
 
+/* The party strip, directly before the recap: one tile per member in
+   export order, with companions smaller under a hairline rule. Flat
+   card-mint tiles with 2px navy outlines, no shadow and no custard. */
+.fd-party {
+  margin-top: 3rem;
+}
+
+.fd-party-as-of {
+  margin-top: 0.375rem;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
+.fd-party-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0.875rem;
+  align-items: start;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fd-party-tile {
+  min-width: 0;
+  padding: 1rem;
+  border: 2px solid var(--navy);
+  border-radius: 1rem;
+  background: var(--card);
+}
+
+.fd-party-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.fd-party-frame {
+  flex: none;
+  display: block;
+  overflow: hidden;
+  border: 2px solid var(--navy);
+  background: var(--seafoam-light);
+  color: var(--navy);
+}
+
+.fd-party-frame-member {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 0.625rem;
+}
+
+.fd-party-frame-companion {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.4rem;
+}
+
+.fd-party-portrait,
+.fd-party-placeholder {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fd-party-portrait {
+  object-fit: cover;
+}
+
+.fd-party-who {
+  min-width: 0;
+  flex: 1;
+}
+
+.fd-party-name {
+  font-family: var(--font-display);
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.fd-party-summary {
+  margin-top: 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.fd-party-companions {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.875rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1.5px solid var(--navy);
+  list-style: none;
+}
+
+.fd-party-companion {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.fd-party-companion-name {
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
 /* The recap, under the way in: the group's card, then the writer's part. The
    writer's preview is the same card. */
 .fd-recap {
@@ -8118,12 +8240,41 @@ label.soccer-game {
     min-height: 8.875rem;
   }
 
+  .fd-party,
   .fd-recap {
     margin-top: 2.25rem;
   }
 
   .fd-recap-desk {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Stack member portraits over names at very large text sizes so long names
+   use the full card width without overflowing. */
+@media (max-width: 18rem) {
+  .fd-party-tile {
+    padding-inline: 0.5rem;
+  }
+
+  .fd-party-head {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .fd-party-frame-member {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+
+  .fd-party-companion {
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .fd-party-frame-companion {
+    width: 1.75rem;
+    height: 1.75rem;
   }
 }
 

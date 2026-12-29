@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- A Foundry group can now see its campaign’s party directly before **Previously on…** on the Foundry page, including while Foundry is off. Each character shows its portrait, name, one-line summary and companions from the last shutdown export, with a quiet **As of** date. Craig picks the group’s campaign in **Foundry recap** on Lobby Admin, and Privacy explains where the party comes from and who sees it (#463).
 - In Let’s Plan Soccer, open a Team to see its games, expand Remembered teams to choose more, or press **Change** to edit your calendar choice (#345).
 - Members can bookmark The VIP Lobby at `/vip`. Visitors find the Landing page at `/lobby`. Opening `craigdevjohnson.com` takes you to the right page for your sign-in session (#332, ADR 0024).
 - If The Lobby is too busy to open a page, you can try again at the same address. If sign-in was interrupted, choose **Continue signing in** (#429).
