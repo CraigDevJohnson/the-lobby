@@ -133,22 +133,31 @@ func (t *Tool) Routes(r chi.Router) {
 	}
 }
 
+type groupVisibility int
+
+const (
+	foundryMembers groupVisibility = iota
+	everyMember
+)
+
 type groupScope struct {
-	may  func(store.Member) bool
-	need []string
-	only string
+	may   func(store.Member) bool
+	need  []string
+	shows groupVisibility
 }
 
 var (
-	ownersGroup = groupScope{may: holds(members.Grant), need: []string{members.Grant}}
+	ownersGroup = groupScope{may: holds(members.Grant), need: []string{members.Grant}, shows: everyMember}
 	adminsGroup = groupScope{
-		may:  store.FoundryRecap{}.MayManage,
-		need: []string{store.FoundryGrant, store.FoundryAdminGrant},
-		only: store.FoundryGrant,
+		may:   store.FoundryRecap{}.MayManage,
+		need:  []string{store.FoundryGrant, store.FoundryAdminGrant},
+		shows: foundryMembers,
 	}
 )
 
-func (s groupScope) names(m store.Member) bool { return s.only == "" || holds(s.only)(m) }
+func (s groupScope) names(m store.Member) bool {
+	return s.shows == everyMember || holds(store.FoundryGrant)(m)
+}
 
 func holds(grant string) func(store.Member) bool {
 	return func(m store.Member) bool { return slices.Contains(m.Tools, grant) }
@@ -360,11 +369,11 @@ func (t *Tool) group(w http.ResponseWriter, r *http.Request, scope groupScope) {
 		return
 	}
 	cur, byName := t.campaignOptions(r.Context(), recap.World, m.Email)
-	if scope.only != "" {
+	if scope.shows == foundryMembers {
 		t.answerWithRoster(w, r, scope, recap, cur, byName)
 		return
 	}
-	live, err := t.live(r.Context(), groupAddresses(recap))
+	live, err := t.currentMembers(r.Context(), groupAddresses(recap))
 	if err != nil {
 		t.unavailable(w, "read the group's Members", err)
 		return
@@ -382,7 +391,7 @@ func (t *Tool) answerWithRoster(w http.ResponseWriter, r *http.Request, scope gr
 	for i, each := range all {
 		emails[i] = each.Email
 	}
-	live, err := t.live(r.Context(), emails)
+	live, err := t.currentMembers(r.Context(), emails)
 	if err != nil {
 		t.unavailable(w, "read the roster", err)
 		return
@@ -398,7 +407,7 @@ func (t *Tool) answerWithRoster(w http.ResponseWriter, r *http.Request, scope gr
 	}
 }
 
-func (t *Tool) live(ctx context.Context, emails []string) ([]store.Member, error) {
+func (t *Tool) currentMembers(ctx context.Context, emails []string) ([]store.Member, error) {
 	var out []store.Member
 	for _, email := range emails {
 		m, err := t.Store.GetMember(ctx, email)
@@ -513,17 +522,13 @@ func (t *Tool) setGroup(w http.ResponseWriter, r *http.Request, scope groupScope
 			return
 		}
 	}
-	if scope.only != "" {
-		live, err := t.live(r.Context(), groupAddresses(recap))
+	if scope.shows == foundryMembers {
+		kept, err := t.keepHidden(r.Context(), scope, recap, to)
 		if err != nil {
 			t.unavailable(w, "read the group's Members", err)
 			return
 		}
-		untold := groupOf(recap, slices.DeleteFunc(live, scope.names))
-		to.Members = append(to.Members, untold.Members...)
-		if *sent.Writer == "" {
-			to.Writer = untold.Writer
-		}
+		to = kept
 	}
 	by := store.WishEditor{Email: m.Email, Generation: m.Generation, Need: scope.need}
 	next, err := t.Store.SetFoundryRecapGroup(r.Context(), by, recap, to, t.now())
@@ -541,11 +546,26 @@ func (t *Tool) setGroup(w http.ResponseWriter, r *http.Request, scope groupScope
 		cur, byName = t.campaignOptions(r.Context(), next.World, m.Email)
 	}
 	t.Log.Info("recap: group changed", "members", len(next.Members))
-	if scope.only != "" {
+	if scope.shows == foundryMembers {
 		t.answerWithRoster(w, r, scope, next, cur, byName)
 		return
 	}
 	writeGroup(w, next, nil, cur, byName)
+}
+
+// keepHidden is to with the places that the scope can't name, and with the
+// writer it can't name when to has none.
+func (t *Tool) keepHidden(ctx context.Context, scope groupScope, recap store.FoundryRecap, to store.RecapGroupSettings) (store.RecapGroupSettings, error) {
+	live, err := t.currentMembers(ctx, groupAddresses(recap))
+	if err != nil {
+		return store.RecapGroupSettings{}, err
+	}
+	hidden := groupOf(recap, slices.DeleteFunc(live, scope.names))
+	to.Members = append(to.Members, hidden.Members...)
+	if to.Writer == (store.RecapMember{}) {
+		to.Writer = hidden.Writer
+	}
+	return to, nil
 }
 
 // membership is the one this address has now. It answers the request itself
