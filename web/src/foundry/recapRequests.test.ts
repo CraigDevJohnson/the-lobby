@@ -364,13 +364,13 @@ const groupAt = (revision: number, over: Partial<AdminGroup> = {}): AdminGroup =
   roster: [AMY, BEN],
   ...over,
 });
-const admits = (card: typeof SESSION_11 | null = null) => ({ recap: card, writer: true, admin: true });
+const adminAnswer = (card: typeof SESSION_11 | null = null) => ({ recap: card, writer: true, admin: true });
 const NO_ACCESS = [403, refusal("no_access")] as const;
 
 async function admin(draft: Draft, card: typeof SESSION_11 | null = null) {
   const p = page();
   void p.requests.read();
-  await p.last().answer(200, admits(card));
+  await p.last().answer(200, adminAnswer(card));
   await p.to("GET /draft").answer(200, wire(draft));
   await p.to("GET /group").answer(200, groupAt(draft.revision, { published: draft.standing.kind === "published" }));
   p.calls.length = 0;
@@ -381,21 +381,21 @@ test("a Foundry Admin's page asks for the group beside the draft, and once for e
   const p = page();
   void p.requests.read();
   assert.deepEqual(p.asked(), ["GET /"]);
-  await p.last().answer(200, admits(SESSION_11));
+  await p.last().answer(200, adminAnswer(SESSION_11));
   assert.deepEqual(p.asked().sort(), ["GET /", "GET /draft", "GET /group"]);
   await p.to("GET /group").answer(200, groupAt(3));
   assert.equal(p.group().group?.name, "Tuesday table");
   await p.to("GET /draft").answer(200, wire(draftOf(SESSION_12, 3)));
   p.calls.length = 0;
   void p.requests.read();
-  await p.last().answer(200, admits(SESSION_11));
+  await p.last().answer(200, adminAnswer(SESSION_11));
   assert.deepEqual(p.asked().sort(), ["GET /", "GET /draft", "GET /group"]);
 });
 
 test("a group that can't be read holds back neither the card nor the draft, and has its own retry", async () => {
   const p = page();
   void p.requests.read();
-  await p.last().answer(200, admits(SESSION_11));
+  await p.last().answer(200, adminAnswer(SESSION_11));
   await p.to("GET /group").answer(503, refusal("unavailable"));
   await p.to("GET /draft").answer(200, wire(draftOf(SESSION_12, 3, PUBLISHED, true)));
   assert.equal(p.group().group, null);
@@ -423,7 +423,7 @@ test("an admin's answer that a newer one overtook opens nothing", async () => {
   void p.requests.read();
   const [older, newer] = p.calls;
   await newer.answer(200, { recap: null, writer: true });
-  await older.answer(200, admits());
+  await older.answer(200, adminAnswer());
   assert.equal(p.recap().settings, "none");
   assert.ok(!p.asked().includes("GET /group"));
 });
@@ -432,7 +432,7 @@ test("a Foundry Admin who loses that keeps the writer's part, and a late group s
   const p = await admin(draftOf(SESSION_12, 3));
   p.requests.edit("objective", "Find the chapel.");
   void p.requests.read();
-  await p.last().answer(200, admits());
+  await p.last().answer(200, adminAnswer());
   const late = p.to("GET /group");
   void p.requests.read();
   await p.to("GET /").answer(200, { recap: null, writer: true });
@@ -467,14 +467,14 @@ test("when the group's own route refuses, the page asks who this is and leaves t
   assert.equal(p.recap().settings, "ended");
   assert.deepEqual(p.group(), NOT_ASKED);
   assert.deepEqual(p.asked(), ["GET /group", "GET /"]);
-  await p.last().answer(200, admits());
+  await p.last().answer(200, adminAnswer());
   await p.to("GET /draft").answer(200, wire(draftOf(SESSION_12, 3)));
   assert.equal(p.desk().draft.revision, 3);
   assert.deepEqual(p.asked(), ["GET /group", "GET /", "GET /draft"]);
   assert.equal(p.recap().settings, "ended");
 
   void p.requests.read();
-  await p.last().answer(200, admits());
+  await p.last().answer(200, adminAnswer());
   assert.equal(p.recap().settings, "open");
   await p.to("GET /group").answer(200, groupAt(3));
   assert.equal(p.group().group?.revision, 3);
@@ -521,7 +521,7 @@ test("naming another writer saves alone, and then the page reads the card and dr
 
   await p.last().answer(200, groupAt(4, { writer: BEN, draft: false }));
   assert.deepEqual(p.asked(), ["POST /group", "GET /"]);
-  await p.last().answer(200, admits());
+  await p.last().answer(200, adminAnswer());
   assert.deepEqual(p.recap().players, { kind: "none" });
   await p.last().answer(200, wire(draftOf(EMPTY_CARD, 4, WITHDRAWN)));
   assert.equal(p.desk().save.kind, "conflict");
@@ -543,7 +543,7 @@ test("a check of a lost card waits for the group's save, which settles it", asyn
   assert.deepEqual(p.asked(), ["POST /group"]);
   assert.deepEqual(p.desk().step, { kind: "lost", checking: false });
   await p.last().answer(200, groupAt(5, { name: "Lantern crew" }));
-  await p.to("GET /").answer(200, admits());
+  await p.to("GET /").answer(200, adminAnswer());
   await p.to("GET /draft").answer(200, wire(draftOf(SESSION_12, 5, WITHDRAWN)));
   assert.deepEqual(p.desk().step, { kind: "idle" });
 });
@@ -555,7 +555,7 @@ test("a group save over an old revision reads the group, the card and the draft 
   await p.last().answer(409, refusal("conflict"));
   await p.to("GET /group").answer(200, groupAt(5, { published: true }));
   assert.match(p.group().said!.text, /so nothing was saved/);
-  await p.to("GET /").answer(200, admits(SESSION_12));
+  await p.to("GET /").answer(200, adminAnswer(SESSION_12));
   await p.to("GET /draft").answer(200, wire(draftOf(SESSION_12, 5, PUBLISHED)));
   assert.equal(p.desk().draft.revision, 5);
   assert.deepEqual(p.recap().players, { kind: "card", card: SESSION_12 });
@@ -565,7 +565,7 @@ test("a group save over an old revision reads the group, the card and the draft 
 test("a page left behind drops the group's answer too", async () => {
   const p = await admin(draftOf(SESSION_12, 3));
   void p.requests.read();
-  await p.last().answer(200, admits());
+  await p.last().answer(200, adminAnswer());
   const late = p.to("GET /group");
   const held = p.group();
   p.requests.stop();

@@ -13,7 +13,7 @@ type Props = {
   // this form's save.
   held: boolean;
   saving: boolean;
-  waits?: boolean;
+  saveHeld?: boolean;
   onSave: (form: Form) => void;
 };
 
@@ -54,7 +54,7 @@ export function GroupSettings({ recap, ...form }: Props) {
   );
 }
 
-function GroupForm({ group, recap, choices, held, saving, waits = false, onSave }: Props & { group: Group }) {
+function GroupForm({ group, recap, choices, held, saving, saveHeld = false, onSave }: Props & { group: Group }) {
   const id = useId();
   const questionLine = useRef<HTMLParagraphElement>(null);
   const save = useRef<HTMLButtonElement>(null);
@@ -63,7 +63,7 @@ function GroupForm({ group, recap, choices, held, saving, waits = false, onSave 
   const why = writerNote(form, choices);
   const question = saveQuestion(group, form, choices, recap.by);
   // A save goes against the newest answer, so it waits for one on its way.
-  const waiting = held || waits || recap.reading;
+  const waiting = held || saveHeld || recap.reading;
   const off = waiting || !differs(group, form, choices);
 
   const submit = (e: FormEvent) => {

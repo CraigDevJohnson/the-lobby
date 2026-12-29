@@ -59,11 +59,13 @@ async function sendChange(method: "PUT" | "POST", path: string, body: object, re
   return read.kind === "draft" ? { kind: "reread", draft: read.draft } : read;
 }
 
-type GroupLink = Pick<GroupRequests<AdminGroup>, "read" | "save" | "forget" | "heard">;
+type GroupLink = Pick<GroupRequests<AdminGroup>, "read" | "save" | "forget" | "syncRevision">;
+
+type ReadReason = "visit" | "refresh";
 
 export function createRecapRequests(show: (recap: Recap) => void, group: GroupLink) {
   let recap = START;
-  let admits = false;
+  let settingsAllowed = false;
   // The newest read of the players' card, and the newest read of the draft or
   // change to it. An older answer that arrives late is dropped.
   const playersRequest = latestRead();
@@ -78,19 +80,19 @@ export function createRecapRequests(show: (recap: Recap) => void, group: GroupLi
     show(recap);
   };
 
-  const tell = ({ card, standing, revision }: Draft, from?: number) => {
-    if (manages(recap)) group.heard({ revision, published: standing.kind === "published", draft: !isEmpty(card) }, from);
+  const syncGroup = ({ card, standing, revision }: Draft, changedFrom?: number) => {
+    if (manages(recap)) group.syncRevision({ revision, published: standing.kind === "published", draft: !isEmpty(card) }, changedFrom);
   };
 
-  const readPlayers = async (visit = false): Promise<RecapRead | null> => {
+  const readPlayers = async (reason: ReadReason): Promise<RecapRead | null> => {
     const signal = playersRequest.start();
     let read = await getRecap(signal);
     if (signal.aborted) return null;
-    if (read.kind === "recap" && !admits) read = { ...read, admin: false };
+    if (read.kind === "recap" && !settingsAllowed) read = { ...read, admin: false };
     if ((read.kind === "recap" && !read.writer) || (read.kind === "refused" && !changing(recap))) draftRequest.cancel();
     const had = manages(recap);
     apply({ type: "recap", read });
-    if (read.kind === "recap" && read.admin && (visit || !had) && recap.settings === "open") void group.read();
+    if (read.kind === "recap" && read.admin && (reason === "visit" || !had) && recap.settings === "open") void group.read();
     return read;
   };
 
@@ -101,22 +103,22 @@ export function createRecapRequests(show: (recap: Recap) => void, group: GroupLi
     const read = await getDraft(signal);
     if (signal.aborted) return;
     apply({ type: "draft", read });
-    if (read.kind === "draft") tell(read.draft);
+    if (read.kind === "draft") syncGroup(read.draft);
     saveSoon();
   };
 
-  const read = async (visit: boolean) => {
-    const players = await readPlayers(visit);
+  const read = async (reason: ReadReason) => {
+    const players = await readPlayers(reason);
     if (players?.kind === "recap" && players.writer) await readWriter();
   };
 
-  const settled = (outcome: Outcome, from: number) => {
-    if (outcome.kind === "done") tell(outcome.draft, from);
-    if (outcome.kind === "reread") tell(outcome.draft);
+  const settled = (outcome: Outcome, changedFrom: number) => {
+    if (outcome.kind === "done") syncGroup(outcome.draft, changedFrom);
+    if (outcome.kind === "reread") syncGroup(outcome.draft);
     saveSoon();
     // Someone else changed the recap, or it isn't known who did. The draft
     // alone doesn't say what the card reads now.
-    if (outcome.kind === "reread") void readPlayers();
+    if (outcome.kind === "reread") void readPlayers("refresh");
   };
 
   const save = async (again = false) => {
@@ -160,21 +162,21 @@ export function createRecapRequests(show: (recap: Recap) => void, group: GroupLi
     await group.save(form);
     if (recap.settings !== "saving") return;
     apply({ type: "group-saved" });
-    await read(false);
+    await read("refresh");
     saveSoon();
   };
 
   return {
     read() {
-      admits = true;
-      return read(true);
+      settingsAllowed = true;
+      return read("visit");
     },
-    readPlayers: () => readPlayers(),
+    readPlayers: () => readPlayers("refresh"),
     saveGroup,
     async groupLost() {
-      admits = false;
+      settingsAllowed = false;
       apply({ type: "group-lost" });
-      await read(false);
+      await read("refresh");
       saveSoon();
     },
     edit(part: Part, value: string) {

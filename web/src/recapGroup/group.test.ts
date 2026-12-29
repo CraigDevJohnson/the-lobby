@@ -202,7 +202,7 @@ test("the form says whether a card is published, and who can't read or write yet
 test("a Foundry Admin chooses from the answer's own list, which says who opens Foundry and no more", () => {
   const got = parseAdminGroup({ ...group(), roster: [AMY, BEN], devices: 3 });
   assert.deepEqual(got, { ...group(), roster: [AMY, BEN] });
-  assert.deepEqual(ADMIN.choices(got!), [{ email: AMY, foundry: true }, { email: BEN, foundry: true }]);
+  assert.deepEqual(ADMIN.choices(got!), [{ email: AMY, foundry: true, admin: "unknown" }, { email: BEN, foundry: true, admin: "unknown" }]);
   assert.deepEqual(parseAdminGroup({ ...group(), roster: [] })?.roster, []);
   for (const roster of [undefined, null, AMY, [7]]) assert.equal(parseAdminGroup({ ...group(), roster }), null);
   assert.equal(parseAdminGroup({ ...group(), revision: undefined, roster: [AMY] }), null);

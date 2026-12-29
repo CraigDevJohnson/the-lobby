@@ -80,7 +80,7 @@ export function RecapSections({ recap, requests, group }: { recap: Recap; reques
       )}
       {writer.kind === "ended" && <Ended>{endedWords(writer.unsaved)}</Ended>}
       {(writer.kind === "open" || writer.kind === "unread") && (
-        <Writing writer={writer} held={settings === "saving"} requests={requests} />
+        <Writing writer={writer} groupSaving={settings === "saving"} requests={requests} />
       )}
       {settings === "ended" && <Ended>{SETTINGS_ENDED}</Ended>}
       {manages(recap) && <Settings recap={recap} group={group} requests={requests} />}
@@ -155,16 +155,16 @@ function Settings({ recap, group, requests }: { recap: Recap; group: GroupHeld<A
         choices={group.group ? ADMIN.choices(group.group) : []}
         held={saving}
         saving={saving}
-        waits={!canSaveGroup(recap)}
+        saveHeld={!canSaveGroup(recap)}
         onSave={(form) => void requests.saveGroup(form)}
       />
     </section>
   );
 }
 
-function Writing({ writer, held, requests }: {
+function Writing({ writer, groupSaving, requests }: {
   writer: Extract<Writer, { kind: "open" | "unread" }>;
-  held: boolean;
+  groupSaving: boolean;
   requests: RecapRequests;
 }) {
   const section = useRef<HTMLElement>(null);
@@ -187,7 +187,7 @@ function Writing({ writer, held, requests }: {
           <div className="fd-recap-preview">
             <h3 className="fd-recap-subtitle">What your group will see</h3>
             <RecapCard card={writer.draft.card} />
-            <Publishing desk={writer} held={held} requests={requests} />
+            <Publishing desk={writer} groupSaving={groupSaving} requests={requests} />
           </div>
         </div>
       ) : (
@@ -262,7 +262,7 @@ function DraftForm({ desk: { form, save }, requests }: { desk: Desk; requests: R
 
 // Publishing says where the card stands and offers what can be done about it.
 // Withdraw asks in place first, as Stop Foundry does.
-function Publishing({ desk, held, requests }: { desk: Desk; held: boolean; requests: RecapRequests }) {
+function Publishing({ desk, groupSaving, requests }: { desk: Desk; groupSaving: boolean; requests: RecapRequests }) {
   const { draft, step } = desk;
   const area = useRef<HTMLDivElement>(null);
   const standing = useRef<HTMLParagraphElement>(null);
@@ -276,8 +276,8 @@ function Publishing({ desk, held, requests }: { desk: Desk; held: boolean; reque
 
   const publishing = step.kind === "sending" && step.of === "publish";
   const withdrawing = step.kind === "sending" && step.of === "withdraw";
-  const publishOff = held || !canPublish(desk);
-  const withdrawOff = held || !canWithdraw(desk);
+  const publishOff = groupSaving || !canPublish(desk);
+  const withdrawOff = groupSaving || !canWithdraw(desk);
   const now = Date.now();
 
   return (

@@ -27,7 +27,7 @@ export type Page<G extends Group> = {
 
 export function createGroupRequests<G extends Group>(route: Route<G>, page: Page<G>) {
   let held: Held<G> = START;
-  let newest = 0;
+  let newestRevision = 0;
   const latest = latestRead();
 
   const set = (next: Partial<Held<G>>) => {
@@ -53,7 +53,7 @@ export function createGroupRequests<G extends Group>(route: Route<G>, page: Page
   // forget drops everything once the person can't see the group any more.
   const forget = () => {
     latest.cancel();
-    newest = 0;
+    newestRevision = 0;
     set(START);
   };
 
@@ -68,7 +68,7 @@ export function createGroupRequests<G extends Group>(route: Route<G>, page: Page
       return null;
     }
     const group = got === "lost" ? null : got;
-    if (group && group.revision < newest) return read();
+    if (group && group.revision < newestRevision) return read();
     show(group);
     return group;
   };
@@ -111,11 +111,11 @@ export function createGroupRequests<G extends Group>(route: Route<G>, page: Page
       await read();
       return answer.why;
     },
-    heard(now: { revision: number; published: boolean; draft: boolean }, from?: number) {
-      newest = now.revision;
+    syncRevision(now: { revision: number; published: boolean; draft: boolean }, changedFrom?: number) {
+      newestRevision = now.revision;
       const { group } = held;
       if (!group || held.reading || group.revision >= now.revision) return;
-      if (group.revision === from) set({ group: { ...group, ...now } });
+      if (group.revision === changedFrom) set({ group: { ...group, ...now } });
       else void read();
     },
     edit: (e: Partial<Edits>) => set({ edits: { ...held.edits, ...e }, asking: false, said: null }),

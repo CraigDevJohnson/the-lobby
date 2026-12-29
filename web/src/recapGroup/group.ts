@@ -45,7 +45,7 @@ export function parseAdminGroup(raw: unknown): AdminGroup | null {
   return group && isTexts(roster) ? { ...group, roster } : null;
 }
 
-export type Choice = { email: string; foundry: boolean; admin?: boolean };
+export type Choice = { email: string; foundry: boolean; admin: boolean | "unknown" };
 
 export type Route<G extends Group> = {
   by: "owner" | "admin";
@@ -58,7 +58,7 @@ export const ADMIN = {
   by: "admin",
   path: "/api/foundry/recap/group",
   parse: parseAdminGroup,
-  choices: (group) => group.roster.map((email) => ({ email, foundry: true })),
+  choices: (group) => group.roster.map((email) => ({ email, foundry: true, admin: "unknown" })),
 } satisfies Route<AdminGroup>;
 
 // What has been changed in the form and not saved. The form is these over
@@ -135,7 +135,7 @@ export function saveQuestion(g: Group, form: Form, choices: Choice[], by: Route<
     return by === "owner" ? `Save the group? If the last writer isn’t a Member any more, ${what}. It can’t be undone.` : "";
   }
   const losesPlace = g.members.includes(g.writer) && !form.members.includes(g.writer);
-  const admin = choices.some((c) => c.email === g.writer && c.admin);
+  const admin = choices.some((c) => c.email === g.writer && c.admin === true);
   if (!g.published || !losesPlace || admin) return "";
   return `Save the group? ${g.writer} is the writer and won’t have a place in the group. If they published the card and aren’t a Foundry Admin, it comes down. Giving the place back doesn’t bring it back.${g.draft ? " The draft stays." : ""}`;
 }
@@ -182,8 +182,8 @@ export const placeNote = (c: Choice) => (c.foundry ? "" : "Can’t open Foundry 
 export function writerNote(form: Form, choices: Choice[]): string {
   const c = choices.find((each) => each.email === form.writer);
   if (!c) return "";
-  const placeless = !c.admin && !form.members.includes(c.email);
-  if (placeless && c.admin === undefined) return `${c.email} needs a place in the group to write, unless they’re a Foundry Admin.`;
+  const placeless = c.admin !== true && !form.members.includes(c.email);
+  if (placeless && c.admin === "unknown") return `${c.email} needs a place in the group to write, unless they’re a Foundry Admin.`;
   const lacks = listOf([placeless && "a place in the group", !c.foundry && "Foundry"]);
   return lacks && `${c.email} can’t write yet. They need ${lacks}.`;
 }

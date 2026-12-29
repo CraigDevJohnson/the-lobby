@@ -198,7 +198,7 @@ test("a save the page still knows nothing of is said once the group can be read"
 test("this page's own change to the draft or card moves the group on without a read", async () => {
   const p = await admin(group({ published: false }));
   p.requests.edit({ name: "Lantern crew", places: new Map([[BEN, true]]) });
-  p.requests.heard({ revision: 8, published: true, draft: true }, 7);
+  p.requests.syncRevision({ revision: 8, published: true, draft: true }, 7);
   assert.deepEqual(p.asked(), []);
   assert.deepEqual(p.held().group, group({ revision: 8 }));
   void p.requests.save(form(p));
@@ -208,18 +208,18 @@ test("this page's own change to the draft or card moves the group on without a r
 test("a change someone else made is read, under the edits already in the form", async () => {
   const p = await admin();
   p.requests.edit({ name: "Lantern crew" });
-  p.requests.heard({ revision: 9, published: true, draft: true }, 8);
+  p.requests.syncRevision({ revision: 9, published: true, draft: true }, 8);
   assert.deepEqual(p.asked(), ["GET"]);
   await p.last().answer(200, group({ members: [AMY, BEN], revision: 9 }));
   assert.deepEqual(form(p), { name: "Lantern crew", members: [AMY, BEN], writer: AMY, campaign: null });
-  p.requests.heard({ revision: 9, published: true, draft: true });
+  p.requests.syncRevision({ revision: 9, published: true, draft: true });
   assert.equal(p.calls.length, 1);
 });
 
 test("a group read before this page's last change is read again and never shown", async () => {
   const p = await admin(group({ published: false }));
   void p.requests.read();
-  p.requests.heard({ revision: 8, published: true, draft: true }, 7);
+  p.requests.syncRevision({ revision: 8, published: true, draft: true }, 7);
   await p.last().answer(200, group({ published: false }));
   assert.deepEqual(p.asked(), ["GET", "GET"]);
   assert.equal(p.held().reading, true);
