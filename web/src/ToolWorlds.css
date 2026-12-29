@@ -104,12 +104,27 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The steps inside Foundry are outlined, so they read apart from the page's
-   own numbered sections. */
-.fd-steps li::before {
+.fd-steps li {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
   border: 2px solid var(--navy);
+  border-radius: 1rem;
+  background: var(--seafoam-light);
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.fd-steps li::before {
+  position: static;
+  flex: none;
   background: none;
   color: var(--navy);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .soccer-art-check {
@@ -122,12 +137,9 @@
   to { transform: scale(1); }
 }
 
-/* Foundry's tabletop is decorative. The little lamp repeats only a fresh
-   responding state, never a promise that a game is open. */
 .fd-tabletop {
-  width: 12rem;
-  max-width: 100%;
-  margin: -0.5rem auto 0.75rem;
+  grid-row: 1 / span 2;
+  align-self: center;
 }
 
 .fd-tabletop-art {
@@ -171,63 +183,23 @@
   .fd-section-title {
     font-size: min(1.375rem, 10.75vw);
   }
+}
 
-  /* Small and close enough that Open Foundry stays in the first phone
-     viewport. */
+@media (width < 45rem) {
   .fd-tabletop {
-    width: 5.5rem;
-    margin-bottom: 0.25rem;
+    grid-row: auto;
+    width: min(52vw, 14rem);
+    margin: 0 auto 0.75rem;
   }
 
-  .fd-workspace {
-    margin-top: 1rem;
-  }
-
-  /* Make room for Start Foundry on the first screen of a phone. */
   .fd-admin .fd-tabletop {
     display: none;
-  }
-
-  .fd-admin {
-    margin-top: 0.625rem;
-    padding-block: 0.875rem 1rem;
-  }
-
-  .fd-admin .fd-when {
-    margin-top: 0.5rem;
-  }
-
-  .fd-admin .fd-change,
-  .fd-admin .fd-change + .fd-again {
-    margin-top: 0.75rem;
   }
 }
 
 /* Leave room for Open Foundry after the host times. A question or a
    refusal still gets the whole row. */
-@media (min-width: 23rem) and (max-width: 45rem) {
-  .fd-main:has(.fd-campaign) {
-    padding-top: 0.75rem;
-  }
-
-  .fd-workspace:has(.fd-campaign) {
-    margin-top: 0.75rem;
-    row-gap: 0.875rem;
-  }
-
-  .fd-workspace:has(.fd-campaign) :is(.fd-card, .fd-open-area) {
-    margin-top: 0.5rem;
-    padding: 0.75rem;
-  }
-
-  .fd-card:has(.fd-campaign) :is(.fd-campaign, .fd-message, .fd-host-times) {
-    line-height: 1.25;
-  }
-
-  .fd-campaign ~ .fd-host-times {
-    margin-top: 0.5rem;
-  }
-
+@media (23rem <= width < 45rem) {
   .fd-admin .fd-change:has(.fd-stop:only-child) {
     display: inline-block;
     vertical-align: top;
@@ -244,6 +216,13 @@
 /* At a large text size the pitch drops under the introduction, and a
    section's title runs on from its step number like a sentence. */
 @media (max-width: 18rem) {
+  .fd-steps li {
+    flex-direction: column;
+    align-items: start;
+    gap: 0.5rem;
+    padding: 0.5rem;
+  }
+
   .soccer-opening {
     flex-wrap: wrap;
   }

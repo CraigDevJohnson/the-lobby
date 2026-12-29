@@ -323,11 +323,42 @@ const WAS: Record<Shown, string> = {
   "stop-failed": "Foundry’s stop had failed",
 };
 
+export type Scene =
+  | { table: "bare" | "packed" | "half"; pieces: false; lit: false }
+  | { table: "set"; pieces: boolean; lit: boolean };
+
+export const BARE_TABLE: Scene = { table: "bare", pieces: false, lit: false };
+
+const SCENES: Record<Shown, Scene> = {
+  gone: BARE_TABLE,
+  stopped: { table: "packed", pieces: false, lit: false },
+  starting: { table: "half", pieces: false, lit: false },
+  stopping: { table: "half", pieces: false, lit: false },
+  ready: { table: "set", pieces: true, lit: true },
+  "no-world": { table: "set", pieces: false, lit: true },
+  unresponsive: { table: "set", pieces: false, lit: false },
+  "stop-failed": { table: "set", pieces: false, lit: false },
+};
+
+// Null is the first check, distinct from an answer that leaves the table bare.
+export function sceneMoves(
+  before: Scene | null,
+  after: Scene,
+  view: { reduced: boolean; hidden: boolean; onScreen: boolean },
+) {
+  const move = !view.reduced && !view.hidden && view.onScreen;
+  return {
+    settle: move && before === null,
+    hinge: move && before !== null && before.table !== after.table,
+    brighten: move && !before?.lit && after.lit,
+  };
+}
+
 export type Description = {
   label: string; // the state in a few words, beside its mark
   mark: Mark;
   stale: boolean; // the mark is drawn as no longer confirmed
-  lit: boolean; // the tabletop's lamp: only a fresh responding state
+  scene: Scene;
   when: string; // when it was checked
   at: number; // the same moment, for a <time> element
   campaignLine?: string;
@@ -350,7 +381,7 @@ export function describe(
         label: LABELS[shown],
         mark: MARKS[shown],
         stale: false,
-        lit: shown === "ready" || shown === "no-world",
+        scene: SCENES[shown],
         when: `Checked ${clock(a.reading.checkedAt)}`,
         at: a.reading.checkedAt,
         campaignLine: campaign,
@@ -366,7 +397,7 @@ export function describe(
         label: WAS[shown],
         mark: MARKS[shown],
         stale: true,
-        lit: false,
+        scene: { ...SCENES[shown], lit: false },
         when: `Last checked ${clock(a.last.checkedAt)}`,
         at: a.last.checkedAt,
         message:
@@ -381,7 +412,7 @@ export function describe(
         label: "We can’t check Foundry right now",
         mark: "unknown",
         stale: false,
-        lit: false,
+        scene: BARE_TABLE,
         when: `Tried ${clock(a.at)}`,
         at: a.at,
         message: `That doesn’t mean it’s down. ${

@@ -250,7 +250,6 @@ export function Foundry() {
 
   const avail = view.kind === "foundry" ? availability(picture, now) : null;
   const delay = avail ? pollDelay(avail) : 0;
-  const hasLink = picture.link !== null;
   const offered = admin ? control(avail) : null;
 
   // Keep asking while the page is visible: often while Foundry is on its way
@@ -541,10 +540,10 @@ export function Foundry() {
 
         {(view.kind === "checking" || avail) && (
           <div className="fd-workspace">
-            <CheckAvailability
+            <Stage
               admin={admin}
               avail={avail}
-              hasLink={hasLink}
+              link={avail ? picture.link : null}
               now={now}
               refreshing={refreshing}
               outcome={outcome}
@@ -559,7 +558,7 @@ export function Foundry() {
               stopRef={stopButton}
               questionRef={question}
             />
-            <Join avail={avail} link={avail ? picture.link : null} />
+            <Steps waiting={noGameOpen(avail)} />
           </div>
         )}
         {visit && visit.held?.player !== false && view.kind !== "denied" && view.kind !== "signed-out" && (
@@ -579,10 +578,10 @@ export function Foundry() {
   );
 }
 
-function CheckAvailability({
+function Stage({
   admin,
   avail,
-  hasLink,
+  link,
   now,
   refreshing,
   outcome,
@@ -599,7 +598,7 @@ function CheckAvailability({
 }: {
   admin: boolean;
   avail: Availability | null;
-  hasLink: boolean;
+  link: string | null;
   now: number;
   refreshing: boolean;
   outcome: string;
@@ -614,7 +613,7 @@ function CheckAvailability({
   stopRef: React.RefObject<HTMLButtonElement | null>;
   questionRef: React.RefObject<HTMLParagraphElement | null>;
 }) {
-  const d = avail && describe(avail, hasLink, (at) => when(at, now, undefined, undefined, admin), admin);
+  const d = avail && describe(avail, link !== null, (at) => when(at, now, undefined, undefined, admin), admin);
   // While a start or stop is on its way, Check again waits for its answer.
   const waiting = request.kind === "asking";
   // While a change is on its way, or when one got no answer, the meaning
@@ -628,15 +627,15 @@ function CheckAvailability({
         ? unsureMessage(request.of)
         : d.message;
   return (
-    <section className="fd-check" aria-labelledby="check-title">
-      <h2 id="check-title" className="fd-section-title">
-        <span className="tool-step" aria-hidden="true">1</span>
-        Check availability
-      </h2>
-      <div className={admin ? "fd-card fd-admin" : "fd-card"}>
-        <div className="fd-tabletop">
-          <Tabletop lit={d?.lit ?? false} />
-        </div>
+    <div className={admin ? "fd-card fd-stage fd-admin" : "fd-card fd-stage"}>
+      <div className="fd-tabletop">
+        <Tabletop scene={d?.scene ?? null} />
+      </div>
+      <section className="fd-check" aria-labelledby="check-title">
+        <h2 id="check-title" className="visually-hidden">
+          <span className="tool-step" aria-hidden="true">1</span>
+          Check availability
+        </h2>
         {d ? (
           <>
             <p ref={statusRef} className="fd-state" tabIndex={-1}>
@@ -687,8 +686,9 @@ function CheckAvailability({
           {refreshing ? "Checking…" : "Check again"}
         </button>
         {outcome && !refreshing && <p className="fd-rechecked" aria-hidden="true">{outcome}</p>}
-      </div>
-    </section>
+      </section>
+      <Join avail={avail} link={link} />
+    </div>
   );
 }
 
@@ -799,8 +799,7 @@ function ChangeControls({
   );
 }
 
-// Join in Foundry: the way in, which a failed check never takes away, and
-// what happens next inside Foundry. Choosing it never touches the server.
+// A failed check keeps the last known link.
 // Until the first answer, Open Foundry's place is kept empty.
 function Join({ avail, link }: { avail: Availability | null; link: string | null }) {
   const waiting = noGameOpen(avail);
@@ -809,7 +808,7 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
   const canTell = canTellFoundry(avail);
   return (
     <section className="fd-join" aria-labelledby="join-title">
-      <h2 id="join-title" className="fd-section-title">
+      <h2 id="join-title" className="visually-hidden">
         <span className="tool-step" aria-hidden="true">2</span>
         Join in Foundry
       </h2>
@@ -850,7 +849,13 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
           {canTell && <TellSomeone className="fd-tell" target={{ kind: "foundry" }} pagePath="/foundry" />}
         </>
       )}
+    </section>
+  );
+}
 
+function Steps({ waiting }: { waiting: boolean }) {
+  return (
+    <>
       <h3 className="fd-steps-title">{waiting ? "When the game opens" : "In Foundry"}</h3>
       <ol className="fd-steps" role="list">
         <li>Choose your name from Foundry’s list of players.</li>
@@ -865,7 +870,7 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
           </p>
         )}
       </div>
-    </section>
+    </>
   );
 }
 
