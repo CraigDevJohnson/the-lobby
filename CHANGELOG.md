@@ -22,6 +22,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 - When Foundry is on with no game open, the Cabinet tile and both Foundry pages say so. The player page hides joining and sharing while Foundry confirms that no game is open.
 - **Your devices** and Privacy now explain that after you sign out another device, Cloudflare Access may still let someone using that browser sign back in without a code (#439).
 - Minecraft Launcher checks access and server status together so you can start a World or copy its address sooner (#347).
+- Turn on reduce motion while a Tool is launching, and the launch is cancelled: the launch screen closes and focus returns to the Tool you chose. Before, a launch could still open after reduce motion was on (#436).
 - Minecraft Admin shows one section at a time. Choose a tab on a wide screen or use **Sections** on a phone. Your drafts stay in place when you switch. Minecraft Admin and Lobby Admin now have matching section icons (#353).
 - `lobby-verify guards` checks five more places where Minecraft Admin keeps a Member’s position as answers arrive. Use `--mutate --only TEXT --times N` to repeat a specific break (#380).
 - Minecraft Launcher opens on **Worlds**. Members with Minecraft Admin access can switch to **Admin** on the same page. Bookmarks still open the selected section, even after sign-in (#441).
