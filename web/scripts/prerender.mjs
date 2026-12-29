@@ -20,7 +20,12 @@ await rm(dist + entry);
 
 for (const [page, spec] of Object.entries(PAGES)) {
   const links = routeHeadLinks(manifest, "index.html", spec.module);
-  await writeFile(dist + spec.file, renderDocument(template, page, render(page), links));
+  let html = renderDocument(template, page, render(page), links);
+  if (page === "minecraft" || page === "minecraft-admin") {
+    const admin = manifest["src/minecraft/Admin.tsx"].file;
+    html = html.replace('id="entry"', `id="entry" data-admin-file="/${admin}"`);
+  }
+  await writeFile(dist + spec.file, html);
 }
 
 // The welcome holding each sign-in outcome's notice, which the server answers

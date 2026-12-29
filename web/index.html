@@ -93,23 +93,43 @@
         // Safari keeps a refused script and never asks for it again, whatever
         // imports it. So the page starts from copies of its files, and each
         // copy imports the copies.
+        const copies = {};
+        const scripts = () => [...document.querySelectorAll('link[rel="modulepreload"]')].map((each) => each.href).filter(own);
+        const copy = (code) => {
+          const linked = code.replace(/(?:\.|\/assets)\/([\w-]+\.js)/g, (name, file) => copies[file] ?? name);
+          return URL.createObjectURL(new Blob([linked], { type: "text/javascript" }));
+        };
         let starting = false;
         const start = async () => {
           if (starting || marked("started")) return;
           starting = true;
-          const copies = {};
           // Its own time, since the page's may be up by now.
           const time = soon();
-          const copy = (code) => {
-            const linked = code.replace(/(?:\.|\/assets)\/([\w-]+\.js)/g, (name, file) => copies[file] ?? name);
-            return URL.createObjectURL(new Blob([linked], { type: "text/javascript" }));
-          };
           // The page links a file after the ones it imports.
-          const files = [...document.querySelectorAll('link[rel="modulepreload"]')].map((each) => each.href).filter(own);
+          const files = scripts();
           const codes = await Promise.all(files.map((href) => ask(href, text("javascript"), time)));
           files.forEach((href, i) => (copies[href.split("/").pop()] = copy(codes[i])));
           await import(copy(document.getElementById("entry").textContent));
         };
+
+        // A deferred Admin file must use the same React and read queue as
+        // the running page, including when it started from copies.
+        addEventListener("started", () => {
+          const admin = document.getElementById("entry")?.dataset.adminFile;
+          if (!admin?.startsWith("/assets/")) return;
+          window.recoverMinecraftAdmin = async () => {
+            const script = text("javascript");
+            const code = await ask(admin, (answer) => answer.status === 404 || script(answer), soon());
+            if (code === true) throw new Error("this version of Admin is no longer available");
+            for (const href of scripts()) copies[href.split("/").pop()] ??= href;
+            const url = copy(code);
+            try {
+              return await import(url);
+            } finally {
+              URL.revokeObjectURL(url);
+            }
+          };
+        });
 
         const look = ({ target }) => {
           if (target.rel === "stylesheet" && own(target.href) && empty(target)) style(target).catch(say);

@@ -1,19 +1,19 @@
 import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Confirm } from "../Confirm";
+import type { TakeFirst } from "../minecraftFirstView";
 import { DeniedHelp } from "../DeniedHelp";
 import { Identity } from "../Identity";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
-import { MinecraftAdmin } from "./Admin";
+import { useAdminFile } from "./adminFile";
 import { SLOW_AFTER } from "./adminTools";
 import { BACK_TO_ADMIN, minecraftSignIn, tabDestination, viewPath, views, type MinecraftView, type Section } from "./adminNav";
 import { beginSignOut, confirmSignOut, watchSignOut } from "./draftGuard";
 import { useFocusNext } from "./focusNext";
 import { Launcher } from "./Launcher";
-import { AdminVisit, grantCheck, minecraftScreen, type Held, type LostAccess } from "./launcherAccess";
+import { grantCheck, minecraftScreen, type Held, type LostAccess } from "./launcherAccess";
 import { STILL_NO_ACCESS } from "./logic";
 import { Checking, Problem } from "./MinecraftStatus";
-import { usePageRestores } from "./RestoreRecord";
 import { useShownAgain } from "./useShownAgain";
 
 // A sent sign-out can finish on the server even if this page never hears back.
@@ -131,7 +131,7 @@ function ViewTabs({ view, adminHash, choose }: {
 
 // Activity disconnects its children's effects while Admin is open. Keep
 // this guard outside it so a refusal still counts until this Launcher unmounts.
-function WorldsView({ shown, onLost, wave }: { shown: boolean; onLost: LostAccess; wave: () => void }) {
+function WorldsView({ takeFirst, shown, onLost, wave }: { takeFirst?: TakeFirst; shown: boolean; onLost: LostAccess; wave: () => void }) {
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -144,14 +144,14 @@ function WorldsView({ shown, onLost, wave }: { shown: boolean; onLost: LostAcces
   }, [onLost]);
   return (
     <Activity mode={shown ? "visible" : "hidden"}>
-      <Launcher onLost={lost} wave={wave} />
+      <Launcher takeFirst={takeFirst} onLost={lost} wave={wave} />
     </Activity>
   );
 }
 
 // Both bookmarks open this screen. The path selects a view and the
 // fragment selects a section inside Admin. Neither grants access.
-export function Minecraft({ initial }: { initial: MinecraftView }) {
+export function Minecraft({ initial, takeFirst }: { initial: MinecraftView; takeFirst?: TakeFirst }) {
   const [view, setView] = useState(initial);
   const [held, setHeld] = useState<Held>();
   const [adminReader, setAdminReader] = useState<string>();
@@ -192,10 +192,9 @@ export function Minecraft({ initial }: { initial: MinecraftView }) {
     setHeld(next);
     setEntering(false);
     setRetry((before) => before === "asking" && next.admin === null ? "failed" : "idle");
-  }));
+  }, takeFirst));
   const lostAdmin = useCallback<LostAccess>((why) => access.lost("admin", why), [access]);
   const lostWorlds = useCallback<LostAccess>((why) => access.lost("worlds", why), [access]);
-  const backups = usePageRestores((code) => lostAdmin(code === "signed_out" ? "signed-out" : "denied"));
 
   useEffect(() => {
     const follow = () => setHash(location.hash);
@@ -236,8 +235,10 @@ export function Minecraft({ initial }: { initial: MinecraftView }) {
     return () => window.removeEventListener("popstate", follow);
   }, [choose, view]);
 
-  const screen = entering ? "checking" : minecraftScreen(view, held);
   const admin = view === "admin";
+  const file = useAdminFile(admin && held?.admin === "granted");
+  const opened = entering ? "checking" : minecraftScreen(view, held);
+  const screen = opened !== "admin" || typeof file === "object" ? opened : file === "refused" ? "unfinished" : "checking";
   const both = held?.launcher && held.admin === "granted";
   const name = admin ? "Minecraft Admin" : "Minecraft Launcher";
   useEffect(() => {
@@ -285,7 +286,7 @@ export function Minecraft({ initial }: { initial: MinecraftView }) {
         )}
         {screen === "denied" && (
           <Problem titleRef={problem} title="You don’t have access to this Cabinet.">
-            <DeniedHelp instead={admin ? undefined : BACK_TO_ADMIN} />
+            <DeniedHelp pageIdentity={held?.me} instead={admin ? undefined : BACK_TO_ADMIN} />
           </Problem>
         )}
         {screen === "access-failed" && (
@@ -305,6 +306,13 @@ export function Minecraft({ initial }: { initial: MinecraftView }) {
             {retry === "failed" && <p className="mc-rechecked" role="status">{STILL_NO_ACCESS}</p>}
           </Problem>
         )}
+        {screen === "unfinished" && (
+          <Problem titleRef={problem} title="This page didn’t finish loading.">
+            <button type="button" className="tactile tactile-small" onClick={() => location.reload()}>
+              Reload the page
+            </button>
+          </Problem>
+        )}
         {refused && screen === "worlds" && (
           <p ref={problem} className="mc-problem-inline" role="alert" tabIndex={-1}>
             You don’t have access to Minecraft Admin. You can still use the world controls.
@@ -317,7 +325,7 @@ export function Minecraft({ initial }: { initial: MinecraftView }) {
           hidden={screen !== "worlds"}
         >
           {held?.launcher && (
-            <WorldsView key={held.email} shown={screen === "worlds"} onLost={lostWorlds} wave={wave} />
+            <WorldsView key={held.email} takeFirst={access.takeStatus} shown={screen === "worlds"} onLost={lostWorlds} wave={wave} />
           )}
         </div>
         <div
@@ -326,18 +334,16 @@ export function Minecraft({ initial }: { initial: MinecraftView }) {
           aria-labelledby={both ? "tab-admin" : undefined}
           hidden={screen !== "admin"}
         >
-          {held?.admin === "granted" && adminReader === held.email && (
-            <AdminVisit value={visit}>
-              <MinecraftAdmin
-                key={held.email}
-                launcher={held.launcher}
-                onLost={lostAdmin}
-                backups={backups}
-                onColumns={setColumns}
-                onSection={setSection}
-                active={screen === "admin"}
-              />
-            </AdminVisit>
+          {typeof file === "object" && (
+            <file.AdminSession
+              reader={held?.admin === "granted" && adminReader === held.email ? held.email : undefined}
+              visit={visit}
+              launcher={!!held?.launcher}
+              onLost={lostAdmin}
+              onColumns={setColumns}
+              onSection={setSection}
+              active={screen === "admin"}
+            />
           )}
         </div>
       </main>

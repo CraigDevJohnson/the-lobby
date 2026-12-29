@@ -8,7 +8,7 @@
 //
 // It models the routes and responses the recipes use, checked against
 // lambda/launcher (launcher.go, server.go, allowlist.go, operators.go,
-// mods.go, totals.go, archives.go, restore.go and receipt.go) at 1a78729
+// mods.go, totals.go, archives.go, restore.go and receipt.go) at 02f7500
 // in minecraft. It models scores with invented data. It does not check
 // the AWS site role.
 // The fixture has only ordinary archives. SKILL.md says when to
@@ -378,6 +378,7 @@ const ROUTES = {
 };
 
 function answer(req, res, body) {
+  const arrived = new Date().toISOString();
   const url = target(req);
   const member = req.headers["x-lobby-member"] || "";
   const pathname = url ? url.pathname : "";
@@ -426,7 +427,7 @@ function answer(req, res, body) {
   const send = () => {
     res.writeHead(code, value === undefined ? {} : { "Content-Type": type, "Cache-Control": "no-store" });
     res.end(text);
-    log({ method: req.method, path: req.url, member, body, status: code });
+    log({ arrived, method: req.method, path: req.url, member, body, status: code });
   };
   if (route && hold && pathname.startsWith(hold.from) && (!hold.world || url.searchParams.get("world") === hold.world)) setTimeout(send, hold.ms);
   else send();

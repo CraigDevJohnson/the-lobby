@@ -6,10 +6,11 @@ import { recovery, type Instead } from "./denied";
 // The address and the grants are read when the panel shows and arrive after
 // it, so this stands outside the panel's alert and is never read out as a new
 // one.
-export function DeniedHelp({ instead }: { instead?: Instead }) {
+export function DeniedHelp({ instead, pageIdentity }: { instead?: Instead; pageIdentity?: Me }) {
   const identity = useLatestRead();
   const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {
+    if (pageIdentity) return;
     // Only the newest read counts, and a failed one drops the last answer:
     // the page checks access again when it is shown again, and by then
     // another Member may have signed in on this browser.
@@ -32,8 +33,8 @@ export function DeniedHelp({ instead }: { instead?: Instead }) {
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [identity]);
-  const { email, instead: offered } = recovery(me, instead);
+  }, [identity, pageIdentity]);
+  const { email, instead: offered } = recovery(pageIdentity ?? me, instead);
 
   return (
     <>

@@ -19,7 +19,7 @@ const { find } = require("./aria");
 const { look } = require("./fit");
 const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
-const { panels, stays, holdSummary, holdGoal, shown, left, returned, until, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
+const { panels, stays, holdSummary, holdGoal, shown, left, returned, until, privateWorlds, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
 const { answered, sharedDraft } = require("./recap");
 const { busy } = require("./busy");
 const { alive, stop } = require("./processes");
@@ -302,6 +302,12 @@ async function access(bench) {
     return { admitted: answers.filter((each) => each.status === 200), refused: answers.filter((each) => each.status === 503), reached: reached - before };
   };
   const short = ({ admitted, refused, reached: asked }) => `${admitted.length} answered in ${admitted.map((each) => each.ms)} ms, ${refused.length} refused in ${refused.map((each) => each.ms)} ms, ${asked} reached the site`;
+  await turn(`me-slow?ms=${HOLD}`);
+  const [me, server] = await Promise.all([timed("/api/me"), timed("/api/minecraft/server")]);
+  await turn("me-slow-off");
+  const normal = await timed("/api/me");
+  bench.is("access: only the identity answer waits until me-slow-off", me.status === 200 && me.ms >= HOLD - 5 &&
+    server.status === 200 && server.ms < HOLD && normal.status === 200 && normal.ms < HOLD, [me.ms, server.ms, normal.ms]);
   const set = await turn(`limit?at=2&hold=${HOLD}`);
   const burst = await together();
   bench.is("access: control, a limit of two lets two of four through", set.status === 204 && burst.admitted.length === 2, `${set.status}, ${short(burst)}`);
@@ -1268,6 +1274,29 @@ async function waiting(bench) {
   bench.is("waiting: an admin bookmark works after two script refusals", ready.as && ready.loads === 1 && refusals === 2 && focused, { refusals, focused });
   await recovered.close();
   await ask(edge.url, "POST", "/cdn-cgi/stand-in/file-forwarded");
+
+  const missingAdmin = await chromeView(cdp, edge.url + "/minecraft", {
+    cookies: { site_session: admin },
+    before: (page) => meet(page, "*/assets/Admin-*.js", (requestId) =>
+      page.send("Fetch.fulfillRequest", { requestId, responseCode: 404, body: "" })),
+  });
+  const adminDownloads = () => missingAdmin.page.requests.filter((line) => line.includes(" GET /assets/Admin-")).length;
+  const playable = await until(missingAdmin.page, 'document.querySelector(".mc-start")');
+  bench.is("waiting: Worlds downloads no Admin script", playable && !adminDownloads());
+  const [tab] = find(await missingAdmin.page.tree(), { role: "tab", name: "Admin" });
+  if (tab) await missingAdmin.page.click(tab);
+  const reload = await until(missingAdmin.page, 'document.querySelector("main").innerText.includes("Reload the page")');
+  bench.is("waiting: a removed Admin script offers a reload after confirming the 404", reload && adminDownloads() === 2, adminDownloads());
+  await missingAdmin.close();
+
+  for (const [who, identity, expected] of [
+    ["signed out", { role: "visitor" }, "Sign in to use the Minecraft Launcher."],
+    ["without access", { role: "member", email: "reader@example.test" }, "You don’t have access"],
+    ["unreadable", null, "We couldn’t check your access."],
+  ]) {
+    const seen = await privateWorlds(cdp, edge.url, player, identity, expected);
+    bench.is(`waiting: early Worlds stay private when identity is ${who}`, seen.waiting && seen.refused && seen.privateView, seen);
+  }
 
   const retry = await retryAccess(cdp, edge.url, admin);
   bench.is("waiting: unreadable access keeps Retry focused and starts no management requests", retry.failed, retry);

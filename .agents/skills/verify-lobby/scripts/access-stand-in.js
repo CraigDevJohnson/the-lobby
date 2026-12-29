@@ -50,6 +50,9 @@
 // Nothing is kept, so to the site every view is one that Cloudflare has no copy
 // for.
 //
+// POST /cdn-cgi/stand-in/me-slow?ms=1000 holds just GET /api/me for at
+// least a second, until me-slow-off. A limit still applies during the wait.
+//
 // And it can spoil the page's own files, one address or several:
 // file-refused?path=/assets/app-1.js answers that 503, for the first two
 // requests with &times=2 and for good without. The others answer 200, sent the
@@ -434,6 +437,7 @@ const connectedByRoute = new Map();
 // The limit a recipe set, or null: how many of its slots are taken, and how
 // many more have answered before.
 let limit = null;
+let meDelay = 0;
 
 const REFUSED_BODY = '{"message":"Service Unavailable"}';
 
@@ -464,6 +468,16 @@ const spoiled = new Map();
 // turn does what a knob asks and gives the words and the values for the log, or
 // null when there is no such knob.
 function turn(name, query) {
+  if (name === "me-slow-off") {
+    meDelay = 0;
+    return { did: "answers /api/me at the usual speed" };
+  }
+  if (name === "me-slow") {
+    const ms = Number(query.get("ms"));
+    if (!Number.isInteger(ms) || ms < 1 || ms > 2147483647) return null;
+    meDelay = ms;
+    return { did: "holds the answer to /api/me", ms };
+  }
   if (name === "limit-off") {
     limit = null;
     return { did: "forwards every request again" };
@@ -568,7 +582,8 @@ async function forwardOrigin(req, token) {
     return refusedResponse();
   }
   const taken = slots ? ++slots.taken : undefined;
-  const wait = slots && (slots.ready ? slots.warm : slots.hold);
+  const delay = req.method === "GET" && req.url.split("?")[0] === "/api/me" ? meDelay : 0;
+  const wait = Math.max(delay, slots ? (slots.ready ? slots.warm : slots.hold) : 0);
   if (slots?.ready) slots.ready -= 1;
   const began = Date.now();
   let held = Boolean(slots);
@@ -597,7 +612,7 @@ async function forwardOrigin(req, token) {
   });
   if (!answer) return pageResponse(502, "The site is not answering", "<h1>The site is not answering</h1>");
 
-  if (slots) await sleep(Math.max(0, wait - (Date.now() - began)));
+  if (slots || wait) await sleep(Math.max(0, wait - (Date.now() - began)));
   free();
   log(req, token ? "forwarded with the Access token" : "forwarded", { status: answer.statusCode, taken });
   const upstreamHeaders = new Headers();

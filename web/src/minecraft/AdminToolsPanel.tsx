@@ -54,7 +54,7 @@ import { register, focusAction, useFocusNext, useFocusOnRemoval } from "./focusN
 import { AdminQuestion, AdminSection, DisclosureMark, WorldHeading } from "./AdminSection";
 import { AdminGoals, type Ledger } from "./AdminGoals";
 import { useMedia } from "./useMedia";
-import { useAdminRefresh } from "./launcherAccess";
+import { useAdminRefresh } from "./adminVisit";
 
 // Minecraft Admin's sections under the mods (.impeccable/surfaces/route-minecraft.md,
 // "Players, operators and backups, 2026-11-14"): the allowlist every world
@@ -341,8 +341,7 @@ function Players({
       if (code === "") setName("");
     } else {
       setAsking("");
-      // The question and its buttons are gone, so focus goes to what happened.
-      focusNext(() => saidLine.current);
+      focusNext(() => document.activeElement === document.body ? saidLine.current : null);
     }
   };
 

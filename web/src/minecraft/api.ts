@@ -2,6 +2,7 @@
 // access first, then asks the Minecraft backend; every status shown on the
 // page comes from there.
 import { pageRead } from "../pageReads.ts";
+import type { FirstReads } from "../minecraftFirstView.ts";
 import { parseRefusal, parseStatus, parseWorlds, type Refusal, type ServerStatus, type World } from "./logic.ts";
 
 // Why the page has no status to show.
@@ -63,9 +64,12 @@ export type StatusAnswer = { kind: "worlds"; worlds: World[] } | Problem;
 // reason, or why there is no status.
 export type WorldAnswer = { kind: "status"; status: ServerStatus } | ({ kind: "refused" } & Refusal) | Problem;
 
-export async function getStatus(signal?: AbortSignal): Promise<StatusAnswer> {
-  const res = await pageRead("/api/minecraft/server", { signal });
-  if (!res) return { kind: "unavailable" };
+export async function getStatus(signal?: AbortSignal, openingReads?: FirstReads): Promise<StatusAnswer> {
+  const cancel = () => openingReads?.stop.abort();
+  if (openingReads) signal?.addEventListener("abort", cancel, { once: true });
+  const res = await (openingReads?.status ?? pageRead("/api/minecraft/server", { signal }));
+  if (openingReads) signal?.removeEventListener("abort", cancel);
+  if (!res || signal?.aborted) return { kind: "unavailable" };
   const reply = answer(res.status, res.body);
   if (reply.kind === "ok") {
     const worlds = parseWorlds(reply.body);

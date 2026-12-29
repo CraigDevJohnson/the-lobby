@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useAdminRefresh, type LostAccess } from "./launcherAccess";
+import { AdminVisit, useAdminRefresh } from "./adminVisit";
+import type { LostAccess } from "./launcherAccess";
 import { Problem } from "./MinecraftStatus";
 import {
   adminScene,
@@ -45,7 +46,7 @@ import { announcer } from "./announce";
 import { FailedSections, RetryButton } from "./FailedSections";
 import { useRetry, type RetryResult } from "./failedReads";
 import type { Lost } from "./adminTools";
-import type { usePageRestores } from "./RestoreRecord";
+import { usePageRestores } from "./RestoreRecord";
 import { useFocusNext, useFocusOnRemoval } from "./focusNext";
 
 // The Admin tab mounts after the grant check. The sections load their
@@ -68,13 +69,27 @@ function focusSwitch(id: string) {
 
 const STILL_UNAVAILABLE = "Checked just now. We still can’t load the mods.";
 
-export function MinecraftAdmin({ launcher, onLost, onColumns, onSection, active, backups }: {
-  backups: ReturnType<typeof usePageRestores>;
+type Props = {
   launcher: boolean;
   onLost: LostAccess;
   onColumns: (count: number | null) => void;
   onSection: (section: Section) => void;
   active: boolean;
+};
+
+export function AdminSession({ reader, visit, ...props }: Props & { reader: string | undefined; visit: number }) {
+  const { onLost } = props;
+  const backups = usePageRestores((code) => onLost(code === "signed_out" ? "signed-out" : "denied"));
+  if (!reader) return null;
+  return (
+    <AdminVisit value={visit}>
+      <MinecraftAdmin key={reader} {...props} backups={backups} />
+    </AdminVisit>
+  );
+}
+
+function MinecraftAdmin({ launcher, onLost, onColumns, onSection, active, backups }: Props & {
+  backups: ReturnType<typeof usePageRestores>;
 }) {
   const [state, setState] = useState<AdminState>(START);
   const [pending, setPending] = useState<Pending | null>(null);

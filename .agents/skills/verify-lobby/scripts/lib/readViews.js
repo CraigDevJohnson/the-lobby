@@ -55,11 +55,9 @@ function visits(pages, shared, profiles) {
     } else {
       add("foundry", { me: 200, "foundry/server": 401 }, signIn);
     }
-    // Both addresses check identity before any World or management read.
-    const launcher = { me: 200 };
+    const launcher = { me: 200, ...gate("minecraft/server") };
     const admin = { me: 200 };
     if (member) {
-      launcher["minecraft/server"] = 200;
       admin["minecraft/mods"] = 200;
       admin["minecraft/admin/players"] = admin["minecraft/admin/operators"] = 200;
       for (const world of WORLDS) {
@@ -95,17 +93,15 @@ function visits(pages, shared, profiles) {
       add("soccer", reads, words, pages.soccer.path + (variant ? "?" + query : ""), variant);
     }
   }
-  // A denied panel asks for identity too. Both Minecraft paths and
-  // Foundry already asked once on opening.
   for (const [page, denied] of Object.entries({
     wish: ["wish"],
     "lobby-admin": ["lobby/members"],
-    minecraft: [],
+    minecraft: ["minecraft/server"],
     "minecraft-admin": [],
     foundry: ["foundry/server"],
   })) {
     const reads = Object.fromEntries(denied.map((path) => [path, 403]));
-    reads.me = page === "minecraft" || page === "minecraft-admin" || page === "foundry" ? [200, 200] : 200;
+    reads.me = page === "foundry" ? [200, 200] : 200;
     cases.push({ page, route: pages[page].path, name: page + " without grant", denied: true, reads,
       words: ["You don’t have access", "You’re signed in as"] });
   }
@@ -128,6 +124,12 @@ function observe(refusals) {
       seen.earlyStatus = true;
     }
     const attempts = seen.calls[key] ??= [];
+    if (key === "minecraft/server" && !attempts.length) {
+      seen.firstStatus = !seen.calls.me?.some((r) => r.site) && !performance.getEntriesByName("started").length;
+    }
+    if ((key === "minecraft/mods" || key.startsWith("minecraft/admin/")) && !seen.calls.me?.some((r) => r.site)) {
+      seen.earlyManagement = true;
+    }
     const current = { status: 0 };
     attempts.push(current);
     seen.peak = Math.max(seen.peak, ++seen.active);
@@ -159,6 +161,8 @@ function result({ reads, words, portraits = 0 }, refusals) {
   if (Array.from(root.querySelectorAll("button")).some((button) => /^(Retry|Try again)/.test(button.textContent.trim()))) missing.push("still offering Retry");
   const extra = Object.keys(calls).filter((name) => !(name in reads));
   if (earlyStatus) extra.push("Foundry status before identity");
+  if (window.lobbyReads.earlyManagement) extra.push("Minecraft management before identity");
+  if ("minecraft/server" in reads && !window.lobbyReads.firstStatus) missing.push("Minecraft status before identity and React");
   const failed = Object.entries(reads).flatMap(([name, status]) => {
     const tries = calls[name] ?? [];
     const wanted = Array.isArray(status) ? status : [status];

@@ -16,14 +16,10 @@ import {
   clearQuestion,
   closedDraftLine,
   closedProblems,
-  counterNote,
-  countersFor,
   editDraft,
   GOAL_CHANGED,
   GOAL_LABELS,
-  goalAt,
   goalDetails,
-  goalTitle,
   hasChanges,
   keepPreview,
   keptLine,
@@ -42,17 +38,16 @@ import {
   startingForm,
   unreadLine,
   unsavedLine,
-  watchGoalDeadline,
   type Draft,
   type Field,
   type Form,
   type Problems,
   type Reading,
-  type Settings,
-} from "./goals.ts";
+} from "./goalForm.ts";
+import { counterNote, countersFor, goalAt, goalTitle, watchGoalDeadline, type Settings } from "./goals.ts";
 import type { LedgerSetting } from "./mods";
 import { useMedia } from "./useMedia";
-import { useAdminRefresh } from "./launcherAccess";
+import { useAdminRefresh } from "./adminVisit";
 
 const lostCode = (why: "signed-out" | "denied"): Lost => (why === "signed-out" ? "signed_out" : "no_access");
 

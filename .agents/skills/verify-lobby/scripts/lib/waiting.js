@@ -103,6 +103,41 @@ async function stays(cdp, origin, session, { route = "/minecraft/admin", use, wh
   );
 }
 
+function watchWorldsBeforeIdentity(identity) {
+  const send = window.fetch;
+  const held = new Promise((done) => window.release = done);
+  window.fetch = async (path, init) => {
+    if (path === "/api/me") {
+      await held;
+      return identity ? Response.json(identity) : new Response("<html>Unavailable</html>");
+    }
+    const reply = await send(path, init);
+    if (path === "/api/minecraft/server") {
+      const body = await reply.clone().json();
+      window.seen.worlds = reply.ok && body.worlds?.some((world) => world.name === "Survival");
+    }
+    return reply;
+  };
+  new MutationObserver(() => {
+    const words = document.title + " " + document.getElementById("root")?.innerHTML;
+    window.seen.leaked ||= /Survival|Creative|\.mc\.example\.test|\b(Ready|Stopped)\b/i.test(words);
+  }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
+}
+
+async function privateWorlds(cdp, origin, session, identity, expected) {
+  const page = await tab(cdp, origin, session, WINDOWS[0], `(${watchWorldsBeforeIdentity})(${JSON.stringify(identity)})`);
+  try {
+    await page.open("/minecraft");
+    const waiting = await until(page, 'window.seen.worlds && document.querySelector("main").innerText.includes("Checking your access")');
+    await page.read("window.release()");
+    const refused = await until(page, `document.querySelector('[role="alert"]')?.innerText.includes(${JSON.stringify(expected)})`);
+    const privateView = await page.read("!window.seen.leaked && !localStorage.length && !sessionStorage.length");
+    return { waiting, refused, privateView };
+  } finally {
+    await page.close();
+  }
+}
+
 // An error page can have status 200. Retry still needs the site's answer
 // before it may show a section or ask for a list.
 async function retryAccess(cdp, origin, session) {
@@ -405,4 +440,4 @@ async function returned(cdp, origin, session, { turn, signOut, signIn, bySwitch 
   return { asked, listed: await page.read(`Boolean(${toggle})`), reads: (await page.read(answers("/api/minecraft/mods"))) - before };
 }
 
-module.exports = { tab, until, holdSummary, holdGoal, retryAccess, switchViews, lateWorld, lateRestore, panels, stays, shown, left, returned };
+module.exports = { tab, until, holdSummary, holdGoal, privateWorlds, retryAccess, switchViews, lateWorld, lateRestore, panels, stays, shown, left, returned };

@@ -1,5 +1,6 @@
 import { StrictMode, type ReactElement } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
+import { shareOpeningReads } from "./minecraftFirstView";
 import { pageFor, type Page } from "./pages";
 import { signInNotice } from "./signin";
 import { WelcomePage } from "./Welcome";
@@ -28,7 +29,10 @@ const screens: Record<Page, () => Promise<ReactElement>> = {
     import("./soccer/LetsPlanSoccer").then(({ LetsPlanSoccer }) => (
       <LetsPlanSoccer signedIn={root.dataset.signedIn !== undefined} />
     )),
-  minecraft: () => import("./minecraft/Minecraft").then(({ Minecraft }) => <Minecraft initial="worlds" />),
+  minecraft: () => {
+    const takeFirst = shareOpeningReads(document);
+    return import("./minecraft/Minecraft").then(({ Minecraft }) => <Minecraft initial="worlds" takeFirst={takeFirst} />);
+  },
   "minecraft-admin": () => import("./minecraft/Minecraft").then(({ Minecraft }) => <Minecraft initial="admin" />),
   foundry: () => import("./foundry/Foundry").then(({ Foundry }) => <Foundry />),
   "lobby-admin": () => import("./lobby/Admin").then(({ LobbyAdmin }) => <LobbyAdmin />),

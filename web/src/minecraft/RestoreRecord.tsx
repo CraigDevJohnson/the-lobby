@@ -17,7 +17,7 @@ import {
   type Review,
   type WorldRestore,
 } from "./restores";
-import { useAdminRefresh } from "./launcherAccess";
+import { useAdminRefresh } from "./adminVisit";
 
 export function usePageRestores(onLost: (code: Lost) => void) {
   const [restores, setRestores] = useState<Restores>(() => new Map());
