@@ -240,7 +240,7 @@ export function Minecraft({ initial, takeFirst }: { initial: MinecraftView; take
   const opened = entering ? "checking" : minecraftScreen(view, held);
   const screen = opened !== "admin" || typeof file === "object" ? opened : file === "refused" ? "unfinished" : "checking";
   const both = held?.launcher && held.admin === "granted";
-  const name = admin ? "Minecraft Admin" : "Minecraft Launcher";
+  const name = admin ? "Minecraft Admin" : "Minecraft";
   useEffect(() => {
     if (screen !== "worlds") document.title = name + " · The Lobby";
   }, [name, screen]);
@@ -268,7 +268,7 @@ export function Minecraft({ initial, takeFirst }: { initial: MinecraftView; take
       <MinecraftHeader signedOut={screen === "signed-out"} />
       <main className="mc-main" aria-busy={screen === "checking" || undefined}>
         <div className="mc-heading">
-          <h1 className="mc-title" tabIndex={-1} ref={title}>{both ? "Minecraft Launcher" : name}</h1>
+          <h1 className="mc-title" tabIndex={-1} ref={title}>{both ? "Minecraft" : name}</h1>
           {both && <ViewTabs view={view} adminHash={section ? "#" + section : ""} choose={choose} />}
         </div>
         <noscript>
@@ -278,7 +278,7 @@ export function Minecraft({ initial, takeFirst }: { initial: MinecraftView; take
         {screen === "signed-out" && (
           <Problem
             titleRef={problem}
-            title={admin ? "Sign in to use Minecraft Admin." : "Sign in to use the Minecraft Launcher."}
+            title={admin ? "Sign in to use Minecraft Admin." : "Sign in to use Minecraft."}
             detail="It’s for Members Craig has invited. You’ll come back here after signing in."
           >
             <a className="tactile tactile-small" href={minecraftSignIn(view, hash)}>Sign in</a>

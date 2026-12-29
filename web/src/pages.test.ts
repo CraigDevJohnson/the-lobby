@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { runnerImport } from "vite";
 import { PAGES, pageFor, renderDocument, routeHeadLinks, type ManifestChunk, type Page } from "./pages.ts";
 
 test("the welcome, access check and signed-out page share the public description", () => {
@@ -11,6 +12,26 @@ test("the welcome, access check and signed-out page share the public description
     assert.ok(html.includes(`name="description" content="${description}"`), page);
     assert.ok(html.includes(`property="og:description" content="${description}"`), page);
   }
+});
+
+test("Minecraft, Minecraft Admin and Privacy use the Cabinet and page names", async () => {
+  const template = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const { module: screens } = await runnerImport<typeof import("./entry-server.tsx")>(import.meta.dirname + "/entry-server.tsx");
+  // React marks where two texts meet with an empty comment, which nobody reads.
+  const sent = (page: Page) => renderDocument(template, page, screens.render(page).replaceAll("<!-- -->", ""), { stylesheets: [], preloads: [] });
+
+  const heading = (html: string) => html.match(/<h1\b[^>]*>([^<]*)<\/h1>/)?.[1];
+  for (const [page, name] of [["minecraft", "Minecraft"], ["minecraft-admin", "Minecraft Admin"]] as const) {
+    const html = sent(page);
+    assert.ok(html.includes(`<title>${name} · The Lobby</title>`), page);
+    assert.equal(heading(html), name);
+    assert.ok(html.includes(`Turn on JavaScript to use ${name}.`), page);
+  }
+
+  const privacy = sent("privacy").replace(/\s+/g, " ");
+  assert.match(privacy, />Minecraft and Foundry</);
+  assert.ok(privacy.includes("The Minecraft page and Foundry pass your email address to the program that runs each game server."));
+  assert.ok(privacy.includes("The Minecraft page’s joining help remembers the device you pick, in that browser only."));
 });
 
 test("every page advertises the same Home Screen app at the site root", () => {

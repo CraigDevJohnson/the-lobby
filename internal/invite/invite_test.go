@@ -29,10 +29,10 @@ You stay signed in on that device for up to 90 days.
 Your Cabinets
 - Foundry: https://next.example.com/foundry
 - Let’s Plan Soccer: https://next.example.com/soccer
-- Minecraft Launcher: https://next.example.com/minecraft
+- Minecraft: https://next.example.com/minecraft
 
 Minecraft
-Start a world on the Minecraft Launcher page, then add it in Minecraft:
+Start a world on the Minecraft page, then add it in Minecraft:
 - Survival: survival.mc.example.com (Bedrock: port 19132)
 - Creative: creative.mc.example.com (Bedrock: port 19132)
 Craig adds your player name to the allowlist before you can join.
@@ -56,7 +56,7 @@ func TestInviteWithEveryGrantListsEachCabinetOnce(t *testing.T) {
 	want := `Your Cabinets
 - Foundry: https://next.example.com/foundry (you can also start and stop it)
 - Let’s Plan Soccer: https://next.example.com/soccer
-- Minecraft Launcher: https://next.example.com/minecraft (you can also manage it on its Admin tab)
+- Minecraft: https://next.example.com/minecraft (you can also manage it on its Admin tab)
 - Wish Lists: https://next.example.com/wish
 
 Manage Lobby
@@ -102,8 +102,8 @@ func TestRetiredGamesLeaveNoJoiningInstructions(t *testing.T) {
 // Minecraft section links to the Launcher, which shows them.
 func TestTheInviteLinksToTheLauncherWithoutTheWorlds(t *testing.T) {
 	got := New(base, "a@example.com", []string{"minecraft"}, nil).Body
-	want := "Minecraft\nStart a world on the Minecraft Launcher page, then add it in Minecraft. The page shows each world’s address:\nhttps://next.example.com/minecraft\nCraig adds your player name to the allowlist before you can join.\n"
-	if !strings.Contains(got, want) {
+	want := "Minecraft\nStart a world on the Minecraft page, then add it in Minecraft. The page shows each world’s address:\nhttps://next.example.com/minecraft\nCraig adds your player name to the allowlist before you can join.\n"
+	if !strings.Contains(got, "\n- Minecraft: https://next.example.com/minecraft\n") || !strings.Contains(got, want) {
 		t.Errorf("body:\n%s", got)
 	}
 }

@@ -51,17 +51,17 @@ test("only the newest words are said", (t) => {
   assert.equal(line(), "Newer.");
 });
 
-test("losing Launcher access clears its guidance without silencing a restore result", (t) => {
+test("losing Minecraft access clears its guidance without silencing a restore result", (t) => {
   const { say, clear, nextFrame, line } = page(t);
-  say("Open the Launcher.", "launcher");
+  say("Open the Worlds tab.", "launcher");
   clear("launcher");
   nextFrame();
   assert.equal(line(), "");
-  say("Open the Launcher.", "launcher");
+  say("Open the Worlds tab.", "launcher");
   nextFrame();
   clear("launcher");
   assert.equal(line(), "");
-  say("Open the Launcher.", "launcher");
+  say("Open the Worlds tab.", "launcher");
   say("Restored.");
   clear("launcher");
   nextFrame();

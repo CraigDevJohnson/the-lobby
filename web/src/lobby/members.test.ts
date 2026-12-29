@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { runnerImport } from "vite";
 import { TOOLS, type ToolEntry } from "../tools.ts";
 import {
   addOutcome,
@@ -334,7 +337,7 @@ test("a player may stay on the allowlist after their Launcher ends, when they he
   assert.equal(playerMayStay({ kind: "grant", email: KID, tool: "wish", granted: false }, player, true, ""), false);
 });
 
-test("an invite with Minecraft Launcher and no player reminds the asker who can add one", () => {
+test("an invite with Minecraft and no player reminds the asker who can add one", () => {
   const p = { edition: "java" as const, name: "Steve" };
   assert.equal(invitedWithoutPlayer(["minecraft"], undefined, true, ""), true);
   assert.equal(invitedWithoutPlayer(["minecraft"], p, true, ""), false);
@@ -482,7 +485,7 @@ test("an outcome stays while the Member's row is as the change left it", () => {
 
 test("a change to admin access also says what came with it, or what stays", () => {
   for (const [admin, tool, name] of [
-    ["minecraft-admin", "minecraft", "Minecraft Launcher"],
+    ["minecraft-admin", "minecraft", "Minecraft"],
     ["foundry-admin", "foundry", "Foundry"],
   ]) {
     assert.equal(comesAlong(member({ tools: ["wish"] }), admin, true), tool);
@@ -496,13 +499,25 @@ test("a change to admin access also says what came with it, or what stays", () =
   }
 });
 
-test("a locked box names the admin access to take away first", () => {
+test("the Minecraft box explains why it stays ticked with Minecraft Admin", async () => {
+  const { module: { ToolBoxes } } = await runnerImport<typeof import("./parts.tsx")>(import.meta.dirname + "/parts.tsx");
+  const html = renderToStaticMarkup(
+    createElement(ToolBoxes, {
+      checked: (id) => id === "minecraft" || id === "minecraft-admin",
+      busy: false,
+      onToggle() {},
+    }),
+  );
+  assert.match(html, />Minecraft comes with Minecraft Admin, so it stays ticked\.</);
+});
+
+test("a refused change names the admin access to take away first", () => {
   assert.deepEqual(readAnswer(409, { code: "included" }), { kind: "refused", code: "included" });
   const why = "Foundry comes with Foundry Admin, which they hold. Take that away first.";
   assert.equal(staysTicked("Foundry", "Foundry Admin"), why);
   assert.equal(grantOutcome(KID, "foundry", false, "included", true), why);
   assert.equal(
     grantOutcome(KID, "minecraft", false, "included", true),
-    "Minecraft Launcher comes with Minecraft Admin, which they hold. Take that away first.",
+    "Minecraft comes with Minecraft Admin, which they hold. Take that away first.",
   );
 });

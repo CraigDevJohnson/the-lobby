@@ -1290,7 +1290,7 @@ async function waiting(bench) {
   await missingAdmin.close();
 
   for (const [who, identity, expected] of [
-    ["signed out", { role: "visitor" }, "Sign in to use the Minecraft Launcher."],
+    ["signed out", { role: "visitor" }, "Sign in to use Minecraft."],
     ["without access", { role: "member", email: "reader@example.test" }, "You don’t have access"],
     ["unreadable", null, "We couldn’t check your access."],
   ]) {

@@ -430,15 +430,15 @@ test("countLine says how many mods there are, or how many the search leaves", ()
   assert.equal(line(0, "map"), "0 of 10 mods match your search");
 });
 
-test("launcherCue names the Launcher as a link only with its grant, and never promises a restart or a running world", () => {
+test("launcherCue names the Worlds tab as a link only with Minecraft access, and never promises a restart or a running world", () => {
   const said = (launcher: boolean) => {
     const { before, link, after } = launcherCue(launcher);
     return before + link + after;
   };
-  assert.equal(launcherCue(true).link, "the Launcher");
-  assert.equal(said(true), "Worlds start and stop on the Launcher.");
+  assert.equal(launcherCue(true).link, "the Worlds tab");
+  assert.equal(said(true), "Worlds start and stop on the Worlds tab.");
   assert.equal(launcherCue(false).link, "");
-  assert.equal(said(false), "Someone with Launcher access can start or stop the world.");
+  assert.equal(said(false), "Someone with Minecraft access can start or stop the world.");
   for (const launcher of [true, false]) assert.doesNotMatch(said(launcher), /restart|running|ready|your/i);
 });
 

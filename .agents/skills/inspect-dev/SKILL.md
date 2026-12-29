@@ -30,7 +30,7 @@ A blocked pass is not a pass. Do not put a public page, a signed-out page, a `ve
 - **A person signs in.** You never type, read or ask for the address or the code. Do not read the test Member's mailbox, even when a mail tool is at hand. Do not ask for the code in chat.
 - **Nothing is added to the site.** Read with your browser tool's own views: the accessibility tree, a screenshot, the console and the requests. A script that only reads a page, such as its width or its text, is fine. Run no script that changes a page, set no header or cookie, and do not start Impeccable Live or any development overlay against dev. Do not change an Access policy, a Cloudflare setting or the site's configuration to get in.
 - **No request of your own making as the Member.** Do not copy the browser's cookies into `curl` or any other program. What the Member's requests answered is what the browser's request list shows.
-- **Only what is undone in the pass.** The Cabinet steps below leave the test Member as they found them. Never connect a calendar or press Add to a calendar. On the Minecraft Launcher and on Foundry, read the page and press nothing: Start, Stop and every other button there act on real dev servers. In Wish Lists, change no list but the test Member's own, mark nothing purchased, hold nothing and make no Share link.
+- **Only what is undone in the pass.** The Cabinet steps below leave the test Member as they found them. Never connect a calendar or press Add to a calendar. On the Minecraft page and on Foundry, read the page and press nothing: Start, Stop and every other button there act on real dev servers. In Wish Lists, change no list but the test Member's own, mark nothing purchased, hold nothing and make no Share link.
 - **Keep secrets and people out of every record.** See [Evidence](#evidence).
 
 ## The test Member
@@ -98,7 +98,7 @@ The pass is `blocked` when nobody answers, when the code ran out or was refused,
 ### 4. The VIP Lobby
 
 1. Follow `Back to Cabinets` (which links to `/vip`), or open `/vip`. Opening `/` while signed in also redirects to `/vip`.
-2. Check that the address is `https://dev.craigdevjohnson.com/vip`. Under `Your Cabinets` there are four links: `Open Foundry`, `Open Let's Plan Soccer`, `Open Minecraft Launcher` and `Open Wish Lists`, in that order. The header has Your devices and Sign out.
+2. Check that the address is `https://dev.craigdevjohnson.com/vip`. Under `Your Cabinets` there are four links: `Open Foundry`, `Open Let's Plan Soccer`, `Open Minecraft` and `Open Wish Lists`, in that order. The header has Your devices and Sign out.
 3. If the header shows `Manage Lobby` or a tile is missing, stop, press Sign out, and report the step as `failed`. The signed-in Member or their grants may differ from the test setup.
 
 ### 5. Granted Cabinets
@@ -120,7 +120,7 @@ If the test Member already has a list, an earlier check left it. Use `Add a wish
 4. Open `/soccer` again. The Team is under `Remembered teams`.
 5. Press `Forget` for that Team. The status line says it was removed from your remembered teams. Open `/soccer` again. `Remembered teams` holds no Team, as at the start.
 
-**Minecraft Launcher and Foundry: read only.** Open `/minecraft`, then `/foundry`, at both sizes. Each shows its servers' status and not `You don't have access to this Cabinet.` The request list shows `200 GET /api/minecraft/server` and `200 GET /api/foundry/server`, which the site asked of the dev backends with signed requests. Press nothing on either page.
+**Minecraft and Foundry: read only.** Open `/minecraft`, then `/foundry`, at both sizes. Each shows its servers' status and not `You don't have access to this Cabinet.` The request list shows `200 GET /api/minecraft/server` and `200 GET /api/foundry/server`, which the site asked of the dev backends with signed requests. Press nothing on either page.
 
 For each page, at each size, check:
 
@@ -182,7 +182,7 @@ Browser: <what it was, and that it started with no cookies>
 2 Sign in: <done by a person | blocked: why>
 3 Your devices: <This device shown, the request's status, what Other devices read>
 4 The VIP Lobby: <the Cabinets listed>
-5 Granted Cabinets: <Wish Lists, Let's Plan Soccer, Minecraft Launcher, Foundry: result, layout, console, requests, at which sizes>
+5 Granted Cabinets: <Wish Lists, Let's Plan Soccer, Minecraft, Foundry: result, layout, console, requests, at which sizes>
 6 Lobby Admin without a grant: <what /lobby/admin showed, and the request's status>
 7 Sign out: <what /account showed afterwards>
 Not done: <steps, and why>

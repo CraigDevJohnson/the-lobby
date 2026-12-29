@@ -903,9 +903,9 @@ function WorldBackups({
       {last?.outcome !== "accepted" && !unsure && (
         <p ref={trackCheck} className="mcx-check" tabIndex={-1}>
           {launcher ? (
-            <a ref={trackCheckLink} className="mcx-next" href="/minecraft">Check {world.name} on the Launcher</a>
+            <a ref={trackCheckLink} className="mcx-next" href="/minecraft">Check {world.name} on the Worlds tab</a>
           ) : (
-            `If ${world.name} needs to stop, ask someone with Launcher access.`
+            `If ${world.name} needs to stop, ask someone with Minecraft access.`
           )}
         </p>
       )}

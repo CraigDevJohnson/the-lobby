@@ -23,7 +23,7 @@ Visitors can distinguish the primary **Sign in** action from the quiet **Let's P
 
 Members see only Cabinets they can actually use. Let's Plan Soccer always appears in every Member's collection, as confirmed on 2026-10-08. Its public access remains distinct from its granted Member features. Being invited to another Cabinet does not grant Remembered teams or Connected calendar access.
 
-The VIP Lobby shows one tile per Cabinet under **Your Cabinets** (#442, #443). Admin access adds controls inside Foundry or Minecraft Launcher. **Manage Lobby** and **Your devices** are header links outside the collection.
+The VIP Lobby shows one tile per Cabinet under **Your Cabinets** (#442, #443). Admin access adds controls inside Foundry or Minecraft. **Manage Lobby** and **Your devices** are header links outside the collection.
 
 ## Selected direction
 

@@ -303,7 +303,7 @@ func TestAddEmailsTheNewMemberTheirInvite(t *testing.T) {
 		t.Fatalf("%d emails, worlds read %d times", len(o.emails), reads)
 	}
 	e := o.emails[0]
-	for _, want := range []string{"Enter new@example.com.", "- Minecraft Launcher: https://next.example.com/minecraft", "- Survival: survival.mc.example.net (Bedrock: port 19132)"} {
+	for _, want := range []string{"Enter new@example.com.", "- Minecraft: https://next.example.com/minecraft", "- Survival: survival.mc.example.net (Bedrock: port 19132)"} {
 		if e.To != "new@example.com" || !strings.Contains(e.Body, want) {
 			t.Errorf("to %q, missing %q in:\n%s", e.To, want, e.Body)
 		}
@@ -382,7 +382,7 @@ func TestAnInviteIsSentAgainWithTheToolsHeldNow(t *testing.T) {
 	if len(o.emails) != 2 {
 		t.Fatalf("%d emails, want 2", len(o.emails))
 	}
-	for _, want := range []string{"- Minecraft Launcher: https://next.example.com/minecraft", "- Foundry: https://next.example.com/foundry", "- Survival: survival.mc.example.net"} {
+	for _, want := range []string{"- Minecraft: https://next.example.com/minecraft", "- Foundry: https://next.example.com/foundry", "- Survival: survival.mc.example.net"} {
 		if e := o.emails[0]; e.To != "new@example.com" || !strings.Contains(e.Body, want) {
 			t.Errorf("to %q, missing %q in:\n%s", e.To, want, e.Body)
 		}
@@ -523,7 +523,7 @@ func TestAGrantChangesOneToolAndKeepsTheRest(t *testing.T) {
 // when the admin Tool is taken (#356).
 func TestAnAdminToolBringsItsTool(t *testing.T) {
 	for _, c := range []struct{ admin, tool, line string }{
-		{"minecraft-admin", "minecraft", "- Minecraft Launcher: https://next.example.com/minecraft (you can also manage it on its Admin tab)"},
+		{"minecraft-admin", "minecraft", "- Minecraft: https://next.example.com/minecraft (you can also manage it on its Admin tab)"},
 		{"foundry-admin", "foundry", "- Foundry: https://next.example.com/foundry (you can also start and stop it)"},
 	} {
 		t.Run(c.admin, func(t *testing.T) {

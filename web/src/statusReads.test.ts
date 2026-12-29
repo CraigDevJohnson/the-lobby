@@ -41,7 +41,7 @@ const stopped = { state: "stopped" };
 const foundryStatus = { kind: "status", status: stopped };
 const routes = [
   {
-    name: "Minecraft Launcher",
+    name: "Minecraft",
     path: "/api/minecraft/server",
     read: minecraft.getStatus,
     body: { worlds: [{ id: "survival", name: "Survival", state: "ready" }] },

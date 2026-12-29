@@ -99,10 +99,10 @@ func New(base, to string, grants []string, worlds []World) Email {
 		line()
 		line("Minecraft")
 		if len(worlds) == 0 {
-			line("Start a world on the Minecraft Launcher page, then add it in Minecraft. The page shows each world’s address:")
+			line("Start a world on the Minecraft page, then add it in Minecraft. The page shows each world’s address:")
 			line(base, launcher)
 		} else {
-			line("Start a world on the Minecraft Launcher page, then add it in Minecraft:")
+			line("Start a world on the Minecraft page, then add it in Minecraft:")
 			for _, w := range worlds {
 				line("- ", w.Name, ": ", w.join())
 			}

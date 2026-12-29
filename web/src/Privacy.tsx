@@ -323,7 +323,7 @@ const TOPICS = [
     keep: (
       <>
         <p>
-          The Minecraft Launcher and Foundry pass your email address to the program that runs each game server. When a
+          The Minecraft page and Foundry pass your email address to the program that runs each game server. When a
           Member starts or stops a server, that program logs their address so Craig can see who asked. Other Members
           aren’t shown who it was.
         </p>
@@ -358,7 +358,7 @@ const TOPICS = [
       body: (
         <>
           <p>
-            The Minecraft Launcher’s joining help remembers the device you pick, in that browser only. Signing out
+            The Minecraft page’s joining help remembers the device you pick, in that browser only. Signing out
             doesn’t clear it.
           </p>
           <p>

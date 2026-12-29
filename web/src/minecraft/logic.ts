@@ -404,7 +404,7 @@ export const SLOW_START = `This is taking longer than usual. It’s still starti
 // the one server's state, or with several worlds the ones that are up and
 // the ones starting.
 export function pageTitle(worlds: readonly World[] | null): string {
-  const page = "Minecraft Launcher · The Lobby";
+  const page = "Minecraft · The Lobby";
   if (!worlds?.length) return page;
   if (worlds.length === 1 && !worlds[0].id) return `${LABELS[worlds[0].state]} · ${page}`;
   const up = worlds.filter((w) => w.state === "ready");

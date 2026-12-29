@@ -66,7 +66,7 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
   minecraft: {
     file: "minecraft.html",
     path: "/minecraft",
-    title: "Minecraft Launcher · The Lobby",
+    title: "Minecraft · The Lobby",
     description: "Start a Minecraft world and join it.",
     module: "src/minecraft/Minecraft.tsx",
   },

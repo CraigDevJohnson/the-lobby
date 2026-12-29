@@ -553,7 +553,7 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
         <ProblemPanel
           titleRef={problemTitle}
           title="The Minecraft server isn’t available here yet."
-          detail="No server is set up for the Launcher, so there’s nothing to start or join from this page."
+          detail="No server is set up for Minecraft, so there’s nothing to start or join from this page."
         >
           <a className="tactile tactile-small" href="/vip">
             Back to Cabinets

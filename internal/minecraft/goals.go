@@ -182,7 +182,7 @@ func (t *Tool) goal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if t.Goals == nil {
-		writeError(w, http.StatusServiceUnavailable, "not_configured", "the Minecraft Launcher has no goals configured")
+		writeError(w, http.StatusServiceUnavailable, "not_configured", "Minecraft has no goals configured")
 		return
 	}
 	g, err := t.Goals.GetMinecraftGoal(r.Context(), id)
@@ -460,7 +460,7 @@ func (t *Tool) adminGoal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if t.Goals == nil {
-		writeError(w, http.StatusServiceUnavailable, "not_configured", "the Minecraft Launcher has no goals configured")
+		writeError(w, http.StatusServiceUnavailable, "not_configured", "Minecraft has no goals configured")
 		return
 	}
 	g, err := t.Goals.GetMinecraftGoal(r.Context(), id)
@@ -484,7 +484,7 @@ func (t *Tool) writer(w http.ResponseWriter, r *http.Request, change string) (st
 		return store.GoalEditor{}, false
 	}
 	if t.Goals == nil || t.Current == nil {
-		writeError(w, http.StatusServiceUnavailable, "not_configured", "the Minecraft Launcher has no goals configured")
+		writeError(w, http.StatusServiceUnavailable, "not_configured", "Minecraft has no goals configured")
 		return store.GoalEditor{}, false
 	}
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {

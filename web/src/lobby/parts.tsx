@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { EDITION, type Edition } from "../minecraft/adminTools";
 import { includedBy, TOOLS } from "../tools";
-import { playerLabel, staysTicked, toolGroups, type Roster } from "./members";
+import { MINECRAFT, playerLabel, staysTicked, toolGroups, type Roster } from "./members";
 
 // The pieces Lobby Admin's Members and Invite a Member share.
 
@@ -99,7 +99,9 @@ export function ToolBoxes({
           return (
             by && (
               <p key={t.id} id={`${notes}-${t.id}`} className="la-note">
-                {staysTicked(t.name, by.name)}
+                {t.id === MINECRAFT
+                  ? `${t.name} comes with ${by.name}, so it stays ticked.`
+                  : staysTicked(t.name, by.name)}
               </p>
             )
           );

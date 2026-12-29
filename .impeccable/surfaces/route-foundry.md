@@ -240,7 +240,7 @@ Since #349 the game-night stage above replaces the availability card and the two
 
 The Lobby's compact header retains the identity, Back to Cabinets, Your devices and an outlined Sign out. The identity reads The VIP Lobby (linking to `/vip`, as Back to Cabinets does) for a signed-in Member, and The Lobby (linking to `/lobby`) for a Visitor once the page knows nobody is signed in (#333, #332). The page title **Foundry** and a one-line lead introduce the task. The availability card includes the tabletop miniature except for admins on phones; the shared stepped footer carries the decorative robot and Privacy.
 
-On wide screens **Check availability** sits on the left: a 24rem column (20rem under 64rem) holding the status card. **Join in Foundry** takes the wider right column. It shares the Minecraft Launcher's status-beside-help layout, number tiles, framed controls and stepped terrace, with its own tabletop artwork. Under 45rem the two stack in that order, which is also the markup and keyboard order.
+On wide screens **Check availability** sits on the left: a 24rem column (20rem under 64rem) holding the status card. **Join in Foundry** takes the wider right column. It shares the Minecraft page's status-beside-help layout, number tiles, framed controls and stepped terrace, with its own tabletop artwork. Under 45rem the two stack in that order, which is also the markup and keyboard order.
 
 ## Actions
 
@@ -319,7 +319,7 @@ Only a state the backend has just confirmed offers a change. A stale state (a ne
 
 | Confirmed state | Control |
 | --- | --- |
-| Stopped | **Start Foundry**, the custard tactile control at the Launcher's Start server size, full width of the card. Open Foundry is quiet then, so one custard control stays the rule. |
+| Stopped | **Start Foundry**, the custard tactile control at the Minecraft page's Start server size, full width of the card. Open Foundry is quiet then, so one custard control stays the rule. |
 | Responding, Not answering | **Stop Foundry**, quiet, under the meaning line. Not answering offers it because the server is on and a stop then a fresh start is what clears it. |
 | Starting, Shutting down, No server | Nothing. |
 

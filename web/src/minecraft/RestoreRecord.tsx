@@ -87,7 +87,7 @@ export function ReviewRefusal({ world, review, launcher, lineRef, linkRef }: {
       {review.step === "refused" && refusalWords(world, review.why, launcher)}
       {launcher && review.step === "refused" && review.why === "not_stopped" && (
         <a ref={linkRef} className="mcx-next" href="/minecraft">
-          Open the Launcher
+          Open the Worlds tab
         </a>
       )}
     </p>
@@ -182,7 +182,7 @@ export function useRestoreRecords(props: RecordProps) {
         <RestoreRecord key="receipt" id={receiptId} words={receiptWords(world.name, last)} lineRef={trackReceipt}>
           {launcher && last.outcome === "accepted" && !unsure && (
             <a ref={trackLink} className="mcx-next" href="/minecraft">
-              Check progress on the Launcher
+              Check progress on the Worlds tab
             </a>
           )}
           {!unsure && recheckButton}
@@ -198,7 +198,7 @@ export function useRestoreRecords(props: RecordProps) {
         <RestoreRecord key="unsure" words={unsureWords(world.name, unsure, launcher)} lineRef={trackUnsure}>
           {launcher && (
             <a ref={trackLink} className="mcx-next" href="/minecraft">
-              Open the Launcher
+              Open the Worlds tab
             </a>
           )}
           {recheckButton}
