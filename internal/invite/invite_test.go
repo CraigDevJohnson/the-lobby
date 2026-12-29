@@ -26,7 +26,7 @@ Sign in
 3. Cloudflare emails you a one-time code. Enter it to finish.
 You stay signed in on that device for up to 90 days.
 
-Your Tools
+Your Cabinets
 - Foundry: https://next.example.com/foundry
 - Let’s Plan Soccer: https://next.example.com/soccer
 - Minecraft Launcher: https://next.example.com/minecraft
@@ -50,23 +50,39 @@ Questions? Reply to this email.
 	}
 }
 
-// Every Member is told about Let's Plan Soccer, each admin grant is one
-// line in Lobby Admin's order, and the Minecraft and Foundry sections come
-// only with their own grants. A grant the email doesn't know is left out.
-func TestTheInviteListsOnlyTheirTools(t *testing.T) {
-	got := New(base, "a@example.com", []string{"lobby-admin", "retired-tool", "foundry-admin", "minecraft-admin"}, nil).Body
-	want := "Your Tools\n" +
-		"- Let’s Plan Soccer: https://next.example.com/soccer\n" +
-		"- Foundry Admin: https://next.example.com/foundry/admin\n" +
-		"- Lobby Admin: https://next.example.com/lobby/admin\n" +
-		"- Minecraft Admin: https://next.example.com/minecraft/admin\n" +
-		"\nQuestions? Reply to this email.\n"
-	if !strings.HasSuffix(got, want) {
-		t.Errorf("body:\n%s\nwant it to end:\n%s", got, want)
+func TestInviteWithEveryGrantListsEachCabinetOnce(t *testing.T) {
+	grants := []string{"wish", "minecraft-admin", "soccer", "foundry", "lobby-admin", "minecraft", "foundry-admin"}
+	got := New(base, "all@example.test", grants, nil).Body
+	want := `Your Cabinets
+- Foundry: https://next.example.com/foundry (you can also start and stop it)
+- Let’s Plan Soccer: https://next.example.com/soccer
+- Minecraft Launcher: https://next.example.com/minecraft (you can also manage it on its Admin tab)
+- Wish Lists: https://next.example.com/wish
+
+Manage Lobby
+Invite Members and choose their access: https://next.example.com/lobby/admin
+
+Minecraft
+`
+	if !strings.Contains(got, want) || strings.Count(got, "\n- ") != 4 || !strings.Contains(got, "\nFoundry\n") {
+		t.Errorf("invite with every grant:\n%s", got)
 	}
-	for _, absent := range []string{"Minecraft Launcher", "\nMinecraft\n", "\nFoundry\n", "retired-tool", "allowlist"} {
-		if strings.Contains(got, absent) {
-			t.Errorf("%q in:\n%s", absent, got)
+}
+
+func TestInviteWithoutPrivateCabinets(t *testing.T) {
+	for _, c := range []struct {
+		grants []string
+		manage string
+	}{
+		{[]string{"soccer"}, ""},
+		{nil, ""},
+		{[]string{"lobby-admin"}, "\nManage Lobby\nInvite Members and choose their access: https://next.example.com/lobby/admin\n"},
+		{[]string{"retired-tool", "foundry-admin", "minecraft-admin"}, ""},
+	} {
+		got := New(base, "player@example.test", c.grants, nil).Body
+		want := "Your Cabinets\n- Let’s Plan Soccer: https://next.example.com/soccer\n" + c.manage + "\nQuestions? Reply to this email.\n"
+		if !strings.HasSuffix(got, want) {
+			t.Errorf("invite with %v:\n%s\nwant it to end:\n%s", c.grants, got, want)
 		}
 	}
 }
@@ -74,11 +90,11 @@ func TestTheInviteListsOnlyTheirTools(t *testing.T) {
 func TestRetiredGamesLeaveNoJoiningInstructions(t *testing.T) {
 	original := tools.All
 	t.Cleanup(func() { tools.All = original })
-	tools.All = []tools.Tool{{ID: "soccer", Name: "Let’s Plan Soccer", Path: "/soccer"}}
+	tools.All = []tools.Tool{{ID: "soccer", Kind: "cabinet", Name: "Let’s Plan Soccer", Path: "/soccer"}}
 
 	got := New(base, "a@example.com", []string{"minecraft", "foundry"}, nil).Body
 	if !strings.Contains(got, "Let’s Plan Soccer") || strings.Contains(got, "Minecraft") || strings.Contains(got, "Foundry") {
-		t.Errorf("the invitation should list only the public Tool:\n%s", got)
+		t.Errorf("the invitation should list only the public Cabinet:\n%s", got)
 	}
 }
 

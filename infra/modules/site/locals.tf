@@ -13,6 +13,8 @@ locals {
   smtp_parameters = "/the-lobby/${var.environment}/smtp/"
   invite_from     = "The Lobby <lobby@craigdevjohnson.com>"
 
+  wish_parameters = "/the-lobby/${var.environment}/wish/"
+
   # The Tool backends, keyed by the name the Go server uses in its
   # environment (SOCCER_BACKEND_URL, MINECRAFT_BACKEND_SIGNING, ...). Only
   # the connected ones, those with a URL, reach the Lambda and its role.
@@ -46,9 +48,10 @@ locals {
 
   backend_function_arns = [for backend in values(local.connected_backends) : backend.function_arn]
 
-  # Foundry's join page, passed only when set, so the server offers none
-  # unless told to.
-  join_environment = var.foundry_join_url == "" ? {} : { FOUNDRY_JOIN_URL = var.foundry_join_url }
+  foundry_environment = { for name, value in {
+    FOUNDRY_JOIN_URL  = var.foundry_join_url
+    FOUNDRY_CAMPAIGNS = var.foundry_campaigns
+  } : name => value if value != "" }
 
   admin_aud = cloudflare_zero_trust_access_application.admin[0].aud
   devices_environment = { for name, value in {

@@ -4,11 +4,13 @@ import { draftOf, EMPTY_CARD, NOT_PUBLISHED, PUBLISHED, SESSION_11, SESSION_12, 
 import {
   asStored,
   canPublish,
+  canSaveGroup,
   canWithdraw,
   changing,
   charactersLeft,
   formOf,
   localDay,
+  manages,
   noticeWords,
   offersPublish,
   publishLabel,
@@ -36,9 +38,11 @@ import {
 const refusal = (code: string) => ({ code, message: "Not for the page to show." });
 
 test("the recap's answer holds a whole card, no card, or an error", () => {
-  assert.deepEqual(readRecap(200, { recap: SESSION_11 }), { kind: "recap", card: SESSION_11, writer: false });
-  assert.deepEqual(readRecap(200, { recap: null }), { kind: "recap", card: null, writer: false });
-  assert.deepEqual(readRecap(200, { recap: null, writer: true }), { kind: "recap", card: null, writer: true });
+  assert.deepEqual(readRecap(200, { recap: SESSION_11 }), { kind: "recap", card: SESSION_11, writer: false, admin: false });
+  assert.deepEqual(readRecap(200, { recap: null }), { kind: "recap", card: null, writer: false, admin: false });
+  assert.deepEqual(readRecap(200, { recap: null, writer: true }), { kind: "recap", card: null, writer: true, admin: false });
+  assert.deepEqual(readRecap(200, { recap: null, writer: true, admin: true }), { kind: "recap", card: null, writer: true, admin: true });
+  assert.deepEqual(readRecap(200, { recap: null, writer: 1, admin: "true" }), { kind: "recap", card: null, writer: false, admin: false });
 
   const unreadable = [
     null,
@@ -59,7 +63,7 @@ test("the recap's answer holds a whole card, no card, or an error", () => {
 test("an answer about access is never a failure to load the recap", () => {
   assert.deepEqual(readRecap(401, refusal("signed_out")), { kind: "refused" });
   assert.deepEqual(readRecap(403, null), { kind: "refused" });
-  assert.deepEqual(readRecap(403, refusal("no_access")), { kind: "recap", card: null, writer: false });
+  assert.deepEqual(readRecap(403, refusal("no_access")), { kind: "recap", card: null, writer: false, admin: false });
 });
 
 test("the draft's answer needs every part, a standing and a revision", () => {
@@ -217,24 +221,24 @@ const deskOf = ({ writer }: Recap): Desk => {
 
 const WRITER = run(
   START,
-  { type: "recap", read: { kind: "recap", card: null, writer: true } },
+  { type: "recap", read: { kind: "recap", card: null, writer: true, admin: false } },
   read(draftOf(SESSION_12, 3)),
 );
 const PUBLISHED_WRITER = run(
   START,
-  { type: "recap", read: { kind: "recap", card: SESSION_12, writer: true } },
+  { type: "recap", read: { kind: "recap", card: SESSION_12, writer: true, admin: false } },
   read(draftOf(SESSION_12, 3, PUBLISHED)),
 );
 const with12 = (objective: string) => ({ ...SESSION_12, objective });
 
 test("a newer answer replaces the card, and a failure leaves one on screen", () => {
-  const card: Event = { type: "recap", read: { kind: "recap", card: SESSION_11, writer: false } };
+  const card: Event = { type: "recap", read: { kind: "recap", card: SESSION_11, writer: false, admin: false } };
   const failed: Event = { type: "recap", read: { kind: "failed" } };
   assert.deepEqual(run(START, failed).players, { kind: "failed" });
   assert.deepEqual(run(START, failed, card).players, { kind: "card", card: SESSION_11 });
   assert.deepEqual(run(START, card, failed).players, { kind: "card", card: SESSION_11 });
   assert.deepEqual(run(START, card, { type: "recap", read: { kind: "refused" } }).players, { kind: "none" });
-  assert.deepEqual(run(START, card, { type: "recap", read: { kind: "recap", card: null, writer: false } }).players, { kind: "none" });
+  assert.deepEqual(run(START, card, { type: "recap", read: { kind: "recap", card: null, writer: false, admin: false } }).players, { kind: "none" });
 });
 
 test("typing is saved, and the preview's draft moves only with the site's answer", () => {
@@ -403,7 +407,7 @@ test("a lost publish or withdrawal is settled by where the card stands", () => {
     run(from, { type: "sending", of }, { type: "sent", of, outcome: { kind: "reread", draft } });
   assert.equal(notice(after(WRITER, "publish", draftOf(SESSION_12, 4, PUBLISHED))), "idle");
   assert.equal(notice(after(WRITER, "publish", draftOf(SESSION_12, 4))), "That didn’t work. Nothing was published.");
-  assert.match(notice(after(WRITER, "publish", draftOf(SESSION_11, 4))), /changed in another tab .* Read the preview/);
+  assert.match(notice(after(WRITER, "publish", draftOf(SESSION_11, 4))), /changed somewhere else.* Read the preview/);
   assert.equal(notice(after(PUBLISHED_WRITER, "withdraw", draftOf(SESSION_12, 4, WITHDRAWN))), "idle");
   assert.equal(notice(after(PUBLISHED_WRITER, "withdraw", draftOf(SESSION_12, 3, PUBLISHED))), "That didn’t work. Nothing was withdrawn.");
 });
@@ -422,7 +426,7 @@ test("until the page knows where the card stands it offers no change", () => {
 
 test("a Member who is no longer the writer loses that part, and hears it once", () => {
   const endings: Event[] = [
-    { type: "recap", read: { kind: "recap", card: SESSION_12, writer: false } },
+    { type: "recap", read: { kind: "recap", card: SESSION_12, writer: false, admin: false } },
     { type: "draft", read: { kind: "ended" } },
   ];
   for (const event of endings) {
@@ -441,9 +445,57 @@ test("a Member who is no longer the writer loses that part, and hears it once", 
 });
 
 test("a draft that couldn't be loaded can be asked for again", () => {
-  const unread = run(START, { type: "recap", read: { kind: "recap", card: null, writer: true } }, { type: "draft", read: { kind: "failed" } });
+  const unread = run(START, { type: "recap", read: { kind: "recap", card: null, writer: true, admin: false } }, { type: "draft", read: { kind: "failed" } });
   assert.deepEqual(unread.writer, { kind: "unread", checking: false });
   assert.deepEqual(run(unread, { type: "checking" }).writer, { kind: "unread", checking: true });
   assert.equal(run(unread, { type: "checking" }, { type: "draft", read: { kind: "failed" } }).said, "We couldn’t load your draft just now.");
   assert.equal(deskOf(run(unread, { type: "checking" }, read(draftOf(SESSION_12, 3, NOT_PUBLISHED)))).draft.revision, 3);
+});
+
+const recapFor = (writer: boolean, admin: boolean): Event => ({ type: "recap", read: { kind: "recap", card: SESSION_12, writer, admin } });
+const ADMIN = run(START, recapFor(true, true), read(draftOf(SESSION_12, 3, PUBLISHED)));
+
+test("only the recap's answer to a Foundry Admin opens the settings", () => {
+  assert.equal(START.settings, "none");
+  assert.equal(PUBLISHED_WRITER.settings, "none");
+  assert.ok(!manages(PUBLISHED_WRITER) && !canSaveGroup(PUBLISHED_WRITER));
+  assert.equal(ADMIN.settings, "open");
+  assert.ok(manages(ADMIN) && canSaveGroup(ADMIN));
+  assert.ok(canSaveGroup(run(START, recapFor(true, true), { type: "draft", read: { kind: "failed" } })));
+  assert.equal(run(ADMIN, { type: "recap", read: { kind: "failed" } }).settings, "open");
+  assert.equal(run(ADMIN, { type: "recap", read: { kind: "refused" } }).settings, "none");
+});
+
+test("a writer who is no longer a Foundry Admin keeps their part and loses the settings", () => {
+  const typing = run(ADMIN, type("Find the chapel."));
+  for (const event of [recapFor(true, false), { type: "group-lost" } as const]) {
+    const over = run(typing, event);
+    assert.equal(over.settings, "ended");
+    assert.equal(over.said, "This page can no longer change the group.");
+    assert.equal(over.writer, typing.writer);
+    assert.equal(run(over, event).said, over.said);
+    assert.deepEqual(run(over, recapFor(true, true)).settings, "open");
+  }
+});
+
+test("a Member who loses both parts hears of both", () => {
+  for (const event of [recapFor(false, false), { type: "draft", read: { kind: "ended" } } as const]) {
+    const over = run(ADMIN, event);
+    assert.deepEqual([over.writer.kind, over.settings], ["ended", "ended"]);
+    assert.equal(over.said, "This page can no longer write the recap. This page can no longer change the group.");
+  }
+});
+
+test("one change to the recap's record goes at a time, whichever part it is from", () => {
+  const typing = run(ADMIN, type("Find the chapel."));
+  assert.ok(!canSaveGroup(typing));
+  assert.ok(!canSaveGroup(run(typing, SAVING)));
+  assert.ok(!canSaveGroup(run(ADMIN, { type: "sending", of: "withdraw" })));
+
+  const saving = run(ADMIN, { type: "group-saving" });
+  assert.ok(manages(saving) && changing(saving) && !canSaveGroup(saving));
+  const meanwhile = run(saving, type("Find the chapel."));
+  assert.ok(!waitsToSave(meanwhile) && unsaved(meanwhile));
+  assert.ok(waitsToSave(run(meanwhile, { type: "group-saved" })));
+  assert.equal(run(saving, recapFor(true, true)).settings, "saving");
 });

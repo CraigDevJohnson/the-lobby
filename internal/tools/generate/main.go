@@ -23,9 +23,9 @@ func main() {
 	flag.Parse()
 	log.SetFlags(0)
 	cmd := exec.Command("node", "--input-type=module", "-e", `
-		import { TOOLS, SECTIONS } from "./tools.ts";
+		import { TOOLS } from "./tools.ts";
 		import { PAGES } from "./pages.ts";
-		console.log(JSON.stringify({tools: TOOLS, sections: SECTIONS.map(s => s.section), pages: PAGES}));
+		console.log(JSON.stringify({tools: TOOLS, pages: PAGES}));
 	`)
 	cmd.Dir = "../../web/src"
 	cmd.Stderr = os.Stderr
@@ -61,11 +61,10 @@ func checkCatalog(src []byte) error {
 func generate(input []byte) ([]byte, error) {
 	var catalog struct {
 		Tools []struct {
-			ID, Name, Href, Section, PrivacyTopic, Includes string
-			APIPrefix                                       json.RawMessage
+			ID, Name, Href, Kind, PrivacyTopic, Includes, Opens string
+			APIPrefix                                           json.RawMessage
 		}
-		Sections []string
-		Pages    map[string]struct{ File, Path string }
+		Pages map[string]struct{ File, Path string }
 	}
 	if err := json.Unmarshal(input, &catalog); err != nil {
 		return nil, fmt.Errorf("web/src/tools.ts and web/src/pages.ts: %w", err)
@@ -101,8 +100,8 @@ func generate(input []byte) ([]byte, error) {
 			return nil, fmt.Errorf("web/src/tools.ts: invalid or duplicate id %q at TOOLS[%d]", t.ID, i)
 		}
 		ids[t.ID] = true
-		if strings.TrimSpace(t.Name) == "" || !slices.Contains(catalog.Sections, t.Section) {
-			return nil, fmt.Errorf("web/src/tools.ts: %s needs a name and a known section", t.ID)
+		if strings.TrimSpace(t.Name) == "" || (t.Kind != "cabinet" && t.Kind != "admin") {
+			return nil, fmt.Errorf(`web/src/tools.ts: %s needs a name and kind "cabinet" or "admin"`, t.ID)
 		}
 		if strings.TrimSpace(t.PrivacyTopic) == "" {
 			return nil, fmt.Errorf("web/src/tools.ts: %s needs a privacyTopic from web/src/Privacy.tsx", t.ID)
@@ -122,12 +121,24 @@ func generate(input []byte) ([]byte, error) {
 				return nil, fmt.Errorf("web/src/tools.ts: %s needs an apiPrefix under /api/ or null for a page without an API", t.ID)
 			}
 		}
-		page, ok := catalog.Pages[t.ID]
-		if !ok || page.Path != t.Href {
-			return nil, fmt.Errorf("web/src/pages.ts: need page %q with path %q from web/src/tools.ts", t.ID, t.Href)
+		fmt.Fprintf(&b, "{ID:%q, Name:%q, Path:%q, Kind:%q", t.ID, t.Name, t.Href, t.Kind)
+		page, hasPage := catalog.Pages[t.ID]
+		if t.Opens != "" {
+			// Resolve only a Tool with a page. Redirects cannot form a chain.
+			target, found := catalog.Pages[t.Opens]
+			_, isTool := includes[t.Opens]
+			if hasPage || paths[t.Href] || !isTool || !found {
+				return nil, fmt.Errorf("web/src/tools.ts: %s opens %q, which needs its own Tool page and a different path", t.ID, t.Opens)
+			}
+			paths[t.Href] = true
+			fmt.Fprintf(&b, ", Redirect:%q", target.Path)
+		} else {
+			if !hasPage || page.Path != t.Href {
+				return nil, fmt.Errorf("web/src/pages.ts: need page %q with path %q from web/src/tools.ts", t.ID, t.Href)
+			}
+			fmt.Fprintf(&b, ", File:%q", page.File)
 		}
-		fmt.Fprintf(&b, "{ID:%q, Name:%q, Path:%q, Section:%q, File:%q, PrivacyTopic:%q, APIPrefix:%q",
-			t.ID, t.Name, t.Href, t.Section, page.File, t.PrivacyTopic, prefix)
+		fmt.Fprintf(&b, ", PrivacyTopic:%q, APIPrefix:%q", t.PrivacyTopic, prefix)
 		if t.Includes != "" {
 			fmt.Fprintf(&b, ", Includes:%q", t.Includes)
 		}
@@ -139,7 +150,7 @@ func generate(input []byte) ([]byte, error) {
 
 func reserved(path string) bool {
 	switch path {
-	case "/healthz", "/signin", "/signout", "/signed-out", "/privacy", "/account", "/wish/shared":
+	case "/healthz", "/signin", "/signout", "/signed-out", "/privacy", "/account", "/wish/shared", "/lobby", "/vip":
 		return true
 	}
 	first, _, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")

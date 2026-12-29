@@ -54,7 +54,7 @@ import { register, focusAction, useFocusNext, useFocusOnRemoval } from "./focusN
 import { AdminQuestion, AdminSection, DisclosureMark, WorldHeading } from "./AdminSection";
 import { AdminGoals, type Ledger } from "./AdminGoals";
 import { useMedia } from "./useMedia";
-import { useShownAgain } from "./useShownAgain";
+import { useAdminRefresh } from "./adminVisit";
 
 // Minecraft Admin's sections under the mods (.impeccable/surfaces/route-minecraft.md,
 // "Players, operators and backups, 2026-11-14"): the allowlist every world
@@ -158,7 +158,7 @@ export function AdminTools({
     void retryPlayers.start();
     void retryOperators.start();
   }, [readPlayers, readOperators]);
-  useShownAgain(() => {
+  useAdminRefresh(() => {
     if (!playerChange) void retryPlayers.start();
     if (!operatorsBusy) void retryOperators.start();
   });
@@ -318,9 +318,13 @@ function Players({
       setPending(null);
       return onLost(code);
     }
+    // A hidden section stays mounted. A removed one must not refresh
+    // either list, even if the change succeeded.
+    if (!title.current) return;
     // The operators are read before the players, so the row leaves in the
     // commit that says what happened and focus never rests on nothing.
     const after = operation === "remove" ? await onRemoved(p, code === "") : null;
+    if (after && (!title.current || (!after.got.ok && lostAccess(after.got.code)))) return;
     const { id } = await read();
     setPending(null);
     // The field's error was cleared when the add was sent, so the same
@@ -337,8 +341,7 @@ function Players({
       if (code === "") setName("");
     } else {
       setAsking("");
-      // The question and its buttons are gone, so focus goes to what happened.
-      focusNext(() => saidLine.current);
+      focusNext(() => document.activeElement === document.body ? saidLine.current : null);
     }
   };
 
@@ -583,6 +586,7 @@ function Operators({
     const pressed = document.activeElement;
     setPending({ world: world.id, key: key(p), operation });
     const code = await changeOperator(world.id, operation, p);
+    if (!title.current) return;
     if (lostAccess(code)) {
       setPending(null);
       return onLost(code);

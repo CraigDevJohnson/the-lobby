@@ -12,7 +12,7 @@ import (
 func (t *Tool) DailyICloud(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, dailyBudget)
 	defer cancel()
-	if t.Store == nil || t.Backend == "" {
+	if t.Store == nil {
 		t.Log.Info("soccer: the daily iCloud update isn't set up here")
 		return nil
 	}

@@ -2,9 +2,10 @@
 // /api/lobby/members routes, which check the lobby-admin grant first
 // (internal/members). Every change answers the whole list as the site now
 // has it, so the page shows what was saved rather than what was asked.
+import { pageRead } from "../pageReads.ts";
 import type { Edition, Player } from "../minecraft/adminTools";
 import { shortDate } from "../shortDate.ts";
-import { SECTIONS, TOOLS, type ToolEntry } from "../tools.ts";
+import { TOOLS, type ToolEntry } from "../tools.ts";
 
 export type Member = {
   email: string;
@@ -50,13 +51,12 @@ export const toolName = (id: string) => TOOLS.find((t) => t.id === id)?.name ?? 
 
 export type ToolGroup = { title: string; tools: ToolEntry[] };
 
-// toolGroups is the page's boxes: The VIP Lobby's Tools in its sections and
-// order, all but Lobby Admin. A section with nothing to offer has no group.
 export function toolGroups(tools: readonly ToolEntry[]): ToolGroup[] {
-  return SECTIONS.map(({ section, title }) => ({
-    title,
-    tools: tools.filter((t) => t.section === section && t.id !== OWN_GRANT),
-  })).filter((g) => g.tools.length > 0);
+  const choices = tools.filter((t) => t.id !== OWN_GRANT);
+  return [
+    { title: "Cabinets", tools: choices.filter((t) => t.kind === "cabinet") },
+    { title: "Admin access", tools: choices.filter((t) => t.kind === "admin") },
+  ].filter((g) => g.tools.length > 0);
 }
 
 // The line in the row of a Member who holds Lobby Admin, in place of a box
@@ -75,7 +75,7 @@ export function comesAlong(m: Member, tool: string, granted: boolean): string | 
 }
 
 // Why a box can't be unticked: its Tool comes with one they hold.
-export const staysTicked = (tool: string, by: string) => `${tool} comes with ${by}, so it stays ticked.`;
+export const staysTicked = (tool: string, by: string) => `${tool} comes with ${by}, which they hold. Take that away first.`;
 
 // The Tool whose players join through the Minecraft allowlist.
 export const MINECRAFT = "minecraft";
@@ -281,13 +281,16 @@ const notMember = (email: string, listed: boolean) =>
 // What the page says after a change. code is empty when it went through;
 // tool is the Tool's name as the page shows it; listed is notMember's; along
 // is the name of the Tool comesAlong found.
-export function grantOutcome(email: string, tool: string, granted: boolean, code: string, listed: boolean, along?: string): string {
+export function grantOutcome(email: string, id: string, granted: boolean, code: string, listed: boolean, along?: string): string {
+  const tool = toolName(id);
   switch (code) {
     case "":
       if (granted) return `${email} can open ${along ? `${tool} and ${along}` : tool} now.`;
       return `${email} can’t open ${tool} any more.${along ? ` They can still open ${along}.` : ""}`;
-    case "included":
-      return `${tool} comes with an admin Tool they hold. Take that one away first.`;
+    case "included": {
+      const by = TOOLS.find((t) => t.includes === id);
+      return by ? staysTicked(tool, by.name) : `Remove their admin access before removing access to ${tool}.`;
+    }
     case "owner_command":
       return "Lobby Admin is given and taken only with the Owner command.";
     case "not_member":
@@ -318,7 +321,7 @@ export function addOutcome(email: string, code: string, invite?: InviteEmail): s
     case "owner_command":
       return "Lobby Admin is given only with the Owner command. Nobody was added.";
     case "unknown_tool":
-      return "One of those Tools isn’t offered any more. The list has been read again.";
+      return "One of those Cabinets isn’t offered any more. The list has been read again.";
     default:
       return `We couldn’t tell whether ${email} was added. The list has been read again and shows what the site has.`;
   }
@@ -345,7 +348,7 @@ export function inviteOutcome(email: string, code: string, listed: boolean, invi
 // (store.DeleteMember) in Privacy's words, with what it does to the Foundry
 // recap for the Member who writes it (removalEnds).
 export const removeQuestion = (email: string, recap = "") =>
-  `Remove ${email}? This ends their access to their Tools and deletes their personal wish list, connected calendars, remembered teams and any Member link.${recap && ` ${recap}`} It can’t be undone.`;
+  `Remove ${email}? This ends their access to their Cabinets and deletes their personal wish list, connected calendars, remembered teams and any Member link.${recap && ` ${recap}`} It can’t be undone.`;
 
 // The site never knew a Member's player, so it can't say whether one is on
 // the allowlist or take one off. These lines end by naming Minecraft Admin,
@@ -434,13 +437,13 @@ export function readAnswer(status: number, body: unknown): Answer {
   return { kind: "unavailable" };
 }
 
-async function ask(path: string, body?: unknown): Promise<Answer> {
+async function ask(path: string, body: object): Promise<Answer> {
   try {
     const res = await fetch(`/api/lobby/members${path}`, {
       credentials: "same-origin",
-      method: body === undefined ? "GET" : "POST",
-      headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
     });
     const answer: unknown = await res.json().catch(() => null);
     return readAnswer(res.status, answer);
@@ -449,7 +452,11 @@ async function ask(path: string, body?: unknown): Promise<Answer> {
   }
 }
 
-export const getRoster = () => ask("");
+export async function getRoster(signal?: AbortSignal): Promise<Answer> {
+  const reply = await pageRead("/api/lobby/members", { signal });
+  return reply ? readAnswer(reply.status, reply.body) : { kind: "unavailable" };
+}
+
 export const addMember = (email: string, tools: string[]) => ask("/add", { email: email.trim(), tools });
 export const removeMember = (email: string) => ask("/remove", { email });
 export const setGrant = (email: string, tool: string, granted: boolean) => ask("/grant", { email, tool, granted });

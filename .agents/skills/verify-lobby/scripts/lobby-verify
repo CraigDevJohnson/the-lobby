@@ -19,7 +19,7 @@ const { startSignIn, startBackends, ADULT } = require("./lib/signin");
 const { localBackend, inventedOnly, waysOut, noProxy } = require("./lib/closed");
 const { standIns, namedBackend } = require("./lib/stands");
 const { inspect } = require("./lib/evidence");
-const { addMemberLink, addedAt, setHoldEnds, setWishAdded, takeBrought } = require("./lib/fixture");
+const { addMemberLink, addedAt, setHoldEnds, setWishAdded, takeBrought, rewriteWishOldKeys, countBuyers } = require("./lib/fixture");
 const { guards } = require("./lib/guards");
 const {
   ROOT,
@@ -53,7 +53,7 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
                                                   build and start an instance, and a new run.
                                                   --sign-in puts stand-ins for Cloudflare Access, the
                                                   site's table and the Minecraft and Foundry backends
-                                                  beside it, so Members can sign in and use their Tools.
+                                                  beside it, so Members can sign in and use their Cabinets.
                                                   A URL is a backend you already run on this computer,
                                                   written as http://127.0.0.1:8081. Whatever it can reach,
                                                   the run can change: name only one that holds no
@@ -82,14 +82,13 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
   http METHOD <route> [--header 'Name: value'] [--data TEXT] [--save NAME]
                       [--expect-status N] [--expect-header 'Name: value'] [--expect-body TEXT]
                       [--as-browser]              send the cookies the run's browser holds
-                      [--as EMAIL]                sign this Member in apart from the browser, and ask as them
                       [--direct]                  go around the Access stand-in, straight to the site
   cli [--expect-exit N] [--expect-line REGEX]... [--expect-no-line REGEX]... -- site <arguments>
                                                   run the site binary's Owner commands
   file NAME [--match TEXT]... [--count N | --none] [--last TEXT]... [--missing]
                                                   check a file of the run's evidence: a log, a download
   fixture member-link EMAIL [TEAM_ID]             give a Member the old kind of Member link, which the site no longer makes
-  fixture admin-only EMAIL                        take off a Member's record the Tools that came with their admin Tools, as
+  fixture admin-only EMAIL                        remove the Cabinet grants included with admin access, as on
                                                   a record saved before the site gave both. No command makes one now
   fixture wish-added EMAIL TITLE WHEN             set when the wish of that title on a Member's own list was added:
                                                   WHEN is an RFC 3339 instant, or none for a wish saved before the
@@ -97,7 +96,14 @@ const USAGE = `usage: lobby-verify [--run ID] <command>
   fixture wish-hold-ends EMAIL TITLE WHEN         set when every hold on the wish of that title on a Member's own list
                                                   ends, to a past instant as the day going by would. A run holds for
                                                   24 hours, and cannot wait them out
-  guards [--mutate]                               check what the run must refuse; --mutate breaks the guards it can and wants each noticed
+  fixture wish-old-keys                           rewrite every current Member's keyed Wish Lists marks and holds back
+                                                  under unkeyed SHA-256 buyer keys in the table stand-in, as before #466
+  buyer-keys --units N --holds N --old N          count, in the table stand-in, the units marked purchased, the holds, and
+                                                  the places that hold a buyer key made from a Member's record alone.
+                                                  Prints counts only, and passes when all three are as given
+  guards [--mutate [--only TEXT] [--times N]] [--read-matrix]
+                                                  check the guards, optionally break all or matching guards N times,
+                                                  or repeat each API view 20 times
   cleanup [--all]                                 stop what the run started; keep the evidence.
                                                   --all stops every run of this checkout, other agents' too
 
@@ -327,7 +333,7 @@ async function cmdDoctor(args) {
         const keys = await statusOf(`${run.access.url}/cdn-cgi/access/certs`);
         add("Access stand-in", startedBy(run, commandOf(run.access.pid)) && keys === 200, `${run.access.url}/cdn-cgi/access/certs answered ${keys}`);
       } else {
-        const disabled = me === '{"role":"visitor"}' && signin.status === 303 && signin.headers.location === "/?signin=unavailable";
+        const disabled = me === '{"role":"visitor"}' && signin.status === 303 && signin.headers.location === "/lobby?signin=unavailable";
         add("sign-in", disabled, disabled ? "disabled, as launched: /api/me says visitor and /signin answers unavailable" : answered);
       }
 
@@ -760,15 +766,13 @@ async function cmdHttp(args) {
     "expect-body": { type: "string" },
     save: { type: "string" },
     "as-browser": { type: "boolean" },
-    as: { type: "string" },
     direct: { type: "boolean" },
   };
   const { values, positionals } = parse(args, options, true);
   const [method, route] = [String(positionals[0] || "").toUpperCase(), positionals[1]];
   if (!method || !route || !route.startsWith("/")) fail("http takes a method and a route of this instance, such as: http GET /api/me");
   const run = liveRun(values.run);
-  if (values.as && values["as-browser"]) fail("--as and --as-browser each say who asks. Give one");
-  inventedOnly([route, values.data || "", values.as || "", ...(values.header || [])]);
+  inventedOnly([route, values.data || "", ...(values.header || [])]);
   const step = nextStep(run);
   // Reads "Name: value" as a pair.
   const pair = (option, line) => {
@@ -788,10 +792,6 @@ async function cmdHttp(args) {
       sent.Cookie = held.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
       headers.Cookie = `(the browser's own: ${held.map((cookie) => cookie.name).join(", ")})`;
     }
-  }
-  if (values.as) {
-    sent.Cookie = await memberSession(run, values.as);
-    headers.Cookie = `(a Sign-in session of ${values.as}'s own)`;
   }
   const res = await request(run, method, route, { headers: sent, body: values.data, direct: Boolean(values.direct) });
   const kept = (name, value) =>
@@ -915,7 +915,7 @@ async function cmdFile(args) {
 
 // ---- fixture and guards --------------------------------------------------
 
-const FIXTURES = "the fixtures are: fixture member-link EMAIL [TEAM_ID], fixture admin-only EMAIL, fixture wish-added EMAIL TITLE WHEN, and fixture wish-hold-ends EMAIL TITLE WHEN";
+const FIXTURES = "the fixtures are: fixture member-link EMAIL [TEAM_ID], fixture admin-only EMAIL, fixture wish-added EMAIL TITLE WHEN, fixture wish-hold-ends EMAIL TITLE WHEN, and fixture wish-old-keys";
 
 async function cmdFixture(args) {
   const { values, positionals } = parse(args, {}, true);
@@ -924,6 +924,7 @@ async function cmdFixture(args) {
   if (what === "admin-only") return fixtureAdminOnly(run, email, rest);
   if (what === "wish-added") return fixtureWishAdded(run, email, rest);
   if (what === "wish-hold-ends") return fixtureWishHoldEnds(run, email, rest);
+  if (what === "wish-old-keys") return fixtureWishOldKeys(run, email === undefined ? [] : [email, ...rest]);
   const [endedTeam] = rest;
   if (what !== "member-link" || !email || rest.length > 1 || (endedTeam && !/^\d{6}$/.test(endedTeam))) fail(FIXTURES);
   if (!run.options.signIn) fail("a fixture needs a run launched with --sign-in");
@@ -943,7 +944,7 @@ async function fixtureAdminOnly(run, email, extra) {
   const step = nextStep(run);
   const tools = await takeBrought(run, email.toLowerCase());
   console.log(`FIXTURE, not something the site did: ${email} now holds ${tools.join(", ")}, as a record saved before 2026-12-25 may`);
-  record(run, step, { ok: true, did: `FIXTURE: wrote the Tools ${tools.join(", ")} for ${email} straight into the table stand-in` });
+  record(run, step, { ok: true, did: `FIXTURE: wrote the grants ${tools.join(", ")} for ${email} straight into the table stand-in` });
   return 0;
 }
 
@@ -973,8 +974,47 @@ async function fixtureWishHoldEnds(run, email, [title, when, ...extra]) {
   return 0;
 }
 
+async function fixtureWishOldKeys(run, extra) {
+  if (extra.length > 0) fail(FIXTURES);
+  if (!run.options.signIn) fail("a fixture needs a run launched with --sign-in");
+  const step = nextStep(run);
+  const { listsChanged, unitsMoved, holdsMoved } = await rewriteWishOldKeys(run);
+  console.log(`FIXTURE, not something the site did: moved ${unitsMoved} unit(s) and ${holdsMoved} hold(s) across ${listsChanged} list(s) back under old buyer keys`);
+  record(run, step, { ok: true, did: `FIXTURE: rewrote ${unitsMoved} unit(s) and ${holdsMoved} hold(s) across ${listsChanged} list(s) back under old buyer keys in the table stand-in` });
+  return 0;
+}
+
+async function cmdBuyerKeys(args) {
+  const { values } = parse(args, { units: { type: "string" }, holds: { type: "string" }, old: { type: "string" } });
+  const names = ["units", "holds", "old"];
+  for (const name of names) if (!/^\d+$/.test(values[name] || "")) fail("buyer-keys takes three counts, such as: buyer-keys --units 1 --holds 1 --old 0");
+  const run = liveRun(values.run);
+  if (!run.options.signIn) fail("buyer-keys needs a run launched with --sign-in");
+  const step = nextStep(run);
+  const counts = await countBuyers(run);
+  // With no Member there is no key to look for, and none found says nothing.
+  const ok = counts.members > 0 && names.every((name) => counts[name] === Number(values[name]));
+  const saw = `members=${counts.members} units=${counts.units} holds=${counts.holds} old=${counts.old}`;
+  const did = `buyer keys in the table stand-in, expected units=${values.units} holds=${values.holds} old=${values.old}`;
+  console.log(`${ok ? "PASS" : "FAIL"} ${did}: ${saw}`);
+  record(run, step, { ok, did, saw });
+  return ok ? 0 : 1;
+}
+
 async function cmdGuards(args) {
-  const { values } = parse(args, { mutate: { type: "boolean" } });
+  const { values } = parse(args, {
+    mutate: { type: "boolean" },
+    only: { type: "string" },
+    times: { type: "string" },
+    "read-matrix": { type: "boolean" },
+  });
+  const { mutate, only, "read-matrix": readMatrix } = values;
+  if (!mutate && (only !== undefined || values.times !== undefined)) fail("--only and --times need --mutate");
+  if (only !== undefined && !only.trim()) fail("--only needs text that is not blank");
+  const times = Number(values.times ?? 1);
+  if (values.times !== undefined && (!/^[1-9]\d*$/.test(values.times) || !Number.isSafeInteger(times))) {
+    fail("--times needs a positive whole number within the safe integer range");
+  }
   const run = liveRun(values.run);
   // storecheck is built from the checkout, and the site was built at launch.
   // Were they not the same source, the store checked would not be the site's.
@@ -982,11 +1022,19 @@ async function cmdGuards(args) {
     fail(`the checkout has changed since run ${run.run} was launched, so the guards would check another store than the run's site has. Clean up and launch again`);
   }
   const step = nextStep(run);
-  const { ok, lines, pictures } = await guards(run, step, Boolean(values.mutate), (line) => console.log(line));
+  const options = { mutate, only, times, readMatrix };
+  const { ok, lines, pictures } = await guards(run, step, (line) => console.log(line), options);
   const file = path.join(evidenceDir(run), `${step}-guards.txt`);
   fs.writeFileSync(file, `${lines.join("\n")}\n`);
-  console.log(`saved: ${rel(file)} and ${rel(pictures)}/`);
-  record(run, step, { ok, did: `guards${values.mutate ? " --mutate" : ""}: ${lines[lines.length - 1]}`, files: [rel(file), rel(pictures)] });
+  console.log(`saved: ${rel(file)}${pictures ? ` and ${rel(pictures)}/` : ""}`);
+  const flags = [
+    mutate && "--mutate",
+    only && `--only ${JSON.stringify(only)}`,
+    values.times !== undefined && `--times ${times}`,
+    readMatrix && "--read-matrix",
+  ].filter(Boolean);
+  const did = `${["guards", ...flags].join(" ")}: ${lines.at(-1)}`;
+  record(run, step, { ok, did, files: [rel(file), ...(pictures ? [rel(pictures)] : [])] });
   return ok ? 0 : 1;
 }
 
@@ -1056,7 +1104,7 @@ async function main() {
   // --run may come before the command.
   if (args[0] === "--run" && args[1]) process.env.LOBBY_VERIFY_RUN = args.splice(0, 2)[1];
   const [command, ...rest] = args;
-  const commands = { launch: cmdLaunch, doctor: cmdDoctor, where: cmdWhere, browser: cmdBrowser, http: cmdHttp, cli: cmdCli, file: cmdFile, fixture: cmdFixture, guards: cmdGuards, cleanup: cmdCleanup };
+  const commands = { launch: cmdLaunch, doctor: cmdDoctor, where: cmdWhere, browser: cmdBrowser, http: cmdHttp, cli: cmdCli, file: cmdFile, fixture: cmdFixture, "buyer-keys": cmdBuyerKeys, guards: cmdGuards, cleanup: cmdCleanup };
   if (!command || command === "help" || command === "--help" || command === "-h") {
     console.log(USAGE);
     return 0;

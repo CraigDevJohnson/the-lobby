@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type Ref } from "react";
 import { ControlDeck, LaunchScreen, Marquee, Selector } from "./CabinetArt";
 import { spokenLines, type Lines } from "./glance";
 import { ToolGlyph } from "./glyphs";
 import { NextGames } from "./NextGames";
 import { Robot } from "./Robot";
 import { SignOut } from "./SignOut";
-import { SECTIONS, type Collection, type ToolEntry } from "./tools";
+import type { Collection } from "./tools";
 import { useCabinet } from "./useCabinet";
 import { Identity } from "./Identity";
-
-const [YOURS, ADMIN] = SECTIONS;
 
 // retries counts the checks that failed again after the first failure, so
 // the page can say the check ran again rather than look unchanged, and after
@@ -18,7 +16,7 @@ const [YOURS, ADMIN] = SECTIONS;
 export type LobbyState =
   | { kind: "checking" }
   | { kind: "failed"; retrying: boolean; retries: number }
-  | { kind: "ready"; email: string; collection: Collection; lines: Lines };
+  | { kind: "ready"; email: string; collection: Collection; lines: Lines; rechecking?: boolean };
 
 // Whether the Member paused the marquee's lights, remembered on this browser
 // only.
@@ -59,7 +57,6 @@ export function VipLobby({
   const ready = state.kind === "ready";
   const { paused, toggle } = usePausedLights();
   useCabinet(root, ready, paused);
-  const shown = ready ? [...state.collection.yours, ...state.collection.admin] : [];
 
   return (
     <div className="lobby lobby-cabinet" ref={root}>
@@ -71,7 +68,7 @@ export function VipLobby({
           <button className="quiet-button lobby-lights" type="button" onClick={toggle}>
             {paused ? "Play lights" : "Pause lights"}
           </button>
-          <SignOut />
+          <SignOut manageLobby={ready && !state.rechecking && state.collection.manageLobby} />
         </div>
       </header>
 
@@ -95,19 +92,19 @@ export function VipLobby({
                 Checking your access…
               </>
             )}
-            {ready && "Your Tools are ready."}
+            {ready && "Your Cabinets are ready."}
           </p>
           {/* Here before the lines are, so their arrival is read out, once: the
               text changes only when a line does. */}
           <p className="visually-hidden" role="status">
-            {ready && spokenLines(shown, state.lines)}
+            {ready && spokenLines(state.collection.tiles, state.lines)}
           </p>
 
           {state.kind === "failed" && (
             <div ref={problemRef} className="lobby-problem" role="alert">
               <p className="lobby-problem-title">Your access couldn’t be checked just now.</p>
               <p>
-                Your Tools will show once it works. <a href="/soccer">Let’s Plan Soccer</a> is open to everyone in
+                Your Cabinets will show once it works. <a href="/soccer">Let’s Plan Soccer</a> is open to everyone in
                 the meantime.
               </p>
               <button
@@ -128,31 +125,9 @@ export function VipLobby({
             </div>
           )}
 
-          {state.kind === "ready" && (
+          {ready && (
             <>
-              <ToolSection
-                id="your-tools"
-                title={YOURS.title}
-                tools={state.collection.yours}
-                lines={state.lines}
-                first={0}
-                // A control of its own on one tile (#241), only for the Member whose
-                // grant its reads need. The key ends it when the Member changes.
-                controls={state.collection.nextGames ? { soccer: <NextGames key={state.email} /> } : undefined}
-              >
-                {state.collection.noGrants && (
-                  <p className="lobby-note">Craig hasn’t given you any Tools yet. Let’s Plan Soccer is open to everyone.</p>
-                )}
-              </ToolSection>
-              {state.collection.admin.length > 0 && (
-                <ToolSection
-                  id="admin-tools"
-                  title={ADMIN.title}
-                  tools={state.collection.admin}
-                  lines={state.lines}
-                  first={state.collection.yours.length}
-                />
-              )}
+              <ToolSection {...state} />
               <Selector />
             </>
           )}
@@ -167,55 +142,37 @@ export function VipLobby({
         </div>
       </footer>
 
-      {shown.length > 0 && <LaunchScreen tools={shown} />}
+      {ready && <LaunchScreen tools={state.collection.tiles} />}
     </div>
   );
 }
 
-function ToolSection({
-  id,
-  title,
-  tools,
-  lines,
-  first,
-  controls,
-  children,
-}: {
-  id: string;
-  title: string;
-  tools: ToolEntry[];
-  lines: Lines;
-  first: number; // this section's first tile in the whole collection, for the boot-up stagger
-  controls?: Readonly<Record<string, ReactNode>>; // a tile's own control, by Tool id, above its Open
-  children?: ReactNode;
-}) {
+function ToolSection({ collection, lines, email }: Extract<LobbyState, { kind: "ready" }>) {
   return (
-    <section className="tool-section" aria-labelledby={id}>
-      <h2 id={id} className="tool-section-title" tabIndex={-1}>
-        {title}
+    <section className="tool-section" aria-labelledby="your-tools">
+      <h2 id="your-tools" className="tool-section-title" tabIndex={-1}>
+        Your Cabinets
       </h2>
       <ul className="tool-grid">
-        {tools.map((t, i) => {
-          const under = lines[t.id] ?? t.tagline;
-          return (
-            <li key={t.id} className="tool-card" data-tool={t.id} style={{ "--n": first + i } as CSSProperties}>
-              <div className="tool-card-name">
-                <ToolGlyph glyph={t.glyph} />
-                <div>
-                  <h3>{t.name}</h3>
-                  {/* One of Your Tools keeps this when it is empty: a line may still come. */}
-                  {(under || t.section === "yours") && <p className="tool-card-tagline">{under}</p>}
-                </div>
+        {collection.tiles.map((t, i) => (
+          <li key={t.id} className="tool-card" data-tool={t.id} style={{ "--n": i } as CSSProperties}>
+            <div className="tool-card-name">
+              <ToolGlyph glyph={t.glyph} />
+              <div>
+                <h3>{t.name}</h3>
+                <p className="tool-card-tagline">{lines[t.id] ?? t.tagline}</p>
               </div>
-              {controls?.[t.id]}
-              <a className="tactile tactile-small" href={t.href}>
-                Open<span className="visually-hidden"> {t.name}</span>
-              </a>
-            </li>
-          );
-        })}
+            </div>
+            {t.id === "soccer" && collection.nextGames && <NextGames key={email} />}
+            <a className="tactile tactile-small" href={t.href}>
+              Open<span className="visually-hidden"> {t.name}</span>
+            </a>
+          </li>
+        ))}
       </ul>
-      {children}
+      {collection.noGrants && (
+        <p className="lobby-note">Craig hasn’t given you any Cabinets yet. Let’s Plan Soccer is open to everyone.</p>
+      )}
     </section>
   );
 }

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useLatestRead } from "../useLatestRead";
+import { fetchMe } from "../me";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import {
@@ -14,12 +16,11 @@ import { PitchCalendar } from "./art";
 import { shownStatus, useCalendarRead } from "./calendarRead";
 import { Delivery } from "./Delivery";
 import { Finder } from "./Finder";
-import { Games } from "./Games";
+import { Games, type RememberFailure } from "./Games";
 import { leaveForSignIn, signInHref, takeGoogleTeams, takeSignInTeams } from "./handoff";
 import { watchLeague } from "./leagueStatus";
 import { MyCalendarCard, type MineState } from "./MyCalendar";
 import { NextSession } from "./NextSession";
-import { ShareTeams } from "./ShareTeams";
 import {
   addsPreviousSession,
   afterTeamIDs,
@@ -27,25 +28,20 @@ import {
   asksAgain,
   dailySupport,
   hasActiveDailyUpdate,
-  hasNoGamesLeft,
   isLastKnown,
   lastCheckedText,
   listNames,
-  MAX_MINE,
   MAX_TEAMS,
   NO_PICKS,
   plural,
   reduce,
   teamIDs,
-  teamsKey,
   takesAnswer,
   teamsToRead,
   toRemember,
-  type Chosen,
   type GameChoices,
   type TeamSummary,
 } from "./logic";
-import { Dots, Icon, LeagueDown, ToolDown } from "./parts";
 import { createTeamReads, type TeamAnswer } from "./teamReads";
 import { Identity } from "../Identity";
 
@@ -68,6 +64,7 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
   }, []);
   // The header offers sign-in to Visitors and the way back to a Member. The
   // page itself is the same for both; if the check fails, nothing changes.
+  const identity = useLatestRead();
   const [member, setMember] = useState(signedIn);
   // The signed-in Member with Let's Plan Soccer access, or "" for none. My
   // calendar is read again whenever this changes, so a different Member
@@ -84,21 +81,20 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
   // Checked again whenever the page is shown, so My calendar goes once
   // sign-in ends in another tab.
   useEffect(() => {
-    const check = () =>
-      fetch("/api/me", { credentials: "same-origin", headers: { Accept: "application/json" } })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((me: { role?: string; email?: string; tools?: string[] } | null) => {
-          setMember(me?.role === "member");
-          setOwner(me?.role === "member" && (me.tools ?? []).includes("soccer") ? (me.email ?? "member") : "");
-        })
-        .catch(() => {});
+    const check = async () => {
+      const signal = identity.start();
+      const me = await fetchMe(signal).catch(() => null);
+      if (signal.aborted) return;
+      if (me) setMember(me.role === "member");
+      setOwner(me?.role === "member" && me.tools?.includes("soccer") ? me.email : "");
+    };
     void check();
     const onVisible = () => {
       if (document.visibilityState === "visible") void check();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, []);
+  }, [identity]);
   const [leagueDown, setLeagueDown] = useState(false);
   // Whether the page has heard the league answer since a Team last got no
   // answer. Then last known games stay until the person presses Retry: live
@@ -421,7 +417,7 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
   const held = new Set(mine?.teams.flatMap((team) => team.team_ids));
   const { teams: newToRemember, over: rememberOver } = toRemember(picks.teams, mine?.teams ?? []);
   const [rememberWorking, setRememberWorking] = useState(false);
-  const [rememberFailure, setRememberFailure] = useState<"add" | "full" | "league" | "gone" | null>(null);
+  const [rememberFailure, setRememberFailure] = useState<RememberFailure>(null);
   const rememberKey = JSON.stringify([owner, newToRemember.map((t) => t.id)]);
   useEffect(() => setRememberFailure(null), [rememberKey]);
   async function remember() {
@@ -457,74 +453,11 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
     requestAnimationFrame(() => document.getElementById("deliver-title")?.focus());
   };
 
-  // Phones read straight down: Find a team, Selected teams, Games, the side
-  // cards, then Get your calendar. Wide screens put the first three on the
-  // left and the rest on the right, each column packed to its top (styles.css).
+  // Phones read straight down: Find a team, Selected teams, the side cards,
+  // then Get your calendar. Wide screens put the first two on the left and the
+  // rest on the right, each column packed to its top (styles.css).
   const twoColumns = any || afterIds.length > 0 || granted;
   const deliveryKey = JSON.stringify([owner, googleBack]);
-
-  const selectedTeams = any && (
-    <section className="soccer-card" aria-labelledby="teams-title">
-      <div className="soccer-card-head">
-        <h2 ref={teamsTitle} tabIndex={-1} id="teams-title" className="soccer-card-title">
-          Selected teams
-        </h2>
-        <a className="soccer-jump" href="#get-your-calendar">
-          Get your calendar
-        </a>
-      </div>
-      <ul className="soccer-rows">
-        {picks.teams.map((t) => (
-          <li key={t.id} className="soccer-row">
-            <div className="soccer-row-text">
-              <p className="soccer-row-name">{t.name}</p>
-              <p className="soccer-row-detail">
-                <TeamLine team={t} remembered={granted && held.has(t.id)} />
-              </p>
-            </div>
-            <button type="button" className="soccer-remove" aria-label={`Remove ${t.name}`} onClick={() => remove(t.id)}>
-              <Icon name="close" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {granted && newToRemember.length > 0 && (
-        <>
-          <button
-            type="button"
-            className="quiet-button soccer-another"
-            onClick={() => void remember()}
-            aria-disabled={rememberWorking || rememberOver || undefined}
-            data-busy={rememberWorking || undefined}
-          >
-            <Icon name="plus" />
-            {rememberWorking ? "Remembering…" : `Remember ${plural(newToRemember.length, "selected team")}`}
-          </button>
-          {(rememberOver || rememberFailure === "full") && (
-            <p className="soccer-blocked">
-              You can remember up to {MAX_MINE} Teams. Remove a selected or remembered Team to make room.
-            </p>
-          )}
-          {rememberFailure === "league" && (
-            <LeagueDown what="Your Teams couldn’t be remembered." onRetry={() => void remember()} />
-          )}
-          {rememberFailure === "gone" && (
-            <p className="soccer-blocked" role="alert">
-              The league no longer lists a selected Team. Find its current Team ID and try again.
-            </p>
-          )}
-          {rememberFailure === "add" && (
-            <ToolDown what="Your Teams couldn’t be remembered." onRetry={() => void remember()} />
-          )}
-        </>
-      )}
-      <button type="button" className="quiet-button soccer-another" onClick={addAnother}>
-        <Icon name="plus" />
-        Add another team
-      </button>
-      <ShareTeams key={teamsKey(picks.teams)} ids={picks.teams.map((t) => t.id)} />
-    </section>
-  );
 
   return (
     <div className="page soccer">
@@ -566,11 +499,24 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
             <div id="find-a-team" ref={findCard} className="soccer-anchor">
               <Finder added={added} leagueDown={leagueDown} onAdd={choose} focusRef={finder} />
             </div>
-            {selectedTeams}
             {any && (
               <Games
                 daily={support === "connected" ? "connected" : support === "available" ? "available" : "none"}
                 picks={picks}
+                titleRef={teamsTitle}
+                rememberedIds={granted ? held : undefined}
+                remember={
+                  granted && newToRemember.length > 0
+                    ? {
+                        count: newToRemember.length,
+                        working: rememberWorking,
+                        over: rememberOver,
+                        failure: rememberFailure,
+                        onRemember: () => void remember(),
+                      }
+                    : undefined
+                }
+                onAddAnother={addAnother}
                 onToggle={(gameId, on) => dispatch({ type: "toggle", gameId, on })}
                 onRetry={retry}
                 lastKnown={{ asking, stillDown, leagueBack, onRetry: () => void retryLastKnown() }}
@@ -657,26 +603,5 @@ export function LetsPlanSoccer({ signedIn = false }: { signedIn?: boolean }) {
 
       <ToolFooter />
     </div>
-  );
-}
-
-function TeamLine({ team, remembered }: { team: Chosen; remembered?: boolean }) {
-  if (team.state === "loading") {
-    return (
-      <span className="soccer-inline-status">
-        <Dots />
-        Loading games…
-      </span>
-    );
-  }
-  if (team.state === "failed") return <span>{team.problem === "gone" ? "No longer listed by the league" : "Games didn’t load"}</span>;
-  const remaining = team.games.filter((g) => g.remaining).length;
-  return (
-    <>
-      {team.division?.name && <span>{team.division.name}</span>}
-      <span>{team.lastKnown ? lastCheckedText(team.games.length, team.lastKnown.checkedOn) : team.games.length === 0 ? "No games posted yet" : `${plural(team.games.length, "game")}, ${remaining} remaining`}</span>
-      {hasNoGamesLeft(team.games) && <span>No games left</span>}
-      {remembered && <span>Remembered</span>}
-    </>
   );
 }

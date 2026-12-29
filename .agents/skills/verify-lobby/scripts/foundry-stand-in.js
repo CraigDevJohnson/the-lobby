@@ -6,10 +6,10 @@
 // foundry repo's controller, and nothing here shows anything about it.
 //
 // It answers what the controller answers, checked against internal/api/api.go,
-// internal/status/status.go and docs/status-api.md in the foundry repo at
-// d916820, 2026-12-15: the codes, and the checks, times and started_at of
-// each state. SKILL.md says when to compare again. idle_stop_at follows
-// docs/foundry-backend.md in this repository: the controller had none then.
+// internal/api/idle.go, internal/api/party.go, internal/status/status.go and
+// docs/status-api.md in the foundry repo at 9848f2f (including world, no_world
+// and party reads).
+// SKILL.md says when to compare again.
 //
 // It holds one invented server, stopped at first. A start or a stop is under
 // way until the next status check that names a Member; that check still says
@@ -23,13 +23,84 @@
 // Each request is logged to standard output as one line of JSON.
 
 const { serve, target, log } = require("./lib/local");
+const { portraitJpeg } = require("./lib/jpeg");
 
 const JOIN = "https://foundry.example.test/join";
 const USERS = "/cdn-cgi/stand-in/users/";
+const NO_WORLD = "/cdn-cgi/stand-in/no-world/";
+const WORLD = "/cdn-cgi/stand-in/world/";
 const STARTED = "/cdn-cgi/stand-in/started-at/";
 const IDLE_STOP = "/cdn-cgi/stand-in/idle-stop-at/";
+const PARTY = "/cdn-cgi/stand-in/party/";
+const PARTY_WORLD = "test-world";
+const PARTY_AT = "2026-12-26T23:15:04Z";
 const MAX_CONFIRMATION = 1 << 10;
 const now = () => `${new Date().toISOString().slice(0, 19)}Z`;
+
+// Invented parties for verification runs. Every name and world ID is invented
+// and every portrait is drawn in code (lib/jpeg.js).
+const FULL_MEMBERS = [
+  {
+    id: "m1",
+    name: "Brindle Oakhollow",
+    summary: "Level 5 dwarf cleric",
+    portrait: true,
+    companions: [{ id: "m1c1", name: "Pebble", portrait: true }],
+  },
+  {
+    id: "m2",
+    name: "Skylark",
+    summary: "Level 5 halfling bard",
+    portrait: true,
+    companions: [],
+  },
+  {
+    id: "m3",
+    name: "Coriander Moss",
+    summary: "Level 5 elf ranger",
+    portrait: false,
+    companions: [{ id: "m3c1", name: "Bramble", portrait: false }],
+  },
+  {
+    id: "m4",
+    name: "Tamsin Finch",
+    portrait: true,
+    companions: [],
+  },
+];
+
+const LONG_NAME = "Bartholomeus-Windwalker-of-the-Silver-Lantern-Watch-and-Keeper-of-the-North-Gate";
+const LONG_SUMMARY = "Level 5 dwarf cleric carrying the silver brass lantern of the northern mountain.";
+
+const PARTY_MODES = {
+  default: { export: "c9491f50-391f-46e9-a955-8577665723e2", exported_at: PARTY_AT, members: FULL_MEMBERS },
+  one: {
+    export: "d15a2b61-4a2e-47fa-b066-9688776834f3",
+    exported_at: PARTY_AT,
+    members: [{ id: "m1", name: "Brindle Oakhollow", summary: "Level 5 dwarf cleric", portrait: true, companions: [] }],
+  },
+  empty: { export: "e26b3c72-5b3f-480b-c177-a79988794504", exported_at: PARTY_AT, members: [] },
+  none: null,
+  malformed: { export: "bad export!", exported_at: "not-a-time", members: [{ id: "bad", name: "" }] },
+  fail: "fail",
+  "broken-portrait": { export: "f37c4d83-6c40-491c-d288-b8aa998a5615", exported_at: PARTY_AT, members: FULL_MEMBERS },
+  long: {
+    export: "a0480e41-280e-45d8-9844-7466554612d1",
+    exported_at: PARTY_AT,
+    members: [
+      {
+        id: "m1",
+        name: LONG_NAME,
+        summary: LONG_SUMMARY,
+        portrait: true,
+        companions: [{ id: "m1c1", name: "Pebble-of-the-Deep-River-Stone-Bridge", portrait: false }],
+      },
+    ],
+  },
+};
+
+const PORTRAIT_KINDS = { m1: "cleric", m1c1: "companion", m2: "bard", m4: "wizard" };
+let partyMode = "default";
 
 // Where the host is, and what the controller's checks say of it there. Only a
 // running host has its agent, its join page and its stops checked.
@@ -45,6 +116,8 @@ const PHASES = {
 let phase = "stopped";
 let startedAt = "";
 let users = null;
+let noWorld = false;
+let world = "";
 let idleStopAt = "";
 
 function status(of = phase) {
@@ -72,6 +145,8 @@ function confirmed(body) {
 function readStatus({ member }, admin = false) {
   if (member && (phase === "pending" || phase === "draining")) phase = PHASES[phase].next;
   const seen = status();
+  if (!users && noWorld && phase === "ready") seen.checks = { ...seen.checks, no_world: true };
+  if (world && !noWorld && phase === "ready") seen.checks = { ...seen.checks, world };
   if (admin && phase === "ready" && users !== null) seen.checks = { ...seen.checks, users };
   // The idle timer counts only while the host runs and nobody is connected.
   if (admin && phase === "ready" && !users && idleStopAt) seen.idle_stop_at = idleStopAt;
@@ -98,9 +173,58 @@ function setTime(value, set) {
 // What a run sets on the stand-in itself, by the start of the path.
 const CONTROLS = {
   [USERS]: setUsers,
+  [WORLD]: (value) => {
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(value)) return [400, { code: "bad_request" }];
+    world = value === "none" ? "" : value;
+    return [204];
+  },
+  [NO_WORLD]: (value) => {
+    if (value !== "true" && value !== "false") return [400, { code: "bad_request" }];
+    noWorld = value === "true";
+    return [204];
+  },
   [STARTED]: (value) => setTime(value, (at) => (startedAt = at)),
   [IDLE_STOP]: (value) => setTime(value, (at) => (idleStopAt = at)),
+  [PARTY]: (value) => {
+    if (!Object.hasOwn(PARTY_MODES, value)) return [400, { code: "bad_request" }];
+    partyMode = value;
+    return [204];
+  },
 };
+
+function readParties() {
+  if (partyMode === "fail") return [503, { code: "unavailable" }];
+  return [200, { worlds: partyMode === "none" ? [] : [PARTY_WORLD] }];
+}
+
+function readParty(targetWorld) {
+  if (partyMode === "fail") return [503, { code: "unavailable" }];
+  const manifest = PARTY_MODES[partyMode];
+  if (!manifest || targetWorld !== PARTY_WORLD) return [404, { code: "no_party" }];
+  return [200, manifest];
+}
+
+function readPortrait(targetWorld, exportID, id) {
+  if (partyMode === "fail") return [503, { code: "unavailable" }];
+  const manifest = PARTY_MODES[partyMode];
+  if (!manifest || partyMode === "malformed" || targetWorld !== PARTY_WORLD || exportID !== manifest.export) {
+    return [404, { code: "no_portrait" }];
+  }
+  if (partyMode === "broken-portrait" && id === "m1") return [404, { code: "no_portrait" }];
+  const entries = manifest.members.flatMap((m) => [m, ...m.companions]);
+  const found = entries.find((each) => each.id === id && each.portrait === true);
+  if (!found) return [404, { code: "no_portrait" }];
+  return [200, portraitJpeg(PORTRAIT_KINDS[id]), "image/jpeg"];
+}
+
+function matchPartyRoute(pathname) {
+  if (pathname === "/parties") return () => readParties();
+  const partyMatch = /^\/parties\/([^/]+)$/.exec(pathname);
+  if (partyMatch) return () => readParty(partyMatch[1]);
+  const portraitMatch = /^\/parties\/([^/]+)\/([^/]+)\/portraits\/([^/]+)$/.exec(pathname);
+  if (portraitMatch) return () => readPortrait(portraitMatch[1], portraitMatch[2], portraitMatch[3]);
+  return null;
+}
 
 const ROUTES = {
   "GET /healthz": () => [204],
@@ -111,6 +235,8 @@ const ROUTES = {
     if (phase !== "stopped") return [200, status()];
     phase = "pending";
     startedAt = "";
+    noWorld = false;
+    world = "";
     idleStopAt = "";
     const answer = status();
     startedAt = now();
@@ -127,21 +253,37 @@ const ROUTES = {
 
 function answer(req, res, body) {
   const url = target(req);
-  const pathname = url && !/\/\/|\/\.\.?(\/|$)/.test(req.url.split("?")[0]) ? url.pathname : "";
+  const rawPath = req.url.split("?")[0];
+  const unclean = /\/\/|\/\.\.?(\/|$)/.test(rawPath);
+  const pathname = url && !unclean ? url.pathname : "";
   const member = req.headers["x-lobby-member"] || "";
   const control = req.method === "POST" && Object.keys(CONTROLS).find((each) => pathname.startsWith(each));
+  const partyRoute = matchPartyRoute(pathname);
+  const readMethod = req.method === "GET" || req.method === "HEAD";
+  const methodForRoutes = req.method === "HEAD" ? "GET" : req.method;
   const route = control
     ? () => CONTROLS[control](pathname.slice(control.length))
-    : ROUTES[`${req.method} ${pathname}`];
-  const known = Object.keys(ROUTES).filter((each) => each.endsWith(` ${pathname}`));
-  const [code, value] = route ? route({ body, member }) : known.length ? [405, { code: "method_not_allowed" }] : [404, { code: "not_found" }];
-  res.writeHead(code, {
+    : partyRoute
+      ? readMethod
+        ? partyRoute
+        : null
+      : ROUTES[`${methodForRoutes} ${pathname}`];
+  const known = partyRoute ? ["GET"] : Object.keys(ROUTES).filter((each) => each.endsWith(` ${pathname}`));
+  const [code, value, contentType] = route
+    ? route({ body, member })
+    : known.length
+      ? [405, { code: "method_not_allowed" }]
+      : [404, { code: "not_found" }];
+  const headers = {
     "Cache-Control": "no-store",
-    ...(value === undefined ? {} : { "Content-Type": "application/json" }),
+    ...(value === undefined ? {} : { "Content-Type": contentType || "application/json" }),
     ...(code === 405 ? { Allow: known.map((each) => each.split(" ")[0].replace("GET", "GET, HEAD")).join(", ") } : {}),
-  });
-  res.end(value === undefined ? "" : JSON.stringify(value));
-  log({ method: req.method, path: req.url, member, body, status: code, state: PHASES[phase].state });
+  };
+  res.writeHead(code, headers);
+  if (req.method === "HEAD" || value === undefined) res.end();
+  else if (Buffer.isBuffer(value)) res.end(value);
+  else res.end(JSON.stringify(value));
+  log({ method: req.method, path: req.url.startsWith(WORLD) ? WORLD : req.url, member, body, status: code, state: PHASES[phase].state });
 }
 
 serve({ portFile: process.argv[2], answer });

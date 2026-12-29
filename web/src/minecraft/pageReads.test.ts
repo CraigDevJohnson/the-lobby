@@ -4,7 +4,7 @@ import { changePlayer, getArchives, getOperators, getPlayers } from "./adminTool
 import { clearGoal, getSettings, saveGoal } from "./goalsApi.ts";
 import { grantCheck } from "./launcherAccess.ts";
 import { getMods, switchMod } from "./mods.ts";
-import { createPageReads } from "./pageReads.ts";
+import { createPageReads } from "../pageReads.ts";
 import { createRestoreRequests } from "./restores.ts";
 
 const REFUSED = { message: "Service Unavailable" };
@@ -42,7 +42,7 @@ function site(t: TestContext) {
         what: `${init.method ?? "GET"} ${path}`,
         cache: init.cache,
         done: false,
-        answer: (status, body = {}) => end(() => resolve(new Response(typeof body === "string" ? body : JSON.stringify(body), { status }))),
+        answer: (status, body = {}) => end(() => resolve(typeof body === "string" ? new Response(body, { status }) : Response.json(body, { status }))),
         begin: async (status) => {
           let rest!: ReadableStreamDefaultController;
           resolve(new Response(new ReadableStream({ start: (c) => void (rest = c) }), { status }));
@@ -115,6 +115,36 @@ test("a read keeps its slot until its whole answer has arrived", async (t) => {
   assert.equal(paths().at(-1), "/5");
 });
 
+test("cancelling a body still arriving does not start a fifth request", async (t) => {
+  const { sent, paths } = site(t);
+  const { read } = createPageReads();
+  const stop = new AbortController();
+  const first = follow(read("/1", { signal: stop.signal }));
+  for (const path of ["/2", "/3", "/4", "/5"]) void read(path);
+  const finish = await sent[0].begin(200);
+  stop.abort();
+  await settled();
+  assert.equal(sent.length, 4);
+  await finish();
+  assert.equal(first.answer, null);
+  assert.equal(paths().at(-1), "/5");
+});
+
+test("a body that ignores its deadline releases the slot and cannot finish the read twice", async (t) => {
+  const { sent, paths } = site(t);
+  const { read } = createPageReads();
+  const first = follow(read("/1"));
+  for (const path of ["/2", "/3", "/4", "/5", "/6"]) void read(path);
+  const finish = await sent[0].begin(200);
+  await sent[0].expire();
+  assert.equal(first.answer, null);
+  assert.equal(paths().at(-1), "/5");
+  await finish();
+  assert.equal(paths().at(-1), "/5");
+  await sent[1].answer(200);
+  assert.equal(paths().at(-1), "/6");
+});
+
 test("two reads of one address are two requests, and the browser holds neither for the other", (t) => {
   const { sent, paths } = site(t);
   const { read } = createPageReads();
@@ -124,44 +154,34 @@ test("two reads of one address are two requests, and the browser holds neither f
   assert.deepEqual(sent.map((s) => s.cache), ["no-store", "no-store"]);
 });
 
-for (const [name, body] of [["API Gateway's JSON", REFUSED], ["a page", "<!doctype html>"]] as const) {
-  test(`a read refused with ${name} is sent once more, about a second later, and recovers`, async (t) => {
-    const { sent, paths, wait } = site(t);
-    const read = follow(createPageReads().read("/mods"));
-    await sent[0].answer(503, body);
-    await wait(999);
-    assert.equal(sent.length, 1);
-    await wait(501);
-    assert.deepEqual(paths(), ["/mods", "/mods"]);
-    assert.equal(read.answer, undefined);
-    await sent[1].answer(200, { worlds: [] });
-    assert.deepEqual(read.answer, { status: 200, body: { worlds: [] } });
-  });
-}
-
-test("a read refused twice fails, and is not sent a third time", async (t) => {
-  const { sent, wait } = site(t);
-  const read = follow(createPageReads().read("/mods"));
-  await sent[0].answer(503, REFUSED);
-  await wait(1500);
-  await sent[1].answer(503, REFUSED);
-  assert.deepEqual(read.answer, { status: 503, body: REFUSED });
-  await wait(60_000);
-  assert.equal(sent.length, 2);
-});
-
-test("a refused read gives up its slot while it waits, and then takes its turn", async (t) => {
+test("a gateway refusal keeps its slot through both pauses, then the next read starts", async (t) => {
   const { sent, paths, wait } = site(t);
   const { read } = createPageReads();
-  for (const path of ["/1", "/2", "/3", "/4", "/5", "/6"]) void read(path);
+  const first = follow(read("/1"));
+  for (const path of ["/2", "/3", "/4", "/5"]) void read(path);
   await sent[0].answer(503, REFUSED);
-  assert.equal(paths().at(-1), "/5");
-  await wait(1500);
-  assert.equal(sent.length, 5);
-  await sent[1].answer(200);
-  assert.equal(paths().at(-1), "/6");
-  await sent[2].answer(200);
+  await wait(999);
+  assert.deepEqual(paths(), ["/1", "/2", "/3", "/4"]);
+  await wait(501);
   assert.equal(paths().at(-1), "/1");
+  await sent[4].answer(503, REFUSED);
+  await wait(1500);
+  assert.deepEqual(paths(), ["/1", "/2", "/3", "/4", "/1", "/1"]);
+  await sent[5].answer(200, { worlds: [] });
+  assert.deepEqual(first.answer, { status: 200, body: { worlds: [] } });
+  assert.equal(paths().at(-1), "/5");
+});
+
+test("three refusals leave the last answer for the section's manual retry", async (t) => {
+  const { sent, wait } = site(t);
+  const read = follow(createPageReads().read("/mods"));
+  for (let i = 0; i < 3; i++) {
+    await sent[i].answer(503, REFUSED);
+    await wait(1500);
+  }
+  assert.deepEqual(read.answer, { status: 503, body: REFUSED });
+  await wait(60_000);
+  assert.equal(sent.length, 3);
 });
 
 test("only a refusal is sent again: not the site's own answers, another status, a lost connection or a time limit", async (t) => {
@@ -170,6 +190,13 @@ test("only a refusal is sent again: not the site's own answers, another status, 
   const endings: ((n: number) => Promise<void>)[] = [
     (n) => sent[n].answer(503, { code: "tool_unavailable", message: "the Launcher isn't answering" }),
     (n) => sent[n].answer(503, { error: "access could not be checked" }),
+    (n) => sent[n].answer(503, "<!doctype html>"),
+    (n) => sent[n].answer(503, {}),
+    (n) => sent[n].answer(503, { ...REFUSED, code: "not_configured" }),
+    (n) => sent[n].answer(503, { ...REFUSED, error: null }),
+    (n) => sent[n].answer(503, { ...REFUSED, detail: "unrecognized" }),
+    (n) => sent[n].answer(401, REFUSED),
+    (n) => sent[n].answer(403, REFUSED),
     (n) => sent[n].answer(500, REFUSED),
     (n) => sent[n].answer(502, "<!doctype html>"),
     (n) => sent[n].answer(429, REFUSED),
@@ -227,8 +254,10 @@ test("an access check goes before the reads that wait, and takes no fifth slot",
   await sent[2].answer(200);
   assert.deepEqual(paths().slice(4), ["/check"]);
   await sent[0].answer(200);
+  assert.deepEqual(paths().slice(4), ["/check"]);
+  assert.equal(open(), 3);
+  await sent[4].answer(200);
   assert.deepEqual(paths().slice(4), ["/check", "/5"]);
-  assert.equal(open(), 4);
 });
 
 test("answers sent for before an access check wait until the page has taken the check's", async (t) => {
@@ -279,12 +308,14 @@ test("a check the site refuses is sent once more before the reads that wait, and
   void check(true);
   await sent[0].answer(200);
   await sent[4].answer(503, REFUSED);
-  assert.equal(paths().at(-1), "/5");
+  assert.equal(sent.length, 5);
   await wait(1500);
+  assert.equal(paths().at(-1), "/check");
   await sent[1].answer(200);
   assert.equal(paths().at(-1), "/check");
   assert.deepEqual(known(), [false, false, false, false, false]);
-  await sent[6].answer(200);
+  await sent[5].answer(200);
+  assert.equal(paths().at(-1), "/5");
   assert.deepEqual(known(), [true, true, false, false, false]);
 });
 
@@ -306,7 +337,7 @@ function hearing() {
   return {
     heard,
     ask: () => lists.forEach(([name, get]) => void get().then(() => heard.push(name))),
-    check: grantCheck((held) => heard.push(`access ${held.admin}`)),
+    check: grantCheck((held) => heard.push(`access ${held.admin}`)).check,
   };
 }
 
@@ -315,7 +346,7 @@ test("back on the page with every slot taken, no list from before is heard until
     const { sent, paths, open } = site(t);
     const { heard, ask, check } = hearing();
     ask();
-    void check(true, true);
+    void check("return");
     await sent[0].answer(200, { worlds: [] });
     assert.equal(paths().at(-1), "/api/me");
     await sent[1].answer(200, { players: [] });
@@ -330,17 +361,26 @@ test("back on the page with every slot taken, no list from before is heard until
   }
 });
 
-test("when the page opens, no list waits for /api/me", async (t) => {
-  const { sent, open } = site(t);
-  const { heard, ask, check } = hearing();
-  void getMods().then(() => heard.push("mods"));
-  void check(true);
-  await sent[0].answer(200, { worlds: [] });
-  assert.deepEqual(heard, ["mods"]);
+test("an access loss cancels queued and late admin reads before another visit", async (t) => {
+  const { sent, paths, open } = site(t);
+  const access = grantCheck(() => {});
+  await Promise.all([access.check(), sent[0].answer(200, mine)]);
+  const mods = getMods();
+  const { ask } = hearing();
   ask();
+  assert.equal(open(), 4);
+  void access.check("return");
   await sent[2].answer(200, { worlds: [] });
-  assert.deepEqual(heard, ["mods", "mods"]);
-  while (open()) await sent.find((s) => !s.done)!.answer(200, mine);
+  assert.equal(paths().at(-1), "/api/me");
+  await sent.at(-1)!.answer(200, { role: "visitor" });
+  assert.equal((await mods).kind, "unavailable");
+  assert.ok(!paths().some((path) => /archives|goal/.test(path)));
+  const reopened = access.check("return");
+  await sent.at(-1)!.answer(200, mine);
+  await reopened;
+  const fresh = getMods();
+  await sent.at(-1)!.answer(200, { worlds: [] });
+  assert.equal((await fresh).kind, "mods");
 });
 
 test("the page's reads share the four slots, and its changes wait for none", async (t) => {
@@ -355,7 +395,7 @@ test("the page's reads share the four slots, and its changes wait for none", asy
   }
   void getPlayers();
   void getOperators();
-  void grantCheck((held) => launcher.push(held.launcher))(true);
+  void grantCheck((held) => launcher.push(held.launcher)).check();
   assert.equal(sent.length, 4);
 
   const changes = [changePlayer("add", player), switchMod("survival", "sit", true), saveGoal(goal), clearGoal("survival", 1)];

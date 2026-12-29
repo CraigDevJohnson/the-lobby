@@ -524,10 +524,15 @@ a:hover {
   font-size: 1.625rem;
 }
 
-/* Narrow headers: the name stays on one line, and the header's other link
-   drops beneath it rather than squeezing it. */
+/* Let the links and Sign out move together to the next row before the
+   identity or Pause lights has to wrap. */
+.lobby-header-inner {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
+  padding-block: 0.5rem;
+}
+
 @media (max-width: 45rem) {
-  .lobby-header-inner,
   .page-header-inner {
     flex-wrap: wrap;
     row-gap: 0.5rem;
@@ -604,8 +609,27 @@ a:hover {
   width: 100%;
 }
 
+.fd-tell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1rem;
+}
+
+.fd-tell .tell-check {
+  margin-bottom: 0;
+}
+
 .fd-tell .tell-action {
   width: auto;
+}
+
+.fd-tell .tell-outcome:empty {
+  position: absolute;
+}
+
+.fd-tell :is(.tell-outcome, .tell-fallback) {
+  flex-basis: 100%;
 }
 
 .tell-outcome {
@@ -770,10 +794,6 @@ a:hover {
   margin-top: clamp(2.25rem, 4.5vh, 3rem);
 }
 
-.tool-section + .tool-section {
-  margin-top: clamp(2.75rem, 6vh, 3.75rem);
-}
-
 .tool-section-title {
   font-size: 1.625rem;
   font-weight: 700;
@@ -884,8 +904,8 @@ a:hover {
   background: var(--seafoam);
 }
 
-/* Pause lights sits with Your devices and Sign out, across from the name. On
-   a phone it shares the name's row and they drop beneath it. */
+/* Pause lights comes before the links and Sign out. On a phone the links
+   and Sign out wrap beneath the name. */
 .lobby-lights {
   margin-inline: auto 0.5rem;
 }
@@ -948,10 +968,6 @@ a:hover {
   margin-top: 0;
 }
 
-.lobby-cabinet .tool-section + .tool-section {
-  margin-top: 2.5rem;
-}
-
 .lobby-cabinet .tool-section-title {
   font-size: 1.25rem;
   font-weight: 650;
@@ -959,8 +975,6 @@ a:hover {
   border-bottom: 2px solid var(--navy);
 }
 
-/* auto-fill keeps the same columns in both sections, so Admin Tools line up
-   under Your Tools and the arrow keys move straight down them. */
 .lobby-cabinet .tool-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
   gap: 0.875rem;
@@ -1326,8 +1340,7 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
 .tool-glyph .glyph-lid,
 .tool-glyph .glyph-page,
 .tool-glyph .glyph-rings,
-.tool-glyph .glyph-dot,
-.tool-glyph .glyph-gear {
+.tool-glyph .glyph-dot {
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -1588,8 +1601,7 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
   }
 }
 
-/* A laptop's browser window is often shorter than 50rem. There the sign gives
-   up some height, so Admin Tools start nearer the fold. */
+/* Keep more of the collection in view on a short screen. */
 @media (max-height: 50rem) {
   .lobby-cabinet .lobby-intro {
     padding-block: 0.75rem 1rem;
@@ -2367,6 +2379,42 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
   font-weight: 600;
 }
 
+.soccer-count {
+  margin-top: 0.5rem;
+}
+
+.soccer-card-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.soccer-card-toggle-label {
+  min-width: 0;
+  letter-spacing: inherit;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.soccer-card:has(.soccer-card-toggle[aria-expanded="false"]) {
+  padding-block: 0.875rem;
+}
+
+.soccer-card-toggle-meta {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
 .soccer-help {
   max-width: 60ch;
   margin-top: 0.35rem;
@@ -2735,6 +2783,10 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
   margin-top: 0.5rem;
 }
 
+.soccer-view + .soccer-hint {
+  text-wrap: balance;
+}
+
 .soccer-view-option {
   min-height: 2.75rem;
   padding: 0.5rem 0;
@@ -2755,21 +2807,57 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
 @media (hover: hover) {
   .soccer-view-option[aria-pressed="false"]:hover,
   .soccer-option:hover:not(:has(input:disabled)) .soccer-option-name,
-  .soccer-team-toggle:hover .soccer-team-name {
+  .soccer-team-toggle:hover .soccer-team-name,
+  .soccer-card-toggle:hover .soccer-card-toggle-label,
+  .soccer-disclosure:hover span {
     text-decoration: underline;
     text-decoration-thickness: 0.09em;
     text-underline-offset: 0.22em;
   }
 }
 
+.soccer-teams {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border-bottom: 1.5px solid var(--navy);
+  list-style: none;
+}
+
 .soccer-team {
-  margin-top: 1rem;
   border-top: 1.5px solid var(--navy);
 }
 
+.soccer-teams > .soccer-team > .soccer-notice {
+  margin: 0 0 0.75rem;
+}
+
+.soccer-teams > .soccer-team > div > .soccer-hint {
+  margin-bottom: 0.5rem;
+}
+
+.soccer-team-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.soccer-team-row .soccer-remove {
+  border-inline-start: 1px solid color-mix(in srgb, var(--navy) 30%, transparent);
+  border-radius: 0;
+}
+
 .soccer-team-heading {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   font: inherit;
+}
+
+.soccer-team-static {
+  display: grid;
+  align-content: center;
+  min-height: 3rem;
+  padding: 0.6rem 0;
 }
 
 .soccer-team-toggle {
@@ -2798,15 +2886,32 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
 
 .soccer-team-summary {
   grid-column: 1;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.125rem;
+  overflow: clip;
+  overflow-wrap: anywhere;
   font-size: 0.9375rem;
+}
+
+.soccer-team-summary > span {
+  position: relative;
+}
+
+.soccer-team-summary > span + span::before {
+  position: absolute;
+  inset-inline-start: -0.7rem;
+  content: "·" / "";
+  font-weight: 700;
 }
 
 .soccer-team-toggle .soccer-icon {
   grid-area: 1 / 2 / span 2;
   font-size: 1.125rem;
-  transition: transform 200ms var(--ease-out);
 }
 
+.soccer-card-toggle[aria-expanded="true"] .soccer-icon,
+.soccer-disclosure[aria-expanded="true"] .soccer-icon,
 .soccer-team-toggle[aria-expanded="true"] .soccer-icon {
   transform: rotate(180deg);
 }
@@ -2888,6 +2993,44 @@ label.soccer-game {
 }
 
 /* Delivery */
+
+.soccer-deliver :is(p, li) a,
+.soccer-card:has(#teams-title) .soccer-notice a {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  max-width: 100%;
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+
+.soccer-chosen[data-chosen] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1.5px solid var(--navy);
+}
+
+.soccer-chosen-current {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.soccer-chosen-value {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.soccer-change {
+  flex: none;
+  min-width: 2.75rem;
+}
 
 .soccer-choice {
   min-width: 0;
@@ -3121,9 +3264,9 @@ label.soccer-game {
   }
 }
 
-/* Wide screens: Find a team, Selected teams and Games on the left, the rest
-   on the right, each column packed to its top. A phone reads the same order
-   straight down. */
+/* Wide screens: Find a team and Selected teams on the left, the rest on the
+   right, each column packed to its top. A phone reads the same order straight
+   down. */
 @media (min-width: 64rem) {
   .soccer-flow {
     max-width: 72rem;
@@ -3145,11 +3288,6 @@ label.soccer-game {
 
   .soccer-flow[data-columns] .soccer-options-calendars {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* Get your calendar is beside Selected teams here, in the other column. */
-  .soccer-flow[data-columns] .soccer-jump {
-    display: none;
   }
 }
 
@@ -3222,6 +3360,56 @@ label.soccer-game {
   max-width: var(--page-max);
   margin: 0 auto;
   padding: clamp(2rem, 4.5vh, 3rem) var(--gutter) clamp(2.5rem, 6vh, 4rem);
+}
+
+.mc-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+}
+
+.mc-views {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 2px solid var(--navy);
+  border-radius: 0.875rem;
+  background: var(--seafoam-light);
+}
+
+.mc-views a {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  padding: 0.375rem min(1.25rem, 3vw);
+  border-radius: 0.6875rem;
+  font: 600 1rem/1.25 var(--font-display);
+  text-decoration: none;
+}
+
+.mc-views a[aria-selected="true"] {
+  background: var(--navy);
+  color: var(--seafoam-light);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.mc-views a[aria-selected="false"]:hover {
+  background: var(--limb);
+}
+
+.mc-views a:focus-visible {
+  outline-offset: 4px;
+}
+
+@media (max-width: 48rem) {
+  .mc-views {
+    width: 100%;
+  }
+
+  .mc-heading:has(.mc-views) ~ #view-admin .mca-lead {
+    display: none;
+  }
 }
 
 .mc-title {
@@ -3963,130 +4151,6 @@ label.soccer-game {
 
   .mcg-track > span {
     background: Highlight;
-  }
-}
-
-/* Pass the Build: the goals' card with a note in it. */
-:where(.mc-notes) :is(h4, p) {
-  margin: 0;
-}
-
-.mcn-lead {
-  margin-top: 0.375rem;
-  text-wrap: pretty;
-}
-
-/* An open form doesn't stretch the other worlds' cards. */
-.mc-notes > .mc-goals-grid {
-  align-items: start;
-}
-
-.mcn-failed {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 1rem;
-  margin-top: 1rem;
-  font-weight: 600;
-}
-
-.mcn-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 0.875rem;
-  padding: 1.25rem;
-}
-
-/* A Member's own words, which can be one long word. */
-.mcn-changed,
-.mcn-next > p {
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.mcn-changed {
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-.mcn-next > h4 {
-  font-family: var(--font-display);
-  font-size: 1.0625rem;
-  font-weight: 700;
-}
-
-.mcn .mcg-stamp {
-  margin-top: 0;
-}
-
-.mcn-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  padding-top: 1rem;
-  border-top: 1.5px solid var(--navy);
-}
-
-.mcn-field {
-  display: grid;
-  gap: 0.375rem;
-}
-
-.mcn-field textarea {
-  width: 100%;
-  min-width: 0;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.875rem;
-  border: 2px solid var(--navy);
-  border-radius: 0.75rem;
-  background: var(--seafoam-light);
-  color: var(--navy);
-  caret-color: var(--navy);
-  font: 400 1.0625rem/1.45 var(--font-body);
-  resize: vertical;
-}
-
-.mcn-field textarea:focus-visible,
-.mcn-problem:focus-visible {
-  outline: 3px solid var(--navy);
-  outline-offset: 3px;
-}
-
-.mcn-field textarea[aria-invalid="true"] {
-  border-width: 3.5px;
-}
-
-.mcn :is(.mcx-error, .mcn-problem) {
-  margin-top: 0;
-}
-
-.mcn-hint {
-  margin: 0;
-  font-size: 0.875rem;
-}
-
-.mcn-room {
-  font-size: 0.875rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.mcn-acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0.75rem 1rem;
-}
-
-.mcn-acts .quiet-button {
-  max-width: 100%;
-  line-height: 1.2;
-}
-
-@media (max-width: 30rem) {
-  .mcn-body {
-    padding-inline: 0.875rem;
   }
 }
 
@@ -5049,7 +5113,7 @@ label.soccer-game {
   scroll-margin-top: 1rem;
 }
 
-:root:has(.mca-jump) {
+:root:has(#view-admin:not([hidden]) .mca-jump) {
   scroll-padding-top: var(--mca-nav-height, 0);
 }
 
@@ -5066,7 +5130,7 @@ label.soccer-game {
   overflow-wrap: anywhere;
 }
 
-:root:has(.mca-picker):has(.mca-outcome) {
+:root:has(#view-admin:not([hidden]) .mca-picker):has(.mca-outcome) {
   scroll-padding-bottom: calc(min(6rem, 25dvh) + 2rem + 4px);
 }
 
@@ -5282,7 +5346,7 @@ label.soccer-game {
   container-type: inline-size;
 }
 
-.mc-admin .page-header-inner {
+.mc-admin:has(#view-admin:not([hidden])) .page-header-inner {
   max-width: min(var(--page-max), var(--mc-admin-width) + 2 * var(--gutter));
   margin-inline-start: max(0px, (100% - var(--page-max)) / 2);
 }
@@ -5809,17 +5873,17 @@ label.soccer-game {
 /* A control waiting on another change, or with nothing to send yet, dims
    and takes no press; the one whose change is on its way keeps its full
    strength and says to wait. */
-.mcx [aria-disabled="true"],
-.mcx label:has(> input[aria-disabled="true"]) {
+:is(.mcx, .fd-group) [aria-disabled="true"],
+:is(.mcx, .fd-group) label:has(> input[aria-disabled="true"]) {
   cursor: not-allowed;
 }
 
-.mcx [aria-disabled="true"]:where(:not([role="switch"])) {
+:is(.mcx, .fd-group) [aria-disabled="true"]:where(:not([role="switch"])) {
   opacity: 0.7;
 }
 
-.mcx [data-busy],
-.mcx label:has(> input[data-busy]) {
+:is(.mcx, .fd-group) [data-busy],
+:is(.mcx, .fd-group) label:has(> input[data-busy]) {
   opacity: 1;
   cursor: progress;
 }
@@ -6198,10 +6262,11 @@ label.soccer-game {
   margin-top: 0;
 }
 
-/* Lobby Admin's live regions stay in the accessibility tree while they are
-   empty, so what they say next is read out, and take no room until then:
-   out of the grid, they leave no gap in a row or under Add Member. */
-.lobby-admin :is(.mcx-said, .la-added > p, .la-copy > p)[role="status"]:empty {
+/* The live regions of Lobby Admin and the group's settings stay in the
+   accessibility tree while they are empty, so what they say next is read out,
+   and take no room until then: out of the grid, they leave no gap in a row or
+   under Add Member. */
+:is(.lobby-admin, .fd-group) :is(.mcx-said, .la-added > p, .la-copy > p)[role="status"]:empty {
   display: block;
   position: absolute;
   width: 1px;
@@ -6229,7 +6294,7 @@ label.soccer-game {
   text-wrap: balance;
 }
 
-/* The Tools, in The VIP Lobby's sections: Your Tools, then Admin Tools.
+/* Lobby Admin groups the boxes under Your Tools and Admin Tools.
    Where a row is narrow, as on a phone or beside the list, each section's
    name sits over its boxes two to a line, a long name wrapping under its
    box, or one to a line where larger text leaves no room for two. Where
@@ -7582,10 +7647,6 @@ label.soccer-game {
   }
 }
 
-/* ---------- Foundry: Check availability beside Join in Foundry, so the
-   status stays in view next to the way in. Its tabletop illustration and
-   shared Tool details are in ToolWorlds.css. ---------- */
-
 .fd-main {
   width: 100%;
   max-width: var(--page-max);
@@ -7618,11 +7679,14 @@ label.soccer-game {
 }
 
 .fd-workspace {
+  --stage-pad: clamp(1.25rem, 3vw, 2.5rem);
+  --status-height: 18rem;
+  --entry-height: 12rem;
   display: grid;
-  grid-template-columns: 24rem minmax(0, 1fr);
-  gap: 2rem 4rem;
-  align-items: start;
-  margin-top: 2.25rem;
+  grid-template-columns: minmax(calc(17rem + var(--stage-pad)), 1fr) minmax(0, 1.12fr);
+  grid-template-rows: [status] auto [entry] auto [instructions] auto;
+  column-gap: clamp(1.25rem, 4vw, 4rem);
+  margin-top: clamp(1rem, 2.5vw, 2rem);
 }
 
 .fd-section-title {
@@ -7632,14 +7696,42 @@ label.soccer-game {
   line-height: 1.1;
 }
 
-/* The status card: the state in the menu lettering, the biggest words on
-   the page after the title, then when it was checked and what it means. */
-.fd-card {
-  margin-top: 1rem;
-  padding: 1.5rem 1.5rem 1.625rem;
+.fd-card,
+.fd-workspace::before {
   border: 2px solid var(--navy);
   border-radius: 1rem;
   background: var(--card);
+}
+
+.fd-card {
+  margin-top: 1rem;
+  padding: 1.5rem 1.5rem 1.625rem;
+}
+
+.fd-workspace::before {
+  content: "";
+  grid-area: 1 / 1 / instructions / -1;
+}
+
+.fd-check {
+  grid-area: status / -2;
+  margin: var(--stage-pad) var(--stage-pad) 0 0;
+}
+
+.fd-status {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--status-height);
+}
+
+.fd-join {
+  display: grid;
+  grid-template: subgrid / subgrid;
+  grid-area: entry / 1 / -1 / -1;
+}
+
+.fd-instructions {
+  grid-area: 2 / 1 / 3 / -1;
 }
 
 .fd-state {
@@ -7647,7 +7739,7 @@ label.soccer-game {
   align-items: flex-start;
   gap: 0.75rem;
   font-family: var(--font-display);
-  font-size: min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 12.75vw);
+  font-size: clamp(2.5rem, 3.4vw, 2.875rem);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
@@ -7656,24 +7748,6 @@ label.soccer-game {
 
 .fd-state:focus-visible {
   outline-offset: 6px;
-}
-
-/* Until the first answer, the card keeps the room that answer takes in the
-   usual states, so Check again and what follows the card stay put when it
-   lands: a state of two lines, when it was checked and the meaning, and on
-   Foundry Admin Start Foundry. A state on one line, or Stop Foundry in
-   place of Start, leaves the card a line or so shorter. On Foundry Admin
-   the host's times add their lines when they come. */
-.fd-state-checking {
-  min-height: 2.1em;
-}
-
-.fd-answer-pending {
-  min-height: 8.875rem;
-}
-
-.fd-answer-pending-admin {
-  min-height: 10.675rem;
 }
 
 .fd-mark {
@@ -7720,6 +7794,7 @@ label.soccer-game {
 }
 
 .fd-message {
+  max-width: 52ch;
   margin-top: 0.375rem;
   font-size: 1.0625rem;
   font-weight: 600;
@@ -7727,7 +7802,7 @@ label.soccer-game {
   text-wrap: pretty;
 }
 
-/* When the host came on and when it will stop by itself, on Foundry Admin:
+/* When the host came on and when it will stop by itself, for admins:
    facts like the time above the meaning line, so they are set the same. */
 .fd-host-times {
   margin-top: 0.75rem;
@@ -7742,19 +7817,13 @@ label.soccer-game {
   margin-top: 0.25rem;
 }
 
-/* A text link, not a button face: it goes to the page that starts Foundry
-   and starts nothing itself. It keeps a full touch target. */
-.fd-admin-link {
+.fd-actions {
   display: flex;
-  align-items: center;
-  width: fit-content;
-  min-height: 2.75rem;
-  margin-top: 0.25rem;
-  font-weight: 600;
-}
-
-.fd-again {
-  margin-top: 1.375rem;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 1rem 0.75rem;
+  margin-top: auto;
+  padding-top: 1rem;
 }
 
 .fd-rechecked {
@@ -7769,8 +7838,13 @@ label.soccer-game {
    stopped, when Open Foundry has dropped to its quiet face. Stop Foundry is
    quiet and asks before it acts: the question and its two answers take the
    button's place, and a refusal stands above the control as a notice. */
-.fd-change {
-  margin-top: 1.375rem;
+.fd-change:not(:has(.fd-stop:only-child)) {
+  width: 100%;
+}
+
+.fd-change .confirm {
+  padding-top: 0.5rem;
+  gap: 1.375rem;
 }
 
 .fd-start {
@@ -7793,22 +7867,20 @@ label.soccer-game {
   text-wrap: pretty;
 }
 
-.fd-change + .fd-again {
-  margin-top: 1rem;
-}
-
 /* The way in. The custard Open Foundry fills the column; the quiet one is
    only as wide as its words, so it never reads as the thing to press. Both
    keep one height, so the column never jumps as the status changes. */
 .fd-open-area {
+  grid-area: 1 / -2;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   justify-items: start;
   gap: 1rem;
-  margin-top: 1rem;
-  padding: 1.5rem;
-  border: 2px solid var(--navy);
-  border-radius: 1rem;
-  background: var(--card);
+  min-height: var(--entry-height);
+  margin: 1.25rem var(--stage-pad) var(--stage-pad) 0;
+  padding-top: 1.25rem;
+  border-top: 1.5px solid var(--navy);
 }
 
 .fd-open {
@@ -7853,14 +7925,6 @@ label.soccer-game {
   overflow-wrap: anywhere;
 }
 
-/* Open Foundry's place, kept until the first answer says what goes there,
-   as tall as the place Open Foundry and its address take when it comes.
-   It draws nothing, so an empty frame never reads as something missing. */
-.fd-open-pending {
-  min-height: 9.375rem;
-  visibility: hidden;
-}
-
 .fd-caveat {
   max-width: 44ch;
   font-weight: 600;
@@ -7870,38 +7934,24 @@ label.soccer-game {
 
 .fd-no-link {
   max-width: 34rem;
-  margin-top: 1rem;
-  padding: 0.75rem 1.25rem;
-  border: 2px solid var(--navy);
-  border-radius: 1rem;
-  background: var(--seafoam-light);
-  font-weight: 600;
-  line-height: 1.4;
-  text-wrap: pretty;
-}
-
-/* Foundry Admin's For players: one quiet line with a link in it. */
-.fd-players p {
-  max-width: 44ch;
-  margin-top: 1rem;
   font-weight: 600;
   line-height: 1.4;
   text-wrap: pretty;
 }
 
 .fd-steps-title {
-  margin-top: 2.25rem;
+  margin-top: 2rem;
   font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 600;
+  font-size: 1.5rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.2;
 }
 
 .fd-steps {
   display: grid;
-  gap: 0.9rem;
-  max-width: 60ch;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.875rem;
   margin: 1rem 0 0;
   padding-left: 0;
   list-style: none;
@@ -7910,13 +7960,132 @@ label.soccer-game {
 
 .fd-boundary {
   display: grid;
-  gap: 0.5rem;
-  max-width: 40rem;
-  margin-top: 1.5rem;
-  padding-top: 1.1rem;
-  border-top: 1.5px solid var(--navy);
+  gap: 0.375rem;
+  margin-top: 1.25rem;
   font-size: 1rem;
   text-wrap: pretty;
+}
+
+/* The party strip, directly before the recap: one tile per member in
+   export order, with companions smaller under a hairline rule. Flat
+   card-mint tiles with 2px navy outlines, no shadow and no custard. */
+.fd-party {
+  margin-top: 3rem;
+}
+
+.fd-party-as-of {
+  margin-top: 0.375rem;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
+.fd-party-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0.875rem;
+  align-items: start;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fd-party-tile {
+  min-width: 0;
+  padding: 1rem;
+  border: 2px solid var(--navy);
+  border-radius: 1rem;
+  background: var(--card);
+}
+
+.fd-party-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.fd-party-frame {
+  flex: none;
+  display: block;
+  overflow: hidden;
+  border: 2px solid var(--navy);
+  background: var(--seafoam-light);
+  color: var(--navy);
+}
+
+.fd-party-frame-member {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 0.625rem;
+}
+
+.fd-party-frame-companion {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.4rem;
+}
+
+.fd-party-portrait,
+.fd-party-placeholder {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fd-party-portrait {
+  object-fit: cover;
+}
+
+.fd-party-who {
+  min-width: 0;
+  flex: 1;
+}
+
+.fd-party-name {
+  font-family: var(--font-display);
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.fd-party-summary {
+  margin-top: 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.fd-party-companions {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.875rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1.5px solid var(--navy);
+  list-style: none;
+}
+
+.fd-party-companion {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.fd-party-companion-name {
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 /* The recap, under the way in: the group's card, then the writer's part. The
@@ -7935,6 +8104,11 @@ label.soccer-game {
 
 .fd-recap-ended {
   margin-top: 1.5rem;
+}
+
+.fd-group {
+  max-width: 44rem;
+  overflow-wrap: anywhere;
 }
 
 .fd-recap-card {
@@ -8068,11 +8242,6 @@ label.soccer-game {
 }
 
 @media (max-width: 64rem) {
-  .fd-workspace {
-    grid-template-columns: 20rem minmax(0, 1fr);
-    gap: 2rem 2.25rem;
-  }
-
   .fd-recap-desk {
     column-gap: 2.25rem;
   }
@@ -8082,28 +8251,154 @@ label.soccer-game {
   }
 }
 
-/* A phone gets one sequence: Check availability, then Join in Foundry. */
-@media (max-width: 45rem) {
+@media (width < 75rem) {
   .fd-workspace {
+    --status-height: 23rem;
+    --entry-height: 15rem;
+  }
+
+  .fd-stop,
+  .fd-again {
+    padding-inline: 0.875rem;
+  }
+
+  .fd-check:has(.fd-campaign) :is(.fd-campaign, .fd-message, .fd-host-times) {
+    line-height: 1.25;
+  }
+
+  .fd-host-times {
+    margin-top: 0.5rem;
+  }
+
+  .fd-host-times p + p {
+    margin-top: 0.125rem;
+  }
+}
+
+@media (width < 45rem) {
+  .fd-main {
+    padding-top: 1.25rem;
+  }
+
+  .fd-workspace,
+  .fd-steps {
     grid-template-columns: minmax(0, 1fr);
-    gap: 2.25rem;
-    margin-top: 1.75rem;
+  }
+
+  .fd-workspace {
+    --stage-pad: min(1.125rem, 5.625vw);
+    --status-height: 18.5rem;
+    grid-template-rows: auto [status] auto [entry] auto [instructions] auto;
+  }
+
+  .fd-check {
+    margin: 0 var(--stage-pad);
+  }
+
+  .fd-state {
+    font-size: min(clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem), 12.75vw);
+  }
+
+  .fd-when {
+    margin-top: 0.5rem;
+  }
+
+  .fd-actions {
+    gap: 0.75rem;
+    padding-top: 0.75rem;
   }
 
   .fd-open-area {
-    padding: 1.25rem;
+    margin: 1rem var(--stage-pad) var(--stage-pad);
+    padding-top: 1rem;
   }
 
-  .fd-open-pending {
-    min-height: 8.875rem;
+  .fd-steps {
+    gap: 0.625rem;
+  }
+}
+
+@media (width < 23rem) {
+  .fd-workspace {
+    --status-height: clamp(21.5rem, 54rem - 200vw, 34rem);
+  }
+}
+
+@media (18rem < width < 23rem) {
+  .fd-actions:has(.fd-start) {
+    flex-grow: 1;
+    align-content: space-between;
+  }
+}
+
+@media (width < 45rem) and (height <= 40rem) {
+  .fd-main {
+    padding-top: 0.75rem;
   }
 
+  .fd-workspace {
+    margin-top: 0.5rem;
+  }
+
+  .fd-when {
+    margin-top: 0.375rem;
+  }
+
+  .fd-actions {
+    padding-top: 0.625rem;
+  }
+}
+
+@media (max-width: 45rem) {
+  .fd-party,
   .fd-recap {
     margin-top: 2.25rem;
   }
 
   .fd-recap-desk {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 18rem) {
+  .fd-workspace {
+    --entry-height: 17rem;
+  }
+
+  .fd-start,
+  .fd-stop,
+  .fd-again,
+  .fd-open,
+  .fd-tell .tell-action {
+    padding-inline: 0.5rem;
+  }
+}
+
+/* Stack member portraits over names at very large text sizes so long names
+   use the full card width without overflowing. */
+@media (max-width: 18rem) {
+  .fd-party-tile {
+    padding-inline: 0.5rem;
+  }
+
+  .fd-party-head {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .fd-party-frame-member {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+
+  .fd-party-companion {
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .fd-party-frame-companion {
+    width: 1.75rem;
+    height: 1.75rem;
   }
 }
 
@@ -8258,6 +8553,7 @@ label.soccer-game {
 .soccer-switch {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.625rem;
   min-height: 2.75rem;
@@ -8275,12 +8571,21 @@ label.soccer-game {
 }
 
 .soccer-switch-name {
-  flex: 1;
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.25;
   text-wrap: balance;
+}
+
+.soccer-switch-control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: inherit;
 }
 
 .soccer-switch-track {
@@ -8397,6 +8702,35 @@ label.soccer-game {
   line-height: 1.25;
   white-space: nowrap;
   pointer-events: none;
+}
+
+.soccer-disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  font: 600 0.9375rem/1.3 var(--font-display);
+  text-align: left;
+  cursor: pointer;
+}
+
+.soccer-disclosure span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.soccer-disclosure .soccer-icon {
+  font-size: 1rem;
+}
+
+.soccer-disclosure-body > .soccer-hint:first-child {
+  margin-top: 0.25rem;
 }
 
 /* A phone at a large text size, or zoomed in: under 18rem cards and buttons
@@ -8517,13 +8851,13 @@ label.soccer-game {
   }
 }
 
-.signout-devices {
+.signout-link {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
 }
 
-.lobby-cabinet .lobby-header .signout-devices {
+.lobby-cabinet .lobby-header .signout-link {
   color: var(--seafoam-light);
 }
 

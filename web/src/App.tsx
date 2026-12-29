@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLatestRead } from "./useLatestRead";
 import { fetchGlance, NO_LINES } from "./glance";
 import { fetchMe } from "./me";
 import { PAGES } from "./pages";
@@ -12,15 +13,16 @@ import { VisitorWelcome } from "./Welcome";
 // new view's heading.
 type View = ({ kind: "welcome"; notice?: SignInNotice } | { kind: "lobby"; lobby: LobbyState }) & { refocus?: boolean };
 
-// The server sends this checking state, rather than the public welcome, when
-// the request carried a Sign-in session cookie (ADR 0003). Only the answer
-// from /api/me ever puts private Tool names on screen.
+// The server sends this checking state at /vip, rather than the public welcome
+// at /lobby, when the request carried a Sign-in session cookie (ADR 0003). Only
+// the answer from /api/me ever puts private Tool names on screen.
 export function App() {
   const [view, setView] = useState<View>({ kind: "lobby", lobby: { kind: "checking" } });
 
   // Only the newest access check may update the screen: an older answer
   // arriving late must not restore Tools a newer check has removed.
-  const latestCheck = useRef(0);
+  const identity = useLatestRead();
+  const glance = useLatestRead();
   const problem = useRef<HTMLDivElement>(null);
 
   // The sign-in outcome the address arrived with, kept for the first access
@@ -29,10 +31,11 @@ export function App() {
   const arrived = useRef<SignInNotice | undefined>(undefined);
 
   const check = useCallback(async () => {
-    const id = ++latestCheck.current;
+    glance.cancel();
+    const signal = identity.start();
     try {
-      const me = await fetchMe();
-      if (id !== latestCheck.current) return;
+      const me = await fetchMe(signal);
+      if (signal.aborted) return;
       const held = document.activeElement;
       const refocus = problem.current?.contains(held) === true || held?.closest(".week-sheet") != null;
       const notice = arrived.current;
@@ -57,7 +60,7 @@ export function App() {
         setView({ kind: "welcome", notice, refocus });
       }
     } catch {
-      if (id !== latestCheck.current) return;
+      if (signal.aborted) return;
       // A failed check is never shown as an empty collection, and earlier
       // results are dropped rather than presented as still confirmed. Every
       // failure after the first counts, a check on coming back to the page
@@ -67,7 +70,7 @@ export function App() {
         return { kind: "lobby", lobby: { kind: "failed", retrying: false, retries: before } };
       });
     }
-  }, []);
+  }, [identity, glance]);
 
   // Retry stays focusable while it checks (aria-disabled, not disabled), so
   // a second press while one is on its way does nothing. Its "Checked just
@@ -83,7 +86,7 @@ export function App() {
   // First load: any sign-in outcome is taken off the address and kept for the
   // answer, and the server is asked who this is.
   useEffect(() => {
-    arrived.current = takeSignInNotice();
+    arrived.current ??= takeSignInNotice();
     void check();
   }, [check]);
 
@@ -94,21 +97,29 @@ export function App() {
   const collection = view.kind === "lobby" && view.lobby.kind === "ready" ? view.lobby.collection : null;
   useEffect(() => {
     if (!collection) return;
-    const id = latestCheck.current;
-    void fetchGlance().then((lines) => {
-      if (id !== latestCheck.current) return;
+    const signal = glance.start();
+    void fetchGlance(signal).then((lines) => {
+      if (signal.aborted) return;
       setView((was) =>
         was.kind === "lobby" && was.lobby.kind === "ready" ? { kind: "lobby", lobby: { ...was.lobby, lines } } : was,
       );
     });
-  }, [collection]);
+    return glance.cancel;
+  }, [collection, glance]);
 
   // Grants can change while the page sits open; re-check when it is shown again.
   const inLobby = view.kind === "lobby";
   useEffect(() => {
     if (!inLobby) return;
     const onVisible = () => {
-      if (document.visibilityState === "visible") void check();
+      if (document.visibilityState !== "visible") return;
+      // Keep the tiles and their lines while the header waits for fresh access.
+      setView((was) =>
+        was.kind === "lobby" && was.lobby.kind === "ready"
+          ? { kind: "lobby", lobby: { ...was.lobby, rechecking: true } }
+          : was,
+      );
+      void check();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
@@ -116,6 +127,11 @@ export function App() {
 
   useEffect(() => {
     document.title = PAGES[view.kind === "lobby" ? "checking" : "welcome"].title;
+    // A failed session deletion leaves the cookie in place. A new request
+    // for /lobby would then redirect back to /vip.
+    if (view.kind === "welcome") {
+      window.history.replaceState(null, "", "/lobby" + window.location.search + window.location.hash);
+    }
   }, [view.kind]);
 
   // Runs in the commit that takes the problem block or the sheet away. A sheet

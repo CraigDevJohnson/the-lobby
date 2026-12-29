@@ -40,9 +40,9 @@
 // strong read and does not ask for one shows it here.
 //
 // It keeps a Member record, and an address in another record's key, email,
-// owner, members or writer, only for an address that ends in .test, so a real
-// person's address cannot become a Member's in a run. What counts is the
-// record a write would leave, however it is written.
+// owner, members, writer or publisher, only for an address that ends in .test,
+// so a real person's address cannot become a Member's in a run. What counts is
+// the record a write would leave, however it is written.
 //
 // Anything else is refused with a ValidationException that says the stand-in
 // does not implement it, and logged. That is on purpose: a change to the
@@ -530,11 +530,13 @@ function mayBeKept(record) {
     if (record[name] && typeof record[name].S === "string" && !ADDRESS.test(record[name].S)) throw real();
   }
   // A managed list's co-editors or a recap's group, each a generation and an
-  // address, and the group's writer, who is one of the same.
+  // address, and the group's writer and its card's publisher, who are the same.
   for (const member of (record.members && record.members.SS) || []) {
     if (!ADDRESS.test(member.slice(member.lastIndexOf("#") + 1))) throw real();
   }
-  if (record.writer && !ADDRESS.test(String(record.writer.S).replace(/^.*#/s, ""))) throw real();
+  for (const name of ["writer", "publisher"]) {
+    if (record[name] && !ADDRESS.test(String(record[name].S).replace(/^.*#/s, ""))) throw real();
+  }
 }
 
 // One write, read into what it checks and what it does. Nothing is changed

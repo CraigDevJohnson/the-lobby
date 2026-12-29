@@ -142,11 +142,9 @@ func TestDailyGoogleCarriesManualNextSessionChoice(t *testing.T) {
 	}
 }
 
-// The same as TestDailyUpdatesAMemberAtTheLimitAndTheNext, for Google.
-func TestDailyGoogleUpdatesAMemberAtTheLimitAndTheNext(t *testing.T) {
-	m, g := googleDailySite(t)
+func (m *memberSite) anotherGoogle(t *testing.T, email string) {
+	t.Helper()
 	ctx := t.Context()
-	const email = "zoe@example.com"
 	settings, _ := m.tool.GoogleSettings(ctx)
 	sealed, err := google.Seal(settings.Key, email, "refresh-1")
 	if err != nil {
@@ -157,10 +155,18 @@ func TestDailyGoogleUpdatesAMemberAtTheLimitAndTheNext(t *testing.T) {
 	_ = m.store.PutMember(ctx, store.Member{Email: email, Tools: []string{Grant}})
 	_ = m.store.PutGoogle(ctx, c)
 	_ = m.store.PutSoccer(ctx, store.Soccer{Email: email, Teams: []store.RememberedTeam{{Name: "ROVERS", TeamIDs: []string{"111111"}}}})
+}
+
+// The same as TestDailyUpdatesAMemberAtTheLimitAndTheNext, for Google.
+func TestDailyGoogleUpdatesAMemberAtTheLimitAndTheNext(t *testing.T) {
+	m, g := googleDailySite(t)
+	ctx := t.Context()
+	const email = "zoe@example.com"
+	m.anotherGoogle(t, email)
 	_ = m.store.PutSoccer(ctx, store.Soccer{Email: memberEmail, Teams: atTheLimit()})
 
 	want := m.postsTheMost(t)
-	c = runGoogle(t, m)
+	c := runGoogle(t, m)
 	next, err := m.store.GetGoogle(ctx, email)
 	if err != nil || len(g.events[familyCalendar]) != len(want) {
 		t.Fatalf("Google holds %d events, want %d (%v)", len(g.events[familyCalendar]), len(want), err)

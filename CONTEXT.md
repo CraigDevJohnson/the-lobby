@@ -1,45 +1,49 @@
 # Personal site
 
-The shared place for the Tools Craig builds for family and friends. Its public Landing page welcomes Visitors; signing in gives Members a different experience showing only the Tools they can access.
+The Lobby is where Craig shares what he builds for family and friends. The Landing page welcomes Visitors. Members sign in to open their Cabinets in The VIP Lobby.
 
 ## Language
 
 ### Site
 
 **Landing page**:
-The public front page, framed as "Welcome to The Lobby". It introduces the shared place rather than presenting a catalog of Tools.
+The public front page at `/lobby`, framed as "Welcome to The Lobby". It introduces the site without listing its Cabinets (ADR 0024).
 _Avoid_: Portfolio, home page
 
 **The VIP Lobby**:
-The signed-in experience, which shows only the Tools a Member has access to. Craig confirmed the name on 2026-10-07.
+The signed-in experience at `/vip` (ADR 0024). Craig confirmed the name on 2026-10-07. The VIP Lobby is the arcade. Each Member sees one collection of the destinations they can open, always including Let's Plan Soccer (#442). The heading is **Your Cabinets** (#443).
 
-**Tool**:
-Anything the site offers for someone to use.
-_Avoid_: App, project
+**Cabinet**:
+One destination in The VIP Lobby, such as Foundry or Wish Lists. Each tile opens a Cabinet. The frame around all the tiles is part of the artwork. Craig chose Cabinet on 2026-12-26 (#338) for everything people read or hear, including screen reader labels, invitations and Privacy. The wording change (#443) leaves the stored `tools` key, grant names and server-side access checks unchanged.
+_Avoid_: Tool, App, Project (in anything a Visitor or Member reads or hears)
+
+**Admin access**:
+Permission to manage a Cabinet. A Member with admin access opens the same Cabinet as everyone else. Only Members with the corresponding admin grant see Start and Stop on the Foundry status card (#440) or the Admin tab in Minecraft (#441). A Member with admin access to Foundry is a Foundry Admin. They also read and write the group's recap, see its party and change its settings on the Foundry page (ADR 0027).
+_Avoid_: Admin Cabinets
 
 **Visitor**:
 Anyone using the site without being signed in.
 
 **Member**:
-A person the Owner has invited to at least one Tool. Access is granted per Tool, except that Minecraft Admin also gives Minecraft Launcher, and Foundry Admin also gives Foundry (#356).
+A person the Owner has invited to The Lobby. The Owner grants access per Cabinet. Minecraft Admin includes Minecraft access and Foundry Admin includes Foundry access. Removing admin access leaves ordinary access in place (#356).
 _Avoid_: User, account
 
 **Owner**:
-Craig, the only person who invites Members and grants access to Tools.
+Craig, the only person who invites Members and grants access to Cabinets.
 _Avoid_: Admin
 
 **Lobby Admin**:
-The Owner's page at `/lobby/admin` for inviting and removing Members, choosing the Tools each can open, and naming the recap's group and its writer, behind the `lobby-admin` grant (ADR 0013, ADR 0023). It is a Tool in Admin Tools like Minecraft Admin, not a name for the Owner.
+The Owner's page at `/lobby/admin` for inviting and removing Members, choosing their access, and naming the Foundry group, its Members, its writer, and its campaign (ADR 0013, ADR 0023, ADR 0026). Foundry Admins can change the same group on the Foundry page (ADR 0027). Lobby Admin says whether the recap has a draft or a published card and shows none of its words. Only Members with the `lobby-admin` grant see **Manage Lobby** just before **Your devices** in The VIP Lobby's header (#442). This page sits outside the collection.
 
 **Sign-in session**:
 The stretch of time during which the site keeps recognising a Member after they sign in.
-A Member sees their Sign-in sessions as devices on Your devices (`/account`), which is a page, not a Tool, and can sign out one of the others or all of them (ADR 0021).
+A Member sees their Sign-in sessions as devices on Your devices (`/account`), a page outside Your Cabinets. They can sign out one other device or all other devices (ADR 0021).
 _Avoid_: Session (on its own), login
 
 ### Soccer
 
 **Let's Plan Soccer**:
-The Tool that puts a Team's schedule in a person's calendar. It exists because the league offers no way to do this; it is unofficial and not affiliated with the league.
+The Cabinet that puts a Team's schedule in a person's calendar. It exists because the league offers no way to do this. It is unofficial and has no affiliation with the league.
 _Avoid_: Schedule Downloader
 
 **Facility**:
@@ -106,33 +110,37 @@ _Avoid_: Plugin (in anything a Member reads), addon
 
 A shared target for one World and one activity, such as mining 200 diamond ore blocks by Sunday. Progress counts each player’s gains since the starting stop. The optional leaderboard shows current usernames and scores while the goal is active. Only Members with Minecraft access can see it. Creative alone can also count blocks players place by hand.
 
-**Build note**
-
-The one short note a player leaves on a World for the next player: what changed, and an optional next step. The Launcher shows it under **Pass the Build**. Any Member with Minecraft access can read it and leave the next one in its place. Only its writer can withdraw it. It is a trial ([#246](https://github.com/CraigDevJohnson/the-lobby/issues/246)) that neither dev nor production offers.
-_Avoid_: message, comment, chat
-
 ### Foundry
 
+**Campaign name**:
+The friendly name the Owner gives a Foundry world in `FOUNDRY_CAMPAIGNS`. Anyone with Foundry access can see it on the status card while that world is open. The recap and the party need a place in the group or Foundry Admin.
+
+**Campaign**:
+The Foundry world tied to a group. The Owner chooses it on Lobby Admin, or a Foundry Admin on the Foundry page, by its Campaign name so the world ID never reaches a browser (ADR 0026, ADR 0027). Clearing the group's Campaign hides the party strip on the next read.
+
+**Party**:
+The characters and companions on a group's Foundry Party sheet, exported at shutdown and served by the Foundry backend while the host is on or off (ADR 0026). The Lobby shows each character's name, one-line summary, portrait, and companions without storing them. The group’s players and Foundry Admins see the party under the same rule as the recap (`FoundryRecap.MayRead`).
+
 **Recap**:
-The "Previously on…" card that tells one group's players where the story stood: the Foundry session, the day it was played, the last decision, the current objective and one open question (ADR 0023). The site keeps it, so it can be read while the Foundry server is off.
+The "Previously on…" card that tells one group's players and Foundry Admins where the story stood: the Foundry session, the day it was played, the last decision, the current objective and one open question (ADR 0023, ADR 0027). The site keeps it, so it can be read while the Foundry server is off.
 _Avoid_: Summary, notes, session notes
 
 **Group**:
-The Members the Owner has picked to read one recap. A Member reads it with a place in the group and Foundry access, both. There is one group now.
+The Members the Owner or a Foundry Admin has picked to read one recap and one party. A player reads them with a place in the group and Foundry access, both. A Foundry Admin needs no place. There is one group now.
 _Avoid_: Party, campaign, table
 
 **Writer**:
-The one Member the Owner has named to write a group's recap. The writer needs a place in the group and Foundry access, and Foundry Admin adds nothing. When the writer can no longer write, the site withdraws the published card.
+The one Member the Owner or a Foundry Admin has named to write a group's recap. The writer needs a place in the group and Foundry access. Foundry Admins can write the recap too, without being named (ADR 0027).
 _Avoid_: Author, editor, GM
 
 **Draft**:
-The writer's one working copy of the recap. Only the writer reads it, and saving it changes nothing that players get.
+The one working copy of a group's recap. The writer and Foundry Admins share it, and nobody else reads it. Saving it changes nothing that players get. Naming another writer or none deletes it.
 
 **Publish**:
-To give the group's players a copy of the draft. They keep that copy while the writer edits, until the writer publishes again or the card is withdrawn. A draft with an empty part cannot be published.
+To give the group's players and Foundry Admins a copy of the draft. They keep that copy while the draft changes, until someone publishes again or the card is withdrawn. A draft with an empty part cannot be published.
 
 **Withdraw**:
-To take the published card away from the players. The site keeps no copy of it, only the draft.
+To take the published card away from everyone who could read it. The site keeps no copy of it, only the draft. The site also withdraws a card itself when the Member who published it can no longer write, or when another writer or none is named (ADR 0027).
 _Avoid_: Unpublish, hide, delete
 
 ### Wish Lists
@@ -174,6 +182,10 @@ An address the list editor can give to anyone who should be able to open that wi
 **Purchase mark**
 
 A shopper's record of how many units they bought for a wish. Other shoppers see how many units have been purchased in total. The site hides purchase counts when the recipient is signed in.
+
+**Buyer key**
+
+The identifier The Lobby uses to store a purchase mark or a hold. It comes from a Member's membership and a secret kept outside the table, or from a guest's browser cookie.
 
 **Hold**
 

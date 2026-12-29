@@ -3,9 +3,9 @@
 // minecraft-admin for Minecraft Admin's. Each answer is read strictly; one
 // that isn't the site's own is a failure, never a guess.
 import { parseGoalAnswer, parseSettings, type CounterId, type GoalRead, type Settings } from "./goals.ts";
-import { pageRead, type Reply } from "./pageReads.ts";
+import { pageRead, type Reply } from "../pageReads.ts";
 
-export async function call(path: string, init?: RequestInit): Promise<Reply> {
+async function call(path: string, init: RequestInit): Promise<Reply> {
   let res: Response;
   try {
     res = await fetch(path, { credentials: "same-origin", ...init, headers: { Accept: "application/json", ...init?.headers } });
@@ -21,11 +21,11 @@ export async function call(path: string, init?: RequestInit): Promise<Reply> {
   return { status: res.status, body };
 }
 
-export const codeOf = (reply: NonNullable<Reply>) => (reply.body as { code?: unknown } | null)?.code;
+const codeOf = (reply: NonNullable<Reply>) => (reply.body as { code?: unknown } | null)?.code;
 
 // lost says whether the site's answer is that the Member is signed out or
 // without the grant, which is only ever answered with these codes.
-export function lost(reply: NonNullable<Reply>): "signed-out" | "denied" | null {
+function lost(reply: NonNullable<Reply>): "signed-out" | "denied" | null {
   const code = codeOf(reply);
   if (reply.status === 401 && code === "signed_out") return "signed-out";
   if (reply.status === 403 && code === "no_access") return "denied";
@@ -34,8 +34,8 @@ export function lost(reply: NonNullable<Reply>): "signed-out" | "denied" | null 
 
 // getGoal reads one World's goal and progress for the Launcher. It is bounded
 // to 12 seconds and never part of the status checks.
-export async function getGoal(world: string): Promise<GoalRead> {
-  const reply = await call(`/api/minecraft/goal?world=${encodeURIComponent(world)}`, { signal: AbortSignal.timeout(12_000) });
+export async function getGoal(world: string, signal?: AbortSignal): Promise<GoalRead> {
+  const reply = await pageRead(`/api/minecraft/goal?world=${encodeURIComponent(world)}`, { signal });
   if (!reply) return { kind: "failed" };
   const why = lost(reply);
   if (why) return { kind: "lost", why };
@@ -65,7 +65,7 @@ export type Change =
   | { kind: "lost"; why: "signed-out" | "denied" }
   | { kind: "unsure" };
 
-export const words = (reply: NonNullable<Reply>) => {
+const words = (reply: NonNullable<Reply>) => {
   const m = (reply.body as { message?: unknown } | null)?.message;
   return typeof m === "string" && m.length > 0 && m.length <= 600 ? m : "";
 };

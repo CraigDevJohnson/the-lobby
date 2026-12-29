@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
 	"slices"
@@ -19,6 +20,8 @@ var (
 
 	juniper = RecapMember{Email: "juniper@example.test", Generation: "j1"}
 	marlow  = RecapMember{Email: "marlow@example.test", Generation: "m1"}
+	bexley  = RecapMember{Email: "bexley@example.test", Generation: "b1"}
+	quill   = RecapMember{Email: "quill@example.test", Generation: "q1"}
 	craig   = WishEditor{Email: "owner@example.test", Generation: "o1", Need: []string{"lobby-admin"}}
 	road    = RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{marlow, juniper}, Writer: juniper}
 )
@@ -49,6 +52,7 @@ func recapPlayers() []Member {
 		{Email: "juniper@example.test", Tools: []string{"foundry", "minecraft"}, Generation: "j1"},
 		{Email: "marlow@example.test", Tools: []string{"foundry"}, Generation: "m1"},
 		{Email: "bexley@example.test", Tools: []string{"foundry"}, Generation: "b1"},
+		{Email: "quill@example.test", Tools: []string{"foundry", "foundry-admin"}, Generation: "q1"},
 	}
 }
 
@@ -141,37 +145,54 @@ func TestMissingNamesTheEmptyPartsInOrder(t *testing.T) {
 	}
 }
 
-func TestReadingAndWritingARecap(t *testing.T) {
-	r := FoundryRecap{Members: []RecapMember{juniper, marlow}, Writer: juniper}
-	for name, c := range map[string]struct {
-		who         Member
-		read, write bool
-	}{
-		"the writer":                         {Member{Email: juniper.Email, Generation: "j1", Tools: []string{"foundry"}}, true, true},
-		"the writer without Foundry":         {Member{Email: juniper.Email, Generation: "j1", Tools: []string{"foundry-admin", "lobby-admin"}}, false, false},
-		"the writer's address invited again": {Member{Email: juniper.Email, Generation: "j2", Tools: []string{"foundry"}}, false, false},
-		"a player":                           {Member{Email: marlow.Email, Generation: "m1", Tools: []string{"foundry"}}, true, false},
-		"a player with the server controls":  {Member{Email: marlow.Email, Generation: "m1", Tools: []string{"foundry", "foundry-admin"}}, true, false},
-		"a player's address invited again":   {Member{Email: marlow.Email, Generation: "m2", Tools: []string{"foundry"}}, false, false},
-		"someone outside the group":          {Member{Email: "bexley@example.test", Generation: "b1", Tools: []string{"foundry", "foundry-admin", "lobby-admin"}}, false, false},
-		"nobody":                             {Member{}, false, false},
-	} {
-		if r.MayRead(c.who) != c.read || r.MayWrite(c.who) != c.write {
-			t.Errorf("%s: reads %t, writes %t", name, r.MayRead(c.who), r.MayWrite(c.who))
+func TestWhatAMemberMayDoWithARecap(t *testing.T) {
+	const reads, writes, manages = "reads", "reads writes", "reads writes manages"
+	may := func(r FoundryRecap, m Member) string {
+		var out []string
+		for _, each := range []struct {
+			name string
+			may  bool
+		}{{"reads", r.MayRead(m)}, {"writes", r.MayWrite(m)}, {"manages", r.MayManage(m)}} {
+			if each.may {
+				out = append(out, each.name)
+			}
 		}
+		return strings.Join(out, " ")
 	}
+	holding := func(who RecapMember, tools ...string) Member {
+		return Member{Email: who.Email, Generation: who.Generation, Tools: tools}
+	}
+	inGroup := FoundryRecap{Members: []RecapMember{juniper, marlow}, Writer: juniper}
 	outside := FoundryRecap{Members: []RecapMember{marlow}, Writer: juniper}
-	if who := (Member{Email: juniper.Email, Generation: "j1", Tools: []string{"foundry"}}); outside.MayRead(who) || outside.MayWrite(who) {
-		t.Error("a writer without a place in the group reads or writes")
-	}
-	// A place given to the address's next invitation leaves the writer behind.
-	again := RecapMember{juniper.Email, "j2"}
-	moved := FoundryRecap{Members: []RecapMember{again}, Writer: juniper}
-	if who := (Member{Email: again.Email, Generation: "j2", Tools: []string{"foundry"}}); !moved.MayRead(who) || moved.MayWrite(who) {
-		t.Error("an invitation is the writer that an earlier one was")
-	}
-	if (FoundryRecap{}).MayWrite(Member{Tools: []string{"foundry"}}) {
-		t.Error("a group with no writer has one")
+	for name, c := range map[string]struct {
+		r    FoundryRecap
+		who  Member
+		want string
+	}{
+		"the writer":                              {inGroup, holding(juniper, "foundry"), writes},
+		"the writer without Foundry":              {inGroup, holding(juniper, "lobby-admin"), ""},
+		"the writer with Foundry Admin":           {inGroup, holding(juniper, "foundry", "foundry-admin"), manages},
+		"the writer's address, invited again":     {inGroup, holding(RecapMember{juniper.Email, "j2"}, "foundry"), ""},
+		"the writer without a place":              {outside, holding(juniper, "foundry"), ""},
+		"a player":                                {inGroup, holding(marlow, "foundry"), reads},
+		"a player with Lobby Admin":               {inGroup, holding(marlow, "foundry", "lobby-admin"), reads},
+		"a player with Foundry Admin":             {inGroup, holding(marlow, "foundry", "foundry-admin"), manages},
+		"a player without Foundry":                {inGroup, holding(marlow, "minecraft"), ""},
+		"a player's address, invited again":       {inGroup, holding(RecapMember{marlow.Email, "m2"}, "foundry"), ""},
+		"someone outside the group":               {inGroup, holding(bexley, "foundry"), ""},
+		"the Owner outside the group":             {inGroup, holding(bexley, "foundry", "lobby-admin"), ""},
+		"an admin outside the group":              {inGroup, holding(quill, "foundry", "foundry-admin"), manages},
+		"an admin, with nobody in the group":      {FoundryRecap{}, holding(quill, "foundry", "foundry-admin"), manages},
+		"Foundry Admin without Foundry":           {inGroup, holding(quill, "foundry-admin"), ""},
+		"the writer, Foundry Admin alone":         {inGroup, holding(juniper, "foundry-admin", "lobby-admin"), ""},
+		"nobody":                                  {inGroup, Member{}, ""},
+		"no address, in a group without a writer": {FoundryRecap{}, holding(RecapMember{}, "foundry"), ""},
+		// A place given to the address's next invitation leaves the writer behind.
+		"a player whose earlier invitation is the writer": {FoundryRecap{Members: []RecapMember{{juniper.Email, "j2"}}, Writer: juniper}, holding(RecapMember{juniper.Email, "j2"}, "foundry"), reads},
+	} {
+		if got := may(c.r, c.who); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
 	}
 }
 
@@ -196,7 +217,7 @@ func TestMemoryRecapFromTheFirstDraftToAWithdrawal(t *testing.T) {
 		t.Fatalf("a saved draft: %+v", r)
 	}
 	r = ok(m.PublishFoundryRecap(ctx, juniper, r, recapStart))
-	if r.Shown == nil || *r.Shown != session11() || !r.At.Equal(recapStart) || r.Revision != 3 || r.Standing() != RecapPublished {
+	if r.Shown == nil || *r.Shown != session11() || r.Publisher != juniper || !r.At.Equal(recapStart) || r.Revision != 3 || r.Standing() != RecapPublished {
 		t.Fatalf("published: %+v", r)
 	}
 	r = ok(m.SaveFoundryRecapDraft(ctx, juniper, r, session12()))
@@ -207,7 +228,7 @@ func TestMemoryRecapFromTheFirstDraftToAWithdrawal(t *testing.T) {
 		t.Fatalf("read back %+v, want %+v", got, r)
 	}
 	r = ok(m.WithdrawFoundryRecap(ctx, juniper, r, recapLater))
-	if r.Shown != nil || r.Draft != session12() || !r.At.Equal(recapLater) || r.Revision != 5 || r.Standing() != RecapWithdrawn {
+	if r.Shown != nil || r.Publisher != (RecapMember{}) || r.Draft != session12() || !r.At.Equal(recapLater) || r.Revision != 5 || r.Standing() != RecapWithdrawn {
 		t.Fatalf("withdrawn: %+v", r)
 	}
 	if got := m.StoredFoundryRecap(RecapGroup); !reflect.DeepEqual(got, r) {
@@ -216,27 +237,27 @@ func TestMemoryRecapFromTheFirstDraftToAWithdrawal(t *testing.T) {
 }
 
 func TestMemoryOwnerChangesTheGroup(t *testing.T) {
-	bexley := RecapMember{Email: "bexley@example.test", Generation: "b1"}
 	for name, c := range map[string]struct {
 		to               RecapGroupSettings
 		published, draft bool
 	}{
-		"another name and one more Member":        {RecapGroupSettings{"The Bell", []RecapMember{juniper, marlow, bexley}, juniper}, true, true},
-		"a player leaves":                         {RecapGroupSettings{"Lantern Road", []RecapMember{juniper}, juniper}, true, true},
-		"another writer":                          {RecapGroupSettings{"Lantern Road", []RecapMember{juniper, marlow}, marlow}, false, false},
-		"no writer":                               {RecapGroupSettings{"Lantern Road", []RecapMember{juniper, marlow}, RecapMember{}}, false, false},
-		"the writer's address, invited again":     {RecapGroupSettings{"Lantern Road", []RecapMember{juniper, marlow}, RecapMember{juniper.Email, "j2"}}, false, false},
-		"the writer leaves the group":             {RecapGroupSettings{"Lantern Road", []RecapMember{marlow}, juniper}, false, true},
-		"another writer, who is not in the group": {RecapGroupSettings{"Lantern Road", []RecapMember{juniper, marlow}, bexley}, false, false},
+		"another name and one more Member":        {RecapGroupSettings{Name: "The Bell", Members: []RecapMember{juniper, marlow, bexley}, Writer: juniper}, true, true},
+		"a player leaves":                         {RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{juniper}, Writer: juniper}, true, true},
+		"another world":                           {RecapGroupSettings{Name: "Lantern Road", World: "lantern-world", Members: []RecapMember{juniper, marlow}, Writer: juniper}, true, true},
+		"another writer":                          {RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{juniper, marlow}, Writer: marlow}, false, false},
+		"no writer":                               {RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{juniper, marlow}}, false, false},
+		"the writer's address, invited again":     {RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{juniper, marlow}, Writer: RecapMember{juniper.Email, "j2"}}, false, false},
+		"the writer leaves the group":             {RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{marlow}, Writer: juniper}, false, true},
+		"another writer, who is not in the group": {RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{juniper, marlow}, Writer: bexley}, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, ok := context.Background(), must(t)
 			m, before := publishedRecap(t)
 			after := ok(m.SetFoundryRecapGroup(ctx, craig, before, c.to, recapLater))
 			want := before
-			want.Name, want.Members, want.Writer, want.Revision = c.to.Name, recapMemberSet(c.to.Members), c.to.Writer, before.Revision+1
+			want.Name, want.World, want.Members, want.Writer, want.Revision = c.to.Name, c.to.World, recapMemberSet(c.to.Members), c.to.Writer, before.Revision+1
 			if !c.published {
-				want.Shown, want.At = nil, recapLater
+				want.Shown, want.Publisher, want.At = nil, RecapMember{}, recapLater
 			}
 			if !c.draft {
 				want.Draft = RecapCard{}
@@ -275,7 +296,7 @@ func TestMemoryTakingFoundryAwayWithdrawsTheWritersCard(t *testing.T) {
 
 	replace(juniper.Email, "foundry-admin")
 	want := before
-	want.Shown, want.At, want.Revision = nil, recapNow, before.Revision+1
+	want.Shown, want.Publisher, want.At, want.Revision = nil, RecapMember{}, recapNow, before.Revision+1
 	if got := m.StoredFoundryRecap(RecapGroup); !reflect.DeepEqual(got, want) {
 		t.Fatalf("the store keeps %+v, want %+v", got, want)
 	}
@@ -285,6 +306,7 @@ func TestMemoryTakingFoundryAwayWithdrawsTheWritersCard(t *testing.T) {
 
 	// The draft waits for the writer to get Foundry back, and the card does not.
 	replace(juniper.Email, "foundry")
+	want.Revision++
 	if got := ok(m.GetFoundryRecap(ctx, RecapGroup)); !reflect.DeepEqual(got, want) {
 		t.Errorf("with Foundry back: %+v, want %+v", got, want)
 	}
@@ -308,6 +330,207 @@ func TestMemoryTakingFoundryAwayWithdrawsTheWritersCard(t *testing.T) {
 	replace(juniper.Email, "foundry")
 	if _, err := m.SaveFoundryRecapDraft(ctx, juniper, before, session11()); !errors.Is(err, ErrConflict) {
 		t.Errorf("a save from before Foundry was taken: %v, want %v", err, ErrConflict)
+	}
+}
+
+func TestMemoryACardGoesDownWithItsPublisher(t *testing.T) {
+	ctx := context.Background()
+	const player, admin = "foundry", "foundry foundry-admin"
+	type site struct {
+		tools   func(who RecapMember, tools string)
+		remove  func(who RecapMember)
+		publish func(by RecapMember)
+		group   func(writer RecapMember, members ...RecapMember)
+	}
+	for name, c := range map[string]struct {
+		before func(site)
+		change func(site)
+		card   bool
+		draft  bool
+		moves  int64
+	}{
+		"an admin loses Foundry Admin": {
+			func(s site) { s.publish(quill) }, func(s site) { s.tools(quill, player) }, false, true, 1},
+		"an admin loses all of Foundry": {
+			func(s site) { s.publish(quill) }, func(s site) { s.tools(quill, "") }, false, true, 1},
+		"an admin is removed": {
+			func(s site) { s.publish(quill) }, func(s site) { s.remove(quill) }, false, true, 1},
+		"an admin with a place loses the place": {
+			func(s site) { s.group(juniper, juniper, marlow, quill); s.publish(quill) }, func(s site) { s.group(juniper, juniper, marlow) }, true, true, 1},
+		"an admin with a place loses Foundry Admin": {
+			func(s site) { s.group(juniper, juniper, marlow, quill); s.publish(quill) }, func(s site) { s.tools(quill, player) }, false, true, 1},
+		"an admin's card, and the writer loses Foundry": {
+			func(s site) { s.publish(quill) }, func(s site) { s.tools(juniper, "") }, true, true, 1},
+		"an admin's card, and the writer leaves the group": {
+			func(s site) { s.publish(quill) }, func(s site) { s.group(juniper, marlow) }, true, true, 1},
+		"an admin's card, and the writer is removed": {
+			func(s site) { s.publish(quill) }, func(s site) { s.remove(juniper) }, true, false, 1},
+		"an admin's card, and another writer is named": {
+			func(s site) { s.publish(quill) }, func(s site) { s.group(marlow, juniper, marlow) }, false, false, 1},
+		"an admin's card, and no writer is named": {
+			func(s site) { s.publish(quill) }, func(s site) { s.group(RecapMember{}, juniper, marlow) }, false, false, 1},
+		"an admin's card, and the admin is named writer": {
+			func(s site) { s.publish(quill) }, func(s site) { s.group(quill, juniper, marlow, quill) }, false, false, 1},
+		"the writer's card, and an admin loses Foundry Admin": {
+			func(site) {}, func(s site) { s.tools(quill, player) }, true, true, 0},
+		"the writer's card, and an admin is removed": {
+			func(site) {}, func(s site) { s.remove(quill) }, true, true, 0},
+		"the writer published after the admin, who loses Foundry Admin": {
+			func(s site) { s.publish(quill); s.publish(juniper) }, func(s site) { s.tools(quill, player) }, true, true, 0},
+		"the writer published after the admin, and loses Foundry": {
+			func(s site) { s.publish(quill); s.publish(juniper) }, func(s site) { s.tools(juniper, "") }, false, true, 1},
+		"a writer who is an admin loses Foundry Admin": {
+			func(s site) { s.tools(juniper, admin) }, func(s site) { s.tools(juniper, player) }, true, true, 0},
+		"a writer who is an admin loses all of Foundry": {
+			func(s site) { s.tools(juniper, admin) }, func(s site) { s.tools(juniper, "") }, false, true, 1},
+		"a writer who is an admin leaves the group": {
+			func(s site) { s.tools(juniper, admin) }, func(s site) { s.group(juniper, marlow) }, true, true, 1},
+		"a writer who is an admin left the group, and it is saved again": {
+			func(s site) { s.tools(juniper, admin); s.group(juniper, marlow) }, func(s site) { s.group(juniper, marlow, quill) }, true, true, 1},
+		"a writer who is an admin left the group, and loses Foundry Admin": {
+			func(s site) { s.tools(juniper, admin); s.group(juniper, marlow) }, func(s site) { s.tools(juniper, player) }, false, true, 1},
+		"a writer who was an admin leaves the group": {
+			func(s site) { s.tools(juniper, admin); s.tools(juniper, player) }, func(s site) { s.group(juniper, marlow) }, false, true, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ok := must(t)
+			m, _ := publishedRecap(t)
+			tools := func(who RecapMember, tools string) {
+				t.Helper()
+				read, err := m.GetMember(ctx, who.Email)
+				if err != nil {
+					t.Fatal(err)
+				}
+				next := read
+				next.Tools = strings.Fields(tools)
+				if err := m.ReplaceMember(ctx, read, next); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s := site{
+				tools: tools,
+				remove: func(who RecapMember) {
+					if err := m.DeleteMember(ctx, who.Email); err != nil {
+						t.Fatal(err)
+					}
+				},
+				publish: func(by RecapMember) {
+					r := ok(m.PublishFoundryRecap(ctx, by, ok(m.GetFoundryRecap(ctx, RecapGroup)), recapStart))
+					if r.Publisher != by {
+						t.Fatalf("%v published, and the record names %v", by, r.Publisher)
+					}
+				},
+				group: func(writer RecapMember, members ...RecapMember) {
+					ok(m.SetFoundryRecapGroup(ctx, craig, ok(m.GetFoundryRecap(ctx, RecapGroup)), RecapGroupSettings{Name: "Lantern Road", Members: members, Writer: writer}, recapNow))
+				},
+			}
+			c.before(s)
+			was := m.StoredFoundryRecap(RecapGroup)
+			if was.Shown == nil || was.Draft != session12() {
+				t.Fatalf("no card is up before the change: %+v", was)
+			}
+			c.change(s)
+
+			got := m.StoredFoundryRecap(RecapGroup)
+			want := was
+			want.Members, want.Writer, want.Revision = got.Members, got.Writer, was.Revision+c.moves
+			if !c.card {
+				want.Shown, want.Publisher, want.At = nil, RecapMember{}, recapNow
+			}
+			if !c.draft {
+				want.Draft = RecapCard{}
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("the store keeps %+v, want %+v", got, want)
+			}
+			if read := ok(m.GetFoundryRecap(ctx, RecapGroup)); !reflect.DeepEqual(read, got) {
+				t.Errorf("a read answers %+v, and the store keeps %+v", read, got)
+			}
+			for _, who := range []RecapMember{juniper, quill} {
+				if _, err := m.GetMember(ctx, who.Email); err == nil {
+					tools(who, admin)
+				}
+			}
+			if read := ok(m.GetFoundryRecap(ctx, RecapGroup)); (read.Shown != nil) != c.card {
+				t.Errorf("with every grant back: %+v", read)
+			}
+		})
+	}
+}
+
+func TestMemoryAnAdminOutsideTheGroupWritesTheRecap(t *testing.T) {
+	ctx, ok := context.Background(), must(t)
+	m, r := publishedRecap(t)
+	read := r
+	r = ok(m.SaveFoundryRecapDraft(ctx, quill, read, session11()))
+	if r.Draft != session11() || r.Publisher != juniper || r.Revision != read.Revision+1 {
+		t.Fatalf("an admin's draft: %+v", r)
+	}
+	if _, err := m.SaveFoundryRecapDraft(ctx, juniper, read, session12()); !errors.Is(err, ErrConflict) {
+		t.Errorf("the writer saves over an admin's draft: %v, want %v", err, ErrConflict)
+	}
+	r = ok(m.SaveFoundryRecapDraft(ctx, juniper, r, session12()))
+	r = ok(m.PublishFoundryRecap(ctx, quill, r, recapLater))
+	if *r.Shown != session12() || r.Publisher != quill || !r.At.Equal(recapLater) {
+		t.Fatalf("an admin's card: %+v", r)
+	}
+	r = ok(m.WithdrawFoundryRecap(ctx, juniper, r, recapNow))
+	r = ok(m.PublishFoundryRecap(ctx, juniper, r, recapNow))
+	r = ok(m.WithdrawFoundryRecap(ctx, quill, r, recapNow))
+	if r.Shown != nil || r.Publisher != (RecapMember{}) || r.Draft != session12() {
+		t.Fatalf("withdrawn by an admin: %+v", r)
+	}
+	by := WishEditor{Email: quill.Email, Generation: quill.Generation, Need: []string{"foundry", "foundry-admin"}}
+	r = ok(m.SetFoundryRecapGroup(ctx, by, r, RecapGroupSettings{Name: "The Bell", Members: []RecapMember{marlow, bexley}, Writer: marlow}, recapNow))
+	if r.Name != "The Bell" || r.Writer != marlow || r.Draft != (RecapCard{}) {
+		t.Errorf("a group an admin named: %+v", r)
+	}
+
+	empty := recapMemory(t)
+	r = ok(empty.SaveFoundryRecapDraft(ctx, quill, ok(empty.GetFoundryRecap(ctx, RecapGroup)), session11()))
+	if r = ok(empty.PublishFoundryRecap(ctx, quill, r, recapStart)); r.Shown == nil || r.Revision != 2 {
+		t.Errorf("an admin's card in a group nobody named: %+v", r)
+	}
+}
+
+func TestMemoryGroupChangeIsHeldToAPublishersFoundryAdmin(t *testing.T) {
+	ctx, ok := context.Background(), must(t)
+	m, r := publishedRecap(t)
+	writer := Member{Email: juniper.Email, Generation: "j1", Tools: []string{"foundry", "foundry-admin"}}
+	if err := m.PutMember(ctx, writer); err != nil {
+		t.Fatal(err)
+	}
+	without := RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{marlow}, Writer: juniper}
+	w, err := setRecapGroup(ctx, m.GetMember, craig, r, without, recapLater)
+	if err != nil || w.next.Shown == nil {
+		t.Fatalf("the change before Foundry Admin goes: %+v %v", w.next, err)
+	}
+	player := writer
+	player.Tools = []string{"foundry"}
+	if err := m.ReplaceMember(ctx, writer, player); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.writeRecap(w); !errors.Is(err, ErrConflict) {
+		t.Errorf("the change after it: %v, want %v", err, ErrConflict)
+	}
+	if got := m.StoredFoundryRecap(RecapGroup); !reflect.DeepEqual(got, r) {
+		t.Errorf("a refused write changed the record: %+v, want %+v", got, r)
+	}
+	w, err = setRecapGroup(ctx, m.GetMember, craig, r, without, recapLater)
+	if err != nil || w.next.Shown != nil {
+		t.Fatalf("the change before Foundry Admin returns: %v", err)
+	}
+	if err := m.ReplaceMember(ctx, player, writer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.writeRecap(w); !errors.Is(err, ErrConflict) {
+		t.Fatalf("the change after Foundry Admin returns: %v, want conflict", err)
+	}
+	if err := m.ReplaceMember(ctx, writer, player); err != nil {
+		t.Fatal(err)
+	}
+	if got := ok(m.SetFoundryRecapGroup(ctx, craig, r, without, recapLater)); got.Shown != nil || got.Draft != session12() {
+		t.Errorf("the change made again: %+v", got)
 	}
 }
 
@@ -379,8 +602,10 @@ func TestMemoryRecapWritesHoldToTheWriterAndTheRevision(t *testing.T) {
 		want error
 	}{
 		"a player":                     {marlow, r, ErrAccessChanged},
-		"someone outside the group":    {RecapMember{"bexley@example.test", "b1"}, r, ErrAccessChanged},
+		"someone outside the group":    {bexley, r, ErrAccessChanged},
 		"another invitation":           {RecapMember{juniper.Email, "j2"}, r, ErrAccessChanged},
+		"an admin's other invitation":  {RecapMember{quill.Email, "q0"}, r, ErrAccessChanged},
+		"an admin, an older revision":  {quill, stale, ErrConflict},
 		"a writer without a place":     {juniper, outside, ErrAccessChanged},
 		"nobody, in a group with none": {RecapMember{}, unwritten, ErrAccessChanged},
 		"an older revision":            {juniper, stale, ErrConflict},
@@ -398,9 +623,18 @@ func TestMemoryRecapWritesHoldToTheWriterAndTheRevision(t *testing.T) {
 	if _, err := m.SetFoundryRecapGroup(ctx, craig, stale, road, recapLater); !errors.Is(err, ErrConflict) {
 		t.Errorf("the Owner's change from an older revision: %v", err)
 	}
+	legacy := Member{Email: "older@example.test", Generation: "old", Tools: []string{FoundryAdminGrant}}
+	if err := m.CreateMember(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
 	for name, by := range map[string]WishEditor{
-		"a Member without Lobby Admin": {Email: juniper.Email, Generation: "j1", Need: []string{"lobby-admin"}},
-		"another invitation":           {Email: craig.Email, Generation: "o0", Need: []string{"lobby-admin"}},
+		"a player with no requirement":    {Email: marlow.Email, Generation: marlow.Generation},
+		"a player requiring only Foundry": {Email: marlow.Email, Generation: marlow.Generation, Need: []string{FoundryGrant}},
+		"an admin without Foundry":        {Email: legacy.Email, Generation: legacy.Generation, Need: []string{FoundryAdminGrant}},
+		"a Member without Lobby Admin":    {Email: juniper.Email, Generation: "j1", Need: []string{"lobby-admin"}},
+		"another invitation":              {Email: craig.Email, Generation: "o0", Need: []string{"lobby-admin"}},
+		"the writer, as an admin":         {Email: juniper.Email, Generation: "j1", Need: []string{"foundry", "foundry-admin"}},
+		"an admin, as the Owner":          {Email: quill.Email, Generation: "q1", Need: []string{"lobby-admin"}},
 	} {
 		if _, err := m.SetFoundryRecapGroup(ctx, by, r, road, recapLater); !errors.Is(err, ErrAccessChanged) {
 			t.Errorf("the Owner's change by %s: %v", name, err)
@@ -543,7 +777,7 @@ func storedMember(m Member) string {
 func writtenRecap(shown bool) FoundryRecap {
 	r := FoundryRecap{Group: RecapGroup, Name: "Lantern Road", Members: []RecapMember{juniper, marlow}, Writer: juniper, Draft: session12(), At: recapStart, Revision: 4}
 	if shown {
-		r.Shown = new(session11())
+		r.Shown, r.Publisher = new(session11()), juniper
 	}
 	return r
 }
@@ -601,7 +835,7 @@ func TestDynamoRecapIsOneConditionalRecord(t *testing.T) {
 	}
 	ok(d.SetFoundryRecapGroup(ctx, craig, r, RecapGroupSettings{Name: "Lantern Road"}, recapLater))
 	put = sent()[1].Put
-	for _, gone := range []string{"members", "writer", "shown"} {
+	for _, gone := range []string{"world", "members", "writer", "shown"} {
 		if _, has := put.Item[gone]; has {
 			t.Errorf("a group with nobody in it sent %s: %v", gone, put.Item)
 		}
@@ -640,21 +874,32 @@ func TestDynamoRecapWriteRefusals(t *testing.T) {
 		}
 	}
 
-	// Someone the record as read does not name as its writer is refused
-	// without a request.
-	d, bodies := fakeTable(t, func(string) (int, string) { return http.StatusOK, `{}` })
 	empty := r
-	empty.Draft, empty.Shown = RecapCard{}, nil
-	for name, write := range map[string]func() (FoundryRecap, error){
-		"a player saves":         func() (FoundryRecap, error) { return d.SaveFoundryRecapDraft(ctx, marlow, r, session11()) },
-		"a player with no draft": func() (FoundryRecap, error) { return d.PublishFoundryRecap(ctx, marlow, empty, recapLater) },
+	empty.Draft, empty.Shown, empty.Publisher = RecapCard{}, nil, RecapMember{}
+	outside := r
+	outside.Members = []RecapMember{marlow}
+	for name, c := range map[string]struct {
+		by    RecapMember
+		write func(d *Dynamo) (FoundryRecap, error)
+	}{
+		"a player saves":         {marlow, func(d *Dynamo) (FoundryRecap, error) { return d.SaveFoundryRecapDraft(ctx, marlow, r, session11()) }},
+		"a player with no draft": {marlow, func(d *Dynamo) (FoundryRecap, error) { return d.PublishFoundryRecap(ctx, marlow, empty, recapLater) }},
+		"an outsider withdraws":  {bexley, func(d *Dynamo) (FoundryRecap, error) { return d.WithdrawFoundryRecap(ctx, bexley, r, recapLater) }},
+		"a writer without a place": {juniper, func(d *Dynamo) (FoundryRecap, error) {
+			return d.SaveFoundryRecapDraft(ctx, juniper, outside, session11())
+		}},
+		"an admin outside it saves": {quill, func(d *Dynamo) (FoundryRecap, error) { return d.SaveFoundryRecapDraft(ctx, quill, r, session11()) }},
 	} {
-		if _, err := write(); !errors.Is(err, ErrAccessChanged) {
+		d, bodies := fakeTable(t, func(string) (int, string) { return http.StatusBadRequest, canceled("ConditionalCheckFailed", "None") })
+		if _, err := c.write(d); !errors.Is(err, ErrAccessChanged) {
 			t.Errorf("%s: %v, want %v", name, err, ErrAccessChanged)
 		}
-	}
-	if len(*bodies) != 0 {
-		t.Errorf("a refusal sent %v", *bodies)
+		held := sentTransaction(t, (*bodies)[0])[0].Update
+		if held == nil || held.Key["id"]["S"] != "member#"+c.by.Email || held.ExpressionAttributeValues[":generation"]["S"] != c.by.Generation ||
+			held.ConditionExpression != "#generation = :generation AND attribute_not_exists(#removing) AND contains(#tools, :grant0) AND contains(#tools, :grant1)" ||
+			held.ExpressionAttributeValues[":grant0"]["S"] != "foundry" || held.ExpressionAttributeValues[":grant1"]["S"] != "foundry-admin" {
+			t.Errorf("%s: the Member's hold %+v", name, held)
+		}
 	}
 
 	// What the change itself refuses is answered last. The Member and the
@@ -700,26 +945,39 @@ func TestDynamoRecapWriteRefusals(t *testing.T) {
 func TestDynamoRecapIsReadThroughTheGuard(t *testing.T) {
 	ctx := context.Background()
 	written := writtenRecap(true)
-	guarded := written
-	guarded.Shown, guarded.At = nil, recapNow
-	writer := Member{Email: juniper.Email, Tools: []string{"foundry"}, Generation: "j1"}
-	other := func(change func(*Member)) string {
-		m := writer
-		change(&m)
-		return storedMember(m)
+	byAdmin := written
+	byAdmin.Publisher = quill
+	outside := written
+	outside.Members = []RecapMember{marlow}
+	member := func(who RecapMember, tools ...string) string {
+		return storedMember(Member{Email: who.Email, Tools: tools, Generation: who.Generation})
 	}
-	marked := strings.Replace(storedMember(writer), `"kind"`, `"removing":{"BOOL":true},"kind"`, 1)
+	marked := func(member string) string {
+		return strings.Replace(member, `"kind"`, `"removing":{"BOOL":true},"kind"`, 1)
+	}
 	for name, c := range map[string]struct {
-		member string
-		want   FoundryRecap
+		written   FoundryRecap
+		publisher string
+		up        bool
 	}{
-		"the writer can write":          {storedMember(writer), written},
-		"the writer is gone":            {`{}`, guarded},
-		"the writer is being removed":   {marked, guarded},
-		"the address was invited again": {other(func(m *Member) { m.Generation = "j2" }), guarded},
-		"the writer has another Tool":   {other(func(m *Member) { m.Tools = []string{"foundry-admin"} }), guarded},
+		"the writer can write":                       {written, member(juniper, "foundry"), true},
+		"the writer is gone":                         {written, `{}`, false},
+		"the writer is being removed":                {written, marked(member(juniper, "foundry")), false},
+		"the address was invited again":              {written, member(RecapMember{juniper.Email, "j2"}, "foundry"), false},
+		"the writer has another Tool":                {written, member(juniper, "foundry-admin"), false},
+		"the writer has no place":                    {outside, member(juniper, "foundry"), false},
+		"the writer has no place, and Foundry Admin": {outside, member(juniper, "foundry", "foundry-admin"), true},
+		"an admin can write":                         {byAdmin, member(quill, "foundry", "foundry-admin"), true},
+		"an admin lost Foundry Admin":                {byAdmin, member(quill, "foundry"), false},
+		"an admin is gone":                           {byAdmin, `{}`, false},
+		"an admin is being removed":                  {byAdmin, marked(member(quill, "foundry", "foundry-admin")), false},
+		"an admin was invited again as one":          {byAdmin, member(RecapMember{quill.Email, "q2"}, "foundry", "foundry-admin"), false},
 	} {
-		answers := []string{tableItem(t, written), c.member}
+		want := c.written
+		if !c.up {
+			want.Shown, want.Publisher, want.At = nil, RecapMember{}, recapNow
+		}
+		answers := []string{tableItem(t, c.written), c.publisher}
 		var ops []string
 		d, bodies := fakeTable(t, func(operation string) (int, string) {
 			ops = append(ops, operation)
@@ -727,10 +985,10 @@ func TestDynamoRecapIsReadThroughTheGuard(t *testing.T) {
 		})
 		d.Now = func() time.Time { return recapNow }
 		got, err := d.GetFoundryRecap(ctx, RecapGroup)
-		if err != nil || !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%s: %+v %v, want %+v", name, got, err, c.want)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v %v, want %+v", name, got, err, want)
 		}
-		if sent := sentRequests(t, ops, *bodies); !slices.Equal(sent, []string{"GetItem recap#main", "GetItem member#juniper@example.test"}) {
+		if sent := sentRequests(t, ops, *bodies); !slices.Equal(sent, []string{"GetItem recap#main", "GetItem member#" + c.written.Publisher.Email}) {
 			t.Errorf("%s: requests %v", name, sent)
 		}
 		for _, body := range *bodies {
@@ -775,7 +1033,7 @@ func TestDynamoRecapReadsThatNeedNoGuardOrFail(t *testing.T) {
 	if r, err := d.GetFoundryRecap(ctx, RecapGroup); err == nil || !reflect.DeepEqual(r, FoundryRecap{}) {
 		t.Errorf("a failed read: %+v %v", r, err)
 	}
-	// The card stays in when the writer's record can't be read.
+	// The card stays in when its publisher's record can't be read.
 	reads := 0
 	d, _ = fakeTable(t, func(string) (int, string) {
 		if reads++; reads == 1 {
@@ -784,44 +1042,48 @@ func TestDynamoRecapReadsThatNeedNoGuardOrFail(t *testing.T) {
 		return http.StatusInternalServerError, serverError
 	})
 	if r, err := d.GetFoundryRecap(ctx, RecapGroup); err == nil || !reflect.DeepEqual(r, FoundryRecap{}) || strings.Contains(err.Error(), "@") {
-		t.Errorf("a failed read of the writer: %+v %v", r, err)
+		t.Errorf("a failed read of the publisher: %+v %v", r, err)
 	}
 }
 
-// A change that takes Foundry away holds who the recap's writer is, which only
-// the Owner changes, and never the revision, which the writer moves with every
-// save. So no save, publish or withdrawal between the read and the write
-// refuses it. The writer's own loss is one update of the card and the
-// revision: it names no draft, so the draft stays as it was last saved, and it
-// drops a card whether or not the read showed one.
-func TestDynamoTakingFoundryAwayHoldsOnlyWhoTheWriterIs(t *testing.T) {
+func TestDynamoTakingFoundryAwayHoldsWhatTheMemberIsToTheRecap(t *testing.T) {
 	ctx := context.Background()
-	writer := Member{Email: juniper.Email, Tools: []string{"foundry", "minecraft"}, Generation: "j1", AddedAt: recapStart}
-	player := Member{Email: marlow.Email, Tools: []string{"foundry"}, Generation: "m1", AddedAt: recapStart}
-	type values = map[string]map[string]any
-	update := func(expression, condition string, names map[string]string, held values) func(sentAction) bool {
-		return func(a sentAction) bool {
-			return a.Update != nil && a.Update.Key["id"]["S"] == "recap#main" && a.Update.UpdateExpression == expression && a.Update.ConditionExpression == condition &&
-				reflect.DeepEqual(a.Update.ExpressionAttributeNames, names) && reflect.DeepEqual(a.Update.ExpressionAttributeValues, held)
-		}
+	const (
+		player, admin = "foundry", "foundry foundry-admin"
+		withPlace     = "#writer = :member AND contains(#members, :member)"
+		noPlace       = "#writer = :member AND NOT contains(#members, :member)"
+		notWriter     = "attribute_exists(#id) AND (attribute_not_exists(#writer) OR NOT #writer = :member)"
+		writersCard   = "(attribute_not_exists(#publisher) OR #publisher = :member)"
+		othersCard    = "(attribute_exists(#publisher) AND #publisher = :member)"
+		nothing       = "SET #kind = :kind"
+		moves         = "ADD #revision :one"
+		withdraws     = "REMOVE #shown, #publisher ADD #revision :one"
+	)
+	published := writtenRecap(true)
+	byAdmin := published
+	byAdmin.Publisher = quill
+	outside := published
+	outside.Members = []RecapMember{marlow}
+	legacy := strings.Replace(tableItem(t, published), `"publisher":{"S":"j1#juniper@example.test"},`, "", 1)
+	if legacy == tableItem(t, published) {
+		t.Fatal("the record from before publishers has one")
 	}
 	for name, c := range map[string]struct {
-		read  Member
-		recap string
-		check func(sentAction) bool
+		who               RecapMember
+		from, to          string
+		recap             string
+		update, condition string
 	}{
-		"no record": {writer, `{}`, func(a sentAction) bool {
-			return a.Delete != nil && a.Delete.Key["id"]["S"] == "recap#main" && a.Delete.ConditionExpression == "attribute_not_exists(#id)"
-		}},
-		"the writer, with nothing published": {writer, tableItem(t, writtenRecap(false)), update("REMOVE #shown ADD #revision :one", "#writer = :member",
-			map[string]string{"#shown": "shown", "#revision": "revision", "#writer": "writer"},
-			values{":one": {"N": "1"}, ":member": {"S": juniper.member()}})},
-		"the writer's published card": {writer, tableItem(t, writtenRecap(true)), update("SET #at = :at REMOVE #shown ADD #revision :one", "#writer = :member",
-			map[string]string{"#at": "at", "#shown": "shown", "#revision": "revision", "#writer": "writer"},
-			values{":at": {"S": "2026-12-14T23:30:00Z"}, ":one": {"N": "1"}, ":member": {"S": juniper.member()}})},
-		"a player's grant": {player, tableItem(t, writtenRecap(true)), update("SET #kind = :kind", "attribute_exists(#id) AND (attribute_not_exists(#writer) OR NOT #writer = :member)",
-			map[string]string{"#id": "id", "#kind": "kind", "#writer": "writer"},
-			values{":kind": {"S": "recap"}, ":member": {"S": marlow.member()}})},
+		"the writer, with nothing published": {juniper, player, "", tableItem(t, writtenRecap(false)), withdraws, withPlace + " AND (attribute_not_exists(#shown) OR " + writersCard + ")"},
+		"the writer's published card":        {juniper, player, "", tableItem(t, published), "SET #at = :at " + withdraws, withPlace + " AND (attribute_not_exists(#shown) OR " + writersCard + ")"},
+		"a card from before publishers":      {juniper, player, "", legacy, "SET #at = :at " + withdraws, withPlace + " AND (attribute_not_exists(#shown) OR " + writersCard + ")"},
+		"the writer, and an admin's card":    {juniper, player, "", tableItem(t, byAdmin), moves, withPlace + " AND attribute_exists(#shown) AND NOT " + writersCard},
+		"the writer's Foundry Admin":         {juniper, admin, player, tableItem(t, published), nothing, withPlace},
+		"the same, without a place":          {juniper, admin, player, tableItem(t, outside), "SET #at = :at " + withdraws, noPlace + " AND (attribute_not_exists(#shown) OR " + writersCard + ")"},
+		"a player's grant":                   {marlow, player, "", tableItem(t, published), nothing, notWriter + " AND (attribute_not_exists(#shown) OR NOT " + othersCard + ")"},
+		"an admin who did not publish":       {quill, admin, player, tableItem(t, published), nothing, notWriter + " AND (attribute_not_exists(#shown) OR NOT " + othersCard + ")"},
+		"an admin's published card":          {quill, admin, player, tableItem(t, byAdmin), "SET #at = :at " + withdraws, notWriter + " AND (attribute_not_exists(#shown) OR " + othersCard + ")"},
+		"no record":                          {quill, admin, player, `{}`, "", "attribute_not_exists(#id)"},
 	} {
 		var ops []string
 		d, bodies := fakeTable(t, func(operation string) (int, string) {
@@ -831,21 +1093,32 @@ func TestDynamoTakingFoundryAwayHoldsOnlyWhoTheWriterIs(t *testing.T) {
 			return http.StatusOK, `{}`
 		})
 		d.Now = func() time.Time { return recapNow }
-		next := c.read
-		next.Tools = []string{"minecraft"}
-		if err := d.ReplaceMember(ctx, c.read, next); err != nil {
+		read := Member{Email: c.who.Email, Generation: c.who.Generation, Tools: strings.Fields(c.from), AddedAt: recapStart}
+		next := read
+		next.Tools = strings.Fields(c.to)
+		if err := d.ReplaceMember(ctx, read, next); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if !slices.Equal(ops, []string{"GetItem", "TransactWriteItems"}) {
 			t.Fatalf("%s: requests %v", name, ops)
 		}
 		actions := sentTransaction(t, (*bodies)[1])
-		if len(actions) != 2 || actions[0].Put == nil || !reflect.DeepEqual(actions[0].Put.Item["id"], map[string]any{"S": "member#" + c.read.Email}) ||
+		if len(actions) != 2 || actions[0].Put == nil || !reflect.DeepEqual(actions[0].Put.Item["id"], map[string]any{"S": "member#" + c.who.Email}) ||
 			actions[0].Put.ConditionExpression != "#generation = :generation AND attribute_not_exists(#removing) AND #tools = :tools" {
 			t.Fatalf("%s: the Member's write %s", name, (*bodies)[1])
 		}
-		if !c.check(actions[1]) {
-			t.Errorf("%s: the recap's action %s", name, (*bodies)[1])
+		sent := actions[1].Update
+		if c.update == "" {
+			sent = actions[1].Delete
+		}
+		if sent == nil || sent.Key["id"]["S"] != "recap#main" || sent.UpdateExpression != c.update || sent.ConditionExpression != c.condition {
+			t.Fatalf("%s: the recap's action %s", name, (*bodies)[1])
+		}
+		if member, held := sent.ExpressionAttributeValues[":member"]; held && member["S"] != c.who.member() {
+			t.Errorf("%s: held to %v", name, member)
+		}
+		if at, set := sent.ExpressionAttributeValues[":at"]; set && at["S"] != "2026-12-14T23:30:00Z" {
+			t.Errorf("%s: withdrawn at %v", name, at)
 		}
 	}
 }
@@ -856,11 +1129,11 @@ func TestDynamoTakingFoundryAwayMeetsOtherWrites(t *testing.T) {
 	without := writer
 	without.Tools = nil
 	asWriter, asPlayer := writtenRecap(true), writtenRecap(true)
-	asPlayer.Writer, asPlayer.Revision = marlow, asPlayer.Revision+1
+	asPlayer.Writer, asPlayer.Publisher, asPlayer.Revision = marlow, marlow, asPlayer.Revision+1
 
-	// The Owner names another writer between the read and the write. That is
-	// the one change to the recap that refuses the write, which then reads
-	// again and holds that the Member is still not the writer.
+	// The Owner names another writer between the read and the write, which is
+	// refused. It then reads again and holds that the Member is still not the
+	// writer.
 	var ops []string
 	reads := []string{tableItem(t, asWriter), tableItem(t, asPlayer)}
 	refused := canceled("None", "ConditionalCheckFailed")
@@ -877,7 +1150,7 @@ func TestDynamoTakingFoundryAwayMeetsOtherWrites(t *testing.T) {
 	if err := d.ReplaceMember(ctx, writer, without); err != nil || !slices.Equal(ops, []string{"GetItem", "TransactWriteItems", "GetItem", "TransactWriteItems"}) {
 		t.Fatalf("another writer named first: %v after %v", err, ops)
 	}
-	if first, last := sentTransaction(t, (*bodies)[1])[1].Update, sentTransaction(t, (*bodies)[3])[1].Update; first == nil || first.ConditionExpression != "#writer = :member" ||
+	if first, last := sentTransaction(t, (*bodies)[1])[1].Update, sentTransaction(t, (*bodies)[3])[1].Update; first == nil || !strings.HasPrefix(first.ConditionExpression, "#writer = :member AND ") ||
 		last == nil || last.UpdateExpression != "SET #kind = :kind" || last.ExpressionAttributeValues[":member"]["S"] != juniper.member() {
 		t.Errorf("the write does not follow the writer named since: %s then %s", (*bodies)[1], (*bodies)[3])
 	}
@@ -915,13 +1188,81 @@ func TestDynamoTakingFoundryAwayMeetsOtherWrites(t *testing.T) {
 	}
 }
 
+func TestDynamoGivingFoundryHoldsTheMembersPlace(t *testing.T) {
+	const (
+		inGroup = "#writer = :member OR contains(#members, :member)"
+		outside = "attribute_exists(#id) AND (attribute_not_exists(#writer) OR NOT #writer = :member) AND NOT contains(#members, :member)"
+	)
+	member := func(m RecapMember) Member {
+		return Member{Email: m.Email, Tools: []string{"minecraft"}, Generation: m.Generation, AddedAt: recapStart}
+	}
+	noPlace, named := writtenRecap(true), writtenRecap(true)
+	noPlace.Members = []RecapMember{marlow}
+	bexley := RecapMember{"bexley@example.test", "b1"}
+	named.Members, named.Revision = []RecapMember{bexley, juniper, marlow}, 5
+	for name, c := range map[string]struct {
+		who    RecapMember
+		reads  []FoundryRecap
+		update string
+		holds  string
+	}{
+		"the writer":                       {juniper, []FoundryRecap{writtenRecap(true)}, "ADD #revision :one", inGroup},
+		"the writer, who has no place":     {juniper, []FoundryRecap{noPlace}, "ADD #revision :one", inGroup},
+		"a player":                         {marlow, []FoundryRecap{writtenRecap(true)}, "ADD #revision :one", inGroup},
+		"a Member outside the group":       {bexley, []FoundryRecap{writtenRecap(true)}, "SET #kind = :kind", outside},
+		"a later invitation of the writer": {RecapMember{juniper.Email, "j2"}, []FoundryRecap{writtenRecap(true)}, "SET #kind = :kind", outside},
+		"a Member given a place meanwhile": {bexley, []FoundryRecap{writtenRecap(true), named}, "ADD #revision :one", inGroup},
+		"a Member who leaves meanwhile":    {bexley, []FoundryRecap{named, writtenRecap(true)}, "SET #kind = :kind", outside},
+		"a group made meanwhile":           {marlow, []FoundryRecap{{}, writtenRecap(true)}, "ADD #revision :one", inGroup},
+		"no group":                         {marlow, []FoundryRecap{{}}, "", "attribute_not_exists(#id)"},
+	} {
+		reads, writes := 0, 0
+		d, bodies := fakeTable(t, func(operation string) (int, string) {
+			if operation == "GetItem" {
+				if reads++; c.reads[reads-1].Revision == 0 {
+					return http.StatusOK, `{}`
+				}
+				return http.StatusOK, tableItem(t, c.reads[reads-1])
+			}
+			if writes++; writes < len(c.reads) {
+				return http.StatusBadRequest, canceled("None", "ConditionalCheckFailed")
+			}
+			return http.StatusOK, `{}`
+		})
+		read := member(c.who)
+		next := read
+		next.Tools = []string{"minecraft", "foundry"}
+		if err := d.ReplaceMember(context.Background(), read, next); err != nil || reads != len(c.reads) || writes != len(c.reads) {
+			t.Errorf("%s: %v after %d reads and %d writes", name, err, reads, writes)
+			continue
+		}
+		body := (*bodies)[len(*bodies)-1]
+		actions := sentTransaction(t, body)
+		if len(actions) != 2 || actions[0].Put == nil || !reflect.DeepEqual(actions[0].Put.Item["id"], map[string]any{"S": "member#" + c.who.Email}) ||
+			actions[0].Put.ConditionExpression != "#generation = :generation AND attribute_not_exists(#removing) AND #tools = :tools" {
+			t.Errorf("%s: the Member's write %s", name, body)
+			continue
+		}
+		if c.update == "" {
+			if gone := actions[1].Delete; gone == nil || gone.Key["id"]["S"] != "recap#main" || gone.ConditionExpression != c.holds {
+				t.Errorf("%s: the recap's action %s", name, body)
+			}
+			continue
+		}
+		if sent := actions[1].Update; sent == nil || sent.Key["id"]["S"] != "recap#main" || sent.UpdateExpression != c.update || sent.ConditionExpression != c.holds ||
+			sent.ExpressionAttributeValues[":member"]["S"] != c.who.member() {
+			t.Errorf("%s: the recap's action %s", name, body)
+		}
+	}
+}
+
 func TestDynamoRemovalTakesTheMemberOutOfTheRecap(t *testing.T) {
 	const removed = "player@example.com"
 	place := RecapMember{Email: removed, Generation: "first"}
 	asWriter, asPlayer, invitedAgain := writtenRecap(true), writtenRecap(true), writtenRecap(true)
-	asWriter.Members, asWriter.Writer = []RecapMember{marlow, place}, place
+	asWriter.Members, asWriter.Writer, asWriter.Publisher = []RecapMember{marlow, place}, place, place
 	asPlayer.Members = []RecapMember{juniper, marlow, place}
-	invitedAgain.Members, invitedAgain.Writer = []RecapMember{marlow, {removed, "second"}}, RecapMember{removed, "second"}
+	invitedAgain.Members, invitedAgain.Writer, invitedAgain.Publisher = []RecapMember{marlow, {removed, "second"}}, RecapMember{removed, "second"}, RecapMember{removed, "second"}
 	run := func(recaps []FoundryRecap, answer func(write int) (int, string)) (error, []string, []string) {
 		var ops []string
 		reads, writes := 0, 0
@@ -963,6 +1304,24 @@ func TestDynamoRemovalTakesTheMemberOutOfTheRecap(t *testing.T) {
 		t.Errorf("removing a player: %v, sent %s", err, bodies[8])
 	}
 
+	asAdmin := writtenRecap(true)
+	asAdmin.Publisher = place
+	err, _, bodies = run([]FoundryRecap{asAdmin}, done)
+	if put := sentTransaction(t, bodies[8])[0].Put; err != nil || put == nil || put.Item["shown"] != nil || put.Item["publisher"] != nil || put.Item["writer"] == nil || !reflect.DeepEqual(put.Item["members"], map[string]any{"SS": []any{"j1#juniper@example.test", "m1#marlow@example.test"}}) ||
+		reflect.DeepEqual(put.Item["draft"], map[string]any{"M": map[string]any{}}) {
+		t.Errorf("removing the admin who published: %v, sent %s", err, bodies[8])
+	}
+	if err, ops, _ := run([]FoundryRecap{writtenRecap(true)}, done); err != nil || slices.Contains(ops, "TransactWriteItems") {
+		t.Errorf("removing an admin who did not publish: %v after %v", err, ops)
+	}
+	adminsCard := asWriter
+	adminsCard.Publisher = quill
+	err, _, bodies = run([]FoundryRecap{adminsCard}, done)
+	if put := sentTransaction(t, bodies[8])[0].Put; err != nil || put == nil || put.Item["shown"] == nil || !reflect.DeepEqual(put.Item["publisher"], map[string]any{"S": quill.member()}) || put.Item["writer"] != nil ||
+		!reflect.DeepEqual(put.Item["draft"], map[string]any{"M": map[string]any{}}) {
+		t.Errorf("removing the writer under an admin's card: %v, sent %s", err, bodies[8])
+	}
+
 	// A removal running late finds the next invitation's place, and leaves it.
 	if err, ops, _ := run([]FoundryRecap{invitedAgain}, done); err != nil || slices.Contains(ops, "TransactWriteItems") {
 		t.Errorf("a place of the address's next invitation: %v after %v", err, ops)
@@ -985,5 +1344,212 @@ func TestDynamoRemovalTakesTheMemberOutOfTheRecap(t *testing.T) {
 	err, ops, _ = run([]FoundryRecap{asWriter}, func(int) (int, string) { return http.StatusInternalServerError, serverError })
 	if err == nil || errors.Is(err, ErrMarkUnconfirmed) || ops[len(ops)-1] != "TransactWriteItems" || strings.Contains(err.Error(), "@") {
 		t.Errorf("a failed cleanup: %v after %v", err, ops)
+	}
+}
+
+func TestDynamoGroupChangeIsHeldToAPublishersFoundryAdmin(t *testing.T) {
+	ctx := context.Background()
+	read := writtenRecap(true)
+	without := RecapGroupSettings{Name: "Lantern Road", Members: []RecapMember{marlow}, Writer: juniper}
+	admin := storedMember(Member{Email: juniper.Email, Tools: []string{"foundry", "foundry-admin"}, Generation: "j1"})
+	owner := []string{"lobby-admin"}
+	both := []string{"foundry", "foundry-admin"}
+	for name, c := range map[string]struct {
+		by     WishEditor
+		member string
+		write  string
+		holds  map[string][]string
+		card   bool
+		want   error
+	}{
+		"the publisher is an admin":                  {craig, admin, `{}`, map[string][]string{craig.Email: owner, juniper.Email: both}, true, nil},
+		"the publisher is no admin":                  {craig, storedMember(Member{Email: juniper.Email, Tools: []string{"foundry"}, Generation: "j1"}), `{}`, map[string][]string{craig.Email: owner, juniper.Email: nil}, false, nil},
+		"the publisher was invited again":            {craig, storedMember(Member{Email: juniper.Email, Tools: both, Generation: "j2"}), `{}`, map[string][]string{craig.Email: owner}, false, nil},
+		"the publisher is gone":                      {craig, `{}`, `{}`, map[string][]string{craig.Email: owner}, false, nil},
+		"the publisher makes the change":             {WishEditor{Email: juniper.Email, Generation: "j1", Need: both}, admin, `{}`, map[string][]string{juniper.Email: both}, true, nil},
+		"the Owner loses Foundry Admin as publisher": {WishEditor{Email: juniper.Email, Generation: juniper.Generation, Need: owner}, admin, canceled("ConditionalCheckFailed", "None"), map[string][]string{juniper.Email: slices.Concat(owner, both)}, true, ErrConflict},
+		"the publisher loses it meanwhile":           {craig, admin, canceled("None", "ConditionalCheckFailed", "None"), map[string][]string{craig.Email: owner, juniper.Email: both}, true, ErrConflict},
+		"the Owner loses Lobby Admin meantime":       {craig, admin, canceled("ConditionalCheckFailed", "ConditionalCheckFailed", "None"), map[string][]string{craig.Email: owner, juniper.Email: both}, true, ErrAccessChanged},
+	} {
+		var ops []string
+		d, bodies := fakeTable(t, func(operation string) (int, string) {
+			ops = append(ops, operation)
+			switch {
+			case operation == "GetItem":
+				return http.StatusOK, c.member
+			case c.want != nil:
+				return http.StatusBadRequest, c.write
+			}
+			return http.StatusOK, c.write
+		})
+		got, err := d.SetFoundryRecapGroup(ctx, c.by, read, without, recapLater)
+		if !errors.Is(err, c.want) || err == nil && (got.Shown != nil) != c.card {
+			t.Errorf("%s: %+v %v, want the card %t and %v", name, got, err, c.card, c.want)
+		}
+		if !slices.Equal(ops, []string{"GetItem", "TransactWriteItems"}) {
+			t.Fatalf("%s: requests %v", name, ops)
+		}
+		holds := map[string][]string{}
+		var put map[string]any
+		for _, a := range sentTransaction(t, (*bodies)[1]) {
+			if a.Put != nil {
+				put = a.Put.Item
+				continue
+			}
+			var grants []string
+			for i := range len(a.Update.ExpressionAttributeValues) {
+				if grant, held := a.Update.ExpressionAttributeValues[fmt.Sprintf(":grant%d", i)]; held {
+					grants = append(grants, grant["S"].(string))
+				}
+			}
+			holds[strings.TrimPrefix(a.Update.Key["id"]["S"], "member#")] = grants
+		}
+		if !reflect.DeepEqual(holds, c.holds) || put == nil || (put["shown"] != nil) != c.card || (put["publisher"] != nil) != c.card || put["draft"] == nil {
+			t.Errorf("%s: holds %v and puts %v", name, holds, put)
+		}
+	}
+
+	d, bodies := fakeTable(t, func(string) (int, string) { return http.StatusInternalServerError, serverError })
+	if _, err := d.SetFoundryRecapGroup(ctx, craig, read, without, recapLater); err == nil || errors.Is(err, ErrConflict) || len(*bodies) != 1 {
+		t.Errorf("a publisher who can't be read: %v after %d requests", err, len(*bodies))
+	}
+}
+
+func TestDynamoRecapFromBeforeItKeptItsPublisher(t *testing.T) {
+	ctx, ok := context.Background(), must(t)
+	want := writtenRecap(true)
+	whole := tableItem(t, want)
+	legacy := strings.Replace(whole, `"publisher":{"S":"j1#juniper@example.test"},`, "", 1)
+	if legacy == whole {
+		t.Fatal("the record has a publisher")
+	}
+	writer := `{}`
+	reads := 0
+	d, bodies := fakeTable(t, func(operation string) (int, string) {
+		if operation != "GetItem" {
+			return http.StatusOK, `{}`
+		}
+		if reads++; reads%2 == 1 {
+			return http.StatusOK, legacy
+		}
+		return http.StatusOK, writer
+	})
+	d.Now = func() time.Time { return recapNow }
+	if got := ok(d.GetFoundryRecap(ctx, RecapGroup)); got.Shown != nil || got.Publisher != (RecapMember{}) {
+		t.Errorf("without its writer: %+v", got)
+	}
+	writer = storedMember(Member{Email: juniper.Email, Tools: []string{"foundry"}, Generation: "j1"})
+	got := ok(d.GetFoundryRecap(ctx, RecapGroup))
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("with its writer: %+v, want %+v", got, want)
+	}
+	ok(d.SaveFoundryRecapDraft(ctx, quill, got, session11()))
+	if put := sentTransaction(t, (*bodies)[len(*bodies)-1])[1].Put; put == nil || !reflect.DeepEqual(put.Item["publisher"], map[string]any{"S": juniper.member()}) {
+		t.Errorf("an admin's save sent %s", (*bodies)[len(*bodies)-1])
+	}
+}
+
+func TestRecapWorldInBothStores(t *testing.T) {
+	ctx, ok := context.Background(), must(t)
+	valid64 := strings.Repeat("a", 64)
+	for _, world := range []string{"", "0", "a", "lantern-world-1", valid64} {
+		m, before := publishedRecap(t)
+		to := road
+		to.World = world
+		after := ok(m.SetFoundryRecapGroup(ctx, craig, before, to, recapLater))
+		if after.World != world || after.Shown == nil || *after.Shown != session11() || after.Draft != session12() || after.Writer != juniper || !slices.Equal(after.Members, []RecapMember{juniper, marlow}) {
+			t.Errorf("memory world %q: got %+v", world, after)
+		}
+		if got := ok(m.GetFoundryRecap(ctx, RecapGroup)); !reflect.DeepEqual(got, after) {
+			t.Errorf("memory read back %q: got %+v, want %+v", world, got, after)
+		}
+
+		d, bodies := fakeTable(t, func(string) (int, string) { return http.StatusOK, `{}` })
+		gotDynamo := ok(d.SetFoundryRecapGroup(ctx, craig, before, to, recapLater))
+		if !reflect.DeepEqual(gotDynamo, after) {
+			t.Errorf("dynamo world %q: got %+v, want %+v", world, gotDynamo, after)
+		}
+		put := sentTransaction(t, (*bodies)[0])[1].Put
+		if world == "" {
+			if _, has := put.Item["world"]; has {
+				t.Errorf("empty world wrote world attribute: %v", put.Item)
+			}
+		} else if !reflect.DeepEqual(put.Item["world"], map[string]any{"S": world}) {
+			t.Errorf("world %q wrote %v", world, put.Item["world"])
+		}
+
+		// Round-trip through DynamoDB read preserves World.
+		itemJSON := tableItem(t, gotDynamo)
+		reads := 0
+		dRead, _ := fakeTable(t, func(string) (int, string) {
+			if reads++; reads == 1 {
+				return http.StatusOK, itemJSON
+			}
+			return http.StatusOK, storedMember(Member{Email: juniper.Email, Tools: []string{"foundry"}, Generation: "j1"})
+		})
+		readBack := ok(dRead.GetFoundryRecap(ctx, RecapGroup))
+		if !reflect.DeepEqual(readBack, after) {
+			t.Errorf("dynamo round-trip %q: got %+v, want %+v", world, readBack, after)
+		}
+	}
+
+	// Clearing World leaves cards, writer and members alone.
+	m, before := publishedRecap(t)
+	set := road
+	set.World = "lantern-world"
+	withWorld := ok(m.SetFoundryRecapGroup(ctx, craig, before, set, recapLater))
+	cleared := ok(m.SetFoundryRecapGroup(ctx, craig, withWorld, road, recapLater))
+	if cleared.World != "" || cleared.Shown == nil || *cleared.Shown != session11() || cleared.Draft != session12() || cleared.Writer != juniper {
+		t.Errorf("clearing world altered recap: %+v", cleared)
+	}
+
+	// Draft, publish, withdraw and Member changes preserve World.
+	r := ok(m.SetFoundryRecapGroup(ctx, craig, cleared, set, recapLater))
+	r = ok(m.SaveFoundryRecapDraft(ctx, juniper, r, session11()))
+	r = ok(m.PublishFoundryRecap(ctx, juniper, r, recapLater))
+	r = ok(m.WithdrawFoundryRecap(ctx, juniper, r, recapLater))
+	if r.World != "lantern-world" {
+		t.Errorf("card writes dropped world: %+v", r)
+	}
+	writer, err := m.GetMember(ctx, juniper.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutFoundry := writer
+	withoutFoundry.Tools = []string{"minecraft"}
+	if err := m.ReplaceMember(ctx, writer, withoutFoundry); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.StoredFoundryRecap(RecapGroup); got.World != "lantern-world" {
+		t.Errorf("ReplaceMember dropped world: %+v", got)
+	}
+	if err := m.DeleteMember(ctx, marlow.Email); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.StoredFoundryRecap(RecapGroup); got.World != "lantern-world" {
+		t.Errorf("DeleteMember dropped world: %+v", got)
+	}
+
+	// Invalid world IDs are refused by both stores without writing or echoing the ID.
+	for _, bad := range []string{
+		" ", " lantern-world", "lantern-world ", "-leading", "Upper", "under_score",
+		"has space", "a/b", "a..b", "é", strings.Repeat("a", 65), "bad\nworld",
+	} {
+		to := road
+		to.World = bad
+		if _, err := m.SetFoundryRecapGroup(ctx, craig, r, to, recapLater); !errors.Is(err, ErrInvalidWorld) || err.Error() != ErrInvalidWorld.Error() {
+			t.Errorf("memory accepted or leaked %q: %v", bad, err)
+		}
+		d, bodies := fakeTable(t, func(string) (int, string) { return http.StatusOK, `{}` })
+		if _, err := d.SetFoundryRecapGroup(ctx, craig, r, to, recapLater); !errors.Is(err, ErrInvalidWorld) || err.Error() != ErrInvalidWorld.Error() || len(*bodies) != 0 {
+			t.Errorf("dynamo accepted, sent, or leaked %q: %v (%d requests)", bad, err, len(*bodies))
+		}
+	}
+
+	// A corrupted DynamoDB item with an invalid world fails on read without echoing it.
+	corrupt := strings.Replace(tableItem(t, withWorld), "lantern-world", "Bad_World", 1)
+	dBad, _ := fakeTable(t, func(string) (int, string) { return http.StatusOK, corrupt })
+	if _, err := dBad.GetFoundryRecap(ctx, RecapGroup); !errors.Is(err, ErrInvalidWorld) || strings.Contains(err.Error(), "Bad_World") {
+		t.Errorf("corrupted item read: %v", err)
 	}
 }

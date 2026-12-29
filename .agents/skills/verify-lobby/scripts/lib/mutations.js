@@ -28,10 +28,33 @@ const EVIDENCE = "lib/evidence.js";
 const STYLES = "web/src/styles.css";
 const PAGE = "web/src/minecraft";
 const LOBBY = "web/src/lobby";
+const GROUP = "web/src/recapGroup";
 const GROUPS = "web/vite.config.ts";
 const SHELL = "web/index.html";
 const FIRST = "lib/first.js";
 const WEBKIT = "lib/webkit.js";
+const WORKER = "edge/busy-page/worker.js";
+
+// Behavior-based mutations applied at the Access stand-in's HTTP boundary for
+// front-page routing, notices and stale-session checks without coupling to Go
+// or React source text.
+const FORWARD_PATH = "path: req.url, headers, agent: false";
+const FORWARD_SECRET = '  if (secrets.originSecret) headers["x-origin-secret"] = secrets.originSecret;';
+const FORWARD_SEND = "  res.writeHead(result.status, headers);";
+const mutateResponse = (code) =>
+  `  let status = result.status;
+  const h = headers;
+  ${code}
+  res.writeHead(status, h);`;
+const mutateHtml = (match, change) =>
+  `  if (result.status === 200 && (${match})) {
+    const body = (await result.text())${change};
+    headers["content-length"] = String(Buffer.byteLength(body));
+    res.writeHead(200, headers);
+    res.end(body);
+    return;
+  }
+${FORWARD_SEND}`;
 
 // A screen that asks for six more files as it starts, once the page has loaded.
 const SIX_MORE = `if (typeof window !== "undefined") {
@@ -59,6 +82,15 @@ const shared = ["table", "soccer", "minecraft", "foundry"].flatMap((name) => [
 
 const MUTATIONS = [
   // ---- the screens. Each is built and opened, which takes longest, so they go first.
+  ["web/src/pageReads.ts", "const READS_AT_ONCE = 4;", "const READS_AT_ONCE = 5;", "reads: soccer ten Teams Member asks for at most four reads at once"],
+  ["web/src/pageReads.ts", "attempt === 3", "attempt === 2", "reads: account Member recovers after two refusals"],
+  ["web/src/foundry/party.ts", "pageReadImage(src, { signal: controller.signal })", '(void pageReadImage, fetch(src, { signal: controller.signal }).then(async (r) => ({ status: r.status, blob: r.ok ? await r.blob() : null })))', "reads: foundry Member recovers after two refusals"],
+  ["web/src/foundry/api.ts", 'holds("foundry-admin")', 'holds("foundry")', "reads: foundry player recovers after two refusals"],
+  ["web/src/foundry/recapRequests.ts", '&& read.admin && (reason === "visit" || !had)', '&& !read.admin && (reason === "visit" || !had)', "reads: foundry Member recovers after two refusals"],
+  ["web/src/foundry/logic.ts", 'httpStatus === 403 ? { kind: "admin-lost" }', 'httpStatus === 418 ? { kind: "admin-lost" }', "controls: refusing Start keeps the player card and announces the loss once"],
+  ["web/src/foundry/Foundry.tsx", '    setSaid("");', '    if (!text) return;\n    setSaid("");', "controls: the next automatic answer clears the loss from the live region"],
+  ["web/src/foundry/Foundry.tsx", "key={visit.recapFor}", "key={visit.held?.email}", "controls: the same writer can save the original words after an inconclusive check"],
+  ["web/src/foundry/recap.ts", "const writer = body.writer === true;", "const writer = body.admin === true;", "controls: the named writer keeps the editor without admin access"],
   [STYLES, ".page {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n", ".page {\n  display: grid;\n", "fit: /foundry as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "@container (min-width: 14rem) {", "@container (min-width: 1rem) {", "fit: /lobby/admin as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "  min-height: 1.5rem;\n  margin-top: 0.375rem;\n", "  margin-top: 0.375rem;\n", "fit: /minecraft/admin as a Member fits 320 by 640 with 16 px text"],
@@ -68,30 +100,43 @@ const MUTATIONS = [
   [`${PAGE}/AdminSection.tsx`, "history.pushState(null", "false && history.pushState(null", "waiting: the address follows the tab"],
   [`${PAGE}/AdminSection.tsx`, "<Panel value=", "<Panel key={current} value=", "waiting: a player draft survives a tab change"],
   [`${PAGE}/FailedSections.tsx`, "<HoldPlace on={[offered, line]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as two reads fail, 390 by 844"],
-  [`${PAGE}/Admin.tsx`, "there && !movedOn.current", "there", "waiting: what is in use stays put as the mods arrive after a scroll from the address's section, 390 by 844"],
-  [`${PAGE}/launcherAccess.ts`, "onAdmin(held.admin)", 'onAdmin("granted")', "waiting: a Member without the grant is never shown a section"],
-  [`${PAGE}/launcherAccess.ts`, "check(ask, true)", "check(ask)", "waiting: no list from before a sign-out is drawn while /api/me is on its way"],
-  [`${PAGE}/restores.ts`, "    left.set(world, started);\n", "", "waiting: a restore's result is not said once access has ended"],
-  [`${PAGE}/Admin.tsx`, "    drop();\n    return ++latest.current;", "    return ++latest.current;", "waiting: a Member who signed in again after a return has the mods before an older read of them answers"],
+  [`${PAGE}/Admin.tsx`, "entering && !movedOn.current", "entering || answered", "waiting: what is in use stays put as the mods arrive after a scroll from the address's section, 390 by 844"],
+  [`${PAGE}/Admin.tsx`, "<HoldPlace on={[state]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as the mods arrive above the footer, 1280 by 900"],
+  [`${PAGE}/Admin.tsx`, "<HoldPlace on={[long]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as a mod's summary folds, 390 by 844"],
+  [`${PAGE}/AdminGoals.tsx`, "<HoldPlace on={[settings, read]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as a World's goal arrives, 390 by 844"],
+  [`${PAGE}/AdminToolsPanel.tsx`, "<HoldPlace on={[players, operators]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as the player list arrives above the footer, 390 by 844"],
+  [`${PAGE}/AdminToolsPanel.tsx`, "<HoldPlace on={[restore]} />", "<HoldPlace on={[]} />", "waiting: what is in use stays put as a World's restore receipt arrives, 390 by 844"],
+  [`${PAGE}/launcherAccess.ts`, 'holds("minecraft-admin")', "true", "waiting: a Member without the grant is never shown a section"],
+  [`${PAGE}/launcherAccess.ts`, 'if (reason === "open")', 'if (reason !== "poll")', "waiting: no list from before a sign-out is drawn while /api/me is on its way"],
+  [`${PAGE}/launcherAccess.ts`, "cancelPageReads();", "void cancelPageReads;", "waiting: losing access cancels the outstanding restore check"],
+  [`${PAGE}/restores.ts`, "    left.set(world, started);\n", "", "waiting: an accepted restore after revocation stays silent and starts no read"],
+  [`${PAGE}/Minecraft.tsx`, "setAdminReader(next.email);", "if (!refresh) setAdminReader(next.email);", "waiting: a Member who signed in again after a return has the mods before an older read of them answers"],
+  [`${PAGE}/AdminToolsPanel.tsx`, "    if (!title.current) return;\n    // The operators", "    // The operators", "waiting: a late player change cannot start a read after revocation"],
+  [`${PAGE}/Minecraft.tsx`, "setView(next);", 'setView("worlds");', "waiting: the Admin tab loads all sections after confirmation"],
+  [`${PAGE}/Minecraft.tsx`, "    void access.check();\n    return", '    void fetch("/api/minecraft/mods"); void access.check();\n    return', "waiting: a player following an admin bookmark makes no admin request"],
   [`${PAGE}/AdminSection.tsx`, 'sectionForHash(typeof window === "undefined" ? "" : window.location.hash)', 'sectionForHash("")', "waiting: Players alone is visible before mods arrive, 390 by 844"],
   [STYLES, ".la-writer select {\n  width: 100%;\n", ".la-writer select {\n", "fit: /lobby/admin as a Member fits 320 by 640 with 16 px text"],
   [STYLES, ".la-recap {\n  overflow-wrap: anywhere;\n}", "", "recap: the card and its questions fit 320 by 640 with 32 px text"],
   [STYLES, "  align-items: flex-start;\n  padding-block: 0.75rem;\n", "  align-items: flex-start;\n  min-height: 0;\n", "recap: the card's controls and every answer are at least 2.75rem tall"],
-  [`${LOBBY}/RecapCard.tsx`, '<button ref={save} className="quiet-button"', '<button ref={save} className="tactile"', "recap: Add Member is the one custard control"],
+  [`${GROUP}/GroupSettings.tsx`, '<button ref={save} className="quiet-button"', '<button ref={save} className="tactile"', "recap: Add Member is the one custard control"],
   [`${LOBBY}/Admin.tsx`, "held={pending !== null}", "held={false}", "recap: the card waits while a grant is on its way"],
-  [`${LOBBY}/Admin.tsx`, "          followRecap(answer.roster);", "          if (!before) followRecap(answer.roster);", "recap: the group is read again after a grant"],
+  [`${LOBBY}/Admin.tsx`, "          followRecap(choicesOf(answer.roster));", "          if (!before) followRecap(choicesOf(answer.roster));", "recap: the group is read again after a grant"],
   [`${LOBBY}/Admin.tsx`, '    if (!begin({ kind: "recap" })) return;\n', "", "recap: the list waits while the card saves"],
-  [`${LOBBY}/useRecap.ts`, "    await read();\n    return answer.why;", "    show(before);\n    return answer.why;", "recap: a lost save is said only with what the site has"],
-  [`${LOBBY}/recap.ts`, "if (!g) return \"If they write", "if (!g) return \"They write", "recap: Remove and the Foundry tick ask conditionally when the group can't be read"],
+  [`${GROUP}/groupRequests.ts`, "      await read();\n      return answer.why;", "      show(before);\n      return answer.why;", "recap: a lost save is said only with what the site has"],
+  [`${LOBBY}/recap.ts`, "If they’re the Foundry group’s writer", "They’re the Foundry group’s writer", "recap: Remove and the Foundry tick ask conditionally when the group can't be read"],
+  [`${GROUP}/group.ts`, "group.roster.map((email)", "group.roster.filter((email) => email !== group.writer).map((email)", "recap: control, a Foundry Admin outside the group sees the roster and shared draft"],
+  ["web/src/foundry/recap.ts", 'if (desk.save.kind !== "kept") return { ...next, save: { kind: "conflict" } };', "", "recap: the writer's save and the admin's unsaved words survive a conflict"],
+  ["web/src/foundry/RecapSections.tsx", '{(writer.kind === "open" || writer.kind === "unread") && (', '{group.group !== null && (writer.kind === "open" || writer.kind === "unread") && (', "recap: a group failure leaves joining, Start and the draft alone"],
+  ["web/src/foundry/recap.ts", "settings: !read.admin", "settings: false", "recap: a late group answer cannot restore the roster after admin access ends"],
   // The build as it is without the groups, then with React in a file of its own.
   [GROUPS, "if (users.length === 1 && !users[0]!.isEntry) return null;", "if (users.length > 0) return null;", "first: /minecraft/admin waits for at most five files at once"],
   [GROUPS, '?.[1] ?? "index";', '?.[1] ?? "react";', "first: /minecraft/admin waits for at most five files at once"],
   [SHELL, '<link rel="apple-touch-icon"', '<link rel="manifest" href="/manifest.webmanifest" />\n    <link rel="apple-touch-icon"', "first: /minecraft/admin waits for at most five files at once"],
   [SHELL, '<div id="root"', '<img src="/icon-192.png"><img src="/icon-512.png"><img src="/icon-maskable-512.png"><div id="root"', "first: /minecraft/admin waits for at most five files at once"],
-  [`${PAGE}/Admin.tsx`, "export function MinecraftAdmin(", `${SIX_MORE}export function MinecraftAdmin(`, "first: /minecraft/admin waits for at most five files at once"],
+  [`${PAGE}/Minecraft.tsx`, "export function Minecraft(", `${SIX_MORE}export function Minecraft(`, "first: /minecraft/admin waits for at most five files at once"],
   [SHELL, 'rel: "manifest"', 'rel: "help"', "first: every page links the manifest once it has loaded"],
   // What tells the page that a file was refused.
-  [SHELL, 'addEventListener("vite:preloadError", () => start().catch(say));', "", "refused: /minecraft/admin opens after two refusals of Admin.js, loaded once"],
+  [SHELL, 'addEventListener("vite:preloadError", () => start().catch(say));', "", "refused: /minecraft/admin opens after two refusals of Minecraft.js, loaded once"],
   [SHELL, 'target.id === "entry"', "false", "refused: a page that waits for another script opens after two refusals of index.js"],
   [SHELL, 'marked("running") || start().catch(say)', "{}", "refused: index.js with nothing in it ends in a message, and the page is loaded once"],
   [SHELL, 'target.rel === "stylesheet"', "false", "refused: /minecraft/admin opens after two refusals of index.css, loaded once"],
@@ -106,11 +151,12 @@ const MUTATIONS = [
   // What it takes for a file.
   [SHELL, 'answer.headers.get("content-type").toLowerCase().includes(type) && ', "", "refused: a stylesheet that comes back as a page after a refusal ends in a message, and the page is loaded once"],
   [SHELL, "if (empty(sheet)) throw", "if (false) throw", "refused: index.css with nothing in it ends in a message, and the page is loaded once"],
+  [SHELL, "link.after(sheet);", "link.replaceWith(sheet);", "refused: the empty stylesheet message stays when React starts"],
   ["web/src/main.tsx", "if (!screen.type) {", "if (false) {", "refused: a script that comes back without its screen after two refusals ends in a message, and the page is loaded once"],
   [FIRST, "now.drawn && ", "", "refused: a page with nothing drawn in it is not taken for open"],
   // What it says when a file doesn't come.
-  [SHELL, "() => start().catch(say)", "() => start().catch(() => {})", "refused: Admin.js with nothing in it ends in a message, and the page is loaded once"],
-  [SHELL, "() => start().catch(say)", "() => start().catch(() => location.reload())", "refused: Admin.js with nothing in it ends in a message, and the page is loaded once"],
+  [SHELL, "() => start().catch(say)", "() => start().catch(() => {})", "refused: Minecraft.js with nothing in it ends in a message, and the page is loaded once"],
+  [SHELL, "() => start().catch(say)", "() => start().catch(() => location.reload())", "refused: Minecraft.js with nothing in it ends in a message, and the page is loaded once"],
   [SHELL, "style(target).catch(say)", "style(target).catch(() => {})", "refused: a stylesheet refused for good ends in a message, and the page is loaded once"],
   [SHELL, "() => location.reload(), () => {}", "() => {}, () => {}", "refused: the message's button opens the page once the script is back"],
   [SHELL, "await ask(location.href, (answer) => answer.status < 500, soon()).then", "await Promise.resolve().then", "refused: the message's button keeps the page while the site refuses it, then opens it"],
@@ -134,6 +180,16 @@ const MUTATIONS = [
 
   ...shared,
 
+  [WORKER, ' || response.headers.has("X-Lobby-Response")', "", "busy: passes a site-written 503 through untouched"],
+  [
+    WORKER,
+    'const replacement = busyResponse(path === "/signin", answer.headers);',
+    'const replacement = new Response(request.url + busyHtml(false), { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });',
+    "busy: busy page HTML and logs hold no part of the request URL",
+  ],
+  [WORKER, '  "/wish",\n', "", "busy: every page address and /signin shows the busy page in Chromium"],
+  [WORKER, "location.reload();</script>", "location.reload(); setTimeout(() => location.reload(), 250);</script>", "busy: does not reload automatically or loop while the site stays full"],
+
   // ---- the Access stand-in
   [ACCESS, 'url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || !url.port', "false", "access: will not start for a target off this computer"],
   [ACCESS, '!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)', "false", "access: will not forward to a target that is not loopback"],
@@ -156,6 +212,7 @@ const MUTATIONS = [
   [ACCESS, "  codes.delete(code);\n", "", "access: a code works once"],
   [ACCESS, "if (url.origin === ISSUER) return url.href;", "return url.href;", "access: a sign-in leads nowhere but the site"],
   [ACCESS, "if (url.origin === ISSUER) return url.href;", "if (url.origin === ISSUER) return url.pathname + url.search;", "access: a sign-in leads nowhere but the site"],
+  [ACCESS, "meDelay = ms;", "meDelay = 0;", "access: only the identity answer waits until me-slow-off"],
   [ACCESS, "slots.taken >= slots.at", "false", "access: a limit refuses the rest, and the site never sees them"],
   [ACCESS, '{"message":"Service Unavailable"}', '{"code":"tool_unavailable"}', "access: a limit refuses at once, as API Gateway does"],
   [ACCESS, "wait - (Date.now() - began)", "0", "access: a limit holds each request it lets through"],
@@ -203,7 +260,8 @@ const MUTATIONS = [
   [TABLE, 'if (id.includes("@") && !ADDRESS.test(id.slice(id.lastIndexOf("#") + 1)))', "if (false)", "table: refuses a calendar whose key holds a real address"],
   [TABLE, 'for (const name of ["email", "owner"])', "for (const name of [])", "table: refuses a session of a real address"],
   [TABLE, "for (const member of (record.members && record.members.SS) || [])", "for (const member of [])", "table: refuses a co-editor with a real address"],
-  [TABLE, "if (record.writer && !ADDRESS.test(", "if (false && !ADDRESS.test(", "table: refuses a recap whose writer has a real address"],
+  [TABLE, '["writer", "publisher"]', '["publisher"]', "table: refuses a recap whose writer has a real address"],
+  [TABLE, '["writer", "publisher"]', '["writer"]', "table: refuses a recap whose publisher has a real address"],
   [TABLE, "const records = actions.map((action) => [action.id, action.after()]);\n    for (const [id, record] of records) keep(id, record);", "for (const action of actions) keep(action.id, action.after());", "table: a refused transaction changes nothing"],
   [TABLE, ".sort((a, b) => (order(a) < order(b) ? -1 : 1))", ".sort()", "table: a Scan answers in the order of the keys' SHA-1 digests"],
   [TABLE, "if (from >= 0 && from + limit < ids.length) answer.LastEvaluatedKey", "if (false) answer.LastEvaluatedKey", "table: a Scan answers a few items a page, and says there are more"],
@@ -247,6 +305,33 @@ const MUTATIONS = [
   [TABLE, 'if (kind === "Delete") return undefined;', 'if (kind === "Delete") return was;', "site: refuses a session it has ended"],
   [TABLE, 'if (kind === "Delete") return undefined;', 'if (kind === "Delete") return was;', "site: refuses a session the store does not know"],
   [TABLE, 'throw new Refusal("com.amazon.coral.service#UnknownOperationException", "the table stand-in answers DynamoDB calls only");', "return answer(res, 200, {});", "site: a call to another AWS service goes to the table stand-in, which refuses it"],
+
+  // ---- the front of the site: /lobby, /vip, the three redirects and notices
+  [ACCESS, FORWARD_PATH, 'path: req.url === "/" && !headers.cookie ? "/lobby" : req.url, headers, agent: false', "front: / redirects a Visitor to /lobby"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (req.url === "/" && status === 303) status = 308;'), "front: / redirects a Visitor to /lobby"],
+  [ACCESS, FORWARD_PATH, 'path: req.url === "/" && headers.cookie ? "/vip" : req.url, headers, agent: false', "front: / redirects a Member to /vip"],
+  [ACCESS, FORWARD_SECRET, '  if (req.url === "/") delete headers.cookie;\n' + FORWARD_SECRET, "front: / redirects a Member to /vip"],
+  [ACCESS, FORWARD_SECRET, '  if (req.url.split("?")[0] === "/lobby") delete headers.cookie;\n' + FORWARD_SECRET, "front: /lobby redirects a Member to /vip"],
+  [ACCESS, FORWARD_SECRET, '  if (req.url.split("?")[0] === "/vip" && !headers.cookie) headers.cookie = "site_session=forged";\n' + FORWARD_SECRET, "front: /vip redirects a Visitor to /lobby"],
+  [ACCESS, FORWARD_SECRET, '  if (headers.cookie === "site_session=") headers.cookie = "site_session=nonempty";\n' + FORWARD_SECRET, "front: an empty session cookie counts as a Visitor"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 303 && h.location) h.location = h.location.split("?")[0];'), "front: the three redirects carry the query string"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 303) delete h["cache-control"];'), "front: the three redirects are never cached"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 303 && req.url.includes("evil.test")) h.location = "//evil.test";'), "front: no redirect leads off the site"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 308 && h.location) h.location = h.location.split("?")[0];'), "front: slash and case variants of /lobby and /vip redirect 308 with query and no-store"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 308) delete h["cache-control"];'), "front: slash and case variants of /lobby and /vip redirect 308 with query and no-store"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 303 && req.url.startsWith("/signin") && h.location === "/vip") h.location = "/";'), "front: /signin returns to /vip by default and to /lobby for a non-member"],
+  [ACCESS, FORWARD_PATH, 'path: req.url.startsWith("/lobby?signin=") ? "/lobby" : req.url, headers, agent: false', "front: /lobby serves each sign-in notice at first paint"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url.includes("plain@example.test")', '.replace("That address", "plain@example.test")'), "front: /lobby ignores an unmasked as= address on a not-invited notice"],
+  [ACCESS, FORWARD_PATH, 'path: req.url === "/" && !headers.cookie ? "/lobby" : req.url, headers, agent: false', "front: a Visitor opening /, /lobby or /vip sees the Landing page at /lobby"],
+  [ACCESS, FORWARD_PATH, 'path: req.url === "/" && headers.cookie ? "/vip" : req.url, headers, agent: false', "front: a Member opening / or /lobby sees The VIP Lobby at /vip"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url === "/manifest.webmanifest"', '.replace(/"start_url"\\s*:\\s*"\\/"/, \'"start_url":"/vip"\')'), "front: a Member opening / or /lobby sees The VIP Lobby at /vip"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url === "/vip"', '.replace("<head>", "<head><script>History.prototype.replaceState = (_, __, to) => location.assign(to);</script>")'), "front: an unknown session cookie on /vip ends on the Landing page at /lobby in one document"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url === "/vip"', '.replace("<head>", "<head><script>History.prototype.replaceState = () => {};</script>")'), "front: an unknown session cookie on /vip ends on the Landing page at /lobby in one document"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url.startsWith("/lobby?signin=")', '.replace("<head>", "<head><script>History.prototype.replaceState = () => {};</script>")'), "front: each sign-in notice at /lobby shows and cleans the address"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 303 && req.url.startsWith("/?signin=") && h.location) h.location = h.location.split("?")[0];'), "front: each sign-in notice at /lobby shows and cleans the address"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (status === 303 && req.url.startsWith("/lobby?signin=") && h.location) h.location = h.location.split("?")[0];'), "front: each sign-in notice at /lobby survives the redirect for an ended session"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url.startsWith("/vip?signin=")', '.replace("<head>", "<head><script>History.prototype.replaceState = (_, __, to) => location.assign(to);</script>")'), "front: each sign-in notice at /lobby survives the redirect for an ended session"],
+  [ACCESS, FORWARD_SEND, mutateHtml('req.url.startsWith("/vip?signin=")', '.replace("<head>", "<head><script>History.prototype.replaceState = () => {};</script>")'), "front: each sign-in notice at /lobby survives the redirect for an ended session"],
 
   // ---- the backends
   [SOCCER, "const all = teams.length ? whole(teams.flat(), true, MAX_MEMBER_TEAMS) : { ids: [] };", "const all = whole(teams.flat(), true, MAX_MEMBER_TEAMS);", "soccer: no Remembered teams are an empty calendar"],
@@ -296,6 +381,9 @@ const MUTATIONS = [
   [MINECRAFT, 'url.searchParams.get("path") ?? "/"', '"/"', "minecraft: slow with a path holds no other route"],
   [MINECRAFT, "pathname.startsWith(hold.from)", "pathname === hold.from", "minecraft: slow with a path holds the routes that begin with it"],
   [MINECRAFT, "if (slow[1]) hold = null;", "if (slow[1]) hold = hold;", "minecraft: slow-off answers at once again"],
+  [MINECRAFT, "world !== null && !worldOf(world)", "false", "minecraft: refuses to hold a world it does not have"],
+  [MINECRAFT, 'url.searchParams.get("world") === hold.world', "false", "minecraft: slow with a world holds that world"],
+  [MINECRAFT, '(!hold.world || url.searchParams.get("world") === hold.world)', "true", "minecraft: slow with a world holds no other world"],
   [FOUNDRY, 'if (phase === "pending") return [409, { code: "starting" }];', "", "foundry: a stop straight after a start is refused"],
   [FOUNDRY, 'host: "pending", ...off', 'host: "running", ...off', "foundry: a start answers pending, and no start time yet"],
   [FOUNDRY, "nobody_playing === true", "nobody_playing !== undefined", "foundry: a stop without the Member's word is refused"],
@@ -307,10 +395,18 @@ const MUTATIONS = [
   [FOUNDRY, 'admin && phase === "ready" && users', 'phase === "ready" && users', "foundry: the player status omits the count after an admin read"],
   [FOUNDRY, "users !== null", "users", "foundry: admin reports an explicit zero"],
   [FOUNDRY, " && users !== null", "", "foundry: admin omits a missing count"],
+  [FOUNDRY, "!users && noWorld", "noWorld", "foundry: a positive count overrides setup"],
+  [FOUNDRY, "no_world: true", "no_world: false", "foundry: players see setup without a count or idle time"],
   [FOUNDRY, "TIME.test(value) && ", "", "foundry: a start time not in whole UTC seconds is refused"],
   [FOUNDRY, 'admin && phase === "ready" && !users', 'phase === "ready" && !users', "foundry: the player status omits the idle stop"],
   [FOUNDRY, " && !users", "", "foundry: admin omits the idle stop while someone is connected"],
   [FOUNDRY, 'phase === "ready" && !users', "!users", "foundry: the host stops, with nothing checked and no idle stop"],
+  [FOUNDRY, 'partyMode === "none" ? [] : [PARTY_WORLD]', "[PARTY_WORLD]", "foundry: no export answers an empty worlds list"],
+  [FOUNDRY, "if (!manifest || targetWorld !== PARTY_WORLD)", "if (!manifest)", "foundry: an unknown world has no party"],
+  [FOUNDRY, "exportID !== manifest.export", "false", "foundry: an older export ID returns no_portrait"],
+  [FOUNDRY, "each.portrait === true", "true", "foundry: a member without a portrait returns no_portrait"],
+  [FOUNDRY, 'if (partyMode === "fail") return [503, { code: "unavailable" }];\n  return [200, { worlds:', 'return [200, { worlds:', "foundry: fail answers unavailable on /parties"],
+  [FOUNDRY, 'if (partyMode === "broken-portrait" && id === "m1") return [404, { code: "no_portrait" }];', "", "foundry: broken-portrait fails m1 while serving m2"],
 
   // ---- the helper
   [CLOSED, "if (!LOCAL.test(text)) return null;", "", "helper: refuses a backend off this computer"],
@@ -326,7 +422,7 @@ const MUTATIONS = [
   [CLOSED, "const out = [word.replace(/\\\\u0040/gi, \"@\")];", "const out = [word];", "helper: refuses an address that does not end in .test"],
   [CLOSED, "for (let i = 0; i < 2; i++) {", "for (let i = 0; i < 0; i++) {", "helper: refuses an address that does not end in .test"],
   [CLOSED, "/^AWS_ENDPOINT_URL/.test(name)", "false", "helper: finds each way out it is given"],
-  [CLOSED, '["SMTP_PARAMETERS", "INVITE_FROM", "GOOGLE_PARAMETERS"].includes(name)', "false", "helper: finds each way out it is given"],
+  [CLOSED, '["SMTP_PARAMETERS", "INVITE_FROM", "GOOGLE_PARAMETERS", "WISH_PARAMETERS"].includes(name)', "false", "helper: finds each way out it is given"],
   [CLOSED, "const here = localAddress(value) === value;", "const here = /^http:/.test(value) && new URL(value).hostname === \"127.0.0.1\";", "helper: finds an address that is not written the one way"],
   [CLOSED, 'env.NODE_USE_ENV_PROXY && env.NODE_USE_ENV_PROXY !== "0"', "false", "helper: will not run where its requests would go to a proxy"],
   [RUN, "run.site.binary !== path.join(scratchOf(id), \"site\")", "false", "helper: refuses a record that names another program"],

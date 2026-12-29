@@ -60,9 +60,8 @@ function play(el: Element | null | undefined, keyframes: Keyframe[], options: Ke
 }
 
 // Each glyph's own move, drawn from what the Tool does: the calendar flips to
-// its next page, the block hops and turns, the F stamps like a press, the
-// gift's lid hops off and lands back on its box, and an admin gear turns two
-// teeth.
+// its next page, the block hops and turns, the F stamps like a press, and
+// the gift's lid hops off and lands back on its box.
 const MOVES: Record<string, (svg: Element) => void> = {
   calendar(svg) {
     play(
@@ -146,16 +145,7 @@ const MOVES: Record<string, (svg: Element) => void> = {
       { duration: 600 },
     );
   },
-  gear(svg) {
-    play(svg.querySelector(".glyph-gear"), [{ transform: "rotate(0deg)" }, { transform: "rotate(90deg)" }], {
-      duration: 760,
-      easing: "cubic-bezier(0.2, 0.9, 0.3, 1.25)",
-    });
-  },
 };
-MOVES["cube-admin"] = MOVES.gear;
-MOVES["foundry-admin"] = MOVES.gear;
-MOVES["lobby-admin"] = MOVES.gear;
 
 // The corners in the selector, with which way each one faces.
 const CORNERS: [string, number, number][] = [

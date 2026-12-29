@@ -12,15 +12,16 @@ export const ACCESS_LOGOUT = "/cdn-cgi/access/logout";
 // then can't end its own session, the Member stays in The VIP Lobby on that
 // session; the early logout only means their next Sign in asks for a code.
 //
-// Beside it, a link to Your devices, where a Member signs out their other
-// devices. It sits in the form so the header has the one control it always
-// had. Your devices itself leaves it out.
+// The links wrap with Sign out. Only The VIP Lobby offers Manage Lobby.
+// Your devices omits its own link.
 export function SignOut({
   devices = true,
+  manageLobby = false,
   mayLeave,
   buttonRef,
 }: {
   devices?: boolean;
+  manageLobby?: boolean;
   mayLeave?: () => boolean;
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
@@ -34,8 +35,13 @@ export function SignOut({
 
   return (
     <form className="signout" method="post" action="/signout" onSubmit={signOut}>
+      {manageLobby && (
+        <a className="page-back signout-link" href="/lobby/admin">
+          Manage Lobby
+        </a>
+      )}
       {devices && (
-        <a className="page-back signout-devices" href="/account">
+        <a className="page-back signout-link" href="/account">
           Your devices
         </a>
       )}

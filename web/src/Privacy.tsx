@@ -16,7 +16,7 @@ import { Robot } from "./Robot";
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-12-25", label: "25 December 2026" };
+const UPDATED = { iso: "2026-12-29", label: "29 December 2026" };
 
 type Topic = {
   id: string;
@@ -32,10 +32,10 @@ const TOPICS = [
     keep: (
       <>
         <p>
-          Craig invites each Member by email address. For each Member, The Lobby keeps that address, which Tools they
-          can use, and when Craig added them or last changed their Tools. When Craig adds a Member on the site, The
-          Lobby emails them their invite from lobby@craigdevjohnson.com, through Fastmail, Craig’s email provider. Craig
-          can send that invite again.
+          Craig invites each Member by email address. The Lobby keeps that address, which Cabinets the Member can
+          use, and what admin access they have. It also keeps when Craig added them or last changed their access.
+          When Craig adds a Member on the site, The Lobby emails them their invite from lobby@craigdevjohnson.com,
+          through Fastmail, Craig’s email provider. Craig can send that invite again.
           When a Member turns on daily calendar updates, The Lobby emails them what changed when the league moves a
           game it tracks in their Google or iCloud calendar. It also emails them once if it turns those updates off
           because it can no longer use their connection. It sends no other email to that address.
@@ -59,11 +59,14 @@ const TOPICS = [
       body: (
         <>
           <p>
-            Signing out ends your sign-in to The Lobby on that browser and deletes its record. It also ends
-            Cloudflare’s sign-in, so signing in again needs a new code. Your other devices stay signed in to The
-            Lobby until you or Craig signs them out. You can sign out one of your other devices, or all of them,
-            yourself under <a href="/account">Your devices</a>, and that keeps the one you’re using signed in. You
-            stay a Member.
+            Choosing Sign out in the header ends your sign-in to The Lobby in this browser and deletes its record.
+            It also signs you out of Cloudflare Access, so you’ll need a new code to sign in again. Your other
+            devices stay signed in to The Lobby. You stay a Member.
+          </p>
+          <p>
+            On <a href="/account">Your devices</a>, you can sign out one or all of your other devices and stay
+            signed in here. This ends only their sign-ins to The Lobby. Cloudflare Access may still let someone
+            using one of those browsers sign back in without a code.
           </p>
           <p>
             The VIP Lobby remembers when you pause its lights, in that browser only. Signing out doesn’t clear it.
@@ -75,8 +78,8 @@ const TOPICS = [
             working and are deleted later.
           </p>
           <p>
-            Removing your membership takes you out of your Foundry group. If you write the group’s recap, it also
-            deletes your draft and the published card.
+            Removing your membership takes you out of your Foundry group. If you’re the named writer, The Lobby
+            deletes the shared draft. If you published the current card, The Lobby deletes it too.
           </p>
         </>
       ),
@@ -127,8 +130,10 @@ const TOPICS = [
         </p>
         <p>
           The Lobby keeps an identifier with each purchase mark so the shopper can undo it. For guests, a cookie
-          identifies the browser. The cookie lasts up to a year and renews when you use a share link. Shoppers see
-          the mark without the buyer’s identity. The recipient’s signed-in view hides purchase marks.
+          identifies the browser. The cookie lasts up to a year and renews when you use a share link. For a signed-in
+          shopper, the identifier is made from their membership and a secret The Lobby keeps apart from its records,
+          so the records alone don't show who bought a gift. Craig runs the site and could work it out by using both.
+          He doesn't look. Shoppers see the mark without the buyer’s identity. The recipient’s signed-in view hides purchase marks.
         </p>
         <p>
           A signed-in shopper can hold one unit of a wish for 24 hours. The Lobby keeps an identifier with the hold
@@ -332,16 +337,19 @@ const TOPICS = [
           active and its leaderboard is on. The Lobby saves the goal’s settings. It doesn’t save or log the rankings.
         </p>
         <p>
-          Craig is trying out Pass the Build, one short note per Minecraft world for its next player. Where the Launcher
-          shows it, The Lobby saves each world’s latest note, when it was left and which Member left it. Members with
-          Minecraft access can read the note and how long ago it was left, but not who left it. The Lobby doesn’t log
-          the note or send it to the game servers.
+          A Foundry group can have a recap of its last game. The Lobby saves who is in the group, who writes its recap,
+          the draft, the published card and who published it. Only the group’s writer and Foundry Admins, the Members
+          who run Foundry, are shown the draft. They and the group’s players are shown the card.
         </p>
         <p>
-          A Foundry group can have a recap of its last game. The Lobby saves who is in the group, who writes its recap,
-          the writer’s draft and the card they publish. Only the writer is shown the draft, and only the group’s players
-          are shown the card. Craig chooses the group and its writer, and is told whether there is a draft or a card
-          without being shown the words.
+          Craig and Foundry Admins choose the group and its writer. To do that, Foundry Admins see the email addresses
+          of Members with Foundry access. Craig’s admin page says whether there is a draft or a card, without the words.
+        </p>
+        <p>
+          The Foundry page can also show a group its party. The names, the one-line summaries and the portraits come
+          from Foundry, where the players and the GM put them. The program that runs the Foundry server copies them
+          when Foundry shuts down, and The Lobby shows that copy without keeping it. Only the group’s players and
+          Foundry Admins see it. The Lobby keeps which campaign the group plays.
         </p>
       </>
     ),
@@ -354,16 +362,17 @@ const TOPICS = [
             doesn’t clear it.
           </p>
           <p>
-            You can withdraw a Build note you left. That deletes its words and the record that you left it, and so does
-            the next player’s note.
+            The group’s writer and Foundry Admins can withdraw the card on the Foundry page. The Lobby then deletes the
+            card and keeps the draft. If another writer is named, or none, the draft and the card are both deleted. The
+            card is also deleted when the Member who published it can no longer write the recap.
           </p>
           <p>
-            The writer of a recap can withdraw the card on the Foundry page. The Lobby then deletes the card and keeps
-            the draft. If Craig names another writer, the draft and the card are both deleted.
+            To have a character or a portrait removed from the Foundry page, change it in Foundry or ask whoever runs
+            the game.
           </p>
           <p>
-            Removing your membership doesn’t remove your Minecraft account, your Foundry player name or a Build note
-            you left. Ask Craig for those too.
+            Removing your membership doesn’t remove your Minecraft account or Foundry player name. Ask Craig for those
+            too.
           </p>
         </>
       ),
@@ -429,7 +438,7 @@ export function Privacy() {
         <div className="privacy">
           <div className="privacy-opening">
             <h1 className="privacy-title">Privacy</h1>
-            <p className="privacy-lead">How The Lobby uses information when you visit, sign in, and use its Tools.</p>
+            <p className="privacy-lead">How The Lobby uses information when you visit, sign in, and use its Cabinets.</p>
             <p className="privacy-visiting">
               <strong>Visiting</strong> Let’s Plan Soccer is open to everyone, with no sign-in needed.
             </p>
@@ -488,7 +497,7 @@ export function Privacy() {
                 <strong>Share these teams</strong> link or from the notice that a Session has ended.
               </p>
               <p>
-                The Lobby and its Tools keep these logs for 30 days. Only the totals are kept longer, for up to 15
+                The Lobby and its Cabinets keep these logs for 30 days. Only the totals are kept longer, for up to 15
                 months, and they hold nothing about who. Cloudflare and Amazon Web Services may keep their own records of
                 the requests they handle, under their own policies.
               </p>

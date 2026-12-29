@@ -4,8 +4,8 @@ OpenTofu for the site and for the family's Cloudflare Gateway. Five roots, one m
 
 | Path | What it is |
 |---|---|
-| `bootstrap/` | The account-level pieces, applied from a laptop: the private S3 bucket that holds every root's state (its own included), the three roles GitHub Actions assumes, the $5 monthly budget, and the Cloudflare pieces every environment shares (the origin-secret header rules, the calendar-link settings, Bot Fight Mode and the One-time PIN identity provider; ADR 0008). |
-| `modules/site/` | Everything one environment of the site needs: the Lambda, API Gateway, the Sign-in sessions table, the Tool backends the site may call, the rule that starts [the daily calendar updates](#the-daily-calendar-updates), production's [alarms](../docs/pipeline.md#when-an-alarm-emails-you), and the Cloudflare DNS records and Access applications for its hostname: `/signin` for Members, and `/admin` for the family devices page (ADR 0010). |
+| `bootstrap/` | Applied from a checkout, this root owns the private S3 bucket that holds every root's state (its own included), the three roles GitHub Actions assumes and the $5 monthly budget. It also owns the shared Cloudflare settings (ADR 0008) for the origin-secret header, calendar links, Bot Fight Mode, Smart Tiered Cache and the One-time PIN identity provider. |
+| `modules/site/` | Everything one environment of the site needs: the Lambda, API Gateway, the Sign-in sessions table, the Cabinet backends the site may call, the rule that starts [the daily calendar updates](#the-daily-calendar-updates), production's [alarms](../docs/pipeline.md#when-an-alarm-emails-you), and the Cloudflare DNS records, busy-page Worker, routes and Access applications for its hostname: `/signin` for Members, and `/admin` for the family devices page (ADR 0010). |
 | `environments/dev/` | `dev.craigdevjohnson.com`. Calls the module, stores state in the bucket. |
 | `environments/prod/` | `craigdevjohnson.com`. The same module; its deployer role, boundary and state key come from `bootstrap`, so the two environments cannot drift apart. |
 | `zero-trust/` | The family's Cloudflare Gateway configuration (ADR 0009): the Kids and Adults DNS locations and their policies, the second adult's two ways to allow a site for the kids, device enrollment, the Gateway root certificate, the Do Not Inspect policies, and the inspection and proxy switches. Account-wide and nothing of the site's; applied from a laptop like `bootstrap`. See [The family Gateway configuration](#the-family-gateway-configuration). |
@@ -28,7 +28,26 @@ aws sso login
 export CLOUDFLARE_API_TOKEN=...   # or leave it to the token file above
 ```
 
-The Cloudflare token needs: Zone / DNS Edit, Zone / Transform Rules Edit, Zone / Config Rules Edit, Zone / Bot Management Edit (or Zone Settings Edit on the free plan), Zone / Zone Read, and Account / Access: Apps and Policies Edit, Account / Access: Organizations, Identity Providers, and Groups Edit, all on `craigdevjohnson.com` and its account.
+### Cloudflare permissions
+
+Scope Workers Scripts to the account that holds `craigdevjohnson.com` and Workers Routes to that zone. Use the following [busy-page Worker](../docs/adr/0025-busy-page-at-cloudflare.md) permissions for dev and production.
+
+| Token | Account / Workers Scripts | Zone / Workers Routes |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` for deploys and local applies | Edit | Edit |
+| `CLOUDFLARE_API_TOKEN_READ_ONLY` for pull-request plans | Read | Read |
+
+The Plan token also needs Read for Zone, DNS, Access Apps and Access Identity Providers. Keep it separate from the token that can edit the zone.
+
+When OpenTofu creates, changes or repairs a site route, it runs [worker-quota.sh](modules/site/worker-quota.sh) with the deploy token. The [provider lacks the quota setting](https://github.com/cloudflare/terraform-provider-cloudflare/issues/1506). The script checks the route ID, pattern and Worker, sets `request_limit_fail_open` if needed and reads it back. A missing confirmation fails the apply. A change to the helper also runs this check. The provider cannot detect a manual change to the flag alone. After a dashboard edit, check **Workers Routes** for **Fail open** on the site route.
+
+**If the quota check fails**, the route may already be serving requests. Stopping the apply does not remove it. Check **Workers Routes** for the affected hostname and hold any pending production approval. If you cannot confirm **Fail open**, [revert the Worker change through the deployment pipeline](../docs/pipeline.md#rolling-back). Check that the route no longer points to the Worker after the rollback reaches that environment.
+
+The public job omits provider diagnostics. If a Workers step fails, check the dashboard and review a fresh plan privately before retrying. If Cloudflare asks for first-time Workers setup, stop and tell the Owner what it needs. Do not enable a paid plan.
+
+For the existing DNS, Access and bootstrap resources, the token also needs Zone / DNS Edit, Zone / Transform Rules Edit, Zone / Config Rules Edit, Zone / Bot Management Edit (or Zone Settings Edit on the free plan), Zone / Zone Read, and Account / Access: Apps and Policies Edit, Account / Access: Organizations, Identity Providers, and Groups Edit, all on `craigdevjohnson.com` and its account.
+
+For Smart Tiered Cache, the `bootstrap` token needs Zone / Zone Settings Edit ([Zone Settings Write in the API](https://developers.cloudflare.com/api/cache/settings/smart-tiered-cache/methods/create/)). If the token already has it for Bot Fight Mode, no change is needed. The Deploy workflow never applies `bootstrap`.
 
 The `zero-trust` root is applied by hand with a token that also has Account / Zero Trust Edit (the API calls it Zero Trust Write), for the locations, policies, certificate, Gateway and device settings and the device profile. Its Access needs, Apps and Policies Edit for the enrollment application and Organizations, Identity Providers, and Groups Read for the identity provider lookup, the token above already covers. The deploy token stays as it is: nothing in the pipeline applies this root.
 
@@ -189,7 +208,7 @@ Answer `yes` when asked to copy the state. A `tofu plan` straight after should s
 - `bootstrap` has been applied with the production secret in `origin_secrets` (above), so Cloudflare adds the header for the production hostnames. The smoke test's `/healthz` answers 403 until that rule is live.
 - GitHub holds the production side (`docs/pipeline.md`): the `production` environment with Craig as required reviewer, its secrets `CLOUDFLARE_API_TOKEN` and `ORIGIN_SECRET_PROD` (the same value as `origin_secrets.prod`), and the variable `AWS_PROD_DEPLOYER_ROLE_ARN` (bootstrap's `prod_deployer_role_arn`). Both environments require the shared list before the first plan. The three profile settings can follow later.
 - The Deploy workflow's production job runs on every push to `main` once `environments/prod/main.tf` exists, and waits for approval each time. Create production once with the administrator profile and complete the `api_gateway_api_ids` handoff above before setting `AWS_PROD_DEPLOYER_ROLE_ARN`; the first approved workflow deployment can then update those existing exact API and custom-domain identities.
-- Production backends are deployed and their values are in `prod.tfvars` before the Tools are expected to work there; until then each Tool's page says its backend is unavailable.
+- Production backends are deployed and their values are in `prod.tfvars` before the Cabinets are expected to work there; until then each Cabinet's page says its backend is unavailable.
 
 ### The family Gateway configuration
 
@@ -286,7 +305,7 @@ Empty means not configured yet: the page says so and serves no file with a place
 
 ### Inviting Members
 
-A Member is invited by their Member record alone (ADR 0013). Access on `/signin` emails a code to any address and only proves who someone is; the site then starts a Sign-in session only for an address with a Member record in that environment's table, and anyone else lands on the welcome page with a notice that the address, shown masked, hasn't been invited. Cloudflare's free plan counts each person who signs in through Access as a seat, up to 50, whether or not they are a Member; removing someone from Zero Trust's users frees theirs ([seat management](https://developers.cloudflare.com/cloudflare-one/team-and-resources/users/seat-management/)). Lobby Admin at `/lobby/admin` adds, changes and removes Members for anyone with the `lobby-admin` grant. A fresh environment has no Members, so after its first apply, and whenever the page can't be used, run the site's Owner command from a computer with an admin profile, naming the environment and the Tools the Member may use:
+A Member is invited by their Member record alone (ADR 0013). Access on `/signin` emails a code to any address and only proves who someone is; the site then starts a Sign-in session only for an address with a Member record in that environment's table, and anyone else lands on the welcome page with a notice that the address, shown masked, hasn't been invited. Cloudflare's free plan counts each person who signs in through Access as a seat, up to 50, whether or not they are a Member; removing someone from Zero Trust's users frees theirs ([seat management](https://developers.cloudflare.com/cloudflare-one/team-and-resources/users/seat-management/)). Lobby Admin at `/lobby/admin` adds, changes and removes Members for anyone with the `lobby-admin` grant. A fresh environment has no Members, so after its first apply, and whenever the page can't be used, run the site's Owner command from a computer with an admin profile, naming the environment and the Cabinets the Member may use:
 
 ```sh
 aws sso login --profile workloads-admin
@@ -300,13 +319,13 @@ AWS_PROFILE=workloads-admin AWS_REGION=us-west-2 SESSIONS_TABLE=site-prod-sessio
   go run ./cmd/site member add someone@example.com soccer minecraft
 ```
 
-`TOOLS` is the Member's whole list, because `member add` replaces the Tools they had; give an existing Member's current Tools along with the new one. `minecraft-admin` also gives `minecraft`, and `foundry-admin` also gives `foundry`. `task member:list` shows the Members and their Tools, and `task member:remove ENV=prod MEMBER=someone@example.com` drops one, which ends their Sign-in sessions at once. A removal first marks the Member's record, then deletes their calendar and connections, and deletes the record last (#130); it ends their Sign-in sessions after that, even when the rest stopped with an error (#134). If it stops with an error after the mark and before the record is deleted, the Member is still listed but has no access: they can't sign in, and `member:add` for the address is refused. Run the same `task member:remove` again, or press Remove on Lobby Admin again, until it goes through. If only ending their Sign-in sessions failed, the Member is already gone and the sessions left grant nothing. Each environment keeps its own Members: an address invited on dev is not invited on production until it is added there too. `ENV="dev prod"` runs a task on both, one after the other, and `member:list` lists both when `ENV` is left out. The first `lobby-admin` grant on each environment comes from this command; after that, Lobby Admin adds, removes and changes Members in that environment, and won't take away its own user's `lobby-admin`.
+`TOOLS` is the Member's whole list, because `member add` replaces the Cabinets they had; give an existing Member's current Cabinets along with the new one. `minecraft-admin` also gives `minecraft`, and `foundry-admin` also gives `foundry`. `task member:list` shows the Members and their Cabinets, and `task member:remove ENV=prod MEMBER=someone@example.com` drops one, which ends their Sign-in sessions at once. A removal first marks the Member's record, then deletes their calendar and connections, and deletes the record last (#130); it ends their Sign-in sessions after that, even when the rest stopped with an error (#134). If it stops with an error after the mark and before the record is deleted, the Member is still listed but has no access: they can't sign in, and `member:add` for the address is refused. Run the same `task member:remove` again, or press Remove on Lobby Admin again, until it goes through. If only ending their Sign-in sessions failed, the Member is already gone and the sessions left grant nothing. Each environment keeps its own Members: an address invited on dev is not invited on production until it is added there too. `ENV="dev prod"` runs a task on both, one after the other, and `member:list` lists both when `ENV` is left out. The first `lobby-admin` grant on each environment comes from this command; after that, Lobby Admin adds, removes and changes Members in that environment, and won't take away its own user's `lobby-admin`.
 
 Run `member:add` and `member:remove` from a checkout of `main` at or after #128, and against an environment only once the Deploy of #128 has finished there, which for production is after Craig approves it; until then, change that environment's Members on Lobby Admin, which is part of that server and so always matches it. From #128 a newly invited Member's record carries a generation, and a Sign-in session counts only for the generation it began under, so a session left from before a removal stays ended when the address is added again. A Member added by the new command while the environment is still on the older server signs in again once after the Deploy, because the older server started their Sign-in session without the generation. `member:add` from an older checkout writes the record without its generation, which signs a Member who had one out everywhere, and an older `member:remove` deletes the record without ending the Member's Sign-in sessions. The same holds for #130's mark, which only a server and a checkout at or after #130 know. Until the Deploy of #130 has finished in an environment, a removal that failed part-way there still leaves a Member who can sign in, so run it again at once. `member:add` from an older checkout writes over a marked record as if the removal had not begun, which brings the Member back with what was left of their calendar.
 
 Run `member:add` and `member:remove` from a checkout of `main` at or after #128, and against an environment only once the Deploy of #128 has finished there, which for production is after Craig approves it; until then, change that environment's Members on Lobby Admin, which is part of that server and so always matches it. From #128 a newly invited Member's record carries a generation, and a Sign-in session counts only for the generation it began under, so a session left from before a removal stays ended when the address is added again. A Member added by the new command while the environment is still on the older server signs in again once after the Deploy, because the older server started their Sign-in session without the generation. `member:add` from an older checkout writes the record without its generation, which signs a Member who had one out everywhere, and an older `member:remove` deletes the record without ending the Member's Sign-in sessions.
 
-Adding a Member on Lobby Admin also emails them their invite (ADR 0014): how to sign in at that environment's own address, their Tools, each Minecraft world's address with the `minecraft` grant (or a link to the Launcher when the worlds can't be read), and how to join Foundry with the `foundry` grant. The page still shows the line to copy, and says when the email didn't send; the Member is added either way. **Email invite**, beside **Copy invite** there and in the row of a Member who is signed in on no device, sends the email again with the Tools they hold then. The Owner command and later changes to a Member's Tools send nothing. The email goes from `The Lobby <lobby@craigdevjohnson.com>` through Fastmail's SMTP server, signed in as Craig's Fastmail account with an app password limited to SMTP, never his account password. `infra/fastmail/wizard.sh` walks through it: it opens Fastmail's settings to make the app password, sends one test email to `lobby@craigdevjohnson.com` with it, and stores the Fastmail username and the app password as SecureStrings under `/the-lobby/dev/smtp/` and `/the-lobby/prod/smtp/`, which each site role may read. By hand, for one environment:
+Adding a Member on Lobby Admin also emails them their invite (ADR 0014): how to sign in at that environment's own address, their Cabinets, each Minecraft world's address with the `minecraft` grant (or a link to the Launcher when the worlds can't be read), and how to join Foundry with the `foundry` grant. The page still shows the line to copy, and says when the email didn't send; the Member is added either way. **Email invite**, beside **Copy invite** there and in the row of a Member who is signed in on no device, sends the email again with the Cabinets they hold then. The Owner command and later changes to a Member's Cabinets send nothing. The email goes from `The Lobby <lobby@craigdevjohnson.com>` through Fastmail's SMTP server, signed in as Craig's Fastmail account with an app password limited to SMTP, never his account password. `infra/fastmail/wizard.sh` walks through it: it opens Fastmail's settings to make the app password, sends one test email to `lobby@craigdevjohnson.com` with it, and stores the Fastmail username and the app password as SecureStrings under `/the-lobby/dev/smtp/` and `/the-lobby/prod/smtp/`, which each site role may read. By hand, for one environment:
 
 ```sh
 aws sso login --profile workloads-admin
@@ -322,9 +341,15 @@ Do the same with `dev` in place of `prod`; add `--overwrite` to replace a value.
 
 A cloud thread cannot send the wizard's test email, because it cannot reach port 465, and it is not given the app password. Craig can type the username and the password into Parameter Store in the AWS console instead, from a phone or any browser.
 
-## Connecting a Tool backend
+## Wish Lists buyer key
 
-Each Tool's backend is its own Lambda in its own repository, and the site calls it at the backend's Function URL with requests signed by the site's own role, the only caller AWS lets through (ADR 0006). The module takes three settings per Tool, named after the environment variables the Go server reads:
+Alongside `google/` and `smtp/`, the site role can read `/the-lobby/<env>/wish/` with `ssm:GetParameters`. Lambda receives that path in `WISH_PARAMETERS`. Craig creates `/the-lobby/<env>/wish/buyer-key` by hand as a SecureString containing 32 random bytes in standard base64. Use a different key in each environment. Never overwrite, delete or copy it. `WISH_BUYER_KEY` supplies the same format directly for local tests only.
+
+Follow [#469](https://github.com/CraigDevJohnson/the-lobby/issues/469) for approvals and deployment order. After the dev deploy, `task wish:rekey:check ENV=dev` prints counts without writing and exits 1 if work remains. With Craig's approval, run `task wish:rekey ENV=dev` and repeat the check. Expect exit 0 and no units or holds to move. Unknown keys include guests and removed Members. Repeat with `ENV=prod` after production approval, deployment and smoke tests.
+
+## Connecting a Cabinet backend
+
+Each Cabinet's backend is its own Lambda in its own repository, and the site calls it at the backend's Function URL with requests signed by the site's own role, the only caller AWS lets through (ADR 0006). The module takes three settings per Cabinet, named after the environment variables the Go server reads:
 
 | Variable | Where it lands | What it is |
 |---|---|---|
@@ -336,11 +361,19 @@ The Minecraft Launcher's backend takes the same three with `minecraft_`: the min
 
 Foundry's backend takes the same three with `foundry_`: the foundry repo's `foundry-<environment>-controller`, whose address and ARN are that repo's `controller_urls` and `controller_function_arns` outputs, keyed by environment.
 
-Empty means unset: the Lambda gets no `*_BACKEND_URL`, the site role gets no grant, and the Tool's page says its backend is unavailable. A URL and its ARN are set together. The ARN must name a function in this account and region called `*-<environment>-*`, which is all the site permissions boundary lets the role call, and be the function itself or an alias, never a numbered version, because a Function URL belongs to one of those; and the URL must be a Function URL's root in this region (`https://<id>.lambda-url.<region>.on.aws/`, with no path, query or fragment), the only region the server signs for. OpenTofu refuses anything else at plan time rather than letting the deployed site get `AccessDenied` or `403` from a URL it signed for the wrong region.
+Empty means unset: the Lambda gets no `*_BACKEND_URL`, the site role gets no grant, and the Cabinet's page says its backend is unavailable. A URL and its ARN are set together. The ARN must name a function in this account and region called `*-<environment>-*`, which is all the site permissions boundary lets the role call, and be the function itself or an alias, never a numbered version, because a Function URL belongs to one of those; and the URL must be a Function URL's root in this region (`https://<id>.lambda-url.<region>.on.aws/`, with no path, query or fragment), the only region the server signs for. OpenTofu refuses anything else at plan time rather than letting the deployed site get `AccessDenied` or `403` from a URL it signed for the wrong region.
 
 The values go in `dev.tfvars` or `prod.tfvars`, committed. They are not secret: a Function URL with `AWS_IAM` auth answers 403 to anyone but the site's role. They belong in the file because the Deploy workflow applies it on every push to `main`, so a value set only on a computer would be undone by the next deploy. The backend's side is its own repository's job: a Function URL with `AWS_IAM` auth and a resource policy naming `site-<environment>-server`.
 
 Calendar apps fetch Session links at `/soccer/link/<token>.ics` with their own headers rather than a browser's, so `bootstrap` turns Browser Integrity Check off on that path of every hostname with a Cloudflare configuration rule (ADR 0005).
+
+### Campaign names
+
+| Variable | Where it lands | What it is |
+|---|---|---|
+| `foundry_campaigns` | the Lambda's `FOUNDRY_CAMPAIGNS` | Optional [JSON map of world IDs to campaign names](../docs/foundry-backend.md#campaign-names). Both environments use the same GitHub secret. |
+
+Keep this map out of committed inputs. For a local plan, use the environment’s ignored `secrets.auto.tfvars`. An empty value omits the setting. Keep the map small enough to fit with the other settings in [Lambda's 4 KB environment](https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars.html).
 
 ## The daily calendar updates
 
@@ -385,11 +418,11 @@ The planner counts as dev, since pull requests only ever plan dev. With the plan
 
 A budget can only filter on a tag that is active as a *cost allocation tag*, and only the organization's management account can activate one. `project` has been active since 2026-09-29. The `Site` tag, which the site's resources also carry, is not active, so a filter on it matches no cost.
 
-The Tool backends stay out of this budget, because none of them carries `project = the-lobby`. The soccer backend, for example, carries `project = soccer`.
+The Cabinet backends stay out of this budget, because none of them carries `project = the-lobby`. The soccer backend, for example, carries `project = soccer`.
 
 Budgets and Cost Explorer are global services; the AWS provider sends their calls to us-east-1 by itself, so the root keeps its single us-west-2 provider.
 
-The other cost brake, the concurrency cap on the Lambda, lives in `modules/site`.
+The other cost brake is `reserved_concurrent_executions` in [the site module](modules/site/variables.tf) (ADR 0002). Dev and production each default to ten concurrent executions at 256 MB on arm64. With all slots busy all month, the estimated Lambda compute cost per environment rises from about $43 to about $86 (#432). The $5 alert stays in place.
 
 ## What the module does not do yet
 

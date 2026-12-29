@@ -48,10 +48,17 @@ jobs:
       - name: Build the Lambda zip
         run: task lambda
 
+      - name: List the assets embedded in the Lambda
+        continue-on-error: true
+        shell: bash
+        run: (cd internal/web/dist && find assets -type f | LC_ALL=C sort) > dist/assets.txt
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site-${{ github.sha }}
-          path: dist/site.zip
+          path: |
+            dist/site.zip
+            dist/assets.txt
           if-no-files-found: error
           retention-days: 30
 
@@ -85,7 +92,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Fetch the zip the build job made
+      - name: Fetch the zip and asset list the build job made
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: site-${{ github.sha }}
@@ -106,6 +113,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TF_VAR_origin_secret: ${{ secrets.ORIGIN_SECRET_DEV }}
+          TF_VAR_foundry_campaigns: ${{ secrets.FOUNDRY_CAMPAIGNS }}
           TF_VAR_kids_doh_url: ${{ secrets.KIDS_DOH_URL }}
           TF_VAR_adults_doh_url: ${{ secrets.ADULTS_DOH_URL }}
           TF_VAR_gateway_root_ca_pem: ${{ vars.GATEWAY_ROOT_CA_PEM }}
@@ -113,9 +121,16 @@ jobs:
 
       - name: Smoke test
         run: |
+          host=dev.craigdevjohnson.com
           api=$(tofu -chdir=infra/environments/dev output -raw api_endpoint)
           admin=$(tofu -chdir=infra/environments/dev output -raw access_admin_aud)
-          bash .github/scripts/smoke.sh dev.craigdevjohnson.com "$api" "$admin"
+          bash .github/scripts/smoke.sh "$host" "$api" "$admin"
+          echo "SITE_ORIGIN=https://$host" >> "$GITHUB_ENV"
+
+      - name: Warm Cloudflare's cache
+        continue-on-error: true
+        timeout-minutes: 3
+        run: bash .github/scripts/warm-assets.sh "$SITE_ORIGIN" dist/assets.txt
 
   production:
     name: Deploy production
@@ -135,7 +150,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Fetch the same zip dev got
+      - name: Fetch the same zip and asset list dev got
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: site-${{ github.sha }}
@@ -156,6 +171,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           DEV_ADMIN_LIST_REVISION: ${{ needs.dev.outputs.admin_list_revision }}
           TF_VAR_origin_secret: ${{ secrets.ORIGIN_SECRET_PROD }}
+          TF_VAR_foundry_campaigns: ${{ secrets.FOUNDRY_CAMPAIGNS }}
           TF_VAR_kids_doh_url: ${{ secrets.KIDS_DOH_URL }}
           TF_VAR_adults_doh_url: ${{ secrets.ADULTS_DOH_URL }}
           TF_VAR_gateway_root_ca_pem: ${{ vars.GATEWAY_ROOT_CA_PEM }}
@@ -167,3 +183,9 @@ jobs:
           api=$(tofu -chdir=infra/environments/prod output -raw api_endpoint)
           admin=$(tofu -chdir=infra/environments/prod output -raw access_admin_aud)
           bash .github/scripts/smoke.sh "$host" "$api" "$admin"
+          echo "SITE_ORIGIN=https://$host" >> "$GITHUB_ENV"
+
+      - name: Warm Cloudflare's cache
+        continue-on-error: true
+        timeout-minutes: 3
+        run: bash .github/scripts/warm-assets.sh "$SITE_ORIGIN" dist/assets.txt

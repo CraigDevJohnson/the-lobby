@@ -1,5 +1,21 @@
-import { Component, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
-import { EXPO_OUT, mayMove, onScreen, ROW_MS, sameOrder, shift, VIEW_MS, type Place } from "./motion";
+import { Component, useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  EXPO_OUT,
+  HOP_MS,
+  LAND_MS,
+  LAND_STEP_MS,
+  mayMove,
+  onScreen,
+  pileMove,
+  ROW_MS,
+  sameOrder,
+  shift,
+  STAMP_MS,
+  SWING_MS,
+  VIEW_MS,
+  type Place,
+  type RowMove,
+} from "./motion";
 
 const rise: Keyframe[] = [
   { opacity: 0.85, transform: "translateY(0.5rem)" },
@@ -23,6 +39,62 @@ export function useViewRise(ref: RefObject<HTMLElement | null>, identity: string
     }
   }, [identity, ref]);
   useLayoutEffect(() => () => rising.current?.cancel(), []);
+}
+
+export function useOneShot<Cue>() {
+  const [cue, setCue] = useState<Cue | null>(null);
+  useLayoutEffect(() => {
+    if (cue !== null) setCue(null);
+  }, [cue]);
+  return [cue, setCue] as const;
+}
+
+const rowMoves: Record<RowMove, { frames: Keyframe[]; duration: number }> = {
+  stamp: { frames: [{ scale: 1.2 }, { scale: 1 }], duration: STAMP_MS },
+  swing: { frames: [{ rotate: "-7deg" }, { rotate: "0deg" }], duration: SWING_MS },
+};
+
+export function useRowMove(move: RowMove | undefined): RefObject<HTMLParagraphElement | null> {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!move || !el || !mayMove(el) || !onScreen(el.getBoundingClientRect())) return;
+    const { frames, duration } = rowMoves[move];
+    el.animate(frames, { duration, easing: EXPO_OUT });
+  }, [move]);
+  return ref;
+}
+
+// In the drawing's own units: the presents are 100 to 150 of them tall.
+const land: Keyframe[] = [
+  { opacity: 0, transform: "translateY(-34px)" },
+  { opacity: 1, transform: "none" },
+];
+const hop: Keyframe[] = [
+  { transform: "none", easing: "ease-out" },
+  { transform: "translateY(-26px)", offset: 0.35, easing: EXPO_OUT },
+  { transform: "none" },
+];
+
+export function usePresents(shown: boolean) {
+  const presentsRef = useRef<SVGGElement>(null);
+  const shownBefore = useRef(false);
+  const [added, setAdded] = useOneShot<true>();
+  useLayoutEffect(() => {
+    const move = pileMove({ shown, shownBefore: shownBefore.current, added: added !== null });
+    if (shown) shownBefore.current = true;
+    const pile = presentsRef.current;
+    if (!move || !pile || !mayMove(pile) || !onScreen(pile.getBoundingClientRect())) return;
+    if (move === "hop") {
+      pile.animate(hop, { duration: HOP_MS });
+      return;
+    }
+    [...pile.children].forEach((gift, i) => {
+      gift.animate(land, { duration: LAND_MS, delay: i * LAND_STEP_MS, easing: EXPO_OUT, fill: "backwards" });
+    });
+  }, [shown, added]);
+  const hopPresents = useCallback(() => setAdded(true), [setAdded]);
+  return { presentsRef, hopPresents };
 }
 
 // Where each row stood just before React changed the list, measured from the

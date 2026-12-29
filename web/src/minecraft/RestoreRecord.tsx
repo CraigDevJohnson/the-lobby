@@ -17,7 +17,7 @@ import {
   type Review,
   type WorldRestore,
 } from "./restores";
-import { useShownAgain } from "./useShownAgain";
+import { useAdminRefresh } from "./adminVisit";
 
 export function usePageRestores(onLost: (code: Lost) => void) {
   const [restores, setRestores] = useState<Restores>(() => new Map());
@@ -111,7 +111,7 @@ function useReceiptCheck({ world, restore, requests, say }: RecordProps) {
   }, [requests, world.id]);
   // In the commit that takes the section away, so no answer lands in between.
   useLayoutEffect(() => () => requests.leave(world.id), [requests, world.id]);
-  useShownAgain(() => {
+  useAdminRefresh(() => {
     setRecheckedAt(null);
     void retry.start();
   });

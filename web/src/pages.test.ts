@@ -3,6 +3,16 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PAGES, pageFor, renderDocument, routeHeadLinks, type ManifestChunk, type Page } from "./pages.ts";
 
+test("the welcome, access check and signed-out page share the public description", () => {
+  const template = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const description = "A shared place for family and friends to check schedules, share wish lists, and get into games.";
+  for (const page of ["welcome", "checking", "signed-out"] as const) {
+    const html = renderDocument(template, page, "", { stylesheets: [], preloads: [] });
+    assert.ok(html.includes(`name="description" content="${description}"`), page);
+    assert.ok(html.includes(`property="og:description" content="${description}"`), page);
+  }
+});
+
 test("every page advertises the same Home Screen app at the site root", () => {
   const template = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const app = JSON.parse(readFileSync(new URL("../public/manifest.webmanifest", import.meta.url), "utf8"));
@@ -26,18 +36,19 @@ test("every page advertises the same Home Screen app at the site root", () => {
 test("an address that names a page opens it, whatever the marker says", () => {
   assert.equal(pageFor("/wish/shared", "welcome"), "wish-shared");
   assert.equal(pageFor("/admin", undefined), "devices");
-  assert.equal(pageFor("/foundry/admin", "<!--initial-->"), "foundry-admin");
+  assert.equal(pageFor("/foundry", "<!--initial-->"), "foundry");
+  assert.ok(!Object.values(PAGES).some((p) => p.path === "/foundry/admin" || p.file === "foundry-admin.html"));
   for (const page of Object.keys(PAGES) as Page[]) {
     const path = PAGES[page].path;
     if (path) assert.equal(pageFor(path, undefined), page, path);
   }
 });
 
-test("the front page opens what the server chose, and the welcome without a choice", () => {
-  assert.equal(pageFor("/", "checking"), "checking");
-  assert.equal(pageFor("/", "welcome"), "welcome");
+test("the Landing page and The VIP Lobby each have an address, and / opens the welcome under npm run dev", () => {
+  assert.equal(PAGES.welcome.path, "/lobby");
+  assert.equal(PAGES.checking.path, "/vip");
+  // Vite sends index.html as it is written, and nothing sends / on.
   assert.equal(pageFor("/", "<!--initial-->"), "welcome");
-  assert.equal(pageFor("/", undefined), "welcome");
 });
 
 test("an address with no page opens the not-found screen the server chose, and has no address of its own", () => {

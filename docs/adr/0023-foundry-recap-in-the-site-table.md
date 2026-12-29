@@ -5,6 +5,8 @@ date: 2026-12-25
 
 # Keep a Foundry group's recap in The Lobby's table
 
+> Amended on 2026-12-28 by [ADR 0027](0027-foundry-admins-share-the-recap-and-group.md). Foundry Admins also read and write the recap and manage the group. The site withdraws a card when the Member who published it can no longer write. Where the text below says otherwise, ADR 0027 applies.
+
 Between sessions a returning player may want to remember where the story stood, and the Foundry server is usually off then. A "Previously on…" card gives one group's players the last decision, the current objective and one open question. The group's own writer types it, and nobody has to start the server to read it. #247 tested the idea with a throwaway model. Craig tried it on 2026-12-24 and asked for a build (#402).
 
 The recap lives in the site's existing DynamoDB table, one record for each group. This extends the exception to separate Tool backends in ADR 0001, as ADR 0019 did for Wish Lists. The group and its writer are facts about Members, and the site's own table is where Members are. The card also has to answer while the Foundry server is stopped and its backend is out of reach.

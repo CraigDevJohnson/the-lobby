@@ -67,11 +67,18 @@ func justSignedOut(r *http.Request) bool {
 
 func (h *Handler) Routes(r chi.Router) {
 	r.Get("/healthz", h.healthz)
-	r.Get("/", h.index)
+	for _, path := range []string{"/", landingPath, vipPath} {
+		r.Get(path, h.front)
+	}
 	r.Get("/privacy", h.privacy)
 	r.Get(AccountPath, h.account)
 	for _, tool := range tools.All {
 		r.Get(tool.Path, func(w http.ResponseWriter, r *http.Request) {
+			if tool.Redirect != "" {
+				w.Header().Set("Cache-Control", "no-store")
+				http.Redirect(w, r, tool.Redirect, http.StatusSeeOther)
+				return
+			}
 			file := tool.File
 			if tool.ID == "soccer" && sentSession(r) {
 				file = soccerMemberPage
@@ -205,10 +212,10 @@ const (
 	signinUnavailable = "unavailable"
 )
 
-// signinProblem sends the person back to the public welcome with a plain
+// signinProblem sends the person back to the Landing page with a plain
 // explanation instead of a bare error page.
 func signinProblem(w http.ResponseWriter, r *http.Request, outcome string) {
-	http.Redirect(w, r, "/?signin="+outcome, http.StatusSeeOther)
+	http.Redirect(w, r, landingPath+"?signin="+outcome, http.StatusSeeOther)
 }
 
 // maskedDomain is the domain maskAddress will show: dot-separated labels of
@@ -276,7 +283,7 @@ func (h *Handler) signin(w http.ResponseWriter, r *http.Request) {
 			if masked, ok := maskAddress(id.Email); ok {
 				q.Set("as", masked)
 			}
-			http.Redirect(w, r, "/?"+q.Encode(), http.StatusSeeOther)
+			http.Redirect(w, r, landingPath+"?"+q.Encode(), http.StatusSeeOther)
 			return
 		}
 		h.Log.Error("member lookup", "err", err)
@@ -291,18 +298,28 @@ func (h *Handler) signin(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, returnTo(r), http.StatusSeeOther)
 }
 
+// Section links and individual mod switches can survive a trip through
+// sign-in. Only the fragment varies, never the catalog path or a query.
+var minecraftTarget = regexp.MustCompile(`^(mods|goals|players|operators|backups|sections|add-player|retry-mods|retry-failed|mod-[a-z][a-z0-9-]{0,31}\.[a-z][a-z0-9-]{0,31})$`)
+
 func returnTo(r *http.Request) string {
 	next := r.URL.Query().Get("next")
 	u, err := url.Parse(next)
 	if err != nil || u.Scheme != "" || u.Host != "" {
-		return "/"
+		return vipPath
 	}
 	if next == AccountPath {
 		return next
 	}
 	for _, tool := range tools.All {
 		if next == tool.Path {
+			if tool.Redirect != "" {
+				return tool.Redirect
+			}
 			return next
+		}
+		if tool.ID == "minecraft-admin" && strings.HasPrefix(next, tool.Path+"#") && minecraftTarget.MatchString(u.Fragment) {
+			return tool.Path + "#" + u.Fragment
 		}
 		// Let's Plan Soccer keeps its query: the ?after= from a Member link's
 		// Session-over notice, a Team link's ?team=, and the ?signin= that brings
@@ -314,7 +331,7 @@ func returnTo(r *http.Request) string {
 			return tool.Path
 		}
 	}
-	return "/"
+	return vipPath
 }
 
 // signout ends the site's Sign-in session, then lands on the signed-out
@@ -325,7 +342,7 @@ func returnTo(r *http.Request) string {
 //
 // Only a signed-in browser on The Lobby's own pages signs out: another
 // site's form, which the browser marks as such and which never carries the
-// SameSite=Lax session cookie, goes to the front page with nothing changed,
+// SameSite=Lax session cookie, goes to / with nothing changed,
 // so it can neither end a Member's Access sign-in nor hold their next one.
 func (h *Handler) signout(w http.ResponseWriter, r *http.Request) {
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {

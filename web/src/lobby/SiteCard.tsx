@@ -1,5 +1,6 @@
 import { AdminIcon } from "../AdminIcon";
 import { useCallback, useEffect, useState } from "react";
+import { useLatestRead } from "../useLatestRead";
 import { TOOLS } from "../tools";
 import { backendWords, calendarWords, getSite, siteLead, versionWords, type Site } from "./site";
 
@@ -14,6 +15,7 @@ const STILL_UNCHECKED = "Checked just now. We still couldn’t check the site.";
 
 export function SiteCard() {
   // undefined while the first check runs; null when the site couldn't say.
+  const statusRead = useLatestRead();
   const [site, setSite] = useState<Site | null | undefined>(undefined);
   const [checking, setChecking] = useState(true);
   const [said, setSaid] = useState("");
@@ -23,16 +25,13 @@ export function SiteCard() {
   const [failedOnPress, setFailedOnPress] = useState(false);
 
   useEffect(() => {
-    let live = true;
-    void getSite().then((got) => {
-      if (!live) return;
+    const signal = statusRead.start();
+    void getSite(signal).then((got) => {
+      if (signal.aborted) return;
       setSite(got);
       setChecking(false);
     });
-    return () => {
-      live = false;
-    };
-  }, []);
+  }, [statusRead]);
 
   // Check again keeps the last answer on screen while it asks, then says
   // that it checked, so the same answer twice still reads as new. A check
@@ -43,14 +42,16 @@ export function SiteCard() {
     setChecking(true);
     setSaid("");
     setStillUnchecked(false);
-    const got = await getSite();
+    const signal = statusRead.start();
+    const got = await getSite(signal);
+    if (signal.aborted) return;
     setSite(got);
     setChecking(false);
     setSaid(got ? "Checked just now." : "");
     setStillUnchecked(!got && before === null);
     if (got) setFailedOnPress(false);
     else if (before !== null) setFailedOnPress(true);
-  }, [checking, site]);
+  }, [checking, site, statusRead]);
 
   return (
     <section className="mcx la-site" aria-labelledby="la-site-title">

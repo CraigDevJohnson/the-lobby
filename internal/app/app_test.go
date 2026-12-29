@@ -26,6 +26,30 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/wish"
 )
 
+func TestAPIResponsesIdentifyTheSiteEvenWhenTheBackendLooksLikeTheGateway(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"message":"Service Unavailable"}`))
+	}))
+	defer backend.Close()
+	site, err := New(t.Context(), Config{Env: "local", SoccerURL: backend.URL}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, status := range map[string]int{
+		"/api/me":            http.StatusOK,
+		"/api/me/devices":    http.StatusUnauthorized,
+		"/api/soccer/league": http.StatusServiceUnavailable,
+	} {
+		rec := httptest.NewRecorder()
+		site.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != status || rec.Result().Header.Get("X-Lobby-Response") != "1" {
+			t.Errorf("%s: got %d, want %d marked by the site", path, rec.Code, status)
+		}
+	}
+}
+
 func TestToolAPIMounts(t *testing.T) {
 	site, err := New(t.Context(), Config{Env: "local"}, slog.New(slog.DiscardHandler))
 	if err != nil {
@@ -378,41 +402,6 @@ func TestFoundryStatusIsServedBehindItsGrant(t *testing.T) {
 	}
 }
 
-// Build notes are a trial: the site offers their routes only where
-// MINECRAFT_BUILD_NOTES is exactly on, and then behind the Launcher's grant.
-func TestBuildNotesAreOfferedOnlyWhereSwitchedOn(t *testing.T) {
-	for setting, want := range map[string]struct {
-		status int
-		code   string
-	}{
-		"":    {http.StatusNotFound, "not_offered"},
-		"off": {http.StatusNotFound, "not_offered"},
-		"yes": {http.StatusNotFound, "not_offered"},
-		"on":  {http.StatusUnauthorized, "signed_out"},
-	} {
-		t.Setenv("MINECRAFT_BUILD_NOTES", setting)
-		h, err := New(context.Background(), Config{Env: "local", MinecraftNotes: ConfigFromEnv().MinecraftNotes}, slog.New(slog.DiscardHandler))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, route := range []struct{ method, path string }{
-			{http.MethodGet, minecraft.NotesPath + "?world=survival"},
-			{http.MethodPost, minecraft.NotesPath},
-			{http.MethodPost, minecraft.WithdrawNotePath},
-		} {
-			req := httptest.NewRequest(route.method, route.path, strings.NewReader(`{}`))
-			req.Header.Set("Content-Type", "application/json")
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, req)
-			var body struct{ Code string }
-			_ = json.Unmarshal(rec.Body.Bytes(), &body)
-			if rec.Code != want.status || body.Code != want.code || rec.Header().Get("Cache-Control") != "no-store" {
-				t.Errorf("%q, %s %s: %d %s", setting, route.method, route.path, rec.Code, rec.Body.String())
-			}
-		}
-	}
-}
-
 // Wish Lists is served behind its grant: a Visitor is signed out, with
 // nothing cached, and so is a change from one.
 func TestWishListsAreServedBehindTheirGrant(t *testing.T) {
@@ -461,7 +450,11 @@ func TestWishGameIsOfferedOutsideProduction(t *testing.T) {
 		st := store.NewMemory()
 		sessions := &session.Manager{Store: st}
 		r := chi.NewRouter()
-		newWish(&web.Handler{Env: c.env, Store: st, Sessions: sessions, Log: log}, st, log).Routes(r)
+		wishTool, err := newWish(Config{Env: c.env}, &web.Handler{Env: c.env, Store: st, Sessions: sessions, Log: log}, st, log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wishTool.Routes(r)
 		if err := st.PutMember(t.Context(), store.Member{Email: "kid@example.com", Tools: []string{wish.Grant}, Generation: "kid-1"}); err != nil {
 			t.Fatal(err)
 		}
@@ -498,7 +491,11 @@ func TestRequestLogKeepsWishListsOut(t *testing.T) {
 	h := &web.Handler{Store: st, Sessions: sessions, Log: log}
 	r := chi.NewRouter()
 	r.Use(requestLogger(log))
-	newWish(h, st, log).Routes(r)
+	wishTool, err := newWish(Config{Env: "local"}, h, st, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wishTool.Routes(r)
 	_ = st.PutMember(ctx, store.Member{Email: "kid@example.com", Tools: []string{wish.Grant}, Generation: "kid-1"})
 	rec := httptest.NewRecorder()
 	if _, err := sessions.Start(ctx, rec, httptest.NewRequest(http.MethodGet, "/signin", nil), "kid@example.com"); err != nil {

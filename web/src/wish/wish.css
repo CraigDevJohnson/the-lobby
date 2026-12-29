@@ -22,7 +22,7 @@
   width: 100%;
   max-width: var(--page-max);
   margin: 0 auto;
-  padding: clamp(1.5rem, 4.5vh, 3rem) var(--gutter) clamp(2.5rem, 6vh, 4rem);
+  padding: 1.25rem var(--gutter) clamp(2.5rem, 6vh, 4rem);
 }
 
 /* A shared list is one column, and its heading keeps to that column. */
@@ -89,11 +89,14 @@
 }
 
 .wish-opening {
-  gap: clamp(0.75rem, 3vw, 1.5rem);
-  margin-bottom: 1.5rem;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: 0.75rem;
 }
 
 .wish-opening h1 {
+  min-width: 0;
   font-size: clamp(2.25rem, 1.6rem + 2vw, 2.875rem);
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -102,20 +105,12 @@
   overflow-wrap: anywhere;
 }
 
-.wish-opening-icon {
-  display: grid;
+.wish-presents {
+  display: block;
   flex: none;
-  place-items: center;
-  width: clamp(3rem, 8vw, 4.75rem);
-  aspect-ratio: 1;
-  border: 2px solid var(--navy);
-  border-radius: 0.875rem;
-  background: var(--card);
-}
-
-.wish-opening-icon .tool-glyph {
-  width: 65%;
+  width: 17rem;
   height: auto;
+  overflow: visible;
 }
 
 .wish-layout {
@@ -144,6 +139,12 @@
   letter-spacing: -0.01em;
   line-height: 1.15;
   overflow-wrap: anywhere;
+}
+
+.wish-detail-header h2 {
+  font-size: clamp(1.75rem, 1.3rem + 0.6vw, 2.125rem);
+  letter-spacing: -0.02em;
+  line-height: 1.05;
 }
 
 .wish-message {
@@ -198,16 +199,16 @@
 /* The name drops under the check mark only when its longest word won't fit
    beside it. */
 .wish-person {
+  --tag-cut: min(0.75rem, 4vw);
+  --tag-round: 0.75rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   width: 100%;
   min-height: 2.75rem;
-  padding: 0.5rem 0.75rem 0.5rem 0.5rem;
-  border: 2px solid var(--navy);
-  border-radius: 0.75rem;
-  background: var(--seafoam-light);
+  padding: calc(0.5rem + var(--tag-line));
+  padding-right: calc(0.75rem + var(--tag-line));
   color: var(--navy);
   cursor: pointer;
   font: 600 1rem/1.15 var(--font-display);
@@ -250,7 +251,7 @@
 }
 
 .wish-person[aria-pressed="true"] {
-  background: var(--navy);
+  --tag-fill: var(--navy);
   color: var(--seafoam-light);
 }
 
@@ -370,6 +371,97 @@
   padding: min(0.875rem, 4.5vw);
 }
 
+/* A gift tag's shape, for a wish and for a name in the picker: two cut corners
+   at the end the words start from and two round ones at the other. The outline
+   and the fill are two layers behind the content, so the cuts keep their
+   outline and nothing in a tag, or the focus ring around it, is clipped. */
+.wish-tag-shape {
+  --tag-fill: var(--seafoam-light);
+  --tag-line: 2px;
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  background: none;
+}
+
+.wish-tag-shape::before,
+.wish-tag-shape::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% 100%,
+    var(--cut) 100%,
+    0 calc(100% - var(--cut)),
+    0 var(--cut)
+  );
+}
+
+.wish-tag-shape::before {
+  --cut: var(--tag-cut);
+  inset: 0;
+  border-radius: 0 var(--tag-round) var(--tag-round) 0;
+  background: var(--navy);
+}
+
+.wish-tag-shape::after {
+  --cut: calc(var(--tag-cut) - var(--tag-line) * (2 - sqrt(2)));
+  --inner-radius: calc(var(--tag-round) - var(--tag-line));
+  inset: var(--tag-line);
+  border-radius: 0 var(--inner-radius) var(--inner-radius) 0;
+  background: var(--tag-fill);
+}
+
+@media (forced-colors: active) {
+  .wish-tag-shape::before,
+  .wish-tag-shape::after {
+    forced-color-adjust: none;
+    background: Canvas;
+  }
+
+  .wish-tag-shape::before {
+    background: CanvasText;
+  }
+
+  .wish-person[aria-pressed="true"] {
+    forced-color-adjust: none;
+    color: HighlightText;
+    outline-color: Highlight;
+  }
+
+  .wish-person[aria-pressed="true"]::after {
+    background: Highlight;
+  }
+}
+
+.wish-gift-tag {
+  --tag-cut: min(1.25rem, 6vw);
+  --tag-round: 1rem;
+  --hole: min(0.75rem, 3.75vw);
+  --tag-start: min(1.625rem, 8vw);
+  padding: calc(min(0.875rem, 4.5vw) + var(--tag-line));
+  padding-left: var(--tag-start);
+}
+
+.wish-gift-tag::after {
+  border-left: calc(var(--tag-cut) - var(--tag-line)) solid var(--limb);
+}
+
+.wish-gift-tag > .wish-item-copy::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc((var(--tag-cut) + var(--tag-line) - var(--hole)) / 2);
+  width: var(--hole);
+  aspect-ratio: 1;
+  border: 2px solid var(--navy);
+  border-radius: 50%;
+  background: var(--card);
+  translate: 0 -50%;
+}
+
 .wish-item-copy {
   flex: 1 1 13rem;
   min-width: 0;
@@ -384,6 +476,10 @@
   border-radius: 0.4rem;
   background: var(--card);
   object-fit: cover;
+}
+
+.wish-gift-tag > .wish-item-copy:has(> :only-child) {
+  align-self: center;
 }
 
 .wish-thumb + .wish-item-copy {
@@ -406,6 +502,10 @@
   letter-spacing: normal;
   line-height: 1.2;
   text-wrap: balance;
+}
+
+.wish-gift-tag :is(h2, h3, h4) {
+  font-size: 1.375rem;
 }
 
 .wish-item p {
@@ -459,6 +559,26 @@
 .wish-item > .wish-actions:has(.wish-store) {
   min-width: min(100%, 14rem);
   max-width: 100%;
+}
+
+.wish-gift-tag:has(.wish-held) > .wish-item-copy {
+  --hold-width: 22rem;
+  flex-basis: min(var(--hold-width), 100%);
+}
+
+.wish-gift-tag:has(.wish-held) > .wish-thumb + .wish-item-copy {
+  flex-basis: clamp(7.5rem, 100% - 5.5rem, var(--hold-width));
+}
+
+@media (min-width: 76rem) {
+  .wish-gift-tag:has(.wish-held) > .wish-actions {
+    max-width: 20rem;
+    margin-left: auto;
+  }
+
+  .wish-gift-tag:has(.wish-held) .wish-actions {
+    justify-content: flex-end;
+  }
 }
 
 .wish-store {
@@ -542,8 +662,14 @@
 
 .wish-start {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
-  gap: 0.75rem;
+  gap: 1rem;
+}
+
+.wish-start .tactile-hero {
+  padding-inline: min(2rem, 5vw);
+  font-size: min(clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem), 13vw);
 }
 
 .wish-reorder {
@@ -560,6 +686,22 @@
 .wish-hint {
   font-weight: 600;
   text-wrap: pretty;
+}
+
+.wish-blank-tag {
+  display: block;
+  width: 8rem;
+  max-width: 100%;
+  height: auto;
+  margin-top: 1rem;
+}
+
+.wish-blank-tag + .wish-empty {
+  margin-top: 0.75rem;
+}
+
+.wish-start > .wish-empty {
+  margin-top: 0;
 }
 
 .wish-list-notes {
@@ -652,9 +794,8 @@
     transform 60ms var(--ease-out);
 }
 
-/* The focus ring's own corners (styles.css), which these two would otherwise
-   replace with theirs. */
-.wish-person:focus-visible,
+/* The focus ring's own corners (styles.css), which this link would otherwise
+   replace with its own. */
 .wish-store-link:focus-visible {
   border-radius: 6px;
 }
@@ -1254,29 +1395,61 @@
   min-width: 4.5rem;
 }
 
-.wish-item .wish-purchased {
-  display: block;
-  width: fit-content;
-  border-radius: 0.4rem;
-  background: var(--navy);
-  padding: 0.125rem 0.5rem;
-  color: var(--seafoam-light);
-  font-family: var(--font-display);
-  font-size: 0.9375rem;
-  font-weight: 700;
-}
-
-/* Held, not purchased: the same badge, outlined rather than filled. */
-.wish-item .wish-held {
-  display: block;
+.wish-gift-tag .wish-purchased {
   width: fit-content;
   max-width: 100%;
-  border: 2px solid var(--navy);
+  margin-block: 0.625rem 0.875rem;
+  border: 2.5px solid var(--navy);
+  border-radius: 0.5rem;
+  outline: 1.5px solid var(--navy);
+  outline-offset: -6px;
+  background: var(--leaf-soft);
+  padding: 0.3125rem min(0.75rem, 3vw);
+  font: 700 min(1.25rem, 10vw) / 1.1 var(--font-display);
+  rotate: -4deg;
+}
+
+.wish-gift-tag .wish-held {
+  --string: min(1rem, 4.5vw);
+  position: relative;
+  width: fit-content;
+  max-width: calc(100% - var(--string));
+  margin-left: var(--string);
+  border: 2px dashed var(--navy);
   border-radius: 0.4rem;
-  padding: 0.0625rem 0.5rem;
+  padding: 0.0625rem min(0.5rem, 2.5vw) 0.0625rem calc(var(--string) * 1.3 - 2px);
   font-family: var(--font-display);
   font-size: 0.9375rem;
   font-weight: 700;
+  transform-origin: calc(-1 * var(--string)) 50%;
+}
+
+.wish-deadline {
+  display: inline-block;
+  max-width: 100%;
+}
+
+@media (forced-colors: active) {
+  .wish-gift-tag .wish-purchased {
+    forced-color-adjust: none;
+    background: CanvasText;
+    border-color: CanvasText;
+    color: Canvas;
+    outline-color: Canvas;
+  }
+}
+
+.wish-held-string {
+  position: absolute;
+  top: 50%;
+  left: calc(-1 * var(--string) - 2px);
+  width: calc(var(--string) * 2);
+  height: auto;
+  translate: 0 -75%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 
 .wish-added {
@@ -1330,7 +1503,10 @@
 }
 
 @media (hover: hover) {
-  .wish-person:not(:disabled):not([aria-pressed="true"]):hover,
+  .wish-person:not(:disabled):not([aria-pressed="true"]):hover {
+    --tag-fill: var(--limb);
+  }
+
   .wish-destination:has(input:enabled:not(:checked, [aria-disabled="true"])):hover,
   .wish-store-link:hover {
     background: var(--limb);
@@ -1355,9 +1531,39 @@
     position: sticky;
     top: 1rem;
   }
+
+  .wish-gift-tag {
+    --tag-cut: 1.75rem;
+    --hole: 1rem;
+    --tag-start: 2.25rem;
+  }
 }
 
 @media (max-width: 45rem) {
+  .wish-main {
+    padding-top: 1rem;
+  }
+
+  .wish-opening {
+    gap: 0.75rem;
+  }
+
+  .wish-presents {
+    width: 6rem;
+  }
+
+  .wish-gift-tag .wish-actions {
+    gap: 0.5rem;
+  }
+
+  .wish-start {
+    gap: 0.5rem;
+  }
+
+  .wish-start .wish-blank-tag {
+    margin-top: 0.5rem;
+  }
+
   .wish-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1437,6 +1643,14 @@
   .wish-panel,
   .wish-item {
     padding-inline: 0.5rem;
+  }
+
+  .wish-gift-tag {
+    padding-left: var(--tag-start);
+  }
+
+  .wish-opening {
+    flex-wrap: wrap;
   }
 
   .wish-store-website {

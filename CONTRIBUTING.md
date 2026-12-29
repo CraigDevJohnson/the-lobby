@@ -10,12 +10,12 @@ The rest of this page is how changes get made here, by Craig or an agent working
 2. Run `task` to list the commands. `task ci` runs the CI workflow checks without credentials. Run [`task go:patch`](docs/pipeline.md#on-a-pull-request) separately to check for a new Go patch, and `task vuln` to scan for known vulnerabilities.
 3. Open a pull request into `main`. The template asks what changes, what was checked (with screenshots for a change to the screens), and what happens after merge.
 4. CI (the Go and Infrastructure checks) must pass before `main` takes the change. It runs the Go tests with the race detector, compares the memory store with the DynamoDB code, and checks that every route that changes something refuses a request from another site. Codex reviews Craig's pull requests. A pull request from a branch in this repository (not Dependabot's) also gets a Plan of dev, showing what deploying it would change in AWS and Cloudflare. If its read-only Cloudflare token is missing, the Plan fails before the build. Restore the repository secret `CLOUDFLARE_API_TOKEN_READ_ONLY` and rerun the job.
-5. Pull requests are squash-merged. A merge to `main` deploys dev at once; production waits for Craig's approval in that Deploy run ([docs/pipeline.md](docs/pipeline.md)). After each deploy, a smoke test checks the site's health, that nothing reaches it around Cloudflare, the Access redirects, the home page and its script, and that a calendar app gets a calendar link's answer without a Cloudflare challenge.
+5. Pull requests are squash-merged. A merge to `main` deploys dev at once; production waits for Craig's approval in that Deploy run ([docs/pipeline.md](docs/pipeline.md)). After each deploy, a smoke test checks the site's health, that nothing reaches it around Cloudflare, the Access redirects, the `/` and `/vip` redirects, the Landing page at `/lobby` and its script, and that a calendar app gets a calendar link's answer without a Cloudflare challenge.
 
 ## Conventions
 
 - **Titles**: pull request titles and commit subjects use [Conventional Commits](https://www.conventionalcommits.org/): a type, an optional scope, then a short summary in the imperative that says what changes, such as `feat(foundry): offer Start Foundry and Stop Foundry on the player page`. The types are `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `ci` and `chore`.
-- **Words**: use the terms in [CONTEXT.md](CONTEXT.md), such as Member, Tool and The VIP Lobby, not their listed synonyms.
+- **Words**: use the terms in [CONTEXT.md](CONTEXT.md), such as Member, Cabinet and The VIP Lobby, not their listed synonyms.
 - **Decisions**: a decision worth recording gets an ADR in [docs/adr/](docs/adr/).
 - **Docs**: update README.md and the docs a change touches in the same pull request.
 - **Changelog**: a change someone would notice gets a line under its merge date in [CHANGELOG.md](CHANGELOG.md), in the same pull request. Routine dependency updates do not.

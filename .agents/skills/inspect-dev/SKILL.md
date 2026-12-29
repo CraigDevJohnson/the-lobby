@@ -1,11 +1,11 @@
 ---
 name: inspect-dev
-description: "Look at the deployed dev site (dev.craigdevjohnson.com) as a signed-in Member, in an isolated browser, with the approved dev-only test Member: the signed-out prompt, a real sign-in that a person completes, Your devices, The VIP Lobby, the granted Tools and a refused one, on desktop and phone. Use it when asked to check, inspect or screenshot what a Member sees on deployed dev, or when a change must be shown working through Cloudflare, Access and AWS and not only in a local run."
+description: "Look at the deployed dev site (dev.craigdevjohnson.com) as a signed-in Member, in an isolated browser, with the approved dev-only test Member: the signed-out prompt, a real sign-in that a person completes, Your devices, The VIP Lobby, the granted Cabinets and a refused Lobby Admin page, on desktop and phone. Use it when asked to check, inspect or screenshot what a Member sees on deployed dev, or when a change must be shown working through Cloudflare, Access and AWS and not only in a local run."
 ---
 
 # Inspect deployed dev as a Member
 
-This skill is a walk through `https://dev.craigdevjohnson.com` in a browser, first as a Visitor and then as the test Member. It shows what a Member sees through the deployed stack: Cloudflare, Cloudflare Access, API Gateway, the Lambda, the dev table and the dev Tool backends.
+This skill is a walk through `https://dev.craigdevjohnson.com` in a browser, first as a Visitor and then as the test Member. It shows what a Member sees through the deployed stack: Cloudflare, Cloudflare Access, API Gateway, the Lambda, the dev table and the dev Cabinet backends.
 
 It has no helper. You drive whatever browser your session gives you. The real Cloudflare Access emails a code, and only a person can read that mailbox, so a person completes the sign-in in the browser and you carry on from there.
 
@@ -30,12 +30,12 @@ A blocked pass is not a pass. Do not put a public page, a signed-out page, a `ve
 - **A person signs in.** You never type, read or ask for the address or the code. Do not read the test Member's mailbox, even when a mail tool is at hand. Do not ask for the code in chat.
 - **Nothing is added to the site.** Read with your browser tool's own views: the accessibility tree, a screenshot, the console and the requests. A script that only reads a page, such as its width or its text, is fine. Run no script that changes a page, set no header or cookie, and do not start Impeccable Live or any development overlay against dev. Do not change an Access policy, a Cloudflare setting or the site's configuration to get in.
 - **No request of your own making as the Member.** Do not copy the browser's cookies into `curl` or any other program. What the Member's requests answered is what the browser's request list shows.
-- **Only what is undone in the pass.** The Tool steps below leave the test Member as they found them. Never connect a calendar or press Add to a calendar. On the Minecraft Launcher and on Foundry, read the page and press nothing: Start, Stop and every other button there act on real dev servers. In Wish Lists, change no list but the test Member's own, mark nothing purchased, hold nothing and make no Share link.
+- **Only what is undone in the pass.** The Cabinet steps below leave the test Member as they found them. Never connect a calendar or press Add to a calendar. On the Minecraft Launcher and on Foundry, read the page and press nothing: Start, Stop and every other button there act on real dev servers. In Wish Lists, change no list but the test Member's own, mark nothing purchased, hold nothing and make no Share link.
 - **Keep secrets and people out of every record.** See [Evidence](#evidence).
 
 ## The test Member
 
-The test Member is one address on dev that Craig set up for this and can read the mail of. It is a Member on dev only, and what it has saved is made up. It holds the four Tools a Member can be given, `soccer`, `wish`, `minecraft` and `foundry`, and no admin grant (Craig's choice, 2026-12-24). The address is in no file in this repository, because the repository is public. You do not need it: the person types it.
+The test Member is one address on dev that Craig set up for this and can read the mail of. It is a Member on dev only, and what it has saved is made up. It holds the four Cabinets a Member can be given, `soccer`, `wish`, `minecraft` and `foundry`, and no admin grant (Craig's choice, 2026-12-24). The address is in no file in this repository, because the repository is public. You do not need it: the person types it.
 
 Craig sets it up once. It is a live change, so an agent runs it only with his go-ahead for that change:
 
@@ -45,7 +45,7 @@ task member:add ENV=dev MEMBER=<the test address> TOOLS="soccer wish minecraft f
 ```
 
 - `ENV` is `dev`, never `prod` and never both.
-- `TOOLS` is those four and never an admin grant. `lobby-admin` would show every dev Member's address and could change them, and the two other admin Tools change real dev servers. With `minecraft` and `foundry` the pages can be read, and the rules above keep their buttons unpressed. With `wish` the test Member sees the lists others keep on dev, so those lists stay out of the evidence.
+- `TOOLS` is those four and never an admin grant. `lobby-admin` would show every dev Member's address and could change them, and the two other admin grants let a Member change real dev servers. With `minecraft` and `foundry` the pages can be read, and the rules above keep their buttons unpressed. With `wish` the test Member sees the lists others keep on dev, so those lists stay out of the evidence.
 - The address is used for nothing else and belongs to nobody but Craig.
 - The first sign-in takes one of the 50 Cloudflare Access seats ([Inviting Members](../../../infra/README.md#inviting-members)).
 
@@ -91,17 +91,17 @@ The pass is `blocked` when nobody answers, when the code ran out or was refused,
 ### 3. Your devices
 
 1. On `/account`, wait until `Checking your devices…` is gone.
-2. Look for the heading `This device`, the header's name `The VIP Lobby`, and `Sign out` beside `Back to Tools`. Under `This device` are the browser this pass uses, such as `Mac · Chrome`, and `Signed in today`.
+2. Look for the heading `This device`, the header's name `The VIP Lobby`, and `Sign out` beside `Back to Cabinets`. Under `This device` are the browser this pass uses, such as `Mac · Chrome`, and `Signed in today`.
 3. The request list shows `200 GET /api/me/devices`. The console may still hold the Visitor's 401 from step 1 and lines logged while the tab was on the Cloudflare host. Those are not this page's.
 4. `Other devices` reads `No other devices are signed in.` when every earlier pass signed out. A row there is a session that an earlier pass left behind. It says the system and browser, the day it signed in and the day it was last used, and has a `Sign out` of its own. With two or more rows there is also `Sign out other devices`. Press none of them unless you are asked to. Say what each row read.
 
 ### 4. The VIP Lobby
 
-1. Follow `Back to Tools`, or open `/`.
-2. Under `Your Tools` there are four links: `Open Foundry`, `Open Let's Plan Soccer`, `Open Minecraft Launcher` and `Open Wish Lists`, in that order. There is no `Admin Tools` region.
-3. An `Admin Tools` region means this is not the test Member, or its grants were changed. Stop, press Sign out, and report it as `failed`. A Tool missing from the four is a `failed` step too.
+1. Follow `Back to Cabinets` (which links to `/vip`), or open `/vip`. Opening `/` while signed in also redirects to `/vip`.
+2. Check that the address is `https://dev.craigdevjohnson.com/vip`. Under `Your Cabinets` there are four links: `Open Foundry`, `Open Let's Plan Soccer`, `Open Minecraft Launcher` and `Open Wish Lists`, in that order. The header has Your devices and Sign out.
+3. If the header shows `Manage Lobby` or a tile is missing, stop, press Sign out, and report the step as `failed`. The signed-in Member or their grants may differ from the test setup.
 
-### 5. Granted Tools
+### 5. Granted Cabinets
 
 **Wish Lists: open a form and cancel it.** Do this at the desktop size, then again at the phone size.
 
@@ -120,7 +120,7 @@ If the test Member already has a list, an earlier check left it. Use `Add a wish
 4. Open `/soccer` again. The Team is under `Remembered teams`.
 5. Press `Forget` for that Team. The status line says it was removed from your remembered teams. Open `/soccer` again. `Remembered teams` holds no Team, as at the start.
 
-**Minecraft Launcher and Foundry: read only.** Open `/minecraft`, then `/foundry`, at both sizes. Each shows its servers' status and not `You don't have access to this Tool.` The request list shows `200 GET /api/minecraft/server` and `200 GET /api/foundry/server`, which the site asked of the dev backends with signed requests. Press nothing on either page.
+**Minecraft Launcher and Foundry: read only.** Open `/minecraft`, then `/foundry`, at both sizes. Each shows its servers' status and not `You don't have access to this Cabinet.` The request list shows `200 GET /api/minecraft/server` and `200 GET /api/foundry/server`, which the site asked of the dev backends with signed requests. Press nothing on either page.
 
 For each page, at each size, check:
 
@@ -129,12 +129,12 @@ For each page, at each size, check:
 - **The console.** No error from a page on the dev hostname.
 - **The requests.** Every request to the dev hostname answered below 400. Leave out Cloudflare's own under `/cdn-cgi/`.
 
-A check Craig asks for can go further in a Tool, under the same rule: only what the pass itself undoes, and nothing on a real server.
+A check Craig asks for can go further in a Cabinet, under the same rule: only what the pass itself undoes, and nothing on a real server.
 
-### 6. A Tool without a grant
+### 6. Lobby Admin without a grant
 
 1. Open `/lobby/admin`.
-2. Look for the alert `You don't have access to this Tool.`, no list of Members, and the header's `Back to Tools`.
+2. Look for the alert `You don't have access to Lobby Admin.`, no list of Members, and the header's `Back to Cabinets`.
 3. Any request the page sent under `/api/lobby` answered `403`. A `200` there is a `failed` pass, and a serious one: say so first.
 
 The page names the address that is signed in. Keep no screenshot of it.
@@ -181,9 +181,9 @@ Browser: <what it was, and that it started with no cookies>
 1 Visitor: <what /account showed, and the devices request's status>
 2 Sign in: <done by a person | blocked: why>
 3 Your devices: <This device shown, the request's status, what Other devices read>
-4 The VIP Lobby: <the Tools listed>
-5 Granted Tools: <Wish Lists, Let's Plan Soccer, Minecraft Launcher, Foundry: result, layout, console, requests, at which sizes>
-6 A Tool without a grant: <what /lobby/admin showed, and the request's status>
+4 The VIP Lobby: <the Cabinets listed>
+5 Granted Cabinets: <Wish Lists, Let's Plan Soccer, Minecraft Launcher, Foundry: result, layout, console, requests, at which sizes>
+6 Lobby Admin without a grant: <what /lobby/admin showed, and the request's status>
 7 Sign out: <what /account showed afterwards>
 Not done: <steps, and why>
 Evidence: <the folder under .verify/dev/>

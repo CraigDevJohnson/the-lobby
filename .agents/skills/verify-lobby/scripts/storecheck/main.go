@@ -41,27 +41,28 @@ import (
 )
 
 var (
-	emails   = []string{"ada@example.test", "bea@example.test", "cal@example.test"}
-	grants   = []string{"wish", "soccer", "lobby-admin", store.FoundryGrant}
-	listIDs  = []string{"11111111111111111111111111111111", "22222222222222222222222222222222"}
-	wishIDs  = []string{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cccccccccccccccccccccccccccccccc"}
-	addedAts = []int64{0, 1764590400, 1765139898}
-	tokens   = []string{"", "token-one", "token-two", "token-three"}
-	buyers   = []string{"", "buyer-one", "buyer-two"}
-	sessions = []string{"session-one", "session-two", "session-three"}
+	emails    = []string{"ada@example.test", "bea@example.test", "cal@example.test"}
+	grants    = []string{"wish", "soccer", "lobby-admin", store.FoundryGrant, store.FoundryAdminGrant}
+	listIDs   = []string{"11111111111111111111111111111111", "22222222222222222222222222222222"}
+	wishIDs   = []string{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cccccccccccccccccccccccccccccccc"}
+	addedAts  = []int64{0, 1764590400, 1765139898}
+	tokens    = []string{"", "token-one", "token-two", "token-three"}
+	buyers    = []string{"", "buyer-one", "buyer-two", "old-buyer-one", "old-buyer-two"}
+	oldBuyers = []string{"", "old-buyer-one", "old-buyer-two"}
+	sessions  = []string{"session-one", "session-two", "session-three"}
 	// The empty one is a session from before the site kept its device.
-	devices  = []useragent.Device{{}, {System: useragent.IPhone, Browser: useragent.HomeScreenApp}, {System: useragent.Mac}, {Browser: useragent.Firefox}}
-	secrets  = []string{"secret-one", "secret-two"}
-	worlds   = []string{"survival", "creative"}
-	groups   = []string{store.RecapGroup, store.RecapGroup, store.RecapGroup, "another-group"}
-	counters = []string{"diamond_ore", "logs", "mob_kills"}
-	changes  = []string{"The bridge has rails.", "The tower has a roof."}
-	steps    = []string{"", "Light the deck."}
-	creds    = []string{"credential-one", "credential-two"}
-	connIDs  = []string{"", "connection-one", "connection-two", "connection-three"}
-	calIDs   = []string{"primary", "calendar-two", "calendar-three"}
-	teamIDs  = []string{"910101", "910102", "910201"}
-	base     = time.Now().UTC().Truncate(time.Second)
+	devices = []useragent.Device{{}, {System: useragent.IPhone, Browser: useragent.HomeScreenApp}, {System: useragent.Mac}, {Browser: useragent.Firefox}}
+	secrets = []string{"secret-one", "secret-two"}
+	worlds  = []string{"survival", "creative"}
+	// Foundry's worlds: none, two that a group may have, and one no store takes.
+	campaigns = []string{"", "test-world", "other-test-world", "Not A World"}
+	groups    = []string{store.RecapGroup, store.RecapGroup, store.RecapGroup, "another-group"}
+	counters  = []string{"diamond_ore", "logs", "mob_kills"}
+	creds     = []string{"credential-one", "credential-two"}
+	connIDs   = []string{"", "connection-one", "connection-two", "connection-three"}
+	calIDs    = []string{"primary", "calendar-two", "calendar-three"}
+	teamIDs   = []string{"910101", "910102", "910201"}
+	base      = time.Now().UTC().Truncate(time.Second)
 	// instants are when calls on holds say they are made: a day apart at most,
 	// so that holds come to their ends between calls, and never in the past,
 	// so that the table has no reason to remove a hold's item by its time.
@@ -124,7 +125,7 @@ func main() {
 		fmt.Printf("seed %d: a write that got between a read of the recap and the write after it: %s\n", *seed, got)
 		os.Exit(1)
 	}
-	fmt.Printf("seed %d: nothing the recap's writer saved or published between a read of the recap and the write after it held up taking Foundry from a Member\n", *seed)
+	fmt.Printf("seed %d: nothing the recap's writer or an admin saved or published between a read of the recap and the write after it held up taking Foundry from a Member\n", *seed)
 }
 
 func pick[T any](p *pair, from []T) T { return from[p.r.Intn(len(from))] }
@@ -151,7 +152,7 @@ func class(err error) string {
 	}{
 		{store.ErrRemoving, "removing"}, {store.ErrNotFound, "not found"}, {store.ErrConflict, "conflict"},
 		{store.ErrAccessChanged, "access changed"}, {store.ErrWishPurchased, "purchased"}, {store.ErrWishHeld, "held"}, {store.ErrWishNotBuyer, "not buyer"},
-		{store.ErrRecapIncomplete, "incomplete"}, {store.ErrRecapNotPublished, "not published"},
+		{store.ErrRecapIncomplete, "incomplete"}, {store.ErrRecapNotPublished, "not published"}, {store.ErrInvalidWorld, "invalid world"},
 	} {
 		if errors.Is(err, each.err) {
 			return each.name
@@ -225,7 +226,7 @@ func (p *pair) member(email string) store.Member {
 func (p *pair) tools() []string {
 	out := []string{}
 	for _, g := range grants {
-		if p.r.Intn(8) > 0 {
+		if p.r.Intn(8) > 0 && (g != store.FoundryAdminGrant || p.r.Intn(2) == 0) {
 			out = append(out, g)
 		}
 	}
@@ -392,23 +393,33 @@ func (p *pair) one() {
 			what = 5
 		}
 	}
-	// A World's goal and its Build note are each one record by its own key:
-	// reading, saving and clearing or withdrawing it hold to a revision and,
-	// for a change, to the Member.
-	if p.r.Intn(8) == 0 {
-		what = 30 + p.r.Intn(6)
+	// A World's goal is one record by its own key: reading, saving and
+	// clearing it hold to a revision and, for a change, to the Member.
+	if p.r.Intn(10) == 0 {
+		what = 30 + p.r.Intn(3)
 	}
 	// A recap is one record too, which changes to its writer change as well.
 	if p.r.Intn(8) == 0 {
-		what = 36
+		what = 33
+	}
+	if p.r.Intn(14) == 0 {
+		what = 34
 	}
 	switch what {
-	case 36:
+	case 34:
+		keys := map[string]string{}
+		if p.r.Intn(3) > 0 {
+			keys["old-buyer-one"] = "buyer-one"
+		}
+		if p.r.Intn(3) > 0 {
+			keys["old-buyer-two"] = "buyer-two"
+		}
+		write := p.r.Intn(2) == 0
+		p.same("RekeyWishLists", func(s store.Store) (any, error) { return s.RekeyWishLists(p.ctx, keys, write) })
+	case 33:
 		p.recap(email)
 	case 30, 31, 32:
 		p.goal(what, email)
-	case 33, 34, 35:
-		p.note(what, email)
 	case 0, 1:
 		if what == 1 && p.r.Intn(3) == 0 {
 			p.seedNoTools(email)
@@ -546,7 +557,7 @@ func (p *pair) one() {
 		p.same("SetWishShare", func(s store.Store) (any, error) { return s.SetWishShare(p.ctx, by, l, share) })
 	case 24:
 		l, token := p.list(), pick(p, tokens)
-		purchase := store.WishPurchase{WishID: pick(p, wishIDs), Buyers: []string{pick(p, buyers)}, Units: p.r.Intn(4), AtLeast: p.r.Intn(3) == 0, Now: pick(p, instants)}
+		purchase := store.WishPurchase{WishID: pick(p, wishIDs), Buyers: []string{pick(p, buyers)}, Old: pick(p, oldBuyers), Units: p.r.Intn(4), AtLeast: p.r.Intn(3) == 0, Now: pick(p, instants)}
 		if p.r.Intn(3) == 0 {
 			purchase.Buyers = append(purchase.Buyers, pick(p, buyers))
 		}
@@ -587,7 +598,7 @@ func (p *pair) one() {
 		})
 	case 28, 29:
 		l := p.list()
-		h := store.WishHold{WishID: pick(p, wishIDs), Buyer: pick(p, buyers), Now: pick(p, instants)}
+		h := store.WishHold{WishID: pick(p, wishIDs), Buyer: pick(p, buyers), Old: pick(p, oldBuyers), Now: pick(p, instants)}
 		if len(l.Wishes) > 0 && p.often() {
 			h.WishID = pick(p, l.Wishes).ID
 		}
@@ -625,32 +636,17 @@ func (p *pair) goal(what int, email string) {
 	}
 }
 
-// note reads, saves or withdraws one World's Build note, as goal does.
-func (p *pair) note(what int, email string) {
-	world := pick(p, worlds)
-	held, _ := p.memory.GetMinecraftNote(p.ctx, world)
-	revision := held.Revision
-	if !p.often() {
-		revision = int64(p.r.Intn(4))
-	}
-	by := p.editor(email, "soccer")
-	switch what {
-	case 33:
-		p.same("GetMinecraftNote", func(s store.Store) (any, error) { return s.GetMinecraftNote(p.ctx, world) })
-	case 34:
-		n := store.MinecraftNote{World: world, Changed: pick(p, changes), Next: pick(p, steps), By: by.Email, WrittenAt: pick(p, instants), Revision: revision}
-		p.same("SaveMinecraftNote", func(s store.Store) (any, error) { return s.SaveMinecraftNote(p.ctx, by, n) })
-	default:
-		p.same("WithdrawMinecraftNote", func(s store.Store) (any, error) { return s.WithdrawMinecraftNote(p.ctx, by, world, revision) })
-	}
-}
-
-// recap changes a Foundry group's recap, or the Member who writes it. The
-// record as read is the memory store's most of the time, and one revision off
-// otherwise. A group whose writer can't write is mostly given one who can, so
-// that cards are published for the other changes to withdraw.
+// recap changes a Foundry group's recap, or the Member who writes it or
+// published its card. The record as read is the memory store's most of the
+// time, and one revision off otherwise. A group whose writer can't write is
+// mostly given one who can, so that cards are published for the other changes
+// to withdraw.
 func (p *pair) recap(email string) {
 	read, _ := p.memory.GetFoundryRecap(p.ctx, pick(p, groups))
+	publisher, _ := p.memory.GetMember(p.ctx, read.Publisher.Email)
+	if read.Shown != nil && read.Publisher == read.Writer && p.r.Intn(3) == 0 {
+		p.forgetPublisher(read.Group)
+	}
 	if p.r.Intn(8) == 0 {
 		read.Revision += int64(1 - 2*p.r.Intn(2))
 	}
@@ -659,13 +655,16 @@ func (p *pair) recap(email string) {
 	if by.Email == "" || p.r.Intn(8) == 0 {
 		by = p.membership(email)
 	}
+	if p.r.Intn(3) == 0 {
+		by = p.membership(p.holder(store.FoundryAdminGrant, email))
+	}
 	what := p.r.Intn(12)
 	if !read.MayWrite(writer) && p.often() {
 		what = 0
 	}
 	switch what {
 	case 0, 1:
-		to := store.RecapGroupSettings{Name: pick(p, []string{"", "Lantern Road", " The  Hollow Bell "}), Writer: read.Writer}
+		to := store.RecapGroupSettings{Name: pick(p, []string{"", "Lantern Road", " The  Hollow Bell "}), World: pick(p, campaigns), Writer: read.Writer}
 		if !read.MayWrite(writer) || p.r.Intn(4) == 0 {
 			to.Writer = p.membership(p.holder(store.FoundryGrant, email))
 		}
@@ -677,8 +676,16 @@ func (p *pair) recap(email string) {
 		if p.r.Intn(8) == 0 {
 			to.Writer = store.RecapMember{}
 		}
-		owner := p.editor(p.holder("lobby-admin", email), "lobby-admin")
-		p.same("SetFoundryRecapGroup", func(s store.Store) (any, error) { return s.SetFoundryRecapGroup(p.ctx, owner, read, to, at) })
+		manager := p.editor(p.holder("lobby-admin", email), "lobby-admin")
+		switch p.r.Intn(6) {
+		case 0:
+			manager = p.editor(p.holder(store.FoundryAdminGrant, email), store.FoundryGrant, store.FoundryAdminGrant)
+		case 1:
+			manager = p.editor(p.holder(store.FoundryAdminGrant, email), store.FoundryAdminGrant)
+		case 2:
+			manager = p.editor(email, store.FoundryGrant)
+		}
+		p.same("SetFoundryRecapGroup", func(s store.Store) (any, error) { return s.SetFoundryRecapGroup(p.ctx, manager, read, to, at) })
 	case 2, 3:
 		p.saveDraft(by, read)
 	case 4, 5, 6, 7:
@@ -690,19 +697,30 @@ func (p *pair) recap(email string) {
 	case 8:
 		p.same("WithdrawFoundryRecap", func(s store.Store) (any, error) { return s.WithdrawFoundryRecap(p.ctx, by, read, at) })
 	case 9, 10:
-		without := writer
-		without.Tools = slices.DeleteFunc(slices.Clone(writer.Tools), func(g string) bool { return g == store.FoundryGrant })
-		p.same("ReplaceMember", func(s store.Store) (any, error) { return done(s.ReplaceMember(p.ctx, writer, without)) })
+		who := pick(p, []store.Member{writer, publisher})
+		taken := pick(p, [][]string{{store.FoundryGrant}, {store.FoundryAdminGrant}, {store.FoundryGrant, store.FoundryAdminGrant}})
+		without := who
+		without.Tools = slices.DeleteFunc(slices.Clone(who.Tools), func(g string) bool { return slices.Contains(taken, g) })
+		p.same("ReplaceMember", func(s store.Store) (any, error) { return done(s.ReplaceMember(p.ctx, who, without)) })
 	case 11:
-		if writer.Email == "" {
+		who := pick(p, []store.Member{writer, publisher})
+		if who.Email == "" {
 			return
 		}
 		if p.r.Intn(2) == 0 {
-			p.mark(writer.Email)
+			p.mark(who.Email)
 			p.same("GetFoundryRecap", func(s store.Store) (any, error) { return s.GetFoundryRecap(p.ctx, read.Group) })
 		}
-		delete(p.marked, writer.Email)
-		p.same("DeleteMember", func(s store.Store) (any, error) { return done(s.DeleteMember(p.ctx, writer.Email)) })
+		delete(p.marked, who.Email)
+		p.same("DeleteMember", func(s store.Store) (any, error) { return done(s.DeleteMember(p.ctx, who.Email)) })
+	}
+}
+
+func (p *pair) forgetPublisher(group string) {
+	_, err := p.client.UpdateItem(p.ctx, &dynamodb.UpdateItemInput{TableName: aws.String(p.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: "recap#" + group}},
+		UpdateExpression: aws.String("REMOVE #publisher"), ExpressionAttributeNames: map[string]string{"#publisher": "publisher"}})
+	if err != nil {
+		p.differ("forgetting a recap's publisher", "ok", "error: "+err.Error())
 	}
 }
 
@@ -737,24 +755,36 @@ func (p *pair) membership(email string) store.RecapMember {
 // not show a card that a withdrawal left behind, since the guard hides it.
 func (p *pair) keptRecap(group string) {
 	kept := p.memory.StoredFoundryRecap(group)
+	publisher := ""
+	if kept.Shown != nil {
+		publisher = memberOf(kept.Publisher)
+	}
 	item, err := p.record(group)
-	if m, d := answer([]any{kept.Draft, kept.Shown, kept.Revision}, nil), answer([]any{item.Draft, item.Shown, item.Revision}, err); m != d {
+	if item.Shown != nil && item.Publisher == "" {
+		item.Publisher = item.Writer
+	}
+	if m, d := answer([]any{kept.World, kept.Draft, kept.Shown, publisher, kept.Revision}, nil), answer([]any{item.World, item.Draft, item.Shown, item.Publisher, item.Revision}, err); m != d {
 		p.differ("a recap's record", m, d)
 	}
 }
 
 // keptRecord is what the table keeps of a group's recap.
 type keptRecord struct {
-	Draft    store.RecapCard  `dynamodbav:"draft"`
-	Shown    *store.RecapCard `dynamodbav:"shown"`
-	At       string           `dynamodbav:"at"`
-	Revision int64            `dynamodbav:"revision"`
+	World     string           `dynamodbav:"world"`
+	Writer    string           `dynamodbav:"writer"`
+	Draft     store.RecapCard  `dynamodbav:"draft"`
+	Shown     *store.RecapCard `dynamodbav:"shown"`
+	Publisher string           `dynamodbav:"publisher"`
+	At        string           `dynamodbav:"at"`
+	Revision  int64            `dynamodbav:"revision"`
 }
+
+func memberOf(m store.RecapMember) string { return m.Generation + "#" + m.Email }
 
 func (k keptRecord) String() string {
 	card := "no card"
 	if k.Shown != nil {
-		card = fmt.Sprintf("the card of session %d", k.Shown.Session)
+		card = fmt.Sprintf("the card of session %d from %s", k.Shown.Session, k.Publisher)
 	}
 	return fmt.Sprintf("the draft of session %d and %s, at %q and revision %d", k.Draft.Session, card, k.At, k.Revision)
 }
@@ -769,9 +799,11 @@ func (p *pair) record(group string) (keptRecord, error) {
 }
 
 // between is the HTTP client of a store that another write gets in front of.
-// After each read of the recap that the store makes, and so before the write
-// that follows it, it runs then. It counts the transactions the store sends.
+// After each read of a record of this kind that the store makes, and so before
+// the write that follows it, it runs then. It counts the transactions the
+// store sends.
 type between struct {
+	kind string
 	then func()
 	sent int
 }
@@ -786,7 +818,7 @@ func (b *between) Do(req *http.Request) (*http.Response, error) {
 	switch target := req.Header.Get("X-Amz-Target"); {
 	case strings.HasSuffix(target, ".TransactWriteItems"):
 		b.sent++
-	case strings.HasSuffix(target, ".GetItem") && bytes.Contains(body, []byte(`"recap#`)) && err == nil && b.then != nil:
+	case strings.HasSuffix(target, ".GetItem") && bytes.Contains(body, []byte(`"`+b.kind+`#`)) && err == nil && b.then != nil:
 		b.then()
 	}
 	return res, err
@@ -798,15 +830,8 @@ func gapCard(session int) store.RecapCard {
 	return store.RecapCard{Session: session, PlayedOn: "2026-12-12", LastDecision: "You kept the brass key.", Objective: "Reach the Hollow Bell.", OpenQuestion: "Who puts out the lanterns?"}
 }
 
-// gaps shows what taking Foundry's player grant from a Member does when
-// another write lands between the DynamoDB store's read of the recap and the
-// write that follows it. That write is held to who the group's writer is and
-// not to the revision, which the writer moves with every save. So no save or
-// publish of the writer's holds it up, and none brings a card back. It shows
-// nothing about a removal, whose cleanup still checks the revision. It answers
-// what went wrong, or nothing.
 func (p *pair) gaps(options dynamodb.Options) string {
-	gap := &between{}
+	gap := &between{kind: "recap"}
 	options.HTTPClient = gap
 	late := store.NewDynamo(dynamodb.New(options), p.table)
 	late.Now = p.dynamo.Now
@@ -850,21 +875,22 @@ func (p *pair) gaps(options dynamodb.Options) string {
 	}
 	// The write, with whatever then does landing after its reads of the recap.
 	// It answers an error too when the table still keeps the grant after it.
-	take := func(from store.Member, then func()) error {
+	leave := func(from, to store.Member, then func()) error {
 		gap.then = then
 		defer func() { gap.then = nil }()
-		if err := late.ReplaceMember(p.ctx, from, without(from)); err != nil {
+		if err := late.ReplaceMember(p.ctx, from, to); err != nil {
 			return err
 		}
 		now, err := p.dynamo.GetMember(p.ctx, from.Email)
 		if err != nil {
 			return fmt.Errorf("the Member could not be read after it: %w", err)
 		}
-		if slices.Contains(now.Tools, store.FoundryGrant) {
+		if !slices.Equal(now.Tools, to.Tools) {
 			return fmt.Errorf("the table still keeps the grant: %v", now.Tools)
 		}
 		return nil
 	}
+	take := func(from store.Member, then func()) error { return leave(from, without(from), then) }
 	once := func(then func()) func() {
 		return func() {
 			gap.then = nil
@@ -936,6 +962,181 @@ func (p *pair) gaps(options dynamodb.Options) string {
 		kept, _ := p.record(store.RecapGroup)
 		if err != nil || gap.sent != 2 || read.Writer != placeOf(player) || read.Shown == nil || kept.Shown != nil || kept.Revision != read.Revision+1 {
 			fail("a player named as writer after the read", "%v after %d transactions, and the table keeps %v, from revision %d", err, gap.sent, kept, read.Revision)
+		}
+	}
+
+	player := func(m store.Member) store.Member {
+		m.Tools = []string{store.FoundryGrant}
+		return m
+	}
+	admin := func(m store.Member) store.Member {
+		m.Tools = []string{store.FoundryGrant, store.FoundryAdminGrant}
+		return m
+	}
+	publish := func(by store.Member, read *store.FoundryRecap) error {
+		next, err := p.dynamo.PublishFoundryRecap(p.ctx, placeOf(by), *read, at)
+		if err == nil {
+			*read = next
+		}
+		return err
+	}
+	for i, c := range []struct {
+		card, by, loses string
+		stays           bool
+		moves           int64
+	}{
+		{"", "admin", "admin", false, 1},
+		{"admin", "writer", "admin", true, 0},
+		{"admin", "writer", "writer", false, 1},
+		{"writer", "admin", "writer", true, 1},
+	} {
+		scene, group := fmt.Sprintf("the %s publishes over the card of %q while the %s loses the grant", c.by, c.card, c.loses), fmt.Sprintf("publishes-%d", i)
+		writer, _, read, ok := stage(group, c.card != "")
+		if !ok {
+			continue
+		}
+		who := map[string]store.Member{"writer": writer, "admin": admin(store.Member{Email: group + "-admin@example.test", Generation: "gap", AddedAt: added})}
+		left := map[string]store.Member{"writer": without(writer), "admin": player(who["admin"])}
+		err := p.dynamo.CreateMember(p.ctx, who["admin"])
+		if err == nil && c.card == "admin" {
+			err = publish(who["admin"], &read)
+		}
+		if err != nil {
+			fail(scene, "it could not be set up: %v", err)
+			continue
+		}
+		var published error
+		err = leave(who[c.loses], left[c.loses], once(func() { published = publish(who[c.by], &read) }))
+		kept, _ := p.record(store.RecapGroup)
+		want := ""
+		if c.stays {
+			want = memberOf(placeOf(who[c.by]))
+		}
+		if err != nil || published != nil || gap.sent != 2 || (kept.Shown != nil) != c.stays || kept.Publisher != want || kept.Revision != read.Revision+c.moves {
+			fail(scene, "%v and %v after %d transactions, and the table keeps %v, from revision %d", published, err, gap.sent, kept, read.Revision)
+		}
+	}
+	if _, _, read, ok := stage("admin-saves", true); ok {
+		who, saves := admin(store.Member{Email: "admin-saves-admin@example.test", Generation: "gap", AddedAt: added}), 0
+		err := errors.Join(p.dynamo.CreateMember(p.ctx, who), publish(who, &read))
+		if err == nil {
+			err = leave(who, player(who), func() {
+				saves++
+				if next, err := p.dynamo.SaveFoundryRecapDraft(p.ctx, placeOf(who), read, gapCard(1+saves)); err == nil {
+					read = next
+				}
+			})
+		}
+		kept, _ := p.record(store.RecapGroup)
+		if err != nil || gap.sent != 1 || kept.Shown != nil || kept.Publisher != "" || kept.Draft != gapCard(2) || kept.Revision != read.Revision+1 {
+			fail("the admin who published saves after every read", "%v after %d transactions and %d saves, and the table keeps %v, from revision %d", err, gap.sent, saves, kept, read.Revision)
+		}
+	}
+	for _, c := range []struct {
+		scene                 string
+		groupFirst, keepsCard bool
+	}{
+		{"place-lost-before-revocation", true, false},
+		{"place-gained-before-revocation", true, true},
+		{"admin-lost-before-leaving", false, false},
+		{"admin-gained-before-leaving", false, true},
+	} {
+		writer, other, read, ok := stage(c.scene, true)
+		if !ok {
+			continue
+		}
+		boss := admin(writer)
+		out := store.RecapGroupSettings{Members: []store.RecapMember{placeOf(other)}, Writer: placeOf(writer)}
+		in := out
+		in.Members = append(in.Members, placeOf(writer))
+		var err, first error
+		if c.groupFirst || !c.keepsCard {
+			err = p.dynamo.ReplaceMember(p.ctx, writer, boss)
+		}
+		if err == nil && c.groupFirst && c.keepsCard {
+			read, err = p.dynamo.SetFoundryRecapGroup(p.ctx, by, read, out, at)
+		}
+		if err != nil || read.Shown == nil {
+			fail(c.scene, "could not set up the publisher: %v", err)
+			continue
+		}
+		if c.groupFirst {
+			group := out
+			if c.keepsCard {
+				group = in
+			}
+			gap.then = once(func() { _, first = p.dynamo.SetFoundryRecapGroup(p.ctx, by, read, group, at) })
+			err = late.ReplaceMember(p.ctx, boss, writer)
+		} else {
+			from, to := boss, writer
+			if c.keepsCard {
+				from, to = writer, boss
+			}
+			gap.kind = "member"
+			gap.then = once(func() { first = p.dynamo.ReplaceMember(p.ctx, from, to) })
+			_, err = late.SetFoundryRecapGroup(p.ctx, by, read, out, at)
+			if errors.Is(err, store.ErrConflict) {
+				_, err = late.SetFoundryRecapGroup(p.ctx, by, read, out, at)
+			}
+			gap.kind = "recap"
+		}
+		kept, check := p.record(store.RecapGroup)
+		if err != nil || first != nil || check != nil || gap.then != nil || gap.sent != 2 || (kept.Shown != nil) != c.keepsCard || kept.Draft != gapCard(1) {
+			fail(c.scene, "intervening write %v, change %v, read %v, kept %v", first, err, check, kept)
+		}
+		gap.then = nil
+	}
+	for _, scene := range []string{"writer-returns", "player-returns", "given-a-place", "loses-the-place"} {
+		writer, player, read, ok := stage(scene, false)
+		if !ok {
+			continue
+		}
+		admin := store.Member{Email: scene + "-admin@example.test", Tools: []string{store.FoundryGrant, store.FoundryAdminGrant}, Generation: "gap", AddedAt: added}
+		who := player
+		if scene == "writer-returns" {
+			who = writer
+		}
+		apart := store.RecapGroupSettings{Name: "Lantern Road", Members: []store.RecapMember{placeOf(writer)}, Writer: placeOf(writer)}
+		together := apart
+		together.Members = []store.RecapMember{placeOf(writer), placeOf(player)}
+		err := errors.Join(p.dynamo.CreateMember(p.ctx, admin), p.dynamo.ReplaceMember(p.ctx, who, without(who)))
+		if err == nil && scene == "given-a-place" {
+			_, err = p.dynamo.SetFoundryRecapGroup(p.ctx, by, read, apart, at)
+		}
+		if err == nil {
+			read, err = p.dynamo.GetFoundryRecap(p.ctx, store.RecapGroup)
+		}
+		if err != nil {
+			fail(scene, "Foundry could not be taken first: %v", err)
+			continue
+		}
+
+		gap.sent = 0
+		wantTransactions, moves := 1, int64(1)
+		var meanwhile error
+		switch scene {
+		case "given-a-place":
+			wantTransactions = 2
+			gap.then = once(func() { read, meanwhile = p.dynamo.SetFoundryRecapGroup(p.ctx, by, read, together, at) })
+		case "loses-the-place":
+			wantTransactions, moves = 2, 0
+			gap.then = once(func() { read, meanwhile = p.dynamo.SetFoundryRecapGroup(p.ctx, by, read, apart, at) })
+		default:
+			gap.then = func() {
+				read, meanwhile = p.dynamo.SaveFoundryRecapDraft(p.ctx, placeOf(admin), read, gapCard(2))
+			}
+		}
+		gave := late.ReplaceMember(p.ctx, without(who), who)
+		gap.then = nil
+		now, memberErr := p.dynamo.GetMember(p.ctx, who.Email)
+		kept, recordErr := p.record(store.RecapGroup)
+		if err := errors.Join(meanwhile, gave, memberErr, recordErr); err != nil || gap.sent != wantTransactions || !slices.Contains(now.Tools, store.FoundryGrant) || kept.Draft != read.Draft || kept.Revision != read.Revision+moves {
+			fail(scene, "%v after %d transactions, the Member has %v and the table keeps %v, from revision %d", err, gap.sent, now.Tools, kept, read.Revision)
+		}
+		manager := store.WishEditor{Email: admin.Email, Generation: admin.Generation, Need: []string{store.FoundryAdminGrant}}
+		_, stale := p.dynamo.SetFoundryRecapGroup(p.ctx, manager, read, store.RecapGroupSettings{Name: "Bell Road"}, at)
+		if after, err := p.record(store.RecapGroup); moves == 1 && (err != nil || !errors.Is(stale, store.ErrConflict) || !reflect.DeepEqual(after, kept)) || moves == 0 && stale != nil {
+			fail(scene, "settings from before: %v, %v, and the table keeps %v", stale, err, after)
 		}
 	}
 	return strings.Join(wrong, "; ")
@@ -1079,12 +1280,24 @@ func (p *pair) seedLink(email string) {
 }
 
 // seedOldList leaves a wish list of an earlier invitation of the address,
-// which nobody may be shown. It is only written straight into both stores.
+// which nobody may be shown. It is only written straight into both stores,
+// with an old purchase mark and hold so RekeyWishLists exercises hidden lists.
 func (p *pair) seedOldList(email string) {
-	l := store.WishList{ID: "33333333333333333333333333333333", Kind: store.WishPersonal, Name: "An old list", Revision: 1, Wishes: []store.Wish{}, Owner: email, OwnerGeneration: "earlier"}
+	end := base.Add(24 * time.Hour).Unix()
+	l := store.WishList{
+		ID: "33333333333333333333333333333333", Kind: store.WishPersonal, Name: "An old list", Revision: 1,
+		Wishes: []store.Wish{{ID: wishIDs[0], Title: "Old wish"}}, Owner: email, OwnerGeneration: "earlier",
+		Purchases: map[string]map[string]int{wishIDs[0]: {"old-buyer-one": 1}},
+		Holds:     map[string]map[string]int64{wishIDs[0]: {"old-buyer-one": end}},
+	}
 	_ = p.memory.PutWishList(p.ctx, l)
-	p.put(map[string]any{"id": "wish#personal#earlier#" + email, "kind": "wish", "list_id": l.ID, "list_kind": l.Kind, "name": l.Name,
-		"revision": l.Revision, "wishes": l.Wishes, "owner": email, "owner_generation": l.OwnerGeneration})
+	key := "wish#personal#earlier#" + email
+	p.put(map[string]any{"id": key, "kind": "wish", "list_id": l.ID, "list_kind": l.Kind, "name": l.Name,
+		"revision": l.Revision, "wishes": l.Wishes, "owner": email, "owner_generation": l.OwnerGeneration,
+		"purchases": map[string]string{wishIDs[0]: "old-buyer-one"}})
+	digest := sha256.Sum256([]byte(key))
+	p.put(map[string]any{"id": "wishholds#" + hex.EncodeToString(digest[:]), "kind": "wishholds",
+		"holds": map[string]map[string]int64{wishIDs[0]: {"old-buyer-one": end}}, "expires_at": end})
 }
 
 // staleToken is a Share link's that no list has.
@@ -1157,10 +1370,13 @@ func (p *pair) everything() {
 	for _, token := range append(slices.Clone(tokens), staleToken) {
 		p.same("GetSharedWishList", func(s store.Store) (any, error) { return s.GetSharedWishList(p.ctx, token) })
 	}
+	p.same("RekeyWishLists check", func(s store.Store) (any, error) {
+		return s.RekeyWishLists(p.ctx, map[string]string{"old-buyer-one": "buyer-one", "old-buyer-two": "buyer-two"}, false)
+	})
 	if kind := reflect.TypeFor[store.Store]().NumMethod(); kind != storeMethods {
 		p.differ("the Store interface", fmt.Sprintf("%d methods", storeMethods), fmt.Sprintf("%d methods now: add the new ones to storecheck", kind))
 	}
 }
 
 // storeMethods is how many methods store.Store has that storecheck knows of.
-const storeMethods = 54
+const storeMethods = 52

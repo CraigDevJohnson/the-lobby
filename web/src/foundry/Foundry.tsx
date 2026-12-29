@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useLatestRead } from "../useLatestRead";
+import { cancelPageReads } from "../pageReads";
 import { Confirm } from "../Confirm";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { TellSomeone } from "../TellSomeone";
 import { ToolFooter } from "../ToolChrome";
-import { getStatus, holdsFoundryAdmin, startServer, stopServer } from "./api";
+import { useShownAgain } from "../minecraft/useShownAgain";
+import { foundryAccess, getStatus, startServer, stopServer, type Access } from "./api";
 import { Tabletop } from "./art";
 import {
   address,
+  ADMIN_LOST,
   afterAnswer,
   announcement,
   askingMessage,
@@ -21,9 +25,11 @@ import {
   hostTimes,
   IDLE,
   key,
+  noGameOpen,
   noLink,
   openIsPrimary,
   pageTitle,
+  playerPicture,
   pollDelay,
   rechecked,
   refusalNotice,
@@ -46,26 +52,12 @@ import {
   type Request,
 } from "./logic";
 import { StatusMark } from "./marks";
-import { RecapSections, useRecap } from "./RecapSections";
+import { GroupParty } from "./PartySection";
+import { GroupRecap } from "./RecapSections";
 import { Identity } from "../Identity";
 
-// Foundry (.impeccable/surfaces/route-foundry.md): invited players check whether
-// Foundry is up, then open it and finish joining inside Foundry. Check
-// availability sits on the left and Join in Foundry on the right, stacked in
-// that order on phones. The page arrives with both sections in place and the
-// status card checking, with nothing private in it; the status and the join
-// link appear only once the site has confirmed the Member's foundry grant.
-//
-// Foundry Admin (the brief's "Foundry Admin, 2026-11-14") is the same status
-// card at /foundry/admin for Members with the foundry-admin grant, and the
-// only place that starts or stops Foundry: its card offers Start Foundry
-// while it is confirmed stopped and Stop Foundry while its server is
-// confirmed on (the brief's "Start and stop" section); a stop is sent only
-// after the Member answers its question. The player page offers neither.
-//
-// The player page also shows a group its recap, after both sections and by a
-// request of its own (the brief's "The recap, 2026-12-25").
-
+// Status and joining share one page. The admin grant changes only the
+// status card. The group's recap has its own access check and request.
 type View =
   | { kind: "checking" }
   | { kind: "signed-out" }
@@ -103,13 +95,9 @@ const RECHECKED_MS = 10_000;
 // doesn't flash "out of date" on its way to the same state.
 const RETURN_GRACE_MS = 2000;
 
-export const FoundryAdmin = () => <Foundry admin />;
-
-// Foundry Admin's Denied panel offers the player page to a Member who can
-// open it.
-const PLAYER_PAGE = { grant: "foundry", href: "/foundry", label: "Go to Foundry" };
-
-export function Foundry({ admin = false }: { admin?: boolean }) {
+export function Foundry() {
+  const [visit, setVisit] = useState<{ held: Access; lost: boolean; recapFor?: string | null }>();
+  const admin = visit?.held?.admin === true;
   const [view, setView] = useState<View>({ kind: "checking" });
   const [picture, setPicture] = useState<Picture>(EMPTY);
   const [request, setRequest] = useState<Request>(IDLE);
@@ -120,9 +108,6 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
   // Check again came back with the status already on screen.
   const [outcome, setOutcome] = useState("");
   const [said, setSaid] = useState("");
-  // The player page points a Member who holds foundry-admin to Foundry Admin
-  // while Foundry is stopped. Learned once; any doubt leaves the link out.
-  const [canStart, setCanStart] = useState(false);
 
   const current = useRef<Picture>(EMPTY);
   const shown = useRef<Availability | null>(null);
@@ -139,10 +124,13 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
   // What had focus as an answer was applied, and whether it was in view.
   const hadFocus = useRef<{ el: Element; seen: boolean } | null>(null);
 
+  // An unchanged status can still clear a notice. A queued announcement
+  // from the previous grant must not put it back.
+  const speech = useRef(0);
   const say = useCallback((text: string) => {
-    if (!text) return;
+    cancelAnimationFrame(speech.current);
     setSaid("");
-    requestAnimationFrame(() => setSaid(text));
+    if (text) speech.current = requestAnimationFrame(() => setSaid(text));
   }, []);
 
   // noteFocus remembers what has focus before the card may change shape. If
@@ -154,13 +142,43 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     hadFocus.current = active && active !== document.body ? { el: active, seen: inView(active) } : null;
   }, []);
 
-  // apply puts an answer on screen. Only the newest call may: an older answer
-  // arriving late must not undo a newer one. `lead` is said before whatever
-  // the answer changed, in one announcement, so neither cuts the other off;
-  // it is said even when the answer is about access.
+  const statusRead = useLatestRead();
+  const [access] = useState(() => foundryAccess((held, previous) => {
+    const changed = previous !== undefined && previous?.email !== held?.email;
+    const lost = !changed && previous?.admin === true && held?.admin === false;
+    if (changed || lost) {
+      // Neither a late admin answer nor a failed player read may bring
+      // the previous count, host times or stop question back.
+      latest.current++;
+      statusRead.cancel();
+      window.clearTimeout(grace.current);
+      noteFocus();
+      setOutcome("");
+      setRefreshing(false);
+      setRequest(IDLE);
+      if (changed) {
+        cancelPageReads();
+        setView({ kind: "checking" });
+        say("");
+      }
+      current.current = changed ? EMPTY : playerPicture(current.current);
+      shown.current = availability(current.current, Date.now());
+      setPicture(current.current);
+    }
+    // An inconclusive check takes the controls away, but says nothing
+    // about who owns the unsaved draft.
+    setVisit((last) => ({ held, lost, recapFor: held ? held.email : last?.recapFor }));
+  }));
+
+  // Only the newest answer may change the card. Say a refusal and the
+  // resulting state together so neither cuts the other off.
   const apply = useCallback(
     (answer: Answer, id: number, lead = "") => {
       if (id !== latest.current) return;
+      if (answer.kind === "admin-lost") {
+        access.lost();
+        return;
+      }
       window.clearTimeout(grace.current);
       noteFocus();
       setOutcome("");
@@ -169,6 +187,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
       if (!next) {
         // Signed out, no access, or no backend: nothing about Foundry stays.
         // An access check that failed only hides it until Retry's answer.
+        if (shown.current && (answer.kind === "signed-out" || answer.kind === "denied")) cancelPageReads();
         current.current = forget(current.current, answer);
         shown.current = null;
         setPicture(current.current);
@@ -186,17 +205,18 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
       setRequest((r) => afterAnswer(r, after));
       say([lead, announcement(before, after, admin)].filter(Boolean).join(" "));
     },
-    [admin, noteFocus, say],
+    [access, admin, noteFocus, say],
   );
 
   // check also says whether its answer is the one on screen, as a newer call
   // may have overtaken it.
-  const check = useCallback(async () => {
+  const check = useCallback(async (lost = false) => {
     const id = ++latest.current;
-    const answer = await getStatus(admin);
-    apply(answer, id);
+    const answer = await getStatus(admin, statusRead.start());
+    apply(answer, id, lost && answer.kind !== "denied" && answer.kind !== "signed-out" ? ADMIN_LOST : "");
+    if (lost && id === latest.current && shown.current) setRequest({ kind: "refused", message: ADMIN_LOST });
     return { answer, shown: id === latest.current };
-  }, [admin, apply]);
+  }, [admin, apply, statusRead]);
 
   // age shows what the page can honestly say as of now, and says it if that
   // changed: a confirmed state nothing has confirmed again for a while reads
@@ -213,32 +233,24 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     setRequest((r) => (r.kind === "refused" ? IDLE : r));
   }, [admin, noteFocus, say]);
 
-  // First load.
   useEffect(() => {
-    void check();
-  }, [check]);
+    void access.check();
+    return access.cancel;
+  }, [access]);
+  useShownAgain(() => void access.check(true));
 
-  const { recap, requests } = useRecap(!admin);
-
+  // A return checks identity before status, even on a refusal panel.
+  // Leave a change in flight to answer for itself if access is unchanged.
+  const readVisit = useEffectEvent(() => {
+    if (visit && request.kind !== "asking") void check(visit.lost);
+  });
   useEffect(() => {
-    if (admin) return;
-    let live = true;
-    void holdsFoundryAdmin().then((yes) => {
-      if (live) setCanStart(yes);
-    });
-    return () => {
-      live = false;
-    };
-  }, [admin]);
+    readVisit();
+  }, [visit]);
 
   const avail = view.kind === "foundry" ? availability(picture, now) : null;
   const delay = avail ? pollDelay(avail) : 0;
-  const hasLink = picture.link !== null;
-  // The change the status card offers for what is on screen, if any. Only
-  // Foundry Admin offers one.
   const offered = admin ? control(avail) : null;
-  // Where a player who may start Foundry can do it, while it is stopped.
-  const startElsewhere = canStart && avail?.kind === "confirmed" && avail.reading.state === "stopped";
 
   // Keep asking while the page is visible: often while Foundry is on its way
   // up or down, about once a minute otherwise. A hidden page stops asking and
@@ -257,7 +269,6 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
       // said so, as when it ages on screen, if the new answer is slow. The
       // answer that lands ends the wait, whichever check brought it.
       grace.current = window.setTimeout(age, RETURN_GRACE_MS);
-      void check();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -298,7 +309,10 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     return () => window.clearTimeout(t);
   }, [view.kind, picture, age]);
 
-  useEffect(() => () => window.clearTimeout(grace.current), []);
+  useEffect(() => () => {
+    window.clearTimeout(grace.current);
+    cancelAnimationFrame(speech.current);
+  }, []);
 
   useEffect(() => {
     if (!outcome) return;
@@ -356,9 +370,10 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
   // request arrived, so it offers a check instead.
   const settle = useCallback(
     async (of: Change, answer: ChangeAnswer, id: number) => {
+      if (id !== latest.current) return;
       if (answer.kind === "refused") {
         const checkId = ++latest.current;
-        const status = await getStatus(admin);
+        const status = await getStatus(admin, statusRead.start());
         const reason = refusalSaid(answer);
         // The stop's question goes with a refused stop. If focus was still
         // in it and Stop Foundry is still offered, focus goes back there;
@@ -366,15 +381,13 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
         // answer takes away. Focus the Member moved elsewhere stays put.
         const refocus = (after: Availability | null) => {
           if (of !== "stop" || control(after) !== "stop") return;
-          if (!document.activeElement?.closest(".fd-confirm")) return;
+          if (!document.activeElement?.closest(".fd-change")) return;
           focusNext.current = "stop";
           hadFocus.current = null;
         };
-        if (checkId !== latest.current) {
-          noteFocus();
-          refocus(shown.current);
-          setRequest({ kind: "refused", message: reason });
-          say(reason);
+        if (checkId !== latest.current) return;
+        if (status.kind === "admin-lost") {
+          access.lost();
           return;
         }
         const at = Date.now();
@@ -394,7 +407,7 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
       // arrived; a screen reader hears the same, not a failed check.
       if (unsure && id === latest.current) say(unsureMessage(of));
     },
-    [admin, apply, noteFocus, say],
+    [access, admin, apply, say, statusRead],
   );
 
   // A start or a stop waits for Check again's answer, so it acts on the
@@ -405,8 +418,9 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     setRequest({ kind: "asking", of: "start" });
     say("Asking Foundry to start.");
     const id = ++latest.current;
+    statusRead.cancel();
     await settle("start", await startServer(), id);
-  }, [request, refreshing, settle, say]);
+  }, [request, refreshing, settle, say, statusRead]);
 
   // Stop Foundry asks first; nothing is sent until the question is answered.
   const confirmStop = useCallback(() => {
@@ -427,8 +441,9 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
     setRequest({ kind: "asking", of: "stop" });
     say("Asking Foundry to stop.");
     const id = ++latest.current;
+    statusRead.cancel();
     await settle("stop", await stopServer(), id);
-  }, [request, refreshing, settle, say]);
+  }, [request, refreshing, settle, say, statusRead]);
 
   // Retry likewise keeps focus, and says and shows it when access still
   // can't be checked.
@@ -456,9 +471,9 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
         <div className="page-header-inner">
           <Identity member={member} />
           {member && (
-            <nav className="fd-header-nav" aria-label="Account and Tools">
-              <a className="page-back" href="/">
-                Back to Tools
+            <nav className="fd-header-nav" aria-label="Account and Cabinets">
+              <a className="page-back" href="/vip">
+                Back to Cabinets
               </a>
               <SignOut />
             </nav>
@@ -466,43 +481,29 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
         </div>
       </header>
 
-      <main className={admin ? "fd-main fd-admin" : "fd-main"} aria-busy={view.kind === "checking" ? true : undefined}>
-        <h1 className="fd-title">{admin ? "Foundry Admin" : "Foundry"}</h1>
-        {showLead && (
-          <p className="fd-lead">
-            {admin
-              ? "Start Foundry before a game and stop it when everyone is done."
-              : "See whether Foundry is up, then open it to join your game."}
-          </p>
-        )}
+      <main className="fd-main" aria-busy={view.kind === "checking" ? true : undefined}>
+        <h1 className="fd-title">Foundry</h1>
+        {showLead && <p className="fd-lead">See whether Foundry is up, then open it to join your game.</p>}
 
         <noscript>
-          <p className="fd-problem-inline">
-            {admin
-              ? "Foundry Admin needs JavaScript to check whether Foundry is up and to start or stop it."
-              : "Foundry’s page needs JavaScript to check whether Foundry is up."}
-          </p>
+          <p className="fd-problem-inline">Foundry’s page needs JavaScript to check whether Foundry is up.</p>
         </noscript>
 
         {view.kind === "signed-out" && (
           <Problem
             titleRef={problemTitle}
-            title={admin ? "Sign in to use Foundry Admin." : "Sign in to use Foundry."}
-            detail={
-              admin
-                ? "You’ll come back here after signing in."
-                : "It’s for players Craig has invited. You’ll come back here after signing in."
-            }
+            title="Sign in to use Foundry."
+            detail="It’s for players Craig has invited. You’ll come back here after signing in."
           >
-            <a className="tactile tactile-small" href={admin ? "/signin?next=/foundry/admin" : "/signin?next=/foundry"}>
+            <a className="tactile tactile-small" href="/signin?next=/foundry">
               Sign in
             </a>
           </Problem>
         )}
 
         {view.kind === "denied" && (
-          <Problem titleRef={problemTitle} title="You don’t have access to this Tool.">
-            <DeniedHelp instead={admin ? PLAYER_PAGE : undefined} />
+          <Problem titleRef={problemTitle} title="You don’t have access to this Cabinet.">
+            <DeniedHelp />
           </Problem>
         )}
 
@@ -531,37 +532,36 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
             title="Foundry isn’t available here yet."
             detail="No Foundry server is set up for this site, so there’s nothing to check or open from this page."
           >
-            <a className="tactile tactile-small" href="/">
-              Back to Tools
+            <a className="tactile tactile-small" href="/vip">
+              Back to Cabinets
             </a>
           </Problem>
         )}
 
         {(view.kind === "checking" || avail) && (
+          <Stage
+            admin={admin}
+            avail={avail}
+            link={avail ? picture.link : null}
+            now={now}
+            refreshing={refreshing}
+            outcome={outcome}
+            onRefresh={refresh}
+            statusRef={statusLine}
+            offered={offered}
+            request={request}
+            onStart={start}
+            onConfirmStop={confirmStop}
+            onStop={stop}
+            onKeep={keepRunning}
+            stopRef={stopButton}
+            questionRef={question}
+          />
+        )}
+        {visit && visit.held?.player !== false && view.kind !== "denied" && view.kind !== "signed-out" && (
           <>
-            <div className="fd-workspace">
-              <CheckAvailability
-                admin={admin}
-                avail={avail}
-                hasLink={hasLink}
-                now={now}
-                refreshing={refreshing}
-                outcome={outcome}
-                onRefresh={refresh}
-                statusRef={statusLine}
-                offered={offered}
-                startElsewhere={startElsewhere}
-                request={request}
-                onStart={start}
-                onConfirmStop={confirmStop}
-                onStop={stop}
-                onKeep={keepRunning}
-                stopRef={stopButton}
-                questionRef={question}
-              />
-              {admin ? <Players /> : <Join avail={avail} link={avail ? picture.link : null} />}
-            </div>
-            <RecapSections recap={recap} requests={requests} />
+            <GroupParty key={`party-${visit.recapFor ?? ""}`} visit={visit} visible={view.kind === "foundry"} />
+            <GroupRecap key={visit.recapFor} visit={visit} visible={view.kind === "foundry"} />
           </>
         )}
 
@@ -575,23 +575,16 @@ export function Foundry({ admin = false }: { admin?: boolean }) {
   );
 }
 
-// Check availability: the state in large letters beside its mark, when it
-// was checked, what it means, the one change that fits the state, and Check
-// again. It keeps its place whatever the state, and until the first answer
-// it says it is checking, with room kept for what the answer brings. On the
-// player page, a Member who may start Foundry finds a link to Foundry Admin
-// under the meaning line while it is stopped.
-function CheckAvailability({
+function Stage({
   admin,
   avail,
-  hasLink,
+  link,
   now,
   refreshing,
   outcome,
   onRefresh,
   statusRef,
   offered,
-  startElsewhere,
   request,
   onStart,
   onConfirmStop,
@@ -602,14 +595,13 @@ function CheckAvailability({
 }: {
   admin: boolean;
   avail: Availability | null;
-  hasLink: boolean;
+  link: string | null;
   now: number;
   refreshing: boolean;
   outcome: string;
   onRefresh: () => void;
   statusRef: React.RefObject<HTMLParagraphElement | null>;
   offered: Control;
-  startElsewhere: boolean;
   request: Request;
   onStart: () => void;
   onConfirmStop: () => void;
@@ -618,8 +610,7 @@ function CheckAvailability({
   stopRef: React.RefObject<HTMLButtonElement | null>;
   questionRef: React.RefObject<HTMLParagraphElement | null>;
 }) {
-  // Foundry Admin's clock shows seconds, so checks a few seconds apart read apart.
-  const d = avail && describe(avail, hasLink, (at) => when(at, now, undefined, undefined, admin), admin);
+  const d = avail && describe(avail, link !== null, (at) => when(at, now, undefined, undefined, admin), admin);
   // While a start or stop is on its way, Check again waits for its answer.
   const waiting = request.kind === "asking";
   // While a change is on its way, or when one got no answer, the meaning
@@ -633,93 +624,87 @@ function CheckAvailability({
         ? unsureMessage(request.of)
         : d.message;
   return (
-    <section className="fd-check" aria-labelledby="check-title">
-      <h2 id="check-title" className="fd-section-title">
-        {!admin && (
-          <span className="tool-step" aria-hidden="true">
-            1
-          </span>
-        )}
-        {admin ? "Start and stop" : "Check availability"}
-      </h2>
-      <div className="fd-card">
-        <div className="fd-tabletop">
-          <Tabletop lit={d?.lit ?? false} />
-        </div>
-        {d ? (
-          <>
-            <p ref={statusRef} className="fd-state" tabIndex={-1}>
-              <StatusMark mark={d.mark} stale={d.stale} />
-              <span className="fd-state-words">{d.label}</span>
-            </p>
-            <p className="fd-when">
-              <time dateTime={new Date(d.at).toISOString()}>{d.when}</time>
-            </p>
-            <p className="fd-message">{message}</p>
-            {admin && avail && <HostTimes avail={avail} now={now} />}
-            {startElsewhere && (
-              <a className="fd-admin-link" href="/foundry/admin">
-                Start it in Foundry Admin
-              </a>
-            )}
-          </>
-        ) : (
-          <>
-            <p className="fd-state fd-state-checking" role="status">
+    <div className="fd-workspace">
+      <div className="fd-tabletop">
+        <Tabletop scene={d?.scene ?? null} />
+      </div>
+      <section className="fd-check" aria-labelledby="check-title">
+        <h2 id="check-title" className="visually-hidden">
+          <span className="tool-step" aria-hidden="true">1</span>
+          Check availability
+        </h2>
+        <div className="fd-status">
+          {d ? (
+            <>
+              <p ref={statusRef} className="fd-state" tabIndex={-1}>
+                <StatusMark mark={d.mark} stale={d.stale} />
+                <span className="fd-state-words">{d.label}</span>
+              </p>
+              <p className="fd-when">
+                <time dateTime={new Date(d.at).toISOString()}>{d.when}</time>
+              </p>
+              {d.campaignLine && <p className="fd-campaign">{d.campaignLine}</p>}
+              <p className="fd-message">{message}</p>
+              {admin && avail && <HostTimes avail={avail} now={now} />}
+            </>
+          ) : (
+            <p className="fd-state" role="status">
               <span className="fd-mark fd-mark-checking">
                 <Dots />
               </span>
               <span className="fd-state-words">Checking Foundry…</span>
             </p>
-            <div className={admin ? "fd-answer-pending fd-answer-pending-admin" : "fd-answer-pending"} />
-          </>
-        )}
-        {d && (offered || request.kind === "refused") && (
-          <ChangeControls
-            offered={offered}
-            question={stopQuestion(avail)}
-            request={request}
-            refreshing={refreshing}
-            onStart={onStart}
-            onConfirmStop={onConfirmStop}
-            onStop={onStop}
-            onKeep={onKeep}
-            stopRef={stopRef}
-            questionRef={questionRef}
-          />
-        )}
-        {/* Until the first answer, the card's own line says it is checking;
-            Check again only waits, and reads as busy once it is pressed. */}
-        <button
-          className="quiet-button fd-again"
-          type="button"
-          aria-disabled={!d || refreshing || waiting ? true : undefined}
-          data-busy={refreshing || undefined}
-          onClick={d && !waiting ? onRefresh : undefined}
-        >
-          {refreshing ? "Checking…" : "Check again"}
-        </button>
+          )}
+          <div className="fd-actions">
+            {d && (offered || request.kind === "refused") && (
+              <ChangeControls
+                offered={offered}
+                question={stopQuestion(avail)}
+                request={request}
+                refreshing={refreshing}
+                onStart={onStart}
+                onConfirmStop={onConfirmStop}
+                onStop={onStop}
+                onKeep={onKeep}
+                stopRef={stopRef}
+                questionRef={questionRef}
+              />
+            )}
+            {/* Until the first answer, the card's own line says it is checking;
+                Check again only waits, and reads as busy once it is pressed. */}
+            <button
+              className="quiet-button fd-again"
+              type="button"
+              aria-disabled={!d || refreshing || waiting ? true : undefined}
+              data-busy={refreshing || undefined}
+              onClick={d && !waiting ? onRefresh : undefined}
+            >
+              {refreshing ? "Checking…" : "Check again"}
+            </button>
+          </div>
+        </div>
         {outcome && !refreshing && <p className="fd-rechecked" aria-hidden="true">{outcome}</p>}
-      </div>
-    </section>
+      </section>
+      <Join avail={avail} link={link} />
+    </div>
   );
 }
 
-// On Foundry Admin, when the host came on and when it will stop by itself.
 // The page's clock moves only with an answer, so the stop's time passing on
 // screen takes its line away here.
 function HostTimes({ avail, now }: { avail: Availability; now: number }) {
   const [passed, setPassed] = useState(0);
-  const { onSince, stopsBy } = hostTimes(avail, Math.max(now, passed));
+  const { connected, onSince, stopsBy } = hostTimes(avail, Math.max(now, passed));
   const due = stopsBy?.at;
   useEffect(() => {
     if (due === undefined) return;
     const t = window.setTimeout(() => setPassed(Date.now()), due - Date.now() + 1);
     return () => window.clearTimeout(t);
   }, [due]);
-  if (!onSince && !stopsBy) return null;
+  if (!connected && !onSince && !stopsBy) return null;
   return (
     <div className="fd-host-times">
+      {connected && <p>{connected}</p>}
       {[onSince, stopsBy].map(
         (line) =>
           line && (
@@ -812,54 +797,63 @@ function ChangeControls({
   );
 }
 
-// Join in Foundry: the way in, which a failed check never takes away, and
-// what happens next inside Foundry. Choosing it never touches the server.
-// Until the first answer, Open Foundry's place is kept empty.
 function Join({ avail, link }: { avail: Availability | null; link: string | null }) {
+  const waiting = noGameOpen(avail);
   const primary = avail ? openIsPrimary(avail) : false;
   const note = avail && link ? caveat(avail) : "";
   const canTell = canTellFoundry(avail);
   return (
     <section className="fd-join" aria-labelledby="join-title">
-      <h2 id="join-title" className="fd-section-title">
+      <h2 id="join-title" className="visually-hidden">
         <span className="tool-step" aria-hidden="true">2</span>
         Join in Foundry
       </h2>
 
-      {!avail ? (
-        <div className="fd-open-area fd-open-pending" />
-      ) : link ? (
-        <div className="fd-open-area">
-          <a className={primary ? "tactile fd-open" : "quiet-button fd-open"} href={link}>
-            Open Foundry
-          </a>
-          {note && <p className="fd-caveat">{note}</p>}
-          <p className="fd-address">
-            {/* The line is seen in parts and read whole, as one piece. The
-                read copy comes first, so the seen line stays one run for a
-                selection. */}
-            <span className="visually-hidden fd-address-whole">Opens {address(link)}</span>
-            <span aria-hidden="true">
-              Opens{" "}
-              <span className="fd-host">
-                {segments(address(link)).map((part, i) => (
-                  <span key={i} className="fd-seg">
-                    {part}
-                  </span>
-                ))}
-              </span>
-            </span>
+      <div className="fd-open-area">
+        {waiting ? (
+          <p className="fd-no-link">
+            The join link will appear here when a game opens. If you’re expecting one, message&nbsp;Craig.
           </p>
-          {canTell && <TellSomeone className="fd-tell" target={{ kind: "foundry", address: link }} pagePath="/foundry" />}
-        </div>
-      ) : (
-        <>
-          <p className="fd-no-link">{noLink(avail)}</p>
-          {canTell && <TellSomeone className="fd-tell" target={{ kind: "foundry" }} pagePath="/foundry" />}
-        </>
-      )}
+        ) : avail && link ? (
+          <>
+            <a className={primary ? "tactile fd-open" : "quiet-button fd-open"} href={link}>
+              Open Foundry
+            </a>
+            {note && <p className="fd-caveat">{note}</p>}
+            <p className="fd-address">
+              {/* The line is seen in parts and read whole, as one piece. The
+                  read copy comes first, so the seen line stays one run for a
+                  selection. */}
+              <span className="visually-hidden fd-address-whole">Opens {address(link)}</span>
+              <span aria-hidden="true">
+                Opens{" "}
+                <span className="fd-host">
+                  {segments(address(link)).map((part, i) => (
+                    <span key={i} className="fd-seg">
+                      {part}
+                    </span>
+                  ))}
+                </span>
+              </span>
+            </p>
+            {canTell && <TellSomeone className="fd-tell" target={{ kind: "foundry", address: link }} pagePath="/foundry" />}
+          </>
+        ) : avail ? (
+          <>
+            <p className="fd-no-link">{noLink(avail)}</p>
+            {canTell && <TellSomeone className="fd-tell" target={{ kind: "foundry" }} pagePath="/foundry" />}
+          </>
+        ) : null}
+      </div>
+      <Steps waiting={waiting} />
+    </section>
+  );
+}
 
-      <h3 className="fd-steps-title">In Foundry</h3>
+function Steps({ waiting }: { waiting: boolean }) {
+  return (
+    <div className="fd-instructions">
+      <h3 className="fd-steps-title">{waiting ? "When the game opens" : "In Foundry"}</h3>
       <ol className="fd-steps" role="list">
         <li>Choose your name from Foundry’s list of players.</li>
         <li>Enter your password, if you have one.</li>
@@ -867,29 +861,13 @@ function Join({ avail, link }: { avail: Availability | null; link: string | null
       </ol>
       <div className="fd-boundary">
         <p>Your Foundry name and password come from Craig, not from The Lobby.</p>
-        {/* "Message Craig." stays together, so the note never ends on a stray word. */}
-        <p>
-          If Foundry shows its setup screen instead of a list of players, no game is open yet. Message&nbsp;Craig.
-        </p>
+        {!waiting && (
+          <p>
+            If Foundry shows its setup screen instead of a list of players, no game is open yet. Message&nbsp;Craig.
+          </p>
+        )}
       </div>
-    </section>
-  );
-}
-
-// Foundry Admin's second section: where players go, as one quiet line.
-// Joining stays on the player page, so the two pages never offer the same
-// thing.
-function Players() {
-  return (
-    <section className="fd-players" aria-labelledby="players-title">
-      <h2 id="players-title" className="fd-section-title">
-        For players
-      </h2>
-      <p>
-        Players see this status on <a href="/foundry">Foundry’s page</a> and open Foundry from there. They can’t start
-        or stop it.
-      </p>
-    </section>
+    </div>
   );
 }
 

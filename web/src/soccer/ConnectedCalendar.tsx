@@ -76,6 +76,8 @@ export function ConnectedCalendar({
   // Disconnecting ends the daily update, so it asks first, with Keep
   // connected focused.
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
+  const [moreDaily, setMoreDaily] = useState(false);
+  const moreDailyId = `${provider}-daily-more`;
   const disconnectButton = useRef<HTMLButtonElement>(null);
   const keepConnected = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -273,21 +275,23 @@ export function ConnectedCalendar({
             <div className="soccer-daily">
               <label className="soccer-switch" data-busy={working === "daily" || undefined}>
                 <span className="soccer-switch-name">Add new games every day</span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={daily}
-                  aria-disabled={working !== null || switchBlocked || undefined}
-                  aria-describedby={teamsNote ? "daily-about daily-teams" : "daily-about"}
-                  onChange={() => {
-                    if (!working && !switchBlocked) void setDaily(!daily, chosen.id);
-                  }}
-                />
-                <span className="soccer-switch-track" aria-hidden="true">
-                  <span className="soccer-switch-knob" />
-                </span>
-                <span className="soccer-switch-state" aria-hidden="true">
-                  {daily ? "On" : "Off"}
+                <span className="soccer-switch-control">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={daily}
+                    aria-disabled={working !== null || switchBlocked || undefined}
+                    aria-describedby={teamsNote ? "daily-about daily-teams" : "daily-about"}
+                    onChange={() => {
+                      if (!working && !switchBlocked) void setDaily(!daily, chosen.id);
+                    }}
+                  />
+                  <span className="soccer-switch-track" aria-hidden="true">
+                    <span className="soccer-switch-knob" />
+                  </span>
+                  <span className="soccer-switch-state" aria-hidden="true">
+                    {daily ? "On" : "Off"}
+                  </span>
                 </span>
               </label>
               <span className="soccer-switch-note" role="status">
@@ -295,11 +299,31 @@ export function ConnectedCalendar({
               </span>
             </div>
             <p id="daily-about" className="soccer-hint">
-              Once a day, The Lobby adds upcoming games for your remembered teams to this calendar. When the league
-              moves a game, The Lobby updates it and emails you what changed. Teams carry over when the league lists a
-              clear match for the next Session. If {google ? "your Google sign-in" : "your app-specific password"} stops
-              working, The Lobby turns this off and emails you.
+              Once a day, The Lobby adds upcoming games for your remembered teams to this calendar. Updating a game the
+              league moves can replace your notes and alerts.
             </p>
+            <button
+              type="button"
+              className="soccer-disclosure"
+              aria-expanded={moreDaily}
+              aria-controls={moreDailyId}
+              onClick={() => setMoreDaily((open) => !open)}
+            >
+              <span>More about daily updates</span>
+              <Icon name="chevron" />
+            </button>
+            <div id={moreDailyId} className="soccer-disclosure-body" hidden={!moreDaily}>
+              <p className="soccer-hint">
+                When the league moves a game, The Lobby updates it and emails you what changed. Teams carry over when
+                the league lists a clear match for the next Session. If{" "}
+                {google ? "your Google sign-in" : "your app-specific password"} stops working, The Lobby turns this off
+                and emails you.
+              </p>
+              <p className="soccer-hint">
+                The daily update leaves your edits alone until the league moves a game. After the daily update has seen
+                a game, you can delete it and it stays deleted.
+              </p>
+            </div>
             {teamsNote === "none" && (
               <p id="daily-teams" className="soccer-blocked">
                 <a href="#remembered-teams">Remember a team</a> for the daily update.
@@ -310,10 +334,6 @@ export function ConnectedCalendar({
                 Your remembered teams haven’t loaded. <a href="#remembered-teams">Retry under Remembered teams</a>.
               </p>
             )}
-            <p className="soccer-hint">
-              The daily update leaves your edits alone until the league moves a game. Updating a moved game can replace
-              your notes and alerts. After the daily update has seen a game, you can delete it and it stays deleted.
-            </p>
           </div>
         </>
       ) : (
@@ -353,8 +373,11 @@ export function ConnectedCalendar({
             }}
           >
             <p id={`${provider}-disconnect-warning`} className="soccer-warning">
-              Disconnect {name}? {daily ? "The daily update stops adding new games. " : ""}Games already added stay in
-              your calendar.
+              Disconnect {name}? {daily && "The daily update stops adding new games. "}
+              {google
+                ? "The Lobby gives up its access."
+                : "To end the app-specific password at Apple, remove it at account.apple.com."}{" "}
+              Games already added stay in your calendar.
             </p>
             <div className="soccer-confirm">
               <button
@@ -391,12 +414,6 @@ export function ConnectedCalendar({
             Disconnect {name}…
           </button>
         )}
-        <p className="soccer-hint">
-          {google
-            ? "The Lobby gives up its access."
-            : "To end the app-specific password at Apple, remove it at account.apple.com."}{" "}
-          Games already added stay in your calendar.
-        </p>
       </div>
     </div>
   );

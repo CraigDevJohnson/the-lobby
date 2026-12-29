@@ -3,10 +3,13 @@ import { test } from "node:test";
 import { recovery } from "../denied.ts";
 import {
   arrivalSection,
+  minecraftSignIn,
+  views,
   BACK_TO_ADMIN,
   countsFit,
   findModShortcut,
   sectionForHash,
+  sectionIds,
   stickyNav,
   tabDestination,
 } from "./adminNav.ts";
@@ -53,12 +56,12 @@ test("links into another panel reveal the control before focus moves", () => {
 });
 
 test("horizontal tab navigation wraps and leaves vertical scrolling alone", () => {
-  assert.equal(tabDestination("mods", "ArrowLeft"), "backups");
-  assert.equal(tabDestination("backups", "ArrowRight"), "mods");
-  assert.equal(tabDestination("players", "ArrowLeft"), "goals");
-  assert.equal(tabDestination("players", "Home"), "mods");
-  assert.equal(tabDestination("players", "End"), "backups");
-  assert.equal(tabDestination("players", "ArrowDown"), undefined);
+  assert.equal(tabDestination("mods", "ArrowLeft", sectionIds), "backups");
+  assert.equal(tabDestination("backups", "ArrowRight", sectionIds), "mods");
+  assert.equal(tabDestination("players", "ArrowLeft", sectionIds), "goals");
+  assert.equal(tabDestination("players", "Home", sectionIds), "mods");
+  assert.equal(tabDestination("players", "End", sectionIds), "backups");
+  assert.equal(tabDestination("players", "ArrowDown", sectionIds), undefined);
 });
 
 test("the Launcher offers the way back to Backups only with the Minecraft Admin grant", () => {
@@ -88,4 +91,25 @@ test("Find a mod accepts Alt+/ including Option on a Mac and layouts that need S
   ]) {
     assert.equal(findModShortcut({ ...keys, ...other }), false);
   }
+});
+
+test("the sign-in return keeps only Minecraft section and switch destinations", () => {
+  const next = (hash: string) => new URL(minecraftSignIn("admin", hash), "https://lobby.test").searchParams.get("next");
+  for (const name of ["mods", "operators", "players", "backups", "goals", "add-player", "retry-mods", "retry-failed", "sections", "mod-survival.fawe"]) {
+    assert.equal(next("#" + name), "/minecraft/admin#" + name);
+  }
+  assert.equal(next("#%67oals"), "/minecraft/admin#goals");
+  for (const hash of ["", "#%", "#mod-../bad", "#//elsewhere", "#unknown", "#players&next=/"]) {
+    assert.equal(next(hash), "/minecraft/admin");
+  }
+  assert.equal(minecraftSignIn("worlds", "#backups"), "/signin?next=/minecraft");
+});
+
+test("Worlds and Admin have their own manual keyboard navigation", () => {
+  assert.equal(tabDestination("worlds", "ArrowLeft", views), "admin");
+  assert.equal(tabDestination("worlds", "ArrowRight", views), "admin");
+  assert.equal(tabDestination("admin", "ArrowRight", views), "worlds");
+  assert.equal(tabDestination("admin", "Home", views), "worlds");
+  assert.equal(tabDestination("worlds", "End", views), "admin");
+  assert.equal(tabDestination("worlds", "ArrowDown", views), undefined);
 });

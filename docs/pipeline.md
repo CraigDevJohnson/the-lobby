@@ -7,7 +7,7 @@ How a change gets from a pull request to `craigdevjohnson.com`. Everything runs 
 **Tests, always.** The `CI` workflow runs on every pull request, whoever opened it, and again on every push to `main`. It has no secrets, no cloud role, and a read-only token, so it cannot touch an account:
 
 - Go: the tests with the race detector, `go vet`, and a check that every file is formatted with `gofmt`. One of the tests, `internal/app/crosssite_test.go`, sends every `POST`, `PUT`, `PATCH` and `DELETE` route a request from another site and fails unless the route refuses it or is on the test's short list of exceptions.
-- Store: `task store:check` makes the same 9,000 calls on the memory store, which the Go tests use, and on the DynamoDB code, against a local stand-in for the table. It fails if an answer differs or if `store.Store` has a method it does not know. It also fails if a save or a publish of the recap writer's, landing between the DynamoDB code's read of the recap and its own write, holds up taking `foundry` from a Member. Add a new method's calls to `.agents/skills/verify-lobby/scripts/storecheck/main.go`.
+- Store: `task store:check` makes the same 9,000 calls on the memory store, which the Go tests use, and on the DynamoDB code, against a local stand-in for the table. It fails if an answer differs or if `store.Store` has a method it does not know. It also checks grant changes while the writer or a Foundry Admin saves or publishes a recap. A draft save must let the grant change finish. If the publisher changes in the meantime, the store must check who can still withdraw the card. Add a new method's calls to `.agents/skills/verify-lobby/scripts/storecheck/main.go`.
 - Infrastructure: OpenTofu formatting, validation of every root, and the site module's tests, which mock both providers.
 
 `task ci` runs the same checks on a computer, with no credentials.
@@ -24,9 +24,15 @@ Dependabot leaves the `go` line to the Owner. When a newer patch is available, r
 
 A push to `main` (normally a merged pull request) starts the `Deploy` workflow:
 
-1. **Build**, once. The tests run, `task lambda` makes `dist/site.zip`, and the zip is saved as a workflow artifact named after the commit.
-2. **dev**, with no approval. The same zip is downloaded, the dev deployer role is assumed, and `tofu apply` runs for `infra/environments/dev`. The smoke test expects `200 ok` at `/healthz` and `403` at the raw API Gateway address. It requires a Family devices audience and checks that `/admin` and a profile download both redirect to Access. It also loads the home page and the `/assets/index-*.js` script it names, which must be cacheable for good. Last, it asks for a malformed calendar link as Google Calendar would and expects the site's own `404`. A Cloudflare challenge there would stop every subscribed calendar and leave nothing in the site's log. The smoke test's log names only the site's own hostname.
-3. **production**, after approval. Only after dev succeeded, and only once `infra/environments/prod` exists. The job waits for Craig to approve it, then does the same against production with the production role and secret, and checks production at `craigdevjohnson.com`.
+1. **Build**, once. After the tests, `task lambda` makes `dist/site.zip`. The job lists every file under `internal/web/dist/assets`, including fonts, in `dist/assets.txt`. It saves both files in one workflow artifact named after the commit.
+2. **dev**, with no approval. The job downloads the zip and asset list, assumes the dev deployer role and runs `tofu apply` for `infra/environments/dev`. The smoke test expects `200 ok` at `/healthz` and `403` at the raw API Gateway address. It requires a Family devices audience and checks that `/admin` and a profile download both redirect to Access. It checks that `/` and `/vip` without a Sign-in session cookie each answer `303` with `Cache-Control: no-store` to `/lobby`, then loads the Landing page at `/lobby` and the `/assets/index-*.js` script it names, which must be cacheable for good. Last, it asks for a malformed calendar link as Google Calendar would and expects the site's own `404`. A Cloudflare challenge there would stop every subscribed calendar and leave nothing in the site's log. The smoke test's log names only the site's own hostname. Once the test passes, the job warms Cloudflare's cache.
+3. **production**, after approval. The job runs only if dev succeeded and `infra/environments/prod` exists. Once Craig approves, it deploys the same zip with the production role and secret. After the smoke test passes at `craigdevjohnson.com`, the job warms the cache there with the same asset list.
+
+**Cache warm-up.** [warm-assets.sh](../.github/scripts/warm-assets.sh) requests the build's `/assets/` files through Cloudflare one at a time. That uses at most one Lambda slot. Each path appears twice in the log, first without `Origin`, then with `Origin: https://<hostname>`. Cloudflare caches these copies separately.
+
+In a local `verify-lobby` run on the Landing page (then `/`) and `/privacy`, Chrome and WebKit both sent the page's origin for scripts and the stylesheet. Chrome also sent it for both fonts. WebKit omitted it for both fonts.
+
+Each request logs the HTTP status and `cf-cache-status` when available. A `200` with `MISS` is normal for a new file. Any status other than `200` produces a `::warning::`. The script uses `000` when the transfer fails. Cloudflare may have to fetch that file on the next visit. The warm-up allows 20 seconds per request and three minutes in all. A failed warm-up never fails the deploy.
 
 A push that changes only `CHANGELOG.md` starts no deploy: nothing in it reaches the site, so there is nothing to build or approve.
 
@@ -46,6 +52,7 @@ No AWS keys. Each job signs in to AWS with a short-lived token that GitHub issue
 | `CLOUDFLARE_API_TOKEN_READ_ONLY` | secret | A second Cloudflare token with read permissions only | Plan |
 | `ORIGIN_SECRET_DEV` | secret | The secret header value Cloudflare adds and the dev site checks | Plan, Deploy dev |
 | `ORIGIN_SECRET_PROD` | environment secret, in `production` | The same for production | Deploy production |
+| `FOUNDRY_CAMPAIGNS` | secret | Optional [world ID to campaign name map](foundry-backend.md#campaign-names). Both controllers watch the same host, so dev and production share it. | Plan, Deploy dev, Deploy production |
 | `KIDS_DOH_URL` | secret | The Kids Gateway location's DNS over HTTPS endpoint, from the Zero Trust root's `kids_doh_url` output (`infra/zero-trust`); shared by both environments | Plan, Deploy dev, Deploy production |
 | `ADULTS_DOH_URL` | secret | The Adults location's endpoint, the root's `adults_doh_url` output | Plan, Deploy dev, Deploy production |
 | `GATEWAY_ROOT_CA_PEM` | variable | The Gateway root certificate as PEM, the root's `gateway_root_ca_pem` output | Plan, Deploy dev, Deploy production |
@@ -59,7 +66,7 @@ Plan and each Deploy job read the [shared Family devices access list](../infra/R
 
 Each origin secret lives in three places that must agree: GitHub (`ORIGIN_SECRET_<ENV>`, for the deploy that gives it to the Lambda), the environment's `secrets.auto.tfvars` where one is kept, and `infra/bootstrap`'s `origin_secrets`, from which Cloudflare's header rule gets it (ADR 0008). The last two sit in private input files, `secrets.auto.tfvars` and `bootstrap.auto.tfvars`, which `task infra:inputs:pull` and `task infra:inputs:push` carry between a checkout and the state bucket (ADR 0016, `infra/README.md`). Rotating one means all three, then a `bootstrap` apply and a deploy, and a push of the files that changed.
 
-The `CI` workflow reads none of these. The `Plan` workflow reads the read-only token, the dev origin secret, the three profile settings and the planner role. Each deploy job reads only its own environment's secret and role, plus the token and the three profile settings.
+The `CI` workflow reads none of these. `Plan` reads the read-only token, the dev origin secret and the planner role. Each deploy job reads its own environment's origin secret, token and role. All three jobs also read the profile settings and the optional Foundry campaign map.
 
 The two GitHub environments: `dev` has no reviewers; `production` requires Craig's approval. Only `main` may use `dev` (its deployment branches and tags rule). Without that rule, a branch pushed to this repository could add its own job that names `environment: dev` and get the dev deployer role and `CLOUDFLARE_API_TOKEN` without a merge, and that token can read production's origin secret from the zone's Transform Rule (see below). Both are under Settings, Environments; check the rule with the two commands below. The first prints `null` when any branch or tag may use `dev`; it shows only whether a list is in force, so the second prints the list, which should be exactly `branch main`.
 
@@ -119,7 +126,7 @@ fields @timestamp, method, path, status, rid | filter msg = "request" and status
 ```
 
 - `path` says which part of the site failed. The warnings and errors logged near that time say why.
-- Faults on the paths of one Tool usually mean that its backend, the league or a calendar provider is not answering. The backend may have its own alarm.
+- Faults on the paths of one Cabinet usually mean that its backend, the league or a calendar provider is not answering. The backend may have its own alarm.
 - Faults across the site right after a deploy usually mean a bad change. [Roll it back](#rolling-back).
 
 The alarm clears when 15 minutes pass with fewer than 3 faults.
@@ -136,17 +143,18 @@ A line with `"msg":"start"` says which setting stopped the site from starting. I
 
 ### Lambda throttles
 
-`site-prod-lambda-throttles` means that AWS refused to run the Lambda because all of its reserved concurrency was in use. The cap is `reserved_concurrent_executions` in `infra/modules/site/variables.tf`, a cost brake (ADR 0002).
+`site-prod-lambda-throttles` means that AWS refused to run the site's Lambda because all ten reserved executions were in use. The cap is `reserved_concurrent_executions` in `infra/modules/site/variables.tf`, a cost brake (ADR 0002).
+
+For a refused page, the [Worker](adr/0025-busy-page-at-cloudflare.md) shows **The Lobby is busy** with **Try again**, or **Continue signing in** on `/signin`. The status stays 503. Nothing retries automatically. If Cloudflare bypasses the Worker or the gateway sends a different error, the person sees the original response.
 
 A refused request never reaches the site's log. Look for a 5xx in API Gateway's log group, `/aws/apigateway/site-prod-http`, and compare the times with the request lines in the site's log. Cloudflare's record of requests names them too, for someone who cannot read the logs: a refused request has an origin status of 503, and the requests of the same second show the burst it was part of.
 
-The usual causes:
+Check what was using the slots when the request arrived.
 
-- A page that sends more than five requests together. Minecraft Admin did until #368.
-- A tab left open from before such a fix. A tab keeps the scripts it loaded, so it sends the old burst each time it is shown again, with no second try, until it is reloaded or closed. The burst has the old page's count of reads, and the browser asked for no page in the hours before it.
-- First visits when the page's files are not in Cloudflare's cache. Since #378 a page waits for at most five files at once, though Firefox can have a sixth request on its way (ADR 0003). A refusal is now unlikely, and the page asks again for a script or a stylesheet that was refused.
+- Several people opening pages together. A page asks for at most five files at once and sends at most four API reads at once. Uncached files and API reads share the ten slots, and Firefox can have six requests in flight when they overlap (ADR 0003).
+- An old tab that still sends a burst of reads, as Minecraft Admin did before #368. Look for the same group of reads every time the tab comes back into view, with no recent page request. Reloading the tab picks up the current scripts.
+- A slow Cabinet backend or a scheduled calendar update that still holds a slot when another burst arrives.
 - A stranger's scan for files such as `/.env`. The requests come by the hundred in a minute and most answer 404. The cap is doing its work, and nothing needs repair.
-- A slow backend that holds each request open.
 
 The alarm clears after 5 minutes without a throttle. If normal use keeps setting it off, raise the cap.
 
@@ -163,9 +171,11 @@ Each run ends with one of these lines, so a day has two. `healthy` is true when 
 | What you see | What it means | What usually clears it |
 |---|---|---|
 | No line for a provider | The run did not start, did not finish, or has no settings. A line that says the update "isn't set up here" means no settings. | Check the rule `site-prod-icloud-daily`, the Lambda errors alarm, and the provider's SecureStrings. |
-| `stopped` has text | The run ended early, for the reason it gives: the soccer backend, the site's table, a provider's limit, time, or Google refusing the site's own client. | The next run tries again. A refused client stays refused until the Owner repairs the Google client's SecureStrings. |
-| `failed` above 0 | Apple or Google refused that many games. A warning before the line gives each error. | The next run tries each game again. One that is refused every day keeps the alarm on. |
+| `stopped` has text | The soccer backend did not answer, refused the site's signature, redirected a request or returned 503 for two Members in a row. The run also stops for a table outage, a provider's limit, lack of time or Google refusing the site's client. | The next run tries again. A refused client stays refused until the Owner repairs the Google client's SecureStrings. |
+| `failed` above 0 | The count includes each game Apple or Google refused. It also includes one failure per Member when the run cannot read their feed or upcoming games, or save their Remembered teams. A warning gives each error. | The next run tries again. A repeated failure keeps the alarm on. |
 | `email_failed` above 0 | That many emails to Members did not send. A warning gives the mail server's answer. | The next run sends an email about a stopped update. It does not send one about a moved game again. If every email fails, check the Fastmail login. |
+
+A 503 on either read counts once in `failed`. The run continues after the first. The run resets the count of consecutive 503s when both reads succeed and the site saves any new Team IDs. A 404 for upcoming games counts as success with no games. Other failures and Members who need no reads leave that count alone.
 
 `skipped` and `switched_off` do not make a run unhealthy. A Member's revoked connection does not set off this alarm. The run turns that Member's daily update off, counts it once in `switched_off` and emails the Member (ADR 0022).
 
@@ -234,9 +244,11 @@ Before you compare the totals:
 - The daily updates themselves are not counted, only turning them on or off.
 - A total holds nothing from before the counting reached the site, and CloudWatch keeps it for 455 days.
 
-## The one Cloudflare token
+## Cloudflare tokens
 
-Cloudflare offers no keyless sign-in, so an API token that may change the zone is stored as the secret `CLOUDFLARE_API_TOKEN` in the `dev` and `production` environments, where only deploy jobs can read it. A second token with read permissions only, `CLOUDFLARE_API_TOKEN_READ_ONLY`, serves pull-request plans. If it is missing, restore the read-only repository secret and rerun the failed Plan job. These are the only long-lived credentials the pipeline holds. Its permissions are listed in `infra/README.md`; it is scoped to the `craigdevjohnson.com` zone and its account. Only the `Deploy` workflow reads it, from `main`, the only ref the `dev` environment takes; the `Plan` workflow reads only the read-only token. The token that may change the zone can also read its Transform Rule, which holds both origin secrets as header values (ADR 0008), so whoever runs a deploy job could read production's origin secret through it. Limiting `dev` to `main` keeps that reach to code that has merged. If it leaks, roll it in the Cloudflare dashboard and replace the secret in GitHub.
+`Plan` takes the dedicated read-only token from the repository secret `CLOUDFLARE_API_TOKEN_READ_ONLY`. If it is missing, restore that secret and rerun the failed Plan job. Only the `Deploy` jobs on `main` use `CLOUDFLARE_API_TOKEN`, an environment secret in `dev` and `production`. These are the pipeline's only long-lived credentials. See the [permissions for each token](../infra/README.md#cloudflare-permissions).
+
+The token that may change the zone can also read its Transform Rule, which holds both origin secrets as header values (ADR 0008), so whoever runs a deploy job could read production's origin secret through it. Limiting `dev` to `main` keeps that reach to code that has merged. If it leaks, roll it in the Cloudflare dashboard and replace the secret in GitHub.
 
 On a developer's computer, `task infra:dev:plan` and `task infra:dev:apply` read the token from the `CLOUDFLARE_API_TOKEN` environment variable, or, if that is not set, from the file named by `CLOUDFLARE_API_TOKEN_FILE` (default `~/.config/craigdevjohnson/cloudflare_api_token`). They need `AWS_PROFILE` set and an `aws sso login` session. The secrets OpenTofu needs come from the gitignored `infra/environments/dev/secrets.auto.tfvars`; copy `secrets.auto.tfvars.example` to start, or fetch the file with `task infra:inputs:pull` where the state bucket holds one (`infra/README.md`).
 

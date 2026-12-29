@@ -280,14 +280,23 @@ func (t *Tool) serveMemberLink(w http.ResponseWriter, r *http.Request) {
 		t.unavailable(w, err)
 		return
 	}
-	f, res, err := t.feed(r, s)
-	switch {
-	case err != nil:
+	res, err := t.requestFeed(r, s)
+	if err != nil {
 		t.unavailable(w, err)
 		return
-	case res != nil:
-		defer res.Body.Close()
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
 		t.relay(w, res)
+		return
+	}
+	f, err := readFeed(res, s)
+	if err != nil {
+		t.unavailable(w, err)
+		return
+	}
+	if err := t.keepFollows(r.Context(), s, f); err != nil {
+		t.unavailable(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
@@ -302,62 +311,59 @@ func (t *Tool) serveMemberLink(w http.ResponseWriter, r *http.Request) {
 type feedAnswer struct {
 	Calendar string     `json:"calendar"`
 	Teams    [][]string `json:"teams"`
+	followed []store.RememberedTeam
 }
 
-// feed asks the backend's POST /feeds for the calendar of s's Remembered
-// teams and keeps the Teams the backend moved on, for a Member link fetch
-// and for the daily iCloud update (daily.go). Any answer but a 200 comes
-// back as the response, unread, for the caller to pass on or give up on,
-// and to close.
-func (t *Tool) feed(r *http.Request, s store.Soccer) (feedAnswer, *http.Response, error) {
+func (t *Tool) requestFeed(r *http.Request, s store.Soccer) (*http.Response, error) {
 	ids := make([][]string, len(s.Teams))
 	for i, rt := range s.Teams {
 		ids[i] = rt.TeamIDs
 	}
 	body, err := json.Marshal(map[string]any{"teams": ids})
 	if err != nil {
-		return feedAnswer{}, nil, err
+		return nil, err
 	}
-	res, err := t.do(r, http.MethodPost, "/feeds", body)
-	if err != nil {
-		return feedAnswer{}, nil, err
-	}
-	if res.StatusCode != http.StatusOK {
-		return feedAnswer{}, res, nil
-	}
-	defer res.Body.Close()
+	return t.do(r, http.MethodPost, "/feeds", body)
+}
+
+func readFeed(res *http.Response, s store.Soccer) (feedAnswer, error) {
 	answer, err := read(res)
 	if err != nil {
-		return feedAnswer{}, nil, err
+		return feedAnswer{}, errors.New("could not read the feed response")
 	}
 	var f feedAnswer
 	if err := json.Unmarshal(answer, &f); err != nil || !strings.HasPrefix(f.Calendar, "BEGIN:VCALENDAR") {
-		return feedAnswer{}, nil, errors.New("the backend's answer to POST /feeds could not be read")
+		return feedAnswer{}, errors.New("the backend's answer to POST /feeds could not be read")
 	}
-	teams := slices.Clone(s.Teams)
-	if len(f.Teams) != len(teams) {
-		return feedAnswer{}, nil, errors.New("the backend returned a different number of Remembered teams")
+	if len(f.Teams) != len(s.Teams) {
+		return feedAnswer{}, errors.New("the backend returned a different number of Remembered teams")
 	}
-	changed := false
 	for i, ids := range f.Teams {
 		if len(ids) == 0 || len(ids) > 2 || slices.ContainsFunc(ids, func(id string) bool { return !sixDigits.MatchString(id) }) {
-			return feedAnswer{}, nil, errors.New("the backend returned invalid Team IDs")
+			return feedAnswer{}, errors.New("the backend returned invalid Team IDs")
 		}
-		if !slices.Equal(ids, teams[i].TeamIDs) {
-			if len(ids) != 2 || ids[1] != newest(teams[i]) {
-				return feedAnswer{}, nil, errors.New("the backend returned an unrelated Team")
-			}
-			teams[i].TeamIDs = ids
-			changed = true
+		if slices.Equal(ids, s.Teams[i].TeamIDs) {
+			continue
 		}
+		if len(ids) != 2 || ids[1] != newest(s.Teams[i]) {
+			return feedAnswer{}, errors.New("the backend returned an unrelated Team")
+		}
+		if f.followed == nil {
+			f.followed = slices.Clone(s.Teams)
+		}
+		f.followed[i].TeamIDs = ids
 	}
-	if changed {
-		// A concurrent edit wins. The next fetch will follow its Teams.
-		if err := t.Store.UpdateSoccerTeams(r.Context(), s, teams); err != nil && !errors.Is(err, store.ErrNotFound) {
-			return feedAnswer{}, nil, err
-		}
+	return f, nil
+}
+
+func (t *Tool) keepFollows(ctx context.Context, was store.Soccer, f feedAnswer) error {
+	if f.followed == nil {
+		return nil
 	}
-	return f, nil, nil
+	if err := t.Store.UpdateSoccerTeams(ctx, was, f.followed); err != nil && !errors.Is(err, store.ErrNotFound) {
+		return errors.New("could not save Remembered teams")
+	}
+	return nil
 }
 
 // memberLink is the calendar a Member link's secret belongs to, or

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLatestRead } from "./useLatestRead";
 import {
   getDevices,
   keyOf,
@@ -45,7 +46,7 @@ export function Account() {
   const [pending, setPending] = useState(false);
   const [said, setSaid] = useState("");
   // Only the newest read or change may update the screen.
-  const latest = useRef(0);
+  const devices = useLatestRead();
   const [now, setNow] = useState(() => new Date(0));
   const title = useRef<HTMLHeadingElement>(null);
   const line = useRef<HTMLParagraphElement>(null);
@@ -75,12 +76,12 @@ export function Account() {
 
   // read answers whether the devices couldn't be read.
   const read = useCallback(async () => {
-    const id = ++latest.current;
-    const answer = await getDevices();
-    if (id !== latest.current) return false;
+    const signal = devices.start();
+    const answer = await getDevices(signal);
+    if (signal.aborted) return false;
     show(answer);
     return answer.kind === "access-failed" || answer.kind === "unavailable";
-  }, [show]);
+  }, [devices, show]);
 
   useEffect(() => {
     void read();
@@ -125,7 +126,7 @@ export function Account() {
   const change = async (send: () => Promise<Answer>, outcome: (answer: Answer) => string) => {
     if (pending) return;
     setPending(true);
-    latest.current++;
+    devices.cancel();
     const answer = await send();
     setPending(false);
     setAsking(null);
@@ -143,9 +144,9 @@ export function Account() {
           {/* Sign out is there from the start, so the header doesn't shift
               when the first answer lands. */}
           {view.kind !== "signed-out" && (
-            <nav className="ac-header-nav" aria-label="Tools and sign out">
-              <a className="page-back" href="/">
-                Back to Tools
+            <nav className="ac-header-nav" aria-label="Cabinets and sign out">
+              <a className="page-back" href="/vip">
+                Back to Cabinets
               </a>
               <SignOut devices={false} />
             </nav>
@@ -220,23 +221,29 @@ export function Account() {
               {view.others.length === 0 ? (
                 <p>{NO_OTHERS}</p>
               ) : (
-                <ul className="mcx-list" role="list">
-                  {view.others.map((o) => (
-                    <li key={o.key} className="mcx-item">
-                      <DeviceLines device={o} now={now} />
-                      <AskedSignOut
-                        label="Sign out"
-                        name={signOutName(o, now)}
-                        ask={signOutAsk(o, now)}
-                        open={keyOf(asking) === o.key}
-                        pending={pending}
-                        onAsk={() => ask({ key: o.key })}
-                        onKeep={() => setAsking(null)}
-                        onConfirm={() => void change(() => signOut(o), (answer) => signOutOutcome(o, answer, now))}
-                      />
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <p>
+                    Signing out another device ends its sign-in to The Lobby. Cloudflare Access may still let someone
+                    using that browser sign back in without a code.
+                  </p>
+                  <ul className="mcx-list" role="list">
+                    {view.others.map((o) => (
+                      <li key={o.key} className="mcx-item">
+                        <DeviceLines device={o} now={now} />
+                        <AskedSignOut
+                          label="Sign out"
+                          name={signOutName(o, now)}
+                          ask={signOutAsk(o, now)}
+                          open={keyOf(asking) === o.key}
+                          pending={pending}
+                          onAsk={() => ask({ key: o.key })}
+                          onKeep={() => setAsking(null)}
+                          onConfirm={() => void change(() => signOut(o), (answer) => signOutOutcome(o, answer, now))}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </>
               )}
               {offersAll(view.others) && (
                 <AskedSignOut

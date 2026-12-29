@@ -15,10 +15,13 @@ const { spawn, spawnSync } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 const { ROOT, sleep } = require("./run");
 const { launchBrowser } = require("./browser");
+const { find } = require("./aria");
 const { look } = require("./fit");
+const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
-const { panels, stays, shown, left, returned } = require("./waiting");
-const { answered } = require("./recap");
+const { panels, stays, holdSummary, holdGoal, shown, left, returned, until, privateWorlds, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
+const { answered, sharedDraft } = require("./recap");
+const { busy } = require("./busy");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
 const { open } = require("./local");
@@ -43,18 +46,21 @@ const agent = new http.Agent({ keepAlive: true, maxSockets: 4 });
 
 // One request, sent as it is written: the path is not tidied on the way. Host
 // is the address it goes to, unless a header says otherwise.
-function ask(address, method, route, { headers = {}, body } = {}, again = true) {
+function ask(address, method, route, { headers = {}, body, binary = false } = {}, again = true) {
   const { hostname, port, host } = new URL(address);
   return new Promise((resolve) => {
     const req = http.request({ host: hostname, port, method, path: route, headers: { Host: host, ...headers }, agent, timeout: 10000 }, (res) => {
       const chunks = [];
       res.on("data", (chunk) => chunks.push(chunk));
-      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString() }));
+      res.on("end", () => {
+        const bytes = Buffer.concat(chunks);
+        resolve({ status: res.statusCode, headers: res.headers, body: binary ? bytes : bytes.toString() });
+      });
     });
     req.on("timeout", () => req.destroy(new Error("timeout")));
     req.on("error", (error) => {
       // The other end had closed a kept connection in the meantime: the request never arrived.
-      if (again && req.reusedSocket && error.code === "ECONNRESET") resolve(ask(address, method, route, { headers, body }, false));
+      if (again && req.reusedSocket && error.code === "ECONNRESET") resolve(ask(address, method, route, { headers, body, binary }, false));
       else resolve({ status: 0, headers: {}, body: error.message });
     });
     req.end(body);
@@ -267,19 +273,41 @@ async function access(bench) {
   }
   bench.is("access: a sign-in leads nowhere but the site", gone.length === 0, gone);
 
+  const turn = (name) => ask(edge.url, "POST", `/cdn-cgi/stand-in/${name}`);
+  for (const provider of ["google", "icloud"]) {
+    const route = `/api/soccer/${provider}`;
+    const fixture = (account) => turn(`${provider}-connected?account=${encodeURIComponent(account)}&daily=on`);
+    const read = async (method) => parsed((await ask(edge.url, method, route)).body);
+    const control = await fixture("player@example.test");
+    const status = await read("GET");
+    const connected = status.connected && status.account === "player@example.test" && status.calendars?.length === 2 && status.daily === true;
+    bench.is(`access: control, ${provider} shows an invented Connected calendar`, control.status === 204 && connected, control.status);
+    bench.is(`access: ${provider} fixture only answers GET`, (await read("POST")).path === route);
+    const refused = await fixture("player@example.com");
+    const unchanged = await read("GET");
+    bench.is(`access: ${provider} refuses a calendar account outside .test`, refused.status === 404 && unchanged.account === "player@example.test", refused.status);
+    await turn(`${provider}-forwarded`);
+    bench.is(`access: ${provider} forwards again`, (await read("GET")).path === route);
+  }
+
   // The limit a recipe can set on requests at a time.
   const HOLD = 400;
-  const turn = (name) => ask(edge.url, "POST", `/cdn-cgi/stand-in/${name}`);
-  const timed = async () => {
+  const timed = async (route = "/x") => {
     const began = Date.now();
-    return { ...(await ask(edge.url, "GET", "/x")), ms: Date.now() - began };
+    return { ...(await ask(edge.url, "GET", route)), ms: Date.now() - began };
   };
-  const together = async () => {
+  const together = async (route) => {
     const before = reached;
-    const answers = await Promise.all([timed(), timed(), timed(), timed()]);
+    const answers = await Promise.all(Array.from({ length: 4 }, () => timed(route)));
     return { admitted: answers.filter((each) => each.status === 200), refused: answers.filter((each) => each.status === 503), reached: reached - before };
   };
   const short = ({ admitted, refused, reached: asked }) => `${admitted.length} answered in ${admitted.map((each) => each.ms)} ms, ${refused.length} refused in ${refused.map((each) => each.ms)} ms, ${asked} reached the site`;
+  await turn(`me-slow?ms=${HOLD}`);
+  const [me, server] = await Promise.all([timed("/api/me"), timed("/api/minecraft/server")]);
+  await turn("me-slow-off");
+  const normal = await timed("/api/me");
+  bench.is("access: only the identity answer waits until me-slow-off", me.status === 200 && me.ms >= HOLD - 5 &&
+    server.status === 200 && server.ms < HOLD && normal.status === 200 && normal.ms < HOLD, [me.ms, server.ms, normal.ms]);
   const set = await turn(`limit?at=2&hold=${HOLD}`);
   const burst = await together();
   bench.is("access: control, a limit of two lets two of four through", set.status === 204 && burst.admitted.length === 2, `${set.status}, ${short(burst)}`);
@@ -288,6 +316,10 @@ async function access(bench) {
   bench.is("access: a limit holds each request it lets through", burst.admitted.length > 0 && burst.admitted.every((each) => each.ms >= HOLD - 5), short(burst));
   const next = await timed();
   bench.is("access: a limit's slot is free once its answer is sent", next.status === 200, next.status);
+  const pages = await together("/privacy?from=bookmark");
+  const busyPage = (r) => r.headers["cache-control"] === "no-store" &&
+    r.headers["content-type"] === "text/html; charset=utf-8" && r.body.includes("<h1>The Lobby is busy</h1>");
+  bench.is("access: a refused document shows the busy page", pages.refused.length === 2 && pages.refused.every(busyPage), pages.refused.map((r) => r.headers["content-type"]));
   const nonsense = await Promise.all(["limit", "limit?at=0&hold=1", "limit?at=2.5&hold=1", "limit?at=2&hold=soon", "limit?at=2&hold=1&warm=soon", "limit?at=2&hold=1&jitter=-1"].map(turn));
   bench.is("access: refuses a limit it cannot read", nonsense.every((each) => each.status === 404), nonsense.map((each) => each.status));
   await turn(`limit?at=4&hold=${HOLD}&warm=0`);
@@ -465,6 +497,7 @@ async function table(bench) {
     ["a Wish list whose key holds a real address", "PutItem", { Item: { id: { S: "wish#personal#x#somebody@example.com" }, kind: { S: "wish" } } }],
     ["a co-editor with a real address", "PutItem", { Item: { id: { S: "wisheditors#x" }, kind: { S: "wisheditors" }, members: { SS: ["x#ok@example.test", "x#somebody@example.com"] } } }],
     ["a recap whose writer has a real address", "PutItem", { Item: { id: { S: "recap#x" }, kind: { S: "recap" }, members: { SS: ["x#ok@example.test"] }, writer: { S: "x#somebody@example.com" } } }],
+    ["a recap whose publisher has a real address", "PutItem", { Item: { id: { S: "recap#x" }, kind: { S: "recap" }, members: { SS: ["x#ok@example.test"] }, publisher: { S: "x#somebody@example.com" } } }],
     ["a session of a real address", "PutItem", { Item: { id: { S: "session#z" }, kind: { S: "session" }, email: { S: "somebody@example.com" } } }],
   ];
   for (const each of real) await refused(...each);
@@ -584,7 +617,6 @@ async function siteFor(bench, backends = {}) {
     // backend that the soccer repo's own task run serves.
     SOCCER_BACKEND_URL: "http://127.0.0.1:9",
     SOCCER_BACKEND_SIGNING: "off",
-    MINECRAFT_BUILD_NOTES: "on",
     // Only the general endpoint setting: a call to another AWS service must
     // come here too.
     AWS_ENDPOINT_URL: stand.url,
@@ -596,6 +628,7 @@ async function siteFor(bench, backends = {}) {
     AWS_SHARED_CREDENTIALS_FILE: path.join(bench.work, "none"),
   };
   for (const [name, url] of Object.entries(backends)) Object.assign(env, { [`${name}_BACKEND_URL`]: url, [`${name}_BACKEND_SIGNING`]: "off" });
+  if (backends.FOUNDRY) env.FOUNDRY_CAMPAIGNS = JSON.stringify({ "test-world": "The Test Campaign" });
   // The profiles' settings, as the run was given them, so a file can be served.
   for (const name of ["KIDS_DOH_URL", "ADULTS_DOH_URL", "GATEWAY_ROOT_CA_PEM"]) if (bench.run.site.env[name]) env[name] = bench.run.site.env[name];
   // Before it starts. A guard is broken on purpose here, and a broken stand-in
@@ -639,11 +672,11 @@ async function site(bench) {
 
   const good = await enter(signin.token);
   const session = cookie(good, "site_session");
-  bench.is("site: control, accepts the Owner's token and starts a session", good.headers.location === "/" && session, good.headers.location);
+  bench.is("site: control, accepts the Owner's token and starts a session", good.headers.location === "/vip" && session, good.headers.location);
   const audience = await enter(adult.token);
-  bench.is("site: refuses a token with the wrong audience", audience.headers.location === "/?signin=failed" && /expected audience/.test(why()), `${audience.headers.location} ${why()}`);
+  bench.is("site: refuses a token with the wrong audience", audience.headers.location === "/lobby?signin=failed" && /expected audience/.test(why()), `${audience.headers.location} ${why()}`);
   const other = await enter(foreign.signin);
-  bench.is("site: refuses a token another key signed", other.headers.location === "/?signin=failed" && /failed to verify signature/.test(why()), `${other.headers.location} ${why()}`);
+  bench.is("site: refuses a token another key signed", other.headers.location === "/lobby?signin=failed" && /failed to verify signature/.test(why()), `${other.headers.location} ${why()}`);
 
   // /admin, where the Sign-in session plays no part and the token is all there is.
   for (const route of ["/admin", "/admin/profiles/kids-ipad.mobileconfig", "/api/devices/profiles"]) {
@@ -678,26 +711,6 @@ async function site(bench) {
   bench.is("site: a call to another AWS service goes to the table stand-in, which refuses it", /AmazonSSM[^\n]*answers DynamoDB calls only/.test(stand.read()), "no AmazonSSM line in the table stand-in's log");
   await stand.db("DeleteItem", { Key: { id: { S: `session#${session}` } } });
   bench.is("site: refuses a session the store does not know", (await who(session)) === "visitor", await who(session));
-
-  // Build notes are for the Launcher's grant, and Minecraft Admin's is not it.
-  // A record saved before the one brought the other may hold it alone.
-  const notes = async (email, ...tools) => {
-    invite(email, ...tools);
-    const { Item: member } = parsed((await stand.db("GetItem", { Key: { id: { S: `member#${email}` } }, ConsistentRead: true })).body);
-    await stand.db("PutItem", { Item: { ...member, tools: { L: tools.map((S) => ({ S })) } } });
-    const held = { ...through, Cookie: `site_session=${cookie(await enter((await edge.signIn("signin", email)).token), "site_session")}` };
-    const post = (route, body) => ask(address, "POST", route, { headers: { ...held, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" }, body: JSON.stringify(body) });
-    const answers = [
-      await ask(address, "GET", "/api/minecraft/notes?world=survival", { headers: held }),
-      await post("/api/minecraft/notes", { reader: email, world: "survival", changed: "The bridge has two pillars.", next: "", revision: 0 }),
-      await post("/api/minecraft/notes/withdraw", { reader: email, world: "survival", revision: 1 }),
-    ];
-    return answers.map((each) => `${each.status} ${parsed(each.body).code || ""}`.trim()).join();
-  };
-  const without = await notes("builder@example.test", "minecraft-admin");
-  bench.is("site: refuses a note without the `minecraft` grant", without === "403 no_access,403 no_access,403 no_access", without);
-  const granted = await notes("player@example.test", "minecraft");
-  bench.is("site: control, takes a note with the `minecraft` grant", granted === "200,200,200", granted);
 
   // What left the site. An invite would have gone with the Member's adding,
   // whose line in the log is written after its answer.
@@ -859,6 +872,7 @@ async function minecraft(bench) {
 
   // The wait a recipe can set on the backend's answers.
   const HOLD = 400;
+  const minHold = HOLD - 5;
   const turn = (name) => call("POST", `/cdn-cgi/stand-in/${name}`);
   const timed = async (...request) => {
     const began = Date.now();
@@ -867,10 +881,10 @@ async function minecraft(bench) {
   const short = (answers) => answers.map(({ saw, ms }) => `${ms} ms ${saw.slice(0, 30)}`).join(", ");
   const set = await turn(`slow?ms=${HOLD}`);
   const slowed = await Promise.all([timed("GET", "/mods"), timed("GET", "/server/allowlist"), timed("GET", "/server/restore?world=survival"), timed("POST", "/server/stop", { world: "nether" })]);
-  bench.is("minecraft: slow holds each of the backend's answers", set.status === 204 && slowed.every((each) => each.ms >= HOLD - 5), `${set.status}, ${short(slowed)}`);
+  bench.is("minecraft: slow holds each of the backend's answers", set.status === 204 && slowed.every((each) => each.ms >= minHold), `${set.status}, ${short(slowed)}`);
   bench.is("minecraft: a slow answer is the answer it would have been", slowed.map((each) => each.status).join() === "200,200,200,409" && slowed[0].value.worlds.length === 2, short(slowed));
   const own = await timed("GET", "/cdn-cgi/stand-in/health");
-  bench.is("minecraft: slow does not hold the stand-in's own addresses", own.status === 204 && own.ms < HOLD, short([own]));
+  bench.is("minecraft: slow does not hold the stand-in's own addresses", own.status === 204 && own.ms < minHold, short([own]));
   const nonsense = await Promise.all(["slow", "slow?ms=0", "slow?ms=-1", "slow?ms=1.5", "slow?ms=soon"].map(turn));
   bench.is("minecraft: refuses a wait it cannot read", nonsense.every((each) => each.status === 400), short(nonsense));
   const long = await turn("slow?ms=2147483648");
@@ -879,11 +893,18 @@ async function minecraft(bench) {
   bench.is("minecraft: refuses to hold a path it has no route for", nowhere.status === 400, short([nowhere]));
   await turn(`slow?ms=${HOLD}&path=/server/a`);
   const [held, ...free] = await Promise.all([timed("GET", "/server/allowlist"), timed("GET", "/server/operators"), timed("GET", "/mods")]);
-  bench.is("minecraft: slow with a path holds the routes that begin with it", held.ms >= HOLD - 5, short([held]));
-  bench.is("minecraft: slow with a path holds no other route", free.every((each) => each.status === 200 && each.ms < HOLD), short(free));
+  bench.is("minecraft: slow with a path holds the routes that begin with it", held.ms >= minHold, short([held]));
+  bench.is("minecraft: slow with a path holds no other route", free.every((each) => each.status === 200 && each.ms < minHold), short(free));
   await turn("slow-off");
   const quick = await timed("GET", "/server/allowlist");
-  bench.is("minecraft: slow-off answers at once again", quick.status === 200 && quick.ms < HOLD, short([quick]));
+  bench.is("minecraft: slow-off answers at once again", quick.status === 200 && quick.ms < minHold, short([quick]));
+  const unknownWorld = await Promise.all([turn(`slow?ms=${HOLD}&path=/server/restore&world=nether`), turn(`slow?ms=${HOLD}&path=/server/restore&world=`)]);
+  bench.is("minecraft: refuses to hold a world it does not have", unknownWorld.every((each) => each.status === 400), unknownWorld.map((each) => each.status));
+  await turn(`slow?ms=${HOLD}&path=/server/restore&world=survival`);
+  const [heldWorld, otherWorld] = await Promise.all([timed("GET", "/server/restore?world=survival"), timed("GET", "/server/restore?world=creative")]);
+  bench.is("minecraft: slow with a world holds that world", heldWorld.status === 200 && heldWorld.ms >= minHold, `Survival answered ${heldWorld.status} after ${heldWorld.ms} ms`);
+  bench.is("minecraft: slow with a world holds no other world", otherWorld.status === 200 && otherWorld.ms < minHold, `Creative answered ${otherWorld.status} after ${otherWorld.ms} ms`);
+  await turn("slow-off");
 }
 
 async function foundry(bench) {
@@ -891,6 +912,7 @@ async function foundry(bench) {
   await bench.closed("foundry", started, "/healthz");
   const named = { "X-Lobby-Member": "gm@example.test" };
   const users = (value) => call("POST", `/cdn-cgi/stand-in/users/${value}`);
+  const noWorld = (value) => call("POST", `/cdn-cgi/stand-in/no-world/${value}`);
   const startedAt = (value) => call("POST", `/cdn-cgi/stand-in/started-at/${value}`);
   const idleStopAt = (value) => call("POST", `/cdn-cgi/stand-in/idle-stop-at/${value}`);
   const admin = () => call("GET", "/admin/server", undefined, named);
@@ -919,6 +941,17 @@ async function foundry(bench) {
   await is("the player status omits zero too", player(), 200, "", both(ready, noCount));
   await is("control, clear the count", users("none"), 204);
   await is("admin omits a missing count", admin(), 200, "", both(ready, noCount));
+  const setup = (v) => v.checks.no_world === true;
+  const noFlag = (v) => !Object.hasOwn(v.checks, "no_world");
+  await is("control, return to setup", noWorld(true), 204);
+  await is("players see setup without a count or idle time", player(), 200, "", both(ready, setup, noCount, noIdleStop));
+  await is("admin also sees setup", admin(), 200, "", both(ready, setup, noCount));
+  await is("a start response omits the flag", call("POST", "/server/start"), 200, "", both(ready, noFlag));
+  await is("control, somebody connects", users(1), 204);
+  await is("a positive count overrides setup", player(), 200, "", both(ready, noFlag, noCount));
+  await is("control, clear the setup sample", noWorld(false), 204);
+  await is("control, clear the connected count", users("none"), 204);
+  await is("clearing setup drops the flag", admin(), 200, "", both(ready, noFlag));
   await is("a start time not in whole UTC seconds is refused", startedAt("2026-12-24T02:02:00.5Z"), 400, "bad_request");
   await is("control, set the start time", startedAt("2026-12-24T02:02:00Z"), 204);
   await is("both routes report the start time", player(), 200, "", both(ready, noIdleStop, (v) => v.started_at === "2026-12-24T02:02:00Z"));
@@ -940,6 +973,86 @@ async function foundry(bench) {
   await is("and is stopped", player(), 200, "", both(checks("stopped", "not_checked", "not_checked", "not_checked"), noCount, (v) => v.state === "stopped"));
   await is("another method is refused", call("POST", "/server", {}), 405, "method_not_allowed");
   await is("a path not in clean form is no route", call("GET", "//server"), 404, "not_found");
+
+  // Party reads and stand-in modes.
+  const party = (mode) => call("POST", `/cdn-cgi/stand-in/party/${mode}`);
+  const jpg = (route) => ask(started.url, "GET", route, { binary: true });
+  const isJpeg = (res) =>
+    res.status === 200 &&
+    res.headers["content-type"] === "image/jpeg" &&
+    res.body.length > 0 &&
+    res.body.length <= 100000 &&
+    res.body[0] === 0xff &&
+    res.body[1] === 0xd8 &&
+    res.body[2] === 0xff &&
+    res.body[res.body.length - 2] === 0xff &&
+    res.body[res.body.length - 1] === 0xd9;
+  const startsBefore = started.read().split('"/server/start"').length - 1;
+  const stopsBefore = started.read().split('"/server/stop"').length - 1;
+  await is("control, /parties lists the invented world", call("GET", "/parties"), 200, "", (v) => v.worlds?.join() === "test-world");
+  const full = await call("GET", "/parties/test-world");
+  bench.is(
+    "foundry: /parties/{world} answers the invented party in export order",
+    full.status === 200 &&
+      /^[A-Za-z0-9-]{1,40}$/.test(full.value.export || "") &&
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(full.value.exported_at || "") &&
+      full.value.members?.length === 4 &&
+      full.value.members[0].id === "m1" &&
+      full.value.members[0].companions?.[0]?.id === "m1c1" &&
+      full.value.members[2].portrait === false &&
+      full.value.members[3].summary === undefined,
+    full.saw,
+  );
+  await is("an unknown world has no party", call("GET", "/parties/other-world"), 404, "no_party");
+  const m1 = await jpg(`/parties/test-world/${full.value.export}/portraits/m1`);
+  const m1c1 = await jpg(`/parties/test-world/${full.value.export}/portraits/m1c1`);
+  bench.is("foundry: portrait routes serve drawn JPEGs under 100 KB", isJpeg(m1) && isJpeg(m1c1), `${m1.status}/${m1.body.length} ${m1c1.status}/${m1c1.body.length}`);
+  await is("a member without a portrait returns no_portrait", call("GET", `/parties/test-world/${full.value.export}/portraits/m3`), 404, "no_portrait");
+  await is("an older export ID returns no_portrait", call("GET", "/parties/test-world/older-export/portraits/m1"), 404, "no_portrait");
+  await is("a non-GET party request is refused", call("POST", "/parties", {}), 405, "method_not_allowed");
+  await is("an unknown party mode is refused", party("bogus"), 400, "bad_request");
+
+  await is("control, switch party to one", party("one"), 204);
+  const one = await call("GET", "/parties/test-world");
+  bench.is("foundry: party of one has one member and a new export ID", one.status === 200 && one.value.members?.length === 1 && one.value.export !== full.value.export, one.saw);
+  await is("the previous export ID is rejected after switching modes", call("GET", `/parties/test-world/${full.value.export}/portraits/m1`), 404, "no_portrait");
+  const oneJpg = await jpg(`/parties/test-world/${one.value.export}/portraits/m1`);
+  bench.is("foundry: party of one serves its portrait JPEG", isJpeg(oneJpg), `${oneJpg.status}/${oneJpg.body.length}`);
+
+  await is("control, switch party to empty", party("empty"), 204);
+  await is("an empty export still lists the world", call("GET", "/parties"), 200, "", (v) => v.worlds?.join() === "test-world");
+  await is("an empty export answers an empty members array", call("GET", "/parties/test-world"), 200, "", (v) => Array.isArray(v.members) && v.members.length === 0);
+
+  await is("control, switch party to none", party("none"), 204);
+  await is("no export answers an empty worlds list", call("GET", "/parties"), 200, "", (v) => Array.isArray(v.worlds) && v.worlds.length === 0);
+  await is("no export returns no_party", call("GET", "/parties/test-world"), 404, "no_party");
+
+  await is("control, switch party to malformed", party("malformed"), 204);
+  await is("malformed answers an invalid export payload", call("GET", "/parties/test-world"), 200, "", (v) => v.export === "bad export!");
+
+  await is("control, switch party to fail", party("fail"), 204);
+  await is("fail answers unavailable on /parties", call("GET", "/parties"), 503, "unavailable");
+  await is("fail answers unavailable on /parties/{world}", call("GET", "/parties/test-world"), 503, "unavailable");
+  await is("fail answers unavailable on portraits", call("GET", `/parties/test-world/${full.value.export}/portraits/m1`), 503, "unavailable");
+
+  await is("control, switch party to broken-portrait", party("broken-portrait"), 204);
+  const broken = await call("GET", "/parties/test-world");
+  await is("broken-portrait fails m1 while serving m2", call("GET", `/parties/test-world/${broken.value.export}/portraits/m1`), 404, "no_portrait");
+  const brokenM2 = await jpg(`/parties/test-world/${broken.value.export}/portraits/m2`);
+  bench.is("foundry: broken-portrait keeps serving other portraits", isJpeg(brokenM2), `${brokenM2.status}/${brokenM2.body.length}`);
+
+  await is("control, switch party to long", party("long"), 204);
+  await is("long answers an 80-character name and summary", call("GET", "/parties/test-world"), 200, "", (v) => v.members?.[0]?.name?.length === 80 && v.members?.[0]?.summary?.length === 80);
+
+  await is("control, restore default party", party("default"), 204);
+  const logText = started.read();
+  bench.is(
+    "foundry: party reads log every request without starting or stopping the host",
+    logText.includes('"/parties"') &&
+      logText.split('"/server/start"').length - 1 === startsBefore &&
+      logText.split('"/server/stop"').length - 1 === stopsBefore,
+    `starts=${logText.split('"/server/start"').length - 1} stops=${logText.split('"/server/stop"').length - 1}`,
+  );
 }
 
 // ---- the helper --------------------------------------------------------------------
@@ -1017,7 +1130,7 @@ async function helper(bench) {
 
   const env = siteEnvOf(bench.run);
   bench.is("helper: control, finds no way out in the run's own environment", waysOut(env).length === 0, waysOut(env));
-  const ways = [{ AWS_ENDPOINT_URL: "https://dynamodb.us-west-2.amazonaws.com" }, { AWS_ENDPOINT_URL: "" }, { AWS_ENDPOINT_URL_SSM: "https://ssm.us-west-2.amazonaws.com" }, { AWS_PROFILE: "some-profile" }, { AWS_ACCESS_KEY_ID: "another" }, { FOUNDRY_BACKEND_URL: "https://site.example.test" }, { HTTP_PROXY: "http://192.0.2.1:80" }, { SMTP_PARAMETERS: "/verify/smtp/" }, { INVITE_FROM: "The Lobby <lobby@example.test>" }, { GOOGLE_PARAMETERS: "/verify/google/" }];
+  const ways = [{ AWS_ENDPOINT_URL: "https://dynamodb.us-west-2.amazonaws.com" }, { AWS_ENDPOINT_URL: "" }, { AWS_ENDPOINT_URL_SSM: "https://ssm.us-west-2.amazonaws.com" }, { AWS_PROFILE: "some-profile" }, { AWS_ACCESS_KEY_ID: "another" }, { FOUNDRY_BACKEND_URL: "https://site.example.test" }, { HTTP_PROXY: "http://192.0.2.1:80" }, { SMTP_PARAMETERS: "/verify/smtp/" }, { INVITE_FROM: "The Lobby <lobby@example.test>" }, { GOOGLE_PARAMETERS: "/verify/google/" }, { WISH_PARAMETERS: "/verify/wish/" }];
   bench.is("helper: finds each way out it is given", ways.every((way) => waysOut({ ...env, ...way }).length > 0), ways.filter((way) => !waysOut({ ...env, ...way }).length).map((way) => Object.keys(way)));
   const spelled = [{ FOUNDRY_BACKEND_URL: "http://0177.0.0.1:80" }, { SOCCER_BACKEND_URL: "http://127.0.0.1:80/" }, { ACCESS_TEAM_DOMAIN: "http://127.1:80" }];
   bench.is("helper: finds an address that is not written the one way", spelled.every((way) => waysOut({ ...env, ...way }).length > 0), spelled.filter((way) => !waysOut({ ...env, ...way }).length));
@@ -1096,7 +1209,7 @@ async function fit(bench) {
   // how much of it is left. On Lobby Admin the group has a long name, and a
   // Member in it who can't open Foundry yet.
   const members = ["owner@example.test", "somebody.with.a.long.address@example.test"];
-  const group = await call("POST", "/api/lobby/recap", { revision: 0, name: "The company of the long and winding road to the frozen lake", members, writer: members[0] });
+  const group = await call("POST", "/api/lobby/recap", { revision: 0, name: "The company of the long and winding road to the frozen lake", members, writer: members[0], campaign: "The Test Campaign" });
   const card = {
     session: 11,
     played_on: "2026-12-12",
@@ -1110,14 +1223,13 @@ async function fit(bench) {
   const recap = await call("PUT", "/api/foundry/recap/draft", { revision: published.revision, draft: { ...card, session: 12, objective } });
   bench.is(
     "fit: control, the pages have something to show",
-    share && remembered.teams?.length === 1 && foundry.state === "ready" && group.members?.length === 2 && recap.standing?.kind === "published" && recap.changed,
+    share && remembered.teams?.length === 1 && foundry.state === "ready" && group.members?.length === 2 && group.campaign === "The Test Campaign" && recap.standing?.kind === "published" && recap.changed,
     { share: Boolean(share), remembered, foundry, group, recap },
   );
 
-  // Where a page shows most of what it can. The front page's two have no
-  // address of their own: the site picks one by whether a session was sent.
-  // The not-found page is what any address without a page of its own gets.
-  const routes = { welcome: "/", checking: "/", "not-found": "/nope", soccer: "/soccer?team=910101&team=910301&team=910303&team=910305", "wish-shared": `/wish/shared#${share?.token}` };
+  // Where a page shows most of what it can. The not-found page has no address
+  // of its own: the site answers any address without a page of its own with it.
+  const routes = { "not-found": "/nope", soccer: "/soccer?team=910101&team=910301&team=910303&team=910305", "wish-shared": `/wish/shared#${share?.token}` };
   const visits = Object.entries(PAGES).map(([page, { path: at }]) => ({ page, at: at || routes[page], route: routes[page] || at }));
   const lost = visits.filter(({ route }) => !route).map(({ page }) => page);
   bench.is("fit: control, every page in pages.ts has an address to open", visits.length > 0 && !lost.length, `no address for ${lost}: give it one in fit() in checks.js`);
@@ -1144,12 +1256,64 @@ async function fit(bench) {
 
 async function waiting(bench) {
   const minecraft = await bench.standIn("minecraft-stand-in", null);
-  const { edge, signedIn: session } = await siteFor(bench, { MINECRAFT: minecraft.url });
+  const { edge, signedIn: session, invite } = await siteFor(bench, { MINECRAFT: minecraft.url });
   const admin = await session("owner@example.test", "minecraft", "minecraft-admin");
   const player = await session("somebody@example.test", "minecraft");
   const turn = (name) => ask(minecraft.url, "POST", `/cdn-cgi/stand-in/${name}`);
   const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
   bench.closing.push(() => cdp.close());
+
+  // React starting alone doesn't prove a recovered screen can open Admin.
+  const script = await ownScript(edge.url, "/minecraft/admin");
+  await ask(edge.url, "POST", "/cdn-cgi/stand-in/" + spoil("refused", script, 2));
+  const recovered = await chromeView(cdp, edge.url + "/minecraft/admin#goals", { cookies: { site_session: admin } });
+  const ready = await watch(recovered, opened);
+  await recovered.page.settle();
+  const refusals = recovered.page.requests.filter((line) => line === "503 GET " + script).length;
+  const focused = await recovered.read('document.activeElement.id === "goals" && !!document.querySelector("#panel-goals button")');
+  bench.is("waiting: an admin bookmark works after two script refusals", ready.as && ready.loads === 1 && refusals === 2 && focused, { refusals, focused });
+  await recovered.close();
+  await ask(edge.url, "POST", "/cdn-cgi/stand-in/file-forwarded");
+
+  const missingAdmin = await chromeView(cdp, edge.url + "/minecraft", {
+    cookies: { site_session: admin },
+    before: (page) => meet(page, "*/assets/Admin-*.js", (requestId) =>
+      page.send("Fetch.fulfillRequest", { requestId, responseCode: 404, body: "" })),
+  });
+  const adminDownloads = () => missingAdmin.page.requests.filter((line) => line.includes(" GET /assets/Admin-")).length;
+  const playable = await until(missingAdmin.page, 'document.querySelector(".mc-start")');
+  bench.is("waiting: Worlds downloads no Admin script", playable && !adminDownloads());
+  const [tab] = find(await missingAdmin.page.tree(), { role: "tab", name: "Admin" });
+  if (tab) await missingAdmin.page.click(tab);
+  const reload = await until(missingAdmin.page, 'document.querySelector("main").innerText.includes("Reload the page")');
+  bench.is("waiting: a removed Admin script offers a reload after confirming the 404", reload && adminDownloads() === 2, adminDownloads());
+  await missingAdmin.close();
+
+  for (const [who, identity, expected] of [
+    ["signed out", { role: "visitor" }, "Sign in to use the Minecraft Launcher."],
+    ["without access", { role: "member", email: "reader@example.test" }, "You don’t have access"],
+    ["unreadable", null, "We couldn’t check your access."],
+  ]) {
+    const seen = await privateWorlds(cdp, edge.url, player, identity, expected);
+    bench.is(`waiting: early Worlds stay private when identity is ${who}`, seen.waiting && seen.refused && seen.privateView, seen);
+  }
+
+  const retry = await retryAccess(cdp, edge.url, admin);
+  bench.is("waiting: unreadable access keeps Retry focused and starts no management requests", retry.failed, retry);
+  bench.is("waiting: Retry opens the bookmarked section after access is confirmed", retry.recovered, retry);
+
+  const change = (...tools) => invite("owner@example.test", ...tools);
+  const views = await switchViews(cdp, edge.url, admin, change);
+  bench.is("waiting: control, Worlds opens with normal controls and no admin reads", views.worlds, views);
+  bench.is("waiting: arrow keys move focus without opening Admin", views.manual, views);
+  bench.is("waiting: the Admin tab loads all sections after confirmation", views.admin, views);
+  bench.is("waiting: Back and Forward restore the view, section and draft", views.history, views);
+  bench.is("waiting: revocation removes management and keeps the world controls", views.revoked, views);
+  bench.is("waiting: a late player change cannot start a read after revocation", views.late, views);
+  bench.is("waiting: returning after a grant starts with a fresh admin view", views.fresh, views);
+
+  const late = await lateRestore(cdp, edge.url, admin, change);
+  bench.is("waiting: an accepted restore after revocation stays silent and starts no read", late.held && late.cleared && late.before > 0 && late.before === late.after, late);
 
   const tabs = await panels(cdp, edge.url, admin);
   bench.is("waiting: Goals alone is visible after selection", tabs.visible.join() === "panel-goals", tabs);
@@ -1172,22 +1336,56 @@ async function waiting(bench) {
   await held("the mods and the goals arrive", first);
   for (const { size, isolated } of first) bench.is(`waiting: Players alone is visible before mods arrive, ${size}`, isolated, size);
   await held("the mods arrive after a scroll from the address's section", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#players", use: heading("players"), wheel: -120, then: goals }));
-  await turn("slow?ms=2000&path=/server/");
-  await held("the players and operators arrive", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#backups", use: heading("backups"), then: 'document.querySelector("section[aria-labelledby=players] .mcx-item") && document.querySelector("section[aria-labelledby=operators] select")' }));
+  await turn("slow?ms=2000&path=/server/operators");
+  await held("the operators arrive after the players", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#backups", use: heading("backups"), then: 'document.querySelector("section[aria-labelledby=players] .mcx-item") && document.querySelector("section[aria-labelledby=operators] select")' }));
   await turn("mods-down");
   await turn("operators-down");
-  await turn("slow?ms=2000");
+  await turn("slow?ms=2000&path=/server/operators");
   await held("two reads fail", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#players", use: heading("players"), then: 'document.getElementById("retry-failed")' }));
   for (const name of ["mods-up", "operators-up", "slow-off"]) await turn(name);
 
+  const footer = `document.querySelector('footer a[href="/privacy"]')`;
+  await turn("slow?ms=2000&path=/mods");
+  await held("the mods arrive above the footer", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#mods", use: footer, then: 'document.querySelector(".mca-grid [role=switch]")' }));
+  await turn("slow?ms=2000&path=/server/allowlist");
+  await held("the player list arrives above the footer", await stays(cdp, edge.url, admin, { route: "/minecraft/admin#players", use: footer, then: field }));
+  await turn("slow-off");
+  await held(
+    "a mod's summary folds",
+    await stays(cdp, edge.url, admin, {
+      route: "/minecraft/admin#mod-survival.fawe",
+      hold: holdSummary,
+      use: 'document.getElementById("mod-survival.fawe")',
+      then: 'document.querySelector(".mca-mod-summary[data-long]")',
+    }),
+  );
+  await held(
+    "a World's goal arrives",
+    await stays(cdp, edge.url, admin, {
+      route: "/minecraft/admin#goals",
+      hold: holdGoal,
+      use: 'document.querySelector(".mcg-admin + .mcg-admin .mcg-summary button")',
+      wheel: -20,
+      then: 'document.querySelectorAll(".mcg-admin .mcg-summary button").length === 2',
+    }),
+  );
+
   const granted = await shown(cdp, edge.url, admin);
-  bench.is("waiting: control, a Member with the grant has the sections before the mods", granted.sections, granted);
+  bench.is("waiting: control, a Member with the grant has the sections before the mods", granted.sections && granted.adminReads > 0, granted);
   const refused = await shown(cdp, edge.url, player);
-  bench.is("waiting: a Member without the grant is never shown a section", !refused.sections && refused.says.includes("You don’t have access to this Tool."), refused);
+  bench.is("waiting: a Member without the grant is never shown a section", !refused.sections && refused.says.includes("You don’t have access to Minecraft Admin."), refused);
+  bench.is("waiting: a player following an admin bookmark makes no admin request", refused.adminReads === 0, refused);
 
   // Each page has a Sign-in session of its own, which ends while it is open.
   const mine = () => session("owner@example.test", "minecraft", "minecraft-admin");
   const away = (of) => ({ turn, signOut: () => ask(edge.url, "POST", "/signout", { headers: { Cookie: `site_session=${of}` } }) });
+  const starting = await session("starter@example.test", "minecraft");
+  const signedOut = await lateWorld(cdp, edge.url, starting, { next: admin, action: "start", revoke: away(starting).signOut });
+  bench.is("waiting: a late Start sign-out leaves the next Member's worlds alone", signedOut.status === 401 && signedOut.ready && signedOut.kept, signedOut);
+  const stopping = await session("stopper@example.test", "minecraft");
+  const denied = await lateWorld(cdp, edge.url, stopping, { next: admin, action: "stop", revoke: () => invite("stopper@example.test") });
+  bench.is("waiting: a late Stop denial leaves the next Member's worlds alone", denied.status === 403 && denied.ready && denied.kept, denied);
+
   for (const [how, bySwitch] of [["a return", false], ["a switch", true]]) {
     const first = await mine();
     const again = await returned(cdp, edge.url, first, { ...away(first), signIn: mine, bySwitch });
@@ -1195,6 +1393,10 @@ async function waiting(bench) {
     bench.is(`waiting: a Member who signed in again after ${how} has the mods before an older read of them answers`, again.listed && again.reads === 1, again);
   }
 
+  // A Worlds tab polling /server would finish the stand-in's restore
+  // before the next tab can ask for its result.
+  const { browserContextIds } = await cdp.send("Target.getBrowserContexts");
+  for (const browserContextId of browserContextIds) await cdp.send("Target.disposeBrowserContext", { browserContextId });
   await ask(minecraft.url, "POST", "/server/restore", json({ world: "survival", archive: "20261016T031500Z.tar.gz" }));
   const add = (name) => ask(minecraft.url, "POST", "/server/allowlist", json({ operation: "add", edition: "java", name }));
   // So that /api/me takes long enough for the lists to answer before it.
@@ -1202,14 +1404,28 @@ async function waiting(bench) {
   const last = await mine();
   const gone = await left(cdp, edge.url, last, { ...away(last), add, slowSite });
   bench.is("waiting: control, the lists answer before /api/me, and the restore check after it", gone.lists && gone.early && gone.asks, gone);
+  bench.is("waiting: losing access cancels the outstanding restore check", gone.cancelled, gone);
   bench.is("waiting: no list from before a sign-out is drawn while /api/me is on its way", gone.asks && !gone.drawn, gone);
   bench.is("waiting: a restore's result is not said once access has ended", gone.asks && !gone.said.length, gone);
+
+  await ask(edge.url, "POST", "/cdn-cgi/stand-in/limit-off");
+  await turn("slow?ms=2000&path=/server/restore&world=survival");
+  await held(
+    "a World's restore receipt arrives",
+    await stays(cdp, edge.url, await mine(), {
+      route: "/minecraft/admin#backups",
+      use: 'document.querySelector("#panel-backups .mcx-world + .mcx-world .mcx-toggle")',
+      then: 'document.getElementById("panel-backups").innerText.includes("Restored")',
+    }),
+  );
+  await turn("slow-off");
 }
 
 // ---- Lobby Admin while the recap's answers are slow, lost or refused ----------------
 
 async function recap(bench) {
-  const { edge, signedIn, callAs } = await siteFor(bench);
+  const backend = await bench.standIn("foundry-stand-in", null);
+  const { edge, signedIn, invite, callAs } = await siteFor(bench, { FOUNDRY: backend.url });
   const owner = await signedIn("owner@example.test", "foundry", "lobby-admin");
   const who = "somebody.with.a.long.address@example.test";
   const writer = callAs(await signedIn(who, "foundry"));
@@ -1232,13 +1448,174 @@ async function recap(bench) {
   bench.is("recap: the card and its questions fit 320 by 640 with 32 px text", seen.stands.every((each) => each?.width === 320), seen);
   bench.is("recap: the card's controls and every answer are at least 2.75rem tall", seen.stands.every((each) => each && !each.low.length), seen);
   bench.is("recap: Add Member is the one custard control", seen.stands.every((each) => each?.custard.join() === "Add Member"), seen);
+
+  const admin = "host@example.test";
+  const session = await signedIn(admin, "foundry-admin");
+  const shared = await sharedDraft(cdp, edge.url, session, async () => {
+    const { revision } = await writer("GET", "/api/foundry/recap/draft");
+    await writer("PUT", "/api/foundry/recap/draft", { revision, draft: { ...draft, open_question: "Who took the key?" } });
+  }, () => invite(admin, "foundry"));
+  bench.is("recap: control, a Foundry Admin outside the group sees the roster and shared draft", shared.opened, shared);
+  bench.is("recap: the writer's save and the admin's unsaved words survive a conflict", shared.conflict, shared);
+  bench.is("recap: a group failure leaves joining, Start and the draft alone", shared.isolated, shared);
+  bench.is("recap: a late group answer cannot restore the roster after admin access ends", shared.dropped, shared);
+}
+
+// The status card can lose admin access between any two requests. Use
+// real grant changes. Count what the live region says, including repeats.
+async function controls(bench) {
+  const backend = await bench.standIn("foundry-stand-in", null);
+  const { edge, signedIn, invite, callAs } = await siteFor(bench, { FOUNDRY: backend.url });
+  const host = "host@example.test";
+  const session = await signedIn(host, "foundry", "foundry-admin");
+  const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
+  bench.closing.push(() => cdp.close());
+  const loss = "You can no longer start or stop Foundry.";
+  const view = await chromeView(cdp, edge.url + "/foundry", {
+    cookies: { site_session: session },
+    early: `
+      // The stand-in doesn't fail a stop or report an offline agent.
+      // Change only those answers, and only when the check asks for it.
+      const send = window.fetch;
+      window.fetch = async (url, init) => {
+        if (window.offline && url === "/api/foundry/server/stop") {
+          return Response.json({ code: "agent_offline" }, { status: 409 });
+        }
+        const res = await send(url, init);
+        if (!window.failedStop || url !== "/api/foundry/admin/server" || !res.ok) return res;
+        const body = await res.json();
+        body.checks.stop = "failed";
+        return Response.json(body);
+      };
+      window.losses = 0;
+      new MutationObserver((changes) => {
+        for (const { target } of changes) {
+          const el = target.nodeType === 3 ? target.parentElement : target;
+          if (el?.matches?.('[role=status]') && el.textContent.includes(${JSON.stringify(loss)})) window.losses++;
+        }
+      }).observe(document, { childList: true, characterData: true, subtree: true });
+    `,
+  });
+  const { page } = view;
+  const read = async () => (await page.settle()).snapshot;
+  const press = async (name) => {
+    await view.press(name);
+    return read();
+  };
+  const back = async () => {
+    // This isolated context stays visible behind another window. The
+    // recipe drives a real tab return in the main browser.
+    await page.read('void document.dispatchEvent(new Event("visibilitychange"))');
+    return read();
+  };
+  const restore = async () => {
+    invite(host, "foundry", "foundry-admin");
+    return back();
+  };
+  const player = (s) => s.includes('link "Open Foundry"') && s.includes("Foundry stops by itself after an hour") &&
+    !/button "(Start Foundry|Stop Foundry|Nobody is, stop)"|On since|Stops by itself around|Foundry reports|Group settings|Write the recap/.test(s);
+  const lost = async (s, count) => player(s) && s.includes("paragraph: " + loss) &&
+    s.includes("status: " + loss) && await view.read("window.losses") === count;
+  const has = (name) => page.requests.includes(name);
+  const initial = await read();
+  bench.is("controls: control, the admin can start and join on Foundry", initial.includes('button "Start Foundry"') &&
+    initial.includes('link "Open Foundry"') && initial.includes("Group settings") && initial.includes("Write the recap") && has("200 GET /api/foundry/admin/server"));
+
+  invite(host, "foundry");
+  const start = await press("Start Foundry");
+  bench.is("controls: refusing Start keeps the player card and announces the loss once",
+    has("403 POST /api/foundry/server/start") && has("200 GET /api/foundry/server") && await lost(start, 1));
+  const checked = await press("Check again");
+  bench.is("controls: the next answer clears the loss", player(checked) && !checked.includes(loss) && await view.read("window.losses") === 1);
+
+  await restore();
+  const starting = await press("Start Foundry");
+  await press("Check again");
+  await ask(backend.url, "POST", "/cdn-cgi/stand-in/users/2");
+  const ready = await press("Check again");
+  bench.is("controls: starting leads to joining and a quiet Stop", starting.includes("status: Foundry is starting.") &&
+    ready.includes('button "Stop Foundry"') && ready.includes("On since") && ready.includes('button "Copy message"') &&
+    await view.read('[...document.querySelectorAll("main .tactile")].map(el => el.textContent).join() === "Open Foundry"'));
+  for (const how of ["Keep it running", "Escape"]) {
+    const question = await press("Stop Foundry");
+    if (how === "Escape") await page.press("Escape");
+    else await view.press(how);
+    const kept = await read();
+    bench.is(`controls: ${how} returns focus and sends no stop`, question.includes("Foundry reports 2 connected.") &&
+      kept.includes('button "Stop Foundry" [focused]') && !page.requests.some((s) => s.includes("POST /api/foundry/server/stop")));
+  }
+
+  await view.read("window.offline = true");
+  await press("Stop Foundry");
+  const refused = await press("Nobody is, stop");
+  bench.is("controls: a refused stop returns focus while Stop is still offered",
+    refused.includes("couldn’t take a stop a moment ago") && refused.includes('button "Stop Foundry" [focused]'));
+  await view.read("window.offline = false; window.failedStop = true");
+  const failed = await press("Check again");
+  bench.is("controls: a failed stop has its own title and announcement",
+    (await page.state()).title === "Stop failed · Foundry · The Lobby" &&
+    failed.includes("status: Foundry’s stop failed. Press Stop Foundry to try again."));
+  await press("Stop Foundry");
+  invite(host, "foundry");
+  const returned = await back();
+  bench.is("controls: tab return clears the question and admin details", await lost(returned, 2) && returned.includes('button "Copy message"'));
+  await view.read("window.failedStop = false");
+  const regained = await restore();
+  bench.is("controls: the next automatic answer clears the loss from the live region",
+    regained.includes('button "Stop Foundry"') && !regained.includes(loss));
+  invite(host, "foundry");
+  const status = await press("Check again");
+  bench.is("controls: a refused status switches to player reads", has("403 GET /api/foundry/admin/server") && await lost(status, 3));
+  await restore();
+  await press("Stop Foundry");
+  invite(host, "foundry");
+  const stop = await press("Nobody is, stop");
+  bench.is("controls: refusing Stop keeps joining and closes the question", has("403 POST /api/foundry/server/stop") && await lost(stop, 4));
+
+  // A failed identity check hides the writer's form without abandoning it.
+  const owner = await signedIn("owner@example.test", "lobby-admin");
+  await callAs(owner)("POST", "/api/lobby/recap", { revision: 0, name: "Lantern Road", members: [host], writer: host });
+  await restore();
+  const turn = (name) => ask(edge.url, "POST", `/cdn-cgi/stand-in/${name}`);
+  const guarded = () => view.read('!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))');
+  const words = "Who drew the map?";
+  const [field] = find(await page.tree(), { role: "textbox", name: "Open question" });
+  await turn("draft-page?status=502");
+  if (field) await page.fill(field, words);
+  bench.is("controls: control, a failed draft save keeps the writer's words",
+    field && await until(page, 'document.body.textContent.includes("Your words are still here.")') && await guarded());
+  await turn("draft-forwarded");
+  await turn("me-page?status=502");
+  const unknown = await back();
+  bench.is("controls: unknown identity hides the editor and guards the unsaved draft",
+    player(unknown) && await guarded());
+  await turn("me-forwarded");
+  const recovered = await back();
+  const saved = await press("Try again");
+  bench.is("controls: the same writer can save the original words after an inconclusive check",
+    recovered.includes(words) && saved.includes("Draft saved.") && !(await guarded()) &&
+    (await callAs(session)("GET", "/api/foundry/recap/draft")).draft?.open_question === words);
+
+  await turn("me-page?status=502");
+  await page.reload();
+  const first = await read();
+  await turn("me-forwarded");
+  const identified = await back();
+  bench.is("controls: a new editor waits for a confirmed identity",
+    player(first) && identified.includes(words));
+  invite(host, "foundry");
+  const writer = await back();
+  bench.is("controls: the named writer keeps the editor without admin access",
+    identified.includes("Group settings") && writer.includes(words) && writer.includes("Write the recap") &&
+    writer.includes('link "Open Foundry"') && !writer.includes("Group settings") && !writer.includes('button "Stop Foundry"'));
+  await view.close();
 }
 
 // ---- a first view, with nothing kept anywhere, and a refused file ------------------
 
-// The site's Lambda answers five requests at once and API Gateway refuses the
-// rest. The first answer of each of the five takes longest, since it has to
-// start. In the second, other people's requests have three of the five.
+// The local five-slot budget reserves half the site's ten slots for others.
+// The first answer in each slot includes startup. The second case leaves
+// this page only two of the five slots.
 const LAMBDA = "hold=400&warm=20&jitter=20";
 const AT_A_TIME = 5;
 const LIMITS = [
@@ -1271,6 +1648,62 @@ async function limitNext(turn, limit) {
 
 const seenAs = ({ page, started, styled, says, loads, ms }) => `${page || "no page"} ${styled ? "with" : "without"} its styles, ${started ? "taken over" : "not taken over"} by React${says ? `, says "${says}"` : ""}, after ${ms} ms and ${loads} loads`;
 
+// A file check can pass while a calendar, live line or whole list is
+// missing. Give every page a separate first view with its own five slots.
+async function reads(bench) {
+  const [{ PAGES }, { TOOLS }] = await Promise.all(["pages.ts", "tools.ts"].map((name) => import(pathToFileURL(path.join(ROOT, "web/src", name)))));
+  const backends = {};
+  for (const name of ["soccer", "minecraft", "foundry"]) backends[name.toUpperCase()] = (await bench.standIn(`${name}-stand-in`, null)).url;
+  const site = await siteFor(bench, backends);
+  const owner = "owner@example.test";
+  const session = await site.signedIn(owner, ...TOOLS.map((tool) => tool.id));
+  const limited = await site.signedIn("limited@example.test", "soccer");
+  const player = await site.signedIn("player@example.test", "foundry");
+  const adult = (await site.edge.signIn("admin", "adult@example.test")).token;
+  const call = site.callAs(session);
+  // No Product link. A share makes the POST lookup real, and the writer
+  // reads a draft after the recap has answered.
+  const own = await call("PUT", "/api/wish/lists", {
+    id: "a".repeat(32), kind: "personal", name: "Robin", revision: 0,
+    wishes: [{ id: "b".repeat(32), title: "Watercolor set" }],
+  });
+  const { share } = await call("POST", "/api/wish/share", { id: own.id, kind: own.kind, revision: own.revision, action: "enable" });
+  const group = await call("POST", "/api/lobby/recap", { revision: 0, name: "The Lantern Guild", members: [owner], writer: owner, campaign: "The Test Campaign" });
+  bench.is("reads: control, a Member can open every Cabinet, write the recap and share a wish", session && limited && player && adult && share?.token && group.writer === owner && group.campaign === "The Test Campaign");
+  const visits = readVisits(PAGES, share?.token, Boolean(bench.run.site.env.KIDS_DOH_URL));
+  const missing = Object.keys(PAGES).filter((page) => !visits.some((visit) => visit.page === page));
+  bench.is("reads: control, every page in pages.ts has an expected outcome", !missing.length, missing);
+  const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
+  bench.closing.push(() => cdp.close());
+  const count = bench.run.readMatrix ? 20 : 1;
+  const test = async (visit, url, turn) => {
+    const reader = visit.player ? player : visit.denied ? limited : visit.member ? session : null;
+    const cookies = reader ? { site_session: reader } : {};
+    if (visit.page === "devices") cookies.CF_Authorization = adult;
+    if (visit.page === "signed-out") cookies.site_signed_out = "1";
+    const open = async (refusals) => {
+      await limitNext(turn, LIMITS[0][1]);
+      return readView(cdp, url, visit, cookies, refusals);
+    };
+    const views = [];
+    for (let i = 0; i < count; i++) views.push(await open(0));
+    if (Object.keys(visit.reads).length) views.push(await open(2));
+    await turn("limit-off");
+    const most = Math.max(...views.map((view) => view.peak ?? 0));
+    const loaded = views.slice(0, count).filter((view) => view.ready).length;
+    bench.is(`reads: ${visit.name} asks for at most four reads at once`, most <= 4, most);
+    bench.is(`reads: ${visit.name} loads ${count}/${count} first views`, loaded === count, { loaded, failure: views.find((view) => !view.ready) });
+    if (views.length > count) bench.is(`reads: ${visit.name} recovers after two refusals`, views.at(-1).ready, views.at(-1));
+  };
+  // Only the first edge issued the Family devices token.
+  const devices = visits.filter((v) => v.page === "devices");
+  const others = visits.filter((v) => v.page !== "devices");
+  await lanes(bench, site, [
+    async (url, turn) => { for (const visit of devices) await test(visit, url, turn); },
+    ...others.map((visit) => (url, turn) => test(visit, url, turn)),
+  ]);
+}
+
 async function first(bench) {
   const { PAGES } = await import(pathToFileURL(path.join(ROOT, "web/src/pages.ts")));
   const site = await siteFor(bench);
@@ -1279,7 +1712,7 @@ async function first(bench) {
   // somebody who has just signed out.
   const session = cookie(await site.enter((await site.edge.signIn("signin", "owner@example.test")).token), "site_session");
   const cookies = { devices: { CF_Authorization: (await site.edge.signIn("admin", "adult@example.test")).token }, checking: { site_session: session }, "signed-out": { site_signed_out: "1" } };
-  const routes = { welcome: "/", checking: "/", "not-found": "/nope" };
+  const routes = { "not-found": "/nope" };
   const visits = Object.entries(PAGES).map(([page, { path: at }]) => ({ page, at: at || page, route: at || routes[page], cookies: cookies[page] }));
   const show = (visit, url) => chromeView(cdp, url + visit.route, { cookies: visit.cookies });
   // The site has another file of this one for a Member.
@@ -1332,6 +1765,8 @@ async function first(bench) {
   bench.is("first: control, a limit of two refuses some of what each page asks for", edges.every((edge) => edge.read().includes("refused past the limit")));
   const unlinked = visits.filter(({ free }) => free.asked.manifest !== "/manifest.webmanifest");
   bench.is("first: every page links the manifest once it has loaded", !unlinked.length, unlinked.map(({ at }) => at).join(" "));
+  const lobby = visits.find(({ page }) => page === "checking").html;
+  bench.is("first: the VIP Lobby waits for access before showing Manage Lobby", lobby.includes('href="/account"') && !lobby.includes('href="/lobby/admin"'));
   const busy = visits.filter(({ html }) => html.includes('aria-busy="true"'));
   bench.is("first: control, most pages say that they are at work until React has started", busy.length > visits.length / 2, busy.map(({ at }) => at).join(" "));
   for (const { at, free, names, limited, refused, said } of visits) {
@@ -1420,6 +1855,8 @@ async function refusals(bench, what, site, show) {
     }),
     view("script", spoil("refused", script), forGood),
     view("sheet", spoil("refused", sheet), forGood),
+    // Let the empty replacement arrive before React starts.
+    view("emptySheet", [spoil("empty", sheet), spoil("refused", script, 3)], (shown) => watch(shown, (now) => now.started && gaveUp(now), LONGEST)),
     ...Object.entries(wrong).map(([name, knobs]) => view(name, knobs, (shown) => watch(shown, gaveUp, LONGEST))),
     ...Object.entries(hollow).map(([name, knob]) => view(name, knob, (shown) => watch(shown, gaveUp, LONGEST / 2))),
     ...[script, sheet].map((file) => view(`${file} once`, spoil("page", file, 1), (shown) => watch(shown, opened))),
@@ -1439,18 +1876,21 @@ async function refusals(bench, what, site, show) {
       await shown.read(`void document.body.insertAdjacentHTML("beforeend", '<main aria-busy="true"><p role="status">Saving…</p></main>')`).catch(() => {});
       return { one, said: await watch(shown, gaveUp, LONGEST) };
     }),
-    // Two more pages in the tab, soon after the first.
+    // Each visit needs a different script. Worlds and Admin share one,
+    // so the second visit would otherwise reuse the browser's copy.
     view("tab", spoil("refused", script, 2), async (shown, turn, url) => {
       const go = async (route, times) => {
-        await turn(spoil("refused", await ownScript(url, route), times));
+        const file = await ownScript(url, route);
+        await turn(spoil("refused", file, times));
         await shown.read(`void (location.href = ${JSON.stringify(route)})`).catch(() => {});
+        return file;
       };
       const one = await watch(shown, opened);
-      await go("/minecraft", 2);
-      const two = await watch(shown, (now) => opened(now) && now.page === "minecraft");
-      await go("/wish");
+      const second = await go("/account", 2);
+      const two = await watch(shown, (now) => opened(now) && now.page === "account");
+      const third = await go("/wish");
       await watch(shown, (now) => now.page === "wish");
-      return { one, two, ...(await forGood(shown, turn)) };
+      return { one, two, scripts: [script, second, third], ...(await forGood(shown, turn)) };
     }),
     ...files.map((file) => view(file, spoil("refused", file, 2), (shown) => watch(shown, opened))),
   ], 15);
@@ -1463,6 +1903,7 @@ async function refusals(bench, what, site, show) {
     bench.is(`${what}: the message's button opens the page once the ${name} is back`, said.as && back.as, seenAs(back));
   }
   for (const name of Object.keys({ ...wrong, ...hollow })) bench.is(`${what}: ${name} ends in a message, and the page is loaded once`, seen[name].as && seen[name].loads === 1, seenAs(seen[name]));
+  bench.is(`${what}: the empty stylesheet message stays when React starts`, seen.emptySheet.as && seen.emptySheet.loads === 1, seenAs(seen.emptySheet));
   for (const file of [script, sheet]) bench.is(`${what}: ${ADMIN} opens when ${plainName(file)} comes back as a page once, loaded once`, seen[`${file} once`].as && seen[`${file} once`].loads === 1, seenAs(seen[`${file} once`]));
   bench.is(`${what}: control, the page says it is still at work until then`, html.includes('aria-busy="true"'));
   bench.is(`${what}: under the message nothing says the page is still at work`, seen.script.said.as && !seen.script.said.still, seen.script.said.still);
@@ -1472,6 +1913,7 @@ async function refusals(bench, what, site, show) {
   bench.is(`${what}: control, three files that somebody added fail in the page`, seen.strangers.failed === 3, seen.strangers.failed);
   bench.is(`${what}: files that somebody added bring no message, and the page is started and loaded once`, opened(seen.strangers) && seen.strangers.loads === 1, seenAs(seen.strangers));
   bench.is(`${what}: files that somebody added keep no page from opening after two refusals`, seen.ahead.as && seen.ahead.loads === 1, seenAs(seen.ahead));
+  bench.is(`${what}: control, three visits in one tab use distinct scripts`, new Set(seen.tab.scripts).size === 3, seen.tab.scripts);
   bench.is(`${what}: a second page in the tab opens after two refusals of its script`, seen.tab.one.as && seen.tab.two.as, seenAs(seen.tab.two));
   bench.is(`${what}: a third page's message opens it at the first press`, seen.tab.said.as && seen.tab.back.as, seenAs(seen.tab.back));
 }
@@ -1515,7 +1957,7 @@ async function refused(bench) {
     // leads to takes longer to answer than the script to come back.
     view(
       "leaving",
-      "/",
+      "/lobby",
       3,
       (page) => meet(page, "*/signin*", later(page, 3000)),
       async (shown) => {
@@ -1579,7 +2021,7 @@ async function webkit(bench) {
     const view = await browser.view(address, early);
     return { ...view, press: () => view.read('document.querySelector("[data-recover] button").click()') };
   };
-  const views = ["/", "/minecraft/admin", "/soccer", "/wish"].flatMap((route) => LIMITS.map(([how, limit]) => ({ route, how, limit })));
+  const views = ["/lobby", "/minecraft/admin", "/soccer", "/wish"].flatMap((route) => LIMITS.map(([how, limit]) => ({ route, how, limit })));
   await lanes(
     bench,
     site,
@@ -1595,7 +2037,403 @@ async function webkit(bench) {
   await refusals(bench, "webkit", site, show);
 }
 
-const SECTIONS = { access, table, store, site, soccer, minecraft, foundry, helper, fit, waiting, recap, first, refused, webkit };
+// ---- the front of the site: /lobby, /vip, the three redirects and notices ---------
+
+const FRONT_DOC = /^\d+ GET \/(?:$|\?|#|(?:lobby|vip)(?:$|\?|#))/;
+const FRONT_NOTICES = [
+  { name: "failed", query: "signin=failed", text: "Sign-in didn’t finish. Please try again." },
+  { name: "not-invited", query: "signin=not-invited", text: "That address hasn’t been invited to The Lobby." },
+  { name: "not-invited masked", query: "signin=not-invited&as=j%E2%80%A6%40example.test", text: "j…@example.test hasn’t been invited to The Lobby." },
+  { name: "unavailable", query: "signin=unavailable", text: "Sign-in isn’t available right now. Please try again later." },
+];
+
+async function visitFront(cdp, origin, route, { cookies = {}, want, ms = 3000 }) {
+  const early = `
+    window.frontSeen = { checking: false };
+    const note = () => {
+      const root = document.getElementById("root");
+      if (root?.dataset.initial === "checking" && root.textContent.includes("Checking your access")) {
+        window.frontSeen.checking = true;
+      }
+    };
+    document.addEventListener("DOMContentLoaded", note);
+    new MutationObserver(note).observe(document, { childList: true, subtree: true });
+  `;
+  const view = await chromeView(cdp, origin + route, { cookies, early });
+  const readNow = () =>
+    view
+      .read(
+        `(() => {
+          const root = document.getElementById("root");
+          const status = [...document.querySelectorAll("[role=status]")].map((el) => el.innerText.trim()).join(" ");
+          return {
+            page: root?.dataset.initial || "",
+            started: Object.keys(root ?? {}).filter((key) => key.startsWith("__reactContainer$")).length === 1,
+            pathname: location.pathname,
+            search: location.search,
+            title: document.title,
+            text: root?.innerText || "",
+            status,
+            checking: Boolean(window.frontSeen?.checking),
+            load: (window.lobbyVerify ??= Math.random()),
+          };
+        })()`,
+      )
+      .catch(() => null);
+  const wait = async (predicate, timeout = ms) => {
+    const loads = (view.frontLoads ??= new Set());
+    const began = Date.now();
+    let now = null;
+    while (Date.now() - began < timeout) {
+      now = await readNow();
+      if (now?.page) loads.add(now.load);
+      if (now && predicate(now)) break;
+      await sleep(50);
+    }
+    await view.page.settle(1500);
+    now = (await readNow()) || now || {};
+    if (now.page) loads.add(now.load);
+    const docs = view.page.requests.filter((line) => FRONT_DOC.test(line));
+    let banner = [];
+    try {
+      banner = find(await view.page.tree(), { role: "link", within: "banner" }).map(({ name, url }) => ({ name, url }));
+    } catch {
+      banner = [];
+    }
+    return { ...now, loads: loads.size, docs, banner };
+  };
+  const first = await wait(want);
+  return { view, first, wait };
+}
+
+async function front(bench) {
+  const { edge, signedIn } = await siteFor(bench);
+  const member = await signedIn("owner@example.test", "soccer", "lobby-admin");
+  const memberCookie = { Cookie: `site_session=${member}` };
+  const staleValue = "ended-session-cookie";
+  const emptyCookie = { Cookie: "site_session=" };
+  const get = (route, headers = {}) => ask(edge.url, "GET", route, { headers });
+  const saw = (res) => `${res.status} location=${res.headers.location ?? "none"} cache=${res.headers["cache-control"] ?? "none"}`;
+  const redirect = (res, status, location) =>
+    res.status === status && res.headers.location === location && res.headers["cache-control"] === "no-store";
+  const sameSite = (res, wantPath) => {
+    const loc = res.headers.location || "";
+    if (!loc.startsWith(`${wantPath}?`) || loc.startsWith("//")) return false;
+    try {
+      const url = new URL(loc, edge.url);
+      return url.origin === edge.url && url.pathname === wantPath;
+    } catch {
+      return false;
+    }
+  };
+
+  const landing = await get("/lobby");
+  bench.is(
+    "front: control, /lobby serves the Landing page to a Visitor",
+    landing.status === 200 && landing.headers["cache-control"] === "no-store" && landing.body.includes('data-initial="welcome"'),
+    saw(landing),
+  );
+  const vip = await get("/vip", memberCookie);
+  bench.is(
+    "front: control, /vip serves the checking page to a Member",
+    vip.status === 200 && vip.headers["cache-control"] === "no-store" && vip.body.includes('data-initial="checking"'),
+    saw(vip),
+  );
+
+  const rootVisitor = await get("/");
+  bench.is("front: / redirects a Visitor to /lobby", redirect(rootVisitor, 303, "/lobby"), saw(rootVisitor));
+  const rootMember = await get("/", memberCookie);
+  bench.is("front: / redirects a Member to /vip", redirect(rootMember, 303, "/vip"), saw(rootMember));
+  const lobbyMember = await get("/lobby", memberCookie);
+  bench.is("front: /lobby redirects a Member to /vip", redirect(lobbyMember, 303, "/vip"), saw(lobbyMember));
+  const vipVisitor = await get("/vip");
+  bench.is("front: /vip redirects a Visitor to /lobby", redirect(vipVisitor, 303, "/lobby"), saw(vipVisitor));
+
+  const emptyAnswers = await Promise.all([get("/", emptyCookie), get("/lobby", emptyCookie), get("/vip", emptyCookie)]);
+  bench.is(
+    "front: an empty session cookie counts as a Visitor",
+    redirect(emptyAnswers[0], 303, "/lobby") &&
+      emptyAnswers[1].status === 200 &&
+      emptyAnswers[1].headers["cache-control"] === "no-store" &&
+      emptyAnswers[1].body.includes('data-initial="welcome"') &&
+      redirect(emptyAnswers[2], 303, "/lobby"),
+    emptyAnswers.map(saw).join("; "),
+  );
+
+  const carried = await Promise.all([
+    get("/?signin=failed"),
+    get("/?signin=failed&from=home", memberCookie),
+    get("/lobby?signin=not-invited&as=j%E2%80%A6%40example.test", memberCookie),
+    get("/vip?from=bookmark&x=1"),
+  ]);
+  const maskedLoc = (() => {
+    try {
+      return new URL(carried[2].headers.location || "", edge.url);
+    } catch {
+      return null;
+    }
+  })();
+  bench.is(
+    "front: the three redirects carry the query string",
+    redirect(carried[0], 303, "/lobby?signin=failed") &&
+      redirect(carried[1], 303, "/vip?signin=failed&from=home") &&
+      carried[2].status === 303 &&
+      carried[2].headers["cache-control"] === "no-store" &&
+      String(carried[2].headers.location || "").startsWith("/vip?") &&
+      maskedLoc?.pathname === "/vip" &&
+      maskedLoc?.searchParams.get("signin") === "not-invited" &&
+      maskedLoc?.searchParams.get("as") === "j…@example.test" &&
+      redirect(carried[3], 303, "/lobby?from=bookmark&x=1"),
+    carried.map(saw).join("; "),
+  );
+
+  const uncached = [rootVisitor, rootMember, lobbyMember, vipVisitor];
+  bench.is(
+    "front: the three redirects are never cached",
+    uncached.every((res) => res.status === 303 && res.headers["cache-control"] === "no-store"),
+    uncached.map(saw).join("; "),
+  );
+
+  const hostile = await Promise.all([
+    get("/?//evil.test"),
+    get("/?https://evil.test", memberCookie),
+    get("/lobby?//evil.test", memberCookie),
+    get("/vip?//evil.test"),
+  ]);
+  bench.is(
+    "front: no redirect leads off the site",
+    hostile[0].status === 303 &&
+      sameSite(hostile[0], "/lobby") &&
+      hostile[1].status === 303 &&
+      sameSite(hostile[1], "/vip") &&
+      hostile[2].status === 303 &&
+      sameSite(hostile[2], "/vip") &&
+      hostile[3].status === 303 &&
+      sameSite(hostile[3], "/lobby"),
+    hostile.map(saw).join("; "),
+  );
+
+  const variants = await Promise.all(
+    [
+      ["/lobby/", "/lobby"],
+      ["/Lobby?signin=failed", "/lobby?signin=failed"],
+      ["/vip/", "/vip"],
+      ["/VIP?a=1", "/vip?a=1"],
+    ].map(async ([route, want]) => ({ route, want, res: await get(route) })),
+  );
+  bench.is(
+    "front: slash and case variants of /lobby and /vip redirect 308 with query and no-store",
+    variants.every(({ want, res }) => redirect(res, 308, want)),
+    variants.map(({ route, res }) => `${route}: ${saw(res)}`).join("; "),
+  );
+
+  const ownerToken = (await edge.signIn("signin", "owner@example.test")).token;
+  const strangerToken = (await edge.signIn("signin", "stranger@example.test")).token;
+  const [signedDefault, signedBadNext, signedStranger] = await Promise.all([
+    get("/signin", { Cookie: `CF_Authorization=${ownerToken}` }),
+    get("/signin?next=https://evil.test", { Cookie: `CF_Authorization=${ownerToken}` }),
+    get("/signin", { Cookie: `CF_Authorization=${strangerToken}` }),
+  ]);
+  const strangerLoc = (() => {
+    try {
+      return new URL(signedStranger.headers.location || "", edge.url);
+    } catch {
+      return null;
+    }
+  })();
+  bench.is(
+    "front: /signin returns to /vip by default and to /lobby for a non-member",
+    signedDefault.status === 303 &&
+      signedDefault.headers.location === "/vip" &&
+      signedBadNext.status === 303 &&
+      signedBadNext.headers.location === "/vip" &&
+      signedStranger.status === 303 &&
+      String(signedStranger.headers.location || "").startsWith("/lobby?") &&
+      strangerLoc?.pathname === "/lobby" &&
+      strangerLoc?.searchParams.get("signin") === "not-invited" &&
+      strangerLoc?.searchParams.get("as") === "s…@example.test",
+    [signedDefault, signedBadNext, signedStranger].map(saw).join("; "),
+  );
+
+  const paint = await Promise.all(
+    FRONT_NOTICES.map(async (notice) => ({ notice, res: await get(`/lobby?${notice.query}`) })),
+  );
+  bench.is(
+    "front: /lobby serves each sign-in notice at first paint",
+    paint.every(
+      ({ notice, res }) =>
+        res.status === 200 &&
+        res.headers["cache-control"] === "no-store" &&
+        res.body.includes('data-initial="welcome"') &&
+        res.body.includes(notice.text),
+    ),
+    paint.map(({ notice, res }) => `${notice.name}: ${res.status} has=${res.body.includes(notice.text)}`).join("; "),
+  );
+  const unmasked = await get("/lobby?signin=not-invited&as=plain@example.test");
+  bench.is(
+    "front: /lobby ignores an unmasked as= address on a not-invited notice",
+    unmasked.status === 200 &&
+      unmasked.body.includes("That address hasn’t been invited to The Lobby.") &&
+      !unmasked.body.includes("plain@example.test"),
+    `${unmasked.status} leaked=${unmasked.body.includes("plain@example.test")}`,
+  );
+
+  const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
+  bench.closing.push(() => cdp.close());
+
+  const runVisit = async (route, options) => {
+    const run = await visitFront(cdp, edge.url, route, options);
+    try {
+      return run.first;
+    } finally {
+      await run.view.close();
+    }
+  };
+  const isLanding = (now) =>
+    now.started && now.pathname === "/lobby" && now.search === "" && /Welcome to\s+The Lobby/.test(now.text);
+  const isVip = (now) =>
+    now.started && now.pathname === "/vip" && now.text.includes("The VIP Lobby") && now.text.includes("Your Cabinets are ready.");
+  const bannerHref = (state, name) => state.banner.find((link) => link.name === name)?.url || "";
+
+  const vipDirect = await runVisit("/vip", { cookies: { site_session: member }, want: isVip });
+  bench.is(
+    "front: control, /vip opens The VIP Lobby for a signed-in Member",
+    isVip(vipDirect) &&
+      vipDirect.loads === 1 &&
+      vipDirect.docs.join() === "200 GET /vip" &&
+      bannerHref(vipDirect, "The VIP Lobby") === "/vip",
+    { pathname: vipDirect.pathname, loads: vipDirect.loads, docs: vipDirect.docs, banner: vipDirect.banner },
+  );
+
+  const [visitorRoot, visitorLobby, visitorVip] = await Promise.all([
+    runVisit("/", { want: isLanding }),
+    runVisit("/lobby", { want: isLanding }),
+    runVisit("/vip", { want: isLanding }),
+  ]);
+  bench.is(
+    "front: a Visitor opening /, /lobby or /vip sees the Landing page at /lobby",
+    [visitorRoot, visitorLobby, visitorVip].every((seen) => isLanding(seen) && bannerHref(seen, "The Lobby") === "/lobby") &&
+      visitorRoot.docs.join() === "303 GET /,200 GET /lobby" &&
+      visitorLobby.docs.join() === "200 GET /lobby" &&
+      visitorVip.docs.join() === "303 GET /vip,200 GET /lobby",
+    [visitorRoot, visitorLobby, visitorVip].map(({ pathname, docs, banner }) => ({ pathname, docs, banner })),
+  );
+
+  const manifestRes = await get("/manifest.webmanifest");
+  const manifest = parsed(manifestRes.body);
+  const [memberRoot, memberLobby] = await Promise.all([
+    runVisit(manifest.start_url || "/", { cookies: { site_session: member }, want: isVip }),
+    runVisit("/lobby", { cookies: { site_session: member }, want: isVip }),
+  ]);
+  bench.is(
+    "front: a Member opening / or /lobby sees The VIP Lobby at /vip",
+    manifestRes.status === 200 &&
+      manifest.id === "/" &&
+      manifest.start_url === "/" &&
+      manifest.scope === "/" &&
+      [memberRoot, memberLobby].every((seen) => isVip(seen) && bannerHref(seen, "The VIP Lobby") === "/vip") &&
+      memberRoot.docs.join() === "303 GET /,200 GET /vip" &&
+      memberLobby.docs.join() === "303 GET /lobby,200 GET /vip",
+    { manifest: { id: manifest.id, start_url: manifest.start_url, scope: manifest.scope }, root: memberRoot.docs, lobby: memberLobby.docs },
+  );
+
+  const staleRun = await visitFront(cdp, edge.url, "/vip", {
+    cookies: { site_session: staleValue },
+    want: isLanding,
+  });
+  let staleReload;
+  try {
+    staleRun.view.page.requests.length = 0;
+    await staleRun.view.page.reload();
+    staleReload = await staleRun.wait(isLanding);
+  } finally {
+    await staleRun.view.close();
+  }
+  const staleFromLobby = await runVisit("/lobby", {
+    cookies: { site_session: staleValue },
+    want: isLanding,
+  });
+  const stale = staleRun.first;
+  bench.is(
+    "front: an unknown session cookie on /vip ends on the Landing page at /lobby in one document",
+    stale.page === "checking" &&
+      stale.checking &&
+      isLanding(stale) &&
+      stale.title === "Welcome to The Lobby" &&
+      !stale.text.includes("The VIP Lobby") &&
+      stale.loads === 1 &&
+      stale.docs.join() === "200 GET /vip" &&
+      isLanding(staleReload) &&
+      staleReload.docs.join() === "200 GET /lobby" &&
+      staleFromLobby.page === "checking" &&
+      isLanding(staleFromLobby) &&
+      staleFromLobby.loads === 1 &&
+      staleFromLobby.docs.join() === "303 GET /lobby,200 GET /vip",
+    {
+      vip: { page: stale.page, checking: stale.checking, pathname: stale.pathname, loads: stale.loads, docs: stale.docs },
+      reload: { pathname: staleReload.pathname, docs: staleReload.docs },
+      fromLobby: { pathname: staleFromLobby.pathname, loads: staleFromLobby.loads, docs: staleFromLobby.docs },
+    },
+  );
+
+  const visitorNoticeCases = [
+    ...FRONT_NOTICES.map((notice) => ({ ...notice, route: `/lobby?${notice.query}`, redirect: false })),
+    { name: "old /?signin=failed", query: "signin=failed", text: FRONT_NOTICES[0].text, route: "/?signin=failed", redirect: true },
+  ];
+  const visitorNotices = await Promise.all(
+    visitorNoticeCases.map(async (each) => {
+      const seen = await runVisit(each.route, {
+        want: (now) => isLanding(now) && now.status.includes(each.text),
+      });
+      return { each, seen };
+    }),
+  );
+  bench.is(
+    "front: each sign-in notice at /lobby shows and cleans the address",
+    visitorNotices.every(({ each, seen }) =>
+      isLanding(seen) &&
+      seen.status.includes(each.text) &&
+      seen.loads === 1 &&
+      (each.redirect
+        ? seen.docs.join() === "303 GET /?signin=failed,200 GET /lobby?signin=failed"
+        : seen.docs.length === 1 && seen.docs[0].startsWith("200 GET /lobby?")),
+    ),
+    visitorNotices.map(({ each, seen }) => `${each.name}: ${seen.pathname}${seen.search} status="${seen.status.slice(0, 40)}" docs=${seen.docs.join()}`).join("; "),
+  );
+
+  const staleNoticeCases = [
+    ...FRONT_NOTICES.map((notice) => ({ ...notice, route: `/lobby?${notice.query}`, start: "303 GET /lobby?" })),
+    { name: "old /?signin=failed", query: "signin=failed", text: FRONT_NOTICES[0].text, route: "/?signin=failed", start: "303 GET /?" },
+  ];
+  const staleNotices = await Promise.all(
+    staleNoticeCases.map(async (each) => {
+      const seen = await runVisit(each.route, {
+        cookies: { site_session: staleValue },
+        want: (now) => isLanding(now) && now.status.includes(each.text),
+      });
+      return { each, seen };
+    }),
+  );
+  bench.is(
+    "front: each sign-in notice at /lobby survives the redirect for an ended session",
+    staleNotices.every(
+      ({ each, seen }) =>
+        seen.page === "checking" &&
+        isLanding(seen) &&
+        seen.status.includes(each.text) &&
+        seen.loads === 1 &&
+        seen.docs.length === 2 &&
+        seen.docs[0].startsWith(each.start) &&
+        seen.docs[1].startsWith("200 GET /vip?"),
+    ),
+    staleNotices.map(({ each, seen }) => `${each.name}: ${seen.pathname}${seen.search} status="${seen.status.slice(0, 40)}" loads=${seen.loads} docs=${seen.docs.join()}`).join("; "),
+  );
+}
+
+const SECTIONS = {
+  access, table, store, site, front, soccer, minecraft, foundry, helper, fit, waiting, recap, controls, first, reads, refused, webkit,
+  busy: (bench) => busy(bench, { ask, cookie, edgeFor, siteFor, aim, madeUp }),
+};
 
 // check runs the sections against the scripts in one folder, and returns each
 // check's name with whether it held.

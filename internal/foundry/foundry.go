@@ -7,24 +7,28 @@
 // The site calls these routes on the foundry repo's controller
 // (docs/foundry-backend.md):
 //
-//	GET  /server        the player page's status, without a count
-//	GET  /admin/server  Foundry Admin's status, with a count when known and
+//	GET  /server        the status for players, without a count
+//	GET  /admin/server  the status for admins, with a count when known and
 //	                    the idle stop's time while nobody is connected
 //	POST /server/start  start the host
 //	POST /server/stop   shut Foundry down and stop the host
 //	GET  /healthz       204, for Lobby Admin's Site card (Ping)
 //
+// Party reads (internal/party) call the controller's read-only party routes
+// through Tool.Get, which can send only a signed GET.
+//
 // The VIP Lobby's live line also reads GET /server, naming no Member
 // (glance.go).
 //
-// Reading the status needs the foundry or foundry-admin grant. Starting and
-// stopping, and Foundry Admin's own status route, need foundry-admin.
+// Reading the player status needs either grant. The admin status, start
+// and stop require foundry-admin.
 package foundry
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
 	"log/slog"
@@ -32,19 +36,18 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 )
 
-// Grant is the player Tool at /foundry: it lets a Member see the server's
-// status and the join page.
+// Grant lets a Member see the status and join link at /foundry.
 const Grant = store.FoundryGrant
 
-// AdminGrant is the Foundry Admin Tool at /foundry/admin: it allows
-// everything Grant does, and starting and stopping the server (Craig's
-// choice on 2026-11-14, replacing "Every player").
+// AdminGrant adds host details and start and stop controls to /foundry.
+// It also allows joining, even on an old record without Grant.
 const AdminGrant = "foundry-admin"
 
 // MemberHeader names the Member in each request to the backend. The backend
@@ -79,7 +82,8 @@ type Tool struct {
 	// address as the backend's own join_url. When the backend can't be
 	// asked, a Member with the grant is still given it, so a failed status
 	// check never keeps them from joining. Empty offers none.
-	JoinURL string
+	JoinURL            string
+	CampaignsByWorldID map[string]string
 	// Client sends requests to the backend; nil means a plain client. Its
 	// redirect policy is ignored: a redirect is never followed.
 	Client *http.Client
@@ -121,7 +125,7 @@ const (
 // see who is.
 var confirmation = []byte(`{"nobody_playing":true}`)
 
-// GET /api/foundry/server: the player page reads it.
+// GET /api/foundry/server: the status for players.
 func (t *Tool) status(w http.ResponseWriter, r *http.Request) {
 	email, ok := t.allow(w, r, Grant, AdminGrant)
 	if !ok {
@@ -134,7 +138,7 @@ func (t *Tool) status(w http.ResponseWriter, r *http.Request) {
 // connected.
 const adminStatusRoute = "/admin/server"
 
-// GET /api/foundry/admin/server: only Foundry Admin can read the count and
+// GET /api/foundry/admin/server: only admins can read the count and
 // the idle stop's time.
 func (t *Tool) adminStatus(w http.ResponseWriter, r *http.Request) {
 	email, ok := t.allow(w, r, AdminGrant)
@@ -216,7 +220,7 @@ func (t *Tool) allow(w http.ResponseWriter, r *http.Request, grants ...string) (
 	case a == SignedOut:
 		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to use Foundry")
 	case a != Granted || email == "":
-		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Tool")
+		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Cabinet")
 	default:
 		return email, true
 	}
@@ -309,14 +313,12 @@ func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path, ema
 			trouble(w, errors.New("the backend answered "+res.Status+" in a state this change doesn't answer in"))
 			return
 		}
+		if answer, err = t.statusForPage(answer, state, path == adminStatusRoute); err != nil {
+			trouble(w, errors.New("the backend answered with an invalid status"))
+			return
+		}
 		if t.JoinURL != "" && joinURL != t.JoinURL {
 			t.Log.Warn("foundry join_url differs from FOUNDRY_JOIN_URL")
-		}
-		if path != adminStatusRoute {
-			if answer, err = without(answer, "idle_stop_at"); err != nil {
-				trouble(w, err)
-				return
-			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(res.StatusCode)
@@ -357,38 +359,80 @@ func reason(answer []byte) string {
 	return text(answer, "code")
 }
 
-// text is the string a JSON object holds under exactly this key, or "" when
-// the answer is not an object or holds no string there. Decoding into a struct
-// would match a key in any case, but the page reads only the lowercase one.
-func text(answer []byte, key string) string {
-	var object map[string]json.RawMessage
-	if json.Unmarshal(answer, &object) != nil {
-		return ""
+// field follows exact keys, as the page does. Decoding into a struct would
+// match a key in any case.
+func field(answer []byte, keys ...string) json.RawMessage {
+	for _, key := range keys {
+		var object map[string]json.RawMessage
+		if json.Unmarshal(answer, &object) != nil {
+			return nil
+		}
+		answer = object[key]
 	}
+	return answer
+}
+
+func text(answer []byte, key string) string {
 	var value string
-	if json.Unmarshal(object[key], &value) != nil {
+	if json.Unmarshal(field(answer, key), &value) != nil {
 		return ""
 	}
 	return value
 }
 
-// without is the JSON object without key. An answer that doesn't hold the key
-// is returned byte for byte. The idle stop's time says nobody is connected,
-// which players are never told, so it never leaves by their route even if the
-// backend sends it there by mistake.
-func without(answer []byte, key string) ([]byte, error) {
-	var object map[string]json.RawMessage
-	if err := json.Unmarshal(answer, &object); err != nil {
+func (t *Tool) statusForPage(answer []byte, state string, admin bool) ([]byte, error) {
+	var status, checks map[string]json.RawMessage
+	if err := jsonv2.Unmarshal(answer, &status); err != nil {
 		return nil, err
 	}
-	if _, ok := object[key]; !ok {
+	if raw := status["checks"]; raw.Kind() == '{' {
+		if err := jsonv2.Unmarshal(raw, &checks); err != nil {
+			return nil, err
+		}
+	}
+	dropIdle := !admin && status["idle_stop_at"] != nil
+	world := checks["world"]
+	filterWorld := world != nil || checks["campaign"] != nil
+	if !filterWorld && !dropIdle {
 		return answer, nil
 	}
-	delete(object, key)
-	return json.Marshal(object)
+	if dropIdle {
+		delete(status, "idle_stop_at")
+	}
+	if filterWorld {
+		delete(checks, "world")
+		delete(checks, "campaign")
+		var id string
+		if world.Kind() == '"' {
+			if err := jsonv2.Unmarshal(world, &id); err != nil {
+				return nil, err
+			}
+		}
+		if name := t.CampaignsByWorldID[id]; name != "" && state == "ready" && string(checks["no_world"]) != "true" {
+			checks["campaign"], _ = json.Marshal(name)
+		}
+		updated, err := json.Marshal(checks)
+		if err != nil {
+			return nil, err
+		}
+		status["checks"] = updated
+	}
+	return json.Marshal(status)
 }
 
 var errNotConnected = errors.New("FOUNDRY_BACKEND_URL is unset")
+
+// Get sends one signed GET request to path on the backend, naming the Member
+// when given one. It cannot send any other HTTP method.
+func (t *Tool) Get(ctx context.Context, path, email string) (*http.Response, error) {
+	if t.Backend == "" {
+		return nil, errNotConnected
+	}
+	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		return nil, errors.New("foundry path must start with /")
+	}
+	return t.do(ctx, http.MethodGet, path, email, nil)
+}
 
 // Ping asks the backend's GET /healthz, which answers 204, for Lobby Admin's
 // Site card. It names no Member.

@@ -41,8 +41,8 @@ var welcomeWithNotice = map[string]string{
 const (
 	// The public welcome, rendered in full at build time.
 	welcomePage = "index.html"
-	// The VIP Lobby's checking state, served while a Sign-in session cookie
-	// is present so a Member never sees the public welcome first.
+	// The VIP Lobby's checking state, which shows nothing private until
+	// /api/me answers.
 	checkingPage = "checking.html"
 	// Let's Plan Soccer opening with a Member's header, served in place of
 	// soccer.html while a Sign-in session cookie is present, so a Member's
@@ -80,11 +80,32 @@ func sentSession(r *http.Request) bool {
 	return err == nil && c.Value != ""
 }
 
-func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
+const (
+	landingPath = "/lobby"
+	vipPath     = "/vip"
+)
+
+func frontPath(r *http.Request) string {
 	if sentSession(r) {
-		h.page(w, checkingPage)
-		return
+		return vipPath
 	}
+	return landingPath
+}
+
+// All three addresses use the same destination, so a browser sending the
+// same cookie follows at most one redirect.
+func (h *Handler) front(w http.ResponseWriter, r *http.Request) {
+	switch own := frontPath(r); {
+	case r.URL.Path != own:
+		redirectToPage(w, r, own, http.StatusSeeOther)
+	case own == vipPath:
+		h.page(w, checkingPage)
+	default:
+		h.landing(w, r)
+	}
+}
+
+func (h *Handler) landing(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	name, ok := welcomeWithNotice[q.Get("signin")]
 	if !ok {
@@ -122,8 +143,8 @@ func (h *Handler) sharedWish(w http.ResponseWriter, _ *http.Request) {
 // signedOut is shown only just after a sign-out, and never to a browser that
 // carries a Sign-in session, so opening it at any other time, or from another
 // site, neither ends Cloudflare's sign-in nor says the browser is signed out
-// when it may not be. Those go to the front page, which picks the welcome or
-// The VIP Lobby as usual.
+// when it may not be. Those go to /, which picks the Landing page or The VIP
+// Lobby as usual.
 func (h *Handler) signedOut(w http.ResponseWriter, r *http.Request) {
 	if !justSignedOut(r) || sentSession(r) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -142,7 +163,7 @@ func (h *Handler) page(w http.ResponseWriter, name string) bool {
 // opens only from a share link's exact address, and /signed-out, which works
 // only just after a sign-out.
 var pagePaths = func() map[string]bool {
-	paths := map[string]bool{"/": true, "/privacy": true, AccountPath: true, devices.PagePath: true}
+	paths := map[string]bool{"/": true, landingPath: true, vipPath: true, "/privacy": true, AccountPath: true, devices.PagePath: true}
 	for _, tool := range tools.All {
 		paths[tool.Path] = true
 	}
@@ -158,11 +179,8 @@ var answeredPlain = []string{"/api/", "/assets/", soccer.LinkPrefix}
 // shows anything else the not-found page. Anything it does not answer with a
 // page keeps the plain 404.
 //
-// The redirect goes to the page's own address from pagePaths, never to the
-// request's path, so no address can make it lead off the site. It is permanent
-// (308) because the variants never mean anything else, and not cached, as
-// every page here is not, so a later change to the pages takes effect at once.
-// The query string is kept: a Team link on /soccer/ holds its Teams there.
+// The redirect is permanent (308) because the variants never mean anything
+// else.
 func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.NotFound(w, r)
@@ -179,12 +197,7 @@ func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {
 		path = "/"
 	}
 	if pagePaths[path] {
-		to := path
-		if r.URL.RawQuery != "" {
-			to += "?" + r.URL.RawQuery
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		http.Redirect(w, r, to, http.StatusPermanentRedirect)
+		redirectToPage(w, r, path, http.StatusPermanentRedirect)
 		return
 	}
 	page, err := fs.ReadFile(h.UI, notFoundPage)
@@ -197,6 +210,14 @@ func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNotFound)
 	_, _ = w.Write(page)
+}
+
+func redirectToPage(w http.ResponseWriter, r *http.Request, path string, status int) {
+	if r.URL.RawQuery != "" {
+		path += "?" + r.URL.RawQuery
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, path, status)
 }
 
 // send answers with a prerendered page after fill has completed it. It reports

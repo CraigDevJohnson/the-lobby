@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { runnerImport } from "vite";
 import {
   address,
   afterAnswer,
   announcement,
   askingMessage,
   availability,
+  BARE_TABLE,
   canTellFoundry,
   caveat,
   control,
@@ -15,16 +19,19 @@ import {
   hostTimes,
   joinLink,
   key,
+  noGameOpen,
   noLink,
   openIsPrimary,
   pageTitle,
   parseStatus,
+  playerPicture,
   pollDelay,
   readAnswer,
   readChange,
   rechecked,
   refusalNotice,
   refusalSaid,
+  sceneMoves,
   segments,
   STALE_MS,
   stopQuestion,
@@ -35,6 +42,7 @@ import {
   type Picture,
   type Refusal,
   type Request,
+  type Scene,
 } from "./logic.ts";
 
 const JOIN = "https://foundry.example.net:30000/join";
@@ -117,6 +125,9 @@ test("an unreadable checked_at is left out rather than guessed", () => {
 test("readAnswer tells access failures apart from Foundry's status", () => {
   assert.deepEqual(readAnswer(401, { code: "signed_out" }), { kind: "signed-out" });
   assert.deepEqual(readAnswer(403, { code: "no_access" }), { kind: "denied" });
+  assert.deepEqual(readAnswer(403, { code: "no_access" }, true), { kind: "admin-lost" });
+  assert.deepEqual(readAnswer(401, { code: "signed_out" }, true), { kind: "signed-out" });
+  assert.deepEqual(readAnswer(500, { code: "no_access" }, true), { kind: "unavailable" });
   assert.deepEqual(readAnswer(503, { code: "access_unavailable" }), { kind: "access-failed" });
   assert.deepEqual(readAnswer(503, { code: "not_configured" }), { kind: "not-configured" });
   assert.deepEqual(readAnswer(404, { code: "no_server" }), { kind: "no-server" });
@@ -168,7 +179,50 @@ test("a confirmed state shows the backend's own time", () => {
   assert.equal(d.at, Date.parse("2026-10-14T00:59:58Z"));
 });
 
-test("nothing on the page claims a game is open", () => {
+test("a confirmed no-world reading changes the card, announcement and sharing, even with a saved link", () => {
+  const ready = seen([status("ready"), T0])!;
+  const before = availability(ready, T0)!;
+  const setup = take(ready, status("ready", { checks: { no_world: true } }), T0 + 1)!;
+  const during = availability(setup, T0 + 1)!;
+  const d = describe(during, true, clock);
+  assert.equal(d.label, "Foundry is on. No game is open");
+  assert.equal(d.mark, "on");
+  assert.equal(noGameOpen(during), true);
+  assert.equal(canTellFoundry(during), false);
+  assert.equal(openIsPrimary(during), false);
+  assert.equal(pageTitle(during), "No game open · Foundry · The Lobby");
+  assert.equal(announcement(before, during), "Foundry is on. No game is open.");
+  assert.equal(announcement(during, during), "");
+
+  for (const checks of [{ world: "test-world" }, {}, { no_world: false }, { no_world: "true" }, { NO_WORLD: true }]) {
+    const next = take(setup, status("ready", { checks }), T0 + 2)!;
+    const after = availability(next, T0 + 2)!;
+    assert.equal(announcement(during, after), "Foundry is responding.");
+    assert.equal(noGameOpen(after), false);
+    assert.equal(canTellFoundry(after), true);
+    assert.equal(openIsPrimary(after), true);
+    assert.equal(next.link, JOIN);
+  }
+  const stopping = availability(take(setup, status("stopping", { checks: { no_world: true } }), T0 + 2)!, T0 + 2)!;
+  assert.equal(describe(stopping, true, clock).label, "Foundry is shutting down");
+});
+
+test("a stale no-world reading leaves the fallback link available without sharing", () => {
+  const setup = seen([status("ready", { checks: { no_world: true } }), T0])!;
+  const failed = take(setup, { kind: "unavailable" }, T0 + 1)!;
+  const unknown = take(setup, status("unknown"), T0 + 1)!;
+  for (const p of [setup, failed, unknown]) {
+    const stale = availability(p, T0 + STALE_MS + 1)!;
+    assert.equal(stale.kind, "stale");
+    assert.equal(p.link, JOIN);
+    assert.equal(noGameOpen(stale), false);
+    assert.equal(openIsPrimary(stale), true);
+    assert.equal(canTellFoundry(stale), false);
+    assert.equal(describe(stale, true, clock).stale, true);
+  }
+});
+
+test("a responding join page alone makes no claim that a game is open", () => {
   const d = describe(availability(seen([status("ready"), T0])!, T0)!, true, clock);
   assert.match(d.message, /Whether a game is open yet/);
   const claim = /\bready\b|opens? a game|game is open\b(?! yet)|world is/i;
@@ -414,7 +468,7 @@ test("the address shows the host and port, wrapping only between its parts", () 
 
 // Starting and stopping.
 
-test("only Foundry Admin keeps the count from the latest ready status, even after a failed stop", () => {
+test("only an admin keeps the count from the latest ready status, even after a failed stop", () => {
   const ready = status("ready", { checks: { users: 2 } });
   const admin = take(EMPTY, ready, T0, true)!;
   assert.equal(admin.last?.users, 2);
@@ -446,7 +500,97 @@ const times = (a: Availability, now = EVENING) => {
 const onAdmin = (extra: object, state = "ready", at = EVENING) =>
   availability(take(EMPTY, status(state, extra), at, true)!, at)!;
 
-test("Foundry Admin says when the host came on and when it will stop by itself, each only when the backend does", () => {
+test("only a ready status can name an open campaign", () => {
+  const sixty = "🐉".repeat(60);
+  for (const name of ["A", "The Test Campaign", sixty]) {
+    assert.deepEqual(parseStatus({ state: "ready", checks: { campaign: `  ${name}  ` } }), { state: "ready", campaign: name });
+  }
+  for (const campaign of [
+    "", "  ", null, 42, true, {}, ["One"], "a".repeat(61), sixty + "x",
+    "One\nTwo", "One\t", "\rOne", "\u0000One", "One\u0085", "One\u2028Two", "One\u2029",
+  ]) {
+    assert.deepEqual(parseStatus({ state: "ready", checks: { campaign } }), { state: "ready" });
+  }
+  for (const state of ["stopped", "starting", "stopping", "unresponsive", "unknown"]) {
+    assert.deepEqual(parseStatus({ state, checks: { campaign: "One" } }), { state });
+  }
+  assert.deepEqual(parseStatus({ state: "ready", campaign: "One", checks: { world: "test-world" } }), { state: "ready" });
+  assert.deepEqual(parseStatus({ state: "ready", checks: { no_world: true, campaign: "One" } }), { state: "ready", noWorld: true });
+});
+
+test("the campaign changes only the player's joining advice and leaves admin details in place", () => {
+  const extra = { started_at: STARTED, idle_stop_at: IDLE_STOP, checks: { campaign: "The Test Campaign", users: 0 } };
+  const player = availability(seen([status("ready", extra), EVENING])!, EVENING)!;
+  const admin = onAdmin(extra);
+  for (const [view, isAdmin] of [[player, false], [admin, true]] as const) {
+    const d = describe(view, true, clock, isAdmin);
+    assert.equal(d.campaignLine, "Open now: The Test Campaign");
+    assert.equal(d.label, "Foundry is responding");
+    assert.equal(pageTitle(view, isAdmin), "Responding · Foundry · The Lobby");
+    assert.equal(canTellFoundry(view), true);
+  }
+  assert.equal(describe(player, true, clock).message, "Its join page is answering. Foundry stops by itself after an hour with nobody in it.");
+  assert.deepEqual(hostTimes(player, EVENING), {});
+  assert.equal(describe(admin, true, clock, true).message, "Its join page is answering, so players can open it. Stop Foundry once everyone is done.");
+  assert.deepEqual(times(admin), ["On since 7:02 PM", "Stops by itself around 11:40 PM if nobody joins"]);
+  assert.equal(stopQuestion(admin), `Foundry reports nobody connected. ${question}`);
+  assert.equal(hostTimes(admin, EVENING).connected, "Foundry reports nobody connected.");
+});
+
+test("a stale reading or a failed admin stop hides the campaign and keeps it out of announcements", () => {
+  const picture = seen([status("ready", { checks: { campaign: "First" } }), T0])!;
+  const fresh = availability(picture, T0)!;
+  for (const stale of [
+    availability(picture, T0 + STALE_MS + 1)!,
+    availability(take(picture, readAnswer(503, {}), T0 + 1)!, T0 + 1)!,
+    availability(take(picture, status("unknown"), T0 + 1)!, T0 + 1)!,
+  ]) {
+    for (const admin of [false, true]) {
+      assert.equal(describe(stale, true, clock, admin).campaignLine, undefined);
+      assert.doesNotMatch(announcement(fresh, stale, admin), /First|Open now/);
+      assert.equal(announcement(stale, fresh, admin), "Foundry is responding. Open now: First.");
+    }
+  }
+  const failed = onAdmin({ checks: { stop: "failed", campaign: "First" } });
+  const again = onAdmin({ checks: { stop: "failed", campaign: "Second" } });
+  assert.equal(describe(failed, true, clock, true).campaignLine, undefined);
+  assert.equal(announcement(fresh, failed, true), "Foundry’s stop failed. Press Stop Foundry to try again.");
+  assert.equal(announcement(failed, again, true), "");
+  assert.equal(announcement(again, fresh, true), "Foundry is responding. Open now: First.");
+});
+
+test("the live region announces a new campaign once, even while Foundry stays up", () => {
+  const plain = confirmed("ready");
+  const first = confirmed("ready", { campaign: "First" });
+  const second = confirmed("ready", { campaign: "Second!" });
+  const recheck = onAdmin({ checks: { campaign: "Second!", users: 3 }, join_url: "https://other.example.test/join" });
+  for (const admin of [false, true]) {
+    assert.equal(announcement(null, first, admin), "Foundry is responding. Open now: First.");
+    assert.equal(announcement(plain, first, admin), "Foundry is responding. Open now: First.");
+    assert.equal(announcement(first, second, admin), "Foundry is responding. Open now: Second!");
+    assert.equal(announcement(second, recheck, admin), "");
+    assert.equal(announcement(second, plain, admin), "Foundry is responding.");
+  }
+  assert.notEqual(key(first), key(second));
+  assert.equal(key(second), key(recheck));
+});
+
+test("setup keeps Stop, its question, the idle timer and the priority of a failed stop", () => {
+  const extra = { started_at: STARTED, idle_stop_at: IDLE_STOP, checks: { no_world: true } };
+  const admin = onAdmin(extra);
+  assert.equal(describe(admin, true, clock, true).label, "Foundry is on. No game is open");
+  assert.equal(announcement(null, admin, true), "Foundry is on. No game is open.");
+  assert.equal(control(admin), "stop");
+  assert.equal(stopQuestion(admin), stopQuestion(confirmed("ready")));
+  assert.deepEqual(times(admin), times(onAdmin({ started_at: STARTED, idle_stop_at: IDLE_STOP })));
+  const player = availability(seen([status("ready", extra), EVENING])!, EVENING)!;
+  assert.deepEqual(hostTimes(player, EVENING), {});
+  const failed = onAdmin({ checks: { no_world: true, stop: "failed" } });
+  assert.equal(describe(failed, true, clock, true).label, "Foundry’s stop failed");
+  assert.equal(control(failed), "stop");
+});
+
+test("an admin sees when the host came on and when it will stop by itself, each only when the backend does", () => {
   const since = "On since 7:02 PM";
   const stops = "Stops by itself around 11:40 PM if nobody joins";
   for (const state of ["ready", "unresponsive"]) {
@@ -512,24 +656,57 @@ test("the player page never keeps or says the host's times", () => {
   }
 });
 
-test("the stop question always asks, with a count only for a confirmed ready server", () => {
-  const question = "Is anyone playing or preparing a game in Foundry? Stopping disconnects them.";
-  assert.equal(stopQuestion(confirmed("ready", { users: 2 })), `Foundry reports 2 connected. ${question}`);
-  assert.equal(stopQuestion(confirmed("ready", { users: 1 })), `Foundry reports 1 connected. ${question}`);
-  assert.equal(stopQuestion(confirmed("ready", { users: 0 })), `Foundry reports nobody connected. ${question}`);
-  assert.equal(stopQuestion(confirmed("ready")), question);
-  assert.equal(stopQuestion(confirmed("unresponsive", { users: 2 })), question);
-  const last = confirmed("ready", { users: 2 }).reading;
-  assert.equal(stopQuestion({ kind: "stale", last, cause: "old" }), question);
-  assert.equal(stopQuestion({ kind: "stale", last, cause: "failed" }), question);
-  assert.equal(stopQuestion({ kind: "unavailable", at: T0 }), question);
+const question = "Is anyone playing or preparing a game in Foundry? Stopping disconnects them.";
+
+test("the admin card shows the count before Stop and the question repeats it, even at zero", () => {
+  for (const [users, sentence] of [
+    [2, "Foundry reports 2 connected."],
+    [1, "Foundry reports 1 connected."],
+    [0, "Foundry reports nobody connected."],
+  ] as const) {
+    const a = onAdmin({ checks: { users } });
+    assert.equal(hostTimes(a, EVENING).connected, sentence);
+    assert.equal(control(a), "stop");
+    assert.equal(stopQuestion(a), `${sentence} ${question}`);
+    const player = take(EMPTY, status("ready", { checks: { users } }), EVENING)!;
+    assert.deepEqual(hostTimes(availability(player, EVENING)!, EVENING), {});
+  }
+});
+
+test("the card and stop question drop a missing, invalid or stale count", () => {
+  const before = take(EMPTY, status("ready", { checks: { users: 2 } }), T0, true)!;
+  const next = (answer: ReturnType<typeof readAnswer>) => availability(take(before, answer, T0 + 1, true)!, T0 + 1)!;
+  for (const a of [
+    next(status("ready")),
+    next(status("ready", { checks: { users: -1 } })),
+    next(status("unknown")),
+    next({ kind: "unavailable" }),
+    availability(before, T0 + STALE_MS + 1)!,
+    { kind: "unavailable", at: T0 },
+    confirmed("unresponsive", { users: 2 }),
+  ] as const) {
+    assert.equal(hostTimes(a, T0).connected, undefined);
+    assert.equal(stopQuestion(a), question);
+  }
   assert.equal(stopQuestion(null), question);
 });
 
-test("a count change leaves the card, title and status announcements alone", () => {
+test("only the Responding card shows a count, even when another state carries one", () => {
+  for (const state of ["stopped", "starting", "stopping", "gone"] as const) {
+    assert.equal(hostTimes(confirmed(state, { users: 2 }), T0).connected, undefined, state);
+  }
+  const setup = onAdmin({ checks: { no_world: true, users: 0 } });
+  assert.equal(hostTimes(setup, EVENING).connected, undefined);
+  const failed = onAdmin({ checks: { stop: "failed", users: 2 } });
+  assert.equal(hostTimes(failed, EVENING).connected, undefined);
+  assert.equal(stopQuestion(failed), `Foundry reports 2 connected. ${question}`);
+});
+
+test("a count change leaves the status, controls, title and announcements alone", () => {
   const before = confirmed("ready", { users: 2 });
   for (const after of [confirmed("ready", { users: 0 }), confirmed("ready")]) {
     assert.equal(key(after), key(before));
+    assert.equal(control(after), control(before));
     assert.equal(rechecked(after), "The status hasn’t changed.");
     for (const admin of [true, false]) {
       assert.deepEqual(describe(after, true, clock, admin), describe(before, true, clock, admin));
@@ -572,7 +749,10 @@ test("a refusal is read only for a reason that change can be refused for", () =>
 
 test("the site's own answers to a change are read as they are for a check", () => {
   assert.deepEqual(readChange("stop", 401, { code: "signed_out" }), { kind: "signed-out" });
-  assert.deepEqual(readChange("start", 403, { code: "no_access" }), { kind: "denied" });
+  for (const action of ["start", "stop"] as const) {
+    assert.deepEqual(readChange(action, 403, { code: "no_access" }), { kind: "admin-lost" });
+    assert.deepEqual(readChange(action, 403, { code: "other" }), { kind: "unavailable" });
+  }
   assert.deepEqual(readChange("start", 503, { code: "access_unavailable" }), { kind: "access-failed" });
   assert.deepEqual(readChange("stop", 503, { code: "not_configured" }), { kind: "not-configured" });
   assert.deepEqual(readChange("start", 404, { code: "no_server" }), { kind: "no-server" });
@@ -598,7 +778,7 @@ test("every refusal says what was refused and why, and a change on its way or un
   assert.match(unsureMessage("start"), /Check again/);
 });
 
-test("a stop that failed is read from the backend's checks and kept on Foundry Admin until the backend drops it", () => {
+test("a stop that failed is read from the backend's checks and kept for an admin until the backend drops it", () => {
   const status = parseStatus({ state: "ready", join_url: JOIN, checks: { host: "running", stop: "failed" } });
   assert.equal(status?.stopFailed, true);
   assert.equal(parseStatus({ state: "ready", join_url: JOIN, checks: { stop: "succeeded" } })?.stopFailed, undefined);
@@ -631,7 +811,7 @@ test("a failed stop is only shown while the server is on", () => {
   assert.equal(control(availability(p, T0)), "stop");
 });
 
-test("a failed stop is Foundry Admin's alone: the player page never shows or says it", () => {
+test("a player never sees or hears a failed stop", () => {
   // Players can't start or stop Foundry, so it is nothing they can act on.
   for (const [state, said] of [
     ["ready", "Foundry is responding."],
@@ -649,7 +829,6 @@ test("a failed stop is Foundry Admin's alone: the player page never shows or say
   }
 });
 
-// Foundry Admin speaks to the Member who starts and stops Foundry, not to players.
 
 const PLAYER_WORDS = /no game to join|you’ll see in Foundry|message Craig|message him|You can still try opening it/;
 
@@ -670,7 +849,7 @@ test("the player page keeps its own words for every confirmed state, and says wh
   }
 });
 
-test("Foundry Admin says what each confirmed state means for the Member who starts and stops it", () => {
+test("an admin sees what each confirmed state means for the Member who starts and stops it", () => {
   const words = {
     ready: "Its join page is answering, so players can open it. Stop Foundry once everyone is done.",
     stopped: "Players can’t open it until you start it.",
@@ -690,48 +869,116 @@ test("Foundry Admin says what each confirmed state means for the Member who star
   }
 });
 
-test("on Foundry Admin a failed stop is a state of its own, not a healthy Responding", () => {
+test("a failed stop is a state of its own for an admin", () => {
   for (const state of ["ready", "unresponsive"] as const) {
     const a = availability(take(EMPTY, status(state, { checks: { stop: "failed" } }), T0, true)!, T0)!;
     const d = describe(a, true, clock, true);
     assert.equal(d.label, "Foundry’s stop failed", state);
     assert.equal(d.mark, "problem", state);
-    assert.equal(d.lit, false, state);
+    assert.equal(d.scene.lit, false, state);
     assert.equal(
       d.message,
       "A stop sent earlier didn’t finish, so Foundry’s server is still on. Craig has been alerted. Press Stop Foundry to try again.",
       state,
     );
-    assert.equal(pageTitle(a, true), "Stop failed · Foundry Admin · The Lobby", state);
+    assert.equal(pageTitle(a, true), "Stop failed · Foundry · The Lobby", state);
     assert.equal(announcement(confirmed(state), a, true), "Foundry’s stop failed. Press Stop Foundry to try again.", state);
     // Stop Foundry is still what the card offers.
     assert.equal(control(a), "stop", state);
   }
 });
 
-test("the tabletop's lamp is lit only while Foundry is confirmed responding", () => {
-  assert.equal(describe(confirmed("ready"), true, clock).lit, true);
-  assert.equal(describe(confirmed("ready"), true, clock, true).lit, true);
-  for (const state of ["stopped", "starting", "stopping", "unresponsive", "gone"] as const) {
-    assert.equal(describe(confirmed(state), true, clock, true).lit, false, state);
+test("the table follows the words for both roles and only its light goes out on a stale answer", () => {
+  const bare = { table: "bare", pieces: false, lit: false };
+  const ready = { table: "set", pieces: true, lit: true };
+  const dark = { table: "set", pieces: false, lit: false };
+  const setup = { table: "set", pieces: false, lit: true };
+  const half = { table: "half", pieces: false, lit: false };
+  assert.deepEqual(BARE_TABLE, bare);
+  for (const admin of [false, true]) {
+    assert.deepEqual(describe({ kind: "unavailable", at: T0 }, true, clock, admin).scene, bare);
+    for (const [answer, expected] of [
+      [readAnswer(404, { code: "no_server" }), bare],
+      [status("stopped"), { table: "packed", pieces: false, lit: false }],
+      [status("starting"), half],
+      [status("stopping"), half],
+      [status("ready"), ready],
+      [status("ready", { checks: { no_world: true } }), setup],
+      [status("unresponsive"), dark],
+      [status("ready", { checks: { stop: "failed" } }), admin ? dark : ready],
+      [status("ready", { checks: { no_world: true, stop: "failed" } }), admin ? dark : setup],
+      [status("unresponsive", { checks: { stop: "failed" } }), dark],
+    ] as const) {
+      const picture = take(EMPTY, answer, T0, admin)!;
+      const fresh = availability(picture, T0)!;
+      assert.deepEqual(describe(fresh, true, clock, admin).scene, expected);
+      for (const stale of [
+        availability(picture, T0 + STALE_MS + 1)!,
+        availability(take(picture, readAnswer(503, {}), T0 + 1, admin)!, T0 + 1)!,
+      ]) {
+        assert.deepEqual(describe(stale, true, clock, admin).scene, { ...expected, lit: false });
+      }
+    }
   }
-  const stale = availability(seen([status("ready"), T0], [readAnswer(503, {}), T0])!, T0)!;
-  assert.equal(describe(stale, true, clock).lit, false);
 });
 
-test("Foundry Admin's tab title leads with the state too", () => {
-  assert.equal(pageTitle(confirmed("stopped"), true), "Stopped · Foundry Admin · The Lobby");
-  assert.equal(pageTitle(confirmed("unresponsive"), true), "Not answering · Foundry Admin · The Lobby");
+test("the checking table is bare and each distinct scene has its own decorative drawing", async () => {
+  const { module: art } = await runnerImport(import.meta.dirname + "/art.tsx");
+  const draw = (scene: Scene | null) => renderToStaticMarkup(createElement(art.Tabletop, { scene }));
+  const scenes: Scene[] = [
+    BARE_TABLE,
+    { table: "packed", pieces: false, lit: false },
+    { table: "half", pieces: false, lit: false },
+    { table: "set", pieces: false, lit: false },
+    { table: "set", pieces: false, lit: true },
+    { table: "set", pieces: true, lit: false },
+    { table: "set", pieces: true, lit: true },
+  ];
+  assert.equal(draw(null), draw(BARE_TABLE));
+  assert.equal(new Set(scenes.map(draw)).size, scenes.length);
+  for (const scene of scenes) {
+    const svg = draw(scene);
+    assert.match(svg, /<svg [^>]*aria-hidden="true"/);
+    assert.match(svg, /<svg [^>]*focusable="false"/);
+    assert.equal(svg.includes("var(--custard)"), scene.lit);
+    assert.doesNotMatch(svg, /--coral|<image|href=/);
+  }
 });
 
-test("unavailable on Foundry Admin never points at an Open Foundry the page doesn't have", () => {
+test("arrival, folding and lighting each play once, only when visible and wanted", () => {
+  const visible = { reduced: false, hidden: false, onScreen: true };
+  const still = { settle: false, hinge: false, brighten: false };
+  const packed: Scene = { table: "packed", pieces: false, lit: false };
+  const half: Scene = { table: "half", pieces: false, lit: false };
+  const set: Scene = { table: "set", pieces: true, lit: true };
+  assert.deepEqual(sceneMoves(null, BARE_TABLE, visible), { ...still, settle: true });
+  assert.deepEqual(sceneMoves(null, set, visible), { ...still, settle: true, brighten: true });
+  assert.deepEqual(sceneMoves(packed, half, visible), { ...still, hinge: true });
+  assert.deepEqual(sceneMoves(half, set, visible), { ...still, hinge: true, brighten: true });
+  assert.deepEqual(sceneMoves(set, half, visible), { ...still, hinge: true });
+  assert.deepEqual(sceneMoves(half, packed, visible), { ...still, hinge: true });
+  assert.deepEqual(sceneMoves(set, { ...set }, visible), still);
+  assert.deepEqual(sceneMoves(set, { ...set, lit: false }, visible), still);
+  assert.deepEqual(sceneMoves(set, { ...set, pieces: false }, visible), still);
+  assert.deepEqual(sceneMoves({ ...set, lit: false }, set, visible), { ...still, brighten: true });
+  for (const off of [{ reduced: true }, { hidden: true }, { onScreen: false }]) {
+    assert.deepEqual(sceneMoves(null, set, { ...visible, ...off }), still);
+    assert.deepEqual(sceneMoves(half, set, { ...visible, ...off }), still);
+  }
+});
+
+test("an admin's tab title still leads with the state", () => {
+  assert.equal(pageTitle(confirmed("stopped"), true), "Stopped · Foundry · The Lobby");
+  assert.equal(pageTitle(confirmed("unresponsive"), true), "Not answering · Foundry · The Lobby");
+});
+
+test("a failed status check still offers the link to players and admins", () => {
   const tried: Availability = { kind: "unavailable", at: T0 };
   assert.equal(
     describe(tried, true, clock, true).message,
-    "That doesn’t mean it’s down. Players can still try opening it from Foundry’s page.",
+    "That doesn’t mean it’s down. You can still try opening it.",
   );
   assert.equal(describe(tried, false, clock, true).message, "That doesn’t mean it’s down. Try checking again in a moment.");
-  // The player page keeps its own words.
   assert.equal(describe(tried, true, clock).message, "That doesn’t mean it’s down. You can still try opening it.");
 });
 
@@ -805,9 +1052,25 @@ test("a refusal's notice goes with the next answer, and a change with no answer 
   }
 });
 
-test("Foundry Admin's clock tells two checks in the same minute apart", () => {
+test("an admin's clock tells two checks in the same minute apart", () => {
   assert.equal(when(T0 + 5_000, T0, "en-US", "UTC", true), "at 1:00:05 AM");
   assert.equal(when(T0 - 24 * 60 * 60_000, T0, "en-US", "UTC", true), "on Tuesday at 1:00:00 AM");
   // The player page keeps the minute.
   assert.equal(when(T0 + 5_000, T0, "en-US", "UTC"), "at 1:00 AM");
+});
+
+test("losing admin access keeps the way in and forgets admin details even if the next check fails", () => {
+  const reading = status("ready", {
+    checks: { stop: "failed", users: 0 }, started_at: "2026-10-14T00:45:00Z", idle_stop_at: "2026-10-14T01:45:00Z",
+  });
+  const admin = take(EMPTY, reading, T0, true)!;
+  assert.match(stopQuestion(availability(admin, T0)), /nobody connected/);
+  const player = playerPicture(admin);
+  assert.equal(player.link, JOIN);
+  const a = availability(player, T0)!;
+  assert.equal(describe(a, true, clock).label, "Foundry is responding");
+  assert.deepEqual(hostTimes(a, T0), {});
+  assert.doesNotMatch(stopQuestion(a), /connected/);
+  const stale = availability(take(player, { kind: "unavailable" }, T0 + 1)!, T0 + 1)!;
+  assert.equal(describe(stale, true, clock, true).label, "Foundry was responding");
 });

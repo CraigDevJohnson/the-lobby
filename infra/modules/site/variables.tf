@@ -56,9 +56,9 @@ variable "zip_path" {
 }
 
 variable "reserved_concurrent_executions" {
-  description = "Concurrency cap on the site's Lambda, the cost brake from ADR 0002."
+  description = "Maximum concurrent executions of the site's Lambda in this environment, the cost brake from ADR 0002."
   type        = number
-  default     = 5
+  default     = 10
 }
 
 variable "log_retention_days" {
@@ -216,6 +216,33 @@ variable "foundry_join_url" {
   validation {
     condition     = var.foundry_join_url == "" || (can(regex("^https://[A-Za-z0-9.-]+(:[1-9][0-9]{0,4})?/join$", var.foundry_join_url)) && try(tonumber(regex(":([0-9]+)/join$", var.foundry_join_url)[0]) <= 65535, true))
     error_message = "foundry_join_url must be exactly https://host[:port]/join, with no credentials, query or fragment, or empty."
+  }
+}
+
+variable "foundry_campaigns" {
+  description = "Optional JSON object mapping private Foundry world IDs to campaign names for Members with Foundry access."
+  type        = string
+  sensitive   = true
+  default     = ""
+
+  # jsondecode keeps only the last value for each key. A flat string map
+  # has exactly two JSON strings per entry, counting escaped quotes correctly.
+  validation {
+    condition = var.foundry_campaigns == "" || try(
+      contains(range(1, 17), length(keys(jsondecode(var.foundry_campaigns)))) &&
+      length(regexall("\"([^\"\\\\]|\\\\.)*\"", var.foundry_campaigns)) == 2 * length(jsondecode(var.foundry_campaigns)) &&
+      # jsondecode replaces lone UTF-16 surrogates. Skip literal backslashes
+      # and complete pairs, then reject any half the server would refuse.
+      length(regexall("(?i)\\\\ud[89a-f]", replace(
+        replace(var.foundry_campaigns, "\\\\", " "),
+        "/(?i)\\\\ud[89ab]..\\\\ud[c-f]../", " "
+      ))) == 0 &&
+      alltrue([for id, name in jsondecode(var.foundry_campaigns) :
+        can(regex("^[a-z0-9][a-z0-9-]{0,63}$", id)) && name == tostring(name) &&
+        can(regex("^.{1,60}$", trimspace(name))) && !can(regex("[\\p{Cc}\\p{Zl}\\p{Zp}]", name))
+      ]), false
+    )
+    error_message = "foundry_campaigns must be empty or a JSON object with 1 to 16 distinct world IDs and a single-line name of 1 to 60 characters for each."
   }
 }
 

@@ -20,7 +20,9 @@ import {
   type Browse,
   type Tag,
 } from "./browse";
-import { MovingRows } from "./Moves";
+import { HeldString } from "./art";
+import { rowMove, type RowOutcome, type RowCue, type RowMove } from "./motion";
+import { MovingRows, useOneShot, useRowMove } from "./Moves";
 import { canChangePurchase, canHold, holdEnd, isOwnPersonalList, unitsLeft, type Outcome } from "./purchases";
 import { forgetVisit, markOne, remaining, rememberVisit, returnedFromStore, type StoreVisit } from "./storeVisit";
 import { WishImage } from "./WishImage";
@@ -51,13 +53,14 @@ export const activeListFull = "The active list is full. Make room before putting
 
 export const wishHeadingID = (wishID: string) => `wish-heading-${wishID}`;
 
-function PurchaseSummary({ wish }: { wish: Wish }) {
+function PurchaseSummary({ wish, move }: { wish: Wish; move?: RowMove }) {
+  const mark = useRowMove(move);
   const quantity = wish.quantity ?? 1;
   const { purchase } = wish;
   if (purchase?.purchased) {
     return (
       <>
-        <p className="wish-purchased">Purchased</p>
+        <p ref={mark} className="wish-purchased">Purchased</p>
         {quantity > 1 && <p>Quantity: {quantity}</p>}
         {quantity > 1 && purchase.yours > 0 && <p>You marked {purchase.yours}.</p>}
       </>
@@ -68,20 +71,23 @@ function PurchaseSummary({ wish }: { wish: Wish }) {
   return (
     <>
       {quantity > 1 && <p>{purchase.total} of {quantity} purchased{purchase.yours > 0 && `, ${purchase.yours} by you`}</p>}
-      <HoldSummary purchase={purchase} quantity={quantity} />
+      <HoldSummary purchase={purchase} quantity={quantity} ref={mark} />
     </>
   );
 }
 
 // Held units are told apart from purchased ones, and who holds them is never
 // said: only the end of the reader's own hold.
-function HoldSummary({ purchase, quantity }: { purchase: Purchase; quantity: number }) {
+function HoldSummary({ purchase, quantity, ref }: { purchase: Purchase; quantity: number; ref: Ref<HTMLParagraphElement> }) {
   const { held = 0, holdEnds } = purchase;
   if (held === 0) return null;
   const others = held - (holdEnds ? 1 : 0);
   return (
-    <p className="wish-held">
-      {holdEnds ? <>Held for you until <time dateTime={holdEnds.toISOString()}>{holdEnd(holdEnds)}</time>.</> : quantity === 1 ? "On hold for now." : `${held} on hold for now.`}
+    <p ref={ref} className="wish-held">
+      <HeldString />
+      {holdEnds ? (
+        <>Held for you until <span className="wish-deadline"><time dateTime={holdEnds.toISOString()}>{holdEnd(holdEnds)}</time>.</span></>
+      ) : quantity === 1 ? "On hold for now." : `${held} on hold for now.`}
       {holdEnds && others > 0 && ` ${others} more on hold.`}
     </p>
   );
@@ -330,8 +336,10 @@ function BrowseControls({ wishes, shown, browse, search, onChange }: {
 }
 
 // Actions is left out when the wish has none, so no empty row of controls is drawn.
-export function WishItem({ wish, added, problem, problemRef, headingLevel: Heading = "h3", focusableHeadingID, productLinkID = `link-${wish.id}`, onStore, actions }: {
+export function WishItem({ wish, received = false, move, added, problem, problemRef, headingLevel: Heading = "h3", focusableHeadingID, productLinkID = `link-${wish.id}`, onStore, actions }: {
   wish: Wish;
+  received?: boolean;
+  move?: RowMove;
   added?: Date;
   problem?: string;
   problemRef?: Ref<HTMLParagraphElement>;
@@ -345,13 +353,13 @@ export function WishItem({ wish, added, problem, problemRef, headingLevel: Headi
     if (!event.defaultPrevented && !event.altKey && (event.button === 0 || event.button === 1)) onStore?.();
   }
   return (
-    <li className="wish-item">
+    <li className={received ? "wish-item" : "wish-item wish-gift-tag wish-tag-shape"}>
       {wish.image && <WishImage src={wish.image} />}
       <div className="wish-item-copy">
         <Heading id={focusableHeadingID} className={focusableHeadingID ? "wish-found-heading" : undefined} tabIndex={focusableHeadingID ? -1 : undefined}>
           {wish.title}
         </Heading>
-        <PurchaseSummary wish={wish} />
+        <PurchaseSummary wish={wish} move={move} />
         <WishTags wish={wish} />
         {added && (
           <p className="wish-added">
@@ -473,6 +481,7 @@ export function ReceivedWishes({ wishes, busy, editing, slot }: {
           <WishItem
             key={wish.id}
             wish={wish}
+            received
             actions={editing && (
               <>
                 {restore && (
@@ -515,9 +524,9 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
   headingLevel?: HeadingLevel;
   foundWishID?: string;
   returned: string | null;
-  onPurchase?: (wish: Wish, change: PurchaseChange) => Promise<Outcome>;
+  onPurchase?: (wish: Wish, change: PurchaseChange) => Promise<RowOutcome>;
   // Offered where onPurchase is, and only on a list the page knows by its ID.
-  onHold?: (wish: Wish, action: HoldAction) => Promise<Outcome>;
+  onHold?: (wish: Wish, action: HoldAction) => Promise<RowOutcome>;
   editing?: Editing;
   slot?: Slot;
 }) {
@@ -548,6 +557,7 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
   const [pending, setPending] = useState("");
   const [done, setDone] = useState("");
   const [failed, setFailed] = useState<Failed | null>(null);
+  const [cue, setCue] = useOneShot<RowCue>();
   const search = useRef<HTMLInputElement>(null);
   const focusAfterChange = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -579,7 +589,7 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
   // One change at a time across every row, so a sibling row can't race it.
   const locked = busy || pending !== "";
 
-  async function act(wish: Wish, send: () => Promise<Outcome>, focusId: string) {
+  async function act(wish: Wish, send: () => Promise<RowOutcome>, focusId: string) {
     if (locked) return;
     setPending(wish.id);
     setDone("");
@@ -593,6 +603,7 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
       return;
     }
     setDone(outcome.message);
+    if (outcome.move) setCue({ listKey: listInstanceID, wishID: wish.id, move: outcome.move });
   }
 
   function purchaseControls(wish: Wish, buy: NonNullable<typeof onPurchase>) {
@@ -728,6 +739,7 @@ export function WishCollection({ wishes, quiet = false, busy = false, board = fa
     <WishItem
       key={wish.id}
       wish={wish}
+      move={rowMove(cue, listInstanceID, wish.id)}
       added={wish.addedAt}
       problem={failed?.id === wish.id ? failed.message : ""}
       problemRef={refusal}

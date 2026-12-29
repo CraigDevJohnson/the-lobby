@@ -175,7 +175,12 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
   // so it holds the World if the section comes back.
   const leave = (world: string) => {
     left.set(world, started);
-    close(world);
+    const state = current(world);
+    change(world, {
+      read: UNREAD,
+      review: state.review.step === "restoring" ? state.review : IDLE,
+      sent: restoreView(state).held ? state.sent : null,
+    });
   };
 
   const restore = async (world: string): Promise<Sent | null> => {
@@ -185,6 +190,13 @@ export function createRestoreRequests(show: (restores: Restores) => void, onLost
     const requestId = ++started;
     change(world, { review: { step: "restoring", backup } });
     const answer = await sendRestore(world, backup.name);
+    if (gone(world, requestId)) {
+      // Keep the hold for a restore the server accepted, but wait for a
+      // new visit with access to ask for its result.
+      const sent = answer === "accepted" ? { backup, answer, requestId, previousReceipt: list?.receipt ?? null } as const : null;
+      change(world, { review: IDLE, sent });
+      return null;
+    }
     if (lostAccess(answer)) {
       change(world, { review: IDLE });
       onLost(answer);

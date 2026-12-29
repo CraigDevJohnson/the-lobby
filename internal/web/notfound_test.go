@@ -12,6 +12,8 @@ import (
 	"testing/fstest"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 )
 
 func notFoundRouter() http.Handler {
@@ -43,6 +45,12 @@ func TestAPageAddressWithASlashOrTheWrongCaseGoesToThePage(t *testing.T) {
 		"/Account/":                      "/account",
 		"/Minecraft/Admin/":              "/minecraft/admin",
 		"/Foundry/":                      "/foundry",
+		"/lobby/":                        "/lobby",
+		"/Lobby":                         "/lobby",
+		"/Lobby/?signin=failed":          "/lobby?signin=failed",
+		"/vip/":                          "/vip",
+		"/VIP":                           "/vip",
+		"/VIP/?a=1&a=2":                  "/vip?a=1&a=2",
 		"/lobby/ADMIN":                   "/lobby/admin",
 		"/Wish/":                         "/wish",
 		"/admin/":                        "/admin",
@@ -70,15 +78,16 @@ func TestNoAddressMakesTheRedirectLeaveTheSite(t *testing.T) {
 		`/\evil.example`, `/\evil.example/`, `/%5Cevil.example/`, "/%5cevil.example", `/\\evil.example`,
 		"/soccer/..//evil.example/", "/soccer/%2e%2e/%2fevil.example/", "/https://evil.example/", "/@evil.example/",
 		"/soccer/?x=//evil.example", "/Soccer/?//evil.example", "/%09/evil.example/", "/.//evil.example/",
+		"/?//evil.example/", "/?@evil.example/", "/vip?//evil.example/", "/vip?next=https://evil.example/", "/Lobby/?//evil.example/",
 	} {
 		rec := ask(h, http.MethodGet, target)
 		loc := rec.Header().Get("Location")
 		u, err := url.Parse(loc)
-		if rec.Code == http.StatusPermanentRedirect {
+		if rec.Code == http.StatusPermanentRedirect || rec.Code == http.StatusSeeOther {
 			if err != nil || u.Host != "" || u.Scheme != "" || !strings.HasPrefix(loc, "/") || strings.HasPrefix(loc, "//") || strings.Contains(loc, `\`) {
 				t.Errorf("%s redirects to %q, which a browser could read as another site", target, loc)
 			}
-			if p := u.Path; p != "/soccer" && p != "/" {
+			if p := u.Path; p != "/soccer" && p != "/" && p != "/lobby" {
 				t.Errorf("%s redirects to %q, which is not a known page", target, loc)
 			}
 			continue
@@ -175,9 +184,15 @@ func TestEveryPageAddressIsSentOrLeftOutOnPurpose(t *testing.T) {
 			t.Errorf("%s: it must be in pagePaths in internal/web/ui.go or on the left-out list here, not both and not neither", path)
 		}
 	}
+	// A bookmarked Tool address may now point at another Tool's page.
+	for _, tool := range tools.All {
+		if tool.Redirect != "" && seen[tool.Redirect] {
+			seen[tool.Path] = true
+		}
+	}
 	for path := range pagePaths {
 		if !seen[path] {
-			t.Errorf("%s is in pagePaths but is not a path in web/src/pages.ts", path)
+			t.Errorf("%s is in pagePaths but neither serves nor redirects to a page in web/src/pages.ts", path)
 		}
 	}
 }

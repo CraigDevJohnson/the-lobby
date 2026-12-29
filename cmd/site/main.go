@@ -11,6 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -26,7 +27,10 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/profile"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
 	"github.com/CraigDevJohnson/the-lobby/internal/tools"
+	"github.com/CraigDevJohnson/the-lobby/internal/wish"
 )
+
+var errRekeyNeeded = errors.New("old wish buyer keys remain")
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
@@ -35,7 +39,9 @@ func main() {
 
 	if len(os.Args) > 1 {
 		if err := runCommand(ctx, cfg, os.Args[1:]); err != nil {
-			fmt.Fprintln(os.Stderr, "error:", err)
+			if !errors.Is(err, errRekeyNeeded) {
+				fmt.Fprintln(os.Stderr, "error:", err)
+			}
 			os.Exit(1)
 		}
 		return
@@ -100,7 +106,10 @@ const usage = `usage:
                                        GATEWAY_ROOT_CA_PEM, or the certificate file named
   site profile adult [--out FILE] [--ca-file FILE]
                                        write the adult iPhone profile from ADULTS_DOH_URL and
-                                       GATEWAY_ROOT_CA_PEM, or the certificate file named`
+                                       GATEWAY_ROOT_CA_PEM, or the certificate file named
+  site wish rekey [--check]            move current Members' Wish Lists purchase marks and holds
+                                       to keyed buyer keys (--check writes nothing and exits 1
+                                       when anything would move)`
 
 func runCommand(ctx context.Context, cfg app.Config, args []string) error {
 	if len(args) < 2 {
@@ -115,6 +124,8 @@ func runCommand(ctx context.Context, cfg app.Config, args []string) error {
 		return memberCommand(ctx, st, args[1:])
 	case "profile":
 		return profileCommand(cfg, args[1:])
+	case "wish":
+		return wishCommand(ctx, cfg, args[1:], os.Stdout)
 	}
 	return fmt.Errorf("%s", usage)
 }
@@ -248,5 +259,69 @@ func profileCommand(cfg app.Config, args []string) error {
 		return err
 	}
 	fmt.Printf("wrote %s (%d bytes)\n", *out, len(data))
+	return nil
+}
+
+func wishCommand(ctx context.Context, cfg app.Config, args []string, out io.Writer) error {
+	if len(args) < 1 || args[0] != "rekey" {
+		return fmt.Errorf("%s", usage)
+	}
+	flags := flag.NewFlagSet("site wish rekey", flag.ContinueOnError)
+	check := flags.Bool("check", false, "print what would move without writing, and exit 1 when anything would")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("%s", usage)
+	}
+	buyerKey, err := app.WishBuyerKey(cfg)
+	if err != nil {
+		return err
+	}
+	if buyerKey == nil {
+		return errors.New("site wish rekey needs WISH_PARAMETERS or WISH_BUYER_KEY")
+	}
+	st, err := app.NewStore(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	return rekeyWishLists(ctx, st, buyerKey, *check, out)
+}
+
+func rekeyWishLists(ctx context.Context, st store.Store, buyerKey func(context.Context) (wish.Secret, error), check bool, out io.Writer) error {
+	if buyerKey == nil {
+		return errors.New("site wish rekey needs WISH_PARAMETERS or WISH_BUYER_KEY")
+	}
+	secret, err := buyerKey(ctx)
+	if err != nil {
+		return err
+	}
+	fixed := func(context.Context) (wish.Secret, error) { return secret, nil }
+	all, err := st.ListMembers(ctx)
+	if err != nil {
+		return err
+	}
+	keys := make(map[string]string, len(all))
+	for _, m := range all {
+		b, err := wish.MemberBuyer(ctx, fixed, m)
+		if err != nil {
+			return err
+		}
+		keys[b.Old] = b.Key
+	}
+	res, err := st.RekeyWishLists(ctx, keys, !check)
+	if err != nil {
+		return err
+	}
+	if check {
+		fmt.Fprintf(out, "lists read: %d\nlists to change: %d\nunits to move: %d\nholds to move: %d\nunknown units: %d\nunknown holds: %d\n",
+			res.ListsRead, res.ListsChanged, res.UnitsMoved, res.HoldsMoved, res.UnknownUnits, res.UnknownHolds)
+		if res.ListsChanged > 0 || res.UnitsMoved > 0 || res.HoldsMoved > 0 {
+			return errRekeyNeeded
+		}
+		return nil
+	}
+	fmt.Fprintf(out, "lists read: %d\nlists changed: %d\nunits moved: %d\nholds moved: %d\nunknown units: %d\nunknown holds: %d\n",
+		res.ListsRead, res.ListsChanged, res.UnitsMoved, res.HoldsMoved, res.UnknownUnits, res.UnknownHolds)
 	return nil
 }

@@ -311,7 +311,15 @@ func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path stri
 	return t.relay(w, res)
 }
 
-var errNotConnected = errors.New("SOCCER_BACKEND_URL is unset")
+type backendRequestError string
+
+func (e backendRequestError) Error() string { return string(e) }
+
+const errNotConnected backendRequestError = "SOCCER_BACKEND_URL is unset"
+
+func statusText(code int) string {
+	return fmt.Sprintf("%d %s", code, http.StatusText(code))
+}
 
 // Ping asks the backend's GET /healthz, which answers 204, for Lobby Admin's
 // Site card. do reads the asking request only for its context and its app's
@@ -371,11 +379,11 @@ func (t *Tool) do(r *http.Request, method, path string, body []byte) (*http.Resp
 	// AWS, not the backend, answers these when the signature is refused.
 	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
 		res.Body.Close()
-		return nil, errors.New("the backend refused the site's request: " + res.Status)
+		return nil, backendRequestError("the backend refused the site's request: " + statusText(res.StatusCode))
 	}
 	if res.StatusCode >= 300 && res.StatusCode < 400 {
 		res.Body.Close()
-		return nil, errors.New("the backend answered with a redirect: " + res.Status)
+		return nil, backendRequestError("the backend answered with a redirect: " + statusText(res.StatusCode))
 	}
 	return res, nil
 }

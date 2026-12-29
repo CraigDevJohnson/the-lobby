@@ -3,11 +3,10 @@ import { renderToString } from "react-dom/server";
 import { Account } from "./Account";
 import { App } from "./App";
 import { FamilyDevices } from "./Devices";
-import { Foundry, FoundryAdmin } from "./foundry/Foundry";
+import { Foundry } from "./foundry/Foundry";
 import { NotFound } from "./NotFound";
-import { MinecraftAdmin } from "./minecraft/Admin";
+import { Minecraft } from "./minecraft/Minecraft";
 import { LobbyAdmin } from "./lobby/Admin";
-import { Launcher } from "./minecraft/Launcher";
 import type { Page } from "./pages";
 import { Privacy } from "./Privacy";
 import { SignedOut } from "./SignedOut";
@@ -27,10 +26,9 @@ const screens: Record<Page, ReactNode> = {
   "not-found": <NotFound />,
   privacy: <Privacy />,
   soccer: <LetsPlanSoccer />,
-  minecraft: <Launcher />,
-  "minecraft-admin": <MinecraftAdmin />,
+  minecraft: <Minecraft initial="worlds" />,
+  "minecraft-admin": <Minecraft initial="admin" />,
   foundry: <Foundry />,
-  "foundry-admin": <FoundryAdmin />,
   "lobby-admin": <LobbyAdmin />,
   wish: <WishLists />,
   "wish-shared": <SharedWishList />,

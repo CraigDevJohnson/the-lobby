@@ -2,9 +2,11 @@
 // grants. The site checks the Member's access first, then asks the Foundry
 // backend; every status shown on the page comes from there, and so does the
 // answer to a start or stop.
+import { readerOf } from "../me.ts";
+import { accessCheck, pageRead, type Reply } from "../pageReads.ts";
 import { readAnswer, readChange, type Answer, type Change, type ChangeAnswer } from "./logic.ts";
 
-export async function fetchJSON(path: string, init?: RequestInit): Promise<{ status: number; body: unknown } | null> {
+export async function fetchJSON(path: string, init: RequestInit): Promise<{ status: number; body: unknown } | null> {
   let res: Response;
   try {
     res = await fetch(`/api/foundry${path}`, {
@@ -24,25 +26,54 @@ export async function fetchJSON(path: string, init?: RequestInit): Promise<{ sta
   return { status: res.status, body };
 }
 
-// Foundry Admin reads the status through its own route, which needs the
-// foundry-admin grant, so a Member without it is told so there.
-export async function getStatus(admin = false): Promise<Answer> {
-  const res = await fetchJSON(admin ? "/admin/server" : "/server", { signal: AbortSignal.timeout(12_000) });
-  return res ? readAnswer(res.status, res.body) : { kind: "unavailable" };
+export async function getStatus(admin = false, signal?: AbortSignal): Promise<Answer> {
+  const res = await pageRead(admin ? "/api/foundry/admin/server" : "/api/foundry/server", { signal });
+  return res ? readAnswer(res.status, res.body, admin) : { kind: "unavailable" };
 }
 
-// holdsFoundryAdmin says whether the signed-in Member also holds
-// foundry-admin, so the player page can point them to where Foundry is
-// started. Any failure is a no: the link is a shortcut, never the only way.
-export async function holdsFoundryAdmin(): Promise<boolean> {
-  try {
-    const res = await fetch("/api/me", { credentials: "same-origin", headers: { Accept: "application/json" } });
-    if (!res.ok) return false;
-    const me = (await res.json()) as { role?: unknown; tools?: unknown };
-    return me.role === "member" && Array.isArray(me.tools) && me.tools.includes("foundry-admin");
-  } catch {
-    return false;
+// A saved admin grant need not include the player grant. Only the latter
+// opens the recap. A failed identity read settles neither grant.
+export type Access = { email: string | null; player: boolean; admin: boolean } | null;
+
+function grants(reply: Reply): Access {
+  const me = readerOf(reply);
+  if (!me) return null;
+  if (me.role === "visitor") return { email: null, player: false, admin: false };
+  const holds = (id: string) => me.tools?.includes(id) ?? false;
+  return { email: me.email, player: holds("foundry"), admin: holds("foundry-admin") };
+}
+
+// A refusal can overtake a tab return. An older /api/me must never put
+// the controls back after the server has refused them.
+export function foundryAccess(show: (next: Access, previous: Access | undefined) => void) {
+  let current: Access | undefined;
+  let latest = 0;
+  function publish(next: Access) {
+    const previous = current;
+    current = next;
+    show(next, previous);
   }
+  return {
+    async check(returned = false) {
+      const id = ++latest;
+      const take = (reply: Reply) => {
+        if (id !== latest) return false;
+        const held = grants(reply);
+        publish(held);
+        return held !== null;
+      };
+      if (returned) await accessCheck("/api/me", take);
+      else take(await pageRead("/api/me"));
+    },
+    lost() {
+      if (!current?.admin) return;
+      latest++;
+      publish({ ...current, admin: false });
+    },
+    cancel() {
+      latest++;
+    },
+  };
 }
 
 async function change(of: Change, body?: string): Promise<ChangeAnswer> {

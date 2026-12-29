@@ -19,7 +19,6 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/invite"
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
 	"github.com/CraigDevJohnson/the-lobby/internal/store"
-	"github.com/CraigDevJohnson/the-lobby/internal/tools"
 	"github.com/CraigDevJohnson/the-lobby/internal/web"
 )
 
@@ -523,7 +522,10 @@ func TestAGrantChangesOneToolAndKeepsTheRest(t *testing.T) {
 // reverse. That Tool can't be taken while the admin Tool is held, and stays
 // when the admin Tool is taken (#356).
 func TestAnAdminToolBringsItsTool(t *testing.T) {
-	for _, c := range []struct{ admin, tool string }{{"minecraft-admin", "minecraft"}, {"foundry-admin", "foundry"}} {
+	for _, c := range []struct{ admin, tool, line string }{
+		{"minecraft-admin", "minecraft", "- Minecraft Launcher: https://next.example.com/minecraft (you can also manage it on its Admin tab)"},
+		{"foundry-admin", "foundry", "- Foundry: https://next.example.com/foundry (you can also start and stop it)"},
+	} {
 		t.Run(c.admin, func(t *testing.T) {
 			s := newSite(t)
 			ctx := context.Background()
@@ -547,10 +549,8 @@ func TestAnAdminToolBringsItsTool(t *testing.T) {
 				t.Fatalf("add: %d %v", code, body)
 			}
 			holds("new@example.com", c.tool, c.admin)
-			for _, tool := range tools.All {
-				if (tool.ID == c.admin || tool.ID == c.tool) && !strings.Contains(o.emails[0].Body, "- "+tool.Name+": ") {
-					t.Errorf("the invite leaves out %s:\n%s", tool.Name, o.emails[0].Body)
-				}
+			if len(o.emails) != 1 || !strings.Contains(o.emails[0].Body, c.line+"\n") || strings.Count(o.emails[0].Body, "\n- ") != 2 {
+				t.Errorf("want just soccer and %q in the invite, got %v", c.line, o.emails)
 			}
 
 			// By checkbox, and the Tool alone brings nothing.

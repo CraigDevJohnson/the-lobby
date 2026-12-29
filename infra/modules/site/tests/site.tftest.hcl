@@ -427,8 +427,8 @@ run "lambda_has_a_concurrency_cap" {
   command = plan
 
   assert {
-    condition     = aws_lambda_function.server.reserved_concurrent_executions == 5
-    error_message = "The Lambda must carry the default concurrency cap of 5 (ADR 0002)."
+    condition     = aws_lambda_function.server.reserved_concurrent_executions == 10
+    error_message = "The Lambda must carry the default concurrency cap of 10 (ADR 0002)."
   }
 
   assert {
@@ -539,6 +539,44 @@ run "the_site_reads_only_its_own_smtp_login" {
   assert {
     condition     = one([for s in data.aws_iam_policy_document.server.statement : s if s.sid == "InviteEmailSettings"]).actions == toset(["ssm:GetParameters"]) && one([for s in data.aws_iam_policy_document.server.statement : s if s.sid == "InviteEmailSettings"]).resources == toset(["arn:aws:ssm:us-west-2:123456789012:parameter/the-lobby/dev/smtp/*"])
     error_message = "The site role may read only this environment's SMTP login."
+  }
+}
+
+run "the_site_reads_only_its_own_wish_settings" {
+  command = plan
+
+  assert {
+    condition     = aws_lambda_function.server.environment[0].variables["WISH_PARAMETERS"] == "/the-lobby/dev/wish/"
+    error_message = "The Lambda must be told where Wish Lists' settings live."
+  }
+
+  assert {
+    condition     = !contains(keys(aws_lambda_function.server.environment[0].variables), "WISH_BUYER_KEY")
+    error_message = "The module must never pass WISH_BUYER_KEY directly to the Lambda."
+  }
+
+  assert {
+    condition     = one([for s in data.aws_iam_policy_document.server.statement : s if s.sid == "WishSettings"]).actions == toset(["ssm:GetParameters"]) && one([for s in data.aws_iam_policy_document.server.statement : s if s.sid == "WishSettings"]).resources == toset(["arn:aws:ssm:us-west-2:123456789012:parameter/the-lobby/dev/wish/*"])
+    error_message = "The site role may read only this environment's Wish Lists settings."
+  }
+}
+
+run "production_reads_only_its_own_wish_settings" {
+  command = plan
+
+  variables {
+    environment = "prod"
+    hostname    = "craigdevjohnson.com"
+  }
+
+  assert {
+    condition     = aws_lambda_function.server.environment[0].variables["WISH_PARAMETERS"] == "/the-lobby/prod/wish/"
+    error_message = "Production's Lambda must be told where production's Wish Lists settings live."
+  }
+
+  assert {
+    condition     = one([for s in data.aws_iam_policy_document.server.statement : s if s.sid == "WishSettings"]).actions == toset(["ssm:GetParameters"]) && one([for s in data.aws_iam_policy_document.server.statement : s if s.sid == "WishSettings"]).resources == toset(["arn:aws:ssm:us-west-2:123456789012:parameter/the-lobby/prod/wish/*"])
+    error_message = "Production's site role may read only production's Wish Lists settings."
   }
 }
 
@@ -676,6 +714,101 @@ run "a_foundry_controller_alias_is_accepted" {
     condition     = contains(one([for s in data.aws_iam_policy_document.server.statement : s if s.sid == "CallToolBackendUrls"]).resources, "arn:aws:lambda:us-west-2:123456789012:function:foundry-dev-controller:live")
     error_message = "An alias of the Foundry controller must be accepted and granted."
   }
+}
+
+run "no_foundry_campaigns_by_default" {
+  command = plan
+
+  assert {
+    condition     = !contains(keys(aws_lambda_function.server.environment[0].variables), "FOUNDRY_CAMPAIGNS")
+    error_message = "Without a map the Lambda must get no FOUNDRY_CAMPAIGNS."
+  }
+}
+
+run "foundry_campaigns_reach_the_lambda" {
+  command = plan
+
+  variables {
+    foundry_campaigns = jsonencode({ test-world = "The Test Campaign", other = "A \"Quoted\" Name" })
+    foundry_join_url  = "https://foundry.example.net/join"
+  }
+
+  assert {
+    condition     = aws_lambda_function.server.environment[0].variables["FOUNDRY_CAMPAIGNS"] == var.foundry_campaigns && aws_lambda_function.server.environment[0].variables["FOUNDRY_JOIN_URL"] == var.foundry_join_url
+    error_message = "The campaign map and the join link must both reach the Lambda."
+  }
+}
+
+run "foundry_campaigns_reject_invalid_json" {
+  command = plan
+
+  variables {
+    foundry_campaigns = "{"
+  }
+
+  expect_failures = [var.foundry_campaigns]
+}
+
+run "foundry_campaigns_reject_arrays" {
+  command = plan
+
+  variables {
+    foundry_campaigns = jsonencode(["An invented name"])
+  }
+
+  expect_failures = [var.foundry_campaigns]
+}
+
+run "foundry_campaigns_reject_bad_ids" {
+  command = plan
+
+  variables {
+    foundry_campaigns = jsonencode({ "-invalid" = "An invented name" })
+  }
+
+  expect_failures = [var.foundry_campaigns]
+}
+
+run "foundry_campaigns_reject_non_string_names" {
+  command = plan
+
+  variables {
+    foundry_campaigns = jsonencode({ test-world = 12 })
+  }
+
+  expect_failures = [var.foundry_campaigns]
+}
+
+run "foundry_campaigns_reject_duplicate_ids" {
+  command = plan
+
+  variables {
+    foundry_campaigns = "{\"test-world\":\"One\",\"test-world\":\"Two\"}"
+  }
+
+  expect_failures = [var.foundry_campaigns]
+}
+
+run "foundry_campaigns_accept_paired_surrogates_and_literal_backslashes" {
+  command = plan
+
+  variables {
+    foundry_campaigns = <<-JSON
+      {"pair":"\uD83D\udc09","literal":"\\ud800"}
+    JSON
+  }
+}
+
+run "foundry_campaigns_reject_unpaired_surrogates" {
+  command = plan
+
+  variables {
+    foundry_campaigns = <<-JSON
+      {"test-world":"\ud800"}
+    JSON
+  }
+
+  expect_failures = [var.foundry_campaigns]
 }
 
 run "no_foundry_join_page_by_default" {
@@ -1011,6 +1144,17 @@ run "production_routes_and_access_use_only_the_apex" {
 
   assert {
     condition = (
+      keys(cloudflare_workers_route.busy) == ["craigdevjohnson.com"] &&
+      cloudflare_workers_route.busy["craigdevjohnson.com"].pattern == "craigdevjohnson.com/*" &&
+      cloudflare_workers_route.busy["craigdevjohnson.com"].script == "site-prod-busy-page" &&
+      keys(terraform_data.busy_quota) == ["craigdevjohnson.com"] &&
+      alltrue([for route in values(cloudflare_workers_route.bypass) : startswith(route.pattern, "craigdevjohnson.com/") && route.script == null])
+    )
+    error_message = "Only the apex may use the production Worker and its bypass routes."
+  }
+
+  assert {
+    condition = (
       [for rule in cloudflare_zero_trust_access_application.admin[0].policies[0].include : rule.email.email] == ["one@example.test", "two+family@example.test"] &&
       aws_lambda_function.server.environment[0].variables["ACCESS_ADMIN_AUD"] == cloudflare_zero_trust_access_application.admin[0].aud
     )
@@ -1039,5 +1183,54 @@ run "production_routes_and_access_use_only_the_apex" {
       !contains(keys(aws_lambda_function.server.environment[0].variables), "SITE_ALTERNATE_HOSTNAME")
     )
     error_message = "The Lambda must use the apex as its only public address."
+  }
+}
+
+run "refusals_on_dev" {
+  command = plan
+
+  assert {
+    condition = (
+      cloudflare_workers_script.busy.script_name == "site-dev-busy-page" &&
+      cloudflare_workers_script.busy.main_module == "worker.js" &&
+      cloudflare_workers_script.busy.content == file("../../../edge/busy-page/worker.js") &&
+      !cloudflare_workers_script.busy.logpush && !cloudflare_workers_script.busy.observability.enabled &&
+      !cloudflare_workers_script_subdomain.busy.enabled && !cloudflare_workers_script_subdomain.busy.previews_enabled
+    )
+    error_message = "Ship the checked ES module only on site routes, with no logs, preview URLs or workers.dev hostname."
+  }
+
+  assert {
+    condition = (
+      keys(cloudflare_workers_route.busy) == ["dev.craigdevjohnson.com"] &&
+      cloudflare_workers_route.busy["dev.craigdevjohnson.com"].pattern == "dev.craigdevjohnson.com/*" &&
+      cloudflare_workers_route.busy["dev.craigdevjohnson.com"].script == "site-dev-busy-page" &&
+      toset(keys(terraform_data.busy_quota)) == toset(keys(cloudflare_workers_route.busy))
+    )
+    error_message = "Only dev should use the dev Worker and set its quota policy."
+  }
+
+  assert {
+    condition = alltrue([for r in values(cloudflare_workers_route.bypass) :
+      r.script == null && startswith(r.pattern, "dev.craigdevjohnson.com/") && endswith(r.pattern, "*") && length(regexall("[*?]", r.pattern)) == 1
+    ])
+    error_message = "Use host-specific bypass routes with no script. Query patterns or middle wildcards are not valid."
+  }
+
+  assert {
+    condition = alltrue([for address in [
+      "/api/me?x=1", "/assets/site.js", "/healthz", "/signout?confirm=yes", "/cdn-cgi/access/login",
+      "/admin/profiles/test.mobileconfig", "/soccer/link/test.ics", "/soccer/link/member/test.ics",
+      "/soccer/google/callback", "/favicon.ico", "/favicon.svg", "/apple-touch-icon.png",
+      "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/manifest.webmanifest",
+    ] : anytrue([for r in values(cloudflare_workers_route.bypass) : startswith("dev.craigdevjohnson.com${address}", trimsuffix(r.pattern, "*"))])])
+    error_message = "Each non-page URL must have a more-specific route that bypasses the Worker."
+  }
+
+  assert {
+    condition = toset([for r in values(cloudflare_workers_route.bypass) : r.pattern]) == toset([
+      for prefix in jsondecode(file("../../../edge/busy-page/bypass.json")) : "dev.craigdevjohnson.com${prefix}*"
+    ])
+    error_message = "The deployed bypasses must be the prefixes checked against the page catalog."
   }
 }

@@ -31,7 +31,7 @@ const ADULT = "adult@example.test";
 // are in the run's scratch folder, never in a process's arguments and never
 // in the evidence. Each value says where it came from, so that a copy of one
 // would be recognised anywhere.
-const SECRET = ["ORIGIN_SECRET", "ACCESS_AUD", "ACCESS_ADMIN_AUD"];
+const SECRET = ["ORIGIN_SECRET", "ACCESS_AUD", "ACCESS_ADMIN_AUD", "WISH_BUYER_KEY"];
 const made = () => `verify-lobby-${crypto.randomBytes(32).toString("hex")}`;
 
 // startBackends gives a run with sign-in its Minecraft and Foundry backends:
@@ -91,7 +91,8 @@ async function startSignIn(run) {
     args.push("--admin-email", ADULT);
   }
   fs.writeFileSync(path.join(run.scratch, "access.json"), JSON.stringify(access), { mode: 0o600 });
-  keepSecrets(run, { access });
+  const wishBuyerKey = crypto.randomBytes(32).toString("base64");
+  keepSecrets(run, { access, wishBuyerKey });
   saveRun(run);
   Object.assign(run.access, await startStandIn(run, "access-stand-in", ACCESS_STAND_IN, args));
   run.address = run.access.url;
@@ -103,7 +104,7 @@ async function startSignIn(run) {
 // it answers the store's DynamoDB calls and refuses the rest.
 function signInEnv(run) {
   if (!run.options.signIn) return {};
-  const { access } = secretsOf(run);
+  const { access, wishBuyerKey } = secretsOf(run);
   const env = {
     ACCESS_TEAM_DOMAIN: run.access.url,
     ACCESS_AUD: access.signinAud,
@@ -111,8 +112,7 @@ function signInEnv(run) {
     SESSIONS_TABLE: run.table.name,
     AWS_ENDPOINT_URL: run.table.url,
     AWS_ENDPOINT_URL_DYNAMODB: run.table.url,
-    // A trial the deployed site doesn't offer (#246).
-    MINECRAFT_BUILD_NOTES: "on",
+    WISH_BUYER_KEY: wishBuyerKey,
   };
   if (access.adminAud) env.ACCESS_ADMIN_AUD = access.adminAud;
   return env;

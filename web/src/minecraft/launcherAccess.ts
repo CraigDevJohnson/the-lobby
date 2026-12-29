@@ -1,68 +1,90 @@
-import { useEffect, useState } from "react";
-import type { Me } from "../me.ts";
-import type { GrantAnswer } from "./mods.ts";
-import { accessCheck, pageRead, type Reply } from "./pageReads.ts";
-import { useShownAgain } from "./useShownAgain.ts";
+import { readerOf, type Me } from "../me.ts";
+import type { FirstReads, TakeFirst } from "../minecraftFirstView.ts";
+import { accessCheck, cancelPageReads, pageRead, type Reply } from "../pageReads.ts";
+import type { MinecraftView } from "./adminNav.ts";
 
-export type Held = { launcher: boolean; admin: GrantAnswer };
-
-const UNKNOWN: Held = { launcher: false, admin: null };
-
-// readerOf is who GET /api/me says is asking. Only an answer the site gives
-// counts: whoami in internal/web/web.go. A Visitor's is a role and nothing
-// else. A Member's always has an address, and leaves tools out when they have
-// none. Anything else is null, which settles nothing.
-export function readerOf(reply: Reply): Me | null {
-  if (reply?.status !== 200) return null;
-  const { role, email, tools, ...more } = (reply.body ?? {}) as Record<string, unknown>;
-  if (Object.keys(more).length) return null;
-  if (role === "visitor" && email === undefined && tools === undefined) return { role };
-  if (role !== "member" || typeof email !== "string" || !email) return null;
-  if (tools === undefined) return { role, email };
-  if (!Array.isArray(tools) || !tools.length || !tools.every((id) => typeof id === "string")) return null;
-  return { role, email, tools };
-}
+export type Held =
+  | { email: string; launcher: boolean; admin: "granted" | "denied"; me?: Me }
+  | { email?: never; launcher: false; admin: "signed-out" | null; me?: never };
 
 function grantsHeld(reply: Reply): Held {
   const who = readerOf(reply);
-  if (!who) return UNKNOWN;
+  if (!who) return { launcher: false, admin: null };
   if (who.role === "visitor") return { launcher: false, admin: "signed-out" };
   const holds = (id: string) => who.tools?.includes(id) ?? false;
-  return { launcher: holds("minecraft"), admin: holds("minecraft-admin") ? "granted" : "denied" };
+  return { email: who.email, launcher: holds("minecraft"), admin: holds("minecraft-admin") ? "granted" : "denied", me: who };
 }
 
-// grantCheck shows what the newest GET /api/me says, or nothing known once
-// the page stops asking. When the page is shown again, the answers of its
-// other reads wait for this one.
-export function grantCheck(show: (held: Held) => void) {
+export function minecraftScreen(view: MinecraftView, held?: Held) {
+  if (!held) return "checking";
+  if (held.admin === null) return "access-failed";
+  if (held.admin === "signed-out") return "signed-out";
+  if (view === "admin" && held.admin === "granted") return "admin";
+  return held.launcher ? "worlds" : "denied";
+}
+
+export type LostAccess = (why: "signed-out" | "denied") => void;
+
+// Only the latest identity check can open a panel. A refusal from any
+// section also overtakes that check and ends the old Member's reads.
+export function grantCheck(show: (held: Held, refresh: boolean) => void, takeFirst?: TakeFirst) {
   let latest = 0;
-  return async (ask: boolean, shownAgain = false) => {
+  let pending = false;
+  let current: Held | undefined;
+  let early: FirstReads | undefined;
+
+  function takeStatus() {
+    if (!current?.launcher) return;
+    const sent = early;
+    early = undefined;
+    return sent;
+  }
+
+  function publish(held: Held, refresh: boolean) {
+    if (!held.launcher) early = undefined;
+    if (current && (
+      held.email !== current.email ||
+      (current.admin === "granted" && held.admin !== "granted") ||
+      (current.launcher && !held.launcher)
+    )) cancelPageReads();
+    current = held;
+    show(held, refresh);
+  }
+
+  const check = async (reason: "open" | "return" | "poll" = "open") => {
+    if (reason === "poll" && pending) return;
+    pending = true;
     const id = ++latest;
-    if (!ask) return show(UNKNOWN);
     const take = (reply: Reply) => {
+      if (id !== latest) return false;
+      pending = false;
       const held = grantsHeld(reply);
-      if (id === latest) show(held);
+      // A background network failure says nothing new about the person
+      // editing. Entry and return still require a readable answer.
+      if (reason === "poll" && held.admin === null) return true;
+      publish(held, reason === "return");
       return held.admin !== null;
     };
-    if (shownAgain) await accessCheck("/api/me", take);
-    else take(await pageRead("/api/me"));
+    if (reason === "open") {
+      early ??= takeFirst?.();
+      take(await (early?.me ?? pageRead("/api/me")));
+    } else {
+      early?.stop.abort();
+      early = undefined;
+      await accessCheck("/api/me", take);
+    }
   };
-}
 
-// useLauncherAccess is whether the Member holds the Launcher's grant.
-// onAdmin, which must not change, hears what each answer says of Minecraft
-// Admin's.
-export function useLauncherAccess(ask: boolean, onAdmin: (said: GrantAnswer) => void) {
-  const [launcher, setLauncher] = useState(false);
-  const [check] = useState(() =>
-    grantCheck((held) => {
-      setLauncher(held.launcher);
-      onAdmin(held.admin);
-    }),
-  );
-  useEffect(() => {
-    void check(ask);
-  }, [ask, check]);
-  useShownAgain(() => void check(ask, true));
-  return launcher;
+  function lost(view: MinecraftView, why: "signed-out" | "denied") {
+    if (!current?.email) return;
+    latest++;
+    pending = false;
+    if (why === "signed-out") publish({ launcher: false, admin: "signed-out" }, false);
+    else {
+      const { email, launcher, admin } = current;
+      publish(view === "admin" ? { email, launcher, admin: "denied" } : { email, launcher: false, admin }, false);
+    }
+  }
+
+  return { check, lost, takeStatus };
 }

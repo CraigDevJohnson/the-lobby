@@ -1,9 +1,10 @@
 // Each prerendered page: the file the Go server sends, the address that
 // serves it, what it says in the tab and in a shared link, and the module
-// that draws it (ADR 0003). The front page has two files and no address of
-// its own: the server picks the welcome or the VIP Lobby's checking state.
-// The not-found page has no address either: the server answers any address it
-// has no page for with it.
+// that draws it (ADR 0003). The front of the site is two pages: the Landing
+// page for a Visitor and The VIP Lobby, which opens on its checking state, for
+// a Member. / is neither: the server sends it on to one of them. The not-found
+// page has no address: the server answers any address it has no page for with
+// it.
 export type Page =
   | "welcome"
   | "checking"
@@ -13,7 +14,6 @@ export type Page =
   | "minecraft"
   | "minecraft-admin"
   | "foundry"
-  | "foundry-admin"
   | "lobby-admin"
   | "wish"
   | "wish-shared"
@@ -32,11 +32,17 @@ export type PageSpec = {
 };
 
 const lobby =
-  "The Lobby is a shared place for family and friends to check schedules, reach Tools, and get into games.";
+  "A shared place for family and friends to check schedules, share wish lists, and get into games.";
 
 export const PAGES: Readonly<Record<Page, PageSpec>> = {
-  welcome: { file: "index.html", title: "Welcome to The Lobby", description: lobby },
-  checking: { file: "checking.html", title: "The VIP Lobby · The Lobby", description: lobby, module: "src/App.tsx" },
+  welcome: { file: "index.html", path: "/lobby", title: "Welcome to The Lobby", description: lobby },
+  checking: {
+    file: "checking.html",
+    path: "/vip",
+    title: "The VIP Lobby · The Lobby",
+    description: lobby,
+    module: "src/App.tsx",
+  },
   "not-found": {
     file: "not-found.html",
     title: "Page not found · The Lobby",
@@ -62,14 +68,14 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
     path: "/minecraft",
     title: "Minecraft Launcher · The Lobby",
     description: "Start a Minecraft world and join it.",
-    module: "src/minecraft/Launcher.tsx",
+    module: "src/minecraft/Minecraft.tsx",
   },
   "minecraft-admin": {
     file: "minecraft-admin.html",
     path: "/minecraft/admin",
     title: "Minecraft Admin · The Lobby",
     description: "Manage Minecraft mods, family goals, players, operators and backups.",
-    module: "src/minecraft/Admin.tsx",
+    module: "src/minecraft/Minecraft.tsx",
   },
   foundry: {
     file: "foundry.html",
@@ -78,18 +84,11 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
     description: "See whether Foundry is up and open it to join your game.",
     module: "src/foundry/Foundry.tsx",
   },
-  "foundry-admin": {
-    file: "foundry-admin.html",
-    path: "/foundry/admin",
-    title: "Foundry Admin · The Lobby",
-    description: "Start and stop Foundry.",
-    module: "src/foundry/Foundry.tsx",
-  },
   "lobby-admin": {
     file: "lobby-admin.html",
     path: "/lobby/admin",
     title: "Lobby Admin · The Lobby",
-    description: "Invite Members to The Lobby and choose the Tools each can open.",
+    description: "Invite Members to The Lobby and choose the Cabinets each can open.",
     module: "src/lobby/Admin.tsx",
   },
   wish: {
@@ -132,8 +131,9 @@ export const PAGES: Readonly<Record<Page, PageSpec>> = {
 const pages = Object.keys(PAGES) as Page[];
 
 // The address decides when it names a page, so `npm run dev`, which serves
-// no prerendered marker, still opens the right screen. The front page falls
-// back to the server's choice, written into data-initial at build time.
+// no prerendered marker, still opens the right screen. Any other address opens
+// the page the server sent, written into data-initial at build time, or the
+// welcome under `npm run dev`, where nothing sends / on.
 export function pageFor(pathname: string, initial: string | undefined): Page {
   return (
     pages.find((page) => PAGES[page].path === pathname) ?? pages.find((page) => page === initial) ?? "welcome"

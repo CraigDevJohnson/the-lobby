@@ -1,5 +1,6 @@
 import { StrictMode, type ReactElement } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
+import { shareOpeningReads } from "./minecraftFirstView";
 import { pageFor, type Page } from "./pages";
 import { signInNotice } from "./signin";
 import { WelcomePage } from "./Welcome";
@@ -28,10 +29,12 @@ const screens: Record<Page, () => Promise<ReactElement>> = {
     import("./soccer/LetsPlanSoccer").then(({ LetsPlanSoccer }) => (
       <LetsPlanSoccer signedIn={root.dataset.signedIn !== undefined} />
     )),
-  minecraft: () => import("./minecraft/Launcher").then(({ Launcher }) => <Launcher />),
-  "minecraft-admin": () => import("./minecraft/Admin").then(({ MinecraftAdmin }) => <MinecraftAdmin />),
+  minecraft: () => {
+    const takeFirst = shareOpeningReads(document);
+    return import("./minecraft/Minecraft").then(({ Minecraft }) => <Minecraft initial="worlds" takeFirst={takeFirst} />);
+  },
+  "minecraft-admin": () => import("./minecraft/Minecraft").then(({ Minecraft }) => <Minecraft initial="admin" />),
   foundry: () => import("./foundry/Foundry").then(({ Foundry }) => <Foundry />),
-  "foundry-admin": () => import("./foundry/Foundry").then(({ FoundryAdmin }) => <FoundryAdmin />),
   "lobby-admin": () => import("./lobby/Admin").then(({ LobbyAdmin }) => <LobbyAdmin />),
   wish: () => import("./wish/WishLists").then(({ WishLists }) => <WishLists />),
   "wish-shared": () => import("./wish/SharedWishList").then(({ SharedWishList }) => <SharedWishList />),

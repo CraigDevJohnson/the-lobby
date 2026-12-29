@@ -52,12 +52,12 @@ tasks:
       - go vet ./...
 
   tools:generate:
-    desc: Generate the Go Tool catalog from tools.ts and pages.ts (Node 22.18 or later)
+    desc: Generate the Go Cabinet catalog from tools.ts and pages.ts (Node 22.18 or later)
     cmds:
       - go generate ./internal/tools
 
   tools:check:
-    desc: Check the generated Tool catalog without changing it (Node 22.18 or later)
+    desc: Check the generated Cabinet catalog without changing it (Node 22.18 or later)
     dir: internal/tools
     cmds:
       - go run ./generate -check
@@ -125,6 +125,7 @@ tasks:
       - for: [infra/bootstrap, infra/modules/site, infra/environments/dev, infra/environments/prod, infra/zero-trust]
         cmd: tofu -chdir={{.ITEM}} init -backend=false -input=false -lockfile=readonly >/dev/null && tofu -chdir={{.ITEM}} validate
       - tofu -chdir=infra/modules/site test
+      - bash infra/modules/site/worker-quota_test.sh
       - tofu -chdir=infra/bootstrap test
       - tofu -chdir=infra/zero-trust test
       - task: infra:zero-trust:scope
@@ -273,13 +274,13 @@ tasks:
       - AWS_PROFILE={{.AWS_PROFILE | default "workloads-admin" | shellQuote}} go run ./cmd/soccerusage -env {{.ENV | default "prod" | shellQuote}} -from {{.FROM | default "" | shellQuote}} -to {{.TO | default "" | shellQuote}}
 
   member:list:
-    desc: List the Members and their Tools in ENV (dev, prod, or both when unset)
+    desc: List the Members and their Cabinets in ENV (dev, prod, or both when unset)
     cmds:
       - task: member
         vars: { ENV: '{{.ENV | default "dev prod"}}', ARGS: list }
 
   member:add:
-    desc: Invite MEMBER to ENV with TOOLS, or replace the Tools they have there
+    desc: Invite MEMBER to ENV with TOOLS, or replace the Cabinets they have there
     requires:
       vars: [ENV, MEMBER, TOOLS]
     preconditions:
@@ -329,4 +330,42 @@ tasks:
           echo "$env (site-$env-sessions):"
           AWS_PROFILE={{.AWS_PROFILE | default "workloads-admin" | shellQuote}} AWS_REGION=us-west-2 SESSIONS_TABLE="site-$env-sessions" \
             go run ./cmd/site member {{.ARGS}} || exit 1
+        done
+
+  wish:rekey:check:
+    desc: Count old Wish Lists buyer keys in ENV without writing (exits 1 if any remain)
+    requires:
+      vars: [ENV]
+    cmds:
+      - task: wish:rekey:run
+        vars: { ENV: '{{.ENV}}', ARGS: '--check' }
+
+  wish:rekey:
+    desc: Move current Members' old Wish Lists purchase marks and holds to keyed buyer keys in ENV
+    requires:
+      vars: [ENV]
+    cmds:
+      - task: wish:rekey:run
+        vars: { ENV: '{{.ENV}}', ARGS: '' }
+
+  wish:rekey:run:
+    internal: true
+    silent: true
+    requires:
+      vars: [ENV]
+    preconditions:
+      - sh: |
+          envs={{.ENV | replace "," " " | trim | shellQuote}}
+          [ -n "$envs" ] || exit 1
+          for env in $envs; do
+            case "$env" in dev|prod) ;; *) exit 1 ;; esac
+          done
+        msg: 'ENV is dev, prod, or both ("dev prod"), not "{{.ENV}}"'
+    cmds:
+      - |
+        for env in {{.ENV | replace "," " "}}; do
+          echo "$env (site-$env-sessions):"
+          AWS_PROFILE={{.AWS_PROFILE | default "workloads-admin" | shellQuote}} AWS_REGION=us-west-2 SESSIONS_TABLE="site-$env-sessions" \
+            WISH_PARAMETERS="/the-lobby/$env/wish/" \
+            go run ./cmd/site wish rekey {{.ARGS}} || exit 1
         done

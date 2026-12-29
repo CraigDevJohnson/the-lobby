@@ -69,14 +69,31 @@ func New(base, to string, grants []string, worlds []World) Email {
 	line("3. Cloudflare emails you a one-time code. Enter it to finish.")
 	line("You stay signed in on that device for up to 90 days.")
 	line()
-	line("Your Tools")
+	line("Your Cabinets")
 	links := make(map[string]string)
 	for _, t := range tools.All {
 		if t.ID != alwaysShown && !slices.Contains(grants, t.ID) {
 			continue
 		}
-		line("- ", t.Name, ": ", base, t.Path)
 		links[t.ID] = t.Path
+		if t.Kind != "cabinet" {
+			continue
+		}
+		note := ""
+		if tools.IncludedBy(t.ID, grants) {
+			switch t.ID {
+			case "foundry":
+				note = " (you can also start and stop it)"
+			case "minecraft":
+				note = " (you can also manage it on its Admin tab)"
+			}
+		}
+		line("- ", t.Name, ": ", base, t.Path, note)
+	}
+	if manage := links["lobby-admin"]; manage != "" {
+		line()
+		line("Manage Lobby")
+		line("Invite Members and choose their access: ", base, manage)
 	}
 	if launcher := links["minecraft"]; launcher != "" {
 		line()

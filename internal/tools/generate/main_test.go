@@ -8,10 +8,9 @@ import (
 )
 
 const input = `{
-	"sections":["yours","admin"],
 	"tools":[
-		{"id":"chess","name":"Chess","href":"/play","section":"yours","privacyTopic":"Games","apiPrefix":null},
-		{"id":"arbiter","name":"Referee","href":"/play/judge","section":"admin","privacyTopic":"Games","apiPrefix":"/api/ref","includes":"chess"}
+		{"id":"chess","name":"Chess","href":"/play","kind":"cabinet","privacyTopic":"Games","apiPrefix":null},
+		{"id":"arbiter","name":"Referee","href":"/play/judge","kind":"admin","privacyTopic":"Games","apiPrefix":"/api/ref","includes":"chess"}
 	],
 	"pages":{"chess":{"file":"board.html","path":"/play"},"arbiter":{"file":"judge.html","path":"/play/judge"}}
 }`
@@ -27,9 +26,35 @@ func TestGeneratePreservesToolOrderAndPageFiles(t *testing.T) {
 	}
 	first, second, ok := strings.Cut(string(src), `ID: "arbiter"`)
 	if !ok || !strings.Contains(first, `ID: "chess"`) || !strings.Contains(first, `File: "board.html"`) ||
+		!strings.Contains(first, `Kind: "cabinet"`) || !strings.Contains(second, `Kind: "admin"`) ||
 		!strings.Contains(second, `File: "judge.html"`) || !strings.Contains(second, `APIPrefix: "/api/ref"`) ||
 		strings.Contains(first, "Includes") || !strings.Contains(second, `Includes: "chess"`) {
 		t.Fatalf("wrong order or page data:\n%s", src)
+	}
+}
+
+func TestToolCanOpenAnotherToolsPage(t *testing.T) {
+	alias := strings.Replace(input, `"includes":"chess"`, `"includes":"chess","opens":"chess"`, 1)
+	alias = strings.Replace(alias, `,"arbiter":{"file":"judge.html","path":"/play/judge"}`, "", 1)
+	src, err := generate([]byte(alias))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, entry, ok := strings.Cut(string(src), `ID: "arbiter"`)
+	if !ok || !strings.Contains(entry, `Path: "/play/judge"`) || !strings.Contains(entry, `Redirect: "/play"`) ||
+		!strings.Contains(entry, `Includes: "chess"`) || strings.Contains(entry, ".html") {
+		t.Fatalf("expected a redirect and the original grant:\n%s", src)
+	}
+	for _, bad := range []string{
+		strings.Replace(alias, `"opens":"chess"`, `"opens":"missing"`, 1),
+		strings.Replace(alias, `"opens":"chess"`, `"opens":"arbiter"`, 1),
+		strings.Replace(alias, `"href":"/play/judge"`, `"href":"/play"`, 1),
+		strings.Replace(input, `"includes":"chess"`, `"opens":"chess"`, 1),
+		strings.Replace(strings.Replace(alias, `"pages":{`, `"pages":{"welcome":{"path":"/","file":"welcome.html"},`, 1), `"opens":"chess"`, `"opens":"welcome"`, 1),
+	} {
+		if _, err := generate([]byte(bad)); err == nil {
+			t.Errorf("accepted invalid redirect: %s", bad)
+		}
 	}
 }
 
@@ -39,7 +64,8 @@ func TestGenerateRejectsIncompleteRegistrations(t *testing.T) {
 		{`"id":"chess"`, `"id":"missing"`, "web/src/pages.ts"},
 		{`"id":"arbiter"`, `"id":"chess"`, "duplicate"},
 		{`"id":"chess"`, `"id":"bad id"`, "web/src/tools.ts"},
-		{`"section":"yours"`, `"section":"unknown"`, "web/src/tools.ts"},
+		{`"kind":"cabinet"`, `"kind":"unknown"`, "kind"},
+		{`,"kind":"admin"`, ``, "kind"},
 		{`"privacyTopic":"Games"`, `"privacyTopic":"  "`, "privacyTopic"},
 		{`,"apiPrefix":null`, ``, "apiPrefix"},
 		{`"includes":"chess"`, `"includes":"missing"`, "includes"},
@@ -49,6 +75,8 @@ func TestGenerateRejectsIncompleteRegistrations(t *testing.T) {
 		{`"href":"/play"`, `"href":"/signin"`, "reserved"},
 		{`"href":"/play"`, `"href":"/healthz"`, "reserved"},
 		{`"href":"/play"`, `"href":"/account"`, "reserved"},
+		{`"href":"/play"`, `"href":"/lobby"`, "reserved"},
+		{`"href":"/play"`, `"href":"/vip"`, "reserved"},
 		{`"href":"/play"`, `"href":"/api/wish"`, "reserved"},
 		{`"path":"/play"`, `"path":"/other"`, "web/src/pages.ts"},
 		{`"file":"board.html",`, ``, "web/src/pages.ts"},
@@ -62,6 +90,14 @@ func TestGenerateRejectsIncompleteRegistrations(t *testing.T) {
 				t.Errorf("got %v, want error naming %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// Only the two front pages' own addresses are taken, not what is under them.
+func TestACabinetCanBeUnderAFrontPagesAddress(t *testing.T) {
+	src, err := generate([]byte(strings.ReplaceAll(input, "/play/judge", "/lobby/admin")))
+	if err != nil || !strings.Contains(string(src), `Path: "/lobby/admin"`) {
+		t.Errorf("/lobby/admin: %v\n%s", err, src)
 	}
 }
 

@@ -1,9 +1,9 @@
 // Next games on The VIP Lobby: the games of a Member's Remembered teams on
-// the next seven Boise dates. Nothing here touches the page or sends a
-// request. The reads are handed in, so the tests run it whole.
+// the next seven Boise dates.
 
+import { READS_AT_ONCE } from "../pageReads.ts";
 import { addDays, today } from "../boiseDay.ts";
-import { problemOf, ToolError } from "./api.ts";
+import { getMyCalendar, loadTeam, problemOf } from "./api.ts";
 import { allGames, listNames, plural, teamsToRead, type Game, type Problem, type SessionTeam } from "./logic.ts";
 
 export type SavedTeam = { name: string; team_ids: readonly string[] };
@@ -188,27 +188,14 @@ export type WeekReads = {
   games(teamID: string, signal: AbortSignal): Promise<readonly Game[]>;
 };
 
-// A read with no answer by now has failed. The site ends a request at eight
-// seconds, so an answer that takes longer than this isn't coming.
-export const READ_DEADLINE_MS = 12_000;
+const READS: WeekReads = {
+  saved: async (signal) => (await getMyCalendar(signal)).teams,
+  games: async (teamID, signal) => (await loadTeam(teamID, signal)).games,
+};
 
-// Runs a read under a deadline. The read is told to stop, and whether or not
-// it listens, the wait for it ends as a failure.
-async function within<T>(ms: number, stop: AbortSignal, read: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const deadline = AbortSignal.timeout(ms);
-  const late = new Promise<never>((_, reject) => {
-    deadline.addEventListener("abort", () => reject(new ToolError("tool")), { once: true });
-  });
-  return Promise.race([read(AbortSignal.any([stop, deadline])), late]);
-}
-
-// The site's Lambda runs five requests at a time for everyone and refuses the
-// rest, and a Member's ten Remembered teams can have 20 Team IDs. So a check
-// reads four schedules at once and leaves one free.
-export const READS_AT_ONCE = 4;
-
-// Lets limit reads run at once. The rest wait their turn, in order.
-export function turns(limit: number) {
+// Leave space in the page queue for other work instead of submitting all
+// 20 Team IDs together. The queue starts each deadline when it sends the read.
+function turns(limit: number) {
   let free = limit;
   const waiting: (() => void)[] = [];
   return async <T>(read: () => Promise<T>): Promise<T> => {
@@ -237,7 +224,7 @@ export type WeekChecker = {
 // read belongs to the check that sent it. After clear(), or a new check(), an
 // older read's answer changes nothing, and one still waiting its turn is
 // never sent.
-export function weekChecker(reads: WeekReads, deadlineMs = READ_DEADLINE_MS): WeekChecker {
+export function weekChecker(reads: WeekReads = READS): WeekChecker {
   let check = IDLE;
   let run = new AbortController();
   let inTurn = turns(READS_AT_ONCE);
@@ -257,7 +244,7 @@ export function weekChecker(reads: WeekReads, deadlineMs = READ_DEADLINE_MS): We
       if (!signal.aborted) apply(action);
     };
     if (after.kind === "teams" && after.state === "loading" && !(before.kind === "teams" && before.state === "loading")) {
-      within(deadlineMs, signal, reads.saved).then(
+      reads.saved(signal).then(
         (teams) => settle({ type: "saved", teams }),
         () => settle({ type: "saved-failed" }),
       );
@@ -266,8 +253,7 @@ export function weekChecker(reads: WeekReads, deadlineMs = READ_DEADLINE_MS): We
     const was = before.kind === "games" ? before.teams : [];
     for (const { id, read } of after.teams) {
       if (read.state !== "loading" || was.some((t) => t.id === id && t.read.state === "loading")) continue;
-      // The deadline starts when the read is sent, not while it waits its turn.
-      inTurn(() => (signal.aborted ? Promise.reject(signal.reason) : within(deadlineMs, signal, (s) => reads.games(id, s)))).then(
+      inTurn(() => (signal.aborted ? Promise.reject(signal.reason) : reads.games(id, signal))).then(
         (games) => settle({ type: "games", id, games }),
         (err) => settle({ type: "games-failed", id, problem: problemOf(err) }),
       );

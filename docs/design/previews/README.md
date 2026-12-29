@@ -5,7 +5,7 @@ Captured on 2026-11-07 from the local Vite render of `web/src/VipLobby.tsx`, aft
 - `vip-lobby-navy-frame-desktop.png`: 1440 × 1000 viewport.
 - `vip-lobby-navy-frame-phone.png`: 390 × 844 viewport, full-page capture.
 
-The local fixture grants the three ready Tools: Let's Plan Soccer, Minecraft Launcher and Foundry. These captures contain no Member information and do not establish live deployment or access to an actual account.
+The local fixture grants the three Cabinets: Let's Plan Soccer, Minecraft Launcher and Foundry. These captures contain no Member information and do not establish live deployment or access to an actual account.
 
 ## Arcade Cabinet
 
@@ -14,15 +14,22 @@ Captured on 2026-11-11 from the local Vite render of `web/src/VipLobby.tsx` afte
 - `vip-lobby-arcade-cabinet-desktop.png` uses a 1440 × 1000 viewport.
 - `vip-lobby-arcade-cabinet-phone.png` uses a 390 × 844 viewport.
 
-The all-Tools fixture includes the three entries under Your Tools and both entries under Admin Tools. Foundry Admin is included to review the full layout and remains preview-only. The captures use fixture data.
+The fixture includes all three destinations and both entries in the separate admin section of that capture. The Foundry Admin tile in this earlier fixture was a preview. It now leads to Foundry. The captures use fixture data.
 
 ## Attract Mode
 
-Captured on 2026-11-11 with headless Chrome from the local Vite render of `web/src/VipLobby.tsx`, after bringing Arcade Cabinet to life with Attract Mode. They use the same all-Tools fixture and contain no Member information.
+Captured on 2026-11-11 with headless Chrome from the local Vite render of `web/src/VipLobby.tsx`, after bringing Arcade Cabinet to life with Attract Mode. They use the same fixture and contain no Member information.
 
 - `vip-lobby-attract-mode-desktop.png`: 1440 wide, full page, taken with the viewport set to the page's 1214px height so the capture does not resize it (a resize re-fires hover and restarts the marquee's chase). The pointer rests on Minecraft Launcher, so the selector has closed around it; the marquee is at rest, every other bulb lit.
 - `vip-lobby-attract-mode-phone.png`: 390 × 844 viewport, full page, at rest.
 - `vip-lobby-attract-mode-launch.png`: 1440 × 1000 viewport, 160ms into Open on Minecraft Launcher, frozen by pausing the page's animations. The navigation was held back for the capture.
+
+## One tile per destination
+
+These Chromium captures show The VIP Lobby for an invented Member with every grant on the local verification site (#442). The four destinations share one section. **Manage Lobby** sits before **Your devices** in the header.
+
+- [Desktop](vip-lobby-destinations-desktop.png) shows the full page at 1280px wide.
+- [Phone](vip-lobby-destinations-phone.png) shows the header and all four tiles at 390 × 844.
 
 ## Pocket Worlds
 
@@ -36,7 +43,7 @@ Captured on 2026-11-12 with headless Chrome from the local Vite render of `web/s
 These captures show the signed-in site with local stand-ins for both game servers. The browser held a status request until its 12-second deadline.
 
 - Minecraft Launcher offers **Check again** after the first check times out. [Desktop](minecraft-status-timeout-desktop.png) · [Phone](minecraft-status-timeout-phone.png)
-- Foundry Admin keeps the reason it refused a start and marks the last status as possibly out of date. [Desktop](foundry-status-timeout-desktop.png) · [Phone](foundry-status-timeout-phone.png)
+- Foundry keeps the start refusal and marks the previous status as possibly out of date. The joining instructions and link stay on the same page. [Desktop](foundry-status-timeout-desktop.png) · [Phone](foundry-status-timeout-phone.png)
 
 The desktop viewport was 1280 × 900. The phone viewport was 390 × 844.
 
@@ -185,6 +192,33 @@ These captures show the signed-in local site with stand-in backends, fictional W
 - [Foundry desktop](tell-someone-foundry-desktop.png) shows responding Foundry with **Open Foundry**, its join address, **Include the address**, and **Tell someone** at 1280 × 900.
 - [Foundry phone](tell-someone-foundry-phone.png) shows the full player page with **Tell someone** at 390 pixels wide.
 
+## Foundry controls and joining
+
+These full-page Chromium captures use the local Go site and the `verify-lobby` stand-ins with an invented Member who holds both Foundry grants. The only join address is the stand-in’s example address. No live host was involved.
+
+- [Desktop](foundry-controls-desktop.png) at 1280 × 900 shows both host times and **Stop Foundry** beside the way in. **Open Foundry** is the one custard action.
+- [Phone](foundry-controls-phone.png) at 390 × 844 shows **Start Foundry** above **Check again**. The tabletop is hidden and the join link stays available.
+
+The [status timeout captures](#game-status-checks) use the same setup. A second request started and stopped the stand-in while the page still showed Stopped. The stand-in refused Start during shutdown. The local Access stand-in delayed the follow-up status beyond the page’s 12-second deadline.
+
+## Foundry connected count
+
+These details from the local Chromium page show what an admin sees before pressing **Stop Foundry**. The Foundry stand-in reports [two connected on desktop](foundry-connected-desktop.png) at 1280 × 900 and [nobody connected on a phone](foundry-connected-phone.png) at 390 × 844. The phone shows the count above both host times.
+
+## Foundry with no game open
+
+The local controller stand-in reported that Foundry was responding with no game open. The player’s card kept **Check again** and hid the join link, address and sharing controls.
+
+- [Desktop](foundry-no-game-desktop.png) shows the status beside the joining instructions at a 1280 × 900 viewport.
+- [Phone](foundry-no-game-phone.png) shows the full page in a 390 × 844 viewport.
+
+## Foundry party
+
+These full-page Chromium captures show **Your party** to a player in the group on the local site run by `lobby-verify launch --sign-in` (#463). The Foundry stand-in supplies the party. Every character, companion and Member is invented, and the stand-in draws the portraits in code. No live host was involved.
+
+- [Desktop](foundry-party-desktop.png) at 1280 × 900 shows four characters before **Previously on…**. Coriander Moss and the companion Bramble have no portrait, so each shows the drawn placeholder.
+- [Phone](foundry-party-phone.png) at 390 × 844 shows the same party in one column, below the way in.
+
 ## Share these teams
 
 These captures show the local site after opening a Team link to two fictional Teams and choosing **Share these teams**. Local Chrome ran with a stand-in clipboard. Real iPhone and Android share sheets stay unverified here.
@@ -231,3 +265,36 @@ These captures show a signed-in Member comparing Survival with Creative on the l
 
 - [Desktop](minecraft-admin-compare-desktop.png) shows the differences and shared mods beside the World counts at 1440 × 900.
 - [Phone](minecraft-admin-compare-phone.png) shows the same comparison below the section picker at 390 × 844.
+
+## Worlds and Admin in Minecraft Launcher
+
+These Chromium captures use the local verification site with invented Worlds, addresses and mods. Both views belong to the same Member with player and admin access.
+
+- **Worlds** shows the usual start, stop and connection controls. [Desktop](minecraft-views-worlds-desktop.png) · [Phone](minecraft-views-worlds-phone.png)
+- **Admin** opens Mods. The five sections use tabs on [desktop](minecraft-views-admin-desktop.png) and a picker on [phones](minecraft-views-admin-phone.png).
+
+## Busy page
+
+With five local slots in use, the Worker returned the busy page before Privacy could open (#429). [Desktop](busy-page-desktop.png) shows the page at 1280 × 900 and [phone](busy-page-phone.png) at 390 × 844. [Sign-in in dark mode](busy-page-signin-dark.png) shows the return from the Access stand-in at 390 × 844. The only action retries the current address.
+
+## Foundry Admins outside the group
+
+A Foundry Admin who has no place in the group sees the party and published recap, shares the draft and manages the group (#465). These full-page Chromium captures use the local verification site with invented Members, characters, portraits, campaign and story. One character in the full party has no portrait.
+
+| Viewport | Full party | Party of one |
+| --- | --- | --- |
+| 1280 × 900 | [Full party](foundry-recap-admin-1280.png) | [Party of one](foundry-recap-admin-one-1280.png) |
+| 390 × 844 | [Full party](foundry-recap-admin-390.png) | [Party of one](foundry-recap-admin-one-390.png) |
+| 320 × 568 | [Full party](foundry-recap-admin-320.png) | [Party of one](foundry-recap-admin-one-320.png) |
+
+## Foundry game-night stage
+
+These full-page captures show a player when Foundry is responding. [Desktop](foundry-stage-desktop.png) uses a 1280 × 900 window and [phone](foundry-stage-phone.png) uses 390 × 844.
+
+The [before and after gallery](foundry-stage/README.md) covers eight views at three sizes, including the first screen of each. The [tabletop sheet](foundry-stage/tabletop.png) shows the component in twelve states. All Members, characters and game details come from local verification with invented data (#349).
+
+## Wish Lists gift tags
+
+June marked the sketchbook purchased and held one set of pencils. The solid stamp and dashed tag show her which is which. The table of presents stays the same for everyone (#351).
+
+These full-page Chromium captures use the local verification site with invented Members and wishes. [Desktop](wish-gift-tags-desktop.png) uses a 1280 × 900 window and [phone](wish-gift-tags-phone.png) uses 390 × 844. **Play Whose wish?** appears locally and on dev. Production hides it.

@@ -82,6 +82,9 @@ type Tool struct {
 	// answers an https address, or an error that is safe to log. When it is
 	// nil the site makes no lookups and keeps the pictures it has.
 	FindImage func(ctx context.Context, link string) (string, error)
+	// BuyerKey reads the secret used to key Member buyer hashes. Nil means no
+	// secret is configured and Member buyer keys use the unkeyed SHA-256 form.
+	BuyerKey func(context.Context) (Secret, error)
 	// Game offers Whose wish? on the page.
 	Game bool
 	// Now is the clock; nil means time.Now.
@@ -185,6 +188,10 @@ func (t *Tool) family(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	buyer, ok := t.memberShopper(w, r, m)
+	if !ok {
+		return
+	}
 	lists, err := t.Store.ListWishLists(r.Context())
 	if err != nil {
 		t.Log.Error("wish lists: list", "err", err)
@@ -205,7 +212,7 @@ func (t *Tool) family(w http.ResponseWriter, r *http.Request) {
 	}{Lists: make([]listJSON, 0, len(lists)), CanManage: slices.Contains(m.Tools, ManageGrant), Game: t.Game}
 	now := t.now()
 	for _, l := range lists {
-		seen := shown(l, m, now)
+		seen := shown(l, m, buyer, now)
 		if seen.Editable && l.Kind == store.WishManaged {
 			if seen.Editors, err = t.showEditors(r.Context(), l, m, lists); err != nil {
 				t.wishReadError(w, err)
@@ -220,13 +227,12 @@ func (t *Tool) family(w http.ResponseWriter, r *http.Request) {
 // shown is a list as m sees it at now: a personal list is editable only by
 // the membership that made it, and a managed list by whoever may manage
 // lists and by its co-editors.
-func shown(l store.WishList, m store.Member, now time.Time) listJSON {
+func shown(l store.WishList, m store.Member, buyer wishShopper, now time.Time) listJSON {
 	isRecipient := recipient(l, m)
 	editable := isRecipient || l.Kind == store.WishManaged &&
 		(slices.Contains(m.Tools, ManageGrant) || slices.Contains(l.Editors, store.NewWishCoEditor(m.Email, m.Generation)))
-	buyer := wishShopper{}
-	if !isRecipient {
-		buyer.key = memberBuyer(m)
+	if isRecipient {
+		buyer = wishShopper{}
 	}
 	out := listJSON{ID: l.ID, Kind: l.Kind, Name: l.Name, Notes: ptrOr(l.Notes, ""), Links: slices.Clone(ptrOr(l.Links, nil)), Revision: l.Revision, Wishes: shownWishes(l, l.Wishes, buyer, true, now), Editable: editable}
 	if editable {
@@ -256,7 +262,8 @@ func shownWishes(l store.WishList, list []store.Wish, buyer wishShopper, showNot
 		if x.AddedAt != 0 {
 			item.AddedAt = time.Unix(x.AddedAt, 0).UTC().Format(time.RFC3339)
 		}
-		if buyer.key != "" {
+		if buyer.Key != "" {
+			l, _ := l.Adopt(x.ID, buyer.Old, buyer.Key)
 			total, yours := 0, 0
 			for key, n := range l.Purchases[x.ID] {
 				total += n
@@ -312,6 +319,10 @@ func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	buyer, ok := t.memberShopper(w, r, m)
+	if !ok {
+		return
+	}
 	if err := t.setImages(r.Context(), &l, *body.Wishes); err != nil {
 		t.unavailable(w, "save", err)
 		return
@@ -322,7 +333,7 @@ func (t *Tool) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.Log.Info("wish lists: list saved", "kind", saved.Kind)
-	writeJSON(w, http.StatusOK, shown(saved, m, t.now()))
+	writeJSON(w, http.StatusOK, shown(saved, m, buyer, t.now()))
 }
 
 func createdListID(l store.WishList, m store.Member) string {
@@ -395,6 +406,10 @@ func (t *Tool) received(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	buyer, ok := t.memberShopper(w, r, m)
+	if !ok {
+		return
+	}
 	saved, err := t.Store.ChangeReceivedWish(r.Context(), by, store.WishList{ID: body.ID, Kind: body.Kind, Revision: body.Revision}, body.WishID, action)
 	switch {
 	case errors.Is(err, store.ErrReceivedFull):
@@ -408,7 +423,7 @@ func (t *Tool) received(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.Log.Info("wish lists: received changed", "action", action, "kind", saved.Kind)
-	writeJSON(w, http.StatusOK, shown(saved, m, t.now()))
+	writeJSON(w, http.StatusOK, shown(saved, m, buyer, t.now()))
 }
 
 // action is what a request does to the lists it names.
@@ -497,7 +512,7 @@ func (t *Tool) refused(w http.ResponseWriter, r *http.Request, by store.WishEdit
 	case !ok:
 		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to use Wish Lists")
 	case !slices.Contains(m.Tools, Grant):
-		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Tool")
+		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Cabinet")
 	case !may:
 		writeError(w, http.StatusForbidden, "not_editable", "you can't change this list")
 	default:
@@ -550,7 +565,7 @@ func (t *Tool) allow(w http.ResponseWriter, r *http.Request) (store.Member, bool
 	case !ok:
 		writeError(w, http.StatusUnauthorized, "signed_out", "sign in to use Wish Lists")
 	case !slices.Contains(m.Tools, Grant):
-		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Tool")
+		writeError(w, http.StatusForbidden, "no_access", "you don't have access to this Cabinet")
 	default:
 		return m, true
 	}

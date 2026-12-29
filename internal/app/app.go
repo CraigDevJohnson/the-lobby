@@ -34,6 +34,7 @@ import (
 	"github.com/CraigDevJohnson/the-lobby/internal/members"
 	"github.com/CraigDevJohnson/the-lobby/internal/minecraft"
 	"github.com/CraigDevJohnson/the-lobby/internal/origin"
+	"github.com/CraigDevJohnson/the-lobby/internal/party"
 	"github.com/CraigDevJohnson/the-lobby/internal/profile"
 	"github.com/CraigDevJohnson/the-lobby/internal/recap"
 	"github.com/CraigDevJohnson/the-lobby/internal/session"
@@ -55,10 +56,10 @@ type Config struct {
 	SoccerSigning    string // SOCCER_BACKEND_SIGNING: lambda, off, or empty for automatic
 	MinecraftURL     string // MINECRAFT_BACKEND_URL: the Minecraft Launcher's backend
 	MinecraftSigning string // MINECRAFT_BACKEND_SIGNING: lambda, off, or empty for automatic
-	MinecraftNotes   string // MINECRAFT_BUILD_NOTES: on offers Build notes, a trial (#246); anything else is off
 	FoundryURL       string // FOUNDRY_BACKEND_URL: Foundry's backend, the foundry repo's controller
 	FoundrySigning   string // FOUNDRY_BACKEND_SIGNING: lambda, off, or empty for automatic
 	FoundryJoinURL   string // FOUNDRY_JOIN_URL: Foundry's join page, offered when its status can't be checked
+	FoundryCampaigns string // FOUNDRY_CAMPAIGNS
 	// GOOGLE_PARAMETERS: the Parameter Store path, ending in "/", under
 	// which Add to Google Calendar's client-id, client-secret and token-key
 	// SecureStrings live. Unset means that method isn't offered, and nor is
@@ -74,6 +75,13 @@ type Config struct {
 	// but emails nobody about it (ADR 0017, ADR 0022).
 	SMTPParameters string
 	InviteFrom     string // INVITE_FROM
+	// WISH_PARAMETERS: the Parameter Store path, ending in "/", under which
+	// Wish Lists' buyer-key SecureString lives (32 random bytes in standard
+	// base64). WISH_BUYER_KEY holds that value directly for local runs,
+	// verify-lobby and tests. Setting both refuses to start. With neither set,
+	// Wish Lists warns once and uses unkeyed Member buyer keys.
+	WishParameters string
+	WishBuyerKey   string
 	// The family device profiles (internal/profile): the two Gateway DNS
 	// locations' DNS over HTTPS endpoints and the account's Gateway root
 	// certificate as PEM. Unset means not configured yet.
@@ -99,13 +107,15 @@ func ConfigFromEnv() Config {
 		SoccerSigning:    os.Getenv("SOCCER_BACKEND_SIGNING"),
 		MinecraftURL:     os.Getenv("MINECRAFT_BACKEND_URL"),
 		MinecraftSigning: os.Getenv("MINECRAFT_BACKEND_SIGNING"),
-		MinecraftNotes:   os.Getenv("MINECRAFT_BUILD_NOTES"),
 		FoundryURL:       os.Getenv("FOUNDRY_BACKEND_URL"),
 		FoundrySigning:   os.Getenv("FOUNDRY_BACKEND_SIGNING"),
 		FoundryJoinURL:   os.Getenv("FOUNDRY_JOIN_URL"),
+		FoundryCampaigns: os.Getenv("FOUNDRY_CAMPAIGNS"),
 		GoogleParameters: os.Getenv("GOOGLE_PARAMETERS"),
 		SMTPParameters:   os.Getenv("SMTP_PARAMETERS"),
 		InviteFrom:       os.Getenv("INVITE_FROM"),
+		WishParameters:   os.Getenv("WISH_PARAMETERS"),
+		WishBuyerKey:     os.Getenv("WISH_BUYER_KEY"),
 		KidsDoHURL:       os.Getenv("KIDS_DOH_URL"),
 		AdultsDoHURL:     os.Getenv("ADULTS_DOH_URL"),
 		GatewayRootCA:    os.Getenv("GATEWAY_ROOT_CA_PEM"),
@@ -165,6 +175,11 @@ func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) 
 		Log:      log,
 	}
 	r := chi.NewRouter()
+	// A Tool can relay the same 503 body as API Gateway. Mark every API
+	// answer that reached the site so the browser only retries refusals.
+	r.Use(middleware.Maybe(middleware.SetHeader("X-Lobby-Response", "1"), func(r *http.Request) bool {
+		return strings.HasPrefix(r.URL.Path, "/api/")
+	}))
 	r.Use(middleware.RealIP)
 	r.Use(requestLogger(log))
 	r.Use(middleware.Recoverer)
@@ -225,12 +240,27 @@ func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) 
 	owner.Routes(r)
 	// A Member's own page about the devices they are signed in on (ADR 0021).
 	(&account.Tool{Store: st, Current: h.CurrentMember, Log: log}).Routes(r)
+	// A Foundry group's party is read from Foundry's backend through a signed
+	// GET-only method (ADR 0026).
+	partyTool := &party.Tool{
+		Store:     st,
+		Current:   h.CurrentMember,
+		Campaigns: tabletop.CampaignsByWorldID,
+		Get:       tabletop.Get,
+		Log:       log,
+	}
+	partyTool.Routes(r)
 	// A Foundry group's recap is a record in this environment's own table
-	// (ADR 0023). It is given no backend, so reading it never calls Foundry's.
-	(&recap.Tool{Store: st, Current: h.CurrentMember, Log: log}).Routes(r)
+	// (ADR 0023). It is given no backend; partyTool supplies only the plain
+	// campaign choices for the group's settings.
+	(&recap.Tool{Store: st, Current: h.CurrentMember, Campaigns: partyTool, Log: log}).Routes(r)
 	// Wish Lists keeps the family's lists and their share settings in this
 	// environment's own table (ADR 0019).
-	newWish(h, st, log).Routes(r)
+	wishTool, err := newWish(cfg, h, st, log)
+	if err != nil {
+		return nil, err
+	}
+	wishTool.Routes(r)
 	family, err := newDevices(ctx, cfg, log)
 	if err != nil {
 		return nil, err
@@ -323,15 +353,90 @@ func newMembers(cfg Config, h *web.Handler, st store.Store, launcher *minecraft.
 	return tool
 }
 
-func newWish(h *web.Handler, st store.Store, log *slog.Logger) *wish.Tool {
+func newWish(cfg Config, h *web.Handler, st store.Store, log *slog.Logger) (*wish.Tool, error) {
+	buyerKey, err := WishBuyerKey(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if buyerKey == nil {
+		log.Warn("WISH_PARAMETERS and WISH_BUYER_KEY are unset: Wish Lists uses unkeyed buyer keys")
+	}
 	return &wish.Tool{
 		Store:         st,
 		Check:         h.CurrentMember,
 		SecureCookies: h.Env != "local",
 		Log:           log,
 		FindImage:     linkimage.New().Find,
+		BuyerKey:      buyerKey,
 		// Whose wish? is a trial that production leaves out (#350).
 		Game: h.Env != "prod",
+	}, nil
+}
+
+// WishBuyerKey returns the reader for Wish Lists' buyer-key secret from cfg:
+// WISH_PARAMETERS (Parameter Store, read lazily on first need and kept only
+// after a good read), WISH_BUYER_KEY (direct base64 for local runs and tests),
+// or nil when neither is set. Setting both is an error.
+func WishBuyerKey(cfg Config) (func(context.Context) (wish.Secret, error), error) {
+	switch {
+	case cfg.WishParameters != "" && cfg.WishBuyerKey != "":
+		return nil, errors.New("WISH_PARAMETERS and WISH_BUYER_KEY cannot both be set")
+	case cfg.WishBuyerKey != "":
+		key, err := wish.ParseSecret(cfg.WishBuyerKey)
+		if err != nil {
+			return nil, fmt.Errorf("WISH_BUYER_KEY: %w", err)
+		}
+		return func(context.Context) (wish.Secret, error) { return key, nil }, nil
+	case cfg.WishParameters != "":
+		return wishBuyerKey(cfg.WishParameters), nil
+	default:
+		return nil, nil
+	}
+}
+
+func wishBuyerKey(path string) func(context.Context) (wish.Secret, error) {
+	return cacheWishBuyerKey(func(ctx context.Context) (wish.Secret, error) {
+		awscfg, err := awsconfig.LoadDefaultConfig(ctx)
+		if err != nil {
+			return wish.Secret{}, fmt.Errorf("aws config: %w", err)
+		}
+		name := path + "buyer-key"
+		out, err := ssm.NewFromConfig(awscfg).GetParameters(ctx, &ssm.GetParametersInput{
+			Names:          []string{name},
+			WithDecryption: aws.Bool(true),
+		})
+		if err != nil {
+			return wish.Secret{}, fmt.Errorf("read the wish buyer key: %w", err)
+		}
+		if len(out.InvalidParameters) > 0 {
+			return wish.Secret{}, fmt.Errorf("the wish buyer key isn't set: missing %s", strings.Join(out.InvalidParameters, ", "))
+		}
+		for _, p := range out.Parameters {
+			if aws.ToString(p.Name) == name {
+				return wish.ParseSecret(aws.ToString(p.Value))
+			}
+		}
+		return wish.Secret{}, fmt.Errorf("the wish buyer key isn't set: missing %s", name)
+	})
+}
+
+func cacheWishBuyerKey(read func(context.Context) (wish.Secret, error)) func(context.Context) (wish.Secret, error) {
+	var (
+		mu  sync.Mutex
+		got *wish.Secret
+	)
+	return func(ctx context.Context) (wish.Secret, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if got != nil {
+			return *got, nil
+		}
+		key, err := read(ctx)
+		if err != nil {
+			return wish.Secret{}, err
+		}
+		got = &key
+		return key, nil
 	}
 }
 
@@ -566,9 +671,6 @@ func newMinecraft(ctx context.Context, cfg Config, h *web.Handler, log *slog.Log
 		Goals:   h.Store,
 		Current: h.CurrentMember,
 	}
-	if cfg.MinecraftNotes == "on" {
-		tool.Notes = h.Store
-	}
 	local := cfg.Env == "local"
 	sign, err := signing("MINECRAFT_BACKEND_SIGNING", cfg.MinecraftSigning, local)
 	if err != nil {
@@ -622,11 +724,12 @@ func newFoundry(ctx context.Context, cfg Config, h *web.Handler, log *slog.Logge
 		return nil, fmt.Errorf("FOUNDRY_JOIN_URL %q: want exactly https://host[:port]/join, or unset", cfg.FoundryJoinURL)
 	}
 	tool := &foundry.Tool{
-		Backend: strings.TrimSuffix(cfg.FoundryURL, "/"),
-		Check:   foundryAccess(h),
-		JoinURL: cfg.FoundryJoinURL,
-		Client:  &http.Client{Timeout: 7 * time.Second},
-		Log:     log,
+		Backend:            strings.TrimSuffix(cfg.FoundryURL, "/"),
+		Check:              foundryAccess(h),
+		JoinURL:            cfg.FoundryJoinURL,
+		CampaignsByWorldID: foundry.LoadCampaigns(cfg.FoundryCampaigns, log),
+		Client:             &http.Client{Timeout: 7 * time.Second},
+		Log:                log,
 	}
 	local := cfg.Env == "local"
 	sign, err := signing("FOUNDRY_BACKEND_SIGNING", cfg.FoundrySigning, local)

@@ -1,6 +1,8 @@
 // Calls to the site's /api/minecraft routes. The site checks the Member's
 // access first, then asks the Minecraft backend; every status shown on the
 // page comes from there.
+import { pageRead } from "../pageReads.ts";
+import type { FirstReads } from "../minecraftFirstView.ts";
 import { parseRefusal, parseStatus, parseWorlds, type Refusal, type ServerStatus, type World } from "./logic.ts";
 
 // Why the page has no status to show.
@@ -13,7 +15,7 @@ export type Problem =
 
 type Reply = { kind: "ok"; body: unknown } | ({ kind: "refused" } & Refusal) | Problem;
 
-async function call(path: string, init?: RequestInit): Promise<Reply> {
+async function call(path: string, init: RequestInit): Promise<Reply> {
   let res: Response;
   try {
     res = await fetch(`/api/minecraft${path}`, {
@@ -30,8 +32,12 @@ async function call(path: string, init?: RequestInit): Promise<Reply> {
   } catch {
     // Not one of the site's own answers.
   }
-  if (res.ok) return { kind: "ok", body };
-  if (res.status === 409) {
+  return answer(res.status, body);
+}
+
+function answer(status: number, body: unknown): Reply {
+  if (status >= 200 && status < 300) return { kind: "ok", body };
+  if (status === 409) {
     const refusal = parseRefusal(body);
     return refusal ? { kind: "refused", ...refusal } : { kind: "unavailable" };
   }
@@ -58,8 +64,13 @@ export type StatusAnswer = { kind: "worlds"; worlds: World[] } | Problem;
 // reason, or why there is no status.
 export type WorldAnswer = { kind: "status"; status: ServerStatus } | ({ kind: "refused" } & Refusal) | Problem;
 
-export async function getStatus(): Promise<StatusAnswer> {
-  const reply = await call("/server", { signal: AbortSignal.timeout(12_000) });
+export async function getStatus(signal?: AbortSignal, openingReads?: FirstReads): Promise<StatusAnswer> {
+  const cancel = () => openingReads?.stop.abort();
+  if (openingReads) signal?.addEventListener("abort", cancel, { once: true });
+  const res = await (openingReads?.status ?? pageRead("/api/minecraft/server", { signal }));
+  if (openingReads) signal?.removeEventListener("abort", cancel);
+  if (!res || signal?.aborted) return { kind: "unavailable" };
+  const reply = answer(res.status, res.body);
   if (reply.kind === "ok") {
     const worlds = parseWorlds(reply.body);
     return worlds ? { kind: "worlds", worlds } : { kind: "unavailable" };

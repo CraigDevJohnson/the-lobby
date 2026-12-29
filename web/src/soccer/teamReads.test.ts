@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { addMyTeams, leagueAnswering, removeMyTeam } from "./api.ts";
+import { addMyTeams, removeMyTeam } from "./api.ts";
 import { createTeamReads } from "./teamReads.ts";
 
 const refused = () => Response.json({ message: "Service Unavailable" }, { status: 503 });
@@ -101,7 +101,7 @@ test("choosing a Team again discards the old read even if it answers late", asyn
 
 test("a refusal followed by a league outage stops at the league's answer", async (t) => {
   const { reads, sent, wait } = site(t, () => {
-    if (sent.length === 1) return new Response("<html>Busy</html>", { status: 503 });
+    if (sent.length === 1) return refused();
     return Response.json({ code: "league_unavailable" }, { status: 503 });
   });
   const result = reads.read("910101");
@@ -131,10 +131,9 @@ test("the site's own errors, other statuses and a lost connection get one attemp
   assert.equal(sent.length, 7);
 });
 
-test("a refused write or league check is never repeated", async (t) => {
+test("a refused write is never repeated", async (t) => {
   const { sent } = site(t, refused);
   await assert.rejects(addMyTeams(["910101"]), { kind: "tool" });
   await assert.rejects(removeMyTeam("910101"), { kind: "tool" });
-  await assert.rejects(leagueAnswering(), { kind: "tool" });
-  assert.deepEqual(sent, ["POST /api/soccer/me/teams", "DELETE /api/soccer/me/teams/910101", "GET /api/soccer/league"]);
+  assert.deepEqual(sent, ["POST /api/soccer/me/teams", "DELETE /api/soccer/me/teams/910101"]);
 });

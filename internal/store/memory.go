@@ -26,7 +26,6 @@ type Memory struct {
 	icloud   map[string]ICloud
 	wishes   map[string]WishList      // by wishKey
 	goals    map[string]MinecraftGoal // by World
-	notes    map[string]MinecraftNote // by World
 	recaps   map[string]FoundryRecap  // by group
 	// Now is the clock the site's own withdrawals of a recap card take their
 	// time from. Nil means time.Now.
@@ -34,7 +33,7 @@ type Memory struct {
 }
 
 func NewMemory() *Memory {
-	return &Memory{members: map[string]Member{}, removing: map[string]bool{}, sessions: map[string]Session{}, soccer: map[string]Soccer{}, links: map[string]string{}, google: map[string]Google{}, icloud: map[string]ICloud{}, wishes: map[string]WishList{}, goals: map[string]MinecraftGoal{}, notes: map[string]MinecraftNote{}, recaps: map[string]FoundryRecap{}}
+	return &Memory{members: map[string]Member{}, removing: map[string]bool{}, sessions: map[string]Session{}, soccer: map[string]Soccer{}, links: map[string]string{}, google: map[string]Google{}, icloud: map[string]ICloud{}, wishes: map[string]WishList{}, goals: map[string]MinecraftGoal{}, recaps: map[string]FoundryRecap{}}
 }
 
 func (m *Memory) GetMember(_ context.Context, email string) (Member, error) {
@@ -89,9 +88,12 @@ func (m *Memory) ReplaceMember(_ context.Context, read, mem Member) error {
 		return ErrConflict
 	}
 	m.members[mem.Email] = mem
-	if losesFoundry(read, mem) {
-		losing := NewRecapMember(mem.Email, read.Generation)
-		m.recapWithMember(func(r FoundryRecap) FoundryRecap { return r.withoutFoundry(losing, m.now()) })
+	left := Member{Email: mem.Email, Generation: read.Generation, Tools: mem.Tools}
+	switch foundryChangeOf(read, mem) {
+	case gainsFoundry:
+		m.recapWithMember(func(r FoundryRecap) FoundryRecap { return r.withFoundry(recapMemberOf(left)) })
+	case losesFoundryOrAdmin:
+		m.recapWithMember(func(r FoundryRecap) FoundryRecap { return r.withoutGrant(left, m.now()) })
 	}
 	return nil
 }
@@ -643,6 +645,29 @@ func (m *Memory) HoldWish(_ context.Context, target WishList, shopper WishEditor
 
 func (m *Memory) ReleaseWishHold(_ context.Context, target WishList, shopper WishEditor, h WishHold) (WishList, error) {
 	return m.changeWish(holdChange(target, shopper, h, WishList.released))
+}
+
+func (m *Memory) RekeyWishLists(_ context.Context, keys map[string]string, write bool) (WishRekey, error) {
+	clean, known := cleanRekeyKeys(keys)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out WishRekey
+	for key, l := range m.wishes {
+		out.ListsRead++
+		next, moved := l.adoptAll(clean)
+		if moved != (Moved{}) {
+			out.ListsChanged++
+			out.UnitsMoved += moved.Units
+			out.HoldsMoved += moved.Holds
+			if write {
+				m.wishes[key] = next.clone()
+			}
+		}
+		unknown := next.unknownKeys(known)
+		out.UnknownUnits += unknown.Units
+		out.UnknownHolds += unknown.Holds
+	}
+	return out, nil
 }
 
 func (m *Memory) GetSharedWishList(_ context.Context, token string) (WishList, error) {

@@ -213,10 +213,22 @@ test("a restore on its way when access ends still holds its World once access co
   assert.equal(p.world().review.step, "restoring");
   await p.post.answer(202);
   assert.equal(p.view().held, true);
-  await p.last().answer(401, { code: "signed_out" });
-  assert.equal(p.view().held, true);
+  assert.equal(p.calls.length, 2, "no follow-up read without the grant");
   void p.requests.review("survival", newer);
   assert.equal(p.calls.filter((c) => c.what.endsWith("&check=1")).length, 1);
+});
+
+test("leaving Admin drops an earlier receipt and ignores an old restore refusal after re-entry", async () => {
+  const p = await sending(newer, LAST_WEEK);
+  assert.equal(p.view().last?.backup.name, OLDER);
+  p.requests.leave("survival");
+  assert.equal(p.view().last, null);
+  void p.requests.read("survival");
+  await p.last().answer(200, recorded(null));
+  await p.post.answer(403, { code: "no_access" });
+  assert.deepEqual(p.lost, []);
+  assert.equal(p.world().review.step, "idle");
+  assert.equal(p.view().last, null);
 });
 
 test("an accepted restore shows its backup at once, then the server's receipt", async () => {
