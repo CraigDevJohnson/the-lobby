@@ -1,5 +1,6 @@
 import { useId, useRef } from "react";
 import type { WishList } from "./api";
+import { BlankTag } from "./art";
 import { purchaseFilterNames, purchaseFilters, tagNames, wishCount } from "./browse";
 import { defaultGiftSearch, findChoices, findGifts, findTags, type GiftSearch, type FindTag } from "./find";
 import { ListName, WishItem } from "./WishCollection";
@@ -16,7 +17,14 @@ export function FindGift({ lists, giftSearch, onChange, onShow }: {
   const search = useRef<HTMLInputElement>(null);
   const { shoppable, groups } = findGifts(lists, giftSearch);
   const found = groups.flatMap(({ wishes }) => wishes);
-  if (shoppable.length === 0) return <p className="wish-empty">No family list has a wish to shop for yet.</p>;
+  if (shoppable.length === 0) {
+    return (
+      <>
+        <BlankTag />
+        <p className="wish-empty">No family list has a wish to shop for yet.</p>
+      </>
+    );
+  }
 
   const changed = giftSearch.purchase !== defaultGiftSearch.purchase || giftSearch.query !== ""
     || findTags.some((tag) => giftSearch.filters[tag] !== undefined);

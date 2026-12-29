@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DeniedHelp } from "../DeniedHelp";
-import { ToolGlyph } from "../glyphs";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import {
@@ -32,12 +31,14 @@ import {
   type WishInput,
   type WishList,
 } from "./api";
+import { BlankTag, Presents } from "./art";
 import { editorsLine, editorSpot, has, hasReceivedWish, isDraft, moveDestinations, moveWish, otherEditableLists, rebase, withSaved, type Edit, type OpenEdit } from "./edit";
 import { applyEdit, EditWishList, type Intent } from "./EditWishList";
 import { defaultGiftSearch, type GiftSearch } from "./find";
 import { FindGift, showInListID } from "./FindGift";
 import { ListEditors } from "./ListEditors";
-import { useViewRise } from "./Moves";
+import { addsWish, holdMove, purchaseMove, type RowOutcome } from "./motion";
+import { usePresents, useViewRise } from "./Moves";
 import { MoveWish } from "./MoveWish";
 import { holdOutcome, isOwnPersonalList, purchaseOutcome, sortLists, type Outcome } from "./purchases";
 import { ShareWishList } from "./ShareWishList";
@@ -110,7 +111,7 @@ function PickerEntry({ chosen, disabled, onChoose, children }: {
   children: ReactNode;
 }) {
   return (
-    <button type="button" className="wish-person" aria-pressed={chosen} aria-controls="wish-detail" disabled={disabled} onClick={onChoose}>
+    <button type="button" className="wish-person wish-tag-shape" aria-pressed={chosen} aria-controls="wish-detail" disabled={disabled} onClick={onChoose}>
       <svg className="wish-person-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
         <path d="M7 16.5l6 6L25 10" pathLength={1} />
       </svg>
@@ -168,6 +169,7 @@ export function WishLists() {
   // Sign out is there from the start, so the header doesn't shift when the
   // first answer lands; only a signed-out answer takes it away.
   const signedOut = problem?.code === "signed_out";
+  const { presentsRef, hopPresents } = usePresents(view.kind === "ok");
 
   return (
     <div className="page wish-page">
@@ -198,8 +200,8 @@ export function WishLists() {
       </header>
       <main className="wish-main" aria-busy={view.kind === "checking" ? true : undefined}>
         <div className="wish-opening">
-          <span className="wish-opening-icon"><ToolGlyph glyph="gift" /></span>
           <h1>Wish Lists</h1>
+          <Presents ref={presentsRef} />
         </div>
         <noscript><p>Turn on JavaScript to open Wish Lists.</p></noscript>
         {view.kind === "checking" && (
@@ -209,14 +211,14 @@ export function WishLists() {
           </p>
         )}
         {view.kind === "problem" && <WishProblem problem={view} reload={reload} />}
-        {view.kind === "ok" && <FamilyLists initial={view.value} lost={view.lost ?? null} onLost={onLost} onProblem={setView} />}
+        {view.kind === "ok" && <FamilyLists initial={view.value} lost={view.lost ?? null} onLost={onLost} onProblem={setView} onNewWish={hopPresents} />}
       </main>
       <ToolFooter />
     </div>
   );
 }
 
-function FamilyLists({ initial, lost, onLost, onProblem }: {
+function FamilyLists({ initial, lost, onLost, onProblem, onNewWish }: {
   initial: Family;
   // The site's answer that access is gone. The board then shows an open draft
   // and nothing of the family's, until a later check finds access again.
@@ -224,6 +226,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
   onLost: (lost: Problem | null) => void;
   // Replaces the board with the page that says why it can't show.
   onProblem: (problem: Problem) => void;
+  onNewWish: () => void;
 }) {
   const [family, setFamily] = useState(initial);
   const [returned, setReturned] = useState<string | null>(null);
@@ -414,24 +417,33 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
     return answer;
   }
 
-  async function change(send: () => Promise<Answer<WishList | MovedWish>>): Promise<Problem | null> {
+  async function send<Saved extends WishList | MovedWish>(request: () => Promise<Answer<Saved>>): Promise<Answer<Saved>> {
     setBusy(true);
     setProblem(null);
     asked.current += 1;
-    const answer = await send();
+    const answer = await request();
     if (answer.kind === "ok") replace(answer.value);
     else if (accessLost(answer)) lose(answer);
     else await refresh();
     setBusy(false);
+    return answer;
+  }
+
+  async function change(request: () => Promise<Answer<WishList | MovedWish>>): Promise<Problem | null> {
+    const answer = await send(request);
     return answer.kind === "ok" ? null : answer;
   }
 
-  async function purchase(target: WishList, wish: Wish, asked: PurchaseChange): Promise<Outcome> {
-    return purchaseOutcome(wish, asked, await change(() => setPurchase(target.id, wish.id, asked)));
+  async function purchase(target: WishList, wish: Wish, asked: PurchaseChange): Promise<RowOutcome> {
+    const answer = await send(() => setPurchase(target.id, wish.id, asked));
+    if (answer.kind === "problem") return purchaseOutcome(wish, asked, answer);
+    return { ...purchaseOutcome(wish, asked, null), move: purchaseMove(wish, answer.value.wishes) };
   }
 
-  async function hold(target: WishList, wish: Wish, action: HoldAction): Promise<Outcome> {
-    return holdOutcome(wish, action, await change(() => setHold(target.id, wish.id, action)));
+  async function hold(target: WishList, wish: Wish, action: HoldAction): Promise<RowOutcome> {
+    const answer = await send(() => setHold(target.id, wish.id, action));
+    if (answer.kind === "problem") return holdOutcome(wish, action, answer);
+    return { ...holdOutcome(wish, action, null), move: holdMove(wish, answer.value.wishes) };
   }
 
   async function move(target: WishList, wish: Wish, toIndex: number): Promise<Outcome> {
@@ -550,6 +562,7 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
       return;
     }
     replace(saved);
+    if (action.kind === "wish" && addsWish(action.list.wishes, saved.wishes, action.wish.id)) onNewWish();
     setTarget({ kind: "list", id: saved.id });
     if (action.kind === "wish" && intent === "another") {
       const title = saved.wishes.find((wish) => wish.id === action.wish.id)?.title ?? "Wish";
@@ -753,8 +766,9 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
         <div ref={view}>
           {!familyView && !list && !edit && (
             <div className="wish-start">
+              <BlankTag />
               <p className="wish-empty">No lists yet. Start your list to add a gift idea.</p>
-              <button className="tactile tactile-small" type="button" onClick={() => start("personal")}>Start your list</button>
+              <button className="tactile tactile-hero" type="button" onClick={() => start("personal")}>Start your list</button>
             </div>
           )}
           {familyView === "purchases" && !creating && (
@@ -784,7 +798,10 @@ function FamilyLists({ initial, lost, onLost, onProblem }: {
               {!lost && <ExternalWishLists links={list.links} />}
               {!lost && <ListNotes notes={list.notes} />}
               {list.wishes.length === 0 && list.links.length === 0 && !open && (
-                <p className="wish-empty">{list.received.length > 0 ? "This list has no active wishes." : "This list has no wishes yet."}</p>
+                <>
+                  <BlankTag />
+                  <p className="wish-empty">{list.received.length > 0 ? "This list has no active wishes." : "This list has no wishes yet."}</p>
+                </>
               )}
               {list.editable && list.wishes.length >= limit.wishes && !open && (
                 <p className="wish-empty">This list has {limit.wishes} active wishes. Mark one received or remove one to add another.</p>
