@@ -2,10 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runnerImport } from "vite";
 
-// What each page's header is named before its first answer lands, and where
-// the name leads. A page that opens with a Member's header names The VIP Lobby;
-// Let's Plan Soccer opens with a Visitor's, and the pages that show everyone
-// the same header keep The Lobby, which leads to / for the site to pick.
 const MEMBER = "The VIP Lobby at /vip";
 const VISITOR = "The Lobby at /lobby";
 const ANYONE = "The Lobby at /";
@@ -15,40 +11,57 @@ const OPENING_NAME: Record<string, string> = {
   "not-found": ANYONE,
   privacy: ANYONE,
   soccer: VISITOR,
-  minecraft: MEMBER,
-  "minecraft-admin": MEMBER,
-  foundry: MEMBER,
-  "lobby-admin": MEMBER,
-  wish: MEMBER,
+  minecraft: VISITOR,
+  "minecraft-admin": VISITOR,
+  foundry: VISITOR,
+  "lobby-admin": VISITOR,
+  wish: VISITOR,
   "wish-shared": ANYONE,
   "signed-out": VISITOR,
-  account: MEMBER,
+  account: VISITOR,
   devices: ANYONE,
 };
 
 const { module } = await runnerImport<typeof import("./entry-server.tsx")>(import.meta.dirname + "/entry-server.tsx");
 const pages = Object.keys(module.PAGES) as (keyof typeof module.PAGES)[];
 
-test("each page's header opens with the name and address of whoever it first assumes", () => {
-  const nameIn = (html: string) => {
-    const [, href, name] = html.match(/<a class="identity[^"]*" href="([^"]*)"[^>]*>(?:<!-- -->)?([^<]*)/) ?? [];
-    return `${name?.trim()} at ${href}`;
-  };
+function nameIn(html: string) {
+  const [, href, name] = html.match(/<a class="identity[^"]*" href="([^"]*)"[^>]*>(?:<!-- -->)?([^<]*)/) ?? [];
+  return `${name?.trim()} at ${href}`;
+}
+
+test("each page opens with the right Lobby name and address without a session cookie", () => {
   const names = Object.fromEntries(pages.map((page) => [page, nameIn(module.render(page))]));
   assert.deepEqual(names, OPENING_NAME);
-  // The Let's Plan Soccer the server sends a browser with a Sign-in session.
-  assert.equal(nameIn(module.renderSoccerForMember()), MEMBER);
 });
 
-test("every way back to the Cabinets leads to The VIP Lobby's own address", () => {
-  const back = pages.flatMap((page) =>
-    [...module.render(page).matchAll(/<a [^>]*href="([^"]*)"[^>]*>Back to Cabinets</g)].map(([, href]) => `${page} ${href}`),
-  );
-  assert.deepEqual(
-    back,
-    ["minecraft", "minecraft-admin", "foundry", "lobby-admin", "wish", "account"].map((page) => `${page} /vip`),
-  );
+const openings = ["account", "foundry", "lobby-admin", "minecraft", "minecraft-admin", "soccer", "wish"] as const;
+
+test("only pages with a changing header have a second file", () => {
+  assert.deepEqual(pages.filter((page) => module.PAGES[page].memberFile).sort(), openings);
+  for (const page of openings) assert.equal(module.PAGES[page].memberFile, `${page}-member.html`);
 });
+
+for (const page of openings) {
+  test(`${page} opens with the same content and only a Member gets the account controls`, () => {
+    const header = /<header class="page-header">.*?<\/header>/s;
+    const visitor = module.render(page);
+    const member = module.render(page, { signedIn: true });
+    assert.equal(member.replace(header, ""), visitor.replace(header, ""));
+    if (page !== "soccer") assert.match(visitor, /<main [^>]*aria-busy="true"/);
+
+    const plain = visitor.match(header)?.[0] ?? "";
+    assert.equal(nameIn(plain), VISITOR);
+    assert.doesNotMatch(plain, /<nav|Back to Cabinets|Your devices|Sign out|action="\/signout"/);
+    if (page === "soccer") assert.match(plain, /href="\/signin\?next=%2Fsoccer">Sign in</);
+
+    const links = member.match(header)?.[0] ?? "";
+    assert.equal(nameIn(links), MEMBER);
+    assert.equal(links.includes('href="/vip">Back to Cabinets</a>'), page !== "soccer");
+    assert.equal(links.includes('href="/account">Your devices</a>'), page !== "account");
+    assert.match(links, /<form [^>]*action="\/signout".*?>Sign out<\/button>/s);
+  });
+}
 
 test("shared pages leave the choice of Lobby to the server", () => {
   for (const [page, label, count] of [

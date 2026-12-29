@@ -36,25 +36,31 @@ func (f fakeAccess) Verify(_ context.Context, tok string) (access.Identity, erro
 }
 
 var testUI = fstest.MapFS{
-	"index.html":               {Data: []byte("welcome")},
-	"welcome-failed.html":      {Data: []byte("welcome failed")},
-	"welcome-not-invited.html": {Data: []byte("welcome not-invited __SIGNIN_ADDRESS__")},
-	"welcome-unavailable.html": {Data: []byte("welcome unavailable")},
-	"checking.html":            {Data: []byte("checking")},
-	"privacy.html":             {Data: []byte("privacy")},
-	"account.html":             {Data: []byte("account")},
-	"soccer.html":              {Data: []byte("soccer")},
-	"soccer-member.html":       {Data: []byte("soccer for a member")},
-	"minecraft.html":           {Data: []byte("minecraft")},
-	"minecraft-admin.html":     {Data: []byte("minecraft/admin")},
-	"foundry.html":             {Data: []byte("foundry")},
-	"lobby-admin.html":         {Data: []byte("lobby/admin")},
-	"wish.html":                {Data: []byte("wish")},
-	"wish-shared.html":         {Data: []byte("shared wish list")},
-	"signed-out.html":          {Data: []byte("signed out")},
-	"not-found.html":           {Data: []byte("page not found")},
-	"favicon.svg":              {Data: []byte("<svg/>")},
-	"assets/index-abc123.js":   {Data: []byte("app")},
+	"index.html":                  {Data: []byte("welcome")},
+	"welcome-failed.html":         {Data: []byte("welcome failed")},
+	"welcome-not-invited.html":    {Data: []byte("welcome not-invited __SIGNIN_ADDRESS__")},
+	"welcome-unavailable.html":    {Data: []byte("welcome unavailable")},
+	"checking.html":               {Data: []byte("checking")},
+	"privacy.html":                {Data: []byte("privacy")},
+	"account.html":                {Data: []byte("account")},
+	"account-member.html":         {Data: []byte("account for a member")},
+	"soccer.html":                 {Data: []byte("soccer")},
+	"soccer-member.html":          {Data: []byte("soccer for a member")},
+	"minecraft.html":              {Data: []byte("minecraft")},
+	"minecraft-member.html":       {Data: []byte("minecraft for a member")},
+	"minecraft-admin.html":        {Data: []byte("minecraft/admin")},
+	"minecraft-admin-member.html": {Data: []byte("minecraft/admin for a member")},
+	"foundry.html":                {Data: []byte("foundry")},
+	"foundry-member.html":         {Data: []byte("foundry for a member")},
+	"lobby-admin.html":            {Data: []byte("lobby/admin")},
+	"lobby-admin-member.html":     {Data: []byte("lobby/admin for a member")},
+	"wish.html":                   {Data: []byte("wish")},
+	"wish-member.html":            {Data: []byte("wish for a member")},
+	"wish-shared.html":            {Data: []byte("shared wish list")},
+	"signed-out.html":             {Data: []byte("signed out")},
+	"not-found.html":              {Data: []byte("page not found")},
+	"favicon.svg":                 {Data: []byte("<svg/>")},
+	"assets/index-abc123.js":      {Data: []byte("app")},
 }
 
 // signinOutcome asserts a redirect to the Landing page with the outcome it explains.
@@ -806,54 +812,37 @@ func TestPrivacyIsPublic(t *testing.T) {
 	}
 }
 
-// The devices page is one page for everyone, as a Tool's is: it holds nothing
-// private, and its own request, /api/me/devices, is what turns a Visitor away.
-// An expired session or a failing store doesn't stop it loading.
-func TestTheDevicesPageHoldsNothingPrivate(t *testing.T) {
-	srv, _ := newServer(t, nil)
-	for _, cookies := range [][]*http.Cookie{nil, {{Name: session.CookieName, Value: "expired"}}} {
-		res, body := get(t, srv, "/account", cookies...)
-		if res.StatusCode != http.StatusOK || body != "account" {
-			t.Fatalf("cookies %v: %d %q", cookies, res.StatusCode, body)
-		}
-		if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
-			t.Fatalf("content-type %q", ct)
-		}
-		if cache := res.Header.Get("Cache-Control"); cache != "no-store" {
-			t.Fatalf("Cache-Control %q", cache)
-		}
-	}
-}
-
-// Let's Plan Soccer is public too: no Sign-in session is needed, and an
-// expired one or a failing session store does not get in the way. A request
-// with a Sign-in session cookie gets the page opening with a Member's header,
-// without the cookie being looked up.
-func TestLetsPlanSoccerIsPublic(t *testing.T) {
-	srv, _ := newServer(t, nil)
-	for _, c := range []struct {
-		cookies []*http.Cookie
-		want    string
-	}{
-		{nil, "soccer"},
-		{[]*http.Cookie{{Name: session.CookieName, Value: ""}}, "soccer"},
-		{[]*http.Cookie{{Name: session.CookieName, Value: "expired"}}, "soccer for a member"},
-	} {
-		res, body := get(t, srv, "/soccer", c.cookies...)
-		if res.StatusCode != http.StatusOK || body != c.want || res.Header.Get("Cache-Control") != "no-store" {
-			t.Fatalf("cookies %v: %d %q, want %q", c.cookies, res.StatusCode, body, c.want)
-		}
-	}
-
+// An unknown session, even with the store down, only changes the opening
+// header. Each page still makes its own access check.
+func TestSessionCookiePicksTheOpeningHeader(t *testing.T) {
 	st := failingStore{store.NewMemory()}
 	h := &Handler{Store: st, Sessions: &session.Manager{Store: st}, UI: testUI, Log: slog.Default()}
 	r := chi.NewRouter()
 	h.Routes(r)
-	failing := httptest.NewServer(r)
-	t.Cleanup(failing.Close)
-	res, body := get(t, failing, "/soccer", &http.Cookie{Name: session.CookieName, Value: "anything"})
-	if res.StatusCode != http.StatusOK || body != "soccer for a member" {
-		t.Fatalf("failing store: %d %q", res.StatusCode, body)
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+	for _, page := range []string{"minecraft", "minecraft/admin", "foundry", "lobby/admin", "wish", "account", "soccer"} {
+		t.Run(page, func(t *testing.T) {
+			for _, c := range []struct {
+				cookies []*http.Cookie
+				want    string
+			}{
+				{nil, page},
+				{[]*http.Cookie{{Name: session.CookieName, Value: ""}}, page},
+				{[]*http.Cookie{{Name: session.CookieName, Value: "expired"}}, page + " for a member"},
+			} {
+				res, body := get(t, srv, "/"+page, c.cookies...)
+				if res.StatusCode != http.StatusOK || body != c.want {
+					t.Errorf("got %d %q, want 200 %q", res.StatusCode, body, c.want)
+				}
+				if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+					t.Errorf("content-type %q", ct)
+				}
+				if cache := res.Header.Get("Cache-Control"); cache != "no-store" {
+					t.Errorf("Cache-Control %q", cache)
+				}
+			}
+		})
 	}
 }
 
@@ -901,22 +890,6 @@ func TestAnOpeningFromATeamLinkIsCounted(t *testing.T) {
 	}
 }
 
-// The Minecraft Launcher's, Minecraft Admin's, Foundry's,
-// Lobby Admin's and Wish Lists' pages are the same checking state for
-// everyone: they carry nothing private, so they are served without looking
-// at the session, and each page's own call does the access check.
-func TestToolPagesHoldNothingPrivate(t *testing.T) {
-	srv, _ := newServer(t, nil)
-	for _, page := range []string{"minecraft", "minecraft/admin", "foundry", "lobby/admin", "wish"} {
-		for _, cookies := range [][]*http.Cookie{nil, {{Name: session.CookieName, Value: "anything"}}} {
-			res, body := get(t, srv, "/"+page, cookies...)
-			if res.StatusCode != http.StatusOK || body != page || res.Header.Get("Cache-Control") != "no-store" {
-				t.Fatalf("%s, cookies %v: %d %q", page, cookies, res.StatusCode, body)
-			}
-		}
-	}
-}
-
 func TestFoundryAdminRedirectsToFoundry(t *testing.T) {
 	srv, st := newServer(t, nil)
 	srv.Client().CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -928,10 +901,10 @@ func TestFoundryAdminRedirectsToFoundry(t *testing.T) {
 	if _, err := (&session.Manager{Store: st}).Start(t.Context(), rec, httptest.NewRequest(http.MethodGet, "/signin", nil), member.Email); err != nil {
 		t.Fatal(err)
 	}
-	for _, cookies := range [][]*http.Cookie{nil, rec.Result().Cookies()} {
+	for _, cookies := range [][]*http.Cookie{nil, {{Name: session.CookieName, Value: ""}}, rec.Result().Cookies()} {
 		res, _ := get(t, srv, "/foundry/admin", cookies...)
-		if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/foundry" {
-			t.Fatalf("signed in %t: got %d to %q, want 303 to /foundry", len(cookies) > 0, res.StatusCode, res.Header.Get("Location"))
+		if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/foundry" || res.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("got %d to %q with Cache-Control %q, want 303 to /foundry with no-store", res.StatusCode, res.Header.Get("Location"), res.Header.Get("Cache-Control"))
 		}
 	}
 }

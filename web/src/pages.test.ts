@@ -152,6 +152,13 @@ test("a page's document carries its words, its markup and its marker", () => {
   assert.doesNotMatch(html, /<!--(title|description|initial|app)-->/);
 });
 
+test("the Member document marks the root for hydration and cannot silently lose the marker", () => {
+  const links = { stylesheets: [], preloads: [] };
+  const html = renderDocument(template, "wish", "<main></main>", links, true);
+  assert.match(html, /<div id="root" data-initial="wish" data-signed-in>/);
+  assert.throws(() => renderDocument(template.replace("data-initial", "other"), "wish", "", links, true), /data-initial/);
+});
+
 test("a page's own stylesheets come after the base stylesheet, so they win its ties", () => {
   const html = renderDocument(template, "wish", "<main></main>", {
     stylesheets: ["/assets/wish.css"],
