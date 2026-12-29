@@ -2,7 +2,7 @@
 version: 1
 slug: "route-foundry"
 primary_target: "route:/foundry"
-related_targets: ["web/src/foundry/Foundry.tsx","web/src/foundry/logic.ts","web/src/foundry/PartySection.tsx","web/src/foundry/party.ts","web/src/foundry/RecapSections.tsx"]
+related_targets: ["web/src/foundry/Foundry.tsx","web/src/foundry/logic.ts","web/src/foundry/PartySection.tsx","web/src/foundry/party.ts","web/src/foundry/RecapSections.tsx","web/src/recapGroup/GroupSettings.tsx"]
 ---
 
 # Foundry
@@ -46,8 +46,8 @@ Players keep the same card. Foundry Admins use the same editor as the named writ
 The draft, the card and the settings share one revision, so each form has to follow the other’s saves.
 
 - After a group save, the recap and the draft are read again. After a draft save, a publish or a withdrawal, the settings are brought up to date.
-- Neither update discards what the Member has typed and not saved.
-- When another person’s change got in first, the save is refused. The page shows what the site has now and keeps the Member’s own words, as it does for a second tab.
+- An update from the other form keeps unsaved edits. A stale settings save reloads the group and says that nothing was saved.
+- If another writer saved the draft first, the preview shows their version. The form keeps the Member’s own words so they can choose which version to keep.
 - The party follows a changed campaign on its next read.
 
 ### Lost access

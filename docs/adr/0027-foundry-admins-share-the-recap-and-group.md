@@ -54,7 +54,7 @@ Naming another writer or none is stricter. It drops the draft and the card, whoe
 
 A lost grant and the withdrawal are one transaction. A removal marks the Member first and cleans up after, as in ADR 0013, and the guard on every read covers the time between. That guard now asks whether the publisher can write, where it used to ask about the writer. Removing an admin who is neither the writer nor the publisher, and has no place in the group, leaves the record alone.
 
-An admin can publish while the group has no writer.
+Removing the named writer’s membership deletes the shared draft. A card published by another Foundry Admin stays up. An admin can publish while the group has no writer.
 
 ## The group's settings on the Foundry page
 
@@ -64,6 +64,10 @@ An admin can publish while the group has no writer.
 - **Members the admin cannot see.** The Owner can give a place to a Member without `foundry`. The admin's form leaves that Member out, and a save keeps their place. If the hidden Member is the writer, saving with the writer left blank keeps them. The Owner still sees and changes both.
 - **Picking someone who does not qualify.** An unknown address and a Member without `foundry` get the same `404 not_member`, so the answer does not say which it was.
 - **No text.** Neither the answer nor the logs hold card or draft text.
+
+When a Member who has a place or is the named writer gains `foundry`, they become visible in these settings. The grant and a revision increase commit together. Otherwise, an open form could omit that person and delete the draft during a name change. A stale save now gets `409 conflict`, and the page reads the group again. Giving Foundry to a Member with no assignment leaves the revision alone.
+
+The transaction checks the assignment by address and invitation generation. A concurrent change to the assignment makes the grant retry. A draft save alone cannot block the grant by changing the revision. If the site cannot read the recap, it leaves the grants unchanged.
 
 The page shows the settings only after the recap's answer says `"admin":true`. They are a request of their own, so a failure there leaves the status, joining and the recap as they were.
 
