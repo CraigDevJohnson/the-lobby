@@ -32,6 +32,7 @@ export const formOf = (card: Card): Form => ({ ...card, session: card.session ==
 const sameParts = <T extends Card | Form>(a: T, b: T) => PARTS.every((part) => a[part] === b[part]);
 
 const missing = (card: Card): Part[] => PARTS.filter((part) => !card[part]);
+export const isEmpty = (card: Card) => missing(card).length === PARTS.length;
 
 // dayAt reads a calendar day, "2026-12-12", as an instant, or NaN when it is
 // not a real day.
@@ -74,8 +75,8 @@ export function charactersLeft(text: string): string {
 
 export type Standing = { kind: "draft" } | { kind: "published" | "withdrawn"; at: number };
 
-// The writer's answer. changed says that a card is published and this draft
-// differs from it.
+// The answer to a Member who can write. changed says that a card is published
+// and this draft differs from it.
 export type Draft = { card: Card; standing: Standing; changed: boolean; revision: number };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -114,20 +115,22 @@ const codeOf = (body: unknown) => (isObject(body) ? body.code : undefined);
 const noAccess = (status: number, body: unknown) => status === 403 && codeOf(body) === "no_access";
 
 // What a read of the players' card came back with. "refused" is an answer
-// about access, which the status request speaks for.
+// about access, which the status request speaks for. writer is for the group's
+// writer and every Foundry Admin, and admin for a Foundry Admin alone.
 export type RecapRead =
-  | { kind: "recap"; card: Card | null; writer: boolean }
+  | { kind: "recap"; card: Card | null; writer: boolean; admin: boolean }
   | { kind: "refused" }
   | { kind: "failed" };
 
 export function readRecap(status: number, body: unknown): RecapRead {
-  if (noAccess(status, body)) return { kind: "recap", card: null, writer: false };
+  if (noAccess(status, body)) return { kind: "recap", card: null, writer: false, admin: false };
   if (status === 401 || status === 403) return { kind: "refused" };
   if (status !== 200 || !isObject(body)) return { kind: "failed" };
   const writer = body.writer === true;
-  if (body.recap === null) return { kind: "recap", card: null, writer };
+  const admin = body.admin === true;
+  if (body.recap === null) return { kind: "recap", card: null, writer, admin };
   const card = parseCard(body.recap);
-  return card && missing(card).length === 0 ? { kind: "recap", card, writer } : { kind: "failed" };
+  return card && missing(card).length === 0 ? { kind: "recap", card, writer, admin } : { kind: "failed" };
 }
 
 // "ended": the site says this Member can't write the recap.
@@ -219,10 +222,16 @@ export type Writer =
   | Desk
   | { kind: "ended"; unsaved: boolean }; // could write earlier on this visit
 
-// said is what the recap's own status region says.
-export type Recap = { players: Players; writer: Writer; said: string };
+// The group's settings, which only the recap's answer to a Foundry Admin opens.
+//   saving: their save is on its way. It changes the record that the draft and
+//           the card are in, and the page sends one change to it at a time.
+//   ended:  this Member could change them earlier on this visit.
+export type Settings = "none" | "open" | "saving" | "ended";
 
-export const START: Recap = { players: { kind: "none" }, writer: { kind: "none" }, said: "" };
+// said is what the recap's own status region says.
+export type Recap = { players: Players; writer: Writer; settings: Settings; said: string };
+
+export const START: Recap = { players: { kind: "none" }, writer: { kind: "none" }, settings: "none", said: "" };
 
 export type Event =
   | { type: "recap"; read: RecapRead }
@@ -236,7 +245,10 @@ export type Event =
   | { type: "ask" }
   | { type: "keep-card" }
   | { type: "sending"; of: Send }
-  | { type: "sent"; of: Send; outcome: Outcome };
+  | { type: "sent"; of: Send; outcome: Outcome }
+  | { type: "group-saving" }
+  | { type: "group-saved" }
+  | { type: "group-lost" };
 
 const IDLE: Step = { kind: "idle" };
 const UNSAVED: Save = { kind: "unsaved" };
@@ -253,12 +265,22 @@ export function reduce(recap: Recap, event: Event): Recap {
       if (writer.kind === "unread") return { ...recap, writer: { kind: "unread", checking: true }, said: "" };
       if (writer.kind !== "open") return recap;
       return { ...recap, writer: { ...writer, step: { kind: "lost", checking: true } }, said: "" };
+    case "group-saving":
+      return { ...recap, settings: "saving" };
+    case "group-saved":
+      return { ...recap, settings: "open" };
+    case "group-lost":
+      return ended(recap, { settings: true });
     default:
       return writer.kind === "open" ? atDesk(recap, writer, event) : recap;
   }
 }
 
-function atDesk(recap: Recap, desk: Desk, event: Exclude<Event, { type: "recap" | "draft" | "checking" }>): Recap {
+function atDesk(
+  recap: Recap,
+  desk: Desk,
+  event: Exclude<Event, { type: "recap" | "draft" | "checking" | "group-saving" | "group-saved" | "group-lost" }>,
+): Recap {
   const to = (next: Partial<Desk>, said = recap.said): Recap => ({ ...recap, writer: { ...desk, ...next }, said });
   switch (event.type) {
     case "edit":
@@ -267,7 +289,7 @@ function atDesk(recap: Recap, desk: Desk, event: Exclude<Event, { type: "recap" 
       // Try again can fail the same way, and is then said again.
       return to({ save: { kind: "saving", sent: desk.form, again: event.again } }, event.again ? "" : recap.said);
     case "saved": {
-      if (event.outcome.kind === "ended") return ended(recap);
+      if (event.outcome.kind === "ended") return ended(recap, { writer: true, settings: true });
       const next = afterSave(desk, event.outcome);
       return { ...recap, players: playersGet(recap.players, next.draft), writer: next, said: savedSaid(next.save) ?? recap.said };
     }
@@ -284,7 +306,7 @@ function atDesk(recap: Recap, desk: Desk, event: Exclude<Event, { type: "recap" 
     case "sending":
       return to({ step: { kind: "sending", of: event.of } });
     case "sent": {
-      if (event.outcome.kind === "ended") return ended(recap);
+      if (event.outcome.kind === "ended") return ended(recap, { writer: true, settings: true });
       const next = afterSend(desk, event.of, event.outcome);
       return { ...recap, players: playersGet(recap.players, next.draft), writer: next };
     }
@@ -298,10 +320,11 @@ function afterRecap(recap: Recap, read: RecapRead): Recap {
     case "failed":
       return recap.players.kind === "card" ? recap : { ...recap, players: { kind: "failed" } };
     case "refused":
-      return { ...recap, players: { kind: "none" } };
+      return { ...recap, players: { kind: "none" }, settings: "none" };
     case "recap": {
-      const next: Recap = { ...recap, players: read.card ? { kind: "card", card: read.card } : { kind: "none" } };
-      return read.writer ? next : ended(next);
+      const players: Players = read.card ? { kind: "card", card: read.card } : { kind: "none" };
+      const settings = read.admin && !manages(recap) ? "open" : recap.settings;
+      return ended({ ...recap, players, settings }, { writer: !read.writer, settings: !read.admin });
     }
   }
 }
@@ -310,7 +333,7 @@ function afterDraft(recap: Recap, read: DraftRead): Recap {
   const { writer } = recap;
   switch (read.kind) {
     case "ended":
-      return ended(recap);
+      return ended(recap, { writer: true, settings: true });
     case "failed":
       if (writer.kind !== "open") {
         const asked = writer.kind === "unread" && writer.checking;
@@ -328,12 +351,22 @@ function afterDraft(recap: Recap, read: DraftRead): Recap {
   }
 }
 
-// ended takes the writer's part away from a Member who had it, and says so.
-function ended(recap: Recap): Recap {
+// ended takes the writer's part, the group's settings or both away from a
+// Member who had them, and says so.
+function ended(recap: Recap, lost: { writer?: boolean; settings?: boolean }): Recap {
+  const next = { ...recap };
+  const said: string[] = [];
   const { writer } = recap;
-  if (writer.kind === "none" || writer.kind === "ended") return recap;
-  const unsaved = writer.kind === "open" && writer.save.kind !== "kept";
-  return { ...recap, writer: { kind: "ended", unsaved }, said: endedWords(unsaved) };
+  if (lost.writer && (writer.kind === "open" || writer.kind === "unread")) {
+    const unsaved = writer.kind === "open" && writer.save.kind !== "kept";
+    next.writer = { kind: "ended", unsaved };
+    said.push(endedWords(unsaved));
+  }
+  if (lost.settings && manages(recap)) {
+    next.settings = "ended";
+    said.push(SETTINGS_ENDED);
+  }
+  return said.length > 0 ? { ...next, said: said.join(" ") } : next;
 }
 
 // playersGet is what the writer's answer says of the players' card. An
@@ -427,13 +460,14 @@ function afterSend(desk: Desk, of: Send, outcome: Exclude<Outcome, { kind: "ende
 // ---- what the writer may do ----
 
 // changing says that a change is on its way. The page sends one at a time.
-export const changing = ({ writer }: Recap) =>
-  writer.kind === "open" && (writer.save.kind === "saving" || writer.step.kind === "sending");
+export const changing = ({ writer, settings }: Recap) =>
+  settings === "saving" || (writer.kind === "open" && (writer.save.kind === "saving" || writer.step.kind === "sending"));
 
 // waitsToSave says that the form holds words to send once typing pauses. A
-// publish, a withdrawal or a check of where the card stands goes first.
-export function waitsToSave({ writer }: Recap): boolean {
-  if (writer.kind !== "open" || writer.save.kind !== "unsaved") return false;
+// publish, a withdrawal, the group's save or a check of where the card stands
+// goes first.
+export function waitsToSave({ writer, settings }: Recap): boolean {
+  if (writer.kind !== "open" || writer.save.kind !== "unsaved" || settings === "saving") return false;
   return writer.step.kind !== "sending" && !(writer.step.kind === "lost" && writer.step.checking);
 }
 
@@ -454,6 +488,13 @@ export const canPublish = (desk: Desk) => offersPublish(desk) && desk.save.kind 
 // Words that could not be saved never keep a card up.
 export const canWithdraw = ({ draft, save, step }: Desk) =>
   draft.standing.kind === "published" && save.kind !== "saving" && (step.kind === "idle" || step.kind === "asking");
+
+// manages says that this Member has the group's settings.
+export const manages = ({ settings }: Recap) => settings === "open" || settings === "saving";
+
+// canSaveGroup waits for the draft's last save, as Publish does. A save of
+// either moves the revision that the other sends.
+export const canSaveGroup = (recap: Recap) => recap.settings === "open" && !changing(recap) && !waitsToSave(recap);
 
 // ---- words ----
 
@@ -495,13 +536,15 @@ export const UNREAD = "We couldn’t load your draft just now.";
 export const LOST = "We couldn’t tell whether that worked. Check the recap before you try again.";
 export const NOT_SAVED = "We couldn’t save your draft. Your words are still here.";
 export const CONFLICT =
-  "Your draft was changed in another tab or on another device. The preview shows that saved draft. Your words here aren’t saved.";
+  "The draft was changed somewhere else after this page read it. The preview shows that saved draft. Your words here aren’t saved.";
 export const WITHDRAW_QUESTION = "Withdraw the recap? Your group will see nothing, and only your draft is kept.";
 export const WITHDRAW_KEEP = "Keep it published";
 export const WITHDRAW_CONFIRM = "Yes, withdraw";
 
 export const endedWords = (unsaved: boolean) =>
   `This page can no longer write the recap.${unsaved ? " The changes you hadn’t saved are gone." : ""}`;
+
+export const SETTINGS_ENDED = "This page can no longer change the group.";
 
 // saveLine is the small line under the form.
 export function saveLine(save: Save): string {
@@ -538,7 +581,7 @@ export function standingWords({ card, standing, changed }: Draft, clock: (at: nu
         : `Published ${clock(standing.at)}. Your group sees exactly this.`;
     case "withdrawn": {
       const gone = `Withdrawn ${clock(standing.at)}. Your group sees no recap.`;
-      return missing(card).length === PARTS.length
+      return isEmpty(card)
         ? gone
         : `${gone} Only your draft is kept, and publishing sends it as the preview shows.`;
     }
@@ -570,6 +613,6 @@ export function noticeWords(notice: Notice): string {
     case "failed":
       return `That didn’t work. Nothing was ${notice.of === "publish" ? "published" : "withdrawn"}.`;
     case "replaced":
-      return "Your draft was changed in another tab or on another device, and this page now shows the saved one. Read the preview before you publish.";
+      return "The draft was changed somewhere else, and this page now shows the saved one. Read the preview before you publish.";
   }
 }

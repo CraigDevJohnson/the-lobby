@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { cancelPageReads } from "../pageReads.ts";
-import { draftOf, PUBLISHED, SESSION_11, SESSION_12, wire, WITHDRAWN } from "./recap.fixtures.ts";
+import { ADMIN, formOf, type AdminGroup } from "../recapGroup/group.ts";
+import { createGroupRequests, START as NOT_ASKED, type Held } from "../recapGroup/groupRequests.ts";
+import { draftOf, EMPTY_CARD, PUBLISHED, SESSION_11, SESSION_12, wire, WITHDRAWN } from "./recap.fixtures.ts";
 import { canPublish, START, type Desk, type Draft, type Recap } from "./recap.ts";
 import { createRecapRequests } from "./recapRequests.ts";
 
@@ -9,6 +11,7 @@ type Call = {
   what: string;
   body: unknown;
   signal: AbortSignal;
+  answered: boolean;
   answer: (status: number, body?: unknown) => Promise<void>;
   drop: () => Promise<void>;
 };
@@ -29,26 +32,46 @@ function page() {
   mock.method(globalThis, "fetch", (url: string, init: RequestInit) =>
     new Promise<Response>((resolve, reject) => {
       const drop = () => {
+        call.answered = true;
         reject(new TypeError("network"));
         return settled();
       };
       init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
-      calls.push({
+      const call: Call = {
         what: `${init.method ?? "GET"} ${url.replace("/api/foundry/recap", "") || "/"}`,
         body: init.body && JSON.parse(String(init.body)),
         signal: init.signal!,
+        answered: false,
         answer: (status, body) => {
+          call.answered = true;
           resolve(typeof body === "string" ? new Response(body, { status }) : Response.json(body ?? null, { status }));
           return settled();
         },
         drop,
-      });
+      };
+      calls.push(call);
     }),
   );
   let recap: Recap = START;
-  const requests = createRecapRequests((next) => (recap = next));
+  let group: Held<AdminGroup> = NOT_ASKED;
+  const settings = createGroupRequests(ADMIN, {
+    show: (next) => (group = next),
+    refocus: () => false,
+    lost: () => void requests.groupLost(),
+  });
+  const requests = createRecapRequests((next) => (recap = next), settings);
   return {
     requests,
+    settings,
+    group: () => group,
+    // The group's form as it stands.
+    form: () => formOf(group.group!, group.edits, ADMIN.choices(group.group!)),
+    // The newest call of this kind that is still without an answer.
+    to(what: string) {
+      const call = calls.findLast((c) => c.what === what && !c.answered);
+      assert.ok(call, `${what} was not asked`);
+      return call;
+    },
     calls,
     asked: () => calls.map((c) => c.what),
     last: () => calls[calls.length - 1],
@@ -78,12 +101,12 @@ const pause = async (ms: number) => {
 const refusal = (code: string) => ({ code, message: "Not for the page to show." });
 const objective = (text: string) => ({ ...SESSION_12, objective: text });
 
-test("only the writer's page asks for the draft, and only after the recap says so", async () => {
+test("only the writer's page asks for the draft, only after the recap says so, and never for the group", async () => {
   const player = page();
   void player.requests.read();
   await player.last().answer(200, { recap: SESSION_11 });
   assert.deepEqual(player.asked(), ["GET /"]);
-  assert.deepEqual(player.recap(), { players: { kind: "card", card: SESSION_11 }, writer: { kind: "none" }, said: "" });
+  assert.deepEqual(player.recap(), { players: { kind: "card", card: SESSION_11 }, writer: { kind: "none" }, settings: "none", said: "" });
 
   const p = page();
   void p.requests.read();
@@ -94,12 +117,12 @@ test("only the writer's page asks for the draft, and only after the recap says s
   assert.equal(p.desk().form.session, "12");
 });
 
-test("without a confirmed identity even the writer can read the card without loading the draft", async () => {
+test("without a confirmed identity even a Foundry Admin reads the card alone", async () => {
   const p = page();
   void p.requests.readPlayers();
-  await p.last().answer(200, { recap: SESSION_11, writer: true });
+  await p.last().answer(200, { recap: SESSION_11, writer: true, admin: true });
   assert.deepEqual(p.asked(), ["GET /"]);
-  assert.deepEqual(p.recap(), { players: { kind: "card", card: SESSION_11 }, writer: { kind: "none" }, said: "" });
+  assert.deepEqual(p.recap(), { players: { kind: "card", card: SESSION_11 }, writer: { kind: "none" }, settings: "none", said: "" });
 });
 
 test("a read that never answers ends in the note after 12 seconds, and a change after 15", async () => {
@@ -327,4 +350,236 @@ test("a refusal waiting to retry cannot fetch a draft after the writer role is g
   await pause(5000);
   assert.deepEqual(p.asked(), ["GET /", "GET /draft", "GET /"]);
   assert.equal(p.recap().writer.kind, "none");
+});
+
+// ---- the group's settings ----
+
+const AMY = "amy@example.test";
+const BEN = "ben@example.test";
+const groupAt = (revision: number, over: Partial<AdminGroup> = {}): AdminGroup => ({
+  name: "Tuesday table",
+  members: [AMY],
+  writer: AMY,
+  campaign: null,
+  campaigns: [],
+  published: false,
+  draft: true,
+  revision,
+  roster: [AMY, BEN],
+  ...over,
+});
+const admits = (card: typeof SESSION_11 | null = null) => ({ recap: card, writer: true, admin: true });
+const NO_ACCESS = [403, refusal("no_access")] as const;
+
+// admin is a page whose Member is a Foundry Admin, with this draft and the
+// group at the same revision read.
+async function admin(draft: Draft, card: typeof SESSION_11 | null = null) {
+  const p = page();
+  void p.requests.read();
+  await p.last().answer(200, admits(card));
+  await p.to("GET /draft").answer(200, wire(draft));
+  await p.to("GET /group").answer(200, groupAt(draft.revision, { published: draft.standing.kind === "published" }));
+  p.calls.length = 0;
+  return p;
+}
+
+test("a Foundry Admin's page asks for the group beside the draft, and once for each visit", async () => {
+  const p = page();
+  void p.requests.read();
+  assert.deepEqual(p.asked(), ["GET /"]);
+  await p.last().answer(200, admits(SESSION_11));
+  assert.deepEqual(p.asked().sort(), ["GET /", "GET /draft", "GET /group"]);
+  await p.to("GET /group").answer(200, groupAt(3));
+  assert.equal(p.group().group?.name, "Tuesday table");
+  await p.to("GET /draft").answer(200, wire(draftOf(SESSION_12, 3)));
+  p.calls.length = 0;
+  void p.requests.read();
+  await p.last().answer(200, admits(SESSION_11));
+  assert.deepEqual(p.asked().sort(), ["GET /", "GET /draft", "GET /group"]);
+});
+
+test("a group that can't be read holds back neither the card nor the draft, and has its own retry", async () => {
+  const p = page();
+  void p.requests.read();
+  await p.last().answer(200, admits(SESSION_11));
+  await p.to("GET /group").answer(503, refusal("unavailable"));
+  await p.to("GET /draft").answer(200, wire(draftOf(SESSION_12, 3, PUBLISHED, true)));
+  assert.equal(p.group().group, null);
+  assert.equal(p.recap().said, "");
+  assert.deepEqual(p.recap().players, { kind: "card", card: SESSION_11 });
+
+  p.requests.edit("objective", "Find the chapel.");
+  await pause(800);
+  await p.to("PUT /draft").answer(200, wire(draftOf(objective("Find the chapel."), 4, PUBLISHED, true)));
+  assert.equal(p.desk().save.kind, "kept");
+  void p.requests.publish();
+  await p.to("POST /publish").answer(200, wire(draftOf(objective("Find the chapel."), 5, PUBLISHED)));
+  assert.deepEqual(p.recap().players, { kind: "card", card: objective("Find the chapel.") });
+
+  p.calls.length = 0;
+  void p.settings.again();
+  assert.deepEqual(p.asked(), ["GET /group"]);
+  await p.last().answer(200, groupAt(5, { published: true }));
+  assert.equal(p.group().group?.revision, 5);
+});
+
+test("an admin's answer that a newer one overtook opens nothing", async () => {
+  const p = page();
+  void p.requests.read();
+  void p.requests.read();
+  const [older, newer] = p.calls;
+  await newer.answer(200, { recap: null, writer: true });
+  await older.answer(200, admits());
+  assert.equal(p.recap().settings, "none");
+  assert.ok(!p.asked().includes("GET /group"));
+});
+
+test("a Foundry Admin who loses that keeps the writer's part, and a late group stays away", async () => {
+  const p = await admin(draftOf(SESSION_12, 3));
+  p.requests.edit("objective", "Find the chapel.");
+  void p.requests.read();
+  await p.last().answer(200, admits());
+  const late = p.to("GET /group");
+  void p.requests.read();
+  await p.to("GET /").answer(200, { recap: null, writer: true });
+  assert.equal(p.recap().settings, "ended");
+  assert.equal(p.recap().said, "This page can no longer change the group.");
+  assert.equal(late.signal.aborted, true);
+  await late.answer(200, groupAt(3));
+  assert.deepEqual(p.group(), NOT_ASKED);
+  assert.equal(p.desk().form.objective, "Find the chapel.");
+  await pause(800);
+  assert.equal(p.to("PUT /draft").signal.aborted, false);
+});
+
+test("a group save that answers after the settings went brings nothing back", async () => {
+  const p = await admin(draftOf(SESSION_12, 3));
+  p.settings.edit({ name: "Lantern crew" });
+  void p.requests.saveGroup(p.form());
+  const saving = p.last();
+  void p.requests.read();
+  await p.to("GET /").answer(200, { recap: null });
+  assert.deepEqual([p.recap().writer.kind, p.recap().settings], ["ended", "ended"]);
+  await saving.answer(200, groupAt(4, { name: "Lantern crew" }));
+  assert.deepEqual(p.group(), NOT_ASKED);
+  assert.equal(p.recap().settings, "ended");
+  assert.deepEqual(p.asked(), ["POST /group", "GET /"]);
+});
+
+test("when the group's own route refuses, the page asks who this is and leaves the group until the next visit", async () => {
+  const p = await admin(draftOf(SESSION_12, 3));
+  void p.settings.read();
+  await p.last().answer(...NO_ACCESS);
+  assert.equal(p.recap().settings, "ended");
+  assert.deepEqual(p.group(), NOT_ASKED);
+  assert.deepEqual(p.asked(), ["GET /group", "GET /"]);
+  // The two answers can cross a change to the grant.
+  await p.last().answer(200, admits());
+  await p.to("GET /draft").answer(200, wire(draftOf(SESSION_12, 3)));
+  assert.equal(p.desk().draft.revision, 3);
+  assert.deepEqual(p.asked(), ["GET /group", "GET /", "GET /draft"]);
+  assert.equal(p.recap().settings, "ended");
+
+  void p.requests.read();
+  await p.last().answer(200, admits());
+  assert.equal(p.recap().settings, "open");
+  await p.to("GET /group").answer(200, groupAt(3));
+  assert.equal(p.group().group?.revision, 3);
+});
+
+test("the page's own save and publish move the group on without a read, and keep its edits", async () => {
+  const p = await admin(draftOf(SESSION_12, 3));
+  p.settings.edit({ name: "Lantern crew" });
+  p.requests.edit("objective", "Find the chapel.");
+  // The group's save waits for the words that are about to go.
+  await p.requests.saveGroup(p.form());
+  await pause(800);
+  await p.last().answer(200, wire(draftOf(objective("Find the chapel."), 4)));
+  void p.requests.publish();
+  await p.last().answer(200, wire(draftOf(objective("Find the chapel."), 5, PUBLISHED)));
+  assert.deepEqual(p.asked(), ["PUT /draft", "POST /publish"]);
+  assert.deepEqual(p.group().group, groupAt(5, { published: true }));
+
+  void p.requests.saveGroup(p.form());
+  assert.deepEqual(p.last().body, { revision: 5, name: "Lantern crew", members: [AMY], writer: AMY, campaign: null });
+});
+
+test("a change by another writer brings the group too, and keeps both parts' own words", async () => {
+  const p = await admin(draftOf(SESSION_12, 3));
+  p.settings.edit({ name: "Lantern crew" });
+  p.requests.edit("objective", "Find the chapel.");
+  await pause(800);
+  await p.last().answer(409, refusal("conflict"));
+  await p.to("GET /draft").answer(200, wire(draftOf(objective("Ask the ferryman."), 6)));
+  await p.to("GET /group").answer(200, groupAt(6, { members: [AMY, BEN] }));
+  assert.equal(p.desk().save.kind, "conflict");
+  assert.equal(p.desk().form.objective, "Find the chapel.");
+  assert.deepEqual(p.form(), { name: "Lantern crew", members: [AMY, BEN], writer: AMY, campaign: null });
+});
+
+test("naming another writer saves alone, and then the page reads the card and draft it left", async () => {
+  const p = await admin(draftOf(SESSION_12, 3, PUBLISHED), SESSION_12);
+  p.settings.edit({ writer: BEN });
+  void p.requests.saveGroup(p.form());
+  // Words typed meanwhile wait, and so do Publish, Withdraw and a second save.
+  p.requests.edit("objective", "Find the chapel.");
+  await pause(5000);
+  await p.requests.withdraw();
+  await p.requests.saveGroup(p.form());
+  assert.deepEqual(p.asked(), ["POST /group"]);
+
+  await p.last().answer(200, groupAt(4, { writer: BEN, draft: false }));
+  assert.deepEqual(p.asked(), ["POST /group", "GET /"]);
+  await p.last().answer(200, admits());
+  assert.deepEqual(p.recap().players, { kind: "none" });
+  await p.last().answer(200, wire(draftOf(EMPTY_CARD, 4, WITHDRAWN)));
+  // The draft those words were over is gone, so whether they stay is asked.
+  assert.equal(p.desk().save.kind, "conflict");
+  assert.equal(p.desk().form.objective, "Find the chapel.");
+  assert.deepEqual(p.asked(), ["POST /group", "GET /", "GET /draft"]);
+  assert.equal(p.group().said?.text, "Group saved. The published card came down. The draft was deleted.");
+  assert.equal(p.group().group?.revision, 4);
+});
+
+test("a check of a lost card waits for the group's save, which settles it", async () => {
+  const p = await admin(draftOf(SESSION_12, 3, PUBLISHED), SESSION_12);
+  void p.requests.withdraw();
+  await p.last().drop();
+  await p.last().drop();
+  p.settings.edit({ name: "Lantern crew" });
+  p.calls.length = 0;
+  void p.requests.saveGroup(p.form());
+  await p.requests.check();
+  assert.deepEqual(p.asked(), ["POST /group"]);
+  assert.deepEqual(p.desk().step, { kind: "lost", checking: false });
+  await p.last().answer(200, groupAt(5, { name: "Lantern crew" }));
+  await p.to("GET /").answer(200, admits());
+  await p.to("GET /draft").answer(200, wire(draftOf(SESSION_12, 5, WITHDRAWN)));
+  assert.deepEqual(p.desk().step, { kind: "idle" });
+});
+
+test("a group save over an old revision reads the group, the card and the draft again", async () => {
+  const p = await admin(draftOf(SESSION_12, 3));
+  p.settings.edit({ name: "Lantern crew" });
+  void p.requests.saveGroup(p.form());
+  await p.last().answer(409, refusal("conflict"));
+  await p.to("GET /group").answer(200, groupAt(5, { published: true }));
+  assert.match(p.group().said!.text, /so nothing was saved/);
+  await p.to("GET /").answer(200, admits(SESSION_12));
+  await p.to("GET /draft").answer(200, wire(draftOf(SESSION_12, 5, PUBLISHED)));
+  assert.equal(p.desk().draft.revision, 5);
+  assert.deepEqual(p.recap().players, { kind: "card", card: SESSION_12 });
+  assert.deepEqual(p.asked(), ["POST /group", "GET /group", "GET /", "GET /draft"]);
+});
+
+test("a page left behind drops the group's answer too", async () => {
+  const p = await admin(draftOf(SESSION_12, 3));
+  void p.requests.read();
+  await p.last().answer(200, admits());
+  const late = p.to("GET /group");
+  const held = p.group();
+  p.requests.stop();
+  p.settings.stop();
+  await late.answer(200, groupAt(9));
+  assert.equal(p.group(), held);
 });

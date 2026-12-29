@@ -49,12 +49,13 @@ import {
 import { Invite, type Added } from "./Invite";
 import { Members, NO_DRAFT, type Asking, type Said } from "./MemberList";
 import { OnMinecraftAdmin, rowOf } from "./parts";
-import { FOUNDRY, mayWrite, type Form, type Group } from "./recap";
+import { choicesOf, FOUNDRY, mayWrite } from "./recap";
 import { RecapCard } from "./RecapCard";
 import { SiteCard } from "./SiteCard";
 import { useHeld } from "./useHeld";
-import { useRecap } from "./useRecap";
 import { Identity } from "../Identity";
+import { OWNER, type Form, type Group } from "../recapGroup/group";
+import { useGroup } from "../recapGroup/useGroup";
 
 // Lobby Admin (.impeccable/surfaces/web-src-viplobby-tsx.md, "Lobby Admin, 2026-11-15"):
 // the Owner's screen for who can sign in and which Tools each Member can
@@ -131,7 +132,7 @@ export function LobbyAdmin() {
   const inviters = useRef(new Map<string, HTMLDivElement>());
   const question = useRef<HTMLDivElement>(null);
   const focusNext = useFocusNext();
-  const recap = useRecap();
+  const recap = useGroup(OWNER);
   const { follow: followRecap, forget: forgetRecap } = recap;
 
   // land moves focus once the render has landed. An outcome takes it when
@@ -223,7 +224,7 @@ export function LobbyAdmin() {
           setView({ kind: "roster", roster: answer.roster });
           setNow(new Date());
           if (!before || rowsOf(before) !== rowsOf(answer.roster)) setAdded(null);
-          followRecap(answer.roster);
+          followRecap(choicesOf(answer.roster));
           const d = doubted.current;
           if (d) {
             hold(null);
@@ -367,14 +368,14 @@ export function LobbyAdmin() {
       text
     );
 
-  // recapFor answers the recap's group for a question about email. The writer
-  // can save and publish at any time, so when that may be them the group is
-  // read again first, as the one thing on its way.
-  const recapFor = async (email: string, tool?: string): Promise<Group | null> => {
+  // recapFor answers the recap's group for a question about m. The writer and
+  // Foundry Admins can save and publish at any time, so when m may be one the
+  // group is read again first, as the one thing on its way.
+  const recapFor = async (m: Member, tool?: string): Promise<Group | null> => {
     const known = recap.group ?? null;
-    if (waiting.current || !mayWrite(known, email)) return known;
+    if (waiting.current || !mayWrite(known, m)) return known;
     waiting.current = true;
-    setPending({ kind: "look", email, tool });
+    setPending({ kind: "look", email: m.email, tool });
     const got = await recap.read();
     end();
     return got;
@@ -643,7 +644,7 @@ export function LobbyAdmin() {
               />
               <RecapCard
                 recap={recap}
-                roster={view.roster}
+                choices={choicesOf(view.roster)}
                 held={pending !== null}
                 saving={pending?.kind === "recap"}
                 onSave={(form) => void saveGroup(form)}
