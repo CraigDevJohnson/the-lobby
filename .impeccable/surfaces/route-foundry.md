@@ -2,7 +2,7 @@
 version: 1
 slug: "route-foundry"
 primary_target: "route:/foundry"
-related_targets: ["web/src/foundry/Foundry.tsx","web/src/foundry/logic.ts","web/src/foundry/PartySection.tsx","web/src/foundry/party.ts","web/src/foundry/RecapSections.tsx","web/src/recapGroup/GroupSettings.tsx"]
+related_targets: ["web/src/foundry/Foundry.tsx","web/src/foundry/art.tsx","web/src/foundry/logic.ts","web/src/foundry/PartySection.tsx","web/src/foundry/party.ts","web/src/foundry/RecapSections.tsx","web/src/recapGroup/GroupSettings.tsx"]
 ---
 
 # Foundry
@@ -10,6 +10,87 @@ related_targets: ["web/src/foundry/Foundry.tsx","web/src/foundry/logic.ts","web/
 Status: given by Craig on 2026-10-14 (his words below, as he wrote them). He asked to keep The Lobby's existing design and fixed the layout himself, so no layout options or new look were explored. This records design decisions; it does not authorize deployment or new grants. Server controls were kept off the page then; Craig added them on 2026-10-27 ("Start and stop" below).
 
 Target: `/foundry`. Mode: Operate. Visual authority: [DESIGN.md](../../DESIGN.md). Product authority: [PRODUCT.md](../../PRODUCT.md), [vocabulary](../../CONTEXT.md) and Craig's brief. Backend contract: `docs/foundry-backend.md`, which arrives with the site's side of the Foundry backend.
+
+## Game-night stage, 2026-12-27 (#349)
+
+Craig chose the game-night stage during [#349](https://github.com/CraigDevJohnson/the-lobby/issues/349) triage on 2026-12-27. He compared three sketches with captures of the running page. Decisions 1 and 2 were his. Decisions 3 to 7 follow from that choice and the existing rules for this page.
+
+### Decisions
+
+1. **Game-night stage.** One wide stage puts the game table, the status in large type and **Open Foundry** together. The three joining steps become tiles under it.
+2. **No characters or portraits in the stage.** The party has its own section (#463, below).
+3. **No word changes.** Every label, sentence, heading level, control and behaviour stays.
+4. **The scene never says more than the words.** `describe` in `web/src/foundry/logic.ts` returns both from the same reading.
+5. **The scene changes once when the state does.** Nothing in it moves at rest.
+6. **Phone limits stay.** Keep **Open Foundry** and **Start Foundry** within the first screen at the sizes listed under Phones.
+7. **Craig's look is the last gate.** He compares captures from before and after, once Impeccable's critique of the built page is done.
+
+### Order on the page
+
+Title and lead, the stage, the joining steps with their two notes, then any party, recap, writer's part and group settings. The markup, the screen and the keyboard share that order at every width.
+
+### The stage
+
+- **Card.** It keeps the status card's materials (card mint, 2px navy outline, 1rem corners, no shadow) and spans the page's width.
+- **From 45rem up.** The scene is on the left, at least 17rem wide. On the right are the state, when it was checked, the open campaign, what it means, an admin's count and host times, the one change that fits and **Check again**. A 1.5px navy rule follows, then **Open Foundry** with its caveat, the address and **Tell someone**.
+- **Lettering.** The state is Rubik 700 between 2.5rem and 2.875rem from 45rem up. Under 45rem it keeps its earlier size and its 12.75vw cap.
+- **Sections.** **Check availability** and **Join in Foundry** keep their `h2` and their words for a screen reader. The headings and their number tiles are hidden from sight, because the stage shows the order. The joining steps stay inside **Join in Foundry**.
+- **Before the first answer.** The stage is in place from the first paint, with **Checking Foundry…**, a bare table and room kept for the answer.
+- **Instead of the stage.** Access problems, the signed-out page and "Foundry isn't available here yet." keep their panels.
+
+### The scene
+
+An original isometric game table with a folding game screen, a map, two pawns, a die and a standing lamp. The drawing receives only the table position, whether the map has pieces and whether the lamp is lit.
+
+| What the page shows | Table | Pieces on the map | Lamp |
+| --- | --- | --- | --- |
+| Checking, Unavailable, No server | Bare, without screen or map | No | Off |
+| Stopped | Packed away, the screen folded flat | No | Off |
+| Starting, Shutting down | The screen half raised | No | Off |
+| Responding | Set, with the screen standing and the die out | Yes | Lit |
+| No game open | Set | No | Lit |
+| Not answering, and an admin's failed stop | Set | No | Off |
+| Stale | The last confirmed state's table | As that state | Off |
+
+- The lit lampshade is the scene's only custard. Nothing in the scene is coral.
+- Pieces on the map do not claim that a game is open. The words beside them still say where to find out.
+- The scene is the same for every Member and campaign. It never changes with a count, a world, a recap or who is connected.
+- It is decorative and hidden from assistive technology.
+
+### Step tiles
+
+The three steps stay in an ordered list under **In Foundry** or **When the game opens**. Each is a pale seafoam tile with a 2px navy outline and a large navy numeral. From 45rem up they share a row. Under 45rem they stack. The name and password note follows the steps. The setup note follows it except when the page already says no game is open.
+
+### Motion
+
+Each move is one short ease-out. Words and controls change at once and never wait for it.
+
+- **Arrival.** The first answer of a page load settles the scene into its state (440 ms).
+- **A changed table.** The screen rises or folds on its hinges (520 ms).
+- **The lamp.** It brightens as it comes on (280 ms) and goes off at once.
+
+A check that changes nothing moves nothing. No move plays under reduced motion, in a hidden tab or off screen. The loading dots and the turning mark are unchanged.
+
+### Phones
+
+Under 45rem the stage is one column with the scene above the state. Players and admins get the same scene, sized to the height of the screen.
+
+- At 390 × 844, a player sees **Open Foundry** in the first screen while Foundry is responding.
+- At 320 × 568, an admin sees the full **Start Foundry** label in the first screen while Foundry is stopped.
+
+**Stop Foundry** and **Check again** share a row where they fit. A question or a refusal takes the full row.
+
+### What this supersedes
+
+- "Layout" in Craig's brief, and in the Layout section the miniature's place in the availability card and the two columns
+- FIRST VIEWPORT and FORM in the direction contract
+- in "Start and stop on Foundry, 2026-12-27", the number tiles on screen, the admin's phone view without the tabletop and its tighter card
+- in "Foundry Admin's own words, 2026-12-11", the same phone rule
+- in "Player page fixes, 2026-12-11", the tabletop's phone size, the lamp along the table's edge and the outlined step numerals
+- in "Foundry stops by itself, 2026-12-24", the phone spacing above Check availability
+- in "The recap, 2026-12-25", its place straight after the two-column workspace
+
+"Foundry's door, not its dashboard", the words in States and every rule about what the page may claim still hold.
 
 ## Foundry Admins and the recap, 2026-12-28 (#465)
 
@@ -79,7 +160,7 @@ Craig decided on 2026-12-27 during triage of [#463](https://github.com/CraigDevJ
 
 - **Access.** The first version used `store.FoundryRecap.MayRead(m)` to require a place in the group and `foundry`. #465 extended that rule to Foundry Admins outside the group.
 - **Campaign picker.** The Owner picks the group's campaign with the **Campaign** select (**None** first) on Lobby Admin's Foundry recap card (`/api/lobby/recap`). #465 added the same picker on `/foundry`.
-- **Placement.** The strip sits directly after the two-column workspace and directly before **Previously on…** at every width. Placement under step tiles waits for #349.
+- **Placement.** The strip sits directly after the joining steps and their notes, and directly before **Previously on…**, at every width. Until #349 it followed the two-column workspace.
 
 ### Layout, materials and requests
 
@@ -154,6 +235,8 @@ A Member with `foundry` or `foundry-admin` wants to get into a game on Craig's F
 Success is a player opening Foundry's join page while Foundry is responding. A responding join page alone says nothing about which game is open. Only a separate observation from the controller can identify the open campaign. Opening the link is not evidence that the player joined.
 
 ## Layout
+
+Since #349 the game-night stage above replaces the availability card and the two columns described here. The header, title, lead and footer still apply.
 
 The Lobby's compact header retains the identity, Back to Cabinets, Your devices and an outlined Sign out. The identity reads The VIP Lobby (linking to `/vip`, as Back to Cabinets does) for a signed-in Member, and The Lobby (linking to `/lobby`) for a Visitor once the page knows nobody is signed in (#333, #332). The page title **Foundry** and a one-line lead introduce the task. The availability card includes the tabletop miniature except for admins on phones; the shared stepped footer carries the decorative robot and Privacy.
 
