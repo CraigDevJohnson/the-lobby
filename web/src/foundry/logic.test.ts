@@ -216,7 +216,7 @@ test("a stale no-world reading leaves the fallback link available without sharin
   }
 });
 
-test("nothing on the page claims a game is open", () => {
+test("a responding join page alone makes no claim that a game is open", () => {
   const d = describe(availability(seen([status("ready"), T0])!, T0)!, true, clock);
   assert.match(d.message, /Whether a game is open yet/);
   const claim = /\bready\b|opens? a game|game is open\b(?! yet)|world is/i;
@@ -493,6 +493,81 @@ const times = (a: Availability, now = EVENING) => {
 };
 const onAdmin = (extra: object, state = "ready", at = EVENING) =>
   availability(take(EMPTY, status(state, extra), at, true)!, at)!;
+
+test("only a ready status can name an open campaign", () => {
+  const sixty = "🐉".repeat(60);
+  for (const name of ["A", "The Test Campaign", sixty]) {
+    assert.deepEqual(parseStatus({ state: "ready", checks: { campaign: `  ${name}  ` } }), { state: "ready", campaign: name });
+  }
+  for (const campaign of [
+    "", "  ", null, 42, true, {}, ["One"], "a".repeat(61), sixty + "x",
+    "One\nTwo", "One\t", "\rOne", "\u0000One", "One\u0085", "One\u2028Two", "One\u2029",
+  ]) {
+    assert.deepEqual(parseStatus({ state: "ready", checks: { campaign } }), { state: "ready" });
+  }
+  for (const state of ["stopped", "starting", "stopping", "unresponsive", "unknown"]) {
+    assert.deepEqual(parseStatus({ state, checks: { campaign: "One" } }), { state });
+  }
+  assert.deepEqual(parseStatus({ state: "ready", campaign: "One", checks: { world: "test-world" } }), { state: "ready" });
+  assert.deepEqual(parseStatus({ state: "ready", checks: { no_world: true, campaign: "One" } }), { state: "ready", noWorld: true });
+});
+
+test("the campaign changes only the player's joining advice and leaves admin details in place", () => {
+  const extra = { started_at: STARTED, idle_stop_at: IDLE_STOP, checks: { campaign: "The Test Campaign", users: 0 } };
+  const player = availability(seen([status("ready", extra), EVENING])!, EVENING)!;
+  const admin = onAdmin(extra);
+  for (const [view, isAdmin] of [[player, false], [admin, true]] as const) {
+    const d = describe(view, true, clock, isAdmin);
+    assert.equal(d.campaignLine, "Open now: The Test Campaign");
+    assert.equal(d.label, "Foundry is responding");
+    assert.equal(pageTitle(view, isAdmin), "Responding · Foundry · The Lobby");
+    assert.equal(canTellFoundry(view), true);
+  }
+  assert.equal(describe(player, true, clock).message, "Its join page is answering. Foundry stops by itself after an hour with nobody in it.");
+  assert.deepEqual(hostTimes(player, EVENING), {});
+  assert.equal(describe(admin, true, clock, true).message, "Its join page is answering, so players can open it. Stop Foundry once everyone is done.");
+  assert.deepEqual(times(admin), ["On since 7:02 PM", "Stops by itself around 11:40 PM if nobody joins"]);
+  assert.equal(stopQuestion(admin), `Foundry reports nobody connected. ${question}`);
+  assert.equal(hostTimes(admin, EVENING).connected, "Foundry reports nobody connected.");
+});
+
+test("a stale reading or a failed admin stop hides the campaign and keeps it out of announcements", () => {
+  const picture = seen([status("ready", { checks: { campaign: "First" } }), T0])!;
+  const fresh = availability(picture, T0)!;
+  for (const stale of [
+    availability(picture, T0 + STALE_MS + 1)!,
+    availability(take(picture, readAnswer(503, {}), T0 + 1)!, T0 + 1)!,
+    availability(take(picture, status("unknown"), T0 + 1)!, T0 + 1)!,
+  ]) {
+    for (const admin of [false, true]) {
+      assert.equal(describe(stale, true, clock, admin).campaignLine, undefined);
+      assert.doesNotMatch(announcement(fresh, stale, admin), /First|Open now/);
+      assert.equal(announcement(stale, fresh, admin), "Foundry is responding. Open now: First.");
+    }
+  }
+  const failed = onAdmin({ checks: { stop: "failed", campaign: "First" } });
+  const again = onAdmin({ checks: { stop: "failed", campaign: "Second" } });
+  assert.equal(describe(failed, true, clock, true).campaignLine, undefined);
+  assert.equal(announcement(fresh, failed, true), "Foundry’s stop failed. Press Stop Foundry to try again.");
+  assert.equal(announcement(failed, again, true), "");
+  assert.equal(announcement(again, fresh, true), "Foundry is responding. Open now: First.");
+});
+
+test("the live region announces a new campaign once, even while Foundry stays up", () => {
+  const plain = confirmed("ready");
+  const first = confirmed("ready", { campaign: "First" });
+  const second = confirmed("ready", { campaign: "Second!" });
+  const recheck = onAdmin({ checks: { campaign: "Second!", users: 3 }, join_url: "https://other.example.test/join" });
+  for (const admin of [false, true]) {
+    assert.equal(announcement(null, first, admin), "Foundry is responding. Open now: First.");
+    assert.equal(announcement(plain, first, admin), "Foundry is responding. Open now: First.");
+    assert.equal(announcement(first, second, admin), "Foundry is responding. Open now: Second!");
+    assert.equal(announcement(second, recheck, admin), "");
+    assert.equal(announcement(second, plain, admin), "Foundry is responding.");
+  }
+  assert.notEqual(key(first), key(second));
+  assert.equal(key(second), key(recheck));
+});
 
 test("setup keeps Stop, its question, the idle timer and the priority of a failed stop", () => {
   const extra = { started_at: STARTED, idle_stop_at: IDLE_STOP, checks: { no_world: true } };

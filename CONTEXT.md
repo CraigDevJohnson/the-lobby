@@ -112,6 +112,9 @@ A shared target for one World and one activity, such as mining 200 diamond ore b
 
 ### Foundry
 
+**Campaign name**:
+The friendly name the Owner gives a Foundry world. Anyone with Foundry access can see it while that world is open. Group membership governs only the recap.
+
 **Recap**:
 The "Previously on…" card that tells one group's players where the story stood: the Foundry session, the day it was played, the last decision, the current objective and one open question (ADR 0023). The site keeps it, so it can be read while the Foundry server is off.
 _Avoid_: Summary, notes, session notes

@@ -116,6 +116,13 @@ variable "foundry_join_url" {
   default     = ""
 }
 
+variable "foundry_campaigns" {
+  description = "Optional JSON object mapping private Foundry world IDs to campaign names for Members with Foundry access."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "foundry_backend_signing" {
   description = "FOUNDRY_BACKEND_SIGNING override (lambda or off); empty lets the server sign as it does by default."
   type        = string

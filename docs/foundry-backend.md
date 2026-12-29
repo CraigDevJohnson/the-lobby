@@ -46,7 +46,7 @@ After the check, the site calls the backend. Outside a developer’s computer it
   - `agent`: whether Systems Manager can reach the host: `online`, `offline`, `unknown` or `not_checked`.
   - `foundry`: what the join page answered: `responding`, `unexpected_response`, `unreachable`, `unknown` or `not_checked`.
   - `stop`: the latest stop sent since the host last started: `none` (also when its record has expired, long after it ended), `in_progress`, `succeeded` (Foundry is down and the host powers off a minute later), `failed` (it failed, timed out or was cancelled, and the host stays on), `unknown` or `not_checked`.
-  - `world`: the open world's ID, when known on a `ready` host. The page never displays it.
+  - `world`: the open world's ID, when known on a `ready` host. The site removes it before answering the browser.
   - `no_world`: only the boolean `true`, only on a `ready` host when the controller knows that no world is open. The two world fields are mutually exclusive.
 
 Both status routes use the controller's observation from this launch, at most 30 seconds old. A missing, invalid or stale sample leaves both world fields out. A fresh positive count overrides a conflicting no-world sample. Zero alone says nothing about whether a game is open. Start and stop responses omit both fields.
@@ -116,13 +116,23 @@ The page reads `/api/me` before its first status check and again when its tab re
 
 When the Member loses admin access, or an admin request returns `403 no_access`, the page closes any stop question and checks the player route. The card says **You can no longer start or stop Foundry.** once. Only a refusal on the player route denies the whole page. A `401 signed_out` asks the person to sign in.
 
+### Campaign names
+
+Both status reads and the answers to start and stop strip `checks.world` and any `checks.campaign` the controller sent. Only the site can set `checks.campaign`. It sends the campaign name chosen by the Owner when the state is `ready`, the ID is a string in the map and `checks.no_world` is not `true`. With no fields to change, the answer passes through byte for byte.
+
+The optional GitHub secret `FOUNDRY_CAMPAIGNS` supplies the same Lambda setting in dev and production. Use a JSON object such as `{"test-world":"The Test Campaign"}` with 1 to 16 distinct keys matching `^[a-z0-9][a-z0-9-]{0,63}$`. Each name must have 1 to 60 characters after trimming spaces. Control characters and line breaks are invalid.
+
+The site reads the map once at startup. An empty or missing setting gives no names. A malformed setting disables the whole map and logs one warning without the value. The site logs neither IDs nor names. Deploy again after changing the secret.
+
+The shared card shows **Open now: &lt;name&gt;** only on a fresh **Foundry is responding** reading. The Cabinet tile, tab title and shared messages omit the name.
+
 ### `GET /api/foundry/server`
 
 The site calls `GET /server` for Members with the `foundry` or `foundry-admin` grant. This route never returns a count or `idle_stop_at`, even for a Member with both grants. The backend leaves both out of `GET /server`. The site also removes `idle_stop_at` from that answer, and from the answers to a start or stop, in case the backend sends it by mistake.
 
 | Answer | When |
 |---|---|
-| `200` with the backend's status | The backend answered `200` in full, as JSON within 64 KiB, with one of the states under `state` and a `join_url` that is exactly `https://host[:port]/join`, under those exact lowercase keys. Passed on as it is, less any `idle_stop_at`. Any other `200` is `tool_unavailable`. |
+| `200` with the backend's status | The backend answered `200` in full, as JSON within 64 KiB, with one of the states under `state` and a `join_url` that is exactly `https://host[:port]/join`, under those exact lowercase keys. The site applies the campaign rules above and removes any `idle_stop_at`. Any other `200` is `tool_unavailable`. |
 | `404` `no_server` | The backend answered `404` with the code `no_server`. Only `{"code": "no_server"}` comes through; any other `404` is `tool_unavailable`. |
 | `401` `signed_out` | No Sign-in session, or one that no longer counts. |
 | `403` `no_access` | A Member with neither grant. |
@@ -132,7 +142,7 @@ The site calls `GET /server` for Members with the `foundry` or `foundry-admin` g
 
 The site’s own answers have the form `{"code": "...", "message": "..."}`. Only a `tool_unavailable` status response can include the fallback `join_url`, after the grant check and only when `FOUNDRY_JOIN_URL` is set. An invalid fallback stops the site from starting.
 
-Set `FOUNDRY_JOIN_URL` in both environments to the same `https://host[:port]/join` address as the controller’s `FOUNDRY_HTTPS_URL`. When this fallback is set, the site logs one warning for each accepted status whose `join_url` differs from it. This includes statuses returned by successful starts and stops. The site passes the status through unchanged.
+Set `FOUNDRY_JOIN_URL` in both environments to the same `https://host[:port]/join` address as the controller’s `FOUNDRY_HTTPS_URL`. When this fallback is set, the site logs one warning for each accepted status whose `join_url` differs from it. This includes statuses returned by successful starts and stops. The site keeps the controller’s join link.
 
 ### `GET /api/foundry/admin/server`
 
@@ -148,7 +158,7 @@ Starting and stopping, for Members with the `foundry-admin` grant, in this order
 | `401` `signed_out`, `403` `no_access`, `503` `access_unavailable` | As for the status. |
 | `400` `confirmation_required` | A stop whose body is not a JSON object of at most 1 KiB with `nobody_playing` set to `true`. The backend is never called. |
 | `503` `not_configured` | `FOUNDRY_BACKEND_URL` is unset. |
-| `202` or `200` with the backend's status | The backend began the change, or there was nothing to change. Passed on as it is, less any `idle_stop_at`, as JSON within 64 KiB, when it is a status: one of the states under `state` and a `join_url` that is exactly `https://host[:port]/join`, under those exact lowercase keys. A `202` must be in the change's own state, `starting` for a start and `stopping` for a stop. A `200` must be in a state with nothing to change: `starting`, `ready` or `unresponsive` for a start, `stopped` or `stopping` for a stop. Any other state is `tool_unavailable`. |
+| `202` or `200` with the backend's status | The backend began the change, or there was nothing to change. The site applies the same campaign and idle time rules as on the player route. The answer must be JSON within 64 KiB with one of the states under `state` and a `join_url` that is exactly `https://host[:port]/join`, under those exact lowercase keys. A `202` must be in the change's own state, `starting` for a start and `stopping` for a stop. A `200` must be in a state with nothing to change: `starting`, `ready` or `unresponsive` for a start, `stopped` or `stopping` for a stop. Any other state is `tool_unavailable`. |
 | `404` `no_server` | As for the status. |
 | `409` with only the backend's `code` | The backend refused for a reason that route gives: `stopping` for a start, `starting` or `agent_offline` for a stop. Nothing else from the refusal comes through, and any other reason is `tool_unavailable`. |
 | `503` `tool_unavailable` | Anything else, as for the status, including a `409` without one of those codes, the backend's own `503`s and `400`. The message is "Foundry's server can't be changed right now". The page can't tell whether the change happened, so it reads the status rather than asking again. |
