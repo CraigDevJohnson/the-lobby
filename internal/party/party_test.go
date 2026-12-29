@@ -310,6 +310,23 @@ func TestPartyPresentAnswer(t *testing.T) {
 	}
 }
 
+func TestPartyGoesToAFoundryAdminOutsideTheGroup(t *testing.T) {
+	h := newHarness(t)
+	h.answer = func(context.Context, string, string) (*http.Response, error) {
+		return httpResponse(http.StatusOK, sampleExport), nil
+	}
+	player := h.get(Path)
+	h.member = store.Member{Email: adminEmail, Tools: []string{store.FoundryGrant, store.FoundryAdminGrant}, Generation: "q1"}
+	admin := h.get(Path)
+	if admin.Code != http.StatusOK || !strings.Contains(admin.Body.String(), "Skylark") || !bytes.Equal(admin.Body.Bytes(), player.Body.Bytes()) {
+		t.Errorf("a Foundry Admin got %d %q, want what a player gets: %q", admin.Code, admin.Body.String(), player.Body.String())
+	}
+	h.member.Tools = []string{store.FoundryGrant}
+	if once := h.get(Path); once.Code != http.StatusOK || once.Body.String() != "{\"party\":null}\n" {
+		t.Errorf("with Foundry Admin taken: %d %q", once.Code, once.Body.String())
+	}
+}
+
 func TestPartyNullReasonsAreByteIdentical(t *testing.T) {
 	type reason struct {
 		name         string
@@ -322,12 +339,6 @@ func TestPartyNullReasonsAreByteIdentical(t *testing.T) {
 			name: "outsider with foundry", wantOutcome: "not_reader", expectCalled: false,
 			setup: func(h *harness) {
 				h.member = store.Member{Email: outsiderEmail, Tools: []string{store.FoundryGrant}, Generation: "b1"}
-			},
-		},
-		{
-			name: "outsider with foundry-admin and foundry", wantOutcome: "not_reader", expectCalled: false,
-			setup: func(h *harness) {
-				h.member = store.Member{Email: adminEmail, Tools: []string{store.FoundryGrant, "foundry-admin"}, Generation: "q1"}
 			},
 		},
 		{

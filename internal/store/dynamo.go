@@ -271,11 +271,11 @@ func (d *Dynamo) CreateMember(ctx context.Context, m Member) error {
 // The Tools compare as a list, in order, as they were read. No Tools read
 // from an item that holds them as an empty list, as null, as one written
 // before #206 with none does, or not at all: each is what was read.
-// Taking Foundry's player grant away also withdraws the card its Member
+// Taking one of Foundry's grants away also withdraws the card its Member
 // published, in one transaction, so no group's players get a card whose
-// writer has lost the grant. That transaction holds who the group's writer
-// is and not the recap's revision, so the writer's own saves do not fail its
-// condition (lostFoundry).
+// publisher can no longer take it down. That transaction holds what the
+// Member is to the recap and not the recap's revision, so nobody's saves fail
+// its condition (lostFoundry).
 func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
 	tools, err := attributevalue.Marshal(nonNil(read.Tools))
 	if err != nil {
@@ -302,9 +302,9 @@ func (d *Dynamo) ReplaceMember(ctx context.Context, read, m Member) error {
 	if err != nil {
 		return err
 	}
-	losing := NewRecapMember(m.Email, read.Generation)
+	left := Member{Email: m.Email, Generation: read.Generation, Tools: m.Tools}
 	return d.recapWithMember(ctx, "put member", func(recap FoundryRecap) (types.TransactWriteItem, bool, error) {
-		action, err := d.lostFoundry(recap, losing)
+		action, err := d.lostFoundry(recap, left)
 		return action, true, err
 	}, heldAction{types.TransactWriteItem{Put: put}, ErrConflict})
 }

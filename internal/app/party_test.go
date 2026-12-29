@@ -332,22 +332,26 @@ func TestPartyEndToEndAndBackendVerbAudit(t *testing.T) {
 		t.Fatalf("backend saw %v, want %v", got, wantCalls)
 	}
 
-	// 5. Outsiders (with foundry or foundry+foundry-admin) get byte-identical
-	//    null party and identical 404 on a copied portrait address, with zero backend calls.
+	// 5. A Foundry Admin outside the group gets the party and its portraits as
+	//    a player does, by the recap's own rule.
+	for _, target := range []string{party.Path, portraitAddr} {
+		player, admin := s.do(marlow, http.MethodGet, target, ""), s.do(quill, http.MethodGet, target, "")
+		if admin.Code != http.StatusOK || !bytes.Equal(admin.Body.Bytes(), player.Body.Bytes()) || !reflect.DeepEqual(admin.Header(), player.Header()) {
+			t.Errorf("Foundry Admin %s: %d %q %v", target, admin.Code, admin.Body.String(), admin.Header())
+		}
+		s.assertCleanLogsAndBody("admin "+target, admin)
+	}
+
+	//    An outsider gets the byte-identical null party and a 404 on a copied
+	//    portrait address, with zero backend calls.
 	s.backend.clearRequests()
-	var outsider404 *httptest.ResponseRecorder
-	for _, who := range []string{bexley, quill} {
-		pRec := s.do(who, http.MethodGet, party.Path, "")
-		if pRec.Code != http.StatusOK || pRec.Body.String() != noWorldAns.Body.String() || !reflect.DeepEqual(pRec.Header(), noWorldAns.Header()) {
-			t.Errorf("outsider %s party differs from player with no world: %d %q %v", who, pRec.Code, pRec.Body.String(), pRec.Header())
-		}
-		imgRec := s.do(who, http.MethodGet, portraitAddr, "")
-		if imgRec.Code != http.StatusNotFound || strings.Contains(imgRec.Body.String(), "Skylark") {
-			t.Errorf("outsider %s portrait: %d %s", who, imgRec.Code, imgRec.Body.String())
-		}
-		if outsider404 == nil {
-			outsider404 = imgRec
-		}
+	pRec := s.do(bexley, http.MethodGet, party.Path, "")
+	if pRec.Code != http.StatusOK || pRec.Body.String() != noWorldAns.Body.String() || !reflect.DeepEqual(pRec.Header(), noWorldAns.Header()) {
+		t.Errorf("outsider party differs from player with no world: %d %q %v", pRec.Code, pRec.Body.String(), pRec.Header())
+	}
+	outsider404 := s.do(bexley, http.MethodGet, portraitAddr, "")
+	if outsider404.Code != http.StatusNotFound || strings.Contains(outsider404.Body.String(), "Skylark") {
+		t.Errorf("outsider portrait: %d %s", outsider404.Code, outsider404.Body.String())
 	}
 	if len(s.backend.requests()) != 0 {
 		t.Errorf("outsider requests reached backend: %v", s.backend.requests())
@@ -465,6 +469,113 @@ func TestPartyEndToEndAndBackendVerbAudit(t *testing.T) {
 		t.Errorf("after switch from unexported world: campaign=%v campaigns=%v", grp.Campaign, grp.Campaigns)
 	}
 	s.assertCleanLogsAndBody("final", rec)
+}
+
+// A Foundry Admin picks the campaign on the Foundry page by the rules of the
+// Owner's form. Only those settings ask the backend, and only for the list.
+func TestPartyCampaignIsAFoundryAdminsToPick(t *testing.T) {
+	s := newPartySite(t, fmt.Sprintf(`{%q:"Lantern Road",%q:"Empty Harbor",%q:"Duplicate Name",%q:"Duplicate Name"}`, partyWorldA, partyWorldB, partyWorldC, partyWorldD))
+	revision := func() int64 { return s.st.StoredFoundryRecap(store.RecapGroup).Revision }
+	want := groupAnswer{Name: "Lantern Road", Members: []string{juniper, marlow}, Writer: juniper, Published: true, Draft: true,
+		Campaigns: []string{"Empty Harbor", "Lantern Road"}, Roster: &[]string{bexley, juniper, marlow, quill}}
+	answers := func(what string, rec *httptest.ResponseRecorder, campaign string) {
+		t.Helper()
+		want.Campaign, want.Revision = nil, revision()
+		if campaign != "" {
+			want.Campaign = &campaign
+		}
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != asJSON(want) {
+			t.Errorf("%s: %d %s, want %s", what, rec.Code, rec.Body.String(), asJSON(want))
+		}
+		s.assertCleanLogsAndBody(what, rec)
+	}
+	save := func(campaign string) *httptest.ResponseRecorder {
+		return s.do(quill, http.MethodPost, recap.FoundryGroupPath, fmt.Sprintf(`{"revision":%d,"name":"Lantern Road","members":[%q,%q],"writer":%q%s}`, revision(), juniper, marlow, juniper, campaign))
+	}
+	holds := func(what, world string) {
+		t.Helper()
+		if now := s.st.StoredFoundryRecap(store.RecapGroup); now.World != world || now.Shown == nil || *now.Shown != recapSession11 {
+			t.Errorf("%s: the store keeps %+v", what, now)
+		}
+	}
+
+	answers("no campaign yet", s.do(quill, http.MethodGet, recap.FoundryGroupPath, ""), "")
+	if got := s.backend.requests(); !slices.Equal(got, []string{"GET /parties"}) {
+		t.Errorf("the settings asked the backend for %v", got)
+	}
+	answers("a pick", save(`,"campaign":"Lantern Road"`), "Lantern Road")
+	holds("a pick", partyWorldA)
+	answers("a save without the field", save(""), "Lantern Road")
+	holds("a save without the field", partyWorldA)
+	for _, bad := range []string{`"Duplicate Name"`, `"Not Offered"`, `""`, `123`} {
+		if rec := save(`,"campaign":` + bad); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"code":"bad_request"`) {
+			t.Errorf("campaign %s: %d %s", bad, rec.Code, rec.Body.String())
+		}
+	}
+	holds("a refused pick", partyWorldA)
+
+	s.backend.mu.Lock()
+	s.backend.failParties = true
+	s.backend.mu.Unlock()
+	want.Campaigns = []string{"Lantern Road"}
+	answers("with the backend down", s.do(quill, http.MethodGet, recap.FoundryGroupPath, ""), "Lantern Road")
+	answers("an unchanged save with the backend down", save(`,"campaign":"Lantern Road"`), "Lantern Road")
+	holds("an unchanged save with the backend down", partyWorldA)
+	want.Campaigns = []string{}
+	answers("none", save(`,"campaign":null`), "")
+	holds("none", "")
+
+	// The card and the draft are the table's own, whoever asks.
+	s.backend.clearRequests()
+	for _, who := range []string{juniper, quill, bexley, recapOwner} {
+		s.do(who, http.MethodGet, recap.Path, "")
+		s.do(who, http.MethodGet, recap.DraftPath, "")
+		s.do(who, http.MethodPut, recap.DraftPath, fmt.Sprintf(`{"revision":%d,"draft":%s}`, revision(), asJSON(cardBody(recapSession12))))
+		s.do(who, http.MethodPost, recap.PublishPath, fmt.Sprintf(`{"revision":%d}`, revision()))
+		s.do(who, http.MethodPost, recap.WithdrawPath, fmt.Sprintf(`{"revision":%d}`, revision()))
+	}
+	// Nor does anyone who doesn't manage the group get it asked.
+	for _, who := range []string{juniper, marlow, bexley, recapOwner} {
+		if rec := s.do(who, http.MethodGet, recap.FoundryGroupPath, ""); rec.Code != http.StatusForbidden {
+			t.Errorf("%s: %d %s", who, rec.Code, rec.Body.String())
+		}
+	}
+	if got := s.backend.requests(); len(got) != 0 {
+		t.Errorf("the recap asked the backend for %v", got)
+	}
+}
+
+// The backend can take seconds to list the campaigns. Access that ends
+// meanwhile, the asker's or anyone's on the roster, is seen in the answer.
+func TestPartyCampaignLookupDoesNotOutliveAccess(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		for _, c := range []struct {
+			who, tool string
+			status    int
+		}{{quill, "foundry-admin", http.StatusForbidden}, {marlow, "foundry", http.StatusOK}} {
+			t.Run(method+" while "+c.who+" loses "+c.tool, func(t *testing.T) {
+				s := newPartySite(t, fmt.Sprintf(`{%q:"Lantern Road"}`, partyWorldA))
+				s.backend.mu.Lock()
+				s.backend.onRequest = func(*http.Request) {
+					if rec := s.do(recapOwner, http.MethodPost, members.GrantPath, fmt.Sprintf(`{"email":%q,"tool":%q,"granted":false}`, c.who, c.tool)); rec.Code != http.StatusOK {
+						t.Errorf("taking %s: %d %s", c.tool, rec.Code, rec.Body.String())
+					}
+				}
+				s.backend.mu.Unlock()
+				body := ""
+				if method == http.MethodPost {
+					body = fmt.Sprintf(`{"revision":%d,"name":"Lantern Road","members":[%q,%q],"writer":%q}`, s.st.StoredFoundryRecap(store.RecapGroup).Revision, juniper, marlow, juniper)
+				}
+				rec := s.do(quill, method, recap.FoundryGroupPath, body)
+				if rec.Code != c.status || strings.Contains(rec.Body.String(), c.who) || strings.Contains(rec.Body.String(), juniper) != (c.status == http.StatusOK) {
+					t.Errorf("%d %s", rec.Code, rec.Body.String())
+				}
+				if len(s.backend.requests()) == 0 {
+					t.Error("the campaigns were not looked up")
+				}
+			})
+		}
+	}
 }
 
 func TestPartyWorldRemovedFromMapStaysStoredUntilSaved(t *testing.T) {

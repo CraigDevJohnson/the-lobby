@@ -89,8 +89,8 @@ func (m *Memory) ReplaceMember(_ context.Context, read, mem Member) error {
 	}
 	m.members[mem.Email] = mem
 	if losesFoundry(read, mem) {
-		losing := NewRecapMember(mem.Email, read.Generation)
-		m.recapWithMember(func(r FoundryRecap) FoundryRecap { return r.withoutFoundry(losing, m.now()) })
+		left := Member{Email: mem.Email, Generation: read.Generation, Tools: mem.Tools}
+		m.recapWithMember(func(r FoundryRecap) FoundryRecap { return r.withoutGrant(left, m.now()) })
 	}
 	return nil
 }
