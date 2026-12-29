@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useLatestRead } from "../useLatestRead";
 import { Checking, Problem as ProblemPanel } from "./MinecraftStatus";
+import type { FirstReads, TakeFirst } from "../minecraftFirstView";
 import type { LostAccess } from "./launcherAccess";
 import { Confirm } from "../Confirm";
 import { getStatus, startWorld, stopWorld, type Problem, type StatusAnswer, type WorldAnswer } from "./api";
@@ -127,7 +128,7 @@ const cardOf = (el: Element | null) => el?.closest("[data-world]")?.getAttribute
 // backend that lists no worlds, which the page calls "the server".
 const named = (w: World) => (w.id ? w.name : undefined);
 
-export function Launcher({ onLost, wave }: { onLost: LostAccess; wave: () => void }) {
+export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; onLost: LostAccess; wave: () => void }) {
   const [view, setView] = useState<View>({ kind: "checking" });
   // Each world's request, by its key; a world not listed is idle.
   const [requests, setRequests] = useState<Record<string, Request>>({});
@@ -302,18 +303,22 @@ export function Launcher({ onLost, wave }: { onLost: LostAccess; wave: () => voi
   // check also says whether its answer was shown. It is sent once no start
   // or stop is on its way.
   const statusRead = useLatestRead();
-  const check = useCallback(async () => {
+  const check = useCallback(async (early?: FirstReads) => {
     while (sending.current.size) await Promise.allSettled(sending.current);
     const id = ++seq.current;
     lastCheck.current = id;
-    const answer = await getStatus(statusRead.start());
+    const answer = await getStatus(statusRead.start(), early);
     return { answer, shown: applyCheck(answer, id) };
   }, [applyCheck, statusRead]);
 
-  // First load.
+  // A StrictMode replay disconnects the first effect before this microtask.
   useEffect(() => {
-    void check();
-  }, [check]);
+    let live = true;
+    queueMicrotask(() => {
+      if (live) void check(takeFirst?.());
+    });
+    return () => { live = false; };
+  }, [check, takeFirst]);
 
   const worlds = view.kind === "worlds" ? view.worlds : null;
   // A backend that lists no worlds has one server, which the page calls

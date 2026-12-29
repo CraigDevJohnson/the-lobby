@@ -212,6 +212,7 @@ const MUTATIONS = [
   [ACCESS, "  codes.delete(code);\n", "", "access: a code works once"],
   [ACCESS, "if (url.origin === ISSUER) return url.href;", "return url.href;", "access: a sign-in leads nowhere but the site"],
   [ACCESS, "if (url.origin === ISSUER) return url.href;", "if (url.origin === ISSUER) return url.pathname + url.search;", "access: a sign-in leads nowhere but the site"],
+  [ACCESS, "meDelay = ms;", "meDelay = 0;", "access: only the identity answer waits until me-slow-off"],
   [ACCESS, "slots.taken >= slots.at", "false", "access: a limit refuses the rest, and the site never sees them"],
   [ACCESS, '{"message":"Service Unavailable"}', '{"code":"tool_unavailable"}', "access: a limit refuses at once, as API Gateway does"],
   [ACCESS, "wait - (Date.now() - began)", "0", "access: a limit holds each request it lets through"],

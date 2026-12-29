@@ -157,7 +157,7 @@ Status: decided by Craig on 2026-11-10 in the same thread ("I'd still like to pr
 
 ## Task and interaction
 
-1. **Check access, then status.** Do not render private server details before the server confirms the Member's `minecraft` grant. Access failures, missing permission and an offline game server are different states.
+1. **Ask for access and status together.** On `/minecraft`, keep World names, states and addresses off the page, out of announcements and out of the tab title until both answers arrive. Do not render private server details before the server confirms the Member's `minecraft` grant. Access failures, missing permission and an offline game server are different states.
 2. **Start when needed.** Only a confirmed stopped server offers Start server. The control becomes unavailable immediately during the request. Repeated clicks, refreshes or another Member starting concurrently must resolve to the same current operation. A pending request must never be presented as a running game.
 3. **Wait in place.** Show plain progress such as **Starting the server…**. Preserve the chosen edition/device and joining help. Only show milestones or an estimate when the backend can support them. A slow start and an unknown outcome need recovery guidance, not a fictional failure or another blind start request.
 4. **Connect in Minecraft.** Once readiness is confirmed, say **Ready to join** and make the relevant connection details the main task. Use **Copy address**, **Copy port** where applicable, and device-specific steps. Changing the device help must not start, stop or change the server.
