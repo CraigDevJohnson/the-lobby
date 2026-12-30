@@ -165,7 +165,7 @@ test("the words", () => {
   assert.equal(leftLine(200, 200), "Goal reached!");
   assert.equal(leftLine(260, 200), "Goal reached!");
   assert.equal(rowLabel({ edition: "bedrock", name: "Bedrock Two", score: 1234, rank: 1 }), "Rank 1, Bedrock Two, Bedrock, 1,234");
-  assert.equal(stopLine("2026-12-21T04:15:00Z", "Survival", false, "America/Boise"), "Latest stop used: Dec 20, 9:15 PM · Updates when Survival stops");
+  assert.equal(stopLine("2026-12-21T04:15:00Z", "Survival", false, "America/Boise"), "Counted when Survival stopped on Dec 20, 9:15 PM. Updates after each stop.");
   assert.equal(stopLine("2027-01-03T05:00:00Z", "Survival", true, "America/Boise"), "Final count from the stop on Jan 2, 10:00 PM");
 });
 

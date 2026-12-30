@@ -192,7 +192,7 @@ export function refusalMessage(r: Refusal, world?: string): string {
     case "starting":
       return `${world ?? "The server"} is still starting. Wait for it to be ready.`;
     case "unknown_world":
-      return "The server doesn’t have this world any more. The list has been checked again.";
+      return "The server doesn’t have this World any more. The list has been checked again.";
   }
 }
 
@@ -221,7 +221,7 @@ function idleStopMessage(at: number): string {
   const fiveMinutes = 5 * 60_000;
   const rounded = Math.round(at / fiveMinutes) * fiveMinutes;
   const time = new Date(rounded).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
-  return `Nobody's playing. It turns itself off around ${time.replace(/\s+/g, " ")}.`;
+  return `Nobody’s playing. It turns itself off around ${time.replace(/\s+/g, " ")}.`;
 }
 
 // describe says a world's state in words. Without a world's name it speaks
@@ -388,7 +388,7 @@ export const leadText = (lead: Lead) => lead.map((p) => (typeof p === "string" ?
 // names the ones that are up, or on their way up, and otherwise says how
 // the worlds work.
 export function lead(worlds: readonly World[] | null, device: Device = "java"): Lead {
-  if (!worlds?.length) return ["Each world’s status, and how to join it from Minecraft."];
+  if (!worlds?.length) return ["Each World’s status, and how to join it from Minecraft."];
   const single = worlds.length === 1 && !worlds[0].id;
   const ready = worlds.filter((w) => w.state === "ready");
   const up = worlds.filter((w) => readyFor(w, device));
@@ -414,15 +414,15 @@ export function lead(worlds: readonly World[] | null, device: Device = "java"): 
   }
   if (starting.length)
     return [`Get set up to join while ${names(starting)} ${starting.length === 1 ? "starts" : "start"}.`];
-  if (worlds.every((w) => w.state === "unknown")) return ["Check the worlds’ status before starting one or joining."];
+  if (worlds.every((w) => w.state === "unknown")) return ["Check the Worlds’ status before starting one or joining."];
   if (!worlds.some((w) => canStart(w.state))) return ["No World can start right now. This page keeps checking."];
-  return ["Each world runs on its own. Start the one you want, then join it from Minecraft."];
+  return ["Each World runs on its own. Start the one you want, then join it from Minecraft."];
 }
 
 // RECHECKED is what the page says when Check status again brings back the
 // same unconfirmed answer, so pressing it is never met with silence.
 export const RECHECKED = "Checked just now. We still can’t confirm it.";
-export const RECHECKED_ALL = "Checked just now. We still can’t confirm the worlds’ status.";
+export const RECHECKED_ALL = "Checked just now. We still can’t confirm the Worlds’ status.";
 
 // STILL_NO_ACCESS is what the page says when Retry still can't check access,
 // and STILL_UNAVAILABLE when Check again still gets no status.

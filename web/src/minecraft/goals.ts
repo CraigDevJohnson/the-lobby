@@ -174,7 +174,7 @@ export const barWidth = (score: number, top: number) => (top > 0 ? Math.max(2, M
 // stopLine says which stop the numbers come from, in the viewer's own time.
 export function stopLine(takenAt: string, world: string, ended: boolean, timeZone?: string): string {
   const when = new Date(takenAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone });
-  return ended ? `Final count from the stop on ${when}` : `Latest stop used: ${when} · Updates when ${world} stops`;
+  return ended ? `Final count from the stop on ${when}` : `Counted when ${world} stopped on ${when}. Updates after each stop.`;
 }
 
 export const BOARD_OFF = "The family total is visible. The leaderboard is off.";

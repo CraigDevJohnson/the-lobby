@@ -259,7 +259,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
             tablets, so the Bedrock steps don’t work there.
           </p>
           <p className="mc-unconfirmed">
-            Joining {named ? "these worlds" : "this server"} from your console hasn’t been confirmed yet.
+            Joining {named ? "these Worlds" : "this server"} from your console hasn’t been confirmed yet.
           </p>
           <p>
             For now, play from a computer, phone or tablet with the Java Edition or Bedrock steps. Your console may also

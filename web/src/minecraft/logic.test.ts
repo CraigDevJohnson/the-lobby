@@ -69,7 +69,7 @@ test("only the ready world with an idle stop reports its approximate local time"
     worlds: [{ ...ready, idle_stop_at: local.toISOString() }, { id: "survival", state: "ready" }],
   })!;
   assert.equal(worlds[0].idleStopAt, local.getTime());
-  assert.equal(describe(worlds[0]).idleMessage, "Nobody's playing. It turns itself off around 7:40 PM.");
+  assert.equal(describe(worlds[0]).idleMessage, "Nobody’s playing. It turns itself off around 7:40 PM.");
   assert.equal(describe(worlds[1]).idleMessage, undefined);
   assert.equal(allUnconfirmed(worlds)[0].idleStopAt, undefined);
   assert.equal(parseWorlds({ worlds: [ready] })![0].idleStopAt, undefined);
@@ -90,7 +90,7 @@ test("a UTC estimate uses the viewer's clock even when the calendar day differs"
   try {
     process.env.TZ = "America/Boise";
     const status = parseStatus({ state: "ready", idle_stop_at: "2030-01-16t02:40:00z" })!;
-    assert.equal(describe(status).idleMessage, "Nobody's playing. It turns itself off around 7:40 PM.");
+    assert.equal(describe(status).idleMessage, "Nobody’s playing. It turns itself off around 7:40 PM.");
   } finally {
     if (previous === undefined) delete process.env.TZ;
     else process.env.TZ = previous;
@@ -197,7 +197,7 @@ test("announcements speak changes only", () => {
 
 test("lead says what to do now, and admits when there is no address to join with", () => {
   const conn = { java: { address: "mc.example.net" } };
-  assert.equal(leadText(lead(null)), "Each world’s status, and how to join it from Minecraft.");
+  assert.equal(leadText(lead(null)), "Each World’s status, and how to join it from Minecraft.");
   assert.equal(leadText(lead([{ name: "s", state: "stopped", connection: conn }])), "Start the server, then join from Minecraft.");
   assert.equal(
     leadText(lead([{ name: "s", state: "ready", connection: conn }])),
@@ -343,7 +343,7 @@ test("a world's card speaks of the world by name, the one server as the server",
     refusalMessage({ code: "players_online" }, "Creative"),
     "Someone is still playing in Creative. Ask them to leave first.",
   );
-  assert.match(refusalMessage({ code: "unknown_world" }), /doesn’t have this world any more/);
+  assert.match(refusalMessage({ code: "unknown_world" }), /doesn’t have this World any more/);
 });
 
 test("the page asks often while any world is on its way somewhere", () => {
@@ -377,9 +377,9 @@ test("with several worlds, the lead and the tab title name the ones that are up"
   assert.equal(leadText(lead(noneUp)), "Get set up to join while Adventure starts.");
   assert.equal(pageTitle(noneUp), "Adventure starting · Minecraft · The Lobby");
   const allStopped = worlds.map((w) => ({ ...w, state: "stopped" as const }));
-  assert.equal(leadText(lead(allStopped)), "Each world runs on its own. Start the one you want, then join it from Minecraft.");
+  assert.equal(leadText(lead(allStopped)), "Each World runs on its own. Start the one you want, then join it from Minecraft.");
   assert.equal(pageTitle(allStopped), "Minecraft · The Lobby");
-  assert.equal(leadText(lead(allUnconfirmed(worlds))), "Check the worlds’ status before starting one or joining.");
+  assert.equal(leadText(lead(allUnconfirmed(worlds))), "Check the Worlds’ status before starting one or joining.");
 });
 
 test("a named World can be ready without an address, even when nothing can start", () => {
