@@ -3862,12 +3862,6 @@ label.soccer-game {
   text-wrap: pretty;
 }
 
-.mc-note {
-  font-size: 0.9375rem;
-  line-height: 1.45;
-  text-wrap: pretty;
-}
-
 /* Stop: a quiet control in the column that asks before it acts. The
    question and its two answers take the button's place; a refusal stands
    above the button as a notice. */

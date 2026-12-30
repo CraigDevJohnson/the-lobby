@@ -26,7 +26,6 @@ import {
   canStop,
   cardId,
   describe,
-  hasDetails,
   lead,
   leadText,
   pageTitle,
@@ -745,10 +744,9 @@ function WorldCard({
     ? `We couldn’t tell whether ${name ?? "the server"} got the ${unsure} request. Check its status before trying again.`
     : asking && state !== "starting"
       ? `Asking ${name ?? "the server"} to start…`
-      : described.message;
-  // At Ready the joining help says what to do, unless there is nothing to
-  // join with yet.
-  const showMessage = unsure !== null || state !== "ready" || !hasDetails(world.connection);
+      : state === "starting" && slow
+        ? SLOW_START
+        : described.message;
   const id = cardId(world);
   // Start rises onto its base when the world can be started again while the
   // page is open, as Copy address does when it turns ready.
@@ -784,7 +782,7 @@ function WorldCard({
           <StatusGlyph mark={shown.mark} />
           <span className="mc-state-words">{shown.label}</span>
         </p>
-        {showMessage && <p className="mc-message">{message}</p>}
+        {message && <p className="mc-message">{message}</p>}
         {described.idleMessage && <p className="mc-message">{described.idleMessage}</p>}
       </div>
 
@@ -825,8 +823,6 @@ function WorldCard({
               {rechecked && !refreshing && <p className="mc-rechecked" aria-hidden="true">{RECHECKED}</p>}
             </>
           )}
-
-          {state === "starting" && slow && <p className="mc-note">{SLOW_START}</p>}
         </div>
 
         <div className="mc-server-join">

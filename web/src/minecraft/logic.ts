@@ -225,11 +225,10 @@ function idleStopMessage(at: number): string {
 // describe says a world's state in words. Without a world's name it speaks
 // of the one server, as the page did before there were worlds.
 export function describe(s: ServerStatus, world?: string, device: Device = "java"): Description {
-  const it = world ?? "the server";
   const It = world ?? "The server";
   switch (s.state) {
     case "stopped":
-      return { label: LABELS.stopped, message: `Start ${it} before joining.`, mark: "off" };
+      return { label: LABELS.stopped, message: "", mark: "off" };
     case "starting":
       return {
         label: LABELS.starting,
@@ -240,7 +239,7 @@ export function describe(s: ServerStatus, world?: string, device: Device = "java
       return {
         label: readyFor(s, device) ? LABELS.ready : "Ready",
         message: hasDetails(s.connection)
-          ? "Open Minecraft and join with the details here."
+          ? ""
           : "Its address didn’t come through, so there’s nothing to copy yet. This page keeps checking.",
         idleMessage: s.idleStopAt === undefined ? undefined : idleStopMessage(s.idleStopAt),
         mark: "on",
