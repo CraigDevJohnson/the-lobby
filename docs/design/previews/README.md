@@ -33,10 +33,10 @@ These Chromium captures show The VIP Lobby for an invented Member with every gra
 
 ## Pocket Worlds
 
-Captured on 2026-11-12 with headless Chrome from the local Vite render of `web/src/minecraft/Launcher.tsx`, after giving each Minecraft world its own plot. Both images show the full page on made-up worlds with example addresses: Survival ready, Creative starting and Adventure stopped. No real server was started, and the captures contain no Member information.
+[Compare the original and revised Worlds tab](minecraft-worlds/README.md) at 1280 × 900 and 390 × 844 for #348. The 2026-12-29 pictures use local Chromium, the built site and invented data. The verifier supplied the two original Worlds. The browser added Adventure and the fourth World in the larger examples and supplied the goal replies.
 
-- `minecraft-pocket-worlds-desktop.png`: 1440 × 1000 viewport.
-- `minecraft-pocket-worlds-phone.png`: 390 × 844 viewport at twice the pixel density.
+- **First view** shows Creative ready and Survival stopped. [Desktop](minecraft-first-view-desktop.png) · [Phone](minecraft-first-view-phone.png)
+- **Pocket Worlds** shows the three drawings. Creative leads with Copy address, then Survival and Adventure each offer Start. [Desktop](minecraft-pocket-worlds-desktop.png) · [Phone](minecraft-pocket-worlds-phone.png)
 
 ## Game status checks
 
@@ -49,11 +49,10 @@ The desktop viewport was 1280 × 900. The phone viewport was 390 × 844.
 
 ## Board moves
 
-Captured on 2026-11-13 with headless Chrome from the local Vite render of `web/src/minecraft/Launcher.tsx`, after giving Minecraft's board its moves. Each image is a strip of frames from one move: the page's animations were paused the instant the change arrived and stepped to the time under each frame. They use the same made-up worlds with example addresses. No real server was started, and the captures contain no Member information.
+These frames from the local site show the board moving in response to a change. Chromium slowed playback for the captures. The page skips these moves with reduced motion.
 
-- `minecraft-board-moves-desktop.png`: 1440 × 1000 viewport, the board as the device changes from Java Edition to Bedrock. The words change at once, the rows open for the port, and the underline travels to the new tab.
-- `minecraft-board-moves-ready.png`: the same viewport, Creative's column as its world turns ready. Its rows close, and Copy address turns custard and then rises onto its coral base.
-- `minecraft-board-moves-phone.png`: 390 × 844 viewport at twice the pixel density, Creative turning ready with the worlds stacked. The world under it rides up as the rows close.
+- Switching from Java Edition to Bedrock brings in the port and moves the underline. [Desktop](minecraft-board-moves-desktop.png) · [Phone](minecraft-board-moves-phone.png)
+- [Survival becomes ready](minecraft-board-moves-ready.png) after the status reply. Its icon, drawing and Copy address button respond together. Creative stays in place.
 
 ## Add to iCloud Calendar
 
@@ -169,12 +168,9 @@ These captures use fictional family lists in the local site. The browser loaded 
 - [Shared screen](whose-wish-desktop.png) shows a question at 1920 × 1080. The wish has a purchase mark that stays hidden.
 - [Phone](whose-wish-phone.png) shows the answer for a wish without a picture at 390 × 844.
 
-## When an empty Minecraft world turns off
+## When an empty Minecraft World turns off
 
-The signed-in local Minecraft page shows a fictional empty Creative world. The stand-in reports a time that falls at 7:40 PM in Boise. The stopped Survival world has no estimate.
-
-- [Desktop](minecraft-idle-desktop.png) shows both worlds at 1440 × 960.
-- [Phone](minecraft-idle-phone.png) shows Creative at 390 × 844 after following its link in the opening paragraph.
+On the [desktop](minecraft-idle-desktop.png) and [phone](minecraft-idle-phone.png) pages, empty Creative shows its estimated shutdown time in the browser’s time zone. Stopped Survival and Adventure have no estimate. The local stand-in sets the time.
 
 ## Home Screen sign-in
 
@@ -185,10 +181,10 @@ Chrome opened the local Landing page in a standalone window. The guidance under 
 
 ## Tell someone
 
-These captures show the signed-in local site with stand-in backends, fictional Worlds, and a fictional Foundry host. Desktop and phone captures use local Chrome with simulated Web Share. Real iPhone and Android share sheets stay unverified here.
+These captures use local stand-ins, invented Worlds and a fictional Foundry host. Minecraft shows the Copy message fallback. Foundry uses simulated Web Share. Neither capture checks a real share sheet.
 
-- [Minecraft desktop](tell-someone-minecraft-desktop.png) shows stopped Survival without the control beside ready Creative with **Include the address** and **Tell someone** at 1280 × 980.
-- [Minecraft phone](tell-someone-minecraft-phone.png) shows Creative’s card and **Tell someone** above the joining steps at 390 × 844.
+- [Minecraft desktop](tell-someone-minecraft-desktop.png) shows Creative’s sharing controls with **Include the address** selected. It starts off. The window is 1280 × 900.
+- [Minecraft phone](tell-someone-minecraft-phone.png) shows **Copy message** between the Java instructions link and **Stop Creative** at 390 × 844.
 - [Foundry desktop](tell-someone-foundry-desktop.png) shows responding Foundry with **Open Foundry**, its join address, **Include the address**, and **Tell someone** at 1280 × 900.
 - [Foundry phone](tell-someone-foundry-phone.png) shows the full player page with **Tell someone** at 390 pixels wide.
 
@@ -235,18 +231,18 @@ These captures show the local site after making a Session link for two fictional
 
 ## Family goals
 
-Captured on 2026-12-20 with headless Chrome against the local site run by `lobby-verify launch --sign-in`, with the Minecraft stand-in. Every name is invented (AlexTest, Bedrock Two, BuilderTest, LoneMiner) and every Member is on `example.test`. No real server, account or player is involved.
+The local Worlds captures from 2026-12-29 and the Admin captures from 2026-12-20 use invented players and Members. No live server was contacted.
 
-- [Worlds tab, desktop](minecraft-family-goals-launcher-desktop.png) shows Survival and Creative goals at 1440 × 1000, each with the family total against its target, twenty lamps, and a leaderboard in which two players share rank 2.
-- [Worlds tab, phone](minecraft-family-goals-launcher-phone.png) shows the same at 390 × 844, with each bar on a row under its name.
+- [Worlds tab, desktop](minecraft-family-goals-launcher-desktop.png) shows Creative and Survival at 1280 × 900. Each has 98 of 100, with two players tied at rank 2.
+- [Worlds tab, phone](minecraft-family-goals-launcher-phone.png) shows Creative above Survival, with the last count below the ranks, at 390 × 844.
 - [Minecraft Admin, desktop](minecraft-family-goals-admin-desktop.png) shows the Goals section at 1440 × 1000 with Survival's activity changed, so the form says that saving starts a new goal.
 - [Minecraft Admin, phone](minecraft-family-goals-admin-phone.png) shows the form at 390 × 844.
 
 ## Blocks placed
 
-Captured on 2026-12-21 with headless Chrome against the local site run by `lobby-verify launch --sign-in`, with the Minecraft stand-in and invented players only (AlexTest, BuilderTest, LoneMiner) and Members on `example.test`. No real server, account or player is involved.
+The Worlds captures from 2026-12-29 use local goal replies for invented players. The Admin captures from 2026-12-21 use the older version of the local stand-in.
 
-- [Worlds tab, desktop](minecraft-blocks-placed-launcher-desktop.png) shows Creative's goal “Place 300 blocks” at 1440 × 1000, 12 of 300, with ranks 1, 1 and 3.
+- [Worlds tab, desktop](minecraft-blocks-placed-launcher-desktop.png) shows Creative’s goal “Place 300 blocks” at 1280 × 900, with 12 placed and ranks 1, 1 and 3.
 - [Worlds tab, phone](minecraft-blocks-placed-launcher-phone.png) shows the same at 390 × 844.
 - [Minecraft Admin, desktop](minecraft-blocks-placed-admin-desktop.png) shows Creative's form at 1440 × 1000 after choosing **Blocks placed** while the stand-in acts as an older backend: the note on what counts, and the refusal that leaves the saved “Craft 300 items” goal in place.
 - [Minecraft Admin, phone](minecraft-blocks-placed-admin-phone.png) shows the same at 390 × 844.
@@ -268,9 +264,9 @@ These captures show a signed-in Member comparing Survival with Creative on the l
 
 ## Worlds and Admin in Minecraft
 
-These Chromium captures use the local verification site with invented Worlds, addresses and mods. Both views belong to the same Member with player and admin access.
+Both views use local Chromium with the Minecraft and Minecraft Admin grants. The Worlds pictures from 2026-12-29 use the three-World example and a goal in Survival. The earlier Admin pictures show the same access with invented mods.
 
-- **Worlds** shows the usual start, stop and connection controls. [Desktop](minecraft-views-worlds-desktop.png) · [Phone](minecraft-views-worlds-phone.png)
+- **Worlds** puts the ready World first and follows the board with the joining guide and Family goals. [Desktop](minecraft-views-worlds-desktop.png) · [Phone](minecraft-views-worlds-phone.png)
 - **Admin** opens Mods. The five sections use tabs on [desktop](minecraft-views-admin-desktop.png) and a picker on [phones](minecraft-views-admin-phone.png).
 
 ## Busy page
