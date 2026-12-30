@@ -422,8 +422,8 @@ function joiningAdvice(worlds: readonly World[], device: Device): Lead {
     ];
   if (ready.length) {
     if (single && !hasDetails(ready[0].connection)) return ["The server is up, but there’s no address to join with yet."];
-    if (ready.length === 1 && hasDetails(ready[0].connection))
-      return [`${status}.${otherEdition(device)}${alsoStarting}`];
+    if (ready.every((w) => hasDetails(w.connection)))
+      return [`${status}.${otherEdition(device, ready.length > 1)}${alsoStarting}`];
     const missing = ready.length === 1 ? "there’s no address yet" : "there are no addresses for this device yet";
     return [`${status}, but ${missing}.${alsoStarting}`];
   }

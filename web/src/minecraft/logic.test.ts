@@ -421,6 +421,9 @@ test("only offer an address the selected device can use", () => {
   assert.doesNotMatch(leadText(lead([creative], "console")), /[Cc]opy|Start /);
   const java = { ...creative, connection: { java: { address: "creative.example.test" } } };
   assert.match(leadText(lead([java], "bedrock")), /Only the Java address/);
+  const camp = { ...creative, id: "camp", name: "Camp" };
+  assert.equal(leadText(lead([creative, camp], "java")), "Creative and Camp are up. Only Bedrock addresses are available.");
+  assert.doesNotMatch(leadText(lead([creative, { ...camp, connection: {} }], "java")), /Only Bedrock/);
   assert.equal(announcements([
     { before: "starting", after: creative, world: "Creative" },
     { before: "starting", after: java, world: "Camp" },

@@ -184,7 +184,7 @@ export function JoinSteps({
               Check that {named ? "your World" : "the server"} says Ready to join. Use the account Craig added and allow multiplayer.
               {device === "bedrock"
                 ? " Check that you used the Bedrock address and entered the port separately."
-                : " Check that you used the Java address, including any port after the colon."}
+                : " Check that you used the Java address, including any port after the colon."}{" "}
               If you still can’t connect, tell Craig which {named ? "World and " : ""}device you tried.
             </p>
           </details>
