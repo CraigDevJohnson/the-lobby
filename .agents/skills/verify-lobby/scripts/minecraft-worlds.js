@@ -125,6 +125,9 @@ async function checkWorlds(page, run, count) {
       assert.equal(cards, mode === "first" ? 0 : count);
       if (mode === "long") {
         assert(snapshot.includes(LONG + ":25566"));
+        const order = await page.read('[...document.querySelectorAll(".mc-server")].map((card) => card.dataset.world)');
+        assert.deepEqual(order, ["creative", "survival", "adventure", "camp"].slice(0, count));
+        assert(await page.read("document.documentElement.scrollWidth <= innerWidth"), "The board is wider than the page");
         const [link] = find(tree, { role: "link", name: "Creative, go to address" });
         assert(link, "Missing shortcut to Creative");
         await page.click(link);
