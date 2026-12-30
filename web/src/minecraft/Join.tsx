@@ -169,6 +169,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
           {named ? "worlds" : "server"}, and make sure it’s allowed to play multiplayer. Your Lobby sign-in doesn’t add
           your Minecraft account.
         </p>
+        <p>{named ? "Empty Worlds turn themselves off after a while." : "An empty server turns itself off after a while."}</p>
         {device !== "console" && (
           <p>
             <strong>Xbox, PlayStation or Switch?</strong>{" "}

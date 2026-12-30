@@ -527,13 +527,11 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
             typeof part === "string" ? (
               part
             ) : (
-              <a key={part.href} href={part.href} onClick={toCard}>
+              <a key={part.href} className="mc-world-link" href={part.href} onClick={toCard} aria-label={`${part.world}, go to address`}>
                 {part.world}
               </a>
             ),
           )}
-          {worlds &&
-            (listsWorlds ? " Empty worlds turn themselves off after a while." : " An empty server turns itself off after a while.")}
         </Settle>
       )}
 

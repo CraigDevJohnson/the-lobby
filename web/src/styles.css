@@ -3426,6 +3426,16 @@ label.soccer-game {
   text-wrap: pretty;
 }
 
+.mc-world-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  max-width: 100%;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
 .mc-checking {
   min-height: 18rem;
 }
@@ -3451,7 +3461,7 @@ label.soccer-game {
 .mc-workspace {
   display: grid;
   gap: 2rem;
-  margin-top: 2rem;
+  margin-top: 1.125rem;
 }
 
 .mc-board {
@@ -7546,6 +7556,29 @@ label.soccer-game {
     grid-row: auto;
     grid-column: auto;
     grid-template-rows: repeat(3, auto);
+  }
+}
+
+@media (max-width: 40rem) {
+  .mc-worlds {
+    --mc-plot: min(4.75rem, 24vw);
+  }
+
+  .mc-server {
+    padding: 1rem;
+  }
+
+  .mc-server-status {
+    padding-top: 0.625rem;
+  }
+
+  .mc-server-act:not(:empty) {
+    padding-top: 0.75rem;
+  }
+
+  .mc-server-join {
+    margin-top: 0.875rem;
+    padding-top: 0.875rem;
   }
 }
 
