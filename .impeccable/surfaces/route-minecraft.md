@@ -239,6 +239,30 @@ Status: decided by Craig on 2026-12-27. The Cabinet was called Minecraft Launche
 
 The names Minecraft Admin, **Worlds** and **Admin** stay, and so does the Privacy topic "Minecraft and Foundry". The records above keep Craig's choices as they were written. Where they say "the Launcher", read what is now the Worlds tab.
 
+## Critique and audit, 2026-12-29 (#348)
+
+On 2026-12-27 Craig chose to review the page after the name and first-load changes. He made six decisions.
+
+1. Cover Worlds, the header, the two view tabs and all access states. Leave the contents of Admin out.
+2. Exercise everyday use and failures with three and four Worlds.
+3. Use any useful Impeccable command on the local site.
+4. Allow changes to the look, layout and order. Craig reviews the pictures in the pull request. Neither second score may fall.
+5. Keep the access, privacy, honesty, focus and reduced-motion rules. Only confirmed readiness can light a plot. The server alone decides whether a stop is safe.
+6. Leave Safari on the Mac and the physical iPhone check to Craig, on dev after merge.
+
+As in #355, use invented Members, commit the first reports alone and repeat both assessments on the same states. The accessibility check uses the browser's tree. See the [review pictures](../../docs/design/previews/minecraft-worlds/README.md).
+
+The Blocky look, board, Pocket Worlds and board moves remain. The following changes revise specific parts of those choices.
+
+- **Finding a World.** In “The board”, replace the fixed backend order with ready Worlds first on arrival. Keep the backend order within each group. Preserve places through polls and append new Worlds. Reopening starts fresh. A status failure still replaces what the page can no longer confirm. Store no World information between visits.
+- **Getting the address.** This revises “A column per world” and the ready link in “Fixes, 2026-12-11”. The link names its destination and is at least 44 px tall at normal size. It focuses the state, and the next Tab reaches Copy address. Once the selected device has a ready World with an address, give its Copy address the raised custard face. Other Starts stay available with a quiet outline. On Console help all Starts are quiet. Stop follows the address and sharing controls, with the same question, safe first answer and refusal.
+- **Fitting the board.** In “The board” and “Board moves”, replace the four aligned rows with three. Align the name and plot, state and controls. Each column can now put the current task first. On phones reduce the plot and padding. Keep the movement rules and the original drawings.
+- **State and recovery.** This amends “The lead and the tab title” and “Start” in the December fixes. Name a ready World without promising Copy when its address is missing. Give the other edition when that is the only address. Announce a missing address and its return. Never offer Start in the lead if no World can start. While starting, explain that the tab title changes and Stop returns when ready. Keep the slow-start advice without guessing a time.
+- **Choosing a device.** Show the question above the radios. The lead warns console players before the controls. Replace the repeated console placeholders with one link to Console help. Identify setup-only addresses when status is unknown, a start failed, a World is stopping or maintenance is in progress. Keep the complete address and port.
+- **Joining.** This revises “The steps under the board” and “Joining help”. Link ready values to the selected instructions. Follow the board with the guide, then Family goals. Put the general automatic shutdown note in the guide. Keep a specific local estimate on an empty World. Remind Bedrock players to note the port. **Can’t join?** gives a short account and readiness check.
+- **Telling someone.** In “Tell someone” explain the message before its checkbox. The address still starts excluded. The browser still selects refused copies for the Member. A new selection in another control clears the old selection notice.
+- **Family goals.** Each goal heading names the World once. The caption says when the count was taken. At large text sizes, give names room above the score and bar. Include the World in each retry's accessible name. When a focused retry disappears, move focus to the recovered heading or the relevant World. Leave focus alone if the Member already moved on. Continue to clear old scores on loss of access or a failed read.
+
 ## Minecraft Admin, 2026-12-22
 
 **Tabs, #353.** Show one panel at a time. Start with Mods unless a link names another section. Keep all panels mounted so selections preserve drafts, confirmations and the original read schedule. Keep failures visible above the panel even when only one hidden list failed. Use the compact phone picker or a wrapping tab row with a navy outline and custard fill on the selected tab. Left and Right wrap, Home and End focus the outer tabs, and Enter or Space selects. Back and Forward restore the section. Open Mods before focusing a switch or the search. Give each heading a distinct flat navy glyph with a coral accent, as on Lobby Admin.
