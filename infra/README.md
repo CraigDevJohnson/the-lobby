@@ -8,7 +8,7 @@ OpenTofu for the site and for the family's Cloudflare Gateway. Five roots, one m
 | `modules/site/` | Everything one environment of the site needs: the Lambda, API Gateway, the Sign-in sessions table, the Cabinet backends the site may call, the rule that starts [the daily calendar updates](#the-daily-calendar-updates), production's [alarms](../docs/pipeline.md#when-an-alarm-emails-you), and the Cloudflare DNS records, busy-page Worker, routes and Access applications for its hostname: `/signin` for Members, and `/admin` for the family devices page (ADR 0010). |
 | `environments/dev/` | `dev.craigdevjohnson.com`. Calls the module, stores state in the bucket. |
 | `environments/prod/` | `craigdevjohnson.com`. The same module; its deployer role, boundary and state key come from `bootstrap`, so the two environments cannot drift apart. |
-| `zero-trust/` | The family's Cloudflare Gateway configuration (ADR 0009): the Kids and Adults DNS locations and their policies, the second adult's two ways to allow a site for the kids, device enrollment, the Gateway root certificate, the Do Not Inspect policies, and the inspection and proxy switches. Account-wide and nothing of the site's; applied from a laptop like `bootstrap`. See [The family Gateway configuration](#the-family-gateway-configuration). |
+| `zero-trust/` | The [family Gateway configuration](#the-family-gateway-configuration) (ADR 0009). It covers the Kids and Adults DNS locations, policies and kids' allows, device enrollment, the Gateway root and inspection switches. It also declares the Owner's profile matched by `owner_email`, the development bypass list and its macOS-only HTTP policy. The tests check both device scopes and certificate installation. Applied by hand, outside Deploy. |
 
 Cloudflare allows one zone ruleset per phase and one One-time PIN identity provider per account, so those cannot belong to an environment: `bootstrap` declares each once, with one rule per environment's hostname, and every root that applies it needs the Cloudflare token too (ADR 0008). The module only reads the One-time PIN provider, finding it by type, for the Access application's allowed login methods.
 
@@ -212,31 +212,53 @@ Answer `yes` when asked to copy the state. A `tofu plan` straight after should s
 
 ### The family Gateway configuration
 
-`zero-trust/` declares the family devices' filtering (ADR 0009, the plan in #40): the `Kids` and `Adults` DNS locations with DNS over HTTPS endpoints, the kids' block, SafeSearch and YouTube Restricted Mode policies and the adults' malware and phishing block, the block page the kids' block policies show, the kids' block on iCloud Private Relay, the `Kids allowed` list with its allow policy and the allow policy that turns itself off after an hour, a five-minute cap on how long a device keeps a DNS answer, device enrollment for the two adults by one-time code, the Gateway root certificate, the Do Not Inspect policies, and the TLS decryption and proxy switches behind `inspect_https`. The addresses and the household's own app ids go in the gitignored `zero-trust.auto.tfvars`; nothing personal is committed. The list's items and the timed policy's domain, switch and expiry are edited in the dashboard, and a plan leaves them alone (`kids_allows.tf`, #285).
+`zero-trust/` declares the family devices' filtering (ADR 0009, the plan in #40): the `Kids` and `Adults` DNS locations with DNS over HTTPS endpoints, the kids' block, SafeSearch and YouTube Restricted Mode policies and the adults' malware and phishing block, the block page the kids' block policies show, the kids' block on iCloud Private Relay, the `Kids allowed` list with its allow policy and the allow policy that turns itself off after an hour, a five-minute cap on how long a device keeps a DNS answer, device enrollment for the two adults by one-time code, the Gateway root certificate, the Do Not Inspect policies, and the TLS decryption and proxy switches behind `inspect_https`. The addresses and the household's own app ids go in the gitignored `zero-trust.auto.tfvars`; nothing personal is committed. The items of `Kids allowed` and the timed policy's domain, switch and expiry are edited in the dashboard, and a plan leaves them alone (`kids_allows.tf`, #285).
+
+[`owner_mac.tf`](zero-trust/owner_mac.tf) takes over three dashboard objects for [the Owner's Mac](../docs/family-devices.md#the-owners-mac) (#407).
+
+- **Dev TLS Inspection Bypass** is a domain list. Edit its contents only in the dashboard. OpenTofu ignores the entries.
+- **Do Not Inspect dev and non-keychain apps** uses that list and limits the exception to macOS. The two existing app exceptions still cover the iPhones and Mac.
+- **Craig's Profile** matches `owner_email` so it covers both the Owner's Mac and iPhone. It defaults to a full tunnel and allows mode switching. The private support address and Split Tunnel settings stay in the dashboard. The provider only reads the fallback domains.
+
+`settings.tf` sets `root_certificate_installation_enabled = true` so the agent installs the Gateway root on the Mac. GitHub Actions never applies this root.
+
+#### Before you plan
+
+Sign in for the state bucket and [fetch the private inputs](#private-input-files) if the checkout lacks them. For a new configuration, copy `zero-trust.auto.tfvars.example` to `zero-trust.auto.tfvars` and replace the examples. In either case set `owner_email` to the address the Owner used to enroll both devices. It has no default. The wizard asks for the enrollment list but leaves this address for you to set.
 
 ```sh
 cd infra/zero-trust
-cp zero-trust.auto.tfvars.example zero-trust.auto.tfvars   # the two addresses, an empty app list; gitignored
-export AWS_PROFILE=workloads-admin && aws sso login             # the state bucket only
-export CLOUDFLARE_API_TOKEN=...                                 # or the token file above
+export AWS_PROFILE=workloads-admin && aws sso login
+export CLOUDFLARE_API_TOKEN=...   # or the token file above
 tofu init
-tofu plan
 ```
 
-`task infra:zero-trust:plan` and `task infra:zero-trust:apply` run the same from the repository root. A checkout without `zero-trust.auto.tfvars` fetches it with `task infra:inputs:pull`, in place of the `cp` and after the `aws sso login`. After every apply that followed a change to the file, `task infra:inputs:push -- infra/zero-trust/zero-trust.auto.tfvars` puts the new one in the bucket, with Craig's go-ahead ([Private input files](#private-input-files)).
+**One-time imports for [#455](https://github.com/CraigDevJohnson/the-lobby/issues/455).** OpenTofu 1.13's mock provider rejects `import` blocks. Before the first plan with these declarations, check `tofu state list` and get Craig's approval for each missing import. Run the commands below in `infra/zero-trust`, replacing `<account_id>` privately. Skip objects already in state.
+
+```sh
+tofu import -input=false cloudflare_zero_trust_list.dev_tls_inspection_bypass '<account_id>/96eafb9f-2198-4f4b-b593-a8b7712ef150'
+tofu import -input=false cloudflare_zero_trust_gateway_policy.do_not_inspect_dev '<account_id>/ba567742-8cc8-428d-af8c-218a6852e67a'
+tofu import -input=false cloudflare_zero_trust_device_custom_profile.owner '<account_id>/b69960a2-ae0d-4ed3-9e83-2986a45a4f33'
+```
+
+For #455, expect only an in-place change to the policy's `identity` after the imports. Stop if the plan adds or destroys anything, changes the list or device profile, or shows other changes beyond the previous baseline. A plan that creates any of the three means its import is missing.
+
+#### Initial account setup
 
 Before the first apply, take over what the account already has rather than create a second of it; the ids come from the Cloudflare API with the same token:
 
 - A DNS location Gateway made on first use (`GET /accounts/<account_id>/gateway/locations`): rename it `Kids` or `Adults` through the import, or leave it alone, but do not make a second default. `tofu import 'cloudflare_zero_trust_dns_location.location["kids"]' '<account_id>/<location_id>'`.
 - The account's Gateway certificate (`GET /accounts/<account_id>/gateway/certificates`; accounts created since 2024-10-17 have one in state `available`, already in use by Gateway): `tofu import cloudflare_zero_trust_gateway_certificate.gateway '<account_id>/<certificate_id>'`. Never generate a second; Cloudflare allows three generations a day and ten available at once. The root leaves the provider's `activate` switch unset: set to true it asks Cloudflare to activate the certificate on every update, which Cloudflare refuses for one in use (code 2118).
 - The enrollment application, if the dashboard already made one (`GET /accounts/<account_id>/access/apps`, the entry of type `warp`): `tofu import cloudflare_zero_trust_access_application.enrollment 'accounts/<account_id>/<app_id>'`.
-- The account's Gateway settings always exist: `tofu import cloudflare_zero_trust_gateway_settings.account '<account_id>'`. The device settings resource cannot be imported; its first apply writes the two proxy toggles, off.
+- The account's Gateway settings always exist: `tofu import cloudflare_zero_trust_gateway_settings.account '<account_id>'`. The first apply writes the device settings, which cannot be imported. It turns on certificate installation and leaves both proxies off by default.
 
-Then plan again and read it: only `cloudflare_zero_trust_*` resources may appear, which `task infra:zero-trust:scope` also checks on the declarations. The first apply, with `inspect_https` at its default `false`, creates everything else and prints `kids_doh_url`, `adults_doh_url` and `gateway_root_ca_pem`; those go into GitHub, as the secrets `KIDS_DOH_URL` and `ADULTS_DOH_URL` and the variable `GATEWAY_ROOT_CA_PEM`, and into each environment's `secrets.auto.tfvars` for the `/admin` page and the profiles (docs/pipeline.md). The second apply, with `inspect_https = true` in the tfvars, comes only after the adult profile is installed and the certificate trusted on both iPhones (docs/family-devices.md); decryption before that breaks HTTPS on them. `lock_client = true` is a later, optional third.
+Run `tofu plan` and read it privately. From the repository root, `task infra:zero-trust:plan` and `task infra:zero-trust:apply` run the plan and apply. With Craig's approval, return changed inputs to the bucket after an apply with `task infra:inputs:push -- infra/zero-trust/zero-trust.auto.tfvars`.
+
+Only `cloudflare_zero_trust_*` resources may appear, which `task infra:zero-trust:scope` also checks on the declarations. The first apply, with `inspect_https` at its default `false`, creates everything else and prints `kids_doh_url`, `adults_doh_url` and `gateway_root_ca_pem`; those go into GitHub, as the secrets `KIDS_DOH_URL` and `ADULTS_DOH_URL` and the variable `GATEWAY_ROOT_CA_PEM`, and into each environment's `secrets.auto.tfvars` for the `/admin` page and the profiles (docs/pipeline.md). The second apply, with `inspect_https = true` in the tfvars, comes only after the adult profile is installed and the certificate trusted on both iPhones (docs/family-devices.md); decryption before that breaks HTTPS on them. `lock_client = true` is a later, optional third.
 
 Every apply and import changes the live Cloudflare account or its state; Craig approves each one first.
 
-`zero-trust/wizard.sh` does all of this on Craig's Mac, from a checkout of main, asking before each import, apply and deploy approval: the take-overs, the plan with the scope check, the first apply, the GitHub secrets and variable, and a Deploy run that carries them to both sites. A rerun after a failure leaves what the state already has as it is. `wizard.sh inspect` is the second apply and `wizard.sh lock` the optional third. The wizard changes `zero-trust.auto.tfvars` (the addresses on the first run, `inspect_https` and `lock_client` on the other two) and, when asked to, the environments' `secrets.auto.tfvars`, so a push follows the wizard as it follows an apply by hand.
+`zero-trust/wizard.sh` handles initial setup on Craig's Mac from a checkout of main. Set `owner_email` and import the three Mac objects first. The wizard asks before each remaining import, apply and deploy approval. It checks the plan's scope, runs the first apply, sets the GitHub secrets and variable, and starts a Deploy run for both sites. A rerun leaves objects already in state alone. `wizard.sh inspect` is the second apply and `wizard.sh lock` the optional third. The wizard updates the private enrollment list, `inspect_https` and `lock_client` in their respective steps. If asked, it also updates both environments' `secrets.auto.tfvars`. Return changed inputs to the bucket as for a manual apply.
 
 ### The family devices page
 
@@ -445,6 +467,16 @@ tofu init -backend=false
 tofu test
 ```
 
-The tests mock the providers, so they run without credentials and touch nothing. The zero-trust tests check that both locations answer DNS over HTTPS only, that every DNS policy is scoped to a location, that every kids' block policy shows the family's block page with a reason and no other DNS policy does, that the Kids location blocks iCloud Private Relay's two names with no block page and before the kids' allows, that both kids' allow policies run before every other kids' policy and the timed one starts off with a 60-minute duration, that DNS answers are capped at 300 seconds, that the enrollment application allows exactly the adults by one-time code, that decryption and the proxies follow `inspect_https` while the certificate stays selected, that every DNS location sets the fields provider 5.x cannot leave unknown, and that the Do Not Inspect policy for named apps exists only when apps are named; `task infra:zero-trust:scope` checks that the root declares nothing but Cloudflare Zero Trust types. The bootstrap tests check that each role trusts exactly its own GitHub subject, that the planner's own policy holds no write action and reads only dev's state, that each role's inline policies fit the quota and allow only the three required reads on the shared list outside its state, that each deployer's API Gateway writes name its exact API, domain and tag identities, that the dev deployer has an exact production deny, that each deployer names only its own environment's other resources and state, its EventBridge rules, alarms and metric filters included, and that the budget is $5 on the `project` tag. These assertions inspect generated policy JSON; the mocked provider does not simulate AWS authorization or API Gateway service behavior.
+The tests mock the providers and run without credentials. The Zero Trust tests check the following behavior.
+
+- Both locations accept DNS over HTTPS only and set the fields provider 5.x needs. Each DNS policy targets a location. Answers expire within 300 seconds.
+- Only the kids' block policies show a block page with a reason. The Private Relay block covers Apple's two names without showing the page. It runs before the kids' allows, which precede the remaining kids' policies. The timed allow starts off with a 60-minute duration.
+- Enrollment admits the adults by one-time code. The Gateway certificate stays selected, the agent installs it and `inspect_https` controls decryption and both proxies.
+- The two app exceptions have no device condition. The named app exception exists only when apps are named. The development policy skips inspection only on macOS and references the private domain list without declaring any entries.
+- The Owner's profile matches `owner_email`, defaults to the full tunnel and allows mode switching. Invalid email addresses fail validation.
+
+`task infra:zero-trust:scope` restricts the root to Cloudflare Zero Trust types.
+
+The bootstrap tests check that each role trusts exactly its own GitHub subject, that the planner's own policy holds no write action and reads only dev's state, that each role's inline policies fit the quota and allow only the three required reads on the shared list outside its state, that each deployer's API Gateway writes name its exact API, domain and tag identities, that the dev deployer has an exact production deny, that each deployer names only its own environment's other resources and state, its EventBridge rules, alarms and metric filters included, and that the budget is $5 on the `project` tag. These assertions inspect generated policy JSON; the mocked provider does not simulate AWS authorization or API Gateway service behavior.
 
 `task infra:check` runs all of these. It also runs `infra/inputs_test.sh`, which runs `infra/inputs.sh` against a stand-in for the `aws` command and checks that a pull writes mode 600, prints no file's content and leaves a local file that differs alone without `FORCE=1`, that a push refuses a path outside the four, and that an `aws` call that fails is an error and is not taken for a missing file ([Private input files](#private-input-files)). And it runs `.github/scripts/tofu_test.sh`, which runs the pipeline's `.github/scripts/tofu.sh` against a stand-in for the `tofu` command and checks that a plan is neither saved nor applied, that an apply applies exactly the plan it saved, that it refuses a plan that deletes or replaces the API or the custom domain and still applies one that deletes what sits under them, that a saved plan it cannot read is not applied, that production refuses a different or missing Family devices list revision, and that no private plan details are printed ([Replacing or removing an API or its custom domain](#replacing-or-removing-an-api-or-its-custom-domain)). The same file runs the deploy's `.github/scripts/smoke.sh` against a stand-in for `curl` and checks that each broken answer fails it and that it never prints the API's address.

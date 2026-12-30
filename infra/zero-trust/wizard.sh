@@ -474,7 +474,10 @@ if [[ "$MODE" == "first" ]]; then
     else
       EMAILS_JSON="$(jq -cn --arg a "$ADULT_1" '[$a]')"
     fi
-    if [[ ! -f "$TFVARS" ]]; then cp "$ZT/zero-trust.auto.tfvars.example" "$TFVARS"; fi
+    if [[ ! -f "$TFVARS" ]]; then
+      # Never set the live device profile to the example's placeholder.
+      tfvars_drop "$ZT/zero-trust.auto.tfvars.example" owner_email > "$TFVARS"
+    fi
     tfvars_set enrollment_emails "$EMAILS_JSON"
     if ! grep -qE '^do_not_inspect_app_ids' "$TFVARS"; then tfvars_set do_not_inspect_app_ids "[]"; fi
   fi

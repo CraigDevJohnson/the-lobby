@@ -19,6 +19,17 @@ variable "enrollment_emails" {
   }
 }
 
+variable "owner_email" {
+  description = "The address the Owner used to enroll the Mac and iPhone. Set it in the private zero-trust.auto.tfvars so Craig's Profile matches both devices."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.owner_email))
+    error_message = "owner_email must be an email address."
+  }
+}
+
 variable "do_not_inspect_app_ids" {
   description = "Gateway application ids (Zero Trust > Traffic policies, the Application selector; or GET /accounts/{account_id}/gateway/app_types) of apps that must never be inspected beyond Cloudflare's own Do Not Inspect list: the household's banking apps. Which banks a household uses is personal data, so there is no default: set it, empty to start, in the gitignored zero-trust.auto.tfvars. The second Do Not Inspect policy exists only when the list is not empty."
   type        = list(number)
@@ -30,7 +41,7 @@ variable "do_not_inspect_app_ids" {
 }
 
 variable "inspect_https" {
-  description = "Turn on TLS decryption and the Gateway proxy (TCP and UDP), so HTTP policies and logs see inside HTTPS from the iPhones. Set to true only after the adult profile has been installed and the Gateway certificate trusted on both iPhones (docs/family-devices.md): decryption before that breaks HTTPS on the phones."
+  description = "Turn on TLS decryption and the Gateway proxy (TCP and UDP) for the iPhones and the Owner's Mac in Traffic and DNS mode. Trust the Gateway certificate on each device before inspection (docs/family-devices.md)."
   type        = bool
   default     = false
 }
