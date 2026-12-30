@@ -30,6 +30,7 @@ import {
   lead,
   pageTitle,
   pollDelay,
+  readyFor,
   RECHECKED,
   RECHECKED_ALL,
   refusalMessage,
@@ -330,6 +331,7 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
   // When no world is confirmed, one Check status again serves the board,
   // rather than the same button in every column.
   const checkBoard = !!worlds && worlds.length > 1 && worlds.every((w) => w.state === "unknown");
+  const emphasizeStart = device !== "console" && !worlds?.some((w) => readyFor(w, device));
   // Side by side, the worlds stand in rows of up to three, evened out: four
   // make two rows of two. The last world spans what its row has left.
   const count = worlds?.length ?? 0;
@@ -567,8 +569,7 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
       {worlds && (
         <div className="mc-workspace">
           {/* The board: the device choice across its navy top bar, then a
-              column per world, each with its state, its one action and its
-              address, lined up with its neighbours'. Its rows settle when a
+              column per World with its own controls. The rows settle when a
               world's state, a Stop question or the device changes what they
               hold: the board's own rows where the worlds stand side by
               side, each world's where they stack. */}
@@ -601,6 +602,7 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
                   <WorldCard
                     key={key}
                     world={w}
+                    emphasizeStart={emphasizeStart}
                     request={requests[key] ?? IDLE}
                     refreshing={refreshing === key}
                     anyRefreshing={refreshing !== null}
@@ -657,10 +659,10 @@ function register<E extends HTMLElement>(map: Map<string, E>, key: string) {
 // keeps its place as the world moves from stopped to starting to ready. Stop
 // asks before it acts: the question and its two answers take its place, and
 // a refusal sits above it as a notice. Stop and the question's answers are
-// quiet, so a column has one custard control: Start while the world is
-// stopped, Copy address once it is ready.
+// quiet. A ready World puts its connection controls before Stop.
 function WorldCard({
   world,
+  emphasizeStart,
   request,
   refreshing,
   anyRefreshing,
@@ -683,6 +685,7 @@ function WorldCard({
   span,
 }: {
   world: World;
+  emphasizeStart: boolean;
   request: Request;
   // This card's Check status again is on its way, or any card's is: one
   // status check serves every card, so the others wait for it.
@@ -748,7 +751,7 @@ function WorldCard({
   // Start rises onto its base when the world can be started again while the
   // page is open, as Copy address does when it turns ready.
   const startButton = useRef<HTMLButtonElement>(null);
-  useRise(startButton, showStart && !asking);
+  useRise(startButton, emphasizeStart && showStart && !asking);
 
   return (
     <section
@@ -783,72 +786,77 @@ function WorldCard({
         {described.idleMessage && <p className="mc-message">{described.idleMessage}</p>}
       </div>
 
-      <div className="mc-server-act">
-        {showStart && (
-          <button
-            ref={startButton}
-            className="tactile mc-start"
-            type="button"
-            aria-disabled={asking ? true : undefined}
-            data-busy={asking || undefined}
-            onClick={asking ? undefined : onStart}
-          >
-            {asking
-              ? "Starting…"
-              : state === "failed"
-                ? name
-                  ? `Try starting ${name} again`
-                  : "Try starting again"
-                : name
-                  ? `Start ${name}`
-                  : "Start server"}
-          </button>
-        )}
-
-        {showStop && !confirming && request.kind === "refused" && <p className="mc-refused">{request.message}</p>}
-        {showStop && !confirming && (
-          <button ref={stopRef} className="quiet-button mc-stop" type="button" onClick={onConfirmStop}>
-            {stopLabel}
-          </button>
-        )}
-        {confirming && (
-          <Confirm
-            question={
-              name
-                ? `Stop ${name}? It stops only if nobody is playing in it.`
-                : "Stop the server? It stops only if nobody is playing on it."
-            }
-            keep="Keep playing"
-            confirm={stopLabel}
-            waiting="Stopping…"
-            pending={stopping}
-            onKeep={onKeepPlaying}
-            onConfirm={onStop}
-            questionRef={questionRef}
-            confirmRef={stopRef}
-          />
-        )}
-
-        {(state === "unknown" || unsure) && !boardChecks && (
-          <>
+      <div className="mc-server-controls">
+        <div className="mc-server-act">
+          {showStart && (
             <button
-              className="quiet-button mc-refresh"
+              ref={startButton}
+              className={emphasizeStart ? "tactile mc-start" : "quiet-button mc-start"}
               type="button"
-              aria-disabled={anyRefreshing ? true : undefined}
-              data-busy={refreshing || undefined}
-              onClick={anyRefreshing ? undefined : onRefresh}
+              aria-disabled={asking ? true : undefined}
+              data-busy={asking || undefined}
+              onClick={asking ? undefined : onStart}
             >
-              {refreshing ? "Checking status…" : "Check status again"}
+              {asking
+                ? "Starting…"
+                : state === "failed"
+                  ? name
+                    ? `Try starting ${name} again`
+                    : "Try starting again"
+                  : name
+                    ? `Start ${name}`
+                    : "Start server"}
             </button>
-            {rechecked && !refreshing && <p className="mc-rechecked" aria-hidden="true">{RECHECKED}</p>}
-          </>
+          )}
+
+          {(state === "unknown" || unsure) && !boardChecks && (
+            <>
+              <button
+                className="quiet-button mc-refresh"
+                type="button"
+                aria-disabled={anyRefreshing ? true : undefined}
+                data-busy={refreshing || undefined}
+                onClick={anyRefreshing ? undefined : onRefresh}
+              >
+                {refreshing ? "Checking status…" : "Check status again"}
+              </button>
+              {rechecked && !refreshing && <p className="mc-rechecked" aria-hidden="true">{RECHECKED}</p>}
+            </>
+          )}
+
+          {state === "starting" && slow && <p className="mc-note">{SLOW_START}</p>}
+        </div>
+
+        <div className="mc-server-join">
+          <WorldValues world={world} device={device} named={listed} onCopied={() => setFlare((n) => n + 1)} />
+        </div>
+        {showStop && (
+          <div className="mc-server-act">
+            {!confirming && request.kind === "refused" && <p className="mc-refused">{request.message}</p>}
+            {!confirming && (
+              <button ref={stopRef} className="quiet-button mc-stop" type="button" onClick={onConfirmStop}>
+                {stopLabel}
+              </button>
+            )}
+            {confirming && (
+              <Confirm
+                question={
+                  name
+                    ? `Stop ${name}? It stops only if nobody is playing in it.`
+                    : "Stop the server? It stops only if nobody is playing on it."
+                }
+                keep="Keep playing"
+                confirm={stopLabel}
+                waiting="Stopping…"
+                pending={stopping}
+                onKeep={onKeepPlaying}
+                onConfirm={onStop}
+                questionRef={questionRef}
+                confirmRef={stopRef}
+              />
+            )}
+          </div>
         )}
-
-        {state === "starting" && slow && <p className="mc-note">{SLOW_START}</p>}
-      </div>
-
-      <div className="mc-server-join">
-        <WorldValues world={world} device={device} named={listed} onCopied={() => setFlare((n) => n + 1)} />
       </div>
     </section>
   );
