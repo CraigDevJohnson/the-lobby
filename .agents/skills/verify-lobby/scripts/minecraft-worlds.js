@@ -144,7 +144,7 @@ async function checkWorlds(page, run, count) {
       }
       if (mode === "trouble") {
         assert.match(state.title, /Survival didn’t start/);
-        assert.match(snapshot, /Survival didn’t start\. Creative is up/);
+        assert.match(await page.read('document.querySelector(".mc-lead").textContent'), /Survival didn’t start\. Creative is up/);
         assert.match(snapshot, /Didn’t start/);
         assert.match(snapshot, /Down for maintenance/);
         if (count === 4) assert.match(snapshot, /Stopping/);
