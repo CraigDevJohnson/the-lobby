@@ -48,8 +48,9 @@ mock_provider "cloudflare" {
 }
 
 variables {
-  enrollment_emails      = ["one@example.com", "two@example.com"]
+  enrollment_emails      = ["other@example.test", "owner@example.test"]
   do_not_inspect_app_ids = []
+  owner_email            = "owner@example.test"
 }
 
 run "two_dns_locations_over_https_only" {
@@ -263,17 +264,17 @@ run "private_relay_cannot_carry_safari_past_the_kids_filter" {
   }
 }
 
-run "do_not_inspect_covers_cloudflares_list_and_nothing_else_by_default" {
+run "only_cloudflares_app_list_is_exempt_by_default" {
   command = plan
 
   assert {
     condition     = cloudflare_zero_trust_gateway_policy.do_not_inspect_known.action == "off" && cloudflare_zero_trust_gateway_policy.do_not_inspect_known.filters == tolist(["http"]) && cloudflare_zero_trust_gateway_policy.do_not_inspect_known.traffic == "any(app.type.ids[*] in {16})"
-    error_message = "The first Do Not Inspect policy must cover Cloudflare's Do Not Inspect application type (16)."
+    error_message = "The known apps policy must cover Cloudflare's Do Not Inspect application type (16)."
   }
 
   assert {
     condition     = length(cloudflare_zero_trust_gateway_policy.do_not_inspect_named) == 0
-    error_message = "With no apps named, there must be no second Do Not Inspect policy."
+    error_message = "With no apps named, there must be no named apps policy."
   }
 }
 
@@ -296,7 +297,128 @@ run "named_apps_get_their_own_do_not_inspect_policy" {
 
   assert {
     condition     = cloudflare_zero_trust_gateway_policy.do_not_inspect_named[0].precedence > cloudflare_zero_trust_gateway_policy.do_not_inspect_known.precedence
-    error_message = "Cloudflare's own list runs first."
+    error_message = "Cloudflare's app list must run before the household's named apps."
+  }
+}
+
+run "the_dev_bypass_is_limited_to_macos" {
+  command = plan
+
+  # An id of its own for this list, so a policy on Kids allowed fails here.
+  override_resource {
+    target = cloudflare_zero_trust_list.dev_tls_inspection_bypass
+    values = {
+      id = "87654321-4321-4321-4321-cba987654321"
+    }
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_list.dev_tls_inspection_bypass.name == "Dev TLS Inspection Bypass" && cloudflare_zero_trust_list.dev_tls_inspection_bypass.type == "DOMAIN"
+    error_message = "The Owner edits a list of domains named Dev TLS Inspection Bypass, the name the guide gives."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_list.dev_tls_inspection_bypass.items == null
+    error_message = "The list's domains stay in the dashboard, out of this public repository."
+  }
+
+  assert {
+    condition = (
+      cloudflare_zero_trust_gateway_policy.do_not_inspect_dev.enabled &&
+      cloudflare_zero_trust_gateway_policy.do_not_inspect_dev.action == "off" &&
+      cloudflare_zero_trust_gateway_policy.do_not_inspect_dev.filters == tolist(["http"]) &&
+      cloudflare_zero_trust_gateway_policy.do_not_inspect_dev.precedence == 1
+    )
+    error_message = "The development bypass must be an enabled HTTP Do Not Inspect policy at precedence 1."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_gateway_policy.do_not_inspect_dev.traffic == "any(http.conn.domains[*] in $87654321-4321-4321-4321-cba987654321)"
+    error_message = "The development bypass must match the domains on the Dev TLS Inspection Bypass list."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_gateway_policy.do_not_inspect_dev.identity == "device.os.type == \"mac\""
+    error_message = "The development bypass must cover macOS only, or the iPhones skip inspection on those domains too."
+  }
+}
+
+run "the_family_do_not_inspect_policies_cover_every_device" {
+  command = plan
+
+  variables {
+    do_not_inspect_app_ids = [1245]
+  }
+
+  # The mock makes up a random word for a field the policy leaves out, so
+  # look for the selectors rather than for an empty field.
+  assert {
+    condition = alltrue([
+      for p in [
+        cloudflare_zero_trust_gateway_policy.do_not_inspect_known,
+        cloudflare_zero_trust_gateway_policy.do_not_inspect_named[0],
+      ] : !strcontains(p.identity, "device.") && !strcontains(p.device_posture, "device_posture.")
+    ])
+    error_message = "The known and named app exceptions must apply on both macOS and iOS."
+  }
+}
+
+run "the_owners_profile_matches_the_owner_and_can_switch_mode" {
+  command = plan
+
+  assert {
+    condition     = cloudflare_zero_trust_device_custom_profile.owner.match == "identity.email matches \"${var.owner_email}\""
+    error_message = "The profile must match owner_email alone so it covers the Owner's iPhone as well as the Mac."
+  }
+
+  assert {
+    condition = (
+      cloudflare_zero_trust_device_custom_profile.owner.enabled &&
+      cloudflare_zero_trust_device_custom_profile.owner.service_mode_v2.mode == "warp" &&
+      cloudflare_zero_trust_device_custom_profile.owner.tunnel_protocol == "masque"
+    )
+    error_message = "The Owner's profile must default to the full tunnel over MASQUE."
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_device_custom_profile.owner.switch_locked && cloudflare_zero_trust_device_custom_profile.owner.allow_mode_switch
+    error_message = "The Owner must be able to switch to DNS only while the agent stays locked on."
+  }
+}
+
+run "a_tagged_owner_address_matches_literally" {
+  command = plan
+
+  variables {
+    enrollment_emails = ["owner+mac@example.test", "other@example.test"]
+    owner_email       = "owner+mac@example.test"
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_device_custom_profile.owner.match == "identity.email == \"owner+mac@example.test\""
+    error_message = "A plus sign in the Owner's address must match a literal plus sign."
+  }
+}
+
+run "the_owner_profile_cannot_select_another_enrolled_adult" {
+  command = plan
+
+  variables {
+    enrollment_emails = ["owner@example.test", "coowner@example-test.test"]
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_device_custom_profile.owner.match == "identity.email == \"owner@example.test\""
+    error_message = "If the dashboard pattern matches another enrolled address, use literal equality."
+  }
+}
+
+run "the_agent_installs_the_gateway_certificate" {
+  command = plan
+
+  assert {
+    condition     = cloudflare_zero_trust_device_settings.account.root_certificate_installation_enabled == true
+    error_message = "The agent must install the Gateway certificate in the Mac's System keychain."
   }
 }
 
@@ -402,6 +524,16 @@ run "enrollment_addresses_are_email_addresses" {
   }
 
   expect_failures = [var.enrollment_emails]
+}
+
+run "the_owner_address_is_an_email_address" {
+  command = plan
+
+  variables {
+    owner_email = "not an address"
+  }
+
+  expect_failures = [var.owner_email]
 }
 
 run "app_ids_are_positive_whole_numbers" {

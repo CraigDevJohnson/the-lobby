@@ -82,13 +82,16 @@ resource "cloudflare_zero_trust_gateway_settings" "account" {
 }
 
 # The Gateway proxy toggles live with the device settings, not the gateway
-# settings. HTTP policies see nothing until both are on. This resource
-# cannot be imported; its first apply writes the two toggles.
+# settings. HTTP policies see nothing until both are on.
 resource "cloudflare_zero_trust_device_settings" "account" {
   account_id = var.cloudflare_account_id
 
   gateway_proxy_enabled     = var.inspect_https
   gateway_udp_proxy_enabled = var.inspect_https
+
+  # Turning this off removes the agent-installed root from the Mac's
+  # System keychain. The iPhones get their certificate from their profile.
+  root_certificate_installation_enabled = true
 
   # Cloudflare answers with the account's other device settings too. Left
   # undeclared they would plan as removals, which the provider sends as
@@ -100,7 +103,6 @@ resource "cloudflare_zero_trust_device_settings" "account" {
       external_emergency_signal_fingerprint,
       external_emergency_signal_interval,
       external_emergency_signal_url,
-      root_certificate_installation_enabled,
       use_zt_virtual_ip,
     ]
   }

@@ -1,8 +1,7 @@
-# HTTP policies, which apply to the iPhones through the Cloudflare One
-# Agent once inspect_https is on. Gateway evaluates Do Not Inspect policies
-# before everything else whatever their precedence, so these are written
-# before any inspection is turned on. Allow or block policies for the
-# adults, when Craig names them, go below these (#40).
+# These policies cover the adults' iPhones and the Owner's Mac when the
+# Cloudflare One Agent carries web traffic and inspect_https is on. The
+# development bypass in owner_mac.tf applies only to macOS. Gateway evaluates
+# Do Not Inspect before any HTTP Allow or Block policy, regardless of order.
 
 # Apps known to pin their certificates, which break under inspection:
 # Cloudflare's own "Do Not Inspect" application type, kept current by them.

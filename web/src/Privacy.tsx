@@ -7,10 +7,10 @@ import { Robot } from "./Robot";
 // Add to Google Calendar has its own topic (#52, ADR 0007), and so does Add
 // to iCloud Calendar (ADR 0012), which covers its daily update (ADR 0015) and
 // the emails when the league moves a game (ADR 0017) and when the update
-// stops (ADR 0022). Family devices covers the family's web filter on the
-// kids' iPads and the adults' iPhones, which Cloudflare runs and the site
-// only hands out profiles for (#284). Running the site lists what is counted in
-// Let's Plan Soccer (internal/soccer/counted.go, #344).
+// stops (ADR 0022). Cloudflare runs the filter in Family devices. The site
+// supplies profiles for iPads and iPhones (#284). The Mac uses the agent
+// alone (#407). Running the site lists what is counted in Let's Plan Soccer
+// (internal/soccer/counted.go, #344).
 
 // Where privacy questions and membership-removal requests go.
 const CONTACT = "privacy@craigdevjohnson.com";
@@ -398,8 +398,9 @@ const TOPICS = [
           log for 24 hours. Craig, who runs the family’s Cloudflare account, can read it. The Lobby doesn’t get a copy.
         </p>
         <p>
-          The adults’ iPhones are set up differently. With Cloudflare’s app on, the filter can also check the secure
-          websites they open, and it logs those addresses under the adult’s email address.
+          When Cloudflare’s app filters web traffic on the adults’ iPhones or Craig’s Mac, it can check secure
+          websites. It logs the full address of each page it checks under the email address used to set up the app.
+          On the Mac, that’s Craig’s email address. The filter skips some sites.
         </p>
       </>
     ),

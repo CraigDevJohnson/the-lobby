@@ -8,10 +8,11 @@ The steps only Craig can do, in order, for the family's devices (#40). One secti
 |---|---|---|
 | The family Gateway configuration | `infra/zero-trust` (ADR 0009) | The Kids and Adults DNS locations and their policies, device enrollment for the two adults, the Gateway root certificate, the kids' block page, the Do Not Inspect policies, and the inspection switch. Applied by hand, twice: everything first, then `inspect_https = true` after step 4. |
 | The kids' allows | `infra/zero-trust/kids_allows.tf` makes them; the second adult edits them in the Zero Trust dashboard | The **Kids allowed** list, for good, and the policy **Kids: allow for an hour**, which turns itself off. See [Allow a site for the kids](#allow-a-site-for-the-kids). |
+| [The Owner's Mac](#the-owners-mac) | `infra/zero-trust/owner_mac.tf`, the Cloudflare One Client and `~/.zshenv` | The Owner's device profile and the Mac's development bypass list and policy. The agent installs the certificate. |
 | The family devices page | `/admin` on the site (ADR 0010): `https://craigdevjohnson.com/admin` in production, `https://dev.craigdevjohnson.com/admin` on dev | Lists the two profiles with their install steps and serves the files, behind a Cloudflare Access application for the two adults. Its settings are the Zero Trust root's outputs, carried into GitHub as `KIDS_DOH_URL`, `ADULTS_DOH_URL` and `GATEWAY_ROOT_CA_PEM`. Dev and production each have their own Access application. Both read the same private list at plan time (ADR 0020). |
 | The profiles | `internal/profile`; `site profile kids` and `site profile adult`, or `task profiles` | The same two files the page serves, written on the Mac from the same three settings in the environment. The page's copy is the canonical one. |
 
-Everything in this page happens after the Zero Trust root's first apply and a deploy with those set; `infra/zero-trust/wizard.sh`, run on the Mac from a checkout of main, does both. The second apply (step 5) comes last.
+For the iPads and iPhones, first [set up the family Gateway](../infra/README.md#the-family-gateway-configuration) and deploy the site with its outputs. Step 5 turns on inspection. To replace just the Mac, go straight to [The Owner's Mac](#the-owners-mac).
 
 ## 2. Before the iPads
 
@@ -64,13 +65,107 @@ infra/zero-trust/wizard.sh inspect
 
 By hand it is the same as setting the line and running `task infra:zero-trust:plan` (the plan changes the Gateway settings and the device settings only) and `task infra:zero-trust:apply`.
 
-Optionally, later, `lock_client = true` in the same file and another apply (`infra/zero-trust/wizard.sh lock`): the agent's switch is locked and an enrolled phone cannot leave the organisation ("Lock device client switch" in Cloudflare's words).
+`lock_client = true` and another apply (`infra/zero-trust/wizard.sh lock`) lock the switch and prevent leaving the organisation on the default device profile. The Owner's devices use their own profile.
+
+## The Owner's Mac
+
+The Mac runs the Cloudflare One Client, installed as `/Applications/Cloudflare WARP.app` and enrolled in `craigdevjohnson`. The version checked here was `warp-cli 2026.9.3927.0`. The Mac needs no configuration profile from `/admin` and no device management file.
+
+On 2026-12-29 the Mac was still in **DNS only** mode. `warp-cli settings` showed `DnsOverHttps`. Gateway handled lookups but the Mac's web traffic went directly to the internet. [#455](https://github.com/CraigDevJohnson/the-lobby/issues/455) covers the [three imports and apply](../infra/README.md#the-family-gateway-configuration), the switch to **Traffic and DNS** and the first checks in the full tunnel.
+
+### What the Mac depends on
+
+- **Craig's Profile** matches the Owner's enrollment address, so it covers his Mac and iPhone. It defaults to a full tunnel over MASQUE. The switch stays locked on, but the Owner can change modes. Leave the 16 Split Tunnel exclusions and 14 fallback domains as they are.
+- **Install CA to system certificate store** lets the agent install the Gateway root in the System keychain. The agent also saves it as `/Library/Application Support/Cloudflare/installed_certs/<certificate id>.pem`. The shell settings below let tools use a copy in Homebrew's certificate bundle.
+- **Dev TLS Inspection Bypass** holds the domains of apps and development tools that break under inspection. Edit the list only in the dashboard. **Do Not Inspect dev and non-keychain apps** applies the list to both iPhones too until #455 limits it to macOS.
+
+In the full tunnel, Gateway logs the full addresses of inspected pages under the Owner's email address. [Do Not Inspect](https://developers.cloudflare.com/cloudflare-one/traffic-controls/http-policies/#do-not-inspect) skips HTTP logging for matching requests. The site's name can still appear in the DNS log.
+
+### Set up a Mac
+
+Use these steps on a replacement Mac with Apple silicon and Homebrew's standard prefix, `/opt/homebrew`.
+
+1. Download the Cloudflare One Client for macOS from [Cloudflare's download page](https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/download/#macos) and install it.
+2. If asked, [allow the network extension](https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/deployment/mdm-deployment/macos-network-extension/) in **System Settings › General › Login Items & Extensions › Network Extensions**. Allow the VPN configuration if macOS prompts you. A standard installation may skip both prompts.
+3. Open the client and choose **Zero Trust security**. If it opens in the menu bar instead, choose the gear, then **Preferences › Account › Login with Cloudflare Zero Trust**. Enter the team name `craigdevjohnson` and the one-time code emailed to the Owner. Let the browser open the client. If websites fail while you set up trust, use `warp-cli mode doh` until step 9.
+4. Allow up to ten minutes for the certificate to arrive. Open **Keychain Access › System › Certificates**. Find **Gateway CA - Cloudflare Managed G1** followed by the family account ID. Check the ID before trusting it. On macOS Big Sur and later the agent cannot grant trust itself. If the certificate is not already trusted for all users, open it and set **Trust › When using this certificate › Always Trust**. Close the window and confirm the change.
+5. Install [Homebrew](https://brew.sh) if the Mac doesn't have it.
+6. Build Homebrew's certificate file. It takes a certificate from the keychain only if macOS trusts it, so do step 4 first.
+
+   ```sh
+   brew install ca-certificates
+   brew postinstall ca-certificates
+   ```
+
+   Check that the bundle includes the Gateway certificate. A count of `0` means you should recheck trust before continuing.
+
+   ```sh
+   openssl crl2pkcs7 -nocrl -certfile /opt/homebrew/etc/ca-certificates/cert.pem | openssl pkcs7 -print_certs -noout | grep -c "Gateway CA - Cloudflare Managed G1"
+   ```
+
+7. Add the following block to `~/.zshenv` and open a new terminal.
+
+   ```sh
+   _cfca=/opt/homebrew/etc/ca-certificates/cert.pem
+   if [ -f "$_cfca" ]; then
+     export NODE_EXTRA_CA_CERTS="$_cfca"
+     export AWS_CA_BUNDLE="$_cfca"
+     export SSL_CERT_FILE="$_cfca"
+     export REQUESTS_CA_BUNDLE="$_cfca"
+   fi
+   export NODE_USE_SYSTEM_CA=1
+   export UV_SYSTEM_CERTS=1
+   unset _cfca
+   ```
+
+8. If Docker Desktop is running, restart it.
+9. Choose **Traffic and DNS** in the agent's menu or run `warp-cli mode warp+doh`. Check that `warp-cli settings` shows `WarpWithDnsOverHttps`.
+10. Run the Mac's part of the [verification checklist](#verification-checklist).
+
+### Where each tool gets its certificates
+
+The bundle below is `/opt/homebrew/etc/ca-certificates/cert.pem`. Programs launched from zsh inherit its settings. Apps opened from the Dock or Finder may use different settings.
+
+| Tool | Where it checks trust | What supplies the Gateway root |
+|---|---|---|
+| [Homebrew curl](https://github.com/Homebrew/homebrew-core/blob/HEAD/Formula/c/curl.rb) | OpenSSL with [Apple SecTrust](https://curl.se/docs/sslcerts.html). A CA file can replace native trust. | `SSL_CERT_FILE` points to the bundle. |
+| System curl (`/usr/bin/curl`) | This Mac's build uses LibreSSL and Secure Transport. [Apple's build can also use system trust](https://daniel.haxx.se/blog/2024/03/08/the-apple-curl-security-incident-12604/) when a CA file is set. | The System keychain and the root in the bundle cover both paths. |
+| [Git over HTTPS](https://git-scm.com/docs/git-config#Documentation/git-config.txt-httpsslCAInfo) | Apple's Git on this Mac links to the system libcurl. `http.sslCAInfo` or `GIT_SSL_CAINFO` can select a different file. | Expect the keychain with the system library. This path is unconfirmed until the Git check in #455. |
+| [Go](https://pkg.go.dev/crypto/x509#SystemCertPool) | By default Go 1.27 uses `SSL_CERT_FILE` when set. Earlier [compatibility defaults](https://go.dev/doc/godebug#default) use macOS verification. | The bundle for this site's Go version, the keychain for older defaults. |
+| [Node](https://nodejs.org/api/cli.html#node_use_system_ca1) | Node adds `NODE_EXTRA_CA_CERTS` to its own roots at startup. `NODE_USE_SYSTEM_CA=1` adds system trust in Node 22.19 and 24.6 or later. | The bundle and the keychain. Restart running processes. |
+| [npm](https://docs.npmjs.com/cli/v11/using-npm/config/#cafile) | Node's trust settings unless npm specifies its own `ca` or `cafile`. | Expect Node's roots. Registry trust is unconfirmed until the npm check in #455. |
+| Python [Requests](https://requests.readthedocs.io/en/latest/user/advanced/#ssl-cert-verification) | Usually `certifi`. `REQUESTS_CA_BUNDLE` selects a different file. | The bundle. |
+| Python [`ssl`](https://docs.python.org/3/library/ssl.html#ssl.get_default_verify_paths) | The [OpenSSL default paths](https://docs.openssl.org/master/man3/SSL_CTX_load_verify_locations/), including `SSL_CERT_FILE`. | The bundle for clients using those defaults. |
+| [uv](https://docs.astral.sh/uv/concepts/authentication/certificates/) | `UV_SYSTEM_CERTS=1` requests system trust. `SSL_CERT_FILE` takes priority. | The bundle. |
+| [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-envvars.html) | `AWS_CA_BUNDLE` overrides the profile's `ca_bundle`. An explicit `--ca-bundle` wins over both. | The bundle. |
+| [Docker Desktop image pulls](https://docs.docker.com/desktop/troubleshoot-and-support/faqs/macfaqs/) | Docker Desktop copies trusted Mac certificates on startup. | Restart Docker Desktop after changing keychain trust. |
+| [Programs in a container](https://docs.docker.com/engine/network/ca-certs/#add-certificates-to-images) | The image's own trust store. Neither the Mac's keychain nor the zsh block carries over automatically. | Add the public root to the container's trust store or the app's own store if needed. |
+
+### When a tool breaks
+
+An error such as "unable to get local issuer certificate" can mean the tool doesn't trust the Gateway root. Check the failing host, replacing `example.com` in this command.
+
+```sh
+curl -sv https://example.com -o /dev/null 2>&1 | grep issuer
+```
+
+If the issuer names **Gateway CA - Cloudflare Managed G1**, Gateway inspected that connection. A different issuer or no result doesn't confirm an inspection problem. Check the host and the tool's trust settings before making an exception.
+
+1. Check the tool's row above. For a terminal command, run `echo "$SSL_CERT_FILE"` in that shell. If the bundle is missing or stale, rebuild it as described below. Restart the tool and retry.
+2. If inspection still breaks the tool, open **Zero Trust › Reusable components › Lists** in the [dashboard](https://dash.cloudflare.com/). Choose **Edit** on **Dev TLS Inspection Bypass**. Enter just the affected hostname in **Add entry**, choose **Add**, then **Save**. Its subdomains are exempt too, so choose the narrowest name that works.
+3. For temporary relief, choose **DNS only** in the agent's menu or run `warp-cli mode doh`. This stops all web inspection on the Mac. Once the tool works, return to **Traffic and DNS** with `warp-cli mode warp+doh` and check again.
+
+### If the Gateway certificate is replaced
+
+Homebrew's [`ca-certificates` formula](https://github.com/Homebrew/homebrew-core/blob/HEAD/Formula/c/ca-certificates.rb) rebuilds `cert.pem` from trusted System keychain certificates and Mozilla roots on install or update. A keychain change alone doesn't rebuild it. Once the new root arrives, check trust as in step 4, run [`brew postinstall ca-certificates`](https://docs.brew.sh/Manpage#postinstall-post_install-installed_formula-) and repeat the bundle check in step 6. Restart Docker Desktop and other tools that load certificates at startup.
+
+Checked on 2026-12-29 against the linked tool references, `warp-cli mode --help`, and Cloudflare's guides to [enrollment](https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/deployment/manual-deployment/), [client modes](https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/configure/modes/), [agent-installed certificates](https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/user-side-certificates/automated-deployment/), [application trust](https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/user-side-certificates/manual-deployment/#5-add-the-certificate-to-applications), [lists](https://developers.cloudflare.com/cloudflare-one/reusable-components/lists/) and [Gateway logs](https://developers.cloudflare.com/cloudflare-one/insights/logs/dashboard-logs/gateway-logs/). The installation prompts and full tunnel still need a device check.
 
 ## 6. Reinstalling or updating a profile
 
 Installing a new copy replaces the old one. On an iPhone repeat steps 4.2 and 4.3. On an iPad the profile prevents manual installation of more profiles and blocks its own removal. To update it, connect the iPad to the Mac and add the new file in Configurator. Configurator reports the installed profile's version with its name (`cfgutil get configurationProfiles` prints `Family iPad v3`): the kids' profile is version 3 since it turned iCloud Private Relay off (#404), and the adults' is version 1. A lower number means the device still has an older copy. After an update to the kids' profile, restart the iPad: a Private Relay session that is already running goes on until then.
 
-If the Gateway root certificate is ever replaced, both profiles carry the old one until they are reinstalled. Put the new `GATEWAY_ROOT_CA_PEM` in GitHub, deploy, and reinstall on every device.
+If the Gateway root certificate is ever replaced, both profiles carry the old one until they are reinstalled. Put the new `GATEWAY_ROOT_CA_PEM` in GitHub, deploy, and reinstall on every device. The Mac has [steps of its own](#if-the-gateway-certificate-is-replaced).
 
 Erasing an iPad removes supervision as well, so section 3 starts again. With the profile on, the iPad cannot be erased from its own Settings; Configurator does it (Actions › Advanced › Erase All Content and Settings).
 
@@ -169,6 +264,14 @@ On an iPhone:
 
 - With the agent on, Zero Trust › Insights › Logs › HTTP shows full URLs under the adult's identity, and Safari shows the Cloudflare-issued certificate on an inspected site (tap the padlock).
 - With the agent off, queries appear under the Adults location. This also confirms the plan's assumption that iOS sets the DNS profile aside while the tunnel is up and uses it again when it is not.
+
+Check the Owner's Mac in **Traffic and DNS** mode during [#455](https://github.com/CraigDevJohnson/the-lobby/issues/455).
+
+- [ ] `curl -s https://www.cloudflare.com/cdn-cgi/trace | grep -E '^(warp|gateway)='` prints `warp=on` and `gateway=on`. In DNS only mode both are `off`.
+- [ ] On an inspected site outside the bypass list, the [issuer check](#when-a-tool-breaks) names **Gateway CA - Cloudflare Managed G1**.
+- [ ] On a site in **Dev TLS Inspection Bypass**, the same check names the site's real issuer.
+- [ ] **Zero Trust › Insights › Logs › HTTP** shows the inspected requests under the Owner's email address with the full web addresses.
+- [ ] Make one HTTPS request with each tool in [the table](#where-each-tool-gets-its-certificates) to a host outside the bypass list. Check for certificate errors. Include Git and npm, both curls, a Docker image pull and a request inside a container.
 
 And the deploy's own proof, which the smoke test checks on every deploy: `/admin` and the profile routes redirect to Access without a token, and with one the two headers are right (`Content-Type: application/x-apple-aspen-config`, `Content-Disposition: attachment`).
 

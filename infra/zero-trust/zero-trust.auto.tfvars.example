@@ -9,6 +9,10 @@
 # This list is independent of /admin access (ADR 0020).
 enrollment_emails = ["you@example.test", "them@example.test"]
 
+# Set this to the address the Owner used to enroll the Mac and iPhone.
+# The wizard asks for the list above but cannot choose the Owner for you.
+owner_email = "you@example.test"
+
 # Gateway application ids that must never be inspected beyond Cloudflare's
 # own Do Not Inspect list, such as the household's banking apps. Empty to
 # start; add an app's id when it breaks under inspection.
