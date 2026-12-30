@@ -103,8 +103,6 @@ export function parseWorlds(raw: unknown): World[] | null {
 // worldKey names a world on the page: its id, or "" for the one server.
 export const worldKey = (w: World) => w.id ?? "";
 
-// Give ready Worlds the first places on arrival. Never move a control under
-// a player's finger during a poll. Only the order survives, not old status.
 export function boardOrder(worlds: readonly World[], shown: readonly World[] | null): World[] {
   if (!shown) return [...worlds.filter((w) => w.state === "ready"), ...worlds.filter((w) => w.state !== "ready")];
   const places = new Map(shown.map((w, index) => [worldKey(w), index]));
@@ -278,7 +276,6 @@ export function describe(s: ServerStatus, world?: string, device: Device = "java
   }
 }
 
-// An address arriving on a later poll is news even if the World stayed ready.
 export const spokenState = (s: ServerStatus) =>
   s.state === "ready" && !hasDetails(s.connection) ? "no-address" : s.state;
 type SpokenState = ReturnType<typeof spokenState>;
@@ -391,7 +388,7 @@ export function lead(worlds: readonly World[] | null, device: Device = "java"): 
   if (!worlds?.length) return ["Each World’s status, and how to join it from Minecraft."];
   const single = worlds.length === 1 && !worlds[0].id;
   const ready = worlds.filter((w) => w.state === "ready");
-  const up = worlds.filter((w) => readyFor(w, device));
+  const up = ready.filter((w) => readyFor(w, device));
   const starting = worlds.filter((w) => w.state === "starting");
   const alsoStarting = starting.length ? ` ${names(starting)} ${starting.length === 1 ? "is" : "are"} starting.` : "";
   const who = single ? "The server" : names(ready);

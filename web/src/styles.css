@@ -3499,10 +3499,6 @@ label.soccer-game {
   margin-top: 0;
 }
 
-/* One column per world, ready Worlds first on arrival, in rows of up to three
-   evened out: four worlds make two rows of two (Launcher.tsx sets the
-   count, and the span that lets the last world close its row). Each column
-   shares the name, state and controls tracks with its neighbours. */
 .mc-worlds {
   display: grid;
   grid-template-columns: repeat(var(--mc-columns, 3), minmax(0, 1fr));
@@ -4723,22 +4719,12 @@ label.soccer-game {
   margin-block: 0 var(--lift);
 }
 
-/* Copy feedback sits just under the values, with a line kept for it, so a
-   longer message never moves the column's other rows. What a copy came to
-   slides up into the line from its foot, fully drawn; "copied" lets go as
-   it clears (Join.tsx gives it the time it stays), and a copy that has to
-   be done by hand stays put. */
 .mc-copy-outcome {
-  min-height: 1.3em;
   padding-inline: 0.25rem;
   overflow-y: clip;
   font-size: 0.9375rem;
   font-weight: 700;
   line-height: 1.3;
-}
-
-.mc-copy-outcome:empty {
-  min-height: 0;
 }
 
 .mc-join-link,
@@ -7586,9 +7572,6 @@ label.soccer-game {
   }
 }
 
-/* Under 56rem the world columns stack, one world under another, with the
-   board's navy still ruling between them. Each world then has its own four
-   rows, which settle on their own. */
 @media (max-width: 56rem) {
   .mc-worlds {
     grid-template-columns: minmax(0, 1fr);

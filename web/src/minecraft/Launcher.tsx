@@ -566,11 +566,6 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
 
       {worlds && (
         <div className="mc-workspace">
-          {/* The board: the device choice across its navy top bar, then a
-              column per World with its own controls. The rows settle when a
-              world's state, a Stop question or the device changes what they
-              hold: the board's own rows where the worlds stand side by
-              side, each world's where they stack. */}
           <div className="mc-board">
             <div className="mc-board-bar">
               <p id="mc-device-question">Where do you play Minecraft?</p>
@@ -658,12 +653,6 @@ function register<E extends HTMLElement>(map: Map<string, E>, key: string) {
   };
 }
 
-// A world's column in the board: its plot, its name, the state in
-// large letters, the one action that fits it, and its connection values. It
-// keeps its place as the world moves from stopped to starting to ready. Stop
-// asks before it acts: the question and its two answers take its place, and
-// a refusal sits above it as a notice. Stop and the question's answers are
-// quiet. A ready World puts its connection controls before Stop.
 function WorldCard({
   world,
   emphasizeStart,
