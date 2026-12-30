@@ -4720,6 +4720,7 @@ label.soccer-game {
 }
 
 .mc-copy-outcome {
+  min-height: 1.3em;
   padding-inline: 0.25rem;
   overflow-y: clip;
   font-size: 0.9375rem;
