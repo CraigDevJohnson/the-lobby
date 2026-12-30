@@ -625,13 +625,13 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
               })}
             </Settle>
           </div>
-          <GoalsSection worlds={worlds} onLost={lostAccess} say={say} />
           <Settle as="section" className="mc-guide" aria-labelledby="join-title">
             <h2 id="join-title" className="mc-guide-title">
               Join from your device
             </h2>
             <JoinSteps worlds={worlds} device={device} choose={choose} />
           </Settle>
+          <GoalsSection worlds={worlds} onLost={lostAccess} say={say} />
         </div>
       )}
 
