@@ -43,7 +43,7 @@ function remembered(): Device | null {
 // each world's values and the steps. The remembered choice is read after the
 // first paint, so the prerendered page and the browser agree.
 export function useDevice() {
-  const [device, setDevice] = useState<Device>("java");
+  const [device, setDevice] = useState<Device | null>(null);
   useEffect(() => {
     const d = remembered();
     if (d) setDevice(d);
@@ -57,7 +57,7 @@ export function useDevice() {
     }
     if (focus) requestAnimationFrame(() => document.getElementById(`tab-${d}`)?.focus());
   }, []);
-  return { device, choose };
+  return { device: device ?? "java", defaulted: device === null, choose };
 }
 
 type Choose = (d: Device, focus?: boolean) => void;
@@ -68,7 +68,7 @@ type Choose = (d: Device, focus?: boolean) => void;
 // seafoam marker underlines the chosen tab and travels to the next choice,
 // its leading edge first; until the script has measured the tabs, the
 // chosen tab draws its own underline (styles.css).
-export function DeviceTabs({ device, choose }: { device: Device; choose: Choose }) {
+export function DeviceTabs({ device, defaulted, choose }: { device: Device; defaulted: boolean; choose: Choose }) {
   const list = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
   // Where the marker was last sent: under which tab, and its two edges.
@@ -145,6 +145,7 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
           <span className="mc-tab-text">
             <span className="mc-tab-label">{d.label}</span>
             <span id={`hint-${d.id}`} className="mc-tab-hint">
+              {defaulted && d.id === "java" && "Default · "}
               {d.hint}
             </span>
           </span>
@@ -164,9 +165,9 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
   return (
     <>
       <div className="mc-before">
+        <h3>Before you join</h3>
         <p>
-          Sign in to Minecraft with the account Craig added to the {named ? "Worlds" : "server"} and allow multiplayer.
-          Your Lobby sign-in doesn’t add your Minecraft account.
+          Allow multiplayer on your Minecraft account. Your Lobby sign-in doesn’t add that account to the {named ? "Worlds" : "server"}.
         </p>
         <p>{named ? "Empty Worlds turn themselves off after a while." : "An empty server turns itself off after a while."}</p>
         {device === "bedrock" && <p>Note the port before you switch to Minecraft. Copy address copies only the address.</p>}

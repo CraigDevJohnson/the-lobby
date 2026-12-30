@@ -3483,6 +3483,11 @@ label.soccer-game {
   font-weight: 700;
 }
 
+.mc-account {
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+
 /* When no world is confirmed, the board's one Check status again sits on
    a strip of card above the worlds, ruled off by the board's navy. */
 .mc-board-check {

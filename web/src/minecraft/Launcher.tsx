@@ -146,7 +146,7 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
   // moves while a world starts is the page hearing back.
   const [beats, setBeats] = useState(0);
   // The device choice, shared by the tabs, each world's values and the steps.
-  const { device, choose: chooseDevice } = useDevice();
+  const { device, defaulted, choose: chooseDevice } = useDevice();
   const selectedDevice = useRef(device);
   selectedDevice.current = device;
 
@@ -577,7 +577,8 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
           <div className="mc-board">
             <div className="mc-board-bar">
               <p id="mc-device-question">Where do you play Minecraft?</p>
-              <DeviceTabs device={device} choose={choose} />
+              <p className="mc-account">Use the Minecraft account Craig added.</p>
+              <DeviceTabs device={device} defaulted={defaulted} choose={choose} />
             </div>
             {device === "console" && (
               <div className="mc-board-check">
