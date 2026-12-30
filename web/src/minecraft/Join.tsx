@@ -240,7 +240,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
                 you play the same way, once.
               </span>
             ) : (
-              <span>Give it a name, such as {example}, then enter the address and port shown here.</span>
+              <span>Give it a name{example && `, such as ${example}`}, then enter the address and port shown here.</span>
             )}
           </li>
           <li>

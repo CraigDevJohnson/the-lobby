@@ -406,10 +406,19 @@ test("only offer an address the selected device can use", () => {
   assert.equal(describe(creative, "Creative", "java").label, "Ready");
   assert.equal(describe(creative, "Creative", "bedrock").label, "Ready to join");
   assert.equal(describe(creative, "Creative", "console").label, "Ready");
+  assert.equal(announcement("starting", creative, creative.name, "java"), "Creative is ready.");
+  assert.equal(announcement("starting", creative, creative.name, "bedrock"), "Creative is ready to join.");
+  assert.equal(announcement("starting", creative, creative.name, "console"), "Creative is ready.");
+  assert.equal(pageTitle([{ ...creative, id: undefined }], "java"), "Ready · Minecraft · The Lobby");
+  assert.equal(pageTitle([{ ...creative, id: undefined }], "bedrock"), "Ready to join · Minecraft · The Lobby");
   assert.match(leadText(lead([creative], "bedrock")), /Copy its address/);
   assert.doesNotMatch(leadText(lead([creative], "console")), /[Cc]opy|Start /);
   const java = { ...creative, connection: { java: { address: "creative.example.test" } } };
   assert.match(leadText(lead([java], "bedrock")), /Only the Java address/);
+  assert.equal(announcements([
+    { before: "starting", after: creative, world: "Creative" },
+    { before: "starting", after: java, world: "Camp" },
+  ], "java"), "Creative is ready. Camp is ready to join.");
   assert.match(leadText(lead([java, { ...creative, id: "camp", name: "Camp" }], "bedrock")), /^Camp is up/);
   assert.doesNotMatch(leadText(lead([{ ...creative, id: undefined }], "java")), /Copy/);
 });

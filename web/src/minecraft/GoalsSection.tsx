@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useLatestRead } from "../useLatestRead";
 import { getGoal } from "./goalsApi";
-import { useFocusOnRemoval } from "./focusNext";
+import { useFocusNext, useFocusOnRemoval } from "./focusNext";
 import {
   afterRead,
   announcement,
@@ -67,10 +67,14 @@ function GoalCard({
 }) {
   const id = world.id;
   const titleId = useId();
-  const recoverFocus = useFocusOnRemoval<HTMLButtonElement>(() =>
-    document.getElementById(titleId) ?? document.getElementById(cardId(world))?.querySelector<HTMLElement>(".mc-state"),
-  );
   const [view, setView] = useState<GoalView>({ kind: "loading" });
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const resumeRetry = useRef(false);
+  const focusNext = useFocusNext();
+  const recoverFocus = useFocusOnRemoval<HTMLButtonElement>(() => {
+    if (view.kind === "loading") return null;
+    return document.getElementById(titleId) ?? document.getElementById(cardId(world))?.querySelector<HTMLElement>(".mc-state");
+  }, retryButton);
   const [retrying, setRetrying] = useState(false);
   // Only the newest answer is shown. Loss of access always ends the view.
   const goalRead = useLatestRead();
@@ -110,6 +114,7 @@ function GoalCard({
       if (document.visibilityState === "visible") {
         void load();
       } else {
+        resumeRetry.current = retryButton.current === document.activeElement;
         goalRead.cancel();
         setView({ kind: "loading" });
       }
@@ -129,7 +134,13 @@ function GoalCard({
 
   useEffect(() => {
     onShown(id, view.kind === "goal" || view.kind === "failed");
-  }, [id, view.kind, onShown]);
+    if (!resumeRetry.current || view.kind === "loading") return;
+    resumeRetry.current = false;
+    focusNext(
+      () => document.activeElement === document.body ? retryButton.current ?? document.getElementById(titleId) : null,
+      (target) => target.focus({ preventScroll: true }),
+    );
+  }, [id, view.kind, onShown, focusNext, titleId]);
 
   useEffect(() => {
     if (view.kind !== "goal") return;

@@ -147,6 +147,17 @@ test("the control starts with a live region, an unchecked address option and the
   assert.doesNotMatch(table, /checkbox|Include the address/);
 });
 
+test("Bedrock instructions for a single Java-only server omit the example", async () => {
+  const { module } = await runnerImport(import.meta.dirname + "/minecraft/Join.tsx");
+  const html = renderToStaticMarkup(createElement(module.JoinSteps, {
+    worlds: [{ name: "Hearth", state: "ready", connection: { java: { address: "hearth.example.test" } } }],
+    device: "bedrock",
+    choose: () => {},
+  }));
+  assert.match(html, /Give it a name, then enter the address and port/);
+  assert.doesNotMatch(html, /such as/);
+});
+
 test("only ready Worlds offer a message on each device, with no address option on consoles", async () => {
   const { module } = await runnerImport(import.meta.dirname + "/minecraft/Join.tsx");
   const connection = { java: { address: "play.test" }, bedrock: { address: "play.test", port: 19132 } };

@@ -276,17 +276,22 @@ export function describe(s: ServerStatus, world?: string, device: Device = "java
   }
 }
 
-export const spokenState = (s: ServerStatus) =>
-  s.state === "ready" && !hasDetails(s.connection) ? "no-address" : s.state;
+export function spokenState(s: ServerStatus, device: Device = "java") {
+  if (s.state !== "ready") return s.state;
+  if (!hasDetails(s.connection)) return "no-address";
+  return readyFor(s, device) ? "ready" : "server-ready";
+}
 type SpokenState = ReturnType<typeof spokenState>;
 
-export function announcement(before: SpokenState | undefined, after: ServerStatus, world?: string): string {
-  const state = spokenState(after);
+export function announcement(before: SpokenState | undefined, after: ServerStatus, world?: string, device: Device = "java"): string {
+  const state = spokenState(after, device);
   if (before === state) return "";
   const It = world ?? "The server";
   switch (state) {
     case "no-address":
       return `${It} is up, but there’s no address yet.`;
+    case "server-ready":
+      return `${It} is ready.`;
     case "ready":
       return `${It} is ready to join.`;
     case "starting":
@@ -307,19 +312,21 @@ export type Change = { before: SpokenState | undefined; after: ServerStatus; wor
 // announcements is what a screen reader hears when one answer changes
 // several worlds: one sentence for the worlds that changed the same way, so
 // a blip that leaves every world unconfirmed is said once, not once a world.
-export function announcements(changes: readonly Change[]): string {
+export function announcements(changes: readonly Change[], device: Device = "java"): string {
   const alike = new Map<SpokenState, Change[]>();
   for (const c of changes) {
-    const state = spokenState(c.after);
-    if (announcement(c.before, c.after, c.world)) alike.set(state, [...(alike.get(state) ?? []), c]);
+    const state = spokenState(c.after, device);
+    if (announcement(c.before, c.after, c.world, device)) alike.set(state, [...(alike.get(state) ?? []), c]);
   }
   return [...alike]
     .map(([state, group]) => {
-      if (group.length === 1) return announcement(group[0].before, group[0].after, group[0].world);
+      if (group.length === 1) return announcement(group[0].before, group[0].after, group[0].world, device);
       const who = names(group.map((c) => ({ name: c.world ?? "" })));
       switch (state) {
         case "no-address":
           return `${who} are up, but there are no addresses yet.`;
+        case "server-ready":
+          return `${who} are ready.`;
         case "ready":
           return `${who} are ready to join.`;
         case "starting":
@@ -436,13 +443,10 @@ export const SLOW_START = `This is taking longer than usual. It’s still starti
 // pageTitle puts the state first, so a Member waiting in another tab sees it:
 // the one server's state, or with several worlds the ones that are up and
 // the ones starting.
-export function pageTitle(worlds: readonly World[] | null): string {
+export function pageTitle(worlds: readonly World[] | null, device: Device = "java"): string {
   const page = "Minecraft · The Lobby";
   if (!worlds?.length) return page;
-  if (worlds.length === 1 && !worlds[0].id) {
-    const label = spokenState(worlds[0]) === "no-address" ? "Ready" : LABELS[worlds[0].state];
-    return `${label} · ${page}`;
-  }
+  if (worlds.length === 1 && !worlds[0].id) return `${describe(worlds[0], undefined, device).label} · ${page}`;
   const up = worlds.filter((w) => w.state === "ready");
   const starting = worlds.filter((w) => w.state === "starting");
   const now = [

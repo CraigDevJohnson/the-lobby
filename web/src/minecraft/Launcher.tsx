@@ -28,6 +28,7 @@ import {
   describe,
   hasDetails,
   lead,
+  leadText,
   pageTitle,
   pollDelay,
   readyFor,
@@ -146,7 +147,9 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
   // moves while a world starts is the page hearing back.
   const [beats, setBeats] = useState(0);
   // The device choice, shared by the tabs, each world's values and the steps.
-  const { device, choose } = useDevice();
+  const { device, choose: chooseDevice } = useDevice();
+  const selectedDevice = useRef(device);
+  selectedDevice.current = device;
 
   const current = useRef<World[] | null>(null);
   const pending = useRef(requests);
@@ -246,9 +249,13 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
       // when each is merely stopped, which a first arrival leaves unsaid.
       const answered = noAnswer.current;
       noAnswer.current = false;
-      const notice = announcements(changes.map(({ prior, after }) => ({
-        before: prior && spokenState(prior), after, world: named(after),
-      })));
+      const selected = selectedDevice.current;
+      const notice = announcements(
+        changes.map(({ prior, after }) => ({
+          before: prior && spokenState(prior, selected), after, world: named(after),
+        })),
+        selected,
+      );
       say(notice || (answered ? ANSWERED : ""));
     },
     [say, wave],
@@ -325,6 +332,10 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
   }, [check, takeFirst]);
 
   const worlds = view.kind === "worlds" ? view.worlds : null;
+  const choose = (next: Device, focus?: boolean) => {
+    chooseDevice(next, focus);
+    if (device !== next && worlds) say(leadText(lead(worlds, next)));
+  };
   // A backend that lists no worlds has one server, which the page calls
   // "the server" and whose values it labels as the server's.
   const listsWorlds = !!worlds?.some((w) => w.id);
@@ -392,8 +403,8 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
 
   // The tab's title leads with the state, for a Member waiting in another tab.
   useEffect(() => {
-    document.title = pageTitle(worlds);
-  }, [worlds]);
+    document.title = pageTitle(worlds, device);
+  }, [worlds, device]);
 
   // A world the backend no longer has: the page says so and reads the list
   // again, which takes its card away.
