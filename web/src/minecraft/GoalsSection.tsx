@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useLatestRead } from "../useLatestRead";
 import { getGoal } from "./goalsApi";
-import { useFocusNext, useFocusOnRemoval } from "./focusNext";
+import { useFocusNext } from "./focusNext";
 import {
   afterRead,
   announcement,
@@ -69,12 +69,9 @@ function GoalCard({
   const titleId = useId();
   const [view, setView] = useState<GoalView>({ kind: "loading" });
   const retryButton = useRef<HTMLButtonElement>(null);
-  const resumeRetry = useRef(false);
+  const resumeRetry = useRef<"reveal" | "stay" | null>(null);
   const focusNext = useFocusNext();
-  const recoverFocus = useFocusOnRemoval<HTMLButtonElement>(() => {
-    if (view.kind === "loading") return null;
-    return document.getElementById(titleId) ?? document.getElementById(cardId(world))?.querySelector<HTMLElement>(".mc-state");
-  }, retryButton);
+  const worldId = cardId(world);
   const [retrying, setRetrying] = useState(false);
   // Only the newest answer is shown. Loss of access always ends the view.
   const goalRead = useLatestRead();
@@ -93,6 +90,11 @@ function GoalCard({
       return;
     }
     if (signal.aborted) return;
+    const button = retryButton.current;
+    if (button && document.activeElement === button) {
+      const { top, bottom } = button.getBoundingClientRect();
+      resumeRetry.current = bottom > 0 && top < window.innerHeight ? "reveal" : "stay";
+    }
     const now = Date.now();
     setView((prev) => expireGoal(afterRead(prev, read), now));
   }, [id, onLost, goalRead]);
@@ -114,7 +116,7 @@ function GoalCard({
       if (document.visibilityState === "visible") {
         void load();
       } else {
-        resumeRetry.current = retryButton.current === document.activeElement;
+        resumeRetry.current = retryButton.current === document.activeElement ? "stay" : null;
         goalRead.cancel();
         setView({ kind: "loading" });
       }
@@ -134,13 +136,22 @@ function GoalCard({
 
   useEffect(() => {
     onShown(id, view.kind === "goal" || view.kind === "failed");
-    if (!resumeRetry.current || view.kind === "loading") return;
-    resumeRetry.current = false;
+    const resume = resumeRetry.current;
+    if (!resume || view.kind === "loading") return;
+    resumeRetry.current = null;
+    if (view.kind === "lost") return;
     focusNext(
-      () => document.activeElement === document.body ? retryButton.current ?? document.getElementById(titleId) : null,
-      (target) => target.focus({ preventScroll: true }),
+      () => {
+        if (document.activeElement !== document.body) return null;
+        return retryButton.current ?? document.getElementById(titleId)
+          ?? document.getElementById(worldId)?.querySelector<HTMLElement>(".mc-state");
+      },
+      (target) => {
+        target.focus({ preventScroll: true });
+        if (resume === "reveal") target.scrollIntoView({ block: "nearest" });
+      },
     );
-  }, [id, view.kind, onShown, focusNext, titleId]);
+  }, [id, view, onShown, focusNext, titleId, worldId]);
 
   useEffect(() => {
     if (view.kind !== "goal") return;
@@ -157,7 +168,7 @@ function GoalCard({
   };
   const retry = (
     <button
-      ref={recoverFocus}
+      ref={retryButton}
       className="quiet-button mcg-retry"
       type="button"
       aria-disabled={retrying || undefined}
