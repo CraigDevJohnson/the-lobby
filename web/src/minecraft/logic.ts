@@ -233,7 +233,7 @@ export function describe(s: ServerStatus, world?: string, device: Device = "java
     case "starting":
       return {
         label: LABELS.starting,
-        message: "The tab title will tell you when it’s ready. You can ask to stop it then.",
+        message: "This can take a few minutes. This page and the tab title show when it’s ready. You can ask to stop it then.",
         mark: "busy",
       };
     case "ready":
@@ -248,7 +248,7 @@ export function describe(s: ServerStatus, world?: string, device: Device = "java
     case "stopping":
       return {
         label: LABELS.stopping,
-        message: `${It} is shutting down. It can be started again once it has stopped.`,
+        message: `${It} is shutting down. This takes about ten minutes. You can start it again once it has stopped.`,
         mark: "busy",
       };
     case "maintenance":
@@ -291,7 +291,7 @@ export function announcement(before: SpokenState | undefined, after: ServerStatu
     case "no-address":
       return `${It} is up, but there’s no address yet.`;
     case "server-ready":
-      return `${It} is ready.`;
+      return `${It} is ready.${otherEdition(device)}`;
     case "ready":
       return `${It} is ready to join.`;
     case "starting":
@@ -326,7 +326,7 @@ export function announcements(changes: readonly Change[], device: Device = "java
         case "no-address":
           return `${who} are up, but there are no addresses yet.`;
         case "server-ready":
-          return `${who} are ready.`;
+          return `${who} are ready.${otherEdition(device, true)}`;
         case "ready":
           return `${who} are ready to join.`;
         case "starting":
@@ -359,13 +359,19 @@ export const hasDetails = (c: Connection) => Boolean(c.java || c.bedrock);
 export const readyFor = (w: World, device: Device) =>
   w.state === "ready" && device !== "console" && Boolean(w.connection[device]);
 
+function otherEdition(device: Device, several = false) {
+  if (device === "console") return "";
+  const edition = device === "java" ? "Bedrock" : "Java";
+  return several ? ` Only ${edition} addresses are available.` : ` Only the ${edition} address is available.`;
+}
+
 const LEADS: Record<ServerState, string> = {
   stopped: "Start the server, then join from Minecraft.",
   starting: "Get set up to join while the server starts.",
   ready: "The server is up. Copy the address and join from Minecraft.",
   stopping: "Joining is closed while the server shuts down.",
   maintenance: "Joining is closed while the server is down for maintenance.",
-  failed: "The server needs another start before anyone can join.",
+  failed: "The server didn’t start. Try starting it again.",
   unknown: "Check the server’s status before starting it or joining.",
 };
 
@@ -386,13 +392,19 @@ export const cardId = (w: World) => `world-${w.id ?? "server"}`;
 export type Lead = readonly (string | { world: string; href: string })[];
 export const leadText = (lead: Lead) => lead.map((p) => (typeof p === "string" ? p : p.world)).join("");
 
-// lead is the line under the page title: what to do now. Until the page has
-// a server to show, which may be never for someone without access, it only
-// says what the page is for and asks nothing of them. With several worlds it
-// names the ones that are up, or on their way up, and otherwise says how
-// the worlds work.
+function failedStart(worlds: readonly World[]) {
+  const failed = worlds.filter((w) => w.id && w.state === "failed");
+  return failed.length ? `${names(failed)} didn’t start` : "";
+}
+
 export function lead(worlds: readonly World[] | null, device: Device = "java"): Lead {
   if (!worlds?.length) return ["Each World’s status, and how to join it from Minecraft."];
+  const failed = failedStart(worlds);
+  const advice = joiningAdvice(worlds, device);
+  return failed ? [`${failed}. `, ...advice] : advice;
+}
+
+function joiningAdvice(worlds: readonly World[], device: Device): Lead {
   const single = worlds.length === 1 && !worlds[0].id;
   const ready = worlds.filter((w) => w.state === "ready");
   const up = ready.filter((w) => readyFor(w, device));
@@ -412,7 +424,7 @@ export function lead(worlds: readonly World[] | null, device: Device = "java"): 
   if (ready.length) {
     if (single && !hasDetails(ready[0].connection)) return ["The server is up, but there’s no address to join with yet."];
     if (ready.length === 1 && hasDetails(ready[0].connection))
-      return [`${status}. Only the ${device === "java" ? "Bedrock" : "Java"} address is available.${alsoStarting}`];
+      return [`${status}.${otherEdition(device)}${alsoStarting}`];
     const missing = ready.length === 1 ? "there’s no address yet" : "there are no addresses for this device yet";
     return [`${status}, but ${missing}.${alsoStarting}`];
   }
@@ -425,8 +437,8 @@ export function lead(worlds: readonly World[] | null, device: Device = "java"): 
 
 // RECHECKED is what the page says when Check status again brings back the
 // same unconfirmed answer, so pressing it is never met with silence.
-export const RECHECKED = "Checked just now. We still can’t confirm it.";
-export const RECHECKED_ALL = "Checked just now. We still can’t confirm the Worlds’ status.";
+export const RECHECKED = "Checked just now. We still can’t confirm it. This page keeps checking.";
+export const RECHECKED_ALL = "Checked just now. We still can’t confirm the Worlds’ status. This page keeps checking.";
 
 // STILL_NO_ACCESS is what the page says when Retry still can't check access,
 // and STILL_UNAVAILABLE when Check again still gets no status.
@@ -440,9 +452,6 @@ export const ANSWERED = "The server answered. Its status is on the page.";
 // SLOW_START is the note for a start that has run past SLOW_START_MS.
 export const SLOW_START = `This is taking longer than usual. It’s still starting, and there’s nothing to press. ${TELL_CRAIG("If it isn’t ready in a few more minutes")}`;
 
-// pageTitle puts the state first, so a Member waiting in another tab sees it:
-// the one server's state, or with several worlds the ones that are up and
-// the ones starting.
 export function pageTitle(worlds: readonly World[] | null, device: Device = "java"): string {
   const page = "Minecraft · The Lobby";
   if (!worlds?.length) return page;
@@ -450,9 +459,10 @@ export function pageTitle(worlds: readonly World[] | null, device: Device = "jav
   const up = worlds.filter((w) => w.state === "ready");
   const starting = worlds.filter((w) => w.state === "starting");
   const now = [
+    failedStart(worlds),
     ...(up.length ? [`${names(up)} ${up.length === 1 ? "is" : "are"} ready`] : []),
     ...(starting.length ? [`${names(starting)} starting`] : []),
-  ].join(", ");
+  ].filter(Boolean).join(", ");
   return now ? `${now} · ${page}` : page;
 }
 

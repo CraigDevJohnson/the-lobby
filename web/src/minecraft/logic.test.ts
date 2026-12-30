@@ -406,7 +406,7 @@ test("only offer an address the selected device can use", () => {
   assert.equal(describe(creative, "Creative", "java").label, "Ready");
   assert.equal(describe(creative, "Creative", "bedrock").label, "Ready to join");
   assert.equal(describe(creative, "Creative", "console").label, "Ready");
-  assert.equal(announcement("starting", creative, creative.name, "java"), "Creative is ready.");
+  assert.equal(announcement("starting", creative, creative.name, "java"), "Creative is ready. Only the Bedrock address is available.");
   assert.equal(announcement("starting", creative, creative.name, "bedrock"), "Creative is ready to join.");
   assert.equal(announcement("starting", creative, creative.name, "console"), "Creative is ready.");
   assert.equal(pageTitle([{ ...creative, id: undefined }], "java"), "Ready · Minecraft · The Lobby");
@@ -418,9 +418,36 @@ test("only offer an address the selected device can use", () => {
   assert.equal(announcements([
     { before: "starting", after: creative, world: "Creative" },
     { before: "starting", after: java, world: "Camp" },
-  ], "java"), "Creative is ready. Camp is ready to join.");
+  ], "java"), "Creative is ready. Only the Bedrock address is available. Camp is ready to join.");
+  assert.equal(announcements([
+    { before: "starting", after: java, world: "Creative" },
+    { before: "starting", after: java, world: "Camp" },
+  ], "bedrock"), "Creative and Camp are ready. Only Java addresses are available.");
   assert.match(leadText(lead([java, { ...creative, id: "camp", name: "Camp" }], "bedrock")), /^Camp is up/);
   assert.doesNotMatch(leadText(lead([{ ...creative, id: undefined }], "java")), /Copy/);
+});
+
+test("a failed start stays in the lead and title alongside ready and starting Worlds", () => {
+  const worlds = parseWorlds(listed)!.map((w) => w.id === "survival" ? { ...w, state: "failed" as const } : w);
+  for (const summary of [leadText(lead(worlds)), pageTitle(worlds)]) {
+    assert.match(summary, /Survival didn’t start/);
+    assert.match(summary, /Adventure (is )?starting/);
+    assert.match(summary, /Creative is (up|ready)/);
+  }
+  assert.match(leadText(lead(worlds, "console")), /Survival didn’t start/);
+  const retry = worlds.map((w) => w.id === "survival" ? { ...w, state: "starting" as const } : w);
+  assert.doesNotMatch(leadText(lead(retry)) + pageTitle(retry), /didn’t start/);
+});
+
+test("waits describe what the page can confirm without claiming completion", () => {
+  const starting = describe({ name: "Camp", state: "starting", connection: {} });
+  assert.match(starting.message, /few minutes/);
+  assert.match(starting.message, /page and the tab title/);
+  assert.equal(starting.label, "Starting");
+  const stopping = describe({ name: "Camp", state: "stopping", connection: {} });
+  assert.match(stopping.message, /about ten minutes/);
+  assert.match(stopping.message, /once it has stopped/);
+  assert.equal(stopping.label, "Stopping");
 });
 
 test("a world starting beside a ready one is still named in the lead and the tab title", () => {

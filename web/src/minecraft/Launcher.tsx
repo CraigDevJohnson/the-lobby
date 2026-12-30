@@ -844,8 +844,8 @@ function WorldCard({
               <Confirm
                 question={
                   name
-                    ? `Stop ${name}? It stops only if nobody is playing in it.`
-                    : "Stop the server? It stops only if nobody is playing on it."
+                    ? `Stop ${name}? It stops only if nobody is playing in it. Stopping takes about ten minutes.`
+                    : "Stop the server? It stops only if nobody is playing on it. Stopping takes about ten minutes."
                 }
                 keep="Keep playing"
                 confirm={stopLabel}
