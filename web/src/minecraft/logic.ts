@@ -226,17 +226,21 @@ function idleStopMessage(at: number): string {
 
 // describe says a world's state in words. Without a world's name it speaks
 // of the one server, as the page did before there were worlds.
-export function describe(s: ServerStatus, world?: string): Description {
+export function describe(s: ServerStatus, world?: string, device: Device = "java"): Description {
   const it = world ?? "the server";
   const It = world ?? "The server";
   switch (s.state) {
     case "stopped":
       return { label: LABELS.stopped, message: `Start ${it} before joining.`, mark: "off" };
     case "starting":
-      return { label: LABELS.starting, message: "Get your connection details ready while it starts.", mark: "busy" };
+      return {
+        label: LABELS.starting,
+        message: "The tab title will tell you when it’s ready. You can ask to stop it then.",
+        mark: "busy",
+      };
     case "ready":
       return {
-        label: LABELS.ready,
+        label: readyFor(s, device) ? LABELS.ready : "Ready",
         message: hasDetails(s.connection)
           ? "Open Minecraft and join with the details here."
           : "Its address didn’t come through, so there’s nothing to copy yet. This page keeps checking.",
@@ -438,7 +442,10 @@ export const SLOW_START = `This is taking longer than usual. It’s still starti
 export function pageTitle(worlds: readonly World[] | null): string {
   const page = "Minecraft · The Lobby";
   if (!worlds?.length) return page;
-  if (worlds.length === 1 && !worlds[0].id) return `${LABELS[worlds[0].state]} · ${page}`;
+  if (worlds.length === 1 && !worlds[0].id) {
+    const label = spokenState(worlds[0]) === "no-address" ? "Ready" : LABELS[worlds[0].state];
+    return `${label} · ${page}`;
+  }
   const up = worlds.filter((w) => w.state === "ready");
   const starting = worlds.filter((w) => w.state === "starting");
   const now = [

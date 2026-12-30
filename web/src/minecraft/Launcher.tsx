@@ -573,8 +573,14 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
               side, each world's where they stack. */}
           <div className="mc-board">
             <div className="mc-board-bar">
+              <p id="mc-device-question">Where do you play Minecraft?</p>
               <DeviceTabs device={device} choose={choose} />
             </div>
+            {device === "console" && (
+              <div className="mc-board-check">
+                <a className="mc-join-link" href="#join-title">See console help</a>
+              </div>
+            )}
             {checkBoard && (
               <div className="mc-board-check">
                 <button
@@ -627,8 +633,8 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
             </Settle>
           </div>
           <Settle as="section" className="mc-guide" aria-labelledby="join-title">
-            <h2 id="join-title" className="mc-guide-title">
-              Join from your device
+            <h2 id="join-title" className="mc-guide-title" tabIndex={-1}>
+              {device === "console" ? "Console help" : "Join from your device"}
             </h2>
             <JoinSteps worlds={worlds} device={device} choose={choose} />
           </Settle>
@@ -714,7 +720,7 @@ function WorldCard({
 }) {
   const name = named(world);
   const state = world.state;
-  const described = describe(world, name);
+  const described = describe(world, name, device);
   const slow = useSlowStart(state === "starting", say);
   // Goes up each time this world's address is copied while it is ready.
   const [flare, setFlare] = useState(0);

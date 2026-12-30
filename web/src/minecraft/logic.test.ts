@@ -229,8 +229,9 @@ test("pageTitle puts the server's state first", () => {
   assert.equal(pageTitle(null), "Minecraft · The Lobby");
   assert.equal(
     pageTitle([{ name: "s", state: "ready", connection: {} }]),
-    "Ready to join · Minecraft · The Lobby",
+    "Ready · Minecraft · The Lobby",
   );
+  assert.equal(pageTitle([{ name: "s", state: "ready", connection: conn("one.example.test") }]), "Ready to join · Minecraft · The Lobby");
 });
 
 test("segments break a value only after its dots and colons, and lose nothing", () => {
@@ -402,6 +403,9 @@ test("only offer an address the selected device can use", () => {
     connection: { bedrock: { address: "creative.example.test", port: 19132 } },
   };
   assert.deepEqual(lead([creative], "java"), ["Creative is up. Only the Bedrock address is available."]);
+  assert.equal(describe(creative, "Creative", "java").label, "Ready");
+  assert.equal(describe(creative, "Creative", "bedrock").label, "Ready to join");
+  assert.equal(describe(creative, "Creative", "console").label, "Ready");
   assert.match(leadText(lead([creative], "bedrock")), /Copy its address/);
   assert.doesNotMatch(leadText(lead([creative], "console")), /[Cc]opy|Start /);
   const java = { ...creative, connection: { java: { address: "creative.example.test" } } };

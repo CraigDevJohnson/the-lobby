@@ -127,7 +127,7 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
     choose(DEVICES[to].id, true);
   };
   return (
-    <div ref={list} className="mc-tabs" role="radiogroup" aria-label="Where you play Minecraft" onKeyDown={onKey}>
+    <div ref={list} className="mc-tabs" role="radiogroup" aria-labelledby="mc-device-question" onKeyDown={onKey}>
       {DEVICES.map((d) => (
         <button
           key={d.id}
@@ -165,11 +165,20 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
     <>
       <div className="mc-before">
         <p>
-          <strong>Before you join:</strong> sign in to Minecraft with the account Craig added to the{" "}
-          {named ? "worlds" : "server"}, and make sure it’s allowed to play multiplayer. Your Lobby sign-in doesn’t add
-          your Minecraft account.
+          Sign in to Minecraft with the account Craig added to the {named ? "Worlds" : "server"} and allow multiplayer.
+          Your Lobby sign-in doesn’t add your Minecraft account.
         </p>
         <p>{named ? "Empty Worlds turn themselves off after a while." : "An empty server turns itself off after a while."}</p>
+        {device === "bedrock" && <p>Note the port before you switch to Minecraft. Copy address copies only the address.</p>}
+        {device !== "console" && (
+          <details className="mc-trouble">
+            <summary>Can’t join?</summary>
+            <p>
+              Check that {named ? "your World" : "the server"} says Ready to join and your account allows multiplayer.
+              If you still can’t connect, tell Craig which {named ? "World and " : ""}device you tried.
+            </p>
+          </details>
+        )}
         {device !== "console" && (
           <p>
             <strong>Xbox, PlayStation or Switch?</strong>{" "}
@@ -196,7 +205,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
             {named ? (
               <span>
                 Name it after the World{example && `, such as ${example},`} and paste that World’s address into{" "}
-                <strong>Server Address</strong>. Add each world you play the same way, once.
+                <strong>Server Address</strong>. Add each World you play the same way, once.
               </span>
             ) : (
               <span>
@@ -333,25 +342,25 @@ export function WorldValues({
   const custard = useRef<HTMLButtonElement>(null);
   useRise(custard, ready);
 
-  if (device === "console")
-    return (
-      <div className="mc-join-values">
-        <p className="mc-value-missing">No console address yet. See Console help below.</p>
-        {tellControl}
-      </div>
-    );
+  if (device === "console") return tellControl;
 
-  const has = values.some((v) => v.value);
+  const has = Boolean(values[0]?.value);
+  const missing = world.connection.java
+    ? "Choose Java Edition for its address."
+    : world.connection.bedrock
+      ? "Choose Bedrock for its address and port."
+      : "Connection details unavailable";
   return (
     <div className="mc-join-values">
       {values.map((v) => {
+        if (!has && v !== values[0]) return null;
         const where = `${world.id ?? ""}:${v.label}`;
         return (
           <div key={v.label} className="mc-value">
             <p className="mc-value-label">
               {v.label}
-              {has && joinAfter && v === values[0] && (
-                <span className="mc-value-when">Join after it’s ready</span>
+              {has && !ready && v === values[0] && (
+                <span className="mc-value-when">{joinAfter ? "Join after it’s ready" : "For setup only"}</span>
               )}
             </p>
             {v.value ? (
@@ -385,7 +394,7 @@ export function WorldValues({
                 </button>
               </div>
             ) : (
-              <p className="mc-value-missing">Connection details unavailable</p>
+              <p className="mc-value-missing">{missing}</p>
             )}
           </div>
         );
@@ -403,6 +412,11 @@ export function WorldValues({
           </span>
         )}
       </p>
+      {ready && has && (
+        <a href="#join-title" className="mc-join-link">
+          How to join with {device === "java" ? "Java Edition" : "Bedrock"}
+        </a>
+      )}
       {tellControl}
     </div>
   );
