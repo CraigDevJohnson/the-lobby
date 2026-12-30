@@ -353,7 +353,7 @@ export function WorldValues({
       ? "Choose Bedrock for its address and port."
       : "Connection details unavailable";
   return (
-    <div className="mc-join-values">
+    <div className="mc-join-values" data-setup={!ready || undefined}>
       {values.map((v) => {
         if (!has && v !== values[0]) return null;
         const where = `${world.id ?? ""}:${v.label}`;
@@ -362,7 +362,7 @@ export function WorldValues({
             <p className="mc-value-label">
               {v.label}
               {has && !ready && v === values[0] && (
-                <span className="mc-value-when">{joinAfter ? "Join after it’s ready" : "For setup only"}</span>
+                <span className="mc-value-when">{joinAfter ? "Join after it’s ready" : "Save for later"}</span>
               )}
             </p>
             {v.value ? (

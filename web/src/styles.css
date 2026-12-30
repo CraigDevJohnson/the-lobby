@@ -4661,7 +4661,6 @@ label.soccer-game {
   font-weight: 600;
 }
 
-/* Copy sits under its value, the column's full width. */
 .mc-value-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -4711,6 +4710,26 @@ label.soccer-game {
 .mc-copy.tactile {
   min-height: 3.375rem;
   margin-block: 0 var(--lift);
+}
+
+.mc-join-values[data-setup] .mc-value-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.mc-join-values[data-setup] .mc-value-text {
+  flex: 1 1 10rem;
+  font-size: 1.125rem;
+}
+
+.mc-join-values[data-setup] .mc-copy {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding-inline: 0.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .mc-copy-outcome {
@@ -7583,6 +7602,10 @@ label.soccer-game {
 @media (max-width: 40rem) {
   .mc-worlds {
     --mc-plot: min(4.75rem, 24vw);
+  }
+
+  .mc-board-check {
+    padding-inline: 1rem;
   }
 
   .mc-server {
