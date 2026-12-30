@@ -103,13 +103,245 @@ A revert rolls back the infrastructure too, since each commit carries its own Op
 
 ## Restore the table
 
-A revert cannot recover lost data. The live site keeps its original table. Never point it at the restored table.
+Tell the Owner first. **If the table was deleted or a write damaged many records, add or invite nobody until the copy is complete.** A new invitation creates a new membership. Its generation won't match the old personal list.
 
-1. Use the Owner's `workloads-admin` profile in `us-west-2`. Run `aws dynamodb describe-continuous-backups --table-name <table>` for `site-dev-sessions` or `site-prod-sessions`. Choose a UTC second before the loss within the reported window of up to 35 days.
-2. With the Owner's approval, run [`aws dynamodb restore-table-to-point-in-time`](https://docs.aws.amazon.com/cli/latest/reference/dynamodb/restore-table-to-point-in-time.html) with `--source-table-name <table>`, `--restore-date-time YYYY-MM-DDThh:mm:ssZ` and a new `--target-table-name`. Wait for the side table to become `ACTIVE`.
-3. Compare only the named items in both tables. Keep keys and values private. For a deleted wish list, use `wish#managed#<id>` or `wish#personal#<generation>#<normalized-email>`. Omit `share_token`, `share_notes` and `share_list_notes` from the copy. Never restore Sign-in sessions, credentials, revoked links or a group's recap (`recap#main`).
-4. Get the Owner's approval for the exact items. Copy missing items back with conditional `Put` actions in `TransactWriteItems`. Require `attribute_not_exists(id)` to protect newer edits and purchase marks. For a personal list, add a `ConditionCheck` to the same transaction. The live `member#<normalized-email>` must exist with the same generation and no `removing` flag. Stop if any condition fails.
-5. Read back the live items. For a wish list, verify the wishes, purchase marks and sharing in Wish Lists. A restored managed list has no editors until the Owner chooses them again. With the Owner's approval, delete only the side table.
+Choose [one lost list](#restore-one-list) or [a lost table](#recover-a-lost-table). Both restore to a new **side table**. Never point the site at it. It lacks the managed table's TTL, recovery settings and tags. Only approved records go back to the managed **live table**. Neither procedure has been rehearsed. [#411](https://github.com/CraigDevJohnson/the-lobby/issues/411) covers one list in dev.
+
+### Set up a private folder
+
+Use a private Bash session outside the checkout. Sign in with the Owner's `workloads-admin` profile in `us-west-2`. Check the account and role. Disable terminal recording, tracing, shell history and [AWS CLI history](https://docs.aws.amazon.com/cli/latest/reference/history/). Use AWS CLI v2 and `jq`. For production, change `live` to `site-prod-sessions` before setting `side`.
+
+```sh
+export AWS_PROFILE=workloads-admin AWS_REGION=us-west-2 AWS_DEFAULT_OUTPUT=json AWS_PAGER=''
+umask 077
+set -o pipefail
+work=$(mktemp -d) && cd "$work" && pwd
+live=site-dev-sessions
+side="$live-restore-$(date -u +%Y%m%dT%H%M%SZ)"
+```
+
+Check the private folder and both names. Never use either managed name for `side`. Keep the same shell open. If the loss is older than 35 days, stop and tell the Owner.
+
+- Approve exact keys privately in the key files. Keys can contain addresses and secrets. Keep them out of commands, chats, issues, pull requests and logs.
+- Never print a record, even on error. The Owner may be the recipient. Keep purchase counts inside their list. Don't use `--debug` or open item files in an editor.
+- Run one step at a time. **Stop and tell the Owner** on an error, a missing confirmation, a failed condition or an unexpected result. Don't retry a write blindly. Read back first, keep the conditions and leave the side table alone.
+
+### Restore one list
+
+1. Ask the Owner and the list's editors whether someone deleted it on purpose. If in doubt, stop until the Owner decides. A removed Member's personal list stays lost. [Set up a private folder](#set-up-a-private-folder). Pick the last UTC second before the loss. Check that `aws dynamodb describe-continuous-backups --table-name "$live"` shows recovery enabled and the second falls between `EarliestRestorableDateTime` and `LatestRestorableDateTime`. The window covers up to 35 days and can lag by several minutes.
+2. Get the Owner's approval of the source, second and new side table. Set `when` to that UTC second. [Restore to that second](https://docs.aws.amazon.com/cli/latest/reference/dynamodb/restore-table-to-point-in-time.html) and wait for `ACTIVE`. If the wait times out, check the status and repeat only the wait while the restore runs.
+
+   ```sh
+   when='YYYY-MM-DDThh:mm:ssZ'
+   aws dynamodb restore-table-to-point-in-time --source-table-name "$live" \
+     --restore-date-time "$when" --target-table-name "$side" > restore.json && echo started
+   aws dynamodb wait table-exists --table-name "$side" && echo ready
+   ```
+
+3. Find the list by name. In a private editor, put `{":n":{"S":"list name"}}` with the actual name in `name.json`. The scan returns only keys. Confirm the exact key with the Owner and [read that record](#read-one-record). If the match is uncertain or the live table already has it, stop. An editor adds a missing wish to a surviving list by hand.
+
+   ```sh
+   aws dynamodb scan --table-name "$side" --projection-expression id \
+     --filter-expression '#n = :n' --expression-attribute-names '{"#n":"name"}' \
+     --expression-attribute-values file://name.json --query Items > matches.json 2>/dev/null && echo listed
+   ```
+
+4. [Copy the list](#copy-a-list). Leave every other record alone.
+5. [Check and finish](#check-and-finish).
+
+### Read one record
+
+Use a fresh folder for each proposed Member or list. Keep a private note of its path beside the key. Go back to that same folder for approval, writing and read-back.
+
+```sh
+record=$(mktemp -d "$work/record.XXXXXXXX") && cd "$record" && pwd
+```
+
+Copy just that key object from the scan to `key.json` in a private editor. Keep the shape `{"id":{"S":"…"}}` without the surrounding array or a trailing comma.
+
+```sh
+aws dynamodb get-item --table-name "$side" --key file://key.json --consistent-read > saved.json 2>/dev/null &&
+  aws dynamodb get-item --table-name "$live" --key file://key.json --consistent-read > inspected.json 2>/dev/null &&
+  jq -e --slurpfile saved saved.json --slurpfile live inspected.json '
+    .id as $key | select($key.S and $saved[0].Item.id == $key) |
+    if ($live[0] | has("Item") | not) then "missing"
+    elif $live[0].Item.id == $key then "present" else empty end' key.json 2>/dev/null
+```
+
+Expect `missing` in the live table. Only [step 5 for a bad write](#recover-a-lost-table) can make an exception for `present`. A [GetItem](https://docs.aws.amazon.com/cli/latest/reference/dynamodb/get-item.html) miss can leave an empty file. Stop if the side item is missing, the check prints nothing or the read disagrees with the inventory.
+
+### Copy a list
+
+1. In the record's folder, prepare the whole list without `share_token`, `share_notes` or `share_list_notes`. Never merge purchase marks into a live list. Check the list's key against its stored identity.
+
+   ```sh
+   jq -e --arg table "$live" '.Item
+     | select(.kind.S == "wish" and .list_id.S and .revision.N and .wishes.L)
+     | del(.share_token, .share_notes, .share_list_notes)
+     | {Put: {TableName: $table, Item: ., ConditionExpression: "attribute_not_exists(id)"}} as $put
+     | if .list_kind.S == "managed" and .id.S == ("wish#managed#" + .list_id.S) then [$put]
+       elif .list_kind.S == "personal" and .owner.S and
+         .id.S == ("wish#personal#" + (.owner_generation.S // "") + "#" + .owner.S) then
+         {TableName: $table, Key: {id: {S: ("member#" + .owner.S)}}}
+         + (if .owner_generation.S then
+              {ConditionExpression: "generation = :g AND attribute_not_exists(removing)",
+               ExpressionAttributeValues: {":g": .owner_generation}}
+            else
+              {ConditionExpression: "attribute_exists(id) AND attribute_not_exists(generation) AND attribute_not_exists(removing)"}
+            end)
+         | [{ConditionCheck: .}, $put]
+       else empty end' saved.json > copy.json 2>/dev/null && echo prepared
+   ```
+
+2. For a personal list, check the live `member#<normalized-email>` first. The generation must match the key, with no `removing` mark. A legacy key with an empty generation requires an existing Member with no generation attribute. If the check says `false`, leave the list out and tell the Owner. Never change the membership to make it match.
+
+   ```sh
+   jq '.[0].ConditionCheck.Key' copy.json > member-key.json &&
+     aws dynamodb get-item --table-name "$live" --key file://member-key.json --consistent-read \
+       --projection-expression 'id,generation,removing' > membership.json 2>/dev/null &&
+     jq -s --slurpfile saved saved.json '(.[0].Item // {}) |
+       has("id") and (has("removing") | not) and .generation == $saved[0].Item.owner_generation' membership.json
+   ```
+
+3. Get the Owner's approval of the exact key in `key.json`. Changes since the chosen second will be lost. For a confirmed damaged list only, complete the [approved removal in step 5](#recover-a-lost-table) now.
+4. Write the list only if its key is absent. For a personal list, the [same transaction](https://docs.aws.amazon.com/cli/latest/reference/dynamodb/transact-write-items.html) checks the Member again. Read back the whole item, including the purchase marks, without displaying it. Expect `copied` and `true`.
+
+   ```sh
+   aws dynamodb transact-write-items --transact-items file://copy.json > result.json 2>/dev/null && echo copied
+   aws dynamodb get-item --table-name "$live" --key file://key.json --consistent-read > after.json 2>/dev/null &&
+     jq --slurpfile copy copy.json '.Item == $copy[0][-1].Put.Item' after.json
+   ```
+
+### Recover a lost table
+
+1. **Tell the Owner.** Add or invite nobody through Lobby Admin or `task member:add` until step 9, including the Owner. A new generation would strand the old personal list. Stop the bad writer, for example by [rolling back](#rolling-back). Ask Members to pause changes. [Set up a private folder](#set-up-a-private-folder) with `workloads-admin` in `us-west-2`.
+2. **Choose the recovery point.**
+   - **Deleted table.** DynamoDB keeps [one system backup](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/PointInTimeRecovery_Howitworks.html) from just before deletion for 35 days. Match the original table and deletion time across all pages. Use its `BackupArn` only when `BackupStatus` is `AVAILABLE`. Stop if no backup matches or the choice is uncertain.
+
+     ```sh
+     aws dynamodb list-backups --backup-type SYSTEM --table-name "$live" \
+       --query 'BackupSummaries[].[TableName,TableId,BackupCreationDateTime,BackupStatus,BackupArn]'
+     ```
+
+   - **Bad write across the table.** Find the start of the first bad operation in the command or Deploy history. For a site request, use the `request` entry in `/aws/lambda/site-<env>-server`. It logs at completion, so subtract `ms` from its timestamp. Take the last whole UTC second before the start. Check the recovery window as in [Restore one list](#restore-one-list). If you can't establish a safe second, stop.
+3. **Restore to a new side table.** Get the Owner's approval for this restore. Keep the site on its managed table.
+   - **Deleted table.** Substitute the selected ARN and [restore the backup](https://docs.aws.amazon.com/cli/latest/reference/dynamodb/restore-table-from-backup.html). Wait for `ACTIVE`.
+
+     ```sh
+     backup='<BackupArn>'
+     aws dynamodb restore-table-from-backup --backup-arn "$backup" \
+       --target-table-name "$side" > restore.json && echo started
+     aws dynamodb wait table-exists --table-name "$side" && echo ready
+     ```
+
+     In GitHub Actions, run **Deploy** on `main`. It recreates the empty managed table with its TTL, recovery settings, deletion protection and tags. Wait for the Owner's production approval and the affected environment's successful deploy.
+   - **Bad write.** Leave the managed table in place. Use the point-in-time restore in [step 2 for one list](#restore-one-list).
+4. **Inventory both tables before any live write.** Read `id` alone. Leave automatic pagination on. In a private editor, classify every key in both sorted files using [What returns](#what-returns). Stop the whole recovery on any unknown key. A retired `mcnote#` is a known skip.
+
+   ```sh
+   aws dynamodb scan --table-name "$side" --projection-expression id --consistent-read \
+     --query 'sort_by(Items, &id.S)' > side-keys.json 2>/dev/null &&
+   aws dynamodb scan --table-name "$live" --projection-expression id --consistent-read \
+     --query 'sort_by(Items, &id.S)' > live-keys.json 2>/dev/null && echo listed
+   ```
+
+   Consider only Member and list keys in the side table. Leave live-only records alone. If a deletion might be intentional, stop on that key. The Owner checks with the editors before deciding about a list. Never undo a Member removal. [Read each candidate](#read-one-record) in its own folder.
+5. **Bad write only. Identify damage before removing anything.** For each `present` candidate, compare attribute names, both revisions and digests of the whole items. The comparisons reveal no counts.
+
+   ```sh
+   jq -cS '.Item' saved.json 2>/dev/null | shasum -a 256 > saved.sha &&
+   jq -cS '.Item' inspected.json 2>/dev/null | shasum -a 256 > inspected.sha &&
+   jq -s --rawfile a saved.sha --rawfile b inspected.sha '
+     .[0].Item as $s | .[1].Item as $l |
+     {same_digest: ($a == $b), same_fields: (($s | keys) == ($l | keys)),
+      same_revision: ($s.revision == $l.revision),
+      same_purchase_revision: ($s.purchase_revision == $l.purchase_revision),
+      same_list: ($s.list_id == $l.list_id), same_generation: ($s.generation == $l.generation),
+      same_tools: ($s.tools == $l.tools), removing: ([$s,$l] | any(has("removing")))}' \
+     saved.json inspected.json 2>/dev/null
+   ```
+
+   A difference alone does not prove damage. Confirm the bad write affected this key with the Owner and, for a list, its editors. Leave the record alone if the digests match, damage is uncertain, `same_list` or `same_generation` is false, or `removing` is true. Tell the Owner. Never remove an item whose copy can't return.
+
+   For a confirmed damaged record, prepare this request from the **inspected live item**. A purchase can change `purchase_revision` without changing `revision`. Check both and `list_id`. If `purchase_revision` was absent, require `attribute_not_exists(purchase_revision)`. For a Member check `generation`, `tools` and the absence of `removing`.
+
+   ```sh
+   jq -e --arg table "$live" --slurpfile source saved.json '.Item as $i | $source[0].Item as $s
+     | select($s.id == $i.id and $s.kind == $i.kind and $s.list_id == $i.list_id
+         and $s.generation == $i.generation and ($s | has("removing") | not))
+     | (if $i.kind.S == "member" and ($i | has("removing") | not) and $i.tools
+          then ["generation","tools","removing"]
+        elif $i.kind.S == "wish" and $i.list_id.S and $i.revision.N
+          then ["list_id","revision","purchase_revision"]
+        else empty end) as $names
+     | {TableName: $table, Key: {id: $i.id},
+        ConditionExpression: ($names | map(if $i[.] then "\(.) = :\(.)" else "attribute_not_exists(\(.))" end) | join(" AND ")),
+        ExpressionAttributeValues: ($names | map(select($i[.]) | {(":" + .): $i[.]}) | add)}' \
+     inspected.json > remove.json 2>/dev/null && echo prepared
+   ```
+
+   **Wait until the replacement is ready in step 6 or 7.** The Owner must approve removal of each exact key and accept losing its later edits, access changes and purchase marks. Only then run the command below in that key's folder, immediately before its conditional copy. If the record changed or `removed` is missing, stop everything. Never weaken the condition.
+
+   ```sh
+   aws dynamodb delete-item --cli-input-json file://remove.json > result.json 2>/dev/null && echo removed
+   ```
+
+6. **Return Members before lists.** For each missing or confirmed damaged Member, prepare the original record whole. Skip any copy marked `removing` and its personal list. Keep any new membership for the address.
+
+   ```sh
+   jq -e '.Item | select(.kind.S == "member" and .id.S == ("member#" + .email.S) and
+     (has("removing") | not))' saved.json > member.json 2>/dev/null && echo eligible
+   ```
+
+   If `eligible` is missing, do not write. Confirm `removing` with `jq '.Item | has("removing")' saved.json`. Stop on any other failure. Get the Owner's approval of the exact key. Only for a damaged Member, run step 5's approved removal now. Copy with the original generation and `tools`. Expect `copied` and `true`.
+
+   ```sh
+   aws dynamodb put-item --table-name "$live" --item file://member.json \
+     --condition-expression 'attribute_not_exists(id)' > result.json 2>/dev/null && echo copied
+   aws dynamodb get-item --table-name "$live" --key file://key.json --consistent-read > after.json 2>/dev/null &&
+     jq --slurpfile copy member.json '.Item == $copy[0]' after.json
+   ```
+
+7. **Return lists.** For each missing or confirmed damaged list, follow [Copy a list](#copy-a-list) once in that key's folder.
+8. **Leave out everything else.** Never copy, delete or change the other kinds in [What returns](#what-returns), even if some survived the bad write.
+9. **Read back and finish.** [Check and finish](#check-and-finish) after all approved copies. The Owner can then change access in Lobby Admin, resume invitations and tell Members what to enter again.
+10. **Stop and tell the Owner.** For an existing healthy record, a possible intentional deletion or a personal list without its original active Member, stop on that key. Leave it alone. For the whole recovery, stop before further writes if the loss is older than 35 days, the backup or recovery point is missing, any key is unknown, an inspected record changes or any condition fails. Keep the side table pending the Owner's decision.
+
+### Check and finish
+
+Require a successful read-back for each copy. In Wish Lists check active and Received wishes, notes and that sharing is off. Have a shopper verify purchase marks without showing counts to the recipient. Check **List settings** for surviving co-editors after a bad write. Never copy their records.
+
+Return to the private folder. Check the side table's name and ARN against `restore.json`. If either differs or deletion protection is on, stop. Never turn off protection on the live table.
+
+```sh
+cd "$work" && aws dynamodb describe-table --table-name "$side" --query 'Table.[TableName,TableArn,DeletionProtectionEnabled]'
+```
+
+Get the Owner's separate approval to delete **only that side table**. Wait for deletion to finish, then remove the private folder and its contents.
+
+```sh
+aws dynamodb delete-table --table-name "$side" > result.json && echo requested
+aws dynamodb wait table-not-exists --table-name "$side" && echo deleted
+```
+
+### What returns
+
+Only the first three kinds can return. Their keys must be absent **at copy time**. The only way to make room for a copy is [step 5 after a bad write](#recover-a-lost-table), with the Owner's approval of each damaged key.
+
+| Key | What it is | After a loss |
+|---|---|---|
+| `member#<email>` | A Member and their Tools | Returns only in [Recover a lost table](#recover-a-lost-table), where the live table has no record for the address and the copy has no `removing` |
+| `wish#managed#<id>` | A managed list | Returns without its share fields, where the live table has no record |
+| `wish#personal#<generation>#<email>` | A personal list | Returns in the same way, only to the membership that made it |
+| `wisheditors#…` | A managed list's co-editors | The Owner names them again |
+| `wishlink#…` | A share link's lookup | Never returns. An editor turns sharing on again and sends the new link |
+| `wishholds#…` | Holds on a list's wishes | They end within 24 hours |
+| `session#…` | Sign-in sessions | Members sign in again |
+| `google#<email>`, `icloud#<email>` | Calendar credentials | Never return. The Member connects again |
+| `soccer#<email>`, `soccerlink#<secret>` | Remembered teams and Member links | The Member picks teams again and subscribes with a Session link or reconnects a calendar. Never restore a Member link or its secret |
+| `recap#<group>` | A Foundry group and its recap ([ADR 0023](adr/0023-foundry-recap-in-the-site-table.md)) | Never returns. The Owner names the group and writer again. The writer writes the card again. Foundry Admins can also do both |
+| `mcgoal#<world>` | A World's Family goal | A Member with Minecraft Admin sets it again |
+| `mcnote#<world>` | A Build note from Pass the Build, retired in [#484](https://github.com/CraigDevJohnson/the-lobby/pull/484) | Neither deployed site enabled the trial. Skip this known key if seen. Nobody recreates it |
 
 ## When an alarm emails you
 
