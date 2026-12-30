@@ -156,9 +156,16 @@ export function DeviceTabs({ device, defaulted, choose }: { device: Device; defa
   );
 }
 
-// What to check before joining, then the steps for the chosen device. Each
-// world's values are with that world, so the steps name no address.
-export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]; device: Device; choose: Choose }) {
+const ADD_SERVER = { java: "Multiplayer → Add Server", bedrock: "Play → Servers → Add Server" };
+
+export function JoinSteps({
+  worlds, device, choose, back,
+}: {
+  worlds: readonly World[];
+  device: Device;
+  choose: Choose;
+  back: ReactNode;
+}) {
   const named = worlds.some((w) => w.id);
   const ready = worlds.find((w) => readyFor(w, device));
   const example = (ready ?? worlds.find((w) => device !== "console" && w.connection[device]))?.name;
@@ -170,12 +177,14 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
           Allow multiplayer on your Minecraft account. Your Lobby sign-in doesn’t add that account to the {named ? "Worlds" : "server"}.
         </p>
         <p>{named ? "Empty Worlds turn themselves off after a while." : "An empty server turns itself off after a while."}</p>
-        {device === "bedrock" && <p>Note the port before you switch to Minecraft. Copy address copies only the address.</p>}
         {device !== "console" && (
           <details className="mc-trouble">
             <summary>Can’t join?</summary>
             <p>
-              Check that {named ? "your World" : "the server"} says Ready to join and your account allows multiplayer.
+              Check that {named ? "your World" : "the server"} says Ready to join. Use the account Craig added and allow multiplayer.
+              {device === "bedrock"
+                ? " Check that you used the Bedrock address and entered the port separately."
+                : " Check that you used the Java address, including any port after the colon."}
               If you still can’t connect, tell Craig which {named ? "World and " : ""}device you tried.
             </p>
           </details>
@@ -199,7 +208,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
         <Steps>
           <li>
             <span>
-              Choose <strong>Multiplayer → Add Server</strong>.
+              Choose <strong>{ADD_SERVER.java}</strong>.
             </span>
           </li>
           <li>
@@ -220,6 +229,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
             </span>
           </li>
         </Steps>
+        {back}
       </Panel>
 
       <Panel id="bedrock" shown={device}>
@@ -231,7 +241,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
         <Steps>
           <li>
             <span>
-              Choose <strong>Play → Servers → Add Server</strong>.
+              Choose <strong>{ADD_SERVER.bedrock}</strong>.
             </span>
           </li>
           <li>
@@ -250,6 +260,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
             </span>
           </li>
         </Steps>
+        {back}
       </Panel>
 
       <Panel id="console" shown={device}>
@@ -362,6 +373,7 @@ export function WorldValues({
           <div key={v.label} className="mc-value">
             <p className="mc-value-label">
               {v.label}
+              {has && v === values[1] && <span className="mc-value-when">Note the port too. Copy address leaves it out.</span>}
               {has && !ready && v === values[0] && (
                 <span className="mc-value-when">{joinAfter ? "Join after it’s ready" : "Save for later"}</span>
               )}
@@ -416,9 +428,12 @@ export function WorldValues({
         )}
       </p>
       {ready && has && (
-        <a href="#join-title" className="mc-join-link">
-          How to join with {device === "java" ? "Java Edition" : "Bedrock"}
-        </a>
+        <div>
+          <p>In Minecraft, choose <strong>{ADD_SERVER[device]}</strong>.</p>
+          <a href="#join-title" className="mc-join-link">
+            How to join with {device === "java" ? "Java Edition" : "Bedrock"}
+          </a>
+        </div>
       )}
       {tellControl}
     </div>

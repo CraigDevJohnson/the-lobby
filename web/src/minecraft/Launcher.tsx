@@ -341,7 +341,8 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
   // When no world is confirmed, one Check status again serves the board,
   // rather than the same button in every column.
   const checkBoard = !!worlds && worlds.length > 1 && worlds.every((w) => w.state === "unknown");
-  const emphasizeStart = device !== "console" && !worlds?.some((w) => readyFor(w, device));
+  const joinable = worlds?.filter((w) => readyFor(w, device)) ?? [];
+  const emphasizeStart = device !== "console" && !joinable.length;
   // Side by side, the worlds stand in rows of up to three, evened out: four
   // make two rows of two. The last world spans what its row has left.
   const count = worlds?.length ?? 0;
@@ -640,7 +641,16 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
             <h2 id="join-title" className="mc-guide-title" tabIndex={-1}>
               {device === "console" ? "Console help" : "Join from your device"}
             </h2>
-            <JoinSteps worlds={worlds} device={device} choose={choose} />
+            <JoinSteps
+              worlds={worlds}
+              device={device}
+              choose={choose}
+              back={joinable.map((w) => (
+                <a key={worldKey(w)} className="mc-join-link" href={`#${cardId(w)}`} onClick={toCard}>
+                  Back to {named(w) ?? "the server"}
+                </a>
+              ))}
+            />
           </Settle>
           <GoalsSection worlds={worlds} onLost={lostAccess} say={say} />
         </div>

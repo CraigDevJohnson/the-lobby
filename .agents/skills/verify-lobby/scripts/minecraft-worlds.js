@@ -134,8 +134,17 @@ async function checkWorlds(page, run, count) {
         await page.press("Tab");
         const [copy] = find(await page.tree(), { role: "button", name: "Copy address, Java, Creative" });
         assert(copy?.states.includes("focused"), "The ready shortcut should lead to Copy address");
+        const [steps] = find(tree, { role: "link", name: "How to join with Java Edition" });
+        await page.click(steps);
+        const [back] = find(await page.tree(), { role: "link", name: "Back to Creative" });
+        await page.click(back);
+        await page.press("Tab");
+        const [again] = find(await page.tree(), { role: "button", name: "Copy address, Java, Creative" });
+        assert(again?.states.includes("focused"), "The guide should return to the ready address");
       }
       if (mode === "trouble") {
+        assert.match(state.title, /Survival didn’t start/);
+        assert.match(snapshot, /Survival didn’t start\. Creative is up/);
         assert.match(snapshot, /Didn’t start/);
         assert.match(snapshot, /Down for maintenance/);
         if (count === 4) assert.match(snapshot, /Stopping/);
