@@ -329,13 +329,15 @@ export function WorldValues({
   const tell = canTellWorld(world.state);
   const tellAddr = worldTellAddress(world.connection, device);
   const tellControl = tell && (
-    <TellSomeone
-      key={key}
-      className="mc-tell"
-      target={{ kind: "world", name, address: tellAddr }}
-      pagePath="/minecraft"
-      context={name}
-    />
+    <div className="mc-tell">
+      <h3>Tell someone {name ?? "the server"} is up</h3>
+      <TellSomeone
+        key={key}
+        target={{ kind: "world", name, address: tellAddr }}
+        pagePath="/minecraft"
+        context={name}
+      />
+    </div>
   );
   // Copy address rises onto its coral base as its world turns ready while
   // the page is open: the custard has moved from Start to here.

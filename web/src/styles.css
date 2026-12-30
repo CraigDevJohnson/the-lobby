@@ -3585,6 +3585,20 @@ label.soccer-game {
   gap: 0.5rem;
 }
 
+.mc-join-values > .mc-tell {
+  padding-top: 0.75rem;
+  border-top: 1.5px solid color-mix(in srgb, var(--navy) 35%, transparent);
+}
+
+.mc-tell h3 {
+  font-size: 1.0625rem;
+  overflow-wrap: anywhere;
+}
+
+.mc-tell .tell-someone {
+  border-top: 0;
+}
+
 /* Board moves (DESIGN.md): when a world's state, a Stop question or the
    device changes what a row holds, the row settles to its new height
    instead of jumping (BoardMotion.tsx glides the grid's rows from the old

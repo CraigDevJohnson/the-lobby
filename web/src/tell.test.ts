@@ -157,7 +157,9 @@ test("only ready Worlds offer a message on each device, with no address option o
       device,
     }));
     const ready = render("ready");
+    assert.match(ready, /<h3>Tell someone Creative is up<\/h3>/);
     assert.match(ready, /aria-label="Copy message, Creative"/);
+    assert.equal(ready.includes('href="#join-title"'), device !== "console");
     assert.equal(ready.includes('aria-label="Include the address, Creative"'), device !== "console");
     for (const state of ["stopped", "starting", "stopping", "maintenance", "failed", "unknown"]) {
       assert.doesNotMatch(render(state), /Tell someone|Copy message|Include the address/);
