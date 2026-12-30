@@ -16,7 +16,7 @@ import { getStatus, startWorld, stopWorld, type Problem, type StatusAnswer, type
 import { StatusGlyph } from "./art";
 import { Settle, useRise } from "./BoardMotion";
 import { GoalsSection } from "./GoalsSection";
-import { DeviceTabs, JoinSteps, useDevice, WorldValues, type Device } from "./Join";
+import { DeviceTabs, JoinSteps, useDevice, WorldValues } from "./Join";
 import {
   allUnconfirmed,
   announcements,
@@ -34,12 +34,14 @@ import {
   refusalMessage,
   SLOW_START,
   SLOW_START_MS,
+  spokenState,
   STILL_NO_ACCESS,
   STILL_UNAVAILABLE,
   unconfirmed,
   UNNAMED,
   worldKey,
   type Description,
+  type Device,
   type Refusal,
   type World,
 } from "./logic";
@@ -234,18 +236,18 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
         }
         return next;
       });
-      const was = (w: World) => before?.find((b) => worldKey(b) === worldKey(w))?.state;
-      if (worlds.some((w) => changed(worldKey(w)) && was(w) && was(w) !== "ready" && w.state === "ready"))
-        wave();
+      const changes = worlds
+        .filter((w) => changed(worldKey(w)))
+        .map((after) => ({ prior: before?.find((w) => worldKey(w) === worldKey(after)), after }));
+      if (changes.some(({ prior, after }) => prior && prior.state !== "ready" && after.state === "ready")) wave();
       // Worlds that take the place of "no answer" are always said, even
       // when each is merely stopped, which a first arrival leaves unsaid.
       const answered = noAnswer.current;
       noAnswer.current = false;
-      say(
-        announcements(
-          worlds.filter((w) => changed(worldKey(w))).map((w) => ({ before: was(w), after: w, world: named(w) })),
-        ) || (answered ? ANSWERED : ""),
-      );
+      const notice = announcements(changes.map(({ prior, after }) => ({
+        before: prior && spokenState(prior), after, world: named(after),
+      })));
+      say(notice || (answered ? ANSWERED : ""));
     },
     [say, wave],
   );
@@ -518,7 +520,7 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
           paragraph once the worlds are in, so nothing moves as they arrive. */}
       {showLead && (
         <Settle key={worlds ? "worlds" : "arriving"} as="p" className="mc-lead" box>
-          {lead(worlds).map((part) =>
+          {lead(worlds, device).map((part) =>
             typeof part === "string" ? (
               part
             ) : (

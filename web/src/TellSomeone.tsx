@@ -14,6 +14,22 @@ import {
 
 const IDLE: TellOutcome = { kind: "idle" };
 
+// A page has only one selection, even when several Worlds offer Copy.
+export function selectForCopy(line: HTMLElement, onMove?: () => void) {
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(line);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  if (!onMove) return;
+  const moved = () => {
+    if (!selection.isCollapsed && !line.contains(selection.anchorNode)) onMove();
+  };
+  document.addEventListener("selectionchange", moved);
+  return () => document.removeEventListener("selectionchange", moved);
+}
+
 export function TellSomeone({
   target,
   pagePath,
@@ -51,13 +67,8 @@ export function TellSomeone({
     }
     if (outcome.kind !== "copy-failed") return;
     const line = fallbackRef.current;
-    const selection = window.getSelection();
-    if (!line || !selection) return;
-    const range = document.createRange();
-    range.selectNodeContents(line);
-    selection.removeAllRanges();
-    selection.addRange(range);
-  }, [outcome]);
+    if (line) return selectForCopy(line, target.kind === "world" ? () => setFeedback(null) : undefined);
+  }, [outcome, target.kind]);
 
   const tell = async () => {
     if (pending.current) return;

@@ -10,6 +10,7 @@ export type Endpoint = { address: string; port?: number };
 
 // Java and Bedrock each have their own address; Bedrock always needs a port.
 export type Connection = { java?: Endpoint; bedrock?: Endpoint & { port: number } };
+export type Device = "java" | "bedrock" | "console";
 
 export type ServerStatus = {
   name: string;
@@ -132,7 +133,7 @@ export const canStop = (s: ServerState) => s === "ready";
 
 export const canTellWorld = (s: ServerState) => s === "ready";
 
-export function worldTellAddress(c: Connection, device: "java" | "bedrock" | "console"): string | undefined {
+export function worldTellAddress(c: Connection, device: Device): string | undefined {
   if (device === "java") return c.java ? javaAddress(c.java) : undefined;
   if (device === "bedrock" && c.bedrock) return `${c.bedrock.address}, port ${c.bedrock.port}`;
   return undefined;
@@ -264,12 +265,18 @@ export function describe(s: ServerStatus, world?: string): Description {
   }
 }
 
-// announcement is what a screen reader hears when a world's state changes,
-// or nothing when it did not.
-export function announcement(before: ServerState | undefined, after: ServerStatus, world?: string): string {
-  if (before === after.state) return "";
+// An address arriving on a later poll is news even if the World stayed ready.
+export const spokenState = (s: ServerStatus) =>
+  s.state === "ready" && !hasDetails(s.connection) ? "no-address" : s.state;
+type SpokenState = ReturnType<typeof spokenState>;
+
+export function announcement(before: SpokenState | undefined, after: ServerStatus, world?: string): string {
+  const state = spokenState(after);
+  if (before === state) return "";
   const It = world ?? "The server";
-  switch (after.state) {
+  switch (state) {
+    case "no-address":
+      return `${It} is up, but there’s no address yet.`;
     case "ready":
       return `${It} is ready to join.`;
     case "starting":
@@ -285,21 +292,24 @@ export function announcement(before: ServerState | undefined, after: ServerStatu
 
 // A world's change, as one answer shows it: its state before, its status
 // now, and its name, which the one server of a backend without worlds has none of.
-export type Change = { before: ServerState | undefined; after: ServerStatus; world?: string };
+export type Change = { before: SpokenState | undefined; after: ServerStatus; world?: string };
 
 // announcements is what a screen reader hears when one answer changes
 // several worlds: one sentence for the worlds that changed the same way, so
 // a blip that leaves every world unconfirmed is said once, not once a world.
 export function announcements(changes: readonly Change[]): string {
-  const alike = new Map<ServerState, Change[]>();
+  const alike = new Map<SpokenState, Change[]>();
   for (const c of changes) {
-    if (announcement(c.before, c.after, c.world)) alike.set(c.after.state, [...(alike.get(c.after.state) ?? []), c]);
+    const state = spokenState(c.after);
+    if (announcement(c.before, c.after, c.world)) alike.set(state, [...(alike.get(state) ?? []), c]);
   }
   return [...alike]
     .map(([state, group]) => {
       if (group.length === 1) return announcement(group[0].before, group[0].after, group[0].world);
       const who = names(group.map((c) => ({ name: c.world ?? "" })));
       switch (state) {
+        case "no-address":
+          return `${who} are up, but there are no addresses yet.`;
         case "ready":
           return `${who} are ready to join.`;
         case "starting":
@@ -328,6 +338,9 @@ export const SLOW_START_MS = 4 * 60_000;
 
 // hasDetails says whether the backend sent anything a player can join with.
 export const hasDetails = (c: Connection) => Boolean(c.java || c.bedrock);
+
+export const readyFor = (w: World, device: Device) =>
+  w.state === "ready" && device !== "console" && Boolean(w.connection[device]);
 
 const LEADS: Record<ServerState, string> = {
   stopped: "Start the server, then join from Minecraft.",
@@ -361,25 +374,35 @@ export const leadText = (lead: Lead) => lead.map((p) => (typeof p === "string" ?
 // says what the page is for and asks nothing of them. With several worlds it
 // names the ones that are up, or on their way up, and otherwise says how
 // the worlds work.
-export function lead(worlds: readonly World[] | null): Lead {
+export function lead(worlds: readonly World[] | null, device: Device = "java"): Lead {
   if (!worlds?.length) return ["Each world’s status, and how to join it from Minecraft."];
-  if (worlds.length === 1 && !worlds[0].id) {
-    const s = worlds[0];
-    if (s.state === "ready" && !hasDetails(s.connection))
-      return ["The server is up, but there’s no address to join with yet."];
-    return [LEADS[s.state]];
-  }
-  const up = worlds.filter((w) => w.state === "ready" && hasDetails(w.connection));
+  const single = worlds.length === 1 && !worlds[0].id;
+  const ready = worlds.filter((w) => w.state === "ready");
+  const up = worlds.filter((w) => readyFor(w, device));
   const starting = worlds.filter((w) => w.state === "starting");
+  const alsoStarting = starting.length ? ` ${names(starting)} ${starting.length === 1 ? "is" : "are"} starting.` : "";
+  const who = single ? "The server" : names(ready);
+  const status = `${who} ${ready.length === 1 ? "is" : "are"} up`;
+  if (device === "console")
+    return [`${ready.length ? status + ". " : ""}Joining from a console hasn’t been confirmed yet.${alsoStarting}`];
+  if (single && (!ready.length || up.length)) return [LEADS[worlds[0].state]];
   if (up.length)
     return [
       ...inProse(up.map((w) => ({ world: w.name, href: `#${cardId(w)}` }))),
       up.length === 1 ? " is up. Copy its address and join from Minecraft." : " are up. Copy an address and join from Minecraft.",
-      ...(starting.length ? [` ${names(starting)} ${starting.length === 1 ? "is" : "are"} starting.`] : []),
+      ...(alsoStarting ? [alsoStarting] : []),
     ];
+  if (ready.length) {
+    if (single && !hasDetails(ready[0].connection)) return ["The server is up, but there’s no address to join with yet."];
+    if (ready.length === 1 && hasDetails(ready[0].connection))
+      return [`${status}. Only the ${device === "java" ? "Bedrock" : "Java"} address is available.${alsoStarting}`];
+    const missing = ready.length === 1 ? "there’s no address yet" : "there are no addresses for this device yet";
+    return [`${status}, but ${missing}.${alsoStarting}`];
+  }
   if (starting.length)
     return [`Get set up to join while ${names(starting)} ${starting.length === 1 ? "starts" : "start"}.`];
   if (worlds.every((w) => w.state === "unknown")) return ["Check the worlds’ status before starting one or joining."];
+  if (!worlds.some((w) => canStart(w.state))) return ["No World can start right now. This page keeps checking."];
   return ["Each world runs on its own. Start the one you want, then join it from Minecraft."];
 }
 

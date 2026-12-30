@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useLatestRead } from "../useLatestRead";
 import { getGoal } from "./goalsApi";
+import { useFocusOnRemoval } from "./focusNext";
 import {
   afterRead,
   announcement,
@@ -26,7 +27,7 @@ import {
   type Progress,
   type Row,
 } from "./goals";
-import type { World } from "./logic";
+import { cardId, type World } from "./logic";
 
 // Keep score requests independent of status checks so a slow reading never
 // blocks the World controls. See .impeccable/surfaces/route-minecraft.md.
@@ -66,6 +67,9 @@ function GoalCard({
 }) {
   const id = world.id;
   const titleId = useId();
+  const recoverFocus = useFocusOnRemoval<HTMLButtonElement>(() =>
+    document.getElementById(titleId) ?? document.getElementById(cardId(world))?.querySelector<HTMLElement>(".mc-state"),
+  );
   const [view, setView] = useState<GoalView>({ kind: "loading" });
   const [retrying, setRetrying] = useState(false);
   // Only the newest answer is shown. Loss of access always ends the view.
@@ -140,6 +144,18 @@ function GoalCard({
     await load();
     setRetrying(false);
   };
+  const retry = (
+    <button
+      ref={recoverFocus}
+      className="quiet-button mcg-retry"
+      type="button"
+      aria-disabled={retrying || undefined}
+      data-busy={retrying || undefined}
+      onClick={retrying ? undefined : () => void again()}
+    >
+      {retrying ? "Checking…" : "Try again"}<span className="visually-hidden"> for {world.name}’s goal</span>
+    </button>
+  );
 
   if (view.kind === "failed")
     return (
@@ -147,7 +163,7 @@ function GoalCard({
         <Bar name={world.name} />
         <div className="mcg-body">
           <p role="status">{GOAL_UNREADABLE}</p>
-          <Retry retrying={retrying} onClick={() => void again()} />
+          {retry}
         </div>
       </article>
     );
@@ -158,7 +174,7 @@ function GoalCard({
     <article className="mcg" data-world={id} aria-labelledby={titleId}>
       <Bar name={world.name} />
       <div className="mcg-hero">
-        <h4 id={titleId} className="mcg-title">
+        <h4 id={titleId} className="mcg-title" tabIndex={-1}>
           {goalTitle(goal.counter, goal.target)}
         </h4>
         <p className="mcg-due">{dueLine(goal)}</p>
@@ -167,7 +183,7 @@ function GoalCard({
         ) : (
           <div className="mcg-unavailable">
             <p role="status">{PROGRESS_UNAVAILABLE}</p>
-            <Retry retrying={retrying} onClick={() => void again()} />
+            {retry}
           </div>
         )}
       </div>
@@ -192,20 +208,6 @@ function Bar({ name }: { name: string }) {
         Family goal
       </span>
     </div>
-  );
-}
-
-function Retry({ retrying, onClick }: { retrying: boolean; onClick: () => void }) {
-  return (
-    <button
-      className="quiet-button mcg-retry"
-      type="button"
-      aria-disabled={retrying || undefined}
-      data-busy={retrying || undefined}
-      onClick={retrying ? undefined : onClick}
-    >
-      {retrying ? "Checking…" : "Try again"}
-    </button>
   );
 }
 

@@ -8,18 +8,16 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { TellSomeone } from "../TellSomeone";
+import { selectForCopy, TellSomeone } from "../TellSomeone";
 import { DeviceGlyph } from "./art";
 import { useRise } from "./BoardMotion";
-import { canTellWorld, javaAddress, segments, worldTellAddress, type World } from "./logic";
+import { canTellWorld, javaAddress, readyFor, segments, worldTellAddress, type Device, type World } from "./logic";
 
 // The joining help (.impeccable/surfaces/route-minecraft.md): an explicit, reversible
 // device choice, each world's connection values for it, and the steps in
 // Minecraft. The Launcher shows the choice across the top of its board, each
 // world's values in that world's column, and the steps under the board.
 // Choosing a device never touches a server.
-
-export type Device = "java" | "bedrock" | "console";
 
 // Each choice says where it plays, so nobody needs to know their edition's
 // name first.
@@ -161,8 +159,8 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
 // world's values are with that world, so the steps name no address.
 export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]; device: Device; choose: Choose }) {
   const named = worlds.some((w) => w.id);
-  const anyReady = worlds.some((w) => w.state === "ready");
-  const example = (worlds.find((w) => w.state === "ready") ?? worlds[0])?.name ?? "";
+  const ready = worlds.find((w) => readyFor(w, device));
+  const example = (ready ?? worlds.find((w) => device !== "console" && w.connection[device]))?.name;
   return (
     <>
       <div className="mc-before">
@@ -183,9 +181,9 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
 
       <Panel id="java" shown={device}>
         <p id="lead-java" className="mc-guide-lead">
-          {anyReady
+          {ready
             ? "Open Minecraft Java Edition."
-            : `When ${named ? "a world" : "the server"} is ready, open Minecraft Java Edition.`}
+            : `When ${named ? "a World" : "the server"} is ready and has an address, open Minecraft Java Edition.`}
         </p>
         <Steps>
           <li>
@@ -196,7 +194,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
           <li>
             {named ? (
               <span>
-                Name it after the world, such as {example}, and paste that world’s address into{" "}
+                Name it after the World{example && `, such as ${example},`} and paste that World’s address into{" "}
                 <strong>Server Address</strong>. Add each world you play the same way, once.
               </span>
             ) : (
@@ -215,9 +213,9 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
 
       <Panel id="bedrock" shown={device}>
         <p id="lead-bedrock" className="mc-guide-lead">
-          {anyReady
+          {ready
             ? "Open Minecraft on your computer, phone or tablet."
-            : `When ${named ? "a world" : "the server"} is ready, open Minecraft on your computer, phone or tablet.`}
+            : `When ${named ? "a World" : "the server"} is ready and has an address, open Minecraft on your computer, phone or tablet.`}
         </p>
         <Steps>
           <li>
@@ -228,7 +226,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
           <li>
             {named ? (
               <span>
-                Give it the world’s name, such as {example}, then enter that world’s address and port. Add each world
+                Give it the World’s name{example && `, such as ${example}`}, then enter that World’s address and port. Add each World
                 you play the same way, once.
               </span>
             ) : (
@@ -397,7 +395,7 @@ export function WorldValues({
         {outcome && (
           <span
             className="mc-said"
-            data-lasts={outcome.lasts ? "" : undefined}
+            data-lasts={outcome.manual ? "" : undefined}
             style={{ "--said-for": `${COPIED_FOR_MS}ms` } as CSSProperties}
           >
             {outcome.text}
@@ -434,10 +432,8 @@ type Copyable = {
   press: boolean;
 };
 
-// Copied says so for a few seconds; a copy that had to be done by hand
-// keeps its instruction until the next copy.
 const COPIED_FOR_MS = 4000;
-type Outcome = { text: string; lasts: boolean } | null;
+type Outcome = { text: string; manual?: string } | null;
 
 // useCopy copies a value and says how it went. New values (key) start
 // without old feedback. Copying never claims to reach another device; when
@@ -454,7 +450,12 @@ function useCopy(key: string, onCopied?: () => void) {
     setOutcome(null);
   }
   useEffect(() => {
-    if (!outcome || outcome.lasts) return;
+    if (!outcome) return;
+    if (outcome.manual) {
+      const value = texts.current.get(outcome.manual);
+      if (value) return selectForCopy(value, () => setOutcome(null));
+      return;
+    }
     const t = window.setTimeout(() => setOutcome(null), COPIED_FOR_MS);
     return () => window.clearTimeout(t);
   }, [outcome]);
@@ -463,18 +464,11 @@ function useCopy(key: string, onCopied?: () => void) {
     setOutcome(null);
     try {
       await navigator.clipboard.writeText(value);
-      setOutcome({ text: copied, lasts: false });
+      setOutcome({ text: copied });
       if (press) onCopied?.();
     } catch {
-      const el = texts.current.get(where);
-      const sel = window.getSelection();
-      if (el && sel) {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        sel.removeAllRanges();
-        sel.addRange(range);
-      }
-      setOutcome({ text: "Copying didn’t work here. It’s selected above: copy it yourself.", lasts: true });
+      if (texts.current.get(where)?.textContent === value)
+        setOutcome({ text: "Copying didn’t work here. It’s selected above: copy it yourself.", manual: where });
     }
   };
   return { outcome, copy, texts };
