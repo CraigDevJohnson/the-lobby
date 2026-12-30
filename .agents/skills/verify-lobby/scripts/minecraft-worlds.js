@@ -147,6 +147,7 @@ async function checkWorlds(page, run, count) {
       if (mode === "missing") {
         assert.match(state.title, /Creative is ready/);
         assert.doesNotMatch(snapshot, /button "(Start |Copy address, Java, Creative)/);
+        assert.doesNotMatch(snapshot, /Tell someone|Copy message/);
         assert.match(snapshot, /Creative is up, but there’s no address yet/);
         assert.doesNotMatch(snapshot, /Start the one you want/);
       }

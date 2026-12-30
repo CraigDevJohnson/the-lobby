@@ -138,8 +138,14 @@ test("javaAddress adds a port only when there is one", () => {
   assert.equal(javaAddress({ address: "2001:db8::1", port: 25570 }), "[2001:db8::1]:25570");
 });
 
-test("only a ready World can be announced", () => {
-  assert.deepEqual(STATES.filter(canTellWorld), ["ready"]);
+test("Tell someone waits for both a ready World and a connection", () => {
+  const connection = { java: { address: "camp.example.test" } };
+  const withAddress = STATES.filter((state) => canTellWorld({ state, name: "Camp", connection }));
+  assert.deepEqual(withAddress, ["ready"]);
+  assert.equal(canTellWorld({ state: "ready", name: "Camp", connection: {} }), false);
+  assert.equal(canTellWorld({
+    state: "ready", name: "Camp", connection: { bedrock: { address: "camp.example.test", port: 19132 } },
+  }), true);
 });
 
 test("a World message can include only the selected device's connection details", () => {

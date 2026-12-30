@@ -138,7 +138,7 @@ export const canStart = (s: ServerState) => s === "stopped" || s === "failed";
 // is playing; it never kicks anyone, and the page never asks it to.
 export const canStop = (s: ServerState) => s === "ready";
 
-export const canTellWorld = (s: ServerState) => s === "ready";
+export const canTellWorld = (world: ServerStatus) => world.state === "ready" && hasDetails(world.connection);
 
 export function worldTellAddress(c: Connection, device: Device): string | undefined {
   if (device === "java") return c.java ? javaAddress(c.java) : undefined;

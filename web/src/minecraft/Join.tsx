@@ -326,7 +326,7 @@ export function WorldValues({
         : [];
   const key = `${world.id ?? ""}:${device}:${values.map((v) => v.value ?? "").join(" ")}`;
   const { outcome, copy, texts } = useCopy(key, onCopied);
-  const tell = canTellWorld(world.state);
+  const tell = canTellWorld(world);
   const tellAddr = worldTellAddress(world.connection, device);
   const tellControl = tell && (
     <div className="mc-tell">
