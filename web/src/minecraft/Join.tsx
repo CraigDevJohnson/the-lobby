@@ -429,7 +429,7 @@ export function WorldValues({
       </p>
       {ready && has && (
         <div>
-          <p>In Minecraft, choose <strong>{ADD_SERVER[device]}</strong>.</p>
+          <p className="mc-next-step">In Minecraft, choose <strong>{ADD_SERVER[device]}</strong>.</p>
           <a href="#join-title" className="mc-join-link">
             How to join with {device === "java" ? "Java Edition" : "Bedrock"}
           </a>

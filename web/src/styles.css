@@ -4774,6 +4774,10 @@ label.soccer-game {
   align-items: center;
 }
 
+.mc-next-step {
+  text-wrap: balance;
+}
+
 .mc-trouble summary {
   padding-block: 0.625rem;
   cursor: pointer;
