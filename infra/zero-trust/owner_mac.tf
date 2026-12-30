@@ -30,13 +30,25 @@ resource "cloudflare_zero_trust_gateway_policy" "do_not_inspect_dev" {
   identity    = "device.os.type == \"mac\""
 }
 
+locals {
+  # The dashboard used a regex. Keep it on import only when the address
+  # matches itself and its dots and unanchored ends cannot select another
+  # enrolled adult. Use literal equality for tags and other punctuation.
+  owner_email_operator = (
+    can(regex("^[a-zA-Z0-9_.@-]+$", var.owner_email)) &&
+    alltrue([for email in var.enrollment_emails : email == var.owner_email || !can(regex(var.owner_email, email))])
+  ) ? "matches" : "=="
+
+  owner_email_literal = replace(replace(var.owner_email, "\\", "\\\\"), "\"", "\\\"")
+}
+
 # Leave profile_type at its default, warp. Changing it replaces the profile.
 resource "cloudflare_zero_trust_device_custom_profile" "owner" {
   account_id  = var.cloudflare_account_id
   name        = "Craig's Profile"
   description = ""
   enabled     = true
-  match       = "identity.email matches \"${var.owner_email}\""
+  match       = "identity.email ${local.owner_email_operator} \"${local.owner_email_literal}\""
   precedence  = 1000
 
   service_mode_v2 = { mode = "warp" }

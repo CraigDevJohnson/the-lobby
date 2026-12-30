@@ -48,7 +48,7 @@ mock_provider "cloudflare" {
 }
 
 variables {
-  enrollment_emails      = ["one@example.com", "two@example.com"]
+  enrollment_emails      = ["other@example.test", "owner@example.test"]
   do_not_inspect_app_ids = []
   owner_email            = "owner@example.test"
 }
@@ -383,6 +383,33 @@ run "the_owners_profile_matches_the_owner_and_can_switch_mode" {
   assert {
     condition     = cloudflare_zero_trust_device_custom_profile.owner.switch_locked && cloudflare_zero_trust_device_custom_profile.owner.allow_mode_switch
     error_message = "The Owner must be able to switch to DNS only while the agent stays locked on."
+  }
+}
+
+run "a_tagged_owner_address_matches_literally" {
+  command = plan
+
+  variables {
+    enrollment_emails = ["owner+mac@example.test", "other@example.test"]
+    owner_email       = "owner+mac@example.test"
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_device_custom_profile.owner.match == "identity.email == \"owner+mac@example.test\""
+    error_message = "A plus sign in the Owner's address must match a literal plus sign."
+  }
+}
+
+run "the_owner_profile_cannot_select_another_enrolled_adult" {
+  command = plan
+
+  variables {
+    enrollment_emails = ["owner@example.test", "coowner@example-test.test"]
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_device_custom_profile.owner.match == "identity.email == \"owner@example.test\""
+    error_message = "If the dashboard pattern matches another enrolled address, use literal equality."
   }
 }
 

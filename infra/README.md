@@ -220,6 +220,8 @@ Answer `yes` when asked to copy the state. A `tofu plan` straight after should s
 - **Do Not Inspect dev and non-keychain apps** uses that list and limits the exception to macOS. The two existing app exceptions still cover the iPhones and Mac.
 - **Craig's Profile** matches `owner_email` so it covers both the Owner's Mac and iPhone. It defaults to a full tunnel and allows mode switching. The private support address and Split Tunnel settings stay in the dashboard. The provider only reads the fallback domains.
 
+Cloudflare saved the profile's email selector as a [regular expression](https://developers.cloudflare.com/ruleset-engine/rules-language/operators/#regular-expression-matching). The existing address selects only the Owner from the enrollment list, so the import keeps that expression. For a tagged address such as `owner+mac@example.test`, other special characters or a pattern that also matches another enrolled address, the profile uses [literal equality](https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/configure/device-profiles/#user-email).
+
 `settings.tf` sets `root_certificate_installation_enabled = true` so the agent installs the Gateway root on the Mac. GitHub Actions never applies this root.
 
 #### Before you plan
@@ -250,7 +252,7 @@ Before the first apply, take over what the account already has rather than creat
 - A DNS location Gateway made on first use (`GET /accounts/<account_id>/gateway/locations`): rename it `Kids` or `Adults` through the import, or leave it alone, but do not make a second default. `tofu import 'cloudflare_zero_trust_dns_location.location["kids"]' '<account_id>/<location_id>'`.
 - The account's Gateway certificate (`GET /accounts/<account_id>/gateway/certificates`; accounts created since 2024-10-17 have one in state `available`, already in use by Gateway): `tofu import cloudflare_zero_trust_gateway_certificate.gateway '<account_id>/<certificate_id>'`. Never generate a second; Cloudflare allows three generations a day and ten available at once. The root leaves the provider's `activate` switch unset: set to true it asks Cloudflare to activate the certificate on every update, which Cloudflare refuses for one in use (code 2118).
 - The enrollment application, if the dashboard already made one (`GET /accounts/<account_id>/access/apps`, the entry of type `warp`): `tofu import cloudflare_zero_trust_access_application.enrollment 'accounts/<account_id>/<app_id>'`.
-- The account's Gateway settings always exist: `tofu import cloudflare_zero_trust_gateway_settings.account '<account_id>'`. The first apply writes the device settings, which cannot be imported. It turns on certificate installation and leaves both proxies off by default.
+- The account's Gateway settings always exist: `tofu import cloudflare_zero_trust_gateway_settings.account '<account_id>'`. The [device settings](https://github.com/cloudflare/terraform-provider-cloudflare/blob/v5.30.0/docs/resources/zero_trust_device_settings.md#import) also support import by account ID. The first apply enables certificate installation and leaves both proxies off by default.
 
 Run `tofu plan` and read it privately. From the repository root, `task infra:zero-trust:plan` and `task infra:zero-trust:apply` run the plan and apply. With Craig's approval, return changed inputs to the bucket after an apply with `task infra:inputs:push -- infra/zero-trust/zero-trust.auto.tfvars`.
 
@@ -473,7 +475,7 @@ The tests mock the providers and run without credentials. The Zero Trust tests c
 - Only the kids' block policies show a block page with a reason. The Private Relay block covers Apple's two names without showing the page. It runs before the kids' allows, which precede the remaining kids' policies. The timed allow starts off with a 60-minute duration.
 - Enrollment admits the adults by one-time code. The Gateway certificate stays selected, the agent installs it and `inspect_https` controls decryption and both proxies.
 - The two app exceptions have no device condition. The named app exception exists only when apps are named. The development policy skips inspection only on macOS and references the private domain list without declaring any entries.
-- The Owner's profile matches `owner_email`, defaults to the full tunnel and allows mode switching. Invalid email addresses fail validation.
+- The Owner's profile matches only `owner_email`, including a tagged address or one that overlaps another adult's address. It defaults to the full tunnel and allows mode switching. Invalid email addresses fail validation.
 
 `task infra:zero-trust:scope` restricts the root to Cloudflare Zero Trust types.
 

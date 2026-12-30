@@ -82,8 +82,7 @@ resource "cloudflare_zero_trust_gateway_settings" "account" {
 }
 
 # The Gateway proxy toggles live with the device settings, not the gateway
-# settings. HTTP policies see nothing until both are on. This resource
-# cannot be imported. Its first apply sets the proxies and CA installation.
+# settings. HTTP policies see nothing until both are on.
 resource "cloudflare_zero_trust_device_settings" "account" {
   account_id = var.cloudflare_account_id
 

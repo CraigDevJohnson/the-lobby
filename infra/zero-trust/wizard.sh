@@ -540,7 +540,7 @@ if [[ "$MODE" == "first" ]]; then
        take_over cloudflare_zero_trust_access_application.enrollment "accounts/$ACCOUNT_ID/$(head -n1 <<<"$WARP_IDS")" "the first enrollment application" ;;
   esac
   take_over cloudflare_zero_trust_gateway_settings.account "$ACCOUNT_ID" "the Gateway settings"
-  note "The device settings (the proxy toggles) cannot be imported; the apply writes them, off."
+  note "The first apply enables certificate installation and leaves both Gateway proxies off by default."
 
   stage "Plan and apply the root (inspection stays off)"
   say "inspect_https is false on this first apply: nothing is decrypted until the iPhones"
