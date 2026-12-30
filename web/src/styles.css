@@ -3484,7 +3484,7 @@ label.soccer-game {
   margin-top: 0;
 }
 
-/* One column per world, in the backend's order, in rows of up to three
+/* One column per world, ready Worlds first on arrival, in rows of up to three
    evened out: four worlds make two rows of two (Launcher.tsx sets the
    count, and the span that lets the last world close its row). Each column
    spans its row's four tracks (name, state, action, values) as a subgrid,

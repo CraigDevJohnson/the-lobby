@@ -103,6 +103,15 @@ export function parseWorlds(raw: unknown): World[] | null {
 // worldKey names a world on the page: its id, or "" for the one server.
 export const worldKey = (w: World) => w.id ?? "";
 
+// Give ready Worlds the first places on arrival. Never move a control under
+// a player's finger during a poll. Only the order survives, not old status.
+export function boardOrder(worlds: readonly World[], shown: readonly World[] | null): World[] {
+  if (!shown) return [...worlds.filter((w) => w.state === "ready"), ...worlds.filter((w) => w.state !== "ready")];
+  const places = new Map(shown.map((w, index) => [worldKey(w), index]));
+  const place = (w: World) => places.get(worldKey(w)) ?? shown.length;
+  return [...worlds].sort((a, b) => place(a) - place(b));
+}
+
 // unconfirmed is what the page shows when the backend could not be asked:
 // the last status it gave, no longer vouched for.
 export function unconfirmed<S extends ServerStatus>(previous: S): S {

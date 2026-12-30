@@ -21,6 +21,7 @@ import {
   allUnconfirmed,
   announcements,
   ANSWERED,
+  boardOrder,
   canStart,
   canStop,
   cardId,
@@ -270,7 +271,7 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
       }
       const newer = (key: string) => (lastFor.current[key] ?? 0) > id;
       const worlds = fresh.map((w) => (newer(worldKey(w)) && before?.find((b) => worldKey(b) === worldKey(w))) || w);
-      show(worlds, (key) => !newer(key));
+      show(boardOrder(worlds, before), (key) => !newer(key));
       return true;
     },
     [show, rememberFocus, showProblem],

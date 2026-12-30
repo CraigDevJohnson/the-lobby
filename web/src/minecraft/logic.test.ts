@@ -4,6 +4,7 @@ import {
   allUnconfirmed,
   announcement,
   announcements,
+  boardOrder,
   canStart,
   canStop,
   canTellWorld,
@@ -264,6 +265,24 @@ test("parseWorlds keeps every world, in the backend's order, with its own addres
     ],
   );
   assert.deepEqual(worlds.map(worldKey), ["survival", "creative", "adventure"]);
+});
+
+test("open with ready Worlds first, then keep controls in place as states change", () => {
+  const first = boardOrder(parseWorlds(listed)!, null);
+  assert.deepEqual(first.map(worldKey), ["creative", "survival", "adventure"]);
+  const next = parseWorlds({
+    worlds: [
+      { id: "adventure", name: "Adventure", state: "ready" },
+      { id: "survival", name: "Survival", state: "starting" },
+      { id: "creative", name: "Creative", state: "unknown" },
+      { id: "camp", name: "Camp", state: "ready" },
+    ],
+  })!;
+  const polled = boardOrder(next, first);
+  assert.deepEqual(polled.map(worldKey), ["creative", "survival", "adventure", "camp"]);
+  assert.deepEqual(polled.map((w) => w.state), ["unknown", "starting", "ready", "ready"]);
+  assert.deepEqual(boardOrder(next.slice(0, 2), polled).map(worldKey), ["survival", "adventure"]);
+  assert.deepEqual(boardOrder(next, null).map(worldKey), ["adventure", "camp", "survival", "creative"]);
 });
 
 test("without a worlds list the page shows the one server, with no id", () => {
