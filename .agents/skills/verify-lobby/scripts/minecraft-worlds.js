@@ -8,7 +8,7 @@ const { liveRun, sleep } = require("./lib/run");
 const { addressOf } = require("./lib/site");
 
 const LONG = "mountains-and-caverns-on-the-eastern-shore.camp.mc.example.test";
-const CASES = ["long", "trouble", "mixed", "unknown", "later", "first", "missing", "access", "slow"];
+const CASES = ["long", "edition", "trouble", "mixed", "unknown", "later", "first", "missing", "access", "slow"];
 
 function board({ worlds }, count, mode) {
   assert.deepEqual(worlds.map((world) => world.id), ["survival", "creative"]);
@@ -24,6 +24,11 @@ function board({ worlds }, count, mode) {
   if (count === 4) adventure.connection = { java: { address: "adventure.mc.example.test" } };
 
   switch (mode) {
+    case "edition":
+      survival.state = "ready";
+      delete survival.connection.bedrock;
+      delete creative.connection.bedrock;
+      break;
     case "access":
       creative.name = "Early answer";
       break;
@@ -61,9 +66,10 @@ async function checkWorlds(page, run, count) {
     const pass = () => page.send("Fetch.continueRequest", { requestId });
     if (request.method !== "GET" || responseStatusCode !== 200) return pass();
     if (request.url === page.origin + "/api/me") {
-      if (mode !== "access") return pass();
+      if (mode !== "access" && mode !== "edition") return pass();
       for (let i = 0; i < 100 && !reads && !failure; i++) await sleep(50);
       assert.equal(reads, 1, "Status must start before identity answers");
+      if (mode === "edition") return pass();
       return page.send("Fetch.fulfillRequest", { requestId, responseCode: 500, body: "" });
     }
     const { body, base64Encoded } = await page.send("Fetch.getResponseBody", { requestId });
@@ -141,6 +147,18 @@ async function checkWorlds(page, run, count) {
         await page.press("Tab");
         const [again] = find(await page.tree(), { role: "button", name: "Copy address, Java, Creative" });
         assert(again?.states.includes("focused"), "The guide should return to the ready address");
+        const [bedrock] = find(tree, { role: "radio", name: "Bedrock" });
+        await page.click(bedrock);
+        await page.settle();
+      }
+      if (mode === "edition") {
+        const [bedrock] = find(tree, { role: "radio", name: "Bedrock" });
+        assert(bedrock.states.includes("checked"));
+        assert.match(snapshot, /status: Survival and Creative are ready\. Only Java addresses are available\./);
+        assert.doesNotMatch(snapshot, /ready to join/i);
+        const [java] = find(tree, { role: "radio", name: "Java Edition" });
+        await page.click(java);
+        await page.settle();
       }
       if (mode === "trouble") {
         assert.match(state.title, /Survival didn’t start/);

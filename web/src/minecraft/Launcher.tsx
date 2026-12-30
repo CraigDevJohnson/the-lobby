@@ -148,7 +148,6 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
   // The device choice, shared by the tabs, each world's values and the steps.
   const { device, defaulted, choose: chooseDevice } = useDevice();
   const selectedDevice = useRef(device);
-  selectedDevice.current = device;
 
   const current = useRef<World[] | null>(null);
   const pending = useRef(requests);
@@ -332,6 +331,7 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
 
   const worlds = view.kind === "worlds" ? view.worlds : null;
   const choose = (next: Device, focus?: boolean) => {
+    selectedDevice.current = next;
     chooseDevice(next, focus);
     if (device !== next && worlds) say(leadText(lead(worlds, next)));
   };

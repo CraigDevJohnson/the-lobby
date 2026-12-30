@@ -39,15 +39,8 @@ function remembered(): Device | null {
   }
 }
 
-// useDevice holds the device choice, which three places follow: the tabs,
-// each world's values and the steps. The remembered choice is read after the
-// first paint, so the prerendered page and the browser agree.
 export function useDevice() {
-  const [device, setDevice] = useState<Device | null>(null);
-  useEffect(() => {
-    const d = remembered();
-    if (d) setDevice(d);
-  }, []);
+  const [device, setDevice] = useState(remembered);
   const choose = useCallback((d: Device, focus = false) => {
     setDevice(d);
     try {
