@@ -90,7 +90,7 @@ test("undrawn worlds on one page never share a flag while there are flags left",
   assert.equal(clash.length, 5);
   const got = variants(clash);
   assert.equal(new Set([...got.values()]).size, 5);
-  // The first keeps its own; a list's order is the backend's, so it is stable.
+  assert.deepEqual(variants([...clash].reverse()), got);
   assert.deepEqual(got.get(clash[0]), VARIANTS[hash(clash[0]) % VARIANTS.length]);
 
   const twelve = variants(ids.slice(0, 12));

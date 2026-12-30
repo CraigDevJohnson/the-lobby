@@ -348,8 +348,6 @@ export function Launcher({ takeFirst, onLost, wave }: { takeFirst?: TakeFirst; o
   const count = worlds?.length ?? 0;
   const columns = Math.ceil(count / Math.ceil(count / 3)) || 1;
   const columnsLeft = columns - ((count - 1) % columns);
-  // A world the page has no drawing for is told apart by its flag, which
-  // comes from its id and from the worlds listed before it.
   const ids = worlds?.map((w) => w.id ?? "").join(" ") ?? "";
   const flags = useMemo(() => variants(ids ? ids.split(" ") : []), [ids]);
 
