@@ -162,12 +162,13 @@ Copy just that key object from the scan to `key.json` in a private editor. Keep 
 ```sh
 aws dynamodb get-item --table-name "$side" --key file://key.json --consistent-read > saved.json 2>/dev/null &&
   aws dynamodb get-item --table-name "$live" --key file://key.json --consistent-read > inspected.json 2>/dev/null &&
-  jq -es '.[0].id as $key | select(.[1].Item.id == $key) |
-    if (.[2] | has("Item") | not) then "missing"
-    elif .[2].Item.id == $key then "present" else empty end' key.json saved.json inspected.json 2>/dev/null
+  jq -e --slurpfile saved saved.json --slurpfile live inspected.json '
+    .id as $key | select($key.S and $saved[0].Item.id == $key) |
+    if ($live[0] | has("Item") | not) then "missing"
+    elif $live[0].Item.id == $key then "present" else empty end' key.json 2>/dev/null
 ```
 
-Expect `missing` in the live table. Only [step 5 for a bad write](#recover-a-lost-table) can make an exception for `present`. Stop if the read disagrees with the inventory.
+Expect `missing` in the live table. Only [step 5 for a bad write](#recover-a-lost-table) can make an exception for `present`. A [GetItem](https://docs.aws.amazon.com/cli/latest/reference/dynamodb/get-item.html) miss can leave an empty file. Stop if the side item is missing, the check prints nothing or the read disagrees with the inventory.
 
 ### Copy a list
 
@@ -198,7 +199,7 @@ Expect `missing` in the live table. Only [step 5 for a bad write](#recover-a-los
    jq '.[0].ConditionCheck.Key' copy.json > member-key.json &&
      aws dynamodb get-item --table-name "$live" --key file://member-key.json --consistent-read \
        --projection-expression 'id,generation,removing' > membership.json 2>/dev/null &&
-     jq --slurpfile saved saved.json '(.Item // {}) |
+     jq -s --slurpfile saved saved.json '(.[0].Item // {}) |
        has("id") and (has("removing") | not) and .generation == $saved[0].Item.owner_generation' membership.json
    ```
 
