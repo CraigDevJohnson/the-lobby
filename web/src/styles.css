@@ -3922,28 +3922,15 @@ label.soccer-game {
   box-shadow: 0 1.25rem 2rem -1.25rem var(--ground-shadow);
 }
 
-.mcg-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem 0.75rem;
+.mcg-world {
   padding: 0.5rem 1.25rem 0.625rem;
   background: var(--navy);
   color: var(--seafoam-light);
-}
-
-.mcg-world {
   font-family: var(--font-display);
   font-size: 1.125rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
-}
-
-.mcg-kind {
-  font-size: 0.875rem;
-  font-weight: 700;
 }
 
 .mcg-body {
@@ -4128,7 +4115,7 @@ label.soccer-game {
 }
 
 @media (max-width: 30rem) {
-  .mcg-bar,
+  .mcg-world,
   .mcg-ranks,
   .mcg-hero,
   .mcg-body {
@@ -4159,6 +4146,14 @@ label.soccer-game {
 
   .mcg-track {
     grid-area: track;
+  }
+}
+
+@media (max-width: 18rem) {
+  .mcg-list > li {
+    grid-template-areas:
+      "place name name"
+      "track track score";
   }
 }
 

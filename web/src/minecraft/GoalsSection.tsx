@@ -160,7 +160,7 @@ function GoalCard({
   if (view.kind === "failed")
     return (
       <article className="mcg" data-world={id} aria-label={`${world.name} family goal`}>
-        <Bar name={world.name} />
+        <h3 className="mcg-world">{world.name}</h3>
         <div className="mcg-body">
           <p role="status">{GOAL_UNREADABLE}</p>
           {retry}
@@ -172,7 +172,7 @@ function GoalCard({
   const { goal, progress } = view;
   return (
     <article className="mcg" data-world={id} aria-labelledby={titleId}>
-      <Bar name={world.name} />
+      <h3 className="mcg-world">{world.name}</h3>
       <div className="mcg-hero">
         <h4 id={titleId} className="mcg-title" tabIndex={-1}>
           {goalTitle(goal.counter, goal.target)}
@@ -197,17 +197,6 @@ function GoalCard({
         </div>
       )}
     </article>
-  );
-}
-
-function Bar({ name }: { name: string }) {
-  return (
-    <div className="mcg-bar">
-      <h3 className="mcg-world">{name}</h3>
-      <span className="mcg-kind" aria-hidden="true">
-        Family goal
-      </span>
-    </div>
   );
 }
 
