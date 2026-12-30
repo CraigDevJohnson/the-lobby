@@ -8,18 +8,16 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { TellSomeone } from "../TellSomeone";
+import { selectForCopy, TellSomeone } from "../TellSomeone";
 import { DeviceGlyph } from "./art";
 import { useRise } from "./BoardMotion";
-import { canTellWorld, javaAddress, segments, worldTellAddress, type World } from "./logic";
+import { canTellWorld, javaAddress, readyFor, segments, worldTellAddress, type Device, type World } from "./logic";
 
 // The joining help (.impeccable/surfaces/route-minecraft.md): an explicit, reversible
 // device choice, each world's connection values for it, and the steps in
 // Minecraft. The Launcher shows the choice across the top of its board, each
 // world's values in that world's column, and the steps under the board.
 // Choosing a device never touches a server.
-
-export type Device = "java" | "bedrock" | "console";
 
 // Each choice says where it plays, so nobody needs to know their edition's
 // name first.
@@ -41,15 +39,8 @@ function remembered(): Device | null {
   }
 }
 
-// useDevice holds the device choice, which three places follow: the tabs,
-// each world's values and the steps. The remembered choice is read after the
-// first paint, so the prerendered page and the browser agree.
 export function useDevice() {
-  const [device, setDevice] = useState<Device>("java");
-  useEffect(() => {
-    const d = remembered();
-    if (d) setDevice(d);
-  }, []);
+  const [device, setDevice] = useState(remembered);
   const choose = useCallback((d: Device, focus = false) => {
     setDevice(d);
     try {
@@ -59,7 +50,7 @@ export function useDevice() {
     }
     if (focus) requestAnimationFrame(() => document.getElementById(`tab-${d}`)?.focus());
   }, []);
-  return { device, choose };
+  return { device: device ?? "java", defaulted: device === null, choose };
 }
 
 type Choose = (d: Device, focus?: boolean) => void;
@@ -70,7 +61,7 @@ type Choose = (d: Device, focus?: boolean) => void;
 // seafoam marker underlines the chosen tab and travels to the next choice,
 // its leading edge first; until the script has measured the tabs, the
 // chosen tab draws its own underline (styles.css).
-export function DeviceTabs({ device, choose }: { device: Device; choose: Choose }) {
+export function DeviceTabs({ device, defaulted, choose }: { device: Device; defaulted: boolean; choose: Choose }) {
   const list = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
   // Where the marker was last sent: under which tab, and its two edges.
@@ -129,7 +120,7 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
     choose(DEVICES[to].id, true);
   };
   return (
-    <div ref={list} className="mc-tabs" role="radiogroup" aria-label="Where you play Minecraft" onKeyDown={onKey}>
+    <div ref={list} className="mc-tabs" role="radiogroup" aria-labelledby="mc-device-question" onKeyDown={onKey}>
       {DEVICES.map((d) => (
         <button
           key={d.id}
@@ -148,6 +139,7 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
             <span className="mc-tab-label">{d.label}</span>
             <span id={`hint-${d.id}`} className="mc-tab-hint">
               {d.hint}
+              {d.id === "java" && <span className="mc-tab-default" aria-hidden={!defaulted}>Default</span>}
             </span>
           </span>
         </button>
@@ -157,20 +149,39 @@ export function DeviceTabs({ device, choose }: { device: Device; choose: Choose 
   );
 }
 
-// What to check before joining, then the steps for the chosen device. Each
-// world's values are with that world, so the steps name no address.
-export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]; device: Device; choose: Choose }) {
+const ADD_SERVER = { java: "Multiplayer → Add Server", bedrock: "Play → Servers → Add Server" };
+
+export function JoinSteps({
+  worlds, device, choose, back,
+}: {
+  worlds: readonly World[];
+  device: Device;
+  choose: Choose;
+  back: ReactNode;
+}) {
   const named = worlds.some((w) => w.id);
-  const anyReady = worlds.some((w) => w.state === "ready");
-  const example = (worlds.find((w) => w.state === "ready") ?? worlds[0])?.name ?? "";
+  const ready = worlds.find((w) => readyFor(w, device));
+  const example = (ready ?? worlds.find((w) => device !== "console" && w.connection[device]))?.name;
   return (
     <>
       <div className="mc-before">
+        <h3>Before you join</h3>
         <p>
-          <strong>Before you join:</strong> sign in to Minecraft with the account Craig added to the{" "}
-          {named ? "worlds" : "server"}, and make sure it’s allowed to play multiplayer. Your Lobby sign-in doesn’t add
-          your Minecraft account.
+          Allow multiplayer on your Minecraft account. Your Lobby sign-in doesn’t add that account to the {named ? "Worlds" : "server"}.
         </p>
+        <p>{named ? "Empty Worlds turn themselves off after a while." : "An empty server turns itself off after a while."}</p>
+        {device !== "console" && (
+          <details className="mc-trouble">
+            <summary>Can’t join?</summary>
+            <p>
+              Check that {named ? "your World" : "the server"} says Ready to join. Use the account Craig added and allow multiplayer.
+              {device === "bedrock"
+                ? " Check that you used the Bedrock address and entered the port separately."
+                : " Check that you used the Java address, including any port after the colon."}{" "}
+              If you still can’t connect, tell Craig which {named ? "World and " : ""}device you tried.
+            </p>
+          </details>
+        )}
         {device !== "console" && (
           <p>
             <strong>Xbox, PlayStation or Switch?</strong>{" "}
@@ -183,21 +194,21 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
 
       <Panel id="java" shown={device}>
         <p id="lead-java" className="mc-guide-lead">
-          {anyReady
+          {ready
             ? "Open Minecraft Java Edition."
-            : `When ${named ? "a world" : "the server"} is ready, open Minecraft Java Edition.`}
+            : `When ${named ? "a World" : "the server"} is ready and has an address, open Minecraft Java Edition.`}
         </p>
         <Steps>
           <li>
             <span>
-              Choose <strong>Multiplayer → Add Server</strong>.
+              Choose <strong>{ADD_SERVER.java}</strong>.
             </span>
           </li>
           <li>
             {named ? (
               <span>
-                Name it after the world, such as {example}, and paste that world’s address into{" "}
-                <strong>Server Address</strong>. Add each world you play the same way, once.
+                Name it after the World{example && `, such as ${example},`} and paste that World’s address into{" "}
+                <strong>Server Address</strong>. Add each World you play the same way, once.
               </span>
             ) : (
               <span>
@@ -211,28 +222,29 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
             </span>
           </li>
         </Steps>
+        {back}
       </Panel>
 
       <Panel id="bedrock" shown={device}>
         <p id="lead-bedrock" className="mc-guide-lead">
-          {anyReady
+          {ready
             ? "Open Minecraft on your computer, phone or tablet."
-            : `When ${named ? "a world" : "the server"} is ready, open Minecraft on your computer, phone or tablet.`}
+            : `When ${named ? "a World" : "the server"} is ready and has an address, open Minecraft on your computer, phone or tablet.`}
         </p>
         <Steps>
           <li>
             <span>
-              Choose <strong>Play → Servers → Add Server</strong>.
+              Choose <strong>{ADD_SERVER.bedrock}</strong>.
             </span>
           </li>
           <li>
             {named ? (
               <span>
-                Give it the world’s name, such as {example}, then enter that world’s address and port. Add each world
+                Give it the World’s name{example && `, such as ${example}`}, then enter that World’s address and port. Add each World
                 you play the same way, once.
               </span>
             ) : (
-              <span>Give it a name, such as {example}, then enter the address and port shown here.</span>
+              <span>Give it a name{example && `, such as ${example}`}, then enter the address and port shown here.</span>
             )}
           </li>
           <li>
@@ -241,6 +253,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
             </span>
           </li>
         </Steps>
+        {back}
       </Panel>
 
       <Panel id="console" shown={device}>
@@ -251,7 +264,7 @@ export function JoinSteps({ worlds, device, choose }: { worlds: readonly World[]
             tablets, so the Bedrock steps don’t work there.
           </p>
           <p className="mc-unconfirmed">
-            Joining {named ? "these worlds" : "this server"} from your console hasn’t been confirmed yet.
+            Joining {named ? "these Worlds" : "this server"} from your console hasn’t been confirmed yet.
           </p>
           <p>
             For now, play from a computer, phone or tablet with the Java Edition or Bedrock steps. Your console may also
@@ -318,41 +331,44 @@ export function WorldValues({
         : [];
   const key = `${world.id ?? ""}:${device}:${values.map((v) => v.value ?? "").join(" ")}`;
   const { outcome, copy, texts } = useCopy(key, onCopied);
-  const tell = canTellWorld(world.state);
+  const tell = canTellWorld(world);
   const tellAddr = worldTellAddress(world.connection, device);
   const tellControl = tell && (
-    <TellSomeone
-      key={key}
-      className="mc-tell"
-      target={{ kind: "world", name, address: tellAddr }}
-      pagePath="/minecraft"
-      context={name}
-    />
+    <div className="mc-tell">
+      <h3>Tell someone {name ?? "the server"} is up</h3>
+      <TellSomeone
+        key={key}
+        target={{ kind: "world", name, address: tellAddr }}
+        pagePath="/minecraft"
+        context={name}
+      />
+    </div>
   );
   // Copy address rises onto its coral base as its world turns ready while
   // the page is open: the custard has moved from Start to here.
   const custard = useRef<HTMLButtonElement>(null);
   useRise(custard, ready);
 
-  if (device === "console")
-    return (
-      <div className="mc-join-values">
-        <p className="mc-value-missing">No console address yet. See Console help below.</p>
-        {tellControl}
-      </div>
-    );
+  if (device === "console") return tellControl;
 
-  const has = values.some((v) => v.value);
+  const has = Boolean(values[0]?.value);
+  const missing = world.connection.java
+    ? "Choose Java Edition for its address."
+    : world.connection.bedrock
+      ? "Choose Bedrock for its address and port."
+      : "Connection details unavailable";
   return (
-    <div className="mc-join-values">
+    <div className="mc-join-values" data-setup={!ready || undefined}>
       {values.map((v) => {
+        if (!has && v !== values[0]) return null;
         const where = `${world.id ?? ""}:${v.label}`;
         return (
           <div key={v.label} className="mc-value">
             <p className="mc-value-label">
               {v.label}
-              {has && joinAfter && v === values[0] && (
-                <span className="mc-value-when">Join after it’s ready</span>
+              {has && v === values[1] && <span className="mc-value-when">Note the port too. Copy address leaves it out.</span>}
+              {has && !ready && v === values[0] && (
+                <span className="mc-value-when">{joinAfter ? "Join after it’s ready" : "Save for later"}</span>
               )}
             </p>
             {v.value ? (
@@ -386,7 +402,7 @@ export function WorldValues({
                 </button>
               </div>
             ) : (
-              <p className="mc-value-missing">Connection details unavailable</p>
+              <p className="mc-value-missing">{missing}</p>
             )}
           </div>
         );
@@ -397,13 +413,21 @@ export function WorldValues({
         {outcome && (
           <span
             className="mc-said"
-            data-lasts={outcome.lasts ? "" : undefined}
+            data-lasts={outcome.manual ? "" : undefined}
             style={{ "--said-for": `${COPIED_FOR_MS}ms` } as CSSProperties}
           >
             {outcome.text}
           </span>
         )}
       </p>
+      {ready && has && (
+        <div>
+          <p className="mc-next-step">In Minecraft, choose <strong>{ADD_SERVER[device]}</strong>.</p>
+          <a href="#join-title" className="mc-join-link">
+            How to join with {device === "java" ? "Java Edition" : "Bedrock"}
+          </a>
+        </div>
+      )}
       {tellControl}
     </div>
   );
@@ -434,10 +458,8 @@ type Copyable = {
   press: boolean;
 };
 
-// Copied says so for a few seconds; a copy that had to be done by hand
-// keeps its instruction until the next copy.
 const COPIED_FOR_MS = 4000;
-type Outcome = { text: string; lasts: boolean } | null;
+type Outcome = { text: string; manual?: string } | null;
 
 // useCopy copies a value and says how it went. New values (key) start
 // without old feedback. Copying never claims to reach another device; when
@@ -454,7 +476,12 @@ function useCopy(key: string, onCopied?: () => void) {
     setOutcome(null);
   }
   useEffect(() => {
-    if (!outcome || outcome.lasts) return;
+    if (!outcome) return;
+    if (outcome.manual) {
+      const value = texts.current.get(outcome.manual);
+      if (value) return selectForCopy(value, () => setOutcome(null));
+      return;
+    }
     const t = window.setTimeout(() => setOutcome(null), COPIED_FOR_MS);
     return () => window.clearTimeout(t);
   }, [outcome]);
@@ -463,18 +490,11 @@ function useCopy(key: string, onCopied?: () => void) {
     setOutcome(null);
     try {
       await navigator.clipboard.writeText(value);
-      setOutcome({ text: copied, lasts: false });
+      setOutcome({ text: copied });
       if (press) onCopied?.();
     } catch {
-      const el = texts.current.get(where);
-      const sel = window.getSelection();
-      if (el && sel) {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        sel.removeAllRanges();
-        sel.addRange(range);
-      }
-      setOutcome({ text: "Copying didn’t work here. It’s selected above: copy it yourself.", lasts: true });
+      if (texts.current.get(where)?.textContent === value)
+        setOutcome({ text: "Copying didn’t work here. It’s selected above: copy it yourself.", manual: where });
     }
   };
   return { outcome, copy, texts };

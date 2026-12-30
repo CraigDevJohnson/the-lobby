@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- Minecraft opens with ready Worlds first. **Copy address** and a link to the steps for your device appear above **Stop**. If an address is missing, the page says so (#348).
 - Visitors who open a Cabinet, Lobby Admin or Your devices on a phone no longer see the page jump up when the site checks sign-in (#384).
 - Minecraft Launcher is now called **Minecraft** on its page, in The VIP Lobby, in Lobby Admin and in invites. Lines on the Admin tab point to **the Worlds tab** (#346).
 - Wish Lists now has a table of presents and a gift tag for each wish. A tilted **Purchased** stamp and a dashed tag for holds help shoppers tell them apart (#351).

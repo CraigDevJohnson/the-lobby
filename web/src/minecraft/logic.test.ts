@@ -4,6 +4,7 @@ import {
   allUnconfirmed,
   announcement,
   announcements,
+  boardOrder,
   canStart,
   canStop,
   canTellWorld,
@@ -21,6 +22,7 @@ import {
   pollDelay,
   refusalMessage,
   segments,
+  spokenState,
   STATES,
   unconfirmed,
   UNNAMED,
@@ -67,7 +69,7 @@ test("only the ready world with an idle stop reports its approximate local time"
     worlds: [{ ...ready, idle_stop_at: local.toISOString() }, { id: "survival", state: "ready" }],
   })!;
   assert.equal(worlds[0].idleStopAt, local.getTime());
-  assert.equal(describe(worlds[0]).idleMessage, "Nobody's playing. It turns itself off around 7:40 PM.");
+  assert.equal(describe(worlds[0]).idleMessage, "Nobody’s playing. It turns itself off around 7:40 PM.");
   assert.equal(describe(worlds[1]).idleMessage, undefined);
   assert.equal(allUnconfirmed(worlds)[0].idleStopAt, undefined);
   assert.equal(parseWorlds({ worlds: [ready] })![0].idleStopAt, undefined);
@@ -88,7 +90,7 @@ test("a UTC estimate uses the viewer's clock even when the calendar day differs"
   try {
     process.env.TZ = "America/Boise";
     const status = parseStatus({ state: "ready", idle_stop_at: "2030-01-16t02:40:00z" })!;
-    assert.equal(describe(status).idleMessage, "Nobody's playing. It turns itself off around 7:40 PM.");
+    assert.equal(describe(status).idleMessage, "Nobody’s playing. It turns itself off around 7:40 PM.");
   } finally {
     if (previous === undefined) delete process.env.TZ;
     else process.env.TZ = previous;
@@ -136,8 +138,14 @@ test("javaAddress adds a port only when there is one", () => {
   assert.equal(javaAddress({ address: "2001:db8::1", port: 25570 }), "[2001:db8::1]:25570");
 });
 
-test("only a ready World can be announced", () => {
-  assert.deepEqual(STATES.filter(canTellWorld), ["ready"]);
+test("Tell someone waits for both a ready World and a connection", () => {
+  const connection = { java: { address: "camp.example.test" } };
+  const withAddress = STATES.filter((state) => canTellWorld({ state, name: "Camp", connection }));
+  assert.deepEqual(withAddress, ["ready"]);
+  assert.equal(canTellWorld({ state: "ready", name: "Camp", connection: {} }), false);
+  assert.equal(canTellWorld({
+    state: "ready", name: "Camp", connection: { bedrock: { address: "camp.example.test", port: 19132 } },
+  }), true);
 });
 
 test("a World message can include only the selected device's connection details", () => {
@@ -187,7 +195,7 @@ test("a refusal says what is in the way, never how many are playing", () => {
 });
 
 test("announcements speak changes only", () => {
-  const ready = parseStatus({ state: "ready" })!;
+  const ready = parseStatus({ state: "ready", connection: conn("ready.example.test") })!;
   assert.equal(announcement("starting", ready), "The server is ready to join.");
   assert.equal(announcement("ready", ready), "");
   assert.equal(announcement(undefined, parseStatus({ state: "stopped" })!), "");
@@ -195,7 +203,7 @@ test("announcements speak changes only", () => {
 
 test("lead says what to do now, and admits when there is no address to join with", () => {
   const conn = { java: { address: "mc.example.net" } };
-  assert.equal(leadText(lead(null)), "Each world’s status, and how to join it from Minecraft.");
+  assert.equal(leadText(lead(null)), "Each World’s status, and how to join it from Minecraft.");
   assert.equal(leadText(lead([{ name: "s", state: "stopped", connection: conn }])), "Start the server, then join from Minecraft.");
   assert.equal(
     leadText(lead([{ name: "s", state: "ready", connection: conn }])),
@@ -227,8 +235,9 @@ test("pageTitle puts the server's state first", () => {
   assert.equal(pageTitle(null), "Minecraft · The Lobby");
   assert.equal(
     pageTitle([{ name: "s", state: "ready", connection: {} }]),
-    "Ready to join · Minecraft · The Lobby",
+    "Ready · Minecraft · The Lobby",
   );
+  assert.equal(pageTitle([{ name: "s", state: "ready", connection: conn("one.example.test") }]), "Ready to join · Minecraft · The Lobby");
 });
 
 test("segments break a value only after its dots and colons, and lose nothing", () => {
@@ -263,6 +272,24 @@ test("parseWorlds keeps every world, in the backend's order, with its own addres
     ],
   );
   assert.deepEqual(worlds.map(worldKey), ["survival", "creative", "adventure"]);
+});
+
+test("open with ready Worlds first, then keep controls in place as states change", () => {
+  const first = boardOrder(parseWorlds(listed)!, null);
+  assert.deepEqual(first.map(worldKey), ["creative", "survival", "adventure"]);
+  const next = parseWorlds({
+    worlds: [
+      { id: "adventure", name: "Adventure", state: "ready" },
+      { id: "survival", name: "Survival", state: "starting" },
+      { id: "creative", name: "Creative", state: "unknown" },
+      { id: "camp", name: "Camp", state: "ready" },
+    ],
+  })!;
+  const polled = boardOrder(next, first);
+  assert.deepEqual(polled.map(worldKey), ["creative", "survival", "adventure", "camp"]);
+  assert.deepEqual(polled.map((w) => w.state), ["unknown", "starting", "ready", "ready"]);
+  assert.deepEqual(boardOrder(next.slice(0, 2), polled).map(worldKey), ["survival", "adventure"]);
+  assert.deepEqual(boardOrder(next, null).map(worldKey), ["adventure", "camp", "survival", "creative"]);
 });
 
 test("without a worlds list the page shows the one server, with no id", () => {
@@ -316,13 +343,13 @@ test("a world's card speaks of the world by name, the one server as the server",
     describe(unknown, "Creative").message,
     "We can’t confirm Creative’s status. Last known: stopped, not confirmed now.",
   );
-  assert.equal(announcement("starting", { ...ready, state: "ready" }, "Creative"), "Creative is ready to join.");
+  assert.equal(announcement("starting", { ...ready, state: "ready" }, "Creative"), "Creative is up, but there’s no address yet.");
   assert.equal(announcement("ready", { ...ready, state: "stopped" }, "Creative"), "Creative has stopped.");
   assert.equal(
     refusalMessage({ code: "players_online" }, "Creative"),
     "Someone is still playing in Creative. Ask them to leave first.",
   );
-  assert.match(refusalMessage({ code: "unknown_world" }), /doesn’t have this world any more/);
+  assert.match(refusalMessage({ code: "unknown_world" }), /doesn’t have this World any more/);
 });
 
 test("the page asks often while any world is on its way somewhere", () => {
@@ -356,9 +383,80 @@ test("with several worlds, the lead and the tab title name the ones that are up"
   assert.equal(leadText(lead(noneUp)), "Get set up to join while Adventure starts.");
   assert.equal(pageTitle(noneUp), "Adventure starting · Minecraft · The Lobby");
   const allStopped = worlds.map((w) => ({ ...w, state: "stopped" as const }));
-  assert.equal(leadText(lead(allStopped)), "Each world runs on its own. Start the one you want, then join it from Minecraft.");
+  assert.equal(leadText(lead(allStopped)), "Each World runs on its own. Start the one you want, then join it from Minecraft.");
   assert.equal(pageTitle(allStopped), "Minecraft · The Lobby");
-  assert.equal(leadText(lead(allUnconfirmed(worlds))), "Check the worlds’ status before starting one or joining.");
+  assert.equal(leadText(lead(allUnconfirmed(worlds))), "Check the Worlds’ status before starting one or joining.");
+});
+
+test("a named World can be ready without an address, even when nothing can start", () => {
+  const worlds = [
+    { id: "survival", name: "Survival", state: "stopping" },
+    { id: "creative", name: "Creative", state: "ready" },
+    { id: "adventure", name: "Adventure", state: "maintenance" },
+    { id: "camp", name: "Camp", state: "maintenance" },
+  ];
+  for (const count of [3, 4]) {
+    const board = parseWorlds({ worlds: worlds.slice(0, count) })!;
+    assert.equal(pageTitle(board), "Creative is ready · Minecraft · The Lobby");
+    assert.deepEqual(lead(board), ["Creative is up, but there’s no address yet."]);
+    assert.equal(leadText(lead(board.filter((w) => w.id !== "creative"))), "No World can start right now. This page keeps checking.");
+  }
+});
+
+test("only offer an address the selected device can use", () => {
+  const creative: World = {
+    id: "creative", name: "Creative", state: "ready",
+    connection: { bedrock: { address: "creative.example.test", port: 19132 } },
+  };
+  assert.deepEqual(lead([creative], "java"), ["Creative is up. Only the Bedrock address is available."]);
+  assert.equal(describe(creative, "Creative", "java").label, "Ready");
+  assert.equal(describe(creative, "Creative", "bedrock").label, "Ready to join");
+  assert.equal(describe(creative, "Creative", "console").label, "Ready");
+  assert.equal(announcement("starting", creative, creative.name, "java"), "Creative is ready. Only the Bedrock address is available.");
+  assert.equal(announcement("starting", creative, creative.name, "bedrock"), "Creative is ready to join.");
+  assert.equal(announcement("starting", creative, creative.name, "console"), "Creative is ready.");
+  assert.equal(pageTitle([{ ...creative, id: undefined }], "java"), "Ready · Minecraft · The Lobby");
+  assert.equal(pageTitle([{ ...creative, id: undefined }], "bedrock"), "Ready to join · Minecraft · The Lobby");
+  assert.match(leadText(lead([creative], "bedrock")), /Copy its address/);
+  assert.doesNotMatch(leadText(lead([creative], "console")), /[Cc]opy|Start /);
+  const java = { ...creative, connection: { java: { address: "creative.example.test" } } };
+  assert.match(leadText(lead([java], "bedrock")), /Only the Java address/);
+  const camp = { ...creative, id: "camp", name: "Camp" };
+  assert.equal(leadText(lead([creative, camp], "java")), "Creative and Camp are up. Only Bedrock addresses are available.");
+  assert.doesNotMatch(leadText(lead([creative, { ...camp, connection: {} }], "java")), /Only Bedrock/);
+  assert.equal(announcements([
+    { before: "starting", after: creative, world: "Creative" },
+    { before: "starting", after: java, world: "Camp" },
+  ], "java"), "Creative is ready. Only the Bedrock address is available. Camp is ready to join.");
+  assert.equal(announcements([
+    { before: "starting", after: java, world: "Creative" },
+    { before: "starting", after: java, world: "Camp" },
+  ], "bedrock"), "Creative and Camp are ready. Only Java addresses are available.");
+  assert.match(leadText(lead([java, { ...creative, id: "camp", name: "Camp" }], "bedrock")), /^Camp is up/);
+  assert.doesNotMatch(leadText(lead([{ ...creative, id: undefined }], "java")), /Copy/);
+});
+
+test("a failed start stays in the lead and title alongside ready and starting Worlds", () => {
+  const worlds = parseWorlds(listed)!.map((w) => w.id === "survival" ? { ...w, state: "failed" as const } : w);
+  for (const summary of [leadText(lead(worlds)), pageTitle(worlds)]) {
+    assert.match(summary, /Survival didn’t start/);
+    assert.match(summary, /Adventure (is )?starting/);
+    assert.match(summary, /Creative is (up|ready)/);
+  }
+  assert.match(leadText(lead(worlds, "console")), /Survival didn’t start/);
+  const retry = worlds.map((w) => w.id === "survival" ? { ...w, state: "starting" as const } : w);
+  assert.doesNotMatch(leadText(lead(retry)) + pageTitle(retry), /didn’t start/);
+});
+
+test("waits describe what the page can confirm without claiming completion", () => {
+  const starting = describe({ name: "Camp", state: "starting", connection: {} });
+  assert.match(starting.message, /few minutes/);
+  assert.match(starting.message, /page and the tab title/);
+  assert.equal(starting.label, "Starting");
+  const stopping = describe({ name: "Camp", state: "stopping", connection: {} });
+  assert.match(stopping.message, /about ten minutes/);
+  assert.match(stopping.message, /once it has stopped/);
+  assert.equal(stopping.label, "Stopping");
 });
 
 test("a world starting beside a ready one is still named in the lead and the tab title", () => {
@@ -420,7 +518,21 @@ test("names lists worlds in prose", () => {
   assert.equal(names([{ name: "Survival" }, { name: "Creative" }, { name: "Adventure" }]), "Survival, Creative and Adventure");
 });
 
-const as = (state: ServerState) => parseStatus({ state })!;
+const as = (state: ServerState) => parseStatus({ state, connection: conn("ready.example.test") })!;
+
+test("a missing address is not announced as joinable alongside other ready Worlds", () => {
+  const missing = parseStatus({ state: "ready" })!;
+  assert.equal(announcement(spokenState(missing), missing, "Creative"), "");
+  assert.equal(announcement(spokenState(missing), as("ready"), "Creative"), "Creative is ready to join.");
+  assert.equal(
+    announcements([
+      { before: "starting", after: as("ready"), world: "Survival" },
+      { before: "starting", after: missing, world: "Creative" },
+      { before: "starting", after: missing, world: "Adventure" },
+    ]),
+    "Survival is ready to join. Creative and Adventure are up, but there are no addresses yet.",
+  );
+});
 
 test("a blip that leaves every world unconfirmed is said once", () => {
   const before = parseWorlds(listed)!;

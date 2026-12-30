@@ -147,6 +147,30 @@ test("the control starts with a live region, an unchecked address option and the
   assert.doesNotMatch(table, /checkbox|Include the address/);
 });
 
+test("troubleshooting separates the edition check from the next step", async () => {
+  const { module } = await runnerImport(import.meta.dirname + "/minecraft/Join.tsx");
+  for (const device of ["java", "bedrock"]) {
+    const html = renderToStaticMarkup(createElement(module.JoinSteps, {
+      worlds: [{ id: "camp", name: "Camp", state: "ready", connection: {} }],
+      device,
+      choose: () => {},
+      back: null,
+    }));
+    assert.match(html, device === "java" ? /colon\. If you still/ : /separately\. If you still/);
+  }
+});
+
+test("Bedrock instructions for a single Java-only server omit the example", async () => {
+  const { module } = await runnerImport(import.meta.dirname + "/minecraft/Join.tsx");
+  const html = renderToStaticMarkup(createElement(module.JoinSteps, {
+    worlds: [{ name: "Hearth", state: "ready", connection: { java: { address: "hearth.example.test" } } }],
+    device: "bedrock",
+    choose: () => {},
+  }));
+  assert.match(html, /Give it a name, then enter the address and port/);
+  assert.doesNotMatch(html, /such as/);
+});
+
 test("only ready Worlds offer a message on each device, with no address option on consoles", async () => {
   const { module } = await runnerImport(import.meta.dirname + "/minecraft/Join.tsx");
   const connection = { java: { address: "play.test" }, bedrock: { address: "play.test", port: 19132 } };
@@ -157,7 +181,9 @@ test("only ready Worlds offer a message on each device, with no address option o
       device,
     }));
     const ready = render("ready");
+    assert.match(ready, /<h3>Tell someone Creative is up<\/h3>/);
     assert.match(ready, /aria-label="Copy message, Creative"/);
+    assert.equal(ready.includes('href="#join-title"'), device !== "console");
     assert.equal(ready.includes('aria-label="Include the address, Creative"'), device !== "console");
     for (const state of ["stopped", "starting", "stopping", "maintenance", "failed", "unknown"]) {
       assert.doesNotMatch(render(state), /Tell someone|Copy message|Include the address/);

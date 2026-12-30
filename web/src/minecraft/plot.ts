@@ -70,14 +70,10 @@ export function hash(id: string): number {
   return h >>> 0;
 }
 
-// variants gives every undrawn world in a list its variant, by id. Each
-// starts from its id's own and steps on past any an earlier world in the
-// list has taken, so two worlds on one page never share a flag while there
-// are flags left.
 export function variants(ids: readonly (string | undefined)[]): Map<string, Variant> {
   const out = new Map<string, Variant>();
   const taken = new Set<number>();
-  for (const id of ids) {
+  for (const id of [...ids].sort()) {
     if (id === undefined || artFor(id) !== "block" || out.has(id)) continue;
     let n = hash(id) % VARIANTS.length;
     for (let step = 0; step < VARIANTS.length && taken.has(n); step++) n = (n + 1) % VARIANTS.length;
