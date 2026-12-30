@@ -145,8 +145,8 @@ export function DeviceTabs({ device, defaulted, choose }: { device: Device; defa
           <span className="mc-tab-text">
             <span className="mc-tab-label">{d.label}</span>
             <span id={`hint-${d.id}`} className="mc-tab-hint">
-              {defaulted && d.id === "java" && "Default · "}
               {d.hint}
+              {d.id === "java" && <span className="mc-tab-default" aria-hidden={!defaulted}>Default</span>}
             </span>
           </span>
         </button>

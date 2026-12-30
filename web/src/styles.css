@@ -4615,6 +4615,15 @@ label.soccer-game {
   text-wrap: balance;
 }
 
+.mc-tab-default {
+  margin-inline-start: 0.625rem;
+  font-weight: 800;
+}
+
+.mc-tab-default[aria-hidden="true"] {
+  visibility: hidden;
+}
+
 /* On a narrow board the tabs share the bar evenly, each glyph over its
    name and hint. */
 @container (max-width: 40rem) {
@@ -4632,6 +4641,11 @@ label.soccer-game {
   .mc-tab-label {
     font-size: 1rem;
     text-wrap: balance;
+  }
+
+  .mc-tab-default {
+    display: block;
+    margin-inline-start: 0;
   }
 
   /* The last tab has no neighbour after it, so its words may use half of
