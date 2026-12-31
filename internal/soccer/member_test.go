@@ -37,13 +37,14 @@ type fakeLeague struct {
 	status int               // POST /feeds answers this instead, when set
 	feed   string            // the calendar POST /feeds answers, when set
 	during func()            // runs while POST /feeds is answering, when set
-	events []map[string]any  // what POST /events answers
+	events []map[string]any  // what POST /events answers, and POST /feeds when asked for google_events
 	asked  []string          // bodies POST /events and POST /calendar received
 	file   string            // the calendar file POST /calendar answers
 	noFile int               // POST /calendar answers this instead, when set
 	noLink int               // POST /links and a Session link's fetch answer this instead, when set
 
-	overrideFeedOrGames func(w http.ResponseWriter, path string) (handled bool)
+	requests     []string
+	overrideFeed func(w http.ResponseWriter) (handled bool)
 }
 
 // tooMany answers as the backend does when a request holds more than most.
@@ -69,6 +70,7 @@ func tooManyIn(w http.ResponseWriter, body []byte) bool {
 func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.requests = append(f.requests, r.Method+" "+r.URL.Path)
 	w.Header().Set("Content-Type", "application/json")
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/schedule":
@@ -98,7 +100,7 @@ func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && (r.URL.Path == "/events" || r.URL.Path == "/calendar"):
 		b, _ := io.ReadAll(r.Body)
 		f.asked = append(f.asked, string(b))
-		if tooManyIn(w, b) || f.overrideFeedOrGames != nil && f.overrideFeedOrGames(w, r.URL.Path) {
+		if tooManyIn(w, b) {
 			return
 		}
 		if r.URL.Path == "/events" {
@@ -127,7 +129,7 @@ func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && r.URL.Path == "/feeds":
 		b, _ := io.ReadAll(r.Body)
 		f.feeds = append(f.feeds, string(b))
-		if f.overrideFeedOrGames != nil && f.overrideFeedOrGames(w, r.URL.Path) {
+		if f.overrideFeed != nil && f.overrideFeed(w) {
 			return
 		}
 		if f.status != 0 {
@@ -138,7 +140,10 @@ func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.during != nil {
 			f.during()
 		}
-		var in struct{ Teams [][]string }
+		var in struct {
+			Teams        [][]string
+			GoogleEvents bool `json:"google_events"`
+		}
 		_ = json.Unmarshal(b, &in)
 		if tooMany(w, len(in.Teams), 10, "Remembered teams") {
 			return
@@ -155,7 +160,11 @@ func (f *fakeLeague) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.feed != "" {
 			calendar = f.feed
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"calendar": calendar, "teams": in.Teams})
+		answer := map[string]any{"calendar": calendar, "teams": in.Teams}
+		if in.GoogleEvents {
+			answer["google_events"] = append([]map[string]any{}, f.events...)
+		}
+		_ = json.NewEncoder(w).Encode(answer)
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}

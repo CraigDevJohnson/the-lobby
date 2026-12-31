@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	_ "time/tzdata" // Load Denver time even on hosts without a zone database.
 
 	"github.com/CraigDevJohnson/the-lobby/internal/google"
 	"github.com/CraigDevJohnson/the-lobby/internal/icloud"
@@ -44,10 +45,22 @@ const (
 	outOfTime   = "out of time"
 )
 
+var dailyCutoff = time.Now
+
+var denver = func() *time.Location {
+	loc, err := time.LoadLocation("America/Denver")
+	if err != nil {
+		panic(err)
+	}
+	return loc
+}()
+
 type dailyRun struct {
-	t        *Tool
-	ctx      context.Context
-	provider string
+	t                *Tool
+	ctx              context.Context
+	provider         string
+	cutoff           time.Time
+	wantGoogleEvents bool
 
 	members, added, already, failed, skipped, switchedOff int
 	moved, missing, emailed, notified                     int
@@ -96,12 +109,12 @@ type dailyWriter[E any] struct {
 }
 
 type dailyCalendar[E any] struct {
-	email    string
-	history  dailyHistory
-	upcoming func(dailySelection, []icloud.Event) ([]dailyEvent[E], error)
-	current  func() (bool, error)
-	open     func() (dailyWriter[E], error)
-	save     func(context.Context, dailyHistory) error
+	email   string
+	history dailyHistory
+	convert func(chosen []icloud.Event, googleEvents json.RawMessage) ([]dailyEvent[E], error)
+	current func() (bool, error)
+	open    func() (dailyWriter[E], error)
+	save    func(context.Context, dailyHistory) error
 	// untold reads whether the live connection is still this one, with its
 	// Member still to be told that the update stopped. told clears that.
 	untold func() (bool, error)
@@ -139,20 +152,28 @@ func updateDaily[E any](d *dailyRun, cal dailyCalendar[E]) {
 		d.feedFailed(err)
 		return
 	}
-	selection := dailySelection{TeamIDs: slices.Concat(f.Teams...), Since: time.Now().UTC()}
-	var notices []icloud.Event
+	var chosen, notices []icloud.Event
 	held := make(map[string]bool, len(all))
 	for _, ev := range all {
 		held[ev.UID] = true
 		if strings.HasPrefix(ev.UID, sessionOverUID) {
 			notices = append(notices, ev)
-		} else if at, tracked := cal.history.times[ev.UID]; tracked && at != (store.GameTime{Start: ev.Start, Field: ev.Field}) {
-			// A game moved earlier may already have started. Include its ID so
-			// the copy still at the old time is corrected on this run.
-			selection.Included = append(selection.Included, ev.GameID())
+			continue
+		}
+		// A game moved earlier may already have started. Choose it too, so
+		// the copy still at the old time is corrected on this run.
+		at, tracked := cal.history.times[ev.UID]
+		moved := tracked && at != (store.GameTime{Start: ev.Start, Field: ev.Field})
+		start, err := time.ParseInLocation("20060102T150405", ev.Start, denver)
+		if err != nil {
+			d.feedFailed(errors.New("invalid game start in the daily feed"))
+			return
+		}
+		if moved || !start.Before(d.cutoff) {
+			chosen = append(chosen, ev)
 		}
 	}
-	games, err := cal.upcoming(selection, notices)
+	events, err := cal.convert(append(chosen, notices...), f.GoogleEvents)
 	if err != nil {
 		d.feedFailed(err)
 		return
@@ -166,7 +187,7 @@ func updateDaily[E any](d *dailyRun, cal dailyCalendar[E]) {
 	}
 	d.consecutive503 = 0
 	// The two provider tasks can follow the same Team concurrently. Use the
-	// persisted selection after both league reads so either task can proceed
+	// persisted selection after the league read so either task can proceed
 	// with an identical follow, and a Member's edit wins over a stale feed.
 	live, err := t.Store.GetSoccer(ctx, cal.email)
 	if err != nil || !sameTeamIDs(live.Teams, f.Teams) {
@@ -186,7 +207,7 @@ func updateDaily[E any](d *dailyRun, cal dailyCalendar[E]) {
 		}
 	}
 	var fresh, moved []dailyEvent[E]
-	for _, ev := range games {
+	for _, ev := range events {
 		at, timed := now.times[ev.uid]
 		switch {
 		case !slices.Contains(now.written, ev.uid):
@@ -377,13 +398,6 @@ func sameTeamIDs(teams []store.RememberedTeam, ids [][]string) bool {
 	return true
 }
 
-// Both backend formats accept the same cutoff, followed Teams and exceptions.
-type dailySelection struct {
-	TeamIDs  []string  `json:"team_ids"`
-	Since    time.Time `json:"since"`
-	Included []string  `json:"included,omitempty"`
-}
-
 func dailyRequestError(err error) backendRequestError {
 	if safe, ok := err.(backendRequestError); ok {
 		return safe
@@ -392,7 +406,7 @@ func dailyRequestError(err error) backendRequestError {
 }
 
 func (d *dailyRun) feed(s store.Soccer) (feedAnswer, error) {
-	res, err := d.t.requestFeed(new(http.Request).WithContext(d.ctx), s)
+	res, err := d.t.requestFeed(new(http.Request).WithContext(d.ctx), s, d.wantGoogleEvents)
 	if err != nil {
 		return feedAnswer{}, dailyRequestError(err)
 	}
@@ -401,30 +415,6 @@ func (d *dailyRun) feed(s store.Soccer) (feedAnswer, error) {
 		return feedAnswer{}, backendStatus(res.StatusCode)
 	}
 	return readFeed(res, s)
-}
-
-func (d *dailyRun) upcoming(path string, selection dailySelection) ([]byte, error) {
-	body, err := json.Marshal(selection)
-	if err != nil {
-		return nil, err
-	}
-	res, err := d.t.do(new(http.Request).WithContext(d.ctx), http.MethodPost, path, body)
-	if err != nil {
-		return nil, dailyRequestError(err)
-	}
-	defer res.Body.Close()
-	switch res.StatusCode {
-	case http.StatusNotFound:
-		return nil, nil
-	case http.StatusOK:
-		games, err := read(res)
-		if err != nil {
-			return nil, errors.New("could not read upcoming games")
-		}
-		return games, nil
-	default:
-		return nil, backendStatus(res.StatusCode)
-	}
 }
 
 type backendStatus int

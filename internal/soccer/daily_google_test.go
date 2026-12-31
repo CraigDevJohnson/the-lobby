@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +17,7 @@ import (
 
 func googleDailySite(t *testing.T) (*memberSite, *fakeGoogle) {
 	t.Helper()
+	runsAt(t, dayBefore)
 	m, g := newGoogleSite(t)
 	connect(t, m, same)
 	m.mine(t, http.MethodPost, "/api/soccer/me/teams", `{"team_ids":["111111"]}`)
@@ -32,26 +35,29 @@ func googleGames(t *testing.T, m *memberSite, games ...game) {
 	m.lists(games...)
 	m.league.events = nil
 	for _, game := range games {
-		at := game.at()
-		start, err := time.ParseInLocation("20060102T150405", at.Start, time.FixedZone("MST", -7*3600))
-		if err != nil {
-			t.Fatal(err)
-		}
-		m.league.events = append(m.league.events, map[string]any{
-			"id": game.id, "summary": "ROVERS vs OWLS - " + at.Field,
-			"description": at.Field + "\nROVERS vs OWLS", "status": "confirmed",
-			"start":              map[string]string{"dateTime": start.Format(time.RFC3339), "timeZone": "America/Denver"},
-			"end":                map[string]string{"dateTime": start.Add(45 * time.Minute).Format(time.RFC3339), "timeZone": "America/Denver"},
-			"extendedProperties": map[string]any{"private": map[string]string{"game_id": game.id}},
-		})
+		m.league.events = append(m.league.events, googleBody(t, game))
+	}
+}
+
+func googleBody(t *testing.T, g game) map[string]any {
+	t.Helper()
+	at := g.at()
+	start, err := time.ParseInLocation("20060102T150405", at.Start, denver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]any{
+		"id": g.id, "summary": "ROVERS vs OWLS - " + at.Field,
+		"description": at.Field + "\nROVERS vs OWLS", "status": "confirmed",
+		"start":              map[string]string{"dateTime": start.Format(time.RFC3339), "timeZone": "America/Denver"},
+		"end":                map[string]string{"dateTime": start.Add(45 * time.Minute).Format(time.RFC3339), "timeZone": "America/Denver"},
+		"extendedProperties": map[string]any{"private": map[string]string{"game_id": g.id}},
 	}
 }
 
 func runGoogle(t *testing.T, m *memberSite) store.Google {
 	t.Helper()
-	if err := m.tool.DailyGoogle(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	m.runWithFeedsOnly(t, m.tool.DailyGoogle)
 	got, err := m.store.GetGoogle(t.Context(), memberEmail)
 	if err != nil {
 		t.Fatal(err)
@@ -75,25 +81,17 @@ func TestDailyGoogleFollowsRememberedTeamAndMovesItsCopiedGame(t *testing.T) {
 	}
 	calls := g.calls
 	runGoogle(t, m)
-	if g.calls != calls || len(m.mail.sent) != 0 || len(m.league.feeds) != 2 || m.league.feeds[1] != `{"teams":[["311111","111111"]]}` {
+	if g.calls != calls || len(m.mail.sent) != 0 || !slices.Equal(m.league.feeds, []string{`{"teams":[["111111"]],"google_events":true}`, `{"teams":[["311111","111111"]],"google_events":true}`}) {
 		t.Fatalf("unchanged run: %d Google calls, %d emails, feeds %v", g.calls-calls, len(m.mail.sent), m.league.feeds)
 	}
-	for _, request := range m.league.asked {
-		if !strings.Contains(request, `"team_ids":["311111","111111"]`) || !strings.Contains(request, `"since":`) {
-			t.Fatalf("requested games with %s", request)
-		}
-	}
 
+	runsAt(t, dayAfter.AddDate(0, 0, 1))
 	moved := game{id: id, start: "20261122T183000", field: "Field 1"}
 	googleGames(t, m, moved)
 	c = runGoogle(t, m)
 	if len(g.events[familyCalendar]) != 1 || !strings.Contains(g.events[familyCalendar][id], "2026-11-22T18:30:00-07:00") ||
 		c.Times[uid(id)] != moved.at() || !slices.Equal(c.Written, uids(id)) || len(m.mail.sent) != 1 {
 		t.Fatalf("move: recorded %v, Google has %v, %d emails", c.Times, g.events, len(m.mail.sent))
-	}
-	var selected struct{ Included []string }
-	if err := json.Unmarshal([]byte(m.league.asked[len(m.league.asked)-1]), &selected); err != nil || !slices.Equal(selected.Included, []string{id}) {
-		t.Fatalf("changed game must also be returned if it moved before today's cutoff: %v, %v", selected.Included, err)
 	}
 	for _, want := range []string{"your Google calendar", "Was: Sat, Nov 21 at 7:15 PM, Field 3", "Now: Sun, Nov 22 at 6:30 PM, Field 1"} {
 		if !strings.Contains(m.mail.sent[0].Body, want) {
@@ -130,6 +128,10 @@ func TestDailyGoogleCarriesManualNextSessionChoice(t *testing.T) {
 		!slices.Equal(c.Written, []string{noticeUID}) {
 		t.Fatalf("notice = %s, history = %v", body, c.Written)
 	}
+	calls := g.calls
+	if runGoogle(t, m); g.calls != calls {
+		t.Fatalf("the notice was written again: %d calls", g.calls-calls)
+	}
 	a := m.mine(t, http.MethodPost, "/api/soccer/me/teams", `{"team_ids":["311111"],"after":"111111"}`)
 	if a.URL != "" || !equalTeams(teams(a), [][]string{{"ROVERS", "311111", "111111"}}) {
 		t.Fatalf("manual choice = %+v", a)
@@ -137,7 +139,7 @@ func TestDailyGoogleCarriesManualNextSessionChoice(t *testing.T) {
 	googleGames(t, m, game{id: "456789"})
 	c = runGoogle(t, m)
 	if !slices.Equal(c.Written, []string{noticeUID, uid("456789")}) || g.events[familyCalendar]["456789"] == "" || len(g.events[familyCalendar]) != 2 ||
-		!strings.Contains(m.league.asked[len(m.league.asked)-1], `"team_ids":["311111","111111"]`) {
+		m.league.feeds[len(m.league.feeds)-1] != `{"teams":[["311111","111111"]],"google_events":true}` {
 		t.Fatalf("after manual choice: calendar = %v, history = %v", g.events, c.Written)
 	}
 }
@@ -281,5 +283,40 @@ func TestDailySkipsTeamsForgottenWhileFollowing(t *testing.T) {
 	calls := g.calls
 	if c := runGoogle(t, m); g.calls != calls || len(c.Written) != 0 || len(g.events[familyCalendar]) != 0 {
 		t.Fatal("a stale Team selection wrote to Google")
+	}
+}
+
+// backendGoogleEvents is what the soccer backend's internal/calendar answers
+// as google_events for the two games in internal/icloud/testdata/backend.ics.
+const backendGoogleEvents = `[
+	{"id":"lps64o32","summary":"ROVERS vs KICKERS, UNITED FC - Field 3","description":"Field 3\nROVERS vs KICKERS, UNITED FC\nLet's Play Soccer, Boise","location":"Let's Play Soccer, Boise, 11448 W President Dr #8967, Boise, ID 83713, USA","start":{"dateTime":"2026-11-21T19:15:00-07:00","timeZone":"America/Denver"},"end":{"dateTime":"2026-11-21T20:05:00-07:00","timeZone":"America/Denver"},"status":"confirmed","reminders":{"useDefault":false,"overrides":[{"method":"popup","minutes":40}]},"extendedProperties":{"private":{"game_id":"101"}}},
+	{"id":"lps64o34","summary":"ROVERS vs OWLS - North Court","description":"North Court\nOWLS vs ROVERS\nLet's Play Soccer, Boise","location":"Let's Play Soccer, Boise, 11448 W President Dr #8967, Boise, ID 83713, USA","start":{"dateTime":"2026-11-28T18:30:00-07:00","timeZone":"America/Denver"},"end":{"dateTime":"2026-11-28T19:20:00-07:00","timeZone":"America/Denver"},"status":"confirmed","reminders":{"useDefault":false,"overrides":[{"method":"popup","minutes":40}]},"extendedProperties":{"private":{"game_id":"102"}}}
+]`
+
+func TestDailyGoogleReadsTheBackendsOwnFeed(t *testing.T) {
+	m, g := googleDailySite(t)
+	calendar, err := os.ReadFile("../icloud/testdata/backend.ics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.league.feed = string(calendar)
+	if err := json.Unmarshal([]byte(backendGoogleEvents), &m.league.events); err != nil {
+		t.Fatal(err)
+	}
+	c := runGoogle(t, m)
+	const over = "session-over-111111@soccer.craigdevjohnson.com"
+	want := map[string]store.GameTime{uid("101"): {Start: "20261121T191500", Field: "Field 3"}, uid("102"): {Start: "20261128T183000", Field: "North Court"}}
+	held := g.events[familyCalendar]
+	if !slices.Equal(c.Written, []string{uid("101"), uid("102"), over}) || !maps.Equal(c.Times, want) || len(held) != 3 {
+		t.Fatalf("kept %v at %v, Google holds %v", c.Written, c.Times, held)
+	}
+	for _, body := range m.league.events {
+		var got map[string]any
+		if err := json.Unmarshal([]byte(held[body["id"].(string)]), &got); err != nil || !reflect.DeepEqual(got, body) {
+			t.Errorf("Google holds %v, want %v (%v)", got, body, err)
+		}
+	}
+	if notice := held["sessionover111111"]; !strings.Contains(notice, `"date":"2026-12-20"`) || !strings.Contains(notice, `"game_id":"`+over+`"`) {
+		t.Errorf("notice = %s", notice)
 	}
 }

@@ -3,6 +3,7 @@ package google
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -62,20 +63,54 @@ func TestEventsRejectsBackendAuthority(t *testing.T) {
 }
 
 func TestEventsStopsDecodingAtLimit(t *testing.T) {
-	var many strings.Builder
-	many.WriteString(`{"events":[`)
-	for i := range maxEvents {
-		if i > 0 {
-			many.WriteByte(',')
-		}
-		fmt.Fprintf(&many, `{"id":"%05d"}`, i)
-	}
-	if events, err := Events([]byte(many.String() + `]}`)); err != nil || len(events) != maxEvents {
+	many := `{"events":[` + numberedEvents(maxEvents)
+	if events, err := Events([]byte(many + `]}`)); err != nil || len(events) != maxEvents {
 		t.Fatalf("at limit: got %d events, err = %v", len(events), err)
 	}
-	if events, err := Events([]byte(many.String() + `,42]}`)); err == nil || err.Error() != "google: too many backend events" || events != nil {
+	if events, err := Events([]byte(many + `,42]}`)); err == nil || err.Error() != "google: too many backend events" || events != nil {
 		t.Fatalf("over limit: got %d events, err = %v", len(events), err)
 	}
+}
+
+func TestFeedEventsValidatesTheGameList(t *testing.T) {
+	const game = `{"id":"lps64o32","summary":"ROVERS vs KICKERS","start":{"dateTime":"2026-11-21T19:15:00-07:00"},"end":{"dateTime":"2026-11-21T20:05:00-07:00"},"extendedProperties":{"private":{"game_id":"101"}}}`
+	want, err := Events([]byte(`{"events":[` + game + `]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := FeedEvents([]byte(`[` + game + `]`)); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("events = %+v, %v, want %+v", got, err, want)
+	}
+	if games, err := Events([]byte(`{"events":null}`)); err != nil || len(games) != 0 {
+		t.Errorf("Add with no games: events = %+v, %v", games, err)
+	}
+	if got, err := FeedEvents([]byte(" \n[]\t")); err != nil || len(got) != 0 {
+		t.Errorf("no games: events = %+v, %v", got, err)
+	}
+	for name, list := range map[string]string{
+		"missing":       ``,
+		"null":          `null`,
+		"trailing data": `[] {}`,
+		"an object":     `{"events":[` + game + `]}`,
+		"unknown field": `[{"id":"101","attendees":[]}]`,
+		"duplicate":     `[` + game + `,` + game + `]`,
+		"over limit":    `[` + numberedEvents(maxEvents+1) + `]`,
+	} {
+		if events, err := FeedEvents([]byte(list)); err == nil || events != nil {
+			t.Errorf("%s: %d events, err = %v", name, len(events), err)
+		}
+	}
+	if events, err := FeedEvents([]byte(`[` + numberedEvents(maxEvents) + `]`)); err != nil || len(events) != maxEvents {
+		t.Errorf("at limit: %d events, err = %v", len(events), err)
+	}
+}
+
+func numberedEvents(n int) string {
+	events := make([]string, n)
+	for i := range n {
+		events[i] = fmt.Sprintf(`{"id":"%05d"}`, i)
+	}
+	return strings.Join(events, ",")
 }
 
 func TestDailyGameAndSessionNotice(t *testing.T) {
