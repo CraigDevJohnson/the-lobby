@@ -69,11 +69,13 @@ func follow(_ order: [String: Any], rules: WKContentRuleList) {
   }
 }
 
-// The pages can reach this computer and nothing else, as the run's browser can.
+// The site uses 127.0.0.1 and the Access sign-in page uses localhost.
+// Match through the slash after the port so neither can be URL user info.
 let store = WKContentRuleListStore(url: URL(fileURLWithPath: CommandLine.arguments[1]))!
 let onlyHere = """
   [{"trigger": {"url-filter": ".*"}, "action": {"type": "block"}},
-   {"trigger": {"url-filter": "^(blob:)?http://127\\\\.0\\\\.0\\\\.1:"}, "action": {"type": "ignore-previous-rules"}}]
+   {"trigger": {"url-filter": "^(blob:)?http://127\\\\.0\\\\.0\\\\.1:[0-9]+/"}, "action": {"type": "ignore-previous-rules"}},
+   {"trigger": {"url-filter": "^http://localhost:[0-9]+/"}, "action": {"type": "ignore-previous-rules"}}]
   """
 store.compileContentRuleList(forIdentifier: "only-here", encodedContentRuleList: onlyHere) { rules, error in
   guard let rules else { fatalError("\(error!)") }

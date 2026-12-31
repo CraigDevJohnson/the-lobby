@@ -59,8 +59,9 @@
 // same way: file-page with a page of the stand-in's own, file-text with a
 // comment as text/plain, and file-empty with the comment as a file of the right
 // type. file-part begins such a file and never ends it, and file-silent never
-// answers. More than one for the same file take effect one after another.
-// file-forwarded ends them all, for every file.
+// answers. file-late?path=/assets/app-1.js&ms=10000 holds the request for ten
+// seconds, and then the site answers it. More than one for the same file take
+// effect one after another. file-forwarded ends them all, for every file.
 //
 // The page that asks is on another site than The Lobby, as Cloudflare's is:
 // http://localhost:<port>, where The Lobby is http://127.0.0.1:<port>. Like
@@ -465,6 +466,12 @@ const WAYS = {
 };
 const spoiled = new Map();
 
+const MAX_TIMER_MS = 2147483647;
+function delayMs(query) {
+  const ms = Number(query.get("ms"));
+  return Number.isInteger(ms) && ms >= 1 && ms <= MAX_TIMER_MS ? ms : null;
+}
+
 // turn does what a knob asks and gives the words and the values for the log, or
 // null when there is no such knob.
 function turn(name, query) {
@@ -473,8 +480,8 @@ function turn(name, query) {
     return { did: "answers /api/me at the usual speed" };
   }
   if (name === "me-slow") {
-    const ms = Number(query.get("ms"));
-    if (!Number.isInteger(ms) || ms < 1 || ms > 2147483647) return null;
+    const ms = delayMs(query);
+    if (ms === null) return null;
     meDelay = ms;
     return { did: "holds the answer to /api/me", ms };
   }
@@ -495,12 +502,14 @@ function turn(name, query) {
     spoiled.clear();
     return { did: "forwards every file again" };
   }
-  if (Object.hasOwn(WAYS, name)) {
+  const late = name === "file-late";
+  if (late || Object.hasOwn(WAYS, name)) {
     const file = query.get("path") || "";
     const times = Number(query.get("times") ?? Infinity);
-    if (!file.startsWith("/assets/") || !(times >= 1)) return null;
-    spoiled.set(file, [...(spoiled.get(file) ?? []), { way: name, times }]);
-    return { did: "spoils a file", file, way: name, times };
+    const ms = late ? delayMs(query) : undefined;
+    if (!file.startsWith("/assets/") || !(times >= 1) || ms === null) return null;
+    spoiled.set(file, [...(spoiled.get(file) ?? []), { way: name, times, ms }]);
+    return { did: "spoils a file", file, way: name, times, ms };
   }
   const [, which, action] = /^([a-z]+)-(page|connected|forwarded)$/.exec(name) || [];
   const path = Object.hasOwn(routeByKnob, which || "") ? routeByKnob[which] : null;
@@ -705,9 +714,9 @@ async function answer(req, res) {
   const spoil = spoiled.get(pathname)?.find((each) => each.times > 0);
   if (spoil) {
     spoil.times -= 1;
-    WAYS[spoil.way](res, pathname);
-    log(req, "spoiled the file", { way: spoil.way });
-    return;
+    log(req, "spoiled the file", { way: spoil.way, ms: spoil.ms });
+    if (spoil.ms === undefined) return WAYS[spoil.way](res, pathname);
+    await sleep(spoil.ms);
   }
   const app = appFor(pathname);
   if (!app) return forward(req, res, "");
