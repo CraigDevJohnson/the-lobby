@@ -1,0 +1,2 @@
+# Keep the local macOS WebKit verification helper out of GitHub language detection and CodeQL Default setup.
+.agents/skills/verify-lobby/scripts/lib/webkit.swift -linguist-detectable
