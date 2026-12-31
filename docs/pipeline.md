@@ -10,13 +10,26 @@ How a change gets from a pull request to `craigdevjohnson.com`. Everything runs 
 - Store: `task store:check` makes the same 9,000 calls on the memory store, which the Go tests use, and on the DynamoDB code, against a local stand-in for the table. It fails if an answer differs or if `store.Store` has a method it does not know. It also checks grant changes while the writer or a Foundry Admin saves or publishes a recap. A draft save must let the grant change finish. If the publisher changes in the meantime, the store must check who can still withdraw the card. Add a new method's calls to `.agents/skills/verify-lobby/scripts/storecheck/main.go`.
 - Infrastructure: OpenTofu formatting, validation of every root, and the site module's tests, which mock both providers.
 
-`task ci` runs the same checks on a computer, with no credentials.
+`task ci` runs the secret scan below and then the same checks on a computer, with no credentials.
 
 **Go patch.** The `Security` workflow runs `task go:patch` on pull requests, pushes to `main`, every Monday and on request. It compares the `go` line in `go.mod` with [Go’s stable releases](https://go.dev/dl/?mode=json). It fails if the latest stable patch on that line is newer than the pin. A newer line alone, such as Go 1.28 when the site uses Go 1.27, does not trigger an update.
 
 Dependabot leaves the `go` line to the Owner. When a newer patch is available, run the `go mod edit` command from the check, then `task go:patch` and `task ci`. If the feed is unavailable, retry later. If it no longer lists the selected line, check [Go’s release policy](https://go.dev/doc/devel/release) before choosing a supported line.
 
 **Go vulnerabilities.** The `Security` workflow runs `task vuln` at the same times. It scans the site with [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck), using the Go version in `go.mod`. It fails if the site's code can reach a known vulnerability, and it names each `GO-` ID and the version that fixes it. For a finding in the standard library, raise the `go` line. For a finding in a module, update that module. A vulnerable function that the code never calls does not fail the check. A pull request cannot merge while this check fails.
+
+**Secret scan.** The `Security` workflow runs [Gitleaks](https://github.com/gitleaks/gitleaks) on the history reachable from `HEAD` and on the checked-out files. This required check redacts findings. Locally, `task secrets` installs the workflow's version in a temporary directory. It scans the same history, then a copy of tracked files and untracked files that Git would add. Ignored files such as local evidence in `.verify/` stay out.
+
+[The Gitleaks configuration](../.gitleaks.toml) keeps the default rules and adds two checks.
+
+- `lobby-email-address` flags email addresses. It allows reserved test domains, the three public contact addresses, calendar event IDs and specific Git and noreply addresses.
+- `lobby-calendar-link` flags Session links and Member links.
+
+Use a reserved domain such as `example.com` or a name under `.test` for new test data. If a made-up value is already in history, allow only that exact match in the rule's allowlist. Escape regex punctuation, anchor the string with `^` and `$`, and describe why it is made up. Never add `paths` there. Gitleaks would skip the entire file in the working copy. For a real finding, [tell Craig and follow the incident steps](../SECURITY.md#if-a-secret-is-committed).
+
+**Scripts and infrastructure.** The `Security` workflow runs `task lint` on pull requests, pushes to `main`, Mondays and on request. ShellCheck reads every tracked `*.sh` file. TFLint checks the five OpenTofu roots with its recommended Terraform rules and the AWS rules. Trivy checks for risky settings. To run this check separately from `task ci`, install the three versions pinned in [the workflow](../.github/workflows/security.yml).
+
+[The Trivy exceptions](../.trivyignore.yaml) list the five rule IDs Craig accepted, the files they cover and the reasons. The same finding in another file fails the check. Fix new findings or ask Craig before adding an exception.
 
 **A plan, for Craig's own branches only.** The `Plan` workflow checks that the repository secret `CLOUDFLARE_API_TOKEN_READ_ONLY` is present before the build or AWS sign-in. A missing secret fails the job. When present, the workflow builds the Lambda zip from the pull request's code, signs in to AWS as the read-only planner role, and runs `tofu plan` for dev. Production is never planned from a pull request: its origin secret and Cloudflare token exist only in the `production` environment, which only the approved deploy job can reach. It changes nothing. The result is a short summary on the run's page: which resources would be created, changed or destroyed, and the totals. The full plan is kept out of the log on purpose: the repository is public, so its logs are public, and the full plan would show the family devices page's addresses.
 
@@ -65,6 +78,16 @@ Keep both DNS over HTTPS endpoints in secrets. Anyone who knows an endpoint can 
 Plan and each Deploy job read the [shared Family devices access list](../infra/README.md#the-family-devices-page) directly from S3 through OpenTofu (ADR 0020). The list never passes through the job environment. The pipeline withholds raw plan, show and apply diagnostics from public logs because providers can quote private data. If a job fails, check its summary and the last resource operation. An apply can fail after changing resources. Inspect the current state with a fresh private plan before retrying. Never upload a saved plan.
 
 Each origin secret lives in three places that must agree: GitHub (`ORIGIN_SECRET_<ENV>`, for the deploy that gives it to the Lambda), the environment's `secrets.auto.tfvars` where one is kept, and `infra/bootstrap`'s `origin_secrets`, from which Cloudflare's header rule gets it (ADR 0008). The last two sit in private input files, `secrets.auto.tfvars` and `bootstrap.auto.tfvars`, which `task infra:inputs:pull` and `task infra:inputs:push` carry between a checkout and the state bucket (ADR 0016, `infra/README.md`). Rotating one means all three, then a `bootstrap` apply and a deploy, and a push of the files that changed.
+
+**Deploy token.** Roll the Cloudflare API token in the Cloudflare dashboard. Replace `CLOUDFLARE_API_TOKEN` in both the `dev` and `production` GitHub environments. Check which [local or cloud copies](#cloudflare-tokens) use the same token and update those too. Run **Deploy** on `main` and check both environments, with Craig's approval for production. If the old token leaked, treat both origin secrets as exposed because it could read the zone's Transform Rule.
+
+**Plan token.** Roll the separate [read-only token](../infra/README.md#cloudflare-permissions) in the Cloudflare dashboard. Replace the repository secret `CLOUDFLARE_API_TOKEN_READ_ONLY` and rerun **Plan** on a pull request from this repository.
+
+**DNS over HTTPS endpoints.** Cloudflare assigns each Gateway location an endpoint. The [Zero Trust root](../infra/zero-trust/outputs.tf) reports the Kids and Adults URLs as `kids_doh_url` and `adults_doh_url`. The project has no procedure for reissuing a URL for an existing location. Ask Craig before changing the location.
+
+When an endpoint changes, replace the matching repository secret, `KIDS_DOH_URL` or `ADULTS_DOH_URL`, and update both environments' private `secrets.auto.tfvars` files. With Craig's approval, [push the changed input files](../infra/README.md#private-input-files). Run **Deploy** on `main` through production approval. Download and [reinstall the updated profile](family-devices.md#6-reinstalling-or-updating-a-profile) on devices that use that endpoint.
+
+**Campaign names.** The Owner supplies the optional [campaign map](foundry-backend.md#campaign-names). To replace it, update the repository secret `FOUNDRY_CAMPAIGNS` and run **Deploy** on `main` for both environments.
 
 The `CI` workflow reads none of these. `Plan` reads the read-only token, the dev origin secret and the planner role. Each deploy job reads its own environment's origin secret, token and role. All three jobs also read the profile settings and the optional Foundry campaign map.
 

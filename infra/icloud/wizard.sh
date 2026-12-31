@@ -220,7 +220,7 @@ MEMBERS=0 ADDED=0 ALREADY=0 FAILED=0 SKIPPED_MEMBERS=0 SWITCHED_OFF=0 STOPPED=""
 # run_daily starts one run of the daily update on dev, as the rule does each
 # morning, waits for its closing log line and shows its counts.
 run_daily() {
-  local start line="" tries
+  local start line=""
   start=$(( ($(date +%s) - 5) * 1000 ))
   say "Running the daily update on dev (up to 25 seconds)..."
   if ! cloud lambda invoke --function-name "$FUNCTION" --qualifier live \
@@ -233,7 +233,7 @@ run_daily() {
     fail "the run ended with an error; its log group is $LOG_GROUP"
   fi
   say "Reading the run's counts from its log (a few seconds)..."
-  for tries in 1 2 3 4 5 6 7 8 9 10; do
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
     line="$(cloud logs filter-log-events --log-group-name "$LOG_GROUP" --start-time "$start" \
       --filter-pattern '"soccer: daily iCloud update"' --query 'events[].message' --output json \
       | jq -r '[.[] | select(contains("\"members\""))] | last // empty')" || line=""
