@@ -5,7 +5,8 @@ The site behind craigdevjohnson.com: a Go server on AWS Lambda, behind Cloudflar
 ## Commands
 
 - `task` lists them all.
-- `task ci` checks the generated Cabinet catalog, Go formatting, vet, Go tests with the race detector, that the memory store and the DynamoDB code answer alike (`task store:check`), screen types and tests, and offline OpenTofu checks. Run it before pushing. The [Go patch check](docs/pipeline.md#on-a-pull-request) runs separately with `task go:patch`, and the [vulnerability scan](docs/pipeline.md#on-a-pull-request) with `task vuln`.
+- Run `task ci` before pushing. It starts with the [secret scan](docs/pipeline.md#on-a-pull-request) (`task secrets`). It then checks the generated Cabinet catalog, Go formatting, vet, Go tests with the race detector, agreement between the memory and DynamoDB stores (`task store:check`), screen types and tests, and offline OpenTofu checks.
+- Run [the other checks](docs/pipeline.md#on-a-pull-request) separately. Use `task go:patch` for Go patches, `task vuln` for known vulnerabilities and `task lint` for shell scripts and OpenTofu. Lint needs ShellCheck, TFLint and Trivy.
 - `task tools:generate` updates the Go catalog. `task tools:check` checks it without writing. Both need Node 22.18 or later.
 - `task run` builds the screens and serves the site locally, with sign-in disabled.
 - The screens need Node 20.19 or later to build and Node 22.18 or later for `task ui:test`.

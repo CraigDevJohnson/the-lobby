@@ -280,7 +280,7 @@ func (t *Tool) serveMemberLink(w http.ResponseWriter, r *http.Request) {
 		t.unavailable(w, err)
 		return
 	}
-	res, err := t.requestFeed(r, s)
+	res, err := t.requestFeed(r, s, false)
 	if err != nil {
 		t.unavailable(w, err)
 		return
@@ -309,17 +309,21 @@ func (t *Tool) serveMemberLink(w http.ResponseWriter, r *http.Request) {
 // Member's Remembered teams, holding every game of theirs, played and
 // remaining, and those Remembered teams' Team IDs as they now are.
 type feedAnswer struct {
-	Calendar string     `json:"calendar"`
-	Teams    [][]string `json:"teams"`
-	followed []store.RememberedTeam
+	Calendar     string          `json:"calendar"`
+	Teams        [][]string      `json:"teams"`
+	GoogleEvents json.RawMessage `json:"google_events"`
+	followed     []store.RememberedTeam
 }
 
-func (t *Tool) requestFeed(r *http.Request, s store.Soccer) (*http.Response, error) {
+func (t *Tool) requestFeed(r *http.Request, s store.Soccer, wantGoogleEvents bool) (*http.Response, error) {
 	ids := make([][]string, len(s.Teams))
 	for i, rt := range s.Teams {
 		ids[i] = rt.TeamIDs
 	}
-	body, err := json.Marshal(map[string]any{"teams": ids})
+	body, err := json.Marshal(struct {
+		Teams        [][]string `json:"teams"`
+		GoogleEvents bool       `json:"google_events,omitempty"`
+	}{ids, wantGoogleEvents})
 	if err != nil {
 		return nil, err
 	}

@@ -9,3 +9,43 @@ regexes = [
   '''c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3I''',
   '''bWVtYmVyLWxpbmstc2VjcmV0LW1lbWJlci1saW5rLXM''',
 ]
+
+[[rules]]
+id = "lobby-email-address"
+description = "An email address outside the reserved test domains and the public contact addresses"
+regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'''
+keywords = ["@"]
+  [[rules.allowlists]]
+  description = "Reserved test domains, the public contact addresses, the site's calendar event IDs, and Git and noreply addresses"
+  regexTarget = "match"
+  regexes = [
+    '''(?i)@(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)|test|example|invalid)(?:\.ics)?$''',
+    '''(?i)^(?:lobby|security|privacy)@craigdevjohnson\.com$''',
+    '''(?i)@soccer\.craigdevjohnson(?:\.com)?(?:\.ics)?$''',
+    '''(?i)^git@github\.com$''',
+    '''(?i)@users\.noreply\.github\.com$''',
+    '''(?i)^noreply@(?:anthropic|github)\.com$''',
+  ]
+  [[rules.allowlists]]
+  description = "Made-up addresses in tests and form hints, all in history"
+  regexTarget = "match"
+  regexes = [
+    '''^a@b\.co$''',
+    '''^name@icloud\.com$''',
+    '''^Something@something\.something$''',
+    '''^family123@group\.calendar\.google\.com$''',
+    '''^game-102@soccer\.exa$''',
+  ]
+
+[[rules]]
+id = "lobby-calendar-link"
+description = "A Session link or Member link"
+regex = '''/soccer/link/(?:member/)?[A-Za-z0-9_-]{16,}'''
+keywords = ["/soccer/link/"]
+  [[rules.allowlists]]
+  description = "Made-up Session and Member links in the verify-lobby soccer recipe"
+  regexTarget = "match"
+  regexes = [
+    '''^/soccer/link/WyI5MTAxMDEiLCI5MTAxMDIiXQ$''',
+    '''^/soccer/link/member/A{43}$''',
+  ]

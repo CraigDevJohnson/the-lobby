@@ -11,6 +11,10 @@ The update runs in the site, because the site holds the Member's app-specific pa
 
 For each Member who has turned the daily update on, still holds the `soccer` grant and has Remembered teams, the site makes the same `POST /feeds` call the Member link makes and keeps the Teams the backend moved on in the same way (ADR 0011), so the update follows Remembered teams from Session to Session as ADR 0007 planned. It then asks the backend's `POST /calendar` for those Team IDs with `since` set to now, which answers only the games that haven't started, and adds the ones it hasn't added before. The soccer backend is unchanged.
 
+**Changed on 2026-12-31 (#420)**
+
+The iCloud run now makes one `POST /feeds` request per Member. It uses the feed's own events for games that start at or after the run began, reading each start in `America/Denver`. It also takes every Session-over notice and any tracked game whose start or field changed, even if that game has already started.
+
 The issue put four choices to Craig, and they are built as it recommended: a game deleted from iCloud stays deleted, a game the league moves keeps its old time until the Member presses Add, each Member turns the update on for themselves, and a Member with no Remembered teams is told to add Teams to My calendar first. The same day Craig asked for the other answer to the second, as a follow-up (#105): a moved game moves by itself and the Member is emailed. Until that is built the update only adds. Changed by ADR 0017 (2026-11-19): that is built. A game the league moves is replaced in the calendar and the Member is emailed, and the item also keeps each game's start and field, so what follows about only adding no longer holds for a moved game.
 
 ## Considered options

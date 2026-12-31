@@ -1,5 +1,8 @@
 version: '3'
 
+vars:
+  INFRA_ROOTS: [infra/bootstrap, infra/modules/site, infra/environments/dev, infra/environments/prod, infra/zero-trust]
+
 tasks:
   default:
     cmds:
@@ -28,6 +31,21 @@ tasks:
       # Scan with the Go version in go.mod, which Deploy ships. A newer Go on
       # this computer would otherwise hide the pinned version's findings.
       - GOTOOLCHAIN="$(awk '$1 == "go" { print "go" $2 }' go.mod)" go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  secrets:
+    desc: Scan the commits and working files for secrets with the Gitleaks version CI pins
+    cmds:
+      - bash .github/scripts/scan-secrets.sh
+
+  lint:
+    desc: Lint the shell scripts and OpenTofu (needs shellcheck, tflint and trivy)
+    set: [pipefail]
+    cmds:
+      - git ls-files -z '*.sh' | xargs -0 shellcheck --
+      - tflint --init
+      - for: { var: INFRA_ROOTS }
+        cmd: tflint --config "{{.ROOT_DIR}}/.tflint.hcl" --chdir {{.ITEM}}
+      - trivy config --quiet --exit-code 1 --skip-check-update --skip-version-check --disable-telemetry --ignorefile .trivyignore.yaml --skip-dirs '**/.terraform*' .
 
   fmt:
     desc: Format Go code
@@ -63,8 +81,9 @@ tasks:
       - go run ./generate -check
 
   ci:
-    desc: Run the CI workflow checks without credentials
+    desc: Run the secret scan, then the CI workflow checks, without credentials
     cmds:
+      - task: secrets
       - task: tools:check
       - task: fmt:check
       - task: vet
@@ -122,7 +141,7 @@ tasks:
     desc: Format, validate and test every OpenTofu root offline, and test infra/inputs.sh and the pipeline's tofu.sh
     cmds:
       - tofu fmt -check -recursive infra
-      - for: [infra/bootstrap, infra/modules/site, infra/environments/dev, infra/environments/prod, infra/zero-trust]
+      - for: { var: INFRA_ROOTS }
         cmd: tofu -chdir={{.ITEM}} init -backend=false -input=false -lockfile=readonly >/dev/null && tofu -chdir={{.ITEM}} validate
       - tofu -chdir=infra/modules/site test
       - bash infra/modules/site/worker-quota_test.sh

@@ -1,0 +1,16 @@
+misconfigurations:
+  - id: AWS-0132
+    paths: [infra/bootstrap/main.tf]
+    statement: The state bucket blocks public access and uses S3-managed AES256 encryption. A customer managed key adds a monthly charge and a key policy to maintain.
+  - id: AWS-0089
+    paths: [infra/bootstrap/main.tf]
+    statement: The state bucket is private and versioned. Pipeline roles can read only their own environment's state and the shared access list. Access logs would add a storage destination to manage.
+  - id: AWS-0017
+    paths: [infra/modules/site/apigateway.tf, infra/modules/site/lambda.tf]
+    statement: CloudWatch Logs encrypts the API Gateway and Lambda logs at rest. Both groups keep 30 days of events. A customer managed key adds a monthly charge and a key policy to maintain.
+  - id: AWS-0066
+    paths: [infra/modules/site/lambda.tf]
+    statement: The site has one Lambda per environment. Its request log already records duration, status and the request ID that ties it to API Gateway's latency measurements.
+  - id: AWS-0025
+    paths: [infra/modules/site/dynamodb.tf]
+    statement: DynamoDB encrypts the site table with an AWS owned key. Pipeline roles cannot read its items. A customer managed key adds a monthly charge and a key policy to maintain.

@@ -100,7 +100,7 @@ func Events(answer []byte) ([]Event, error) {
 		if err != nil || !strings.EqualFold(field, "events") {
 			return nil, errBackendEvents
 		}
-		out, err = readEventArray(dec)
+		out, err = readEventArray(dec, true)
 		if err != nil {
 			return nil, err
 		}
@@ -114,13 +114,28 @@ func Events(answer []byte) ([]Event, error) {
 	return out, nil
 }
 
-func readEventArray(dec *json.Decoder) ([]Event, error) {
+// FeedEvents checks the google_events array from POST /feeds. Even an empty
+// calendar must have an array when the site asks for Google events.
+func FeedEvents(list json.RawMessage) ([]Event, error) {
+	dec := json.NewDecoder(bytes.NewReader(list))
+	dec.DisallowUnknownFields()
+	events, err := readEventArray(dec, false)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, errBackendEvents
+	}
+	return events, nil
+}
+
+func readEventArray(dec *json.Decoder, allowNull bool) ([]Event, error) {
 	start, err := dec.Token()
 	if err != nil {
 		return nil, errBackendEvents
 	}
 	out := []Event{}
-	if start == nil {
+	if start == nil && allowNull {
 		return out, nil
 	}
 	if start != json.Delim('[') {
