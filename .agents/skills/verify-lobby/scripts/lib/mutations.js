@@ -33,6 +33,7 @@ const GROUPS = "web/vite.config.ts";
 const SHELL = "web/index.html";
 const FIRST = "lib/first.js";
 const WEBKIT = "lib/webkit.js";
+const SWIFT = "lib/webkit.swift";
 const WORKER = "edge/busy-page/worker.js";
 
 // Behavior-based mutations applied at the Access stand-in's HTTP boundary for
@@ -163,6 +164,8 @@ const MUTATIONS = [
   [SHELL, 'marked("started") ? [] : document.querySelectorAll("main[aria-busy]")', "[]", "refused: under the message nothing says the page is still at work"],
   [SHELL, 'main.querySelectorAll("[role=status]")', 'main.querySelectorAll(".lobby-status")', "first: /foundry says that it didn't finish, and not that it is still at work"],
   [SHELL, 'marked("started") ? [] : ', "", "refused: a message on a page that has started takes nothing from it"],
+  [SHELL, "|| line.remove()", "", "refused: the message leaves a page that starts after all, loaded once"],
+  [SHELL, 'redirect: "manual", ', "", "refused: the message's button leads to the sign-in once the Access sign-in has ended"],
   // What it leaves alone: files that somebody added, and a page that has started.
   [SHELL, 'target.id === "entry"', 'target.type === "module"', "refused: files that somebody added bring no message, and the page is started and loaded once"],
   [SHELL, '"stylesheet" && own(target.href)', '"stylesheet"', "refused: files that somebody added bring no message, and the page is started and loaded once"],
@@ -175,6 +178,10 @@ const MUTATIONS = [
   // Only Safari's engine keeps a refused file: over a reload, and for an import.
   [SHELL, ONCE, ONCE_A_MINUTE, "webkit: a third page's message opens it at the first press"],
   [SHELL, "copies[file] ?? name", "`${location.origin}/assets/${file}`", "webkit: /minecraft/admin opens after two refusals of index.js, loaded once"],
+  [SHELL, "|| line.remove()", "", "webkit: the message leaves a page that starts after all, loaded once"],
+  [SHELL, 'redirect: "manual", ', "", "webkit: the message's button leads to the sign-in once the Access sign-in has ended"],
+  [WEBKIT, "early, cookies });", "early });", "webkit: control, /admin says that it didn't finish while the Access sign-in is good"],
+  [SWIFT, ',\n   {"trigger": {"url-filter": "^http://localhost:[0-9]+/"}, "action": {"type": "ignore-previous-rules"}}', "", "webkit: the message's button leads to the sign-in once the Access sign-in has ended"],
   [WEBKIT, "had || fs.rmSync", "fs.rmSync", "webkit: the helper leaves preferences it didn't make"],
   [WEBKIT, "parseInt(release, 10) < 23", "false", "helper: skips WebKit's checks on an older macOS, and says why"],
 
@@ -227,6 +234,7 @@ const MUTATIONS = [
   [ACCESS, "...(spoiled.get(file) ?? []), ", "", "access: answers a file wrongly in the ways it is told, one after another"],
   [ACCESS, '.write("/* ")', '.end("/* ")', "access: leaves a file unfinished, or unanswered, when it is told"],
   [ACCESS, '"file-silent": () => {}', '"file-silent": refused', "access: leaves a file unfinished, or unanswered, when it is told"],
+  [ACCESS, "    await sleep(spoil.ms);\n", "", "access: holds a file for the time it is told, and then the site answers"],
   [ACCESS, '!file.startsWith("/assets/") || ', "", "access: refuses a file it cannot read"],
   [ACCESS, "    spoiled.clear();\n", "", "access: file-forwarded forwards every file again"],
 

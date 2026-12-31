@@ -380,6 +380,15 @@ async function access(bench) {
   await turn(`file-silent?path=${FILE}&times=1`);
   const states = [await progress(), await progress(), await progress()];
   bench.is("access: leaves a file unfinished, or unanswered, when it is told", states.join() === "unfinished,unanswered,whole", states);
+  await turn(`file-refused?path=${FILE}&times=1`);
+  await turn(`file-late?path=${FILE}&times=1&ms=${HOLD}`);
+  const turns = [];
+  for (let i = 0; i < 3; i++) turns.push(await timed(FILE));
+  const [, late, prompt] = turns;
+  bench.is("access: holds a file for the time it is told, and then the site answers", turns.map((each) => each.status).join() === "503,200,200" &&
+    parsed(late.body).path === FILE && late.ms >= HOLD - 5 && prompt.ms < HOLD, turns.map(({ status, ms }) => `${status} in ${ms} ms`));
+  const untimed = await Promise.all(["", "&ms=0", "&ms=-1", "&ms=2.5", "&ms=soon", "&ms=2147483648"].map((ms) => turn(`file-late?path=${FILE}${ms}`)));
+  bench.is("access: refuses to hold a file for a time it cannot read", untimed.every((each) => each.status === 404), untimed.map((each) => each.status));
   const unread = await Promise.all(["file-refused", "file-refused?path=/wish", `file-refused?path=${FILE}&times=0`, `file-refused?path=${FILE}&times=few`].map(turn));
   bench.is("access: refuses a file it cannot read", unread.every((each) => each.status === 404), unread.map((each) => each.status));
   await turn(`file-refused?path=${FILE}`);
@@ -1820,7 +1829,8 @@ const spoiled = (seen, name, knobs, show, work) => async (url, turn) => {
 };
 
 // The page asks for nine seconds, and then says so.
-const LONGEST = 12000;
+const DEADLINE = 9000;
+const LONGEST = DEADLINE + 3000;
 
 // The page's message for a file refused for good, and what its button does once
 // the file is back.
@@ -1829,6 +1839,16 @@ async function forGood(shown, turn) {
   await turn("file-forwarded");
   if (said.as) await shown.press("Reload the page");
   return { said, back: await watch(shown, opened, 5000) };
+}
+
+async function readUntil(shown, expression, wanted) {
+  let now = null;
+  for (let i = 0; i < 100; i++) {
+    now = await shown.read(expression).catch(() => null);
+    if (wanted(now)) break;
+    await sleep(50);
+  }
+  return now;
 }
 
 // What a view runs before the page's own scripts. Files that are not the page's
@@ -1860,7 +1880,9 @@ async function refusals(bench, what, site, show) {
   const { scripts, sheets } = named(html);
   const files = [...scripts, ...sheets];
   const script = await ownScript(site.edge.url, ADMIN);
+  const [shared] = scripts;
   const [sheet] = sheets;
+  const adult = (await site.edge.signIn("admin", "adult@example.test")).token;
   // What can come in place of a file, or not come at all. A page without its
   // screen is empty, and one without its styles can't be read.
   const wrong = {
@@ -1877,6 +1899,24 @@ async function refusals(bench, what, site, show) {
   const seen = {};
   const view = (name, knobs, work, early) => spoiled(seen, name, knobs, (url) => show(url + ADMIN, { early }), work);
   await lanes(bench, site, [
+    spoiled(seen, "ended", spoil("refused", shared), (url) => show(`${url}/admin`, { cookies: { CF_Authorization: adult } }), async (shown, turn) => {
+      const said = await watch(shown, (now) => now.page === "devices" && gaveUp(now), LONGEST);
+      if (!said.as) return { said };
+      await shown.read('void fetch("/cdn-cgi/access/logout", { redirect: "manual" }).then(({ ok }) => (window.signedOut = ok))');
+      const signedOut = await readUntil(shown, "window.signedOut", Boolean);
+      if (!signedOut) return { said, signedOut };
+      await turn("file-forwarded");
+      await shown.press("Reload the page");
+      const atSignIn = `({
+        path: location.pathname,
+        asks: location.host === ${JSON.stringify(site.edge.page)} && location.pathname === "/cdn-cgi/access/login" && Boolean(document.querySelector("form [name=email]")),
+      })`;
+      return { said, signedOut, at: await readUntil(shown, atSignIn, (now) => now?.asks) };
+    }),
+    view("slow", [spoil("refused", script, 1), `${spoil("late", shared, 1)}&ms=${DEADLINE + 1500}`], async (shown) => {
+      const said = await watch(shown, (now) => now.page === "minecraft-admin" && !now.started && gaveUp(now), LONGEST);
+      return { said, back: await watch(shown, opened) };
+    }),
     view("whole", "file-forwarded", async (shown) => {
       const whole = await watch(shown, opened);
       await shown.read('void document.getElementById("root").replaceChildren()');
@@ -1931,6 +1971,12 @@ async function refusals(bench, what, site, show) {
     bench.is(`${what}: a ${name} refused for good ends in a message, and the page is loaded once`, said.as && said.says.includes("This page didn’t finish loading.") && said.loads === 1, seenAs(said));
     bench.is(`${what}: the message's button opens the page once the ${name} is back`, said.as && back.as, seenAs(back));
   }
+  const { slow, ended } = seen;
+  bench.is(`${what}: the message leaves a page that starts after all, loaded once`,
+    slow.said.as && slow.said.says.includes("This page didn’t finish loading.") && slow.back.as && slow.back.page === "minecraft-admin" && slow.back.loads === 1,
+    `${slow.said.as ? "said" : "not said"} in ${slow.said.ms} ms, then ${seenAs(slow.back)}`);
+  bench.is(`${what}: control, /admin says that it didn't finish while the Access sign-in is good`, ended.said.as && ended.said.says.includes("This page didn’t finish loading."), seenAs(ended.said));
+  bench.is(`${what}: the message's button leads to the sign-in once the Access sign-in has ended`, ended.signedOut && ended.at?.asks, { signedOut: ended.signedOut, ...ended.at });
   for (const name of Object.keys({ ...wrong, ...hollow })) bench.is(`${what}: ${name} ends in a message, and the page is loaded once`, seen[name].as && seen[name].loads === 1, seenAs(seen[name]));
   bench.is(`${what}: the empty stylesheet message stays when React starts`, seen.emptySheet.as && seen.emptySheet.loads === 1, seenAs(seen.emptySheet));
   for (const file of [script, sheet]) bench.is(`${what}: ${ADMIN} opens when ${plainName(file)} comes back as a page once, loaded once`, seen[`${file} once`].as && seen[`${file} once`].loads === 1, seenAs(seen[`${file} once`]));
@@ -1993,8 +2039,7 @@ async function refused(bench) {
         await watch(shown, (now) => now.page);
         await sleep(400);
         await shown.read('document.querySelector("a[href^=\'/signin\']").click()');
-        let at = "";
-        for (let i = 0; i < 100 && !at.startsWith("/cdn-cgi/access/login"); i++, await sleep(50)) at = (await shown.read("location.pathname").catch(() => "")) ?? "";
+        const at = await readUntil(shown, "location.pathname", (path) => path === "/cdn-cgi/access/login");
         const [came, led] = [/^200 .*[.]js$/, /^302 .*signin$/].map((line) => shown.page.requests.findIndex((each) => line.test(each)));
         return { at, inTime: came >= 0 && (led < 0 || came < led) };
       },
@@ -2046,8 +2091,8 @@ async function webkit(bench) {
 
   const site = await siteFor(bench);
   const browser = await launch();
-  const show = async (address, { early } = {}) => {
-    const view = await browser.view(address, early);
+  const show = async (address, { early, cookies } = {}) => {
+    const view = await browser.view(address, early, cookies);
     return { ...view, press: () => view.read('document.querySelector("[data-recover] button").click()') };
   };
   const views = ["/lobby", "/minecraft/admin", "/soccer", "/wish"].flatMap((route) => LIMITS.map(([how, limit]) => ({ route, how, limit })));
