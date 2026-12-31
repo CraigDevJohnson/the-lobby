@@ -2,6 +2,7 @@ package soccer
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 
 	"github.com/CraigDevJohnson/the-lobby/internal/google"
@@ -21,16 +22,16 @@ func (t *Tool) DailyICloud(ctx context.Context) error {
 		t.Log.Info("soccer: the daily iCloud update isn't set up here")
 		return nil
 	}
-	d := &dailyRun{ctx: ctx, t: t, provider: "iCloud"}
+	d := &dailyRun{ctx: ctx, t: t, provider: "iCloud", cutoff: dailyCutoff()}
 	all, err := t.Store.ListICloud(ctx)
 	if err != nil {
 		d.stop("the site's table isn't answering", err)
 	}
 	for _, c := range all {
 		updateDaily(d, dailyCalendar[icloud.Event]{
-			email:    c.Email,
-			history:  dailyHistory{c.Daily, c.Written, c.Times, c.DailyStopped},
-			upcoming: d.upcomingICloud,
+			email:   c.Email,
+			history: dailyHistory{c.Daily, c.Written, c.Times, c.DailyStopped},
+			convert: icloudEvents,
 			current: func() (bool, error) {
 				live, err := t.Store.GetICloud(ctx, c.Email)
 				return c.DailyCurrent(live), err
@@ -51,20 +52,9 @@ func (t *Tool) DailyICloud(ctx context.Context) error {
 	return nil
 }
 
-func (d *dailyRun) upcomingICloud(selection dailySelection, notices []icloud.Event) ([]dailyEvent[icloud.Event], error) {
-	file, err := d.upcoming("/calendar", selection)
-	if err != nil {
-		return nil, err
-	}
-	var games []icloud.Event
-	if file != nil {
-		games, err = icloud.Events(file)
-		if err != nil {
-			return nil, err
-		}
-	}
-	out := make([]dailyEvent[icloud.Event], 0, len(games)+len(notices))
-	for _, ev := range append(games, notices...) {
+func icloudEvents(chosen []icloud.Event, _ json.RawMessage) ([]dailyEvent[icloud.Event], error) {
+	out := make([]dailyEvent[icloud.Event], 0, len(chosen))
+	for _, ev := range chosen {
 		out = append(out, dailyEvent[icloud.Event]{ev.UID, ev.Title, store.GameTime{Start: ev.Start, Field: ev.Field}, ev})
 	}
 	return out, nil
