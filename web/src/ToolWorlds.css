@@ -204,6 +204,10 @@
   .fd-tabletop {
     margin-bottom: 0.125rem;
   }
+
+  .fd-status:has(.fd-start) .fd-host-times {
+    order: 1;
+  }
 }
 
 /* At a large text size the pitch drops under the introduction, and a

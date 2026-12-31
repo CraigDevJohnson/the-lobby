@@ -7,8 +7,8 @@
 //
 // It answers what the controller answers, checked against internal/api/api.go,
 // internal/api/idle.go, internal/api/party.go, internal/status/status.go and
-// docs/status-api.md in the foundry repo at 9848f2f (including world, no_world
-// and party reads).
+// docs/status-api.md in the foundry repo at 37e90ef. The site does not call
+// POST /server/keep-on, so the stand-in does not answer it.
 // SKILL.md says when to compare again.
 //
 // It holds one invented server, stopped at first. A start or a stop is under
@@ -17,7 +17,10 @@
 // Lobby's live line names no Member, so it moves nothing, and Lobby Admin's
 // Site card asks only for the health check. A stop is refused while the host
 // is pending, which it is from a start to the first status check.
-// unresponsive, unknown and a failed stop never happen here.
+// unresponsive, unknown and a failed stop never happen here. A stopped server
+// has a last run only when the recipe sets one. Only the admin route gives it.
+// The last-run-leak control breaks that rule on purpose: the player route then
+// gives it too, to show that the site takes it out.
 //
 // usage: foundry-stand-in.js <file to write the chosen port to>
 // Each request is logged to standard output as one line of JSON.
@@ -31,6 +34,8 @@ const NO_WORLD = "/cdn-cgi/stand-in/no-world/";
 const WORLD = "/cdn-cgi/stand-in/world/";
 const STARTED = "/cdn-cgi/stand-in/started-at/";
 const IDLE_STOP = "/cdn-cgi/stand-in/idle-stop-at/";
+const LAST_RUN = "/cdn-cgi/stand-in/last-run/";
+const LAST_RUN_LEAK = "/cdn-cgi/stand-in/last-run-leak/";
 const PARTY = "/cdn-cgi/stand-in/party/";
 const PARTY_WORLD = "test-world";
 const PARTY_AT = "2026-12-26T23:15:04Z";
@@ -119,6 +124,8 @@ let users = null;
 let noWorld = false;
 let world = "";
 let idleStopAt = "";
+let lastRun = null;
+let lastRunLeaks = false;
 
 function status(of = phase) {
   const { state, checks } = PHASES[of];
@@ -150,6 +157,7 @@ function readStatus({ member }, admin = false) {
   if (admin && phase === "ready" && users !== null) seen.checks = { ...seen.checks, users };
   // The idle timer counts only while the host runs and nobody is connected.
   if (admin && phase === "ready" && !users && idleStopAt) seen.idle_stop_at = idleStopAt;
+  if (lastRun && phase === "stopped" && (admin || lastRunLeaks)) seen.last_run = lastRun;
   if (member) phase = PHASES[phase].next || phase;
   return [200, seen];
 }
@@ -163,10 +171,28 @@ function setUsers(value) {
 
 // A time as the controller writes one, or "none" for a status without it.
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
+function isTime(value) {
+  return TIME.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value.slice(0, 19));
+}
 
 function setTime(value, set) {
-  if (value !== "none" && !(TIME.test(value) && Number.isFinite(Date.parse(value)))) return [400, { code: "bad_request" }];
+  if (value !== "none" && !isTime(value)) return [400, { code: "bad_request" }];
   set(value === "none" ? "" : value);
+  return [204];
+}
+
+// A run as the controller reports one: START, START/STOP or START/STOP/BY.
+// The stop is never before the start, and BY is idle or lobby.
+function setLastRun(value) {
+  if (value === "none") {
+    lastRun = null;
+    return [204];
+  }
+  const [started, stopped, by, ...more] = value.split("/");
+  const stopFits = stopped === undefined || (isTime(stopped) && stopped >= started);
+  const byFits = by === undefined || by === "idle" || by === "lobby";
+  if (!isTime(started) || !stopFits || !byFits || more.length) return [400, { code: "bad_request" }];
+  lastRun = { started_at: started, stop_requested_at: stopped, stopped_by: by };
   return [204];
 }
 
@@ -185,6 +211,12 @@ const CONTROLS = {
   },
   [STARTED]: (value) => setTime(value, (at) => (startedAt = at)),
   [IDLE_STOP]: (value) => setTime(value, (at) => (idleStopAt = at)),
+  [LAST_RUN]: setLastRun,
+  [LAST_RUN_LEAK]: (value) => {
+    if (value !== "true" && value !== "false") return [400, { code: "bad_request" }];
+    lastRunLeaks = value === "true";
+    return [204];
+  },
   [PARTY]: (value) => {
     if (!Object.hasOwn(PARTY_MODES, value)) return [400, { code: "bad_request" }];
     partyMode = value;
@@ -238,6 +270,8 @@ const ROUTES = {
     noWorld = false;
     world = "";
     idleStopAt = "";
+    lastRun = null;
+    lastRunLeaks = false;
     const answer = status();
     startedAt = now();
     return [202, answer];

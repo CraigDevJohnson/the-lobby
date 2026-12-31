@@ -7,6 +7,11 @@ import { instant } from "../instant.ts";
 export const STATES = ["stopped", "starting", "ready", "stopping", "unresponsive", "unknown"] as const;
 export type BackendState = (typeof STATES)[number];
 
+type LastRun = {
+  startedAt: number;
+  stop?: { at: number; by?: "idle" | "lobby" };
+};
+
 export type Status = {
   state: BackendState;
   noWorld?: true;
@@ -18,6 +23,7 @@ export type Status = {
   users?: number;
   startedAt?: number; // when the host last started, in ms
   idleStopAt?: number; // when the backend will stop the host if nobody joins, in ms
+  lastRun?: LastRun;
 };
 
 // What one status check came back with.
@@ -57,6 +63,16 @@ function campaignName(v: unknown): string | undefined {
   return trimmed && Array.from(trimmed).length <= 60 ? trimmed : undefined;
 }
 
+function readLastRun(raw: unknown, checkedAt: number): LastRun | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const { started_at, stop_requested_at, stopped_by } = raw as Record<string, unknown>;
+  const startedAt = instant(started_at);
+  if (startedAt === undefined || startedAt > checkedAt) return undefined;
+  const at = instant(stop_requested_at);
+  if (at === undefined || at < startedAt || at > checkedAt) return { startedAt };
+  return { startedAt, stop: stopped_by === "idle" || stopped_by === "lobby" ? { at, by: stopped_by } : { at } };
+}
+
 // parseStatus reads the backend's status. Anything without a known state is
 // null, which the page treats like a backend that did not answer.
 export function parseStatus(raw: unknown): Status | null {
@@ -67,6 +83,7 @@ export function parseStatus(raw: unknown): Status | null {
     checked_at?: unknown;
     started_at?: unknown;
     idle_stop_at?: unknown;
+    last_run?: unknown;
     checks?: unknown;
   };
   if (!isState(r.state)) return null;
@@ -79,6 +96,10 @@ export function parseStatus(raw: unknown): Status | null {
   if (started !== undefined) status.startedAt = started;
   const idleStop = instant(r.idle_stop_at);
   if (idleStop !== undefined && (started === undefined || idleStop >= started)) status.idleStopAt = idleStop;
+  if (status.state === "stopped" && checked !== undefined) {
+    const run = readLastRun(r.last_run, checked);
+    if (run) status.lastRun = run;
+  }
   if (r.checks && typeof r.checks === "object") {
     const { stop, agent, users, no_world, campaign } = r.checks as Record<string, unknown>;
     if (status.state === "ready" && no_world === true) status.noWorld = true;
@@ -136,6 +157,7 @@ export type Reading = {
   users?: number; // only for an admin's card and stop question
   startedAt?: number; // only for an admin's "On since"
   idleStopAt?: number; // only for an admin's "Stops by itself"
+  lastRun?: LastRun;
 };
 
 // Everything the page knows about Foundry on this visit.
@@ -158,7 +180,7 @@ export function forget(p: Picture, a: Answer): Picture {
 
 function afterFailedCheck(last: Reading | null): Reading | null {
   if (!last) return last;
-  const { users, idleStopAt, campaign, ...reading } = last;
+  const { users, idleStopAt, lastRun, campaign, ...reading } = last;
   return reading;
 }
 
@@ -166,15 +188,14 @@ function afterFailedCheck(last: Reading | null): Reading | null {
 // everything private to the admin card before asking for that check.
 export function playerPicture(p: Picture): Picture {
   if (!p.last) return p;
-  const { users, idleStopAt, startedAt, stopFailed, ...last } = p.last;
+  const { users, idleStopAt, startedAt, lastRun, stopFailed, ...last } = p.last;
   return { ...p, last };
 }
 
 export const ADMIN_LOST = "You can no longer start or stop Foundry.";
 
 // take folds an answer into what the page knows. Null means the answer was
-// about access or setup, and nothing about Foundry stays on screen. Only
-// an admin keeps a failed stop, a count, or the host's times.
+// about access or setup, and nothing about Foundry stays on screen.
 export function take(p: Picture, a: Answer, at: number, admin = false): Picture | null {
   switch (a.kind) {
     case "status": {
@@ -194,6 +215,7 @@ export function take(p: Picture, a: Answer, at: number, admin = false): Picture 
         if (a.status.idleStopAt !== undefined) last.idleStopAt = a.status.idleStopAt;
       }
       if (admin && last.state === "ready" && a.status.users !== undefined) last.users = a.status.users;
+      if (admin && a.status.lastRun) last.lastRun = a.status.lastRun;
       return { last, failedAt: null, link };
     }
     case "no-server":
@@ -422,22 +444,27 @@ export function describe(
   }
 }
 
-// dayAndTime writes a moment's time, and its day when that isn't today: the
-// weekday within a week, and the date beyond that.
+function calendarDayNumber(at: number, timeZone?: string): number {
+  const date = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "numeric", day: "numeric", timeZone });
+  const part = Object.fromEntries(date.formatToParts(at).map(({ type, value }) => [type, Number(value)]));
+  return Date.UTC(part.year, part.month - 1, part.day) / (24 * 60 * 60_000);
+}
+
 function dayAndTime(at: number, now: number, locale?: string, timeZone?: string, seconds = false) {
-  const t = new Intl.DateTimeFormat(locale, {
+  const time = new Intl.DateTimeFormat(locale, {
     hour: "numeric",
     minute: "2-digit",
     second: seconds ? "2-digit" : undefined,
     timeZone,
   }).format(at);
-  const day = (ms: number) => new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone }).format(ms);
-  if (day(at) === day(now)) return { time: t };
-  const d =
-    Math.abs(now - at) < 6 * 24 * 60 * 60_000
+  const date = calendarDayNumber(at, timeZone);
+  const days = Math.abs(calendarDayNumber(now, timeZone) - date);
+  if (days === 0) return { date, time };
+  const day =
+    days <= 6
       ? new Intl.DateTimeFormat(locale, { weekday: "long", timeZone }).format(at)
       : new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone }).format(at);
-  return { day: d, time: t };
+  return { date, day, time };
 }
 
 // when writes a moment for "Checked …". An admin sees `seconds`, so
@@ -450,17 +477,36 @@ export function when(at: number, now: number, locale?: string, timeZone?: string
 const FIVE_MINUTES = 5 * 60_000;
 
 export type HostTime = { at: number; text: string };
-export type HostTimes = { connected?: string; onSince?: HostTime; stopsBy?: HostTime };
+export type HostTimes = {
+  connected?: string;
+  onSince?: HostTime;
+  stopsBy?: HostTime;
+  lastRun?: string;
+  stoppedBy?: string;
+};
 
 function connectedLine(users: number): string {
   return `Foundry reports ${users === 0 ? "nobody" : users} connected.`;
 }
 
+function lastRunLine({ startedAt, stop }: LastRun, now: number, locale?: string, timeZone?: string): string {
+  const { date, day = "today", time } = dayAndTime(startedAt, now, locale, timeZone);
+  if (!stop) return `Last started ${day} at ${time}.`;
+  const end = dayAndTime(stop.at, now, locale, timeZone);
+  const endDay = end.date === date ? "" : `${end.day ?? "today"}, `;
+  return `Last on ${day}, ${time} to ${endDay}${end.time}.`;
+}
+
+const STOPPED_BY = {
+  idle: "It stopped by itself after an hour with nobody in it.",
+  lobby: "It was stopped from The Lobby.",
+};
+
 // The backend checks for an idle host every few minutes. Round the estimate
 // up to five minutes and drop it when the reported time passes.
 export function hostTimes(a: Availability, now: number, locale?: string, timeZone?: string): HostTimes {
   if (a.kind !== "confirmed") return {};
-  const { users, startedAt, idleStopAt } = a.reading;
+  const { users, startedAt, idleStopAt, lastRun } = a.reading;
   const times: HostTimes = {};
   if (users !== undefined && shownAs(a.reading, true) === "ready") times.connected = connectedLine(users);
   if (startedAt !== undefined) {
@@ -473,6 +519,10 @@ export function hostTimes(a: Availability, now: number, locale?: string, timeZon
       at: idleStopAt,
       text: `Stops by itself around ${dayAndTime(at, at, locale, timeZone).time} if nobody joins`,
     };
+  }
+  if (lastRun) {
+    times.lastRun = lastRunLine(lastRun, now, locale, timeZone);
+    if (lastRun.stop?.by) times.stoppedBy = STOPPED_BY[lastRun.stop.by];
   }
   return times;
 }
