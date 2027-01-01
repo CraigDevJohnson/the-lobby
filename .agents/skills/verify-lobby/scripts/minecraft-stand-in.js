@@ -8,12 +8,11 @@
 //
 // It models the routes and responses the recipes use, checked against
 // lambda/launcher (launcher.go, server.go, allowlist.go, operators.go,
-// mods.go, totals.go, archives.go, restore.go and receipt.go) at 02f7500
+// mods.go, totals.go, archives.go, restore.go and receipt.go) at 9a12bb6
 // in minecraft. It models scores with invented data. It does not check
-// the AWS site role.
-// The fixture has only ordinary archives. SKILL.md says when to
-// compare again. The Launcher has no health check, so this stand-in's own is
-// at an address the Launcher could never have.
+// the AWS site role. Every archive here has its checksum. SKILL.md says when
+// to compare again. The Launcher has no health check, so this stand-in's own
+// is at an address the Launcher could never have.
 //
 // It holds two invented worlds. Survival is stopped at first, and starts and
 // stops. Creative starts ready with somebody playing.
@@ -56,6 +55,17 @@
 // was, and so does a refused restore. restore-down makes the read answer 502
 // restore_unconfirmed until restore-up; a restore itself still goes through.
 //
+// Both worlds also have kept archives, copies from before a loader upgrade.
+// Survival's two are older than its newest ordinary archive, so POST
+// /server/archives/release lets either go; Creative's one is newer than its
+// only ordinary archive, so it answers 409 no_newer_archive. As on the
+// Launcher, a POST /server/restore that names a kept archive makes its release
+// answer 409 restore_in_progress while the restore is accepted. After that it
+// needs an archive newer than the restore, so it answers 409 no_newer_archive.
+// The site never restores a kept archive, so a recipe sends that here itself.
+// release-down makes a release that would go through answer 502
+// release_unconfirmed, and let nothing go, until release-up.
+//
 // A recipe can make the backend slow, as a Launcher that has to start first
 // is: POST /cdn-cgi/stand-in/slow?ms=1500 holds the answer of every route
 // below for 1500 ms, until slow-off. With &path=/mods it holds only the routes
@@ -76,7 +86,7 @@ const { serve, target, log } = require("./lib/local");
 
 const HEALTH = "/cdn-cgi/stand-in/health";
 const CREATIVE = /^\/cdn-cgi\/stand-in\/creative-(empty|busy)$/;
-const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators|totals|placement|restore)-(down|up)$/;
+const OUTAGE = /^\/cdn-cgi\/stand-in\/(mods|operators|totals|placement|restore|release)-(down|up)$/;
 const TOTALS = /^\/cdn-cgi\/stand-in\/totals-(stop|missing|found)$/;
 const RESTORE = /^\/cdn-cgi\/stand-in\/restore-(restored|failed|unconfirmed)$/;
 const SLOW = /^\/cdn-cgi\/stand-in\/slow(-off)?$/;
@@ -108,7 +118,11 @@ const OLDER = [1, 2, 3, 4, 5, 6].map((day) => ({
   size: 120000000 + day,
   modified: `2026-10-${String(day).padStart(2, "0")}T03:15:42Z`,
 }));
-const archives = (world) => world.id === "survival" ? [ARCHIVE, ...OLDER] : [ARCHIVE];
+// A release takes an archive off its world's list here.
+const keep = (stamp) => ({ name: `keep/${stamp}.tar.gz`, size: 110000000, modified: "2026-10-21T18:00:00Z", kept: true });
+const kept = { survival: [keep("20261012T110000Z"), keep("20261008T110000Z")], creative: [keep("20261020T110000Z")] };
+const ordinary = (world) => world.id === "survival" ? [ARCHIVE, ...OLDER] : [ARCHIVE];
+const archives = (world) => [...ordinary(world), ...kept[world.id]];
 // The one name no account has.
 const NOBODY = "nobodybythatname";
 
@@ -124,7 +138,7 @@ const named = ({ edition, name }) => ({ edition, name });
 
 // The Launcher's own rules for a request: ValidateAllowlistRequest, and the
 // name an archive has.
-const ARCHIVE_NAME = /^[0-9]{8}T[0-9]{6}Z\.tar\.gz$/;
+const ARCHIVE_NAME = /^(keep\/)?[0-9]{8}T[0-9]{6}Z\.tar\.gz$/;
 function validPlayer({ operation, edition, name }) {
   if (operation !== "add" && operation !== "remove") return false;
   if (edition === "java") return /^[A-Za-z0-9_]{3,16}$/.test(name);
@@ -185,6 +199,26 @@ function settle(world, outcome) {
   receipt.outcome = outcome;
   if (outcome !== "restored") world.state = "failed";
   return true;
+}
+
+// When an archive was made, from its name.
+const madeAt = (name) => Date.parse(name.replace(/^(?:keep\/)?(....)(..)(..)T(..)(..)(..)Z.*$/, "$1-$2-$3T$4:$5:$6Z"));
+
+function release(body) {
+  const sent = read(body, { world: "string", archive: "string" });
+  if (!sent || !ARCHIVE_NAME.test(sent.archive || "") || !sent.archive.startsWith("keep/")) return BAD;
+  const world = orFirst(sent.world);
+  if (!world) return refuse("unknown_world");
+  const at = kept[world.id].findIndex((each) => each.name === sent.archive);
+  if (at < 0) return refuse("archive_not_found", 404);
+  const last = receipts.get(world.id);
+  const restored = last && last.archive === sent.archive ? last : null;
+  if (restored && restored.outcome === "accepted") return refuse("restore_in_progress");
+  const since = Math.max(madeAt(sent.archive), restored ? Date.parse(restored.accepted_at) : 0);
+  if (!ordinary(world).some((each) => madeAt(each.name) > since)) return refuse("no_newer_archive");
+  if (down.has("release")) return [502, { code: "release_unconfirmed" }];
+  kept[world.id].splice(at, 1);
+  return [200, { world: world.id, released: sent.archive }];
 }
 
 function lastRestore(query) {
@@ -351,6 +385,7 @@ const ROUTES = {
     if (!world) return refuse("unknown_world");
     return [200, { world: world.id, archives: archives(world) }];
   },
+  "POST /server/archives/release": ({ body }) => release(body),
   "GET /server/restore": ({ query }) => lastRestore(query),
   "POST /server/restore": ({ body }) => {
     const sent = read(body, { world: "string", archive: "string" });
