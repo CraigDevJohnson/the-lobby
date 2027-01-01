@@ -183,6 +183,20 @@ Show the line only on a fresh, confirmed Responding card. Omit it for an unknown
 
 The local [admin desktop](../../docs/design/previews/foundry-campaign-desktop.png) and [player phone](../../docs/design/previews/foundry-campaign-phone.png) captures use an invented campaign and the Foundry stand-in.
 
+## Keep it on for an hour, 2026-12-31 (#459)
+
+Craig chose on 2026-12-27, in [#354](https://github.com/CraigDevJohnson/the-lobby/issues/354), that one press keeps Foundry on for an hour from that press, over a chosen time or a cap on presses. [#459](https://github.com/CraigDevJohnson/the-lobby/issues/459) gives the rest.
+
+- **Where.** Only beside **Stops by itself around 11:40 PM if nobody joins**, and only while that line shows: a confirmed status with an idle stop still ahead, with `foundry-admin`. The line wraps to make room. Where the card is too narrow, the button drops under the line.
+- **Face.** A quiet button, **Keep it on for an hour**. It is never custard. **Open Foundry** stays the one custard control while Foundry is responding.
+- **No question.** The press sends at once, as it stops nothing and disconnects nobody. Each press gives an hour from that press. There is no cap and no count.
+- **Asking.** The button reads **Asking…**, keeps focus and takes no second press. Check again, Stop Foundry and the page's own checks wait. The meaning line stays as it was. A press while the stop question is open replaces the question. After 12 seconds without an answer the press has failed.
+- **It worked.** The line shows the new time, and the page says once **Foundry stays on until around 12:10 AM if nobody joins.** with the line's time. Focus stays on the button.
+- **It didn't.** A refusal, a failure, no answer or an unreadable answer gets one status check. If the line still shows, the card says and announces **That didn't work. Foundry still stops by itself around 11:40 PM.** where a refusal notice stands, with that check's time. The next status answer removes it. If the line has gone, because somebody joined or Foundry is stopping, the page says nothing more, as the state says why.
+- **Focus.** When the line's time passes, or an answer takes the line away while the button has focus, focus moves to the state line.
+- **Access.** A `403 no_access` takes the control away and says **You can no longer start or stop Foundry.** once, with no whole-page refusal. A `401` asks for sign-in.
+- **Sizes.** The target is at least 44px each way. Nothing scrolls sideways from 320px, also at 32px text, where the label wraps inside the button. The phone limits are unchanged. They cover a player's **Open Foundry** and a stopped card's **Start Foundry**. An admin's **Open Foundry** can run past the first screen at 390 × 844 while the line shows.
+
 ## Last run on the admin card, 2026-12-31 (#458)
 
 Craig decided in [#354](https://github.com/CraigDevJohnson/the-lobby/issues/354) that only Foundry Admins see when Foundry last ran and what stopped it ([#458](https://github.com/CraigDevJohnson/the-lobby/issues/458)). The card never says who. Decision 5 of “Start and stop, 2026-10-27” still stands.
@@ -474,7 +488,7 @@ Each line needs its own field. Once the idle stop's time passes, its line goes, 
 
 **Players.** Stopped and Responding each say once **Foundry stops by itself after an hour with nobody in it.** The page never gives the time or says who is connected. On phones the space above Check availability is as tight as on the admin view, so Open Foundry stays in the first screen at 390x844.
 
-Not done here: a "Keep it on until …" control.
+A press that puts the stop off came later: see "Keep it on for an hour, 2026-12-31".
 
 ## The recap, 2026-12-25 (#402)
 
