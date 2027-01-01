@@ -61,9 +61,13 @@ export function CopyInvite({
   }, [selected]);
 
   const copy = async () => {
+    const again = selected || copied;
     setCopied(false);
     onCopy("pressed");
     const { outcome } = await deliverTell(text, "copy", browserEnv());
+    // What this place said is cleared above. When it is about to say it
+    // again, a frame passes first, so the same words are read out again.
+    if (again) await new Promise((next) => requestAnimationFrame(next));
     const done = outcome.kind === "copied";
     setCopied(done);
     onCopy(done ? "copied" : "failed");
@@ -83,7 +87,11 @@ export function CopyInvite({
         </button>
         {children}
       </div>
-      <p role="status">{copied ? "Invite copied." : selected ? COPY_FAILED : ""}</p>
+      {/* The button's "Copied" is what shows, so "Invite copied." is read
+          out and takes no room. */}
+      <p role="status" className={copied ? "visually-hidden" : undefined}>
+        {copied ? "Invite copied." : selected ? COPY_FAILED : ""}
+      </p>
     </div>
   );
 }

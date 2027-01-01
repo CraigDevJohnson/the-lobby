@@ -328,7 +328,6 @@ export function Members({
                 </p>
                 <p ref={register(rowLines, m.email)} className="mcx-said la-said" tabIndex={-1}>
                   {here?.focus ? here.text : null}
-                  {here?.focus && follows}
                 </p>
               </li>
             );
