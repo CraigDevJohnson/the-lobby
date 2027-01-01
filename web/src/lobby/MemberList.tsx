@@ -97,7 +97,8 @@ export function Members({
   // The open question, so the page can tell whether focus is in it.
   question: React.RefObject<HTMLDivElement | null>;
   onGrant: (m: Member, tool: string, granted: boolean) => void;
-  onAsk: (a: Asking | null) => void;
+  // Answers whether the question opened, or closed.
+  onAsk: (a: Asking | null) => boolean;
   // Answers the recap's group as it is now, for a question about this Member,
   // whose tool is to be taken or who is to be removed.
   onRecap: (m: Member, tool?: string) => Promise<Group | null>;
@@ -122,8 +123,7 @@ export function Members({
   // row is.
   const ask = (a: Asks) => {
     if (pending) return;
-    onAsk(a);
-    focusNext(() => questionLine.current);
+    if (onAsk(a)) focusNext(() => questionLine.current);
   };
 
   // Remove, and the tick that takes Foundry, ask about the recap as the site

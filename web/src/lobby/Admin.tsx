@@ -55,7 +55,20 @@ import { choicesOf, FOUNDRY, mayWrite } from "./recap";
 import { RecapCard } from "./RecapCard";
 import { SiteCard } from "./SiteCard";
 import { useHeld } from "./useHeld";
-import { failed, isStale, READ_AGAIN, shownOver, STALE, stillWords, troubled, troubleOf, troubleWords, type View } from "./view";
+import {
+  addedOver,
+  failed,
+  isCurrent,
+  isStale,
+  READ_AGAIN,
+  shownOver,
+  STALE,
+  stillWords,
+  troubled,
+  troubleOf,
+  troubleWords,
+  type View,
+} from "./view";
 import { Identity } from "../Identity";
 import { OWNER, type Form, type Group } from "../recapGroup/group";
 import { useGroup } from "../recapGroup/useGroup";
@@ -167,10 +180,10 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // replaces what was pressed. It holds while their row stays as the list
   // the change answered with has it, which is the one on screen by now. Said
   // after a read that failed, it waits for a list (shownOver), and focus goes
-  // where it does when nothing is said.
+  // where it does when nothing is said. waits is false for words that say
+  // nothing of the list.
   const say = useCallback(
-    (email: string, text: ReactNode, focus: boolean, asks = false) => {
-      const waits = isStale(viewNow.current);
+    (email: string, text: ReactNode, focus: boolean, asks = false, waits = isStale(viewNow.current)) => {
       setSaid({ email, text, focus, seen: shown.current && seenIn(shown.current, email), asks, waits });
       land(waits ? undefined : { email, focus });
     },
@@ -205,7 +218,8 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
         const row = shown.current && isListed(next, leaving) ? rowOf(shown.current, leaving) : undefined;
         ((row && document.getElementById(row)) || title.current)?.focus();
       }
-      setSaid(kept);
+      // next is a list that was read, so what waited for one shows from now on.
+      setSaid(kept?.waits ? { ...kept, waits: false } : kept);
       setAsking(open);
     },
     [askingNow, saying, setAsking, setSaid],
@@ -233,9 +247,12 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
           shown.current = answer.roster;
           setView({ kind: "roster", roster: answer.roster });
           setNow(new Date());
+          const a = addedNow.current;
           if (!before || rowsOf(before) !== rowsOf(answer.roster)) {
             setAdded(null);
             setSelected(null);
+          } else if (a?.waits) {
+            setAdded({ ...a, waits: false });
           }
           followRecap(choicesOf(answer.roster));
           const d = doubted.current;
@@ -261,7 +278,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
       }
       return true;
     },
-    [follow, followRecap, forgetRecap, hold, land, say, setAdded, setSaid, setView, viewNow],
+    [addedNow, follow, followRecap, forgetRecap, hold, land, say, setAdded, setSaid, setView, viewNow],
   );
 
   const rosterRead = useLatestRead();
@@ -325,25 +342,33 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
     setView(troubled(viewNow.current, { kind, retrying: true }));
     setRechecked("");
     const { answer, on } = await load();
+    const id = latest.current;
     done();
     if (!on) return;
+    // Said in the next frame, unless a newer read or a change has started:
+    // its answer is the one the page is about by then.
+    const tell = (words: string) =>
+      requestAnimationFrame(() => {
+        if (latest.current === id) setRechecked(words);
+      });
     if (answer.kind === kind) {
       setView(troubled(viewNow.current, { kind, retrying: false, retried: true }));
-      requestAnimationFrame(() => setRechecked(stillWords(kind)));
+      tell(stillWords(kind));
     } else if (answer.kind === "roster" && quiet) {
-      requestAnimationFrame(() => setRechecked(READ_AGAIN));
+      tell(READ_AGAIN);
     }
   };
 
   // begin makes p the one change on its way, unless one already is or the
-  // list may be out of date, as of now: a press may be answered after the
-  // read that failed, from a render before it. Every control waits for it,
+  // list is not as the site last gave it (isCurrent), as of now: a press may
+  // be answered after the read that failed, from a render before it. Every
+  // control waits for it,
   // no read starts until it is done, and a read already on its way is dropped
   // when it answers, so no list replaces the one the change is about. It ends
   // what the last change said. The question p answers stays open; any other
   // closes.
   const begin = (p: Waiting) => {
-    if (waiting.current || isStale(viewNow.current)) return false;
+    if (waiting.current || !isCurrent(viewNow.current)) return false;
     waiting.current = true;
     latest.current++;
     rosterRead.cancel();
@@ -409,7 +434,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // Members may fail meanwhile, so what follows asks begin or ask.
   const recapFor = async (m: Member, tool?: string): Promise<Group | null> => {
     const known = recap.group ?? null;
-    if (waiting.current || isStale(viewNow.current) || !mayWrite(known, m)) return known;
+    if (waiting.current || !isCurrent(viewNow.current) || !mayWrite(known, m)) return known;
     waiting.current = true;
     setPending({ kind: "look", email: m.email, tool });
     const got = await recap.read();
@@ -417,10 +442,15 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
     return got;
   };
 
-  // ask opens a row's question, or closes it. None opens over a list that
-  // may be out of date, since its answer would wait.
+  // ask opens a row's question, keeps what is typed in the open one, or
+  // closes it, and answers whether it did. None opens unless the list is as
+  // the site last gave it, since its answer would wait.
   const ask = (a: Asking | null) => {
-    if (!a || !isStale(viewNow.current)) setAsking(a);
+    const open = askingNow.current;
+    const typed = !!a && open?.kind === a.kind && open.email === a.email;
+    if (a && !typed && !isCurrent(viewNow.current)) return false;
+    setAsking(a);
+    return true;
   };
 
   // saveGroup saves the recap's group as the one change on its way. A save
@@ -490,7 +520,8 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
 
   // emailAgain emails a Member their invite again. What came of it is said
   // where it was pressed: in the add's result while that shows their invite,
-  // or else in their row. The button keeps focus either way.
+  // or else in their row. The button keeps focus either way. Its words are
+  // about the email alone, so they don't wait for a list.
   const emailAgain = async (email: string) => {
     const result = () => (addedNow.current?.invitee === email ? addedNow.current : null);
     let emailed: InviteEmail | undefined;
@@ -509,8 +540,8 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
       return;
     }
     const text = inviteOutcome(email, code, listed(email), emailed);
-    if (a) setAdded({ ...a, text, waits: isStale(viewNow.current) });
-    else say(email, text, false);
+    if (a) setAdded({ ...a, text });
+    else say(email, text, false, false, false);
   };
 
   // add adds a Member and then, only once they are one, sends their player
@@ -520,7 +551,9 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // already listed is answered here, and the site isn't asked.
   const add = async (raw: string, tools: string[], player?: Player) => {
     const email = normalEmail(raw);
-    if (view.kind === "roster" && isListed(view.roster, email)) {
+    const v = viewNow.current;
+    if (!isCurrent(v)) return false;
+    if (v.kind === "roster" && isListed(v.roster, email)) {
       const again: Added = { text: addOutcome(email, "already_member"), listed: email };
       // Cleared first, so pressing Add Member again says it again.
       setAdded(null);
@@ -679,7 +712,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
                 roster={view.roster}
                 pending={held}
                 draft={draft}
-                added={shownOver(view, added)}
+                added={addedOver(view, added)}
                 allowlist={allowlist}
                 selected={selected === ADDED}
                 onDraft={setDraft}

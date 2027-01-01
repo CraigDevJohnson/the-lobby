@@ -23,10 +23,21 @@ export const troubleOf = (v: View): Trouble | undefined =>
 // failed over.
 export const isStale = (v: View) => v.kind === "roster" && !!v.trouble;
 
+// isCurrent says whether v is a list as the site last gave it. Changes go,
+// and a row's question opens, only over one: a press may be answered after
+// the read that failed, or after the page learned it was signed out.
+export const isCurrent = (v: View) => v.kind === "roster" && !v.trouble;
+
 // shownOver is what a change said (s) as the page shows it over v. What was
 // said after a read that failed (waits) may speak of the list as read again,
 // so it waits for a list that was.
 export const shownOver = <T extends { waits?: boolean }>(v: View, s: T | null): T | null => (s?.waits && isStale(v) ? null : s);
+
+// addedOver is what the last add said (a) as the page shows it over v. Its
+// words, and the way to a row they name, wait as shownOver's do. The result
+// stays, empty, so typing a new address still ends it.
+export const addedOver = <T extends { text: string; listed?: string; waits?: boolean }>(v: View, a: T | null): T | null =>
+  a?.waits && isStale(v) ? { ...a, text: "", listed: undefined } : a;
 
 // troubled is v saying t: over its list, or in the page's place without one.
 export const troubled = (v: View, t: Trouble): View => (v.kind === "roster" ? { ...v, trouble: t } : t);

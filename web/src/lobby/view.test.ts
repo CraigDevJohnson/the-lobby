@@ -3,9 +3,23 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
+import type { Asking } from "./MemberList.tsx";
 import { doubtNote, type Member, type Roster } from "./members.ts";
 import { NO_EDITS, type Group } from "../recapGroup/group.ts";
-import { failed, isStale, READ_AGAIN, shownOver, STALE, stillWords, troubled, troubleOf, troubleWords, type View } from "./view.ts";
+import {
+  addedOver,
+  failed,
+  isCurrent,
+  isStale,
+  READ_AGAIN,
+  shownOver,
+  STALE,
+  stillWords,
+  troubled,
+  troubleOf,
+  troubleWords,
+  type View,
+} from "./view.ts";
 
 const KID = "kid@example.com";
 const OWNER = "owner@example.com";
@@ -104,7 +118,7 @@ test("a list that may be out of date holds every control that changes something"
         inviters: new Map(),
         question: { current: null },
         onGrant() {},
-        onAsk() {},
+        onAsk: () => true,
         onRecap: async () => null,
         onRemove() {},
         onSignOut() {},
@@ -158,6 +172,31 @@ test("only a list a read failed over may be out of date", () => {
   assert.equal(isStale({ kind: "denied" }), false);
 });
 
+test("changes go only over a list as the site last gave it", () => {
+  assert.equal(isCurrent(LIST), true);
+  for (const kind of ["unavailable", "access-failed"] as const) {
+    assert.equal(isCurrent(failed(LIST, kind)), false);
+    assert.equal(isCurrent(failed({ kind: "checking" }, kind)), false);
+  }
+  // A press may be answered after the page learned it was signed out.
+  for (const kind of ["checking", "signed-out", "denied"] as const) assert.equal(isCurrent({ kind }), false);
+});
+
+test("what the last add said after a read that failed waits for a list", () => {
+  const stale = failed(LIST, "unavailable");
+  const refused = { text: "One of those Cabinets isn’t offered any more. The list has been read again.", waits: true };
+  // The result stays, with nothing in it, so typing a new address ends it.
+  assert.deepEqual(addedOver(stale, refused), { text: "", listed: undefined, waits: true });
+  // An address the site said is a Member already: the way to its row waits too.
+  const member = { text: "kid@example.com is already a Member.", listed: KID, waits: true };
+  assert.deepEqual(addedOver(stale, member), { text: "", listed: undefined, waits: true });
+  // The control: a list shows it whole, and an add said over a list stays with its invite.
+  assert.equal(addedOver(LIST, member), member);
+  const added = { text: "new@example.com is a Member. Send them this:", invite: "the line to send", invitee: "new@example.com", waits: false };
+  assert.equal(addedOver(stale, added), added);
+  assert.equal(addedOver(stale, null), null);
+});
+
 test("what a change said after a read that failed waits for a list", () => {
   const late = { text: "The list shows them as they are now.", waits: true };
   const early = { text: "kid@example.com can open Wish Lists now.", waits: false };
@@ -174,7 +213,7 @@ test("what a change said after a read that failed waits for a list", () => {
 test("a list that may be out of date holds sign-out, an open question and the recap card", async () => {
   const { Members } = await load<typeof import("./MemberList.tsx")>("/MemberList.tsx");
   const { RecapCard } = await load<typeof import("./RecapCard.tsx")>("/RecapCard.tsx");
-  const list = (pending: typeof STALE | null, asking: { kind: "remove"; email: string } | null) =>
+  const list = (pending: typeof STALE | null, asking: Asking | null) =>
     renderToStaticMarkup(
       createElement(Members, {
         roster: ROSTER,
@@ -190,7 +229,7 @@ test("a list that may be out of date holds sign-out, an open question and the re
         inviters: new Map(),
         question: { current: null },
         onGrant() {},
-        onAsk() {},
+        onAsk: () => true,
         onRecap: async () => null,
         onRemove() {},
         onSignOut() {},
@@ -211,6 +250,17 @@ test("a list that may be out of date holds sign-out, an open question and the re
     assert.equal(held(list(null, question), answer), false);
     assert.equal(held(list(STALE, question), answer), true);
   }
+
+  // The player's question keeps what was typed to type in, as the invite's
+  // draft does, and its answers wait.
+  const player: Asking = { kind: "allowlist", email: KID, edition: "java", name: "Kid", problem: "" };
+  for (const answer of ["Add to allowlist", "Not now"]) {
+    assert.equal(held(list(null, player), answer), false);
+    assert.equal(held(list(STALE, player), answer), true);
+  }
+  const fields = /<form class="la-ask"[\s\S]*?<\/form>/.exec(list(STALE, player))?.[0] ?? "";
+  assert.match(fields, /<input[^>]*value="Kid"/);
+  assert.equal([...fields.matchAll(/<input[^>]*>/g)].some((m) => /readonly|aria-disabled/i.test(m[0])), false);
 
   const group: Group = {
     name: "Tuesday table",
