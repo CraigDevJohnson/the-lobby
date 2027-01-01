@@ -27,16 +27,18 @@ The VIP Lobby shows one tile per Cabinet under **Your Cabinets** (#442, #443). A
 
 ## Selected direction
 
+On 2026-12-27 Craig chose the large robot in its existing place on the Landing page and the Signed-out page (#337, decision 3). It stands on the navy ground wave to the right of **Sign in**, with a navy outline and a ground shadow. Its width is `clamp(176px, 17vw, 304px)` on wide screens and 136px at 62rem and below. Leave a gap below the invitation or Home Screen guidance. At 390 × 844 keep **Let’s Plan Soccer** in view on the ordinary welcome. Privacy can sit below the first screen. Notices and longer Home Screen guidance can require more scrolling.
+
 **Local Co-op** borrows the approachable rhythm of a shared game's title screen. The selected [public welcome preview](../mocks/decision/round3-coop.png) is the visual reference; its [prompt record](../mocks/decision/round3-coop.png.json) preserves its provenance.
 
 - A seafoam field, deep navy text, a custard sign-in control, and coral details make one coherent scene.
-- Large, substantial rounded lettering gives the public greeting its focal point. A small original cartoon robot supports the welcome without becoming the product or a promised game feature.
+- Large, substantial rounded lettering gives the public greeting its focal point. The original cartoon robot waves once to welcome Visitors.
 - Broad edge shapes and the darker footer frame the page. There is one main action and no competing feature panels.
 - A brief tactile response to focus or activation is the signature interaction. Any optional character motion is decorative; the page is immediately usable with motion disabled.
 
 Avoid realistic people. A clearly illustrated or cartoon character is acceptable. Keep the result welcoming across ages rather than resembling a preschool game. The title-screen reference does not introduce player counts, multiplayer status, sounds, controller requirements, or a press-key gate.
 
-The VIP Lobby keeps the colours, type character, and control treatment, while reducing the greeting and illustration. Its focal point becomes a compact collection of accessible Cabinets. Use the Cabinet name and a clear open action; do not invent activity feeds, server status, statistics, or Cabinet-specific controls.
+The VIP Lobby keeps the colours, type character and control treatment. It scales back the greeting and illustration to focus on the Cabinets a Member can open. The robot is the exception. It stands beside the sign on the cabinet’s top edge. Use the Cabinet name and a clear open action; do not invent activity feeds, server status, statistics, or Cabinet-specific controls.
 
 ## Scope and boundaries
 
@@ -83,6 +85,6 @@ Development-only build contract, recorded 2026-10-08 for the code-led build of t
 - THESIS: The public welcome is one title-screen menu with a single entry action. It refuses the copy-left, image-right landing page and any row of feature cards.
 - OWN-WORLD: Matte seafoam field with faint print grain, deep navy type and outlines, a custard Sign in face on a coral base, a low custard sun, layered seafoam foliage at the edges, and a navy ground wave carrying the footer. Rubik for lettering, Nunito Sans for reading text.
 - STORY: A Visitor learns this is a shared place for family and friends, sees that access is by invitation, and either signs in or takes the quiet public Let's Plan Soccer link.
-- FIRST VIEWPORT: Identity top left; "Welcome to" over a very large "The Lobby" centred; the purpose line; a wide tactile Sign in control; the invitation line; the small robot host to the lower right of the control; the footer links on the navy ground, all in view at 1280 to 1600 wide.
+- FIRST VIEWPORT: Identity top left; "Welcome to" over a very large "The Lobby" centred; the purpose line; a wide tactile Sign in control; the invitation line; the larger robot on the ground wave to the lower right of the control; the footer links on the navy ground, all in view at 1280 to 1600 wide.
 - FORM: Local Co-op title menu, selected by Craig on 2026-10-07 from [round3-coop.png](../mocks/decision/round3-coop.png) (`selectedForBrief` in its prompt record). The direction was pinned, so no concept roll ran and there is no seed key.
 - FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

@@ -385,9 +385,9 @@ function setup(root: HTMLElement): Cabinet {
       robot(),
       [
         { transform: "translateY(0)" },
-        { transform: "translateY(-5px)", offset: 0.3, easing: "ease-in" },
+        { transform: "translateY(-6%)", offset: 0.3, easing: "ease-in" },
         { transform: "translateY(0)", offset: 0.55 },
-        { transform: "translateY(-1.5px)", offset: 0.72, easing: "ease-in" },
+        { transform: "translateY(-2%)", offset: 0.72, easing: "ease-in" },
         { transform: "translateY(0)", offset: 0.86 },
         { transform: "translateY(0)" },
       ],
@@ -448,8 +448,8 @@ function setup(root: HTMLElement): Cabinet {
       robot(),
       [
         { transform: "none", easing: "ease-out" },
-        { transform: "translateY(1px) scale(1.06, 0.92)", offset: 0.15, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
-        { transform: "translateY(-9px) scale(0.96, 1.05)", offset: 0.45, easing: "cubic-bezier(0.6, 0, 0.9, 0.5)" },
+        { transform: "translateY(0) scale(1.06, 0.92)", offset: 0.15, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
+        { transform: "translateY(-10%) scale(0.96, 1.05)", offset: 0.45, easing: "cubic-bezier(0.6, 0, 0.9, 0.5)" },
         { transform: "translateY(0) scale(1.05, 0.94)", offset: 0.75, easing: "ease-out" },
         { transform: "none" },
       ],

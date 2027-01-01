@@ -31,7 +31,7 @@ typography:
     letterSpacing: "-0.005em"
   headline:
     fontFamily: "Rubik Variable, Rubik, ui-rounded, system-ui, sans-serif"
-    fontSize: "min(clamp(2.375rem, 6.2vw, 4.6rem), 19.75vw)"
+    fontSize: "min(clamp(2.375rem, 6.2vw, 4.6rem), var(--title-fit, 19.75vw))"
     fontWeight: 760
     lineHeight: 1.05
     letterSpacing: "-0.02em"

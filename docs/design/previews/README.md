@@ -31,6 +31,15 @@ These Chromium captures show The VIP Lobby for an invented Member with every gra
 - [Desktop](vip-lobby-destinations-desktop.png) shows the full page at 1280px wide.
 - [Phone](vip-lobby-destinations-phone.png) shows the header and all four tiles at 390 × 844.
 
+## The Lobby’s robot
+
+The Landing page keeps the robot on the ground wave. In The VIP Lobby it stands on the cabinet beside the sign (#337). These first views come from the local Chromium verifier. The invented Member has four Cabinets and no admin grant.
+
+| Page | 390 × 844 | 1280 × 900 |
+| --- | --- | --- |
+| The VIP Lobby | [Phone](vip-lobby-robot-phone.png) | [Desktop](vip-lobby-robot-desktop.png) |
+| Landing page | [Phone](landing-robot-phone.png) | [Desktop](landing-robot-desktop.png) |
+
 ## Pocket Worlds
 
 [Compare the original and revised Worlds tab](minecraft-worlds/README.md) at 1280 × 900 and 390 × 844 for #348. The 2026-12-29 pictures use local Chromium, the built site and invented data. The verifier supplied the two original Worlds. The browser added Adventure and the fourth World in the larger examples and supplied the goal replies.
