@@ -1273,6 +1273,9 @@ async function fit(bench) {
   await call("POST", "/api/foundry/server/start");
   let foundry = {};
   for (let i = 0; i < 3; i++) foundry = await call("GET", "/api/foundry/server");
+  // Nobody connected and an idle stop ahead put Keep it on for an hour on the card.
+  const idleStop = `${new Date(Date.now() + 50 * 60_000).toISOString().slice(0, 19)}Z`;
+  for (const set of ["users/0", `idle-stop-at/${idleStop}`]) await ask(backends.FOUNDRY, "POST", `/cdn-cgi/stand-in/${set}`);
   // The owner's group has a published recap, and the owner writes it: a draft
   // that differs offers Publish beside Withdraw, and a text near its limit says
   // how much of it is left. On Lobby Admin the group has a long name, and a
@@ -1688,6 +1691,28 @@ async function keepon(bench) {
   const over = await read();
   bench.is("keepon: the line's time passing takes Keep it on away and puts focus on the state",
     button(showing, name) && !button(over, name) && !time(over) && await onState());
+
+  // The answer is held past the line's time.
+  const due = Date.now() + 6000;
+  await idleIn(0.1);
+  await press("Check again");
+  await card.read("window.holdKeepOn = true; window.release = null");
+  await card.press(name);
+  await sleep(Math.max(0, due + 1500 - Date.now()));
+  const outlasting = await read();
+  await until(card.page, "window.release");
+  await card.read("window.holdKeepOn = false; window.release()");
+  const landed = await read();
+  bench.is("keepon: a keep-on on its way outlasts the line's time, and focus stays",
+    button(outlasting, "Asking…") && time(landed) && button(landed, name).includes("[focused]"), button(landed, name));
+
+  // Safari leaves focus where it was on a click, here in the stop question.
+  await card.press("Stop Foundry");
+  const unpressed = keepOns();
+  await card.read('document.querySelector(".fd-keep-button").click()');
+  const replaced = await read();
+  bench.is("keepon: a press that takes the stop question away puts its focus on the state",
+    !replaced.includes("Nobody is, stop") && keepOns() === unpressed + 1 && await onState());
 
   await idleIn(20);
   await press("Check again");
