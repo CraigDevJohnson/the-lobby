@@ -1,15 +1,18 @@
 // Lobby Admin's Site card, read from the site's /api/lobby/status, which
 // checks the lobby-admin grant first (internal/members/status.go): which
 // environment this is, the version it runs, whether Google and iCloud
-// calendars are offered, and whether each Tool's backend answered a quick
-// check just now. It answers "is it the site or the Tool?".
+// calendars are offered, whether each Tool's backend answered a quick check
+// just now, and whether the league's schedule service is down behind Let's
+// Plan Soccer's. It answers "is it the site or the Tool?".
 import { pageRead } from "../pageReads.ts";
+import { toolName } from "./members.ts";
 
 // The Tools with a backend of their own, in the order the card lists them.
 const BACKENDS = ["soccer", "minecraft", "foundry"] as const;
 
-// Each yes or no is null when the site's answer didn't say.
-export type Backend = { tool: string; configured: boolean | null; answered: boolean | null };
+// Each yes or no is null when the site's answer didn't say. upstreamDown is
+// true only when the site said the backend's own upstream is down.
+export type Backend = { tool: string; configured: boolean | null; answered: boolean | null; upstreamDown: boolean };
 
 // commit is empty when the build recorded none, as on a developer's
 // computer. committed is when that commit was made.
@@ -44,7 +47,10 @@ export function parseSite(raw: unknown): Site | null {
   const backends: Backend[] = [];
   for (const tool of BACKENDS) {
     const b = listed.find((e) => e.tool === tool);
-    if (b) backends.push({ tool, configured: yesNo(b.configured), answered: yesNo(b.answered) });
+    if (b) {
+      const upstreamDown = b.upstream_down === true;
+      backends.push({ tool, configured: yesNo(b.configured), answered: yesNo(b.answered), upstreamDown });
+    }
   }
   return {
     environment: typeof r.environment === "string" ? r.environment : "",
@@ -72,22 +78,40 @@ export function siteLead(host: string, environment: string): string {
   }
 }
 
+// The one upstream the card has words for: the league's schedule service,
+// behind Let's Plan Soccer's backend.
+const leagueDown = (b: Backend) => b.tool === "soccer" && b.answered === true && b.upstreamDown;
+
 export function backendWords(b: Backend): string {
+  if (leagueDown(b)) return "Answering, but the league’s schedule service is down";
   if (b.answered === true) return "Answering";
   if (b.configured === false) return "Not set up";
   if (b.configured === true && b.answered === false) return "Not answering";
   return "Not known";
 }
 
+// checkedWords is Check again's status line once the site has answered. It
+// also says that the league is down, which is otherwise only in its row.
+export function checkedWords(s: Site): string {
+  const down = s.backends.find(leagueDown);
+  return down ? `Checked just now. ${toolName(down.tool)}: ${backendWords(down)}.` : "Checked just now.";
+}
+
 export function calendarWords(offered: boolean | null): string {
   return offered === null ? "Not known" : offered ? "Offered" : "Not set up";
 }
+
+// keepMeridiem keeps a time and its AM or PM on one line, whatever space the
+// formatter put between them.
+export const keepMeridiem = (when: string) => when.replace(/(\d)\s+(?=[ap]\.?m\b)/gi, "$1\u00a0");
 
 // versionWords names the commit by its short form, with when it was made in
 // the reader's own time.
 export function versionWords(v: Version): string {
   if (v.commit === "") return "Not known";
-  const when = v.committed ? `, committed ${v.committed.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : "";
+  const when = v.committed
+    ? `, committed ${keepMeridiem(v.committed.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }))}`
+    : "";
   return `${v.commit.slice(0, 7)}${when}${v.modified ? ", with local changes" : ""}`;
 }
 

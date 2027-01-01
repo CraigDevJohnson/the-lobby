@@ -27,6 +27,10 @@ type Backend struct {
 	// Ping makes one quick signed request that the backend answers with a
 	// 2xx, and says why when it didn't.
 	Ping func(context.Context) error
+	// Upstream, where set, asks a backend that answered whether the service
+	// it depends on is answering it, as the league's schedule service is for
+	// Let's Plan Soccer. An error means it couldn't tell.
+	Upstream func(ctx context.Context) (answering bool, err error)
 }
 
 // Version is the commit the running server was built from: its hash, when
@@ -44,6 +48,9 @@ type Checked struct {
 	Tool       string `json:"tool"`
 	Configured bool   `json:"configured"`
 	Answered   bool   `json:"answered"`
+	// UpstreamDown is sent only when the backend answered and said that the
+	// service it depends on isn't.
+	UpstreamDown bool `json:"upstream_down,omitempty"`
 }
 
 // Status is the Site card's answer. Backends come in the order the site
@@ -58,8 +65,9 @@ type Status struct {
 // GET /api/lobby/status: Lobby Admin's Site card (#98), which answers "is
 // it the site or the Tool?" without the AWS console or the Actions log. It
 // says which environment this is, the version it runs, whether the
-// calendars are offered, and whether each Tool's backend is set up and
-// answered a quick check just now. Nothing is kept between checks.
+// calendars are offered, whether each Tool's backend is set up and answered
+// a quick check just now, and whether a backend said the service it depends
+// on is down. Nothing is kept between checks.
 func (t *Tool) status(w http.ResponseWriter, r *http.Request) {
 	if _, ok := t.allow(w, r); !ok {
 		return
@@ -73,7 +81,9 @@ func (t *Tool) status(w http.ResponseWriter, r *http.Request) {
 }
 
 // check asks every backend that is set up at once, each for at most
-// pingWithin, so a slow one never holds up the others.
+// pingWithin, so a slow one never holds up the others. A backend that
+// answers is then asked about its upstream within the same time. Not being
+// able to tell that leaves the backend as answering.
 func (t *Tool) check(ctx context.Context) []Checked {
 	ctx, cancel := context.WithTimeout(ctx, pingWithin)
 	defer cancel()
@@ -90,6 +100,15 @@ func (t *Tool) check(ctx context.Context) []Checked {
 				return
 			}
 			out[i].Answered = true
+			if b.Upstream == nil {
+				return
+			}
+			answering, err := b.Upstream(ctx)
+			if err != nil {
+				t.Log.Warn("lobby admin: backend's upstream not read", "tool", b.Tool, "err", err)
+				return
+			}
+			out[i].UpstreamDown = !answering
 		})
 	}
 	wg.Wait()

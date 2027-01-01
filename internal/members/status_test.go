@@ -2,6 +2,7 @@ package members
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -121,6 +122,85 @@ func TestTheSiteCardChecksEachBackend(t *testing.T) {
 	}
 	if strings.Contains(logged, owner) {
 		t.Errorf("the log names a Member: %s", logged)
+	}
+}
+
+// A backend with an upstream, as Let's Plan Soccer has the league, carries
+// one more fact, sent only when it answered and said the upstream is down.
+// Not being able to tell, because the read failed or ran out of time, leaves
+// it answering. The upstream is asked within the check's own time limit, and
+// not at all when the backend didn't answer.
+func TestTheSiteCardSaysWhenABackendsUpstreamIsDown(t *testing.T) {
+	const answering = `[{"tool":"soccer","configured":true,"answered":true}]`
+	says := func(up bool, err error) func(context.Context) (bool, error) {
+		return func(context.Context) (bool, error) { return up, err }
+	}
+	for name, c := range map[string]struct {
+		ping     error
+		upstream func(context.Context) (bool, error)
+		want     string
+	}{
+		"the league answers": {upstream: says(true, nil), want: answering},
+		"the league is down": {
+			upstream: says(false, nil),
+			want:     `[{"tool":"soccer","configured":true,"answered":true,"upstream_down":true}]`,
+		},
+		"the backend can't say": {upstream: says(false, errors.New("the backend answered 404 Not Found")), want: answering},
+		"the read is slow": {
+			upstream: func(ctx context.Context) (bool, error) {
+				<-ctx.Done()
+				return false, ctx.Err()
+			},
+			want: answering,
+		},
+		"the backend doesn't answer": {
+			ping: errors.New("the backend answered 503 Service Unavailable"),
+			upstream: func(context.Context) (bool, error) {
+				t.Error("a backend that didn't answer was asked about its upstream")
+				return false, nil
+			},
+			want: `[{"tool":"soccer","configured":true,"answered":false}]`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Shorter than pingWithin, which check keeps, so a slow read
+			// costs the test little.
+			ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+			defer cancel()
+			tool := &Tool{Log: slog.New(slog.DiscardHandler), Backends: []Backend{{
+				Tool: "soccer", Configured: true,
+				Ping:     func(context.Context) error { return c.ping },
+				Upstream: c.upstream,
+			}}}
+			got, err := json.Marshal(tool.check(ctx))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != c.want {
+				t.Errorf("got %s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
+// The upstream shares the check's one deadline with the ping before it, so it
+// can't hold the card up past pingWithin.
+func TestAnUpstreamSharesThePingsDeadline(t *testing.T) {
+	var pinged, asked time.Time
+	tool := &Tool{Log: slog.New(slog.DiscardHandler), Backends: []Backend{{
+		Tool: "soccer", Configured: true,
+		Ping: func(ctx context.Context) error {
+			pinged, _ = ctx.Deadline()
+			return nil
+		},
+		Upstream: func(ctx context.Context) (bool, error) {
+			asked, _ = ctx.Deadline()
+			return true, nil
+		},
+	}}}
+	tool.check(context.Background())
+	if pinged.IsZero() || asked != pinged {
+		t.Errorf("pinged with deadline %v, asked about the upstream with %v", pinged, asked)
 	}
 }
 

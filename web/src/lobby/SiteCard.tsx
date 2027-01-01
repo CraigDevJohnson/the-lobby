@@ -2,7 +2,7 @@ import { AdminIcon } from "../AdminIcon";
 import { useCallback, useEffect, useState } from "react";
 import { useLatestRead } from "../useLatestRead";
 import { TOOLS } from "../tools";
-import { backendWords, calendarWords, getSite, siteLead, versionWords, type Site } from "./site";
+import { backendWords, calendarWords, checkedWords, getSite, siteLead, versionWords, type Site } from "./site";
 
 // The Site card on Lobby Admin (#98): whether each Tool's backend answered a
 // check just now, whether the calendars are offered, and the version
@@ -47,7 +47,7 @@ export function SiteCard() {
     if (signal.aborted) return;
     setSite(got);
     setChecking(false);
-    setSaid(got ? "Checked just now." : "");
+    setSaid(got ? checkedWords(got) : "");
     setStillUnchecked(!got && before === null);
     if (got) setFailedOnPress(false);
     else if (before !== null) setFailedOnPress(true);

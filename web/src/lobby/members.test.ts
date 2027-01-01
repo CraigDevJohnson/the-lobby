@@ -4,8 +4,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
 import { TOOLS, type ToolEntry } from "../tools.ts";
+import type { Asking, Said } from "./MemberList.tsx";
 import {
+  ADDED,
   addOutcome,
+  asksForPlayer,
   checkedNote,
   doubtNote,
   listFailedNote,
@@ -33,6 +36,7 @@ import {
   removeQuestion,
   rowsOf,
   seenIn,
+  selectedAfter,
   signOutAsk,
   signOutOutcome,
   staysInDoubt,
@@ -239,6 +243,14 @@ test("the note for a change nobody could confirm names it, and doesn't claim the
   }
   assert.equal(unsureNote(CHANGES[0]), "We couldn’t tell whether kid@example.com can open Foundry now.");
   assert.equal(unsureNote(CHANGES[1]), "We couldn’t tell whether kid@example.com can still open Foundry.");
+  assert.equal(
+    unsureNote({ kind: "grant", email: "kid@example.com", tool: "soccer", granted: true }),
+    "We couldn’t tell whether kid@example.com can use remembered teams and a connected calendar in Let’s Plan Soccer now.",
+  );
+  assert.equal(
+    unsureNote({ kind: "grant", email: "kid@example.com", tool: "soccer", granted: false }),
+    "We couldn’t tell whether kid@example.com can still use remembered teams and a connected calendar in Let’s Plan Soccer.",
+  );
   assert.equal(unsureNote(CHANGES[2]), "We couldn’t tell whether kid@example.com was removed.");
   assert.equal(unsureNote(CHANGES[3]), "We couldn’t tell whether kid@example.com was signed out everywhere.");
   assert.equal(unsureNote(CHANGES[4]), "We couldn’t tell whether kid@example.com was added.");
@@ -317,7 +329,7 @@ test("signing out asks first, naming whose devices go and what stays", () => {
   }
 });
 
-test("a player may stay on the allowlist after their Launcher ends, when they held it or the asker can change the allowlist", () => {
+test("a player may stay on the allowlist after their Minecraft ends, when they held it or the asker can change the allowlist", () => {
   const remove: Pending = { kind: "remove", email: KID };
   const untick: Pending = { kind: "grant", email: KID, tool: "minecraft", granted: false };
   const player = member({ tools: ["minecraft", "wish"] });
@@ -325,13 +337,13 @@ test("a player may stay on the allowlist after their Launcher ends, when they he
   for (const p of [remove, untick]) {
     assert.equal(playerMayStay(p, player, false, ""), true);
     assert.equal(playerMayStay(p, player, true, ""), true);
-    // Minecraft Admin may have put a Member's player there without the Launcher.
+    // Minecraft Admin may have put a Member's player there without Minecraft.
     assert.equal(playerMayStay(p, none, true, ""), true);
     assert.equal(playerMayStay(p, none, false, ""), false);
     // A change that didn't go through left them as they were.
     assert.equal(playerMayStay(p, player, true, "unavailable"), false);
   }
-  // Nothing else ends their Launcher.
+  // Nothing else ends their Minecraft.
   for (const p of CHANGES.filter((c) => c.kind !== "remove" && c.kind !== "grant")) assert.equal(playerMayStay(p, player, true, ""), false);
   assert.equal(playerMayStay({ kind: "grant", email: KID, tool: "minecraft", granted: true }, player, true, ""), false);
   assert.equal(playerMayStay({ kind: "grant", email: KID, tool: "wish", granted: false }, player, true, ""), false);
@@ -384,6 +396,58 @@ test("a change says its own outcome only while the page shows the Members and th
     assert.equal(outcomeSaid(code, "signed-out"), false);
     assert.equal(outcomeSaid(code, "denied"), false);
   }
+});
+
+test("Let's Plan Soccer's grant is said as what it gives, since the Tool stays open to everyone", () => {
+  assert.equal(
+    grantOutcome(KID, "soccer", true, "", true),
+    "kid@example.com can use remembered teams and a connected calendar in Let’s Plan Soccer now.",
+  );
+  assert.equal(
+    grantOutcome(KID, "soccer", false, "", true),
+    "kid@example.com can’t use remembered teams or a connected calendar in Let’s Plan Soccer any more. Everyone can still open it.",
+  );
+  // A change that didn't go through is said as any other Tool's.
+  assert.match(grantOutcome(KID, "soccer", false, "unavailable", true), /^We couldn’t tell whether that change was saved\./);
+});
+
+test("a Remove nobody could confirm says to press it again if they're still listed", () => {
+  const said = "We couldn’t tell whether kid@example.com was removed. If they’re still listed, press Remove again to finish.";
+  assert.equal(removeOutcome(KID, "unavailable", true), said);
+  assert.equal(removeOutcome(KID, "unavailable", false), said);
+  // The other changes still say the list was read again.
+  assert.match(signOutOutcome(KID, false, "unavailable", true), /The list has been read again/);
+});
+
+test("a tick that gives Minecraft asks for the player", () => {
+  assert.equal(asksForPlayer("minecraft", true, undefined, true, ""), true);
+  assert.equal(asksForPlayer("minecraft-admin", true, "minecraft", true, ""), true);
+  // They had Minecraft already, so nothing new came with its admin access.
+  assert.equal(asksForPlayer("minecraft-admin", true, undefined, true, ""), false);
+  assert.equal(asksForPlayer("minecraft", false, undefined, true, ""), false);
+  assert.equal(asksForPlayer("minecraft-admin", false, "minecraft", true, ""), false);
+  assert.equal(asksForPlayer("wish", true, undefined, true, ""), false);
+  assert.equal(asksForPlayer("minecraft", true, undefined, false, ""), false);
+  assert.equal(asksForPlayer("minecraft", true, undefined, true, "unavailable"), false);
+});
+
+test("only the place whose invite line is selected says so", () => {
+  const amy = "amy@example.com";
+  let selected = selectedAfter(null, KID, "failed");
+  assert.equal(selected, KID);
+  // Pressing elsewhere leaves it until that copy comes to something.
+  selected = selectedAfter(selected, ADDED, "pressed");
+  assert.equal(selected, KID);
+  // A later failed copy, in the add's result or a row, takes the selection.
+  selected = selectedAfter(selected, ADDED, "failed");
+  assert.equal(selected, ADDED);
+  selected = selectedAfter(selected, amy, "failed");
+  assert.equal(selected, amy);
+  // A copy that works ends every place's message, its own or another's.
+  assert.equal(selectedAfter(selected, amy, "copied"), null);
+  assert.equal(selectedAfter(selected, KID, "copied"), null);
+  // Pressing again where it failed ends it, so a second failure is said again.
+  assert.equal(selectedAfter(selected, amy, "pressed"), null);
 });
 
 test("a change refused because the Member is gone says so under the list, and something true in a row the list has for the address again", () => {
@@ -520,4 +584,80 @@ test("a refused change names the admin access to take away first", () => {
     grantOutcome(KID, "minecraft", false, "included", true),
     "Minecraft comes with Minecraft Admin, which they hold. Take that away first.",
   );
+});
+
+const load = async <T>(file: string) => (await runnerImport<T>(import.meta.dirname + file)).module;
+
+test("Copy invite says the line is selected only in the place the page names", async () => {
+  const { CopyInvite } = await load<typeof import("./CopyInvite.tsx")>("/CopyInvite.tsx");
+  const html = (selected: boolean) =>
+    renderToStaticMarkup(createElement(CopyInvite, { text: "The invite line.", selected, onCopy() {} }));
+  assert.match(html(true), />The invite line\.<[\s\S]*role="status">Copying didn’t work here\. The invite is selected above/);
+  assert.doesNotMatch(html(false), /The invite line\.|Copying didn’t work/);
+});
+
+test("Invite a Member is drawn from the draft the page holds", async () => {
+  const { Invite } = await load<typeof import("./Invite.tsx")>("/Invite.tsx");
+  const html = renderToStaticMarkup(
+    createElement(Invite, {
+      roster: { you: "owner@example.com", members: [], sendsEmail: false },
+      pending: null,
+      draft: { email: "new@example.com", ticked: ["minecraft"], edition: "bedrock", name: "Steve" },
+      added: null,
+      allowlist: true,
+      selected: false,
+      onDraft() {},
+      onAdd: async () => false,
+      onTyped() {},
+      onEmail() {},
+      onCopy() {},
+    }),
+  );
+  assert.match(html, /type="email"[^>]*value="new@example\.com"/);
+  assert.match(html, /<input type="checkbox" checked=""[^>]*\/>Minecraft<\/label>/);
+  assert.match(html, /Bedrock gamertag \(optional\)[\s\S]*value="Steve"/);
+});
+
+test("a row that asks a question keeps its actions' room, and says so when the question is for the player", async () => {
+  const { Members } = await load<typeof import("./MemberList.tsx")>("/MemberList.tsx");
+  const roster = {
+    you: "owner@example.com",
+    members: [member({ email: "owner@example.com" }), member({ email: KID, devices: 1 })],
+    sendsEmail: false,
+  };
+  const html = (asking: Asking | null, said: Said = null) =>
+    renderToStaticMarkup(
+      createElement(Members, {
+        roster,
+        now: new Date(2026, 10, 15),
+        pending: null,
+        asking,
+        recap: null,
+        said,
+        invited: undefined,
+        selected: null,
+        listLine: { current: null },
+        rowLines: new Map(),
+        inviters: new Map(),
+        question: { current: null },
+        onGrant() {},
+        onAsk() {},
+        onRecap: async () => null,
+        onRemove() {},
+        onSignOut() {},
+        onAllowlist() {},
+        onEmail() {},
+        onCopy() {},
+      }),
+    );
+  assert.match(html(null), /<div class="la-acts">/);
+  const asked = html({ kind: "remove", email: KID });
+  assert.match(asked, /<div class="la-acts" data-asking="true">[\s\S]*Remove<span[\s\S]*class="la-asking"/);
+
+  // The tick that opens the player question says that it follows, for as
+  // long as the question is open.
+  const given: Said = { email: KID, text: "Given.", focus: false, seen: null, asks: true };
+  const follows = /role="status">Given\.<span class="visually-hidden"> A question about their player name follows\.<\/span>/;
+  assert.match(html({ kind: "allowlist", email: KID, edition: "java", name: "", problem: "" }, given), follows);
+  assert.doesNotMatch(html(null, given), /A question about their player name follows/);
 });

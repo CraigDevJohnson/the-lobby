@@ -336,6 +336,31 @@ func (t *Tool) Ping(ctx context.Context) error {
 	return nil
 }
 
+// LeagueAnswering asks the backend's GET /league whether the league's
+// schedule service is answering it, for Lobby Admin's Site card. An answer
+// that doesn't say is an error. Like Ping it has no asking request to pass on.
+func (t *Tool) LeagueAnswering(ctx context.Context) (bool, error) {
+	res, err := t.do(new(http.Request).WithContext(ctx), http.MethodGet, "/league", nil)
+	if err != nil {
+		return false, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return false, errors.New("the backend answered " + res.Status)
+	}
+	answer, err := read(res)
+	if err != nil {
+		return false, err
+	}
+	var league struct {
+		Answering *bool `json:"answering"`
+	}
+	if err := json.Unmarshal(answer, &league); err != nil || league.Answering == nil {
+		return false, errors.New("the backend's answer to GET /league could not be read")
+	}
+	return *league.Answering, nil
+}
+
 func (t *Tool) do(r *http.Request, method, path string, body []byte) (*http.Response, error) {
 	if t.Backend == "" {
 		return nil, errNotConnected

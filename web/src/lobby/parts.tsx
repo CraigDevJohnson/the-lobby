@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { EDITION, type Edition } from "../minecraft/adminTools";
 import { includedBy, TOOLS } from "../tools";
 import { MINECRAFT, playerLabel, staysTicked, toolGroups, type Roster } from "./members";
@@ -113,7 +113,8 @@ export function ToolBoxes({
 
 // A player's edition and name, as Minecraft Admin's Players card asks for
 // them, with what is wrong with the name under it. While busy, the request
-// that carries them is on its way, so they stay as sent.
+// that carries them is on its way, so they stay as sent. input: the name's
+// field, for a form that moves focus to it.
 export function PlayerFields({
   edition,
   name,
@@ -122,6 +123,7 @@ export function PlayerFields({
   busy,
   onEdition,
   onName,
+  input,
 }: {
   edition: Edition;
   name: string;
@@ -130,6 +132,7 @@ export function PlayerFields({
   busy: boolean;
   onEdition: (e: Edition) => void;
   onName: (name: string) => void;
+  input?: Ref<HTMLInputElement>;
 }) {
   const field = useId();
   return (
@@ -152,6 +155,7 @@ export function PlayerFields({
       <label className="mca-search la-player-name" htmlFor={field}>
         <span className="mca-find-label">{playerLabel(edition, optional)}</span>
         <input
+          ref={input}
           id={field}
           type="text"
           value={name}

@@ -574,6 +574,50 @@ func TestPingAsksTheHealthCheck(t *testing.T) {
 	}
 }
 
+// Lobby Admin's Site card also asks GET /league, signed, whether the league's
+// schedule service is answering. Only a 200 that says so counts as an answer.
+func TestLeagueAnsweringAsksTheBackend(t *testing.T) {
+	creds := aws.CredentialsProvider(credentials.NewStaticCredentialsProvider("AKIDEXAMPLE", "secret", ""))
+	status, answer := http.StatusOK, ""
+	var tool *Tool
+	_, calls := newSite(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(answer))
+	}, func(c *Tool) {
+		c.Sign = backend.SigV4(creds, "us-west-2")
+		tool = c
+	})
+	for _, c := range []struct {
+		name      string
+		status    int
+		answer    string
+		answering bool
+		fails     bool
+	}{
+		{name: "answering", status: http.StatusOK, answer: `{"answering":true}`, answering: true},
+		{name: "not answering", status: http.StatusOK, answer: `{"answering":false}`},
+		{name: "field missing", status: http.StatusOK, answer: `{}`, fails: true},
+		{name: "field null", status: http.StatusOK, answer: `{"answering":null}`, fails: true},
+		{name: "not a boolean", status: http.StatusOK, answer: `{"answering":"false"}`, fails: true},
+		{name: "not 200", status: http.StatusNotFound, answer: `{"answering":false}`, fails: true},
+		{name: "not JSON", status: http.StatusOK, answer: `<!doctype html>`, fails: true},
+	} {
+		status, answer = c.status, c.answer
+		answering, err := tool.LeagueAnswering(context.Background())
+		if (err != nil) != c.fails || answering != c.answering {
+			t.Errorf("%s: answering %v, err %v", c.name, answering, err)
+		}
+	}
+	got := (*calls)[0]
+	if got.method != http.MethodGet || got.path != "/league" || !strings.HasPrefix(got.header.Get("Authorization"), "AWS4-HMAC-SHA256 ") {
+		t.Errorf("asked %s %s with Authorization %q", got.method, got.path, got.header.Get("Authorization"))
+	}
+	tool.Backend = ""
+	if _, err := tool.LeagueAnswering(context.Background()); err == nil {
+		t.Error("no backend said whether the league is answering")
+	}
+}
+
 // The backend's POST /calendar and POST /events take the 20 Team IDs of a
 // daily update, so the site itself keeps a person's pick to ten Teams, and
 // answers an eleventh as the backend answers it on POST /links.

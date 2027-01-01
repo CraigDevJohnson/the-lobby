@@ -77,6 +77,10 @@ export function comesAlong(m: Member, tool: string, granted: boolean): string | 
 // Why a box can't be unticked: its Tool comes with one they hold.
 export const staysTicked = (tool: string, by: string) => `${tool} comes with ${by}, which they hold. Take that away first.`;
 
+// Let's Plan Soccer is public (ALWAYS_SHOWN in tools.ts), so its grant opens
+// nothing: it is what a Member's remembered teams and connected calendar need.
+const PUBLIC_TOOL = "soccer";
+
 // The Tool whose players join through the Minecraft allowlist.
 export const MINECRAFT = "minecraft";
 
@@ -185,6 +189,24 @@ export function offersInvite(r: Roster, email: string): boolean {
   return !!m && m.email !== r.you && m.devices === 0;
 }
 
+// The browser holds one selection, so at most one place says its invite line
+// is selected: a Member's row, named by their address, or the add's result,
+// named ADDED. An address has an "@", so ADDED names no row.
+export const ADDED = "added";
+
+export type CopyStep = "pressed" | "copied" | "failed";
+
+// selectedAfter is the place that says so once Copy invite has been pressed
+// in place, and again once the copy has come to something. A press ends what
+// that place said, so a second failure there selects the line and is read out
+// again. A failed copy selects its own line, which ends what any other place
+// said, and so does a copy that works.
+export function selectedAfter(selected: string | null, place: string, step: CopyStep): string | null {
+  if (step === "failed") return place;
+  if (step === "copied" || selected === place) return null;
+  return selected;
+}
+
 // What a change's outcome says about a Member's row, as the list it answered
 // with had it: their Tools and devices, or null once they have no row.
 export type Seen = { tools: readonly string[]; devices: number } | null;
@@ -217,10 +239,12 @@ export function inviteText(origin: string, email: string): string {
 // names the change, so a Retry later still says which one it was.
 export function unsureNote(p: Pending): string {
   switch (p.kind) {
-    case "grant":
+    case "grant": {
+      const does = p.tool === PUBLIC_TOOL ? "use remembered teams and a connected calendar in" : "open";
       return p.granted
-        ? `We couldn’t tell whether ${p.email} can open ${toolName(p.tool)} now.`
-        : `We couldn’t tell whether ${p.email} can still open ${toolName(p.tool)}.`;
+        ? `We couldn’t tell whether ${p.email} can ${does} ${toolName(p.tool)} now.`
+        : `We couldn’t tell whether ${p.email} can still ${does} ${toolName(p.tool)}.`;
+    }
     case "remove":
       return `We couldn’t tell whether ${p.email} was removed.`;
     case "sign-out":
@@ -285,6 +309,11 @@ export function grantOutcome(email: string, id: string, granted: boolean, code: 
   const tool = toolName(id);
   switch (code) {
     case "":
+      if (id === PUBLIC_TOOL) {
+        return granted
+          ? `${email} can use remembered teams and a connected calendar in ${tool} now.`
+          : `${email} can’t use remembered teams or a connected calendar in ${tool} any more. Everyone can still open it.`;
+      }
       if (granted) return `${email} can open ${along ? `${tool} and ${along}` : tool} now.`;
       return `${email} can’t open ${tool} any more.${along ? ` They can still open ${along}.` : ""}`;
     case "included": {
@@ -350,6 +379,18 @@ export function inviteOutcome(email: string, code: string, listed: boolean, invi
 export const removeQuestion = (email: string, recap = "") =>
   `Remove ${email}? This ends their access to their Cabinets and deletes their personal wish list, connected calendars, remembered teams and any Member link.${recap && ` ${recap}`} It can’t be undone.`;
 
+// asksForPlayer says whether the row asks for a Member's player after this
+// change: a grant that went through and gave them Minecraft, by its own box
+// or along with Minecraft Admin's, made by someone who can put the player on
+// the allowlist.
+export const asksForPlayer = (tool: string, granted: boolean, along: string | undefined, allowlist: boolean, code: string) =>
+  code === "" && granted && (tool === MINECRAFT || along === MINECRAFT) && allowlist;
+
+// Said in the row after the outcome of the tick that opens that question,
+// while it is open, to assistive technology: on screen the question is there
+// to see.
+export const QUESTION_FOLLOWS = "A question about their player name follows.";
+
 // The site never knew a Member's player, so it can't say whether one is on
 // the allowlist or take one off. These lines end by naming Minecraft Admin,
 // where that is done, which the page links for someone who can open it.
@@ -357,7 +398,7 @@ export const ALLOWLIST_STAYS = "If their player is on the Minecraft allowlist, i
 export const ALLOWLIST_NEEDED = "If their player isn’t on the Minecraft allowlist yet, add it on";
 
 // playerMayStay is the one rule for saying ALLOWLIST_STAYS: after a change
-// that went through and ended a Member's Minecraft Launcher, by taking it or
+// that went through and ended a Member's Minecraft, by taking it or
 // removing them, when they held it or the asker can change the allowlist
 // (allowlist), either of which may have put their player there.
 export function playerMayStay(p: Pending, m: Member, allowlist: boolean, code: string): boolean {
@@ -366,7 +407,7 @@ export function playerMayStay(p: Pending, m: Member, allowlist: boolean, code: s
 }
 
 // Whether an invite should say ALLOWLIST_NEEDED: it went through, gave
-// Minecraft Launcher, came with no player, and the asker can add one.
+// Minecraft, came with no player, and the asker can add one.
 export const invitedWithoutPlayer = (tools: readonly string[], player: Player | undefined, allowlist: boolean, code: string) =>
   code === "" && allowlist && tools.includes(MINECRAFT) && !player;
 
@@ -381,7 +422,7 @@ export function removeOutcome(email: string, code: string, listed: boolean): str
     case "not_member":
       return notMember(email, listed);
     default:
-      return COULD_NOT_TELL;
+      return `We couldn’t tell whether ${email} was removed. If they’re still listed, press Remove again to finish.`;
   }
 }
 

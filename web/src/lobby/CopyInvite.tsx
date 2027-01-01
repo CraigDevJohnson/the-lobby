@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { browserEnv, deliverTell } from "../tell";
-import type { Waiting } from "./members";
+import type { CopyStep, Waiting } from "./members";
 
 const COPY_FAILED = "Copying didn’t work here. The invite is selected above, so you can copy it yourself.";
 
@@ -12,14 +12,18 @@ const COPIED_MS = 4000;
 // always (the add's result) rather than only once copying has failed (a
 // row's). who: whose invite it is, for assistive technology where the name
 // isn't on screen. list: the list it stands in (rowsOf); when that changes,
-// what it said ends and the button stays, so focus does too. box: the whole
-// of it, so the page can tell when focus is inside. children: what else can
-// be done with the invite, beside the button (EmailInvite).
+// "Copied" ends and the button stays, so focus does too. selected: this is
+// the one place whose line is selected after a copy that failed, which the
+// page holds and onCopy tells it of (selectedAfter). box: the whole of it, so
+// the page can tell when focus is inside. children: what else can be done
+// with the invite, beside the button (EmailInvite).
 export function CopyInvite({
   text,
   who,
   shown,
   list,
+  selected,
+  onCopy,
   box,
   children,
 }: {
@@ -27,54 +31,73 @@ export function CopyInvite({
   who?: string;
   shown?: boolean;
   list?: string;
+  selected: boolean;
+  onCopy: (step: CopyStep) => void;
   box?: Ref<HTMLDivElement>;
   children?: ReactNode;
 }) {
-  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const [copied, setCopied] = useState(false);
   const line = useRef<HTMLParagraphElement>(null);
   const [saidFor, setSaidFor] = useState(list);
   if (saidFor !== list) {
     setSaidFor(list);
-    setCopied("idle");
+    setCopied(false);
   }
 
   useEffect(() => {
-    if (copied !== "copied") return;
-    const t = window.setTimeout(() => setCopied("idle"), COPIED_MS);
+    if (!copied) return;
+    const t = window.setTimeout(() => setCopied(false), COPIED_MS);
     return () => window.clearTimeout(t);
   }, [copied]);
 
   useEffect(() => {
-    if (copied !== "failed") return;
+    if (!selected) return;
     const selection = window.getSelection();
     if (!line.current || !selection) return;
     const range = document.createRange();
     range.selectNodeContents(line.current);
     selection.removeAllRanges();
     selection.addRange(range);
-  }, [copied]);
+  }, [selected]);
+
+  // After another press here, this place says nothing for a frame, so that
+  // the same words are read out again when they come back.
+  const [hushed, setHushed] = useState(false);
+  useEffect(() => {
+    if (!hushed) return;
+    const frame = requestAnimationFrame(() => setHushed(false));
+    return () => cancelAnimationFrame(frame);
+  }, [hushed]);
 
   const copy = async () => {
-    setCopied("idle");
+    if (selected || copied) setHushed(true);
+    setCopied(false);
+    onCopy("pressed");
     const { outcome } = await deliverTell(text, "copy", browserEnv());
-    setCopied(outcome.kind === "copied" ? "copied" : "failed");
+    const done = outcome.kind === "copied";
+    setCopied(done);
+    onCopy(done ? "copied" : "failed");
   };
 
   return (
     <div ref={box} className="la-copy">
-      {(shown || copied === "failed") && (
+      {(shown || selected) && (
         <p ref={line} className="la-invite-text">
           {text}
         </p>
       )}
       <div className="la-copy-acts">
         <button className="quiet-button" type="button" onClick={() => void copy()}>
-          {copied === "copied" ? "Copied" : "Copy invite"}
+          {copied ? "Copied" : "Copy invite"}
           {who && <span className="visually-hidden"> for {who}</span>}
         </button>
         {children}
       </div>
-      <p role="status">{copied === "failed" ? COPY_FAILED : ""}</p>
+      {/* The button's "Copied" is what shows, so "Invite copied." is read
+          out and takes no room. */}
+      <p role="status" className={copied ? "visually-hidden" : undefined}>
+        {hushed ? "" : copied ? "Invite copied." : selected ? COPY_FAILED : ""}
+      </p>
     </div>
   );
 }
