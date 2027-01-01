@@ -233,7 +233,7 @@ func newSite(ctx context.Context, cfg Config, st store.Store, log *slog.Logger) 
 	owner.Environment = cfg.Env
 	owner.Calendars = cfg.GoogleParameters != ""
 	owner.Backends = []members.Backend{
-		{Tool: soccer.Grant, Configured: tool.Backend != "", Ping: tool.Ping},
+		{Tool: soccer.Grant, Configured: tool.Backend != "", Ping: tool.Ping, Upstream: tool.LeagueAnswering},
 		{Tool: minecraft.Grant, Configured: launcher.Backend != "", Ping: launcher.Ping},
 		{Tool: foundry.Grant, Configured: tabletop.Backend != "", Ping: tabletop.Ping},
 	}
