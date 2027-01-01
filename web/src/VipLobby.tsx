@@ -77,6 +77,7 @@ export function VipLobby({
           <Marquee>
             <h1 className="lobby-title">The VIP Lobby</h1>
           </Marquee>
+          <Robot className="lobby-robot" />
         </div>
         <div className="lobby-collection">
           {/* One status from checking to ready, so the Tools' arrival is
@@ -137,7 +138,6 @@ export function VipLobby({
 
       <footer className="lobby-footer">
         <div className="lobby-footer-inner">
-          <Robot className="lobby-robot" />
           <a href="/privacy">Privacy</a>
         </div>
       </footer>

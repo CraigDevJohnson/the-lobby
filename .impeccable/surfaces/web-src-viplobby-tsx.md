@@ -36,13 +36,15 @@ Only expose destinations that are ready to use. The [original Grouped Cards prev
 
 ## Selected layout
 
+On 2026-12-27 Craig chose the cabinet’s top edge and the medium size for the robot (#337, decisions 1 and 2). Stand it to the right of the marquee, feet on the border, while access is pending, after a failure, and with any number of grants. Its height is `clamp(84px, 11.5vw, 168px)`. A pale seafoam edge of 1 to 1.5px makes the outline, neck, legs and antenna stem visible on navy. Keep the visor navy and the eyes pale. Omit the ground shadow.
+
 **Arcade Cabinet** holds one collection in a pale seafoam enclosure. The compact navy header reads The VIP Lobby, Pause lights, Manage Lobby, Your devices, Sign out (#333, #334, #442, #275). Only this header shows **Manage Lobby**, and only after the access check confirms `lobby-admin`. It uses the same pale text and underline as **Your devices** and wraps with it. It opens `/lobby/admin` directly, without a glyph, live line or launch screen.
 
-The centred title uses Rubik 760 at up to 4.6rem, with no line beneath it (#335). Keep the space between the title and the cabinet the same in every access state. On a window under 50rem tall the title shrinks with the height, to no less than 2.375rem, and the space around it tightens.
+The title uses Rubik 760 at up to 4.6rem, with no line beneath it (#335). Keep the space between the title and the cabinet the same in every access state. In a short window the space around the sign tightens. Reserve the width of the robot and 8px beside the sign. Centre the sign when it fits and move it left when it needs more room. At 18rem and below let the title wrap at its original scale. At 11.5rem and below, including a 320px phone with 32px text, omit the robot so the title and bulbs keep the full width. Keep every bulb clear of the robot without pushing the first tile down on a phone.
 
 The cabinet, header, and footer content share a 67rem maximum width. Tiles use an auto-filling grid with a 12rem minimum column width and 0.875rem gaps. Each seafoam tile pairs the full Cabinet name in bold Rubik, centred in the tile, with its glyph and a custard Open control, full width above 35rem. The Let’s Plan Soccer tile also carries its tagline, **Link. Plan. Score**, under the name, until its live line takes that place. Set **Your Cabinets** at 1.25rem, weight 650, with a navy rule underneath. The grid keeps its order after filtering and a single tile fills the row.
 
-Local Co-op's navy outlines and type, seafoam surfaces, and custard controls with coral bases carry the design. The navy footer holds a custard Privacy link and the decorative 40px robot. Glyphs are 3.75rem on desktop and 3rem at 40rem and below.
+Local Co-op's navy outlines and type, seafoam surfaces, and custard controls with coral bases carry the design. The navy footer holds only the custard Privacy link, aligned right. Glyphs are 3.75rem on desktop and 3rem at 40rem and below.
 
 Pair each destination’s glyph with its full name. Admin access leaves the glyph and name unchanged. The signature interaction is the living cabinet: picking a tile closes a navy selector around it, plays its glyph's move, races the marquee and leans the deck's joystick; pressing Open keeps its tactile sink, flashes the marquee and grows the tile into a launch screen while the Cabinet loads. The layout introduces no activity feed, recent-use history, search, personalization controls beyond Pause lights in the header, or Cabinet-specific operations beyond Next games on the Let’s Plan Soccer tile, and no server status beyond the one read-only line on a granted Cabinet's tile.
 
@@ -50,7 +52,7 @@ Pair each destination’s glyph with its full name. Admin access leaves the glyp
 
 Craig chose this direction on 2026-11-11, described here in the current terminology: "Stays in the flat Local Co-op drawing style. A marquee of custard bulbs frames the title, idles in a slow chase and races when you pick a Cabinet. A chunky navy selector glides between tiles on hover, focus or arrow keys, like a joystick cursor. Each glyph has its own move: the calendar flips a page, the cube spins, the F stamps and the admin gears turn. A drawn control deck's joystick tilts and its buttons press. Open zooms into the Cabinet while the page loads, with no added wait, and the footer robot reacts."
 
-The original pitch included admin gears. Since #442, only the four destination glyphs move.
+The pitch described a footer robot and admin gears. The robot now stands beside the sign (#337). Only the four destination glyphs move (#442).
 
 The marquee idles in that slow chase while the Cabinets are on screen and nobody acts. The first build left it out, because motion that starts on its own and lasts more than five seconds needs a way to pause it (WCAG 2.2.2) and the page had none. Craig asked for the idle chase back on 2026-12-23 (#334), and on 2026-12-25 he said yes to a pause control. The page now carries that mechanism, as WCAG's technique G186 describes it: a control at the top of the page that the keyboard reaches before the marquee and the tiles.
 
@@ -58,7 +60,7 @@ The marquee idles in that slow chase while the Cabinets are on screen and nobody
 - PAUSED: no bulb moves, for a pick, the Cabinets' arrival or Open. The selector, the glyph moves, the joystick, the host and the launch screen still answer.
 - AT REST: the lights also rest while access is checked, after a failed check, while the marquee is out of view and while the Next games sheet is open, which covers the control. Under reduced motion they never move, so the control isn't shown.
 
-The build adds three small things the option did not name: the tiles rise into place as the Member's Cabinets arrive (fully drawn from the first frame), the marquee races on that arrival, and the host greets the first pick after 12 seconds without one, as well as jumping when Open is pressed. [DESIGN.md](../../DESIGN.md) records the measurements and timings under "The living cabinet".
+The build adds three small things the option did not name: the tiles rise into place as the Member's Cabinets arrive (fully drawn from the first frame), the marquee races on that arrival, and the host hops 6% of its height and waves on the first pick after 12 seconds without one. Pressing Open makes it jump 10% of its height. The [full design guide](../design-full.md#the-living-cabinet-vip-lobby) records the measurements and timings.
 
 ## Live lines, 2026-12-24
 
@@ -160,8 +162,8 @@ Before implementation, resolve the exact per-Cabinet grant identifiers, configur
 Development-only build contract, first recorded 2026-10-08 and updated 2026-11-11 for Arcade Cabinet and Attract Mode. The [design system](../../DESIGN.md) records the current visual treatment.
 
 - THESIS: A working launcher with the feel of a living Local Co-op arcade cabinet that answers every pick and press, and keeps its marquee lights chasing when left alone, until the Member pauses them.
-- OWN-WORLD: Navy field, a marquee of custard bulbs around the title, pale cabinet, seafoam launch tiles with 2px navy outlines, a navy selector, custard Open controls on a coral base, and a seafoam control deck with a joystick and two buttons. The 40px robot stays in the footer.
+- OWN-WORLD: Navy field, a marquee of custard bulbs around the title, pale cabinet, seafoam launch tiles with 2px navy outlines, a navy selector, custard Open controls on a coral base, and a seafoam control deck with a joystick and two buttons. The decorative robot stands on the cabinet’s top border, to the right of the marquee.
 - STORY: A Member picks a destination under Your Cabinets and opens it. Admin controls appear inside that destination.
-- FIRST VIEWPORT: A compact header with Manage Lobby before Your devices for Members with Lobby Admin, the centred title in its marquee, and one Your Cabinets section. The footer holds Privacy.
+- FIRST VIEWPORT: A compact header with Manage Lobby before Your devices for Members with Lobby Admin, the title in its marquee, the whole robot beside it wherever it fits and one Your Cabinets section. Keep the robot clear of the header, lettering and lights even at the top of its jump. Privacy sits at the right of the footer.
 - FORM: Arcade Cabinet, selected from five overdrive variants on 2026-11-11, brought to life with Attract Mode, chosen from three overdrive directions the same day (seed: none, pinned by that choice). Each tile is the hit area for its Open link.
 - FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

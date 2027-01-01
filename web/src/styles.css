@@ -256,6 +256,8 @@ a:hover {
   /* The navy ground wave's height, which the footer, the robot and, on
      narrower screens, the leaves stand on. */
   --ground-h: clamp(2.5rem, 5vw, 4.5rem);
+  --robot-width: clamp(176px, 17vw, 304px);
+  --robot-overlap: calc(var(--ground-h) * 0.62 + max(0px, var(--robot-width) - 176px) / 6);
   position: relative;
   isolation: isolate;
   background: var(--welcome-field);
@@ -381,17 +383,15 @@ a:hover {
   margin-top: clamp(2rem, 4.5vh, 3rem);
 }
 
-/* The host stands on the ground wave, below and to the right of Sign in,
-   and never past the page's right edge. */
 .welcome-robot {
   position: absolute;
   z-index: 1;
   left: min(
     calc(50% + 18.5rem + clamp(1.5rem, 4vw, 4.5rem)),
-    calc(100% - clamp(6.5rem, 9vw, 9.5rem) - 1rem)
+    calc(100% - var(--robot-width) - 1rem)
   );
-  bottom: calc(100% - var(--ground-h) * 0.62);
-  width: clamp(6.5rem, 9vw, 9.5rem);
+  bottom: calc(100% - var(--robot-overlap));
+  width: var(--robot-width);
   height: auto;
 }
 
@@ -874,8 +874,6 @@ a:hover {
 .lobby-robot {
   width: 2.5rem;
   height: auto;
-  /* The VIP Lobby's host hops and squashes on its feet. */
-  transform-origin: 50% 100%;
 }
 
 /* Arcade Cabinet */
@@ -941,14 +939,50 @@ a:hover {
 }
 
 .lobby-cabinet .lobby-intro {
+  --robot-height: clamp(84px, 11.5vw, 168px);
+  --robot-width: calc(var(--robot-height) * 128 / 168);
+  --robot-space: calc(var(--robot-width) + 8px);
+  --jump-height: calc(var(--robot-height) * 1.08);
   container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) [sign] auto [host] minmax(var(--robot-space), 1fr);
+  align-items: center;
+  min-height: var(--jump-height);
   color: var(--seafoam-light);
-  padding: clamp(1.25rem, 3.5vh, 2.5rem) 0 1.5rem;
   text-align: center;
 }
 
+.lobby-cabinet .lobby-marquee {
+  grid-column: sign;
+  margin-block: clamp(1.25rem, 3.5vh, 2.5rem) 1.5rem;
+}
+
+.lobby-cabinet .lobby-robot {
+  --robot-edge: var(--seafoam-light);
+  --edge-width: clamp(1px, 0.125vw, 1.5px);
+  --ground-shadow: none;
+  --below-feet: calc(var(--robot-height) * 12 / 168);
+  grid-column: host;
+  place-self: end center;
+  width: var(--robot-width);
+  height: var(--robot-height);
+  margin-bottom: calc(-1 * var(--below-feet));
+  transform-origin: 50% calc(100% - var(--below-feet));
+  overflow: visible;
+  filter: drop-shadow(var(--edge-width) 0 var(--robot-edge))
+    drop-shadow(calc(-1 * var(--edge-width)) 0 var(--robot-edge))
+    drop-shadow(0 var(--edge-width) var(--robot-edge))
+    drop-shadow(0 calc(-1 * var(--edge-width)) var(--robot-edge));
+}
+
+@media (forced-colors: active) {
+  .lobby-cabinet .lobby-robot {
+    --robot-edge: CanvasText;
+  }
+}
+
 .lobby-cabinet .lobby-title {
-  font-size: min(clamp(2.375rem, 6.2vw, 4.6rem), 19.75vw);
+  font-size: min(clamp(2.375rem, 6.2vw, 4.6rem), var(--title-fit, 19.75vw));
   font-weight: 760;
 }
 
@@ -1145,6 +1179,7 @@ a:hover {
 }
 
 .lobby-cabinet .lobby-footer-inner {
+  justify-content: flex-end;
   min-height: 5rem;
 }
 
@@ -1182,14 +1217,18 @@ a:hover {
    says which. */
 
 .lobby-marquee {
+  --sign-max: calc(100cqi - var(--robot-space, 0px));
   /* Leave room for gaps between 16 bulbs and scale the title padding with them. */
-  --bulb: min(6cqi, clamp(0.5rem, 0.36rem + 0.42vw, 0.6875rem));
+  --bulb: min(var(--sign-max) * 0.05, clamp(0.5rem, 0.36rem + 0.42vw, 0.6875rem));
+  --side: calc(var(--bulb) * 3.25);
+  /* "The VIP Lobby" on one line is 6.81em wide. */
+  --title-fit: calc((var(--sign-max) - 2 * var(--side)) / 6.9);
   --step: 105ms;
   --idle-step: 480ms;
   position: relative;
   display: inline-block;
   max-width: 100%;
-  padding: calc(var(--bulb) * 2.5) calc(var(--bulb) * 3.25);
+  padding: calc(var(--bulb) * 2.5) var(--side);
 }
 
 .marquee-lights {
@@ -1603,12 +1642,12 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
 
 /* Keep more of the collection in view on a short screen. */
 @media (max-height: 50rem) {
-  .lobby-cabinet .lobby-intro {
-    padding-block: 0.75rem 1rem;
+  .lobby-cabinet .lobby-marquee {
+    margin-block: 0.75rem 1rem;
   }
 
   .lobby-cabinet .lobby-title {
-    font-size: min(clamp(2.375rem, min(6.2vw, 8.5vh), 4.6rem), 19.75vw);
+    font-size: min(clamp(2.375rem, min(6.2vw, 8.5vh), 4.6rem), var(--title-fit, 19.75vw));
   }
 }
 
@@ -1721,16 +1760,32 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
   }
 }
 
-/* The narrowest phones keep the title on one line inside its marquee, and
-   give every tile's Open a row of its own. */
 @media (max-width: 22rem) {
   .lobby-marquee {
-    padding-inline: calc(var(--bulb) * 2);
+    --side: calc(var(--bulb) * 2);
   }
 
   .lobby-cabinet .tool-card .tactile,
   .lobby-cabinet .tool-card-more {
     flex-basis: 100%;
+  }
+}
+
+@media (max-width: 18rem) {
+  .lobby-cabinet .lobby-marquee {
+    --title-fit: 19.75vw;
+    --bulb: min(var(--sign-max) * 0.05, 2vw);
+    margin-block: 1vw 3vw;
+  }
+}
+
+@media (max-width: 11.5rem) {
+  .lobby-cabinet .lobby-intro {
+    --robot-space: 0px;
+  }
+
+  .lobby-cabinet .lobby-robot {
+    display: none;
   }
 }
 
@@ -8526,23 +8581,31 @@ label.soccer-game {
 
 /* ---------- Narrower screens ---------- */
 
+@media (max-width: 62rem) {
+  .welcome {
+    --robot-width: 136px;
+  }
+
+  .welcome-robot {
+    left: auto;
+    right: 1rem;
+  }
+}
+
+/* The 37rem control, plus a 136px host and 2rem of clearance on each side. */
+@media (max-width: calc(41rem + 2 * 136px)) {
+  .welcome-main,
+  .welcome-main:has(.welcome-notice) {
+    padding-bottom: calc(var(--robot-width) * 168 / 128 - var(--robot-overlap) + 0.8rem);
+  }
+}
+
 @media (max-width: 52rem) {
   .welcome-sun {
     top: -2.5rem;
     left: auto;
     right: -2.5rem;
     width: 7.5rem;
-  }
-
-  .welcome-main,
-  .welcome-main:has(.welcome-notice) {
-    padding-bottom: 6.5rem;
-  }
-
-  .welcome-robot {
-    left: auto;
-    right: 1.5rem;
-    width: 5.5rem;
   }
 
   /* The footer's links wrap here and push the ground wave up, so the leaves
