@@ -1707,12 +1707,12 @@ async function keepon(bench) {
     button(outlasting, "Asking…") && time(landed) && button(landed, name).includes("[focused]"), button(landed, name));
 
   // Safari leaves focus where it was on a click, here in the stop question.
-  await card.press("Stop Foundry");
+  const asked = await press("Stop Foundry");
   const unpressed = keepOns();
   await card.read('document.querySelector(".fd-keep-button").click()');
   const replaced = await read();
   bench.is("keepon: a press that takes the stop question away puts its focus on the state",
-    !replaced.includes("Nobody is, stop") && keepOns() === unpressed + 1 && await onState());
+    asked.includes("Nobody is, stop") && !replaced.includes("Nobody is, stop") && keepOns() === unpressed + 1 && await onState());
 
   await idleIn(20);
   await press("Check again");
