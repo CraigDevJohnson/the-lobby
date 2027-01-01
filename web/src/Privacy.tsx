@@ -16,7 +16,7 @@ import { Robot } from "./Robot";
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-12-29", label: "29 December 2026" };
+const UPDATED = { iso: "2026-12-31", label: "31 December 2026" };
 
 type Topic = {
   id: string;
@@ -324,8 +324,8 @@ const TOPICS = [
       <>
         <p>
           The Minecraft page and Foundry pass your email address to the program that runs each game server. When a
-          Member starts or stops a server, that program logs their address so Craig can see who asked. Other Members
-          aren’t shown who it was.
+          Member starts or stops a server, or keeps Foundry on, that program logs their address so Craig can see who
+          asked. Other Members aren’t shown who it was.
         </p>
         <p>
           Minecraft Admin uses Java usernames and Bedrock gamertags to manage who can play. Craig adds your Foundry
