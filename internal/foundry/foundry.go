@@ -7,13 +7,14 @@
 // The site calls these routes on the foundry repo's controller
 // (docs/foundry-backend.md):
 //
-//	GET  /server        the status for players, without a count
-//	GET  /admin/server  the status for admins, with a count when known,
-//	                    the idle stop's time while nobody is connected and
-//	                    the last run while the host is stopped
-//	POST /server/start  start the host
-//	POST /server/stop   shut Foundry down and stop the host
-//	GET  /healthz       204, for Lobby Admin's Site card (Ping)
+//	GET  /server          the status for players, without a count
+//	GET  /admin/server    the status for admins, with a count when known,
+//	                      the idle stop's time while nobody is connected and
+//	                      the last run while the host is stopped
+//	POST /server/start    start the host
+//	POST /server/stop     shut Foundry down and stop the host
+//	POST /server/keep-on  start the idle stop's hour again from now
+//	GET  /healthz         204, for Lobby Admin's Site card (Ping)
 //
 // Party reads (internal/party) call the controller's read-only party routes
 // through Tool.Get, which can send only a signed GET.
@@ -21,8 +22,8 @@
 // The VIP Lobby's live line also reads GET /server, naming no Member
 // (glance.go).
 //
-// Reading the player status needs either grant. The admin status, start
-// and stop require foundry-admin.
+// Reading the player status needs either grant. The admin status and the
+// changes (start, stop and keep-on) require foundry-admin.
 package foundry
 
 import (
@@ -47,7 +48,8 @@ import (
 // Grant lets a Member see the status and join link at /foundry.
 const Grant = store.FoundryGrant
 
-// AdminGrant adds host details and start and stop controls to /foundry.
+// AdminGrant adds host details and the start, stop and keep-on controls to
+// /foundry.
 // It also allows joining, even on an old record without Grant.
 const AdminGrant = "foundry-admin"
 
@@ -113,6 +115,7 @@ func (t *Tool) Routes(r chi.Router) {
 	r.Get("/api/foundry/admin/server", t.adminStatus)
 	r.Post("/api/foundry/server/start", t.start)
 	r.Post("/api/foundry/server/stop", t.stop)
+	r.Post("/api/foundry/server/keep-on", t.keepOn)
 }
 
 const (
@@ -135,9 +138,22 @@ func (t *Tool) status(w http.ResponseWriter, r *http.Request) {
 	t.forward(w, r, http.MethodGet, "/server", email, nil)
 }
 
-// adminStatusRoute is the only backend route whose answer may say who is
-// connected.
-const adminStatusRoute = "/admin/server"
+// The backend routes whose answers may carry admin-only fields.
+const (
+	adminStatusRoute = "/admin/server"
+	keepOnRoute      = "/server/keep-on"
+)
+
+// adminOnly are the status's top-level fields that only an admin may have,
+// and adminKeeps the ones each route's answer passes on. A route with no
+// entry passes on neither.
+var (
+	adminOnly  = []string{"idle_stop_at", "last_run"}
+	adminKeeps = map[string][]string{
+		adminStatusRoute: adminOnly,
+		keepOnRoute:      {"idle_stop_at"},
+	}
+)
 
 // GET /api/foundry/admin/server: only admins can read the count, the idle
 // stop's time and the last run.
@@ -151,7 +167,7 @@ func (t *Tool) adminStatus(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/foundry/server/start
 func (t *Tool) start(w http.ResponseWriter, r *http.Request) {
-	if !sameSite(w, r, "start") {
+	if !sameSite(w, r, "start the server from The Lobby") {
 		return
 	}
 	email, ok := t.allow(w, r, AdminGrant)
@@ -165,7 +181,7 @@ func (t *Tool) start(w http.ResponseWriter, r *http.Request) {
 // once the Member confirms nobody is playing, and nothing is sent to the
 // backend without it.
 func (t *Tool) stop(w http.ResponseWriter, r *http.Request) {
-	if !sameSite(w, r, "stop") {
+	if !sameSite(w, r, "stop the server from The Lobby") {
 		return
 	}
 	email, ok := t.allow(w, r, AdminGrant)
@@ -177,6 +193,20 @@ func (t *Tool) stop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.forward(w, r, http.MethodPost, "/server/stop", email, confirmation)
+}
+
+// POST /api/foundry/server/keep-on: the idle stop's hour starts again from
+// this press. It stops nothing and disconnects nobody, so there is nothing
+// to confirm, and no body is passed on.
+func (t *Tool) keepOn(w http.ResponseWriter, r *http.Request) {
+	if !sameSite(w, r, "keep the server on from The Lobby") {
+		return
+	}
+	email, ok := t.allow(w, r, AdminGrant)
+	if !ok {
+		return
+	}
+	t.forward(w, r, http.MethodPost, keepOnRoute, email, nil)
 }
 
 // confirmed reads the page's body: a JSON object of at most 1 KiB whose
@@ -194,11 +224,11 @@ func confirmed(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // sameSite refuses a request the browser says came from another site, so no
-// other site can start or stop the server through a Member's browser, as the
-// Minecraft Launcher's routes do.
-func sameSite(w http.ResponseWriter, r *http.Request, verb string) bool {
+// other site can change the server through a Member's browser, as the
+// Minecraft Launcher's routes do. message says what to do instead.
+func sameSite(w http.ResponseWriter, r *http.Request, message string) bool {
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
-		writeError(w, http.StatusForbidden, "cross_site", verb+" the server from The Lobby")
+		writeError(w, http.StatusForbidden, "cross_site", message)
 		return false
 	}
 	return true
@@ -229,18 +259,21 @@ func (t *Tool) allow(w http.ResponseWriter, r *http.Request, grants ...string) (
 }
 
 // refusals are the reasons the backend gives for refusing a change, by route:
-// a start while the host is stopping, and a stop while it is starting or its
-// agent is offline.
+// a start while the host is stopping, a stop while it is starting or its
+// agent is offline, and a keep-on when there is no idle stop to put off.
 var refusals = map[string][]string{
 	"/server/start": {"stopping"},
 	"/server/stop":  {"starting", "agent_offline"},
+	keepOnRoute:     {"not_idle"},
 }
 
-// answered are the states a start or stop answers in, by route and by
-// whether it began the change (202) or found nothing to change (200): a start
-// begins in starting and has nothing to do once the host is starting or
-// running, and a stop begins in stopping and has nothing to do once the host
-// is stopped or stopping (docs/foundry-backend.md).
+// answered are the states a change answers in, by route and by status: 202
+// when it began the change, 200 when there was nothing to change or, for a
+// keep-on, when the hour started again. A start begins in starting and has
+// nothing to do once the host is starting or running, a stop begins in
+// stopping and has nothing to do once the host is stopped or stopping, and a
+// keep-on answers 200 only for a running host with no stop under way
+// (docs/foundry-backend.md).
 var answered = map[string]map[int][]string{
 	"/server/start": {
 		http.StatusAccepted: {"starting"},
@@ -250,11 +283,14 @@ var answered = map[string]map[int][]string{
 		http.StatusAccepted: {"stopping"},
 		http.StatusOK:       {"stopped", "stopping"},
 	},
+	keepOnRoute: {
+		http.StatusOK: {"starting", "ready", "unresponsive"},
+	},
 }
 
 // forward passes the backend's answer on. Only the answers the page knows
-// how to read come through: the status, no server, and for a start or stop,
-// the status once it began and the reason it was refused. Anything else,
+// how to read come through: the status, no server, and for a change, the
+// status once it was made and the reason it was refused. Anything else,
 // including a 404 that isn't the backend saying it has no server and a
 // refusal for a reason the route doesn't give, is the backend not answering.
 func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path, email string, body []byte) {
@@ -314,7 +350,7 @@ func (t *Tool) forward(w http.ResponseWriter, r *http.Request, method, path, ema
 			trouble(w, errors.New("the backend answered "+res.Status+" in a state this change doesn't answer in"))
 			return
 		}
-		if answer, err = t.statusForPage(answer, state, path == adminStatusRoute); err != nil {
+		if answer, err = t.statusForPage(answer, state, adminKeeps[path]); err != nil {
 			trouble(w, errors.New("the backend answered with an invalid status"))
 			return
 		}
@@ -381,7 +417,10 @@ func text(answer []byte, key string) string {
 	return value
 }
 
-func (t *Tool) statusForPage(answer []byte, state string, admin bool) ([]byte, error) {
+// statusForPage takes out what the page may not have: every admin-only field
+// that keep leaves out, and the open world, which only the campaign's name
+// stands for. An answer with nothing to change goes through byte for byte.
+func (t *Tool) statusForPage(answer []byte, state string, keep []string) ([]byte, error) {
 	var status, checks map[string]json.RawMessage
 	if err := jsonv2.Unmarshal(answer, &status); err != nil {
 		return nil, err
@@ -392,9 +431,10 @@ func (t *Tool) statusForPage(answer []byte, state string, admin bool) ([]byte, e
 		}
 	}
 	originalFields := len(status)
-	if !admin {
-		delete(status, "idle_stop_at")
-		delete(status, "last_run")
+	for _, name := range adminOnly {
+		if !slices.Contains(keep, name) {
+			delete(status, name)
+		}
 	}
 	world := checks["world"]
 	filterWorld := world != nil || checks["campaign"] != nil
@@ -513,9 +553,9 @@ func (t *Tool) unavailable(w http.ResponseWriter, err error) {
 	writeJSON(w, http.StatusServiceUnavailable, body)
 }
 
-// changeUnavailable answers a start or stop the backend did not answer
-// readably. The page then can't tell whether it happened, and asks for the
-// status rather than sending it again.
+// changeUnavailable answers a change the backend did not answer readably.
+// The page then can't tell whether it happened, and asks for the status
+// rather than sending it again.
 func (t *Tool) changeUnavailable(w http.ResponseWriter, err error) {
 	t.Log.Error("foundry backend", "err", err)
 	writeError(w, http.StatusServiceUnavailable, "tool_unavailable", "Foundry's server can't be changed right now")

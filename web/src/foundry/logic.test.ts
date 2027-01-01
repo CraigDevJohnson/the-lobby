@@ -17,7 +17,10 @@ import {
   EMPTY,
   forget,
   hostTimes,
+  idleStopTime,
   joinLink,
+  keepOnFailedMessage,
+  keptOnMessage,
   key,
   noGameOpen,
   noLink,
@@ -636,6 +639,33 @@ test("an idle stop whose time has passed is not promised, whether it came late o
   ]);
 });
 
+test("a keep-on's messages name the idle stop exactly as the card's line does", () => {
+  const plain = (text: string | undefined) => text?.replace(/\s/g, " ");
+  const said = (a: Availability | null, now = EVENING) => ({
+    time: plain(idleStopTime(a, now, "en-US", "America/Boise")),
+    kept: plain(keptOnMessage(a, now, "en-US", "America/Boise")),
+    failed: plain(keepOnFailedMessage(a, now, "en-US", "America/Boise")),
+  });
+  const a = onAdmin({ started_at: STARTED, idle_stop_at: "2026-10-14T05:40:01Z" });
+  assert.deepEqual(said(a), {
+    time: "11:45 PM",
+    kept: "Foundry stays on until around 11:45 PM if nobody joins.",
+    failed: "That didn’t work. Foundry still stops by itself around 11:45 PM.",
+  });
+  assert.equal(times(a)[1], "Stops by itself around 11:45 PM if nobody joins");
+
+  // No line, nothing to say: the time passed, the reading is stale, failed or
+  // absent, somebody is connected, or the page never kept the time.
+  const p = take(EMPTY, status("ready", { idle_stop_at: IDLE_STOP }), EVENING, true)!;
+  const silent = { time: undefined, kept: "", failed: "" };
+  assert.deepEqual(said(a, Date.parse("2026-10-14T05:40:01Z")), silent);
+  assert.deepEqual(said(availability(p, EVENING + STALE_MS + 1), EVENING + STALE_MS + 1), silent);
+  assert.deepEqual(said(availability(take(p, { kind: "unavailable" }, EVENING + 1, true)!, EVENING + 1)), silent);
+  assert.deepEqual(said(onAdmin({})), silent);
+  assert.deepEqual(said(availability(take(EMPTY, { kind: "unavailable" }, EVENING, true)!, EVENING)), silent);
+  assert.deepEqual(said(null), silent);
+});
+
 test("the host's times go when nothing confirms them, and the next check brings its own", () => {
   const both = status("ready", { started_at: STARTED, idle_stop_at: IDLE_STOP });
   const p = take(EMPTY, both, EVENING, true)!;
@@ -1219,9 +1249,23 @@ test("a refusal's notice goes with the next answer, and a change with no answer 
   assert.deepEqual(afterAnswer(unsure, failed), unsure);
   assert.deepEqual(afterAnswer(unsure, confirmed("ready")), { kind: "idle" });
   // A question being asked, or a change on its way, is the Member's, not the answer's.
-  for (const r of [{ kind: "confirming" }, { kind: "asking", of: "start" }] as Request[]) {
+  for (const r of [{ kind: "confirming" }, { kind: "asking", of: "start" }, { kind: "asking", of: "keep-on" }] as Request[]) {
     assert.deepEqual(afterAnswer(r, confirmed("stopped")), r);
   }
+});
+
+test("only a 200 with a status says a keep-on worked", () => {
+  const read = (httpStatus: number, body: unknown) => readAnswer(httpStatus, body, true).kind;
+  const body = { state: "ready", idle_stop_at: IDLE_STOP };
+  assert.equal(read(200, body), "status");
+  assert.equal(read(200, { idle_stop_at: IDLE_STOP }), "unavailable");
+  assert.equal(read(202, body), "unavailable");
+  assert.equal(read(409, { code: "not_idle" }), "unavailable");
+  assert.equal(read(503, { code: "tool_unavailable" }), "unavailable");
+  assert.equal(read(403, { code: "no_access" }), "admin-lost");
+  assert.equal(read(403, { code: "cross_site" }), "unavailable");
+  assert.equal(read(401, { code: "signed_out" }), "signed-out");
+  assert.equal(read(404, { code: "no_server" }), "no-server");
 });
 
 test("an admin's clock tells two checks in the same minute apart", () => {

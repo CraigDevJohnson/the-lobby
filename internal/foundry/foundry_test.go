@@ -459,7 +459,7 @@ func TestMissingOrUnreachableBackendIsReported(t *testing.T) {
 	}
 }
 
-// Only the status, start and stop are forwarded, each by its own method, and
+// Only the status and the changes are forwarded, each by its own method, and
 // a wrong method or another path never reaches the backend.
 func TestOnlyTheKnownRoutesAreForwarded(t *testing.T) {
 	site, rec := newSite(t, Granted, nil, statusBackend)
@@ -471,6 +471,8 @@ func TestOnlyTheKnownRoutesAreForwarded(t *testing.T) {
 		{http.MethodDelete, statusPath, http.StatusMethodNotAllowed},
 		{http.MethodGet, startPath, http.StatusMethodNotAllowed},
 		{http.MethodPut, stopPath, http.StatusMethodNotAllowed},
+		{http.MethodGet, keepOnPath, http.StatusMethodNotAllowed},
+		{http.MethodPost, keepOnPath + "/now", http.StatusNotFound},
 		{http.MethodPost, statusPath + "/restart", http.StatusNotFound},
 		{http.MethodPost, stopPath + "/now", http.StatusNotFound},
 	} {

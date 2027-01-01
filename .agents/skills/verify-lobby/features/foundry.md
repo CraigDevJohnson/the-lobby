@@ -15,6 +15,7 @@ Members check the status and join at `/foundry`. A Member with Foundry Admin acc
 - `fd-count` shows admins the current connected count before they press Stop Foundry. Changes to the count stay out of announcements.
 - `fd-stop` shows the count when Foundry reports one, asks whether anyone is playing even at zero, and stops only after confirmation.
 - `fd-times` shows admins when the host came on and when it will stop by itself, each only when Foundry reports it.
+- `fd-keep-on` lets an admin put off the idle stop by an hour with one press beside the line that names its time. The page announces the new time. A press that did not work ends in one status check and a notice with that check's time. A player never sees the control.
 - `fd-last-run` shows admins on a stopped card when Foundry last ran and, when known, what stopped it. The page never announces it, and the site takes it out of every player answer.
 - `fd-player` checks a Member with only `foundry`. The page explains automatic stops and requests no admin status. It shows no count, host times, last run or controls to change the server.
 - `fd-recap` shows a group's published card after Join in Foundry, to the group's players and Foundry Admins. Only Foundry Admins see Group settings.
@@ -271,6 +272,151 @@ curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/$(foundry_time -1)"
 become gm@example.test
 lobby-verify browser expect --role paragraph --text "On since"
 lobby-verify browser expect --text "Stops by itself" --absent
+```
+
+- **Keep it on for an hour** (`fd-keep-on`). Foundry is responding and `gm@example.test` is signed in. Give the stand-in nobody connected and an idle stop 20 minutes away. Press at three sizes. The site's answer is held for three seconds, so the picture of **Asking…** is taken while the press is on its way. Read each picture and snapshot: the button sits by the line, and nothing is cut off or scrolls sideways. One press sends one keep-on with no body, the line and the announcement name the stand-in's new time, and focus stays on the button.
+
+```sh
+keep_on() { curl -fsS -X POST "$FD/cdn-cgi/stand-in/keep-on/$1"; }
+idle_in() { curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/$(foundry_time "$1")"; }
+keeps() { grep -c '"path":"/server/keep-on"' "$(lobby-verify where)/foundry-stand-in.log" || true; }
+reads() { grep -c '"path":"/admin/server","member":"gm@example.test"' "$(lobby-verify where)/foundry-stand-in.log" || true; }
+stops_at() { curl -fsS "$FD/admin/server" | node -p 'const at = Date.parse(JSON.parse(require("node:fs").readFileSync(0, "utf8")).idle_stop_at); new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Boise" }).format(Math.ceil(at / 300000) * 300000).replace(/\s+/g, " ")'; }
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/0"
+lobby-verify file foundry-stand-in.log --match '"path":"/server/keep-on"' --none
+lobby-verify browser device --time-zone America/Boise
+for width in 1280 390 320; do
+  case "$width" in 1280) height=900 ;; 390) height=844 ;; 320) height=568 ;; esac
+  lobby-verify browser device --width "$width" --height "$height"
+  idle_in 20
+  lobby-verify browser click --role button --name "Check again"
+  lobby-verify browser expect --role paragraph --text "Stops by itself around $(stops_at) if nobody joins"
+  lobby-verify browser expect --role button --name "Keep it on for an hour" --state enabled
+  lobby-verify browser snapshot
+  KEEPS="$(keeps)"
+  curl -fsS -X POST "$SITE/cdn-cgi/stand-in/limit?at=8&hold=3000"
+  lobby-verify browser click --role button --name "Keep it on for an hour"
+  lobby-verify browser expect --role button --name "Asking…" --state disabled
+  curl -fsS -X POST "$SITE/cdn-cgi/stand-in/limit-off"
+  lobby-verify browser expect --role status --text "Foundry stays on until around" --timeout 10000
+  lobby-verify browser expect --role status --text "Foundry stays on until around $(stops_at) if nobody joins." --count 1
+  lobby-verify browser expect --role paragraph --text "Stops by itself around $(stops_at) if nobody joins"
+  lobby-verify browser expect --role button --name "Keep it on for an hour" --state focused
+  lobby-verify browser snapshot
+  lobby-verify file foundry-stand-in.log --match '"path":"/server/keep-on"' --match '"member":"gm@example.test"' --match '"body":""' --count "$((KEEPS + 1))"
+done
+lobby-verify browser device --width 320 --height 568 --text 32
+lobby-verify browser expect --role button --name "Keep it on for an hour"
+lobby-verify browser snapshot --full-page
+lobby-verify browser device --width 1280 --height 900 --text 16
+```
+
+- **Keys, card order and an open question** (`fd-keep-on`, `fd-stop`). The control comes before **Stop Foundry** and **Check again**. Enter and Space each send one keep-on. A press while the stop question is open replaces the question and stops nothing. Check in the picture that the button is at least 44px high.
+
+```sh
+idle_in 20
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser press --key Shift+Tab
+lobby-verify browser expect --role button --name "Stop Foundry" --state focused
+lobby-verify browser press --key Shift+Tab
+lobby-verify browser expect --role button --name "Keep it on for an hour" --state focused
+lobby-verify browser press --key Tab
+lobby-verify browser expect --role button --name "Stop Foundry" --state focused
+lobby-verify browser press --key Shift+Tab
+KEEPS="$(keeps)"
+lobby-verify browser press --key Enter
+lobby-verify browser expect --role status --text "Foundry stays on until around $(stops_at) if nobody joins."
+lobby-verify browser press --key Space
+lobby-verify browser expect --role button --name "Keep it on for an hour" --state focused
+lobby-verify file foundry-stand-in.log --match '"path":"/server/keep-on"' --count "$((KEEPS + 2))"
+lobby-verify browser click --role button --name "Stop Foundry"
+lobby-verify browser expect --role button --name "Nobody is, stop"
+lobby-verify browser click --role button --name "Keep it on for an hour"
+lobby-verify browser expect --role button --name "Nobody is, stop" --absent
+lobby-verify browser expect --role button --name "Stop Foundry" --state enabled
+lobby-verify file foundry-stand-in.log --match '"path":"/server/stop"' --none
+```
+
+- **A press that did not work** (`fd-keep-on`). The stand-in refuses, fails, never answers, then has no such route. The idle stop moves just before each press, so the notice must name the time of the check after it and not the one the card showed. Each ends in one status check. The next check takes the notice away. While the silent one is on its way, Stop Foundry and Check again wait.
+
+```sh
+for way in refuse fail silent missing; do
+  keep_on contract
+  idle_in 20
+  lobby-verify browser click --role button --name "Check again"
+  lobby-verify browser expect --role paragraph --text "Stops by itself around $(stops_at) if nobody joins"
+  keep_on "$way"
+  idle_in 40
+  READS="$(reads)"
+  KEEPS="$(keeps)"
+  lobby-verify browser click --role button --name "Keep it on for an hour"
+  if [ "$way" = silent ]; then
+    lobby-verify browser expect --role button --name "Asking…" --state disabled
+    lobby-verify browser expect --role button --name "Stop Foundry" --state disabled
+    lobby-verify browser expect --role button --name "Check again" --state disabled
+  fi
+  lobby-verify browser expect --role status --text "That didn't work. Foundry still stops by itself around $(stops_at)." --timeout 15000
+  lobby-verify browser expect --role paragraph --text "That didn't work. Foundry still stops by itself around $(stops_at)." --count 1
+  lobby-verify browser expect --role button --name "Keep it on for an hour" --state focused
+  lobby-verify browser snapshot
+  lobby-verify file foundry-stand-in.log --match '"path":"/server/keep-on"' --count "$((KEEPS + 1))"
+  lobby-verify file foundry-stand-in.log --match '"path":"/admin/server","member":"gm@example.test"' --count "$((READS + 1))"
+  lobby-verify browser click --role button --name "Check again"
+  lobby-verify browser expect --text "That didn't work" --absent
+done
+```
+
+- **The line goes** (`fd-keep-on`, `fd-times`). Somebody joins before a refused press, so the check finds no idle stop and the page says nothing more. Then let the time pass with focus on the button. Both times focus moves to the state line.
+
+```sh
+keep_on refuse
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/2"
+lobby-verify browser click --role button --name "Keep it on for an hour"
+lobby-verify browser expect --role paragraph --text "Foundry reports 2 connected."
+lobby-verify browser expect --role button --name "Keep it on for an hour" --absent
+lobby-verify browser expect --text "That didn't work" --absent
+lobby-verify browser expect --role paragraph --text "Foundry is responding" --state focused
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/0"
+keep_on contract
+idle_in 0.25
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser press --key Shift+Tab
+lobby-verify browser press --key Shift+Tab
+lobby-verify browser expect --role button --name "Keep it on for an hour" --state focused
+lobby-verify browser expect --role button --name "Keep it on for an hour" --absent --timeout 20000
+lobby-verify browser expect --role paragraph --text "Foundry is responding" --state focused
+lobby-verify browser expect --role button --name "Stop Foundry"
+```
+
+- **Who may press it** (`fd-keep-on`, `fd-revoked`, `fd-player`). Take admin access just before a press. The site answers `403` and the backend hears nothing. A request from another site is refused too. A player has no control, gets `403`, and never sees the idle stop.
+
+```sh
+idle_in 20
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role button --name "Keep it on for an hour"
+KEEPS="$(keeps)"
+lobby-verify http POST /api/foundry/server/keep-on --as-browser --header "Sec-Fetch-Site: cross-site" --expect-status 403 --expect-body '"code":"cross_site"'
+lobby-verify cli -- site member add gm@example.test foundry
+lobby-verify browser click --role button --name "Keep it on for an hour"
+lobby-verify browser expect --role status --text "You can no longer start or stop Foundry." --count 1
+lobby-verify browser expect --role paragraph --text "You can no longer start or stop Foundry." --count 1
+lobby-verify browser expect --role button --name "Keep it on for an hour" --absent
+lobby-verify browser expect --role alert --absent
+lobby-verify browser expect --role link --name "Open Foundry"
+lobby-verify file site.log --match '"path":"/api/foundry/server/keep-on"' --last '"status":403'
+lobby-verify file foundry-stand-in.log --match '"path":"/server/keep-on"' --count "$KEEPS"
+lobby-verify cli -- site member add gm@example.test foundry foundry-admin
+become player@example.test
+lobby-verify browser expect --role paragraph --text "Foundry is responding"
+lobby-verify browser expect --role button --name "Keep it on for an hour" --absent
+lobby-verify http POST /api/foundry/server/keep-on --as-browser --expect-status 403 --expect-body '"code":"no_access"'
+lobby-verify file foundry-stand-in.log --match '"path":"/server/keep-on"' --count "$KEEPS"
+lobby-verify http GET /api/foundry/server --as-browser --expect-status 200 --save keep-on-player.json
+lobby-verify file http/keep-on-player.json --match idle_stop_at --none
+become gm@example.test
+lobby-verify browser device --reset
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/idle-stop-at/none"
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/users/none"
 ```
 
 - **Connected count** (`fd-count`). Check the same admin card before pressing **Stop Foundry**. Read each screenshot and accessibility snapshot. The count comes after the meaning and before **On since**. Only the check result belongs in the status announcement. The last check removes the count without a reload.
@@ -1067,6 +1213,7 @@ lobby-verify browser expect --role definition --text "Who drew the map"
 - Only the stand-in accepts `POST /cdn-cgi/stand-in/no-world/true` and `/cdn-cgi/stand-in/no-world/false`. They set and clear the sample. The flag appears on ready status reads unless the count is positive.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/users/<n>` sets the count to a number such as `2`, `1` or `0`. Use `none` to clear it. Each answers `204`. The next status check picks up the change.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/started-at/2026-12-24T02:02:00Z` sets when the host came on, and `/cdn-cgi/stand-in/idle-stop-at/2026-12-24T06:40:00Z` sets the idle stop. `none` clears either. Each answers `204`, and `400` to anything but a UTC time in whole seconds. Only the admin route gives the idle stop, and only while the server responds with nobody connected. The next start sets its own start time and clears the idle stop.
+- On the Foundry stand-in only, `POST /cdn-cgi/stand-in/keep-on/<mode>` sets how a keep-on answers. `contract`, the default, answers as the controller does: where the admin status has an idle stop, `200` with one an hour after the request, and `409` `not_idle` otherwise. `refuse` is `409` `not_idle` whatever the state, `fail` is `503` `keep_on_failed`, `silent` never answers, so the site gives up after its own 7 seconds, and `missing` is the `404` of a controller without the route. Each answers `204`, and a start goes back to `contract`.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/last-run/<start>`, `<start>/<stop>` or `<start>/<stop>/<cause>` sets the last run. The times are UTC in whole seconds, and the cause is `idle` or `lobby`. `none` clears it, and so does the next start. Each answers `204`, and `400` to anything else, including a stop before its start. The stand-in gives the run only while stopped, and only on the admin route.
 - `POST /cdn-cgi/stand-in/last-run-leak/true` is a deliberate fault. The stand-in’s player route then gives the last run too, so that a check can see the site take it out. Set it back to `false` straight after.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/party/<mode>` switches what `GET /parties`, `GET /parties/{world}` and `GET /parties/{world}/{export}/portraits/{id}` answer: `default` (four invented characters, one without a portrait, two with companions), `one` (one character), `empty` (empty party), `none` (no export), `malformed` (invalid export payload), `fail` (`503 unavailable`), `broken-portrait` (`m1` portrait returns `404`), or `long` (80-character name and summary). Each mode with an export uses its own export ID and draws 384 by 384 JPEGs in code. Party reads never change host state.

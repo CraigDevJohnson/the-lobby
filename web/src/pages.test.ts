@@ -31,6 +31,7 @@ test("Minecraft, Minecraft Admin and Privacy use the Cabinet and page names", as
   const privacy = sent("privacy").replace(/\s+/g, " ");
   assert.match(privacy, />Minecraft and Foundry</);
   assert.ok(privacy.includes("The Minecraft page and Foundry pass your email address to the program that runs each game server."));
+  assert.ok(privacy.includes("When a Member starts or stops a server, or keeps Foundry on, that program logs their address so Craig can see who asked."));
   assert.ok(privacy.includes("The Minecraft page’s joining help remembers the device you pick, in that browser only."));
 });
 

@@ -5,6 +5,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 ## Unreleased
 
 - Lobby Admin’s Site card now says when Let’s Plan Soccer’s backend answers but the league’s schedule service is down. After a copy fails, one invite at a time says it is selected, and the page works better with a keyboard, a screen reader and large text (#355).
+- Foundry Admins can keep Foundry on for another hour with **Keep it on for an hour**, beside the time it will stop by itself. One press is enough, and the card says when it will stop now, or that it didn’t work (#459).
 - The robot is bigger on the Landing page and when you sign out. In The VIP Lobby it now stands on the cabinet beside the sign (#337).
 - When Foundry is stopped, Foundry Admins can see when it last ran and, when known, whether it stopped by itself or from The Lobby (#458).
 - `task ci` now checks for secrets, email addresses and calendar links before other tests run. Pull requests also check shell scripts and OpenTofu for mistakes and risky settings (#321).

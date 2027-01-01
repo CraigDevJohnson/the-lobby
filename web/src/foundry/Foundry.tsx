@@ -7,7 +7,7 @@ import { SignOut } from "../SignOut";
 import { TellSomeone } from "../TellSomeone";
 import { ToolFooter } from "../ToolChrome";
 import { useShownAgain } from "../minecraft/useShownAgain";
-import { foundryAccess, getStatus, startServer, stopServer, type Access } from "./api";
+import { foundryAccess, getStatus, keepServerOn, startServer, stopServer, type Access } from "./api";
 import { Tabletop } from "./art";
 import {
   address,
@@ -24,6 +24,10 @@ import {
   forget,
   hostTimes,
   IDLE,
+  KEEP_ON,
+  KEEP_ON_ASKING,
+  keepOnFailedMessage,
+  keptOnMessage,
   key,
   noGameOpen,
   noLink,
@@ -48,6 +52,8 @@ import {
   type Change,
   type ChangeAnswer,
   type Control,
+  type HostTime,
+  type HostTimes,
   type Picture,
   type Request,
 } from "./logic";
@@ -104,6 +110,8 @@ export function Foundry({ signedIn }: { signedIn: boolean }) {
   // This browser's clock as of the newest answer, or of the moment a
   // confirmed state went stale; nothing reads it before the first answer.
   const [now, setNow] = useState(0);
+  // When the idle stop's time last passed on screen.
+  const [passed, setPassed] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   // Check again came back with the status already on screen.
   const [outcome, setOutcome] = useState("");
@@ -252,10 +260,26 @@ export function Foundry({ signedIn }: { signedIn: boolean }) {
   const delay = avail ? pollDelay(avail) : 0;
   const offered = admin ? control(avail) : null;
 
+  // The page's clock moves only with an answer, so the idle stop's time
+  // passing on screen takes its line, and the press beside it, away here.
+  const times = admin && avail ? hostTimes(avail, Math.max(now, passed)) : null;
+  const stopsAt = times?.stopsBy?.at;
+  // A keep-on on its way keeps its button: the answer brings the line's next time.
+  const keeping = request.kind === "asking" && request.of === "keep-on";
+  useEffect(() => {
+    if (stopsAt === undefined || keeping) return;
+    const t = window.setTimeout(() => {
+      noteFocus();
+      setPassed(Date.now());
+    }, stopsAt - Date.now() + 1);
+    return () => window.clearTimeout(t);
+  }, [stopsAt, keeping, noteFocus]);
+
   // Keep asking while the page is visible: often while Foundry is on its way
   // up or down, about once a minute otherwise. A hidden page stops asking and
   // checks again as soon as it is shown. Asking pauses while Check again, a
-  // start or a stop is on its way, so its own answer is the one that lands.
+  // start, stop or keep-on is on its way, so its own answer is the one that
+  // lands.
   const busy = refreshing || request.kind === "asking";
   useEffect(() => {
     if (view.kind !== "foundry" || busy) return;
@@ -344,8 +368,8 @@ export function Foundry({ signedIn }: { signedIn: boolean }) {
 
   // Check again stays where it is while it asks, so focus stays on it, and
   // an answer that left the status as it was is still said and shown. It
-  // waits while a start or stop is on its way, as the page's own rechecks
-  // do, so the change's answer is the one that lands.
+  // waits while a start, stop or keep-on is on its way, as the page's own
+  // rechecks do, so that request's answer is the one that lands.
   const refresh = useCallback(async () => {
     if (refreshing || request.kind === "asking") return;
     setRefreshing(true);
@@ -362,19 +386,52 @@ export function Foundry({ signedIn }: { signedIn: boolean }) {
     say(text);
   }, [refreshing, request, check, say]);
 
+  // What the card will show once an answer is applied, so that what is said
+  // with the answer agrees with it.
+  const shownWith = useCallback(
+    (answer: Answer) => {
+      const at = Date.now();
+      const next = take(current.current, answer, at, admin);
+      return next && availability(next, at);
+    },
+    [admin],
+  );
+
+  // What was asked didn't happen, so Foundry may be somewhere the card
+  // doesn't show yet. The page checks at once, still asking, so nothing else
+  // is sent or checked until that answer lands. The notice is written from
+  // what it shows and said with it, or `otherwise` when there is no notice.
+  const recheck = useCallback(
+    async (
+      write: (after: Availability | null, status: Answer) => string,
+      otherwise = "",
+      applied?: (after: Availability | null) => void,
+    ) => {
+      const id = ++latest.current;
+      const status = await getStatus(admin, statusRead.start());
+      if (id !== latest.current) return;
+      if (status.kind === "admin-lost") {
+        access.lost();
+        return;
+      }
+      const after = shownWith(status);
+      const notice = write(after, status);
+      apply(status, id, notice || otherwise);
+      applied?.(after);
+      // After apply, whose own update would take a refusal's notice away.
+      setRequest(notice ? { kind: "refused", message: notice } : IDLE);
+    },
+    [access, admin, apply, shownWith, statusRead],
+  );
+
   // settle puts a change's answer on screen. A refusal changes nothing, but
   // it says Foundry is somewhere the card may not show yet, so the page
-  // checks at once, still asking, so nothing else is sent or checked until
-  // that answer lands. The notice is written from what the check shows and
-  // said with it. No readable answer leaves the page unsure whether the
-  // request arrived, so it offers a check instead.
+  // rechecks. No readable answer leaves the page unsure whether the request
+  // arrived, so it offers a check instead.
   const settle = useCallback(
     async (of: Change, answer: ChangeAnswer, id: number) => {
       if (id !== latest.current) return;
       if (answer.kind === "refused") {
-        const checkId = ++latest.current;
-        const status = await getStatus(admin, statusRead.start());
-        const reason = refusalSaid(answer);
         // The stop's question goes with a refused stop. If focus was still
         // in it and Stop Foundry is still offered, focus goes back there;
         // if the control went, to the state line, as for any control an
@@ -385,19 +442,11 @@ export function Foundry({ signedIn }: { signedIn: boolean }) {
           focusNext.current = "stop";
           hadFocus.current = null;
         };
-        if (checkId !== latest.current) return;
-        if (status.kind === "admin-lost") {
-          access.lost();
-          return;
-        }
-        const at = Date.now();
-        const next = take(current.current, status, at, admin);
-        const after = next && availability(next, at);
-        const notice = refusalNotice(answer, after, status.kind === "status" ? status.status.agent : undefined);
-        apply(status, checkId, notice || reason);
-        refocus(after);
-        // After apply, whose own update would take a refusal's notice away.
-        setRequest(notice ? { kind: "refused", message: notice } : IDLE);
+        await recheck(
+          (after, status) => refusalNotice(answer, after, status.kind === "status" ? status.status.agent : undefined),
+          refusalSaid(answer),
+          refocus,
+        );
         return;
       }
       const unsure = answer.kind === "unavailable";
@@ -407,7 +456,7 @@ export function Foundry({ signedIn }: { signedIn: boolean }) {
       // arrived; a screen reader hears the same, not a failed check.
       if (unsure && id === latest.current) say(unsureMessage(of));
     },
-    [access, admin, apply, say, statusRead],
+    [apply, recheck, say],
   );
 
   // A start or a stop waits for Check again's answer, so it acts on the
@@ -424,11 +473,11 @@ export function Foundry({ signedIn }: { signedIn: boolean }) {
 
   // Stop Foundry asks first; nothing is sent until the question is answered.
   const confirmStop = useCallback(() => {
-    if (refreshing) return;
+    if (request.kind === "asking" || refreshing) return;
     setOutcome("");
     focusNext.current = "question";
     setRequest({ kind: "confirming" });
-  }, [refreshing]);
+  }, [request, refreshing]);
 
   const keepRunning = useCallback(() => {
     focusNext.current = "stop";
@@ -444,6 +493,28 @@ export function Foundry({ signedIn }: { signedIn: boolean }) {
     statusRead.cancel();
     await settle("stop", await stopServer(), id);
   }, [request, refreshing, settle, say, statusRead]);
+
+  // One press puts the idle stop off, with no question: it stops nothing. It
+  // takes the request's one slot, so an open stop question goes. An answer
+  // that can't say it worked gets one check, and focus stays on the control.
+  const keepOn = useCallback(async () => {
+    if (request.kind === "asking" || refreshing) return;
+    // Focus may be in the stop question this press takes away.
+    noteFocus();
+    setOutcome("");
+    setRequest({ kind: "asking", of: "keep-on" });
+    const id = ++latest.current;
+    statusRead.cancel();
+    const answer = await keepServerOn();
+    if (id !== latest.current) return;
+    if (answer.kind === "unavailable") {
+      await recheck((after) => keepOnFailedMessage(after, Date.now()));
+      return;
+    }
+    const kept = answer.kind === "status" ? keptOnMessage(shownWith(answer), Date.now()) : "";
+    setRequest(IDLE);
+    apply(answer, id, kept);
+  }, [request, refreshing, apply, noteFocus, recheck, shownWith, statusRead]);
 
   // Retry likewise keeps focus, and says and shows it when access still
   // can't be checked.
@@ -552,6 +623,8 @@ export function Foundry({ signedIn }: { signedIn: boolean }) {
             onConfirmStop={confirmStop}
             onStop={stop}
             onKeep={keepRunning}
+            times={times}
+            onKeepOn={keepOn}
             stopRef={stopButton}
             questionRef={question}
           />
@@ -588,6 +661,8 @@ function Stage({
   onConfirmStop,
   onStop,
   onKeep,
+  times,
+  onKeepOn,
   stopRef,
   questionRef,
 }: {
@@ -605,18 +680,20 @@ function Stage({
   onConfirmStop: () => void;
   onStop: () => void;
   onKeep: () => void;
+  times: HostTimes | null;
+  onKeepOn: () => void;
   stopRef: React.RefObject<HTMLButtonElement | null>;
   questionRef: React.RefObject<HTMLParagraphElement | null>;
 }) {
   const d = avail && describe(avail, link !== null, (at) => when(at, now, undefined, undefined, admin), admin);
-  // While a start or stop is on its way, Check again waits for its answer.
+  // While a request is on its way, Check again waits for its answer.
   const waiting = request.kind === "asking";
-  // While a change is on its way, or when one got no answer, the meaning
-  // line says so instead; the state's own words stay as the backend last
-  // confirmed them.
+  // While a start or stop is on its way, or when one got no answer, the
+  // meaning line says so instead; the state's own words stay as the backend
+  // last confirmed them. A keep-on says so on its own button.
   const message = !d
     ? ""
-    : request.kind === "asking"
+    : request.kind === "asking" && request.of !== "keep-on"
       ? askingMessage(request.of)
       : request.kind === "unsure" && avail?.kind !== "confirmed"
         ? unsureMessage(request.of)
@@ -643,7 +720,7 @@ function Stage({
               </p>
               {d.campaignLine && <p className="fd-campaign">{d.campaignLine}</p>}
               <p className="fd-message">{message}</p>
-              {admin && avail && <HostTimes avail={avail} now={now} />}
+              {times && <HostLines times={times} request={request} refreshing={refreshing} onKeepOn={onKeepOn} />}
             </>
           ) : (
             <p className="fd-state" role="status">
@@ -688,28 +765,47 @@ function Stage({
   );
 }
 
-// The page's clock moves only with an answer, so the stop's time passing on
-// screen takes its line away here.
-function HostTimes({ avail, now }: { avail: Availability; now: number }) {
-  const [passed, setPassed] = useState(0);
-  const { connected, onSince, stopsBy, lastRun, stoppedBy } = hostTimes(avail, Math.max(now, passed));
-  const due = stopsBy?.at;
-  useEffect(() => {
-    if (due === undefined) return;
-    const t = window.setTimeout(() => setPassed(Date.now()), due - Date.now() + 1);
-    return () => window.clearTimeout(t);
-  }, [due]);
+const timeLine = (line: HostTime) => (
+  <p key={line.text}>
+    <time dateTime={new Date(line.at).toISOString()}>{line.text}</time>
+  </p>
+);
+
+// An admin's facts about the host. The press that puts the idle stop off sits
+// beside the line that names it, outside that line's key, so it stays the same
+// button, with its focus, when the time changes.
+function HostLines({
+  times,
+  request,
+  refreshing,
+  onKeepOn,
+}: {
+  times: HostTimes;
+  request: Request;
+  refreshing: boolean;
+  onKeepOn: () => void;
+}) {
+  const { connected, onSince, stopsBy, lastRun, stoppedBy } = times;
+  const asking = request.kind === "asking" && request.of === "keep-on";
+  const held = request.kind === "asking" || refreshing;
   if (!connected && !onSince && !stopsBy && !lastRun) return null;
   return (
     <div className="fd-host-times">
       {connected && <p>{connected}</p>}
-      {[onSince, stopsBy].map(
-        (line) =>
-          line && (
-            <p key={line.text}>
-              <time dateTime={new Date(line.at).toISOString()}>{line.text}</time>
-            </p>
-          ),
+      {onSince && timeLine(onSince)}
+      {stopsBy && (
+        <div className="fd-keep">
+          {timeLine(stopsBy)}
+          <button
+            className="quiet-button fd-keep-button"
+            type="button"
+            aria-disabled={held || undefined}
+            data-busy={asking || undefined}
+            onClick={held ? undefined : onKeepOn}
+          >
+            {asking ? KEEP_ON_ASKING : KEEP_ON}
+          </button>
+        </div>
       )}
       {lastRun && <p>{lastRun}</p>}
       {stoppedBy && <p>{stoppedBy}</p>}
@@ -726,7 +822,8 @@ function HostTimes({ avail, now }: { avail: Availability; now: number }) {
 // prompted confirmed nothing and no control is offered. Pressing "Nobody is, stop" is the
 // Member's confirmation that nobody is playing, which the site sends. While
 // Check again asks, the change waits for its answer, but the question can
-// still be answered with Keep it running.
+// still be answered with Keep it running. A keep-on holds Stop Foundry the
+// same way, and its press takes an open question away.
 function ChangeControls({
   offered,
   question,
@@ -753,6 +850,7 @@ function ChangeControls({
   const starting = request.kind === "asking" && request.of === "start";
   const stopping = request.kind === "asking" && request.of === "stop";
   const confirming = offered === "stop" && (request.kind === "confirming" || stopping);
+  const held = request.kind === "asking" || refreshing;
 
   return (
     <div className="fd-change">
@@ -773,8 +871,8 @@ function ChangeControls({
           ref={stopRef}
           className="quiet-button fd-stop"
           type="button"
-          aria-disabled={refreshing || undefined}
-          onClick={refreshing ? undefined : onConfirmStop}
+          aria-disabled={held || undefined}
+          onClick={held ? undefined : onConfirmStop}
         >
           Stop Foundry
         </button>
