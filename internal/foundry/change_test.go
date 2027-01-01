@@ -353,3 +353,23 @@ func TestChangeAnswersArePassedOnOrReported(t *testing.T) {
 		}
 	}
 }
+
+func TestChangeAnswersOmitAdminOnlyFields(t *testing.T) {
+	for _, route := range []struct {
+		path, state string
+		status      int
+	}{
+		{startPath, "starting", http.StatusAccepted},
+		{startPath, "ready", http.StatusOK},
+		{stopPath, "stopping", http.StatusAccepted},
+		{stopPath, "stopped", http.StatusOK},
+	} {
+		for _, c := range adminOnlyFields {
+			site, _ := newSite(t, Granted, nil, answer(route.status, statusWith(route.state, c.fields)))
+			res, body := change(t, site.URL, route.path)
+			if res.StatusCode != route.status || !sameJSON(body, statusWith(route.state, "")) {
+				t.Errorf("%s %d, %s: %d %s, want the rest of the status alone", route.path, route.status, c.name, res.StatusCode, body)
+			}
+		}
+	}
+}

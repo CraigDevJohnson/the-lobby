@@ -15,7 +15,8 @@ Members check the status and join at `/foundry`. A Member with Foundry Admin acc
 - `fd-count` shows admins the current connected count before they press Stop Foundry. Changes to the count stay out of announcements.
 - `fd-stop` shows the count when Foundry reports one, asks whether anyone is playing even at zero, and stops only after confirmation.
 - `fd-times` shows admins when the host came on and when it will stop by itself, each only when Foundry reports it.
-- `fd-player` checks a Member with only `foundry`. The page explains automatic stops and requests no admin status. It shows no count, host times or controls to change the server.
+- `fd-last-run` shows admins on a stopped card when Foundry last ran and, when known, what stopped it. The page never announces it, and the site takes it out of every player answer.
+- `fd-player` checks a Member with only `foundry`. The page explains automatic stops and requests no admin status. It shows no count, host times, last run or controls to change the server.
 - `fd-recap` shows a group's published card after Join in Foundry, to the group's players and Foundry Admins. Only Foundry Admins see Group settings.
 - `fd-recap-write` saves the shared draft as the writer or a Foundry Admin types, shows it as the group will see it, publishes it and withdraws it.
 - `fd-recap-fail` keeps the status and the way in as they are when the recap can't be read, and the writer's words when they can't be saved. A failed group read has its own retry.
@@ -369,6 +370,89 @@ lobby-verify browser expect --role button --name "Start Foundry"
 become player@example.test
 lobby-verify browser expect --role paragraph --text "Craig starts it"
 lobby-verify browser expect --role button --name "Start Foundry" --absent
+```
+
+- **The last run stays with admins** (`fd-last-run`, `fd-player`). Foundry is stopped and the player is signed in. Make the stand-in send the last run on the player route too. Check the stand-in’s answer directly. The site’s answer and the page must hold none of it, and the page must not ask for the admin status.
+
+```sh
+last_run() { curl -fsS -X POST "$FD/cdn-cgi/stand-in/last-run/$1"; }
+last_run 2026-10-14T01:02:00Z/2026-10-14T05:41:00Z/idle
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/last-run-leak/true"
+curl -fsS "$FD/server" -o "$(lobby-verify where)/http/last-run-backend.json"
+lobby-verify file http/last-run-backend.json --match '"last_run"' --match '"stopped_by":"idle"'
+lobby-verify browser device --width 1280 --height 900 --user-agent "Mozilla/5.0 (Foundry last run)"
+become player@example.test
+lobby-verify browser expect --role paragraph --text "Craig starts it"
+lobby-verify browser expect --text "Last on" --absent
+lobby-verify browser expect --text "Last started" --absent
+lobby-verify browser expect --text "It stopped by itself" --absent
+lobby-verify http GET /api/foundry/server --as-browser --expect-status 200 --save last-run-player.json
+lobby-verify file http/last-run-player.json --match '"state":"stopped"'
+lobby-verify file http/last-run-player.json --match last_run --none
+lobby-verify file site.log --match 'Mozilla/5.0 (Foundry last run)' --match '"/api/foundry/server"' --last '"status":200'
+lobby-verify file site.log --match 'Mozilla/5.0 (Foundry last run)' --match '"/api/foundry/admin/server"' --none
+curl -fsS -X POST "$FD/cdn-cgi/stand-in/last-run-leak/false"
+lobby-verify browser device --reset
+```
+
+- **When Foundry last ran** (`fd-last-run`). Check both causes, a stop without a cause, a start alone, and removal without a reload. Check one run in Boise and Auckland. On desktop the line comes after the meaning and before **Start Foundry**. Only the check result belongs in the status announcement.
+
+```sh
+lobby-verify browser device --width 1280 --height 900 --time-zone America/Boise
+become gm@example.test
+lobby-verify browser expect --role paragraph --text "Last on Oct 13, 7:02 PM to 11:41 PM." --count 1
+lobby-verify browser expect --role paragraph --text "It stopped by itself after an hour with nobody in it." --count 1
+lobby-verify browser snapshot
+last_run 2026-10-14T01:02:00Z/2026-10-14T06:41:00Z/lobby
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Last on Oct 13, 7:02 PM to Oct 14, 12:41 AM." --count 1
+lobby-verify browser expect --role paragraph --text "It was stopped from The Lobby." --count 1
+lobby-verify browser expect --role status --text "The status hasn't changed."
+lobby-verify browser expect --role status --text "Last on" --absent
+last_run 2026-10-14T01:02:00Z/2026-10-14T05:41:00Z
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Last on Oct 13, 7:02 PM to 11:41 PM." --count 1
+lobby-verify browser expect --text "It was stopped from" --absent
+lobby-verify browser expect --text "It stopped by itself" --absent
+last_run 2026-10-14T01:02:00Z
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Last started Oct 13 at 7:02 PM." --count 1
+last_run "$(foundry_time -4320)"
+DAY="$(node -p 'new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "America/Boise" }).format(Date.now() - 3 * 86400000)')"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Last started $DAY at" --count 1
+last_run "$(foundry_time 0)"
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role paragraph --text "Last started today at" --count 1
+last_run none
+lobby-verify browser click --role button --name "Check again"
+lobby-verify browser expect --role button --name "Start Foundry" --state enabled
+lobby-verify browser expect --text "Last started" --absent
+last_run 2026-10-14T01:02:00Z/2026-10-14T05:41:00Z/idle
+lobby-verify browser device --time-zone Pacific/Auckland
+lobby-verify browser open /foundry
+lobby-verify browser expect --role paragraph --text "Last on Oct 14, 2:02 PM to 6:41 PM." --count 1
+```
+
+- **The last run at every size** (`fd-last-run`). Use an overnight run with an idle stop. Read each screenshot and accessibility snapshot. The words must wrap without sideways scrolling. At 320 × 568 with 16px text, check that the whole **Start Foundry** label fits the first screen and the run appears below the controls.
+
+```sh
+last_run 2026-10-14T01:02:00Z/2026-10-14T06:41:00Z/idle
+lobby-verify browser device --time-zone America/Boise
+lobby-verify browser open /foundry
+for size in 16 32; do
+  for width in 1280 390 320; do
+    case "$width" in 1280) height=900 ;; 390) height=844 ;; 320) height=568 ;; esac
+    lobby-verify browser device --width "$width" --height "$height" --text "$size"
+    lobby-verify browser expect --role paragraph --text "Last on Oct 13, 7:02 PM to Oct 14, 12:41 AM."
+    lobby-verify browser expect --role paragraph --text "It stopped by itself after an hour with nobody in it."
+    lobby-verify browser expect --role button --name "Start Foundry" --state enabled
+    lobby-verify browser snapshot
+    lobby-verify browser snapshot --full-page
+  done
+done
+last_run none
+lobby-verify browser device --reset
 ```
 
 - **Neither grant** (`fd-access`). A Member with another Cabinet gets a refusal even at the old bookmark.
@@ -983,6 +1067,8 @@ lobby-verify browser expect --role definition --text "Who drew the map"
 - Only the stand-in accepts `POST /cdn-cgi/stand-in/no-world/true` and `/cdn-cgi/stand-in/no-world/false`. They set and clear the sample. The flag appears on ready status reads unless the count is positive.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/users/<n>` sets the count to a number such as `2`, `1` or `0`. Use `none` to clear it. Each answers `204`. The next status check picks up the change.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/started-at/2026-12-24T02:02:00Z` sets when the host came on, and `/cdn-cgi/stand-in/idle-stop-at/2026-12-24T06:40:00Z` sets the idle stop. `none` clears either. Each answers `204`, and `400` to anything but a UTC time in whole seconds. Only the admin route gives the idle stop, and only while the server responds with nobody connected. The next start sets its own start time and clears the idle stop.
+- On the Foundry stand-in only, `POST /cdn-cgi/stand-in/last-run/<start>`, `<start>/<stop>` or `<start>/<stop>/<cause>` sets the last run. The times are UTC in whole seconds, and the cause is `idle` or `lobby`. `none` clears it, and so does the next start. Each answers `204`, and `400` to anything else, including a stop before its start. The stand-in gives the run only while stopped, and only on the admin route.
+- `POST /cdn-cgi/stand-in/last-run-leak/true` is a deliberate fault. The stand-in’s player route then gives the last run too, so that a check can see the site take it out. Set it back to `false` straight after.
 - On the Foundry stand-in only, `POST /cdn-cgi/stand-in/party/<mode>` switches what `GET /parties`, `GET /parties/{world}` and `GET /parties/{world}/{export}/portraits/{id}` answer: `default` (four invented characters, one without a portrait, two with companions), `one` (one character), `empty` (empty party), `none` (no export), `malformed` (invalid export payload), `fail` (`503 unavailable`), `broken-portrait` (`m1` portrait returns `404`), or `long` (80-character name and summary). Each mode with an export uses its own export ID and draws 384 by 384 JPEGs in code. Party reads never change host state.
 - The stand-in moves a start or a stop on with each status check that names a Member. The page makes one every 10 seconds while one is under way, so `Check again` can find it already done.
 - The stand-in never answers `unresponsive`, `unknown` or a failed stop. The controls guard supplies a failed stop and a 409 for an offline agent in the browser. The starting refusal above comes from the stand-in.

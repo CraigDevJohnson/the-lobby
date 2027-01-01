@@ -183,6 +183,25 @@ Show the line only on a fresh, confirmed Responding card. Omit it for an unknown
 
 The local [admin desktop](../../docs/design/previews/foundry-campaign-desktop.png) and [player phone](../../docs/design/previews/foundry-campaign-phone.png) captures use an invented campaign and the Foundry stand-in.
 
+## Last run on the admin card, 2026-12-31 (#458)
+
+Craig decided in [#354](https://github.com/CraigDevJohnson/the-lobby/issues/354) that only Foundry Admins see when Foundry last ran and what stopped it ([#458](https://github.com/CraigDevJohnson/the-lobby/issues/458)). The card never says who. Decision 5 of “Start and stop, 2026-10-27” still stands.
+
+With `foundry-admin`, show the lines only when the card confirms **Foundry is stopped** and the latest answer includes a valid `last_run`. Use the other host times’ type below the meaning. On short phones, place the lines below the controls so the full **Start Foundry** label fits the first screen at 320 × 568. The cause follows the times on its own line.
+
+- For a run on one day, show **Last on Tuesday, 7:02 PM to 11:41 PM.**
+- Across midnight, name both days. **Last on Tuesday, 7:02 PM to Wednesday, 12:41 AM.**
+- With only a start, show **Last started Tuesday at 7:02 PM.**
+- For `idle`, add **It stopped by itself after an hour with nobody in it.** For `lobby`, add **It was stopped from The Lobby.** Any other cause adds no sentence.
+
+Use the Member’s time zone. Say **today** for the current day, the weekday for the previous six calendar days and the date, such as **Oct 13**, for older runs. **On since** and the checked time use the same calendar boundaries.
+
+Omit the run if the start or the check time is unreadable, or the start is later than the check. A stop that is unreadable, before the start or later than the check leaves **Last started** and no cause. Keep the status and controls.
+
+Omit the lines for a stale or unconfirmed status. A screen reader finds the lines in the card. The page never announces them. They wrap at 32px text without sideways scrolling.
+
+The local captures show an invented overnight run on [desktop](../../docs/design/previews/foundry-last-run-desktop.png) and at [390 × 844](../../docs/design/previews/foundry-last-run-390.png). At [320 × 568](../../docs/design/previews/foundry-last-run-320.png), the first screen shows the full Start label.
+
 ## Connected count on the admin card, 2026-12-27 (#457)
 
 An admin can check how many people are connected before pressing **Stop Foundry**. Craig chose this in [#354](https://github.com/CraigDevJohnson/the-lobby/issues/354). [#457](https://github.com/CraigDevJohnson/the-lobby/issues/457) supersedes the earlier limit to the stop question in #440, #264 and Scope below.
@@ -256,7 +275,7 @@ A failed status check never takes the link away. The link comes with every statu
 | State | What the page says and does |
 | --- | --- |
 | Checking | Both sections are in place from the first paint: the status card says "Checking Foundry…" beside the loading dots, Check again waits, and Open Foundry's place is kept at its size but draws nothing, so nothing jumps when the first answer lands. Nothing about the server is on screen, and the prerendered page holds nothing private. |
-| Stopped | **Foundry is stopped.** Players can message Craig if they expect a game. Admins see **Players can’t open it until you start it.** and **Start Foundry**. Open Foundry is quiet. |
+| Stopped | **Foundry is stopped.** Players can message Craig if they expect a game. Admins see **Players can’t open it until you start it.** and **Start Foundry**. Only admins see the last run and what stopped it when known (#458). Open Foundry is quiet. |
 | Starting | **Foundry is starting.** The page checks again every few seconds. Open Foundry is quiet. No estimate, no progress. |
 | Shutting down | **Foundry is shutting down** (the backend's `stopping`). Treated with stopped and starting as a confirmed state that is not responding. |
 | Responding | **Foundry is responding.** Its join page answers. Open Foundry takes the custard face. Admins also get a quiet Stop Foundry. |

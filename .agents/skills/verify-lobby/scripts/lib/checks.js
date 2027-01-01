@@ -13,6 +13,7 @@ const net = require("node:net");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
+const { isDeepStrictEqual } = require("node:util");
 const { ROOT, sleep } = require("./run");
 const { launchBrowser } = require("./browser");
 const { find } = require("./aria");
@@ -925,11 +926,17 @@ async function foundry(bench) {
   const noWorld = (value) => call("POST", `/cdn-cgi/stand-in/no-world/${value}`);
   const startedAt = (value) => call("POST", `/cdn-cgi/stand-in/started-at/${value}`);
   const idleStopAt = (value) => call("POST", `/cdn-cgi/stand-in/idle-stop-at/${value}`);
+  const lastRun = (value) => call("POST", `/cdn-cgi/stand-in/last-run/${value}`);
+  const leak = (value) => call("POST", `/cdn-cgi/stand-in/last-run-leak/${value}`);
   const admin = () => call("GET", "/admin/server", undefined, named);
   const player = () => call("GET", "/server", undefined, named);
   const noCount = (v) => !Object.hasOwn(v.checks, "users");
   const ready = (v) => v.state === "ready";
   const noIdleStop = (v) => !Object.hasOwn(v, "idle_stop_at");
+  const [began, ended] = ["2026-10-14T01:02:00Z", "2026-10-14T05:41:00Z"];
+  const noRun = (v) => !Object.hasOwn(v, "last_run");
+  const ran = (want) => (v) => v.state === "stopped" && isDeepStrictEqual(v.last_run, want);
+  const idled = ran({ started_at: began, stop_requested_at: ended, stopped_by: "idle" });
   const checks = (...want) => (v) => ["host", "agent", "foundry", "stop"].map((name) => v.checks[name]).join() === want.join();
   const both = (...tests) => (v) => tests.every((test) => test(v));
   const begun = (v) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(v.started_at || "");
@@ -975,12 +982,27 @@ async function foundry(bench) {
   await is("control, clear the start time", startedAt("none"), 204);
   await is("admin omits a missing start time", admin(), 200, "", both(ready, (v) => v.started_at === undefined));
   await is("control, set the start time again", startedAt("2026-12-24T02:02:00Z"), 204);
+  await is("control, set the last run", lastRun(`${began}/${ended}/idle`), 204);
+  await is("admin omits the last run while the host is on", admin(), 200, "", both(ready, noRun));
   await is("a stop without the Member's word is refused", call("POST", "/server/stop", { nobody_playing: false }), 400, "confirmation_required");
   await is("a stop whose body is null is refused", call("POST", "/server/stop", null), 400, "confirmation_required");
   await is("control, a stop with it is under way", call("POST", "/server/stop", { nobody_playing: true }), 202, "", both(checks("running", "online", "responding", "in_progress"), begun, noIdleStop));
   await is("a start while it stops is refused", call("POST", "/server/start"), 409, "stopping");
   await is("the host stops, with nothing checked and no idle stop", admin(), 200, "", both(checks("stopping", "not_checked", "not_checked", "not_checked"), noCount, noIdleStop, (v) => v.state === "stopping" && v.started_at === undefined));
   await is("and is stopped", player(), 200, "", both(checks("stopped", "not_checked", "not_checked", "not_checked"), noCount, (v) => v.state === "stopped"));
+  await is("admin reports the last run once the host is stopped", admin(), 200, "", idled);
+  await is("the player status omits the last run", player(), 200, "", noRun);
+  await is("control, send the last run to players too", leak(true), 204);
+  await is("the player status gives the last run when told to", player(), 200, "", idled);
+  await is("control, keep the last run from players again", leak(false), 204);
+  await is("the player status omits the last run again", player(), 200, "", noRun);
+  await is("a last run on an impossible date is refused", lastRun("2026-02-30T01:02:00Z"), 400, "bad_request");
+  await is("a last run that stops before it starts is refused", lastRun(`${ended}/${began}`), 400, "bad_request");
+  await is("a last run stopped by anything else is refused", lastRun(`${began}/${ended}/gm`), 400, "bad_request");
+  await is("control, set a last run without a stop", lastRun(began), 204);
+  await is("admin reports the start alone", admin(), 200, "", ran({ started_at: began }));
+  await is("control, clear the last run", lastRun("none"), 204);
+  await is("admin omits a missing last run", admin(), 200, "", noRun);
   await is("another method is refused", call("POST", "/server", {}), 405, "method_not_allowed");
   await is("a path not in clean form is no route", call("GET", "//server"), 404, "not_found");
 
@@ -1505,6 +1527,9 @@ async function controls(bench) {
   const { edge, signedIn, invite, callAs } = await siteFor(bench, { FOUNDRY: backend.url });
   const host = "host@example.test";
   const session = await signedIn(host, "foundry", "foundry-admin");
+  for (const set of ["last-run/2026-10-14T01:02:00Z/2026-10-14T05:41:00Z/idle", "last-run-leak/true"]) {
+    await ask(backend.url, "POST", `/cdn-cgi/stand-in/${set}`);
+  }
   const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
   bench.closing.push(() => cdp.close());
   const loss = "You can no longer start or stop Foundry.";
@@ -1550,13 +1575,31 @@ async function controls(bench) {
     return back();
   };
   const player = (s) => s.includes('link "Open Foundry"') && s.includes("Foundry stops by itself after an hour") &&
-    !/button "(Start Foundry|Stop Foundry|Nobody is, stop)"|On since|Stops by itself around|Foundry reports|Group settings|Write the recap/.test(s);
+    !/button "(Start Foundry|Stop Foundry|Nobody is, stop)"|On since|Stops by itself around|Last on|Last started|It stopped by itself|It was stopped from|Foundry reports|Group settings|Write the recap/.test(s);
   const lost = async (s, count) => player(s) && s.includes("paragraph: " + loss) &&
     s.includes("status: " + loss) && await view.read("window.losses") === count;
   const has = (name) => page.requests.includes(name);
   const initial = await read();
   bench.is("controls: control, the admin can start and join on Foundry", initial.includes('button "Start Foundry"') &&
     initial.includes('link "Open Foundry"') && initial.includes("Group settings") && initial.includes("Write the recap") && has("200 GET /api/foundry/admin/server"));
+  bench.is("controls: a stopped card tells an admin about the last run, and announces only the status",
+    initial.includes("paragraph: Last on ") && initial.includes("paragraph: It stopped by itself after an hour with nobody in it.") &&
+    initial.includes("status: Foundry is stopped.") && !/status: .*(Last on|It stopped)/.test(initial));
+  await page.become({ width: 320, height: 568 });
+  const label = await view.read(`document.fonts.ready.then(() => {
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector(".fd-start"));
+    const { top, bottom } = range.getBoundingClientRect();
+    return { top, bottom, height: innerHeight, width: document.documentElement.scrollWidth };
+  })`);
+  bench.is("controls: Start Foundry fits the first screen with the last run at 320 by 568",
+    label?.height === 568 && label.width === 320 && label.top >= 0 && label.bottom <= label.height, label);
+  await page.send("Emulation.clearDeviceMetricsOverride");
+  const given = parsed((await ask(backend.url, "GET", "/server")).body);
+  const passed = await callAs(session)("GET", "/api/foundry/server");
+  bench.is("controls: the site takes the last run out of the player status",
+    given.last_run?.stopped_by === "idle" && passed.state === "stopped" && !Object.hasOwn(passed, "last_run"),
+    { sent: Object.hasOwn(given, "last_run"), received: Object.hasOwn(passed, "last_run"), state: passed.state });
 
   invite(host, "foundry");
   const start = await press("Start Foundry");

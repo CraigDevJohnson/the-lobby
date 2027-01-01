@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -233,56 +234,51 @@ func TestAdminStatusNeedsTheAdminGrant(t *testing.T) {
 	}
 }
 
-// The idle stop's time says nobody is connected, which only Foundry Admin is
-// told. The backend sends it on the admin route alone; were it to send it
-// anywhere else, the site would keep it back and pass on the rest.
-func TestOnlyAdminStatusCarriesTheIdleStop(t *testing.T) {
-	answer := func(state string) string {
-		return `{"state":"` + state + `","join_url":"https://vtt.example.net/join","started_at":"2026-12-24T02:02:00Z","idle_stop_at":"2026-12-24T06:40:00Z","checks":{"agent":"online"}}`
-	}
-	backend := func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/server/start":
-			w.WriteHeader(http.StatusAccepted)
-			_, _ = io.WriteString(w, answer("starting"))
-		case "/server/stop":
-			w.WriteHeader(http.StatusAccepted)
-			_, _ = io.WriteString(w, answer("stopping"))
-		default:
-			_, _ = io.WriteString(w, answer("ready"))
-		}
-	}
-	site, _ := newSite(t, Granted, nil, backend)
+var adminOnlyFields = []struct{ name, fields string }{
+	{"idle stop", `"idle_stop_at":"2026-12-24T06:40:00Z",`},
+	{"last run", `"last_run":{"started_at":"2026-12-23T01:02:00Z","stop_requested_at":"2026-12-23T05:41:00Z","stopped_by":"idle"},`},
+	{"both", `"idle_stop_at":"2026-12-24T06:40:00Z","last_run":{"started_at":"2026-12-23T01:02:00Z"},`},
+	{"null idle stop", `"idle_stop_at":null,`},
+	{"null last run", `"last_run":null,`},
+	{"escaped last run", `"last\u005frun":{"started_at":"2026-12-23T01:02:00Z"},`},
+}
 
-	res, body := call(t, http.MethodGet, site.URL+adminStatusPath)
-	if res.StatusCode != http.StatusOK || body != answer("ready") {
-		t.Errorf("admin status: %d %s, want it as the backend answered", res.StatusCode, body)
-	}
+func statusWith(state, fields string) string {
+	return `{"state":"` + state + `",` + fields + `"join_url":"https://vtt.example.net/join","started_at":"2026-12-24T02:02:00Z","checks":{"agent":"online"}}`
+}
 
-	for _, c := range []struct {
-		path, state string
-		status      int
-		ask         func() (*http.Response, string)
-	}{
-		{statusPath, "ready", http.StatusOK, func() (*http.Response, string) { return call(t, http.MethodGet, site.URL+statusPath) }},
-		{startPath, "starting", http.StatusAccepted, func() (*http.Response, string) { return change(t, site.URL, startPath) }},
-		{stopPath, "stopping", http.StatusAccepted, func() (*http.Response, string) { return change(t, site.URL, stopPath) }},
-	} {
-		res, body := c.ask()
-		if strings.Contains(body, "idle_stop_at") || strings.Contains(body, "06:40") {
-			t.Errorf("%s: the idle stop leaked: %s", c.path, body)
+func sameJSON(got, want string) bool {
+	var a, b map[string]any
+	return json.Unmarshal([]byte(got), &a) == nil && json.Unmarshal([]byte(want), &b) == nil && reflect.DeepEqual(a, b)
+}
+
+func TestOnlyAdminStatusCarriesAdminOnlyFields(t *testing.T) {
+	for _, state := range []string{"stopped", "ready"} {
+		for _, c := range adminOnlyFields {
+			sent := statusWith(state, c.fields)
+			site, _ := newSite(t, Granted, nil, answer(http.StatusOK, sent))
+			if res, body := call(t, http.MethodGet, site.URL+adminStatusPath); res.StatusCode != http.StatusOK || body != sent {
+				t.Errorf("%s, %s: admin status %d %s, want it as the backend answered", state, c.name, res.StatusCode, body)
+			}
+			if res, body := call(t, http.MethodGet, site.URL+statusPath); res.StatusCode != http.StatusOK || !sameJSON(body, statusWith(state, "")) {
+				t.Errorf("%s, %s: player status %d %s, want the rest of the status alone", state, c.name, res.StatusCode, body)
+			}
 		}
-		var got struct {
-			State     string
-			JoinURL   string `json:"join_url"`
-			StartedAt string `json:"started_at"`
-			Checks    struct{ Agent string }
-		}
-		if err := json.Unmarshal([]byte(body), &got); err != nil {
-			t.Fatalf("%s: %v in %s", c.path, err, body)
-		}
-		if res.StatusCode != c.status || got.State != c.state || got.JoinURL != "https://vtt.example.net/join" || got.StartedAt != "2026-12-24T02:02:00Z" || got.Checks.Agent != "online" {
-			t.Errorf("%s: %d %s, want %d with the rest of the status", c.path, res.StatusCode, body, c.status)
+	}
+}
+
+func TestTheLastRunAndTheCampaignAreFilteredTogether(t *testing.T) {
+	const run = `"last_run":{"started_at":"2026-12-23T01:02:00Z"},`
+	const world, campaign = `"agent":"online","world":"test-world"`, `"agent":"online","campaign":"The Test Campaign"`
+	status := func(fields, checks string) string {
+		return strings.Replace(statusWith("ready", fields), `"agent":"online"`, checks, 1)
+	}
+	site, _ := newSite(t, Granted, nil, answer(http.StatusOK, status(run, world)), func(tool *Tool) {
+		tool.CampaignsByWorldID = map[string]string{"test-world": "The Test Campaign"}
+	})
+	for path, want := range map[string]string{statusPath: status("", campaign), adminStatusPath: status(run, campaign)} {
+		if res, body := call(t, http.MethodGet, site.URL+path); res.StatusCode != http.StatusOK || !sameJSON(body, want) {
+			t.Errorf("%s: %d %s, want %s", path, res.StatusCode, body, want)
 		}
 	}
 }
