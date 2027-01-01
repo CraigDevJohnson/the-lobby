@@ -641,7 +641,7 @@ test("a row that asks a question keeps its actions' room, and says so when the q
         inviters: new Map(),
         question: { current: null },
         onGrant() {},
-        onAsk() {},
+        onAsk: () => true,
         onRecap: async () => null,
         onRemove() {},
         onSignOut() {},

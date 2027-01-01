@@ -38,7 +38,9 @@ import { FOUNDRY, foundryAsk, removalEnds, takesCardDown, writerLine } from "./r
 // it holds for (stillSaid).
 // asks: the change opened the player question, which the line says while
 // that question is open.
-export type Said = { email: string; text: ReactNode; focus: boolean; seen: Seen; asks?: boolean } | null;
+// waits: it was said after a read that failed, so it shows once a list is
+// read (shownOver).
+export type Said = { email: string; text: ReactNode; focus: boolean; seen: Seen; asks?: boolean; waits?: boolean } | null;
 
 // What has been typed in the question for a Member's player, and what the
 // allowlist or the name's own rule said was wrong with it.
@@ -95,7 +97,8 @@ export function Members({
   // The open question, so the page can tell whether focus is in it.
   question: React.RefObject<HTMLDivElement | null>;
   onGrant: (m: Member, tool: string, granted: boolean) => void;
-  onAsk: (a: Asking | null) => void;
+  // Answers whether the question opened, or closed.
+  onAsk: (a: Asking | null) => boolean;
   // Answers the recap's group as it is now, for a question about this Member,
   // whose tool is to be taken or who is to be removed.
   onRecap: (m: Member, tool?: string) => Promise<Group | null>;
@@ -120,8 +123,7 @@ export function Members({
   // row is.
   const ask = (a: Asks) => {
     if (pending) return;
-    onAsk(a);
-    focusNext(() => questionLine.current);
+    if (onAsk(a)) focusNext(() => questionLine.current);
   };
 
   // Remove, and the tick that takes Foundry, ask about the recap as the site

@@ -7,11 +7,15 @@ import type { GroupHeld } from "../recapGroup/useGroup";
 // reads the "Previously on…" card, who is in it and who writes it.
 export function RecapCard({
   recap,
+  held,
+  stale,
   ...settings
 }: {
   recap: GroupHeld<Group>;
   choices: Choice[];
   held: boolean;
+  // The Members on screen may be out of date, which holds the card too.
+  stale: boolean;
   saving: boolean;
   onSave: (form: Form) => void;
 }) {
@@ -21,7 +25,7 @@ export function RecapCard({
         <AdminIcon name="recap" />Foundry recap
       </h2>
       <p className="mcx-lead">One group reads a recap card on the Foundry page. Its writer and Foundry Admins write it there.</p>
-      <GroupSettings recap={recap} {...settings} />
+      <GroupSettings recap={recap} held={held || stale} {...settings} />
     </section>
   );
 }
