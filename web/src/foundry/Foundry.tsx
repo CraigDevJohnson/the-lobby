@@ -817,8 +817,9 @@ function HostLines({
 // stands above the control as a notice, or alone when the check it
 // prompted confirmed nothing and no control is offered. Pressing "Nobody is, stop" is the
 // Member's confirmation that nobody is playing, which the site sends. While
-// Check again or a keep-on asks, the change waits for its answer, but the
-// question can still be answered with Keep it running.
+// Check again asks, the change waits for its answer, but the question can
+// still be answered with Keep it running. A keep-on holds Stop Foundry the
+// same way, and its press takes an open question away.
 function ChangeControls({
   offered,
   question,
