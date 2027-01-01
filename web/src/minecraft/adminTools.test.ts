@@ -401,7 +401,7 @@ async function keptCopies(names: string[], release: Release = { step: "idle" }, 
   return renderToStaticMarkup(createElement(KeptCopies, { world: survival, lists, held, releases }));
 }
 const buttons = (html: string) =>
-  [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attributes, words]) => ({ off: attributes.includes("aria-disabled"), name: words.replace(/<[^>]*>/g, "") }));
+  [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attributes, words]) => ({ off: attributes.includes("aria-disabled"), name: words.replace(/<[^>]*>/g, " ").replace(/ +/g, " ").trim() }));
 
 test("a kept copy offers a release named for its world and date, or says what it waits for", async () => {
   const release = `Release Survival’s copy from ${madeAt(copy.made)}`;
