@@ -5,6 +5,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 ## Unreleased
 
 - The robot is bigger on the Landing page and when you sign out. In The VIP Lobby it now stands on the cabinet beside the sign (#337).
+- When Foundry is stopped, Foundry Admins can see when it last ran and, when known, whether it stopped by itself or from The Lobby (#458).
 - `task ci` now checks for secrets, email addresses and calendar links before other tests run. Pull requests also check shell scripts and OpenTofu for mistakes and risky settings (#321).
 - **Family devices** on the Privacy page explains when Cloudflare checks secure websites on Craig’s Mac and whose email address appears in the log (#407).
 - The Owner now has [steps to recover Members and wish lists](docs/pipeline.md#recover-a-lost-table) after a table deletion or a bad write across the table (#410).

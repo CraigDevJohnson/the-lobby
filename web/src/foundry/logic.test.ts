@@ -610,6 +610,13 @@ test("On since names the day once it isn't today", () => {
   assert.equal(times(a, EVENING + 10 * 24 * 60 * 60_000)[0], "On since Oct 13 at 7:02 PM");
 });
 
+test("On since counts days on the Member's calendar, not hours", () => {
+  const a = onAdmin({ started_at: STARTED });
+  assert.equal(times(a, Date.parse("2026-10-14T06:01:00Z"))[0], "On since Tuesday at 7:02 PM");
+  assert.equal(times(a, Date.parse("2026-10-20T05:59:00Z"))[0], "On since Tuesday at 7:02 PM");
+  assert.equal(times(a, Date.parse("2026-10-20T06:01:00Z"))[0], "On since Oct 13 at 7:02 PM");
+});
+
 test("the idle stop rounds up to five minutes, past midnight too", () => {
   const stops = (idle_stop_at: string) => times(onAdmin({ idle_stop_at }))[1];
   assert.match(stops("2026-10-14T05:40:01Z")!, /around 11:45 PM if/);
@@ -653,6 +660,171 @@ test("the player page never keeps or says the host's times", () => {
     assert.deepEqual(times(a), [undefined, undefined], state);
     const plain = availability(take(EMPTY, status(state), EVENING)!, EVENING)!;
     assert.deepEqual(describe(a, true, clock), describe(plain, true, clock), state);
+  }
+});
+
+const RUN = { started_at: STARTED, stop_requested_at: "2026-10-14T05:41:00Z" };
+const NEXT_MORNING = Date.parse("2026-10-14T15:00:00Z");
+const onStopped = (last_run: unknown, at = NEXT_MORNING, extra: object = {}) =>
+  onAdmin({ checked_at: new Date(at).toISOString(), last_run, ...extra }, "stopped", at);
+const ran = (a: Availability, now = NEXT_MORNING, timeZone = "America/Boise") => {
+  const { lastRun, stoppedBy } = hostTimes(a, now, "en-US", timeZone);
+  return [lastRun, stoppedBy].map((line) => line?.replace(/\s/g, " "));
+};
+const NOTHING = [undefined, undefined];
+
+test("a stopped card says when Foundry last ran and, when known, what stopped it", () => {
+  const line = "Last on Tuesday, 7:02 PM to 11:41 PM.";
+  assert.deepEqual(ran(onStopped({ ...RUN, stopped_by: "idle" })), [line, "It stopped by itself after an hour with nobody in it."]);
+  assert.deepEqual(ran(onStopped({ ...RUN, stopped_by: "lobby" })), [line, "It was stopped from The Lobby."]);
+  assert.deepEqual(ran(onStopped(RUN)), [line, undefined]);
+  assert.deepEqual(ran(onStopped({ started_at: STARTED })), ["Last started Tuesday at 7:02 PM.", undefined]);
+  assert.deepEqual(hostTimes(onStopped(undefined), NEXT_MORNING), {});
+});
+
+test("parseStatus keeps a last run as one start with an optional stop, on a stopped host alone", () => {
+  const stopped = { state: "stopped", checked_at: "2026-10-14T15:00:00Z" };
+  const startedAt = Date.parse(STARTED);
+  const at = Date.parse(RUN.stop_requested_at);
+  const read = (last_run: object, of: object = stopped) => parseStatus({ ...of, last_run })?.lastRun;
+  assert.deepEqual(read({ ...RUN, stopped_by: "idle" }), { startedAt, stop: { at, by: "idle" } });
+  assert.deepEqual(read(RUN), { startedAt, stop: { at } });
+  assert.deepEqual(read({ started_at: STARTED }), { startedAt });
+  for (const state of ["starting", "ready", "stopping", "unresponsive", "unknown"]) {
+    assert.equal(read(RUN, { ...stopped, state }), undefined, state);
+  }
+});
+
+test("the last run is told in the Member's own time zone", () => {
+  const a = onStopped(RUN);
+  assert.equal(ran(a, NEXT_MORNING, "UTC")[0], "Last on today, 1:02 AM to 5:41 AM.");
+  assert.equal(ran(a, NEXT_MORNING, "America/New_York")[0], "Last on Tuesday, 9:02 PM to today, 1:41 AM.");
+  assert.equal(ran(a, NEXT_MORNING, "Pacific/Auckland")[0], "Last on Wednesday, 2:02 PM to 6:41 PM.");
+  assert.equal(ran(onStopped({ started_at: STARTED }), NEXT_MORNING, "UTC")[0], "Last started today at 1:02 AM.");
+});
+
+test("the last run's day is today, then a weekday for six days, then a date", () => {
+  for (const [now, both, start] of [
+    ["2026-10-14T05:50:00Z", "Last on today, 7:02 PM to 11:41 PM.", "Last started today at 7:02 PM."],
+    ["2026-10-14T06:01:00Z", "Last on Tuesday, 7:02 PM to 11:41 PM.", "Last started Tuesday at 7:02 PM."],
+    ["2026-10-20T05:59:00Z", "Last on Tuesday, 7:02 PM to 11:41 PM.", "Last started Tuesday at 7:02 PM."],
+    ["2026-10-20T06:01:00Z", "Last on Oct 13, 7:02 PM to 11:41 PM.", "Last started Oct 13 at 7:02 PM."],
+  ] as const) {
+    const at = Date.parse(now);
+    assert.equal(ran(onStopped(RUN, at), at)[0], both, now);
+    assert.equal(ran(onStopped({ started_at: STARTED }, at), at)[0], start, now);
+  }
+});
+
+test("a run that ended on a later day names both days", () => {
+  const overnight = { started_at: STARTED, stop_requested_at: "2026-10-14T06:41:00Z" };
+  for (const [now, line] of [
+    ["2026-10-14T15:00:00Z", "Last on Tuesday, 7:02 PM to today, 12:41 AM."],
+    ["2026-10-15T15:00:00Z", "Last on Tuesday, 7:02 PM to Wednesday, 12:41 AM."],
+    ["2026-10-20T15:00:00Z", "Last on Oct 13, 7:02 PM to Wednesday, 12:41 AM."],
+    ["2026-10-31T15:00:00Z", "Last on Oct 13, 7:02 PM to Oct 14, 12:41 AM."],
+  ] as const) {
+    const at = Date.parse(now);
+    assert.equal(ran(onStopped(overnight, at), at)[0], line, now);
+  }
+  const thursday = Date.parse("2026-10-15T15:00:00Z");
+  assert.equal(ran(onStopped(overnight, thursday), thursday, "UTC")[0], "Last on Wednesday, 1:02 AM to 6:41 AM.");
+});
+
+test("a clock change moves neither the last run's times nor its day", () => {
+  for (const [started_at, now, line] of [
+    // Boise turned the clocks back on November 1. Seven elapsed days span six local dates here.
+    ["2026-11-01T06:30:00Z", "2026-11-08T06:30:00Z", "Last started Sunday at 12:30 AM."],
+    ["2026-11-01T06:30:00Z", "2026-11-08T07:10:00Z", "Last started Nov 1 at 12:30 AM."],
+    // Boise turned the clocks forward on March 8. The seventh calendar day starts before 144 hours pass.
+    ["2026-03-08T06:30:00Z", "2026-03-14T06:10:00Z", "Last started Mar 7 at 11:30 PM."],
+  ] as const) {
+    const at = Date.parse(now);
+    assert.equal(ran(onStopped({ started_at }, at), at)[0], line, now);
+  }
+  const through = { started_at: "2026-11-01T05:00:00Z", stop_requested_at: "2026-11-01T08:30:00Z" };
+  const morning = Date.parse("2026-11-01T16:00:00Z");
+  assert.equal(ran(onStopped(through, morning), morning)[0], "Last on Saturday, 11:00 PM to today, 1:30 AM.");
+});
+
+test("a malformed run or invalid start leaves Stopped and Start Foundry in place", () => {
+  for (const bad of [
+    null, 42, "idle", true, [], [RUN], {}, { stop_requested_at: RUN.stop_requested_at, stopped_by: "idle" },
+    ...[null, 0, "", "Tuesday", "2026-10-13", "2026-10-14T01:02:00", "2026-02-30T01:02:00Z", "2026-10-14T15:00:01Z"].map(
+      (started_at) => ({ ...RUN, stopped_by: "idle", started_at }),
+    ),
+  ]) {
+    const a = onStopped(bad);
+    assert.deepEqual(ran(a), NOTHING, JSON.stringify(bad));
+    assert.equal(describe(a, true, clock, true).label, "Foundry is stopped", JSON.stringify(bad));
+    assert.equal(control(a), "start", JSON.stringify(bad));
+  }
+});
+
+test("an invalid stop leaves the start alone and drops the cause", () => {
+  const started = ["Last started Tuesday at 7:02 PM.", undefined];
+  for (const stop_requested_at of [null, 0, "", "later", "2026-10-14T05:41:00", "2026-10-14T01:01:59Z", "2026-10-14T15:00:01Z"]) {
+    const a = onStopped({ started_at: STARTED, stop_requested_at, stopped_by: "idle" });
+    assert.deepEqual(ran(a), started, String(stop_requested_at));
+    assert.equal(control(a), "start", String(stop_requested_at));
+  }
+  assert.deepEqual(ran(onStopped({ started_at: STARTED, stopped_by: "lobby" })), started);
+});
+
+test("a stop can equal the start and either time can equal the check", () => {
+  assert.equal(ran(onStopped({ started_at: "2026-10-14T15:00:00Z" }))[0], "Last started today at 9:00 AM.");
+  assert.equal(ran(onStopped({ started_at: STARTED, stop_requested_at: STARTED }))[0], "Last on Tuesday, 7:02 PM to 7:02 PM.");
+  assert.equal(
+    ran(onStopped({ started_at: STARTED, stop_requested_at: "2026-10-14T15:00:00Z" }))[0],
+    "Last on Tuesday, 7:02 PM to today, 9:00 AM.",
+  );
+});
+
+test("a cause the page doesn't know is not said", () => {
+  for (const stopped_by of ["unknown", "IDLE", "", "toString", "constructor", null, 1, true, ["idle"], {}]) {
+    assert.deepEqual(ran(onStopped({ ...RUN, stopped_by })), ["Last on Tuesday, 7:02 PM to 11:41 PM.", undefined], String(stopped_by));
+  }
+});
+
+test("without the time of the check, no last run can be believed", () => {
+  for (const checked_at of [undefined, null, "yesterday"]) {
+    const a = onStopped(RUN, NEXT_MORNING, { checked_at });
+    assert.deepEqual(ran(a), NOTHING, String(checked_at));
+    assert.equal(control(a), "start");
+  }
+});
+
+test("the last run goes when nothing confirms it, and the next check brings its own", () => {
+  const p = take(EMPTY, status("stopped", { checked_at: "2026-10-14T15:00:00Z", last_run: RUN }), NEXT_MORNING, true)!;
+  assert.notDeepEqual(ran(availability(p, NEXT_MORNING)!), NOTHING);
+  assert.deepEqual(ran(availability(p, NEXT_MORNING + STALE_MS + 1)!), NOTHING);
+  for (const failed of [readAnswer(503, {}), status("unknown", { last_run: RUN })]) {
+    const next = take(p, failed, NEXT_MORNING + 1, true)!;
+    assert.equal(next.last?.lastRun, undefined);
+    assert.deepEqual(ran(availability(next, NEXT_MORNING + 1)!), NOTHING);
+  }
+  for (const answer of [status("stopped"), status("starting", { last_run: RUN }), readAnswer(404, { code: "no_server" })]) {
+    assert.deepEqual(ran(availability(take(p, answer, NEXT_MORNING + 1, true)!, NEXT_MORNING + 1)!), NOTHING);
+  }
+});
+
+test("a player never keeps the last run, even when an answer carries it or admin access ends", () => {
+  const answer = status("stopped", { checked_at: "2026-10-14T15:00:00Z", last_run: { ...RUN, stopped_by: "lobby" } });
+  const plain = status("stopped", { checked_at: "2026-10-14T15:00:00Z" });
+  assert.deepEqual(take(EMPTY, answer, NEXT_MORNING), take(EMPTY, plain, NEXT_MORNING));
+  const admin = take(EMPTY, answer, NEXT_MORNING, true)!;
+  assert.deepEqual(playerPicture(admin), take(EMPTY, plain, NEXT_MORNING));
+});
+
+test("the last run is never announced and changes nothing else on the card", () => {
+  const plain = onStopped(undefined);
+  for (const run of [RUN, { ...RUN, stopped_by: "idle" }, { started_at: STARTED }]) {
+    const a = onStopped(run);
+    assert.equal(key(a), key(plain));
+    assert.equal(announcement(null, a, true), "Foundry is stopped.");
+    assert.equal(announcement(plain, a, true), "");
+    assert.equal(pageTitle(a, true), pageTitle(plain, true));
+    assert.deepEqual(describe(a, true, clock, true), describe(plain, true, clock, true));
   }
 });
 

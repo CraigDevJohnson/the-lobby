@@ -692,14 +692,14 @@ function Stage({
 // screen takes its line away here.
 function HostTimes({ avail, now }: { avail: Availability; now: number }) {
   const [passed, setPassed] = useState(0);
-  const { connected, onSince, stopsBy } = hostTimes(avail, Math.max(now, passed));
+  const { connected, onSince, stopsBy, lastRun, stoppedBy } = hostTimes(avail, Math.max(now, passed));
   const due = stopsBy?.at;
   useEffect(() => {
     if (due === undefined) return;
     const t = window.setTimeout(() => setPassed(Date.now()), due - Date.now() + 1);
     return () => window.clearTimeout(t);
   }, [due]);
-  if (!connected && !onSince && !stopsBy) return null;
+  if (!connected && !onSince && !stopsBy && !lastRun) return null;
   return (
     <div className="fd-host-times">
       {connected && <p>{connected}</p>}
@@ -711,6 +711,8 @@ function HostTimes({ avail, now }: { avail: Availability; now: number }) {
             </p>
           ),
       )}
+      {lastRun && <p>{lastRun}</p>}
+      {stoppedBy && <p>{stoppedBy}</p>}
     </div>
   );
 }

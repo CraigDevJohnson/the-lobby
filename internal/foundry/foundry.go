@@ -8,8 +8,9 @@
 // (docs/foundry-backend.md):
 //
 //	GET  /server        the status for players, without a count
-//	GET  /admin/server  the status for admins, with a count when known and
-//	                    the idle stop's time while nobody is connected
+//	GET  /admin/server  the status for admins, with a count when known,
+//	                    the idle stop's time while nobody is connected and
+//	                    the last run while the host is stopped
 //	POST /server/start  start the host
 //	POST /server/stop   shut Foundry down and stop the host
 //	GET  /healthz       204, for Lobby Admin's Site card (Ping)
@@ -138,8 +139,8 @@ func (t *Tool) status(w http.ResponseWriter, r *http.Request) {
 // connected.
 const adminStatusRoute = "/admin/server"
 
-// GET /api/foundry/admin/server: only admins can read the count and
-// the idle stop's time.
+// GET /api/foundry/admin/server: only admins can read the count, the idle
+// stop's time and the last run.
 func (t *Tool) adminStatus(w http.ResponseWriter, r *http.Request) {
 	email, ok := t.allow(w, r, AdminGrant)
 	if !ok {
@@ -390,14 +391,15 @@ func (t *Tool) statusForPage(answer []byte, state string, admin bool) ([]byte, e
 			return nil, err
 		}
 	}
-	dropIdle := !admin && status["idle_stop_at"] != nil
+	originalFields := len(status)
+	if !admin {
+		delete(status, "idle_stop_at")
+		delete(status, "last_run")
+	}
 	world := checks["world"]
 	filterWorld := world != nil || checks["campaign"] != nil
-	if !filterWorld && !dropIdle {
+	if !filterWorld && len(status) == originalFields {
 		return answer, nil
-	}
-	if dropIdle {
-		delete(status, "idle_stop_at")
 	}
 	if filterWorld {
 		delete(checks, "world")
