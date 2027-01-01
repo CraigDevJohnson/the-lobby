@@ -982,7 +982,7 @@ a:hover {
 }
 
 .lobby-cabinet .lobby-title {
-  font-size: min(clamp(2.375rem, 6.2vw, 4.6rem), var(--title-fit));
+  font-size: min(clamp(2.375rem, 6.2vw, 4.6rem), var(--title-fit, 19.75vw));
   font-weight: 760;
 }
 
@@ -1217,7 +1217,7 @@ a:hover {
    says which. */
 
 .lobby-marquee {
-  --sign-max: calc(100cqi - var(--robot-space));
+  --sign-max: calc(100cqi - var(--robot-space, 0px));
   /* Leave room for gaps between 16 bulbs and scale the title padding with them. */
   --bulb: min(var(--sign-max) * 0.05, clamp(0.5rem, 0.36rem + 0.42vw, 0.6875rem));
   --side: calc(var(--bulb) * 3.25);
@@ -1647,7 +1647,7 @@ body:has(> .week-sheet) .lobby-marquee[data-marquee="idle"] .marquee-bulb::after
   }
 
   .lobby-cabinet .lobby-title {
-    font-size: min(clamp(2.375rem, min(6.2vw, 8.5vh), 4.6rem), var(--title-fit));
+    font-size: min(clamp(2.375rem, min(6.2vw, 8.5vh), 4.6rem), var(--title-fit, 19.75vw));
   }
 }
 
