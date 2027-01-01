@@ -190,6 +190,9 @@ test("what the last add said after a read that failed waits for a list", () => {
   // An address the site said is a Member already: the way to its row waits too.
   const member = { text: "kid@example.com is already a Member.", listed: KID, waits: true };
   assert.deepEqual(addedOver(stale, member), { text: "", listed: undefined, waits: true });
+  // An Email invite the site refused for a Member it no longer has: the invite stays to copy.
+  const emailed = { text: "No email was sent.", invite: "the line to send", invitee: "new@example.com", waits: true };
+  assert.deepEqual(addedOver(stale, emailed), { ...emailed, text: "", listed: undefined });
   // The control: a list shows it whole, and an add said over a list stays with its invite.
   assert.equal(addedOver(LIST, member), member);
   const added = { text: "new@example.com is a Member. Send them this:", invite: "the line to send", invitee: "new@example.com", waits: false };

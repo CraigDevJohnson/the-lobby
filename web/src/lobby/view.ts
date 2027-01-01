@@ -34,8 +34,8 @@ export const isCurrent = (v: View) => v.kind === "roster" && !v.trouble;
 export const shownOver = <T extends { waits?: boolean }>(v: View, s: T | null): T | null => (s?.waits && isStale(v) ? null : s);
 
 // addedOver is what the last add said (a) as the page shows it over v. Its
-// words, and the way to a row they name, wait as shownOver's do. The result
-// stays, empty, so typing a new address still ends it.
+// words, and the way to a row they name, wait as shownOver's do. The rest
+// stays: an invite to copy, and a result that typing a new address ends.
 export const addedOver = <T extends { text: string; listed?: string; waits?: boolean }>(v: View, a: T | null): T | null =>
   a?.waits && isStale(v) ? { ...a, text: "", listed: undefined } : a;
 

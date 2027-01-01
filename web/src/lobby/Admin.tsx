@@ -447,7 +447,8 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // the site last gave it, since its answer would wait.
   const ask = (a: Asking | null) => {
     const open = askingNow.current;
-    const typed = !!a && open?.kind === a.kind && open.email === a.email;
+    const typed =
+      a?.kind === "allowlist" && open?.kind === "allowlist" && open.email === a.email && viewNow.current.kind === "roster";
     if (a && !typed && !isCurrent(viewNow.current)) return false;
     setAsking(a);
     return true;
@@ -521,7 +522,8 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // emailAgain emails a Member their invite again. What came of it is said
   // where it was pressed: in the add's result while that shows their invite,
   // or else in their row. The button keeps focus either way. Its words are
-  // about the email alone, so they don't wait for a list.
+  // about the email alone, so they don't wait for a list, but for a Member
+  // the site no longer has: those say which by the list (inviteOutcome).
   const emailAgain = async (email: string) => {
     const result = () => (addedNow.current?.invitee === email ? addedNow.current : null);
     let emailed: InviteEmail | undefined;
@@ -540,8 +542,9 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
       return;
     }
     const text = inviteOutcome(email, code, listed(email), emailed);
-    if (a) setAdded({ ...a, text });
-    else say(email, text, false, false, false);
+    const waits = code === "not_member" && isStale(viewNow.current);
+    if (a) setAdded({ ...a, text, waits });
+    else say(email, text, false, false, waits);
   };
 
   // add adds a Member and then, only once they are one, sends their player
