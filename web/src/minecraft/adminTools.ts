@@ -473,12 +473,12 @@ export const changeOperator = async (world: string, operation: "add" | "remove",
 const RELEASE_TIMEOUT_MS = 12_000;
 
 // releaseCopy asks for one kept copy to be released, once. Only an answer that
-// names the copy says it was.
+// names the world and the copy says it was.
 export async function releaseCopy(world: string, copy: string): Promise<ReleaseResult | ReleaseRefusal | Lost> {
   const answer = await ask("archives/release", { world, archive: copy }, AbortSignal.timeout(RELEASE_TIMEOUT_MS));
   if (answer.ok) {
-    const released = (answer.body as { released?: unknown } | null)?.released;
-    return answer.status === 200 && released === copy ? "released" : "unconfirmed";
+    const named = answer.body as { world?: unknown; released?: unknown } | null;
+    return answer.status === 200 && named?.world === world && named?.released === copy ? "released" : "unconfirmed";
   }
   switch (answer.code) {
     case "signed_out":

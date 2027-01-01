@@ -138,11 +138,12 @@ test("a kept copy has a newer backup only when an ordinary one was made after it
 
 const [copy] = parseArchives({ archives: [{ name: COPY, kept: true }] })!.kept;
 
-test("a release asks once, and only an answer that names the copy says it went through", async (t) => {
+test("a release asks once, and only an answer that names the world and the copy says it went through", async (t) => {
   const released = { world: "survival", released: COPY };
   for (const [status, body, want] of [
     [200, released, "released"],
     [200, { ...released, released: "keep/20260901T120000Z.tar.gz" }, "unconfirmed"],
+    [200, { ...released, world: "creative" }, "unconfirmed"],
     [200, null, "unconfirmed"],
     [202, released, "unconfirmed"],
     [404, { code: "archive_not_found" }, "archive_not_found"],
@@ -389,9 +390,9 @@ test("Backups explains local times once and links each world's check to the Worl
   assert.equal(html.match(/Dates and times are local to this device\./g)?.length, 1);
 });
 
-async function keptCopies(names: string[], release: Release = { step: "idle" }, held = false) {
+async function keptCopies(names: string[] | null, release: Release = { step: "idle" }, held = false) {
   const { module: { KeptCopies } } = await runnerImport<typeof import("./KeptCopies.tsx")>(import.meta.dirname + "/KeptCopies.tsx");
-  const lists = parseArchives({ archives: names.map((name) => ({ name, size: 2_000_000, kept: name.startsWith("keep/") })) })!;
+  const lists = names && parseArchives({ archives: names.map((name) => ({ name, size: 2_000_000, kept: name.startsWith("keep/") })) });
   const ref = { current: null };
   const nothing = () => {};
   const releases = {
@@ -438,6 +439,13 @@ test("a release's result stays when its row has gone, or the backups couldn't be
   const done = await keptCopies([NEWEST], { step: "done", copy, result: "released" });
   assert.ok(done.includes(`Released Survival’s copy from ${madeAt(copy.made)}.`));
   assert.deepEqual(buttons(done), []);
+
+  const unsure: Release = { step: "done", copy, result: "unconfirmed" };
+  const couldnt = `We couldn’t confirm that Survival’s copy from ${madeAt(copy.made)} was released.`;
+  assert.ok((await keptCopies([NEWEST, COPY], unsure)).includes(`${couldnt} The list has been read again`));
+  const unread = await keptCopies(null, unsure);
+  assert.ok(unread.includes(`${couldnt} The list couldn’t be read again just now`));
+  assert.deepEqual(buttons(unread), []);
 });
 
 test("Goals says progress shows on the Worlds tab", async () => {
