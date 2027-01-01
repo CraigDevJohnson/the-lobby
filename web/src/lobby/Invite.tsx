@@ -9,7 +9,8 @@ import { Jump, PlayerFields, rowOf, ToolBoxes } from "./parts";
 // What the last add did (text), with the address it found already a Member
 // (listed), the line to send a new Member (invite) and their player's trip
 // to the allowlist (player). invitee is the address the invite is for.
-export type Added = { text: string; listed?: string; player?: ReactNode; invite?: string; invitee?: string };
+// waits is Said's.
+export type Added = { text: string; listed?: string; player?: ReactNode; invite?: string; invitee?: string; waits?: boolean };
 
 // What has been typed and ticked in the form. The page holds it, so it comes
 // back with the form after the list was away.

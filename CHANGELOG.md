@@ -5,6 +5,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 ## Unreleased
 
 - In Minecraft Admin, **Backups** now lists the copies kept before an upgrade under each World’s own backups. When a World has a newer backup, **Release** deletes a copy after you confirm. The Owner can bring it back for 14 days (#472).
+- On Lobby Admin, the Members list now stays on screen when the page can’t read it again. A notice with **Retry** says the list may be out of date, and changes wait until a read works. What you typed in **Invite a Member** stays (#509).
 - Lobby Admin’s Site card now says when Let’s Plan Soccer’s backend answers but the league’s schedule service is down. After a copy fails, one invite at a time says it is selected, and the page works better with a keyboard, a screen reader and large text (#355).
 - Foundry Admins can keep Foundry on for another hour with **Keep it on for an hour**, beside the time it will stop by itself. One press is enough, and the card says when it will stop now, or that it didn’t work (#459).
 - The robot is bigger on the Landing page and when you sign out. In The VIP Lobby it now stands on the cabinet beside the sign (#337).
