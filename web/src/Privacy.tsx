@@ -487,8 +487,8 @@ export function Privacy() {
                 app describes itself, and whether it worked. If someone who isn’t a Member gets through Cloudflare’s sign-in, the address they used is logged.
               </p>
               <p>
-                The logs are there to find and fix problems and to show who started or stopped a game server. The site
-                adds no analytics or tracking code to its pages.
+                The logs are there to find and fix problems and to show who started or stopped a game server, or kept
+                Foundry on. The site adds no analytics or tracking code to its pages.
               </p>
               <p>
                 From these logs, The Lobby also counts how often each option of Let’s Plan Soccer is used. It counts
