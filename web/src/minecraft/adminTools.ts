@@ -6,12 +6,17 @@ import { pageRead } from "../pageReads.ts";
 
 const ID = /^[a-z][a-z0-9-]{0,31}$/;
 const ARCHIVE = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z\.tar\.gz$/;
+const KEEP = "keep/";
 
 export type Edition = "java" | "bedrock";
 export type Player = { edition: Edition; name: string };
 export type World = { id: string; name: string };
 export type WorldOperators = { id: string; operators: Player[] };
 export type Archive = { name: string; size: number; made: Date };
+// A copy the server kept before an upgrade. hasNewer: the world has a backup
+// made after it, without which the server won't release it.
+export type KeptCopy = Archive & { hasNewer: boolean };
+export type WorldArchives = { backups: Archive[]; kept: KeptCopy[] };
 
 const byName = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
@@ -153,21 +158,29 @@ export function archiveTime(name: unknown): Date | null {
   return at[1] !== "0000" && Number.isFinite(made.getTime()) && made.toISOString() === stamp ? made : null;
 }
 
-// parseArchives reads one world's archives, newest first. Unreadable is null.
-export function parseArchives(raw: unknown): Archive[] | null {
+// parseArchives reads one world's archives, its backups apart from its kept
+// copies, each newest first. A copy has both the keep/ name and the kept mark,
+// and an entry with only one of them is left out. Unreadable is null.
+export function parseArchives(raw: unknown): WorldArchives | null {
   const listed = (raw as { archives?: unknown } | null)?.archives;
   if (!Array.isArray(listed)) return null;
-  const archives: Archive[] = [];
+  const backups: Archive[] = [];
+  const copies: Archive[] = [];
   for (const entry of listed) {
-    const e = (entry ?? {}) as { name?: unknown; size?: unknown };
-    const name = e.name;
-    if (typeof name !== "string" || archives.some((a) => a.name === name)) continue;
-    const made = archiveTime(name);
-    if (!made) continue;
+    const e = (entry ?? {}) as { name?: unknown; size?: unknown; kept?: unknown };
+    const name = typeof e.name === "string" ? e.name : "";
+    const kept = name.startsWith(KEEP);
+    if (kept !== (e.kept === true)) continue;
+    const list = kept ? copies : backups;
+    const made = archiveTime(kept ? name.slice(KEEP.length) : name);
+    if (!made || list.some((a) => a.name === name)) continue;
     const size = typeof e.size === "number" && e.size >= 0 ? e.size : 0;
-    archives.push({ name, size, made });
+    list.push({ name, size, made });
   }
-  return archives.sort((a, b) => b.made.getTime() - a.made.getTime());
+  const newestFirst = (a: Archive, b: Archive) => b.made.getTime() - a.made.getTime();
+  backups.sort(newestFirst);
+  copies.sort(newestFirst);
+  return { backups, kept: copies.map((copy) => ({ ...copy, hasNewer: backups.some((b) => b.made > copy.made) })) };
 }
 
 // How big an archive is, in the unit that keeps the number short.
@@ -278,6 +291,8 @@ export function playerLine(change: PlayerChange, players: Listing<Player[]>): st
   return playerOutcome(operation, player, code, players.at >= after ? "read" : "unread", operatorIn);
 }
 
+const worldGone = (world: string) => `The server doesn’t have ${world} any more.`;
+
 // What the page says after a change to a world's operators. reread: the
 // operators were read again after the answer.
 export function operatorOutcome(operation: "add" | "remove", p: Player, world: string, code: string, reread = true): string {
@@ -287,7 +302,7 @@ export function operatorOutcome(operation: "add" | "remove", p: Player, world: s
     case "not_allowlisted":
       return `${p.name} isn’t on the player list, so can’t be an operator.`;
     case "unknown_world":
-      return `The server doesn’t have ${world} any more.`;
+      return worldGone(world);
     default:
       return `We couldn’t confirm the change to ${p.name} in ${world}. ${REREAD[reread ? "read" : "unread"]} A running world can take a minute or two to catch up.`;
   }
@@ -319,6 +334,46 @@ export function operatorLine(
     if (listed !== (operation === "add")) return "";
   }
   return operatorOutcome(operation, player, world.name, code, reread);
+}
+
+// How a release of a kept copy ended: the list is read again after any of
+// these, and a refusal changes nothing.
+export type ReleaseResult = "released" | "archive_not_found" | "unconfirmed";
+export type ReleaseRefusal = "no_newer_archive" | "restore_in_progress" | "unknown_world";
+
+// Where a world's one release stands.
+export type Release =
+  | { step: "idle" }
+  | { step: "asking" | "releasing"; copy: Archive }
+  | { step: "refused"; copy: Archive; why: ReleaseRefusal }
+  | { step: "done"; copy: Archive; result: ReleaseResult };
+
+export const copyName = (world: string, { made }: Archive) => `${world}’s copy from ${madeAt(made)}`;
+
+export function releaseQuestion(world: string, copy: Archive): { ask: string; consequence: string } {
+  return {
+    ask: `Release ${copyName(world, copy)}?`,
+    consequence: "The Owner can bring it back for 14 days. After that it’s gone.",
+  };
+}
+
+// What the page says after a release. reread: the world's backups were read
+// again after the answer.
+export function releaseOutcome(world: string, copy: Archive, code: ReleaseResult | ReleaseRefusal, reread = true): string {
+  switch (code) {
+    case "released":
+      return `Released ${copyName(world, copy)}.`;
+    case "archive_not_found":
+      return `Someone else already released ${copyName(world, copy)}.`;
+    case "no_newer_archive":
+      return `Nothing was released. ${world} needs a newer backup first. It saves one when it stops.`;
+    case "restore_in_progress":
+      return `Nothing was released. ${world} is being restored from this copy.`;
+    case "unknown_world":
+      return worldGone(world);
+    case "unconfirmed":
+      return `We couldn’t confirm that ${copyName(world, copy)} was released. ${REREAD[reread ? "read" : "unread"]}`;
+  }
 }
 
 export function operatorOffer(
@@ -414,3 +469,26 @@ export const changePlayer = async (operation: "add" | "remove", p: Player) =>
 
 export const changeOperator = async (world: string, operation: "add" | "remove", p: Player) =>
   reason(await ask("operators", { world, operation, edition: p.edition, name: p.name }));
+
+const RELEASE_TIMEOUT_MS = 12_000;
+
+// releaseCopy asks for one kept copy to be released, once. Only an answer that
+// names the world and the copy says it was.
+export async function releaseCopy(world: string, copy: string): Promise<ReleaseResult | ReleaseRefusal | Lost> {
+  const answer = await ask("archives/release", { world, archive: copy }, AbortSignal.timeout(RELEASE_TIMEOUT_MS));
+  if (answer.ok) {
+    const named = answer.body as { world?: unknown; released?: unknown } | null;
+    return answer.status === 200 && named?.world === world && named?.released === copy ? "released" : "unconfirmed";
+  }
+  switch (answer.code) {
+    case "signed_out":
+    case "no_access":
+    case "archive_not_found":
+    case "no_newer_archive":
+    case "restore_in_progress":
+    case "unknown_world":
+      return answer.code;
+    default:
+      return "unconfirmed";
+  }
+}

@@ -24,6 +24,9 @@ import {
   parsePlayers,
   playerLine,
   playerOutcome,
+  releaseCopy,
+  releaseOutcome,
+  releaseQuestion,
   removeQuestion,
   retireOperator,
   sectionWorlds,
@@ -31,8 +34,10 @@ import {
   sizeOf,
   UNREAD,
   worldsRead,
+  type Archive,
   type OperatorChange,
   type Player,
+  type Release,
   type World,
   type WorldOperators,
 } from "./adminTools.ts";
@@ -76,25 +81,105 @@ test("parseOperators keeps each world with a usable id", () => {
   assert.equal(parseOperators({ players: [] }), null);
 });
 
-test("parseArchives reads the time from the name, newest ordinary backup first", () => {
+const NEWEST = "20261101T120000Z.tar.gz";
+const COPY = "keep/20261016T040000Z.tar.gz";
+
+test("parseArchives reads the time from the name and keeps backups apart from kept copies, each newest first", () => {
   const got = parseArchives({
     world: "survival",
     archives: [
       { name: "20261016T031500Z.tar.gz", size: 1500000 },
-      { name: "20261101T120000Z.tar.gz", size: "big" },
+      { name: NEWEST, size: "big" },
       { name: "20261016T031500Z.tar.gz.sha256", size: 64 },
       { name: "../20261016T031500Z.tar.gz" },
-      { name: "keep/20261201T120000Z.tar.gz", size: 1500000 },
+      { name: "keep/20260901T120000Z.tar.gz", size: 900000, kept: true },
+      { name: COPY, size: 1500000, kept: true },
+      { name: COPY, size: 2, kept: true },
+      { name: "keep/20261201T120000Z.tar.gz", size: 1500000, kept: true },
     ],
   })!;
-  assert.deepEqual(
-    got.map((a) => [a.name, a.size, a.made.toISOString()]),
-    [
-      ["20261101T120000Z.tar.gz", 0, "2026-11-01T12:00:00.000Z"],
-      ["20261016T031500Z.tar.gz", 1500000, "2026-10-16T03:15:00.000Z"],
-    ],
-  );
+  const read = (list: Archive[]) => list.map((a) => [a.name, a.size, a.made.toISOString()]);
+  assert.deepEqual(read(got.backups), [
+    [NEWEST, 0, "2026-11-01T12:00:00.000Z"],
+    ["20261016T031500Z.tar.gz", 1500000, "2026-10-16T03:15:00.000Z"],
+  ]);
+  assert.deepEqual(read(got.kept), [
+    ["keep/20261201T120000Z.tar.gz", 1500000, "2026-12-01T12:00:00.000Z"],
+    [COPY, 1500000, "2026-10-16T04:00:00.000Z"],
+    ["keep/20260901T120000Z.tar.gz", 900000, "2026-09-01T12:00:00.000Z"],
+  ]);
   assert.equal(parseArchives({}), null);
+});
+
+test("an entry with only the kept name or only the kept mark is in neither list", () => {
+  const entries = [
+    { name: COPY },
+    { name: COPY, kept: false },
+    { name: COPY, kept: "true" },
+    { name: NEWEST, kept: true },
+    { name: `keep/${COPY}`, kept: true },
+    { name: "keep/20260230T040000Z.tar.gz", kept: true },
+    { kept: true },
+  ];
+  assert.deepEqual(parseArchives({ archives: entries }), { backups: [], kept: [] });
+});
+
+test("a kept copy has a newer backup only when an ordinary one was made after it", () => {
+  const hasNewer = (...names: string[]) => {
+    const archives = [...names.map((name) => ({ name, kept: name.startsWith("keep/") })), { name: COPY, kept: true }];
+    return parseArchives({ archives })!.kept.find((copy) => copy.name === COPY)!.hasNewer;
+  };
+  assert.equal(hasNewer(NEWEST), true);
+  assert.equal(hasNewer("20261016T040000Z.tar.gz"), false);
+  assert.equal(hasNewer("20261016T031500Z.tar.gz"), false);
+  assert.equal(hasNewer("keep/20261201T120000Z.tar.gz"), false);
+  assert.equal(hasNewer(), false);
+});
+
+const [copy] = parseArchives({ archives: [{ name: COPY, kept: true }] })!.kept;
+
+test("a release asks once, and only an answer that names the world and the copy says it went through", async (t) => {
+  const released = { world: "survival", released: COPY };
+  for (const [status, body, want] of [
+    [200, released, "released"],
+    [200, { ...released, released: "keep/20260901T120000Z.tar.gz" }, "unconfirmed"],
+    [200, { ...released, world: "creative" }, "unconfirmed"],
+    [200, null, "unconfirmed"],
+    [202, released, "unconfirmed"],
+    [404, { code: "archive_not_found" }, "archive_not_found"],
+    [409, { code: "no_newer_archive" }, "no_newer_archive"],
+    [409, { code: "restore_in_progress" }, "restore_in_progress"],
+    [409, { code: "unknown_world" }, "unknown_world"],
+    [409, { code: "not_stopped" }, "unconfirmed"],
+    [503, { code: "tool_unavailable" }, "unconfirmed"],
+    [401, { code: "signed_out" }, "signed_out"],
+    [403, { code: "no_access" }, "no_access"],
+  ] as const) {
+    const sent = t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify(body), { status }));
+    assert.equal(await releaseCopy("survival", COPY), want, `${status} ${JSON.stringify(body)}`);
+    const [[path, init]] = sent.mock.calls.map((call) => call.arguments as unknown as [string, RequestInit]);
+    assert.equal(sent.mock.callCount(), 1);
+    assert.deepEqual([init.method, path, JSON.parse(String(init.body))], ["POST", "/api/minecraft/admin/archives/release", { world: "survival", archive: COPY }]);
+    sent.mock.restore();
+  }
+  const sent = t.mock.method(globalThis, "fetch", async () => Promise.reject(new TypeError("network")));
+  assert.equal(await releaseCopy("survival", COPY), "unconfirmed");
+  assert.equal(sent.mock.callCount(), 1);
+});
+
+test("the release question and its result name the world and the copy's date", () => {
+  const when = madeAt(copy.made);
+  const { ask, consequence } = releaseQuestion("Survival", copy);
+  assert.equal(ask, `Release Survival’s copy from ${when}?`);
+  assert.match(consequence, /The Owner can bring it back for 14 days\. After that it’s gone\./);
+  assert.equal(releaseOutcome("Survival", copy, "released"), `Released Survival’s copy from ${when}.`);
+  assert.equal(releaseOutcome("Survival", copy, "archive_not_found"), `Someone else already released Survival’s copy from ${when}.`);
+  assert.match(releaseOutcome("Survival", copy, "unconfirmed"), /^We couldn’t confirm .* was released\. The list has been read again/);
+  assert.match(releaseOutcome("Survival", copy, "unconfirmed", false), /The list couldn’t be read again just now/);
+  for (const why of ["no_newer_archive", "restore_in_progress"] as const) {
+    assert.match(releaseOutcome("Survival", copy, why), /^Nothing was released\. Survival /);
+  }
+  assert.equal(releaseOutcome("Survival", copy, "unknown_world"), "The server doesn’t have Survival any more.");
 });
 
 test("sizeOf keeps the number short", () => {
@@ -303,6 +388,64 @@ test("Backups explains local times once and links each world's check to the Worl
   }
   assert.doesNotMatch(html, /someone with Minecraft access/);
   assert.equal(html.match(/Dates and times are local to this device\./g)?.length, 1);
+});
+
+async function keptCopies(names: string[] | null, release: Release = { step: "idle" }, held = false) {
+  const { module: { KeptCopies } } = await runnerImport<typeof import("./KeptCopies.tsx")>(import.meta.dirname + "/KeptCopies.tsx");
+  const lists = names && parseArchives({ archives: names.map((name) => ({ name, size: 2_000_000, kept: name.startsWith("keep/") })) });
+  const ref = { current: null };
+  const nothing = () => {};
+  const releases = {
+    release, releasing: release.step === "releasing", clear: nothing, ask: nothing, keep: nothing, confirm: async () => {},
+    question: ref, refusal: ref, result: ref, buttons: { current: new Map() },
+  };
+  return renderToStaticMarkup(createElement(KeptCopies, { world: survival, lists, held, releases }));
+}
+const buttons = (html: string) =>
+  [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attributes, words]) => ({ off: attributes.includes("aria-disabled"), name: words.replace(/<[^>]*>/g, " ").replace(/ +/g, " ").trim() }));
+
+test("a kept copy offers a release named for its world and date, or says what it waits for", async () => {
+  const release = `Release Survival’s copy from ${madeAt(copy.made)}`;
+  const older = await keptCopies([NEWEST, COPY]);
+  assert.match(older, />Kept before an upgrade</);
+  assert.match(older, /> 2 MB</);
+  assert.deepEqual(buttons(older), [{ off: false, name: release }]);
+  assert.doesNotMatch(older, /once Survival has a newer backup/);
+
+  for (const names of [[COPY], ["20261016T031500Z.tar.gz", COPY]]) {
+    const waiting = await keptCopies(names);
+    assert.match(waiting, /This copy can be released once Survival has a newer backup\./);
+    assert.deepEqual(buttons(waiting), []);
+  }
+  assert.doesNotMatch(await keptCopies([NEWEST]), /Kept before an upgrade|<ul|<button/);
+});
+
+test("a release on its way holds its answers and the other copies, and a refusal gives the button back", async () => {
+  const other = "keep/20260901T120000Z.tar.gz";
+  const names = [NEWEST, COPY, other];
+  const offs = (html: string) => buttons(html).map((b) => b.off);
+  assert.deepEqual(offs(await keptCopies(names, { step: "asking", copy })), [false, false, false]);
+  const sent = await keptCopies(names, { step: "releasing", copy });
+  assert.deepEqual(offs(sent), [true, true, true]);
+  assert.match(sent, /Releasing…/);
+  assert.deepEqual(offs(await keptCopies(names, { step: "idle" }, true)), [true, true]);
+
+  const refused = await keptCopies(names, { step: "refused", copy, why: "restore_in_progress" });
+  assert.deepEqual(offs(refused), [false, false]);
+  assert.match(refused, /role="status"[^>]*>Nothing was released\. Survival is being restored from this copy\.</);
+});
+
+test("a release's result stays when its row has gone, or the backups couldn't be read again", async () => {
+  const done = await keptCopies([NEWEST], { step: "done", copy, result: "released" });
+  assert.ok(done.includes(`Released Survival’s copy from ${madeAt(copy.made)}.`));
+  assert.deepEqual(buttons(done), []);
+
+  const unsure: Release = { step: "done", copy, result: "unconfirmed" };
+  const couldnt = `We couldn’t confirm that Survival’s copy from ${madeAt(copy.made)} was released.`;
+  assert.ok((await keptCopies([NEWEST, COPY], unsure)).includes(`${couldnt} The list has been read again`));
+  const unread = await keptCopies(null, unsure);
+  assert.ok(unread.includes(`${couldnt} The list couldn’t be read again just now`));
+  assert.deepEqual(buttons(unread), []);
 });
 
 test("Goals says progress shows on the Worlds tab", async () => {

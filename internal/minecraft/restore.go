@@ -17,6 +17,10 @@ var (
 		http.StatusConflict: {"not_stopped", "unknown_world", "archive_incomplete"},
 	}
 	receiptRefusals = map[int][]string{http.StatusConflict: {"unknown_world"}}
+	releaseRefusals = map[int][]string{
+		http.StatusNotFound: {"archive_not_found"},
+		http.StatusConflict: {"unknown_world", "no_newer_archive", "restore_in_progress"},
+	}
 )
 
 // POST /api/minecraft/admin/restore: put one archive in place of a stopped
@@ -45,6 +49,44 @@ func (t *Tool) restore(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// released is the backend's answer to a release, and the site's.
+type released struct {
+	World    string `json:"world"`
+	Released string `json:"released"`
+}
+
+// POST /api/minecraft/admin/archives/release: release one kept copy of a
+// world. Only a 200 that names the same world and copy means it was released.
+func (t *Tool) release(w http.ResponseWriter, r *http.Request) {
+	if !t.admin(w, r, "release a kept backup") {
+		return
+	}
+	var a struct {
+		World   string `json:"world"`
+		Archive string `json:"archive"`
+	}
+	if !asked(r, &a) || !worldID.MatchString(a.World) || !keptArchive(a.Archive) {
+		writeError(w, http.StatusBadRequest, "bad_request", "send a world and one of its kept backups")
+		return
+	}
+	body, _ := json.Marshal(a)
+	status, answer, err := t.ask(r.Context(), http.MethodPost, "/server/archives/release", "", body)
+	switch {
+	case err != nil:
+		t.writeBackendError(w, err)
+	case status == http.StatusOK:
+		want := released{World: a.World, Released: a.Archive}
+		var got released
+		if json.Unmarshal(answer, &got) != nil || got != want {
+			t.unavailable(w, errors.New("the backend's answer didn't name the backup to release"))
+			return
+		}
+		writeJSON(w, http.StatusOK, want)
+	default:
+		t.knownRefusal(w, status, answer, releaseRefusals)
+	}
+}
+
 type receipt struct {
 	Archive    string    `json:"archive"`
 	AcceptedAt time.Time `json:"accepted_at"`
@@ -56,6 +98,12 @@ var outcomes = []string{"accepted", "restored", "failed", "unconfirmed"}
 func ordinaryArchive(name string) bool {
 	stamp, err := time.Parse("20060102T150405Z.tar.gz", name)
 	return archiveName.MatchString(name) && err == nil && stamp.Year() > 0
+}
+
+// keptArchive is the name of a copy kept before a loader upgrade.
+func keptArchive(name string) bool {
+	stamp, kept := strings.CutPrefix(name, "keep/")
+	return kept && ordinaryArchive(stamp)
 }
 
 func (r receipt) valid() bool {

@@ -295,6 +295,50 @@ async function lateRestore(cdp, origin, session, change) {
   return { held, before, after, cleared };
 }
 
+// Survival's two kept copies and Creative's one, on a small phone with large
+// text: what each row offers, a question that Escape takes back, a refusal and
+// a release. ask reaches the stand-in itself, to restore the older copy as an
+// operator could.
+async function keptCopies(cdp, origin, session, ask) {
+  const page = await tab(cdp, origin, session, [320, 640]);
+  await page.become({ text: 32, timeZone: "UTC" });
+  await page.open("/minecraft/admin#backups");
+  const press = async (text) => {
+    const [button] = find(await page.tree(), { role: "button", text });
+    if (!button) return false;
+    await page.click(button);
+    await page.settle();
+    return true;
+  };
+  const rows = () => page.read('[...document.querySelectorAll(".mcx-kept + ul > li")].map((each) => each.querySelector(":scope > button, :scope > .mcx-kept-wait")?.innerText ?? "")');
+  // What has focus, and the words around it, or nothing when it is the page.
+  const focus = (around) => page.read(`document.activeElement === document.body ? "" : (document.activeElement.closest(${JSON.stringify(around)})?.innerText ?? "")`);
+  const sent = () => page.read(answers("/admin/archives/release"));
+  const release = async () => (await press("Release Survival’s copy from Oct 8")) && (await press("Yes, release"));
+
+  await press("Show backups of Survival");
+  await press("Show backups of Creative");
+  const offered = await rows();
+  await press("Release Survival’s copy from Oct 8");
+  const question = await focus(".mcx-restore");
+  const width = await page.read("document.documentElement.scrollWidth");
+  await page.press("Escape");
+  await page.settle();
+  const kept = { focus: await focus(".mcx-kept + ul > li > button"), sent: await sent() };
+
+  await ask("/server/restore", { world: "survival", archive: "keep/20261008T110000Z.tar.gz" });
+  await release();
+  await until(page, 'document.querySelector(".mcx-kept + ul > li > .mcx-said:not(:empty)")');
+  const refused = { focus: await focus(".mcx-said"), rows: await rows() };
+  await ask("/cdn-cgi/stand-in/restore-failed?world=survival");
+
+  await press("Release Survival’s copy from Oct 12");
+  await press("Yes, release");
+  await until(page, 'document.body.innerText.includes("Released Survival")');
+  const released = { focus: await focus(".mcx-said"), rows: await rows(), sent: await sent() };
+  return { offered, question, width, kept, refused, released };
+}
+
 // Selecting a panel must not throw away a draft, even when the tab is hidden.
 async function panels(cdp, origin, session) {
   const page = await tab(cdp, origin, session, WINDOWS[0]);
@@ -440,4 +484,4 @@ async function returned(cdp, origin, session, { turn, signOut, signIn, bySwitch 
   return { asked, listed: await page.read(`Boolean(${toggle})`), reads: (await page.read(answers("/api/minecraft/mods"))) - before };
 }
 
-module.exports = { tab, until, holdSummary, holdGoal, privateWorlds, retryAccess, switchViews, lateWorld, lateRestore, panels, stays, shown, left, returned };
+module.exports = { tab, until, holdSummary, holdGoal, privateWorlds, retryAccess, switchViews, lateWorld, lateRestore, keptCopies, panels, stays, shown, left, returned };

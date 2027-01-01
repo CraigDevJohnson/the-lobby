@@ -24,6 +24,7 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 - `mc-players` adds and removes a player, says under the name field when no account has the name, says which operator status a removal ends, and takes a removed player out of operators it can't read again. After a removal, focus moves to the result unless the admin already moved it elsewhere.
 - `mc-operators` makes a player an operator in each World.
 - `mc-restore` checks eligibility, asks before replacing a World, and shows the latest receipt across visits. A pending restore blocks another for that World.
+- `mc-release` lists each World’s copies kept before an upgrade under its own backups, and releases one after a question. A copy with no newer backup says so in place of its button.
 - `mc-jump` follows the phone picker or desktop tabs to each panel and checks that Back and Forward restore focus.
 - `mc-goal-set` sets, edits, restarts, switches the leaderboard off and clears a family goal in Minecraft Admin's Goals section, and says when another change got there first.
 - `mc-goal-read` shows each World's goal on the Worlds tab: the total against the target, shared ranks, and the line for the stop it was read at. Only a Member with `minecraft` sees it; `minecraft-admin` alone sees settings and no scores.
@@ -41,7 +42,7 @@ A Member with the Minecraft grant sees each World's status, starts a stopped Wor
 Preconditions:
 
 - The run was launched with `lobby-verify launch --sign-in` and no `--minecraft-backend`, and `lobby-verify doctor` exits 0. Its `sign-in` line reads `on, as launched`.
-- Its `minecraft backend` line names the skill's stand-in. Never run this recipe against a NAMED BACKEND: it starts and stops Worlds, changes players and restores a backup, and the checks of the stand-in's log fail there, because there is no such log. It holds two Worlds: Survival, stopped, with seven backups, and Creative, ready with someone playing, with one. VerifyPlayer is on the player list, and no account is named NobodyByThatName. Its one mod, Stand-in Builder, has a summary long enough to fold behind More where the grid stacks.
+- Its `minecraft backend` line names the skill's stand-in. Never run this recipe against a NAMED BACKEND: it starts and stops Worlds, changes players and restores a backup, and the checks of the stand-in's log fail there, because there is no such log. It holds two Worlds: Survival, stopped, with seven backups and two older kept copies, and Creative, ready with someone playing, with one backup and one newer kept copy. VerifyPlayer is on the player list, and no account is named NobodyByThatName. Its one mod, Stand-in Builder, has a summary long enough to fold behind More where the grid stacks.
 - `miner@example.test` is not a Member yet, and no Minecraft step has run in this run.
 
 - **Control.** miner@example.test is a Member, and the browser is nobody's. Run `lobby-verify cli -- site member add miner@example.test minecraft minecraft-admin`, `lobby-verify browser fresh` and `lobby-verify browser open /minecraft`, then `lobby-verify browser expect --role alert --text "Sign in to use Minecraft."`.
@@ -170,10 +171,85 @@ lobby-verify browser click --role radio --name "Java Edition"
 - **Backups, five at a time.** Check for one **Dates and times are local to this device.** line before opening a list. Run `lobby-verify browser click --role button --name "Show backups of Survival"`, `lobby-verify browser expect --role button --text "Review restore of the backup" --in "tabpanel=Backups" --count 5` and `lobby-verify browser click --role button --name "Show 2 more backups of Survival"`. The rest are shown, and focus is on the first of them: `lobby-verify browser expect --role button --text "Review restore of the backup" --in "tabpanel=Backups" --count 7`, `lobby-verify browser expect --role button --text "Review restore of the backup" --state focused` and `lobby-verify browser expect --role button --text "more backups of Survival" --absent --timeout 1000`. The names hold the time in this computer's own time zone, so the recipe doesn't name one.
 - **Restore.** Above the lists, verify that Review restore checks the World first and nothing changes until confirmation. Survival’s first row is marked **Newest**. Its UTC backup stamp is `20261016T031500Z`. At 390 px check that the time stays together above the size. Choose **Review restore**. Check that the site sends a receipt GET with `check=1`, that no POST is sent, and that the question names the same World and local timestamp. Verify the loss warning, automatic restart and the second check. Escape returns to the same button. Choose it again and press **Yes, restore**. Verify a single 202 POST to `/api/minecraft/admin/restore` and a new GET. The selected backup’s row has an outline, its date and a separate acceptance time. The result receives focus and starts with **Waiting**. Verify that the date stays with the question and the result whenever both fit. At 320 × 640 with doubled text, check that the first line clears the picker and Tab reaches the answers. Repeat with a goal draft and Escape, which should return to the original button with the draft intact.
 - **Pending and repeated visits.** Expect all seven review buttons disabled while the request is pending. Reload before opening the Worlds tab. Survival shows the dated acceptance above its closed list. Reopen the list and verify the lock. In a second sign-in with only `minecraft-admin` (the fixture), compare the same dates and check **Check for a result**. Verify no second POST. A status check from the Worlds tab that names a Member advances the stand-in’s game.
-- **A refused review.** Open Creative’s only backup while it runs. **Review restore** returns guidance and no confirmation. Check that the number of restore POSTs has not changed. Close the list and make its next archive read fail. Verify the old refusal is gone. Reopen it after recovery and confirm that another review requests a fresh check.
+- **A refused review.** Open Creative’s only ordinary backup while it runs. **Review restore** returns guidance and no confirmation. Check that the number of restore POSTs has not changed. Close the list and make its next archive read fail. Verify the old refusal is gone. Reopen it after recovery and confirm that another review requests a fresh check.
 - **A hidden receipt.** In a fresh run, accept the sixth Survival backup. Close and reopen the list. Its dated acceptance stays with Survival above the first five. Press **Show 2 more** and verify the receipt moves to its outlined row. At 320 px with doubled text check the date and the actions. Repeat with forced colors.
 - **Unavailable and completed reads.** Use `POST "$MC/cdn-cgi/stand-in/restore-down"` to fail receipt reads. A failed review must offer no confirmation. Restore reads with `restore-up`. On a pending restore, try each of `restore-restored`, `restore-failed` and `restore-unconfirmed` in separate runs. Send `POST "$MC/cdn-cgi/stand-in/restore-failed?world=survival"` or the corresponding outcome before checking the Worlds tab. Choose **Check for a result**. Verify **Restored**, **Failed** and **Unconfirmed** with the backup date on reload. Check for the problem icon only on **Failed** and **Unconfirmed**, including in forced colors. A lost submission response must leave acceptance uncertain. Confirm that a failed receipt read keeps the earlier date with a warning and **Retry Survival’s last restore**.
 - **Race after review.** With a separate sign-in that can use the local Worlds tab, start the stopped World after the first admin opens the question. Confirm the restore. The server must refuse it. Check for one 409 restore POST, no second POST and no new receipt.
+- **Kept copies** (`mc-release`). In a fresh run, signed in as miner@example.test with both grants. Both Worlds list their kept copies under their own backups, with no Review restore beside one. Survival’s two can be released. Creative’s can’t yet, and says why. The dates in these commands are right in any time zone from UTC−11 to UTC+12.
+
+```sh
+MC="$(node -p 'require(process.argv[1]).minecraft.url' "$(lobby-verify where)/run.json")"
+lobby-verify browser open /minecraft/admin#backups
+lobby-verify browser click --role button --name "Show backups of Survival"
+lobby-verify browser click --role button --name "Show backups of Creative"
+lobby-verify browser expect --role button --text "Review restore of the backup" --count 6
+lobby-verify browser expect --role button --text "Release Survival’s copy from" --in "list=Kept before an upgrade of Survival" --count 2
+lobby-verify browser expect --role button --text "Review restore" --in "list=Kept before an upgrade of Survival" --absent --timeout 1000
+lobby-verify browser expect --role paragraph --text "This copy can be released once Creative has a newer backup." --in "list=Kept before an upgrade of Creative"
+lobby-verify browser expect --role button --text "Release Creative’s copy" --absent --timeout 1000
+```
+
+- **A release asks first.** The question takes focus. Escape puts it back on the same button, and nothing was sent.
+
+```sh
+lobby-verify browser click --role button --text "Release Survival’s copy from Oct 12, 2026"
+lobby-verify browser expect --role paragraph --text "The Owner can bring it back for 14 days. After that it’s gone." --state focused
+lobby-verify browser press --key Escape
+lobby-verify browser expect --role button --text "Release Survival’s copy from Oct 12, 2026" --state focused
+lobby-verify file minecraft-stand-in.log --match '"path":"/server/archives/release"' --none
+```
+
+- **An unconfirmed release.** The result says so with focus, and the list read again still has both copies.
+
+```sh
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/release-down"
+lobby-verify browser click --role button --text "Release Survival’s copy from Oct 12, 2026"
+lobby-verify browser click --role button --name "Yes, release"
+lobby-verify browser expect --role paragraph --text "We couldn’t confirm that Survival’s copy from Oct 12, 2026" --state focused
+lobby-verify browser expect --role button --text "Release Survival’s copy from" --count 2
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/release-up"
+```
+
+- **A release.** One request goes out. The copy leaves the list, which is read again, and the result has focus.
+
+```sh
+lobby-verify browser click --role button --text "Release Survival’s copy from Oct 12, 2026"
+lobby-verify browser click --role button --name "Yes, release"
+lobby-verify browser expect --role paragraph --text "Released Survival’s copy from Oct 12, 2026" --state focused
+lobby-verify browser expect --role button --text "Release Survival’s copy from" --count 1
+lobby-verify file minecraft-stand-in.log --match '"path":"/server/archives/release"' --match '"status":200' --count 1
+```
+
+- **A refused release.** Restore the other copy at the stand-in, as an operator could from a workstation. The page has not heard of it, so Release is still there. The refusal is in the copy’s row, with focus, and the copy stays. Once that restore is done, the copy needs a backup newer than the restore.
+
+```sh
+curl -fsS "$MC/server/restore" --json '{"world":"survival","archive":"keep/20261008T110000Z.tar.gz"}'
+lobby-verify browser click --role button --text "Release Survival’s copy from Oct 8, 2026"
+lobby-verify browser click --role button --name "Yes, release"
+lobby-verify browser expect --role status --text "Nothing was released. Survival is being restored from this copy." --in "list=Kept before an upgrade of Survival" --state focused
+curl -fsS -X POST "$MC/cdn-cgi/stand-in/restore-restored?world=survival"
+lobby-verify browser click --role button --text "Release Survival’s copy from Oct 8, 2026"
+lobby-verify browser click --role button --name "Yes, release"
+lobby-verify browser expect --role status --text "Nothing was released. Survival needs a newer backup first. It saves one when it stops." --in "list=Kept before an upgrade of Survival" --state focused
+lobby-verify browser expect --role button --text "Release Survival’s copy from Oct 8, 2026" --count 1
+```
+
+- **Someone else released it first.** In another fresh run, signed in the same way, release the copy at the stand-in while its question is open. The page says so and reads the list again. After the last copy is released, Survival’s heading for kept copies goes too.
+
+```sh
+MC="$(node -p 'require(process.argv[1]).minecraft.url' "$(lobby-verify where)/run.json")"
+lobby-verify browser open /minecraft/admin#backups
+lobby-verify browser click --role button --name "Show backups of Survival"
+lobby-verify browser click --role button --text "Release Survival’s copy from Oct 12, 2026"
+curl -fsS "$MC/server/archives/release" --json '{"world":"survival","archive":"keep/20261012T110000Z.tar.gz"}'
+lobby-verify browser click --role button --name "Yes, release"
+lobby-verify browser expect --role paragraph --text "Someone else already released Survival’s copy from Oct 12, 2026" --state focused
+lobby-verify browser click --role button --text "Release Survival’s copy from Oct 8, 2026"
+lobby-verify browser click --role button --name "Yes, release"
+lobby-verify browser expect --role paragraph --text "Released Survival’s copy from Oct 8, 2026" --state focused
+lobby-verify browser expect --role heading --text "Kept before an upgrade" --absent --timeout 1000
+```
+
 - **Enabled mods.** In a fresh local run, click **Survival 1 of 1 on**. Follow **Stand-in Builder in Survival** as a link. The switch for Survival receives focus and remains on. Verify `lobby-verify file minecraft-stand-in.log --match '"path":"/mods"' --match '"method":"POST"' --none`. Press Space. Once the switch finishes, check for **0 of 1 on** as plain text while Creative still offers its link. Switch Survival back on.
 - **Compare two Worlds.** In a read-only check with the full catalog, search for Ledger and open Survival’s count. Choose Creative under **Compare with**. Expect Sit in Survival, WorldEdit in Creative, and Flan and Ledger in both. At 1440 × 900 with the counts pinned, all four links should fit without internal scrolling. In a shorter window scroll through the list and check that **Compare with** stays in reach. Compare with Adventure, which offers a different build of Flan. Verify the distinction between **Off** and **Not offered**. Reopen the list and check that the selection stays. Clear it with **None**. Follow a name hidden by search, verify focus on the correct enabled switch and check for zero switch requests.
 - **Entry and shortcuts.** Press Tab at the top of the page for **Skip to Mods**. Enter should focus Mods without a new history entry. At 390 px, check that the picker says **Sections** and **See all 5**. With large text and a keyboard, verify that the shortcut remains visible next to Find a mod and the search clears with Escape. Click the native clear mark in normal and forced colors.

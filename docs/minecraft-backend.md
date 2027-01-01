@@ -117,13 +117,14 @@ The body is `{"world": "creative", "mod": "fawe", "enabled": false}`. As with a 
 
 ## Players, operators and backups
 
-Minecraft Admin manages the shared allowlist, each World’s operators, backups and restore receipts. These routes require `minecraft-admin`. The site sends no Member identity to the Minecraft backend. It builds each request from checked values. A malformed body or one larger than 1 KiB gets `400 bad_request` before any backend call. The site logs no player names. The restore routes filter both success and refusal responses as described below. On the other routes the site passes on the code alone for a `409` and the backend response for a `404`.
+Minecraft Admin manages the shared allowlist, each World’s operators, backups and restore receipts. These routes require `minecraft-admin`. The site sends no Member identity to the Minecraft backend. It builds each request from checked values. A malformed body or one larger than 1 KiB gets `400 bad_request` before any backend call. The site logs no player names. The restore and release routes filter both success and refusal responses as described below. On the other routes the site passes on the code alone for a `409` and the backend response for a `404`.
 
 | The page asks the site | The site asks the backend |
 | --- | --- |
 | `GET /api/minecraft/admin/players` | `GET /server/allowlist` |
 | `POST /api/minecraft/admin/players` | `POST /server/allowlist` |
 | `GET /api/minecraft/admin/archives?world=<id>` | `GET /server/archives?world=<id>` |
+| `POST /api/minecraft/admin/archives/release` | `POST /server/archives/release` |
 | `GET /api/minecraft/admin/restore?world=<id>` | `GET /server/restore?world=<id>` (optional `&check=1` on both) |
 | `POST /api/minecraft/admin/restore` | `POST /server/restore` |
 | `GET /api/minecraft/admin/operators` | `GET /server/operators` |
@@ -142,6 +143,8 @@ Lobby Admin also adds a player through `POST /api/minecraft/admin/players`, for 
 ### Archives and a restore
 
 `GET /server/archives?world=<id>` answers `{"world":"survival","archives":[{"name":"20261016T031500Z.tar.gz","size":123456789,"modified":"2026-10-16T03:15:42Z"}]}`. The timestamp in the name gives the backup time. **Show backups** lists five at a time in the Member’s time zone. The page marks the newest ordinary backup.
+
+Copies the backend kept before a loader upgrade come after the ordinary backups, as `{"name":"keep/20261008T110000Z.tar.gz","size":110000000,"modified":"2026-10-21T18:00:00Z","kept":true}`. The page lists all of them under the World’s own backups and never offers to restore one. It leaves out an archive whose name and `kept` disagree.
 
 `GET /server/restore?world=survival` returns `{"world":"survival","receipt":null}` when the Minecraft backend has no receipt. Otherwise the object in `receipt` gives the latest accepted request for that World.
 
@@ -162,6 +165,21 @@ Only confirmation sends `POST /api/minecraft/admin/restore`. The site calls `POS
 The site returns `503 tool_unavailable` when an older backend lacks this route, the reply is invalid, or the requested check is missing. A null receipt and an unavailable read have different meanings.
 
 The browser reads one receipt per World when the page opens, on return and after a request for that World. These reads take their turn with the page's others, as [What the page does with it](#what-the-page-does-with-it) says. **Check for a result** reads it on demand. The receipt stays beside the World even with its list closed. Other admins see the same server record. Backups displays `accepted` as **Waiting** and the other outcomes as **Restored**, **Failed** or **Unconfirmed**. A lost response to a restore also appears as **Unconfirmed**, with wording that leaves acceptance open until a receipt confirms it. Each admin sees **Review restore** disabled while the outcome is `accepted`. Closing a list clears a refusal and leaves its receipt intact. A new request replaces the receipt only when the Minecraft backend accepts it. Deploy both Minecraft backends before the site. Their world records are shared, and an older writer can drop the receipt.
+
+### Releasing a kept copy
+
+**Release** appears beside a kept copy once the World has an ordinary backup made after it. It asks first. Only the confirmation sends `POST /api/minecraft/admin/archives/release`. The site calls `POST /server/archives/release` with `{"world":"survival","archive":"keep/20261008T110000Z.tar.gz"}`. The backend deletes the copy, and the Owner can bring it back for 14 days. The site accepts a `200` only when it is `{"world":"survival","released":"keep/20261008T110000Z.tar.gz"}` for the same World and copy, and answers the same.
+
+| The backend answers | The page |
+| --- | --- |
+| `404 archive_not_found` | says someone else already released the copy and reads the list again |
+| `409 no_newer_archive` or `409 restore_in_progress` | says why in the copy’s row and changes nothing |
+| `409 unknown_world` | says the World isn’t there any more |
+| anything else, or nothing | says it couldn’t confirm the release and reads the list again |
+
+The site passes on those codes alone. The last row reaches the page as `503 tool_unavailable`. That covers the backend’s `502 release_unconfirmed` and `502 archives_unconfirmed`, and an older backend without the route.
+
+The backend decides again. Its newer backup must have a checksum. After a restore from the kept copy, it must also be newer than that restore. So the page can offer **Release** and still be told `no_newer_archive`.
 
 ### Operators
 

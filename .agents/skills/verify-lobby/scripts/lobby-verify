@@ -1111,7 +1111,7 @@ async function main() {
   }
   if (!commands[command]) fail(`unknown command "${command}"\n\n${USAGE}`);
   // No command may hang. guards --mutate runs the checks once for each guard it breaks.
-  const limit = { launch: 10, guards: rest.includes("--mutate") ? 60 : 20, browser: 4 }[command] || 2;
+  const limit = { launch: 10, guards: rest.includes("--mutate") ? 75 : 20, browser: 4 }[command] || 2;
   setTimeout(() => {
     console.error(`lobby-verify: ${command} gave up after ${limit} minutes`);
     const giveUp = () => process.exit(1);

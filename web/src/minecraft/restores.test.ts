@@ -24,7 +24,7 @@ import {
 
 const NEWER = "20261222T173000Z.tar.gz";
 const OLDER = "20261129T120000Z.tar.gz";
-const [newer, older] = parseArchives({ archives: [{ name: NEWER }, { name: OLDER }] })!;
+const [newer, older] = parseArchives({ archives: [{ name: NEWER }, { name: OLDER }] })!.backups;
 const receipt = (outcome: Outcome, accepted_at = "2026-12-23T10:00:00Z", archive = OLDER) => ({ archive, accepted_at, outcome });
 const LAST_WEEK = receipt("restored", "2026-12-16T10:00:00Z");
 

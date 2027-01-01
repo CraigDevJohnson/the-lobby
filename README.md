@@ -81,7 +81,9 @@ In **Players**, check the spelling and edition if the server can’t find an acc
 
 In **Backups**, choose **Show backups** for a World. **Newest** marks the latest backup. Times use your device’s time zone. **Review restore** checks whether the World can be restored before it asks you to confirm. If you have Minecraft access, the World’s link opens it in the same tab. Back returns to the last section you chose with the lists closed. Without that access, you can still review and restore backups. If the World needs to stop, ask someone with Minecraft access to stop it.
 
-Check the World and the backup date before confirming. You’ll lose changes made since that backup. The server checks again, replaces the World and starts it automatically. Allow up to an hour.
+**Kept before an upgrade** lists copies the server saved before an upgrade. You can’t restore one here. When the World has a newer backup, **Release** deletes the copy after you confirm. The Owner can bring it back for 14 days.
+
+Check the World and the backup date before confirming a restore. You’ll lose changes made since that backup. The server checks again, replaces the World and starts it automatically. Allow up to an hour.
 
 Once the server accepts a restore, admins can see the backup date and latest result even after reloading. Look beside the World when the list is closed or in the selected row when it’s visible. **Waiting** means the server accepted the request and blocks another restore until it reports an outcome. **Restored** means the backup is in place. **Failed** means the server reported a problem. **Unconfirmed** tells you whether the request or its result is still in doubt. Choose **Check for a result** when available. If you’re unsure, check the World on the Worlds tab or ask someone with access before trying again.
 

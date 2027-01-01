@@ -35,6 +35,9 @@ var restoreRoutes = []adminRoute{
 		"/server/restore", `{"world":"creative","archive":"20261016T031500Z.tar.gz"}`},
 }
 
+var releaseRoute = adminRoute{http.MethodPost, "/api/minecraft/admin/archives/release", `{"archive":"keep/20261213T110000Z.tar.gz","world":"creative","force":true}`,
+	"/server/archives/release", `{"world":"creative","archive":"keep/20261213T110000Z.tar.gz"}`}
+
 func adminCall(t *testing.T, base string, r adminRoute) (*http.Response, string) {
 	t.Helper()
 	if r.method == http.MethodPost {
@@ -54,7 +57,7 @@ func TestOnlyAdminsReachTheAdminRoutes(t *testing.T) {
 		{"launcher only", []string{Grant}, http.StatusForbidden, "no_access"},
 	} {
 		site, calls := modsSite(t, c.grants, modsBackend)
-		for _, r := range slices.Concat(adminRoutes, restoreRoutes) {
+		for _, r := range slices.Concat(adminRoutes, restoreRoutes, []adminRoute{releaseRoute}) {
 			res, body := adminCall(t, site.URL, r)
 			if res.StatusCode != c.status || code(t, body) != c.code {
 				t.Errorf("%s, %s %s: %d %s", c.name, r.method, r.path, res.StatusCode, body)
@@ -114,6 +117,19 @@ func TestBadAdminRequestsAreRefusedBeforeTheBackend(t *testing.T) {
 			`{"world":"creative","archive":"../20261016T031500Z.tar.gz"}`,
 			`{"world":"creative","archive":"s3://bucket/20261016T031500Z.tar.gz"}`,
 		},
+		releaseRoute.path: {
+			``, `[]`,
+			`{"world":"creative"}`,
+			`{"archive":"keep/20261213T110000Z.tar.gz"}`,
+			`{"world":"Creative","archive":"keep/20261213T110000Z.tar.gz"}`,
+			`{"world":"creative","archive":"20261213T110000Z.tar.gz"}`,
+			`{"world":"creative","archive":"keep/20260230T110000Z.tar.gz"}`,
+			`{"world":"creative","archive":"keep/keep/20261213T110000Z.tar.gz"}`,
+			`{"world":"creative","archive":"keep/../20261213T110000Z.tar.gz"}`,
+			`{"world":"creative","archive":"keep/20261213T110000Z.tar.gz.sha256"}`,
+			`{"world":"creative","archive":"keep/"}`,
+			`{"world":"creative","archive":"keep/20261213T110000Z.tar.gz","x":"` + strings.Repeat("x", maxRequestBody) + `"}`,
+		},
 		"/api/minecraft/admin/operators": {
 			`{"operation":"add","edition":"java","name":"Steve"}`,
 			`{"world":"../x","operation":"add","edition":"java","name":"Steve"}`,
@@ -133,7 +149,7 @@ func TestBadAdminRequestsAreRefusedBeforeTheBackend(t *testing.T) {
 			t.Errorf("archives%s: %d %s", q, res.StatusCode, answer)
 		}
 	}
-	for _, r := range slices.Concat(adminRoutes, restoreRoutes) {
+	for _, r := range slices.Concat(adminRoutes, restoreRoutes, []adminRoute{releaseRoute}) {
 		if r.method != http.MethodPost {
 			continue
 		}

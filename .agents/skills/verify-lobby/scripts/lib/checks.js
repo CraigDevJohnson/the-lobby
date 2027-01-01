@@ -21,7 +21,7 @@ const { look, WINDOWS, TEXTS } = require("./fit");
 const { loadShift } = require("./shift");
 const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
-const { panels, stays, holdSummary, holdGoal, shown, left, returned, until, privateWorlds, retryAccess, switchViews, lateWorld, lateRestore } = require("./waiting");
+const { panels, stays, holdSummary, holdGoal, shown, left, returned, until, privateWorlds, retryAccess, switchViews, lateWorld, lateRestore, keptCopies } = require("./waiting");
 const { answered, sharedDraft } = require("./recap");
 const { busy } = require("./busy");
 const { alive, stop } = require("./processes");
@@ -881,6 +881,31 @@ async function minecraft(bench) {
   await watch();
   await is("a restore is in place once its world has started", last("world=survival&check=1"), 200, "", (v) => v.receipt.outcome === "restored" && v.eligible === false);
 
+  const [newer, older] = ["keep/20261012T110000Z.tar.gz", "keep/20261008T110000Z.tar.gz"];
+  const release = (archive, world = "survival") => call("POST", "/server/archives/release", { world, archive });
+  const keeps = async () => (await call("GET", "/server/archives?world=survival")).value.archives.flatMap((each, i) => (each.kept ? [`${i} ${each.name}`] : [])).join();
+  const both = `7 ${newer},8 ${older}`;
+  const listed = await keeps();
+  bench.is("minecraft: kept archives come after the ordinary ones, newest first", listed === both, listed);
+  await is("a release takes only a kept archive's name", release("20261016T031500Z.tar.gz"), 400, "bad_request");
+  await is("a release in a world it does not have is refused", release(newer, "nether"), 409, "unknown_world");
+  await is("a missing kept archive cannot be released", release("keep/20261104T000000Z.tar.gz"), 404, "archive_not_found");
+  await is("a release needs a newer ordinary archive", release("keep/20261020T110000Z.tar.gz", "creative"), 409, "no_newer_archive");
+  await call("POST", "/cdn-cgi/stand-in/release-down");
+  const unsure = await release(newer);
+  const unmoved = await keeps();
+  bench.is("minecraft: an unconfirmed release lets nothing go", unsure.status === 502 && unsure.value.code === "release_unconfirmed" && unmoved === both, `${unsure.saw}, ${unmoved}`);
+  await call("POST", "/cdn-cgi/stand-in/release-up");
+  await call("POST", "/server/stop", { world: "survival" });
+  await watch();
+  await is("control, a kept archive may be restored", call("POST", "/server/restore", { world: "survival", archive: older }), 202);
+  await is("a kept archive that is being restored cannot be released", release(older), 409, "restore_in_progress");
+  await end("restored");
+  await is("a restored kept archive needs an archive newer than its restore", release(older), 409, "no_newer_archive");
+  await is("control, a release answers the world and the archive", release(newer), 200, "", (v) => v.world === "survival" && v.released === newer);
+  const left = await keeps();
+  bench.is("minecraft: a released archive leaves the list", left === `7 ${older}`, left);
+
   // The wait a recipe can set on the backend's answers.
   const HOLD = 400;
   const minHold = HOLD - 5;
@@ -1496,6 +1521,13 @@ async function waiting(bench) {
   // before the next tab can ask for its result.
   const { browserContextIds } = await cdp.send("Target.getBrowserContexts");
   for (const browserContextId of browserContextIds) await cdp.send("Target.disposeBrowserContext", { browserContextId });
+  const copies = await keptCopies(cdp, edge.url, await mine(), (route, body) => ask(minecraft.url, "POST", route, body && json(body)));
+  const line = "This copy can be released once Creative has a newer backup.";
+  bench.is("waiting: only a kept copy with a newer backup has Release, and another says what it waits for", copies.offered.length === 3 && copies.offered.slice(0, 2).every((each) => each.startsWith("Release")) && copies.offered[2] === line, copies);
+  bench.is("waiting: the kept copies and their question fit 320 by 640 with 32 px text", copies.question.includes("The Owner can bring it back for 14 days.") && copies.width === 320, copies);
+  bench.is("waiting: Escape releases no kept copy, and Release has focus again", copies.kept.focus.startsWith("Release") && copies.kept.sent === 0, copies);
+  bench.is("waiting: a refused kept copy stays, and its row says why with focus", copies.refused.focus.includes("is being restored from this copy") && copies.refused.rows.length === 3, copies);
+  bench.is("waiting: a released kept copy leaves its list, and the result has focus", copies.released.focus.startsWith("Released Survival’s copy from Oct 12") && copies.released.rows.length === 2 && copies.released.sent === 2, copies);
   await ask(minecraft.url, "POST", "/server/restore", json({ world: "survival", archive: "20261016T031500Z.tar.gz" }));
   const add = (name) => ask(minecraft.url, "POST", "/server/allowlist", json({ operation: "add", edition: "java", name }));
   // So that /api/me takes long enough for the lists to answer before it.
