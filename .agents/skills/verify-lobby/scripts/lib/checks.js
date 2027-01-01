@@ -1006,6 +1006,43 @@ async function foundry(bench) {
   await is("another method is refused", call("POST", "/server", {}), 405, "method_not_allowed");
   await is("a path not in clean form is no route", call("GET", "//server"), 404, "not_found");
 
+  // Keep-on. The hour starts again only where an admin is given an idle stop.
+  const keep = () => call("POST", "/server/keep-on", undefined, named);
+  const keepOnAnswers = (mode) => call("POST", `/cdn-cgi/stand-in/keep-on/${mode}`);
+  await is("a keep-on of a stopped host has nothing to put off", keep(), 409, "not_idle");
+  await is("control, start it again", call("POST", "/server/start"), 202);
+  await call("GET", "/server", undefined, named);
+  await is("a keep-on before there is an idle stop has nothing to put off", keep(), 409, "not_idle");
+  await is("control, set an idle stop far off", idleStopAt("2030-01-01T00:00:00Z"), 204);
+  const pressed = Date.now();
+  const kept = await keep();
+  const after = Date.parse(kept.value.idle_stop_at) - pressed;
+  bench.is(
+    "foundry: a keep-on starts the idle stop's hour again from the request",
+    kept.status === 200 && kept.value.state === "ready" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(kept.value.idle_stop_at) && after > 3_590_000 && after < 3_610_000,
+    kept.saw,
+  );
+  await is("the next admin read gives the time the keep-on gave", admin(), 200, "", (v) => v.idle_stop_at === kept.value.idle_stop_at);
+  await is("the player status omits the idle stop after a keep-on", player(), 200, "", both(ready, noIdleStop));
+  await is("control, somebody connects after the keep-on", users(1), 204);
+  await is("a keep-on with somebody connected has nothing to put off", keep(), 409, "not_idle");
+  await is("control, they leave again", users("none"), 204);
+  await is("an unknown keep-on mode is refused", keepOnAnswers("bogus"), 400, "bad_request");
+  await is("control, refuse every keep-on", keepOnAnswers("refuse"), 204);
+  await is("a keep-on is refused when told to be", keep(), 409, "not_idle");
+  await is("control, fail every keep-on", keepOnAnswers("fail"), 204);
+  await is("a keep-on fails when told to", keep(), 503, "keep_on_failed");
+  await is("control, answer keep-on as a controller without the route", keepOnAnswers("missing"), 204);
+  await is("a controller without the keep-on route answers not_found", keep(), 404, "not_found");
+  await is("control, answer no keep-on", keepOnAnswers("silent"), 204);
+  const heard = await Promise.race([keep().then((got) => got.saw), sleep(1000).then(() => "nothing")]);
+  bench.is("foundry: a silent keep-on gets no answer", heard === "nothing", heard);
+  await is("control, fail every keep-on again", keepOnAnswers("fail"), 204);
+  await is("control, stop the host", call("POST", "/server/stop", { nobody_playing: true }), 202);
+  await call("GET", "/server", undefined, named);
+  await is("control, start it once more", call("POST", "/server/start"), 202);
+  await is("a start sets keep-on back to the contract", keep(), 409, "not_idle");
+
   // Party reads and stand-in modes.
   const party = (mode) => call("POST", `/cdn-cgi/stand-in/party/${mode}`);
   const jpg = (route) => ask(started.url, "GET", route, { binary: true });
@@ -1520,6 +1557,143 @@ async function recap(bench) {
   bench.is("recap: a late group answer cannot restore the roster after admin access ends", shared.dropped, shared);
 }
 
+// The status card's "Keep it on for an hour", and its route as the page
+// reaches it, through the Access stand-in.
+async function keepsOn(bench, { backend, edge, cdp, signedIn, invite, session, host, loss }) {
+  const route = "/api/foundry/server/keep-on";
+  const name = "Keep it on for an hour";
+  const stand = (set) => ask(backend.url, "POST", `/cdn-cgi/stand-in/${set}`);
+  const idleIn = (minutes) => stand(`idle-stop-at/${new Date(Date.now() + minutes * 60_000).toISOString().slice(0, 19)}Z`);
+  const logged = (line) => backend.read().split(line).length - 1;
+  const keepOns = () => logged('"path":"/server/keep-on"');
+  const reads = () => logged(`"path":"/admin/server","member":"${host}"`);
+  const post = async (who, { path = route, from = "same-origin", body } = {}) => {
+    const headers = { "Sec-Fetch-Site": from, ...(who && { Cookie: `site_session=${who}` }), ...(body && { "Content-Type": "application/json" }) };
+    const res = await ask(edge.url, "POST", path, { headers, body });
+    const value = parsed(res.body);
+    return { status: res.status, code: value.code, value, saw: `${res.status} ${res.body.slice(0, 120)}` };
+  };
+
+  invite(host, "foundry", "foundry-admin");
+  await stand("users/0");
+  await idleIn(20);
+  const member = await signedIn("player@example.test", "foundry");
+  const unsent = keepOns();
+  const byPlayer = await post(member);
+  bench.is("controls: a player's keep-on is refused before the backend", byPlayer.status === 403 && byPlayer.code === "no_access" && keepOns() === unsent, byPlayer.saw);
+  const byVisitor = await post();
+  bench.is("controls: a Visitor's keep-on is refused before the backend", byVisitor.status === 401 && byVisitor.code === "signed_out" && keepOns() === unsent, byVisitor.saw);
+  const crossSite = await post(session, { from: "cross-site" });
+  bench.is("controls: a cross-site keep-on is refused before the backend", crossSite.status === 403 && crossSite.code === "cross_site" && keepOns() === unsent, crossSite.saw);
+  const answered = await post(session);
+  bench.is("controls: a keep-on names the admin to the backend, and answers with the new idle stop and no last run",
+    answered.status === 200 && Boolean(answered.value.idle_stop_at) && !Object.hasOwn(answered.value, "last_run") &&
+    logged(`"path":"/server/keep-on","member":"${host}"`) === 1, answered.saw);
+  const started = await post(session, { path: "/api/foundry/server/start" });
+  bench.is("controls: a start's answer has no idle stop",
+    started.status === 200 && started.value.state === "ready" && !Object.hasOwn(started.value, "idle_stop_at"), started.saw);
+
+  await idleIn(20);
+  const card = await chromeView(cdp, edge.url + "/foundry", {
+    cookies: { site_session: session },
+    early: `
+      const send = window.fetch;
+      window.fetch = async (url, init) => {
+        const res = await send(url, init);
+        if (window.holdKeepOn && url === "${route}") await new Promise((done) => (window.release = done));
+        return res;
+      };
+      window.kept = 0;
+      new MutationObserver((changes) => {
+        for (const { target } of changes) {
+          const el = target.nodeType === 3 ? target.parentElement : target;
+          if (el?.matches?.('[role=status]') && el.textContent.includes("stays on until")) window.kept++;
+        }
+      }).observe(document, { childList: true, characterData: true, subtree: true });
+    `,
+  });
+  const read = async () => (await card.page.settle()).snapshot;
+  const press = async (label) => {
+    await card.press(label);
+    return read();
+  };
+  const button = (s, label) => s.split("\n").find((line) => line.includes(`button "${label}"`)) || "";
+  const time = (s) => /Stops by itself around (.+?) if nobody joins/.exec(s)?.[1];
+  const onState = () => card.read('document.activeElement.classList.contains("fd-state")');
+
+  const first = await read();
+  bench.is("controls: Keep it on is offered beside the idle stop's line, never in custard",
+    button(first, name) && time(first) && await card.read('[...document.querySelectorAll("main .tactile")].map(el => el.textContent).join() === "Open Foundry"'));
+  await card.read("window.holdKeepOn = true");
+  const [sent, checked, stops] = [keepOns(), reads(), logged('"path":"/server/stop"')];
+  const asking = await press(name);
+  await card.press("Stop Foundry");
+  await card.press("Check again");
+  await card.press("Asking…");
+  const still = await read();
+  bench.is("controls: a keep-on reads Asking… and holds every other press on the card",
+    ["Asking…", "Stop Foundry", "Check again"].every((label) => button(asking, label).includes("[disabled]")) &&
+    button(still, "Asking…") && !still.includes("Nobody is, stop") &&
+    keepOns() === sent + 1 && reads() === checked && logged('"path":"/server/stop"') === stops);
+  await until(card.page, "window.release");
+  await card.read("window.holdKeepOn = false; window.release?.()");
+  const done = await read();
+  bench.is("controls: a keep-on that worked is said once, with the line's new time, and focus stays",
+    time(done) && time(done) !== time(first) && done.includes(`status: Foundry stays on until around ${time(done)} if nobody joins.`) &&
+    await card.read("window.kept") === 1 && button(done, name).includes("[focused]"), `${time(first)} then ${time(done)}, ${button(done, name)}`);
+
+  // The check after a refusal finds another time than the card showed.
+  await stand("keep-on/refuse");
+  await idleIn(40);
+  const [sentThen, checkedThen] = [keepOns(), reads()];
+  const refused = await press(name);
+  const notice = `That didn’t work. Foundry still stops by itself around ${time(refused)}.`;
+  bench.is("controls: a refused keep-on checks once and says it didn't work, with that check's time",
+    time(refused) && time(refused) !== time(done) && refused.includes(`paragraph: ${notice}`) && refused.includes(`status: ${notice}`) &&
+    !refused.includes("stays on until") && keepOns() === sentThen + 1 && reads() === checkedThen + 1 && button(refused, name).includes("[focused]"));
+  const next = await press("Check again");
+  bench.is("controls: the next answer clears the keep-on notice", time(next) && !next.includes("paragraph: That didn’t work"));
+
+  await stand("users/1");
+  const checkedLast = reads();
+  const gone = await press(name);
+  bench.is("controls: a failed keep-on says nothing more once the line has gone",
+    gone.includes('button "Stop Foundry"') && !time(gone) && !button(gone, name) && !gone.includes("That didn’t work") &&
+    !gone.includes("stays on until") && reads() === checkedLast + 1 && await onState());
+
+  await stand("users/0");
+  await stand("idle-stop-at/none");
+  await stand("keep-on/contract");
+  const bare = await press("Check again");
+  bench.is("controls: Keep it on shows only beside the idle stop's line",
+    bare.includes('button "Stop Foundry"') && !time(bare) && !button(bare, name));
+
+  await idleIn(0.15);
+  const showing = await press("Check again");
+  await card.read('document.querySelector(".fd-keep-button")?.focus()');
+  await until(card.page, '!document.querySelector(".fd-keep-button")');
+  const over = await read();
+  bench.is("controls: the line's time passing takes Keep it on away and puts focus on the state",
+    button(showing, name) && !button(over, name) && !time(over) && await onState());
+
+  await idleIn(20);
+  await press("Check again");
+  invite(host, "foundry");
+  const unlogged = keepOns();
+  const lost = await press(name);
+  // This Member is still the recap's writer, so the recap editor stays.
+  bench.is("controls: a keep-on refused for admin access leaves the card without admin controls and says so",
+    card.page.requests.includes(`403 POST ${route}`) && lost.includes('link "Open Foundry"') && !button(lost, name) &&
+    !button(lost, "Stop Foundry") && !time(lost) && !lost.includes("Group settings") && lost.includes("paragraph: " + loss) &&
+    lost.includes("status: " + loss) && keepOns() === unlogged, card.page.requests.filter((line) => line.includes("keep-on")).join(", "));
+  await card.close();
+
+  invite(host, "foundry", "foundry-admin");
+  const stopped = await post(session, { path: "/api/foundry/server/stop", body: JSON.stringify({ nobody_playing: true }) });
+  bench.is("controls: a stop's answer has no idle stop",
+    stopped.status === 202 && stopped.value.state === "stopping" && !Object.hasOwn(stopped.value, "idle_stop_at"), stopped.saw);
+}
+
 // The status card can lose admin access between any two requests. Use
 // real grant changes. Count what the live region says, including repeats.
 async function controls(bench) {
@@ -1575,7 +1749,7 @@ async function controls(bench) {
     return back();
   };
   const player = (s) => s.includes('link "Open Foundry"') && s.includes("Foundry stops by itself after an hour") &&
-    !/button "(Start Foundry|Stop Foundry|Nobody is, stop)"|On since|Stops by itself around|Last on|Last started|It stopped by itself|It was stopped from|Foundry reports|Group settings|Write the recap/.test(s);
+    !/button "(Start Foundry|Stop Foundry|Nobody is, stop|Keep it on for an hour)"|On since|Stops by itself around|Last on|Last started|It stopped by itself|It was stopped from|Foundry reports|Group settings|Write the recap/.test(s);
   const lost = async (s, count) => player(s) && s.includes("paragraph: " + loss) &&
     s.includes("status: " + loss) && await view.read("window.losses") === count;
   const has = (name) => page.requests.includes(name);
@@ -1689,6 +1863,7 @@ async function controls(bench) {
     identified.includes("Group settings") && writer.includes(words) && writer.includes("Write the recap") &&
     writer.includes('link "Open Foundry"') && !writer.includes("Group settings") && !writer.includes('button "Stop Foundry"'));
   await view.close();
+  await keepsOn(bench, { backend, edge, cdp, signedIn, invite, session, host, loss });
 }
 
 // ---- a first view, with nothing kept anywhere, and a refused file ------------------

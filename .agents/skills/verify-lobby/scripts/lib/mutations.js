@@ -56,6 +56,17 @@ const mutateHtml = (match, change) =>
     return;
   }
 ${FORWARD_SEND}`;
+// The same for an answer of any status, whose status stays.
+const mutateBody = (match, change) =>
+  `  if (${match}) {
+    const body = (await result.text())${change};
+    headers["content-length"] = String(Buffer.byteLength(body));
+    res.writeHead(result.status, headers);
+    res.end(body);
+    return;
+  }
+${FORWARD_SEND}`;
+const KEEP_ON_PRESS = 'req.url === "/api/foundry/server/keep-on"';
 
 // A screen that asks for six more files as it starts, once the page has loaded.
 const SIX_MORE = `if (typeof window !== "undefined") {
@@ -94,6 +105,18 @@ const MUTATIONS = [
   ["web/src/ToolWorlds.css", ".fd-status:has(.fd-start) .fd-host-times", ".fd-status:has(.fd-stop) .fd-host-times", "controls: Start Foundry fits the first screen with the last run at 320 by 568"],
   ["web/src/foundry/Foundry.tsx", "key={visit.recapFor}", "key={visit.held?.email}", "controls: the same writer can save the original words after an inconclusive check"],
   ["web/src/foundry/recap.ts", "const writer = body.writer === true;", "const writer = body.admin === true;", "controls: the named writer keeps the editor without admin access"],
+  ["web/src/foundry/Foundry.tsx", 'className="quiet-button fd-keep-button"', 'className="tactile fd-keep-button"', "controls: Keep it on is offered beside the idle stop's line, never in custard"],
+  ["web/src/foundry/Foundry.tsx", 'const held = request.kind === "asking" || refreshing;\n  if (!connected', "const held = refreshing;\n  if (!connected", "controls: a keep-on reads Asking… and holds every other press on the card"],
+  ["web/src/foundry/Foundry.tsx", 'const held = request.kind === "asking" || refreshing;\n\n  return (', "const held = refreshing;\n\n  return (", "controls: a keep-on reads Asking… and holds every other press on the card"],
+  ["web/src/foundry/Foundry.tsx", 'const kept = answer.kind === "status" ? keptOnMessage(shownWith(answer), Date.now()) : "";', 'const kept = answer.kind === "status" ? keptOnMessage(null, Date.now()) : "";', "controls: a keep-on that worked is said once, with the line's new time, and focus stays"],
+  ["web/src/foundry/Foundry.tsx", 'className="quiet-button fd-keep-button"', 'key={stopsBy.at}\n            className="quiet-button fd-keep-button"', "controls: a keep-on that worked is said once, with the line's new time, and focus stays"],
+  ["web/src/foundry/Foundry.tsx", "await recheck((after) => keepOnFailedMessage(after, Date.now()));", "await recheck((after) => keptOnMessage(after, Date.now()) || keepOnFailedMessage(after, Date.now()));", "controls: a refused keep-on checks once and says it didn't work, with that check's time"],
+  ["web/src/foundry/Foundry.tsx", "await recheck((after) => keepOnFailedMessage(after, Date.now()));", "void keepOnFailedMessage;\n      setRequest(IDLE);", "controls: a refused keep-on checks once and says it didn't work, with that check's time"],
+  ["web/src/foundry/logic.ts", 'if (r.kind === "refused") return IDLE;', 'if (r.kind === "refused") return r;', "controls: the next answer clears the keep-on notice"],
+  ["web/src/foundry/logic.ts", 'return time ? `That didn’t work. Foundry still stops by itself around ${time}.` : "";', "return `That didn’t work. Foundry still stops by itself around ${time}.`;", "controls: a failed keep-on says nothing more once the line has gone"],
+  ["web/src/foundry/Foundry.tsx", '{stopsBy && (\n        <div className="fd-keep">\n          {timeLine(stopsBy)}', '{(stopsBy || connected) && (\n        <div className="fd-keep">\n          {stopsBy && timeLine(stopsBy)}', "controls: Keep it on shows only beside the idle stop's line"],
+  ["web/src/foundry/Foundry.tsx", "noteFocus();\n      setPassed(Date.now());", "setPassed(Date.now());", "controls: the line's time passing takes Keep it on away and puts focus on the state"],
+  ["web/src/foundry/Foundry.tsx", "setRequest(IDLE);\n    apply(answer, id, kept);", 'setRequest(IDLE);\n    if (answer.kind !== "admin-lost") apply(answer, id, kept);', "controls: a keep-on refused for admin access leaves the card without admin controls and says so"],
   [STYLES, ".page {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n", ".page {\n  display: grid;\n", "fit: /foundry as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "@container (min-width: 14rem) {", "@container (min-width: 1rem) {", "fit: /lobby/admin as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "  min-height: 1.5rem;\n  margin-top: 0.375rem;\n", "  margin-top: 0.375rem;\n", "fit: /minecraft/admin as a Member fits 320 by 640 with 16 px text"],
@@ -397,6 +420,24 @@ const MUTATIONS = [
   [MINECRAFT, 'url.searchParams.get("world") === hold.world', "false", "minecraft: slow with a world holds that world"],
   [MINECRAFT, '(!hold.world || url.searchParams.get("world") === hold.world)', "true", "minecraft: slow with a world holds no other world"],
   [FOUNDRY, 'if (phase === "pending") return [409, { code: "starting" }];', "", "foundry: a stop straight after a start is refused"],
+  [FOUNDRY, 'if (!observed(true).idle_stop_at) return [409, { code: "not_idle" }];', "", "foundry: a keep-on of a stopped host has nothing to put off"],
+  [FOUNDRY, "if (!observed(true).idle_stop_at)", "if (!idleStopAt)", "foundry: a keep-on with somebody connected has nothing to put off"],
+  [FOUNDRY, "60 * 60_000", "30 * 60_000", "foundry: a keep-on starts the idle stop's hour again from the request"],
+  [FOUNDRY, "idleStopAt = utc(Date.now() + 60 * 60_000);\n  return [200, observed(true)];", "return [200, { ...observed(true), idle_stop_at: utc(Date.now() + 60 * 60_000) }];", "foundry: the next admin read gives the time the keep-on gave"],
+  [FOUNDRY, 'admin && phase === "ready" && !users', 'phase === "ready" && !users', "foundry: the player status omits the idle stop after a keep-on"],
+  [FOUNDRY, 'value !== "contract" && !Object.hasOwn(KEEP_ON_MODES, value)', "false", "foundry: an unknown keep-on mode is refused"],
+  [FOUNDRY, "refuse: [409,", "refuse: [200,", "foundry: a keep-on is refused when told to be"],
+  [FOUNDRY, "fail: [503,", "fail: [500,", "foundry: a keep-on fails when told to"],
+  [FOUNDRY, "missing: [404,", "missing: [405,", "foundry: a controller without the keep-on route answers not_found"],
+  [FOUNDRY, "silent: [0],", 'silent: [503, { code: "keep_on_failed" }],', "foundry: a silent keep-on gets no answer"],
+  [FOUNDRY, '    lastRunLeaks = false;\n    keepOnMode = "contract";', "    lastRunLeaks = false;", "foundry: a start sets keep-on back to the contract"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (req.url === "/api/foundry/server/keep-on" && status === 403) status = 200;'), "controls: a player's keep-on is refused before the backend"],
+  [ACCESS, FORWARD_SEND, mutateResponse('if (req.url === "/api/foundry/server/keep-on" && status === 401) status = 403;'), "controls: a Visitor's keep-on is refused before the backend"],
+  [ACCESS, FORWARD_SECRET, '  if (req.url === "/api/foundry/server/keep-on") delete headers["sec-fetch-site"];\n' + FORWARD_SECRET, "controls: a cross-site keep-on is refused before the backend"],
+  [ACCESS, FORWARD_SEND, mutateBody(`${KEEP_ON_PRESS} && result.status === 200`, `.replace("{", '{"last_run":{"stopped_by":"idle"},')`), "controls: a keep-on names the admin to the backend, and answers with the new idle stop and no last run"],
+  [ACCESS, FORWARD_SEND, mutateBody(`${KEEP_ON_PRESS} && result.status === 200`, `.replace('"idle_stop_at"', '"idle_stop"')`), "controls: a keep-on names the admin to the backend, and answers with the new idle stop and no last run"],
+  [ACCESS, FORWARD_SEND, mutateBody('req.url === "/api/foundry/server/start"', `.replace("{", '{"idle_stop_at":"2030-01-01T00:00:00Z",')`), "controls: a start's answer has no idle stop"],
+  [ACCESS, FORWARD_SEND, mutateBody('req.url === "/api/foundry/server/stop"', `.replace("{", '{"idle_stop_at":"2030-01-01T00:00:00Z",')`), "controls: a stop's answer has no idle stop"],
   [FOUNDRY, 'host: "pending", ...off', 'host: "running", ...off', "foundry: a start answers pending, and no start time yet"],
   [FOUNDRY, "nobody_playing === true", "nobody_playing !== undefined", "foundry: a stop without the Member's word is refused"],
   [FOUNDRY, "if (member && (phase", "if ((phase", "foundry: a check that names no Member moves nothing"],
