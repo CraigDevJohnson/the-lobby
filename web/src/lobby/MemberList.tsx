@@ -16,6 +16,7 @@ import {
   otherGrants,
   OWN_GRANT,
   removable,
+  QUESTION_FOLLOWS,
   removeQuestion,
   rowsOf,
   signOutAsk,
@@ -35,7 +36,9 @@ import { FOUNDRY, foundryAsk, removalEnds, takesCardDown, writerLine } from "./r
 // focus: it replaces what was pressed, so it takes focus instead of being
 // read out where it appears. seen: their row as the change left it, which
 // it holds for (stillSaid).
-export type Said = { email: string; text: ReactNode; focus: boolean; seen: Seen } | null;
+// asks: the change opened the player question, which the line says while
+// that question is open.
+export type Said = { email: string; text: ReactNode; focus: boolean; seen: Seen; asks?: boolean } | null;
 
 // What has been typed in the question for a Member's player, and what the
 // allowlist or the name's own rule said was wrong with it.
@@ -178,6 +181,7 @@ export function Members({
             const canRemove = removable(roster, m.email);
             const canInvite = m.email !== invited && offersInvite(roster, m.email);
             const here = said?.email === m.email ? said : null;
+            const follows = here?.asks && question?.kind === "allowlist" && <span className="visually-hidden"> {QUESTION_FOLLOWS}</span>;
             // The row's plain actions come right after who it is, as they sit
             // beside it; the question one of them asks, and what the last
             // change did, come after the Tools, where they show.
@@ -319,9 +323,11 @@ export function Members({
                     focus instead. Empty, neither takes room. */}
                 <p className="mcx-said la-said" role="status">
                   {here && !here.focus ? here.text : null}
+                  {here && !here.focus && follows}
                 </p>
                 <p ref={register(rowLines, m.email)} className="mcx-said la-said" tabIndex={-1}>
                   {here?.focus ? here.text : null}
+                  {here?.focus && follows}
                 </p>
               </li>
             );

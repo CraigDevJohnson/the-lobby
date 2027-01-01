@@ -29,7 +29,6 @@ import {
   offersSignOut,
   outcomeSaid,
   playerMayStay,
-  QUESTION_FOLLOWS,
   removable,
   removeMember,
   removeOutcome,
@@ -172,8 +171,8 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // replaces what was pressed. It holds while their row stays as the list
   // the change answered with has it, which is the one on screen by now.
   const say = useCallback(
-    (email: string, text: ReactNode, focus: boolean) => {
-      setSaid({ email, text, focus, seen: shown.current && seenIn(shown.current, email) });
+    (email: string, text: ReactNode, focus: boolean, asks = false) => {
+      setSaid({ email, text, focus, seen: shown.current && seenIn(shown.current, email), asks });
       land({ email, focus });
     },
     [land, setSaid],
@@ -406,8 +405,8 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
 
   // A grant is said in the row, where its box keeps focus, or takes focus
   // when a question about it was answered. A Member who can open Minecraft
-  // now is asked for their player (asksForPlayer), and what is said adds
-  // that the question follows.
+  // now is asked for their player (asksForPlayer), and the row says that the
+  // question follows while it is open.
   const grant = async (m: Member, tool: string, granted: boolean) => {
     const p: Pending = { kind: "grant", email: m.email, tool, granted };
     const a = askingNow.current;
@@ -419,7 +418,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
     const along = comesAlong(m, tool, granted);
     const text = grantOutcome(m.email, tool, granted, code, listed(m.email), along && toolName(along));
     const asks = asksForPlayer(tool, granted, along, allowlist, code);
-    say(m.email, outcome(asks ? `${text} ${QUESTION_FOLLOWS}` : text, p, m, code), asked);
+    say(m.email, outcome(text, p, m, code), asked, asks);
     if (asks) setAsking({ kind: "allowlist", email: m.email, ...NO_DRAFT });
   };
 

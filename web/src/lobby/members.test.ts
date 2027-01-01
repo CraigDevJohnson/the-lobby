@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
 import { TOOLS, type ToolEntry } from "../tools.ts";
+import type { Asking, Said } from "./MemberList.tsx";
 import {
   ADDED,
   addOutcome,
@@ -418,7 +419,7 @@ test("a Remove nobody could confirm says to press it again if they're still list
   assert.match(signOutOutcome(KID, false, "unavailable", true), /The list has been read again/);
 });
 
-test("a tick that gives Minecraft asks for the player, and only then says a question follows", () => {
+test("a tick that gives Minecraft asks for the player", () => {
   assert.equal(asksForPlayer("minecraft", true, undefined, true, ""), true);
   assert.equal(asksForPlayer("minecraft-admin", true, "minecraft", true, ""), true);
   // They had Minecraft already, so nothing new came with its admin access.
@@ -617,14 +618,14 @@ test("Invite a Member is drawn from the draft the page holds", async () => {
   assert.match(html, /Bedrock gamertag \(optional\)[\s\S]*value="Steve"/);
 });
 
-test("a row that asks a question keeps its actions' room, marked to be hidden", async () => {
+test("a row that asks a question keeps its actions' room, and says so when the question is for the player", async () => {
   const { Members } = await load<typeof import("./MemberList.tsx")>("/MemberList.tsx");
   const roster = {
     you: "owner@example.com",
     members: [member({ email: "owner@example.com" }), member({ email: KID, devices: 1 })],
     sendsEmail: false,
   };
-  const html = (asking: { kind: "remove"; email: string } | null) =>
+  const html = (asking: Asking | null, said: Said = null) =>
     renderToStaticMarkup(
       createElement(Members, {
         roster,
@@ -632,7 +633,7 @@ test("a row that asks a question keeps its actions' room, marked to be hidden", 
         pending: null,
         asking,
         recap: null,
-        said: null,
+        said,
         invited: undefined,
         selected: null,
         listLine: { current: null },
@@ -652,4 +653,11 @@ test("a row that asks a question keeps its actions' room, marked to be hidden", 
   assert.match(html(null), /<div class="la-acts">/);
   const asked = html({ kind: "remove", email: KID });
   assert.match(asked, /<div class="la-acts" data-asking="true">[\s\S]*Remove<span[\s\S]*class="la-asking"/);
+
+  // The tick that opens the player question says that it follows, for as
+  // long as the question is open.
+  const given: Said = { email: KID, text: "Given.", focus: false, seen: null, asks: true };
+  const follows = /role="status">Given\.<span class="visually-hidden"> A question about their player name follows\.<\/span>/;
+  assert.match(html({ kind: "allowlist", email: KID, edition: "java", name: "", problem: "" }, given), follows);
+  assert.doesNotMatch(html(null, given), /A question about their player name follows/);
 });

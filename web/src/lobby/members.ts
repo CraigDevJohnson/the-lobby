@@ -386,8 +386,9 @@ export const removeQuestion = (email: string, recap = "") =>
 export const asksForPlayer = (tool: string, granted: boolean, along: string | undefined, allowlist: boolean, code: string) =>
   code === "" && granted && (tool === MINECRAFT || along === MINECRAFT) && allowlist;
 
-// Said in the row after the outcome of the tick that opens that question, so
-// it isn't only seen.
+// Said in the row after the outcome of the tick that opens that question,
+// while it is open, to assistive technology: on screen the question is there
+// to see.
 export const QUESTION_FOLLOWS = "A question about their player name follows.";
 
 // The site never knew a Member's player, so it can't say whether one is on
